@@ -25,13 +25,27 @@ use lince_wire::screen::command;
 /// anchor is the fraction of the free room the box sits at — 0 at the left, 1 at the right — so
 /// no offset is needed while the box lies inside the area; outside, or in an area no larger
 /// than the box, the offset holds the rest.
-pub(crate) fn pin_where_shown(top_left: [f32; 2], size: [f32; 2], scale: f32, area: [f32; 4]) -> ScreenPin {
+pub(crate) fn pin_where_shown(
+    top_left: [f32; 2],
+    size: [f32; 2],
+    scale: f32,
+    area: [f32; 4],
+) -> ScreenPin {
     let anchor = |k: usize| {
         let room = area[2 + k] - size[k];
-        if room > 0.5 { ((top_left[k] - area[k]) / room).clamp(0.0, 1.0) } else { 0.5 }
+        if room > 0.5 {
+            ((top_left[k] - area[k]) / room).clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
     };
     let natural = [size[0] / scale.max(1e-6), size[1] / scale.max(1e-6)];
-    ScreenPin { anchor: [anchor(0), anchor(1)], offset: [0.0, 0.0], scale }.moved_to(top_left, natural, area)
+    ScreenPin {
+        anchor: [anchor(0), anchor(1)],
+        offset: [0.0, 0.0],
+        scale,
+    }
+    .moved_to(top_left, natural, area)
 }
 
 /// The order of one layer's rows (bottom first) after the chosen ones, `chosen[i]` for
@@ -40,7 +54,8 @@ pub(crate) fn pin_where_shown(top_left: [f32; 2], size: [f32; 2], scale: f32, ar
 pub(crate) fn restacked<T: Copy>(rows: &[T], chosen: &[bool], up: bool, all: bool) -> Vec<T> {
     let mut order: Vec<usize> = (0..rows.len()).collect();
     if all {
-        let (mut picked, mut rest): (Vec<usize>, Vec<usize>) = order.iter().partition(|&&i| chosen[i]);
+        let (mut picked, mut rest): (Vec<usize>, Vec<usize>) =
+            order.iter().partition(|&&i| chosen[i]);
         order = if up {
             rest.append(&mut picked);
             rest
@@ -82,7 +97,10 @@ impl<H: Host> Stage<H> {
         }
         let rows = self.chosen_rows();
         if rows.is_empty() {
-            self.send_ui(UiEvent::CommandRefused { command: cmd, reason: "Select an item first.".into() });
+            self.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: "Select an item first.".into(),
+            });
             return true;
         }
         match cmd {
@@ -98,9 +116,15 @@ impl<H: Host> Stage<H> {
     /// Why `row` cannot be pinned to the screen by the user, if it cannot.
     fn pin_refusal(&self, row: Row) -> Option<&'static str> {
         if self.is_graph_card(row) || self.is_anchored_card(row) {
-            return Some("A card of a graph stays with its owner: it cannot be pinned to the screen.");
+            return Some(
+                "A card of a graph stays with its owner: it cannot be pinned to the screen.",
+            );
         }
-        if self.screen.fills.contains_key(&row) || self.shell.tiling.bits(row) & (lince_scene::PlacementFlags::FULLSCREEN | lince_scene::PlacementFlags::MAXIMISED) != 0 {
+        if self.screen.fills.contains_key(&row)
+            || self.shell.tiling.bits(row)
+                & (lince_scene::PlacementFlags::FULLSCREEN | lince_scene::PlacementFlags::MAXIMISED)
+                != 0
+        {
             return Some("Leave fullscreen or maximised before pinning to the screen.");
         }
         if self.shell.placements.flags[row as usize] & pl_flags::ANCHORED != 0 {
@@ -115,40 +139,69 @@ impl<H: Host> Stage<H> {
     fn shown_box(&self, row: Row) -> Option<([f32; 2], [f32; 2], f32)> {
         let ws = self.shell.placements.workspace[row as usize];
         let o = self.output_of_workspace(ws)?;
-        let view = self.outputs[o].views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)?;
+        let view = self.outputs[o].views.iter().rev().copied().find(|&v| {
+            self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview
+        })?;
         let v = &self.shell.views[view as usize];
         let out_scale = f64::from(self.outputs[o].desc.scale.max(1e-3));
-        let (pose, h) = (self.shell.placements.resolved[row as usize], self.shell.placements.half_ext[row as usize]);
-        // Device px per unit of the element's own space, then logical px.
+        let (pose, h) = (
+            self.shell.placements.resolved[row as usize],
+            self.shell.placements.half_ext[row as usize],
+        );
         let k = v.px_per_unit() * f64::from(pose.scale) / out_scale;
         let centre = self.world_to_device(view, [pose.pos[0], pose.pos[1]]);
-        let size = [(2.0 * f64::from(h[0]) * k) as f32, (2.0 * f64::from(h[1]) * k) as f32];
-        let top_left = [(centre[0] / out_scale) as f32 - size[0] * 0.5, (centre[1] / out_scale) as f32 - size[1] * 0.5];
+        let size = [
+            (2.0 * f64::from(h[0]) * k) as f32,
+            (2.0 * f64::from(h[1]) * k) as f32,
+        ];
+        let top_left = [
+            (centre[0] / out_scale) as f32 - size[0] * 0.5,
+            (centre[1] / out_scale) as f32 - size[1] * 0.5,
+        ];
         Some((top_left, size, k as f32))
     }
 
     /// `PIN_TOGGLE` for `rows`.
     fn toggle_pins(&mut self, cmd: u32, rows: &[Row]) {
-        let pinned = |s: &Self, r: Row| s.is_screen_workspace(s.shell.placements.workspace[r as usize]);
+        let pinned =
+            |s: &Self, r: Row| s.is_screen_workspace(s.shell.placements.workspace[r as usize]);
         let mut ops = Vec::new();
         if rows.iter().all(|&r| pinned(self, r)) {
             for &row in rows {
-                // One with no canvas under its screen stays (a screen layer of its own).
-                if self.screen_canvas(self.shell.placements.workspace[row as usize]).is_none() || self.shell.placements.flags[row as usize] & pl_flags::ANCHORED != 0 {
+                if self
+                    .screen_canvas(self.shell.placements.workspace[row as usize])
+                    .is_none()
+                    || self.shell.placements.flags[row as usize] & pl_flags::ANCHORED != 0
+                {
                     continue;
                 }
                 self.pin_row(row, None);
                 if let Some(pid) = self.saved.pid(row) {
                     let p = self.shell.placements.resolved[row as usize].pos;
-                    ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pin(None) });
-                    ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pos(lince_scene::WorldPos::from_units([p[0], p[1], p[2]])) });
+                    ops.push(SceneOp::SetPlacement {
+                        pid,
+                        value: PlacementValue::Pin(None),
+                    });
+                    ops.push(SceneOp::SetPlacement {
+                        pid,
+                        value: PlacementValue::Pos(lince_scene::WorldPos::from_units([
+                            p[0], p[1], p[2],
+                        ])),
+                    });
                 }
             }
             self.save_action(ops);
             return;
         }
-        if let Some(reason) = rows.iter().filter(|&&r| !pinned(self, r)).find_map(|&r| self.pin_refusal(r)) {
-            self.send_ui(UiEvent::CommandRefused { command: cmd, reason: reason.into() });
+        if let Some(reason) = rows
+            .iter()
+            .filter(|&&r| !pinned(self, r))
+            .find_map(|&r| self.pin_refusal(r))
+        {
+            self.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: reason.into(),
+            });
             return;
         }
         for &row in rows {
@@ -159,21 +212,29 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let screen = self.screen_for(row);
-            // The usable rectangle of the output that shows its canvas (its screen may be new and
-            // shown by no view yet).
             let canvas = self.shell.placements.workspace[row as usize];
-            let Some(area) = self.output_of_workspace(canvas).and_then(|o| self.screen_rect(o, CoverRect::Usable)).or_else(|| self.screen_area(screen, CoverRect::Usable)) else {
+            let Some(area) = self
+                .output_of_workspace(canvas)
+                .and_then(|o| self.screen_rect(o, CoverRect::Usable))
+                .or_else(|| self.screen_area(screen, CoverRect::Usable))
+            else {
                 continue;
             };
             let pin = pin_where_shown(top_left, size, scale, area);
             if !pin.is_valid() {
                 continue;
             }
-            // A tiled member leaves its tile for the screen with its own size.
             self.leave_tiles(row);
             self.pin_row(row, Some(pin));
             if let Some(pid) = self.saved.pid(row) {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pin(Some(lince_scene::Pin { anchor: pin.anchor, offset: pin.offset, scale: pin.scale })) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Pin(Some(lince_scene::Pin {
+                        anchor: pin.anchor,
+                        offset: pin.offset,
+                        scale: pin.scale,
+                    })),
+                });
             }
         }
         self.save_action(ops);
@@ -181,7 +242,10 @@ impl<H: Host> Stage<H> {
 
     /// `rows` raised or lowered inside their layers, per workspace: one saved action.
     fn restack_rows(&mut self, rows: &[Row], up: bool, all: bool) {
-        let mut spaces: Vec<u8> = rows.iter().map(|&r| self.shell.placements.workspace[r as usize]).collect();
+        let mut spaces: Vec<u8> = rows
+            .iter()
+            .map(|&r| self.shell.placements.workspace[r as usize])
+            .collect();
         spaces.sort_unstable();
         spaces.dedup();
         let mut ops = Vec::new();
@@ -190,12 +254,14 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let before = w.z_list.clone();
-            // Each layer's span of the stacking order is reordered by itself.
             let mut after: Vec<Row> = Vec::with_capacity(before.len());
             let mut k = 0;
             while k < before.len() {
                 let layer = self.row_layer(before[k]);
-                let end = before[k..].iter().position(|&r| self.row_layer(r) != layer).map_or(before.len(), |n| k + n);
+                let end = before[k..]
+                    .iter()
+                    .position(|&r| self.row_layer(r) != layer)
+                    .map_or(before.len(), |n| k + n);
                 let span = &before[k..end];
                 let chosen: Vec<bool> = span.iter().map(|r| rows.contains(r)).collect();
                 after.extend(restacked(span, &chosen, up, all));
@@ -212,12 +278,15 @@ impl<H: Host> Stage<H> {
             let Some(ws_pid) = self.saved.ws_pid(self.screen_canvas(ws).unwrap_or(ws)) else {
                 continue;
             };
-            // Saved bottom to top, each chosen one above the saved placement now below it.
             let mut below: Option<lince_scene::Pid> = None;
             for &row in &after {
                 let pid = self.saved.pid(row);
                 if let Some(pid) = pid.filter(|_| rows.contains(&row)) {
-                    ops.push(SceneOp::Stack { pid, workspace: ws_pid, at: below.map_or(ZAt::Bottom, ZAt::Above) });
+                    ops.push(SceneOp::Stack {
+                        pid,
+                        workspace: ws_pid,
+                        at: below.map_or(ZAt::Bottom, ZAt::Above),
+                    });
                 }
                 below = pid.or(below);
             }
@@ -226,7 +295,10 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 let h = self.shell.placements.half_ext[row as usize];
-                self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+                self.damage_row(
+                    row,
+                    &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+                );
             }
         }
         self.save_action(ops);
@@ -240,18 +312,24 @@ mod tests {
     #[test]
     fn a_pin_made_where_a_box_shows_keeps_its_fraction_of_the_free_room() {
         let area = [0.0, 40.0, 1000.0, 600.0];
-        // 200 × 100 on screen at twice its natural size, a quarter along and at the bottom.
         let pin = pin_where_shown([200.0, 540.0], [200.0, 100.0], 2.0, area);
         assert_eq!(pin.anchor, [0.25, 1.0]);
-        assert!(pin.offset[0].abs() < 1e-3 && pin.offset[1].abs() < 1e-3, "inside the area: no offset");
+        assert!(
+            pin.offset[0].abs() < 1e-3 && pin.offset[1].abs() < 1e-3,
+            "inside the area: no offset"
+        );
         assert_eq!(pin.scale, 2.0);
         let b = pin.place([100.0, 50.0], area);
-        assert!((b[0] - 200.0).abs() < 1e-3 && (b[1] - 540.0).abs() < 1e-3 && b[2] == 200.0 && b[3] == 100.0, "placed where it showed: {b:?}");
-        // On a wider screen it keeps the quarter of the free room and the bottom edge.
+        assert!(
+            (b[0] - 200.0).abs() < 1e-3
+                && (b[1] - 540.0).abs() < 1e-3
+                && b[2] == 200.0
+                && b[3] == 100.0,
+            "placed where it showed: {b:?}"
+        );
         let wide = [0.0, 40.0, 1800.0, 900.0];
         let b = pin.place([100.0, 50.0], wide);
         assert!((b[0] - 400.0).abs() < 1e-3 && (b[1] - 840.0).abs() < 1e-3);
-        // Partly outside the area: the anchor stops at the edge and the offset holds the rest.
         let out = pin_where_shown([-50.0, 40.0], [200.0, 100.0], 1.0, area);
         assert_eq!(out.anchor, [0.0, 0.0]);
         assert!((out.offset[0] + 50.0).abs() < 1e-3);
@@ -263,13 +341,41 @@ mod tests {
         let rows = ['a', 'b', 'c', 'd', 'e'];
         let pick = |s: &str| rows.iter().map(|r| s.contains(*r)).collect::<Vec<bool>>();
         let text = |v: Vec<char>| v.into_iter().collect::<String>();
-        assert_eq!(text(restacked(&rows, &pick("b"), true, true)), "acdeb", "to the front");
+        assert_eq!(
+            text(restacked(&rows, &pick("b"), true, true)),
+            "acdeb",
+            "to the front"
+        );
         assert_eq!(text(restacked(&rows, &pick("bd"), true, true)), "acebd");
-        assert_eq!(text(restacked(&rows, &pick("bd"), false, true)), "bdace", "to the back");
-        assert_eq!(text(restacked(&rows, &pick("b"), true, false)), "acbde", "one place up");
-        assert_eq!(text(restacked(&rows, &pick("bc"), true, false)), "adbce", "two neighbours rise together");
-        assert_eq!(text(restacked(&rows, &pick("e"), true, false)), "abcde", "the top one stays");
-        assert_eq!(text(restacked(&rows, &pick("bd"), false, false)), "badce", "one place down each");
-        assert_eq!(text(restacked(&rows, &pick("ab"), false, false)), "abcde", "the bottom ones stay");
+        assert_eq!(
+            text(restacked(&rows, &pick("bd"), false, true)),
+            "bdace",
+            "to the back"
+        );
+        assert_eq!(
+            text(restacked(&rows, &pick("b"), true, false)),
+            "acbde",
+            "one place up"
+        );
+        assert_eq!(
+            text(restacked(&rows, &pick("bc"), true, false)),
+            "adbce",
+            "two neighbours rise together"
+        );
+        assert_eq!(
+            text(restacked(&rows, &pick("e"), true, false)),
+            "abcde",
+            "the top one stays"
+        );
+        assert_eq!(
+            text(restacked(&rows, &pick("bd"), false, false)),
+            "badce",
+            "one place down each"
+        );
+        assert_eq!(
+            text(restacked(&rows, &pick("ab"), false, false)),
+            "abcde",
+            "the bottom ones stay"
+        );
     }
 }

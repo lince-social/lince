@@ -8,14 +8,14 @@
 //! one; the Records are never touched. Program windows in the selection (stage DS-48) are listed by
 //! title and closed with `World::close_windows`: a program may ask to save first.
 
-use lince_controls::look::{self, BODY, INK};
 use crate::model::{Model, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual, rgba};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{ItemId, Visible, WindowId};
 use lince_content::world::{Builder, World};
+use lince_controls::look::{self, BODY, INK};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -44,7 +44,10 @@ pub fn question(n: usize, windows: usize) -> String {
 pub const ENDED: &str = "A program that is not responding is ended.";
 
 pub fn windows_line(titles: &[std::sync::Arc<str>]) -> String {
-    format!("Windows to close: {}. A program may ask to save first.", titles.join(", "))
+    format!(
+        "Windows to close: {}. A program may ask to save first.",
+        titles.join(", ")
+    )
 }
 
 /// The dialog's state, kept apart from its rows.
@@ -57,7 +60,11 @@ pub struct ConfirmState {
 
 impl ConfirmState {
     pub fn new(w: &mut World) -> ConfirmState {
-        ConfirmState { item: Cell::new(0), pending: w.signal(None), cancel: Cell::new(lince_content::rows::NIL) }
+        ConfirmState {
+            item: Cell::new(0),
+            pending: w.signal(None),
+            cancel: Cell::new(lince_content::rows::NIL),
+        }
     }
 }
 
@@ -69,7 +76,13 @@ pub fn request(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>) 
 
 /// As [`request`], with program windows to close (stage DS-48): listed by title in the dialog,
 /// closed with `World::close_windows` on Delete (at once with "Canvas items: do not ask").
-pub fn request_all(w: &mut World, st: &ConfirmState, m: &Model, items: Vec<ItemId>, windows: Vec<WindowId>) {
+pub fn request_all(
+    w: &mut World,
+    st: &ConfirmState,
+    m: &Model,
+    items: Vec<ItemId>,
+    windows: Vec<WindowId>,
+) {
     if (items.is_empty() && windows.is_empty()) || w.peek(st.pending).flatten().is_some() {
         return;
     }
@@ -107,20 +120,67 @@ fn close(w: &mut World, st: &ConfirmState) {
 pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         st.item.set(item);
-        // The screen behind is dimmed; a press on it does nothing (the dialog is modal).
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
-        w.set_visual(root, Visual { fill: DIM, ..Visual::NONE });
-        // The old dialog: the panel background, square corners, 16 px of padding, 12 px between
-        // its rows.
-        let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.95)).gap(12.0) }, Visual { fill: look::PANEL, ..Visual::NONE });
-        w.semantics(card, Semantics { role: Role::Window, name: Some("Delete canvas items".into()), ..Default::default() });
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .align(Align::Centre, Align::Centre),
+        );
+        w.set_visual(
+            root,
+            Visual {
+                fill: DIM,
+                ..Visual::NONE
+            },
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                max: [WIDTH, f32::INFINITY],
+                padding: [16.0; 4],
+                ..LayoutStyle::column().w(Sizing::Fill(0.95)).gap(12.0)
+            },
+            Visual {
+                fill: look::PANEL,
+                ..Visual::NONE
+            },
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Window,
+                name: Some("Delete canvas items".into()),
+                ..Default::default()
+            },
+        );
         look::block_input(w, card);
         let s = st.clone();
-        let t = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), move |w| w.get(s.pending).map_or_else(|| title(0), |(i, k)| question(i.len(), k.len())).into());
-        w.semantics(t, Semantics { role: Role::Label, name: Some("Delete question".into()), ..Default::default() });
-        // The explanation, then the windows it closes, by title, only while there are some: with
-        // none the line takes no room, and the buttons sit 12 under the explanation as the old.
-        let body = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+        let t = w.bound_label(
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(22.0, INK),
+            move |w| {
+                w.get(s.pending)
+                    .map_or_else(|| title(0), |(i, k)| question(i.len(), k.len()))
+                    .into()
+            },
+        );
+        w.semantics(
+            t,
+            Semantics {
+                role: Role::Label,
+                name: Some("Delete question".into()),
+                ..Default::default()
+            },
+        );
+        let body = w.node(
+            card,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).gap(12.0),
+            Visual::NONE,
+        );
         look::paragraph(w, body, BODY, INK, EXPLAIN);
         let (s, m) = (st.clone(), model.clone());
         w.effect(move |w| {
@@ -128,24 +188,54 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             if windows.is_empty() {
                 return;
             }
-            let titles: Vec<std::sync::Arc<str>> = windows.iter().map(|&k| m.window_label(w, k)).collect();
+            let titles: Vec<std::sync::Arc<str>> =
+                windows.iter().map(|&k| m.window_label(w, k)).collect();
             let mut text = windows_line(&titles);
             if windows.iter().any(|&k| m.is_not_responding(w, k)) {
                 text.push(' ');
                 text.push_str(ENDED);
             }
-            let line = w.label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &text);
-            w.semantics(line, Semantics { role: Role::Label, name: Some("Windows to close".into()), ..Default::default() });
+            let line = w.label(
+                body,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(BODY, INK),
+                &text,
+            );
+            w.semantics(
+                line,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Windows to close".into()),
+                    ..Default::default()
+                },
+            );
         });
-        // The old dialog's buttons: across the card, at least 40 high, padding 16 × 8, the panel
-        // background inside the accent control border, the 14 px caption centred.
         let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {
-            let b = look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad_xy(16.0, 8.0) }, s, f);
-            w.set_visual(b, Visual { fill: look::PANEL, ..look::button_visual() });
+            let b = look::boxed_button(
+                w,
+                card,
+                LayoutStyle {
+                    min: [0.0, 40.0],
+                    ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad_xy(16.0, 8.0)
+                },
+                s,
+                f,
+            );
+            w.set_visual(
+                b,
+                Visual {
+                    fill: look::PANEL,
+                    ..look::button_visual()
+                },
+            );
             b
         };
         let s = st.clone();
-        let cancel = button(w, look::tr(look::Tr::Cancel), Box::new(move |w| close(w, &s)));
+        let cancel = button(
+            w,
+            look::tr(look::Tr::Cancel),
+            Box::new(move |w| close(w, &s)),
+        );
         let (s, m) = (st.clone(), model.clone());
         let delete = button(
             w,
@@ -157,7 +247,6 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
                 close(w, &s);
             }),
         );
-        // Escape acts as Cancel (CF9).
         for b in [cancel, delete] {
             let s = st.clone();
             look::on_key(w, b, move |w, _n, ks, _r| {
@@ -169,7 +258,6 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             });
         }
         st.cancel.set(cancel);
-        // The keyboard starts on Cancel (CF8).
         if w.peek(st.pending).flatten().is_some() {
             w.set_focus(Some(cancel));
         }

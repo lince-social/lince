@@ -141,9 +141,16 @@ impl<H: Host> Stage<H> {
 
     fn replay_op(&mut self, op: &SceneOp, out: &mut Replayed) -> Result<(), ReplaySkip> {
         match op {
-            SceneOp::SetPlacement { value: PlacementValue::Summary(_) | PlacementValue::Content(_) | PlacementValue::Room(_), .. } => Err(ReplaySkip::NotOnStage),
+            SceneOp::SetPlacement {
+                value:
+                    PlacementValue::Summary(_) | PlacementValue::Content(_) | PlacementValue::Room(_),
+                ..
+            } => Err(ReplaySkip::NotOnStage),
             SceneOp::SetPlacement { pid, value } => {
-                let row = self.saved.row_of(*pid).ok_or(ReplaySkip::UnknownPid(*pid))?;
+                let row = self
+                    .saved
+                    .row_of(*pid)
+                    .ok_or(ReplaySkip::UnknownPid(*pid))?;
                 let before = self.seen(row);
                 self.replay_value(row, value)?;
                 out.touched(before);
@@ -151,19 +158,26 @@ impl<H: Host> Stage<H> {
                 Ok(())
             }
             SceneOp::Stack { pid, workspace, at } => {
-                let row = self.saved.row_of(*pid).ok_or(ReplaySkip::UnknownPid(*pid))?;
-                let to = self.saved.ws_of(*workspace).ok_or(ReplaySkip::UnknownPid(*workspace))?;
+                let row = self
+                    .saved
+                    .row_of(*pid)
+                    .ok_or(ReplaySkip::UnknownPid(*pid))?;
+                let to = self
+                    .saved
+                    .ws_of(*workspace)
+                    .ok_or(ReplaySkip::UnknownPid(*workspace))?;
                 let before = self.seen(row);
                 self.replay_stack(row, *pid, to, *workspace, at)?;
                 out.touched(before);
                 out.touched(self.seen(row));
                 Ok(())
             }
-            // A group's record: its members join and leave it by their own operations.
             SceneOp::AddGroup { .. } | SceneOp::RemoveGroup(_) | SceneOp::SetGroup(_) => Ok(()),
             SceneOp::AddPlacement(np) => self.replay_member(np, out),
-            // A workspace's arrangement (DS-85): its mode, columns and widths; the scroll stays.
-            SceneOp::SetWorkspace { pid, value: lince_scene::WorkspaceValue::Arrangement(a) } => {
+            SceneOp::SetWorkspace {
+                pid,
+                value: lince_scene::WorkspaceValue::Arrangement(a),
+            } => {
                 let ws = self.saved.ws_of(*pid).ok_or(ReplaySkip::UnknownPid(*pid))?;
                 self.set_arrangement(ws, a);
                 out.touched((ws, self.output_of_workspace(ws).is_some()));
@@ -178,7 +192,10 @@ impl<H: Host> Stage<H> {
     fn seen(&self, row: Row) -> (u8, bool) {
         let ws = self.shell.placements.workspace[row as usize];
         let canvas = self.screen_canvas(ws).unwrap_or(ws);
-        (canvas, !self.shell.placements.hidden(row) && self.output_of_workspace(ws).is_some())
+        (
+            canvas,
+            !self.shell.placements.hidden(row) && self.output_of_workspace(ws).is_some(),
+        )
     }
 
     fn replay_value(&mut self, row: Row, value: &PlacementValue) -> Result<(), ReplaySkip> {
@@ -191,13 +208,17 @@ impl<H: Host> Stage<H> {
             }
             PlacementValue::Natural(n) => {
                 if !(n[0] > 0.0 && n[1] > 0.0 && n[0].is_finite() && n[1].is_finite()) {
-                    return Err(ReplaySkip::Refused("a size that is not positive and finite"));
+                    return Err(ReplaySkip::Refused(
+                        "a size that is not positive and finite",
+                    ));
                 }
                 self.replay_natural(row, *n);
             }
             PlacementValue::Depth(d) => {
                 if !(d.is_finite() && *d >= 0.0) {
-                    return Err(ReplaySkip::Refused("a depth that is not finite and positive"));
+                    return Err(ReplaySkip::Refused(
+                        "a depth that is not finite and positive",
+                    ));
                 }
                 self.repose_row(row, |_, h| h[2] = d * 0.5);
             }
@@ -213,7 +234,11 @@ impl<H: Host> Stage<H> {
             }
             PlacementValue::Pin(p) => match p {
                 Some(p) => {
-                    let pin = ScreenPin { anchor: p.anchor, offset: p.offset, scale: p.scale };
+                    let pin = ScreenPin {
+                        anchor: p.anchor,
+                        offset: p.offset,
+                        scale: p.scale,
+                    };
                     if !pin.is_valid() {
                         return Err(ReplaySkip::Refused("a pin that is not valid"));
                     }
@@ -221,7 +246,6 @@ impl<H: Host> Stage<H> {
                 }
                 None => self.pin_row(row, None),
             },
-            // The per-item states, as the Program's flags at load (DS-86).
             PlacementValue::Flags(f) => self.apply_scene_flags(row, f.0, true),
             PlacementValue::Visibility(v) => {
                 let visible = match *v {
@@ -229,8 +253,14 @@ impl<H: Host> Stage<H> {
                     Visibility::EditMode => Visible::EditMode,
                     Visibility::OnDemand => Visible::Shown(false),
                     Visibility::Reveal { trigger, hide_ms } => {
-                        let t = self.saved.row_of(trigger).ok_or(ReplaySkip::UnknownPid(trigger))?;
-                        let (ContentRef::Native(item), ContentRef::Native(by)) = (self.shell.placements.content[row as usize], self.shell.placements.content[t as usize]) else {
+                        let t = self
+                            .saved
+                            .row_of(trigger)
+                            .ok_or(ReplaySkip::UnknownPid(trigger))?;
+                        let (ContentRef::Native(item), ContentRef::Native(by)) = (
+                            self.shell.placements.content[row as usize],
+                            self.shell.placements.content[t as usize],
+                        ) else {
                             return Err(ReplaySkip::Refused("only an element reveals an element"));
                         };
                         self.set_reveal(item, by, hide_ms);
@@ -241,7 +271,9 @@ impl<H: Host> Stage<H> {
             }
             PlacementValue::Layer(l) => self.set_row_layer(row, *l),
             PlacementValue::Group(g) => self.replay_group(row, *g),
-            PlacementValue::Summary(_) | PlacementValue::Content(_) | PlacementValue::Room(_) => return Err(ReplaySkip::NotOnStage),
+            PlacementValue::Summary(_) | PlacementValue::Content(_) | PlacementValue::Room(_) => {
+                return Err(ReplaySkip::NotOnStage);
+            }
         }
         Ok(())
     }
@@ -265,8 +297,9 @@ impl<H: Host> Stage<H> {
     /// pinned to the screen is placed by its pin: the scene keeps its position for when it is let
     /// go, the Stage has nothing to show.
     fn replay_pos(&mut self, row: Row, p: [f64; 3]) {
-        // A tiled member's own position waits for tiling to end (DS-85).
-        if self.is_screen_workspace(self.shell.placements.workspace[row as usize]) || self.set_tile_authored(row, Some(p), None) {
+        if self.is_screen_workspace(self.shell.placements.workspace[row as usize])
+            || self.set_tile_authored(row, Some(p), None)
+        {
             return;
         }
         self.replay_body(row, |s| {
@@ -308,7 +341,11 @@ impl<H: Host> Stage<H> {
 
     /// Changes a row's pose or half extents in place, damaging its box where it was and where it
     /// is.
-    fn repose_row(&mut self, row: Row, change: impl FnOnce(&mut crate::shell::placements::Pose, &mut [f32; 3])) {
+    fn repose_row(
+        &mut self,
+        row: Row,
+        change: impl FnOnce(&mut crate::shell::placements::Pose, &mut [f32; 3]),
+    ) {
         self.hold_back_row(row);
         let h = self.shell.placements.half_ext[row as usize];
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
@@ -317,17 +354,30 @@ impl<H: Host> Stage<H> {
         let i = row as usize;
         change(&mut pl.resolved[i], &mut pl.half_ext[i]);
         pl.refresh_bounds(row);
-        self.tables.roots.write(row, self.shell.placements.root(row));
-        self.shell.mark_placements_changed(self.shell.placements.workspace[i]);
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
+        self.shell
+            .mark_placements_changed(self.shell.placements.workspace[i]);
         self.damage_row(row, &b);
-        if let ContentRef::Native(item) = self.shell.placements.content[i] { self.publish_card_plane(item); }
+        if let ContentRef::Native(item) = self.shell.placements.content[i] {
+            self.publish_card_plane(item);
+        }
     }
 
     /// Applies a resolved box from an already authorized Stage placement operation.
-    pub(crate) fn place_row_box(&mut self, row: Row, pose: crate::shell::placements::Pose, half: [f32;3]) {
+    pub(crate) fn place_row_box(
+        &mut self,
+        row: Row,
+        pose: crate::shell::placements::Pose,
+        half: [f32; 3],
+    ) {
         let i = row as usize;
         if self.shell.placements.resolved[i] != pose || self.shell.placements.half_ext[i] != half {
-            self.repose_row(row, |p, h| { *p = pose; *h = half; });
+            self.repose_row(row, |p, h| {
+                *p = pose;
+                *h = half;
+            });
         }
     }
 
@@ -357,15 +407,32 @@ impl<H: Host> Stage<H> {
     /// carried there as a move to another workspace is when it is elsewhere, then at `at` inside
     /// its layer — above the named placement when it is in the same stacking order, else at the
     /// top.
-    fn replay_stack(&mut self, row: Row, pid: Pid, to: u8, to_pid: Pid, at: &ZAt) -> Result<(), ReplaySkip> {
+    fn replay_stack(
+        &mut self,
+        row: Row,
+        pid: Pid,
+        to: u8,
+        to_pid: Pid,
+        at: &ZAt,
+    ) -> Result<(), ReplaySkip> {
         let ws = self.shell.placements.workspace[row as usize];
         if self.screen_canvas(ws).unwrap_or(ws) != to {
             let what = match self.shell.placements.content[row as usize] {
                 ContentRef::Native(item) => Moved::Item(item),
                 ContentRef::Window(window) => Moved::Window(window),
-                ContentRef::None => return Err(ReplaySkip::Refused("a placement that shows nothing")),
+                ContentRef::None => {
+                    return Err(ReplaySkip::Refused("a placement that shows nothing"));
+                }
             };
-            self.carry_out_workspace_move(&WorkspaceMove { command: 0, to, to_pid: Some(to_pid), placements: vec![MovedPlacement { what, pid: Some(pid) }] });
+            self.carry_out_workspace_move(&WorkspaceMove {
+                command: 0,
+                to,
+                to_pid: Some(to_pid),
+                placements: vec![MovedPlacement {
+                    what,
+                    pid: Some(pid),
+                }],
+            });
         }
         let ws = self.shell.placements.workspace[row as usize];
         let Some(w) = self.shell.workspaces.get(ws as usize) else {
@@ -373,19 +440,32 @@ impl<H: Host> Stage<H> {
         };
         let layer = self.row_layer(row);
         let others: Vec<Row> = w.z_list.iter().copied().filter(|&r| r != row).collect();
-        let below = others.iter().filter(|&&r| self.row_layer(r) < layer).count();
-        let top = others.iter().filter(|&&r| self.row_layer(r) <= layer).count();
+        let below = others
+            .iter()
+            .filter(|&&r| self.row_layer(r) < layer)
+            .count();
+        let top = others
+            .iter()
+            .filter(|&&r| self.row_layer(r) <= layer)
+            .count();
         let index = match at {
             ZAt::Top => top,
             ZAt::Bottom => below,
-            ZAt::Above(q) => match self.saved.row_of(*q).and_then(|q| others.iter().position(|&r| r == q)) {
+            ZAt::Above(q) => match self
+                .saved
+                .row_of(*q)
+                .and_then(|q| others.iter().position(|&r| r == q))
+            {
                 Some(k) => (k + 1).clamp(below, top),
                 None => top,
             },
         };
         self.shell.place_in_stack(row, index);
         let h = self.shell.placements.half_ext[row as usize];
-        self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        self.damage_row(
+            row,
+            &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+        );
         Ok(())
     }
 
@@ -401,7 +481,11 @@ impl<H: Host> Stage<H> {
         let Content::Member { owner, key, .. } = &p.content else {
             return Err(ReplaySkip::NotOnStage);
         };
-        let Some(ContentRef::Native(owner)) = self.saved.row_of(*owner).map(|r| self.shell.placements.content[r as usize]) else {
+        let Some(ContentRef::Native(owner)) = self
+            .saved
+            .row_of(*owner)
+            .map(|r| self.shell.placements.content[r as usize])
+        else {
             return Err(ReplaySkip::NotOnStage);
         };
         let Some(card) = self.cards.card(owner, *key) else {
@@ -424,23 +508,48 @@ impl<H: Host> Stage<H> {
     }
 }
 
-impl<H:Host> Stage<H>{
+impl<H: Host> Stage<H> {
     /// Creates a runtime-only presentation row. Its identity lets the existing
     /// World slab/material APIs refer to it, without a saved Scene placement.
-    pub fn presentation_item(&mut self,workspace:u8,pid:Pid,pose:lince_wire::Pose,half:[f32;3])->Option<ItemId>{
-        let item=self.add_item_quiet(workspace,pose,half,0,crate::shell::placements::Authority::Authored)?;
-        self.set_item_pid(item,pid);
-        if let Some(row)=self.item_row(item){self.shell.placements.flags[row as usize]|=crate::shell::placements::pl_flags::PRESENTATION;}
-        self.set_item_flags(item,lince_scene::PlacementFlags(lince_scene::PlacementFlags::NON_INTERACTIVE|lince_scene::PlacementFlags::FLOATING));
+    pub fn presentation_item(
+        &mut self,
+        workspace: u8,
+        pid: Pid,
+        pose: lince_wire::Pose,
+        half: [f32; 3],
+    ) -> Option<ItemId> {
+        let item = self.add_item_quiet(
+            workspace,
+            pose,
+            half,
+            0,
+            crate::shell::placements::Authority::Authored,
+        )?;
+        self.set_item_pid(item, pid);
+        if let Some(row) = self.item_row(item) {
+            self.shell.placements.flags[row as usize] |=
+                crate::shell::placements::pl_flags::PRESENTATION;
+        }
+        self.set_item_flags(
+            item,
+            lince_scene::PlacementFlags(
+                lince_scene::PlacementFlags::NON_INTERACTIVE
+                    | lince_scene::PlacementFlags::FLOATING,
+            ),
+        );
         Some(item)
     }
 
     /// Follows the owning Record without a journal write, layout request or
     /// input gesture. Damages the old and new bounds only when the pose changes.
-    pub fn place_presentation(&mut self,item:ItemId,pose:lince_wire::Pose,half:[f32;3]){
-        let Some(row)=self.item_row(item)else{return};
-        let i=row as usize;
-        if self.shell.placements.flags[i]&crate::shell::placements::pl_flags::PRESENTATION==0{return;}
-        self.place_row_box(row,pose,half);
+    pub fn place_presentation(&mut self, item: ItemId, pose: lince_wire::Pose, half: [f32; 3]) {
+        let Some(row) = self.item_row(item) else {
+            return;
+        };
+        let i = row as usize;
+        if self.shell.placements.flags[i] & crate::shell::placements::pl_flags::PRESENTATION == 0 {
+            return;
+        }
+        self.place_row_box(row, pose, half);
     }
 }

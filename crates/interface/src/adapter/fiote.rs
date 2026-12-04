@@ -10,7 +10,7 @@ mod listening;
 mod speaking;
 use super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
-pub(super) use audio::{Voice, Input as SpeechInput, encode as encode_speech};
+pub(super) use audio::{Input as SpeechInput, Voice, encode as encode_speech};
 use lince_fiote_castle::session::{PREFIX, SPEECH, Status, WATCH, Watch};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -40,8 +40,10 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     let mut request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     use cell::FioteRequest::*;
     let directories = match &mut request {
-        AgentConfigure { config, .. } | AgentDiscover { config, .. }
-        | AgentCheck { config, .. } | AgentOptions { config, .. } => Some(&mut config.additional_directories),
+        AgentConfigure { config, .. }
+        | AgentDiscover { config, .. }
+        | AgentCheck { config, .. }
+        | AgentOptions { config, .. } => Some(&mut config.additional_directories),
         SessionDirectories { directories, .. } => Some(directories),
         _ => None,
     };
@@ -49,12 +51,21 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         let mut unique = std::collections::HashSet::new();
         for path in dirs.iter_mut() {
             let Some(line) = path.to_str() else { continue };
-            let Some((_, grant)) = line.rsplit_once(" [file:") else { continue };
-            let Some(grant) = grant.strip_suffix(']') else { continue };
-            let token = engine::file_grants::GrantToken::parse(grant).ok_or("Invalid directory grant")?;
-            *path = cell.engine.file_grants.grant(token)
+            let Some((_, grant)) = line.rsplit_once(" [file:") else {
+                continue;
+            };
+            let Some(grant) = grant.strip_suffix(']') else {
+                continue;
+            };
+            let token =
+                engine::file_grants::GrantToken::parse(grant).ok_or("Invalid directory grant")?;
+            *path = cell
+                .engine
+                .file_grants
+                .grant(token)
                 .filter(|g| g.scope == engine::file_grants::Scope::Folder)
-                .ok_or("Choose the directory again. Its folder grant has expired.")?.path;
+                .ok_or("Choose the directory again. Its folder grant has expired.")?
+                .path;
         }
         dirs.retain(|path| unique.insert(path.clone()));
     }
@@ -88,13 +99,12 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
         }
     };
     let mut previous = None;
-    // The Fiote the status is about (a Directory request names none until it answers).
     let mut record = match &request {
-        cell::FioteRequest::Inspect { record } | cell::FioteRequest::InspectDashboard { record } => record.clone(),
+        cell::FioteRequest::Inspect { record }
+        | cell::FioteRequest::InspectDashboard { record } => record.clone(),
         _ => String::new(),
     };
     loop {
-        // Taken before the status, so a change while it is read is seen at the next look.
         let seen = (!record.is_empty()).then_some(host.live_digest(&record).await);
         let status = transport::fiote::Service::handle(host, request.clone()).await?;
         let pending =
@@ -108,10 +118,6 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
             });
             previous = Some(next);
         }
-        // Private agent tasks do not all emit Record changes. While one works (a run, a question,
-        // a sign-in) the status is read again each second; at rest, a change in the data, or in
-        // what the Fiote holds in memory (its digest, looked at every 2 s with no query), reads it
-        // again, so a view at rest wakes no other thread.
         if pending || answered != record || seen.is_none() {
             record = answered;
             let delay = Duration::from_secs(if pending { 1 } else { 2 });
@@ -132,10 +138,13 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
 
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
-        if let Some(body)=spec.strip_prefix(crate::fiote::login::PREFIX) {
-            let identity=serde_json::from_str(body).map_err(|e|e.to_string());
-            let cell=self.runtime.clone();
-            self.runs.start(id,false,move|ctx|Box::pin(async move{crate::fiote::login::serve(cell,identity?,ctx).await}));return true;
+        if let Some(body) = spec.strip_prefix(crate::fiote::login::PREFIX) {
+            let identity = serde_json::from_str(body).map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move { crate::fiote::login::serve(cell, identity?, ctx).await })
+            });
+            return true;
         }
         if let Some(body) = spec.strip_prefix(lince_fiote_castle::session::assistant::PREFIX) {
             let request = serde_json::from_str(body).map_err(|e| e.to_string());

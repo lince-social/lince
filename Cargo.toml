@@ -282,8 +282,7 @@ opt-level = 2
 
 # The interface core's physics and text shaping run on every frame, so development builds
 # optimise them too: at opt-level 0 a debug run of lince-interface cannot step 1,000 cards at 120 Hz.
-# The third-party crates compile once; the Program's measured builds raise all of these to 3
-# (crates/interface/scripts/build-measure.sh).
+# The third-party crates compile once.
 [profile.dev.package.lince-dynamics]
 opt-level = 2
 

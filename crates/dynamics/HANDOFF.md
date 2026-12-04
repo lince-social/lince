@@ -299,8 +299,7 @@ Built and tested: everything in the table. 44 unit tests and 58 integration test
 default build (planar engine for flat worlds); round 1 also ran the whole suite on rapier alone
 (`--no-default-features --features f64,block-solver`).
 
-Round 2 figures (quiet window, 25 November; `DECISIONS.md` "Round 2 measurements",
-`.agents/reports/interface-architecture/measurements/2026-11-25-dynamics-round2/`): H1 0.920 ms
+Round 2 figures (quiet window, 25 November; `DECISIONS.md` "Round 2 measurements"): H1 0.920 ms
 per step (11 % of a core while warm; round 1 2.23 ms); H1 at 2,048 cards 2.68 ms; a drag through
 1,000 linked cards moves 92 cards and rests 2.63 s after the release (single heat: 1,000 cards,
 11.0 s), 0.65 s of thread CPU (4.44 s); snapshot assembly and merging 0.01–0.02 ms per tick.
@@ -336,62 +335,45 @@ Round 2, what changed and why:
 
 ## Build, test, measure
 
-All cargo commands through the shared guard (07 §4); `scripts/cargo.sh` wraps it. Give long
-commands a long `timeout`: the guard's waits for other workstreams' locks count against it.
-
 ```sh
 # From the repository root.
-crates/dynamics/scripts/cargo.sh test -p lince-dynamics --release
-crates/dynamics/scripts/cargo.sh clippy -p lince-dynamics --all-targets --no-deps
-crates/dynamics/scripts/cargo.sh build --release -p lince-dynamics --bins
+cargo test -p lince-dynamics --release
+cargo clippy -p lince-dynamics --all-targets --no-deps
+cargo build --release -p lince-dynamics --bins
 # Rapier only (every world on rapier):
-crates/dynamics/scripts/cargo.sh test -p lince-dynamics --release --no-default-features --features f64,block-solver
+cargo test -p lince-dynamics --release --no-default-features --features f64,block-solver
 
-# Benches (any heavy run through the run guard):
-T=.agents/reports/interface-architecture/tools
-B=target/next-dynamics/release
-$T/run-guarded.sh dynamics $B/dynamics-h1 [--cards 2048] [--json]
-$T/run-guarded.sh dynamics $B/dynamics-view [--resize-window 5 | --no-resize | --open] [--drag 4 [--drop]] [--no-prelayout] [--json]
-$T/run-guarded.sh dynamics $B/dynamics-view --world-only [...]   # the same on a World: deterministic, fast
+# Benches:
+R="cargo run --release -p lince-dynamics --bin"
+$R dynamics-h1 -- [--cards 2048] [--json]
+$R dynamics-view -- [--resize-window 5 | --no-resize | --open] [--drag 4 [--drop]] [--no-prelayout] [--json]
+$R dynamics-view -- --world-only [...]   # the same on a World: deterministic, fast
 #   --world-only extras: --global-heat (restart the whole layout once at rest: how far it moves),
 #   --converge (run the layout to rest first), --diag (how deep overlaps form),
 #   --max-acc A --max-speed V --grow G --fade-damping D --hold H (Tuning)
-$T/run-guarded.sh dynamics $B/dynamics-spatial [--bodies 2000] [--max S] [--gravity G] [--damping C] [--friction F] \
+$R dynamics-spatial -- [--bodies 2000] [--max S] [--gravity G] [--damping C] [--friction F] \
     [--no-lone] [--wake-speed V] [--diag] [--drag S] [--thread [--after S]] [--json]   # spatial piles (D-49)
 #   round 6: [--seed S] (report rest times over ≥ 5 seeds: the tail is chaotic) [--landing S]
 #   [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground] [--mover-reach R] [--corrective V]
-$T/run-guarded.sh dynamics $B/dynamics-rooms [--fine-models] [--model-triangles N] [the same options]   # the H2 room
+cargo run --release -p lince-dynamics-rooms --bin dynamics-rooms -- [--fine-models] [--model-triangles N] [the same options]   # the H2 room
 # Phases of each step (rapier's own timers) and the census at slow steps: build with the feature
-crates/dynamics/scripts/cargo.sh build --release -p lince-dynamics -p lince-dynamics-rooms --bins --features lince-dynamics/profile
+cargo build --release -p lince-dynamics -p lince-dynamics-rooms --bins --features lince-dynamics/profile
 LINCE_DYNAMICS_TRACE=1 <any program running the thread>   # heat, restarts, commands per second
-
-# Measured figures: takes the lock with take-lock.sh (2 minutes after the last release), waits
-# for quiet, three runs round-robin with the ambient recorded, holds at most ~19 minutes,
-# releases with release-lock.sh.
-crates/dynamics/scripts/measure.sh <out-dir> "<what>" label=target/next-dynamics/bins/<binary> [args] -- ...
 ```
 
-Round 6: `build-snapshot.sh <rev> <name> --release -p lince-dynamics -p lince-dynamics-rooms --bins
-[--features lince-dynamics/profile]` keeps `bins/<name>-dynamics-rooms` too; round 6's holds:
-`measurements/2026-11-26-dynamics-round6/hold{1,2}/`.
-
-Round 7: `RUNS=1 measure.sh …` runs each configuration once — give each seed its own label
-(`h2-2k-after-s3=…/dynamics-rooms --bodies 2000 --seed 3 …`), the seeds being the runs of a figure
-(rest times are chaotic: report median [min–max] over ≥ 5 seeds). Round 7's holds:
-`measurements/2026-11-27-dynamics-round7/hold{A,B,C,D}/` (the scripts that ran C and D are
-`holdC.sh`, `holdD.sh` in the session's scratch: one binary, before and after by flags, round-robin
-by seed). New bench options (both spatial benches): `--arrive N --every-ticks T` (a staggered drop,
+Measured figures: on a quiet machine, three runs round-robin with the ambient recorded. Rest
+times are chaotic: each seed is a run of a figure (`--bodies 2000 --seed 3 …`); report median
+[min–max] over ≥ 5 seeds. Round 7 (holds A–D) ran one binary, before and after by flags,
+round-robin by seed. New bench options (both spatial benches): `--arrive N --every-ticks T` (a staggered drop,
 as an overflowing command ring hands one over: `--arrive 959 --every-ticks 2` is the real thread's
 pattern for 2,000 cards with H2's 64 statics), `--contact-hz F`, `--static-hz F`, `--still-time S`,
 `--settle-time S`, `--sleep-under-load`, `--no-ccd`; `dynamics-rooms --fine-models` (the old
 level) or `--model-error E`. The JSON reports `lifted` (D-57's net) beside `fallen`, and with the
 feature `profile` the phases include `ccd` (rapier's time-of-impact pass), `update`,
 `constraints`, `manifolds` and `points`.
-Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
-(a pipeline once masked a failed build and measured a stale binary). Measured binaries come from
-a clean snapshot of a commit: `crates/dynamics/scripts/build-snapshot.sh <rev> <name>` keeps
-`bins/<name>-dynamics-{h1,view,spatial}` with a `.tree` file each; round 5's session:
-`measurements/2026-11-26-dynamics-round5/` (`measure.sh` with r4/r5 binaries, 24 runs, 233 s).
+Check each measured binary's JSON `engine` label (a pipeline once masked a failed build and
+measured a stale binary). Measured binaries come from a clean snapshot of a commit, with the
+tree each was built from kept beside it; round 5's session ran r4/r5 binaries, 24 runs, 233 s.
 
 ## Public API
 

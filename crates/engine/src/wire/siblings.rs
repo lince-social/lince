@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: fn unexpected.
-// BeautifulRust (baseline lines):
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 130.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 130.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 7.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   7.
 
 use super::{
     ALPN_SYNC, Connection, DIAL_TIMEOUT, EndpointAddr, EndpointId, Wire, WireRequest, WireResponse,
@@ -40,7 +31,12 @@ impl Engine {
         } else {
             None
         };
-        if signed.roster.cells.iter().all(|cell| ours.as_ref().is_some_and(|ours| cell.cell_uid == ours.uid)) {
+        if signed
+            .roster
+            .cells
+            .iter()
+            .all(|cell| ours.as_ref().is_some_and(|ours| cell.cell_uid == ours.uid))
+        {
             return Ok(serde_json::json!({"cells": [], "recovery": recovery}));
         }
         let states = store::peer_delivery::list(&self.store.pool, &organ.uid).await?;
@@ -66,7 +62,9 @@ impl Wire {
         if !crate::roster::roster_signature_is_valid(&signed) {
             return Ok(());
         }
-        for (cell_uid, node_id, addresses) in store::peer_delivery::routes(&self.engine.store.pool, &organ.uid).await? {
+        for (cell_uid, node_id, addresses) in
+            store::peer_delivery::routes(&self.engine.store.pool, &organ.uid).await?
+        {
             if !signed
                 .roster
                 .cells
@@ -79,7 +77,8 @@ impl Wire {
                 continue;
             };
             let mut addr = EndpointAddr::new(id);
-            for socket in addresses.iter()
+            for socket in addresses
+                .iter()
                 .take(16)
                 .filter_map(|text| text.parse::<std::net::SocketAddr>().ok())
             {

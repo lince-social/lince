@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn temp_store, fn assert_durable_settings, fn acquire_all, fn assert_pool_is_durable.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

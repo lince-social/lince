@@ -141,8 +141,6 @@ fn rewrite_svg_tag<'a>(
             let value = attribute
                 .normalized_value(XmlVersion::Implicit1_0)
                 .map_err(|error| error.to_string())?;
-            // An unloadable reference becomes an empty `href`, so the rest of
-            // the SVG still renders.
             let replacement = if value.starts_with('#') {
                 value
             } else {

@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn fixture, fn page, fn
-//   geometry_pages_cover_three_hundred_once_and_bind_continuations_to_viewport_and_viewer.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 37, 40, 313.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 313.
 
 #![cfg(test)]
 
@@ -13,8 +6,12 @@ mod support;
 
 use engine::{Engine, actions::Action};
 use nucleus::vocabulary::SavedLocationCommand;
-use serde_json::{Value, json};
-use std::{collections::BTreeSet, time::Instant};
+use serde_json::Value;
+#[cfg(feature = "measure")]
+use serde_json::json;
+use std::collections::BTreeSet;
+#[cfg(feature = "measure")]
+use std::time::Instant;
 
 async fn fixture(count: usize) -> (Engine, Vec<String>) {
     let engine = support::engine().await;
@@ -304,41 +301,57 @@ fn fixed_ten_thousand_record_source_has_bounded_pages_and_measured_one_and_four_
             after = result["next_after"].as_str().map(str::to_owned);
         }
         assert_eq!(seen.len(), 10_000);
-        let mut measurements = Vec::new();
-        for views in [1, 4] {
-            for _ in 0..10 {
-                page(&engine, &records, None, "warm", bounds, None)
-                    .await
-                    .unwrap();
-            }
-            let mut samples = Vec::new();
-            for _ in 0..100 {
-                let queries = (0..views).map(|_| async {
-                    let started = Instant::now();
-                    let result = page(&engine, &records, None, "measure", bounds, None)
+        #[cfg(feature = "measure")]
+        {
+            let mut measurements = Vec::new();
+            for views in [1, 4] {
+                for _ in 0..10 {
+                    page(&engine, &records, None, "warm", bounds, None)
                         .await
                         .unwrap();
-                    assert!(result["features"].as_array().unwrap().len() <= 128);
-                    started.elapsed().as_micros() as u64
-                });
-                samples.extend(futures::future::join_all(queries).await);
+                }
+                let mut samples = Vec::new();
+                for _ in 0..100 {
+                    let queries = (0..views).map(|_| async {
+                        let started = Instant::now();
+                        let result = page(&engine, &records, None, "measure", bounds, None)
+                            .await
+                            .unwrap();
+                        assert!(result["features"].as_array().unwrap().len() <= 128);
+                        started.elapsed().as_micros() as u64
+                    });
+                    samples.extend(futures::future::join_all(queries).await);
+                }
+                samples.sort();
+                let p95 = samples[(samples.len() * 95).div_ceil(100) - 1];
+                measurements.push(json!({"views":views,"samples":samples.len(),"p95_micros":p95}));
             }
-            samples.sort();
-            let p95 = samples[(samples.len() * 95).div_ceil(100) - 1];
-            measurements.push(json!({"views":views,"samples":samples.len(),"p95_micros":p95}));
+            let artifact = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/transfer-validation/map-query-measurements.json");
+            std::fs::create_dir_all(artifact.parent().unwrap()).unwrap();
+            let cpu = std::fs::read_to_string("/proc/cpuinfo")
+                .ok()
+                .and_then(|text| {
+                    text.lines()
+                        .find(|line| line.starts_with("model name"))
+                        .map(str::to_owned)
+                });
+            let memory = std::fs::read_to_string("/proc/self/status")
+                .ok()
+                .map(|text| {
+                    text.lines()
+                        .filter(|line| line.starts_with("VmHWM:") || line.starts_with("VmRSS:"))
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                });
+            std::fs::write(&artifact, serde_json::to_vec_pretty(&json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debug_assertions":cfg!(debug_assertions),"reference_cpu":cpu,"process_memory":memory,"memory_scope":"Process high-water RSS and current RSS, not live map allocation or GPU memory","features":10_000,"measurements":measurements})).unwrap()).unwrap();
+            assert!(
+                measurements
+                    .iter()
+                    .all(|value| value["p95_micros"].as_u64().unwrap() <= 250_000),
+                "{}",
+                artifact.display()
+            );
         }
-        let artifact = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/transfer-validation/map-query-measurements.json");
-        std::fs::create_dir_all(artifact.parent().unwrap()).unwrap();
-        let cpu=std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|text|text.lines().find(|line|line.starts_with("model name")).map(str::to_owned));
-        let memory=std::fs::read_to_string("/proc/self/status").ok().map(|text|text.lines().filter(|line|line.starts_with("VmHWM:")||line.starts_with("VmRSS:")).map(str::to_owned).collect::<Vec<_>>());
-        std::fs::write(&artifact, serde_json::to_vec_pretty(&json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debug_assertions":cfg!(debug_assertions),"reference_cpu":cpu,"process_memory":memory,"memory_scope":"Process high-water RSS and current RSS, not live map allocation or GPU memory","features":10_000,"measurements":measurements})).unwrap()).unwrap();
-        assert!(
-            measurements
-                .iter()
-                .all(|value| value["p95_micros"].as_u64().unwrap() <= 250_000),
-            "{}",
-            artifact.display()
-        );
     });
 }

@@ -19,7 +19,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use lince_content::world::World;
-use lince_scene::{Cameras, Dim, FlatCamera, Pid, Scene, SceneOp, SpatialCamera, WorkspaceValue, WorldPos};
+use lince_scene::{
+    Cameras, Dim, FlatCamera, Pid, Scene, SceneOp, SpatialCamera, WorkspaceValue, WorldPos,
+};
 use lince_stage::host::Host;
 use lince_stage::stage::Stage;
 use lince_wire::ItemId;
@@ -52,15 +54,27 @@ impl Load {
     /// Area).
     pub fn of(scene: &Scene, ws: Pid, skip: Pid) -> Load {
         Load {
-            view3d: scene.workspaces.get(&ws).map(|w| w.view3d).unwrap_or_default(),
+            view3d: scene
+                .workspaces
+                .get(&ws)
+                .map(|w| w.view3d)
+                .unwrap_or_default(),
             pid: ws,
-            cameras: scene.workspaces.get(&ws).map(|w| w.cameras).unwrap_or_default(),
+            cameras: scene
+                .workspaces
+                .get(&ws)
+                .map(|w| w.cameras)
+                .unwrap_or_default(),
             elements: crate::elements::saved(scene, ws),
             restored: crate::store::restorable(scene, ws, skip),
             groups: crate::adding::saved_groups(scene, ws),
             programs: crate::programs::saved_places(scene, ws),
             spatial: None,
-            arrangement: scene.workspaces.get(&ws).map(|w| w.arrangement.clone()).unwrap_or_default(),
+            arrangement: scene
+                .workspaces
+                .get(&ws)
+                .map(|w| w.arrangement.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -74,10 +88,24 @@ impl Load {
 /// The saved workspaces other than `shown` as the Stage places them at start (P-44): those not in
 /// the trash, those in it (held until restored), and the user's order of all those not in it; a
 /// spatial one with its World's records, its models read from `assets` (P-47).
-pub fn loads(scene: &Scene, shown: Pid, assets: &std::path::Path) -> (Vec<Load>, Vec<Load>, Vec<Pid>) {
+pub fn loads(
+    scene: &Scene,
+    shown: Pid,
+    assets: &std::path::Path,
+) -> (Vec<Load>, Vec<Load>, Vec<Pid>) {
     let trashed = |pid: Pid| crate::trash::trashed_at(scene, pid).is_some();
-    let (held, others): (Vec<Load>, Vec<Load>) = scene.workspaces_in_order().into_iter().filter(|w| w.pid != shown).map(|w| Load::of(scene, w.pid, Pid::NIL).with_world(scene, assets)).partition(|l| trashed(l.pid));
-    let order = scene.workspaces_in_order().into_iter().map(|w| w.pid).filter(|&p| !trashed(p)).collect();
+    let (held, others): (Vec<Load>, Vec<Load>) = scene
+        .workspaces_in_order()
+        .into_iter()
+        .filter(|w| w.pid != shown)
+        .map(|w| Load::of(scene, w.pid, Pid::NIL).with_world(scene, assets))
+        .partition(|l| trashed(l.pid));
+    let order = scene
+        .workspaces_in_order()
+        .into_iter()
+        .map(|w| w.pid)
+        .filter(|&p| !trashed(p))
+        .collect();
     (others, held, order)
 }
 
@@ -118,38 +146,66 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
     stage.set_workspace_camera(ws, centre, zoom);
     let elements = crate::elements::place(stage, ws, &load.elements);
     let mut placed: HashMap<Pid, ItemId> = elements.iter().map(|e| (e.pid, e.item)).collect();
-    // The bell is revealed by the corner mark among the elements (P-69).
-    let ids = crate::adding::place_with(stage, ws, [0.0, 0.0], &load.restored, load.spatial.is_some(), &placed);
-    placed.extend(load.restored.iter().zip(&ids).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
+    let ids = crate::adding::place_with(
+        stage,
+        ws,
+        [0.0, 0.0],
+        &load.restored,
+        load.spatial.is_some(),
+        &placed,
+    );
+    placed.extend(
+        load.restored
+            .iter()
+            .zip(&ids)
+            .filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))),
+    );
     crate::adding::regroup(stage, &load.groups, &placed);
     let world = load.spatial.as_ref().map(|s| {
         crate::world3d::place_carriers(stage, ws, &s.carriers);
         let world = stage.world_install(ws, s.records.clone());
-        // Its lights' drivers (`3d.light-drive`): each scales its light by the task reading the
-        // Program gives it.
         for change in s.index.drive_changes() {
             stage.world_change(ws, change);
         }
-        // The Stage shows it in 3D through its saved camera whenever a canvas shows it, whoever
-        // switched (DS-63).
         let a = aspect(stage);
-        stage.set_workspace_spatial(ws, Some((world, lince_world::records::camera(&load.cameras.spatial, a))));
+        stage.set_workspace_spatial(
+            ws,
+            Some((
+                world,
+                lince_world::records::camera(&load.cameras.spatial, a),
+            )),
+        );
         world
     });
-    // Free or tiled as saved, once its members are placed (stage DS-85).
     stage.set_arrangement(ws, &load.arrangement);
-    Placed { pid: load.pid, stage: ws, elements, restored: load.restored.iter().cloned().zip(ids).collect(), world }
+    Placed {
+        pid: load.pid,
+        stage: ws,
+        elements,
+        restored: load.restored.iter().cloned().zip(ids).collect(),
+        world,
+    }
 }
 
 /// Whether two 3D cameras are one within the rounding of a round trip through the World's camera.
 fn same_3d(a: &SpatialCamera, b: &SpatialCamera) -> bool {
     let (pa, pb) = (a.pos.to_units(), b.pos.to_units());
-    pa.iter().zip(pb).all(|(x, y)| (x - y).abs() <= 1e-6 * x.abs().max(1.0)) && a.orient.iter().zip(b.orient).all(|(x, y)| (x - y).abs() <= 1e-6) && (a.fov_y - b.fov_y).abs() <= 1e-6 && (a.near - b.near).abs() <= 1e-6
+    pa.iter()
+        .zip(pb)
+        .all(|(x, y)| (x - y).abs() <= 1e-6 * x.abs().max(1.0))
+        && a.orient
+            .iter()
+            .zip(b.orient)
+            .all(|(x, y)| (x - y).abs() <= 1e-6)
+        && (a.fov_y - b.fov_y).abs() <= 1e-6
+        && (a.near - b.near).abs() <= 1e-6
 }
 
 /// The aspect of output 0's canvas, for a 3D camera.
 fn aspect<H: Host>(stage: &Stage<H>) -> f32 {
-    stage.output_descs().first().map_or(16.0 / 9.0, |o| o.width.max(1) as f32 / o.height.max(1) as f32)
+    stage.output_descs().first().map_or(16.0 / 9.0, |o| {
+        o.width.max(1) as f32 / o.height.max(1) as f32
+    })
 }
 
 /// One saved workspace on the Stage thread.
@@ -182,7 +238,17 @@ pub struct Spaces {
 impl Spaces {
     /// One placed workspace: the canvas the Program starts with.
     pub fn one(pid: Pid, stage: u8) -> Spaces {
-        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }], world_rev: 0, readings: HashMap::new() }
+        Spaces {
+            spaces: vec![Space {
+                pid,
+                stage: Some(stage),
+                cameras: Cameras::default(),
+                held: None,
+                world: None,
+            }],
+            world_rev: 0,
+            readings: HashMap::new(),
+        }
     }
 
     /// Saved workspace `pid` is Stage workspace `stage`, seen with `cameras` when saved.
@@ -193,13 +259,23 @@ impl Spaces {
                 s.cameras = cameras;
                 s.held = None;
             }
-            None => self.spaces.push(Space { pid, stage: Some(stage), cameras, held: None, world: None }),
+            None => self.spaces.push(Space {
+                pid,
+                stage: Some(stage),
+                cameras,
+                held: None,
+                world: None,
+            }),
         }
     }
 
     /// Saved workspace `pid`'s World, installed from `load`'s records (P-47).
     pub fn set_world(&mut self, pid: Pid, world: Option<usize>, load: &Load) {
-        if let (Some(s), Some(world), Some(sp)) = (self.spaces.iter_mut().find(|s| s.pid == pid), world, load.spatial.as_ref()) {
+        if let (Some(s), Some(world), Some(sp)) = (
+            self.spaces.iter_mut().find(|s| s.pid == pid),
+            world,
+            load.spatial.as_ref(),
+        ) {
             s.world = Some((world, sp.index.clone()));
             self.world_rev += 1;
         }
@@ -208,17 +284,28 @@ impl Spaces {
     /// Saved workspace `load` is in the trash: placed if it is restored.
     pub fn hold(&mut self, load: Load) {
         if !self.spaces.iter().any(|s| s.pid == load.pid) {
-            self.spaces.push(Space { pid: load.pid, stage: None, cameras: load.cameras, held: Some(load), world: None });
+            self.spaces.push(Space {
+                pid: load.pid,
+                stage: None,
+                cameras: load.cameras,
+                held: Some(load),
+                world: None,
+            });
         }
     }
 
     pub fn stage_of(&self, pid: Pid) -> Option<u8> {
-        self.spaces.iter().find(|s| s.pid == pid).and_then(|s| s.stage)
+        self.spaces
+            .iter()
+            .find(|s| s.pid == pid)
+            .and_then(|s| s.stage)
     }
 
     /// Whether Stage workspace `stage` has a World (it is, or was in this run, spatial).
     pub fn has_world(&self, stage: u8) -> bool {
-        self.spaces.iter().any(|s| s.stage == Some(stage) && s.world.is_some())
+        self.spaces
+            .iter()
+            .any(|s| s.stage == Some(stage) && s.world.is_some())
     }
 
     /// Moves whenever a World's records, a workspace's World or its mode changed.
@@ -229,7 +316,11 @@ impl Spaces {
     /// Where the mesh effect of placement `placement` goes (F5's albedo rule, P-85): the World
     /// and slot of the material its slab shows (`3d.material`), with the material's id, while its
     /// workspace shows in 3D and its World has that material.
-    pub fn material_of<H: Host>(&self, stage: &Stage<H>, placement: Pid) -> Option<(usize, u16, Pid)> {
+    pub fn material_of<H: Host>(
+        &self,
+        stage: &Stage<H>,
+        placement: Pid,
+    ) -> Option<(usize, u16, Pid)> {
         self.spaces.iter().find_map(|s| {
             let (ws, (_, index)) = (s.stage?, s.world.as_ref()?);
             let material = index.slab_material(placement)?;
@@ -239,7 +330,11 @@ impl Spaces {
     }
 
     pub fn pid_of(&self, stage: u8) -> Option<Pid> {
-        self.spaces.iter().find(|s| s.stage == Some(stage)).map(|s| s.pid).filter(|p| !p.is_nil())
+        self.spaces
+            .iter()
+            .find(|s| s.stage == Some(stage))
+            .map(|s| s.pid)
+            .filter(|p| !p.is_nil())
     }
 
     /// The Stage workspace of the first saved workspace placed (the canvas the Program started
@@ -270,7 +365,9 @@ impl Spaces {
     /// shows in 3D through the camera it kept. False when the Stage does not hold it or refuses (a
     /// screen workspace).
     pub fn show<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, item: Option<ItemId>) -> bool {
-        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(0)) else { return false };
+        let (Some(ws), Some(view)) = (self.stage_of(pid), stage.canvas_view(0)) else {
+            return false;
+        };
         if !stage.set_view_workspace(view, ws) {
             return false;
         }
@@ -283,11 +380,19 @@ impl Spaces {
     /// Hands the World of each spatial workspace the change a saved operation makes to it (P-47).
     pub fn world_changes<H: Host>(&mut self, stage: &mut Stage<H>, ops: &[SceneOp]) {
         for op in ops {
-            if let SceneOp::SetWorkspace {pid, value:WorkspaceValue::View3d(settings)} = op
-                && let Some(ws) = self.stage_of(*pid) { stage.set_workspace_view3d(ws,*settings); }
+            if let SceneOp::SetWorkspace {
+                pid,
+                value: WorkspaceValue::View3d(settings),
+            } = op
+                && let Some(ws) = self.stage_of(*pid)
+            {
+                stage.set_workspace_view3d(ws, *settings);
+            }
         }
         for s in self.spaces.iter_mut() {
-            let (Some(ws), Some((_, index))) = (s.stage, s.world.as_mut()) else { continue };
+            let (Some(ws), Some((_, index))) = (s.stage, s.world.as_mut()) else {
+                continue;
+            };
             for op in ops {
                 if let Some(change) = index.change(s.pid, op) {
                     stage.world_change(ws, change);
@@ -295,21 +400,26 @@ impl Spaces {
                 }
             }
         }
-        // A light attached or driven since: it takes its element's reading.
         self.give_readings(stage);
     }
 
     /// The task readings of placements (`None`: it has none any more), from the shader effects of
     /// the Records their items show: each given to the lights attached to it (the old light
     /// drivers, `3d.light-drive`).
-    pub fn light_readings<H: Host>(&mut self, stage: &mut Stage<H>, readings: &[(Pid, Option<lince_scene::spatial::TaskReading>)]) {
+    pub fn light_readings<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        readings: &[(Pid, Option<lince_scene::spatial::TaskReading>)],
+    ) {
         for &(placement, reading) in readings {
             match reading {
                 Some(r) => self.readings.insert(placement, r),
                 None => self.readings.remove(&placement),
             };
             for s in &self.spaces {
-                let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else { continue };
+                let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else {
+                    continue;
+                };
                 if index.holds(placement) {
                     for light in index.attached_lights(placement) {
                         stage.world_light_reading(ws, light, reading);
@@ -323,7 +433,9 @@ impl Spaces {
     /// what changed).
     fn give_readings<H: Host>(&self, stage: &mut Stage<H>) {
         for s in &self.spaces {
-            let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else { continue };
+            let (Some(ws), Some((_, index))) = (s.stage, s.world.as_ref()) else {
+                continue;
+            };
             for (placement, reading) in &self.readings {
                 for light in index.attached_lights(*placement) {
                     stage.world_light_reading(ws, light, Some(*reading));
@@ -334,11 +446,18 @@ impl Spaces {
 
     /// Places a held workspace (restored from the trash), with its saved Program placements;
     /// `None` when it is placed already, unknown, or the Stage holds as many as it can.
-    pub fn restore<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid) -> Option<(Placed, Vec<crate::programs::SavedPlace>)> {
+    pub fn restore<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        pid: Pid,
+    ) -> Option<(Placed, Vec<crate::programs::SavedPlace>)> {
         if self.count() >= MAX_PLACED {
             return None;
         }
-        let s = self.spaces.iter_mut().find(|s| s.pid == pid && s.stage.is_none())?;
+        let s = self
+            .spaces
+            .iter_mut()
+            .find(|s| s.pid == pid && s.stage.is_none())?;
         let load = s.held.take()?;
         let placed = place(stage, &load);
         s.stage = Some(placed.stage);
@@ -355,28 +474,50 @@ impl Spaces {
     /// Flat: it keeps the 3D camera it was seen with for the way back, and its World stays. The
     /// scene operation that saves its cameras with the new mode (`Cameras::dim`, the flat camera as
     /// the Stage holds it); `None` when it is in that mode already or unknown.
-    pub fn set_spatial<H: Host>(&mut self, stage: &mut Stage<H>, pid: Pid, spatial: bool, assets: &std::path::Path) -> Option<SceneOp> {
+    pub fn set_spatial<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        pid: Pid,
+        spatial: bool,
+        assets: &std::path::Path,
+    ) -> Option<SceneOp> {
         let a = aspect(stage);
-        let s = self.spaces.iter_mut().find(|s| s.pid == pid && !s.pid.is_nil())?;
+        let s = self
+            .spaces
+            .iter_mut()
+            .find(|s| s.pid == pid && !s.pid.is_nil())?;
         let ws = s.stage?;
         let dim = if spatial { Dim::Spatial } else { Dim::Flat };
         if s.cameras.dim == dim {
             return None;
         }
-        if let Some((centre, zoom)) = stage.workspace_camera(ws).filter(|(c, z)| c[0].is_finite() && c[1].is_finite() && z.is_finite()) {
-            s.cameras.flat = FlatCamera { centre: WorldPos::from_units([centre[0], centre[1], 0.0]), zoom, rot: s.cameras.flat.rot };
+        if let Some((centre, zoom)) = stage
+            .workspace_camera(ws)
+            .filter(|(c, z)| c[0].is_finite() && c[1].is_finite() && z.is_finite())
+        {
+            s.cameras.flat = FlatCamera {
+                centre: WorldPos::from_units([centre[0], centre[1], 0.0]),
+                zoom,
+                rot: s.cameras.flat.rot,
+            };
         }
         if spatial {
             let world = match &s.world {
                 Some((w, _)) => *w,
                 None => {
-                    let records = lince_world::records::WorkspaceRecords { assets: assets.to_path_buf(), ..Default::default() };
+                    let records = lince_world::records::WorkspaceRecords {
+                        assets: assets.to_path_buf(),
+                        ..Default::default()
+                    };
                     let w = stage.world_install(ws, records);
                     s.world = Some((w, crate::world3d::Index::default()));
                     w
                 }
             };
-            stage.set_workspace_spatial(ws, Some((world, lince_world::records::camera(&s.cameras.spatial, a))));
+            stage.set_workspace_spatial(
+                ws,
+                Some((world, lince_world::records::camera(&s.cameras.spatial, a))),
+            );
         } else {
             if let Some(cam) = stage.workspace_spatial_camera(ws) {
                 s.cameras.spatial = lince_world::records::camera_record(&cam);
@@ -385,39 +526,66 @@ impl Spaces {
         }
         s.cameras.dim = dim;
         self.world_rev += 1;
-        Some(SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(s.cameras) })
+        Some(SceneOp::SetWorkspace {
+            pid,
+            value: WorkspaceValue::Cameras(s.cameras),
+        })
     }
 
     /// The scene operation that saves the cameras of saved workspace `pid` as the Stage holds them,
     /// when one moved since it was saved: the flat one, and the 3D one (P-47): a canvas showing it
     /// in 3D now gives its camera, else the one it kept for its return (DS-63).
     pub fn camera_op<H: Host>(&mut self, stage: &Stage<H>, pid: Pid) -> Option<SceneOp> {
-        let s = self.spaces.iter_mut().find(|s| s.pid == pid && !s.pid.is_nil())?;
+        let s = self
+            .spaces
+            .iter_mut()
+            .find(|s| s.pid == pid && !s.pid.is_nil())?;
         let ws = s.stage?;
         let mut cameras = s.cameras;
         if let Some((centre, zoom)) = stage.workspace_camera(ws) {
             let (was, was_zoom) = flat(&s.cameras);
-            // A camera that did not move reads back within rounding of its saved cell and offset.
-            let moved = (centre[0] - was[0]).abs() > 1e-6 || (centre[1] - was[1]).abs() > 1e-6 || (zoom - was_zoom).abs() > 1e-9 * was_zoom.abs().max(1.0);
+            let moved = (centre[0] - was[0]).abs() > 1e-6
+                || (centre[1] - was[1]).abs() > 1e-6
+                || (zoom - was_zoom).abs() > 1e-9 * was_zoom.abs().max(1.0);
             if moved && centre[0].is_finite() && centre[1].is_finite() && zoom.is_finite() {
-                cameras.flat = FlatCamera { centre: WorldPos::from_units([centre[0], centre[1], 0.0]), zoom, rot: s.cameras.flat.rot };
+                cameras.flat = FlatCamera {
+                    centre: WorldPos::from_units([centre[0], centre[1], 0.0]),
+                    zoom,
+                    rot: s.cameras.flat.rot,
+                };
             }
         }
-        let now_3d = stage.workspace_spatial_camera(ws).map(|c| lince_world::records::camera_record(&c));
-        if let Some(cam) = now_3d.filter(|c| c.pos.is_finite() && c.orient.iter().all(|v| v.is_finite()) && !same_3d(c, &s.cameras.spatial)) {
+        let now_3d = stage
+            .workspace_spatial_camera(ws)
+            .map(|c| lince_world::records::camera_record(&c));
+        if let Some(cam) = now_3d.filter(|c| {
+            c.pos.is_finite()
+                && c.orient.iter().all(|v| v.is_finite())
+                && !same_3d(c, &s.cameras.spatial)
+        }) {
             cameras.spatial = cam;
         }
         if cameras == s.cameras {
             return None;
         }
         s.cameras = cameras;
-        Some(SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(cameras) })
+        Some(SceneOp::SetWorkspace {
+            pid,
+            value: WorkspaceValue::Cameras(cameras),
+        })
     }
 
     /// [`Spaces::camera_op`] of every placed workspace.
     pub fn camera_ops<H: Host>(&mut self, stage: &Stage<H>) -> Vec<SceneOp> {
-        let pids: Vec<Pid> = self.spaces.iter().filter(|s| s.stage.is_some()).map(|s| s.pid).collect();
-        pids.into_iter().filter_map(|p| self.camera_op(stage, p)).collect()
+        let pids: Vec<Pid> = self
+            .spaces
+            .iter()
+            .filter(|s| s.stage.is_some())
+            .map(|s| s.pid)
+            .collect();
+        pids.into_iter()
+            .filter_map(|p| self.camera_op(stage, p))
+            .collect()
     }
 }
 
@@ -452,18 +620,27 @@ pub fn hold(w: &mut World, placed: Placed) {
 
 /// Runs `declare` when Stage workspace `ws` is first shown.
 pub fn later(w: &mut World, ws: u8, declare: Later) {
-    pending(w).later.borrow_mut().entry(ws).or_default().push(declare);
+    pending(w)
+        .later
+        .borrow_mut()
+        .entry(ws)
+        .or_default()
+        .push(declare);
 }
 
 /// Declares the items of Stage workspace `ws` if they wait for its first showing: its elements
 /// with the workspace components, what was added to it with the store's declarations, then what waits
 /// declared another way.
 pub fn declare_pending(w: &mut World, ws: u8) {
-    let Some(pending) = w.ext::<Pending>() else { return };
+    let Some(pending) = w.ext::<Pending>() else {
+        return;
+    };
     let placed = pending.placed.borrow_mut().remove(&ws);
     let later = pending.later.borrow_mut().remove(&ws).unwrap_or_default();
     if let Some(placed) = placed
-        && let Some(components) = w.ext::<crate::store::Placing>().map(|p| p.workspace.clone())
+        && let Some(components) = w
+            .ext::<crate::store::Placing>()
+            .map(|p| p.workspace.clone())
     {
         for e in &placed.elements {
             components.declare(w, e.item, e.kind, &e.title, placed.stage);

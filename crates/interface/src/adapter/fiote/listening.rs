@@ -42,8 +42,6 @@ impl Drop for Session {
         let owner = self.owner.clone();
         if let Ok(h) = tokio::runtime::Handle::try_current() {
             h.spawn(async move {
-                // This owner is unique to this run. Generation zero also cancels a pending
-                // startup and a generation that was paused when its view closed.
                 let _ = host
                     .handle(Request::StopListening {
                         owner,

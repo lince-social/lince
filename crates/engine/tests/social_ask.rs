@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: mod churn, struct ContactNetwork, fn command, fn known.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 180, 181, 185, 287, 301, 655.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 239.
 
 #![cfg(test)]
 
@@ -587,11 +582,18 @@ async fn query_history_is_actor_scoped_and_revoked_actors_cannot_send_saved_ques
         store::auth::create_person_login(&origin.store.pool, "First", "first-query", "hash", role)
             .await
             .unwrap();
-    store::replica::make_own_root(&origin.store.pool,&selected).await.unwrap();
+    store::replica::make_own_root(&origin.store.pool, &selected)
+        .await
+        .unwrap();
     store::visibility::grant(&origin.store.pool, "actor", Some(&first), &selected)
         .await
         .unwrap();
-    assert!(origin.may_read_record(Some(&first),&selected).await.unwrap());
+    assert!(
+        origin
+            .may_read_record(Some(&first), &selected)
+            .await
+            .unwrap()
+    );
     let second = store::auth::create_person_login(
         &origin.store.pool,
         "Second",

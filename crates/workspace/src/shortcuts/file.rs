@@ -20,7 +20,8 @@ use std::sync::Arc;
 pub const TITLE: &str = "Interface configuration";
 pub const READ_NOW: &str = "Read configuration now";
 /// What the status says of a file that vanished.
-pub const MISSING: &str = "The selected interface configuration is missing. Last accepted settings remain active.";
+pub const MISSING: &str =
+    "The selected interface configuration is missing. Last accepted settings remain active.";
 
 /// Where the file stands (SK80).
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -75,7 +76,9 @@ pub struct Interface {
 
 impl std::fmt::Debug for Interface {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Interface").field("hosted", &self.host.borrow().is_some()).finish_non_exhaustive()
+        f.debug_struct("Interface")
+            .field("hosted", &self.host.borrow().is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -88,7 +91,14 @@ impl Interface {
         }
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let i = w.within(scope, |w| Rc::new(Interface { status: w.signal(Status::NotSelected), revision: w.signal(1), layout: w.signal(Values::default()), host: RefCell::new(None) }));
+        let i = w.within(scope, |w| {
+            Rc::new(Interface {
+                status: w.signal(Status::NotSelected),
+                revision: w.signal(1),
+                layout: w.signal(Values::default()),
+                host: RefCell::new(None),
+            })
+        });
         w.set_ext(i.clone());
         i
     }
@@ -103,14 +113,18 @@ impl Interface {
 
     /// Asks the Program to read the file now; `false` without a Program behind the components.
     pub fn read_now(&self, w: &mut World) -> bool {
-        let Some(host) = self.host() else { return false };
+        let Some(host) = self.host() else {
+            return false;
+        };
         host.read_now(w);
         true
     }
 
     /// Asks the Program to save the window layout; `false` without a Program behind the components.
     pub fn save_layout(&self, w: &mut World, values: Values) -> bool {
-        let Some(host) = self.host() else { return false };
+        let Some(host) = self.host() else {
+            return false;
+        };
         host.save_layout(w, values);
         true
     }
@@ -122,10 +136,20 @@ pub fn section(w: &mut World, page: NodeIdx) {
     let file = Interface::of(w);
     look::label(w, page, BODY, INK, TITLE);
     let status = file.status;
-    look::status(w, page, "Interface configuration status", move |w| w.with(status, |s| s.line()).into());
+    look::status(w, page, "Interface configuration status", move |w| {
+        w.with(status, |s| s.line()).into()
+    });
     let row = look::row(w, page, 8.0);
     let revision = file.revision;
-    look::value_label(w, row, LayoutStyle::default().w(Sizing::Fit), SMALL, MUTED, "Accepted revision", move |w| format!("Accepted revision: {}", w.get(revision)).into());
+    look::value_label(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fit),
+        SMALL,
+        MUTED,
+        "Accepted revision",
+        move |w| format!("Accepted revision: {}", w.get(revision)).into(),
+    );
     look::button(w, row, READ_NOW, move |w| {
         file.read_now(w);
     });
@@ -137,9 +161,19 @@ mod tests {
 
     #[test]
     fn every_status_has_its_line() {
-        assert!(Status::NotSaved.line().starts_with("No interface configuration has been saved yet."));
-        assert_eq!(Status::Kept(MISSING.into()).line(), format!("Last accepted settings remain active: {MISSING}"));
-        assert_eq!(Status::Unwatched("no inotify".into()).line(), "Configuration watching is unavailable: no inotify");
+        assert!(
+            Status::NotSaved
+                .line()
+                .starts_with("No interface configuration has been saved yet.")
+        );
+        assert_eq!(
+            Status::Kept(MISSING.into()).line(),
+            format!("Last accepted settings remain active: {MISSING}")
+        );
+        assert_eq!(
+            Status::Unwatched("no inotify".into()).line(),
+            "Configuration watching is unavailable: no inotify"
+        );
         assert_eq!(Status::default(), Status::NotSelected);
     }
 }

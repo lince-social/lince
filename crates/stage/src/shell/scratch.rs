@@ -51,7 +51,8 @@ impl Scratch {
 impl<H: Host> Stage<H> {
     /// Whether `row` is a scratch item that is parked.
     pub(crate) fn scratch_parked(&self, row: Row) -> bool {
-        self.shell.tiling.bits(row) & PlacementFlags::SCRATCH != 0 && !self.shell.scratch.called.contains_key(&row)
+        self.shell.tiling.bits(row) & PlacementFlags::SCRATCH != 0
+            && !self.shell.scratch.called.contains_key(&row)
     }
 
     /// `row` became a scratch item (parked at once) or stopped being one (shown again where it
@@ -65,7 +66,9 @@ impl<H: Host> Stage<H> {
         } else {
             self.scratch_home(row);
             self.shell.scratch.forget(row);
-            if self.shell.tiling.bits(row) & PlacementFlags::MINIMISED == 0 && !self.shell.tiling.tab_hidden.contains(&row) {
+            if self.shell.tiling.bits(row) & PlacementFlags::MINIMISED == 0
+                && !self.shell.tiling.tab_hidden.contains(&row)
+            {
                 self.show_row(row);
             }
         }
@@ -75,7 +78,13 @@ impl<H: Host> Stage<H> {
     /// Tells Content the scratch items, in the order they are called (`UiEvent::Scratch`; DS-88):
     /// after one is marked or unmarked by any path, and after a marked one went.
     pub(crate) fn scratch_tell(&mut self) {
-        let items: Vec<lince_wire::Placed> = self.shell.scratch.order.iter().filter_map(|&r| self.placed(r)).collect();
+        let items: Vec<lince_wire::Placed> = self
+            .shell
+            .scratch
+            .order
+            .iter()
+            .filter_map(|&r| self.placed(r))
+            .collect();
         self.send_ui(lince_wire::UiEvent::Scratch { items });
     }
 
@@ -86,7 +95,13 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.focus_away(row, c.before);
-        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & pl_flags::REMOVED != 0) {
+        if self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::REMOVED != 0)
+        {
             return;
         }
         if self.shell.placements.workspace[row as usize] != c.home {
@@ -111,8 +126,12 @@ impl<H: Host> Stage<H> {
         }
         let alive = match to {
             Target::None => true,
-            Target::Native(item) => self.item_row(item).is_some_and(|r| r != row && !self.shell.placements.hidden(r)),
-            Target::Program(window) => self.window_row(window).is_some_and(|r| r != row && !self.shell.placements.hidden(r)),
+            Target::Native(item) => self
+                .item_row(item)
+                .is_some_and(|r| r != row && !self.shell.placements.hidden(r)),
+            Target::Program(window) => self
+                .window_row(window)
+                .is_some_and(|r| r != row && !self.shell.placements.hidden(r)),
         };
         self.set_focus(if alive { to } else { Target::None }, false);
     }
@@ -129,7 +148,12 @@ impl<H: Host> Stage<H> {
 
     /// The user moved a called scratch item by hand: that is its own place from now on.
     pub(crate) fn scratch_moved(&mut self, row: Row) {
-        let pos = self.shell.placements.resolved.get(row as usize).map(|p| p.pos);
+        let pos = self
+            .shell
+            .placements
+            .resolved
+            .get(row as usize)
+            .map(|p| p.pos);
         if let (Some(c), Some(pos)) = (self.shell.scratch.called.get_mut(&row), pos) {
             c.pos = pos;
         }
@@ -139,15 +163,19 @@ impl<H: Host> Stage<H> {
     /// (its screen layer for an element pinned to the screen), centred in the work rectangle,
     /// above everything, shown, with the keyboard. Nothing is saved.
     pub(crate) fn scratch_show(&mut self, row: Row) {
-        let (Some(to), Some(view)) = (self.target_of(row), self.canvas_view(self.seat.output)) else {
+        let (Some(to), Some(view)) = (self.target_of(row), self.canvas_view(self.seat.output))
+        else {
             return;
         };
         let ws = self.shell.views[view as usize].workspace;
         let home = self.shell.placements.workspace[row as usize];
         let pos = self.shell.placements.resolved[row as usize].pos;
         let before = self.seat.router.focus();
-        // Called again while shown (from another canvas): what it had before the first call stays.
-        self.shell.scratch.called.entry(row).or_insert(Called { home, pos, before });
+        self.shell
+            .scratch
+            .called
+            .entry(row)
+            .or_insert(Called { home, pos, before });
         if self.is_screen_workspace(home) {
             let s = self.ensure_companion(ws);
             if home != s {
@@ -159,14 +187,12 @@ impl<H: Host> Stage<H> {
                 self.move_row_to_workspace(row, ws);
             }
             if !self.is_spatial(view) {
-                // The world point at the centre of the work rectangle (`follow_offset`).
                 let cam = self.shell.views[view as usize].camera.centre;
                 let off = self.follow_offset(view);
                 self.move_row(row, cam[0] - off[0], cam[1] - off[1]);
                 self.tile_owner_moved(row);
             }
         }
-        // The next call takes another one.
         self.shell.scratch.order.retain(|&r| r != row);
         self.shell.scratch.order.push(row);
         self.show_row(row);
@@ -188,7 +214,11 @@ impl<H: Host> Stage<H> {
         let ws = self.shell.views[view as usize].workspace;
         let here = |w: u8| w == ws || self.screen_canvas(w) == Some(ws);
         let pl = &self.shell.placements;
-        let shown = self.shell.scratch.order.iter().copied().find(|r| self.shell.scratch.called.contains_key(r) && pl.workspace.get(*r as usize).is_some_and(|&w| here(w)) && !pl.hidden(*r));
+        let shown = self.shell.scratch.order.iter().copied().find(|r| {
+            self.shell.scratch.called.contains_key(r)
+                && pl.workspace.get(*r as usize).is_some_and(|&w| here(w))
+                && !pl.hidden(*r)
+        });
         if let Some(row) = shown {
             if let Some(to) = self.target_of(row) {
                 self.restack(row);
@@ -196,7 +226,13 @@ impl<H: Host> Stage<H> {
             }
             return;
         }
-        let next = self.shell.scratch.order.iter().copied().find(|&r| self.scratch_parked(r) && pl.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0));
+        let next = self.shell.scratch.order.iter().copied().find(|&r| {
+            self.scratch_parked(r)
+                && pl
+                    .flags
+                    .get(r as usize)
+                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        });
         if let Some(row) = next {
             self.scratch_show(row);
         }

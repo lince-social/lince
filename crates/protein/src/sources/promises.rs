@@ -78,7 +78,6 @@ pub(super) fn readable(
 
 fn matches(promise: &PromiseRow, predicate: &Predicate) -> Result<bool, ProteinError> {
     Ok(match predicate {
-        // Evaluate every child until an error so a determined result cannot hide one.
         Predicate::All(children) => children
             .iter()
             .try_fold(true, |all, child| -> Result<_, ProteinError> {

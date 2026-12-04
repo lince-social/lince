@@ -17,10 +17,26 @@ macro_rules! vec3_type {
         }
 
         impl $name {
-            pub const ZERO: $name = $name { x: 0.0, y: 0.0, z: 0.0 };
-            pub const X: $name = $name { x: 1.0, y: 0.0, z: 0.0 };
-            pub const Y: $name = $name { x: 0.0, y: 1.0, z: 0.0 };
-            pub const Z: $name = $name { x: 0.0, y: 0.0, z: 1.0 };
+            pub const ZERO: $name = $name {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            };
+            pub const X: $name = $name {
+                x: 1.0,
+                y: 0.0,
+                z: 0.0,
+            };
+            pub const Y: $name = $name {
+                x: 0.0,
+                y: 1.0,
+                z: 0.0,
+            };
+            pub const Z: $name = $name {
+                x: 0.0,
+                y: 0.0,
+                z: 1.0,
+            };
 
             #[inline]
             pub const fn new(x: $t, y: $t, z: $t) -> $name {
@@ -32,7 +48,11 @@ macro_rules! vec3_type {
             }
             #[inline]
             pub fn from_array(a: [$t; 3]) -> $name {
-                $name { x: a[0], y: a[1], z: a[2] }
+                $name {
+                    x: a[0],
+                    y: a[1],
+                    z: a[2],
+                }
             }
             #[inline]
             pub fn to_array(self) -> [$t; 3] {
@@ -46,7 +66,11 @@ macro_rules! vec3_type {
             /// (DECISIONS.md W-02); every winding and normal rule is stated in terms of this formula.
             #[inline]
             pub fn cross(self, o: $name) -> $name {
-                $name { x: self.y * o.z - self.z * o.y, y: self.z * o.x - self.x * o.z, z: self.x * o.y - self.y * o.x }
+                $name {
+                    x: self.y * o.z - self.z * o.y,
+                    y: self.z * o.x - self.x * o.z,
+                    z: self.x * o.y - self.y * o.x,
+                }
             }
             #[inline]
             pub fn length_squared(self) -> $t {
@@ -60,19 +84,35 @@ macro_rules! vec3_type {
             #[inline]
             pub fn normalize_or_zero(self) -> $name {
                 let l = self.length();
-                if l > 0.0 { self * (1.0 / l) } else { $name::ZERO }
+                if l > 0.0 {
+                    self * (1.0 / l)
+                } else {
+                    $name::ZERO
+                }
             }
             #[inline]
             pub fn min(self, o: $name) -> $name {
-                $name { x: self.x.min(o.x), y: self.y.min(o.y), z: self.z.min(o.z) }
+                $name {
+                    x: self.x.min(o.x),
+                    y: self.y.min(o.y),
+                    z: self.z.min(o.z),
+                }
             }
             #[inline]
             pub fn max(self, o: $name) -> $name {
-                $name { x: self.x.max(o.x), y: self.y.max(o.y), z: self.z.max(o.z) }
+                $name {
+                    x: self.x.max(o.x),
+                    y: self.y.max(o.y),
+                    z: self.z.max(o.z),
+                }
             }
             #[inline]
             pub fn abs(self) -> $name {
-                $name { x: self.x.abs(), y: self.y.abs(), z: self.z.abs() }
+                $name {
+                    x: self.x.abs(),
+                    y: self.y.abs(),
+                    z: self.z.abs(),
+                }
             }
             #[inline]
             pub fn max_element(self) -> $t {
@@ -84,7 +124,11 @@ macro_rules! vec3_type {
             }
             #[inline]
             pub fn mul_elem(self, o: $name) -> $name {
-                $name { x: self.x * o.x, y: self.y * o.y, z: self.z * o.z }
+                $name {
+                    x: self.x * o.x,
+                    y: self.y * o.y,
+                    z: self.z * o.z,
+                }
             }
             #[inline]
             pub fn is_finite(self) -> bool {
@@ -100,7 +144,11 @@ macro_rules! vec3_type {
             type Output = $name;
             #[inline]
             fn add(self, o: $name) -> $name {
-                $name { x: self.x + o.x, y: self.y + o.y, z: self.z + o.z }
+                $name {
+                    x: self.x + o.x,
+                    y: self.y + o.y,
+                    z: self.z + o.z,
+                }
             }
         }
         impl AddAssign for $name {
@@ -113,7 +161,11 @@ macro_rules! vec3_type {
             type Output = $name;
             #[inline]
             fn sub(self, o: $name) -> $name {
-                $name { x: self.x - o.x, y: self.y - o.y, z: self.z - o.z }
+                $name {
+                    x: self.x - o.x,
+                    y: self.y - o.y,
+                    z: self.z - o.z,
+                }
             }
         }
         impl SubAssign for $name {
@@ -126,7 +178,11 @@ macro_rules! vec3_type {
             type Output = $name;
             #[inline]
             fn mul(self, s: $t) -> $name {
-                $name { x: self.x * s, y: self.y * s, z: self.z * s }
+                $name {
+                    x: self.x * s,
+                    y: self.y * s,
+                    z: self.z * s,
+                }
             }
         }
         impl MulAssign<$t> for $name {
@@ -139,14 +195,22 @@ macro_rules! vec3_type {
             type Output = $name;
             #[inline]
             fn div(self, s: $t) -> $name {
-                $name { x: self.x / s, y: self.y / s, z: self.z / s }
+                $name {
+                    x: self.x / s,
+                    y: self.y / s,
+                    z: self.z / s,
+                }
             }
         }
         impl Neg for $name {
             type Output = $name;
             #[inline]
             fn neg(self) -> $name {
-                $name { x: -self.x, y: -self.y, z: -self.z }
+                $name {
+                    x: -self.x,
+                    y: -self.y,
+                    z: -self.z,
+                }
             }
         }
         impl Index<usize> for $name {
@@ -196,7 +260,12 @@ impl Default for Quat {
 }
 
 impl Quat {
-    pub const IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
+    pub const IDENTITY: Quat = Quat {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        w: 1.0,
+    };
 
     #[inline]
     pub const fn from_xyzw(x: f32, y: f32, z: f32, w: f32) -> Quat {
@@ -204,7 +273,12 @@ impl Quat {
     }
     #[inline]
     pub fn from_array(a: [f32; 4]) -> Quat {
-        Quat { x: a[0], y: a[1], z: a[2], w: a[3] }
+        Quat {
+            x: a[0],
+            y: a[1],
+            z: a[2],
+            w: a[3],
+        }
     }
     #[inline]
     pub fn to_array(self) -> [f32; 4] {
@@ -216,7 +290,12 @@ impl Quat {
     pub fn from_axis_angle(axis: Vec3, angle: f32) -> Quat {
         let (s, c) = (angle * 0.5).sin_cos();
         let a = axis.normalize_or_zero();
-        Quat { x: a.x * s, y: a.y * s, z: a.z * s, w: c }
+        Quat {
+            x: a.x * s,
+            y: a.y * s,
+            z: a.z * s,
+            w: c,
+        }
     }
 
     /// The rotation whose matrix has the given columns (images of the unit axes). The columns
@@ -226,16 +305,36 @@ impl Quat {
         let trace = m00 + m11 + m22;
         let q = if trace > 0.0 {
             let s = (trace + 1.0).sqrt() * 2.0;
-            Quat { w: 0.25 * s, x: (c1.z - c2.y) / s, y: (c2.x - c0.z) / s, z: (c0.y - c1.x) / s }
+            Quat {
+                w: 0.25 * s,
+                x: (c1.z - c2.y) / s,
+                y: (c2.x - c0.z) / s,
+                z: (c0.y - c1.x) / s,
+            }
         } else if m00 > m11 && m00 > m22 {
             let s = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
-            Quat { w: (c1.z - c2.y) / s, x: 0.25 * s, y: (c1.x + c0.y) / s, z: (c2.x + c0.z) / s }
+            Quat {
+                w: (c1.z - c2.y) / s,
+                x: 0.25 * s,
+                y: (c1.x + c0.y) / s,
+                z: (c2.x + c0.z) / s,
+            }
         } else if m11 > m22 {
             let s = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
-            Quat { w: (c2.x - c0.z) / s, x: (c1.x + c0.y) / s, y: 0.25 * s, z: (c2.y + c1.z) / s }
+            Quat {
+                w: (c2.x - c0.z) / s,
+                x: (c1.x + c0.y) / s,
+                y: 0.25 * s,
+                z: (c2.y + c1.z) / s,
+            }
         } else {
             let s = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
-            Quat { w: (c0.y - c1.x) / s, x: (c2.x + c0.z) / s, y: (c2.y + c1.z) / s, z: 0.25 * s }
+            Quat {
+                w: (c0.y - c1.x) / s,
+                x: (c2.x + c0.z) / s,
+                y: (c2.y + c1.z) / s,
+                z: 0.25 * s,
+            }
         };
         q.normalize()
     }
@@ -248,12 +347,26 @@ impl Quat {
     /// The unit quaternion; identity for a zero or non-finite input.
     pub fn normalize(self) -> Quat {
         let l = self.length();
-        if l > 0.0 && l.is_finite() { Quat { x: self.x / l, y: self.y / l, z: self.z / l, w: self.w / l } } else { Quat::IDENTITY }
+        if l > 0.0 && l.is_finite() {
+            Quat {
+                x: self.x / l,
+                y: self.y / l,
+                z: self.z / l,
+                w: self.w / l,
+            }
+        } else {
+            Quat::IDENTITY
+        }
     }
 
     #[inline]
     pub fn conjugate(self) -> Quat {
-        Quat { x: -self.x, y: -self.y, z: -self.z, w: self.w }
+        Quat {
+            x: -self.x,
+            y: -self.y,
+            z: -self.z,
+            w: self.w,
+        }
     }
 
     /// `v` rotated: `q v q*`.
@@ -274,7 +387,11 @@ impl Quat {
 
     /// The three columns of the rotation matrix.
     pub fn to_basis(self) -> [Vec3; 3] {
-        [self.rotate(Vec3::X), self.rotate(Vec3::Y), self.rotate(Vec3::Z)]
+        [
+            self.rotate(Vec3::X),
+            self.rotate(Vec3::Y),
+            self.rotate(Vec3::Z),
+        ]
     }
 }
 
@@ -340,14 +457,22 @@ pub fn mat4_to_f32(m: &[[f64; 4]; 4]) -> Mat4 {
 /// sRGB8 → linear, per channel.
 #[inline]
 pub fn srgb_to_linear(c: f32) -> f32 {
-    if c <= 0.040_45 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.040_45 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// Linear → sRGB8, per channel.
 #[inline]
 pub fn linear_to_srgb(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
-    if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+    if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 /// Packs `[0, 1]` RGBA as RGBA8 with red in the low byte (`unpack4x8unorm` order).
@@ -360,7 +485,12 @@ pub fn pack_rgba8(c: [f32; 4]) -> u32 {
 /// Unpacks RGBA8 as written by [`pack_rgba8`].
 #[inline]
 pub fn unpack_rgba8(v: u32) -> [f32; 4] {
-    [(v & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, ((v >> 16) & 255) as f32 / 255.0, (v >> 24) as f32 / 255.0]
+    [
+        (v & 255) as f32 / 255.0,
+        ((v >> 8) & 255) as f32 / 255.0,
+        ((v >> 16) & 255) as f32 / 255.0,
+        (v >> 24) as f32 / 255.0,
+    ]
 }
 
 /// Octahedral encoding of a unit normal into two signed 16-bit components packed in one word
@@ -368,7 +498,11 @@ pub fn unpack_rgba8(v: u32) -> [f32; 4] {
 pub fn oct_encode(n: Vec3) -> u32 {
     let n = n.normalize_or_zero();
     let l1 = n.x.abs() + n.y.abs() + n.z.abs();
-    let (mut x, mut y) = if l1 > 0.0 { (n.x / l1, n.y / l1) } else { (0.0, 0.0) };
+    let (mut x, mut y) = if l1 > 0.0 {
+        (n.x / l1, n.y / l1)
+    } else {
+        (0.0, 0.0)
+    };
     if n.z < 0.0 {
         let (ox, oy) = (x, y);
         x = (1.0 - oy.abs()) * if ox >= 0.0 { 1.0 } else { -1.0 };
@@ -434,7 +568,12 @@ impl Rng {
         let (u1, u2, u3) = (self.f32(), self.f32(), self.f32());
         let (a, b) = ((1.0 - u1).sqrt(), u1.sqrt());
         let (t2, t3) = (std::f32::consts::TAU * u2, std::f32::consts::TAU * u3);
-        Quat { x: a * t2.sin(), y: a * t2.cos(), z: b * t3.sin(), w: b * t3.cos() }
+        Quat {
+            x: a * t2.sin(),
+            y: a * t2.cos(),
+            z: b * t3.sin(),
+            w: b * t3.cos(),
+        }
     }
 }
 
@@ -449,7 +588,6 @@ mod tests {
     #[test]
     fn quaternion_rotation_and_composition() {
         let q = Quat::from_axis_angle(Vec3::Z, std::f32::consts::FRAC_PI_2);
-        // A quarter turn about z by the formula takes x to y.
         assert!(close(q.rotate(Vec3::X), Vec3::Y, 1e-6));
         let r = Quat::from_axis_angle(Vec3::X, 0.7);
         let v = Vec3::new(0.3, -1.2, 2.0);

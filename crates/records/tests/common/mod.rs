@@ -1,16 +1,24 @@
 //! What every Record component test shares: a headless Content over the stage double, the Program's
 //! field catalogue, and helpers that feed the store as the backend would.
 
-#![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
+#![allow(
+    dead_code,
+    reason = "each test binary uses a different part of the helpers"
+)]
 
-use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Request, Row, Snapshot, Value};
-use lince_content::harness::{headless_content, StageDouble};
+use lince_content::bus::{
+    Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Request, Row, Snapshot, Value,
+};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::text::face_from_bytes;
 use lince_records::Records;
 use smallvec::SmallVec;
 use std::sync::Arc;
 
-pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+pub const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 /// The Program's field numbering (`crates/interface/src/fields.rs`): its Record fields, the Record
 /// components' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
@@ -47,7 +55,11 @@ pub fn catalogue() -> FieldCatalogue {
 }
 
 pub fn field(name: &str) -> u32 {
-    FIELDS.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).expect("a known field")
+    FIELDS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, id)| *id)
+        .expect("a known field")
 }
 
 /// A stage double over one 1920 × 1080 output, with the catalogue and the Record components installed.
@@ -63,9 +75,15 @@ pub fn setup() -> (StageDouble, Records) {
 
 /// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
-    let mut v: SmallVec<[(u32, Value); 8]> = values.iter().map(|(n, x)| (field(n), x.clone())).collect();
+    let mut v: SmallVec<[(u32, Value); 8]> =
+        values.iter().map(|(n, x)| (field(n), x.clone())).collect();
     v.sort_by_key(|x| x.0);
-    Row { key: record, record, rev: 1, values: v }
+    Row {
+        key: record,
+        record,
+        rev: 1,
+        values: v,
+    }
 }
 
 pub fn text(s: &str) -> Value {
@@ -76,34 +94,90 @@ pub fn text(s: &str) -> Value {
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Snapshot(Box::new(Snapshot { sub, rev, total: n, keys: Arc::from(keys), window: 0..n, rows: Arc::from(rows) })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub,
+            rev,
+            total: n,
+            keys: Arc::from(keys),
+            window: 0..n,
+            rows: Arc::from(rows),
+        })),
+    });
 }
 
 /// A change of one field of one Record, as a delta of subscription `sub` from `base` to the next
 /// revision.
-pub fn patch(d: &mut StageDouble, sub: u32, base: u64, total: u32, record: u64, name: &str, value: Value) {
+pub fn patch(
+    d: &mut StageDouble,
+    sub: u32,
+    base: u64,
+    total: u32,
+    record: u64,
+    name: &str,
+    value: Value,
+) {
     let rev = base + 1;
-    let p = Patch { record, rev, field: field(name), value };
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: SmallVec::new(), patches: smallvec::smallvec![p] })) });
+    let p = Patch {
+        record,
+        rev,
+        field: field(name),
+        value,
+    };
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: SmallVec::new(),
+            patches: smallvec::smallvec![p],
+        })),
+    });
 }
 
 /// Membership operations of subscription `sub` from `base` to `rev`.
 pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list: Vec<ListOp>) {
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: list.into_iter().collect(), patches: SmallVec::new() })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: list.into_iter().collect(),
+            patches: SmallVec::new(),
+        })),
+    });
 }
 
 /// The backend closed subscription `sub`.
 pub fn closed(d: &mut StageDouble, stamp: u64, sub: u32, reason: &str) {
-    d.c.bus.push_back(Envelope { stamp, body: Body::Closed { sub, reason: Arc::from(reason) } });
+    d.c.bus.push_back(Envelope {
+        stamp,
+        body: Body::Closed {
+            sub,
+            reason: Arc::from(reason),
+        },
+    });
 }
 
 /// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
-        None => Ok(lince_content::bus::MutationOk { record_rev: stamp, warnings: Vec::new(), created: None }),
+        None => Ok(lince_content::bus::MutationOk {
+            record_rev: stamp,
+            warnings: Vec::new(),
+            created: None,
+        }),
         Some(r) => Err(Arc::from(r)),
     };
-    d.c.bus.push_back(Envelope { stamp, body: Body::Receipt(Receipt::Mutation { id, result }) });
+    d.c.bus.push_back(Envelope {
+        stamp,
+        body: Body::Receipt(Receipt::Mutation { id, result }),
+    });
 }
 
 /// The field writes sent so far: (mutation, Record, field name, value).
@@ -113,7 +187,21 @@ pub fn mutations(d: &StageDouble) -> Vec<(u64, u64, String, Value)> {
         .out
         .iter()
         .filter_map(|r| match r {
-            Request::Mutate { id, record, field: f, value, .. } => Some((*id, *record, FIELDS.iter().find(|(_, i)| i == f).map_or_else(|| f.to_string(), |(n, _)| n.to_string()), value.clone())),
+            Request::Mutate {
+                id,
+                record,
+                field: f,
+                value,
+                ..
+            } => Some((
+                *id,
+                *record,
+                FIELDS
+                    .iter()
+                    .find(|(_, i)| i == f)
+                    .map_or_else(|| f.to_string(), |(n, _)| n.to_string()),
+                value.clone(),
+            )),
             _ => None,
         })
         .collect()
@@ -121,7 +209,18 @@ pub fn mutations(d: &StageDouble) -> Vec<(u64, u64, String, Value)> {
 
 /// The subscriptions sent so far: (sub, query).
 pub fn subscriptions(d: &StageDouble) -> Vec<(u32, String)> {
-    d.c.w.store.out.iter().filter_map(|r| if let Request::Subscribe { sub, query, .. } = r { Some((*sub, query.to_string())) } else { None }).collect()
+    d.c.w
+        .store
+        .out
+        .iter()
+        .filter_map(|r| {
+            if let Request::Subscribe { sub, query, .. } = r {
+                Some((*sub, query.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// Computations run while Content handles what is queued, to rest.
@@ -159,7 +258,12 @@ pub fn put(d: &mut StageDouble, item: u32, r: [f32; 4]) {
                     it.size = [r[2], r[3]];
                     it.serial = serial + 1;
                 }
-                d.send(lince_wire::UiEvent::Configure { item, size_serial: serial + 1, size: [r[2], r[3]], px_per_logical: 1.0 });
+                d.send(lince_wire::UiEvent::Configure {
+                    item,
+                    size_serial: serial + 1,
+                    size: [r[2], r[3]],
+                    px_per_logical: 1.0,
+                });
             }
             d.demand(item, Lod::Live);
         }
@@ -180,10 +284,23 @@ pub fn pump_popups(d: &mut StageDouble, home: u32) {
         let out = [0.0, 0.0, d.output[0], d.output[1]];
         for r in shell {
             match r {
-                lince_wire::ShellRequest::Popup { popup, anchor, slot, rect, size, side, .. } => {
+                lince_wire::ShellRequest::Popup {
+                    popup,
+                    anchor,
+                    slot,
+                    rect,
+                    size,
+                    side,
+                    ..
+                } => {
                     let pos = d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
                     let o = d.node_origin(anchor, slot);
-                    let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
+                    let screen = [
+                        pos[0] + o[0] + rect[0],
+                        pos[1] + o[1] + rect[1],
+                        rect[2],
+                        rect[3],
+                    ];
                     let p = lince_controls::screen::place_popup(screen, size, out, side);
                     put(d, popup, p);
                     d.focus = Some(popup);

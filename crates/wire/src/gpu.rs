@@ -10,8 +10,6 @@
 
 use bytemuck::{Pod, Zeroable};
 
-// ── the primitive ─────────────────────────────────────────────────────────────────────────────
-
 /// One instanced quad. 32 bytes. Immutable once published (invariant G1).
 ///
 /// A prim names its whole transform chain by absolute slots: prim → inner node → root
@@ -103,33 +101,107 @@ impl Prim {
 
     /// A rectangle (also used for `Shadow`, `Scrim` and `Gradient` with the matching kind).
     #[inline]
-    pub fn rect(kind: Kind, xywh: [f32; 4], colour: u32, flags: u32, style: StyleId, node: u32, clip: u32) -> Prim {
-        Prim { a: xywh, colour, style: Prim::pack_style(kind, flags, style.0), node, clip }
+    pub fn rect(
+        kind: Kind,
+        xywh: [f32; 4],
+        colour: u32,
+        flags: u32,
+        style: StyleId,
+        node: u32,
+        clip: u32,
+    ) -> Prim {
+        Prim {
+            a: xywh,
+            colour,
+            style: Prim::pack_style(kind, flags, style.0),
+            node,
+            clip,
+        }
     }
 
     /// A glyph whose pen (baseline origin) is at `pos` in the space of `node`.
     #[inline]
-    pub fn glyph(pos: [f32; 2], glyph_slot: u32, font_inst: u32, colour: u32, node: u32, clip: u32) -> Prim {
-        Prim { a: [pos[0], pos[1], f32::from_bits(glyph_slot), f32::from_bits(font_inst)], colour, style: Prim::pack_style(Kind::Glyph, 0, 0), node, clip }
+    pub fn glyph(
+        pos: [f32; 2],
+        glyph_slot: u32,
+        font_inst: u32,
+        colour: u32,
+        node: u32,
+        clip: u32,
+    ) -> Prim {
+        Prim {
+            a: [
+                pos[0],
+                pos[1],
+                f32::from_bits(glyph_slot),
+                f32::from_bits(font_inst),
+            ],
+            colour,
+            style: Prim::pack_style(Kind::Glyph, 0, 0),
+            node,
+            clip,
+        }
     }
 
     /// An image or program surface filling `xywh`, sampling the texture of `surface_slot`.
     /// `tint` multiplies the texture (white opaque: unchanged; its alpha fades the image).
     #[inline]
-    pub fn surface(kind: Kind, xywh: [f32; 4], surface_slot: u32, tint: u32, flags: u32, node: u32, clip: u32) -> Prim {
-        Prim { a: xywh, colour: tint, style: Prim::pack_style(kind, flags, surface_slot), node, clip }
+    pub fn surface(
+        kind: Kind,
+        xywh: [f32; 4],
+        surface_slot: u32,
+        tint: u32,
+        flags: u32,
+        node: u32,
+        clip: u32,
+    ) -> Prim {
+        Prim {
+            a: xywh,
+            colour: tint,
+            style: Prim::pack_style(kind, flags, surface_slot),
+            node,
+            clip,
+        }
     }
 
     /// A line segment from `p0` to `p1` in the space of `node`; width from the style.
     #[inline]
-    pub fn line(p0: [f32; 2], p1: [f32; 2], colour: u32, flags: u32, style: StyleId, node: u32, clip: u32) -> Prim {
-        Prim { a: [p0[0], p0[1], p1[0], p1[1]], colour, style: Prim::pack_style(Kind::Line, flags, style.0), node, clip }
+    pub fn line(
+        p0: [f32; 2],
+        p1: [f32; 2],
+        colour: u32,
+        flags: u32,
+        style: StyleId,
+        node: u32,
+        clip: u32,
+    ) -> Prim {
+        Prim {
+            a: [p0[0], p0[1], p1[0], p1[1]],
+            colour,
+            style: Prim::pack_style(Kind::Line, flags, style.0),
+            node,
+            clip,
+        }
     }
 
     /// An edge between the boxes of two roots. Always `ROOT_DIRECT`.
     #[inline]
-    pub fn edge(half_a: [f32; 2], half_b: [f32; 2], colour: u32, flags: u32, style: StyleId, root_a: u32, root_b: u32) -> Prim {
-        Prim { a: [half_a[0], half_a[1], half_b[0], half_b[1]], colour, style: Prim::pack_style(Kind::Edge, flags | prim_flags::ROOT_DIRECT, style.0), node: root_a, clip: root_b }
+    pub fn edge(
+        half_a: [f32; 2],
+        half_b: [f32; 2],
+        colour: u32,
+        flags: u32,
+        style: StyleId,
+        root_a: u32,
+        root_b: u32,
+    ) -> Prim {
+        Prim {
+            a: [half_a[0], half_a[1], half_b[0], half_b[1]],
+            colour,
+            style: Prim::pack_style(Kind::Edge, flags | prim_flags::ROOT_DIRECT, style.0),
+            node: root_a,
+            clip: root_b,
+        }
     }
 }
 
@@ -139,8 +211,6 @@ pub fn premul_rgba8(r: u8, g: u8, b: u8, a: u8) -> u32 {
     let m = |c: u8| -> u32 { (c as u32 * a as u32 + 127) / 255 };
     m(r) | (m(g) << 8) | (m(b) << 16) | ((a as u32) << 24)
 }
-
-// ── styles and glyph tables (append-only, written by their owner once) ───────────────────────
 
 /// Interned, immutable style. 64 bytes.
 #[repr(C)]
@@ -251,7 +321,11 @@ pub struct ArenaRange {
 }
 
 impl ArenaRange {
-    pub const EMPTY: ArenaRange = ArenaRange { block: 0, first: 0, count: 0 };
+    pub const EMPTY: ArenaRange = ArenaRange {
+        block: 0,
+        first: 0,
+        count: 0,
+    };
 
     #[inline]
     pub fn is_empty(&self) -> bool {
@@ -278,11 +352,27 @@ mod tests {
 
     #[test]
     fn style_word_round_trips() {
-        let p = Prim::rect(Kind::Shadow, [1.0, 2.0, 3.0, 4.0], 0, prim_flags::OPAQUE | prim_flags::ARROW_B, StyleId(0xABCDE), 7, 9);
+        let p = Prim::rect(
+            Kind::Shadow,
+            [1.0, 2.0, 3.0, 4.0],
+            0,
+            prim_flags::OPAQUE | prim_flags::ARROW_B,
+            StyleId(0xABCDE),
+            7,
+            9,
+        );
         assert_eq!(p.kind_bits(), Kind::Shadow as u32);
         assert_eq!(p.flags(), prim_flags::OPAQUE | prim_flags::ARROW_B);
         assert_eq!(p.style_id(), StyleId(0xABCDE));
-        let s = Prim::surface(Kind::Image, [0.0; 4], slots::SURFACE + 5, 0xFFFF_FFFF, 0, 300, 0);
+        let s = Prim::surface(
+            Kind::Image,
+            [0.0; 4],
+            slots::SURFACE + 5,
+            0xFFFF_FFFF,
+            0,
+            300,
+            0,
+        );
         assert_eq!(s.kind_bits(), Kind::Image as u32);
         assert_eq!(s.id_bits(), slots::SURFACE + 5);
     }
@@ -296,7 +386,15 @@ mod tests {
 
     #[test]
     fn edges_are_root_direct_and_name_both_ends() {
-        let e = Prim::edge([1.0, 2.0], [3.0, 4.0], 7, prim_flags::ARROW_B, StyleId(1), 10, 11);
+        let e = Prim::edge(
+            [1.0, 2.0],
+            [3.0, 4.0],
+            7,
+            prim_flags::ARROW_B,
+            StyleId(1),
+            10,
+            11,
+        );
         assert_eq!(e.flags() & prim_flags::ROOT_DIRECT, prim_flags::ROOT_DIRECT);
         assert_eq!((e.node, e.clip), (10, 11));
     }

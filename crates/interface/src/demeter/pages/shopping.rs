@@ -14,13 +14,28 @@ pub(super) fn shopping(view: &mut Page, state: &DemeterCastle) {
         .as_ref()
         .and_then(|data| data["reminder"].as_str());
     if let Some(rule) = reminder {
-        view.button("Open Karma reminder", Operation::OpenShoppingRule(rule.into()));
+        view.button(
+            "Open Karma reminder",
+            Operation::OpenShoppingRule(rule.into()),
+        );
     } else if state.config.auto_shopping {
         let next = chrono::Local::now() + chrono::Duration::hours(1);
         let next_date = demeter::date(&state.config.start)
             .map_or(next.date_naive(), |start| start.max(next.date_naive()));
-        field(view, state, "shopping:date", "First reminder date (YYYY-MM-DD)", next_date);
-        field(view, state, "shopping:time", "Local time (HH:MM)", next.format("%H:%M"));
+        field(
+            view,
+            state,
+            "shopping:date",
+            "First reminder date (YYYY-MM-DD)",
+            next_date,
+        );
+        field(
+            view,
+            state,
+            "shopping:time",
+            "Local time (HH:MM)",
+            next.format("%H:%M"),
+        );
 
         view.button("Create Karma reminder", Operation::ShoppingReminder);
         view.label(
@@ -52,7 +67,10 @@ pub(super) fn shopping(view: &mut Page, state: &DemeterCastle) {
             let quantity = item["quantity"].as_str().unwrap_or_default();
             let date = item["extension"]["task"]["on"].as_str().unwrap_or_default();
             view.row(|r| {
-                r.label(format!("{head} — {} g   {date}", quantity.trim_start_matches('-')));
+                r.label(format!(
+                    "{head} — {} g   {date}",
+                    quantity.trim_start_matches('-')
+                ));
                 r.button("Bought", Operation::CompleteShopping(uid.into()));
             });
         }

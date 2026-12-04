@@ -6,7 +6,10 @@
 use super::commit::{AtomicRequest, CommitFlags};
 use super::device::{DumbBuffer, FbPlanes, FlipEvent, KmsDevice, Pixels, parse_events};
 use super::formats::parse_in_formats;
-use super::model::{Caps, Connection, Connector, Crtc, Encoder, KmsSnapshot, Mode, Plane, PlaneKind, Prop, PropKind, Props};
+use super::model::{
+    Caps, Connection, Connector, Crtc, Encoder, KmsSnapshot, Mode, Plane, PlaneKind, Prop,
+    PropKind, Props,
+};
 use drm_ffi as ffi;
 use lince_stage::time::Ns;
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -56,7 +59,11 @@ pub struct DrmDevice {
 }
 
 fn cstr(bytes: &[std::ffi::c_char]) -> String {
-    let b: Vec<u8> = bytes.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    let b: Vec<u8> = bytes
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c as u8)
+        .collect();
     String::from_utf8_lossy(&b).into_owned()
 }
 
@@ -96,7 +103,9 @@ impl DrmDevice {
         let flags = fcntl_getfl(&fd)?;
         fcntl_setfl(&fd, flags | OFlags::NONBLOCK)?;
         ffi::set_capability(fd.as_fd(), CLIENT_CAP_UNIVERSAL_PLANES, true)?;
-        ffi::set_capability(fd.as_fd(), CLIENT_CAP_ATOMIC, true).map_err(|e| io::Error::new(e.kind(), format!("atomic modesetting is required: {e}")))?;
+        ffi::set_capability(fd.as_fd(), CLIENT_CAP_ATOMIC, true).map_err(|e| {
+            io::Error::new(e.kind(), format!("atomic modesetting is required: {e}"))
+        })?;
         Ok(DrmDevice { fd, path })
     }
 
@@ -104,12 +113,18 @@ impl DrmDevice {
     /// The kernel makes the first opener master when nobody is; such a master is given back at
     /// once (a no-op when another client, the running compositor, holds master).
     pub fn open_for_probe(path: &Path) -> io::Result<DrmDevice> {
-        let fd = rustix::fs::open(path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY, rustix::fs::Mode::empty())?;
+        let fd = rustix::fs::open(
+            path,
+            OFlags::RDWR | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+            rustix::fs::Mode::empty(),
+        )?;
         let _ = ffi::auth::release_master(fd.as_fd());
-        // Per-file capabilities: they change what this file sees, nothing else.
         ffi::set_capability(fd.as_fd(), CLIENT_CAP_UNIVERSAL_PLANES, true)?;
         let _ = ffi::set_capability(fd.as_fd(), CLIENT_CAP_ATOMIC, true);
-        Ok(DrmDevice { fd, path: path.to_path_buf() })
+        Ok(DrmDevice {
+            fd,
+            path: path.to_path_buf(),
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -123,7 +138,9 @@ impl DrmDevice {
     }
 
     fn cap(&self, cap: u64) -> u64 {
-        ffi::get_capability(self.fd.as_fd(), cap).map(|c| c.value).unwrap_or(0)
+        ffi::get_capability(self.fd.as_fd(), cap)
+            .map(|c| c.value)
+            .unwrap_or(0)
     }
 
     fn driver(&self) -> String {
@@ -134,17 +151,29 @@ impl DrmDevice {
         }
     }
 
-    fn prop_meta(&self, id: u32, cache: &mut HashMap<u32, (String, PropKind, bool, bool)>) -> io::Result<(String, PropKind, bool, bool)> {
+    fn prop_meta(
+        &self,
+        id: u32,
+        cache: &mut HashMap<u32, (String, PropKind, bool, bool)>,
+    ) -> io::Result<(String, PropKind, bool, bool)> {
         if let Some(m) = cache.get(&id) {
             return Ok(m.clone());
         }
         let mut values: Vec<u64> = Vec::new();
         let mut enums: Vec<ffi::drm_mode_property_enum> = Vec::new();
-        let info = ffi::mode::get_property(self.fd.as_fd(), id, Some(&mut values), Some(&mut enums))?;
+        let info =
+            ffi::mode::get_property(self.fd.as_fd(), id, Some(&mut values), Some(&mut enums))?;
         let flags = info.flags;
-        let named = |e: &[ffi::drm_mode_property_enum]| e.iter().map(|x| (cstr(&x.name), x.value)).collect::<Vec<_>>();
+        let named = |e: &[ffi::drm_mode_property_enum]| {
+            e.iter()
+                .map(|x| (cstr(&x.name), x.value))
+                .collect::<Vec<_>>()
+        };
         let kind = if flags & PROP_RANGE != 0 {
-            PropKind::Range { min: values.first().copied().unwrap_or(0), max: values.get(1).copied().unwrap_or(u64::MAX) }
+            PropKind::Range {
+                min: values.first().copied().unwrap_or(0),
+                max: values.get(1).copied().unwrap_or(u64::MAX),
+            }
         } else if flags & PROP_ENUM != 0 {
             PropKind::Enum(named(&enums))
         } else if flags & PROP_BITMASK != 0 {
@@ -154,28 +183,59 @@ impl DrmDevice {
         } else if flags & PROP_EXTENDED_TYPE == PROP_OBJECT {
             PropKind::Object
         } else if flags & PROP_EXTENDED_TYPE == PROP_SIGNED_RANGE {
-            PropKind::SignedRange { min: values.first().copied().unwrap_or(0) as i64, max: values.get(1).copied().unwrap_or(0) as i64 }
+            PropKind::SignedRange {
+                min: values.first().copied().unwrap_or(0) as i64,
+                max: values.get(1).copied().unwrap_or(0) as i64,
+            }
         } else {
             PropKind::Unknown
         };
-        let meta = (cstr(&info.name), kind, flags & PROP_IMMUTABLE != 0, flags & PROP_ATOMIC != 0);
+        let meta = (
+            cstr(&info.name),
+            kind,
+            flags & PROP_IMMUTABLE != 0,
+            flags & PROP_ATOMIC != 0,
+        );
         cache.insert(id, meta.clone());
         Ok(meta)
     }
 
-    fn props_of(&self, ids: &[u32], values: &[u64], cache: &mut HashMap<u32, (String, PropKind, bool, bool)>) -> io::Result<Props> {
+    fn props_of(
+        &self,
+        ids: &[u32],
+        values: &[u64],
+        cache: &mut HashMap<u32, (String, PropKind, bool, bool)>,
+    ) -> io::Result<Props> {
         let mut v = Vec::with_capacity(ids.len());
         for (&id, &value) in ids.iter().zip(values) {
             let (name, kind, immutable, atomic) = self.prop_meta(id, cache)?;
-            v.push(Prop { id, name, value, kind, immutable, atomic });
+            v.push(Prop {
+                id,
+                name,
+                value,
+                kind,
+                immutable,
+                atomic,
+            });
         }
         Ok(Props(v))
     }
 
-    fn object_props(&self, obj: u32, kind: u32, cache: &mut HashMap<u32, (String, PropKind, bool, bool)>) -> io::Result<Props> {
+    fn object_props(
+        &self,
+        obj: u32,
+        kind: u32,
+        cache: &mut HashMap<u32, (String, PropKind, bool, bool)>,
+    ) -> io::Result<Props> {
         let mut ids = Vec::new();
         let mut values = Vec::new();
-        ffi::mode::get_properties(self.fd.as_fd(), obj, kind, Some(&mut ids), Some(&mut values))?;
+        ffi::mode::get_properties(
+            self.fd.as_fd(),
+            obj,
+            kind,
+            Some(&mut ids),
+            Some(&mut values),
+        )?;
         self.props_of(&ids, &values, cache)
     }
 
@@ -207,25 +267,50 @@ impl KmsDevice for DrmDevice {
             prime: self.cap(CAP_PRIME),
         };
         let (mut crtc_ids, mut conn_ids, mut enc_ids) = (Vec::new(), Vec::new(), Vec::new());
-        ffi::mode::get_resources(fd, None, Some(&mut crtc_ids), Some(&mut conn_ids), Some(&mut enc_ids))?;
+        ffi::mode::get_resources(
+            fd,
+            None,
+            Some(&mut crtc_ids),
+            Some(&mut conn_ids),
+            Some(&mut enc_ids),
+        )?;
 
         let mut crtcs = Vec::with_capacity(crtc_ids.len());
         for (index, &id) in crtc_ids.iter().enumerate() {
             let info = ffi::mode::get_crtc(fd, id)?;
             let props = self.object_props(id, OBJECT_CRTC, &mut cache)?;
-            crtcs.push(Crtc { id, index, mode: (info.mode_valid != 0).then(|| mode_from_raw(&info.mode)), props });
+            crtcs.push(Crtc {
+                id,
+                index,
+                mode: (info.mode_valid != 0).then(|| mode_from_raw(&info.mode)),
+                props,
+            });
         }
 
         let mut encoders = Vec::with_capacity(enc_ids.len());
         for &id in &enc_ids {
             let e = ffi::mode::get_encoder(fd, id)?;
-            encoders.push(Encoder { id, kind: e.encoder_type, crtc: e.crtc_id, possible_crtcs: e.possible_crtcs });
+            encoders.push(Encoder {
+                id,
+                kind: e.encoder_type,
+                crtc: e.crtc_id,
+                possible_crtcs: e.possible_crtcs,
+            });
         }
 
         let mut connectors = Vec::with_capacity(conn_ids.len());
         for &id in &conn_ids {
-            let (mut pids, mut pvals, mut modes, mut encs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-            let info = ffi::mode::get_connector(fd, id, Some(&mut pids), Some(&mut pvals), Some(&mut modes), Some(&mut encs), force_probe)?;
+            let (mut pids, mut pvals, mut modes, mut encs) =
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let info = ffi::mode::get_connector(
+                fd,
+                id,
+                Some(&mut pids),
+                Some(&mut pvals),
+                Some(&mut modes),
+                Some(&mut encs),
+                force_probe,
+            )?;
             connectors.push(Connector {
                 id,
                 kind: info.connector_type,
@@ -239,8 +324,6 @@ impl KmsDevice for DrmDevice {
                 props: self.props_of(&pids, &pvals, &mut cache)?,
             });
         }
-        // Connector properties fetched with the connector already; the object query adds the
-        // atomic-only ones some drivers list there alone.
         for c in &mut connectors {
             if let Ok(all) = self.object_props(c.id, OBJECT_CONNECTOR, &mut cache) {
                 for p in all.0 {
@@ -260,13 +343,33 @@ impl KmsDevice for DrmDevice {
             let props = self.object_props(id, OBJECT_PLANE, &mut cache)?;
             let kind = PlaneKind::from_raw(props.value("type").unwrap_or(0));
             let in_formats = match props.value("IN_FORMATS") {
-                Some(blob) if blob != 0 => self.blob(blob as u32).ok().and_then(|b| parse_in_formats(&b).ok()).unwrap_or_default(),
+                Some(blob) if blob != 0 => self
+                    .blob(blob as u32)
+                    .ok()
+                    .and_then(|b| parse_in_formats(&b).ok())
+                    .unwrap_or_default(),
                 _ => Vec::new(),
             };
-            planes.push(Plane { id, kind, possible_crtcs: info.possible_crtcs, crtc: info.crtc_id, fb: info.fb_id, formats, in_formats, props });
+            planes.push(Plane {
+                id,
+                kind,
+                possible_crtcs: info.possible_crtcs,
+                crtc: info.crtc_id,
+                fb: info.fb_id,
+                formats,
+                in_formats,
+                props,
+            });
         }
 
-        Ok(KmsSnapshot { driver: self.driver(), caps, crtcs, connectors, encoders, planes })
+        Ok(KmsSnapshot {
+            driver: self.driver(),
+            caps,
+            crtcs,
+            connectors,
+            encoders,
+            planes,
+        })
     }
 
     fn create_blob(&self, data: &[u8]) -> io::Result<u32> {
@@ -299,7 +402,18 @@ impl KmsDevice for DrmDevice {
             }
             None => ([0u64; 4], 0),
         };
-        Ok(ffi::mode::add_fb2(self.fd.as_fd(), fb.width, fb.height, fb.fourcc, &fb.handles, &fb.pitches, &fb.offsets, &mods, flags)?.fb_id)
+        Ok(ffi::mode::add_fb2(
+            self.fd.as_fd(),
+            fb.width,
+            fb.height,
+            fb.fourcc,
+            &fb.handles,
+            &fb.pitches,
+            &fb.offsets,
+            &mods,
+            flags,
+        )?
+        .fb_id)
     }
 
     fn remove_fb(&self, fb: u32) {
@@ -308,7 +422,14 @@ impl KmsDevice for DrmDevice {
 
     fn commit(&self, req: &AtomicRequest, flags: CommitFlags) -> io::Result<()> {
         let mut a = req.arrays();
-        ffi::mode::atomic_commit(self.fd.as_fd(), flags.bits(), &mut a.objects, &mut a.counts, &mut a.props, &mut a.values)
+        ffi::mode::atomic_commit(
+            self.fd.as_fd(),
+            flags.bits(),
+            &mut a.objects,
+            &mut a.counts,
+            &mut a.props,
+            &mut a.values,
+        )
     }
 
     fn read_events(&self, out: &mut Vec<FlipEvent>) -> io::Result<()> {
@@ -329,16 +450,31 @@ impl KmsDevice for DrmDevice {
     }
 
     fn vblank_time(&self, crtc_index: usize) -> io::Result<(u32, Ns)> {
-        let r = ffi::wait_vblank(self.fd.as_fd(), VBLANK_RELATIVE | vblank_pipe_bits(crtc_index), 0, 0)?;
-        Ok((r.sequence, r.tval_sec as u64 * 1_000_000_000 + r.tval_usec as u64 * 1000))
+        let r = ffi::wait_vblank(
+            self.fd.as_fd(),
+            VBLANK_RELATIVE | vblank_pipe_bits(crtc_index),
+            0,
+            0,
+        )?;
+        Ok((
+            r.sequence,
+            r.tval_sec as u64 * 1_000_000_000 + r.tval_usec as u64 * 1000,
+        ))
     }
 
     fn create_dumb(&self, width: u32, height: u32) -> io::Result<DumbBuffer> {
         let fd = self.fd.as_fd();
         let d = ffi::mode::dumbbuffer::create(fd, width, height, 32, 0)?;
-        let mapped = ffi::mode::dumbbuffer::map(fd, d.handle, 0, 0).and_then(|m| MmapRegion::new(fd, m.offset, d.size as usize));
+        let mapped = ffi::mode::dumbbuffer::map(fd, d.handle, 0, 0)
+            .and_then(|m| MmapRegion::new(fd, m.offset, d.size as usize));
         match mapped {
-            Ok(region) => Ok(DumbBuffer { handle: d.handle, width, height, pitch: d.pitch, pixels: Pixels::Mapped(region) }),
+            Ok(region) => Ok(DumbBuffer {
+                handle: d.handle,
+                width,
+                height,
+                pitch: d.pitch,
+                pixels: Pixels::Mapped(region),
+            }),
             Err(e) => {
                 let _ = ffi::mode::dumbbuffer::destroy(fd, d.handle);
                 Err(e)
@@ -365,8 +501,18 @@ impl MmapRegion {
         // SAFETY: a new shared read-write mapping of `len` bytes of the dumb buffer at the fake
         // offset the kernel returned for it (MAP_DUMB). No other mapping or reference aliases it;
         // it lives until `Drop` unmaps it, and the slice handed out borrows `self`.
-        let ptr = unsafe { mmap(std::ptr::null_mut(), len, ProtFlags::READ | ProtFlags::WRITE, MapFlags::SHARED, fd, offset) }?;
-        let ptr = std::ptr::NonNull::new(ptr.cast::<u8>()).ok_or_else(|| io::Error::other("mmap returned null"))?;
+        let ptr = unsafe {
+            mmap(
+                std::ptr::null_mut(),
+                len,
+                ProtFlags::READ | ProtFlags::WRITE,
+                MapFlags::SHARED,
+                fd,
+                offset,
+            )
+        }?;
+        let ptr = std::ptr::NonNull::new(ptr.cast::<u8>())
+            .ok_or_else(|| io::Error::other("mmap returned null"))?;
         Ok(MmapRegion { ptr, len })
     }
 

@@ -22,7 +22,12 @@ pub struct HabitForm {
 
 impl Default for HabitForm {
     fn default() -> HabitForm {
-        HabitForm { time: "18:00".into(), zone: "UTC".into(), gap: Gap::ShiftForward, fold: Fold::First }
+        HabitForm {
+            time: "18:00".into(),
+            zone: "UTC".into(),
+            gap: Gap::ShiftForward,
+            fold: Fold::First,
+        }
     }
 }
 
@@ -45,7 +50,9 @@ impl Gap {
     }
 
     fn named(s: &str) -> Option<Gap> {
-        [Gap::ShiftForward, Gap::Skip, Gap::Pause].into_iter().find(|g| g.name() == s)
+        [Gap::ShiftForward, Gap::Skip, Gap::Pause]
+            .into_iter()
+            .find(|g| g.name() == s)
     }
 
     /// The next choice (I46: shift forward → skip → pause → shift forward).
@@ -75,7 +82,9 @@ impl Fold {
     }
 
     fn named(s: &str) -> Option<Fold> {
-        [Fold::First, Fold::Second].into_iter().find(|f| f.name() == s)
+        [Fold::First, Fold::Second]
+            .into_iter()
+            .find(|f| f.name() == s)
     }
 }
 
@@ -86,7 +95,12 @@ impl HabitForm {
 
     fn read(v: &J) -> Option<HabitForm> {
         let text = |k: &str| v.get(k).and_then(J::as_str);
-        Some(HabitForm { time: text("time")?.into(), zone: text("zone")?.into(), gap: Gap::named(text("gap")?)?, fold: Fold::named(text("fold")?)? })
+        Some(HabitForm {
+            time: text("time")?.into(),
+            zone: text("zone")?.into(),
+            gap: Gap::named(text("gap")?)?,
+            fold: Fold::named(text("fold")?)?,
+        })
     }
 }
 
@@ -122,11 +136,21 @@ impl InstinctRun {
     pub fn spec(&self) -> String {
         match self {
             InstinctRun::PreviewImport => json!({ "instinct": "preview-import" }),
-            InstinctRun::Import { fingerprint } => json!({ "instinct": "import", "fingerprint": &**fingerprint }),
-            InstinctRun::PreviewHabit(form) => json!({ "instinct": "preview-habit", "form": form.json() }),
-            InstinctRun::ImportHabit { form, preview } => json!({ "instinct": "import-habit", "form": form.json(), "preview": &**preview }),
-            InstinctRun::HabitTask { record } => json!({ "instinct": "habit-task", "record": &**record }),
-            InstinctRun::CompleteHabit { record } => json!({ "instinct": "complete-habit", "record": &**record }),
+            InstinctRun::Import { fingerprint } => {
+                json!({ "instinct": "import", "fingerprint": &**fingerprint })
+            }
+            InstinctRun::PreviewHabit(form) => {
+                json!({ "instinct": "preview-habit", "form": form.json() })
+            }
+            InstinctRun::ImportHabit { form, preview } => {
+                json!({ "instinct": "import-habit", "form": form.json(), "preview": &**preview })
+            }
+            InstinctRun::HabitTask { record } => {
+                json!({ "instinct": "habit-task", "record": &**record })
+            }
+            InstinctRun::CompleteHabit { record } => {
+                json!({ "instinct": "complete-habit", "record": &**record })
+            }
         }
         .to_string()
     }
@@ -142,11 +166,20 @@ impl InstinctRun {
             let text = |k: &str| v.get(k).and_then(J::as_str).map(Arc::<str>::from);
             Some(match v.get("instinct")?.as_str()? {
                 "preview-import" => InstinctRun::PreviewImport,
-                "import" => InstinctRun::Import { fingerprint: text("fingerprint")? },
+                "import" => InstinctRun::Import {
+                    fingerprint: text("fingerprint")?,
+                },
                 "preview-habit" => InstinctRun::PreviewHabit(HabitForm::read(v.get("form")?)?),
-                "import-habit" => InstinctRun::ImportHabit { form: HabitForm::read(v.get("form")?)?, preview: text("preview")? },
-                "habit-task" => InstinctRun::HabitTask { record: text("record")? },
-                "complete-habit" => InstinctRun::CompleteHabit { record: text("record")? },
+                "import-habit" => InstinctRun::ImportHabit {
+                    form: HabitForm::read(v.get("form")?)?,
+                    preview: text("preview")?,
+                },
+                "habit-task" => InstinctRun::HabitTask {
+                    record: text("record")?,
+                },
+                "complete-habit" => InstinctRun::CompleteHabit {
+                    record: text("record")?,
+                },
                 _ => return None,
             })
         };
@@ -243,20 +276,42 @@ mod tests {
 
     #[test]
     fn every_run_round_trips_and_other_specs_are_not_instincts() {
-        let form = HabitForm { time: "09:30".into(), zone: "America/Sao_Paulo".into(), gap: Gap::Pause, fold: Fold::Second };
+        let form = HabitForm {
+            time: "09:30".into(),
+            zone: "America/Sao_Paulo".into(),
+            gap: Gap::Pause,
+            fold: Fold::Second,
+        };
         let all = [
             InstinctRun::PreviewImport,
-            InstinctRun::Import { fingerprint: "f\"1".into() },
+            InstinctRun::Import {
+                fingerprint: "f\"1".into(),
+            },
             InstinctRun::PreviewHabit(HabitForm::default()),
-            InstinctRun::ImportHabit { form, preview: "p".into() },
-            InstinctRun::HabitTask { record: "r_1".into() },
-            InstinctRun::CompleteHabit { record: "r_1".into() },
+            InstinctRun::ImportHabit {
+                form,
+                preview: "p".into(),
+            },
+            InstinctRun::HabitTask {
+                record: "r_1".into(),
+            },
+            InstinctRun::CompleteHabit {
+                record: "r_1".into(),
+            },
         ];
         for run in all {
-            assert_eq!(InstinctRun::parse(&run.spec()), Some(Ok(run.clone())), "{}", run.spec());
+            assert_eq!(
+                InstinctRun::parse(&run.spec()),
+                Some(Ok(run.clone())),
+                "{}",
+                run.spec()
+            );
         }
         assert_eq!(InstinctRun::parse(r#"{"life":"simulate"}"#), None);
-        assert!(matches!(InstinctRun::parse(r#"{"instinct":"import"}"#), Some(Err(_))), "an import without its fingerprint does not read");
+        assert!(
+            matches!(InstinctRun::parse(r#"{"instinct":"import"}"#), Some(Err(_))),
+            "an import without its fingerprint does not read"
+        );
     }
 
     #[test]

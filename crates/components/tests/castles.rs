@@ -3,8 +3,8 @@
 //! shows the Program's answer, posted from another thread.
 
 use lince_components::castles::{CastleEntry, CastleOp, Castles};
-use lince_components::{Kind, Components};
-use lince_content::harness::{headless_content, StageDouble};
+use lince_components::{Components, Kind};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::text::face_from_bytes;
@@ -12,7 +12,10 @@ use lince_content::vocab::Lod;
 use lince_wire::UiEvent;
 use std::sync::Arc;
 
-const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 fn setup() -> (StageDouble, Components) {
     let mut db = lince_content::text::FontDb::default();
@@ -20,7 +23,8 @@ fn setup() -> (StageDouble, Components) {
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     let components = Components::install(d.w());
-    d.w().add_item(1, "Castles", components.builder(Kind::Castles));
+    d.w()
+        .add_item(1, "Castles", components.builder(Kind::Castles));
     d.place(1, [0.0, 0.0], [520.0, 400.0], Lod::Live);
     d.pump();
     d.attach();
@@ -30,34 +34,86 @@ fn setup() -> (StageDouble, Components) {
 #[test]
 fn the_library_lists_adds_deletes_and_saves_the_selection() {
     let (mut d, components) = setup();
-    assert_eq!(components.castles.take_ops(), vec![CastleOp::Refresh], "the list is asked for once");
-    d.wait(lince_content::harness::Wait::Visible(Role::Label, "No custom Castles saved yet.".into()), 4).ok();
-    // The Program's answer, posted from its own thread.
+    assert_eq!(
+        components.castles.take_ops(),
+        vec![CastleOp::Refresh],
+        "the list is asked for once"
+    );
+    d.wait(
+        lince_content::harness::Wait::Visible(Role::Label, "No custom Castles saved yet.".into()),
+        4,
+    )
+    .ok();
     let poster = d.c.w.poster();
     std::thread::spawn(move || {
-        Castles::post_list(&poster, vec![CastleEntry { file: "room.castle".into(), name: "Room".into(), items: 12, bytes: 48_000 }, CastleEntry { file: "desk.castle".into(), name: "Desk".into(), items: 3, bytes: 2_000 }]);
+        Castles::post_list(
+            &poster,
+            vec![
+                CastleEntry {
+                    file: "room.castle".into(),
+                    name: "Room".into(),
+                    items: 12,
+                    bytes: 48_000,
+                },
+                CastleEntry {
+                    file: "desk.castle".into(),
+                    name: "Desk".into(),
+                    items: 3,
+                    bytes: 2_000,
+                },
+            ],
+        );
     })
     .join()
     .unwrap();
     d.pump();
     d.attach();
     d.click(Role::Button, "Add Room").expect("the Room's Add");
-    d.click(Role::Button, "Delete Desk").expect("the Desk's Delete");
-    assert_eq!(components.castles.take_ops(), vec![CastleOp::Add { file: "room.castle".into() }, CastleOp::Delete { file: "desk.castle".into() }]);
-    // Saving: nothing selected yet, then a selection and a name.
-    d.click(Role::Button, "Save selected group as a custom Castle").expect("the save button");
-    assert!(components.castles.take_ops().is_empty(), "no name, no selection: nothing asked");
-    d.send(UiEvent::Selection { items: vec![5, 6, 7], windows: vec![] });
+    d.click(Role::Button, "Delete Desk")
+        .expect("the Desk's Delete");
+    assert_eq!(
+        components.castles.take_ops(),
+        vec![
+            CastleOp::Add {
+                file: "room.castle".into()
+            },
+            CastleOp::Delete {
+                file: "desk.castle".into()
+            }
+        ]
+    );
+    d.click(Role::Button, "Save selected group as a custom Castle")
+        .expect("the save button");
+    assert!(
+        components.castles.take_ops().is_empty(),
+        "no name, no selection: nothing asked"
+    );
+    d.send(UiEvent::Selection {
+        items: vec![5, 6, 7],
+        windows: vec![],
+    });
     d.pump();
-    d.click(Role::TextInput, "Custom Castle name").expect("the name field");
+    d.click(Role::TextInput, "Custom Castle name")
+        .expect("the name field");
     d.text("Study");
     d.pump();
-    d.click(Role::Button, "Save selected group as a custom Castle").expect("the save button");
-    assert_eq!(components.castles.take_ops(), vec![CastleOp::Save { name: "Study".into(), items: vec![5, 6, 7] }]);
-    // The Program's answer is the status line.
+    d.click(Role::Button, "Save selected group as a custom Castle")
+        .expect("the save button");
+    assert_eq!(
+        components.castles.take_ops(),
+        vec![CastleOp::Save {
+            name: "Study".into(),
+            items: vec![5, 6, 7]
+        }]
+    );
     let poster = d.c.w.poster();
-    std::thread::spawn(move || Castles::post_done(&poster, Ok(Arc::from("Saved “Study”")))).join().unwrap();
+    std::thread::spawn(move || Castles::post_done(&poster, Ok(Arc::from("Saved “Study”"))))
+        .join()
+        .unwrap();
     d.pump();
     d.attach();
-    assert!(d.find(Role::Label, "Saved “Study”").is_some() || d.c.w.peek(components.castles.status).flatten().as_deref() == Some("Saved “Study”"));
+    assert!(
+        d.find(Role::Label, "Saved “Study”").is_some()
+            || d.c.w.peek(components.castles.status).flatten().as_deref() == Some("Saved “Study”")
+    );
 }

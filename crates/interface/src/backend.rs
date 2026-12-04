@@ -38,7 +38,10 @@ pub struct Backend {
 
 impl std::fmt::Debug for Backend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Backend").field("open", &self.cell.is_some()).field("lent", &self.runtime.is_none()).finish()
+        f.debug_struct("Backend")
+            .field("open", &self.cell.is_some())
+            .field("lent", &self.runtime.is_none())
+            .finish()
     }
 }
 
@@ -47,7 +50,12 @@ impl Backend {
     /// on. Nothing is opened, and [`Backend::shutdown`] stops nothing: the product opened its
     /// Cell once, and stops it once the run has returned.
     pub fn lent(handle: tokio::runtime::Handle, cell: cell::CellRuntime) -> Backend {
-        Backend { runtime: None, handle, cell: None, shared: cell }
+        Backend {
+            runtime: None,
+            handle,
+            cell: None,
+            shared: cell,
+        }
     }
 
     /// Opens the Cell whose data is in `cell_dir`. The process-wide data directory override must
@@ -75,7 +83,6 @@ impl Backend {
                 builder
                     .worker_threads(threads)
                     .thread_name("backend")
-                    // As today's program: query planning recurses deeply.
                     .thread_stack_size(32 * 1024 * 1024)
                     .enable_all();
                 if let Some(n) = nice {
@@ -84,9 +91,19 @@ impl Backend {
                     });
                 }
                 let runtime = builder.build()?;
-                let cell = runtime.block_on(cell::Cell::open(cell::CellOptions { data_dir: Some(dir), local_base_url: None, language: None, peer_port: Some(0) }))?;
+                let cell = runtime.block_on(cell::Cell::open(cell::CellOptions {
+                    data_dir: Some(dir),
+                    local_base_url: None,
+                    language: None,
+                    peer_port: Some(0),
+                }))?;
                 let (handle, shared) = (runtime.handle().clone(), cell.runtime().clone());
-                Ok(Backend { runtime: Some(runtime), handle, cell: Some(cell), shared })
+                Ok(Backend {
+                    runtime: Some(runtime),
+                    handle,
+                    cell: Some(cell),
+                    shared,
+                })
             })?
             .join()
             .map_err(|_| io::Error::other("the backend's opening thread panicked"))?
@@ -98,7 +115,12 @@ impl Backend {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let runs = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         for _ in 0..tasks {
-            let (stop, runs, cell, query) = (stop.clone(), runs.clone(), self.cell().clone(), query.to_string());
+            let (stop, runs, cell, query) = (
+                stop.clone(),
+                runs.clone(),
+                self.cell().clone(),
+                query.to_string(),
+            );
             self.handle.spawn(async move {
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     if crate::fixtures::query_uids(&cell, &query).await.is_err() {

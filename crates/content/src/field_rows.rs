@@ -15,10 +15,10 @@
 
 use crate::layout::set_pos;
 use crate::reactive::{RtExt, ScopeId};
-use crate::rows::{dirty, NodeIdx, NodeKind, NIL};
+use crate::rows::{NIL, NodeIdx, NodeKind, dirty};
 use crate::style::{LayoutStyle, Overflow, Visual};
-use lince_wire::ItemId;
 use crate::world::World;
+use lince_wire::ItemId;
 use smallvec::SmallVec;
 use std::collections::VecDeque;
 
@@ -55,12 +55,19 @@ pub struct FieldRows {
 impl FieldRows {
     /// The paragraphs that have rows, first and last; (1, 0) when none has.
     pub fn range(&self) -> (u32, u32) {
-        if self.rows.is_empty() { (1, 0) } else { (self.first, self.first + self.rows.len() as u32 - 1) }
+        if self.rows.is_empty() {
+            (1, 0)
+        } else {
+            (self.first, self.first + self.rows.len() as u32 - 1)
+        }
     }
 
     /// The paragraph row `n` shows.
     pub fn para_of(&self, n: NodeIdx) -> Option<u32> {
-        self.rows.iter().position(|r| r.0 == n).map(|i| self.first + i as u32)
+        self.rows
+            .iter()
+            .position(|r| r.0 == n)
+            .map(|i| self.first + i as u32)
     }
 
     /// Paragraphs `at..at + removed` became `inserted`: the rows follow. The row of the first
@@ -77,7 +84,6 @@ impl FieldRows {
             return;
         }
         if at < lo {
-            // It begins above the rows: those it reached go, the rest follow it.
             for _ in lo..end.min(hi) {
                 if let Some(r) = self.rows.pop_front() {
                     gone.push(r.0);
@@ -104,16 +110,33 @@ impl World {
     /// Gives a multi-line field (one that keeps its text as paragraphs) its rows: none yet, and
     /// the caret's node.
     pub(crate) fn init_field_rows(&mut self, n: NodeIdx) {
-        // A single-line field is one paragraph, drawn by the field's own chunk.
         if !self.fields.get(&n).is_some_and(|fs| fs.field.multiline) {
             return;
         }
         let scope = self.current_scope();
-        let caret = self.owner_node(n, NodeKind::Box, LayoutStyle::default(), Visual { fill: crate::encode::CARET, ..Visual::NONE });
+        let caret = self.owner_node(
+            n,
+            NodeKind::Box,
+            LayoutStyle::default(),
+            Visual {
+                fill: crate::encode::CARET,
+                ..Visual::NONE
+            },
+        );
         let item = self.rows.item[n as usize];
         self.area_fields.entry(item).or_default().push(n);
         if let Some(fs) = self.fields.get_mut(&n) {
-            fs.rows = Some(FieldRows { first: 0, rows: VecDeque::new(), pool: Vec::new(), caret, scope, owed: false, reveal: false, scroller: NIL, origin: 0.0 });
+            fs.rows = Some(FieldRows {
+                first: 0,
+                rows: VecDeque::new(),
+                pool: Vec::new(),
+                caret,
+                scope,
+                owed: false,
+                reveal: false,
+                scroller: NIL,
+                origin: 0.0,
+            });
         }
         self.touch_area(n);
     }
@@ -131,7 +154,6 @@ impl World {
         let Some(fs) = self.fields.get_mut(&n) else {
             return;
         };
-        // Select all leaves the view where it is.
         if fs.field.area_mut().take_quiet() {
             return;
         }
@@ -156,7 +178,11 @@ impl World {
 
     /// A scroll container of `item` moved: its multi-line fields look at their rows again.
     pub(crate) fn area_scrolled(&mut self, item: ItemId) {
-        let fields: SmallVec<[NodeIdx; 4]> = self.area_fields.get(&item).map(|v| v.iter().copied().collect()).unwrap_or_default();
+        let fields: SmallVec<[NodeIdx; 4]> = self
+            .area_fields
+            .get(&item)
+            .map(|v| v.iter().copied().collect())
+            .unwrap_or_default();
         for n in fields {
             self.touch_area(n);
         }
@@ -167,7 +193,11 @@ impl World {
     fn scroll_offset_of(&self, n: NodeIdx) -> f32 {
         match self.lists.get(&n) {
             Some(l) => l.offset,
-            None => self.scroll_offsets.get(&self.rows.inner[n as usize]).copied().unwrap_or(0.0),
+            None => self
+                .scroll_offsets
+                .get(&self.rows.inner[n as usize])
+                .copied()
+                .unwrap_or(0.0),
         }
     }
 }
@@ -180,7 +210,6 @@ fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
     let l = w.layout_of(n);
     let b = w.rows.lbox[n as usize];
     let (mut lo, mut hi) = (0.0f32, (b.h - l.padding[1] - l.padding[3]).max(0.0));
-    // The content's top in the space of the node looked at.
     let mut off = l.padding[1];
     let (mut scroller, mut origin) = (NIL, 0.0);
     let mut child = n;
@@ -199,9 +228,10 @@ fn window(w: &World, n: NodeIdx) -> (f32, f32, NodeIdx, f32) {
                 scroller = p;
                 origin = off;
             }
-            // Above the container, its content stands where the offset puts it.
             off -= so;
-        } else if w.styles.l(w.rows.lstyle[p as usize]).overflow[1] == Overflow::Clip || w.rows.parent[p as usize] == NIL {
+        } else if w.styles.l(w.rows.lstyle[p as usize]).overflow[1] == Overflow::Clip
+            || w.rows.parent[p as usize] == NIL
+        {
             lo = lo.max(-off);
             hi = hi.min(pb.h - off);
         }
@@ -221,9 +251,18 @@ fn place_caret(w: &mut World, n: NodeIdx) {
     let Some(caret) = fs.rows.as_ref().map(|v| v.caret) else {
         return;
     };
-    let rect = if fs.field.focused { fs.field.caret(text) } else { None };
+    let rect = if fs.field.focused {
+        fs.field.caret(text)
+    } else {
+        None
+    };
     let (x, y, cw, ch) = match rect {
-        Some(c) => (l.padding[0] + c[0], l.padding[1] + c[1], (c[2] - c[0]).max(1.5), c[3] - c[1]),
+        Some(c) => (
+            l.padding[0] + c[0],
+            l.padding[1] + c[1],
+            (c[2] - c[0]).max(1.5),
+            c[3] - c[1],
+        ),
         None => (0.0, 0.0, 0.0, 0.0),
     };
     if !w.rows.is_live(caret) {
@@ -260,12 +299,20 @@ fn place_rows(w: &mut World, n: NodeIdx) {
         let Some(view) = fs.rows.as_ref() else {
             return;
         };
-        let (first, rows) = (view.first, view.rows.iter().map(|r| r.0).collect::<SmallVec<[NodeIdx; 64]>>());
-        fs.field.area_mut().tops(first, rows.len() as u32, |k, top, h| {
-            if rows[k as usize] != NIL {
-                at.push((rows[k as usize], top, h));
-            }
-        });
+        let (first, rows) = (
+            view.first,
+            view.rows
+                .iter()
+                .map(|r| r.0)
+                .collect::<SmallVec<[NodeIdx; 64]>>(),
+        );
+        fs.field
+            .area_mut()
+            .tops(first, rows.len() as u32, |k, top, h| {
+                if rows[k as usize] != NIL {
+                    at.push((rows[k as usize], top, h));
+                }
+            });
     }
     for (r, top, h) in at {
         if !w.rows.is_live(r) {
@@ -312,8 +359,6 @@ fn carry(w: &mut World, n: NodeIdx) {
             if r.0 == NIL {
                 continue;
             }
-            // A row whose paragraph changed is laid out now, so the heights the layout pass sees
-            // are final, and drawn again.
             let s = a.para_stamp(i);
             if r.1 != s {
                 a.ensure(text, i);
@@ -321,7 +366,6 @@ fn carry(w: &mut World, n: NodeIdx) {
                 dirty_rows.push(r.0);
             }
         }
-        // Laying those out may have changed heights again.
         let mut moved = ch.moved;
         let more = a.take_changes();
         moved.extend(more.moved);
@@ -339,7 +383,6 @@ fn carry(w: &mut World, n: NodeIdx) {
     if !moved.is_empty() {
         w.rows.mark(n, dirty::MEASURE | dirty::STRUCT);
         w.layout_dirty.insert(item);
-        // Above what the scroll container shows: its offset follows, so what is read stays put.
         if scroller != NIL && w.rows.is_live(scroller) {
             let slot = w.rows.inner[scroller as usize];
             let mut offset = w.scroll_offset_of(scroller);
@@ -362,7 +405,6 @@ fn carry(w: &mut World, n: NodeIdx) {
         }
     }
     if marks {
-        // The selection is drawn by the field's own chunk.
         w.paint_dirty.insert(n);
     }
 }
@@ -370,7 +412,6 @@ fn carry(w: &mut World, n: NodeIdx) {
 /// The field's text, caret or selection changed (`World::field_changed`): its rows follow, and
 /// its caret is placed.
 pub(crate) fn sync(w: &mut World, n: NodeIdx) {
-    // The caret's paragraph is laid out first: its height is final before layout.
     {
         let World { fields, text, .. } = &mut *w;
         if let Some(fs) = fields.get_mut(&n) {
@@ -378,11 +419,7 @@ pub(crate) fn sync(w: &mut World, n: NodeIdx) {
         }
     }
     carry(w, n);
-    // The field's own chunk — its box, the selection while it has the focus — is a few
-    // primitives: drawn again at every change, as a single-line field is.
     w.paint_dirty.insert(n);
-    // Rows may have moved (a paragraph above gained a line): layout places them; the caret is
-    // placed now, from the tops as they are.
     place_caret(w, n);
     w.touch_area(n);
 }
@@ -395,13 +432,16 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
         return false;
     }
     let item = w.rows.item[n as usize];
-    if !w.items.get(&item).is_some_and(|it| it.root != NIL && it.size[0] > 0.0) {
+    if !w
+        .items
+        .get(&item)
+        .is_some_and(|it| it.root != NIL && it.size[0] > 0.0)
+    {
         return false;
     }
     let (lo, hi, scroller, origin) = window(w, n);
     let over = (hi - lo).clamp(0.0, MAX_OVERSCAN);
     let mut gone: SmallVec<[(NodeIdx, u32); 16]> = SmallVec::new();
-    // What is wanted: the paragraphs in view, and the margin around them.
     let (first, last, seen_a, seen_b, scope, caret) = {
         let Some(fs) = w.fields.get_mut(&n) else {
             return false;
@@ -414,12 +454,15 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
         view.origin = origin;
         let count = a.para_count();
         let (first, last, seen_a, seen_b) = if hi > lo {
-            (a.para_at(lo - over), a.para_at(hi + over).min(count - 1), a.para_at(lo), a.para_at(hi).min(count - 1))
+            (
+                a.para_at(lo - over),
+                a.para_at(hi + over).min(count - 1),
+                a.para_at(lo),
+                a.para_at(hi).min(count - 1),
+            )
         } else {
-            // Nothing of it can be seen: no rows.
             (1, 0, 1, 0)
         };
-        // Rows leaving.
         while let Some(r) = view.rows.front().copied() {
             if view.first >= first && first <= last {
                 break;
@@ -428,7 +471,9 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
             gone.push((r.0, view.first));
             view.first += 1;
         }
-        while !view.rows.is_empty() && (view.first + view.rows.len() as u32 - 1 > last || first > last) {
+        while !view.rows.is_empty()
+            && (view.first + view.rows.len() as u32 - 1 > last || first > last)
+        {
             if let Some(r) = view.rows.pop_back() {
                 gone.push((r.0, view.first + view.rows.len() as u32));
             }
@@ -446,19 +491,15 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
             w.rows.detach(*r);
         }
     }
-    // Rows entering: places without a row first (they stand between rows), then towards the
-    // paragraphs in view, then the margin, below and above in turn.
     let l = w.layout_of(n);
     let inner_w = (w.rows.lbox[n as usize].w - l.padding[0] - l.padding[2]).max(0.0);
     let mut built = false;
     let mut owed = false;
     let mut below = true;
     loop {
-        // Nothing of the field can be seen: no rows.
         if first > last {
             break;
         }
-        // The next paragraph to build, and where it goes among the rows.
         let next = {
             let Some(view) = w.fields.get(&n).and_then(|fs| fs.rows.as_ref()) else {
                 break;
@@ -480,7 +521,11 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
                     (false, true) => Some((vf - 1, Place::Front)),
                     (true, true) => {
                         below = !below;
-                        if below { Some((vf + len, Place::Back)) } else { Some((vf - 1, Place::Front)) }
+                        if below {
+                            Some((vf + len, Place::Back))
+                        } else {
+                            Some((vf - 1, Place::Front))
+                        }
                     }
                 }
             }
@@ -488,13 +533,20 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
         let Some((i, place)) = next else {
             break;
         };
-        // Within the step's budget (at least one row a step, so the field always comes forward).
         let t = lince_wire::now_ns();
-        if w.step_rows > 0 && w.step_started != 0 && t.saturating_sub(w.step_started) + (w.step_rows as u64 + 1) * w.row_post_ns > crate::list::STEP_NS {
+        if w.step_rows > 0
+            && w.step_started != 0
+            && t.saturating_sub(w.step_started) + (w.step_rows as u64 + 1) * w.row_post_ns
+                > crate::list::STEP_NS
+        {
             owed = true;
             break;
         }
-        let pooled = w.fields.get_mut(&n).and_then(|fs| fs.rows.as_mut()).and_then(|v| v.pool.pop());
+        let pooled = w
+            .fields
+            .get_mut(&n)
+            .and_then(|fs| fs.rows.as_mut())
+            .and_then(|v| v.pool.pop());
         let row = match pooled.filter(|r| w.rows.is_live(*r)) {
             Some(r) => {
                 w.rows.insert_before(n, r, caret);
@@ -548,7 +600,6 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
         view.owed = owed;
         std::mem::take(&mut view.reveal)
     };
-    // What still owes rows is looked at again by the next step.
     match (owed, w.area_owed.iter().position(|f| *f == n)) {
         (true, None) => w.area_owed.push(n),
         (false, Some(k)) => {
@@ -556,7 +607,6 @@ pub(crate) fn materialise(w: &mut World, n: NodeIdx) -> bool {
         }
         _ => {}
     }
-    // Rows laid out for the first time have their real heights now: the text below them moved.
     let again = w.fields.get(&n).is_some_and(|fs| fs.field.area().changed());
     carry(w, n);
     if again || built {

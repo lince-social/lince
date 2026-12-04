@@ -1,12 +1,14 @@
 //! Cost of the protocol side on the Stage thread, measured in process with real clients.
-//! Ignored by default; run in an optimized profile under the measuring lock:
+//! Compiled only with `--features measure`, and ignored even then; run in an optimized profile:
 //!
 //! ```text
-//! cargo test --profile fast -p lince-compositor --test bench -- --ignored --nocapture --test-threads 1
+//! cargo test --profile fast -p lince-compositor --features measure --test bench -- --ignored --nocapture --test-threads 1
 //! ```
 //!
 //! Only the compositor's side is timed: `dispatch()` (with `take_events`) for a commit, the
 //! result calls the Stage makes back (`presented`, `release_buffer`, `flush`), and input calls.
+
+#![cfg(feature = "measure")]
 
 mod common;
 
@@ -35,7 +37,10 @@ fn mapped(h: &mut Harness, c: &mut Client, w: i32, hh: i32) -> (wl_surface::WlSu
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(w, hh, 0xff00_0000, 1);
@@ -49,7 +54,14 @@ fn mapped(h: &mut Harness, c: &mut Client, w: i32, hh: i32) -> (wl_surface::WlSu
 
 /// A window committing `n` frames, two buffers in turn, `damage` each, with a frame callback;
 /// the Stage answers each with presented + release, as on a flip.
-fn commit_loop(label: &str, w: i32, hh: i32, damage: (i32, i32, i32, i32), extra_clients: usize, n: usize) {
+fn commit_loop(
+    label: &str,
+    w: i32,
+    hh: i32,
+    damage: (i32, i32, i32, i32),
+    extra_clients: usize,
+    n: usize,
+) {
     let mut h = Harness::new();
     let mut others: Vec<Client> = Vec::new();
     for _ in 0..extra_clients {
@@ -59,7 +71,10 @@ fn commit_loop(label: &str, w: i32, hh: i32, damage: (i32, i32, i32, i32), extra
     }
     let mut c = h.client(ClientCaps::none());
     let (surface, id) = mapped(&mut h, &mut c, w, hh);
-    let bufs = [c.shm_buffer(w, hh, 0xff11_2233, 2), c.shm_buffer(w, hh, 0xff44_5566, 3)];
+    let bufs = [
+        c.shm_buffer(w, hh, 0xff11_2233, 2),
+        c.shm_buffer(w, hh, 0xff44_5566, 3),
+    ];
     let info = PresentInfo {
         output: h.output,
         time: Duration::from_millis(1),
@@ -110,11 +125,32 @@ fn commit_loop(label: &str, w: i32, hh: i32, damage: (i32, i32, i32, i32), extra
 }
 
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_commits() {
-    commit_loop("terminal 800×600, one character cell damaged", 800, 600, (96, 26, 12, 13), 0, 4000);
-    commit_loop("video 1920×1080, full damage", 1920, 1080, (0, 0, 1920, 1080), 0, 4000);
-    commit_loop("terminal among 30 other windows", 800, 600, (96, 26, 12, 13), 30, 4000);
+    commit_loop(
+        "terminal 800×600, one character cell damaged",
+        800,
+        600,
+        (96, 26, 12, 13),
+        0,
+        4000,
+    );
+    commit_loop(
+        "video 1920×1080, full damage",
+        1920,
+        1080,
+        (0, 0, 1920, 1080),
+        0,
+        4000,
+    );
+    commit_loop(
+        "terminal among 30 other windows",
+        800,
+        600,
+        (96, 26, 12, 13),
+        30,
+        4000,
+    );
 }
 
 /// Where a commit's time goes with other programs connected (`bench_commits`' terminal among 30
@@ -124,8 +160,16 @@ fn bench_commits() {
 #[test]
 #[ignore = "diagnosis; run under a profiler"]
 fn diag_commit_among_others() {
-    let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
-    let (others, n) = (env("LINCE_DIAG_OTHERS", 30), env("LINCE_DIAG_COMMITS", 1000));
+    let env = |k: &str, d: usize| {
+        std::env::var(k)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(d)
+    };
+    let (others, n) = (
+        env("LINCE_DIAG_OTHERS", 30),
+        env("LINCE_DIAG_COMMITS", 1000),
+    );
     let mut h = Harness::new();
     let mut keep: Vec<Client> = Vec::new();
     for _ in 0..others {
@@ -135,17 +179,32 @@ fn diag_commit_among_others() {
     }
     let mut c = h.client(ClientCaps::none());
     let (surface, id) = mapped(&mut h, &mut c, 800, 600);
-    let bufs = [c.shm_buffer(800, 600, 0xff11_2233, 2), c.shm_buffer(800, 600, 0xff44_5566, 3)];
-    let info = PresentInfo { output: h.output, time: Duration::from_millis(1), refresh_ns: 16_666_667, variable_refresh: false, seq: 1, flags: PresentFlags::default() };
+    let bufs = [
+        c.shm_buffer(800, 600, 0xff11_2233, 2),
+        c.shm_buffer(800, 600, 0xff44_5566, 3),
+    ];
+    let info = PresentInfo {
+        output: h.output,
+        time: Duration::from_millis(1),
+        refresh_ns: 16_666_667,
+        variable_refresh: false,
+        seq: 1,
+        flags: PresentFlags::default(),
+    };
     let mut events = Vec::new();
-    // Only these calls are profiled (callgrind's --toggle-collect='*diag_dispatch*').
     #[inline(never)]
     fn diag_dispatch(comp: &mut Compositor, events: &mut Vec<Event>) {
         comp.dispatch().expect("dispatch");
         comp.take_events(events);
     }
     #[inline(never)]
-    fn diag_answer(comp: &mut Compositor, id: SurfaceId, serial: CommitSerial, buffer: Option<BufferId>, info: &PresentInfo) {
+    fn diag_answer(
+        comp: &mut Compositor,
+        id: SurfaceId,
+        serial: CommitSerial,
+        buffer: Option<BufferId>,
+        info: &PresentInfo,
+    ) {
         comp.presented(id, serial, info);
         if let Some(b) = buffer {
             comp.release_buffer(b);
@@ -176,7 +235,9 @@ struct Programs {
 }
 
 fn programs(n: usize) -> Programs {
-    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+    use wayland_protocols::xdg::shell::client::xdg_positioner::{
+        Anchor, ConstraintAdjustment, Gravity,
+    };
     let mut h = Harness::new();
     let mut clients = Vec::new();
     let mut windows = Vec::new();
@@ -189,7 +250,16 @@ fn programs(n: usize) -> Programs {
         surface.commit();
         h.roundtrip(&mut [&mut c]);
         let id = newest_surface(&h.take(), c.id).expect("surface");
-        let serial = h.comp.configure_toplevel(id, &ToplevelConfigure { size: Some([400, 300]), ..Default::default() }).expect("configure");
+        let serial = h
+            .comp
+            .configure_toplevel(
+                id,
+                &ToplevelConfigure {
+                    size: Some([400, 300]),
+                    ..Default::default()
+                },
+            )
+            .expect("configure");
         h.deliver(&mut [&mut c]);
         xdg.ack_configure(serial.0);
         let b = c.shm_buffer(400, 300, 0xff00_0000, 1);
@@ -197,7 +267,6 @@ fn programs(n: usize) -> Programs {
         surface.commit();
         h.roundtrip(&mut [&mut c]);
         h.take();
-        // A menu, open and mapped.
         let wm = c.state.g.wm_base.clone().expect("wm");
         let pos = wm.create_positioner(&c.qh, ());
         pos.set_size(120, 200);
@@ -215,20 +284,26 @@ fn programs(n: usize) -> Programs {
         ps.attach(Some(&pb), 0, 0);
         ps.commit();
         h.roundtrip(&mut [&mut c]);
-        h.comp.set_popup_constraint(id, Some(Rect::new(-1000 - i as i32, -1000, 4000, 3000)));
+        h.comp
+            .set_popup_constraint(id, Some(Rect::new(-1000 - i as i32, -1000, 4000, 3000)));
         h.take();
         keep.push(Box::new((xdg, tl, pos, ps, pxs, pp, b, pb)));
         windows.push((surface, id));
         clients.push(c);
     }
-    Programs { h, clients, windows, _keep: keep }
+    Programs {
+        h,
+        clients,
+        windows,
+        _keep: keep,
+    }
 }
 
 /// The cost of one program's commit, of every program committing in one turn, and of input to
 /// one program, with 1, 10 and 50 programs (`main`'s brief: a commit's cost must not grow with
 /// the number of windows).
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_scaling() {
     let info = |output| PresentInfo {
         output,
@@ -242,11 +317,18 @@ fn bench_scaling() {
         let mut p = programs(n);
         let output = p.h.output;
         let last = n - 1;
-        let bufs: Vec<[wayland_client::protocol::wl_buffer::WlBuffer; 2]> =
-            p.clients.iter().map(|c| [c.shm_buffer(400, 300, 0xff11_2233, 3), c.shm_buffer(400, 300, 0xff44_5566, 4)]).collect();
+        let bufs: Vec<[wayland_client::protocol::wl_buffer::WlBuffer; 2]> = p
+            .clients
+            .iter()
+            .map(|c| {
+                [
+                    c.shm_buffer(400, 300, 0xff11_2233, 3),
+                    c.shm_buffer(400, 300, 0xff44_5566, 4),
+                ]
+            })
+            .collect();
         let mut events = Vec::new();
 
-        // One program animates; the others are still.
         let frames = 4000;
         let mut t_one = Vec::with_capacity(frames);
         let mut t_back = Vec::with_capacity(frames);
@@ -273,7 +355,6 @@ fn bench_scaling() {
             c.read();
         }
 
-        // Every program commits a frame in the same turn.
         let rounds = (20_000 / n).clamp(200, 4000);
         let mut t_all = Vec::with_capacity(rounds);
         for i in 0..rounds {
@@ -287,16 +368,19 @@ fn bench_scaling() {
             let t0 = Instant::now();
             p.h.comp.dispatch().expect("dispatch");
             p.h.comp.take_events(&mut events);
-            // Per commit.
             t_all.push(t0.elapsed() / n as u32);
             let mut done = Vec::new();
             for e in events.drain(..) {
                 if let Event::Commit(g) = e {
                     for sc in g.surfaces {
-                        done.push((sc.surface, sc.serial, match sc.buffer {
-                            BufferUpdate::New(b) => Some(b.id),
-                            _ => None,
-                        }));
+                        done.push((
+                            sc.surface,
+                            sc.serial,
+                            match sc.buffer {
+                                BufferUpdate::New(b) => Some(b.id),
+                                _ => None,
+                            },
+                        ));
                     }
                 }
             }
@@ -312,8 +396,6 @@ fn bench_scaling() {
             }
         }
 
-        // Input to one program: the Stage asks which surface is under the point, then moves the
-        // pointer there; and a window moving under a pan re-sends its popup constraint.
         let id = p.windows[last].1;
         let moves = 20_000;
         let mut t_under = Vec::with_capacity(moves);
@@ -330,7 +412,10 @@ fn bench_scaling() {
             t_motion.push(t2 - t1);
             if i % 10 == 0 {
                 let t3 = Instant::now();
-                p.h.comp.set_popup_constraint(id, Some(Rect::new(-1000 - (i % 64) as i32, -1000, 4000, 3000)));
+                p.h.comp.set_popup_constraint(
+                    id,
+                    Some(Rect::new(-1000 - (i % 64) as i32, -1000, 4000, 3000)),
+                );
                 t_constraint.push(t3.elapsed());
             }
             if i % 64 == 0 {
@@ -344,7 +429,10 @@ fn bench_scaling() {
         println!("  all programs commit, per commit      {}", pct(t_all));
         println!("  surface_under                        {}", pct(t_under));
         println!("  pointer motion + frame               {}", pct(t_motion));
-        println!("  popup constraint of a moving window  {}", pct(t_constraint));
+        println!(
+            "  popup constraint of a moving window  {}",
+            pct(t_constraint)
+        );
     }
 }
 
@@ -366,7 +454,7 @@ fn last_commit(events: &mut Vec<Event>) -> (CommitSerial, Option<BufferId>) {
 }
 
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_input() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
@@ -405,11 +493,11 @@ fn bench_input() {
         h.comp.dispatch().expect("dispatch");
         t_idle.push(t0.elapsed());
     }
-    // Keys with the Stage's masks: the masks stay, or change every other key (Shift).
     let mut t_masks = Vec::with_capacity(n);
     for i in 0..n {
         let t0 = Instant::now();
-        h.comp.forward_key_masks(30, i % 2 == 0, i as u32, [0, 0, 0, 0]);
+        h.comp
+            .forward_key_masks(30, i % 2 == 0, i as u32, [0, 0, 0, 0]);
         t_masks.push(t0.elapsed());
         if i % 64 == 0 {
             h.comp.flush();
@@ -419,7 +507,12 @@ fn bench_input() {
     let mut t_masks_mod = Vec::with_capacity(n);
     for i in 0..n {
         let t0 = Instant::now();
-        h.comp.forward_key_masks(42, i % 2 == 0, i as u32, [if i % 2 == 0 { 1 } else { 0 }, 0, 0, 0]);
+        h.comp.forward_key_masks(
+            42,
+            i % 2 == 0,
+            i as u32,
+            [if i % 2 == 0 { 1 } else { 0 }, 0, 0, 0],
+        );
         t_masks_mod.push(t0.elapsed());
         if i % 64 == 0 {
             h.comp.flush();
@@ -427,15 +520,30 @@ fn bench_input() {
         }
     }
     println!("input");
-    println!("  pointer motion (enter, then motion + frame) {}", pct(t_motion));
-    println!("  key interpreted + forwarded                 {}", pct(t_key));
-    println!("  key with the Stage's masks, unchanged       {}", pct(t_masks));
-    println!("  key with the Stage's masks, Shift changing  {}", pct(t_masks_mod));
-    println!("  dispatch with nothing pending               {}", pct(t_idle));
+    println!(
+        "  pointer motion (enter, then motion + frame) {}",
+        pct(t_motion)
+    );
+    println!(
+        "  key interpreted + forwarded                 {}",
+        pct(t_key)
+    );
+    println!(
+        "  key with the Stage's masks, unchanged       {}",
+        pct(t_masks)
+    );
+    println!(
+        "  key with the Stage's masks, Shift changing  {}",
+        pct(t_masks_mod)
+    );
+    println!(
+        "  dispatch with nothing pending               {}",
+        pct(t_idle)
+    );
 }
 
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_drag_and_capture() {
     const BTN_LEFT: u32 = 0x110;
     let mut h = Harness::new();
@@ -449,7 +557,13 @@ fn bench_drag_and_capture() {
     h.comp.pointer_button(BTN_LEFT, true, 2);
     h.deliver(&mut [&mut a, &mut b]);
     let press = a.state.buttons.last().expect("press").0;
-    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    let src = a
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .expect("ddm")
+        .create_data_source(&a.qh, ());
     src.offer("text/uri-list".into());
     dda.start_drag(Some(&src), &sa, None, press);
     h.roundtrip(&mut [&mut a, &mut b]);
@@ -469,11 +583,25 @@ fn bench_drag_and_capture() {
     }
     h.comp.cancel_drag();
 
-    // Screen sharing: one output frame after another, the Stage answering each at once.
-    let mut cap = h.client(ClientCaps { capture: true, ..ClientCaps::none() });
+    let mut cap = h.client(ClientCaps {
+        capture: true,
+        ..ClientCaps::none()
+    });
     let output = cap.state.g.output.clone().expect("output");
-    let source = cap.state.g.output_capture.as_ref().expect("output sources").create_source(&output, &cap.qh, ());
-    let session = cap.state.g.copy_capture.as_ref().expect("copy").create_session(&source, ext_copy_options(), &cap.qh, ());
+    let source = cap
+        .state
+        .g
+        .output_capture
+        .as_ref()
+        .expect("output sources")
+        .create_source(&output, &cap.qh, ());
+    let session = cap
+        .state
+        .g
+        .copy_capture
+        .as_ref()
+        .expect("copy")
+        .create_session(&source, ext_copy_options(), &cap.qh, ());
     h.roundtrip(&mut [&mut cap]);
     let (w, hh) = cap.state.capture_size.expect("constraints");
     let buffer = cap.shm_buffer(w as i32, hh as i32, 0, 9);
@@ -498,7 +626,12 @@ fn bench_drag_and_capture() {
         });
         let t1 = Instant::now();
         if let Some(id) = id {
-            h.comp.capture_done(id, &[[0, 0, 64, 64]], Duration::from_millis(16), Transform::Normal);
+            h.comp.capture_done(
+                id,
+                &[[0, 0, 64, 64]],
+                Duration::from_millis(16),
+                Transform::Normal,
+            );
         }
         h.comp.flush();
         t_done.push(t1.elapsed());
@@ -507,12 +640,21 @@ fn bench_drag_and_capture() {
     }
     assert_eq!(cap.state.capture_ready as usize, frames);
     println!("drag and capture");
-    println!("  pointer motion during a drag, over a program {}", pct(t_drag));
-    println!("  capture request handled (dispatch)           {}", pct(t_req));
-    println!("  capture_done + flush                         {}", pct(t_done));
+    println!(
+        "  pointer motion during a drag, over a program {}",
+        pct(t_drag)
+    );
+    println!(
+        "  capture request handled (dispatch)           {}",
+        pct(t_req)
+    );
+    println!(
+        "  capture_done + flush                         {}",
+        pct(t_done)
+    );
 }
 
-fn ext_copy_options() -> wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::Options {
+fn ext_copy_options() -> wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::Options{
     wayland_protocols::ext::image_copy_capture::v1::client::ext_image_copy_capture_manager_v1::Options::empty()
 }
 
@@ -528,12 +670,16 @@ impl drm::control::Device for RenderNode {}
 /// Commits that use explicit sync and commit timing: the extra per-commit work (checks before
 /// the commit applies, points and time delivered with it).
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_commits_explicit_sync() {
     use drm::control::Device as _;
     use std::os::fd::AsFd;
     use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_buffer_params_v1;
-    let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/dri/renderD128") else {
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/dri/renderD128")
+    else {
         println!("skipped: no render node");
         return;
     };
@@ -555,22 +701,51 @@ fn bench_commits_explicit_sync() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
     std::mem::forget((xdg, tl));
     let manager = c.state.g.syncobj.clone().expect("syncobj manager");
     let timeline = manager.import_timeline(tl_fd.as_fd(), &c.qh, ());
     let sync = manager.get_surface(&surface, &c.qh, ());
-    let timer = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
-    let fifo = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&surface, &c.qh, ());
+    let timer = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
+    let fifo = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&surface, &c.qh, ());
     let bufs: Vec<_> = (0..2)
         .map(|_| {
-            let fd = rustix::fs::memfd_create("fake-dmabuf", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+            let fd = rustix::fs::memfd_create("fake-dmabuf", rustix::fs::MemfdFlags::CLOEXEC)
+                .expect("memfd");
             rustix::fs::ftruncate(&fd, 800 * 600 * 4).expect("ftruncate");
-            let params = c.state.g.dmabuf.as_ref().expect("dmabuf").create_params(&c.qh, ());
+            let params = c
+                .state
+                .g
+                .dmabuf
+                .as_ref()
+                .expect("dmabuf")
+                .create_params(&c.qh, ());
             params.add(fd.as_fd(), 0, 0, 800 * 4, 0, 0);
-            params.create_immed(800, 600, ar24, zwp_linux_buffer_params_v1::Flags::empty(), &c.qh, BufTag(5))
+            params.create_immed(
+                800,
+                600,
+                ar24,
+                zwp_linux_buffer_params_v1::Flags::empty(),
+                &c.qh,
+                BufTag(5),
+            )
         })
         .collect();
     h.roundtrip(&mut [&mut c]);
@@ -610,4 +785,3 @@ fn bench_commits_explicit_sync() {
     println!("explicit sync and commit timing in use (800×600 dmabuf, full damage)");
     println!("  dispatch of one commit      {}", pct(t_dispatch));
 }
-

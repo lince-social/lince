@@ -34,8 +34,21 @@ impl Camera {
     /// A camera looking from `pos` with heading `yaw` (0 = north, −y; positive turns east) and
     /// elevation `pitch` (0 = level, positive looks up), as the product's flight rules count
     /// them (`05g` §15).
-    pub fn from_yaw_pitch(pos: DVec3, yaw: f32, pitch: f32, fov_y: f32, near: f32, aspect: f32) -> Camera {
-        Camera { pos, orient: yaw_pitch_orient(yaw, pitch), fov_y, near, aspect }
+    pub fn from_yaw_pitch(
+        pos: DVec3,
+        yaw: f32,
+        pitch: f32,
+        fov_y: f32,
+        near: f32,
+        aspect: f32,
+    ) -> Camera {
+        Camera {
+            pos,
+            orient: yaw_pitch_orient(yaw, pitch),
+            fov_y,
+            near,
+            aspect,
+        }
     }
 
     #[inline]
@@ -111,11 +124,11 @@ impl Camera {
             let n = n.normalize_or_zero();
             [n.x, n.y, n.z, 0.0]
         };
-        planes[0] = side(f * tx - r); // right edge: x_c ≤ tx · z_c
-        planes[1] = side(f * tx + r); // left edge
-        planes[2] = side(f * ty - d); // bottom edge (y down)
-        planes[3] = side(f * ty + d); // top edge
-        planes[4] = [f.x, f.y, f.z, -self.near]; // near
+        planes[0] = side(f * tx - r);
+        planes[1] = side(f * tx + r);
+        planes[2] = side(f * ty - d);
+        planes[3] = side(f * ty + d);
+        planes[4] = [f.x, f.y, f.z, -self.near];
         Frustum { planes, n: 5 }
     }
 
@@ -143,7 +156,6 @@ pub fn yaw_pitch_orient(yaw: f32, pitch: f32) -> Quat {
     let forward = Vec3::new(sy * cp, -cy * cp, sp);
     let right = Vec3::new(cy, sy, 0.0);
     let back = -forward;
-    // right × down = back by the formula, so down = back × right.
     let down = back.cross(right);
     Quat::from_basis(right, down, back)
 }
@@ -165,13 +177,29 @@ impl OrthoCamera {
     /// Looking straight down at the canvas over `rect = [x0, y0, x1, y1]`, covering heights
     /// `z_range`: the flat view's camera for a region (C9.5).
     pub fn top_down(rect: [f64; 4], z_range: [f64; 2]) -> OrthoCamera {
-        let centre = DVec3::new((rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5, z_range[1] + 1.0);
-        let half = [((rect[2] - rect[0]) * 0.5) as f32, ((rect[3] - rect[1]) * 0.5) as f32];
-        OrthoCamera { centre, orient: Quat::IDENTITY, half, depth: [0.0, (z_range[1] - z_range[0] + 2.0) as f32] }
+        let centre = DVec3::new(
+            (rect[0] + rect[2]) * 0.5,
+            (rect[1] + rect[3]) * 0.5,
+            z_range[1] + 1.0,
+        );
+        let half = [
+            ((rect[2] - rect[0]) * 0.5) as f32,
+            ((rect[3] - rect[1]) * 0.5) as f32,
+        ];
+        OrthoCamera {
+            centre,
+            orient: Quat::IDENTITY,
+            half,
+            depth: [0.0, (z_range[1] - z_range[0] + 2.0) as f32],
+        }
     }
 
     pub fn view_rows(&self) -> [Vec3; 3] {
-        [self.orient.rotate(Vec3::X), self.orient.rotate(Vec3::Y), -self.orient.rotate(Vec3::Z)]
+        [
+            self.orient.rotate(Vec3::X),
+            self.orient.rotate(Vec3::Y),
+            -self.orient.rotate(Vec3::Z),
+        ]
     }
 
     /// Centre-relative world → clip, reversed Z over `depth` (1 at `depth[0]`, 0 at `depth[1]`).
@@ -192,7 +220,14 @@ impl OrthoCamera {
         let [r, d, f] = self.view_rows();
         let p = |n: Vec3, w: f32| [n.x, n.y, n.z, w];
         Frustum {
-            planes: [p(-r, self.half[0]), p(r, self.half[0]), p(-d, self.half[1]), p(d, self.half[1]), p(f, -self.depth[0]), p(-f, self.depth[1])],
+            planes: [
+                p(-r, self.half[0]),
+                p(r, self.half[0]),
+                p(-d, self.half[1]),
+                p(d, self.half[1]),
+                p(f, -self.depth[0]),
+                p(-f, self.depth[1]),
+            ],
             n: 6,
         }
     }
@@ -214,7 +249,9 @@ impl Frustum {
     /// Whether a sphere touches the frustum (conservative: may accept spheres near a corner).
     #[inline]
     pub fn sphere(&self, c: Vec3, r: f32) -> bool {
-        self.planes[..self.n].iter().all(|p| p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] >= -r)
+        self.planes[..self.n]
+            .iter()
+            .all(|p| p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] >= -r)
     }
 }
 
@@ -228,12 +265,16 @@ mod tests {
 
     #[test]
     fn identity_looks_down_like_the_flat_view() {
-        let c = Camera { pos: DVec3::new(0.0, 0.0, 1000.0), orient: Quat::IDENTITY, fov_y: 1.0, near: 0.5, aspect: 1.5 };
+        let c = Camera {
+            pos: DVec3::new(0.0, 0.0, 1000.0),
+            orient: Quat::IDENTITY,
+            fov_y: 1.0,
+            near: 0.5,
+            aspect: 1.5,
+        };
         assert!(close(c.forward(), -Vec3::Z));
         assert!(close(c.right(), Vec3::X));
         assert!(close(c.down(), Vec3::Y));
-        // A point east of and south of the centre on the canvas lands right of and below the
-        // centre of the screen (Vulkan: y down).
         let ndc = c.project(Vec3::new(10.0, 10.0, -1000.0)).unwrap();
         assert!(ndc[0] > 0.0 && ndc[1] > 0.0);
     }
@@ -244,7 +285,8 @@ mod tests {
         assert!(close(c.forward(), -Vec3::Y), "level, heading north");
         assert!(close(c.right(), Vec3::X));
         assert!(close(c.down(), -Vec3::Z), "screen down is world down");
-        let c = Camera::from_yaw_pitch(DVec3::ZERO, std::f32::consts::FRAC_PI_2, 0.0, 1.0, 0.5, 1.0);
+        let c =
+            Camera::from_yaw_pitch(DVec3::ZERO, std::f32::consts::FRAC_PI_2, 0.0, 1.0, 0.5, 1.0);
         assert!(close(c.forward(), Vec3::X), "heading east");
         let c = Camera::from_yaw_pitch(DVec3::ZERO, 0.3, 0.4, 1.0, 0.5, 1.0);
         assert!(c.forward().z > 0.0, "positive pitch looks up");
@@ -268,15 +310,25 @@ mod tests {
         let f = c.frustum();
         let mut rng = crate::math::Rng::new(9);
         for _ in 0..5_000 {
-            let p = Vec3::new(rng.range(-500.0, 500.0), rng.range(-500.0, 500.0), rng.range(-500.0, 500.0));
-            let inside = c.project(p).is_some_and(|n| n[0].abs() <= 1.0 && n[1].abs() <= 1.0);
-            let margin_in = c.project(p).is_some_and(|n| n[0].abs() <= 0.98 && n[1].abs() <= 0.98);
+            let p = Vec3::new(
+                rng.range(-500.0, 500.0),
+                rng.range(-500.0, 500.0),
+                rng.range(-500.0, 500.0),
+            );
+            let inside = c
+                .project(p)
+                .is_some_and(|n| n[0].abs() <= 1.0 && n[1].abs() <= 1.0);
+            let margin_in = c
+                .project(p)
+                .is_some_and(|n| n[0].abs() <= 0.98 && n[1].abs() <= 0.98);
             if margin_in {
                 assert!(f.sphere(p, 0.0), "{p:?} projects inside");
             }
             if !inside && f.sphere(p, 0.0) {
-                // Only allowed within rounding of a plane.
-                let worst = f.planes[..f.n].iter().map(|q| q[0] * p.x + q[1] * p.y + q[2] * p.z + q[3]).fold(f32::MAX, f32::min);
+                let worst = f.planes[..f.n]
+                    .iter()
+                    .map(|q| q[0] * p.x + q[1] * p.y + q[2] * p.z + q[3])
+                    .fold(f32::MAX, f32::min);
                 assert!(worst > -1e-3, "{p:?} outside but accepted");
             }
         }
@@ -292,12 +344,27 @@ mod tests {
         };
         let a = clip(DVec3::new(100.0, 200.0, 0.0));
         let b = clip(DVec3::new(300.0, 600.0, 0.0));
-        assert!((a[0] + 1.0).abs() < 1e-5 && (a[1] + 1.0).abs() < 1e-5, "{a:?}");
-        assert!((b[0] - 1.0).abs() < 1e-5 && (b[1] - 1.0).abs() < 1e-5, "{b:?}");
+        assert!(
+            (a[0] + 1.0).abs() < 1e-5 && (a[1] + 1.0).abs() < 1e-5,
+            "{a:?}"
+        );
+        assert!(
+            (b[0] - 1.0).abs() < 1e-5 && (b[1] - 1.0).abs() < 1e-5,
+            "{b:?}"
+        );
         let hi = clip(DVec3::new(200.0, 400.0, 80.0))[2];
         let lo = clip(DVec3::new(200.0, 400.0, -50.0))[2];
-        assert!(hi > lo && (0.0..=1.0).contains(&hi) && (0.0..=1.0).contains(&lo), "higher is nearer: {hi} {lo}");
-        assert!(o.frustum().sphere(DVec3::new(200.0, 400.0, 0.0).as_vec3() - o.centre.as_vec3(), 1.0));
-        assert!(!o.frustum().sphere((DVec3::new(500.0, 400.0, 0.0) - o.centre).as_vec3(), 1.0));
+        assert!(
+            hi > lo && (0.0..=1.0).contains(&hi) && (0.0..=1.0).contains(&lo),
+            "higher is nearer: {hi} {lo}"
+        );
+        assert!(o.frustum().sphere(
+            DVec3::new(200.0, 400.0, 0.0).as_vec3() - o.centre.as_vec3(),
+            1.0
+        ));
+        assert!(
+            !o.frustum()
+                .sphere((DVec3::new(500.0, 400.0, 0.0) - o.centre).as_vec3(), 1.0)
+        );
     }
 }

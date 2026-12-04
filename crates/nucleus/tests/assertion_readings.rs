@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn assertion_readings_bind_records_and_predicates_separately_and_reach_zero.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 8, 9, 16.
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 14.
 
 use nucleus::{
     expr::{Expr, HAS_ASSERTION, MapResolver},

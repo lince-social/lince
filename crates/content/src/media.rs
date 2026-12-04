@@ -32,7 +32,9 @@ pub struct MediaSource {
 
 impl std::fmt::Debug for MediaSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MediaSource").field("size", &self.size).finish_non_exhaustive()
+        f.debug_struct("MediaSource")
+            .field("size", &self.size)
+            .finish_non_exhaustive()
     }
 }
 
@@ -41,8 +43,14 @@ impl MediaSource {
     /// decoded smaller). `attach` gives a consumer end for a node that shows it, each time one
     /// is made; `None`: the stream is over, and the node shows its backdrop. It runs on the
     /// Content thread and must not block.
-    pub fn new(size: [u32; 2], attach: impl Fn() -> Option<StreamSource> + Send + Sync + 'static) -> MediaSource {
-        MediaSource { size, attach: Arc::new(attach) }
+    pub fn new(
+        size: [u32; 2],
+        attach: impl Fn() -> Option<StreamSource> + Send + Sync + 'static,
+    ) -> MediaSource {
+        MediaSource {
+            size,
+            attach: Arc::new(attach),
+        }
     }
 
     /// The size of its pictures.
@@ -82,16 +90,39 @@ impl crate::world::World {
     /// picture again and nothing around it, and the size the Stage tells the decoder is this
     /// node's. The stream is shown for as long as the node lives; give the node a name for
     /// assistive technology with `Semantics { role: Role::Image, name: Some(..) }`.
-    pub fn media(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, source: &MediaSource, fit: ImageFit) -> NodeIdx {
+    pub fn media(
+        &mut self,
+        parent: NodeIdx,
+        l: crate::style::LayoutStyle,
+        v: crate::style::Visual,
+        source: &MediaSource,
+        fit: ImageFit,
+    ) -> NodeIdx {
         let n = self.owner_node(parent, crate::rows::NodeKind::Box, l, v);
         let slot = (source.attach)().map(|stream| {
             let slot = self.images.alloc_slot();
-            self.shell.push(lince_wire::ShellRequest::Stream { slot, source: stream });
+            self.shell.push(lince_wire::ShellRequest::Stream {
+                slot,
+                source: stream,
+            });
             self.media.stats.attached += 1;
             slot
         });
-        self.media.nodes.insert(n, MediaNode { slot, size: source.size, fit });
-        self.rows.semantics.entry(n).or_insert(crate::rows::Semantics { role: crate::rows::Role::Image, ..Default::default() });
+        self.media.nodes.insert(
+            n,
+            MediaNode {
+                slot,
+                size: source.size,
+                fit,
+            },
+        );
+        self.rows
+            .semantics
+            .entry(n)
+            .or_insert(crate::rows::Semantics {
+                role: crate::rows::Role::Image,
+                ..Default::default()
+            });
         n
     }
 
@@ -100,8 +131,12 @@ impl crate::world::World {
         if self.media.nodes.is_empty() {
             return;
         }
-        if let Some(MediaNode { slot: Some(slot), .. }) = self.media.nodes.remove(&n) {
-            self.shell.push(lince_wire::ShellRequest::DropImage { slot });
+        if let Some(MediaNode {
+            slot: Some(slot), ..
+        }) = self.media.nodes.remove(&n)
+        {
+            self.shell
+                .push(lince_wire::ShellRequest::DropImage { slot });
             self.media.stats.dropped += 1;
         }
     }
@@ -118,21 +153,51 @@ impl crate::world::World {
     }
 
     /// Prims of a media node: the backdrop over its box, then the picture fitted into it.
-    pub(crate) fn media_prims(&self, n: NodeIdx, pos: [f32; 2], size: [f32; 2], node: u32, clip: u32) -> Vec<lince_wire::Prim> {
+    pub(crate) fn media_prims(
+        &self,
+        n: NodeIdx,
+        pos: [f32; 2],
+        size: [f32; 2],
+        node: u32,
+        clip: u32,
+    ) -> Vec<lince_wire::Prim> {
         let mut out = Vec::new();
-        let Some(m) = self.media.nodes.get(&n) else { return out };
+        let Some(m) = self.media.nodes.get(&n) else {
+            return out;
+        };
         let (x, y, w, h) = (pos[0], pos[1], size[0], size[1]);
         let rect = match m.fit {
             ImageFit::Contain => {
                 let (pw, ph) = (m.size[0].max(1) as f32, m.size[1].max(1) as f32);
                 let k = (w / pw).min(h / ph);
-                [x + (w - pw * k) * 0.5, y + (h - ph * k) * 0.5, pw * k, ph * k]
+                [
+                    x + (w - pw * k) * 0.5,
+                    y + (h - ph * k) * 0.5,
+                    pw * k,
+                    ph * k,
+                ]
             }
             ImageFit::Fill => [x, y, w, h],
         };
-        out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, [x, y, w, h], BACKDROP, lince_wire::prim_flags::OPAQUE, lince_wire::StyleId(0), node, clip));
+        out.push(lince_wire::Prim::rect(
+            lince_wire::Kind::Rect,
+            [x, y, w, h],
+            BACKDROP,
+            lince_wire::prim_flags::OPAQUE,
+            lince_wire::StyleId(0),
+            node,
+            clip,
+        ));
         if let Some(slot) = m.slot {
-            out.push(lince_wire::Prim::surface(lince_wire::Kind::Image, rect, slot, 0xFFFF_FFFF, 0, node, clip));
+            out.push(lince_wire::Prim::surface(
+                lince_wire::Kind::Image,
+                rect,
+                slot,
+                0xFFFF_FFFF,
+                0,
+                node,
+                clip,
+            ));
         }
         out
     }

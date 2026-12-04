@@ -10,7 +10,8 @@ mod tests;
 use crate::StoreError;
 
 pub use journal::{
-    compaction_candidates, compaction_due_on, crdt_ops_since, doc_tail, has_crdt_history, records_needing_compaction,
+    compaction_candidates, compaction_due_on, crdt_ops_since, doc_tail, has_crdt_history,
+    records_needing_compaction,
 };
 pub use metadata::{Qualification, RecordDocMetadata, metadata_on};
 pub use snapshots::{

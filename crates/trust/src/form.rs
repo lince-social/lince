@@ -177,15 +177,45 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const ALL: [Scope; 9] = [Scope::Target, Scope::Intermediary, Scope::Issuer, Scope::Counterparty, Scope::Endpoint, Scope::Serving, Scope::CustodySender, Scope::CustodyReader, Scope::CustodyForwardPeer];
+    pub const ALL: [Scope; 9] = [
+        Scope::Target,
+        Scope::Intermediary,
+        Scope::Issuer,
+        Scope::Counterparty,
+        Scope::Endpoint,
+        Scope::Serving,
+        Scope::CustodySender,
+        Scope::CustodyReader,
+        Scope::CustodyForwardPeer,
+    ];
 
     pub fn key(self) -> &'static str {
-        ["target", "intermediary", "issuer", "counterparty", "endpoint", "serving", "custody_sender", "custody_reader", "custody_forward_peer"][self as usize]
+        [
+            "target",
+            "intermediary",
+            "issuer",
+            "counterparty",
+            "endpoint",
+            "serving",
+            "custody_sender",
+            "custody_reader",
+            "custody_forward_peer",
+        ][self as usize]
     }
 
     /// What the user reads.
     pub fn caption(self) -> &'static str {
-        ["Path target", "Path intermediary", "Original evidence issuer", "Transfer counterparty", "Remote query endpoint", "Evidence query reader", "Custody sender", "Custody reader", "Evidence forwarding peer"][self as usize]
+        [
+            "Path target",
+            "Path intermediary",
+            "Original evidence issuer",
+            "Transfer counterparty",
+            "Remote query endpoint",
+            "Evidence query reader",
+            "Custody sender",
+            "Custody reader",
+            "Evidence forwarding peer",
+        ][self as usize]
     }
 
     pub fn parse(key: &str) -> Option<Scope> {
@@ -209,7 +239,16 @@ pub struct Rule {
 
 impl Rule {
     pub fn new(scope: Scope, exclusion: bool) -> Rule {
-        Rule { scope, exclusion, identities: String::new(), known: 0, lower: String::new(), upper: String::new(), lower_inclusive: true, upper_inclusive: true }
+        Rule {
+            scope,
+            exclusion,
+            identities: String::new(),
+            known: 0,
+            lower: String::new(),
+            upper: String::new(),
+            lower_inclusive: true,
+            upper_inclusive: true,
+        }
     }
 
     pub fn to_json(&self) -> J {
@@ -223,7 +262,11 @@ impl Rule {
             scope: Scope::parse(v.get("scope")?.as_str()?)?,
             exclusion: flag("exclusion", false),
             identities: text("identities"),
-            known: v.get("known").and_then(J::as_u64).filter(|k| *k < 3).unwrap_or(0) as u8,
+            known: v
+                .get("known")
+                .and_then(J::as_u64)
+                .filter(|k| *k < 3)
+                .unwrap_or(0) as u8,
             lower: text("lower"),
             upper: text("upper"),
             lower_inclusive: flag("lower_inclusive", true),
@@ -254,7 +297,12 @@ pub struct Lists {
     pub organ: Arc<str>,
 }
 
-const LISTS: [&str; 4] = ["measurements", "path_exclusions", "receipt_sources", "contact_subjects"];
+const LISTS: [&str; 4] = [
+    "measurements",
+    "path_exclusions",
+    "receipt_sources",
+    "contact_subjects",
+];
 
 impl Lists {
     fn list(&mut self, i: usize) -> &mut Vec<J> {
@@ -298,7 +346,12 @@ pub struct Form {
 
 impl Default for Form {
     fn default() -> Self {
-        Form { texts: TEXTS.iter().map(|t| Arc::from(t.1)).collect(), flags: FLAGS.iter().map(|f| f.1).collect(), rules: Vec::new(), lists: Lists::default() }
+        Form {
+            texts: TEXTS.iter().map(|t| Arc::from(t.1)).collect(),
+            flags: FLAGS.iter().map(|f| f.1).collect(),
+            rules: Vec::new(),
+            lists: Lists::default(),
+        }
     }
 }
 
@@ -323,8 +376,16 @@ impl Form {
     }
 
     pub fn to_json(&self) -> J {
-        let texts: Map<String, J> = TEXTS.iter().zip(&self.texts).map(|(t, v)| (t.0.to_string(), J::from(&**v))).collect();
-        let flags: Map<String, J> = FLAGS.iter().zip(&self.flags).map(|(f, v)| (f.0.to_string(), J::from(*v))).collect();
+        let texts: Map<String, J> = TEXTS
+            .iter()
+            .zip(&self.texts)
+            .map(|(t, v)| (t.0.to_string(), J::from(&**v)))
+            .collect();
+        let flags: Map<String, J> = FLAGS
+            .iter()
+            .zip(&self.flags)
+            .map(|(f, v)| (f.0.to_string(), J::from(*v)))
+            .collect();
         let l = &self.lists;
         json!({ "t": texts, "f": flags, "rules": self.rules.iter().map(Rule::to_json).collect::<Vec<_>>(), "measurements": l.measurements, "path_exclusions": l.path_exclusions, "receipt_sources": l.receipt_sources, "contact_subjects": l.contact_subjects, "snapshot": l.snapshot, "custody_version": l.custody_version, "organ": &*l.organ })
     }
@@ -348,19 +409,30 @@ impl Form {
 
 /// The texts a form or a patch names, by index.
 pub fn patch_texts(v: &J) -> Vec<(usize, &str)> {
-    let Some(t) = v.get("t").and_then(J::as_object) else { return Vec::new() };
-    TEXTS.iter().enumerate().filter_map(|(i, (key, _, _))| Some((i, t.get(*key)?.as_str()?))).collect()
+    let Some(t) = v.get("t").and_then(J::as_object) else {
+        return Vec::new();
+    };
+    TEXTS
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (key, _, _))| Some((i, t.get(*key)?.as_str()?)))
+        .collect()
 }
 
 /// The choices a form or a patch names, by index, each within its states.
 pub fn patch_flags(v: &J) -> Vec<(usize, usize)> {
-    let Some(f) = v.get("f").and_then(J::as_object) else { return Vec::new() };
+    let Some(f) = v.get("f").and_then(J::as_object) else {
+        return Vec::new();
+    };
     FLAGS
         .iter()
         .enumerate()
         .filter_map(|(i, (key, _, states))| {
             let s = f.get(*key)?;
-            let n = s.as_u64().map(|n| n as usize).or_else(|| s.as_bool().map(usize::from))?;
+            let n = s
+                .as_u64()
+                .map(|n| n as usize)
+                .or_else(|| s.as_bool().map(usize::from))?;
             (n < *states).then_some((i, n))
         })
         .collect()
@@ -368,18 +440,30 @@ pub fn patch_flags(v: &J) -> Vec<(usize, usize)> {
 
 /// The conditions a form or a patch gives, when it gives them (they replace the form's).
 pub fn patch_rules(v: &J) -> Option<Vec<Rule>> {
-    Some(v.get("rules")?.as_array()?.iter().filter_map(Rule::from_json).collect())
+    Some(
+        v.get("rules")?
+            .as_array()?
+            .iter()
+            .filter_map(Rule::from_json)
+            .collect(),
+    )
 }
 
 /// A patch's text entry.
 pub fn text_patch(entries: &[(T, &str)]) -> J {
-    let m: Map<String, J> = entries.iter().map(|(t, v)| (TEXTS[*t as usize].0.to_string(), J::from(*v))).collect();
+    let m: Map<String, J> = entries
+        .iter()
+        .map(|(t, v)| (TEXTS[*t as usize].0.to_string(), J::from(*v)))
+        .collect();
     J::Object(m)
 }
 
 /// A patch's choice entry.
 pub fn flag_patch(entries: &[(F, usize)]) -> J {
-    let m: Map<String, J> = entries.iter().map(|(f, v)| (FLAGS[*f as usize].0.to_string(), J::from(*v))).collect();
+    let m: Map<String, J> = entries
+        .iter()
+        .map(|(f, v)| (FLAGS[*f as usize].0.to_string(), J::from(*v)))
+        .collect();
     J::Object(m)
 }
 
@@ -391,19 +475,39 @@ mod tests {
     fn a_form_round_trips_and_a_patch_names_only_what_changes() {
         let mut f = Form::default();
         assert_eq!(f.t(T::Term), "30");
-        assert_eq!(f.t(T::CustodyTerm), "31536000", "the tables and the indexes are in step");
+        assert_eq!(
+            f.t(T::CustodyTerm),
+            "31536000",
+            "the tables and the indexes are in step"
+        );
         assert!(f.on(F::Level0) && !f.on(F::IncludeContacts));
         f.texts[T::Person as usize] = "r_me".into();
         f.flags[F::ClaimMetric as usize] = 2;
-        f.rules.push(Rule { identities: "organ:r_x".into(), known: 2, upper: "4".into(), upper_inclusive: false, ..Rule::new(Scope::CustodyReader, true) });
-        f.lists.measurements.push(json!({ "meaning": { "concept_uid": "c_1" } }));
+        f.rules.push(Rule {
+            identities: "organ:r_x".into(),
+            known: 2,
+            upper: "4".into(),
+            upper_inclusive: false,
+            ..Rule::new(Scope::CustodyReader, true)
+        });
+        f.lists
+            .measurements
+            .push(json!({ "meaning": { "concept_uid": "c_1" } }));
         f.lists.custody_version = Some(7);
         f.lists.organ = "r_organ".into();
         assert_eq!(Form::from_json(&f.to_json()), f);
         let patch = json!({ "t": text_patch(&[(T::Depth, "5")]), "f": flag_patch(&[(F::Paths, 1), (F::ClaimMetric, 9)]), "snapshot": { "statement": {} } });
         assert_eq!(patch_texts(&patch), [(T::Depth as usize, "5")]);
-        assert_eq!(patch_flags(&patch), [(F::Paths as usize, 1)], "a state outside the choice is dropped");
-        assert_eq!(patch_rules(&patch), None, "no conditions named: the form's stay");
+        assert_eq!(
+            patch_flags(&patch),
+            [(F::Paths as usize, 1)],
+            "a state outside the choice is dropped"
+        );
+        assert_eq!(
+            patch_rules(&patch),
+            None,
+            "no conditions named: the form's stay"
+        );
         let mut lists = f.lists.clone();
         assert!(lists.apply(&patch) && lists.snapshot.is_some() && lists.measurements.len() == 1);
     }

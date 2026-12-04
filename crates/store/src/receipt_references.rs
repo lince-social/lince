@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: fn invalid, fn index_on, fn checked, fn lookup.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and
-//   framework contracts. Sites 11.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 23, 34.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 15, 28, 66, 103.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 15, 28,
-//   66, 103.
 
 use nucleus::{
     karma::CanonicalHash,

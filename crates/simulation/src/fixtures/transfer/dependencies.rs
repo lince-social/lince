@@ -1,19 +1,4 @@
 // non-lean-yet
-// Scope: fn refresh, fn observer_outcomes.
-// BeautifulRust (baseline lines):
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   observer_outcomes:replicated (22).
-// - [review: §5 Panics] Check expect invariants and diagnostic context. Sites expect (40).
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 183.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 35, 41, 50, 68, 185.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 44, 45.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 22.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   22.
 
 use engine::actions::Action;
 use nucleus::transfer_delivery::TransferDeliveryMode;
@@ -49,13 +34,18 @@ pub fn observer_outcomes(replicated: bool) -> Scenario {
             if input.id == "routes"
                 && let Event::Action { invocation } = &input.event
             {
-                Some(serde_json::to_value(&invocation.action).expect("the seeded route action serializes as JSON"))
+                Some(
+                    serde_json::to_value(&invocation.action)
+                        .expect("the seeded route action serializes as JSON"),
+                )
             } else {
                 None
             }
         })
         .expect("the dependency scenario starts with a route action");
-    let fields = revised.as_object_mut().expect("the route action serializes as an object");
+    let fields = revised
+        .as_object_mut()
+        .expect("the route action serializes as an object");
     fields.remove("action");
     fields.remove("request_id");
     revised["head"] = json!("Revised supply plan");
@@ -199,7 +189,12 @@ pub fn observer_outcomes(replicated: bool) -> Scenario {
     for (index, input) in case.inputs.iter_mut().enumerate() {
         input.at_ms = case.start_ms + index as i64 * 20 + if index >= fresh { 130_000 } else { 0 };
     }
-    case.end_ms = case.inputs.last().expect("the dependency scenario ends with the revoked observer restart").at_ms + 100;
+    case.end_ms = case
+        .inputs
+        .last()
+        .expect("the dependency scenario ends with the revoked observer restart")
+        .at_ms
+        + 100;
     for check in &mut case.checks {
         if let nucleus::simulation::Predicate::QuantityEquals {
             cell,

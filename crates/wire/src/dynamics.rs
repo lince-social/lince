@@ -32,7 +32,11 @@ impl Pose {
 
     /// A pose lying flat on the canvas plane, unscaled.
     pub fn flat(x: f64, y: f64) -> Pose {
-        Pose { pos: [x, y, 0.0], rot: Self::IDENTITY_ROT, scale: 1.0 }
+        Pose {
+            pos: [x, y, 0.0],
+            rot: Self::IDENTITY_ROT,
+            scale: 1.0,
+        }
     }
 
     #[inline]
@@ -82,8 +86,6 @@ pub const TICK_HZ: u32 = 120;
 /// One step in seconds, as the solver integrates it.
 pub const DT: f64 = 1.0 / TICK_HZ as f64;
 
-// ── bodies ───────────────────────────────────────────────────────────────────────────────────
-
 /// How a body takes part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BodyKind {
@@ -126,7 +128,15 @@ pub struct BodySpec {
 impl BodySpec {
     /// A free card lying flat at (x, y).
     pub fn card(x: f64, y: f64, w: f64, h: f64) -> BodySpec {
-        BodySpec { pose: Pose::flat(x, y), size: [w, h], kind: BodyKind::Dynamic, group: None, record: None, source: None, flags: 0 }
+        BodySpec {
+            pose: Pose::flat(x, y),
+            size: [w, h],
+            kind: BodyKind::Dynamic,
+            group: None,
+            record: None,
+            source: None,
+            flags: 0,
+        }
     }
 }
 
@@ -139,8 +149,6 @@ pub enum BodyChange {
     /// [`body_flags`]; only the public bits are taken.
     Flags(u32),
 }
-
-// ── worlds ───────────────────────────────────────────────────────────────────────────────────
 
 /// Settings of one world (one workspace).
 #[derive(Clone, Debug, PartialEq)]
@@ -194,8 +202,6 @@ impl Default for WorldSettings {
     }
 }
 
-// ── Areas ────────────────────────────────────────────────────────────────────────────────────
-
 /// A drawn shape, in the Area's own frame (origin at its centre, unrotated).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -213,9 +219,13 @@ pub enum Shape {
 pub enum Reach {
     Unlimited,
     /// A square around the centre, of half-side (half the larger side + radius).
-    Square { radius: f64 },
+    Square {
+        radius: f64,
+    },
     /// The drawn shape grown by the radius.
-    Shape { radius: f64 },
+    Shape {
+        radius: f64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -293,7 +303,13 @@ pub struct GraphLayout {
 
 impl Default for GraphLayout {
     fn default() -> Self {
-        GraphLayout { centre_pull: 1.6, repulsion: 3_200.0, link_spacing: 110.0, clearance: 24.0, cooling: 0.48 }
+        GraphLayout {
+            centre_pull: 1.6,
+            repulsion: 3_200.0,
+            link_spacing: 110.0,
+            clearance: 24.0,
+            cooling: 0.48,
+        }
     }
 }
 
@@ -308,10 +324,16 @@ pub struct RecordSet {
 impl RecordSet {
     /// From keys in the query's order. A repeated key keeps its first rank.
     pub fn from_query_order(keys: impl IntoIterator<Item = RecordKey>) -> RecordSet {
-        let mut v: Vec<(RecordKey, u32)> = keys.into_iter().enumerate().map(|(i, k)| (k, i as u32)).collect();
+        let mut v: Vec<(RecordKey, u32)> = keys
+            .into_iter()
+            .enumerate()
+            .map(|(i, k)| (k, i as u32))
+            .collect();
         v.sort_unstable();
         v.dedup_by_key(|e| e.0);
-        RecordSet { by_key: v.into_boxed_slice() }
+        RecordSet {
+            by_key: v.into_boxed_slice(),
+        }
     }
 
     pub fn contains(&self, key: RecordKey) -> bool {
@@ -320,7 +342,10 @@ impl RecordSet {
 
     /// Position of `key` in the query's order.
     pub fn rank(&self, key: RecordKey) -> Option<u32> {
-        self.by_key.binary_search_by_key(&key, |e| e.0).ok().map(|i| self.by_key[i].1)
+        self.by_key
+            .binary_search_by_key(&key, |e| e.0)
+            .ok()
+            .map(|i| self.by_key[i].1)
     }
 
     pub fn len(&self) -> usize {
@@ -391,8 +416,6 @@ impl AreaSpec {
     }
 }
 
-// ── Record rules (R40–R43) ───────────────────────────────────────────────────────────────────
-
 /// Which side of a drawn shape's boundary a Record crossed to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Edge {
@@ -418,7 +441,10 @@ impl Decimal {
         if m == 0 {
             s = 0;
         }
-        Decimal { mantissa: m, scale: s }
+        Decimal {
+            mantissa: m,
+            scale: s,
+        }
     }
 
     pub fn int(v: i64) -> Decimal {
@@ -434,7 +460,10 @@ impl Decimal {
             _ => (false, s),
         };
         let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
-        if (int.is_empty() && frac.is_empty()) || !int.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) || frac.len() > 28 {
+        if (int.is_empty() && frac.is_empty())
+            || !int.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit())
+            || frac.len() > 28
+        {
             return None;
         }
         let mut m: i128 = 0;
@@ -527,8 +556,6 @@ pub enum PauseReason {
     Memory,
 }
 
-// ── commands ─────────────────────────────────────────────────────────────────────────────────
-
 /// A static collider's id, chosen by its sender (a World object or terrain tile key).
 pub type StaticId = u64;
 
@@ -541,13 +568,27 @@ pub type StaticId = u64;
 #[derive(Clone, Debug, PartialEq)]
 pub enum StaticShape {
     /// An oriented box: a slab or a room proxy. `rot` is a unit quaternion x, y, z, w.
-    Box { centre: [f64; 3], rot: [f32; 4], half: [f32; 3] },
+    Box {
+        centre: [f64; 3],
+        rot: [f32; 4],
+        half: [f32; 3],
+    },
     /// Triangles under a pose with a uniform scale: a model instance.
-    Mesh { pose: Pose, vertices: Arc<[[f32; 3]]>, triangles: Arc<[[u32; 3]]> },
+    Mesh {
+        pose: Pose,
+        vertices: Arc<[[f32; 3]]>,
+        triangles: Arc<[[u32; 3]]>,
+    },
     /// A height grid: a terrain tile. `columns × rows` heights, row by row along +y from
     /// `origin` (the grid's corner of least x and y), `step` units apart; each a height along +z
     /// above `origin[2]`.
-    Heights { origin: [f64; 3], step: f64, columns: u32, rows: u32, heights: Arc<[f32]> },
+    Heights {
+        origin: [f64; 3],
+        step: f64,
+        columns: u32,
+        rows: u32,
+        heights: Arc<[f32]>,
+    },
 }
 
 impl StaticShape {
@@ -555,16 +596,32 @@ impl StaticShape {
     /// least 2 × 2 heights that match its size.
     pub fn is_valid(&self) -> bool {
         match self {
-            StaticShape::Box { centre, rot, half } => centre.iter().all(|v| v.is_finite()) && rot.iter().all(|v| v.is_finite()) && half.iter().all(|v| v.is_finite() && *v > 0.0),
-            StaticShape::Mesh { pose, vertices, triangles } => {
+            StaticShape::Box { centre, rot, half } => {
+                centre.iter().all(|v| v.is_finite())
+                    && rot.iter().all(|v| v.is_finite())
+                    && half.iter().all(|v| v.is_finite() && *v > 0.0)
+            }
+            StaticShape::Mesh {
+                pose,
+                vertices,
+                triangles,
+            } => {
                 pose.pos.iter().all(|v| v.is_finite())
                     && pose.scale.is_finite()
                     && pose.scale > 0.0
                     && !triangles.is_empty()
                     && vertices.iter().all(|p| p.iter().all(|v| v.is_finite()))
-                    && triangles.iter().all(|t| t.iter().all(|&i| (i as usize) < vertices.len()))
+                    && triangles
+                        .iter()
+                        .all(|t| t.iter().all(|&i| (i as usize) < vertices.len()))
             }
-            StaticShape::Heights { origin, step, columns, rows, heights } => {
+            StaticShape::Heights {
+                origin,
+                step,
+                columns,
+                rows,
+                heights,
+            } => {
                 origin.iter().all(|v| v.is_finite())
                     && step.is_finite()
                     && *step > 0.0
@@ -580,20 +637,26 @@ impl StaticShape {
     pub fn bounds(&self) -> ([f64; 3], [f64; 3]) {
         match self {
             StaticShape::Box { centre, rot, half } => {
-                // The extent of a turned box along each axis: |R| times the half-sizes.
                 let m = rotation_matrix(*rot);
                 let mut e = [0.0f64; 3];
                 for (i, ei) in e.iter_mut().enumerate() {
                     *ei = (0..3).map(|j| m[i][j].abs() * f64::from(half[j])).sum();
                 }
-                ([centre[0] - e[0], centre[1] - e[1], centre[2] - e[2]], [centre[0] + e[0], centre[1] + e[1], centre[2] + e[2]])
+                (
+                    [centre[0] - e[0], centre[1] - e[1], centre[2] - e[2]],
+                    [centre[0] + e[0], centre[1] + e[1], centre[2] + e[2]],
+                )
             }
             StaticShape::Mesh { pose, vertices, .. } => {
                 let m = rotation_matrix(pose.rot);
                 let s = f64::from(pose.scale);
                 let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
                 for v in vertices.iter() {
-                    let v = [f64::from(v[0]) * s, f64::from(v[1]) * s, f64::from(v[2]) * s];
+                    let v = [
+                        f64::from(v[0]) * s,
+                        f64::from(v[1]) * s,
+                        f64::from(v[2]) * s,
+                    ];
                     for i in 0..3 {
                         let w = pose.pos[i] + m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2];
                         lo[i] = lo[i].min(w);
@@ -602,11 +665,25 @@ impl StaticShape {
                 }
                 (lo, hi)
             }
-            StaticShape::Heights { origin, step, columns, rows, heights } => {
-                let (lo_h, hi_h) = heights.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &h| (lo.min(h), hi.max(h)));
+            StaticShape::Heights {
+                origin,
+                step,
+                columns,
+                rows,
+                heights,
+            } => {
+                let (lo_h, hi_h) = heights
+                    .iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &h| {
+                        (lo.min(h), hi.max(h))
+                    });
                 (
                     [origin[0], origin[1], origin[2] + f64::from(lo_h)],
-                    [origin[0] + step * f64::from(columns.saturating_sub(1)), origin[1] + step * f64::from(rows.saturating_sub(1)), origin[2] + f64::from(hi_h)],
+                    [
+                        origin[0] + step * f64::from(columns.saturating_sub(1)),
+                        origin[1] + step * f64::from(rows.saturating_sub(1)),
+                        origin[2] + f64::from(hi_h),
+                    ],
                 )
             }
         }
@@ -615,7 +692,12 @@ impl StaticShape {
 
 /// The rotation matrix of a quaternion (x, y, z, w), normalised first (identity when it cannot be).
 pub fn rotation_matrix(q: [f32; 4]) -> [[f64; 3]; 3] {
-    let (mut x, mut y, mut z, mut w) = (f64::from(q[0]), f64::from(q[1]), f64::from(q[2]), f64::from(q[3]));
+    let (mut x, mut y, mut z, mut w) = (
+        f64::from(q[0]),
+        f64::from(q[1]),
+        f64::from(q[2]),
+        f64::from(q[3]),
+    );
     let l = (x * x + y * y + z * z + w * w).sqrt();
     if l.is_finite() && l > 1e-12 {
         (x, y, z, w) = (x / l, y / l, z / l, w / l);
@@ -623,9 +705,21 @@ pub fn rotation_matrix(q: [f32; 4]) -> [[f64; 3]; 3] {
         (x, y, z, w) = (0.0, 0.0, 0.0, 1.0);
     }
     [
-        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
-        [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
-        [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
     ]
 }
 
@@ -668,53 +762,121 @@ pub enum DynCmd {
     Stop,
     /// A card is held by the pointer: picked up by the first, moved toward the newest target by
     /// the next ones. At most once per composed frame.
-    Hold { row: Row, target: Pose },
+    Hold {
+        row: Row,
+        target: Pose,
+    },
     /// The held card was released. It keeps the velocity of the drag.
-    Release { row: Row },
+    Release {
+        row: Row,
+    },
     /// `Escape` during a drag: the card returns to where it was picked up; nothing is written.
-    Cancel { row: Row },
+    Cancel {
+        row: Row,
+    },
     /// Creates a world, or changes its settings.
-    World { world: WorldId, settings: WorldSettings },
-    DropWorld { world: WorldId },
+    World {
+        world: WorldId,
+        settings: WorldSettings,
+    },
+    DropWorld {
+        world: WorldId,
+    },
     /// A card appears (silently: appearing inside an Area is not a crossing).
-    AddBody { world: WorldId, row: Row, body: BodySpec },
-    RemoveBody { row: Row },
+    AddBody {
+        world: WorldId,
+        row: Row,
+        body: BodySpec,
+    },
+    RemoveBody {
+        row: Row,
+    },
     /// A new box size (a card opened or closed).
-    Resize { row: Row, size: [f64; 2] },
+    Resize {
+        row: Row,
+        size: [f64; 2],
+    },
     /// Moved by the user or a layout: placed there at rest.
-    Move { row: Row, pose: Pose },
-    SetBody { row: Row, change: BodyChange },
-    SetArea { world: WorldId, area: AreaId, spec: Box<AreaSpec> },
-    RemoveArea { area: AreaId },
+    Move {
+        row: Row,
+        pose: Pose,
+    },
+    SetBody {
+        row: Row,
+        change: BodyChange,
+    },
+    SetArea {
+        world: WorldId,
+        area: AreaId,
+        spec: Box<AreaSpec>,
+    },
+    RemoveArea {
+        area: AreaId,
+    },
     /// An Area's Record rules (Content's data; the physics thread decides with them). Carries
     /// its world because the rules may arrive before the Area.
-    SetRules { world: WorldId, area: AreaId, rules: Option<Box<AreaRules>> },
+    SetRules {
+        world: WorldId,
+        area: AreaId,
+        rules: Option<Box<AreaRules>>,
+    },
     /// An oriented Kanban aperture, consulted only for a released derived card.
-    SetCardPlane { world: WorldId, area: AreaId, frame: Pose, spec: Box<AreaSpec> },
-    PlanarDrop { world: WorldId, drop: Box<PlanarDrop> },
+    SetCardPlane {
+        world: WorldId,
+        area: AreaId,
+        frame: Pose,
+        spec: Box<AreaSpec>,
+    },
+    PlanarDrop {
+        world: WorldId,
+        drop: Box<PlanarDrop>,
+    },
     /// The links among a world's cards (both ends shown), undirected (R28).
-    SetLinks { world: WorldId, links: Arc<[(Row, Row)]> },
+    SetLinks {
+        world: WorldId,
+        links: Arc<[(Row, Row)]>,
+    },
     /// Settle new cards "after physics steps" (`05g` §5, `05u` #32): simulated back to back
     /// with collisions against each other and the world's other bodies held still, under the
     /// Areas' forces, without publishing; then the cards join at rest in one snapshot.
-    SettleBatch { world: WorldId, batch: BatchId, bodies: Vec<(Row, BodySpec)>, ticks: u32 },
-    CancelBatch { batch: BatchId },
+    SettleBatch {
+        world: WorldId,
+        batch: BatchId,
+        bodies: Vec<(Row, BodySpec)>,
+        ticks: u32,
+    },
+    CancelBatch {
+        batch: BatchId,
+    },
     /// The influence report of one body (`05z` §3, R44).
-    Explain { row: Row, query: u32 },
+    Explain {
+        row: Row,
+        query: u32,
+    },
     /// The backend answered a Record change the triggers asked for.
-    Receipt { world: WorldId, record: RecordKey, accepted: bool },
+    Receipt {
+        world: WorldId,
+        record: RecordKey,
+        accepted: bool,
+    },
     /// The user resumed a paused or suspended Area.
-    Resume { area: AreaId },
+    Resume {
+        area: AreaId,
+    },
     /// A static collider of `world` appears, changes shape (the same id), or goes (`None`).
-    SetStatic { world: WorldId, id: StaticId, shape: Option<Arc<StaticShape>> },
+    SetStatic {
+        world: WorldId,
+        id: StaticId,
+        shape: Option<Arc<StaticShape>>,
+    },
     /// Watch Area `area` (`None`: none): every snapshot published from now on carries its own
     /// force on each body within its reach ([`PoseSnapshot::forces`]), so its force arrows can be
     /// drawn; nothing is computed while none is watched. The Stage watches the drawn Area selected
     /// in edit mode.
-    Watch { area: Option<AreaId> },
+    Watch {
+        area: Option<AreaId>,
+    },
 }
-
-// ── events ───────────────────────────────────────────────────────────────────────────────────
 
 /// Dynamics → Stage.
 #[derive(Clone, Debug, PartialEq)]
@@ -748,7 +910,9 @@ pub enum Influence {
     /// Disabled or paused, or the workspace's rules are paused.
     Inactive,
     /// Shielded by this Area's immunity.
-    Immune { shield: AreaId },
+    Immune {
+        shield: AreaId,
+    },
     OutOfReach,
     /// Its filter or rules do not match the body's Record, or it has neither and only forces.
     NoMatch,
@@ -770,18 +934,45 @@ pub struct InfluenceLine {
 pub enum DynContentEvent {
     /// Write this change through the ordinary edit path, shown at once (`05z` §6); play the
     /// boundary sound if set. Answer with [`DynCmd::Receipt`] when the backend has answered.
-    Write { world: WorldId, tick: u64, row: Row, change: Change },
+    Write {
+        world: WorldId,
+        tick: u64,
+        row: Row,
+        change: Change,
+    },
     /// A one-shot decision. Content revalidates the initiating board scope before writing.
-    PlanarWrite { world: WorldId, press: u64, change: Change },
+    PlanarWrite {
+        world: WorldId,
+        press: u64,
+        change: Change,
+    },
     /// Nothing written; these Areas' property changes are suspended: "Property changes inactive.
     /// Overlapping Areas request conflicting Record changes."
-    Suspended { world: WorldId, areas: Box<[AreaId]>, conflict: Conflict },
+    Suspended {
+        world: WorldId,
+        areas: Box<[AreaId]>,
+        conflict: Conflict,
+    },
     /// Nothing written; the Area is paused, forces included, until the user resumes it.
-    Paused { world: WorldId, area: AreaId, reason: PauseReason },
-    Influence { row: Row, query: u32, lines: Box<[InfluenceLine]> },
-    BatchPlaced { world: WorldId, batch: BatchId },
+    Paused {
+        world: WorldId,
+        area: AreaId,
+        reason: PauseReason,
+    },
+    Influence {
+        row: Row,
+        query: u32,
+        lines: Box<[InfluenceLine]>,
+    },
+    BatchPlaced {
+        world: WorldId,
+        batch: BatchId,
+    },
     /// Cancelled before it finished: its cards never joined.
-    BatchCancelled { world: WorldId, batch: BatchId },
+    BatchCancelled {
+        world: WorldId,
+        batch: BatchId,
+    },
 }
 
 /// One placement's crossing of Area boundaries.
@@ -812,23 +1003,61 @@ mod tests {
 
     #[test]
     fn bounds_and_validity_of_each_static_shape() {
-        let b = StaticShape::Box { centre: [10.0, 0.0, 0.0], rot: [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2], half: [4.0, 1.0, 2.0] };
-        // A quarter turn about z swaps the x and y extents.
+        let b = StaticShape::Box {
+            centre: [10.0, 0.0, 0.0],
+            rot: [
+                0.0,
+                0.0,
+                std::f32::consts::FRAC_1_SQRT_2,
+                std::f32::consts::FRAC_1_SQRT_2,
+            ],
+            half: [4.0, 1.0, 2.0],
+        };
         let (lo, hi) = b.bounds();
-        assert!((lo[0] - 9.0).abs() < 1e-5 && (hi[1] - 4.0).abs() < 1e-5 && (hi[2] - 2.0).abs() < 1e-6, "{lo:?} {hi:?}");
+        assert!(
+            (lo[0] - 9.0).abs() < 1e-5 && (hi[1] - 4.0).abs() < 1e-5 && (hi[2] - 2.0).abs() < 1e-6,
+            "{lo:?} {hi:?}"
+        );
         assert!(b.is_valid());
-        let h = StaticShape::Heights { origin: [0.0, 0.0, 5.0], step: 8.0, columns: 3, rows: 2, heights: Arc::from(vec![0.0, 1.0, 2.0, -1.0, 0.0, 3.0]) };
+        let h = StaticShape::Heights {
+            origin: [0.0, 0.0, 5.0],
+            step: 8.0,
+            columns: 3,
+            rows: 2,
+            heights: Arc::from(vec![0.0, 1.0, 2.0, -1.0, 0.0, 3.0]),
+        };
         assert_eq!(h.bounds(), ([0.0, 0.0, 4.0], [16.0, 8.0, 8.0]));
         assert!(h.is_valid());
-        let bad = StaticShape::Heights { origin: [0.0; 3], step: 8.0, columns: 3, rows: 2, heights: Arc::from(vec![0.0; 5]) };
+        let bad = StaticShape::Heights {
+            origin: [0.0; 3],
+            step: 8.0,
+            columns: 3,
+            rows: 2,
+            heights: Arc::from(vec![0.0; 5]),
+        };
         assert!(!bad.is_valid());
-        let m = StaticShape::Mesh { pose: Pose { pos: [0.0, 0.0, 0.0], rot: Pose::IDENTITY_ROT, scale: 2.0 }, vertices: Arc::from(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.5]]), triangles: Arc::from(vec![[0, 1, 2]]) };
+        let m = StaticShape::Mesh {
+            pose: Pose {
+                pos: [0.0, 0.0, 0.0],
+                rot: Pose::IDENTITY_ROT,
+                scale: 2.0,
+            },
+            vertices: Arc::from(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.5]]),
+            triangles: Arc::from(vec![[0, 1, 2]]),
+        };
         assert_eq!(m.bounds(), ([0.0, 0.0, 0.0], [2.0, 2.0, 1.0]));
         assert!(m.is_valid());
-        let dangling = StaticShape::Mesh { pose: Pose::flat(0.0, 0.0), vertices: Arc::from(vec![[0.0, 0.0, 0.0]]), triangles: Arc::from(vec![[0, 1, 2]]) };
+        let dangling = StaticShape::Mesh {
+            pose: Pose::flat(0.0, 0.0),
+            vertices: Arc::from(vec![[0.0, 0.0, 0.0]]),
+            triangles: Arc::from(vec![[0, 1, 2]]),
+        };
         assert!(!dangling.is_valid(), "a triangle naming a missing vertex");
-        // The command carries it shared, and removes it with None.
-        let cmd = DynCmd::SetStatic { world: 3, id: 9, shape: Some(Arc::new(b)) };
+        let cmd = DynCmd::SetStatic {
+            world: 3,
+            id: 9,
+            shape: Some(Arc::new(b)),
+        };
         assert!(matches!(cmd, DynCmd::SetStatic { shape: Some(_), .. }));
     }
 
@@ -844,6 +1073,10 @@ mod tests {
         assert_eq!(Decimal::parse("0.50"), Decimal::parse("0.5"));
         assert_eq!(Decimal::parse("+12.250"), Some(Decimal::new(1225, 2)));
         assert_eq!(Decimal::parse("0.000"), Some(Decimal::int(0)));
-        assert!(Decimal::parse("1.2.3").is_none() && Decimal::parse("").is_none() && Decimal::parse("x").is_none());
+        assert!(
+            Decimal::parse("1.2.3").is_none()
+                && Decimal::parse("").is_none()
+                && Decimal::parse("x").is_none()
+        );
     }
 }

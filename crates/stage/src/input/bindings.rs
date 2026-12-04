@@ -39,16 +39,30 @@ pub const CHORD_MODS: u32 = Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER;
 /// key and is not a chord `05d` §6 reserves for text editing (the logo key with A, C, X, V, Z, Y,
 /// BackSpace, Delete, Home, End or an arrow, without Alt).
 pub fn desktop_chord(mods: Mods, keysym: Keysym) -> bool {
-    // A hardware key is the desktop's with any modifiers (DS-118): brightness, volume and the
-    // media keys must run whatever has the keyboard. Unbound, it still goes on to the focus.
     if hardware_key(keysym) {
         return true;
     }
     if mods.0 & Mods::SUPER == 0 {
         return false;
     }
-    let editing = matches!(keysym, 0x61 | 0x63 | 0x76 | 0x78 | 0x79 | 0x7a | 0x41 | 0x43 | 0x56 | 0x58 | 0x59 | 0x5a | keysym::BACKSPACE | keysym::DELETE | keysym::HOME | keysym::END)
-        || (keysym::LEFT..=keysym::DOWN).contains(&keysym);
+    let editing = matches!(
+        keysym,
+        0x61 | 0x63
+            | 0x76
+            | 0x78
+            | 0x79
+            | 0x7a
+            | 0x41
+            | 0x43
+            | 0x56
+            | 0x58
+            | 0x59
+            | 0x5a
+            | keysym::BACKSPACE
+            | keysym::DELETE
+            | keysym::HOME
+            | keysym::END
+    ) || (keysym::LEFT..=keysym::DOWN).contains(&keysym);
     !editing || mods.0 & Mods::ALT != 0
 }
 
@@ -70,14 +84,21 @@ impl Chord {
     /// The chord of a key with these modifiers (locks dropped, a Latin capital letter as its small
     /// one: `Caps Lock` and `Shift` give the capital's keysym).
     pub fn new(mods: Mods, keysym: Keysym) -> Chord {
-        Chord { mods: mods.0 & CHORD_MODS, keysym: fold_letter(keysym) }
+        Chord {
+            mods: mods.0 & CHORD_MODS,
+            keysym: fold_letter(keysym),
+        }
     }
 }
 
 /// A Latin capital letter's keysym as its small letter's (XKB's `A`–`Z` are 0x41–0x5a, `a`–`z`
 /// 0x61–0x7a); any other keysym as it is.
 pub fn fold_letter(keysym: Keysym) -> Keysym {
-    if (0x41..=0x5a).contains(&keysym) { keysym + 0x20 } else { keysym }
+    if (0x41..=0x5a).contains(&keysym) {
+        keysym + 0x20
+    } else {
+        keysym
+    }
 }
 
 /// Chords to commands.
@@ -102,17 +123,35 @@ impl Default for Bindings {
             map.insert(Chord { mods: 0, keysym: k }, command::DELETE_SELECTION);
         }
         map.insert(Chord::new(Mods(Mods::CTRL), keysym::Z), command::UNDO);
-        map.insert(Chord::new(Mods(Mods::CTRL | Mods::SHIFT), keysym::Z), command::REDO);
+        map.insert(
+            Chord::new(Mods(Mods::CTRL | Mods::SHIFT), keysym::Z),
+            command::REDO,
+        );
         map.insert(Chord::new(Mods(Mods::CTRL), keysym::Y), command::REDO);
-        // The most-recently-used switcher (DS-89): held by the logo key, `Shift` goes back.
-        map.insert(Chord::new(Mods(Mods::SUPER), keysym::TAB), command::SWITCH_RECENT);
+        map.insert(
+            Chord::new(Mods(Mods::SUPER), keysym::TAB),
+            command::SWITCH_RECENT,
+        );
         for k in [keysym::TAB, keysym::ISO_LEFT_TAB] {
-            map.insert(Chord::new(Mods(Mods::SUPER | Mods::SHIFT), k), command::SWITCH_RECENT_BACK);
+            map.insert(
+                Chord::new(Mods(Mods::SUPER | Mods::SHIFT), k),
+                command::SWITCH_RECENT_BACK,
+            );
         }
-        // The pointer chords (DS-110): the logo key with a left drag moves, with a right drag resizes.
-        map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::LEFT)), command::POINTER_MOVE);
-        map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::RIGHT)), command::POINTER_RESIZE);
-        Bindings { map, repeating: Vec::new(), held: None, global: Vec::new() }
+        map.insert(
+            Chord::new(Mods(Mods::SUPER), command::pointer_key(button::LEFT)),
+            command::POINTER_MOVE,
+        );
+        map.insert(
+            Chord::new(Mods(Mods::SUPER), command::pointer_key(button::RIGHT)),
+            command::POINTER_RESIZE,
+        );
+        Bindings {
+            map,
+            repeating: Vec::new(),
+            held: None,
+            global: Vec::new(),
+        }
     }
 }
 
@@ -130,7 +169,12 @@ impl Bindings {
     /// without them stays with the element, as the old kept such a shortcut out of text; one with
     /// the logo key keeps [`desktop_chord`]'s rule (DS-56).
     pub fn global(&self, mods: Mods, keysym: Keysym) -> bool {
-        mods.0 & Mods::SUPER == 0 && mods.0 & (Mods::CTRL | Mods::ALT) != 0 && !self.global.is_empty() && self.command(mods, keysym).is_some_and(|c| self.global.binary_search(&c).is_ok())
+        mods.0 & Mods::SUPER == 0
+            && mods.0 & (Mods::CTRL | Mods::ALT) != 0
+            && !self.global.is_empty()
+            && self
+                .command(mods, keysym)
+                .is_some_and(|c| self.global.binary_search(&c).is_ok())
     }
 
     /// Marks the commands a held chord sends again, at the keyboard's repeat delay and rate
@@ -138,7 +182,10 @@ impl Bindings {
     /// itself repeat (they go to Content as `UiEvent::Command`).
     pub fn set_repeating(&mut self, commands: &[u32]) {
         self.repeating = commands.to_vec();
-        if self.held.is_some_and(|(cmd, _)| !self.repeating.contains(&cmd)) {
+        if self
+            .held
+            .is_some_and(|(cmd, _)| !self.repeating.contains(&cmd))
+        {
             self.held = None;
         }
     }
@@ -146,7 +193,8 @@ impl Bindings {
     /// A press sent `cmd` to Content at `now`: if it is marked and keys repeat (`rate_hz` not 0),
     /// it is sent again after `delay_ms` while nothing else is pressed or released.
     pub fn held_pressed(&mut self, cmd: u32, now: crate::time::Ns, delay_ms: u32, rate_hz: u32) {
-        self.held = (rate_hz > 0 && self.repeating.contains(&cmd)).then(|| (cmd, now + u64::from(delay_ms) * 1_000_000));
+        self.held = (rate_hz > 0 && self.repeating.contains(&cmd))
+            .then(|| (cmd, now + u64::from(delay_ms) * 1_000_000));
     }
 
     /// Any other key event ends the held chord's repeat.
@@ -193,7 +241,10 @@ impl Bindings {
 
     /// Binds `chord` to `command`, or unbinds it.
     pub fn bind(&mut self, chord: Chord, command: Option<u32>) {
-        let chord = Chord { mods: chord.mods & CHORD_MODS, keysym: fold_letter(chord.keysym) };
+        let chord = Chord {
+            mods: chord.mods & CHORD_MODS,
+            keysym: fold_letter(chord.keysym),
+        };
         match command {
             Some(c) => self.map.insert(chord, c),
             None => self.map.remove(&chord),
@@ -208,22 +259,51 @@ mod tests {
     #[test]
     fn delete_deletes_the_selection_and_locks_do_not_count() {
         let b = Bindings::default();
-        assert_eq!(b.command(Mods(0), keysym::DELETE), Some(command::DELETE_SELECTION));
-        assert_eq!(b.command(Mods(Mods::NUM_LOCK | Mods::CAPS_LOCK), keysym::KP_DELETE), Some(command::DELETE_SELECTION));
-        assert_eq!(b.command(Mods(Mods::CTRL), keysym::DELETE), None, "another chord");
+        assert_eq!(
+            b.command(Mods(0), keysym::DELETE),
+            Some(command::DELETE_SELECTION)
+        );
+        assert_eq!(
+            b.command(Mods(Mods::NUM_LOCK | Mods::CAPS_LOCK), keysym::KP_DELETE),
+            Some(command::DELETE_SELECTION)
+        );
+        assert_eq!(
+            b.command(Mods(Mods::CTRL), keysym::DELETE),
+            None,
+            "another chord"
+        );
     }
 
     #[test]
     fn chords_with_the_logo_key_are_the_desktops_except_those_text_editing_keeps() {
         let sup = Mods(Mods::SUPER);
         assert!(desktop_chord(sup, 0x32), "Mod+2");
-        assert!(desktop_chord(Mods(Mods::SUPER | Mods::SHIFT), 0x20), "Mod+Shift+Space");
-        assert!(!desktop_chord(Mods(Mods::CTRL), 0x6b), "Ctrl+K stays with the focus");
+        assert!(
+            desktop_chord(Mods(Mods::SUPER | Mods::SHIFT), 0x20),
+            "Mod+Shift+Space"
+        );
+        assert!(
+            !desktop_chord(Mods(Mods::CTRL), 0x6b),
+            "Ctrl+K stays with the focus"
+        );
         assert!(!desktop_chord(Mods(0), keysym::DELETE));
-        for k in [0x61, 0x43, 0x76, keysym::BACKSPACE, keysym::DELETE, keysym::HOME, keysym::END, keysym::LEFT, keysym::DOWN] {
+        for k in [
+            0x61,
+            0x43,
+            0x76,
+            keysym::BACKSPACE,
+            keysym::DELETE,
+            keysym::HOME,
+            keysym::END,
+            keysym::LEFT,
+            keysym::DOWN,
+        ] {
             assert!(!desktop_chord(sup, k), "{k:#x} is text editing's");
         }
-        assert!(desktop_chord(Mods(Mods::SUPER | Mods::ALT), keysym::LEFT), "with Alt it is not");
+        assert!(
+            desktop_chord(Mods(Mods::SUPER | Mods::ALT), keysym::LEFT),
+            "with Alt it is not"
+        );
     }
 
     #[test]
@@ -231,8 +311,16 @@ mod tests {
         let b = Bindings::default();
         let (ctrl, shift) = (Mods::CTRL, Mods::SHIFT);
         assert_eq!(b.command(Mods(ctrl), 0x7a), Some(command::UNDO));
-        assert_eq!(b.command(Mods(ctrl | Mods::CAPS_LOCK), 0x5a), Some(command::UNDO), "Caps Lock gives Z");
-        assert_eq!(b.command(Mods(ctrl | shift), 0x5a), Some(command::REDO), "Shift gives Z");
+        assert_eq!(
+            b.command(Mods(ctrl | Mods::CAPS_LOCK), 0x5a),
+            Some(command::UNDO),
+            "Caps Lock gives Z"
+        );
+        assert_eq!(
+            b.command(Mods(ctrl | shift), 0x5a),
+            Some(command::REDO),
+            "Shift gives Z"
+        );
         assert_eq!(b.command(Mods(ctrl | shift), 0x7a), Some(command::REDO));
         assert_eq!(b.command(Mods(ctrl), 0x79), Some(command::REDO));
         assert_eq!(b.command(Mods(0), 0x7a), None, "z alone types");
@@ -244,14 +332,28 @@ mod tests {
     #[test]
     fn a_marked_commands_chord_with_ctrl_or_alt_is_global() {
         let mut b = Bindings::default();
-        b.bind(Chord::new(Mods(Mods::CTRL), 0x6b), Some(command::OPEN_OPERATION));
+        b.bind(
+            Chord::new(Mods(Mods::CTRL), 0x6b),
+            Some(command::OPEN_OPERATION),
+        );
         b.bind(Chord::new(Mods(0), 0xffbe), Some(command::OPEN_OPERATION));
         assert!(!b.global(Mods(Mods::CTRL), 0x6b), "nothing marked");
         b.set_global(&[command::OPEN_OPERATION, command::OPEN_OVERVIEW]);
-        assert!(b.global(Mods(Mods::CTRL), 0x6b) && b.global(Mods(Mods::CTRL | Mods::CAPS_LOCK), 0x4b));
-        assert!(!b.global(Mods(0), 0xffbe), "F1 alone stays with the element");
-        b.bind(Chord::new(Mods(Mods::SUPER), 0x61), Some(command::OPEN_OPERATION));
-        assert!(!b.global(Mods(Mods::SUPER), 0x61), "a chord with the logo key keeps the desktop's rule");
+        assert!(
+            b.global(Mods(Mods::CTRL), 0x6b) && b.global(Mods(Mods::CTRL | Mods::CAPS_LOCK), 0x4b)
+        );
+        assert!(
+            !b.global(Mods(0), 0xffbe),
+            "F1 alone stays with the element"
+        );
+        b.bind(
+            Chord::new(Mods(Mods::SUPER), 0x61),
+            Some(command::OPEN_OPERATION),
+        );
+        assert!(
+            !b.global(Mods(Mods::SUPER), 0x61),
+            "a chord with the logo key keeps the desktop's rule"
+        );
         assert!(!b.global(Mods(Mods::CTRL), keysym::Z), "undo is not marked");
         assert!(!b.global(Mods(Mods::CTRL), 0x6a), "unbound");
     }
@@ -259,9 +361,15 @@ mod tests {
     #[test]
     fn a_chord_is_rebound_or_unbound() {
         let mut b = Bindings::default();
-        b.bind(Chord::new(Mods(Mods::CTRL), 0x78), Some(command::DELETE_SELECTION));
+        b.bind(
+            Chord::new(Mods(Mods::CTRL), 0x78),
+            Some(command::DELETE_SELECTION),
+        );
         b.bind(Chord::new(Mods(0), keysym::DELETE), None);
-        assert_eq!(b.command(Mods(Mods::CTRL | Mods::NUM_LOCK), 0x78), Some(command::DELETE_SELECTION));
+        assert_eq!(
+            b.command(Mods(Mods::CTRL | Mods::NUM_LOCK), 0x78),
+            Some(command::DELETE_SELECTION)
+        );
         assert_eq!(b.command(Mods(0), keysym::DELETE), None);
     }
 }

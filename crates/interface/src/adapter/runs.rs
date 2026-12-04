@@ -37,7 +37,11 @@ pub type Work = Pin<Box<dyn Future<Output = Outcome> + Send>>;
 /// One component's run parser: the run `spec` asks for (`record`: the Record it is about, as a uid;
 /// `uid`: any Record's uid from Content's id, for the Records a spec names) when the spec is this
 /// component's, or why it does not read; `None` for another component's spec.
-pub type Parse = fn(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>>;
+pub type Parse = fn(
+    spec: &str,
+    record: Option<&str>,
+    uid: &dyn Fn(u64) -> Option<String>,
+) -> Option<Result<Box<dyn Run>, String>>;
 
 /// At most this many previews run at once (Life's Q4).
 pub const PREVIEWS: usize = 4;
@@ -45,10 +49,25 @@ pub const PREVIEWS: usize = 4;
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(16);
 
 /// The components' run parsers, asked in order: each component's adapter file adds its line.
-pub const RUNNERS: &[Parse] = &[crate::demeter::run, super::instinct::run, super::life::karma_runs::run, super::records::run, super::spaces::run, super::spaces::shader::run, super::spaces::drawing::run, super::insight::run, super::trust::run, super::ide::run];
+pub const RUNNERS: &[Parse] = &[
+    crate::demeter::run,
+    super::instinct::run,
+    super::life::karma_runs::run,
+    super::records::run,
+    super::spaces::run,
+    super::spaces::shader::run,
+    super::spaces::drawing::run,
+    super::insight::run,
+    super::trust::run,
+    super::ide::run,
+];
 
 /// The run `spec` asks for, from the first component that reads it.
-pub fn parse(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+pub fn parse(
+    spec: &str,
+    record: Option<&str>,
+    uid: &dyn Fn(u64) -> Option<String>,
+) -> Option<Result<Box<dyn Run>, String>> {
     RUNNERS.iter().find_map(|p| p(spec, record, uid))
 }
 
@@ -85,7 +104,11 @@ impl RunCtx {
     /// How far the run got. It replaces the progress not sent yet, and wakes the adapter only
     /// when none was waiting.
     pub fn progress(&self, p: Progress) {
-        let was_empty = self.progress.lock().map(|mut slot| slot.replace(p).is_none()).unwrap_or(false);
+        let was_empty = self
+            .progress
+            .lock()
+            .map(|mut slot| slot.replace(p).is_none())
+            .unwrap_or(false);
         if was_empty {
             let _ = self.wake.send(self.id);
         }
@@ -105,7 +128,6 @@ impl RunCtx {
                     return;
                 }
                 if data.changed().await.is_err() {
-                    // The adapter went: the run is stopped with it.
                     std::future::pending::<()>().await;
                 }
             }
@@ -159,8 +181,20 @@ impl Runs {
     pub fn new() -> (Runs, Heard) {
         let (ends, ends_rx) = tokio::sync::mpsc::unbounded_channel();
         let (wake, wakes) = tokio::sync::mpsc::unbounded_channel();
-        let runs = Runs { running: HashMap::new(), ends, wake, previews: Arc::new(tokio::sync::Semaphore::new(PREVIEWS)), data: tokio::sync::watch::Sender::new(0) };
-        (runs, Heard { ends: ends_rx, wakes })
+        let runs = Runs {
+            running: HashMap::new(),
+            ends,
+            wake,
+            previews: Arc::new(tokio::sync::Semaphore::new(PREVIEWS)),
+            data: tokio::sync::watch::Sender::new(0),
+        };
+        (
+            runs,
+            Heard {
+                ends: ends_rx,
+                wakes,
+            },
+        )
     }
 
     /// The Cell's data changed (a data event): the runs waiting in [`RunCtx::changed`] go on.
@@ -172,12 +206,24 @@ impl Runs {
 
     /// Starts `work` as its own task on the current runtime; a `preview` waits for one of the
     /// [`PREVIEWS`] turns first.
-    pub fn start(&mut self, id: MutationId, preview: bool, work: impl FnOnce(RunCtx) -> Work + Send + 'static) {
+    pub fn start(
+        &mut self,
+        id: MutationId,
+        preview: bool,
+        work: impl FnOnce(RunCtx) -> Work + Send + 'static,
+    ) {
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(None));
         let data = self.data.subscribe();
         let seen = Arc::new(std::sync::atomic::AtomicU64::new(*data.borrow()));
-        let ctx = RunCtx { stop: Arc::clone(&stop), progress: Arc::clone(&progress), wake: self.wake.clone(), id, data, seen };
+        let ctx = RunCtx {
+            stop: Arc::clone(&stop),
+            progress: Arc::clone(&progress),
+            wake: self.wake.clone(),
+            id,
+            data,
+            seen,
+        };
         let ends = self.ends.clone();
         let turns = preview.then(|| Arc::clone(&self.previews));
         let task = tokio::spawn(async move {
@@ -191,7 +237,17 @@ impl Runs {
             let outcome = work(ctx).await;
             let _ = ends.send((id, outcome));
         });
-        self.running.insert(id, Running { stop, task: task.abort_handle(), progress, sent: None, held: false, partial: None });
+        self.running.insert(
+            id,
+            Running {
+                stop,
+                task: task.abort_handle(),
+                progress,
+                sent: None,
+                held: false,
+                partial: None,
+            },
+        );
     }
 
     /// Stops run `id`: its flag set and its task aborted. The newest partial result comes back, or
@@ -200,13 +256,22 @@ impl Runs {
         let r = self.running.remove(&id)?;
         r.stop.store(true, Ordering::Release);
         r.task.abort();
-        let waiting = r.progress.lock().ok().and_then(|mut p| p.take()).and_then(|p| p.partial);
+        let waiting = r
+            .progress
+            .lock()
+            .ok()
+            .and_then(|mut p| p.take())
+            .and_then(|p| p.partial);
         Some(waiting.or(r.partial))
     }
 
     /// Run `id` ended with `outcome`: its progress not sent yet and the outcome, or `None` when it
     /// was stopped first.
-    pub fn ended(&mut self, id: MutationId, outcome: Outcome) -> Option<(Option<Progress>, Outcome)> {
+    pub fn ended(
+        &mut self,
+        id: MutationId,
+        outcome: Outcome,
+    ) -> Option<(Option<Progress>, Outcome)> {
         let r = self.running.remove(&id)?;
         let last = r.progress.lock().ok().and_then(|mut p| p.take());
         Some((last, outcome))
@@ -216,7 +281,9 @@ impl Runs {
     /// waits for [`Runs::flush`].
     pub fn woke(&mut self, id: MutationId, now: Instant) -> Option<Progress> {
         let r = self.running.get_mut(&id)?;
-        if r.sent.is_some_and(|s| now.duration_since(s) < PROGRESS_EVERY) {
+        if r.sent
+            .is_some_and(|s| now.duration_since(s) < PROGRESS_EVERY)
+        {
             r.held = true;
             return None;
         }
@@ -225,14 +292,22 @@ impl Runs {
 
     /// When the next progress that waits is due.
     pub fn next_flush(&self) -> Option<Instant> {
-        self.running.values().filter(|r| r.held).filter_map(|r| r.sent).map(|s| s + PROGRESS_EVERY).min()
+        self.running
+            .values()
+            .filter(|r| r.held)
+            .filter_map(|r| r.sent)
+            .map(|s| s + PROGRESS_EVERY)
+            .min()
     }
 
     /// The progress that waited and is due `now`.
     pub fn flush(&mut self, now: Instant) -> Vec<(MutationId, Progress)> {
         let mut out = Vec::new();
         for (id, r) in &mut self.running {
-            if r.held && r.sent.is_none_or(|s| now.duration_since(s) >= PROGRESS_EVERY) {
+            if r.held
+                && r.sent
+                    .is_none_or(|s| now.duration_since(s) >= PROGRESS_EVERY)
+            {
                 r.held = false;
                 if let Some(p) = r.take(now) {
                     out.push((*id, p));
@@ -259,7 +334,11 @@ mod tests {
     use std::sync::atomic::{AtomicU64, AtomicUsize};
 
     fn runtime() -> tokio::runtime::Runtime {
-        tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("a runtime")
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("a runtime")
     }
 
     async fn until(what: &str, done: impl Fn() -> bool) {
@@ -285,23 +364,40 @@ mod tests {
                         while !ctx.stopped() {
                             std::thread::sleep(Duration::from_millis(1));
                             let n = s.fetch_add(1, Ordering::Relaxed) + 1;
-                            ctx.progress(Progress { done: n, ..Progress::default() });
+                            ctx.progress(Progress {
+                                done: n,
+                                ..Progress::default()
+                            });
                         }
                         e.store(true, Ordering::Release);
                     });
-                    work.await.map(|()| None).map_err(|_| Arc::<str>::from("the work panicked"))
+                    work.await
+                        .map(|()| None)
+                        .map_err(|_| Arc::<str>::from("the work panicked"))
                 })
             });
-            let woke = tokio::time::timeout(Duration::from_secs(10), heard.wakes.recv()).await.expect("progress in time");
+            let woke = tokio::time::timeout(Duration::from_secs(10), heard.wakes.recv())
+                .await
+                .expect("progress in time");
             assert_eq!(woke, Some(1));
-            assert!(runs.woke(1, Instant::now()).is_some_and(|p| p.done >= 1), "its progress");
-            assert_eq!(runs.stop(1), Some(None), "stopped at once, with no partial result");
+            assert!(
+                runs.woke(1, Instant::now()).is_some_and(|p| p.done >= 1),
+                "its progress"
+            );
+            assert_eq!(
+                runs.stop(1),
+                Some(None),
+                "stopped at once, with no partial result"
+            );
             until("the work to end", || ended.load(Ordering::Acquire)).await;
             let n = steps.load(Ordering::Relaxed);
             tokio::time::sleep(Duration::from_millis(30)).await;
             assert_eq!(steps.load(Ordering::Relaxed), n, "it does nothing more");
             while let Ok((id, outcome)) = heard.ends.try_recv() {
-                assert!(runs.ended(id, outcome).is_none(), "a stopped run's end is not reported");
+                assert!(
+                    runs.ended(id, outcome).is_none(),
+                    "a stopped run's end is not reported"
+                );
             }
             assert_eq!(runs.stop(1), None, "stopped once");
         });
@@ -323,18 +419,33 @@ mod tests {
                         if g.acquire().await.map(|p| p.forget()).is_err() {
                             return Err(Arc::<str>::from("closed"));
                         }
-                        ctx.progress(Progress { done: 1, total: 1, ..Progress::default() });
+                        ctx.progress(Progress {
+                            done: 1,
+                            total: 1,
+                            ..Progress::default()
+                        });
                         Ok(Some(Reply::new(id)))
                     })
                 });
             }
-            until("four previews to start", || started.load(Ordering::SeqCst) == 4).await;
+            until("four previews to start", || {
+                started.load(Ordering::SeqCst) == 4
+            })
+            .await;
             tokio::time::sleep(Duration::from_millis(30)).await;
-            assert_eq!(started.load(Ordering::SeqCst), 4, "the fifth waits for a turn");
+            assert_eq!(
+                started.load(Ordering::SeqCst),
+                4,
+                "the fifth waits for a turn"
+            );
             gate.add_permits(5);
             let mut done = Vec::new();
             while done.len() < 5 {
-                let (id, outcome) = tokio::time::timeout(Duration::from_secs(10), heard.ends.recv()).await.expect("ends in time").expect("open");
+                let (id, outcome) =
+                    tokio::time::timeout(Duration::from_secs(10), heard.ends.recv())
+                        .await
+                        .expect("ends in time")
+                        .expect("open");
                 let (last, result) = runs.ended(id, outcome).expect("a run under way");
                 assert_eq!(last.map(|p| p.done), Some(1), "its newest progress first");
                 let reply = result.expect("its data").expect("a reply");
@@ -365,12 +476,20 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(30)).await;
             assert!(rx.try_recv().is_err(), "no data event yet: it waits");
             runs.data_changed();
-            let (first, rx) = tokio::task::spawn_blocking(move || (rx.recv_timeout(Duration::from_secs(10)), rx)).await.expect("joined");
+            let (first, rx) =
+                tokio::task::spawn_blocking(move || (rx.recv_timeout(Duration::from_secs(10)), rx))
+                    .await
+                    .expect("joined");
             assert_eq!(first, Ok(1));
-            // The next event is seen whether or not the run waits again yet.
             runs.data_changed();
-            let (id, outcome) = tokio::time::timeout(Duration::from_secs(10), heard.ends.recv()).await.expect("ends in time").expect("open");
-            assert!(runs.ended(id, outcome).is_some_and(|(_, r)| r.is_ok()), "it saw both");
+            let (id, outcome) = tokio::time::timeout(Duration::from_secs(10), heard.ends.recv())
+                .await
+                .expect("ends in time")
+                .expect("open");
+            assert!(
+                runs.ended(id, outcome).is_some_and(|(_, r)| r.is_ok()),
+                "it saw both"
+            );
             assert_eq!(rx.try_recv(), Ok(2));
         });
     }
@@ -386,20 +505,39 @@ mod tests {
                 let _ = tx.send(ctx);
                 Box::pin(std::future::pending::<Outcome>())
             });
-            let ctx = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10))).await.expect("joined").expect("the run's context");
-            let p = |done| Progress { done, total: 10, ..Progress::default() };
+            let ctx = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10)))
+                .await
+                .expect("joined")
+                .expect("the run's context");
+            let p = |done| Progress {
+                done,
+                total: 10,
+                ..Progress::default()
+            };
             ctx.progress(p(1));
             assert_eq!(heard.wakes.recv().await, Some(9));
             let t0 = Instant::now();
-            assert_eq!(runs.woke(9, t0).map(|p| p.done), Some(1), "the first goes out");
+            assert_eq!(
+                runs.woke(9, t0).map(|p| p.done),
+                Some(1),
+                "the first goes out"
+            );
             ctx.progress(p(2));
             assert_eq!(heard.wakes.try_recv().ok(), Some(9));
-            assert_eq!(runs.woke(9, t0 + Duration::from_millis(5)), None, "within 16 ms it waits");
+            assert_eq!(
+                runs.woke(9, t0 + Duration::from_millis(5)),
+                None,
+                "within 16 ms it waits"
+            );
             ctx.progress(p(3));
             assert!(heard.wakes.try_recv().is_err(), "no wake while one waits");
             assert_eq!(runs.next_flush(), Some(t0 + PROGRESS_EVERY));
             assert!(runs.flush(t0 + Duration::from_millis(10)).is_empty());
-            let flushed: Vec<(MutationId, u64)> = runs.flush(t0 + PROGRESS_EVERY).into_iter().map(|(id, p)| (id, p.done)).collect();
+            let flushed: Vec<(MutationId, u64)> = runs
+                .flush(t0 + PROGRESS_EVERY)
+                .into_iter()
+                .map(|(id, p)| (id, p.done))
+                .collect();
             assert_eq!(flushed, [(9, 3)], "the newest, once due");
             assert_eq!(runs.next_flush(), None);
             assert_eq!(runs.stop(9), Some(None));

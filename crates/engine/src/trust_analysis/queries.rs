@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: struct QueryEvaluation.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 55, 58, 74, 77,
-//   78, 79, 85, 229, 277, 291, 297, 310, 311, 312, 328.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 105.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option`
-//   value. Sites 101, 289.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use crate::actions::{ActionOutcome, VerifiedActionAuthorship};
@@ -78,10 +68,23 @@ impl Engine {
             None
         };
         let mut reader_tx = self.store.pool.begin().await?;
-        let reader = self.contact_reader_on(&mut reader_tx, person, actor, as_organ).await?;
+        let reader = self
+            .contact_reader_on(&mut reader_tx, person, actor, as_organ)
+            .await?;
         drop(reader_tx);
         let evidence = self
-            .receipt_analysis_evidence(person, query, actor, now, publication_inputs, &reader,nucleus::trust_analysis::MAX_BYTES.saturating_sub(contacts.as_ref().map_or(0,|contacts|contacts.bytes)),nucleus::trust_analysis::MAX_DISCLOSURES.saturating_sub(contacts.as_ref().map_or(0,|contacts|contacts.events)))
+            .receipt_analysis_evidence(
+                person,
+                query,
+                actor,
+                now,
+                publication_inputs,
+                &reader,
+                nucleus::trust_analysis::MAX_BYTES
+                    .saturating_sub(contacts.as_ref().map_or(0, |contacts| contacts.bytes)),
+                nucleus::trust_analysis::MAX_DISCLOSURES
+                    .saturating_sub(contacts.as_ref().map_or(0, |contacts| contacts.events)),
+            )
             .await?;
         let mut identities = BTreeSet::from([query.subject.clone()]);
         for source in &evidence.sources {
@@ -144,8 +147,27 @@ impl Engine {
             self.contact_record_readable_on(&mut tx, record, actor)
                 .await?;
         }
-        for record in &evidence.custody_records {self.validate_local_custody_on(&mut tx,record,actor,nucleus::execution::now().timestamp()).await?;}
-        for record in contacts.iter().flat_map(|contacts|&contacts.custody_records) {self.validate_local_custody_on(&mut tx,record,actor,nucleus::execution::now().timestamp()).await?;}
+        for record in &evidence.custody_records {
+            self.validate_local_custody_on(
+                &mut tx,
+                record,
+                actor,
+                nucleus::execution::now().timestamp(),
+            )
+            .await?;
+        }
+        for record in contacts
+            .iter()
+            .flat_map(|contacts| &contacts.custody_records)
+        {
+            self.validate_local_custody_on(
+                &mut tx,
+                record,
+                actor,
+                nucleus::execution::now().timestamp(),
+            )
+            .await?;
+        }
         let mut analysis = nucleus::trust_analysis::query::analyze(
             evidence.sources,
             &contexts,

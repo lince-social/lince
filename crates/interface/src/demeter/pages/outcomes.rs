@@ -1,29 +1,31 @@
 use super::*;
 
 pub(super) fn results(view: &mut Page, state: &DemeterCastle) {
-    field(view, state, "budget", "Solve budget (seconds, up to 30)", state.budget_ms / 1000);
+    field(
+        view,
+        state,
+        "budget",
+        "Solve budget (seconds, up to 30)",
+        state.budget_ms / 1000,
+    );
 
     view.row(|r| r.button("Cancel solve", Operation::Cancel));
     let Some(result) = &state.result else {
         view.label("Save and solve to see daily grams, nutrients, and shopping quantities.");
         return;
     };
-    view.label(
-        format!(
-            "Result: {:?} — {} ms",
-            result.solution.status, result.solution.elapsed_ms
-        ),
-    );
+    view.label(format!(
+        "Result: {:?} — {} ms",
+        result.solution.status, result.solution.elapsed_ms
+    ));
     if let Some(message) = &result.solution.message {
         view.label(message);
     }
     for diagnostic in &result.solution.diagnostics {
-        view.label(
-            format!(
-                "{}: {} (gap {:?})",
-                diagnostic.constraint, diagnostic.reason, diagnostic.shortfall
-            ),
-        );
+        view.label(format!(
+            "{}: {} (gap {:?})",
+            diagnostic.constraint, diagnostic.reason, diagnostic.shortfall
+        ));
     }
     if let Some(cost) = result.solution.objective {
         view.label(
@@ -65,7 +67,11 @@ pub(super) fn results(view: &mut Page, state: &DemeterCastle) {
                 *total.entry(food.clone()).or_default() += grams;
             }
         }
-        view.label(format!("Week from {} ({} days)", block[0].date, block.len()));
+        view.label(format!(
+            "Week from {} ({} days)",
+            block[0].date,
+            block.len()
+        ));
         for (food, grams) in total {
             if grams > 1e-7 {
                 view.label(format!("{}: {grams:.1} g", food_label(state, &food)));
@@ -98,31 +104,30 @@ pub(super) fn results(view: &mut Page, state: &DemeterCastle) {
                     )
                 })
                 .unwrap_or_default();
-            view.label(format!("{}: {value:.3} ({limits})", nutrient.replace('_', " ")));
+            view.label(format!(
+                "{}: {value:.3} ({limits})",
+                nutrient.replace('_', " ")
+            ));
         }
     }
     let pages = result.missing.len().div_ceil(120).max(1);
     let page = usize::from(state.missing_page).min(pages - 1);
-    view.label(
-        format!(
-            "{} missing / null / trace measurements contribute zero. Page {}/{pages}.",
-            result.missing.len(),
-            page + 1
-        ),
-    );
+    view.label(format!(
+        "{} missing / null / trace measurements contribute zero. Page {}/{pages}.",
+        result.missing.len(),
+        page + 1
+    ));
     for missing in result.missing.iter().skip(page * 120).take(120) {
-        view.label(
-            format!(
-                "{} — {}: {}",
-                food_label(state, &missing.food),
-                missing.nutrient,
-                missing
-                    .original
-                    .as_ref()
-                    .map(Value::to_string)
-                    .unwrap_or_else(|| "absent".into())
-            ),
-        );
+        view.label(format!(
+            "{} — {}: {}",
+            food_label(state, &missing.food),
+            missing.nutrient,
+            missing
+                .original
+                .as_ref()
+                .map(Value::to_string)
+                .unwrap_or_else(|| "absent".into())
+        ));
     }
     view.row(|r| {
         r.button("Previous missing measurements", Operation::MissingPage(-1));
@@ -140,7 +145,13 @@ pub(super) fn meals(view: &mut Page, state: &DemeterCastle) {
         .map(|meal| format!("{}={}", meal.name, meal.percent))
         .collect::<Vec<_>>()
         .join(", ");
-    field(view, state, "meals", "Meal percentages, for example Lunch=50, Dinner=50", shares);
+    field(
+        view,
+        state,
+        "meals",
+        "Meal percentages, for example Lunch=50, Dinner=50",
+        shares,
+    );
     view.label("Each share divides that day’s solved grams and nutrients. Leave blank to use daily totals.");
     let Some(result) = &state.result else {
         view.label("Solve the plan to see daily and meal amounts.");
@@ -180,9 +191,17 @@ fn meal_portion(
     view.label(name);
     let share = f64::from(percent) / 100.0;
     for (id, grams) in day.foods_g.iter().filter(|(_, grams)| **grams > 1e-7) {
-        view.label(format!("{} — {:.1} g", food_label(state, id), grams * share));
+        view.label(format!(
+            "{} — {:.1} g",
+            food_label(state, id),
+            grams * share
+        ));
     }
     for (nutrient, amount) in &day.nutrients {
-        view.label(format!("{} — {:.2}", nutrient.replace('_', " "), amount * share));
+        view.label(format!(
+            "{} — {:.2}",
+            nutrient.replace('_', " "),
+            amount * share
+        ));
     }
 }

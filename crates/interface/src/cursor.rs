@@ -19,8 +19,15 @@ const MAX_FILE: u64 = 4 << 20;
 /// The theme's arrow (`left_ptr`, else `default`) at the nominal size nearest the asked size times
 /// `scale`; `None` when the theme has none that reads.
 pub fn default_arrow(scale: f32) -> Option<CursorImage> {
-    let theme = std::env::var("XCURSOR_THEME").ok().filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into());
-    let size = std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.trim().parse::<u32>().ok()).filter(|s| (8..=MAX_SIDE).contains(s)).unwrap_or(DEFAULT_SIZE);
+    let theme = std::env::var("XCURSOR_THEME")
+        .ok()
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| "default".into());
+    let size = std::env::var("XCURSOR_SIZE")
+        .ok()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|s| (8..=MAX_SIDE).contains(s))
+        .unwrap_or(DEFAULT_SIZE);
     let want = (size as f32 * scale.clamp(1.0, 4.0)).round() as u32;
     let t = xcursor::CursorTheme::load(&theme);
     let path = t.load_icon("left_ptr").or_else(|| t.load_icon("default"))?;
@@ -37,11 +44,27 @@ pub fn image_of(bytes: &[u8], want: u32) -> Option<CursorImage> {
     let images = xcursor::parser::parse_xcursor(bytes)?;
     let best = images.iter().min_by_key(|i| i.size.abs_diff(want))?;
     let (w, h) = (best.width, best.height);
-    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || best.xhot >= w || best.yhot >= h || best.pixels_rgba.len() != (w * h * 4) as usize {
+    if w == 0
+        || h == 0
+        || w > MAX_SIDE
+        || h > MAX_SIDE
+        || best.xhot >= w
+        || best.yhot >= h
+        || best.pixels_rgba.len() != (w * h * 4) as usize
+    {
         return None;
     }
-    let argb: Arc<[u32]> = best.pixels_rgba.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect();
-    Some(CursorImage { width: w, height: h, hotspot: [best.xhot as i32, best.yhot as i32], argb })
+    let argb: Arc<[u32]> = best
+        .pixels_rgba
+        .chunks_exact(4)
+        .map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]))
+        .collect();
+    Some(CursorImage {
+        width: w,
+        height: h,
+        hotspot: [best.xhot as i32, best.yhot as i32],
+        argb,
+    })
 }
 
 #[cfg(test)]
@@ -79,14 +102,26 @@ mod tests {
     /// ARGB), its hotspot; a file that does not read, or a hotspot outside its image, gives none.
     #[test]
     fn the_nearest_size_is_taken_with_its_hotspot_and_pixels() {
-        let bytes = file(&[(24, 24, 24, 4, 3, 0x8040_2010), (48, 48, 48, 8, 6, 0xff00_00ff)]);
+        let bytes = file(&[
+            (24, 24, 24, 4, 3, 0x8040_2010),
+            (48, 48, 48, 8, 6, 0xff00_00ff),
+        ]);
         let small = image_of(&bytes, 24).expect("the 24 px arrow");
         assert_eq!((small.width, small.height, small.hotspot), (24, 24, [4, 3]));
         assert_eq!(small.argb.len(), 24 * 24);
-        assert!(small.argb.iter().all(|&p| p == 0x8040_2010), "the file's words as they are");
+        assert!(
+            small.argb.iter().all(|&p| p == 0x8040_2010),
+            "the file's words as they are"
+        );
         let big = image_of(&bytes, 40).expect("nearest is 48");
-        assert_eq!((big.width, big.hotspot, big.argb[0]), (48, [8, 6], 0xff00_00ff));
+        assert_eq!(
+            (big.width, big.hotspot, big.argb[0]),
+            (48, [8, 6], 0xff00_00ff)
+        );
         assert!(image_of(b"not a cursor", 24).is_none());
-        assert!(image_of(&file(&[(24, 24, 24, 30, 3, 0)]), 24).is_none(), "a hotspot outside the image");
+        assert!(
+            image_of(&file(&[(24, 24, 24, 30, 3, 0)]), 24).is_none(),
+            "a hotspot outside the image"
+        );
     }
 }

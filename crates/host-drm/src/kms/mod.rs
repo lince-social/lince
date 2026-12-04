@@ -8,7 +8,10 @@ pub mod formats;
 pub mod model;
 pub mod modes;
 pub mod probe;
-#[allow(unsafe_code, reason = "the mapping of dumb buffers; each block carries its SAFETY argument")]
+#[allow(
+    unsafe_code,
+    reason = "the mapping of dumb buffers; each block carries its SAFETY argument"
+)]
 pub mod real;
 
 pub use assign::{Assignment, assign, connector_order};

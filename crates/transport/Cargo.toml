@@ -8,6 +8,7 @@ homepage.workspace = true
 description = "Lince first-party channel: multiplexed Protein subscriptions, typed Actions, and ephemeral capability streams. The sand boundary."
 
 [features]
+measure = ["engine/measure", "nucleus/measure", "protein/measure", "store/measure"]
 default = []
 mcp = ["dep:axum", "dep:rmcp", "dep:tokio-util", "dep:getrandom", "dep:reqwest"]
 # The reference websocket driver over axum. Off by default so pure consumers
@@ -43,6 +44,7 @@ portable-pty = { workspace = true, optional = true }
 libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
+lince-instrumentation = { workspace = true, features = ["measure"] }
 tempfile = "=3.27.0"
 reqwest = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

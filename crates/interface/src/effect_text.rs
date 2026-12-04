@@ -41,7 +41,11 @@ struct State {
 /// The items that should be encoded over their effect: those showing a surface effect of a
 /// Record one of whose programs passed the Stage's check.
 fn protected(shown: &[(ItemId, (u64, u64), bool)], passed: &HashSet<u64>) -> HashSet<ItemId> {
-    shown.iter().filter(|(_, report, mesh)| !*mesh && passed.contains(&report.0)).map(|(item, ..)| *item).collect()
+    shown
+        .iter()
+        .filter(|(_, report, mesh)| !*mesh && passed.contains(&report.0))
+        .map(|(item, ..)| *item)
+        .collect()
 }
 
 /// Installs the follower, once, after `effects::install`. Nothing where the Stage does not draw
@@ -55,7 +59,11 @@ pub fn install(w: &mut World) {
     let heard = state.clone();
     w.within(root, |w| {
         w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| {
-            if let ShellEvent::EffectChecked { effect, diagnostics, .. } = ev
+            if let ShellEvent::EffectChecked {
+                effect,
+                diagnostics,
+                ..
+            } = ev
                 && diagnostics.is_empty()
             {
                 heard.passed.borrow_mut().insert(*effect);
@@ -71,8 +79,10 @@ pub fn install(w: &mut World) {
             state.passed.borrow_mut().clear();
             return;
         }
-        // A Record whose effect nothing shows any more starts again: its next program must pass.
-        state.passed.borrow_mut().retain(|record| shown.iter().any(|(_, r, _)| r.0 == *record));
+        state
+            .passed
+            .borrow_mut()
+            .retain(|record| shown.iter().any(|(_, r, _)| r.0 == *record));
         let want = protected(&shown, &state.passed.borrow());
         let was = std::mem::replace(&mut *state.over.borrow_mut(), want.clone());
         for item in was.difference(&want) {
@@ -90,9 +100,13 @@ mod tests {
 
     #[test]
     fn only_surface_effects_that_passed_their_check_are_protected() {
-        let shown = [(1, (10, 100), false), (2, (20, 200), false), (3, (30, 300), true), (4, (40, 400), false)];
+        let shown = [
+            (1, (10, 100), false),
+            (2, (20, 200), false),
+            (3, (30, 300), true),
+            (4, (40, 400), false),
+        ];
         let passed: HashSet<u64> = [10, 30].into_iter().collect();
-        // 1 passed; 2 has not; 3 is a mesh effect; 4 has no answer yet.
         assert_eq!(protected(&shown, &passed), [1].into_iter().collect());
         assert!(protected(&shown, &HashSet::new()).is_empty());
     }

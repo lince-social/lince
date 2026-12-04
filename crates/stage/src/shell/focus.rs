@@ -42,8 +42,12 @@ pub(crate) struct FocusRules {
 /// Where a pointer warped to a box goes: its middle — nowhere when the pointer is inside it
 /// already. `rect` is x, y, w, h in the pointer's units.
 pub(crate) fn warp_point(pointer: [f64; 2], rect: [f64; 4]) -> Option<[f64; 2]> {
-    let inside = pointer[0] >= rect[0] && pointer[0] <= rect[0] + rect[2] && pointer[1] >= rect[1] && pointer[1] <= rect[1] + rect[3];
-    (!inside && rect[2] > 0.0 && rect[3] > 0.0).then(|| [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5])
+    let inside = pointer[0] >= rect[0]
+        && pointer[0] <= rect[0] + rect[2]
+        && pointer[1] >= rect[1]
+        && pointer[1] <= rect[1] + rect[3];
+    (!inside && rect[2] > 0.0 && rect[3] > 0.0)
+        .then(|| [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5])
 }
 
 impl<H: Host> Stage<H> {
@@ -81,7 +85,10 @@ impl<H: Host> Stage<H> {
         let ws = self.shell.views[view as usize].workspace;
         match self.focus_pick(ws, view) {
             Some(row) => self.focus_by_key(row),
-            None => self.send_ui(UiEvent::CommandRefused { command: command::FOCUS_TOGGLE, reason: "Nothing in this workspace can take the keyboard.".into() }),
+            None => self.send_ui(UiEvent::CommandRefused {
+                command: command::FOCUS_TOGGLE,
+                reason: "Nothing in this workspace can take the keyboard.".into(),
+            }),
         }
     }
 
@@ -114,7 +121,14 @@ impl<H: Host> Stage<H> {
             let p = pl.resolved[r as usize].pos;
             (p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2)
         };
-        self.shell.workspaces.get(ws as usize)?.z_list.iter().copied().filter(|&r| ok(r) && !pl.hidden(r)).min_by(|&a, &b| d(a).total_cmp(&d(b)).then(a.cmp(&b)))
+        self.shell
+            .workspaces
+            .get(ws as usize)?
+            .z_list
+            .iter()
+            .copied()
+            .filter(|&r| ok(r) && !pl.hidden(r))
+            .min_by(|&a, &b| d(a).total_cmp(&d(b)).then(a.cmp(&b)))
     }
 
     /// What had the keyboard is no longer shown (an output shows another workspace): the element
@@ -123,11 +137,17 @@ impl<H: Host> Stage<H> {
         self.shell.focus.warp = None;
         let pl = &self.shell.placements;
         let last = match self.shown_workspace(self.seat.output) {
-            Some(ws) if self.key_owner().is_none() => self.shell.recent.order.iter().copied().find(|&r| pl.workspace.get(r as usize) == Some(&ws) && !pl.hidden(r) && self.switch_target(r) && self.row_shown(r)),
+            Some(ws) if self.key_owner().is_none() => {
+                self.shell.recent.order.iter().copied().find(|&r| {
+                    pl.workspace.get(r as usize) == Some(&ws)
+                        && !pl.hidden(r)
+                        && self.switch_target(r)
+                        && self.row_shown(r)
+                })
+            }
             _ => None,
         };
         let to = last.and_then(|r| self.target_of(r)).unwrap_or(Target::None);
-        // The workspace keeps its camera: a tiled member alone scrolls its column into view.
         self.set_focus(to, false);
     }
 
@@ -156,7 +176,6 @@ impl<H: Host> Stage<H> {
             return;
         };
         if self.seat.router.focus() != to {
-            // The user aims the pointer: no warp is owed any more.
             self.shell.focus.warp = None;
             self.set_focus(to, false);
         }
@@ -172,7 +191,12 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.shell.focus.warp else {
             return;
         };
-        let gone = self.shell.placements.flags.get(row as usize).is_none_or(|f| f & crate::shell::placements::pl_flags::REMOVED != 0);
+        let gone = self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & crate::shell::placements::pl_flags::REMOVED != 0);
         if gone || self.target_of(row) != Some(self.seat.router.focus()) {
             self.shell.focus.warp = None;
             return;
@@ -182,30 +206,43 @@ impl<H: Host> Stage<H> {
             self.shell.focus.warp = None;
             return;
         };
-        let Some(view) = self.outputs[o].views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview) else {
+        let Some(view) = self.outputs[o].views.iter().rev().copied().find(|&v| {
+            self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview
+        }) else {
             self.shell.focus.warp = None;
             return;
         };
-        // Still sliding to it: the next turn.
         if self.sliding(view, crate::time::now_ns()) {
             return;
         }
         self.shell.focus.warp = None;
-        let (pose, h) = (self.shell.placements.resolved[row as usize], self.shell.placements.half_ext[row as usize]);
+        let (pose, h) = (
+            self.shell.placements.resolved[row as usize],
+            self.shell.placements.half_ext[row as usize],
+        );
         let k = self.shell.views[view as usize].px_per_unit() * f64::from(pose.scale);
         let c = self.world_to_device(view, [pose.pos[0], pose.pos[1]]);
         let (w, hh) = (2.0 * f64::from(h[0]) * k, 2.0 * f64::from(h[1]) * k);
-        let pointer = if self.seat.output == o { self.seat.pos } else { [f64::NEG_INFINITY; 2] };
+        let pointer = if self.seat.output == o {
+            self.seat.pos
+        } else {
+            [f64::NEG_INFINITY; 2]
+        };
         let Some(to) = warp_point(pointer, [c[0] - w * 0.5, c[1] - hh * 0.5, w, hh]) else {
             return;
         };
-        // Kept on the output.
         let d = &self.outputs[o].desc;
-        let to = [to[0].clamp(0.0, f64::from(d.width.max(1)) - 1.0), to[1].clamp(0.0, f64::from(d.height.max(1)) - 1.0)];
+        let to = [
+            to[0].clamp(0.0, f64::from(d.width.max(1)) - 1.0),
+            to[1].clamp(0.0, f64::from(d.height.max(1)) - 1.0),
+        ];
         if self.host.warp_pointer(o, to) {
-            // The pointer is there now: what lies under it has it, as after any motion. It lands
-            // on the row that has the keyboard, so nothing else takes it.
-            self.pointer(o, to, crate::stage::PointerCtl::Motion, crate::time::now_ns());
+            self.pointer(
+                o,
+                to,
+                crate::stage::PointerCtl::Motion,
+                crate::time::now_ns(),
+            );
             self.flush_motion();
         }
     }
@@ -217,8 +254,19 @@ mod tests {
 
     #[test]
     fn a_warp_goes_to_the_middle_of_the_box_unless_the_pointer_is_inside() {
-        assert_eq!(warp_point([10.0, 10.0], [100.0, 50.0, 200.0, 100.0]), Some([200.0, 100.0]));
-        assert_eq!(warp_point([150.0, 60.0], [100.0, 50.0, 200.0, 100.0]), None, "over it already");
-        assert_eq!(warp_point([10.0, 10.0], [100.0, 50.0, 0.0, 100.0]), None, "an empty box");
+        assert_eq!(
+            warp_point([10.0, 10.0], [100.0, 50.0, 200.0, 100.0]),
+            Some([200.0, 100.0])
+        );
+        assert_eq!(
+            warp_point([150.0, 60.0], [100.0, 50.0, 200.0, 100.0]),
+            None,
+            "over it already"
+        );
+        assert_eq!(
+            warp_point([10.0, 10.0], [100.0, 50.0, 0.0, 100.0]),
+            None,
+            "an empty box"
+        );
     }
 }

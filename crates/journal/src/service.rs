@@ -16,12 +16,12 @@ use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::core::{Cleanup, Config, JournalCore, Nanos, SnapshotJob, Stats, SyncTask};
+use crate::recover::Recovered;
+use crate::storage::{DirStorage, Storage};
 use lince_scene::Scene;
 use lince_scene::model::Text;
 use lince_scene::op::{ApplyError, Batch, UndoGroup};
 use lince_scene::undo::Undone;
-use crate::recover::Recovered;
-use crate::storage::{DirStorage, Storage};
 
 /// How to run the journal.
 #[derive(Clone, Debug)]
@@ -35,13 +35,20 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { config: Config::default(), queue: 4_096, senders: 2 }
+        Options {
+            config: Config::default(),
+            queue: 4_096,
+            senders: 2,
+        }
     }
 }
 
 enum Msg {
     Batch(Batch),
-    Flush { token: u64, waiter: Option<Thread> },
+    Flush {
+        token: u64,
+        waiter: Option<Thread>,
+    },
     Snapshot,
     /// A copy of the saved scene, answered once the batches drained with it are applied.
     Read(mpsc::Sender<Scene>),
@@ -54,7 +61,10 @@ enum Msg {
     },
     /// Undo (or redo) the newest user action, in queue order: after every batch this sender
     /// pushed before.
-    Undo { redo: bool, reply: mpsc::Sender<Option<Undone>> },
+    Undo {
+        redo: bool,
+        reply: mpsc::Sender<Option<Undone>>,
+    },
 }
 
 /// Something the owner of the journal should know.
@@ -66,7 +76,12 @@ pub enum Event {
     /// the saved state disagree (a bug in the sender).
     Rejected { group: UndoGroup, error: ApplyError },
     /// A snapshot is durable.
-    Snapshot { seq: u64, bytes: u64, write: Duration },
+    Snapshot {
+        seq: u64,
+        bytes: u64,
+        #[cfg(feature = "measure")]
+        write: Duration,
+    },
     /// A snapshot is taking longer than its deadline; nothing is lost.
     SnapshotSlow,
 }
@@ -119,7 +134,10 @@ pub struct Sender {
 
 impl std::fmt::Debug for Sender {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Sender").field("waiting", &self.spill.len()).field("acked", &self.acked.load(Ordering::Relaxed)).finish()
+        f.debug_struct("Sender")
+            .field("waiting", &self.spill.len())
+            .field("acked", &self.acked.load(Ordering::Relaxed))
+            .finish()
     }
 }
 
@@ -171,7 +189,10 @@ impl Sender {
     pub fn flush(&mut self) -> FlushToken {
         self.next_token += 1;
         let token = self.next_token;
-        self.send(Msg::Flush { token, waiter: None });
+        self.send(Msg::Flush {
+            token,
+            waiter: None,
+        });
         FlushToken(token)
     }
 
@@ -184,20 +205,29 @@ impl Sender {
     pub fn flush_blocking(&mut self, timeout: Duration) -> Result<(), FlushError> {
         self.next_token += 1;
         let token = self.next_token;
-        self.send(Msg::Flush { token, waiter: Some(thread::current()) });
+        self.send(Msg::Flush {
+            token,
+            waiter: Some(thread::current()),
+        });
         let deadline = Instant::now() + timeout;
         loop {
             if self.acked.load(Ordering::Acquire) >= token {
-                return if self.shared.failed.load(Ordering::Acquire) { Err(FlushError::SaveFailed) } else { Ok(()) };
+                return if self.shared.failed.load(Ordering::Acquire) {
+                    Err(FlushError::SaveFailed)
+                } else {
+                    Ok(())
+                };
             }
             let all_queued = self.pump();
             let now = Instant::now();
             if now >= deadline {
                 return Err(FlushError::Timeout);
             }
-            // While our own messages wait for room in the queue, look again soon; once the flush
-            // is queued, the journal wakes us when it is done.
-            let wait = if all_queued { deadline - now } else { (deadline - now).min(Duration::from_millis(1)) };
+            let wait = if all_queued {
+                deadline - now
+            } else {
+                (deadline - now).min(Duration::from_millis(1))
+            };
             thread::park_timeout(wait);
         }
     }
@@ -227,9 +257,19 @@ impl Sender {
 
     /// Commits a complete batch only if the scene still has the observed version
     /// and the caller still has its authority. A flush separately reports durability.
-    pub fn commit(&mut self, version: u64, live: Box<dyn FnOnce() -> bool + Send>, batch: Batch) -> mpsc::Receiver<Result<(), String>> {
+    pub fn commit(
+        &mut self,
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
+        batch: Batch,
+    ) -> mpsc::Receiver<Result<(), String>> {
         let (reply, answer) = mpsc::channel();
-        self.send(Msg::Commit { version, live, batch, reply });
+        self.send(Msg::Commit {
+            version,
+            live,
+            batch,
+            reply,
+        });
         answer
     }
 
@@ -264,7 +304,8 @@ impl Drop for Sender {
     /// seconds: senders are dropped when their thread ends, not on a frame path.
     fn drop(&mut self) {
         let deadline = Instant::now() + Duration::from_secs(2);
-        while !self.pump() && Instant::now() < deadline && !self.shared.stop.load(Ordering::Acquire) {
+        while !self.pump() && Instant::now() < deadline && !self.shared.stop.load(Ordering::Acquire)
+        {
             thread::sleep(Duration::from_millis(1));
         }
     }
@@ -280,7 +321,9 @@ pub struct Journal {
 
 impl std::fmt::Debug for Journal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Journal").field("running", &self.thread.is_some()).finish()
+        f.debug_struct("Journal")
+            .field("running", &self.thread.is_some())
+            .finish()
     }
 }
 
@@ -292,17 +335,27 @@ impl Journal {
     }
 
     /// As [`Journal::open`], over any storage.
-    pub fn open_with<S: Storage>(storage: S, options: Options) -> io::Result<(Journal, Recovered, Vec<Sender>)> {
+    pub fn open_with<S: Storage>(
+        storage: S,
+        options: Options,
+    ) -> io::Result<(Journal, Recovered, Vec<Sender>)> {
         let epoch = Instant::now();
         let (core, recovered) = JournalCore::open(storage, options.config.clone(), 0)?;
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), failed: AtomicBool::new(false), labels: std::sync::Mutex::new((None, None)) });
+        let shared = Arc::new(Shared {
+            stop: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+            labels: std::sync::Mutex::new((None, None)),
+        });
         let (event_tx, events) = rtrb::RingBuffer::new(1_024);
         let mut lanes = Vec::new();
         let mut halves = Vec::new();
         for _ in 0..options.senders.max(1) {
             let (tx, rx) = rtrb::RingBuffer::new(options.queue.max(16));
             let acked = Arc::new(AtomicU64::new(0));
-            lanes.push(Lane { rx, acked: Arc::clone(&acked) });
+            lanes.push(Lane {
+                rx,
+                acked: Arc::clone(&acked),
+            });
             halves.push((tx, acked));
         }
         let thread_shared = Arc::clone(&shared);
@@ -312,9 +365,25 @@ impl Journal {
         let journal = handle.thread().clone();
         let senders = halves
             .into_iter()
-            .map(|(tx, acked)| Sender { tx, spill: VecDeque::new(), journal: journal.clone(), acked, next_token: 0, shared: Arc::clone(&shared) })
+            .map(|(tx, acked)| Sender {
+                tx,
+                spill: VecDeque::new(),
+                journal: journal.clone(),
+                acked,
+                next_token: 0,
+                shared: Arc::clone(&shared),
+            })
             .collect();
-        Ok((Journal { thread: Some(handle), journal, shared, events }, recovered, senders))
+        Ok((
+            Journal {
+                thread: Some(handle),
+                journal,
+                shared,
+                events,
+            },
+            recovered,
+            senders,
+        ))
     }
 
     /// The next event, if any.
@@ -341,7 +410,10 @@ impl Journal {
     fn stop(&mut self) -> Stats {
         self.shared.stop.store(true, Ordering::Release);
         self.journal.unpark();
-        self.thread.take().and_then(|h| h.join().ok()).unwrap_or_default()
+        self.thread
+            .take()
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default()
     }
 }
 
@@ -359,7 +431,10 @@ struct Lane {
 }
 
 fn wall_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Among drained messages, drops a single-op, non-undoable batch when a later one replaces the
@@ -368,7 +443,10 @@ fn coalesce(drained: &mut Vec<(usize, Msg)>) {
     let mut newest: HashSet<(u8, lince_scene::Pid)> = HashSet::new();
     let mut drop = vec![false; drained.len()];
     for (i, (_, msg)) in drained.iter().enumerate().rev() {
-        let Msg::Batch(batch) = msg else { newest.clear(); continue };
+        let Msg::Batch(batch) = msg else {
+            newest.clear();
+            continue;
+        };
         for op in &batch.ops {
             if let Some(pid) = op.lifetime_of() {
                 newest.retain(|(_, p)| *p != pid);
@@ -391,13 +469,21 @@ fn coalesce(drained: &mut Vec<(usize, Msg)>) {
 
 /// Work of the writer thread.
 enum WriterJob {
-    Write(SnapshotJob),
+    Write(Box<SnapshotJob>),
     Remove(Cleanup),
 }
 
 /// A snapshot written by the writer thread, or old files removed.
 enum Written {
-    Snapshot { seq: u64, bytes: u64, encode: Duration, write: Duration, result: io::Result<()> },
+    Snapshot {
+        seq: u64,
+        bytes: u64,
+        #[cfg(feature = "measure")]
+        encode: Duration,
+        #[cfg(feature = "measure")]
+        write: Duration,
+        result: io::Result<()>,
+    },
     Removed(io::Result<()>),
 }
 
@@ -410,7 +496,11 @@ struct Synced {
 }
 
 /// One helper thread that runs jobs in order and wakes the journal after each.
-fn helper<J: Send + 'static, D: Send + 'static>(name: &str, journal: Thread, mut work: impl FnMut(J) -> D + Send + 'static) -> io::Result<(mpsc::Sender<J>, mpsc::Receiver<D>, JoinHandle<()>)> {
+fn helper<J: Send + 'static, D: Send + 'static>(
+    name: &str,
+    journal: Thread,
+    mut work: impl FnMut(J) -> D + Send + 'static,
+) -> io::Result<(mpsc::Sender<J>, mpsc::Receiver<D>, JoinHandle<()>)> {
     let (job_tx, job_rx) = mpsc::channel::<J>();
     let (done_tx, done_rx) = mpsc::channel::<D>();
     let handle = thread::Builder::new().name(name.into()).spawn(move || {
@@ -422,7 +512,13 @@ fn helper<J: Send + 'static, D: Send + 'static>(name: &str, journal: Thread, mut
     Ok((job_tx, done_rx, handle))
 }
 
-fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: rtrb::Producer<Event>, shared: Arc<Shared>, epoch: Instant) -> Stats {
+fn run<S: Storage>(
+    mut core: JournalCore<S>,
+    mut lanes: Vec<Lane>,
+    mut events: rtrb::Producer<Event>,
+    shared: Arc<Shared>,
+    epoch: Instant,
+) -> Stats {
     let now = move || epoch.elapsed().as_nanos() as u64;
     let emit = |events: &mut rtrb::Producer<Event>, e: Event| {
         let _ = events.push(e);
@@ -432,31 +528,50 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         let _ = events.push(Event::SaveFailed(e.to_string()));
     };
     let me = thread::current();
-    // `fdatasync` on its own thread: a slow disk delays durability, never the next append, so a
-    // crash of the process loses only what has not reached this thread.
     let syncer = helper("journal-sync", me.clone(), move |task: SyncTask| {
         let t0 = Instant::now();
         let result = task.run.run();
-        Synced { id: task.id, took: t0.elapsed(), ended: now(), result }
+        Synced {
+            id: task.id,
+            took: t0.elapsed(),
+            ended: now(),
+            result,
+        }
     });
     let mut writer_storage = core.storage().snapshot_writer();
     let writer = helper("journal-snapshot", me, move |job: WriterJob| match job {
         WriterJob::Write(job) => {
+            #[cfg(feature = "measure")]
             let t0 = Instant::now();
             let bytes = job.encode();
+            #[cfg(feature = "measure")]
             let encode = t0.elapsed();
             let result = writer_storage.write(job.seq, &bytes);
-            Written::Snapshot { seq: job.seq, bytes: bytes.len() as u64, encode, write: t0.elapsed() - encode, result }
+            Written::Snapshot {
+                seq: job.seq,
+                bytes: bytes.len() as u64,
+                #[cfg(feature = "measure")]
+                encode,
+                #[cfg(feature = "measure")]
+                write: t0.elapsed() - encode,
+                result,
+            }
         }
-        WriterJob::Remove(cleanup) => Written::Removed(writer_storage.remove(&cleanup.snapshots, &cleanup.segments)),
+        WriterJob::Remove(cleanup) => {
+            Written::Removed(writer_storage.remove(&cleanup.snapshots, &cleanup.segments))
+        }
     });
-    let (Ok((sync_tx, sync_rx, sync_thread)), Ok((snap_tx, snap_rx, snap_thread))) = (syncer, writer) else {
-        fail(&mut events, &io::Error::other("the journal's helper threads could not start"));
+    let (Ok((sync_tx, sync_rx, sync_thread)), Ok((snap_tx, snap_rx, snap_thread))) =
+        (syncer, writer)
+    else {
+        fail(
+            &mut events,
+            &io::Error::other("the journal's helper threads could not start"),
+        );
         let _ = core.sync_now(&now);
         return core.stats().clone();
     };
     let mut drained: Vec<(usize, Msg)> = Vec::new();
-    // Flushes waiting for a sync task: (task, lane, token, waiter).
     let mut waiting: Vec<(u64, usize, u64, Option<Thread>)> = Vec::new();
     let mut want_snapshot = false;
     let ack = |lanes: &[Lane], lane: usize, token: u64, waiter: Option<Thread>| {
@@ -477,7 +592,6 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         let mut flushes = Vec::new();
         let mut reads = Vec::new();
         let mut versions = Vec::new();
-        // The labels change with each user action and each undo, before anyone hears of it.
         let relabel = |core: &JournalCore<S>| {
             if let Ok(mut labels) = shared.labels.lock() {
                 *labels = core.undo_labels();
@@ -491,7 +605,13 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                         relabel(&core);
                     }
                     for (_, error) in pushed.rejected {
-                        emit(&mut events, Event::Rejected { group: batch.group, error });
+                        emit(
+                            &mut events,
+                            Event::Rejected {
+                                group: batch.group,
+                                error,
+                            },
+                        );
                     }
                     if let Err(e) = result {
                         fail(&mut events, &e);
@@ -501,18 +621,29 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push(tx),
                 Msg::Version(reply) => versions.push(reply),
-                Msg::Commit { version, live, batch, reply } => {
+                Msg::Commit {
+                    version,
+                    live,
+                    batch,
+                    reply,
+                } => {
                     let result = (|| {
                         if core.next_seq() != version {
-                            return Err("The scene changed. Inspect it before editing again.".into());
+                            return Err(
+                                "The scene changed. Inspect it before editing again.".into()
+                            );
                         }
                         let mut trial = core.scene().clone();
                         for op in &batch.ops {
                             trial.apply(op).map_err(|error| error.to_string())?;
                         }
-                        if !live() { return Err("The scene request was cancelled.".into()); }
+                        if !live() {
+                            return Err("The scene request was cancelled.".into());
+                        }
                         let (_, disk) = core.push(t, wall, &batch);
-                        if let Err(e) = disk { fail(&mut events, &e); }
+                        if let Err(e) = disk {
+                            fail(&mut events, &e);
+                        }
                         relabel(&core);
                         Ok(())
                     })();
@@ -528,7 +659,6 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                 }
             }
         }
-        // Reads see every batch drained with them, whichever queue it came by.
         for reply in versions {
             let _ = reply.send((core.next_seq(), core.scene().clone()));
         }
@@ -536,7 +666,6 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
             let _ = tx.send(core.scene().clone());
         }
         if !flushes.is_empty() {
-            // A flush waits for a sync that covers everything its sender pushed before it.
             let covering = match core.begin_sync() {
                 Ok(Some(task)) => {
                     let id = task.id;
@@ -562,7 +691,7 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                     let _ = sync_tx.send(task);
                 }
                 if let Some(job) = tick.snapshot {
-                    let _ = snap_tx.send(WriterJob::Write(job));
+                    let _ = snap_tx.send(WriterJob::Write(Box::new(job)));
                 }
                 if tick.overrun {
                     emit(&mut events, Event::SnapshotSlow);
@@ -578,7 +707,7 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                         let _ = sync_tx.send(task);
                     }
                     if let Some(job) = job {
-                        let _ = snap_tx.send(WriterJob::Write(job));
+                        let _ = snap_tx.send(WriterJob::Write(Box::new(job)));
                     }
                 }
                 Err(e) => fail(&mut events, &e),
@@ -598,11 +727,28 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         }
         while let Ok(written) = snap_rx.try_recv() {
             match written {
-                Written::Snapshot { seq, bytes, encode, write, result } => {
+                Written::Snapshot {
+                    seq,
+                    bytes,
+                    #[cfg(feature = "measure")]
+                    encode,
+                    #[cfg(feature = "measure")]
+                    write,
+                    result,
+                } => {
+                    #[cfg(feature = "measure")]
                     core.note_snapshot(bytes, encode);
                     match core.finish_snapshot(seq, result, now()) {
                         Ok(cleanup) => {
-                            emit(&mut events, Event::Snapshot { seq, bytes, write });
+                            emit(
+                                &mut events,
+                                Event::Snapshot {
+                                    seq,
+                                    bytes,
+                                    #[cfg(feature = "measure")]
+                                    write,
+                                },
+                            );
                             if !cleanup.is_empty() {
                                 let _ = snap_tx.send(WriterJob::Remove(cleanup));
                             }
@@ -627,7 +773,6 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
             None => thread::park(),
         }
     }
-    // Quitting (J4): the syncer ends its tasks, then one last sync covers everything received.
     drop(sync_tx);
     let _ = sync_thread.join();
     while let Ok(done) = sync_rx.try_recv() {
@@ -639,12 +784,10 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
     for (_, lane, token, waiter) in waiting.drain(..) {
         ack(&lanes, lane, token, waiter);
     }
-    // A snapshot being written finishes, so its file is either complete or absent.
     drop(snap_tx);
     let _ = snap_thread.join();
     while let Ok(written) = snap_rx.try_recv() {
         if let Written::Snapshot { seq, result, .. } = written {
-            // What a last snapshot made unnecessary is removed at the next start.
             let _ = core.finish_snapshot(seq, result, now());
         }
     }

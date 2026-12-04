@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn exported_iroh_qualification_links_and_produces_guarded_images, fn
-//   exported_iroh_camera_links_and_preserves_the_enrollment_partition.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option` value.
-//   Sites 12, 52.
 
 use std::{env::var_os, fs, path::PathBuf};
 

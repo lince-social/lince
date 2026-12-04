@@ -42,7 +42,9 @@ unsafe impl Sync for WaylandWindow {}
 
 impl std::fmt::Debug for WaylandWindow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WaylandWindow").field("id", &self.window.id()).finish()
+        f.debug_struct("WaylandWindow")
+            .field("id", &self.window.id())
+            .finish()
     }
 }
 
@@ -51,13 +53,25 @@ impl WaylandWindow {
     pub fn of(window: Arc<Window>) -> GpuResult<WaylandWindow> {
         let display = match window.display_handle().map(|h| h.as_raw()) {
             Ok(RawDisplayHandle::Wayland(h)) => h.display,
-            _ => return Err(GpuError::Platform("the window is not on a Wayland display".into())),
+            _ => {
+                return Err(GpuError::Platform(
+                    "the window is not on a Wayland display".into(),
+                ));
+            }
         };
         let surface = match window.window_handle().map(|h| h.as_raw()) {
             Ok(RawWindowHandle::Wayland(h)) => h.surface,
-            _ => return Err(GpuError::Platform("the window has no Wayland surface".into())),
+            _ => {
+                return Err(GpuError::Platform(
+                    "the window has no Wayland surface".into(),
+                ));
+            }
         };
-        Ok(WaylandWindow { window, display, surface })
+        Ok(WaylandWindow {
+            window,
+            display,
+            surface,
+        })
     }
 
     pub fn window(&self) -> &Window {
@@ -67,9 +81,13 @@ impl WaylandWindow {
     /// Creates the Vulkan surface of the window.
     pub(crate) fn create_surface(&self, gpu: &Gpu) -> GpuResult<vk::SurfaceKHR> {
         let Some(ext) = gpu.shared.wayland_ext.as_ref() else {
-            return Err(GpuError::Missing("device created without window-system extensions".into()));
+            return Err(GpuError::Missing(
+                "device created without window-system extensions".into(),
+            ));
         };
-        let info = vk::WaylandSurfaceCreateInfoKHR::default().display(self.display.as_ptr()).surface(self.surface.as_ptr());
+        let info = vk::WaylandSurfaceCreateInfoKHR::default()
+            .display(self.display.as_ptr())
+            .surface(self.surface.as_ptr());
         // SAFETY: `display` and `surface` are the live wl_display and wl_surface of `window`,
         // which this value keeps alive; the surface is destroyed by its swapchain owner before
         // the last `WaylandWindow` clone it holds is dropped.
@@ -92,7 +110,12 @@ pub enum WlEvent {
     Latched { tag: FrameTag, t: Ns },
     /// The frame reached the screen at the host's vblank `ts`; `refresh_ns` is the host
     /// output's refresh period (0 if unknown); `seq` its vblank count, given with the VSYNC flag.
-    Presented { tag: FrameTag, ts: Ns, refresh_ns: u32, seq: Option<u64> },
+    Presented {
+        tag: FrameTag,
+        ts: Ns,
+        refresh_ns: u32,
+        seq: Option<u64>,
+    },
     /// The frame was never shown.
     Discarded { tag: FrameTag },
 }
@@ -110,24 +133,54 @@ pub struct WlState {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for WlState {
-    fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, .. } = event {
+    fn event(
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = event
+        {
             if interface == "wp_presentation" && state.presentation.is_none() {
-                state.presentation = Some(registry.bind::<wp_presentation::WpPresentation, _, _>(name, 1, qh, ()));
+                state.presentation =
+                    Some(registry.bind::<wp_presentation::WpPresentation, _, _>(name, 1, qh, ()));
             } else if interface == "xdg_activation_v1" && state.activation.is_none() {
-                state.activation = Some(registry.bind::<xdg_activation_v1::XdgActivationV1, _, _>(name, 1, qh, ()));
+                state.activation = Some(registry.bind::<xdg_activation_v1::XdgActivationV1, _, _>(
+                    name,
+                    1,
+                    qh,
+                    (),
+                ));
             }
         }
     }
 }
 
 impl Dispatch<xdg_activation_v1::XdgActivationV1, ()> for WlState {
-    // The global has no events.
-    fn event(_: &mut Self, _: &xdg_activation_v1::XdgActivationV1, _: xdg_activation_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &xdg_activation_v1::XdgActivationV1,
+        _: xdg_activation_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wp_presentation::WpPresentation, ()> for WlState {
-    fn event(state: &mut Self, _: &wp_presentation::WpPresentation, event: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wp_presentation::WpPresentation,
+        event: wp_presentation::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wp_presentation::Event::ClockId { clk_id } = event {
             state.clock_id = Some(clk_id);
         }
@@ -135,30 +188,62 @@ impl Dispatch<wp_presentation::WpPresentation, ()> for WlState {
 }
 
 impl Dispatch<wl_callback::WlCallback, FrameTag> for WlState {
-    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        tag: &FrameTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_callback::Event::Done { .. } = event
             && tag.output != STOP_OUTPUT
         {
-            state.events.push(WlEvent::Latched { tag: *tag, t: now_ns() });
+            state.events.push(WlEvent::Latched {
+                tag: *tag,
+                t: now_ns(),
+            });
         }
     }
 }
 
 impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FrameTag> for WlState {
-    fn event(state: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        tag: &FrameTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+            wp_presentation_feedback::Event::Presented {
+                tv_sec_hi,
+                tv_sec_lo,
+                tv_nsec,
+                refresh,
+                seq_hi,
+                seq_lo,
+                flags,
+            } => {
                 let secs = ((tv_sec_hi as u64) << 32) | tv_sec_lo as u64;
-                // Timestamps on another clock than CLOCK_MONOTONIC cannot be compared with
-                // ours: fall back to the time of receipt.
-                let ts = if state.clock_id == Some(1) { secs * NS_PER_SEC + tv_nsec as u64 } else { now_ns() };
-                // The parent's own refresh count (MSC), meaningful only for a presentation synced
-                // to its vblank (DR-45).
+                let ts = if state.clock_id == Some(1) {
+                    secs * NS_PER_SEC + tv_nsec as u64
+                } else {
+                    now_ns()
+                };
                 let vsync = matches!(flags, wayland_client::WEnum::Value(k) if k.contains(wp_presentation_feedback::Kind::Vsync));
                 let seq = vsync.then_some(((seq_hi as u64) << 32) | seq_lo as u64);
-                state.events.push(WlEvent::Presented { tag: *tag, ts, refresh_ns: refresh, seq });
+                state.events.push(WlEvent::Presented {
+                    tag: *tag,
+                    ts,
+                    refresh_ns: refresh,
+                    seq,
+                });
             }
-            wp_presentation_feedback::Event::Discarded => state.events.push(WlEvent::Discarded { tag: *tag }),
+            wp_presentation_feedback::Event::Discarded => {
+                state.events.push(WlEvent::Discarded { tag: *tag })
+            }
             _ => {}
         }
     }
@@ -173,7 +258,10 @@ pub struct WaylandTap {
 
 impl std::fmt::Debug for WaylandTap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WaylandTap").field("clock_id", &self.state.clock_id).field("has_presentation", &self.state.presentation.is_some()).finish()
+        f.debug_struct("WaylandTap")
+            .field("clock_id", &self.state.clock_id)
+            .field("has_presentation", &self.state.presentation.is_some())
+            .finish()
     }
 }
 
@@ -214,10 +302,10 @@ impl WaylandTap {
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
         let mut state = WlState::default();
-        // Two round trips: the globals, then the events of the bound presentation global
-        // (its clock id). Start-up only.
         for _ in 0..2 {
-            queue.roundtrip(&mut state).map_err(|e| GpuError::Platform(format!("wayland roundtrip: {e}")))?;
+            queue
+                .roundtrip(&mut state)
+                .map_err(|e| GpuError::Platform(format!("wayland roundtrip: {e}")))?;
         }
         Ok(WaylandTap { conn, queue, state })
     }
@@ -231,29 +319,55 @@ impl WaylandTap {
     pub fn surface(&self, window: &WaylandWindow, output: usize) -> GpuResult<SurfaceTap> {
         // SAFETY: `window.surface` is the live wl_surface of a window that the caller keeps
         // alive for as long as the returned tap is used; the interface matches.
-        let id = unsafe { ObjectId::from_ptr(wl_surface::WlSurface::interface(), window.surface.as_ptr().cast()) }
+        let id = unsafe {
+            ObjectId::from_ptr(
+                wl_surface::WlSurface::interface(),
+                window.surface.as_ptr().cast(),
+            )
+        }
+        .map_err(|_| GpuError::Platform("foreign wl_surface".into()))?;
+        let surface = wl_surface::WlSurface::from_id(&self.conn, id)
             .map_err(|_| GpuError::Platform("foreign wl_surface".into()))?;
-        let surface = wl_surface::WlSurface::from_id(&self.conn, id).map_err(|_| GpuError::Platform("foreign wl_surface".into()))?;
-        Ok(SurfaceTap { conn: self.conn.clone(), surface, presentation: self.state.presentation.clone(), qh: self.queue.handle(), output })
+        Ok(SurfaceTap {
+            conn: self.conn.clone(),
+            surface,
+            presentation: self.state.presentation.clone(),
+            qh: self.queue.handle(),
+            output,
+        })
     }
 
     /// Asks the parent for `hz` events a second on this queue from a thread of its own: a
     /// `wl_display.sync` each, answered with a callback the tap ignores. Stand-ins for pointer
     /// motion in measurements of the connection's readers (render's DR-59) that leave the owner's
     /// pointer alone. Ends when the returned flag is set.
-    pub fn noise(&self, hz: u32) -> std::io::Result<(Arc<std::sync::atomic::AtomicBool>, std::thread::JoinHandle<()>)> {
+    pub fn noise(
+        &self,
+        hz: u32,
+    ) -> std::io::Result<(
+        Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+    )> {
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (conn, qh, flag) = (self.conn.clone(), self.queue.handle(), stop.clone());
         let period = std::time::Duration::from_secs_f64(1.0 / f64::from(hz.max(1)));
-        let join = std::thread::Builder::new().name("wl-noise".into()).spawn(move || {
-            let mut next = std::time::Instant::now();
-            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
-                next += period;
-                std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()));
-                let _ = conn.display().sync(&qh, FrameTag { output: STOP_OUTPUT, serial: 0 });
-                let _ = conn.flush();
-            }
-        })?;
+        let join = std::thread::Builder::new()
+            .name("wl-noise".into())
+            .spawn(move || {
+                let mut next = std::time::Instant::now();
+                while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    next += period;
+                    std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()));
+                    let _ = conn.display().sync(
+                        &qh,
+                        FrameTag {
+                            output: STOP_OUTPUT,
+                            serial: 0,
+                        },
+                    );
+                    let _ = conn.flush();
+                }
+            })?;
         Ok((stop, join))
     }
 
@@ -313,7 +427,10 @@ impl SurfaceTap {
     /// Call right before the present of frame `serial`: asks for the frame callback and the
     /// presentation feedback of the commit that the present call is about to make.
     pub fn before_present(&self, serial: u64) {
-        let tag = FrameTag { output: self.output, serial };
+        let tag = FrameTag {
+            output: self.output,
+            serial,
+        };
         self.surface.frame(&self.qh, tag);
         if let Some(p) = &self.presentation {
             p.feedback(&self.surface, &self.qh, tag);

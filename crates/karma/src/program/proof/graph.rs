@@ -15,7 +15,6 @@ impl Validator {
         let mut successors = vec![Vec::new(); ids.len()];
         let mut indegrees = vec![0_usize; ids.len()];
 
-        // Slots follow lexical node order. Edges for one target are appended together.
         for (target, node) in program.nodes.values().enumerate() {
             if node.operation.is_state_boundary() {
                 continue;

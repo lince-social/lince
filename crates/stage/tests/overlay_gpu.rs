@@ -28,17 +28,36 @@ fn near(a: [u8; 4], b: [u8; 4]) -> bool {
 fn an_overlay_shows_the_canvas_where_it_is_empty_and_stays_put_while_the_canvas_pans() {
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
     std::mem::forget(content);
-    let outputs = vec![HeadlessOutput { name: "O".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let outputs = vec![HeadlessOutput {
+        name: "O".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, |s| {
         let canvas = s.add_workspace();
         let view = s.add_view(0, canvas);
         s.set_camera(view, [0.0, 0.0], 1.0);
-        // A red box at the canvas centre (a proxy: no content needed).
-        s.add_item(canvas, Pose::flat(0.0, 0.0), [50.0, 30.0, 0.0], premul_rgba8(200, 0, 0, 255), Authority::Authored).unwrap();
-        // The overlay: 1 unit = 1 logical px from the output's top-left; a blue box at (10, 10).
+        s.add_item(
+            canvas,
+            Pose::flat(0.0, 0.0),
+            [50.0, 30.0, 0.0],
+            premul_rgba8(200, 0, 0, 255),
+            Authority::Authored,
+        )
+        .unwrap();
         let screen = s.add_workspace();
         s.add_overlay_view(0, screen);
-        s.add_item(screen, Pose::flat(40.0, 30.0), [30.0, 20.0, 0.0], premul_rgba8(0, 0, 200, 255), Authority::Authored).unwrap();
+        s.add_item(
+            screen,
+            Pose::flat(40.0, 30.0),
+            [30.0, 20.0, 0.0],
+            premul_rgba8(0, 0, 200, 255),
+            Authority::Authored,
+        )
+        .unwrap();
         view
     });
     let (mut stage, _grants, view) = match started {
@@ -52,15 +71,37 @@ fn an_overlay_shows_the_canvas_where_it_is_empty_and_stays_put_while_the_canvas_
     assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(10)));
     let img = stage.snapshot(0).unwrap();
     let (red, blue) = ([200, 0, 0, 255], [0, 0, 200, 255]);
-    assert!(near(px(&img, W / 2, H / 2), red), "the canvas shows through the overlay's empty area: {:?}", px(&img, W / 2, H / 2));
-    assert!(near(px(&img, 40, 30), blue), "the overlay's box: {:?}", px(&img, 40, 30));
-    // The canvas pans 60 units: its box moves 60 px left; the overlay's box does not move.
-    stage.send(StageCtl::Camera { view, centre: [60.0, 0.0], zoom: 1.0 });
+    assert!(
+        near(px(&img, W / 2, H / 2), red),
+        "the canvas shows through the overlay's empty area: {:?}",
+        px(&img, W / 2, H / 2)
+    );
+    assert!(
+        near(px(&img, 40, 30), blue),
+        "the overlay's box: {:?}",
+        px(&img, 40, 30)
+    );
+    stage.send(StageCtl::Camera {
+        view,
+        centre: [60.0, 0.0],
+        zoom: 1.0,
+    });
     assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(10)));
     let img = stage.snapshot(0).unwrap();
-    assert!(near(px(&img, W / 2 - 60, H / 2), red), "the canvas box moved: {:?}", px(&img, W / 2 - 60, H / 2));
-    assert!(!near(px(&img, W / 2 + 40, H / 2), red), "and is gone from its old place");
-    assert!(near(px(&img, 40, 30), blue), "the overlay's box stayed: {:?}", px(&img, 40, 30));
+    assert!(
+        near(px(&img, W / 2 - 60, H / 2), red),
+        "the canvas box moved: {:?}",
+        px(&img, W / 2 - 60, H / 2)
+    );
+    assert!(
+        !near(px(&img, W / 2 + 40, H / 2), red),
+        "and is gone from its old place"
+    );
+    assert!(
+        near(px(&img, 40, 30), blue),
+        "the overlay's box stayed: {:?}",
+        px(&img, 40, 30)
+    );
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }

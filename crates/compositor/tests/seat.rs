@@ -21,7 +21,10 @@ fn mapped(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId)
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(300, 200, 0xffff_ffff, 1);
@@ -50,9 +53,11 @@ fn keys_are_interpreted_for_everyone_and_forwarded_on_request() {
     let a_up = h.comp.key(KEY_A, false);
     h.comp.forward_key(&a_up, 6);
     h.deliver(&mut [&mut c]);
-    assert_eq!(c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(), vec![(KEY_A, 1), (KEY_A, 0)]);
+    assert_eq!(
+        c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(),
+        vec![(KEY_A, 1), (KEY_A, 0)]
+    );
 
-    // A Shift kept by the Stage (never forwarded) still changes how later keys read (`02e` N3).
     let shift = h.comp.key(KEY_LEFTSHIFT, true);
     assert!(shift.mods.shift);
     let big = h.comp.key(KEY_A, true);
@@ -64,7 +69,11 @@ fn keys_are_interpreted_for_everyone_and_forwarded_on_request() {
     let released = h.comp.key(KEY_LEFTSHIFT, false);
     assert!(!released.mods.shift);
     h.deliver(&mut [&mut c]);
-    assert_eq!(c.state.keys.len(), 2, "keys the Stage kept never reached the program");
+    assert_eq!(
+        c.state.keys.len(),
+        2,
+        "keys the Stage kept never reached the program"
+    );
 }
 
 #[test]
@@ -76,7 +85,6 @@ fn pointer_and_touch_arrive_in_surface_coordinates() {
     let (s, id) = mapped(&mut h, &mut c);
     use wayland_client::Proxy;
 
-    // Under any canvas zoom the Stage maps the device position into the surface itself.
     h.comp.pointer_motion(Some((id, [12.25, 40.5])), 1);
     h.comp.pointer_motion(Some((id, [13.0, 41.0])), 2);
     h.comp.pointer_button(BTN_LEFT, true, 3);
@@ -84,7 +92,12 @@ fn pointer_and_touch_arrive_in_surface_coordinates() {
     h.comp.pointer_axis(
         &AxisEvent {
             source: AxisSource::Wheel,
-            vertical: Some(AxisValue { value: 24.0, v120: Some(120), stop: false, inverted: false }),
+            vertical: Some(AxisValue {
+                value: 24.0,
+                v120: Some(120),
+                stop: false,
+                inverted: false,
+            }),
             horizontal: None,
         },
         5,
@@ -93,11 +106,23 @@ fn pointer_and_touch_arrive_in_surface_coordinates() {
     let (surf, x, y, _) = c.state.ptr_enter[0].clone();
     assert_eq!((surf, x, y), (s.id(), 12.25, 40.5));
     assert_eq!(c.state.ptr_motion, vec![(13.0, 41.0)]);
-    assert_eq!(c.state.buttons.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>(), vec![(BTN_LEFT, 1), (BTN_LEFT, 0)]);
-    assert_eq!(c.state.axis, vec![(wl_pointer::Axis::VerticalScroll as u32, 24.0)]);
-    assert_eq!(c.state.axis_v120, vec![(wl_pointer::Axis::VerticalScroll as u32, 120)]);
+    assert_eq!(
+        c.state
+            .buttons
+            .iter()
+            .map(|b| (b.1, b.2))
+            .collect::<Vec<_>>(),
+        vec![(BTN_LEFT, 1), (BTN_LEFT, 0)]
+    );
+    assert_eq!(
+        c.state.axis,
+        vec![(wl_pointer::Axis::VerticalScroll as u32, 24.0)]
+    );
+    assert_eq!(
+        c.state.axis_v120,
+        vec![(wl_pointer::Axis::VerticalScroll as u32, 120)]
+    );
 
-    // Leaving every program surface sends leave.
     h.comp.pointer_motion(None, 6);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.ptr_leave, 1);
@@ -111,7 +136,14 @@ fn pointer_and_touch_arrive_in_surface_coordinates() {
     h.deliver(&mut [&mut c]);
     assert_eq!(
         c.state.touches,
-        vec![("down", 0, 3.0, 4.0), ("frame", -1, 0.0, 0.0), ("motion", 0, 5.0, 6.0), ("frame", -1, 0.0, 0.0), ("up", 0, 0.0, 0.0), ("frame", -1, 0.0, 0.0)]
+        vec![
+            ("down", 0, 3.0, 4.0),
+            ("frame", -1, 0.0, 0.0),
+            ("motion", 0, 5.0, 6.0),
+            ("frame", -1, 0.0, 0.0),
+            ("up", 0, 0.0, 0.0),
+            ("frame", -1, 0.0, 0.0)
+        ]
     );
 }
 
@@ -126,7 +158,13 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     let enter_serial = c.state.ptr_enter[0].3;
     h.take();
 
-    let device = c.state.g.cursor_shape.as_ref().expect("cursor shape").get_pointer(&ptr, &c.qh, ());
+    let device = c
+        .state
+        .g
+        .cursor_shape
+        .as_ref()
+        .expect("cursor shape")
+        .get_pointer(&ptr, &c.qh, ());
     device.set_shape(enter_serial, wp_cursor_shape_device_v1::Shape::Text);
     h.roundtrip(&mut [&mut c]);
     assert!(h.take().iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Named("text"), surface: Some(s) } if *s == id)));
@@ -141,7 +179,11 @@ fn cursor_shapes_and_cursor_surfaces_are_reported() {
     let cid = newest_surface(&events, c.id).expect("cursor surface");
     assert!(events.iter().any(|e| matches!(e, Event::CursorChanged { image: CursorImage::Surface(s), surface: Some(at) } if *s == cid && *at == id)));
     let hotspot = events.iter().find_map(|e| match e {
-        Event::Commit(c) => c.surfaces.iter().find(|s| s.surface == cid).and_then(|s| s.cursor_hotspot),
+        Event::Commit(c) => c
+            .surfaces
+            .iter()
+            .find(|s| s.surface == cid)
+            .and_then(|s| s.cursor_hotspot),
         _ => None,
     });
     assert_eq!(hotspot, Some([4, 5]));
@@ -157,34 +199,52 @@ fn a_locked_pointer_gets_relative_motion_until_the_keyboard_leaves() {
     let mut c = h.client(ClientCaps::none());
     let ptr = c.pointer();
     let (s, id) = mapped(&mut h, &mut c);
-    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    let _rel = c
+        .state
+        .g
+        .relative
+        .as_ref()
+        .expect("relative pointer")
+        .get_relative_pointer(&ptr, &c.qh, ());
     h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
     h.take();
 
-    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     assert!(h.take().iter().any(|e| matches!(e,
         Event::PointerConstraintChanged { surface, kind: PointerConstraintKind::Lock { .. }, active: true } if *surface == id)));
 
-    h.comp.pointer_relative_motion([3.0, -2.0], [2.5, -1.5], 1_000);
+    h.comp
+        .pointer_relative_motion([3.0, -2.0], [2.5, -1.5], 1_000);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.relative, vec![(3.0, -2.0, 2.5, -1.5)]);
 
     h.comp.pointer_motion(None, 2);
     h.deliver(&mut [&mut c]);
-    assert_eq!(c.state.locked_events, vec![true], "routed elsewhere, the pointer stays locked");
+    assert_eq!(
+        c.state.locked_events,
+        vec![true],
+        "routed elsewhere, the pointer stays locked"
+    );
     assert_eq!(c.state.ptr_leave, 0);
-    h.comp.pointer_relative_motion([1.0, 1.0], [1.0, 1.0], 2_000);
+    h.comp
+        .pointer_relative_motion([1.0, 1.0], [1.0, 1.0], 2_000);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.relative.len(), 2, "and still reads relative motion");
 
@@ -205,14 +265,20 @@ fn a_lock_ends_when_its_window_unmaps() {
     h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
-    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     h.take();
@@ -235,7 +301,16 @@ fn click_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u3
 fn wheel_as_the_glue_does(h: &mut Harness, id: SurfaceId, at: [f64; 2], time: u32) {
     h.comp.pointer_to(Some((id, at)), time);
     h.comp.pointer_axis(
-        &AxisEvent { source: AxisSource::Wheel, vertical: Some(AxisValue { value: 15.0, v120: Some(120), stop: false, inverted: false }), horizontal: None },
+        &AxisEvent {
+            source: AxisSource::Wheel,
+            vertical: Some(AxisValue {
+                value: 15.0,
+                v120: Some(120),
+                stop: false,
+                inverted: false,
+            }),
+            horizontal: None,
+        },
         time,
     );
 }
@@ -249,41 +324,60 @@ fn a_locked_pointer_hears_no_motion_across_clicks_and_the_wheel() {
     let mut c = h.client(ClientCaps::none());
     let ptr = c.pointer();
     let (s, id) = mapped(&mut h, &mut c);
-    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    let _rel = c
+        .state
+        .g
+        .relative
+        .as_ref()
+        .expect("relative pointer")
+        .get_relative_pointer(&ptr, &c.qh, ());
     h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
-    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     let motions = c.state.ptr_motion.len();
 
-    // The cursor is held where the lock took it; the Stage routes each button and scroll frame
-    // there. Relative motion between them.
-    // (The Stage may hold it a motion further than the Compositor's last point: DS-45 drops the
-    // motion of the lock's turn.)
     for k in 0..3u32 {
         click_as_the_glue_does(&mut h, id, [52.0, 51.0], 10 + 4 * k);
-        h.comp.pointer_relative_motion([3.0, 1.0], [2.0, 0.5], 1_000 * u64::from(k));
+        h.comp
+            .pointer_relative_motion([3.0, 1.0], [2.0, 0.5], 1_000 * u64::from(k));
         wheel_as_the_glue_does(&mut h, id, [52.0, 51.0], 12 + 4 * k);
     }
-    // A motion elsewhere in the surface, routed before the caller held the cursor.
     h.comp.pointer_motion(Some((id, [80.0, 20.0])), 30);
     h.deliver(&mut [&mut c]);
-    assert_eq!(c.state.ptr_motion.len(), motions, "no absolute motion while locked: {:?}", &c.state.ptr_motion[motions..]);
-    assert_eq!(c.state.buttons.iter().map(|b| (b.1, b.2)).collect::<Vec<_>>(), [(BTN_LEFT, 1), (BTN_LEFT, 0)].repeat(3));
+    assert_eq!(
+        c.state.ptr_motion.len(),
+        motions,
+        "no absolute motion while locked: {:?}",
+        &c.state.ptr_motion[motions..]
+    );
+    assert_eq!(
+        c.state
+            .buttons
+            .iter()
+            .map(|b| (b.1, b.2))
+            .collect::<Vec<_>>(),
+        [(BTN_LEFT, 1), (BTN_LEFT, 0)].repeat(3)
+    );
     assert_eq!(c.state.axis_v120.len(), 3, "every wheel step");
     assert_eq!(c.state.relative, vec![(3.0, 1.0, 2.0, 0.5); 3]);
     assert_eq!(c.state.locked_events, vec![true], "the lock holds");
 
-    // The keyboard leaves: the pointer is free and moves again.
     h.comp.set_keyboard_focus(None);
     h.comp.pointer_motion(Some((id, [80.0, 20.0])), 31);
     h.deliver(&mut [&mut c]);
@@ -301,37 +395,54 @@ fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
     let mut c = h.client(ClientCaps::none());
     let ptr = c.pointer();
     let (s, id) = mapped(&mut h, &mut c);
-    let _rel = c.state.g.relative.as_ref().expect("relative pointer").get_relative_pointer(&ptr, &c.qh, ());
+    let _rel = c
+        .state
+        .g
+        .relative
+        .as_ref()
+        .expect("relative pointer")
+        .get_relative_pointer(&ptr, &c.qh, ());
     h.comp.set_keyboard_focus(Some(id));
-    // Asked for before the pointer is on the surface: it waits.
-    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert!(c.state.locked_events.is_empty());
 
-    // One batch: the pointer enters (the lock activates), more motion, relative motion, a click.
     h.comp.pointer_motion(Some((id, [10.0, 10.0])), 1);
     for k in 1..=5u32 {
-        h.comp.pointer_motion(Some((id, [10.0 + f64::from(k), 10.0])), 1 + k);
-        h.comp.pointer_relative_motion([1.0, 0.0], [1.0, 0.0], u64::from(k) * 1_000);
+        h.comp
+            .pointer_motion(Some((id, [10.0 + f64::from(k), 10.0])), 1 + k);
+        h.comp
+            .pointer_relative_motion([1.0, 0.0], [1.0, 0.0], u64::from(k) * 1_000);
     }
     click_as_the_glue_does(&mut h, id, [15.0, 10.0], 10);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
-    assert_eq!(c.state.ptr_enter.last().map(|e| (e.1, e.2)), Some((10.0, 10.0)));
-    assert!(c.state.ptr_motion.is_empty(), "no motion after the lock: {:?}", c.state.ptr_motion);
+    assert_eq!(
+        c.state.ptr_enter.last().map(|e| (e.1, e.2)),
+        Some((10.0, 10.0))
+    );
+    assert!(
+        c.state.ptr_motion.is_empty(),
+        "no motion after the lock: {:?}",
+        c.state.ptr_motion
+    );
     assert_eq!(c.state.relative.len(), 5);
     assert_eq!(c.state.relative.iter().map(|r| r.0).sum::<f64>(), 5.0);
     assert_eq!(c.state.buttons.len(), 2);
 
-    // The keyboard goes and comes back in one batch, as a click gives it: the lock activates at
-    // the focus, and the click's motion stays out.
     h.comp.set_keyboard_focus(None);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false]);
@@ -340,10 +451,13 @@ fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
     h.comp.pointer_motion(Some((id, [40.0, 30.0])), 22);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false, true]);
-    assert!(c.state.ptr_motion.is_empty(), "no motion after the lock: {:?}", c.state.ptr_motion);
+    assert!(
+        c.state.ptr_motion.is_empty(),
+        "no motion after the lock: {:?}",
+        c.state.ptr_motion
+    );
     assert_eq!(c.state.buttons.len(), 4);
 
-    // The program lets go (its menu): motion again.
     lock.destroy();
     h.roundtrip(&mut [&mut c]);
     h.comp.pointer_motion(Some((id, [41.0, 30.0])), 23);
@@ -366,26 +480,35 @@ fn a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside() 
     let _other_ptr = other.pointer();
     let (_so, ido) = mapped(&mut h, &mut other);
     h.comp.set_keyboard_focus(Some(id));
-    // Asked for before the pointer is on the surface, inside (50, 50)–(150, 130): it waits.
-    let region = c.state.g.compositor.clone().expect("wl_compositor").create_region(&c.qh, ());
+    let region = c
+        .state
+        .g
+        .compositor
+        .clone()
+        .expect("wl_compositor")
+        .create_region(&c.qh, ());
     region.add(50, 50, 100, 80);
-    let _confine = c.state.g.constraints.as_ref().expect("constraints").confine_pointer(
-        &s,
-        &ptr,
-        Some(&region),
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _confine = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .confine_pointer(
+            &s,
+            &ptr,
+            Some(&region),
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c, &mut other]);
     assert!(c.state.confined_events.is_empty());
 
-    // One batch: the pointer enters inside the region (the confinement activates) and keeps
-    // going right past its edge, crosses native content over the window (a leave) and another
-    // window, comes back far below the region, and clicks there.
     h.comp.pointer_motion(Some((id, [100.0, 100.0])), 1);
     for k in 1..=5u32 {
-        h.comp.pointer_motion(Some((id, [100.0 + 20.0 * f64::from(k), 100.0])), 1 + k);
+        h.comp
+            .pointer_motion(Some((id, [100.0 + 20.0 * f64::from(k), 100.0])), 1 + k);
     }
     h.comp.pointer_motion(None, 7);
     h.comp.pointer_motion(Some((ido, [5.0, 5.0])), 8);
@@ -393,13 +516,30 @@ fn a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside() 
     click_as_the_glue_does(&mut h, id, [10.0, 200.0], 10);
     h.deliver(&mut [&mut c, &mut other]);
     assert_eq!(c.state.confined_events, vec![true]);
-    assert_eq!(c.state.ptr_enter.last().map(|e| (e.1, e.2)), Some((100.0, 100.0)));
-    assert_eq!(c.state.ptr_motion, vec![(120.0, 100.0), (140.0, 100.0), (149.5, 100.0), (50.0, 129.5)]);
+    assert_eq!(
+        c.state.ptr_enter.last().map(|e| (e.1, e.2)),
+        Some((100.0, 100.0))
+    );
+    assert_eq!(
+        c.state.ptr_motion,
+        vec![
+            (120.0, 100.0),
+            (140.0, 100.0),
+            (149.5, 100.0),
+            (50.0, 129.5)
+        ]
+    );
     assert_eq!(c.state.ptr_leave, 0);
-    assert!(other.state.ptr_enter.is_empty(), "the other window never had the pointer");
-    assert_eq!(c.state.buttons.len(), 2, "the click reached the confining window");
+    assert!(
+        other.state.ptr_enter.is_empty(),
+        "the other window never had the pointer"
+    );
+    assert_eq!(
+        c.state.buttons.len(),
+        2,
+        "the click reached the confining window"
+    );
 
-    // The keyboard leaves: the confinement ends and the pointer goes where it is routed.
     h.comp.set_keyboard_focus(None);
     h.comp.pointer_motion(Some((ido, [5.0, 5.0])), 12);
     h.deliver(&mut [&mut c, &mut other]);
@@ -418,22 +558,30 @@ fn an_inactive_lock_hears_nothing_when_the_pointer_leaves() {
     let mut c = h.client(ClientCaps::none());
     let ptr = c.pointer();
     let (s, id) = mapped(&mut h, &mut c);
-    // Without the keyboard the lock waits while the pointer comes and goes.
-    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.comp.pointer_motion(None, 2);
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 3);
     h.deliver(&mut [&mut c]);
-    assert!(c.state.locked_events.is_empty(), "{:?}", c.state.locked_events);
-    // With the keyboard it locks; the keyboard leaving ends it, once, whatever the pointer does.
+    assert!(
+        c.state.locked_events.is_empty(),
+        "{:?}",
+        c.state.locked_events
+    );
     h.comp.set_keyboard_focus(Some(id));
     h.comp.set_keyboard_focus(None);
     h.comp.pointer_motion(None, 4);
@@ -452,7 +600,6 @@ fn a_click_where_the_pointer_is_sends_no_motion() {
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     click_as_the_glue_does(&mut h, id, [50.0, 50.0], 2);
     wheel_as_the_glue_does(&mut h, id, [50.0, 50.0], 4);
-    // Less than a wl_fixed step away: the same point to the program.
     click_as_the_glue_does(&mut h, id, [50.001, 50.0], 5);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.ptr_enter.len(), 1);
@@ -462,8 +609,6 @@ fn a_click_where_the_pointer_is_sends_no_motion() {
     click_as_the_glue_does(&mut h, id, [50.5, 50.0], 7);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0)]);
-    // A motion the Stage routes is always one, moved or not (a program may have just made its
-    // pointer object).
     h.comp.pointer_motion(Some((id, [50.5, 50.0])), 9);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.ptr_motion, vec![(50.5, 50.0), (50.5, 50.0)]);
@@ -481,33 +626,43 @@ fn a_lock_follows_the_keyboard() {
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
     h.take();
-    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let _lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     h.comp.pointer_motion(Some((id, [60.0, 50.0])), 2);
     h.deliver(&mut [&mut c]);
-    assert!(c.state.locked_events.is_empty(), "no lock without the keyboard");
-    assert!(!h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { .. })));
+    assert!(
+        c.state.locked_events.is_empty(),
+        "no lock without the keyboard"
+    );
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::PointerConstraintChanged { .. }))
+    );
 
-    // The window gets the keyboard (a click): the lock takes the pointer at once.
     h.comp.set_keyboard_focus(Some(id));
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: true, .. } if *surface == id)));
 
-    // The keyboard goes elsewhere (a binding of the Stage): the pointer is free.
     h.comp.set_keyboard_focus(None);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false]);
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: false, .. } if *surface == id)));
 
-    // A persistent lock takes it again with the keyboard.
     h.comp.set_keyboard_focus(Some(id));
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true, false, true]);
@@ -525,30 +680,45 @@ fn a_released_lock_is_reported() {
     h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
-    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     h.take();
     lock.destroy();
     h.roundtrip(&mut [&mut c]);
-    assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id)));
-
-    // A new lock later is announced and activated as the first was.
-    let _again = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
+    assert!(
+        h.take()
+            .iter()
+            .any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id))
     );
+
+    let _again = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert!(h.take().iter().any(|e| matches!(e, Event::PointerConstraintChanged { surface, active: true, .. } if *surface == id)));
 }
@@ -567,33 +737,46 @@ fn a_confinement_reports_its_region_and_its_changes() {
     let compositor = c.state.g.compositor.clone().expect("wl_compositor");
     let region = compositor.create_region(&c.qh, ());
     region.add(10, 10, 100, 80);
-    let confine = c.state.g.constraints.as_ref().expect("constraints").confine_pointer(
-        &s,
-        &ptr,
-        Some(&region),
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let confine = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .confine_pointer(
+            &s,
+            &ptr,
+            Some(&region),
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.confined_events, vec![true]);
     let rects = |events: &[Event]| {
         events.iter().find_map(|e| match e {
-            Event::PointerConstraintChanged { surface, kind: PointerConstraintKind::Confine { region }, active: true } if *surface == id => {
-                Some(region.as_ref().map(|r| r.rects()))
-            }
+            Event::PointerConstraintChanged {
+                surface,
+                kind: PointerConstraintKind::Confine { region },
+                active: true,
+            } if *surface == id => Some(region.as_ref().map(|r| r.rects())),
             _ => None,
         })
     };
-    assert_eq!(rects(&h.take()), Some(Some(vec![Rect::new(10, 10, 100, 80)])));
+    assert_eq!(
+        rects(&h.take()),
+        Some(Some(vec![Rect::new(10, 10, 100, 80)]))
+    );
 
-    // The program narrows it: applied with its next commit, reported again.
     let narrower = compositor.create_region(&c.qh, ());
     narrower.add(20, 20, 50, 40);
     confine.set_region(Some(&narrower));
     s.commit();
     h.roundtrip(&mut [&mut c]);
-    assert_eq!(rects(&h.take()), Some(Some(vec![Rect::new(20, 20, 50, 40)])));
+    assert_eq!(
+        rects(&h.take()),
+        Some(Some(vec![Rect::new(20, 20, 50, 40)]))
+    );
 }
 
 /// A window destroyed while it holds the pointer frees it.
@@ -606,24 +789,34 @@ fn a_destroyed_surface_ends_its_lock() {
     h.comp.set_keyboard_focus(Some(id));
     h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
     h.deliver(&mut [&mut c]);
-    let lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
-        &s,
-        &ptr,
-        None,
-        zwp_pointer_constraints_v1::Lifetime::Persistent,
-        &c.qh,
-        (),
-    );
+    let lock = c
+        .state
+        .g
+        .constraints
+        .as_ref()
+        .expect("constraints")
+        .lock_pointer(
+            &s,
+            &ptr,
+            None,
+            zwp_pointer_constraints_v1::Lifetime::Persistent,
+            &c.qh,
+            (),
+        );
     h.roundtrip(&mut [&mut c]);
     assert_eq!(c.state.locked_events, vec![true]);
     h.take();
-    // The program ends: its surfaces and the lock go with it.
     drop((lock, s, ptr, c));
     for _ in 0..20 {
         h.pump();
     }
     let events = h.take();
-    assert!(events.iter().any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id)), "{events:?}");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::PointerConstraintRemoved { surface } if *surface == id)),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -640,38 +833,73 @@ fn activation_tokens_from_focused_programs_are_valid() {
     h.deliver(&mut [&mut a, &mut b]);
     let serial = a.state.keys.last().expect("key").2;
 
-    // The focused program asks for a token answering its key press, for another program.
-    let token = a.state.g.activation.as_ref().expect("activation").get_activation_token(&a.qh, ());
+    let token = a
+        .state
+        .g
+        .activation
+        .as_ref()
+        .expect("activation")
+        .get_activation_token(&a.qh, ());
     token.set_serial(serial, a.state.g.seat.as_ref().expect("seat"));
     token.set_surface(&sa);
     token.commit();
     h.roundtrip(&mut [&mut a, &mut b]);
     let t = a.state.activation_tokens.last().cloned().expect("token");
-    b.state.g.activation.as_ref().expect("activation").activate(t, &sb);
+    b.state
+        .g
+        .activation
+        .as_ref()
+        .expect("activation")
+        .activate(t, &sb);
     h.roundtrip(&mut [&mut a, &mut b]);
     assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: true, .. } if *surface == idb)));
 
-    // A token with no input behind it is reported as not valid.
-    let token = b.state.g.activation.as_ref().expect("activation").get_activation_token(&b.qh, ());
+    let token = b
+        .state
+        .g
+        .activation
+        .as_ref()
+        .expect("activation")
+        .get_activation_token(&b.qh, ());
     token.commit();
     h.roundtrip(&mut [&mut a, &mut b]);
     let t = b.state.activation_tokens.last().cloned().expect("token");
-    b.state.g.activation.as_ref().expect("activation").activate(t, &sb);
+    b.state
+        .g
+        .activation
+        .as_ref()
+        .expect("activation")
+        .activate(t, &sb);
     h.roundtrip(&mut [&mut a, &mut b]);
     assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: false, .. } if *surface == idb)));
 
-    // A token the caller made for a program it launched is valid.
-    let t = h.comp.create_activation_token(Some("org.example.app".into()));
-    a.state.g.activation.as_ref().expect("activation").activate(t, &sa);
+    let t = h
+        .comp
+        .create_activation_token(Some("org.example.app".into()));
+    a.state
+        .g
+        .activation
+        .as_ref()
+        .expect("activation")
+        .activate(t, &sa);
     h.roundtrip(&mut [&mut a, &mut b]);
     assert!(h.take().iter().any(|e| matches!(e, Event::ActivationRequested { surface, token_valid: true, .. } if *surface == ida)));
 }
 
 fn decoration_mode_for(policy: DecorationPolicy) -> Vec<u32> {
-    let mut h = Harness::with_config(Config { decoration: policy, ..Config::default() });
+    let mut h = Harness::with_config(Config {
+        decoration: policy,
+        ..Config::default()
+    });
     let mut c = h.client(ClientCaps::none());
     let (surface, _xdg, tl) = c.toplevel();
-    let deco = c.state.g.decoration.as_ref().expect("decoration manager").get_toplevel_decoration(&tl, &c.qh, ());
+    let deco = c
+        .state
+        .g
+        .decoration
+        .as_ref()
+        .expect("decoration manager")
+        .get_toplevel_decoration(&tl, &c.qh, ());
     deco.set_mode(zxdg_toplevel_decoration_v1::Mode::ServerSide);
     surface.commit();
     h.roundtrip(&mut [&mut c]);
@@ -685,9 +913,18 @@ fn decoration_mode_for(policy: DecorationPolicy) -> Vec<u32> {
 fn decoration_mode_follows_the_policy() {
     const CLIENT_SIDE: u32 = 1;
     const SERVER_SIDE: u32 = 2;
-    assert_eq!(decoration_mode_for(DecorationPolicy::ClientSide).last(), Some(&CLIENT_SIDE));
-    assert_eq!(decoration_mode_for(DecorationPolicy::FollowClient).last(), Some(&SERVER_SIDE));
-    assert_eq!(decoration_mode_for(DecorationPolicy::ServerSide).last(), Some(&SERVER_SIDE));
+    assert_eq!(
+        decoration_mode_for(DecorationPolicy::ClientSide).last(),
+        Some(&CLIENT_SIDE)
+    );
+    assert_eq!(
+        decoration_mode_for(DecorationPolicy::FollowClient).last(),
+        Some(&SERVER_SIDE)
+    );
+    assert_eq!(
+        decoration_mode_for(DecorationPolicy::ServerSide).last(),
+        Some(&SERVER_SIDE)
+    );
 }
 
 #[test]
@@ -695,12 +932,22 @@ fn idle_inhibitors_are_reported() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
     let (s, id) = mapped(&mut h, &mut c);
-    let inhibitor = c.state.g.idle_inhibit.as_ref().expect("idle inhibit").create_inhibitor(&s, &c.qh, ());
+    let inhibitor = c
+        .state
+        .g
+        .idle_inhibit
+        .as_ref()
+        .expect("idle inhibit")
+        .create_inhibitor(&s, &c.qh, ());
     h.roundtrip(&mut [&mut c]);
-    assert!(h.take().iter().any(|e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: true } if *surface == id)));
+    assert!(h.take().iter().any(
+        |e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: true } if *surface == id)
+    ));
     inhibitor.destroy();
     h.roundtrip(&mut [&mut c]);
-    assert!(h.take().iter().any(|e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: false } if *surface == id)));
+    assert!(h.take().iter().any(
+        |e| matches!(e, Event::IdleInhibitChanged { surface, inhibit: false } if *surface == id)
+    ));
 }
 
 #[test]
@@ -720,7 +967,12 @@ fn touchpad_gestures_reach_the_program_under_the_pointer() {
         Gesture::SwipeUpdate { dx: 5.0, dy: -1.5 },
         Gesture::SwipeEnd { cancelled: false },
         Gesture::PinchBegin { fingers: 2 },
-        Gesture::PinchUpdate { dx: 0.0, dy: 0.0, scale: 1.5, rotation: 10.0 },
+        Gesture::PinchUpdate {
+            dx: 0.0,
+            dy: 0.0,
+            scale: 1.5,
+            rotation: 10.0,
+        },
         Gesture::PinchEnd { cancelled: true },
         Gesture::HoldBegin { fingers: 3 },
         Gesture::HoldEnd { cancelled: false },
@@ -750,7 +1002,16 @@ fn touchpad_gestures_reach_the_program_under_the_pointer() {
 fn two_layout_keymap() -> String {
     use smithay::input::keyboard::xkb;
     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-    let keymap = xkb::Keymap::new_from_names(&ctx, "", "", "us,de", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS).expect("keymap");
+    let keymap = xkb::Keymap::new_from_names(
+        &ctx,
+        "",
+        "",
+        "us,de",
+        "",
+        None,
+        xkb::KEYMAP_COMPILE_NO_FLAGS,
+    )
+    .expect("keymap");
     keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
 }
 
@@ -761,7 +1022,6 @@ fn the_stage_xkb_masks_are_the_only_modifier_state() {
     let _kb = c.keyboard();
     let (_s, id) = mapped(&mut h, &mut c);
 
-    // The keymap is the Stage's, given as text; programs receive exactly it.
     let keymap = two_layout_keymap();
     h.comp.set_keymap_string(keymap.clone()).expect("keymap");
     h.comp.set_keyboard_focus(Some(id));
@@ -770,22 +1030,21 @@ fn the_stage_xkb_masks_are_the_only_modifier_state() {
     assert_eq!(received.trim_end_matches('\0'), keymap);
     assert!(h.comp.set_keymap_string("not a keymap".into()).is_err());
 
-    // Focus with Shift held and the second layout active: the masks arrive as they are.
     h.comp.set_modifier_masks([1, 0, 0, 1]);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.kb_mods.last(), Some(&[1, 0, 0, 1]));
 
-    // Keys carry the masks after them. Latched Control and locked Caps come through unchanged
-    // (the compositor interprets nothing); unchanged masks send no second modifiers event.
     let before = c.state.kb_mods.len();
     h.comp.forward_key_masks(KEY_A, true, 7, [0, 4, 2, 1]);
     h.comp.forward_key_masks(KEY_A, false, 8, [0, 4, 2, 1]);
     h.deliver(&mut [&mut c]);
-    assert_eq!(c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(), vec![(KEY_A, 1), (KEY_A, 0)]);
+    assert_eq!(
+        c.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(),
+        vec![(KEY_A, 1), (KEY_A, 0)]
+    );
     assert_eq!(c.state.kb_mods.len(), before + 1);
     assert_eq!(c.state.kb_mods.last(), Some(&[0, 4, 2, 1]));
 
-    // A window that gets the keyboard later enters with the Stage's masks, not stale ones.
     let mut d = h.client(ClientCaps::none());
     let _kb2 = d.keyboard();
     let (_s2, id2) = mapped(&mut h, &mut d);
@@ -799,9 +1058,19 @@ fn tablet_tools_reach_programs_with_their_axes() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
     let seat = c.state.g.seat.clone().expect("seat");
-    let _tseat = c.state.g.tablet_manager.as_ref().expect("zwp_tablet_manager_v2").get_tablet_seat(&seat, &c.qh, ());
+    let _tseat = c
+        .state
+        .g
+        .tablet_manager
+        .as_ref()
+        .expect("zwp_tablet_manager_v2")
+        .get_tablet_seat(&seat, &c.qh, ());
     let (_s, id) = mapped(&mut h, &mut c);
-    let tablet = h.comp.add_tablet(&TabletDesc { name: "Test Tablet".into(), usb_id: Some((0x056a, 0x0357)), syspath: None });
+    let tablet = h.comp.add_tablet(&TabletDesc {
+        name: "Test Tablet".into(),
+        usb_id: Some((0x056a, 0x0357)),
+        syspath: None,
+    });
     let pen = h.comp.add_tablet_tool(&ToolDesc {
         kind: ToolKind::Pen,
         hardware_serial: 42,
@@ -817,20 +1086,51 @@ fn tablet_tools_reach_programs_with_their_axes() {
     assert_eq!((c.state.tablets.len(), c.state.tools.len()), (1, 1));
     assert!(c.state.tool_events.iter().any(|e| e == "serial 42"));
 
-    // A stroke over the window, in surface coordinates, with pressure and tilt; then away.
     c.state.tool_events.clear();
-    h.comp.tablet_tool_motion(pen, tablet, Some((id, [10.0, 20.0])), &ToolAxes { tilt: Some([5.0, -5.0]), ..ToolAxes::default() }, 1);
+    h.comp.tablet_tool_motion(
+        pen,
+        tablet,
+        Some((id, [10.0, 20.0])),
+        &ToolAxes {
+            tilt: Some([5.0, -5.0]),
+            ..ToolAxes::default()
+        },
+        1,
+    );
     h.comp.tablet_tool_tip(pen, true, 2);
-    h.comp.tablet_tool_motion(pen, tablet, Some((id, [11.0, 21.0])), &ToolAxes { pressure: Some(0.5), ..ToolAxes::default() }, 3);
+    h.comp.tablet_tool_motion(
+        pen,
+        tablet,
+        Some((id, [11.0, 21.0])),
+        &ToolAxes {
+            pressure: Some(0.5),
+            ..ToolAxes::default()
+        },
+        3,
+    );
     h.comp.tablet_tool_button(pen, 0x14b, true, 4);
     h.comp.tablet_tool_tip(pen, false, 5);
-    h.comp.tablet_tool_motion(pen, tablet, None, &ToolAxes::default(), 6);
+    h.comp
+        .tablet_tool_motion(pen, tablet, None, &ToolAxes::default(), 6);
     h.deliver(&mut [&mut c]);
     let ev = &c.state.tool_events;
-    let at = |name: &str| ev.iter().position(|e| e == name).unwrap_or_else(|| panic!("no {name} in {ev:?}"));
-    assert!(at("in") < at("down") && at("down") < at("motion 11 21") && at("motion 11 21") < at("up") && at("up") < at("out"), "{ev:?}");
+    let at = |name: &str| {
+        ev.iter()
+            .position(|e| e == name)
+            .unwrap_or_else(|| panic!("no {name} in {ev:?}"))
+    };
+    assert!(
+        at("in") < at("down")
+            && at("down") < at("motion 11 21")
+            && at("motion 11 21") < at("up")
+            && at("up") < at("out"),
+        "{ev:?}"
+    );
     assert!(ev.iter().any(|e| e == "motion 10 20"));
-    assert!(ev.iter().any(|e| e.starts_with("pressure 32")), "half pressure: {ev:?}");
+    assert!(
+        ev.iter().any(|e| e.starts_with("pressure 32")),
+        "half pressure: {ev:?}"
+    );
     assert!(ev.iter().any(|e| e == "tilt 5 -5"), "{ev:?}");
     assert!(ev.iter().any(|e| e == "button 331 1"), "{ev:?}");
 
@@ -838,4 +1138,3 @@ fn tablet_tools_reach_programs_with_their_axes() {
     h.comp.remove_tablet(tablet);
     h.deliver(&mut [&mut c]);
 }
-

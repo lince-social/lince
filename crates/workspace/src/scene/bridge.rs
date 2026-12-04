@@ -15,20 +15,19 @@ use std::sync::Arc;
 
 pub const LINK: &str = "Link selected Room member to this placement";
 
-// Why a link is refused or lost (EM61); the Program says them.
 pub const ONE_ITEM: &str = "Select one existing canvas item that is a direct Room member.";
 pub const ALREADY_BOUND: &str = "This scene already has a canvas binding.";
 pub const JOIN_FIRST: &str = "Join the selected canvas item to a Room first.";
 pub const NEEDS_IDENTITY: &str = "The item needs a saved placement identity.";
 pub const NOT_A_MEMBER: &str = "Select a direct member of a valid Room in this workspace.";
 pub const NOT_LOCAL: &str = "The scene bridge needs a local, ungrouped Room member.";
-pub const OTHER_RECORD: &str = "The selected placement and canvas item have different Record bindings.";
+pub const OTHER_RECORD: &str =
+    "The selected placement and canvas item have different Record bindings.";
 pub const TWO_RECORDS: &str = "The selected item has two different Record bindings.";
 pub const MISSING: &str = "Linked canvas placement is missing from this workspace.";
 pub const RECORD_DIFFERS: &str = "The canvas Record binding differs from the linked placement.";
 pub const OUT_OF_RANGE: &str = "The model position exceeds the canvas range.";
 pub const NO_CANVAS: &str = "The canvas is not available.";
-// A drag of the linked item (EM62).
 pub const MOVED: &str = "Moved the linked canvas placement.";
 pub const SUPERSEDED: &str = "Canvas drag cancelled or superseded.";
 
@@ -70,6 +69,9 @@ mod tests {
 
     #[test]
     fn a_link_names_the_placement_and_its_room() {
-        assert_eq!(linked_line("placement_A", "placement_B"), "Canvas placement placement_A in Room placement_B");
+        assert_eq!(
+            linked_line("placement_A", "placement_B"),
+            "Canvas placement placement_A in Room placement_B"
+        );
     }
 }

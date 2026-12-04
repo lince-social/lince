@@ -49,9 +49,17 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     };
     let room = if go_below { below } else { above };
     let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
-    let y = if go_below { ay + ah + GAP } else { ay - GAP - h };
+    let y = if go_below {
+        ay + ah + GAP
+    } else {
+        ay - GAP - h
+    };
     let w = size[0].max(aw.min(right - left)).min(right - left).max(0.0);
-    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) { ax + (aw - w) * 0.5 } else { ax };
+    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) {
+        ax + (aw - w) * 0.5
+    } else {
+        ax
+    };
     let x = x.clamp(left, (right - w).max(left));
     [x, y.clamp(top, (bottom - h).max(top)), w, h]
 }
@@ -63,11 +71,40 @@ mod tests {
     #[test]
     fn a_popup_goes_below_its_control_and_flips_when_there_is_no_room() {
         let out = [0.0, 0.0, 800.0, 600.0];
-        assert_eq!(place_popup([100.0, 100.0, 200.0, 30.0], [160.0, 120.0], out, PopupSide::Below), [100.0, 134.0, 200.0, 120.0]);
-        assert_eq!(place_popup([100.0, 520.0, 200.0, 30.0], [200.0, 120.0], out, PopupSide::Below), [100.0, 396.0, 200.0, 120.0]);
-        let r = place_popup([700.0, 100.0, 90.0, 30.0], [300.0, 100.0], out, PopupSide::Below);
+        assert_eq!(
+            place_popup(
+                [100.0, 100.0, 200.0, 30.0],
+                [160.0, 120.0],
+                out,
+                PopupSide::Below
+            ),
+            [100.0, 134.0, 200.0, 120.0]
+        );
+        assert_eq!(
+            place_popup(
+                [100.0, 520.0, 200.0, 30.0],
+                [200.0, 120.0],
+                out,
+                PopupSide::Below
+            ),
+            [100.0, 396.0, 200.0, 120.0]
+        );
+        let r = place_popup(
+            [700.0, 100.0, 90.0, 30.0],
+            [300.0, 100.0],
+            out,
+            PopupSide::Below,
+        );
         assert_eq!(r[0] + r[2], 792.0);
-        assert_eq!(place_popup([100.0, 280.0, 100.0, 30.0], [100.0, 900.0], out, PopupSide::Below), [100.0, 314.0, 100.0, 278.0]);
+        assert_eq!(
+            place_popup(
+                [100.0, 280.0, 100.0, 30.0],
+                [100.0, 900.0],
+                out,
+                PopupSide::Below
+            ),
+            [100.0, 314.0, 100.0, 278.0]
+        );
     }
 
     #[test]

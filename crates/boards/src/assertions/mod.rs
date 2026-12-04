@@ -17,15 +17,23 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 /// The fields of an assertion row (the editor's query).
-pub const ROW_FIELDS: [&str; 7] = ["predicate", "predicate_id", "target", "address", "amount", "unit_name", "role"];
+pub const ROW_FIELDS: [&str; 7] = [
+    "predicate",
+    "predicate_id",
+    "target",
+    "address",
+    "amount",
+    "unit_name",
+    "role",
+];
 /// The fields of a completion row: a concept's name, original name and id; a Record's slug and
 /// head.
 pub const COMPLETION_FIELDS: [&str; 5] = ["name", "original_name", "concept_id", "slug", "head"];
 /// Completions per word (E26).
 pub const COMPLETIONS: u32 = 12;
 
-pub use crate::queries::Complete;
 use crate::queries::BoardQuery;
+pub use crate::queries::Complete;
 
 /// The live query of one Record's active assertions, one row per assertion, ordered by concept
 /// name, then target, then id (E12).
@@ -36,7 +44,11 @@ pub fn rows_query(record: lince_content::bus::RecordId) -> Arc<str> {
 /// The query of the completions for `text` (E25, E26): at most 12 rows, exact matches first,
 /// then prefix matches, then alphabetical; `text` empty lists everything.
 pub fn completion_query(kind: Complete, text: &str) -> Arc<str> {
-    BoardQuery::Complete { kind, text: text.into() }.to_query()
+    BoardQuery::Complete {
+        kind,
+        text: text.into(),
+    }
+    .to_query()
 }
 
 /// One assertion of a Record as the `assertions` field carries it.
@@ -59,7 +71,10 @@ pub struct Assertion {
 impl Assertion {
     /// No target, no unit, not the identity: the kind a list can be numbered by (A12).
     pub fn numberable(&self) -> bool {
-        self.object.is_none() && self.uri.is_none() && self.unit.is_none() && self.role != "identity"
+        self.object.is_none()
+            && self.uri.is_none()
+            && self.unit.is_none()
+            && self.role != "identity"
     }
 }
 
@@ -77,7 +92,11 @@ pub fn cmp_decimal(a: &str, b: &str) -> Ordering {
     let (nb, ib, fb) = split(b);
     let zero = |i: &str, f: &str| i.is_empty() && f.is_empty();
     let (na, nb) = (na && !zero(ia, fa), nb && !zero(ib, fb));
-    let mag = ia.len().cmp(&ib.len()).then_with(|| ia.cmp(ib)).then_with(|| fa.cmp(fb));
+    let mag = ia
+        .len()
+        .cmp(&ib.len())
+        .then_with(|| ia.cmp(ib))
+        .then_with(|| fa.cmp(fb));
     match (na, nb) {
         (false, false) => mag,
         (true, true) => mag.reverse(),
@@ -85,8 +104,6 @@ pub fn cmp_decimal(a: &str, b: &str) -> Ordering {
         (false, true) => Ordering::Greater,
     }
 }
-
-// ── reading the `assertions` field ───────────────────────────────────────────────────────────
 
 /// A JSON value, as far as an assertion array needs one.
 #[derive(Clone, Debug, PartialEq)]
@@ -134,13 +151,22 @@ impl Json<'_> {
                             let h = std::str::from_utf8(self.b.get(self.i..self.i + 4)?).ok()?;
                             self.i += 4;
                             let mut cp = u32::from_str_radix(h, 16).ok()?;
-                            if (0xD800..0xDC00).contains(&cp) && self.b.get(self.i..self.i + 2) == Some(b"\\u") {
-                                let l = u32::from_str_radix(std::str::from_utf8(self.b.get(self.i + 2..self.i + 6)?).ok()?, 16).ok()?;
+                            if (0xD800..0xDC00).contains(&cp)
+                                && self.b.get(self.i..self.i + 2) == Some(b"\\u")
+                            {
+                                let l = u32::from_str_radix(
+                                    std::str::from_utf8(self.b.get(self.i + 2..self.i + 6)?)
+                                        .ok()?,
+                                    16,
+                                )
+                                .ok()?;
                                 self.i += 6;
                                 cp = 0x10000 + ((cp - 0xD800) << 10) + (l - 0xDC00);
                             }
                             let mut buf = [0u8; 4];
-                            out.extend_from_slice(char::from_u32(cp)?.encode_utf8(&mut buf).as_bytes());
+                            out.extend_from_slice(
+                                char::from_u32(cp)?.encode_utf8(&mut buf).as_bytes(),
+                            );
                         }
                         other => out.push(other),
                     }
@@ -176,11 +202,17 @@ impl Json<'_> {
                     }
                     self.i += 1;
                 }
-                Some(J::Other(String::from_utf8_lossy(&self.b[start..self.i]).into_owned()))
+                Some(J::Other(
+                    String::from_utf8_lossy(&self.b[start..self.i]).into_owned(),
+                ))
             }
             _ => {
                 let start = self.i;
-                while self.b.get(self.i).is_some_and(|c| !matches!(c, b',' | b'}' | b']') && !c.is_ascii_whitespace()) {
+                while self
+                    .b
+                    .get(self.i)
+                    .is_some_and(|c| !matches!(c, b',' | b'}' | b']') && !c.is_ascii_whitespace())
+                {
                     self.i += 1;
                 }
                 let t = String::from_utf8_lossy(&self.b[start..self.i]).into_owned();
@@ -194,7 +226,10 @@ impl Json<'_> {
 /// `predicate`, `predicate_uid`, `object`, `uri`, `quantity` (an exact decimal as text) and
 /// `unit`. `None` when the text is not such an array.
 pub fn parse_list(text: &str) -> Option<Vec<Assertion>> {
-    let mut p = Json { b: text.as_bytes(), i: 0 };
+    let mut p = Json {
+        b: text.as_bytes(),
+        i: 0,
+    };
     p.eat(b'[')?;
     let mut out = Vec::new();
     if p.eat(b']').is_some() {
@@ -245,7 +280,10 @@ mod tests {
     #[test]
     fn decimals_compare_exactly() {
         assert_eq!(cmp_decimal("3", "3.0"), Ordering::Equal);
-        assert_eq!(cmp_decimal("9007199254740992", "9007199254740993"), Ordering::Less);
+        assert_eq!(
+            cmp_decimal("9007199254740992", "9007199254740993"),
+            Ordering::Less
+        );
         assert_eq!(cmp_decimal("-2.5", "-2.25"), Ordering::Less);
         assert_eq!(cmp_decimal("-0", "0"), Ordering::Equal);
         assert_eq!(cmp_decimal("10", "9.99"), Ordering::Greater);

@@ -3,7 +3,7 @@
 The time and habit components (the Time Castle with the work timer and time limits, the Karma Castle,
 frequency, trust and instinct) on the content core. What each component can do comes from today's
 product; how it does it comes from the design
-(`04-tuned-architecture.md`, `05ab`, `05ag`, `05k`, `05e`, `05f`, `05ah`, `05u`, and
+(`05ab`, `05ag`, `05k`, `05e`, `05f`, `05ah`, `05u`, and
 `crates/components/PORTING.md`). Every place where the code departs from the design, fills a gap
 the design leaves, or chooses between readings is listed here. **gap**: the design does not cover
 it; **deviation**: done differently; **interim**: stands in until another workstream delivers;
@@ -109,8 +109,8 @@ it; **deviation**: done differently; **interim**: stands in until another workst
 ## Measurements (27 November, `05ah` step 6)
 
 `examples/measure` on the stage double, Content's time only: a 420 × 420 clock with 40 entries over its window
-(12 within the aperture, several overlapping), the `fast` profile, three runs under the lock
-(`scripts/measure.sh`, quiet by `wait-quiet.sh`, but the desktop's load average 10.7–13.9, package 77–82 °C,
+(12 within the aperture, several overlapping), the `fast` profile, three runs
+(quiet, but the desktop's load average 10.7–13.9, package 77–82 °C,
 GPU 14 % busy; binary built from `2c442687` with other workstreams' uncommitted changes recorded beside it).
 Results in `target/next-life/measure/20261127-114756/`. Median of the three runs' medians (their range); the
 most computations one event ran.
@@ -253,8 +253,8 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
 
 ## Measurements (27 November, round 2)
 
-**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs under the
-lock with `scripts/measure.sh`; quiet by `wait-quiet.sh`, load average 5.5–5.8 falling from 13, package
+**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs; quiet,
+load average 5.5–5.8 falling from 13, package
 79–82 °C, GPU 1–2 % busy; binary built in the shared tree at `939d14c4` with other workstreams' uncommitted
 files recorded beside it). Results in `target/next-life/measure/20261127-234809/`. Median of the three runs'
 medians (their range), the three runs' p90, and the most computations one event ran. The Time Castle's lines are
@@ -289,7 +289,7 @@ make it constant if rule tables grow.
 **On a real Cell** (`crates/interface/src/adapter/life/live_tests.rs`: Content's requests through the adapter to an
 engine with its database, edit journal and the Simulation service in the test's own directory; lince-interface's test
 binary built from the shared tree in the debug profile — the backend unoptimised — and kept with its tree record;
-three runs under the lock with `scripts/measure.sh` `LIVE=…`; quiet, load average 6.0–6.4 falling from 13,
+three runs; quiet, load average 6.0–6.4 falling from 13,
 package 77–79 °C). Results in `target/next-life/measure/20261127-234315/`. Median (range).
 
 | What | Time |
@@ -370,8 +370,8 @@ next evaluation would show the first change at once.
 
 ## Measurements (28 November, round 3)
 
-**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs under the
-lock with `scripts/measure.sh`; quiet by `wait-quiet.sh`, load average 1.6, package 83–89 °C, GPU 8–24 % busy;
+**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs; quiet,
+load average 1.6, package 83–89 °C, GPU 8–24 % busy;
 binary built in the shared tree at `579d9085` with this round's uncommitted Life files and other workstreams'
 uncommitted files recorded beside it). Results in `target/next-life/measure/20261128-101944/`. The clock is
 round 2's — 420 × 420, 40 entries, one running, nine ahead, eight past points at the hand — now with its 18
@@ -415,7 +415,7 @@ Readings:
 - "Cards: on hover" has the higher p90 (66–80 µs): the regions over the seam's bands are made again when a band
   has moved 4 px, about every eighth step.
 
-The real-Cell tests were not run again under the lock: the adapter changed only in the reading's pacing, whose
+The real-Cell tests were not run again: the adapter changed only in the reading's pacing, whose
 figures are in LF-28 (taken beside other builds).
 
 ## The port to completion (round 4, 28 November)
@@ -496,8 +496,7 @@ code and run later.
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each
-  workspace crate's artifact, `target/next-life` was cleared of the workspace crates' units
-  (`tools/forget-workspace-artifacts.sh`), every Life commit was checked again on its own tree in one
+  workspace crate's artifact, `target/next-life` was cleared of the workspace crates' units, every Life commit was checked again on its own tree in one
   snapshot directory with `target/next-life-snap` (`cargo check` of the packages it touches:
   `lince-life` for 92db653f, 12542a47 and 88857051; `lince-interface` with the wrapper for 4373c9ac and
   a79f0bf0), and the crate's 40 tests were run again in the shared tree with fresh artifacts: all pass.

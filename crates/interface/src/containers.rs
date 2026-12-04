@@ -24,9 +24,9 @@ use std::rc::Rc;
 
 use lince_content::world::World;
 use lince_scene::{Pid, SceneOp, Text, Value};
-use lince_workspace::layout_container::{self as page, Containers};
 use lince_wire::ItemId;
 use lince_wire::container::LayoutRules;
+use lince_workspace::layout_container::{self as page, Containers};
 
 use crate::adding::Adder;
 use crate::desktop_settings::{StageJob, StageSide};
@@ -60,13 +60,14 @@ pub struct Kept {
 
 impl std::fmt::Debug for Kept {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("containers::Kept").field("items", &self.items.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("containers::Kept")
+            .field("items", &self.items.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
 impl Kept {
     fn stage(&self, job: StageJob) -> bool {
-        // A Stage that has stopped takes no job: the program is ending.
         self.adder.borrow().as_ref().is_some_and(|a| a.desktop(job))
     }
 
@@ -85,15 +86,37 @@ fn kept_of(w: &mut World) -> Rc<Kept> {
     if let Some(k) = w.ext::<Kept>() {
         return k;
     }
-    let kept = Rc::new(Kept { adder: RefCell::new(None), items: RefCell::new(BTreeMap::new()), by_pid: RefCell::new(BTreeMap::new()) });
+    let kept = Rc::new(Kept {
+        adder: RefCell::new(None),
+        items: RefCell::new(BTreeMap::new()),
+        by_pid: RefCell::new(BTreeMap::new()),
+    });
     w.set_ext(kept.clone());
     kept
 }
 
 /// The rules a placement's settings hold, and the placement they say it is inside.
 pub fn saved(settings: &[(Text, Value)]) -> (Option<LayoutRules>, Option<Pid>) {
-    let rules = settings.iter().find(|(k, _)| &**k == RULES_KEY).and_then(|(_, v)| if let Value::Text(t) = v { LayoutRules::from_text(t) } else { None });
-    let parent = settings.iter().find(|(k, _)| &**k == PARENT_KEY).and_then(|(_, v)| if let Value::Pid(p) = v { Some(*p).filter(|p| !p.is_nil()) } else { None });
+    let rules = settings
+        .iter()
+        .find(|(k, _)| &**k == RULES_KEY)
+        .and_then(|(_, v)| {
+            if let Value::Text(t) = v {
+                LayoutRules::from_text(t)
+            } else {
+                None
+            }
+        });
+    let parent = settings
+        .iter()
+        .find(|(k, _)| &**k == PARENT_KEY)
+        .and_then(|(_, v)| {
+            if let Value::Pid(p) = v {
+                Some(*p).filter(|p| !p.is_nil())
+            } else {
+                None
+            }
+        });
     (rules, parent)
 }
 
@@ -105,13 +128,13 @@ pub fn install(w: &mut World, adder: Option<Adder>) -> Rc<Kept> {
     }
     *kept.adder.borrow_mut() = adder;
     Containers::of(w).set_host(Rc::new(Host { kept: kept.clone() }));
-    // What was declared before the way to the Stage was known goes now: every item's rules,
-    // then every membership, in the order the items were declared (item ids grow with it).
     let all: Vec<(ItemId, Entry)> = kept.items.borrow().iter().map(|(i, e)| (*i, *e)).collect();
     for (item, e) in &all {
         if let Some(rules) = e.rules {
             let item = *item;
-            kept.stage(Box::new(move |stage: &mut dyn StageSide| stage.layout_rules(item, Some(rules))));
+            kept.stage(Box::new(move |stage: &mut dyn StageSide| {
+                stage.layout_rules(item, Some(rules))
+            }));
         }
     }
     for (item, e) in &all {
@@ -130,18 +153,26 @@ pub fn declared(w: &mut World, item: ItemId, pid: Pid, settings: &[(Text, Value)
         return;
     }
     let (rules, parent) = saved(settings);
-    kept.items.borrow_mut().insert(item, Entry { pid, rules, parent });
+    kept.items
+        .borrow_mut()
+        .insert(item, Entry { pid, rules, parent });
     kept.by_pid.borrow_mut().insert(pid, item);
     if let Some(rules) = rules {
-        kept.stage(Box::new(move |stage: &mut dyn StageSide| stage.layout_rules(item, Some(rules))));
+        kept.stage(Box::new(move |stage: &mut dyn StageSide| {
+            stage.layout_rules(item, Some(rules))
+        }));
     }
-    // Its own place, when what it is inside is here already; and the items that waited for it,
-    // in the order they were declared (item ids grow as the scene is placed).
     let mut pairs: Vec<(ItemId, ItemId)> = Vec::new();
     if let Some(container) = parent.and_then(|p| kept.by_pid.borrow().get(&p).copied()) {
         pairs.push((item, container));
     }
-    pairs.extend(kept.items.borrow().iter().filter(|(member, e)| e.parent == Some(pid) && **member != item).map(|(member, _)| (*member, item)));
+    pairs.extend(
+        kept.items
+            .borrow()
+            .iter()
+            .filter(|(member, e)| e.parent == Some(pid) && **member != item)
+            .map(|(member, _)| (*member, item)),
+    );
     for (member, container) in pairs {
         kept.put_inside(member, container);
     }
@@ -168,23 +199,36 @@ struct Host {
 
 impl page::Host for Host {
     fn rules(&self, _w: &mut World, item: ItemId) -> Option<(LayoutRules, bool)> {
-        self.kept.items.borrow().get(&item).map(|e| (e.rules.unwrap_or_default(), e.parent.is_some()))
+        self.kept
+            .items
+            .borrow()
+            .get(&item)
+            .map(|e| (e.rules.unwrap_or_default(), e.parent.is_some()))
     }
 
     fn set_rules(&self, _w: &mut World, item: ItemId, rules: LayoutRules) -> bool {
-        let Some(adder) = self.kept.adder.borrow().clone() else { return false };
+        let Some(adder) = self.kept.adder.borrow().clone() else {
+            return false;
+        };
         let pid = {
             let mut all = self.kept.items.borrow_mut();
-            let Some(e) = all.get_mut(&item) else { return false };
+            let Some(e) = all.get_mut(&item) else {
+                return false;
+            };
             if e.rules == Some(rules) {
                 return true;
             }
             e.rules = Some(rules);
             e.pid
         };
-        // One action of the Program's undo range; the Stage solves the item's tree again.
-        adder.save(vec![SceneOp::Setting { pid, key: Text::from(RULES_KEY), value: Some(Value::Text(Text::from(rules.to_text().as_str()))) }]);
-        self.kept.stage(Box::new(move |stage: &mut dyn StageSide| stage.layout_rules(item, Some(rules))))
+        adder.save(vec![SceneOp::Setting {
+            pid,
+            key: Text::from(RULES_KEY),
+            value: Some(Value::Text(Text::from(rules.to_text().as_str()))),
+        }]);
+        self.kept.stage(Box::new(move |stage: &mut dyn StageSide| {
+            stage.layout_rules(item, Some(rules))
+        }))
     }
 
     fn enclose(&self, w: &mut World, item: ItemId, inside: bool) -> bool {
@@ -193,13 +237,14 @@ impl page::Host for Host {
         }
         let poster = w.poster();
         self.kept.stage(Box::new(move |stage: &mut dyn StageSide| {
-            // On the Stage thread: which item lies under it, and whether it may go inside.
             let outcome: Result<Option<(ItemId, Option<Pid>)>, &'static str> = if inside {
                 match stage.item_under(item) {
                     None => Err(NOTHING_UNDER),
                     Some(container) => match stage.saved_id(container) {
                         None => Err(NOT_SAVED),
-                        Some(pid) => stage.layout_parent(item, Some(container)).map(|()| Some((container, Some(pid)))),
+                        Some(pid) => stage
+                            .layout_parent(item, Some(container))
+                            .map(|()| Some((container, Some(pid)))),
                     },
                 }
             } else {
@@ -211,8 +256,14 @@ impl page::Host for Host {
 }
 
 /// On the Content thread: what the Stage did is kept, saved and said.
-fn enclosed(w: &mut World, item: ItemId, outcome: Result<Option<(ItemId, Option<Pid>)>, &'static str>) {
-    let (Some(kept), said) = (w.ext::<Kept>(), Containers::of(w)) else { return };
+fn enclosed(
+    w: &mut World,
+    item: ItemId,
+    outcome: Result<Option<(ItemId, Option<Pid>)>, &'static str>,
+) {
+    let (Some(kept), said) = (w.ext::<Kept>(), Containers::of(w)) else {
+        return;
+    };
     let parent = match outcome {
         Err(why) => return said.say(w, why),
         Ok(found) => found.and_then(|(_, pid)| pid),
@@ -228,9 +279,20 @@ fn enclosed(w: &mut World, item: ItemId, outcome: Result<Option<(ItemId, Option<
         }
     };
     if let (Some(pid), Some(adder)) = (pid, kept.adder.borrow().clone()) {
-        adder.save(vec![SceneOp::Setting { pid, key: Text::from(PARENT_KEY), value: parent.map(Value::Pid) }]);
+        adder.save(vec![SceneOp::Setting {
+            pid,
+            key: Text::from(PARENT_KEY),
+            value: parent.map(Value::Pid),
+        }]);
     }
-    said.say(w, if parent.is_some() { PUT_INSIDE } else { TAKEN_OUT });
+    said.say(
+        w,
+        if parent.is_some() {
+            PUT_INSIDE
+        } else {
+            TAKEN_OUT
+        },
+    );
 }
 
 #[cfg(test)]
@@ -240,12 +302,28 @@ mod tests {
 
     #[test]
     fn a_placements_settings_give_its_rules_and_what_it_is_inside() {
-        let rules = LayoutRules { flow: Flow::Row, padding: 8.0, ..LayoutRules::default() };
+        let rules = LayoutRules {
+            flow: Flow::Row,
+            padding: 8.0,
+            ..LayoutRules::default()
+        };
         let inside = Pid::from_parts(1, 2, 3);
-        let settings = vec![(Text::from(RULES_KEY), Value::Text(Text::from(rules.to_text().as_str()))), (Text::from(PARENT_KEY), Value::Pid(inside)), (Text::from("theme.tokens"), Value::Text(Text::from("{}")))];
+        let settings = vec![
+            (
+                Text::from(RULES_KEY),
+                Value::Text(Text::from(rules.to_text().as_str())),
+            ),
+            (Text::from(PARENT_KEY), Value::Pid(inside)),
+            (Text::from("theme.tokens"), Value::Text(Text::from("{}"))),
+        ];
         assert_eq!(saved(&settings), (Some(rules), Some(inside)));
-        // Rules that do not read, and a nil id, are nothing.
-        let settings = vec![(Text::from(RULES_KEY), Value::Text(Text::from("v1 columns=0"))), (Text::from(PARENT_KEY), Value::Pid(Pid::NIL))];
+        let settings = vec![
+            (
+                Text::from(RULES_KEY),
+                Value::Text(Text::from("v1 columns=0")),
+            ),
+            (Text::from(PARENT_KEY), Value::Pid(Pid::NIL)),
+        ];
         assert_eq!(saved(&settings), (None, None));
         assert_eq!(saved(&[]), (None, None));
     }

@@ -1,7 +1,6 @@
 //! The Stage of Lince's interface core: the thread that owns the scene, the frame clocks and
 //! every GPU submission, and — through a protocol front end in its loop — other programs'
-//! windows (design: `.agents/reports/interface-architecture/04c-rendering-core.md` C1–C7, C10,
-//! C12; `05n` for threads).
+//! windows.
 //!
 //! # The Program's API
 //!
@@ -80,7 +79,14 @@
 //!
 //! **Inspection.** `probe(view)` (what a view draws), `hit_probe(item)` (hit maps, focus, the
 //! newest input-method state), `surface_probe(surface)`, [`stage::StageStatus`] (counters a
-//! driver reads live), and the `StageReport` at the end (frame records, inputs, overruns).
+//! driver reads live), and the `StageReport` at the end (counters; with the `measure` feature
+//! also frame records, inputs and overruns).
+//!
+//! # Measurement
+//!
+//! Frame, input and turn records, the input latency split, the watchdog's overrun records, the
+//! proof's scenarios and the `stage-proof` binary are built only with the `measure` feature; a
+//! default build compiles none of them and does none of their work.
 //!
 //! # Module map
 //!
@@ -93,10 +99,10 @@
 //! | [`text`] | C6 | Font instances, glyph directory, exact atlas, ladder sets, glyph curves, raster requests. |
 //! | [`surfaces`] | C7 | The API types for the Compositor: buffers, commits, surface trees, events, the extension trait. |
 //! | [`input`] | C12 | Ordered input against focus changes, hit-map versions, gestures by mode, camera motion. |
-//! | [`watchdog`] | `05n` §8 | Overrun records from the threads' heartbeats. |
+//! | `watchdog` | `05n` §8 | Overrun records from the threads' heartbeats (`measure` feature). |
 //! | [`host`] | 02a §1.1 | The `Host` interface; headless, nested and null hosts. |
 //! | [`sync`] | 02a §1.1 | Mailboxes (wait-free ring and wake), the snapshot slot. |
-//! | [`measure`] | 02f Part 17 | Causality-tagged input, turn and frame records, histograms, wake counters. |
+//! | `measure` | 02f Part 17 | Causality-tagged input, turn and frame records, histograms (`measure` feature). |
 //! | [`stage`] | C4, C7, C12 | The Stage thread: the loop, `compose`, windows, input. |
 //! | [`harness`] | — | A GPU-less Stage on a thread, for tests with Content. |
 //! | [`standin`] | — | Stand-ins for the proof: Content, Dynamics (a 120 Hz pose source), the raster worker. |
@@ -108,11 +114,15 @@
 #![warn(missing_debug_implementations)]
 
 pub mod geom;
-#[allow(unsafe_code, reason = "the GPU layer is the one place with unsafe code; every block carries its SAFETY argument")]
+#[allow(
+    unsafe_code,
+    reason = "the GPU layer is the one place with unsafe code; every block carries its SAFETY argument"
+)]
 pub mod gpu;
 pub mod harness;
 pub mod host;
 pub mod input;
+#[cfg(feature = "measure")]
 pub mod measure;
 pub mod present;
 pub mod proof;
@@ -124,4 +134,5 @@ pub mod surfaces;
 pub mod sync;
 pub mod text;
 pub mod time;
+#[cfg(feature = "measure")]
 pub mod watchdog;

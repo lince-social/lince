@@ -67,7 +67,13 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             32768,
         );
     }
-    directories::show(p, w, body, "agent.additional_directories", &current["additional_directories"]);
+    directories::show(
+        p,
+        w,
+        body,
+        "agent.additional_directories",
+        &current["additional_directories"],
+    );
     let row = look::row(w, body, 4.);
     for (label, cmd) in [
         ("Check agent", "AgentCheck"),
@@ -253,7 +259,11 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             let thread = thread.to_owned();
             p.button(w, body, "Save session directories", move |p, w| {
                 let directories = directories::paths(p, w, "session.directories");
-                p.call(w, "SessionDirectories", json!({"thread":thread,"directories":directories}));
+                p.call(
+                    w,
+                    "SessionDirectories",
+                    json!({"thread":thread,"directories":directories}),
+                );
             });
         }
     }

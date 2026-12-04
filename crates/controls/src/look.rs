@@ -8,10 +8,10 @@
 //! place. In every colour scheme they keep every text at a contrast of at least 3.0 against the
 //! surface it sits on (`05am` §4). A component's own colour is [`token`], [`mixed`] or [`faded`].
 
+use crate::theme::Token;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use crate::theme::Token;
-use lince_content::style::{rgba, Align, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::world::{FieldBinding, World};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -20,14 +20,7 @@ pub use crate::theme::{faded, length, mixed, token};
 /// A label in the interface's language: `look::tr(look::Tr::Save)`, from the product's catalogue
 /// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
 /// that comes as English text (a table of constants) goes through `look::tr_text`.
-pub use lince_content::lang::{tr, tr_text, Token as Tr};
-
-// ── colours: the old interface's tokens, as its elements took them ─────────────────────────
-//
-// The old interface (`51684cbe`) drew every basic element from five tokens: "Panel background"
-// (Surface), "Interface text and icons" (Ink), "Accent and focus" (Accent), "Warning" and "Error";
-// a Sand's or Castle's own frame from the Sand tokens; a slider's track from "Canvas grid". These
-// names keep their places in the API; what they stand for is the old element's token.
+pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
 /// Text and icons ("Interface text and icons"). Inside a Sand or a Castle it is the Sand's text
 /// colour ("Sand text"), as the old interface's text was: Content's table for a styled item
@@ -76,12 +69,6 @@ pub const TIP_RADIUS: f32 = length(Token::TooltipRoundness);
 /// The thin line the old panels, menus and tooltips were drawn with (a literal 1 px there).
 pub const LINE: f32 = 1.0;
 
-// ── sizes: written at the default theme's values; Content scales them by the theme ─────────
-//
-// Every gap is multiplied by "Spacing" / 8, every padding by "Padding" / 8 and every text size by
-// "Text size" / 16 (the old interface's token metrics, `token_metrics.rs`), so these are written as
-// the old elements had them at the default values.
-
 /// A button's label (the old 14 px).
 pub const BODY: f32 = 14.0;
 /// A field's caption (the old 13 px).
@@ -117,77 +104,143 @@ pub const TIP_PAD: f32 = 8.0;
 
 /// A text style of the shared face, at the old line height.
 pub fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: LINE_HEIGHT, colour }
+    TextStyle {
+        face: 0,
+        size,
+        line_height: LINE_HEIGHT,
+        colour,
+    }
 }
 
 /// A field's text style: 16 px Ink on a 20 px line, the old editors'.
 pub fn input_text() -> TextStyle {
-    TextStyle { face: 0, size: INPUT, line_height: INPUT_LINE_HEIGHT, colour: INK }
+    TextStyle {
+        face: 0,
+        size: INPUT,
+        line_height: INPUT_LINE_HEIGHT,
+        colour: INK,
+    }
 }
 
 /// The look of an editable field: no fill, the control border in the accent (the old editors';
 /// their corners were square).
 pub fn field_visual() -> Visual {
-    Visual { fill: 0, border: EDGE, border_colour: ACCENT, radius: 0.0, shadow: None }
+    Visual {
+        fill: 0,
+        border: EDGE,
+        border_colour: ACCENT,
+        radius: 0.0,
+        shadow: None,
+    }
 }
 
 /// The look of a button: no fill, the control border in the accent, the button roundness (the
 /// old `sand_panel::button`, its border and roundness set for every button by the old
 /// `button_borders` and `button_roundness`).
 pub fn button_visual() -> Visual {
-    Visual { fill: 0, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
+    Visual {
+        fill: 0,
+        border: EDGE,
+        border_colour: ACCENT,
+        radius: RADIUS,
+        shadow: None,
+    }
 }
 
 /// The look of a bordered control on a panel background (a dropdown's toggle, a menu's choice, an
 /// icon button): "Panel background", the control border in the accent, the button roundness.
 pub fn control_visual() -> Visual {
-    Visual { fill: SURFACE, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
+    Visual {
+        fill: SURFACE,
+        border: EDGE,
+        border_colour: ACCENT,
+        radius: RADIUS,
+        shadow: None,
+    }
 }
 
 /// The look of a popup or a panel floating above the canvas (a menu, the canvas item bar):
 /// "Panel background" with a 1 px accent line and square corners, as the old ones.
 pub fn floating_visual() -> Visual {
-    Visual { fill: SURFACE, border: LINE, border_colour: ACCENT, radius: 0.0, shadow: None }
+    Visual {
+        fill: SURFACE,
+        border: LINE,
+        border_colour: ACCENT,
+        radius: 0.0,
+        shadow: None,
+    }
 }
 
 /// The look of a panel (an edit panel, a dialog): "Panel background", square, no border.
 pub fn panel_visual() -> Visual {
-    Visual { fill: PANEL, ..Visual::NONE }
+    Visual {
+        fill: PANEL,
+        ..Visual::NONE
+    }
 }
 
 /// The look of a tooltip: "Panel background", a 1 px accent line, "Tooltip roundness".
 pub fn tip_visual() -> Visual {
-    Visual { fill: SURFACE, border: LINE, border_colour: ACCENT, radius: TIP_RADIUS, shadow: None }
+    Visual {
+        fill: SURFACE,
+        border: LINE,
+        border_colour: ACCENT,
+        radius: TIP_RADIUS,
+        shadow: None,
+    }
 }
 
 /// The frame of a Sand or a Castle on the canvas: "Sand background", "Sand border" at "Sand
 /// border thickness", "Sand roundness" (the old interface gave every canvas item this frame).
 pub fn sand_visual() -> Visual {
-    Visual { fill: SAND_FILL, border: SAND_BORDER, border_colour: SAND_EDGE, radius: SAND_RADIUS, shadow: None }
+    Visual {
+        fill: SAND_FILL,
+        border: SAND_BORDER,
+        border_colour: SAND_EDGE,
+        radius: SAND_RADIUS,
+        shadow: None,
+    }
 }
 
 /// A Castle's own frame inside its Sand: "Panel background", square corners (the old Castles').
 pub fn castle_visual() -> Visual {
-    Visual { fill: PANEL, ..Visual::NONE }
+    Visual {
+        fill: PANEL,
+        ..Visual::NONE
+    }
 }
 
 /// A row of controls.
 pub fn row(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(gap).align(Align::Start, Align::Centre), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(gap)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
 }
 
 /// A wrapping row of controls, the old panels' (`controls::row`): the width of its parent, 8
 /// between controls, 6 between lines, each line's controls centred on it.
 pub fn wrap_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ROW_GAP[0], ROW_GAP[1]).align(Align::Start, Align::Centre), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(ROW_GAP[0], ROW_GAP[1])
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
 }
 
 /// A column the width of its parent, 8 between its children (the old `controls::column`).
 pub fn stack(w: &mut World, parent: NodeIdx) -> NodeIdx {
     column(w, parent, COLUMN_GAP)
 }
-
-// ── the old panel kit (`sand_panel`, `lince_interface::controls`) ──────────────────────────
 
 /// A panel filling `parent`: "Panel background", padding 10, 8 between its parts, clipped, a
 /// 20 px Ink title, and under it the body this returns (a column that takes the rest, 8 between
@@ -203,66 +256,164 @@ pub fn castle_frame(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
 }
 
 fn titled(w: &mut World, parent: NodeIdx, title: &str, pad: f32, gap: f32) -> NodeIdx {
-    let f = w.node(parent, NodeKind::Box, column_layout().h(Sizing::Fill(1.0)).pad(pad).gap(gap).clip(), castle_visual());
+    let f = w.node(
+        parent,
+        NodeKind::Box,
+        column_layout()
+            .h(Sizing::Fill(1.0))
+            .pad(pad)
+            .gap(gap)
+            .clip(),
+        castle_visual(),
+    );
     if !title.is_empty() {
         heading(w, f, title);
     }
-    w.node(f, NodeKind::Box, column_layout().h(Sizing::Fill(1.0)).gap(gap), Visual::NONE)
+    w.node(
+        f,
+        NodeKind::Box,
+        column_layout().h(Sizing::Fill(1.0)).gap(gap),
+        Visual::NONE,
+    )
 }
 
 /// A captioned one-line field: a 13 px Ink caption, then the old one-line editor (16 px Ink,
 /// padding 4, the accent border at "Control border thickness"), the width of `parent`, holding
 /// `value`. Its accessible name is the caption. The old `sand_panel::field`.
-pub fn field(w: &mut World, parent: NodeIdx, caption: &str, value: &str, max_chars: usize) -> NodeIdx {
+pub fn field(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    value: &str,
+    max_chars: usize,
+) -> NodeIdx {
     label(w, parent, SMALL, INK, caption);
-    input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), caption, value, max_chars)
+    input(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        caption,
+        value,
+        max_chars,
+    )
 }
 
 /// A column filling its parent's width.
 pub fn column(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
-    w.node(parent, NodeKind::Box, column_layout().gap(gap), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        column_layout().gap(gap),
+        Visual::NONE,
+    )
 }
 
 /// A column the width of its parent whose children are as wide as it (the old columns: Bevy's
 /// `align_items` stretched by default, so a button in a column was the column's width).
 pub fn column_layout() -> LayoutStyle {
-    LayoutStyle::column().w(Sizing::Fill(1.0)).align(Align::Stretch, Align::Start)
+    LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .align(Align::Stretch, Align::Start)
 }
 
 /// A fixed label with a role and a name.
 pub fn label(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) -> NodeIdx {
     let n = w.label(parent, LayoutStyle::default(), text(size, colour), s);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
 /// A label that wraps inside its parent's width.
 pub fn paragraph(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(size, colour), s);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    let n = w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        text(size, colour),
+        s,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
 /// A label kept current by a computation, named `name` for the test protocol (its text is its
 /// value).
-pub fn value_label(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, colour: u32, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+pub fn value_label(
+    w: &mut World,
+    parent: NodeIdx,
+    l: LayoutStyle,
+    size: f32,
+    colour: u32,
+    name: &str,
+    f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
     let n = w.bound_label(parent, l, text(size, colour), f);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
 /// A status line: named `name`, its text its value, announced politely when it changes.
-pub fn status(w: &mut World, parent: NodeIdx, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(SMALL, MUTED), f);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: Some(Live::Polite), ..Default::default() });
+pub fn status(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
+    let n = w.bound_label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        text(SMALL, MUTED),
+        f,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(name.into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     n
 }
 
 /// Makes `n` a focusable button named `name` that runs `f`.
-pub fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn(&mut World) + 'static) {
+pub fn make_button(
+    w: &mut World,
+    n: NodeIdx,
+    name: Option<Arc<str>>,
+    f: impl Fn(&mut World) + 'static,
+) {
     w.on_click(n, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
     w.rows.handlers.entry(n).or_default().focusable = true;
-    w.semantics(n, Semantics { role: Role::Button, name, ..Default::default() });
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Button,
+            name,
+            ..Default::default()
+        },
+    );
 }
 
 /// The tint a control takes while the pointer is over it.
@@ -272,18 +423,27 @@ pub const HOVER_TINT: u32 = faded(ACCENT, 36);
 /// Stage tells Content only when the pointer enters and leaves (`World::on_hover`, Content's
 /// C-119): nothing per motion.
 pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
-    w.on_hover(n, move |w, n, on| w.set_visual(n, if on { hovered } else { rest }));
+    w.on_hover(n, move |w, n, on| {
+        w.set_visual(n, if on { hovered } else { rest })
+    });
 }
 
 /// The layout of a text button: padding 8 × 5, at least 30 high (the old `sand_panel::button`).
 pub fn button_layout() -> LayoutStyle {
-    LayoutStyle::default().pad_xy(BUTTON_PAD[0], BUTTON_PAD[1]).min_h(BUTTON_MIN_H)
+    LayoutStyle::default()
+        .pad_xy(BUTTON_PAD[0], BUTTON_PAD[1])
+        .min_h(BUTTON_MIN_H)
 }
 
 /// A text button with a fixed label; its accessible name is the label. The old button: no fill,
 /// the control border in the accent, the button roundness, a 14 px Ink label, padding 8 × 5, at
 /// least 30 high. It is one row (the label carries the frame), so `w.text_of` reads its label.
-pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+pub fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let n = w.label(parent, button_layout(), text(BODY, INK), s);
     w.set_visual(n, button_visual());
     make_button(w, n, Some(s.into()), f);
@@ -292,8 +452,19 @@ pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 
 
 /// A bordered button at layout `l`, its label centred (the old buttons, at a size of the
 /// caller's).
-pub fn boxed_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, l.align(Align::Centre, Align::Centre), button_visual());
+pub fn boxed_button(
+    w: &mut World,
+    parent: NodeIdx,
+    l: LayoutStyle,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        l.align(Align::Centre, Align::Centre),
+        button_visual(),
+    );
     w.label(b, LayoutStyle::default(), text(BODY, INK), s);
     make_button(w, b, Some(s.into()), f);
     b
@@ -301,7 +472,13 @@ pub fn boxed_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, f: 
 
 /// A button whose label a computation keeps current, under a fixed accessible name (the old
 /// button's look).
-pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+pub fn bound_button(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    label: impl FnMut(&mut World) -> Arc<str> + 'static,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let n = w.bound_label(parent, button_layout(), text(BODY, INK), label);
     w.set_visual(n, button_visual());
     make_button(w, n, Some(name.into()), f);
@@ -310,8 +487,18 @@ pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMu
 
 /// A link-like text button with no frame: a 14 px accent label, padding 4 (for a row of choices
 /// inside a line of text; the old buttons all had frames, so prefer [`button`]).
-pub fn text_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(INPUT_PAD), text(BODY, ACCENT), s);
+pub fn text_button(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let n = w.label(
+        parent,
+        LayoutStyle::default().pad(INPUT_PAD),
+        text(BODY, ACCENT),
+        s,
+    );
     make_button(w, n, Some(s.into()), f);
     n
 }
@@ -319,10 +506,35 @@ pub fn text_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut Worl
 /// A one-line text input of its own (not bound to a Record), at most `max_chars` characters,
 /// starting with `initial`. The old one-line editor: 16 px Ink on a 20 px line, padding 4, the
 /// control border in the accent, no fill.
-pub fn input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
-    let l = if l.padding == [0.0; 4] { l.pad(INPUT_PAD) } else { l };
-    let f = w.field(parent, l, field_visual(), input_text(), FieldBinding::Local, false);
-    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+pub fn input(
+    w: &mut World,
+    parent: NodeIdx,
+    l: LayoutStyle,
+    name: &str,
+    initial: &str,
+    max_chars: usize,
+) -> NodeIdx {
+    let l = if l.padding == [0.0; 4] {
+        l.pad(INPUT_PAD)
+    } else {
+        l
+    };
+    let f = w.field(
+        parent,
+        l,
+        field_visual(),
+        input_text(),
+        FieldBinding::Local,
+        false,
+    );
+    w.semantics(
+        f,
+        Semantics {
+            role: Role::TextInput,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;
     }
@@ -334,7 +546,9 @@ pub fn input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str, initial
 
 /// The committed text of a field, trimmed.
 pub fn field_text(w: &World, f: NodeIdx) -> String {
-    w.field_text(f).map(|s| s.trim().to_string()).unwrap_or_default()
+    w.field_text(f)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// Runs `action` when Enter is pressed in field `f` (not while composing, not on key repeat).
@@ -346,7 +560,11 @@ pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'stati
 
 /// Gives `n` a key handler (it runs before Content's defaults; return `true` when the key was
 /// used) and makes it focusable.
-pub fn on_key(w: &mut World, n: NodeIdx, f: impl Fn(&mut World, NodeIdx, u32, bool) -> bool + 'static) {
+pub fn on_key(
+    w: &mut World,
+    n: NodeIdx,
+    f: impl Fn(&mut World, NodeIdx, u32, bool) -> bool + 'static,
+) {
     let h = w.rows.handlers.entry(n).or_default();
     h.focusable = true;
     h.key = Some(Rc::new(f));
@@ -387,7 +605,14 @@ pub fn tip(w: &mut World, n: NodeIdx, text: &str, anchored: bool) {
 /// A caption of control `control` kept current by a computation, which is also the control's
 /// tooltip (a toggle that reads "Tiling on": TT1, a new label changes both): one computation for
 /// both. Only the text changes, read when the tooltip shows, so the hit map is not rebuilt.
-pub fn tip_label(w: &mut World, control: NodeIdx, l: LayoutStyle, style: TextStyle, anchored: bool, mut f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+pub fn tip_label(
+    w: &mut World,
+    control: NodeIdx,
+    l: LayoutStyle,
+    style: TextStyle,
+    anchored: bool,
+    mut f: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
     tip(w, control, "", anchored);
     w.bound_label(control, l, style, move |w| {
         let t = f(w);
@@ -414,7 +639,6 @@ pub fn help(w: &mut World, row: NodeIdx, help: impl Into<Arc<str>>) {
             return;
         }
         w.untrack(|w| {
-            // The old info mark: the Info icon, 16 × 16, in the text colour.
             let mark = crate::icon::glyph(w, row, crate::icon::Icon::Info, INFO, INK);
             make_button(w, mark, Some(format!("Info: {help}").into()), |_w| {});
             tip(w, mark, &help, false);
@@ -429,7 +653,12 @@ pub fn say(w: &mut World, s: lince_content::reactive::Signal<Arc<str>>, msg: &st
 
 /// A button whose text a computation keeps current and whose accessible name is that text (a
 /// toggle that reads "Tiling on" or "Tiling off").
-pub fn toggle(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+pub fn toggle(
+    w: &mut World,
+    parent: NodeIdx,
+    label: impl FnMut(&mut World) -> Arc<str> + 'static,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let n = w.bound_label(parent, button_layout(), text(BODY, INK), label);
     w.set_visual(n, button_visual());
     make_button(w, n, None, f);
@@ -439,7 +668,14 @@ pub fn toggle(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> A
 /// A section heading, or a panel's or Castle's title: 20 px Ink (the old `frame`'s title).
 pub fn heading(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     let n = w.label(parent, LayoutStyle::default(), text(TITLE, INK), s);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
@@ -447,7 +683,12 @@ pub fn heading(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
 /// built by `build` in a scope of its own; a key that goes has its scope disposed; a key that
 /// stays keeps its rows (and the text, caret and focus of its fields), moved into place, not
 /// rebuilt. Everything belongs to the scope this is called in.
-pub fn keyed<K: Clone + PartialEq + 'static>(w: &mut World, parent: NodeIdx, mut keys: impl FnMut(&mut World) -> Vec<K> + 'static, build: impl Fn(&mut World, NodeIdx, &K) -> NodeIdx + 'static) {
+pub fn keyed<K: Clone + PartialEq + 'static>(
+    w: &mut World,
+    parent: NodeIdx,
+    mut keys: impl FnMut(&mut World) -> Vec<K> + 'static,
+    build: impl Fn(&mut World, NodeIdx, &K) -> NodeIdx + 'static,
+) {
     use lince_content::reactive::ScopeId;
     let host = w.current_scope();
     let mut shown: Vec<(K, ScopeId, NodeIdx)> = Vec::new();
@@ -476,9 +717,16 @@ pub fn keyed<K: Clone + PartialEq + 'static>(w: &mut World, parent: NodeIdx, mut
                     }
                 }
             }
-            // Children in the wanted order (owners move without being re-encoded).
-            let order: Vec<NodeIdx> = next.iter().map(|e| e.2).filter(|n| w.rows.is_live(*n)).collect();
-            let actual: Vec<NodeIdx> = w.rows.children(parent).filter(|c| order.contains(c)).collect();
+            let order: Vec<NodeIdx> = next
+                .iter()
+                .map(|e| e.2)
+                .filter(|n| w.rows.is_live(*n))
+                .collect();
+            let actual: Vec<NodeIdx> = w
+                .rows
+                .children(parent)
+                .filter(|c| order.contains(c))
+                .collect();
             if actual != order {
                 for &n in &order {
                     w.rows.detach(n);
@@ -489,7 +737,10 @@ pub fn keyed<K: Clone + PartialEq + 'static>(w: &mut World, parent: NodeIdx, mut
                     }
                 }
                 let item = w.rows.item[parent as usize];
-                w.rows.mark(parent, lince_content::rows::dirty::STRUCT | lince_content::rows::dirty::MEASURE);
+                w.rows.mark(
+                    parent,
+                    lince_content::rows::dirty::STRUCT | lince_content::rows::dirty::MEASURE,
+                );
                 let b = w.rows.content_boundary(parent);
                 w.paint_dirty.insert(b);
                 w.layout_dirty.insert(item);

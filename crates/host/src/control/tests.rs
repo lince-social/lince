@@ -3,20 +3,39 @@
 use super::*;
 
 fn invocation() -> Invocation {
-    Invocation { command: "item.cycle-width".into(), context: Context {
-        owner: 1, canvas: "canvas-fixture".into(), workspace: 7, output: Some(2),
-        item: Some(Item::Application { placement: [3; 16], surface: 9 }),
-    }, arguments: Arguments::None }
+    Invocation {
+        command: "item.cycle-width".into(),
+        context: Context {
+            owner: 1,
+            canvas: "canvas-fixture".into(),
+            workspace: 7,
+            output: Some(2),
+            item: Some(Item::Application {
+                placement: [3; 16],
+                surface: 9,
+            }),
+        },
+        arguments: Arguments::None,
+    }
 }
 
 #[test]
 fn invocation_validates_typed_targets_and_rejects_shell_text_and_absent_identity() {
     let valid = invocation();
     assert!(valid.validate().is_ok());
-    for command in ["", "sh -c true", "$(program)", "window/close", "focus.left\0"] {
+    for command in [
+        "",
+        "sh -c true",
+        "$(program)",
+        "window/close",
+        "focus.left\0",
+    ] {
         let mut invalid = valid.clone();
         invalid.command = command.into();
-        assert_eq!(invalid.validate().unwrap_err().code, Error::InvalidArguments);
+        assert_eq!(
+            invalid.validate().unwrap_err().code,
+            Error::InvalidArguments
+        );
     }
     let mut invalid = valid.clone();
     invalid.context.workspace = 0;

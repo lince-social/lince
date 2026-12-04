@@ -42,14 +42,22 @@ impl<H: Host> Stage<H> {
     /// goes back at the next tick (DS-67); one shown or declared again meanwhile is the element's
     /// again (a body again, its new pose to come).
     pub(crate) fn bodies_removed(&mut self, rows: &[Row]) {
-        // Elements that stopped being bodies for a drawn Area are finished now (DS-130).
         self.area_bodies_removed(rows);
         for &row in rows {
-            let Some(k) = self.shell.awaiting_removal.iter().position(|&(r, _)| r == row) else {
+            let Some(k) = self
+                .shell
+                .awaiting_removal
+                .iter()
+                .position(|&(r, _)| r == row)
+            else {
                 continue;
             };
             let (_, item) = self.shell.awaiting_removal.swap_remove(k);
-            if self.item_row(item) != Some(row) || self.shell.placements.flags[row as usize] & (pl_flags::REMOVED | pl_flags::HIDDEN) == 0 {
+            if self.item_row(item) != Some(row)
+                || self.shell.placements.flags[row as usize]
+                    & (pl_flags::REMOVED | pl_flags::HIDDEN)
+                    == 0
+            {
                 continue;
             }
             for s in self.snaps.iter_mut().flatten() {
@@ -66,8 +74,9 @@ impl<H: Host> Stage<H> {
         }
         for (row, item) in std::mem::take(&mut self.shell.recycle) {
             let i = row as usize;
-            // Declared again meanwhile, or shown again: still the element's.
-            if self.item_row(item) != Some(row) || self.shell.placements.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) == 0 {
+            if self.item_row(item) != Some(row)
+                || self.shell.placements.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) == 0
+            {
                 continue;
             }
             self.unselect_row(row);
@@ -76,7 +85,9 @@ impl<H: Host> Stage<H> {
             if self.seat.router.focus() == Target::Native(item) {
                 self.set_focus(Target::None, false);
             }
-            if matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) || matches!(self.seat.grab, Grab::Content { item: x, .. } | Grab::Value { item: x, .. } if x == item) {
+            if matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
+                || matches!(self.seat.grab, Grab::Content { item: x, .. } | Grab::Value { item: x, .. } if x == item)
+            {
                 self.seat.grab = Grab::None;
             }
             if self.seat.hover.is_some_and(|(x, _)| x == item) {
@@ -102,8 +113,6 @@ impl<H: Host> Stage<H> {
                 }
                 *d = 0;
             }
-            // A pin to a window goes with it (DS-74), and so does the persistent id a despawned
-            // member card kept: the next element on the row must not save against it (DS-84).
             self.drop_window_pin(item);
             self.forget_pid(row);
             self.shell.tiling.forget_row(row);
@@ -111,14 +120,15 @@ impl<H: Host> Stage<H> {
             self.shell.scratch.forget(row);
             self.shell.recent.forget(row);
             self.shell.free_row(row);
-            // The list of scratch items Content was told no longer names it (DS-88).
             if was_scratch {
                 self.scratch_tell();
             }
             if let Some(it) = self.items.get_mut(item as usize) {
                 it.row = NO_ROW;
             }
-            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
         }
     }
 }

@@ -25,17 +25,21 @@ impl Run for Asked {
         Box::pin(async move {
             let Asked { ask, record } = *self;
             if !ask.follow {
-                return answer(&engine, &ask.what, &ask.form, record.as_deref()).await.map(|v| Some(Reply::new(Answer(v))));
+                return answer(&engine, &ask.what, &ask.form, record.as_deref())
+                    .await
+                    .map(|v| Some(Reply::new(Answer(v))));
             }
             let mut shown: Option<J> = None;
             let mut due: Option<Instant> = None;
             loop {
                 let v = answer(&engine, &ask.what, &ask.form, record.as_deref()).await?;
                 if shown.as_ref() != Some(&v) {
-                    ctx.progress(Progress { partial: Some(Reply::new(Answer(v.clone()))), ..Progress::default() });
+                    ctx.progress(Progress {
+                        partial: Some(Reply::new(Answer(v.clone()))),
+                        ..Progress::default()
+                    });
                     shown = Some(v);
                 }
-                // A change first (one that came during the answer counts), then its turn.
                 ctx.changed().await;
                 let wait = hold(due, Instant::now());
                 if !wait.is_zero() {
@@ -48,7 +52,12 @@ impl Run for Asked {
 }
 
 /// The Cell's answer to question `what`: each component's file answers its own.
-async fn answer(engine: &engine::Engine, what: &str, form: &J, record: Option<&str>) -> Result<J, Arc<str>> {
+async fn answer(
+    engine: &engine::Engine,
+    what: &str,
+    form: &J,
+    record: Option<&str>,
+) -> Result<J, Arc<str>> {
     if let Some(a) = super::karma::answer(engine, what, form, record).await {
         return a;
     }

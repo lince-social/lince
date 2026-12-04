@@ -17,7 +17,10 @@ const PURPOSE_NORMAL: u32 = 0;
 const PURPOSE_PASSWORD: u32 = 8;
 
 fn im_caps() -> ClientCaps {
-    ClientCaps { input_method: true, ..ClientCaps::none() }
+    ClientCaps {
+        input_method: true,
+        ..ClientCaps::none()
+    }
 }
 
 fn mapped(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId) {
@@ -26,7 +29,10 @@ fn mapped(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId)
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(200, 100, 0xffff_ffff, 1);
@@ -42,49 +48,81 @@ fn mapped(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId)
 fn a_program_field_and_the_input_method() {
     let mut h = Harness::new();
     let mut app = h.client(ClientCaps::none());
-    assert!(!app.state.g.names.iter().any(|n| n == "zwp_input_method_manager_v2"), "privileged");
+    assert!(
+        !app.state
+            .g
+            .names
+            .iter()
+            .any(|n| n == "zwp_input_method_manager_v2"),
+        "privileged"
+    );
     let mut imc = h.client(im_caps());
     let _kb = app.keyboard();
     let (_s, id) = mapped(&mut h, &mut app);
     let seat = app.state.g.seat.clone().expect("seat");
-    let ti = app.state.g.text_input.as_ref().expect("text input manager").get_text_input(&seat, &app.qh, ());
+    let ti = app
+        .state
+        .g
+        .text_input
+        .as_ref()
+        .expect("text input manager")
+        .get_text_input(&seat, &app.qh, ());
     let im_seat = imc.state.g.seat.clone().expect("seat");
-    let im = imc.state.g.input_method.as_ref().expect("input method manager").get_input_method(&im_seat, &imc.qh, ());
+    let im = imc
+        .state
+        .g
+        .input_method
+        .as_ref()
+        .expect("input method manager")
+        .get_input_method(&im_seat, &imc.qh, ());
     h.roundtrip(&mut [&mut app, &mut imc]);
 
-    // The text field's program gets the keyboard: its text input is entered.
     h.comp.set_keyboard_focus(Some(id));
     h.deliver(&mut [&mut app, &mut imc]);
     assert_eq!(app.state.ti_events, vec!["enter"]);
 
-    // The field is enabled with its text: the input method is activated with it.
     ti.enable();
     ti.set_surrounding_text("hello wor".into(), 9, 9);
-    ti.set_content_type(zwp_text_input_v3::ContentHint::None, zwp_text_input_v3::ContentPurpose::Normal);
+    ti.set_content_type(
+        zwp_text_input_v3::ContentHint::None,
+        zwp_text_input_v3::ContentPurpose::Normal,
+    );
     ti.set_cursor_rectangle(10, 20, 2, 16);
     ti.commit();
     h.roundtrip(&mut [&mut app, &mut imc]);
-    assert_eq!(imc.state.im_events, vec!["activate", "surrounding \"hello wor\" 9 9", "cause", "content 0", "done"]);
+    assert_eq!(
+        imc.state.im_events,
+        vec![
+            "activate",
+            "surrounding \"hello wor\" 9 9",
+            "cause",
+            "content 0",
+            "done"
+        ]
+    );
     assert!(h.take().iter().any(|e| matches!(e, Event::TextInputCaret { surface, rect } if *surface == id && *rect == Rect::new(10, 20, 2, 16))));
 
-    // Composing: the preedit reaches the field, then the commit with a deletion, each closed by done.
     im.set_preedit_string("ld".into(), 2, 2);
     im.commit(imc.state.im_dones);
     h.roundtrip(&mut [&mut imc, &mut app]);
-    assert_eq!(&app.state.ti_events[1..], &["preedit Some(\"ld\") 2 2", "done 1"]);
+    assert_eq!(
+        &app.state.ti_events[1..],
+        &["preedit Some(\"ld\") 2 2", "done 1"]
+    );
     im.delete_surrounding_text(3, 0);
     im.commit_string("world".into());
     im.commit(imc.state.im_dones);
     h.roundtrip(&mut [&mut imc, &mut app]);
-    assert_eq!(&app.state.ti_events[3..], &["delete 3 0", "commit Some(\"world\")", "done 1"]);
+    assert_eq!(
+        &app.state.ti_events[3..],
+        &["delete 3 0", "commit Some(\"world\")", "done 1"]
+    );
 
-    // A commit based on a state the input method had not seen is dropped.
     im.commit_string("stale".into());
     im.commit(imc.state.im_dones + 7);
     h.roundtrip(&mut [&mut imc, &mut app]);
     assert_eq!(app.state.ti_events.len(), 6);
 
-    // The candidate popup is placed at the caret.
     let ps = imc.surface();
     let _popup = im.get_input_popup_surface(&ps, &imc.qh, ());
     h.roundtrip(&mut [&mut imc, &mut app]);
@@ -93,10 +131,12 @@ fn a_program_field_and_the_input_method() {
     let psid = newest_surface(&events, imc.id).expect("popup surface");
     assert!(events.iter().any(|e| matches!(e, Event::InputMethodPopupCreated { surface, parent } if *surface == psid && *parent == Some(id))));
 
-    // With a grab, typed keys go to the input method, not the program.
     let grab = im.grab_keyboard(&imc.qh, ());
     h.roundtrip(&mut [&mut imc, &mut app]);
-    assert!(imc.state.grab_keymap.as_ref().is_some_and(|k| k.1 > 0), "the grab received the keymap");
+    assert!(
+        imc.state.grab_keymap.as_ref().is_some_and(|k| k.1 > 0),
+        "the grab received the keymap"
+    );
     assert!(h.comp.ime_grabs_keys());
     let k = h.comp.key(KEY_A, true);
     h.comp.forward_key(&k, 5);
@@ -104,19 +144,33 @@ fn a_program_field_and_the_input_method() {
     assert_eq!(imc.state.grab_keys, vec![(KEY_A, 1)]);
     assert!(app.state.keys.is_empty());
 
-    // The input method passes the key back through its virtual keyboard: the program gets it.
-    let vk = imc.state.g.virtual_keyboard.as_ref().expect("virtual keyboard").create_virtual_keyboard(&im_seat, &imc.qh, ());
+    let vk = imc
+        .state
+        .g
+        .virtual_keyboard
+        .as_ref()
+        .expect("virtual keyboard")
+        .create_virtual_keyboard(&im_seat, &imc.qh, ());
     let (fd, size) = imc.state.grab_keymap.take().expect("keymap");
     vk.keymap(1, fd.as_fd(), size);
     vk.key(6, KEY_A, 1);
     h.roundtrip(&mut [&mut imc, &mut app]);
-    assert_eq!(app.state.keys.iter().map(|k| (k.0, k.1)).collect::<Vec<_>>(), vec![(KEY_A, 1)]);
+    assert_eq!(
+        app.state
+            .keys
+            .iter()
+            .map(|k| (k.0, k.1))
+            .collect::<Vec<_>>(),
+        vec![(KEY_A, 1)]
+    );
 
-    // The field is disabled: the input method is deactivated and keys go straight to the program.
     ti.disable();
     ti.commit();
     h.roundtrip(&mut [&mut app, &mut imc]);
-    assert_eq!(&imc.state.im_events[imc.state.im_events.len() - 2..], &["deactivate", "done"]);
+    assert_eq!(
+        &imc.state.im_events[imc.state.im_events.len() - 2..],
+        &["deactivate", "done"]
+    );
     assert!(!h.comp.ime_grabs_keys());
     let k = h.comp.key(KEY_A, false);
     h.comp.forward_key(&k, 7);
@@ -124,10 +178,12 @@ fn a_program_field_and_the_input_method() {
     assert_eq!(app.state.keys.last().map(|k| (k.0, k.1)), Some((KEY_A, 0)));
     drop(grab);
 
-    // The keyboard leaves the program: its text input is left.
     h.comp.set_keyboard_focus(None);
     h.deliver(&mut [&mut app, &mut imc]);
-    assert_eq!(app.state.ti_events.last().map(String::as_str), Some("leave"));
+    assert_eq!(
+        app.state.ti_events.last().map(String::as_str),
+        Some("leave")
+    );
 }
 
 #[test]
@@ -135,10 +191,15 @@ fn a_native_field_and_the_input_method() {
     let mut h = Harness::new();
     let mut imc = h.client(im_caps());
     let seat = imc.state.g.seat.clone().expect("seat");
-    let im = imc.state.g.input_method.as_ref().expect("input method").get_input_method(&seat, &imc.qh, ());
+    let im = imc
+        .state
+        .g
+        .input_method
+        .as_ref()
+        .expect("input method")
+        .get_input_method(&seat, &imc.qh, ());
     h.roundtrip(&mut [&mut imc]);
 
-    // Content's field has the focus: the Stage plays text-input for it.
     h.comp.set_native_text_field(Some(TextFieldState {
         surrounding: Some(("abc".into(), 3, 3)),
         changed_by_input_method: false,
@@ -147,7 +208,16 @@ fn a_native_field_and_the_input_method() {
         cursor_rect: Some(Rect::new(100, 50, 2, 18)),
     }));
     h.deliver(&mut [&mut imc]);
-    assert_eq!(imc.state.im_events, vec!["activate", "surrounding \"abc\" 3 3", "cause", "content 0", "done"]);
+    assert_eq!(
+        imc.state.im_events,
+        vec![
+            "activate",
+            "surrounding \"abc\" 3 3",
+            "cause",
+            "content 0",
+            "done"
+        ]
+    );
 
     im.set_preedit_string("ü".into(), 2, 2);
     im.commit(imc.state.im_dones);
@@ -165,16 +235,29 @@ fn a_native_field_and_the_input_method() {
     assert_eq!(
         updates,
         vec![
-            ImeUpdate { preedit: Some(("ü".into(), 2, 2)), commit: None, delete_surrounding: None },
-            ImeUpdate { preedit: None, commit: Some("é".into()), delete_surrounding: None },
+            ImeUpdate {
+                preedit: Some(("ü".into(), 2, 2)),
+                commit: None,
+                delete_surrounding: None
+            },
+            ImeUpdate {
+                preedit: None,
+                commit: Some("é".into()),
+                delete_surrounding: None
+            },
         ]
     );
 
-    // Keys the input method passes back while the native field has it go to the field.
     let grab = im.grab_keyboard(&imc.qh, ());
     h.roundtrip(&mut [&mut imc]);
     assert!(h.comp.ime_grabs_keys());
-    let vk = imc.state.g.virtual_keyboard.as_ref().expect("virtual keyboard").create_virtual_keyboard(&seat, &imc.qh, ());
+    let vk = imc
+        .state
+        .g
+        .virtual_keyboard
+        .as_ref()
+        .expect("virtual keyboard")
+        .create_virtual_keyboard(&seat, &imc.qh, ());
     let (fd, size) = imc.state.grab_keymap.take().expect("keymap");
     vk.keymap(1, fd.as_fd(), size);
     vk.key(1, KEY_A, 1);
@@ -184,10 +267,12 @@ fn a_native_field_and_the_input_method() {
         _ => None,
     });
     let key = key.expect("passed-back key");
-    assert_eq!((key.code, key.pressed, key.keysym, key.utf8.as_deref()), (KEY_A, true, 0x61, Some("a")));
+    assert_eq!(
+        (key.code, key.pressed, key.keysym, key.utf8.as_deref()),
+        (KEY_A, true, 0x61, Some("a"))
+    );
     drop(grab);
 
-    // A secret field: the input method gets no surrounding text (R10).
     let before = imc.state.im_events.len();
     h.comp.set_native_text_field(Some(TextFieldState {
         surrounding: None,
@@ -198,13 +283,18 @@ fn a_native_field_and_the_input_method() {
     }));
     h.deliver(&mut [&mut imc]);
     let new: Vec<&String> = imc.state.im_events[before..].iter().collect();
-    assert!(!new.iter().any(|e| e.starts_with("surrounding")), "no surrounding text for a secret field: {new:?}");
+    assert!(
+        !new.iter().any(|e| e.starts_with("surrounding")),
+        "no surrounding text for a secret field: {new:?}"
+    );
     assert!(new.iter().any(|e| *e == "content 8"));
 
-    // The field loses the focus: the input method is deactivated.
     h.comp.set_native_text_field(None);
     h.deliver(&mut [&mut imc]);
-    assert_eq!(&imc.state.im_events[imc.state.im_events.len() - 2..], &["deactivate", "done"]);
+    assert_eq!(
+        &imc.state.im_events[imc.state.im_events.len() - 2..],
+        &["deactivate", "done"]
+    );
     assert!(!h.comp.ime_grabs_keys());
 }
 
@@ -215,9 +305,21 @@ fn a_second_input_method_is_unavailable() {
     let mut b = h.client(im_caps());
     let sa = a.state.g.seat.clone().expect("seat");
     let sb = b.state.g.seat.clone().expect("seat");
-    let _ia = a.state.g.input_method.as_ref().expect("im").get_input_method(&sa, &a.qh, ());
+    let _ia = a
+        .state
+        .g
+        .input_method
+        .as_ref()
+        .expect("im")
+        .get_input_method(&sa, &a.qh, ());
     h.roundtrip(&mut [&mut a, &mut b]);
-    let _ib = b.state.g.input_method.as_ref().expect("im").get_input_method(&sb, &b.qh, ());
+    let _ib = b
+        .state
+        .g
+        .input_method
+        .as_ref()
+        .expect("im")
+        .get_input_method(&sb, &b.qh, ());
     h.roundtrip(&mut [&mut a, &mut b]);
     assert_eq!(b.state.im_events, vec!["unavailable"]);
     assert!(a.state.im_events.is_empty());

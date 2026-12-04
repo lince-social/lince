@@ -77,7 +77,6 @@ pub(super) async fn values<'a>(
             && assertion.unit_uid.is_none()
             && let Some(value) = assertion.quantity
         {
-            // Each predicate index names a slot created by its first alias.
             values.priorities[*index]
                 .entry(assertion.subject_uid)
                 .and_modify(|current| *current = (*current).max(value))

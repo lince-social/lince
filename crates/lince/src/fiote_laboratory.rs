@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn options, fn headless, mod tests.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 52, 58, 59.
 
 use cell::fiote::laboratory::{HELLO, Options, Preparation, Report};
 use std::io::{self, Write};
@@ -51,7 +48,6 @@ async fn conversation(
     if let Err(error) = engine.act(send, None).await {
         return stopped("failed", "send", error.to_string(), prepared.report);
     }
-    // The sender lives in the task that waits for Ctrl+C: the check ends by itself if it goes.
     let (cancel, cancelled) = tokio::sync::watch::channel(false);
     let interrupt = tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {

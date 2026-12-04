@@ -43,7 +43,6 @@ impl<'a> Site<'a> {
             Path::DelayInput => format!("/nodes/{node}/operation/input"),
             Path::Output(output) => format!("/outputs/{}", output.as_str()),
         };
-        // A LocalId contains only lowercase ASCII letters, digits, and underscores.
         FailurePath::new(path).expect("validated IDs form unescaped JSON pointer segments")
     }
 }

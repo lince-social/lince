@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn decimal, fn arithmetic_cmp, fn
-//   numeric_equality_does_not_change_structural_identity_or_serialization, fn
-//   every_supported_scale_compares_equal_for_equivalent_values_and_zero.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

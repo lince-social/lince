@@ -68,7 +68,6 @@ pub enum Conflict {
 /// workspace, a resize, a move, a workspace's change, then any other change.
 pub fn label(scene: &Scene, ops: &[SceneOp]) -> Text {
     use crate::op::{PlacementValue as P, WorkspaceValue as W};
-    // Kinds of change, heaviest first; each with the placements (or workspaces) it touched.
     const KINDS: usize = 8;
     let mut touched: [Vec<crate::pid::Pid>; KINDS] = Default::default();
     let mut names: Vec<(crate::pid::Pid, Text)> = Vec::new();
@@ -85,24 +84,49 @@ pub fn label(scene: &Scene, ops: &[SceneOp]) -> Text {
                 names.push((np.placement.pid, np.placement.summary.title.clone()));
                 note(1, np.placement.pid, &mut touched);
             }
-            SceneOp::Stack { pid, workspace, .. } if scene.placements.get(pid).is_some_and(|p| p.workspace != *workspace) => {
+            SceneOp::Stack { pid, workspace, .. }
+                if scene
+                    .placements
+                    .get(pid)
+                    .is_some_and(|p| p.workspace != *workspace) =>
+            {
                 to = Some(*workspace);
                 note(2, *pid, &mut touched);
             }
-            SceneOp::SetPlacement { pid, value: P::Natural(_) | P::Depth(_) } => note(3, *pid, &mut touched),
-            SceneOp::SetPlacement { pid, value: P::Pos(_) | P::Pin(_) | P::Orientation(_) } => note(4, *pid, &mut touched),
+            SceneOp::SetPlacement {
+                pid,
+                value: P::Natural(_) | P::Depth(_),
+            } => note(3, *pid, &mut touched),
+            SceneOp::SetPlacement {
+                pid,
+                value: P::Pos(_) | P::Pin(_) | P::Orientation(_),
+            } => note(4, *pid, &mut touched),
             SceneOp::AddWorkspace(nw) => {
                 names.push((nw.workspace.pid, nw.workspace.name.clone()));
                 note(5, nw.workspace.pid, &mut touched);
             }
-            SceneOp::RemoveWorkspace(pid) | SceneOp::SetWorkspace { pid, value: W::Name(_) | W::Physics(_) | W::View3d(_) | W::Arrangement(_) | W::Order(_) } => note(5, *pid, &mut touched),
-            SceneOp::SetPlacement { pid, .. } | SceneOp::Stack { pid, .. } => note(6, *pid, &mut touched),
-            SceneOp::Setting { pid, .. } if scene.placements.contains_key(pid) => note(6, *pid, &mut touched),
+            SceneOp::RemoveWorkspace(pid)
+            | SceneOp::SetWorkspace {
+                pid,
+                value: W::Name(_) | W::Physics(_) | W::View3d(_) | W::Arrangement(_) | W::Order(_),
+            } => note(5, *pid, &mut touched),
+            SceneOp::SetPlacement { pid, .. } | SceneOp::Stack { pid, .. } => {
+                note(6, *pid, &mut touched)
+            }
+            SceneOp::Setting { pid, .. } if scene.placements.contains_key(pid) => {
+                note(6, *pid, &mut touched)
+            }
             _ => note(7, crate::pid::Pid::NIL, &mut touched),
         }
     }
     let name = |pid: crate::pid::Pid| -> Option<Text> {
-        names.iter().find(|(p, _)| *p == pid).map(|(_, n)| n.clone()).or_else(|| scene.placements.get(&pid).map(|p| p.summary.title.clone())).or_else(|| scene.workspaces.get(&pid).map(|w| w.name.clone())).filter(|n| !n.is_empty())
+        names
+            .iter()
+            .find(|(p, _)| *p == pid)
+            .map(|(_, n)| n.clone())
+            .or_else(|| scene.placements.get(&pid).map(|p| p.summary.title.clone()))
+            .or_else(|| scene.workspaces.get(&pid).map(|w| w.name.clone()))
+            .filter(|n| !n.is_empty())
     };
     let what = |pids: &[crate::pid::Pid]| match pids {
         [one] => name(*one).map_or_else(|| "an item".to_string(), |n| format!("'{n}'")),
@@ -122,7 +146,10 @@ pub fn label(scene: &Scene, ops: &[SceneOp]) -> Text {
         3 => format!("resize of {}", what(pids)),
         4 => format!("move of {}", what(pids)),
         5 => match pids.as_slice() {
-            [one] => name(*one).map_or_else(|| "change of a workspace".to_string(), |n| format!("change of workspace '{n}'")),
+            [one] => name(*one).map_or_else(
+                || "change of a workspace".to_string(),
+                |n| format!("change of workspace '{n}'"),
+            ),
             many => format!("change of {} workspaces", many.len()),
         },
         6 => format!("change of {}", what(pids)),
@@ -182,10 +209,17 @@ impl UndoHistory {
                 last.parts.push(inverse);
                 last.bytes += bytes;
             }
-            _ => self.receipts.push_back(UndoReceipt { group, label: None, parts: vec![inverse], bytes }),
+            _ => self.receipts.push_back(UndoReceipt {
+                group,
+                label: None,
+                parts: vec![inverse],
+                bytes,
+            }),
         }
         self.bytes += bytes;
-        while self.receipts.len() > MAX_RECEIPTS || (self.bytes > MAX_BYTES && self.receipts.len() > 1) {
+        while self.receipts.len() > MAX_RECEIPTS
+            || (self.bytes > MAX_BYTES && self.receipts.len() > 1)
+        {
             if let Some(old) = self.receipts.pop_front() {
                 self.bytes -= old.bytes;
             }
@@ -205,7 +239,12 @@ impl UndoHistory {
     }
 
     /// Applies `op` to `state` as part of action `group` and records its inverse.
-    pub fn apply<S: SceneState>(&mut self, state: &mut S, group: UndoGroup, op: &SceneOp) -> Result<(), ApplyError> {
+    pub fn apply<S: SceneState>(
+        &mut self,
+        state: &mut S,
+        group: UndoGroup,
+        op: &SceneOp,
+    ) -> Result<(), ApplyError> {
         let inverse = state.apply_op(op)?;
         self.record(group, inverse);
         Ok(())
@@ -219,7 +258,11 @@ impl UndoHistory {
     /// [`UndoHistory::undo`], recording the inverses of what it applied into `into` as one
     /// receipt of the same group and label: undoing it there redoes the action (and redoing it
     /// records into the undo history again).
-    pub fn undo_into<S: SceneState>(&mut self, state: &mut S, into: &mut UndoHistory) -> Option<Undone> {
+    pub fn undo_into<S: SceneState>(
+        &mut self,
+        state: &mut S,
+        into: &mut UndoHistory,
+    ) -> Option<Undone> {
         let receipt = self.receipts.pop_back()?;
         self.bytes -= receipt.bytes;
         let mut applied = Vec::new();
@@ -227,7 +270,10 @@ impl UndoHistory {
         for part in receipt.parts.into_iter().rev() {
             for guarded in part {
                 if !state.holds(&guarded.expect) {
-                    conflicts.push(Conflict::Changed { op: guarded.op, expected: guarded.expect });
+                    conflicts.push(Conflict::Changed {
+                        op: guarded.op,
+                        expected: guarded.expect,
+                    });
                     continue;
                 }
                 match state.apply_op(&guarded.op) {
@@ -235,12 +281,20 @@ impl UndoHistory {
                         into.record(receipt.group, inverse);
                         applied.push(guarded.op);
                     }
-                    Err(error) => conflicts.push(Conflict::Failed { op: guarded.op, error }),
+                    Err(error) => conflicts.push(Conflict::Failed {
+                        op: guarded.op,
+                        error,
+                    }),
                 }
             }
         }
         into.label(receipt.group, receipt.label.clone());
-        Some(Undone { group: receipt.group, label: receipt.label, applied, conflicts })
+        Some(Undone {
+            group: receipt.group,
+            label: receipt.label,
+            applied,
+            conflicts,
+        })
     }
 }
 
@@ -253,18 +307,39 @@ mod tests {
     use crate::testkit::{Rng, random_op, seed_scene};
 
     fn moved(pid: Pid, x: f64) -> SceneOp {
-        SceneOp::SetPlacement { pid, value: PlacementValue::Pos(WorldPos::from_units([x, 0.0, 0.0])) }
+        SceneOp::SetPlacement {
+            pid,
+            value: PlacementValue::Pos(WorldPos::from_units([x, 0.0, 0.0])),
+        }
     }
 
     fn scene_with_cards(n: u128) -> (Scene, Vec<Pid>) {
         let mut s = Scene::new();
         let w = Pid(1);
-        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: Workspace::new(w, "w", 0), settings: vec![] }))).expect("ws");
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(w, "w", 0),
+            settings: vec![],
+        })))
+        .expect("ws");
         let cards = (0..n)
             .map(|i| {
                 let pid = Pid(100 + i);
-                let p = Placement::new(pid, w, Content::Native { kind: "card".into() }, WorldPos::ORIGIN, [320.0, 96.0]);
-                s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: vec![] }))).expect("card");
+                let p = Placement::new(
+                    pid,
+                    w,
+                    Content::Native {
+                        kind: "card".into(),
+                    },
+                    WorldPos::ORIGIN,
+                    [320.0, 96.0],
+                );
+                s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                    placement: p,
+                    at: ZAt::Top,
+                    area: None,
+                    settings: vec![],
+                })))
+                .expect("card");
                 pid
             })
             .collect();
@@ -277,7 +352,9 @@ mod tests {
         let before = s.clone();
         let mut history = UndoHistory::new();
         for (i, pid) in cards.iter().enumerate() {
-            history.apply(&mut s, 7, &moved(*pid, 1_000.0 + i as f64)).expect("move");
+            history
+                .apply(&mut s, 7, &moved(*pid, 1_000.0 + i as f64))
+                .expect("move");
         }
         assert_eq!(history.len(), 1, "one receipt for the whole move (05al §5)");
         let undone = history.undo(&mut s).expect("something to undo");
@@ -294,12 +371,15 @@ mod tests {
         for pid in &cards {
             history.apply(&mut s, 1, &moved(*pid, 500.0)).expect("move");
         }
-        // Physics settles card 1 elsewhere; that change is not the user's action.
         s.apply(&moved(cards[1], 777.0)).expect("settle");
         let undone = history.undo(&mut s).expect("receipt");
         assert_eq!(undone.applied.len(), 2);
         assert_eq!(undone.conflicts.len(), 1);
-        assert_eq!(s.placements[&cards[1]].pos, WorldPos::from_units([777.0, 0.0, 0.0]), "not overwritten");
+        assert_eq!(
+            s.placements[&cards[1]].pos,
+            WorldPos::from_units([777.0, 0.0, 0.0]),
+            "not overwritten"
+        );
         assert_eq!(s.placements[&cards[0]].pos, WorldPos::ORIGIN);
     }
 
@@ -307,8 +387,12 @@ mod tests {
     fn two_changes_to_one_field_in_one_action_undo_in_order() {
         let (mut s, cards) = scene_with_cards(1);
         let mut history = UndoHistory::new();
-        history.apply(&mut s, 3, &moved(cards[0], 10.0)).expect("first");
-        history.apply(&mut s, 3, &moved(cards[0], 20.0)).expect("second");
+        history
+            .apply(&mut s, 3, &moved(cards[0], 10.0))
+            .expect("first");
+        history
+            .apply(&mut s, 3, &moved(cards[0], 20.0))
+            .expect("second");
         let undone = history.undo(&mut s).expect("receipt");
         assert!(undone.conflicts.is_empty(), "{:?}", undone.conflicts);
         assert_eq!(s.placements[&cards[0]].pos, WorldPos::ORIGIN);
@@ -320,20 +404,66 @@ mod tests {
         let title = |s: &mut Scene, pid: Pid, t: &str| {
             let mut summary = s.placements[&pid].summary.clone();
             summary.title = t.into();
-            s.apply(&SceneOp::SetPlacement { pid, value: PlacementValue::Summary(summary) }).expect("title");
+            s.apply(&SceneOp::SetPlacement {
+                pid,
+                value: PlacementValue::Summary(summary),
+            })
+            .expect("title");
         };
         let mut s = s;
         title(&mut s, cards[0], "Kanban");
         assert_eq!(&*label(&s, &[moved(cards[0], 5.0)]), "move of 'Kanban'");
-        assert_eq!(&*label(&s, &[moved(cards[1], 5.0), moved(cards[2], 6.0)]), "move of 2 items");
-        let resize = [SceneOp::SetPlacement { pid: cards[0], value: PlacementValue::Natural([10.0, 10.0]) }, moved(cards[0], 5.0)];
+        assert_eq!(
+            &*label(&s, &[moved(cards[1], 5.0), moved(cards[2], 6.0)]),
+            "move of 2 items"
+        );
+        let resize = [
+            SceneOp::SetPlacement {
+                pid: cards[0],
+                value: PlacementValue::Natural([10.0, 10.0]),
+            },
+            moved(cards[0], 5.0),
+        ];
         assert_eq!(&*label(&s, &resize), "resize of 'Kanban'");
-        assert_eq!(&*label(&s, &[SceneOp::RemovePlacement(cards[0]), moved(cards[1], 1.0)]), "removal of 'Kanban'");
-        assert_eq!(&*label(&s, &[SceneOp::RemovePlacement(cards[1])]), "removal of an item", "an untitled item");
+        assert_eq!(
+            &*label(
+                &s,
+                &[SceneOp::RemovePlacement(cards[0]), moved(cards[1], 1.0)]
+            ),
+            "removal of 'Kanban'"
+        );
+        assert_eq!(
+            &*label(&s, &[SceneOp::RemovePlacement(cards[1])]),
+            "removal of an item",
+            "an untitled item"
+        );
         let other = Pid(2);
-        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: Workspace::new(other, "Daily", 1), settings: vec![] }))).expect("ws");
-        assert_eq!(&*label(&s, &[SceneOp::Stack { pid: cards[0], workspace: other, at: ZAt::Top }]), "move of 'Kanban' to 'Daily'");
-        assert_eq!(&*label(&s, &[SceneOp::SetWorkspace { pid: other, value: WorkspaceValue::Name("Week".into()) }]), "change of workspace 'Daily'");
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(other, "Daily", 1),
+            settings: vec![],
+        })))
+        .expect("ws");
+        assert_eq!(
+            &*label(
+                &s,
+                &[SceneOp::Stack {
+                    pid: cards[0],
+                    workspace: other,
+                    at: ZAt::Top
+                }]
+            ),
+            "move of 'Kanban' to 'Daily'"
+        );
+        assert_eq!(
+            &*label(
+                &s,
+                &[SceneOp::SetWorkspace {
+                    pid: other,
+                    value: WorkspaceValue::Name("Week".into())
+                }]
+            ),
+            "change of workspace 'Daily'"
+        );
         assert_eq!(&*label(&s, &[]), "change");
     }
 
@@ -342,18 +472,31 @@ mod tests {
         let (mut s, cards) = scene_with_cards(2);
         let start = s.clone();
         let (mut undo, mut redo) = (UndoHistory::new(), UndoHistory::new());
-        undo.apply(&mut s, 5, &moved(cards[0], 100.0)).expect("move");
-        undo.apply(&mut s, 5, &moved(cards[1], 200.0)).expect("move");
+        undo.apply(&mut s, 5, &moved(cards[0], 100.0))
+            .expect("move");
+        undo.apply(&mut s, 5, &moved(cards[1], 200.0))
+            .expect("move");
         undo.label(5, Some(Text::from("move of 2 items")));
         undo.label(4, Some(Text::from("not the newest")));
         assert_eq!(undo.newest_label().map(|t| &**t), Some("move of 2 items"));
         let moved_state = s.clone();
-        let u = undo.undo_into(&mut s, &mut redo).expect("something to undo");
-        assert_eq!((u.group, u.label.as_deref(), u.applied.len()), (5, Some("move of 2 items"), 2));
+        let u = undo
+            .undo_into(&mut s, &mut redo)
+            .expect("something to undo");
+        assert_eq!(
+            (u.group, u.label.as_deref(), u.applied.len()),
+            (5, Some("move of 2 items"), 2)
+        );
         assert_eq!(s, start);
         assert!(undo.is_empty());
-        assert_eq!(redo.newest_label().map(|t| &**t), Some("move of 2 items"), "the redo keeps the label");
-        let r = redo.undo_into(&mut s, &mut undo).expect("something to redo");
+        assert_eq!(
+            redo.newest_label().map(|t| &**t),
+            Some("move of 2 items"),
+            "the redo keeps the label"
+        );
+        let r = redo
+            .undo_into(&mut s, &mut undo)
+            .expect("something to redo");
         assert!(r.conflicts.is_empty());
         assert_eq!(s, moved_state, "redone");
         assert_eq!(undo.newest_label().map(|t| &**t), Some("move of 2 items"));
@@ -366,7 +509,9 @@ mod tests {
         let (mut s, cards) = scene_with_cards(1);
         let mut history = UndoHistory::new();
         for g in 1..=40 {
-            history.apply(&mut s, g, &moved(cards[0], g as f64)).expect("move");
+            history
+                .apply(&mut s, g, &moved(cards[0], g as f64))
+                .expect("move");
         }
         assert_eq!(history.len(), MAX_RECEIPTS);
         let mut undone = 0;
@@ -375,7 +520,11 @@ mod tests {
             undone += 1;
         }
         assert_eq!(undone, 16);
-        assert_eq!(s.placements[&cards[0]].pos, WorldPos::from_units([24.0, 0.0, 0.0]), "back to before action 25");
+        assert_eq!(
+            s.placements[&cards[0]].pos,
+            WorldPos::from_units([24.0, 0.0, 0.0]),
+            "back to before action 25"
+        );
     }
 
     #[test]

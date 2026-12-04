@@ -121,7 +121,6 @@ async fn hierarchy_on(
     let mut out = vec![root_uid.to_owned()];
     let mut start = 0;
     while start < out.len() {
-        // Finish the current level before processing any newly discovered nodes.
         let end = out.len();
         while start < end {
             let batch_end = start.saturating_add(BATCH_SIZE).min(end);

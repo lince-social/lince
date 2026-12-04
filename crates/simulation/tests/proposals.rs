@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn run, struct Fixture, fn fixture, fn
-//   record_drafts_compare_one_base_preserve_background_events_and_replay.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -743,11 +740,13 @@ fn occurrence_evidence_keeps_boundary_metadata_target_revision_and_zero_delta_ap
         let options = store::sqlx::sqlite::SqliteConnectOptions::new()
             .filename(&source)
             .read_only(true);
-        let historical_store = store::Store::from_pool(store::sqlx::sqlite::SqlitePoolOptions::new()
+        let historical_store = store::Store::from_pool(
+            store::sqlx::sqlite::SqlitePoolOptions::new()
                 .max_connections(1)
                 .connect_with(options)
                 .await
-                .unwrap());
+                .unwrap(),
+        );
         historical.proposal = Some(
             Proposal::capture(
                 engine,

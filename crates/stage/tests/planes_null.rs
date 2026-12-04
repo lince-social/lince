@@ -15,13 +15,18 @@
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PlaneCandidate, PlanePlan, PresentInfo, ScanoutTranche};
+use lince_stage::host::{
+    AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PlaneCandidate, PlanePlan,
+    PresentInfo, ScanoutTranche,
+};
 use lince_stage::scene::damage::Region;
 use lince_stage::scene::types::surface_flags;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
 use lince_stage::stage::{Stage, StageConfig, StageLinks, StageReport, StageStatus, SurfaceProbe};
-use lince_stage::surfaces::{Attach, Commit, ContentType, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format};
+use lince_stage::surfaces::{
+    Attach, Commit, ContentType, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format,
+};
 use lince_stage::sync::{Sender, ThreadStats, mailbox};
 use lince_stage::time::{Ns, now_ns};
 use lince_wire::time::test_clock::VirtualClock;
@@ -92,7 +97,6 @@ impl PlaneHost {
             self.leaving.push((serial, old));
         }
         self.shown = next;
-        // The commit carries the planned overlays; those it no longer shows leave at its flip.
         for &b in &self.shown_overlays {
             if !self.next_overlays.contains(&b) && Some(b) != next {
                 self.leaving.push((serial, b));
@@ -104,7 +108,10 @@ impl PlaneHost {
 
 /// What the test host's primary plane scans out.
 fn tranche() -> ScanoutTranche {
-    ScanoutTranche { device: 0xe280, formats: vec![(drm_format::XRGB8888, vec![drm_format::MOD_LINEAR])] }
+    ScanoutTranche {
+        device: 0xe280,
+        formats: vec![(drm_format::XRGB8888, vec![drm_format::MOD_LINEAR])],
+    }
 }
 
 impl Host for PlaneHost {
@@ -129,9 +136,11 @@ impl Host for PlaneHost {
             sh.seen.push(Seen::Frame(frame.serial));
             let d = &self.inner.outputs()[o];
             let b = damage.bounding_box(lince_stage::geom::IRect::from_size(d.width, d.height));
-            sh.seen.push(Seen::Damage(frame.serial, [b.x0, b.y0, b.x1, b.y1]));
+            sh.seen
+                .push(Seen::Damage(frame.serial, [b.x0, b.y0, b.x1, b.y1]));
             if !self.next_overlays.is_empty() {
-                sh.seen.push(Seen::Carried(frame.serial, self.next_overlays.clone()));
+                sh.seen
+                    .push(Seen::Carried(frame.serial, self.next_overlays.clone()));
             }
         }
         self.replaced_by(frame.serial, None);
@@ -143,49 +152,116 @@ impl Host for PlaneHost {
     fn plan_planes(&mut self, _o: OutputId, candidates: &[PlaneCandidate<'_>]) -> PlanePlan {
         {
             let mut sh = self.shared.lock().unwrap();
-            sh.seen.push(Seen::Plan(candidates.iter().map(|c| c.buffer).collect()));
-            sh.seen.push(Seen::Dst(candidates.iter().map(|c| (c.buffer, c.dst)).collect()));
-            sh.seen.push(Seen::Formats(candidates.iter().map(|c| (c.buffer, c.dmabuf.fourcc, c.opaque)).collect()));
+            sh.seen
+                .push(Seen::Plan(candidates.iter().map(|c| c.buffer).collect()));
+            sh.seen.push(Seen::Dst(
+                candidates.iter().map(|c| (c.buffer, c.dst)).collect(),
+            ));
+            sh.seen.push(Seen::Formats(
+                candidates
+                    .iter()
+                    .map(|c| (c.buffer, c.dmabuf.fourcc, c.opaque))
+                    .collect(),
+            ));
         }
-        self.next_direct = candidates.first().filter(|c| c.opaque && c.dst == [0, 0, W as i32, H as i32] && c.src == [0, 0, W, H] && c.dmabuf.width == W).map(|c| c.buffer);
+        self.next_direct = candidates
+            .first()
+            .filter(|c| {
+                c.opaque
+                    && c.dst == [0, 0, W as i32, H as i32]
+                    && c.src == [0, 0, W, H]
+                    && c.dmabuf.width == W
+            })
+            .map(|c| c.buffer);
         let rest = &candidates[usize::from(self.next_direct.is_some())..];
-        // As host-drm: an opaque buffer with alpha only on a plane that can ignore its alpha.
-        let shows = |c: &&PlaneCandidate<'_>| c.opaque && (self.ignores_alpha || drm_format::info(c.dmabuf.fourcc).is_some_and(|(_, no_alpha)| no_alpha));
-        self.next_overlays = if self.overlay_planes { rest.iter().filter(shows).map(|c| c.buffer).collect() } else { Vec::new() };
-        PlanePlan { direct: self.next_direct, overlays: self.next_overlays.iter().enumerate().map(|(k, &b)| (b, 40 + k as u32)).collect() }
+        let shows = |c: &&PlaneCandidate<'_>| {
+            c.opaque
+                && (self.ignores_alpha
+                    || drm_format::info(c.dmabuf.fourcc).is_some_and(|(_, no_alpha)| no_alpha))
+        };
+        self.next_overlays = if self.overlay_planes {
+            rest.iter().filter(shows).map(|c| c.buffer).collect()
+        } else {
+            Vec::new()
+        };
+        PlanePlan {
+            direct: self.next_direct,
+            overlays: self
+                .next_overlays
+                .iter()
+                .enumerate()
+                .map(|(k, &b)| (b, 40 + k as u32))
+                .collect(),
+        }
     }
-    fn present_overlays(&mut self, o: OutputId, serial: u64, target_vblank: Ns, _cursor: CursorUpdate) -> bool {
+    fn present_overlays(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        target_vblank: Ns,
+        _cursor: CursorUpdate,
+    ) -> bool {
         if self.next_overlays.is_empty() || self.next_direct.is_some() {
             return false;
         }
-        self.shared.lock().unwrap().seen.push(Seen::Overlays(serial, self.next_overlays.clone()));
+        self.shared
+            .lock()
+            .unwrap()
+            .seen
+            .push(Seen::Overlays(serial, self.next_overlays.clone()));
         let shown = self.shown;
         self.replaced_by(serial, shown);
-        // Nothing to render: the commit flips at its vblank like a frame.
         let d = &self.inner.outputs()[o];
         let target = TargetImage::null(d.width, d.height, 1);
-        self.inner.present(o, PresentInfo { serial, target_vblank, target, present_wait: None }, &Region::default(), CursorUpdate::Unchanged);
+        self.inner.present(
+            o,
+            PresentInfo {
+                serial,
+                target_vblank,
+                target,
+                present_wait: None,
+            },
+            &Region::default(),
+            CursorUpdate::Unchanged,
+        );
         self.inner.frame_completed(o, serial, now_ns());
         true
     }
-    fn present_direct(&mut self, o: OutputId, serial: u64, target_vblank: Ns, _cursor: CursorUpdate) -> bool {
+    fn present_direct(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        target_vblank: Ns,
+        _cursor: CursorUpdate,
+    ) -> bool {
         let Some(buffer) = self.next_direct.take() else {
             return false;
         };
-        self.shared.lock().unwrap().seen.push(Seen::Direct(serial, buffer));
+        self.shared
+            .lock()
+            .unwrap()
+            .seen
+            .push(Seen::Direct(serial, buffer));
         self.replaced_by(serial, Some(buffer));
-        // Nothing to render: the commit flips at its vblank like a frame.
         let d = &self.inner.outputs()[o];
         let target = TargetImage::null(d.width, d.height, 1);
-        self.inner.present(o, PresentInfo { serial, target_vblank, target, present_wait: None }, &Region::default(), CursorUpdate::Unchanged);
+        self.inner.present(
+            o,
+            PresentInfo {
+                serial,
+                target_vblank,
+                target,
+                present_wait: None,
+            },
+            &Region::default(),
+            CursorUpdate::Unchanged,
+        );
         self.inner.frame_completed(o, serial, now_ns());
         true
     }
     fn take_released(&mut self, _o: OutputId) -> Vec<u64> {
         std::mem::take(&mut self.released)
     }
-    // The null host's virtual vblanks under the test's clock (shell's DS-79): polled in the turn
-    // the clock reaches them.
     fn wants_poll(&self) -> bool {
         self.inner.wants_poll()
     }
@@ -269,12 +345,29 @@ impl Running {
 
     fn import(&mut self, buffer: u64, fourcc: u32) {
         let (tx, rx) = std::sync::mpsc::channel();
-        self.surface(SurfaceCtl::ImportDmabuf { buffer, desc: dmabuf(fourcc), reply: Some(tx) });
-        rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("imported");
+        self.surface(SurfaceCtl::ImportDmabuf {
+            buffer,
+            desc: dmabuf(fourcc),
+            reply: Some(tx),
+        });
+        rx.recv_timeout(Duration::from_secs(30))
+            .expect("reply")
+            .expect("imported");
     }
 
     fn commit(&mut self, buffer: u64, serial: u64) {
-        self.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, W as i32, H as i32]], ready: None, wants_frame: true, wants_feedback: false, ..Default::default() } });
+        self.surface(SurfaceCtl::Commit {
+            surface: SURFACE,
+            commit: Commit {
+                serial,
+                attach: Attach::Buffer(buffer),
+                damage: vec![[0, 0, W as i32, H as i32]],
+                ready: None,
+                wants_frame: true,
+                wants_feedback: false,
+                ..Default::default()
+            },
+        });
     }
 
     fn stop(mut self) -> StageReport {
@@ -284,12 +377,27 @@ impl Running {
 }
 
 fn eventfd() -> OwnedFd {
-    rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd")
+    rustix::event::eventfd(
+        0,
+        rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+    )
+    .expect("eventfd")
 }
 
 /// A dmabuf description the null backend accepts (it only checks it): the fd is a stand-in.
 fn dmabuf(fourcc: u32) -> DmabufDesc {
-    DmabufDesc { fourcc, width: W, height: H, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: W * 4 }] }
+    DmabufDesc {
+        fourcc,
+        width: W,
+        height: H,
+        modifier: drm_format::MOD_LINEAR,
+        y_inverted: false,
+        planes: vec![DmabufPlane {
+            fd: eventfd(),
+            offset: 0,
+            stride: W * 4,
+        }],
+    }
 }
 
 fn start() -> Running {
@@ -318,63 +426,144 @@ fn start_host(overlay_planes: bool, ignores_alpha: bool) -> Running {
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
             let _keep = (raster_req, raster_done);
-            // The clock before the host and the Stage read any time: the vblank grid follows it.
             lince_wire::time::test_clock::install(Some(clock));
-            let outputs = [HeadlessOutput { name: "P".into(), width: W, height: H, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 }];
+            let outputs = [HeadlessOutput {
+                name: "P".into(),
+                width: W,
+                height: H,
+                period_ns: PERIOD,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            }];
             let inner = NullHost::new(&outputs).map_err(|e| e.to_string())?;
-            let host = PlaneHost { inner, shared: sh, next_direct: None, shown: None, leaving: Vec::new(), released: Vec::new(), overlay_planes, ignores_alpha, next_overlays: Vec::new(), shown_overlays: Vec::new() };
-            let (mut stage, _grants) = Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
+            let host = PlaneHost {
+                inner,
+                shared: sh,
+                next_direct: None,
+                shown: None,
+                leaving: Vec::new(),
+                released: Vec::new(),
+                overlay_planes,
+                ignores_alpha,
+                next_overlays: Vec::new(),
+                shown_overlays: Vec::new(),
+            };
+            let (mut stage, _grants) =
+                Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), st)
+                    .map_err(|e| e.to_string())?;
             let ws = stage.add_workspace();
             let view = stage.add_view(0, ws);
-            // Device (0, 0) is world (0, 0): a window of 800 × 480 centred at (400, 240) covers the
-            // output one buffer pixel per device pixel.
             stage.set_camera(view, [W as f64 * 0.5, H as f64 * 0.5], 1.0);
             let report = stage.run();
             stage.shutdown();
             Ok(report)
         })
         .unwrap();
-    let mut r = Running { ctl, status, shared, join, _content: content };
-    assert!(r.wait(WAIT, |s, _| s.flips[0].load(Ordering::Relaxed) >= 1 && s.idle[0].load(Ordering::Relaxed)), "the first frame flips");
+    let mut r = Running {
+        ctl,
+        status,
+        shared,
+        join,
+        _content: content,
+    };
+    assert!(
+        r.wait(WAIT, |s, _| s.flips[0].load(Ordering::Relaxed) >= 1
+            && s.idle[0].load(Ordering::Relaxed)),
+        "the first frame flips"
+    );
     r
 }
 
 /// Maps the window of `SURFACE` at `centre`, `size` units, and returns once mapped.
 fn map(r: &mut Running, centre: [f64; 2], size: [f32; 2]) -> u32 {
     let (tx, rx) = std::sync::mpsc::channel();
-    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(centre[0], centre[1]), size, tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size }], reply: tx });
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window")
+    r.surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(centre[0], centre[1]),
+        size,
+        tree: vec![TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size,
+        }],
+        reply: tx,
+    });
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("a window")
 }
 
 fn directs(seen: &[Seen]) -> Vec<u64> {
-    seen.iter().filter_map(|s| if let Seen::Direct(_, b) = s { Some(*b) } else { None }).collect()
+    seen.iter()
+        .filter_map(|s| {
+            if let Seen::Direct(_, b) = s {
+                Some(*b)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 #[test]
-fn a_fullscreen_opaque_program_is_scanned_out_and_its_buffers_go_back_only_after_the_display_lets_them_go() {
+fn a_fullscreen_opaque_program_is_scanned_out_and_its_buffers_go_back_only_after_the_display_lets_them_go()
+ {
     let mut r = start();
     r.import(1, drm_format::XRGB8888);
     r.import(2, drm_format::XRGB8888);
     map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
     r.commit(1, 1);
-    // The first frame after the map rebuilds the view's list (composed); the next commit goes
-    // direct.
     r.pass(Duration::from_millis(30));
     r.commit(1, 2);
-    assert!(r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)), "buffer 1 scanned out: {:?}", r.seen());
-    let composed_before = r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count();
-    // A new frame of the program: scanned out too, nothing composed.
+    assert!(
+        r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)),
+        "buffer 1 scanned out: {:?}",
+        r.seen()
+    );
+    let composed_before = r
+        .seen()
+        .iter()
+        .filter(|s| matches!(s, Seen::Frame(_)))
+        .count();
     r.commit(2, 3);
-    assert!(r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&2)), "buffer 2 scanned out: {:?}", r.seen());
-    // Buffer 1 goes back once the flip that replaced it has happened, not before.
+    assert!(
+        r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&2)),
+        "buffer 2 scanned out: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(20));
-    assert!(r.events().iter().any(|e| matches!(e, SurfaceEvent::Release { buffer: 1 })), "buffer 1 released after the display let it go: {:?}", r.events());
-    assert!(!r.events().iter().any(|e| matches!(e, SurfaceEvent::Release { buffer: 2 })), "buffer 2 is still shown");
-    let composed_after = r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count();
-    assert_eq!(composed_after, composed_before, "nothing composed while the program is fullscreen: {:?}", r.seen());
-    // Frame callbacks still come, at the direct frames' flips.
-    assert!(r.events().iter().any(|e| matches!(e, SurfaceEvent::FrameDone { .. })), "frame callbacks: {:?}", r.events());
+    assert!(
+        r.events()
+            .iter()
+            .any(|e| matches!(e, SurfaceEvent::Release { buffer: 1 })),
+        "buffer 1 released after the display let it go: {:?}",
+        r.events()
+    );
+    assert!(
+        !r.events()
+            .iter()
+            .any(|e| matches!(e, SurfaceEvent::Release { buffer: 2 })),
+        "buffer 2 is still shown"
+    );
+    let composed_after = r
+        .seen()
+        .iter()
+        .filter(|s| matches!(s, Seen::Frame(_)))
+        .count();
+    assert_eq!(
+        composed_after,
+        composed_before,
+        "nothing composed while the program is fullscreen: {:?}",
+        r.seen()
+    );
+    assert!(
+        r.events()
+            .iter()
+            .any(|e| matches!(e, SurfaceEvent::FrameDone { .. })),
+        "frame callbacks: {:?}",
+        r.events()
+    );
     let report = r.stop();
     assert!(report.counters.direct_frames >= 2);
 }
@@ -389,19 +578,26 @@ fn a_window_with_alpha_or_not_covering_the_output_is_composed() {
     r.commit(1, 2);
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(30));
-    assert!(directs(&r.seen()).is_empty(), "a buffer with alpha is composed: {:?}", r.seen());
+    assert!(
+        directs(&r.seen()).is_empty(),
+        "a buffer with alpha is composed: {:?}",
+        r.seen()
+    );
     r.stop();
 
     let mut r = start();
     r.import(1, drm_format::XRGB8888);
-    // Half a pixel off: not one buffer pixel per device pixel any more.
     map(&mut r, [401.0, 240.0], [W as f32, H as f32]);
     r.commit(1, 1);
     r.pass(Duration::from_millis(30));
     r.commit(1, 2);
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(30));
-    assert!(directs(&r.seen()).is_empty(), "a window off by a pixel is composed: {:?}", r.seen());
+    assert!(
+        directs(&r.seen()).is_empty(),
+        "a window off by a pixel is composed: {:?}",
+        r.seen()
+    );
     r.stop();
 }
 
@@ -410,18 +606,31 @@ fn a_buffer_with_alpha_whose_opaque_region_covers_it_is_scanned_out() {
     let mut r = start();
     r.import(1, drm_format::ARGB8888);
     map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
-    // What Vulkan's and most toolkits' opaque windows do: an alpha format, an opaque region over
-    // all of the surface.
-    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, W as i32, H as i32]] });
+    r.surface(SurfaceCtl::OpaqueRegion {
+        surface: SURFACE,
+        rects: vec![[0, 0, W as i32, H as i32]],
+    });
     r.commit(1, 1);
     r.pass(Duration::from_millis(30));
     r.commit(1, 2);
-    assert!(r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)), "scanned out: {:?}", r.seen());
-    // A region that leaves a strip out: composed again.
-    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, W as i32, H as i32 - 1]] });
+    assert!(
+        r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)),
+        "scanned out: {:?}",
+        r.seen()
+    );
+    r.surface(SurfaceCtl::OpaqueRegion {
+        surface: SURFACE,
+        rects: vec![[0, 0, W as i32, H as i32 - 1]],
+    });
     let n = r.seen().len();
     r.commit(1, 3);
-    assert!(r.wait(WAIT, |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| sh.seen[n..]
+            .iter()
+            .any(|s| matches!(s, Seen::Frame(_)))),
+        "composed: {:?}",
+        r.seen()
+    );
     assert!(directs(&r.seen()[n..]).is_empty());
     r.stop();
 }
@@ -429,22 +638,57 @@ fn a_buffer_with_alpha_whose_opaque_region_covers_it_is_scanned_out() {
 #[test]
 fn a_decoder_buffer_cropped_to_the_output_is_scanned_out_with_its_crop() {
     let mut r = start();
-    // 800 × 488: eight padding rows below the picture, cropped away by the program's viewport.
     let (tx, rx) = std::sync::mpsc::channel();
-    let desc = DmabufDesc { fourcc: drm_format::XRGB8888, width: W, height: H + 8, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: W * 4 }] };
-    r.surface(SurfaceCtl::ImportDmabuf { buffer: 1, desc, reply: Some(tx) });
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("imported");
+    let desc = DmabufDesc {
+        fourcc: drm_format::XRGB8888,
+        width: W,
+        height: H + 8,
+        modifier: drm_format::MOD_LINEAR,
+        y_inverted: false,
+        planes: vec![DmabufPlane {
+            fd: eventfd(),
+            offset: 0,
+            stride: W * 4,
+        }],
+    };
+    r.surface(SurfaceCtl::ImportDmabuf {
+        buffer: 1,
+        desc,
+        reply: Some(tx),
+    });
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("imported");
     map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
-    let commit = |serial: u64, source: Option<[f32; 4]>| SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Buffer(1), damage: vec![[0, 0, W as i32, H as i32 + 8]], wants_frame: true, source, ..Default::default() } };
+    let commit = |serial: u64, source: Option<[f32; 4]>| SurfaceCtl::Commit {
+        surface: SURFACE,
+        commit: Commit {
+            serial,
+            attach: Attach::Buffer(1),
+            damage: vec![[0, 0, W as i32, H as i32 + 8]],
+            wants_frame: true,
+            source,
+            ..Default::default()
+        },
+    };
     let crop = Some([0.0, 0.0, W as f32, H as f32]);
     r.surface(commit(1, crop));
     r.pass(Duration::from_millis(30));
     r.surface(commit(2, crop));
-    assert!(r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)), "scanned out: {:?}", r.seen());
-    // Without the crop the buffer is taller than the output: composed.
+    assert!(
+        r.wait(WAIT, |_, sh| directs(&sh.seen).contains(&1)),
+        "scanned out: {:?}",
+        r.seen()
+    );
     let n = r.seen().len();
     r.surface(commit(3, None));
-    assert!(r.wait(WAIT, |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| sh.seen[n..]
+            .iter()
+            .any(|s| matches!(s, Seen::Frame(_)))),
+        "composed: {:?}",
+        r.seen()
+    );
     assert!(directs(&r.seen()[n..]).is_empty());
     r.stop();
 }
@@ -453,27 +697,49 @@ fn a_decoder_buffer_cropped_to_the_output_is_scanned_out_with_its_crop() {
 fn a_window_that_covers_the_output_is_told_what_the_plane_scans_out_and_told_again_when_it_stops() {
     use lince_stage::surfaces::SurfaceEvent;
     let mut r = start();
-    // Alpha and no opaque region: not scanned out, but it covers the output, so it hears what the
-    // plane takes (it may reallocate).
     r.import(1, drm_format::ARGB8888);
     let w = map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
-    // The frame that first shows the window rebuilds the view's list; the next one says what the
-    // output shows.
     r.commit(1, 1);
     r.pass(Duration::from_millis(30));
     r.commit(1, 2);
-    let told = |candidate: bool| move |st: &StageStatus, _: &Shared| st.surface_events.lock().unwrap().contains(&SurfaceEvent::Scanout { surface: SURFACE, output: 0, candidate });
+    let told = |candidate: bool| {
+        move |st: &StageStatus, _: &Shared| {
+            st.surface_events
+                .lock()
+                .unwrap()
+                .contains(&SurfaceEvent::Scanout {
+                    surface: SURFACE,
+                    output: 0,
+                    candidate,
+                })
+        }
+    };
     assert!(r.wait(WAIT, told(true)), "told it covers the output");
     let (tx, rx) = std::sync::mpsc::channel();
-    r.surface(SurfaceCtl::ScanoutTranche { output: 0, reply: tx });
-    assert_eq!(rx.recv_timeout(Duration::from_secs(30)).expect("reply"), Some(tranche()));
-    // Smaller than the output: told it no longer covers it.
+    r.surface(SurfaceCtl::ScanoutTranche {
+        output: 0,
+        reply: tx,
+    });
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(30)).expect("reply"),
+        Some(tranche())
+    );
     let small = [W as f32 - 100.0, H as f32];
-    r.surface(SurfaceCtl::SetWindowTree { window: w, size: small, tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size: small }] });
-    // That frame rebuilds the list; the program's next commit's frame decides.
+    r.surface(SurfaceCtl::SetWindowTree {
+        window: w,
+        size: small,
+        tree: vec![TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size: small,
+        }],
+    });
     r.pass(Duration::from_millis(30));
     r.commit(1, 3);
-    assert!(r.wait(WAIT, told(false)), "told it no longer covers the output");
+    assert!(
+        r.wait(WAIT, told(false)),
+        "told it no longer covers the output"
+    );
     r.stop();
 }
 
@@ -485,50 +751,143 @@ fn composition_resumes_and_the_plan_is_cleared_when_the_window_moves() {
     r.commit(1, 1);
     r.pass(Duration::from_millis(30));
     r.commit(1, 2);
-    assert!(r.wait(WAIT, |_, sh| !directs(&sh.seen).is_empty()), "scanned out: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| !directs(&sh.seen).is_empty()),
+        "scanned out: {:?}",
+        r.seen()
+    );
     let n = r.seen().len();
-    // The window shrinks: it no longer covers the output.
     let small = [400.0, 240.0];
-    r.surface(SurfaceCtl::SetWindowTree { window: w, size: small, tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size: small }] });
-    assert!(r.wait(WAIT, |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed again: {:?}", r.seen());
+    r.surface(SurfaceCtl::SetWindowTree {
+        window: w,
+        size: small,
+        tree: vec![TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size: small,
+        }],
+    });
+    assert!(
+        r.wait(WAIT, |_, sh| sh.seen[n..]
+            .iter()
+            .any(|s| matches!(s, Seen::Frame(_)))),
+        "composed again: {:?}",
+        r.seen()
+    );
     let later = r.seen()[n..].to_vec();
-    assert!(later.contains(&Seen::Plan(Vec::new())), "the host's plan is cleared: {later:?}");
-    assert!(directs(&later).is_empty(), "nothing direct once it does not cover the output: {later:?}");
-    // Buffer 1 is back with its program once the composed frame has replaced it on the display —
-    // or still the window's current buffer, sampled by the composed frames.
+    assert!(
+        later.contains(&Seen::Plan(Vec::new())),
+        "the host's plan is cleared: {later:?}"
+    );
+    assert!(
+        directs(&later).is_empty(),
+        "nothing direct once it does not cover the output: {later:?}"
+    );
     r.stop();
 }
 
 /// A dmabuf of `w` × `h` (see `dmabuf`), imported as `buffer`.
 fn import_sized(r: &mut Running, buffer: u64, fourcc: u32, w: u32, h: u32) {
     let (tx, rx) = std::sync::mpsc::channel();
-    let desc = DmabufDesc { fourcc, width: w, height: h, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: w * 4 }] };
-    r.surface(SurfaceCtl::ImportDmabuf { buffer, desc, reply: Some(tx) });
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("imported");
+    let desc = DmabufDesc {
+        fourcc,
+        width: w,
+        height: h,
+        modifier: drm_format::MOD_LINEAR,
+        y_inverted: false,
+        planes: vec![DmabufPlane {
+            fd: eventfd(),
+            offset: 0,
+            stride: w * 4,
+        }],
+    };
+    r.surface(SurfaceCtl::ImportDmabuf {
+        buffer,
+        desc,
+        reply: Some(tx),
+    });
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("imported");
 }
 
 /// Maps a window of one surface, `surface`, at `centre`, `size` units.
 fn map_surface(r: &mut Running, surface: u64, centre: [f64; 2], size: [f32; 2]) -> u32 {
     let (tx, rx) = std::sync::mpsc::channel();
-    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(centre[0], centre[1]), size, tree: vec![TreeSurface { surface, offset: [0.0, 0.0], size }], reply: tx });
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window")
+    r.surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(centre[0], centre[1]),
+        size,
+        tree: vec![TreeSurface {
+            surface,
+            offset: [0.0, 0.0],
+            size,
+        }],
+        reply: tx,
+    });
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("a window")
 }
 
 /// A commit of `buffer` to `surface`, all of it damaged, saying what it shows.
-fn commit_as(r: &mut Running, surface: u64, buffer: u64, serial: u64, size: [u32; 2], content_type: ContentType) {
-    r.surface(SurfaceCtl::Commit { surface, commit: Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, size[0] as i32, size[1] as i32]], wants_frame: true, content_type, ..Default::default() } });
+fn commit_as(
+    r: &mut Running,
+    surface: u64,
+    buffer: u64,
+    serial: u64,
+    size: [u32; 2],
+    content_type: ContentType,
+) {
+    r.surface(SurfaceCtl::Commit {
+        surface,
+        commit: Commit {
+            serial,
+            attach: Attach::Buffer(buffer),
+            damage: vec![[0, 0, size[0] as i32, size[1] as i32]],
+            wants_frame: true,
+            content_type,
+            ..Default::default()
+        },
+    });
 }
 
 /// Commits as `commit_as` and waits until a frame that latched it went out (its frame callback).
-fn commit_shown(r: &mut Running, surface: u64, buffer: u64, serial: u64, size: [u32; 2], content_type: ContentType) {
-    let dones = |st: &StageStatus| st.surface_events.lock().unwrap().iter().filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: s, .. } if *s == surface)).count();
+fn commit_shown(
+    r: &mut Running,
+    surface: u64,
+    buffer: u64,
+    serial: u64,
+    size: [u32; 2],
+    content_type: ContentType,
+) {
+    let dones = |st: &StageStatus| {
+        st.surface_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: s, .. } if *s == surface))
+            .count()
+    };
     let before = dones(&r.status);
     commit_as(r, surface, buffer, serial, size, content_type);
-    assert!(r.wait(WAIT, |st, _| dones(st) > before), "a frame showed buffer {buffer}: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |st, _| dones(st) > before),
+        "a frame showed buffer {buffer}: {:?}",
+        r.seen()
+    );
 }
 
 fn overlay_commits(seen: &[Seen]) -> Vec<Vec<u64>> {
-    seen.iter().filter_map(|s| if let Seen::Overlays(_, b) = s { Some(b.clone()) } else { None }).collect()
+    seen.iter()
+        .filter_map(|s| {
+            if let Seen::Overlays(_, b) = s {
+                Some(b.clone())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// A 320 × 180 video window whose device rectangle is (40, 60) to (360, 240).
@@ -541,32 +900,80 @@ fn a_video_window_goes_on_an_overlay_plane_and_its_next_frames_go_out_alone() {
     for b in 1..=4 {
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
-    // The frame that first shows the window rebuilds the view's list; the next one is composed
-    // with the window on an overlay plane, where it lands on the output.
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))), "a composed frame carries the overlay: {:?}", r.seen());
-    assert!(r.seen().contains(&Seen::Dst(vec![(2, [40, 60, 320, 180])])), "where it lands: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| sh
+            .seen
+            .iter()
+            .any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))),
+        "a composed frame carries the overlay: {:?}",
+        r.seen()
+    );
+    assert!(
+        r.seen().contains(&Seen::Dst(vec![(2, [40, 60, 320, 180])])),
+        "where it lands: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
-    // Its next frames: the overlay alone, nothing composed.
-    let composed = r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count();
+    let composed = r
+        .seen()
+        .iter()
+        .filter(|s| matches!(s, Seen::Frame(_)))
+        .count();
     commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3])), "buffer 3 alone on the overlay: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3])),
+        "buffer 3 alone on the overlay: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     commit_as(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![4])), "buffer 4 alone on the overlay: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![4])),
+        "buffer 4 alone on the overlay: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(20));
-    assert_eq!(r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count(), composed, "nothing composed for the video's frames: {:?}", r.seen());
-    // A buffer goes back once the commit that replaced it on the plane has flipped; the one shown
-    // stays the display's.
+    assert_eq!(
+        r.seen()
+            .iter()
+            .filter(|s| matches!(s, Seen::Frame(_)))
+            .count(),
+        composed,
+        "nothing composed for the video's frames: {:?}",
+        r.seen()
+    );
     let events = r.events();
     for b in [2, 3] {
-        assert!(events.iter().any(|e| matches!(e, SurfaceEvent::Release { buffer } if *buffer == b)), "buffer {b} released after the display let it go: {events:?}");
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, SurfaceEvent::Release { buffer } if *buffer == b)),
+            "buffer {b} released after the display let it go: {events:?}"
+        );
     }
-    assert!(!events.iter().any(|e| matches!(e, SurfaceEvent::Release { buffer: 4 })), "buffer 4 is on the plane: {events:?}");
-    assert!(events.iter().filter(|e| matches!(e, SurfaceEvent::FrameDone { .. })).count() >= 3, "frame callbacks with each frame: {events:?}");
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, SurfaceEvent::Release { buffer: 4 })),
+        "buffer 4 is on the plane: {events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .filter(|e| matches!(e, SurfaceEvent::FrameDone { .. }))
+            .count()
+            >= 3,
+        "frame callbacks with each frame: {events:?}"
+    );
     let report = r.stop();
     assert!(report.counters.overlay_frames >= 2, "{:?}", report.counters);
 }
@@ -574,25 +981,60 @@ fn a_video_window_goes_on_an_overlay_plane_and_its_next_frames_go_out_alone() {
 #[test]
 fn a_window_that_shows_no_video_or_has_alpha_or_a_host_without_overlay_planes_is_composed() {
     for (fourcc, content, overlay_planes, why) in [
-        (drm_format::XRGB8888, ContentType::None, true, "not a video or a game"),
-        (drm_format::ARGB8888, ContentType::Video, true, "alpha and no opaque region"),
-        (drm_format::XRGB8888, ContentType::Video, false, "no overlay planes"),
+        (
+            drm_format::XRGB8888,
+            ContentType::None,
+            true,
+            "not a video or a game",
+        ),
+        (
+            drm_format::ARGB8888,
+            ContentType::Video,
+            true,
+            "alpha and no opaque region",
+        ),
+        (
+            drm_format::XRGB8888,
+            ContentType::Video,
+            false,
+            "no overlay planes",
+        ),
     ] {
         let mut r = start_with(overlay_planes);
         for b in 1..=3 {
             import_sized(&mut r, b, fourcc, VIDEO[0], VIDEO[1]);
         }
-        map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+        map_surface(
+            &mut r,
+            SURFACE,
+            VIDEO_AT,
+            [VIDEO[0] as f32, VIDEO[1] as f32],
+        );
         commit_shown(&mut r, SURFACE, 1, 1, VIDEO, content);
         commit_shown(&mut r, SURFACE, 2, 2, VIDEO, content);
         assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
         let n = r.seen().len();
         commit_as(&mut r, SURFACE, 3, 3, VIDEO, content);
-        assert!(r.wait(WAIT, |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "{why}: composed: {:?}", r.seen());
+        assert!(
+            r.wait(WAIT, |_, sh| sh.seen[n..]
+                .iter()
+                .any(|s| matches!(s, Seen::Frame(_)))),
+            "{why}: composed: {:?}",
+            r.seen()
+        );
         let seen = r.seen();
-        assert!(overlay_commits(&seen).is_empty() && !seen.iter().any(|s| matches!(s, Seen::Carried(..))), "{why}: no overlay: {seen:?}");
+        assert!(
+            overlay_commits(&seen).is_empty()
+                && !seen.iter().any(|s| matches!(s, Seen::Carried(..))),
+            "{why}: no overlay: {seen:?}"
+        );
         if overlay_planes {
-            assert!(!seen.iter().any(|s| matches!(s, Seen::Plan(b) if !b.is_empty())), "{why}: not offered: {seen:?}");
+            assert!(
+                !seen
+                    .iter()
+                    .any(|s| matches!(s, Seen::Plan(b) if !b.is_empty())),
+                "{why}: not offered: {seen:?}"
+            );
         }
         r.stop();
     }
@@ -606,39 +1048,77 @@ fn a_video_window_leaves_its_overlay_when_a_window_is_drawn_above_it_and_comes_b
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
     import_sized(&mut r, 20, drm_format::ARGB8888, 100, 100);
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))), "on the overlay: {:?}", r.seen());
-    // A window mapped above it, far from it: the video stays on its overlay.
+    assert!(
+        r.wait(WAIT, |_, sh| sh
+            .seen
+            .iter()
+            .any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![2]))),
+        "on the overlay: {:?}",
+        r.seen()
+    );
     map_surface(&mut r, OTHER, [600.0, 400.0], [100.0, 100.0]);
     commit_shown(&mut r, OTHER, 20, 1, [100, 100], ContentType::None);
     commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3]) || sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![3]))), "still on the overlay: {:?}", r.seen());
-    // A window above it over its rectangle: the video is composed again.
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3])
+            || sh
+                .seen
+                .iter()
+                .any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![3]))),
+        "still on the overlay: {:?}",
+        r.seen()
+    );
     let n = r.seen().len();
     let w = map_surface(&mut r, OTHER + 1, [200.0, 150.0], [100.0, 100.0]);
     commit_shown(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(20));
     let later = r.seen()[n..].to_vec();
-    assert!(later.iter().any(|s| matches!(s, Seen::Frame(_))), "composed: {later:?}");
-    assert!(!overlay_commits(&later).contains(&vec![4]) && !later.iter().any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4))), "not on an overlay under a window: {later:?}");
-    // The window above goes: back on the overlay.
+    assert!(
+        later.iter().any(|s| matches!(s, Seen::Frame(_))),
+        "composed: {later:?}"
+    );
+    assert!(
+        !overlay_commits(&later).contains(&vec![4])
+            && !later
+                .iter()
+                .any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4))),
+        "not on an overlay under a window: {later:?}"
+    );
     r.surface(SurfaceCtl::UnmapWindow { window: w });
     commit_shown(&mut r, SURFACE, 5, 5, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 6, 6, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![6]) || sh.seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![6]))), "back on the overlay: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![6])
+            || sh
+                .seen
+                .iter()
+                .any(|s| matches!(s, Seen::Carried(_, b) if b == &vec![6]))),
+        "back on the overlay: {:?}",
+        r.seen()
+    );
     r.stop();
 }
 
 fn carried(seen: &[Seen], buffers: &[u64]) -> bool {
-    seen.iter().any(|s| matches!(s, Seen::Carried(_, b) if b == buffers))
+    seen.iter()
+        .any(|s| matches!(s, Seen::Carried(_, b) if b == buffers))
 }
 
 /// The opaque region of `SURFACE` over all of a video window.
 fn video_region(r: &mut Running) {
-    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, VIDEO[0] as i32, VIDEO[1] as i32]] });
+    r.surface(SurfaceCtl::OpaqueRegion {
+        surface: SURFACE,
+        rects: vec![[0, 0, VIDEO[0] as i32, VIDEO[1] as i32]],
+    });
 }
 
 #[test]
@@ -647,57 +1127,118 @@ fn an_argb_video_window_whose_opaque_region_covers_it_goes_on_an_overlay_plane_o
     for b in 1..=4 {
         import_sized(&mut r, b, drm_format::ARGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
-    // What a Vulkan or EGL program's opaque window does: a format with alpha, an opaque region over
-    // all of the surface (it takes effect with the next commit).
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     video_region(&mut r);
     commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| carried(&sh.seen, &[2])), "a composed frame carries the overlay: {:?}", r.seen());
-    // Offered as opaque, in its own format: the host shows it with its alpha ignored, or not at all.
-    assert!(r.seen().contains(&Seen::Formats(vec![(2, drm_format::ARGB8888, true)])), "offered as opaque: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| carried(&sh.seen, &[2])),
+        "a composed frame carries the overlay: {:?}",
+        r.seen()
+    );
+    assert!(
+        r.seen()
+            .contains(&Seen::Formats(vec![(2, drm_format::ARGB8888, true)])),
+        "offered as opaque: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
-    // Its next frames: the overlay alone, nothing composed.
-    let composed = r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count();
+    let composed = r
+        .seen()
+        .iter()
+        .filter(|s| matches!(s, Seen::Frame(_)))
+        .count();
     commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3])), "buffer 3 alone on the overlay: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![3])),
+        "buffer 3 alone on the overlay: {:?}",
+        r.seen()
+    );
     commit_as(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![4])), "buffer 4 alone on the overlay: {:?}", r.seen());
+    assert!(
+        r.wait(WAIT, |_, sh| overlay_commits(&sh.seen).contains(&vec![4])),
+        "buffer 4 alone on the overlay: {:?}",
+        r.seen()
+    );
     assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
     r.pass(Duration::from_millis(20));
-    assert_eq!(r.seen().iter().filter(|s| matches!(s, Seen::Frame(_))).count(), composed, "nothing composed for the video's frames: {:?}", r.seen());
-    // Composed, it would show its colour as the plane does: its record ignores its alpha.
-    assert_eq!(r.probe(SURFACE).expect("the surface").flags & surface_flags::OPAQUE, surface_flags::OPAQUE);
+    assert_eq!(
+        r.seen()
+            .iter()
+            .filter(|s| matches!(s, Seen::Frame(_)))
+            .count(),
+        composed,
+        "nothing composed for the video's frames: {:?}",
+        r.seen()
+    );
+    assert_eq!(
+        r.probe(SURFACE).expect("the surface").flags & surface_flags::OPAQUE,
+        surface_flags::OPAQUE
+    );
     let report = r.stop();
     assert!(report.counters.overlay_frames >= 2, "{:?}", report.counters);
 }
 
 #[test]
-fn an_argb_video_window_is_composed_without_a_covering_opaque_region_or_where_no_plane_ignores_its_alpha() {
+fn an_argb_video_window_is_composed_without_a_covering_opaque_region_or_where_no_plane_ignores_its_alpha()
+ {
     let all = [0, 0, VIDEO[0] as i32, VIDEO[1] as i32];
     let short = [0, 0, VIDEO[0] as i32, VIDEO[1] as i32 - 1];
     for (region, ignores_alpha, offered, why) in [
         (None, true, false, "no opaque region"),
         (Some(short), true, false, "a region that leaves a row out"),
-        (Some(all), false, true, "planes that cannot ignore its alpha"),
+        (
+            Some(all),
+            false,
+            true,
+            "planes that cannot ignore its alpha",
+        ),
     ] {
         let mut r = start_host(true, ignores_alpha);
         for b in 1..=3 {
             import_sized(&mut r, b, drm_format::ARGB8888, VIDEO[0], VIDEO[1]);
         }
-        map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+        map_surface(
+            &mut r,
+            SURFACE,
+            VIDEO_AT,
+            [VIDEO[0] as f32, VIDEO[1] as f32],
+        );
         if let Some(rect) = region {
-            r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![rect] });
+            r.surface(SurfaceCtl::OpaqueRegion {
+                surface: SURFACE,
+                rects: vec![rect],
+            });
         }
         commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
         commit_shown(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
         assert!(r.wait(WAIT, |s, _| s.idle[0].load(Ordering::Relaxed)));
         let n = r.seen().len();
         commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
-        assert!(r.wait(WAIT, |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "{why}: composed: {:?}", r.seen());
+        assert!(
+            r.wait(WAIT, |_, sh| sh.seen[n..]
+                .iter()
+                .any(|s| matches!(s, Seen::Frame(_)))),
+            "{why}: composed: {:?}",
+            r.seen()
+        );
         let seen = r.seen();
-        assert!(overlay_commits(&seen).is_empty() && !seen.iter().any(|s| matches!(s, Seen::Carried(..))), "{why}: no overlay: {seen:?}");
-        assert_eq!(seen.iter().any(|s| matches!(s, Seen::Plan(b) if !b.is_empty())), offered, "{why}: offered or not: {seen:?}");
+        assert!(
+            overlay_commits(&seen).is_empty()
+                && !seen.iter().any(|s| matches!(s, Seen::Carried(..))),
+            "{why}: no overlay: {seen:?}"
+        );
+        assert_eq!(
+            seen.iter()
+                .any(|s| matches!(s, Seen::Plan(b) if !b.is_empty())),
+            offered,
+            "{why}: offered or not: {seen:?}"
+        );
         r.stop();
     }
 }
@@ -708,36 +1249,59 @@ fn a_surface_whose_opaque_region_covers_it_as_its_window_shows_it_has_its_alpha_
     import_sized(&mut r, 1, drm_format::ARGB8888, VIDEO[0], VIDEO[1]);
     let size = [VIDEO[0] as f32, VIDEO[1] as f32];
     let w = map_surface(&mut r, SURFACE, VIDEO_AT, size);
-    let opaque = |r: &mut Running| r.probe(SURFACE).expect("the surface").flags & surface_flags::OPAQUE != 0;
+    let opaque =
+        |r: &mut Running| r.probe(SURFACE).expect("the surface").flags & surface_flags::OPAQUE != 0;
     commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::None);
     assert!(!opaque(&mut r), "no region: its alpha blends");
-    // The region takes effect with the commit after it.
     video_region(&mut r);
     assert!(!opaque(&mut r), "not before its commit");
     commit_shown(&mut r, SURFACE, 1, 2, VIDEO, ContentType::None);
     assert!(opaque(&mut r), "the region covers it");
-    // The window shows it larger than the region: no longer covered.
-    let tree = |size: [f32; 2]| SurfaceCtl::SetWindowTree { window: w, size, tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size }] };
+    let tree = |size: [f32; 2]| SurfaceCtl::SetWindowTree {
+        window: w,
+        size,
+        tree: vec![TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size,
+        }],
+    };
     r.surface(tree([size[0] + 10.0, size[1]]));
     r.pass(Duration::from_nanos(PERIOD));
     assert!(!opaque(&mut r), "a surface larger than its region");
     r.surface(tree(size));
     r.pass(Duration::from_nanos(PERIOD));
     assert!(opaque(&mut r), "covered again");
-    // A commit with no new buffer that only empties the region.
-    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: Vec::new() });
-    r.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial: 3, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } });
+    r.surface(SurfaceCtl::OpaqueRegion {
+        surface: SURFACE,
+        rects: Vec::new(),
+    });
+    r.surface(SurfaceCtl::Commit {
+        surface: SURFACE,
+        commit: Commit {
+            serial: 3,
+            attach: Attach::Unchanged,
+            wants_frame: true,
+            ..Default::default()
+        },
+    });
     r.pass(Duration::from_nanos(PERIOD));
     assert!(!opaque(&mut r), "an empty region");
     r.stop();
 }
 
-
 /// Commits `buffers` to `SURFACE` in turn, one per refresh, `n` times from serial `first`, saying
 /// nothing of what it shows (no content type): a program drawing at the display's rate.
 fn draw_frames(r: &mut Running, buffers: &[u64], first: u64, n: u64) {
     for k in 0..n {
-        commit_as(r, SURFACE, buffers[(k as usize) % buffers.len()], first + k, VIDEO, ContentType::None);
+        commit_as(
+            r,
+            SURFACE,
+            buffers[(k as usize) % buffers.len()],
+            first + k,
+            VIDEO,
+            ContentType::None,
+        );
         r.pass(Duration::from_nanos(PERIOD));
     }
 }
@@ -747,7 +1311,9 @@ fn frames(seen: &[Seen]) -> usize {
 }
 
 fn plans(seen: &[Seen]) -> usize {
-    seen.iter().filter(|s| matches!(s, Seen::Plan(b) if !b.is_empty())).count()
+    seen.iter()
+        .filter(|s| matches!(s, Seen::Plan(b) if !b.is_empty()))
+        .count()
 }
 
 /// Where the video window lands on the output (40, 60) to (360, 240).
@@ -759,47 +1325,109 @@ fn a_window_drawing_at_the_display_rate_rides_an_overlay_plane_whatever_it_shows
     for b in 1..=3 {
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
-    // Fewer than 16 frames: not yet a candidate.
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     draw_frames(&mut r, &[1, 2, 3], 1, 10);
-    assert_eq!(plans(&r.seen()), 0, "ten frames are not a rate: {:?}", r.seen());
-    // At the display's rate for more than 16 frames: offered, carried, then its frames alone.
+    assert_eq!(
+        plans(&r.seen()),
+        0,
+        "ten frames are not a rate: {:?}",
+        r.seen()
+    );
     draw_frames(&mut r, &[1, 2, 3], 11, 12);
     let seen = r.seen();
-    assert!(plans(&seen) > 0 && seen.iter().any(|s| matches!(s, Seen::Carried(..))), "on an overlay plane: {seen:?}");
+    assert!(
+        plans(&seen) > 0 && seen.iter().any(|s| matches!(s, Seen::Carried(..))),
+        "on an overlay plane: {seen:?}"
+    );
     let composed = frames(&seen);
     draw_frames(&mut r, &[1, 2, 3], 23, 10);
     let seen = r.seen();
-    assert!(overlay_commits(&seen).len() >= 8, "its frames go out alone: {seen:?}");
-    assert!(frames(&seen) <= composed + 1, "nothing composed for its frames: {seen:?}");
+    assert!(
+        overlay_commits(&seen).len() >= 8,
+        "its frames go out alone: {seen:?}"
+    );
+    assert!(
+        frames(&seen) <= composed + 1,
+        "nothing composed for its frames: {seen:?}"
+    );
     r.stop();
 }
 
 #[test]
-fn a_window_on_a_plane_for_its_rate_leaves_it_drawn_in_the_same_frame_once_quiet_then_nothing_runs() {
+fn a_window_on_a_plane_for_its_rate_leaves_it_drawn_in_the_same_frame_once_quiet_then_nothing_runs()
+{
     let mut r = start();
     for b in 1..=3 {
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     draw_frames(&mut r, &[1, 2, 3], 1, 30);
-    assert!(r.seen().iter().any(|s| matches!(s, Seen::Carried(..))) && !overlay_commits(&r.seen()).is_empty(), "on an overlay plane: {:?}", r.seen());
-    // Quiet: within a second and a refresh the composed frame takes it back, drawing where the
-    // plane showed it in the frame whose commit drops the plane (no frame shows a hole there).
+    assert!(
+        r.seen().iter().any(|s| matches!(s, Seen::Carried(..)))
+            && !overlay_commits(&r.seen()).is_empty(),
+        "on an overlay plane: {:?}",
+        r.seen()
+    );
     let n = r.seen().len();
     r.pass(Duration::from_millis(1_100));
     let later = r.seen()[n..].to_vec();
-    let serial = later.iter().find_map(|s| if let Seen::Frame(k) = s { Some(*k) } else { None }).unwrap_or_else(|| panic!("a composed frame once quiet: {later:?}"));
-    assert!(!later.iter().any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)), "that frame drops the plane: {later:?}");
-    let damage = later.iter().find_map(|s| if let Seen::Damage(k, b) = s { (*k == serial).then_some(*b) } else { None }).expect("its damage");
-    assert!(damage[0] <= VIDEO_DST[0] && damage[1] <= VIDEO_DST[1] && damage[2] >= VIDEO_DST[2] && damage[3] >= VIDEO_DST[3], "it redraws the window where the plane showed it: {damage:?}");
-    // At rest: no frame, no plan, no wake for seconds.
+    let serial = later
+        .iter()
+        .find_map(|s| {
+            if let Seen::Frame(k) = s {
+                Some(*k)
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| panic!("a composed frame once quiet: {later:?}"));
+    assert!(
+        !later
+            .iter()
+            .any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)),
+        "that frame drops the plane: {later:?}"
+    );
+    let damage = later
+        .iter()
+        .find_map(|s| {
+            if let Seen::Damage(k, b) = s {
+                (*k == serial).then_some(*b)
+            } else {
+                None
+            }
+        })
+        .expect("its damage");
+    assert!(
+        damage[0] <= VIDEO_DST[0]
+            && damage[1] <= VIDEO_DST[1]
+            && damage[2] >= VIDEO_DST[2]
+            && damage[3] >= VIDEO_DST[3],
+        "it redraws the window where the plane showed it: {damage:?}"
+    );
     let (seen, woken) = (r.seen().len(), r.status.frames[0].load(Ordering::Relaxed));
     r.pass(Duration::from_secs(3));
-    assert_eq!((r.seen().len(), r.status.frames[0].load(Ordering::Relaxed)), (seen, woken), "nothing at rest: {:?}", &r.seen()[seen..]);
-    // Drawing again at the display's rate: back on a plane.
+    assert_eq!(
+        (r.seen().len(), r.status.frames[0].load(Ordering::Relaxed)),
+        (seen, woken),
+        "nothing at rest: {:?}",
+        &r.seen()[seen..]
+    );
     draw_frames(&mut r, &[1, 2, 3], 31, 24);
-    assert!(!overlay_commits(&r.seen()[seen..]).is_empty(), "back on an overlay plane: {:?}", &r.seen()[seen..]);
+    assert!(
+        !overlay_commits(&r.seen()[seen..]).is_empty(),
+        "back on an overlay plane: {:?}",
+        &r.seen()[seen..]
+    );
     let report = r.stop();
     assert!(report.counters.overlay_frames >= 8, "{:?}", report.counters);
 }
@@ -810,15 +1438,23 @@ fn a_window_drawing_in_bursts_or_slowly_stays_composed() {
     for b in 1..=3 {
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
-    // 20 frames a second for two seconds: 16 latches take 750 ms, more than the half second.
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     for k in 0..40 {
-        commit_as(&mut r, SURFACE, [1, 2, 3][k % 3], k as u64 + 1, VIDEO, ContentType::None);
+        commit_as(
+            &mut r,
+            SURFACE,
+            [1, 2, 3][k % 3],
+            k as u64 + 1,
+            VIDEO,
+            ContentType::None,
+        );
         r.pass(Duration::from_millis(50));
     }
-    // Bursts of 12 frames at the display's rate, 600 ms apart (the last 16 latches span more
-    // than half a second; 12 frames straight after the slow ones would not: 4 slow + 12 fast lie
-    // within 200 ms, a rate of 80 a second).
     r.pass(Duration::from_millis(600));
     for burst in 0..4u64 {
         draw_frames(&mut r, &[1, 2, 3], 100 + burst * 20, 12);
@@ -836,20 +1472,63 @@ fn a_window_on_a_plane_for_its_rate_that_turns_translucent_leaves_it_drawn_in_th
     for b in 1..=3 {
         import_sized(&mut r, b, drm_format::ARGB8888, VIDEO[0], VIDEO[1]);
     }
-    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    map_surface(
+        &mut r,
+        SURFACE,
+        VIDEO_AT,
+        [VIDEO[0] as f32, VIDEO[1] as f32],
+    );
     video_region(&mut r);
     draw_frames(&mut r, &[1, 2, 3], 1, 30);
-    assert!(!overlay_commits(&r.seen()).is_empty(), "on an overlay plane: {:?}", r.seen());
-    // Its opaque region emptied with its next buffer: translucent, composed in that very frame.
+    assert!(
+        !overlay_commits(&r.seen()).is_empty(),
+        "on an overlay plane: {:?}",
+        r.seen()
+    );
     let n = r.seen().len();
-    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: Vec::new() });
+    r.surface(SurfaceCtl::OpaqueRegion {
+        surface: SURFACE,
+        rects: Vec::new(),
+    });
     draw_frames(&mut r, &[1, 2, 3], 31, 3);
     let later = r.seen()[n..].to_vec();
-    let serial = later.iter().find_map(|s| if let Seen::Frame(k) = s { Some(*k) } else { None }).unwrap_or_else(|| panic!("composed: {later:?}"));
-    assert!(!later.iter().any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)), "that frame drops the plane: {later:?}");
-    let damage = later.iter().find_map(|s| if let Seen::Damage(k, b) = s { (*k == serial).then_some(*b) } else { None }).expect("its damage");
-    assert!(damage[0] <= VIDEO_DST[0] && damage[1] <= VIDEO_DST[1] && damage[2] >= VIDEO_DST[2] && damage[3] >= VIDEO_DST[3], "it redraws the window where the plane showed it: {damage:?}");
-    assert!(overlay_commits(&later).is_empty(), "no overlay-only commit once translucent: {later:?}");
+    let serial = later
+        .iter()
+        .find_map(|s| {
+            if let Seen::Frame(k) = s {
+                Some(*k)
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| panic!("composed: {later:?}"));
+    assert!(
+        !later
+            .iter()
+            .any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)),
+        "that frame drops the plane: {later:?}"
+    );
+    let damage = later
+        .iter()
+        .find_map(|s| {
+            if let Seen::Damage(k, b) = s {
+                (*k == serial).then_some(*b)
+            } else {
+                None
+            }
+        })
+        .expect("its damage");
+    assert!(
+        damage[0] <= VIDEO_DST[0]
+            && damage[1] <= VIDEO_DST[1]
+            && damage[2] >= VIDEO_DST[2]
+            && damage[3] >= VIDEO_DST[3],
+        "it redraws the window where the plane showed it: {damage:?}"
+    );
+    assert!(
+        overlay_commits(&later).is_empty(),
+        "no overlay-only commit once translucent: {later:?}"
+    );
     r.stop();
 }
 
@@ -861,22 +1540,63 @@ fn a_window_whose_subsurfaces_show_nothing_is_a_candidate_until_one_shows_someth
         import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
     }
     import_sized(&mut r, 20, drm_format::XRGB8888, 40, 40);
-    // mpv's window: its toplevel and two empty subsurfaces.
     let (tx, rx) = std::sync::mpsc::channel();
     let size = [VIDEO[0] as f32, VIDEO[1] as f32];
-    let tree = vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size }, TreeSurface { surface: SUB, offset: [0.0, 0.0], size }, TreeSurface { surface: SUB + 1, offset: [10.0, 10.0], size: [40.0, 40.0] }];
-    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(VIDEO_AT[0], VIDEO_AT[1]), size, tree, reply: tx });
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window");
+    let tree = vec![
+        TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size,
+        },
+        TreeSurface {
+            surface: SUB,
+            offset: [0.0, 0.0],
+            size,
+        },
+        TreeSurface {
+            surface: SUB + 1,
+            offset: [10.0, 10.0],
+            size: [40.0, 40.0],
+        },
+    ];
+    r.surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(VIDEO_AT[0], VIDEO_AT[1]),
+        size,
+        tree,
+        reply: tx,
+    });
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("a window");
     commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
-    assert!(r.wait(WAIT, |_, sh| carried(&sh.seen, &[2])), "on an overlay plane: {:?}", r.seen());
-    // A subsurface shows something: composed again.
-    r.surface(SurfaceCtl::Commit { surface: SUB + 1, commit: Commit { serial: 1, attach: Attach::Buffer(20), damage: vec![[0, 0, 40, 40]], ..Default::default() } });
+    assert!(
+        r.wait(WAIT, |_, sh| carried(&sh.seen, &[2])),
+        "on an overlay plane: {:?}",
+        r.seen()
+    );
+    r.surface(SurfaceCtl::Commit {
+        surface: SUB + 1,
+        commit: Commit {
+            serial: 1,
+            attach: Attach::Buffer(20),
+            damage: vec![[0, 0, 40, 40]],
+            ..Default::default()
+        },
+    });
     let n = r.seen().len();
     commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
     commit_as(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
     r.pass(Duration::from_millis(50));
     let later = r.seen()[n..].to_vec();
-    assert!(later.iter().any(|s| matches!(s, Seen::Frame(_))) && !later.iter().any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4))) && !overlay_commits(&later).contains(&vec![4]), "composed with its subsurface: {later:?}");
+    assert!(
+        later.iter().any(|s| matches!(s, Seen::Frame(_)))
+            && !later
+                .iter()
+                .any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4)))
+            && !overlay_commits(&later).contains(&vec![4]),
+        "composed with its subsurface: {later:?}"
+    );
     r.stop();
 }

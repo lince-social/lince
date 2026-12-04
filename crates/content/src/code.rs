@@ -10,7 +10,7 @@
 
 use crate::list::{ListDef, RowBuilder};
 use crate::reactive::{RtExt, Signal};
-use crate::rows::{dirty, NodeIdx, NodeKind, Role, Semantics, TextData, TextSource};
+use crate::rows::{NodeIdx, NodeKind, Role, Semantics, TextData, TextSource, dirty};
 use crate::style::{LayoutStyle, Sizing, TextStyle, TextStyleId, Visual};
 use crate::text::{Mono, Spans};
 use crate::world::World;
@@ -109,34 +109,85 @@ impl World {
     /// view and laid out on a grid of cells in `def.style` (a monospace face). Returns the view, a
     /// list node: a component edits through it by giving it focus, a key handler and a text handler
     /// (`rows::Handlers`), and tells it what changed with [`World::code_edit`].
-    pub fn code_view(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, def: CodeDef, line: LineFn) -> NodeIdx {
+    pub fn code_view(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        v: Visual,
+        def: CodeDef,
+        line: LineFn,
+    ) -> NodeIdx {
         let line_h = (def.style.size * def.style.line_height).round().max(1.0);
-        // At its authored size whatever the theme's text size: the cells are sized from it.
         let ts = self.styles.intern_text_fixed(def.style);
-        let mono = Mono { tab: def.tab.max(1), window: (0, u32::MAX) };
+        let mono = Mono {
+            tab: def.tab.max(1),
+            window: (0, u32::MAX),
+        };
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(line_h)), Visual::NONE);
-            // The line's number in the gutter, when the view has one ([`World::code_gutter`]).
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(line_h)),
+                Visual::NONE,
+            );
             let gutter = w.code_views.get(&list).map_or(0.0, |c| c.gutter);
             let number = (gutter > 0.0).then(|| {
-                let n = w.node(row, NodeKind::Text, LayoutStyle::default().w(Sizing::Fixed(gutter)), Visual::NONE);
-                w.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
+                let n = w.node(
+                    row,
+                    NodeKind::Text,
+                    LayoutStyle::default().w(Sizing::Fixed(gutter)),
+                    Visual::NONE,
+                );
+                w.rows.text.insert(
+                    n,
+                    TextData {
+                        text: Arc::from(""),
+                        style: ts,
+                        source: TextSource::Bound,
+                        layout: None,
+                        version: 0,
+                        spans: None,
+                        faces: None,
+                        mono: None,
+                    },
+                );
                 n
             });
             let text = w.node(row, NodeKind::Text, LayoutStyle::default(), Visual::NONE);
             let mono = w.code_views.get(&list).map_or(mono, |c| c.mono);
-            w.rows.text.insert(text, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: Some(mono) });
-            // A line a screen reader reads by character and word (C-110).
-            w.rows.semantics.insert(text, Semantics { role: Role::Label, ..Default::default() });
+            w.rows.text.insert(
+                text,
+                TextData {
+                    text: Arc::from(""),
+                    style: ts,
+                    source: TextSource::Bound,
+                    layout: None,
+                    version: 0,
+                    spans: None,
+                    faces: None,
+                    mono: Some(mono),
+                },
+            );
+            w.rows.semantics.insert(
+                text,
+                Semantics {
+                    role: Role::Label,
+                    ..Default::default()
+                },
+            );
             let tick = w.signal(0u32);
             if let Some(c) = w.code_views.get_mut(&list) {
                 c.rows.insert(row, (text, tick));
             }
             let h = w.rows.handlers.entry(row).or_default();
             h.cursor = CursorShape::Text;
-            h.press = Some(Rc::new(move |w: &mut World, row: NodeIdx, p: [f32; 2], clicks: u8, mods: Mods| w.code_press(list, row, p, clicks, mods)));
-            // The line this row shows: again when the row is rebound to another line, and when
-            // the component says the line changed (the tick). What the component reads is not tracked.
+            h.press = Some(Rc::new(
+                move |w: &mut World, row: NodeIdx, p: [f32; 2], clicks: u8, mods: Mods| {
+                    w.code_press(list, row, p, clicks, mods)
+                },
+            ));
             w.effect(move |w| {
                 let i = w.get(index);
                 let _ = w.get(tick);
@@ -150,8 +201,30 @@ impl World {
             }
             row
         });
-        let list = self.list(parent, l, v, ListDef { count: def.count, row_h: line_h, estimate: None }, build);
-        self.code_views.insert(list, CodeView { line, style: ts, mono, marks: CodeMarks::default(), line_h, on_press: def.on_press, rows: FxHashMap::default(), gutter: 0.0 });
+        let list = self.list(
+            parent,
+            l,
+            v,
+            ListDef {
+                count: def.count,
+                row_h: line_h,
+                estimate: None,
+            },
+            build,
+        );
+        self.code_views.insert(
+            list,
+            CodeView {
+                line,
+                style: ts,
+                mono,
+                marks: CodeMarks::default(),
+                line_h,
+                on_press: def.on_press,
+                rows: FxHashMap::default(),
+                gutter: 0.0,
+            },
+        );
         list
     }
 
@@ -167,10 +240,15 @@ impl World {
     /// and it has `count` lines now. The lines that show and changed are read again: one line for
     /// a keystroke inside a line; every line from `first` on when lines came or went (they moved).
     /// Colours from a worker for lines `a..b`: `code_edit(view, a, b - a, b - a, count)`.
-    pub fn code_edit(&mut self, view: NodeIdx, first: u32, removed: u32, inserted: u32, count: u32) {
+    pub fn code_edit(
+        &mut self,
+        view: NodeIdx,
+        first: u32,
+        removed: u32,
+        inserted: u32,
+        count: u32,
+    ) {
         if removed != inserted {
-            // Lines came or went: the rows below move to their new lines (the same text, nothing
-            // laid out again) and the edited lines come in afresh.
             self.list_splice(view, first, removed, inserted);
             self.set_list_count(view, count);
             return;
@@ -233,19 +311,27 @@ impl World {
         let cw = self.text.cell_width(st.face, st.size).max(1.0);
         let b = self.rows.lbox[view as usize];
         let l = self.layout_of(view);
-        let cols = (((b.w - l.padding[0] - l.padding[2]).max(cw)) / cw).floor().max(1.0) as u32;
+        let cols = (((b.w - l.padding[0] - l.padding[2]).max(cw)) / cw)
+            .floor()
+            .max(1.0) as u32;
         let margin = margin.min(cols / 3);
-        let shown = if end == u32::MAX { cols } else { end.saturating_sub(first).saturating_sub(1).max(1) };
+        let shown = if end == u32::MAX {
+            cols
+        } else {
+            end.saturating_sub(first).saturating_sub(1).max(1)
+        };
         let mut next = first;
         if col < first.saturating_add(margin) {
             next = col.saturating_sub(margin);
         } else if col.saturating_add(margin) >= first.saturating_add(cols) {
-            next = col.saturating_add(margin).saturating_add(1).saturating_sub(cols);
+            next = col
+                .saturating_add(margin)
+                .saturating_add(1)
+                .saturating_sub(cols);
         }
         if next == first && (shown == cols || end == u32::MAX) {
             return false;
         }
-        // The window starts at the first column: a view at column 0 lays out whole short lines.
         self.code_columns(view, next, cols);
         next != first
     }
@@ -270,7 +356,12 @@ impl World {
 
     /// The line a row of a code view shows.
     pub fn code_line_of(&self, view: NodeIdx, row: NodeIdx) -> Option<u32> {
-        self.lists.get(&view)?.rows.iter().find(|(_, r)| r.root == row).map(|(i, _)| *i)
+        self.lists
+            .get(&view)?
+            .rows
+            .iter()
+            .find(|(_, r)| r.root == row)
+            .map(|(i, _)| *i)
     }
 
     /// The rows that exist (line, text node, tick), in line order.
@@ -278,21 +369,37 @@ impl World {
         let (Some(l), Some(c)) = (self.lists.get(&view), self.code_views.get(&view)) else {
             return Vec::new();
         };
-        let mut v: Vec<(u32, NodeIdx, Signal<u32>)> = l.rows.iter().filter_map(|(i, r)| c.rows.get(&r.root).map(|&(t, s)| (*i, t, s))).collect();
+        let mut v: Vec<(u32, NodeIdx, Signal<u32>)> = l
+            .rows
+            .iter()
+            .filter_map(|(i, r)| c.rows.get(&r.root).map(|&(t, s)| (*i, t, s)))
+            .collect();
         v.sort_unstable_by_key(|r| r.0);
         v
     }
 
     fn code_rows_in(&self, view: NodeIdx, first: u32, end: u32) -> Vec<(NodeIdx, Signal<u32>)> {
-        self.code_rows(view).into_iter().filter(|r| r.0 >= first && r.0 < end).map(|r| (r.1, r.2)).collect()
+        self.code_rows(view)
+            .into_iter()
+            .filter(|r| r.0 >= first && r.0 < end)
+            .map(|r| (r.1, r.2))
+            .collect()
     }
 
     /// Fills a row's text node with line `i`: its text, its colours, its marks.
     fn code_fill(&mut self, view: NodeIdx, text: NodeIdx, i: u32) {
-        let Some((f, mono, marks)) = self.code_views.get(&view).map(|c| (c.line.clone(), c.mono, c.marks)) else {
+        let Some((f, mono, marks)) = self
+            .code_views
+            .get(&view)
+            .map(|c| (c.line.clone(), c.mono, c.marks))
+        else {
             return;
         };
-        let (t, s) = if i < self.lists.get(&view).map_or(0, |l| l.count) { f(self, i) } else { (Arc::from(""), None) };
+        let (t, s) = if i < self.lists.get(&view).map_or(0, |l| l.count) {
+            f(self, i)
+        } else {
+            (Arc::from(""), None)
+        };
         self.code_stats.lines_read += 1;
         if let Some(td) = self.rows.text.get_mut(&text)
             && td.mono != Some(mono)
@@ -321,7 +428,11 @@ impl World {
         let Some(line) = self.code_line_of(view, row) else {
             return;
         };
-        let Some((f, style, w0, gutter)) = self.code_views.get(&view).and_then(|c| Some((c.on_press.clone()?, c.style, c.mono.window.0, c.gutter))) else {
+        let Some((f, style, w0, gutter)) = self
+            .code_views
+            .get(&view)
+            .and_then(|c| Some((c.on_press.clone()?, c.style, c.mono.window.0, c.gutter)))
+        else {
             return;
         };
         let st = *self.styles.t(style);
@@ -337,15 +448,53 @@ mod tests {
 
     #[test]
     fn a_selection_over_lines_marks_each_line_between() {
-        let m = CodeMarks { caret: Some((3, 2)), anchor: Some((1, 5)) };
+        let m = CodeMarks {
+            caret: Some((3, 2)),
+            anchor: Some((1, 5)),
+        };
         assert_eq!(m.on_line(0), LineMarks::default());
-        assert_eq!(m.on_line(1), LineMarks { caret: None, selection: Some((5, u32::MAX)) });
-        assert_eq!(m.on_line(2), LineMarks { caret: None, selection: Some((0, u32::MAX)) });
-        assert_eq!(m.on_line(3), LineMarks { caret: Some(2), selection: Some((0, 2)) });
-        // A caret alone, and a selection ending at the start of a line.
-        let c = CodeMarks { caret: Some((4, 0)), anchor: None };
-        assert_eq!(c.on_line(4), LineMarks { caret: Some(0), selection: None });
-        let e = CodeMarks { caret: Some((2, 0)), anchor: Some((1, 3)) };
-        assert_eq!(e.on_line(2), LineMarks { caret: Some(0), selection: None });
+        assert_eq!(
+            m.on_line(1),
+            LineMarks {
+                caret: None,
+                selection: Some((5, u32::MAX))
+            }
+        );
+        assert_eq!(
+            m.on_line(2),
+            LineMarks {
+                caret: None,
+                selection: Some((0, u32::MAX))
+            }
+        );
+        assert_eq!(
+            m.on_line(3),
+            LineMarks {
+                caret: Some(2),
+                selection: Some((0, 2))
+            }
+        );
+        let c = CodeMarks {
+            caret: Some((4, 0)),
+            anchor: None,
+        };
+        assert_eq!(
+            c.on_line(4),
+            LineMarks {
+                caret: Some(0),
+                selection: None
+            }
+        );
+        let e = CodeMarks {
+            caret: Some((2, 0)),
+            anchor: Some((1, 3)),
+        };
+        assert_eq!(
+            e.on_line(2),
+            LineMarks {
+                caret: Some(0),
+                selection: None
+            }
+        );
     }
 }

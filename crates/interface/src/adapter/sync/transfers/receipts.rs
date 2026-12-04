@@ -1,5 +1,5 @@
 use super::*;
-use model::{FieldKind,array,text};
+use model::{FieldKind, array, text};
 pub(super) fn action_form(person: &str, title: &str, request: Value) -> Form {
     let mut form = Form::action(
         title,
@@ -494,7 +494,9 @@ pub(super) fn event_form(person: &str, receipt: &Value, source: Value) -> Form {
                         if Some(signed.event.content.stage()) != stage {
                             return None;
                         }
-                        let description = value["event"]["content"]["kind"].as_str().unwrap_or("Signed event");
+                        let description = value["event"]["content"]["kind"]
+                            .as_str()
+                            .unwrap_or("Signed event");
                         let id = signed.event.id().ok()?;
                         let time = chrono::DateTime::from_timestamp(signed.event.recorded_at, 0)?
                             .format("%Y-%m-%d %H:%M:%S UTC")
@@ -571,64 +573,206 @@ pub(super) fn source_form(
     form
 }
 
-fn source_actions(person:&str,receipt:&Value,forms:&mut Vec<Form>){
-    forms.push(action_form(person,"Local Needs and source snapshots",json!({"kind":"source_options","receipt":receipt["record"]})));
-    let options=&receipt["source_options"];
-    for row in array(&options["needs"],"options"){
-        let terms=&row["terms"];let request=json!({"kind":"bind_need","selection":terms["selection"],"expected_measure":terms["measure"],"supersedes":null});
-        let mut f=source_form(person,receipt,request,Value::Null,Value::Null);f.review["Requested Need"]=terms.clone();forms.push(f);
+fn source_actions(person: &str, receipt: &Value, forms: &mut Vec<Form>) {
+    forms.push(action_form(
+        person,
+        "Local Needs and source snapshots",
+        json!({"kind":"source_options","receipt":receipt["record"]}),
+    ));
+    let options = &receipt["source_options"];
+    for row in array(&options["needs"], "options") {
+        let terms = &row["terms"];
+        let request = json!({"kind":"bind_need","selection":terms["selection"],"expected_measure":terms["measure"],"supersedes":null});
+        let mut f = source_form(person, receipt, request, Value::Null, Value::Null);
+        f.review["Requested Need"] = terms.clone();
+        forms.push(f);
     }
-    for source in array(options,"sources"){
-        let snapshot=&source["snapshot"];let content=&snapshot["content"];let id=&snapshot["record"];
-        forms.push(action_form(person,"Inspect source snapshot",json!({"kind":"inspect_source","record":id})));
-        let mut request=content.clone();
-        if content["kind"]=="need_binding"{request=json!({"kind":"state","role":"receiver","measure":content["terms"]["measure"],"amount":"0","withdrawn":false,"need_binding":id,"supersedes":null});}
-        else{request["kind"]=json!("state");request["amount"]=content["quantity"]["value"].clone();request["supersedes"]=id.clone();if let Some(v)=request.as_object_mut(){v.remove("quantity");}}
-        forms.push(source_form(person,receipt,request,snapshot["private_transfer"].clone(),snapshot["public_need"].clone()));
-        forms.push(event_form(person,receipt,json!({"kind":"snapshot","record":id})));
+    for source in array(options, "sources") {
+        let snapshot = &source["snapshot"];
+        let content = &snapshot["content"];
+        let id = &snapshot["record"];
+        forms.push(action_form(
+            person,
+            "Inspect source snapshot",
+            json!({"kind":"inspect_source","record":id}),
+        ));
+        let mut request = content.clone();
+        if content["kind"] == "need_binding" {
+            request = json!({"kind":"state","role":"receiver","measure":content["terms"]["measure"],"amount":"0","withdrawn":false,"need_binding":id,"supersedes":null});
+        } else {
+            request["kind"] = json!("state");
+            request["amount"] = content["quantity"]["value"].clone();
+            request["supersedes"] = id.clone();
+            if let Some(v) = request.as_object_mut() {
+                v.remove("quantity");
+            }
+        }
+        forms.push(source_form(
+            person,
+            receipt,
+            request,
+            snapshot["private_transfer"].clone(),
+            snapshot["public_need"].clone(),
+        ));
+        forms.push(event_form(
+            person,
+            receipt,
+            json!({"kind":"snapshot","record":id}),
+        ));
     }
-    for k in ["settlement","settlement_status","dispute","compensation","cancellation"]{forms.push(event_form(person,receipt,json!({"kind":k,"fact":"","supersedes":null})));}
-    forms.push(event_form(person,receipt,json!({"kind":"outcome","record":""})));
+    for k in [
+        "settlement",
+        "settlement_status",
+        "dispute",
+        "compensation",
+        "cancellation",
+    ] {
+        forms.push(event_form(
+            person,
+            receipt,
+            json!({"kind":k,"fact":"","supersedes":null}),
+        ));
+    }
+    forms.push(event_form(
+        person,
+        receipt,
+        json!({"kind":"outcome","record":""}),
+    ));
 }
-pub(super) fn choices(person:&str,result:&Value)->Vec<Form>{
-    let mut forms=vec![keys(person),compare_key(person),inspect_message(person),inbox(person,None),participation_form(person,&Value::Null),
-        action_form(person,"My receipt Records",json!({"kind":"list"})),{let mut f=action_form(person,"Authorize this device",json!({"kind":"issue_authority","cell":""}));f.field("/request/cell","Device Cell",FieldKind::Reference("cell".into()));f}];
-    for entry in array(&result["receipt_list"],"entries"){forms.push(action_form(person,&format!("Inspect {}",text(entry,"head")),json!({"kind":"inspect","record":entry["record"]})));}
-    let r=&result["receipt"];let doc=&r["document"];let v=&doc["value"];
-    if r["record"].is_string(){
-        forms.extend([versions(person,&r["record"],Value::Null),proof(person,&r["record"],&r["version"],Value::Null)]);
+pub(super) fn choices(person: &str, result: &Value) -> Vec<Form> {
+    let mut forms = vec![
+        keys(person),
+        compare_key(person),
+        inspect_message(person),
+        inbox(person, None),
+        participation_form(person, &Value::Null),
+        action_form(person, "My receipt Records", json!({"kind":"list"})),
+        {
+            let mut f = action_form(
+                person,
+                "Authorize this device",
+                json!({"kind":"issue_authority","cell":""}),
+            );
+            f.field(
+                "/request/cell",
+                "Device Cell",
+                FieldKind::Reference("cell".into()),
+            );
+            f
+        },
+    ];
+    for entry in array(&result["receipt_list"], "entries") {
+        forms.push(action_form(
+            person,
+            &format!("Inspect {}", text(entry, "head")),
+            json!({"kind":"inspect","record":entry["record"]}),
+        ));
+    }
+    let r = &result["receipt"];
+    let doc = &r["document"];
+    let v = &doc["value"];
+    if r["record"].is_string() {
+        forms.extend([
+            versions(person, &r["record"], Value::Null),
+            proof(person, &r["record"], &r["version"], Value::Null),
+        ]);
         forms.push(action_form(person,"Choose recipients for delivery",json!({"kind":"delivery","request":{"kind":"options","source":{"kind":"document","record":r["record"],"expected_version":r["version"]}}})));
     }
-    let identity=&result["identity"];if identity["fingerprint"].is_string()&&identity["review_hash"].is_string(){forms.push(accept_key(identity));}
-    match doc["kind"].as_str(){
-        Some("receipt_versions")=>{
-            for version in array(v,"versions"){forms.push(action_form(person,&format!("Inspect version {}",version["version"]),json!({"kind":"inspect_version","record":v["record"],"version":version["version"]})));}
-            if v["next_before"].is_string(){forms.push(versions(person,&v["record"],v["next_before"].clone()));}
-        }
-        Some("receipt_proof") if v["next_before"].is_string()=>forms.push(proof(person,&v["record"],&v["version"],v["next_before"].clone())),
-        Some("source_history") if v["next_before"].is_string()=>forms.push(more_history(person,v)),
-        Some("delivery_inbox")=>{
-            for m in array(v,"messages"){forms.push(action_form(person,&format!("Open {}",text(m,"label")),json!({"kind":"delivery","request":{"kind":"inspect","message":m["message"]}})));}
-            if let Some(before)=v["next_before"].as_str(){forms.push(inbox(person,Some(before)));}
-        }
-        Some("delivery_options")=>for t in array(v,"threads"){forms.push(delivery_preview(person,&v["source"],t,&v["artifact"]));},
-        Some("delivery_preview")=>forms.push(send(person,v)),
-        Some("event_preview")=>forms.push(publish_event_form(person,v)),
-        Some("participation_request")=>forms.push(participation_form(person,v)),
-        Some("delivery")=>{
-            let status=&v["status"];let source=&v["artifact"]["artifact"];
-            if status["expired"]!=true&&status["cancelled"]!=true&&status["verification"]["state"]=="verified"{
-                if source["kind"]=="participation"{forms.push(participation_form(person,&source["value"]));}
-                else{forms.push(action_form(person,"Import reviewed delivery",json!({"kind":"delivery","request":{"kind":"import","message":v["message"],"expected_projection":v["hash"]}})));}
-            }
-            if status["outgoing"]==true||status["queued"]==true{for op in ["inspect","retry","cancel"]{forms.push(action_form(person,&format!("{op} delivery"),json!({"kind":"delivery","request":{"kind":op,"message":v["message"]}})));}}
-        }
-        Some("publication"|"proof_fragment"|"review")=>{
-            let scope=if v["scope"].is_object(){&v["scope"]}else{&v["publication"]["scope"]};
-            if scope.is_object(){source_actions(person,r,&mut forms);forms.push(history_form(person,scope));if doc["kind"]=="review"{for role in ["origin","giver","receiver"]{forms.push(approval_form(person,r,scope,role));if role!="origin"&&let Ok(f)=person_approval_form(person,r,scope,role){forms.push(f);}}}}
-        }
-        _=>{}
+    let identity = &result["identity"];
+    if identity["fingerprint"].is_string() && identity["review_hash"].is_string() {
+        forms.push(accept_key(identity));
     }
-    let candidates=result.get("trust").unwrap_or(result);if candidates["kind"]=="supplier_candidates"{forms.extend(model::matching::candidates(candidates,person).into_iter().map(|(_,f)|f));}
+    match doc["kind"].as_str() {
+        Some("receipt_versions") => {
+            for version in array(v, "versions") {
+                forms.push(action_form(person,&format!("Inspect version {}",version["version"]),json!({"kind":"inspect_version","record":v["record"],"version":version["version"]})));
+            }
+            if v["next_before"].is_string() {
+                forms.push(versions(person, &v["record"], v["next_before"].clone()));
+            }
+        }
+        Some("receipt_proof") if v["next_before"].is_string() => forms.push(proof(
+            person,
+            &v["record"],
+            &v["version"],
+            v["next_before"].clone(),
+        )),
+        Some("source_history") if v["next_before"].is_string() => {
+            forms.push(more_history(person, v))
+        }
+        Some("delivery_inbox") => {
+            for m in array(v, "messages") {
+                forms.push(action_form(
+                    person,
+                    &format!("Open {}", text(m, "label")),
+                    json!({"kind":"delivery","request":{"kind":"inspect","message":m["message"]}}),
+                ));
+            }
+            if let Some(before) = v["next_before"].as_str() {
+                forms.push(inbox(person, Some(before)));
+            }
+        }
+        Some("delivery_options") => {
+            for t in array(v, "threads") {
+                forms.push(delivery_preview(person, &v["source"], t, &v["artifact"]));
+            }
+        }
+        Some("delivery_preview") => forms.push(send(person, v)),
+        Some("event_preview") => forms.push(publish_event_form(person, v)),
+        Some("participation_request") => forms.push(participation_form(person, v)),
+        Some("delivery") => {
+            let status = &v["status"];
+            let source = &v["artifact"]["artifact"];
+            if status["expired"] != true
+                && status["cancelled"] != true
+                && status["verification"]["state"] == "verified"
+            {
+                if source["kind"] == "participation" {
+                    forms.push(participation_form(person, &source["value"]));
+                } else {
+                    forms.push(action_form(person,"Import reviewed delivery",json!({"kind":"delivery","request":{"kind":"import","message":v["message"],"expected_projection":v["hash"]}})));
+                }
+            }
+            if status["outgoing"] == true || status["queued"] == true {
+                for op in ["inspect", "retry", "cancel"] {
+                    forms.push(action_form(
+                        person,
+                        &format!("{op} delivery"),
+                        json!({"kind":"delivery","request":{"kind":op,"message":v["message"]}}),
+                    ));
+                }
+            }
+        }
+        Some("publication" | "proof_fragment" | "review") => {
+            let scope = if v["scope"].is_object() {
+                &v["scope"]
+            } else {
+                &v["publication"]["scope"]
+            };
+            if scope.is_object() {
+                source_actions(person, r, &mut forms);
+                forms.push(history_form(person, scope));
+                if doc["kind"] == "review" {
+                    for role in ["origin", "giver", "receiver"] {
+                        forms.push(approval_form(person, r, scope, role));
+                        if role != "origin"
+                            && let Ok(f) = person_approval_form(person, r, scope, role)
+                        {
+                            forms.push(f);
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    let candidates = result.get("trust").unwrap_or(result);
+    if candidates["kind"] == "supplier_candidates" {
+        forms.extend(
+            model::matching::candidates(candidates, person)
+                .into_iter()
+                .map(|(_, f)| f),
+        );
+    }
     forms
 }

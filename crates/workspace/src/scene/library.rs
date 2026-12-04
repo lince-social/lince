@@ -30,7 +30,6 @@ pub const ALLOW: &str = "Allow this definition to be imported";
 pub const KEEP_LOCAL: &str = "Keep this definition local";
 pub const INCOMPLETE: &str = "Incomplete import. The destination keeps its current definitions.";
 
-// The status line's messages (EM66); the Program says all but the first three.
 pub const OPENED: &str = "Use a source scene directory to bring in a definition.";
 pub const PINS_SHOWN: &str = "Showing source documents and full revisions.";
 pub const PINS_HIDDEN: &str = "Showing the dependency summary.";
@@ -44,7 +43,8 @@ pub const INSPECTING: &str = "Inspecting the pinned document definition.";
 pub const INSPECT_FIRST: &str = "Inspect a definition first.";
 pub const PLACED: &str = "Placed a new occurrence at the local origin.";
 pub const SELECT_FIRST: &str = "Select a placement first.";
-pub const REQUIRED: &str = "The selected placement now pins a local revision with this requirement.";
+pub const REQUIRED: &str =
+    "The selected placement now pins a local revision with this requirement.";
 pub const PERMISSION: &str = "Save the scene to publish the changed import permission.";
 
 /// "Source unavailable. {error}".
@@ -79,7 +79,10 @@ impl Pin {
 
     /// The pin in full (shown with "Show source and revision details").
     pub fn reference(&self) -> String {
-        format!("Source {}\nDefinition {}\nRevision {}", self.document, self.part, self.revision)
+        format!(
+            "Source {}\nDefinition {}\nRevision {}",
+            self.document, self.part, self.revision
+        )
     }
 }
 
@@ -188,7 +191,10 @@ pub enum Action {
 /// The captions of `entries`, each "{verb} {name} · {short revision}"; two that would read the
 /// same get the document, the definition and the full revision added.
 pub fn captions(verb: &str, entries: &[Entry]) -> Vec<String> {
-    let plain: Vec<String> = entries.iter().map(|e| format!("{verb} {} · {}", e.name, e.pin.short())).collect();
+    let plain: Vec<String> = entries
+        .iter()
+        .map(|e| format!("{verb} {} · {}", e.name, e.pin.short()))
+        .collect();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for caption in &plain {
         *counts.entry(caption.as_str()).or_insert(0) += 1;
@@ -196,7 +202,16 @@ pub fn captions(verb: &str, entries: &[Entry]) -> Vec<String> {
     plain
         .iter()
         .zip(entries)
-        .map(|(caption, e)| if counts[caption.as_str()] > 1 { format!("{caption} · {} · {} · {}", e.pin.document, e.pin.part, e.pin.revision) } else { caption.clone() })
+        .map(|(caption, e)| {
+            if counts[caption.as_str()] > 1 {
+                format!(
+                    "{caption} · {} · {} · {}",
+                    e.pin.document, e.pin.part, e.pin.revision
+                )
+            } else {
+                caption.clone()
+            }
+        })
         .collect()
 }
 
@@ -230,9 +245,18 @@ pub fn review_line(item: &Item, applied: bool, pins: bool) -> String {
 
 /// The inspected definition, as its lines (EM65).
 pub fn inspected_lines(d: &Inspected) -> Vec<String> {
-    let mut lines = vec![format!("Document definition · {}\n{}\n{}", d.name, d.kind.text(), d.pin.reference())];
+    let mut lines = vec![format!(
+        "Document definition · {}\n{}\n{}",
+        d.name,
+        d.kind.text(),
+        d.pin.reference()
+    )];
     for (name, kind, pin) in &d.requires {
-        lines.push(format!("Requires {name} · {} · {}", kind.text(), pin.short()));
+        lines.push(format!(
+            "Requires {name} · {} · {}",
+            kind.text(),
+            pin.short()
+        ));
     }
     lines
 }
@@ -254,21 +278,41 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections)
         for (i, caption) in captions("Review", &source.available).iter().enumerate() {
             cx.button(w, page, caption, Command::Library(Action::Review(i)));
         }
-        look::paragraph(w, page, BODY, INK, &format!("Source catalogue {}\nPublished {}", source.document, source.revision));
+        look::paragraph(
+            w,
+            page,
+            BODY,
+            INK,
+            &format!(
+                "Source catalogue {}\nPublished {}",
+                source.document, source.revision
+            ),
+        );
     }
     if let Some(review) = &v.review {
         for item in &review.items {
-            look::paragraph(w, page, BODY, INK, &review_line(item, review.applied, open.pins));
+            look::paragraph(
+                w,
+                page,
+                BODY,
+                INK,
+                &review_line(item, review.applied, open.pins),
+            );
         }
         if !review.complete {
             look::paragraph(w, page, BODY, INK, INCOMPLETE);
         }
         let said = cx.clone();
-        look::button(w, page, if open.pins { HIDE_PINS } else { SHOW_PINS }, move |w| {
-            let now = !w.peek(st.pins).unwrap_or(false);
-            w.set(st.pins, now);
-            said.say(w, if now { PINS_SHOWN } else { PINS_HIDDEN });
-        });
+        look::button(
+            w,
+            page,
+            if open.pins { HIDE_PINS } else { SHOW_PINS },
+            move |w| {
+                let now = !w.peek(st.pins).unwrap_or(false);
+                w.set(st.pins, now);
+                said.say(w, if now { PINS_SHOWN } else { PINS_HIDDEN });
+            },
+        );
         if review.complete && !review.applied {
             cx.button(w, page, IMPORT, Command::Library(Action::Import));
         }
@@ -285,7 +329,12 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: Sections)
     if d.can_require {
         cx.button(w, page, REQUIRE, Command::Library(Action::Require));
     }
-    cx.button(w, page, if d.local_only { ALLOW } else { KEEP_LOCAL }, Command::Library(Action::SetLocalOnly(!d.local_only)));
+    cx.button(
+        w,
+        page,
+        if d.local_only { ALLOW } else { KEEP_LOCAL },
+        Command::Library(Action::SetLocalOnly(!d.local_only)),
+    );
 }
 
 #[cfg(test)]
@@ -293,35 +342,78 @@ mod tests {
     use super::*;
 
     fn pin(document: &str, revision: &str) -> Pin {
-        Pin { document: document.into(), part: "part_1".into(), revision: revision.into() }
+        Pin {
+            document: document.into(),
+            part: "part_1".into(),
+            revision: revision.into(),
+        }
     }
 
     #[test]
     fn a_revision_is_shortened_after_its_algorithm() {
-        assert_eq!(pin("doc_1", "sha256:0123456789abcdef").short(), "0123456789ab");
-        assert_eq!(pin("doc_1", "short").short(), "short", "a revision too short is shown whole");
+        assert_eq!(
+            pin("doc_1", "sha256:0123456789abcdef").short(),
+            "0123456789ab"
+        );
+        assert_eq!(
+            pin("doc_1", "short").short(),
+            "short",
+            "a revision too short is shown whole"
+        );
     }
 
     #[test]
     fn two_entries_that_read_alike_are_told_apart_in_full() {
-        let a = Entry { name: "Bracket".into(), pin: pin("doc_1", "sha256:0123456789abcdef") };
-        let b = Entry { name: "Bracket".into(), pin: pin("doc_2", "sha256:0123456789abcdef") };
-        let c = Entry { name: "Bolt".into(), pin: pin("doc_1", "sha256:fedcba9876543210") };
+        let a = Entry {
+            name: "Bracket".into(),
+            pin: pin("doc_1", "sha256:0123456789abcdef"),
+        };
+        let b = Entry {
+            name: "Bracket".into(),
+            pin: pin("doc_2", "sha256:0123456789abcdef"),
+        };
+        let c = Entry {
+            name: "Bolt".into(),
+            pin: pin("doc_1", "sha256:fedcba9876543210"),
+        };
         let got = captions("Review", &[a, b, c]);
-        assert_eq!(got[0], "Review Bracket · 0123456789ab · doc_1 · part_1 · sha256:0123456789abcdef");
-        assert_eq!(got[1], "Review Bracket · 0123456789ab · doc_2 · part_1 · sha256:0123456789abcdef");
+        assert_eq!(
+            got[0],
+            "Review Bracket · 0123456789ab · doc_1 · part_1 · sha256:0123456789abcdef"
+        );
+        assert_eq!(
+            got[1],
+            "Review Bracket · 0123456789ab · doc_2 · part_1 · sha256:0123456789abcdef"
+        );
         assert_eq!(got[2], "Review Bolt · fedcba987654");
     }
 
     #[test]
     fn a_review_line_says_status_kind_reason_and_conflicts() {
-        let mut item = Item { pin: pin("doc_1", "sha256:0123456789abcdef"), name: Some("Steel".into()), kind: Some(Kind::Material { grade: "S235".into() }), status: Status::BringIn, conflicts: vec![pin("doc_1", "sha256:fedcba9876543210")] };
-        assert_eq!(review_line(&item, false, false), "Bring in · Steel · 0123456789ab\nMaterial · grade S235\nConflict · keep both · fedcba987654");
+        let mut item = Item {
+            pin: pin("doc_1", "sha256:0123456789abcdef"),
+            name: Some("Steel".into()),
+            kind: Some(Kind::Material {
+                grade: "S235".into(),
+            }),
+            status: Status::BringIn,
+            conflicts: vec![pin("doc_1", "sha256:fedcba9876543210")],
+        };
+        assert_eq!(
+            review_line(&item, false, false),
+            "Bring in · Steel · 0123456789ab\nMaterial · grade S235\nConflict · keep both · fedcba987654"
+        );
         assert!(review_line(&item, true, false).starts_with("Imported · Steel"));
-        assert!(review_line(&item, false, true).ends_with("Source doc_1\nDefinition part_1\nRevision sha256:0123456789abcdef"));
+        assert!(
+            review_line(&item, false, true)
+                .ends_with("Source doc_1\nDefinition part_1\nRevision sha256:0123456789abcdef")
+        );
         item.status = Status::Unavailable("Kept local by its document.".into());
         item.name = None;
         item.conflicts.clear();
-        assert_eq!(review_line(&item, false, false), "Unavailable · Required definition · 0123456789ab\nMaterial · grade S235\nKept local by its document.");
+        assert_eq!(
+            review_line(&item, false, false),
+            "Unavailable · Required definition · 0123456789ab\nMaterial · grade S235\nKept local by its document."
+        );
     }
 }

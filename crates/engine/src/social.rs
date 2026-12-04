@@ -1,33 +1,4 @@
 // non-lean-yet
-// Scope: mod admission, mod ask, mod ask_worker, mod authority.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 234, 235, 236,
-//   239, 240, 241, 242, 243, 244, 245, 247, 348, 396, 401, 407, 409, 424, 543, 553, 559, 645, 806,
-//   884, 987, 988, 1132, 1181, 1182, 1183, 1186, 1187, 1198, 1210, 1254, 1256, 1259, 1313, 1380,
-//   1382.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 178, 209,
-//   351, 353, 380, 382, 445, 1031, 1038, 1080.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   1123, 1181, 1257, 1277.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 74, 81.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 396, 472, 480, 542, 543, 562, 570, 719, 833, 842, 955, 961, 981, 987, 988, 990,
-//   999, 1003, 1004, 1014, 1015, 1018, 1072, 1081, 1083, 1089, 1090, 1092, 1101, 1123, 1124, 1125,
-//   1127, 1129, 1131, 1176, 1181, 1182, 1183, 1184, 1186, 1187, 1213, 1233, 1254, 1256, 1257, 1258,
-//   1269, 1270, 1271, 1277, 1278, 1279, 1281, 1360, 1380, 1382.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 178, 209, 351, 353, 380, 382, 445, 1031, 1038, 1080.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 88, 165, 182.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 73.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 73.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 4.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   12, 34, 47, 57, 58, 73, 88, 165, 182, 626.
 
 use crate::{Engine, EngineError, actions::ActionOutcome, trust::Signer};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
@@ -78,7 +49,7 @@ mod service;
 pub mod session;
 mod source;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "measure"))]
 mod measurements;
 
 #[cfg(test)]
@@ -131,7 +102,9 @@ pub fn signing_bytes<T: serde::Serialize>(
 }
 
 fn validate_search(query: &Search) -> Result<(), EngineError> {
-    if let Some(filter) = &query.transport { filter.validate().map_err(invalid)?; }
+    if let Some(filter) = &query.transport {
+        filter.validate().map_err(invalid)?;
+    }
     for value in [
         &query.text,
         &query.area,
@@ -279,8 +252,14 @@ pub fn validate_snippet(doc: &Snippet, now: i64) -> Result<(), EngineError> {
         lifetime_days: None,
     };
     draft.validate().map_err(invalid)?;
-    if doc.transport.as_ref().is_some_and(|transport| doc.expires_at > transport.expires_at(doc.issued_at)) {
-        return Err(invalid("The transport announcement outlives its pickup window"));
+    if doc
+        .transport
+        .as_ref()
+        .is_some_and(|transport| doc.expires_at > transport.expires_at(doc.issued_at))
+    {
+        return Err(invalid(
+            "The transport announcement outlives its pickup window",
+        ));
     }
     if let Some(reply) = &doc.reply {
         request_auth::validate_route(reply, now)?;
@@ -346,7 +325,11 @@ pub fn validate_snippet(doc: &Snippet, now: i64) -> Result<(), EngineError> {
 }
 
 impl Engine {
-    pub(crate) async fn social_own_record(&self, uid: &str, actor: Option<&str>) -> Result<(), EngineError> {
+    pub(crate) async fn social_own_record(
+        &self,
+        uid: &str,
+        actor: Option<&str>,
+    ) -> Result<(), EngineError> {
         let row = store::records::get(&self.store.pool, uid)
             .await?
             .ok_or_else(|| invalid("This Record is missing"))?;
@@ -610,7 +593,10 @@ impl Engine {
             resolves: heads,
             created_at: previous.as_ref().map_or(issued_at, |doc| doc.created_at),
             issued_at,
-            expires_at: draft.transport.as_ref().map_or(issued_at + i64::from(draft.lifetime_days.unwrap_or(7)) * 86400, |transport| transport.expires_at(issued_at)),
+            expires_at: draft.transport.as_ref().map_or(
+                issued_at + i64::from(draft.lifetime_days.unwrap_or(7)) * 86400,
+                |transport| transport.expires_at(issued_at),
+            ),
             mode: draft.mode,
             signing_key: signer.public_key_b64(),
             profile,

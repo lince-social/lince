@@ -1,7 +1,6 @@
 # Decisions taken while building the program: `lince-interface` and `lince-journal`
 
-The Program workstream of the direct build (`.agents/reports/interface-architecture/05-staged-plan.md`,
-"Execution from 24 November"; shared rules in `07-workstreams.md`). The design is `04*`, and the
+The Program workstream of the direct build (from 24 November). The design is `04*`, and the
 `02*` files where `04*` keeps them by reference; `05*` are worked examples of it. Every place where
 the code departs from the design, fills a gap it leaves, or chooses between readings is listed here
 with its reason.
@@ -336,7 +335,7 @@ requirement needs it).
   of "optimized build", `05o` §7, for a program that links the whole backend). A release build of
   `lince-interface` rebuilds the backend's ~600 crates optimised while the Backend workstream changes
   them under the shared target. The backend is not on the frame path: it answers once at the start
-  and once per edit, never during pan, zoom or drag. `scripts/build-measure.sh` builds the
+  and once per edit, never during pan, zoom or drag. The measured build is the
   development profile with the Stage, Content, wire, the text stack and the Vulkan binding at
   opt-level 3 without debug assertions, through `cargo --config` profile overrides (the root
   manifest is the coordinator's), leaving crates the backend shares alone so it is not rebuilt.
@@ -545,10 +544,9 @@ requirement needs it).
 
 - **P-29 — The measured program runs in a scope of its own** (asked by `main` after Stage ·
   shell's reading of the graph-path stalls: long units with little CPU, the machine swapping,
-  IO pressure near half). `scripts/window.sh` launches lince-interface with `systemd-run --user
+  IO pressure near half). The measured runs launched lince-interface with `systemd-run --user
   --scope --collect -p MemorySwapMax=0 -p MemoryLow=1G -p CPUWeight=1000`: its pages stay out of
-  swap, 1 GB of its memory is kept from reclaim, and it outweighs builds (whose guard gives them
-  CPUWeight 10) for CPU. It needs no root (the user manager delegates cpu, io and memory);
+  swap, 1 GB of its memory is kept from reclaim, and it outweighs builds for CPU. It needs no root (the user manager delegates cpu, io and memory);
   IOWeight does nothing with this disk's scheduler. Each run records the scope as the system
   applied it, the program's nice value, and the machine's pages swapped in and out and major
   faults over the run. The same launch is a candidate for the product's own session. Each
@@ -632,34 +630,33 @@ requirement needs it).
   presented and latch to flip at least 900 ms: the nested host's 1 s timeout for an
   unacknowledged frame, which happens when another window takes the column in Niri) measured
   nothing about its frames: the record marks it (`hidden_frames`, `void`; `void_phases` for the
-  run), and `scripts/measure-window.sh` keeps such a run as `<run>.void<k>.*` and runs it again,
+  run), and such a run is kept as `<run>.void<k>.*` and run again,
   at most twice. A real stall still presents its frame and is never taken for one. The rest
   watch parks: the Stage unparks it whenever its view of Dynamics changes between awake and at
   rest (`StageStatus::set_dyn_awake` and `dyn_watch`, added to the Stage with `main`'s one-off
   permission: lock-free unless the value flips), so it wakes a few times a run instead of 500
   times a second, and each change is logged with its time.
 
-- **P-35 — More workloads on the real program** (round 3; `05-staged-plan.md` Priority, and the
-  owner's "programs' windows keep their native performance"). The window gains scenarios, each
+- **P-35 — More workloads on the real program** (round 3; the owner's "programs' windows keep their native performance"). The window gains scenarios, each
   measured as phases with the Stage's frames and per-input trace: `--terminal` (a shell in a
   100 × 30 terminal: ten keys each timed to the first composed frame that draws one glyph more,
   the shell's echo through the pseudo-terminal and the emulator; then `seq 1 100000`, timed until
   the screen rests 500 ms, with CPU by thread); `--editor` (a generated 100,000-line Rust document
   in the code editor: 60 wheel steps, then twenty keys); `--pan-seconds N` (the canvas swept ±400
   units at 400 units a second while other programs' windows play); `--images N` (N pictures of
-  640 × 360 written by `make-pictures.py` under the Cell's `files/pictures`, each an unsaved item
+  640 × 360 written under the Cell's `files/pictures`, each an unsaved item
   showing `files/pictures/pic-<i>.png` through Content's `World::image_source`, a Fetch the adapter
   answers: the time from the camera on the grid until all have landed, then a four-second pan
   over them); `--seconds N` is now a phase
   ("hold") with CPU by thread; `--snapshot` writes the composed picture at the start and end
   (outside the measured phases; the Stage waits for its GPU to read it back) where the host can
-  read its output back: the headless host of `--back-to-back`, not the nested host. `scripts/programs.sh`
+  read its output back: the headless host of `--back-to-back`, not the nested host. The programs workload
   runs the same program natively under Niri and inside lince-interface: Firefox with a fresh profile
   in a temporary directory and every network service off, playing a local 1080p60 video served
-  from 127.0.0.1 (`quality-server.py`; dropped and shown frames from
+  from 127.0.0.1 (dropped and shown frames from
   `getVideoPlaybackQuality()`), windowed and fullscreen; vkcube; several programs while the
   canvas pans; the program's whole process tree's CPU, the GPU's busy share and clients during
-  playback; `programs-summary.py` reads the results.
+  playback.
 
 - **P-36 — Saved placements added while the program runs** (gap: nothing added a placement at
   runtime; every "add" needs it — the store's `Op::AddItem`, a custom Castle's Add, the Organ
@@ -1171,14 +1168,13 @@ requirement needs it).
   thread's stack pointer from `/proc/self/task/*/syscall`, GPU buffers mapped, shared memory,
   other anonymous) with the largest mappings and every arena; glibc's `mallinfo2` (through the
   Stage's wrapper); the Stage's GPU ledger and the DRM clients; what Content holds; at rest, which
-  code pages of the binary are resident (`/proc/self/pagemap`, named by crate from the symbols by
-  `scripts/memory-code.py`). `--features heap-audit` swaps in a counting allocator: each Rust block
+  code pages of the binary are resident (`/proc/self/pagemap`, named by crate from the
+  symbols). `--features heap-audit` swaps in a counting allocator: each Rust block
   carries a 16-byte header naming its thread's slot (or a scope's: the fonts), so the live Rust
   heap is counted by allocating thread, with each thread's arena; C allocations (the GPU driver,
   SQLite, libxkbcommon) are the allocator's in-use total less that. `window --switch` records the
   whole audit at rest, 3 s after each switch and after a trim asked for at the end;
-  `scripts/memory-audit.sh` runs the cards, pictures and program (vkcube) sessions for any
-  variants in one hold, `memory-summary.py` summarises. SQLite's own count reads null: the
+  the audit ran the cards, pictures and program (vkcube) sessions for each variant. SQLite's own count reads null: the
   workspace builds it with `SQLITE_DEFAULT_MEMSTATUS=0` (the owner's `.cargo/config.toml`).
   **Findings** (fast-r11, clean snapshot of 41ce7d86, window0 at 60 Hz, 3 runs, medians): the
   cards session rests at 230.8 MiB (133.1 anonymous, 97.7 file): glibc's thread arenas 117 MiB
@@ -1269,13 +1265,12 @@ requirement needs it).
   glibc's chunk header (the size word before every block: 0x2 mapped on its own, 0x4 a thread
   arena's, whose heap starts on a 64 MiB boundary; else the main heap). It replaces round 9's
   latest arena per thread name, which named one arena for a name shared by several threads (of
-  the four `sqlx-sqlite-worker`s, the last). `scripts/memory-heaps.py` joins each heap's resident
-  memory (the audit's `arenas_kib`, the main heap's group) with its pairs: resident less the Rust
+  the four `sqlx-sqlite-worker`s, the last). Each heap's resident
+  memory (the audit's `arenas_kib`, the main heap's group) is joined with its pairs: resident less the Rust
   bytes is the C allocations and free memory of the threads that used that heap (an arena left
   at a thread's exit goes to the next new thread, so a heap can name several); a heap that no
   Rust block names belongs to threads that make none (Mesa's queue threads); blocks mapped on
-  their own are glibc's `mapped_blocks` less the Rust ones. `memory-audit.sh` takes a variant's
-  `NAME=VALUE` options as that run's environment (`slab=<bin>,ANV_DEBUG=`: DR-79 off).
+  their own are glibc's `mapped_blocks` less the Rust ones.
 
 - **P-65 — A kept create-only grant is kept read-write once its file is made** (Content's
   create-only file grant, `main`'s one-off, 01e55ad3: `FileMode::Create`, the engine's

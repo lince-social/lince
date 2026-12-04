@@ -191,16 +191,34 @@ impl Slot {
             _ => None,
         };
         let waiting_buf = self.waiting.as_ref().map(|w| w.buf);
-        (0..self.ring.len()).filter(move |&i| Some(i) != self.front && Some(i) != pending_buf && Some(i) != waiting_buf && Some(i) != self.acquired)
+        (0..self.ring.len()).filter(move |&i| {
+            Some(i) != self.front
+                && Some(i) != pending_buf
+                && Some(i) != waiting_buf
+                && Some(i) != self.acquired
+        })
     }
 
     /// The free buffer with the newest contents (the smallest age), and its age: frames composed
     /// since it last received a complete frame; 0 when its contents are lost.
     pub fn pick_buffer(&self) -> Option<(usize, u8)> {
-        let i = self.free_buffers().max_by_key(|&i| (self.ring[i].last_frame, std::cmp::Reverse(i)))?;
+        let i = self
+            .free_buffers()
+            .max_by_key(|&i| (self.ring[i].last_frame, std::cmp::Reverse(i)))?;
         let last = self.ring[i].last_frame;
-        let age = if last == 0 { 0 } else { self.frame_no + 1 - last };
-        Some((i, if age > u64::from(u8::MAX) { 0 } else { age as u8 }))
+        let age = if last == 0 {
+            0
+        } else {
+            self.frame_no + 1 - last
+        };
+        Some((
+            i,
+            if age > u64::from(u8::MAX) {
+                0
+            } else {
+                age as u8
+            },
+        ))
     }
 
     /// Every buffer's contents are void (a mode set, a resume): the next frames redraw fully.
@@ -224,7 +242,11 @@ impl Slot {
     /// its sides exchanged while the picture shows turned a quarter turn (H-30).
     pub fn picture(&self) -> (u32, u32) {
         let (w, h) = self.mode.size();
-        if self.asked.quarter.is_some() { (h, w) } else { (w, h) }
+        if self.asked.quarter.is_some() {
+            (h, w)
+        } else {
+            (w, h)
+        }
     }
 }
 
@@ -244,7 +266,11 @@ pub fn next_vblank(last: Ns, period: u64, now: Ns) -> Ns {
 pub fn cursor_commit_at(last_vblank: Ns, period: u64, now: Ns) -> Ns {
     let v = next_vblank(last_vblank, period, now);
     let at = v.saturating_sub(CURSOR_LEAD_NS);
-    if at >= now { at } else { v + period - CURSOR_LEAD_NS.min(period) }
+    if at >= now {
+        at
+    } else {
+        v + period - CURSOR_LEAD_NS.min(period)
+    }
 }
 
 #[cfg(test)]
@@ -262,9 +288,7 @@ mod tests {
     #[test]
     fn a_cursor_commit_waits_until_after_any_latch_for_its_vblank() {
         let p = 16_666_667;
-        // 10 ms after a vblank: this vblank's cursor point (V − 0.75 ms) is still ahead.
         assert_eq!(cursor_commit_at(0, p, 10_000_000), p - CURSOR_LEAD_NS);
-        // 0.3 ms before the vblank: too late for it, the next one's point.
         assert_eq!(cursor_commit_at(0, p, p - 300_000), 2 * p - CURSOR_LEAD_NS);
     }
 }

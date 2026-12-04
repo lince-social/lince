@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn invocation, fn boundary, fn case, fn input.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -158,7 +156,14 @@ async fn an_expired_range_never_briefly_creates_a_need_after_downtime() {
     input(&mut case, "online", 15_000, Event::Online { online: true });
     let (directory, run) = execute(case).await;
     let bundle = simulation::artifacts::load(&run.directory).unwrap();
-    let room = bundle.events.iter().find_map(|event| match &event.observation { Observation::ActionAccepted { input, created } if input == "room" => created.as_deref(), _ => None }).unwrap();
+    let room = bundle
+        .events
+        .iter()
+        .find_map(|event| match &event.observation {
+            Observation::ActionAccepted { input, created } if input == "room" => created.as_deref(),
+            _ => None,
+        })
+        .unwrap();
     assert!(bundle.events.iter().all(|event| !matches!(&event.observation, Observation::CommittedQuantity { record, delta, .. } if record.as_str() == room && delta.is_negative())));
     assert!(directory.path().exists());
 }

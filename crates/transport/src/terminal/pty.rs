@@ -194,8 +194,6 @@ impl Pty {
             cancel: match cancel {
                 Ok(fd) => fd,
                 Err(error) => {
-                    // Dropping a half-built Pty would need the cancel descriptor: end the program
-                    // here instead.
                     let mut status = 0;
                     // SAFETY: as above, `pid` is our unreaped child; `status` is a live local.
                     unsafe {
@@ -225,15 +223,14 @@ impl Pty {
         loop {
             // SAFETY: the master is open while self lives; `buf` is valid for `buf.len()` bytes
             // of writes.
-            let n = unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            let n =
+                unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
             if n >= 0 {
                 return Ok(n as usize);
             }
             let error = io::Error::last_os_error();
             match error.raw_os_error() {
                 Some(libc::EINTR) => {}
-                // The slave side is closed: every process that had the terminal open has ended
-                // or closed it.
                 Some(libc::EIO) => return Ok(0),
                 _ => return Err(error),
             }
@@ -249,7 +246,8 @@ impl Pty {
         loop {
             // SAFETY: the master is open while self lives; `bytes` is valid for `bytes.len()`
             // bytes of reads.
-            let n = unsafe { libc::write(self.master.as_raw_fd(), bytes.as_ptr().cast(), bytes.len()) };
+            let n =
+                unsafe { libc::write(self.master.as_raw_fd(), bytes.as_ptr().cast(), bytes.len()) };
             if n >= 0 {
                 return Ok(n as usize);
             }
@@ -272,12 +270,18 @@ impl Pty {
                 events: libc::POLLIN,
                 revents: 0,
             },
-            libc::pollfd { fd: self.process.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: self.cancel.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            libc::pollfd {
+                fd: self.process.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: self.cancel.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
         ];
         poll(&mut fds, None)?;
-        // Any condition counts, so a caller always makes progress (the read or the reap says
-        // what it was).
         let any = libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
         Ok(Ready {
             output: output && fds[0].revents & any != 0,
@@ -292,7 +296,11 @@ impl Pty {
     /// # Errors
     /// A failed `poll`.
     pub fn wait_writable(&self, timeout: Duration) -> io::Result<bool> {
-        let mut fds = [libc::pollfd { fd: self.master.as_raw_fd(), events: libc::POLLOUT, revents: 0 }];
+        let mut fds = [libc::pollfd {
+            fd: self.master.as_raw_fd(),
+            events: libc::POLLOUT,
+            revents: 0,
+        }];
         poll(&mut fds, Some(timeout))?;
         Ok(fds[0].revents != 0)
     }
@@ -362,7 +370,10 @@ impl Pty {
     /// # Errors
     /// A failed `waitpid`.
     pub fn try_wait(&self) -> io::Result<Option<i32>> {
-        let mut slot = self.status.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slot = self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(code) = *slot {
             return Ok(Some(code));
         }
@@ -373,7 +384,6 @@ impl Pty {
             0 => return Ok(None),
             r if r < 0 => {
                 let error = io::Error::last_os_error();
-                // Reaped by someone else (SIGCHLD ignored): ended, status unknown.
                 if error.raw_os_error() != Some(libc::ECHILD) {
                     return Err(error);
                 }
@@ -401,7 +411,11 @@ impl Pty {
             if left.is_zero() {
                 return Ok(None);
             }
-            let mut fds = [libc::pollfd { fd: self.process.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+            let mut fds = [libc::pollfd {
+                fd: self.process.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            }];
             poll(&mut fds, Some(left))?;
         }
     }
@@ -427,7 +441,6 @@ fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> io::Result<()> {
             None => -1,
             Some(d) => {
                 let left = d.saturating_duration_since(Instant::now());
-                // Rounded up: a wait shorter than asked would only wake to wait again.
                 left.as_micros().div_ceil(1000).min(i32::MAX as u128) as libc::c_int
             }
         };
@@ -478,7 +491,12 @@ fn slave_path(master: RawFd) -> io::Result<CString> {
 /// The terminal's size in cells (at least one of each); set on the master, it applies to the
 /// slave side.
 fn set_size(master: RawFd, cols: u16, rows: u16) -> io::Result<()> {
-    let size = libc::winsize { ws_row: rows.max(1), ws_col: cols.max(1), ws_xpixel: 0, ws_ypixel: 0 };
+    let size = libc::winsize {
+        ws_row: rows.max(1),
+        ws_col: cols.max(1),
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
     // SAFETY: TIOCSWINSZ reads one winsize through the pointer, a live local.
     if unsafe { libc::ioctl(master, libc::TIOCSWINSZ, &size) } != 0 {
         return Err(io::Error::last_os_error());
@@ -547,11 +565,16 @@ impl Drop for Attributes {
 
 /// A `posix_spawn` family result (an error number, not `errno`).
 fn check(r: libc::c_int) -> io::Result<()> {
-    if r == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(r)) }
+    if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(r))
+    }
 }
 
 fn c_string(s: &OsStr) -> io::Result<CString> {
-    CString::new(s.as_bytes()).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the command"))
+    CString::new(s.as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the command"))
 }
 
 /// Starts the program on the terminal whose slave side is `slave`; its process id.
@@ -561,20 +584,27 @@ fn spawn_on(slave: &CStr, command: &PtyCommand) -> io::Result<libc::pid_t> {
         .chain(command.args.iter().map(OsString::as_os_str))
         .map(c_string)
         .collect::<io::Result<Vec<_>>>()?;
-    let env = command.environment().iter().map(|v| c_string(v)).collect::<io::Result<Vec<_>>>()?;
-    let cwd = command.cwd.as_ref().map(|p| c_string(p.as_os_str())).transpose()?;
+    let env = command
+        .environment()
+        .iter()
+        .map(|v| c_string(v))
+        .collect::<io::Result<Vec<_>>>()?;
+    let cwd = command
+        .cwd
+        .as_ref()
+        .map(|p| c_string(p.as_os_str()))
+        .transpose()?;
     let mut argv: Vec<*mut libc::c_char> = args.iter().map(|a| a.as_ptr().cast_mut()).collect();
     argv.push(std::ptr::null_mut());
     let mut envp: Vec<*mut libc::c_char> = env.iter().map(|v| v.as_ptr().cast_mut()).collect();
     envp.push(std::ptr::null_mut());
 
     let mut actions = FileActions::new()?;
-    // The child is a session leader by then (the attributes act first), so opening the terminal
-    // makes it its controlling terminal; then it is standard output and error too, and every
-    // other descriptor is closed.
     // SAFETY: the actions are initialised; the path is a NUL-terminated string that outlives
     // the spawn (the actions keep their own copy).
-    check(unsafe { libc::posix_spawn_file_actions_addopen(&mut actions.0, 0, slave.as_ptr(), libc::O_RDWR, 0) })?;
+    check(unsafe {
+        libc::posix_spawn_file_actions_addopen(&mut actions.0, 0, slave.as_ptr(), libc::O_RDWR, 0)
+    })?;
     for fd in [1, 2] {
         // SAFETY: the actions are initialised.
         check(unsafe { libc::posix_spawn_file_actions_adddup2(&mut actions.0, 0, fd) })?;
@@ -588,7 +618,8 @@ fn spawn_on(slave: &CStr, command: &PtyCommand) -> io::Result<libc::pid_t> {
 
     let mut attributes = Attributes::new()?;
     // SAFETY: sigset_t is plain data; sigemptyset and sigfillset initialise the locals in place.
-    let (mut none, mut all): (libc::sigset_t, libc::sigset_t) = unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
+    let (mut none, mut all): (libc::sigset_t, libc::sigset_t) =
+        unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
     // SAFETY: both point at live locals.
     unsafe {
         libc::sigemptyset(&mut none);
@@ -596,10 +627,11 @@ fn spawn_on(slave: &CStr, command: &PtyCommand) -> io::Result<libc::pid_t> {
     }
     // SAFETY: the attributes are initialised; the sets are live locals (copied by the calls).
     check(unsafe { libc::posix_spawnattr_setsigmask(&mut attributes.0, &none) })?;
-    // Every signal at its default: this process ignores some (SIGPIPE) and handles others.
     // SAFETY: as above.
     check(unsafe { libc::posix_spawnattr_setsigdefault(&mut attributes.0, &all) })?;
-    let flags = libc::c_int::from(libc::POSIX_SPAWN_SETSID) | libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF;
+    let flags = libc::c_int::from(libc::POSIX_SPAWN_SETSID)
+        | libc::POSIX_SPAWN_SETSIGMASK
+        | libc::POSIX_SPAWN_SETSIGDEF;
     // SAFETY: the attributes are initialised; the flags fit a c_short.
     check(unsafe { libc::posix_spawnattr_setflags(&mut attributes.0, flags as libc::c_short) })?;
 
@@ -608,7 +640,14 @@ fn spawn_on(slave: &CStr, command: &PtyCommand) -> io::Result<libc::pid_t> {
     // NUL-terminated strings, all alive in this frame for the call; the actions and attributes
     // are initialised; `pid` is a live local the call writes.
     check(unsafe {
-        libc::posix_spawnp(&mut pid, program.as_ptr(), &actions.0, &attributes.0, argv.as_ptr(), envp.as_ptr())
+        libc::posix_spawnp(
+            &mut pid,
+            program.as_ptr(),
+            &actions.0,
+            &attributes.0,
+            argv.as_ptr(),
+            envp.as_ptr(),
+        )
     })?;
     Ok(pid)
 }
@@ -640,7 +679,6 @@ mod tests {
                 }
             }
             if !open || ready.exited {
-                // What is left after the end.
                 while let Ok(n @ 1..) = pty.read(&mut buf) {
                     out.extend_from_slice(&buf[..n]);
                 }
@@ -658,7 +696,8 @@ mod tests {
 
     #[test]
     fn a_program_runs_on_its_terminal_with_its_size_and_environment() {
-        let mut command = sh("stty size; echo \"$TERM $COLORTERM $X\"; test -t 0 && echo tty; exit 7");
+        let mut command =
+            sh("stty size; echo \"$TERM $COLORTERM $X\"; test -t 0 && echo tty; exit 7");
         command.cols = 101;
         command.rows = 33;
         command.set_env("X", "x1");
@@ -668,7 +707,10 @@ mod tests {
         assert!(out.contains("33 101"), "{out:?}");
         assert!(out.contains("xterm-256color truecolor x2"), "{out:?}");
         assert!(out.contains("tty"), "{out:?}");
-        assert_eq!(pty.wait_exit(Duration::from_secs(5)).expect("wait"), Some(7));
+        assert_eq!(
+            pty.wait_exit(Duration::from_secs(5)).expect("wait"),
+            Some(7)
+        );
     }
 
     #[test]
@@ -677,12 +719,32 @@ mod tests {
         command.cwd = Some("/srv/work".into());
         command.set_env("X", "x1");
         command.set_env("X", "x2");
-        let base = [("LINES", "10"), ("COLUMNS", "20"), ("PS1", "> "), ("PWD", "/elsewhere"), ("TERM", "dumb"), ("HOME", "/home/u")]
+        let base = [
+            ("LINES", "10"),
+            ("COLUMNS", "20"),
+            ("PS1", "> "),
+            ("PWD", "/elsewhere"),
+            ("TERM", "dumb"),
+            ("HOME", "/home/u"),
+        ]
+        .into_iter()
+        .map(|(n, v)| (n.into(), v.into()));
+        let mut env: Vec<String> = command
+            .environment_over(base)
             .into_iter()
-            .map(|(n, v)| (n.into(), v.into()));
-        let mut env: Vec<String> = command.environment_over(base).into_iter().map(|v| v.into_string().expect("text")).collect();
+            .map(|v| v.into_string().expect("text"))
+            .collect();
         env.sort();
-        assert_eq!(env, ["COLORTERM=truecolor", "HOME=/home/u", "PWD=/srv/work", "TERM=xterm-256color", "X=x2"]);
+        assert_eq!(
+            env,
+            [
+                "COLORTERM=truecolor",
+                "HOME=/home/u",
+                "PWD=/srv/work",
+                "TERM=xterm-256color",
+                "X=x2"
+            ]
+        );
     }
 
     /// What the program writes until `marker` appears (or 10 s).
@@ -702,19 +764,25 @@ mod tests {
 
     #[test]
     fn the_terminal_is_the_programs_controlling_terminal() {
-        // Only a process with a controlling terminal can open /dev/tty; job control needs it.
         let pty = Pty::spawn(&sh("exec 3</dev/tty && echo has-ctty; sleep 30")).expect("spawn");
         let out = read_until(&pty, "has-ctty");
         assert!(out.contains("has-ctty"), "{out:?}");
-        // A session leader in its own group, on a terminal whose foreground group it is.
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", pty.pid())).expect("stat");
-        let fields: Vec<i32> = stat[stat.rfind(')').expect("comm") + 2..].split_whitespace().skip(1).take(5).map(|f| f.parse().expect("number")).collect();
+        let fields: Vec<i32> = stat[stat.rfind(')').expect("comm") + 2..]
+            .split_whitespace()
+            .skip(1)
+            .take(5)
+            .map(|f| f.parse().expect("number"))
+            .collect();
         let (pgrp, session, tty, foreground) = (fields[1], fields[2], fields[3], fields[4]);
         assert_eq!((pgrp, session), (pty.pid(), pty.pid()));
         assert_ne!(tty, 0);
         assert_eq!(foreground, pgrp);
         pty.hang_up();
-        assert_eq!(pty.wait_exit(Duration::from_secs(5)).expect("wait"), Some(128 + libc::SIGHUP));
+        assert_eq!(
+            pty.wait_exit(Duration::from_secs(5)).expect("wait"),
+            Some(128 + libc::SIGHUP)
+        );
     }
 
     #[test]
@@ -729,7 +797,10 @@ mod tests {
         let out = output_of(&pty);
         assert!(out.contains("40 120"), "{out:?}");
         assert!(out.contains("got hello"), "{out:?}");
-        assert_eq!(pty.wait_exit(Duration::from_secs(5)).expect("wait"), Some(0));
+        assert_eq!(
+            pty.wait_exit(Duration::from_secs(5)).expect("wait"),
+            Some(0)
+        );
     }
 
     #[test]
@@ -738,9 +809,12 @@ mod tests {
         let started = Instant::now();
         pty.hang_up();
         let code = pty.wait_exit(Duration::from_secs(5)).expect("wait");
-        assert_eq!(code, Some(128 + libc::SIGHUP), "a signal ends it as a shell reports it");
+        assert_eq!(
+            code,
+            Some(128 + libc::SIGHUP),
+            "a signal ends it as a shell reports it"
+        );
         assert!(started.elapsed() < Duration::from_secs(5));
-        // Once reaped, nothing is signalled again (its process id may be someone else's).
         pty.hang_up();
         assert_eq!(pty.try_wait().expect("reaped"), Some(128 + libc::SIGHUP));
     }
@@ -762,13 +836,19 @@ mod tests {
         let (ready, waited) = waiting.join().expect("join");
         assert!(ready.cancelled && !ready.exited, "{ready:?}");
         assert!(waited >= Duration::from_millis(150));
-        assert!(pty.wait(true).expect("again").cancelled, "a cancel is for good");
+        assert!(
+            pty.wait(true).expect("again").cancelled,
+            "a cancel is for good"
+        );
     }
 
     #[test]
     fn a_program_that_cannot_start_leaves_nothing_running() {
         let missing = Pty::spawn(&PtyCommand::new("/nonexistent/lince-shell", 80, 24));
-        assert_eq!(missing.map(|_| ()).map_err(|e| e.kind()), Err(std::io::ErrorKind::NotFound));
+        assert_eq!(
+            missing.map(|_| ()).map_err(|e| e.kind()),
+            Err(std::io::ErrorKind::NotFound)
+        );
         let mut command = sh("true");
         command.cwd = Some("/nonexistent/lince-dir".into());
         assert!(Pty::spawn(&command).is_err());
@@ -776,14 +856,15 @@ mod tests {
 
     /// The cost of starting a program from a big process, `posix_spawn` against `portable-pty`'s
     /// fork: the call's duration and the longest stall of another thread that keeps writing to
-    /// its memory, with 1 GiB of this process touched. Run under the measuring lock:
-    /// `cargo test -p transport --features terminal --lib -- --ignored --nocapture spawn_cost`.
+    /// its memory, with 1 GiB of this process touched. A measurement, built only with `measure`:
+    /// `cargo test -p transport --features terminal,measure --lib -- --ignored --nocapture spawn_cost`.
+    #[cfg(feature = "measure")]
     #[test]
-    #[ignore = "a measurement"]
+    #[ignore = "a measurement; build with --features measure"]
     fn spawn_cost_from_a_big_process() {
         use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
         let mut big = vec![0u8; 1 << 30];
         for page in big.chunks_mut(4096) {
@@ -794,7 +875,6 @@ mod tests {
         let writer = {
             let (stop, worst) = (stop.clone(), worst.clone());
             std::thread::spawn(move || {
-                // Its own 64 MiB, written one byte per page, round and round.
                 let mut mine = vec![0u8; 64 << 20];
                 let mut last = Instant::now();
                 let mut i = 0usize;
@@ -822,7 +902,14 @@ mod tests {
                         took
                     }
                     _ => {
-                        let pair = native_pty_system().openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }).expect("openpty");
+                        let pair = native_pty_system()
+                            .openpty(PtySize {
+                                rows: 24,
+                                cols: 80,
+                                pixel_width: 0,
+                                pixel_height: 0,
+                            })
+                            .expect("openpty");
                         let mut cmd = CommandBuilder::new("/bin/sh");
                         cmd.args(["-c", "exit 0"]);
                         let mut child = pair.slave.spawn_command(cmd).expect("spawn");
@@ -831,7 +918,6 @@ mod tests {
                         took
                     }
                 };
-                // The writer's faults after a fork come after the call returns.
                 std::thread::sleep(Duration::from_millis(100));
                 let stall = Duration::from_nanos(worst.load(Ordering::Relaxed));
                 rows.push((round, method, took, stall));
@@ -841,14 +927,34 @@ mod tests {
         let _ = writer.join();
         std::hint::black_box(&big);
         for (round, method, took, stall) in &rows {
-            println!("round {round} {method:12} call {:8.3} ms   other thread's longest stall {:8.3} ms", took.as_secs_f64() * 1e3, stall.as_secs_f64() * 1e3);
+            println!(
+                "round {round} {method:12} call {:8.3} ms   other thread's longest stall {:8.3} ms",
+                took.as_secs_f64() * 1e3,
+                stall.as_secs_f64() * 1e3
+            );
         }
         for method in ["posix_spawn", "fork"] {
-            let mut took: Vec<f64> = rows.iter().filter(|r| r.1 == method).map(|r| r.2.as_secs_f64() * 1e3).collect();
-            let mut stall: Vec<f64> = rows.iter().filter(|r| r.1 == method).map(|r| r.3.as_secs_f64() * 1e3).collect();
+            let mut took: Vec<f64> = rows
+                .iter()
+                .filter(|r| r.1 == method)
+                .map(|r| r.2.as_secs_f64() * 1e3)
+                .collect();
+            let mut stall: Vec<f64> = rows
+                .iter()
+                .filter(|r| r.1 == method)
+                .map(|r| r.3.as_secs_f64() * 1e3)
+                .collect();
             took.sort_by(f64::total_cmp);
             stall.sort_by(f64::total_cmp);
-            println!("{method:12} call median {:.3} ms [{:.3}–{:.3}]; stall median {:.3} ms [{:.3}–{:.3}]", took[took.len() / 2], took[0], took[took.len() - 1], stall[stall.len() / 2], stall[0], stall[stall.len() - 1]);
+            println!(
+                "{method:12} call median {:.3} ms [{:.3}–{:.3}]; stall median {:.3} ms [{:.3}–{:.3}]",
+                took[took.len() / 2],
+                took[0],
+                took[took.len() - 1],
+                stall[stall.len() / 2],
+                stall[0],
+                stall[stall.len() - 1]
+            );
         }
     }
 }

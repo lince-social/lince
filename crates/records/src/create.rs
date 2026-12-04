@@ -46,7 +46,7 @@ use lince_content::store::ReceiptState;
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
-use lince_content::vocab::{layer, ItemId, Mods, PopupSide};
+use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
 use lince_content::world::{Builder, FieldBinding, World};
 use lince_controls::popup::{self, PopupDef};
 use rustc_hash::FxHashMap;
@@ -74,7 +74,8 @@ const KP_ENTER: u32 = 0xff8d;
 
 /// The heading and the first status (RC8, RC14).
 pub const HEADING: &str = "Find or create a Record";
-pub const READY: &str = "Fill any fields to filter. Enter opens the first match. Create saves a new Record.";
+pub const READY: &str =
+    "Fill any fields to filter. Enter opens the first match. Create saves a new Record.";
 pub const CREATING: &str = "Creating…";
 pub const COMPOSING: &str = "Finish editing before creating the Record";
 pub const BAD_ESTIMATE: &str = "Enter an estimate in minutes";
@@ -142,7 +143,15 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 7] = [Input::Title, Input::Slug, Input::Quantity, Input::Description, Input::Start, Input::Due, Input::Estimate];
+    pub const ALL: [Input; 7] = [
+        Input::Title,
+        Input::Slug,
+        Input::Quantity,
+        Input::Description,
+        Input::Start,
+        Input::Due,
+        Input::Estimate,
+    ];
 
     /// Its caption, which is also its accessible name (RC9, RC19 changed).
     pub fn label(self) -> &'static str {
@@ -249,9 +258,19 @@ impl CastleStore {
     pub fn settings(&self, w: &World, item: ItemId) -> Option<CastleDef> {
         let def = self.defs.borrow().get(&item).cloned()?;
         let state = self.items.get(w, item);
-        let record = state.as_ref().and_then(|s| w.peek(s.record).flatten()).or(def.record);
-        let mode = state.as_ref().and_then(|s| w.peek(s.mode)).unwrap_or(def.mode);
-        Some(CastleDef { record, mode, ..def })
+        let record = state
+            .as_ref()
+            .and_then(|s| w.peek(s.record).flatten())
+            .or(def.record);
+        let mode = state
+            .as_ref()
+            .and_then(|s| w.peek(s.mode))
+            .unwrap_or(def.mode);
+        Some(CastleDef {
+            record,
+            mode,
+            ..def
+        })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -273,7 +292,6 @@ pub fn castle(def: CastleDef, store: Rc<CastleStore>, views: Rc<ViewStore>) -> B
         let (sub, find) = (def.sub, def.find);
         let views = views.clone();
         let st2 = st.clone();
-        // What it shows follows its Record: the form's rows go when a Record comes (RC47, RC66).
         w.effect(move |w| {
             let record = w.get(st2.record);
             let mode = w.get(st2.mode);
@@ -330,12 +348,18 @@ impl Form {
     }
 
     fn text(&self, w: &World, s: Slot) -> String {
-        self.node(s).and_then(|n| w.field_text(n)).unwrap_or("").to_string()
+        self.node(s)
+            .and_then(|n| w.field_text(n))
+            .unwrap_or("")
+            .to_string()
     }
 
     /// The fields whose text the user is still composing (RC55).
     fn composing(&self, w: &World) -> bool {
-        self.inputs.borrow().values().any(|n| w.fields.get(n).is_some_and(|f| f.field.is_composing()))
+        self.inputs
+            .borrow()
+            .values()
+            .any(|n| w.fields.get(n).is_some_and(|f| f.field.is_composing()))
     }
 
     fn close_popup(&self, w: &mut World) {
@@ -362,7 +386,10 @@ fn set_highlight(w: &mut World, st: &CastleState, fm: &Form, to: u32) {
         return;
     }
     w.set(st.highlight, to);
-    let (a, b) = { let rows = fm.rows_at.borrow(); (rows.get(&from).copied(), rows.get(&to).copied()) };
+    let (a, b) = {
+        let rows = fm.rows_at.borrow();
+        (rows.get(&from).copied(), rows.get(&to).copied())
+    };
     if let Some(n) = a {
         w.set_visual(n, row_visual(false));
     }
@@ -372,27 +399,64 @@ fn set_highlight(w: &mut World, st: &CastleState, fm: &Form, to: u32) {
 }
 
 fn modified(mods: Mods) -> bool {
-    [Mods::SHIFT, Mods::CTRL, Mods::ALT, Mods::SUPER].iter().any(|m| mods.has(*m))
+    [Mods::SHIFT, Mods::CTRL, Mods::ALT, Mods::SUPER]
+        .iter()
+        .any(|m| mods.has(*m))
 }
 
 /// A caption above a field (RC12).
 fn caption(w: &mut World, parent: NodeIdx, s: &str) {
-    w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), s);
+    w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(14.0, kit::INK),
+        s,
+    );
 }
 
 /// A field of the form under `parent`, named `name`, its text `text`, disabled while a creation
 /// is on its way (RC62: keys and pastes dropped, Tab still moves on). `script`: a shell script,
 /// in the code font and at least [`SCRIPT_MIN`] tall (RC11).
-fn input(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, name: &str, multiline: bool, script: bool, text: &str) -> NodeIdx {
+fn input(
+    w: &mut World,
+    parent: NodeIdx,
+    st: &Rc<CastleState>,
+    name: &str,
+    multiline: bool,
+    script: bool,
+    text: &str,
+) -> NodeIdx {
     let mut l = LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0);
-    l.min[1] = if script { SCRIPT_MIN } else if multiline { 100.0 } else { 32.0 };
-    // The old form's editors: 6 px inside, the editors' border (RC12). Their text was 22 px in
-    // every field, which the parity plan puts up for review (a one-line value far larger than
-    // its caption): the title keeps it, as a Record card's title has it; the others take the old
-    // one-line editor's 16 px.
-    let size = if name == Input::Title.label() { 22.0 } else { 16.0 };
-    let style = if script { TextStyle { face: w.mono_face, size: 14.0, line_height: 1.35, colour: kit::INK } } else { kit::text(size, kit::INK) };
-    let f = w.field(parent, l, kit::editor_visual(), style, FieldBinding::Local, multiline);
+    l.min[1] = if script {
+        SCRIPT_MIN
+    } else if multiline {
+        100.0
+    } else {
+        32.0
+    };
+    let size = if name == Input::Title.label() {
+        22.0
+    } else {
+        16.0
+    };
+    let style = if script {
+        TextStyle {
+            face: w.mono_face,
+            size: 14.0,
+            line_height: 1.35,
+            colour: kit::INK,
+        }
+    } else {
+        kit::text(size, kit::INK)
+    };
+    let f = w.field(
+        parent,
+        l,
+        kit::editor_visual(),
+        style,
+        FieldBinding::Local,
+        multiline,
+    );
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = if multiline { TEXT_MAX } else { LINE_MAX };
     }
@@ -402,9 +466,22 @@ fn input(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, name: &str, multi
     let (pending, name): (Signal<bool>, Arc<str>) = (st.pending, Arc::from(name));
     w.effect(move |w| {
         let off = w.get(pending);
-        w.untrack(|w| w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.clone()), disabled: off, ..Default::default() }));
+        w.untrack(|w| {
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some(name.clone()),
+                    disabled: off,
+                    ..Default::default()
+                },
+            )
+        });
     });
-    w.rows.handlers.entry(f).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, _mods, _repeat| w.peek(pending).unwrap_or(false) && ks != keysym::TAB));
+    w.rows.handlers.entry(f).or_default().key_mods =
+        Some(Rc::new(move |w: &mut World, _n, ks, _mods, _repeat| {
+            w.peek(pending).unwrap_or(false) && ks != keysym::TAB
+        }));
     f
 }
 
@@ -412,46 +489,102 @@ fn input(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, name: &str, multi
 fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: SubId, mode: Mode) {
     let command = mode == Mode::Command;
     let heading = if command { COMMAND_HEADING } else { HEADING };
-    // As tall as its content up to 1,000 px (RC7), and never past the placement's box: the fields
-    // scroll inside it, the status and the buttons staying in view (RC13), so a castle placed
-    // shorter than its form reaches "Create" and "Cancel" as the old taller card did.
     let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
     w.effect(move |w| {
         let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit);
         l.min[1] = MIN_HEIGHT;
-        l.max[1] = if free { MAX_HEIGHT.min(w.item_size(item)[1]).max(MIN_HEIGHT) } else { MAX_HEIGHT };
+        l.max[1] = if free {
+            MAX_HEIGHT.min(w.item_size(item)[1]).max(MIN_HEIGHT)
+        } else {
+            MAX_HEIGHT
+        };
         w.untrack(|w| w.set_layout(root, l));
     });
-    // The old form: a panel on "Panel background", no frame of its own (RC7).
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: kit::PANEL, ..Visual::NONE });
-    w.semantics(frame, Semantics { role: Role::Group, name: Some(heading.into()), ..Default::default() });
+    let frame = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(12.0)
+            .gap(8.0),
+        Visual {
+            fill: kit::PANEL,
+            ..Visual::NONE
+        },
+    );
+    w.semantics(
+        frame,
+        Semantics {
+            role: Role::Group,
+            name: Some(heading.into()),
+            ..Default::default()
+        },
+    );
     let top = kit::row(w, frame, 12.0);
-    let h = w.label(top, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(20.0, kit::INK), heading);
-    w.semantics(h, Semantics { role: Role::Label, name: Some(heading.into()), ..Default::default() });
-    // The other form: what was typed in the fields both have stays (RC2).
+    let h = w.label(
+        top,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(20.0, kit::INK),
+        heading,
+    );
+    w.semantics(
+        h,
+        Semantics {
+            role: Role::Label,
+            name: Some(heading.into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
-    kit::form_button(w, top, if command { TO_RECORD } else { TO_COMMAND }, move |w| {
-        if !w.peek(s.pending).unwrap_or(false) {
-            w.set(s.message, None);
-            w.set(s.mode, if command { Mode::Record } else { Mode::Command });
-        }
-    });
+    kit::form_button(
+        w,
+        top,
+        if command { TO_RECORD } else { TO_COMMAND },
+        move |w| {
+            if !w.peek(s.pending).unwrap_or(false) {
+                w.set(s.message, None);
+                w.set(s.mode, if command { Mode::Record } else { Mode::Command });
+            }
+        },
+    );
     let built = w.signal(0u32);
-    let fm = Rc::new(Form { item, find, inputs: RefCell::default(), draft: RefCell::new(None), popup: Cell::new(None), anchor: Cell::new(None), list: Cell::new(None), rows_at: RefCell::default(), live: Cell::new(true), closing: Cell::new(false), mode, built });
+    let fm = Rc::new(Form {
+        item,
+        find,
+        inputs: RefCell::default(),
+        draft: RefCell::new(None),
+        popup: Cell::new(None),
+        anchor: Cell::new(None),
+        list: Cell::new(None),
+        rows_at: RefCell::default(),
+        live: Cell::new(true),
+        closing: Cell::new(false),
+        mode,
+        built,
+    });
 
-    // The fields, in one column that scrolls past its height (RC9, RC13).
-    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y();
+    let mut sl = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0))
+        .gap(8.0)
+        .scroll_y();
     sl.max[1] = FIELDS_MAX;
     let fields = w.node(frame, NodeKind::Scroll, sl, Visual::NONE);
     let saved = |s: Slot| st.texts.borrow().get(&s).cloned().unwrap_or_default();
     let add = |w: &mut World, parent: NodeIdx, i: Input| {
-        // Its caption, its editor and, for a date, its "Date / time" under them, 6 px apart.
         let col = kit::column(w, parent, 6.0);
         caption(w, col, i.label_in(mode));
-        let f = input(w, col, st, i.label_in(mode), i == Input::Description, command && i == Input::Description, &saved(Slot::Field(i)));
+        let f = input(
+            w,
+            col,
+            st,
+            i.label_in(mode),
+            i == Input::Description,
+            command && i == Input::Description,
+            &saved(Slot::Field(i)),
+        );
         fm.inputs.borrow_mut().insert(Slot::Field(i), f);
-        // "Date / time" after Start and Due (RC9): Boards' month popup, when the Program installed
-        // it, opens on the field's day and writes the day chosen into the field.
         if matches!(i, Input::Start | Input::Due)
             && let Some(choice) = host::date_choice(w)
         {
@@ -460,10 +593,16 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
             (choice.0)(
                 w,
                 under,
-                if i == Input::Start { "Start date" } else { "Due date" },
-                Rc::new(move |w: &mut World| w.field_text(f).and_then(|t| crate::date::parse_iso(t.trim()))),
+                if i == Input::Start {
+                    "Start date"
+                } else {
+                    "Due date"
+                },
+                Rc::new(move |w: &mut World| {
+                    w.field_text(f)
+                        .and_then(|t| crate::date::parse_iso(t.trim()))
+                }),
                 Rc::new(move |w: &mut World, day| {
-                    // Nothing while a creation is on its way (RC62).
                     if !w.peek(pending).unwrap_or(false) {
                         w.set_field_text(f, &crate::date::iso(day));
                     }
@@ -473,27 +612,30 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     };
     add(w, fields, Input::Title);
     if command {
-        // A Command: its title, slug and shell script; no assertions, dates, estimate or rows
-        // (RC11).
         add(w, fields, Input::Slug);
         add(w, fields, Input::Description);
     } else {
-        // Slug and quantity side by side, each at least 100 px wide, one under the other when the
-        // frame is narrow (RC9).
-        let pair = w.node(fields, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0), Visual::NONE);
+        let pair = w.node(
+            fields,
+            NodeKind::Box,
+            LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0),
+            Visual::NONE,
+        );
         for i in [Input::Slug, Input::Quantity] {
-            let cell = w.node(pair, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).min_w(100.0), Visual::NONE);
+            let cell = w.node(
+                pair,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)).min_w(100.0),
+                Visual::NONE,
+            );
             add(w, cell, i);
         }
-        // Boards' assertion editor in draft mode, when the Program installed it (RC9, RC52).
         if let Some(d) = host::assertion_draft(w) {
-            // Boards' editor brings its own "Assertions" caption.
             let col = kit::column(w, fields, 6.0);
             let handle = (d.0)(w, col);
             *fm.draft.borrow_mut() = Some(handle);
         }
         add(w, fields, Input::Description);
-        // Start, due and the estimate one under the other (RC9).
         let properties = kit::column(w, fields, 6.0);
         add(w, properties, Input::Start);
         add(w, properties, Input::Due);
@@ -501,27 +643,38 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
         rows(w, fields, st, &fm);
     }
 
-    // The status and the buttons, always in view (RC13, RC14).
     let message = st.message;
-    let status = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(message).unwrap_or_else(|| Arc::from(if command { COMMAND_READY } else { READY })));
-    w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
+    let status = w.bound_label(
+        frame,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(13.0, kit::INK),
+        move |w| {
+            w.get(message)
+                .unwrap_or_else(|| Arc::from(if command { COMMAND_READY } else { READY }))
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     let buttons = kit::row(w, frame, 8.0);
     let (s, f) = (st.clone(), fm.clone());
     kit::form_button(w, buttons, "Create", move |w| create(w, &s, &f));
     let (s, f) = (st.clone(), fm.clone());
     kit::form_button(w, buttons, kit::tr(kit::Tr::Cancel), move |w| {
-        // Nothing while a creation is on its way (RC72).
         if w.peek(s.pending).unwrap_or(false) {
             return;
         }
         match s.original.get() {
-            // Over a Record the castle showed, that Record comes back (RC4).
             Some(record) => show(w, &s, &f, record),
-            // Else the castle goes, unsaved.
             None => w.remove(&[item]),
         }
     });
-    // While creating, the draft editor takes nothing either (RC62, E44).
     let (pending, f2) = (st.pending, fm.clone());
     w.effect(move |w| {
         let on = w.get(pending);
@@ -533,7 +686,6 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
 
     matches(w, st, &fm);
     keep_texts(w, st, &fm);
-    // The keyboard goes to Title when the form opens (RC15).
     if !st.opened.replace(true)
         && let Some(t) = fm.node(Slot::Field(Input::Title))
     {
@@ -547,7 +699,6 @@ fn keep_texts(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     w.on_cleanup(move |w| {
         f.live.set(false);
         f.close_popup(w);
-        // A castle that went on to show a Record discards what was typed (RC47, RC66).
         if w.peek(s.record).flatten().is_some() {
             return;
         }
@@ -566,12 +717,15 @@ fn rows(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let col = kit::column(w, parent, 6.0);
     let (s, f) = (st.clone(), fm.clone());
     let keys = st.rows;
-    kit::keyed(w, col, move |w| w.get(keys), move |w, parent, key| row(w, parent, &s, &f, key));
-    // One under the other, as the form's other parts (RC10).
+    kit::keyed(
+        w,
+        col,
+        move |w| w.get(keys),
+        move |w, parent, key| row(w, parent, &s, &f, key),
+    );
     let add = kit::column(w, parent, 8.0);
     for (label, log) in [("Add assignee", false), ("Add work log", true)] {
         let s = st.clone();
-        // Across the form's width, as the old column stretched them.
         let b = kit::form_button(w, add, label, move |w| {
             if w.peek(s.pending).unwrap_or(false) {
                 return;
@@ -585,16 +739,45 @@ fn rows(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
             all.push(RowKey { id, log });
             w.set(s.rows, all);
         });
-        w.set_layout(b, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0).min_h(32.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre));
+        w.set_layout(
+            b,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .pad(6.0)
+                .min_h(32.0)
+                .align(
+                    lince_content::style::Align::Start,
+                    lince_content::style::Align::Centre,
+                ),
+        );
     }
 }
 
 /// One added row: its field or fields and "Remove" (RC43–RC45).
-fn row(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>, key: RowKey) -> NodeIdx {
-    // A column: each field under its caption, then "Remove" (RC43–RC45).
+fn row(
+    w: &mut World,
+    parent: NodeIdx,
+    st: &Rc<CastleState>,
+    fm: &Rc<Form>,
+    key: RowKey,
+) -> NodeIdx {
     let r = kit::column(w, parent, 6.0);
-    w.semantics(r, Semantics { role: Role::Group, name: Some((if key.log { "Work log" } else { "Assignee" }).into()), ..Default::default() });
-    let parts: &[&str] = if key.log { &["Work started (date, time and timezone)", "Work ended (optional)"] } else { &["Assignee (slug or identity)"] };
+    w.semantics(
+        r,
+        Semantics {
+            role: Role::Group,
+            name: Some((if key.log { "Work log" } else { "Assignee" }).into()),
+            ..Default::default()
+        },
+    );
+    let parts: &[&str] = if key.log {
+        &[
+            "Work started (date, time and timezone)",
+            "Work ended (optional)",
+        ]
+    } else {
+        &["Assignee (slug or identity)"]
+    };
     for (i, name) in parts.iter().enumerate() {
         let slot = Slot::Row(key.id, i as u8);
         let text = st.texts.borrow().get(&slot).cloned().unwrap_or_default();
@@ -602,7 +785,6 @@ fn row(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>, key:
         let f = input(w, r, st, name, false, false, &text);
         fm.inputs.borrow_mut().insert(slot, f);
     }
-    // What narrows the matches reads this row's fields from now on (RC28, RC29).
     let rows_built = w.peek(fm.built).unwrap_or(0);
     w.set(fm.built, rows_built.wrapping_add(1));
     let s = st.clone();
@@ -610,13 +792,23 @@ fn row(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>, key:
         if w.peek(s.pending).unwrap_or(false) {
             return;
         }
-        let all: Vec<RowKey> = w.peek(s.rows).unwrap_or_default().into_iter().filter(|k| *k != key).collect();
+        let all: Vec<RowKey> = w
+            .peek(s.rows)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|k| *k != key)
+            .collect();
         w.set(s.rows, all);
-        s.texts.borrow_mut().retain(|slot, _| !matches!(slot, Slot::Row(id, _) if *id == key.id));
+        s.texts
+            .borrow_mut()
+            .retain(|slot, _| !matches!(slot, Slot::Row(id, _) if *id == key.id));
     });
-    // The row's fields leave the form with it.
     let f = fm.clone();
-    w.on_cleanup(move |_| f.inputs.borrow_mut().retain(|slot, _| !matches!(slot, Slot::Row(id, _) if *id == key.id)));
+    w.on_cleanup(move |_| {
+        f.inputs
+            .borrow_mut()
+            .retain(|slot, _| !matches!(slot, Slot::Row(id, _) if *id == key.id))
+    });
     r
 }
 
@@ -624,8 +816,6 @@ fn row(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>, key:
 /// Title or Slug while either has the keyboard.
 fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let (item, find) = (fm.item, fm.find);
-    // Each field that is not blank narrows them: its text, trimmed and lower-cased (RC25); spaces
-    // at the ends and letter case change nothing (RC36).
     let f = fm.clone();
     let rows = st.rows;
     let conditions: Memo<(Vec<(Arc<str>, Arc<str>)>, Narrow)> = w.memo(move |w| {
@@ -636,15 +826,23 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
                 c.push((Arc::from(i.field()), Arc::from(t)));
             }
         }
-        // Beyond the fields (RC26–RC29): only Commands in the Command form; the draft editor's
-        // chips; each assignee row and each work-log row that is not blank.
-        let mut narrow = Narrow { commands: f.mode == Mode::Command, ..Narrow::default() };
+        let mut narrow = Narrow {
+            commands: f.mode == Mode::Command,
+            ..Narrow::default()
+        };
         let draft = f.draft.borrow().clone();
         if let Some(h) = draft {
             for entry in h.entries(w) {
                 if let Some(a) = DraftAssertion::from_entry(&entry) {
-                    let part = |p: &Option<Arc<str>>| Arc::<str>::from(p.as_deref().unwrap_or("").trim().to_lowercase());
-                    narrow.assertions.push([Arc::from(a.predicate.trim().to_lowercase()), part(&a.object), Arc::from(a.quantity.as_deref().unwrap_or("").trim()), part(&a.unit)]);
+                    let part = |p: &Option<Arc<str>>| {
+                        Arc::<str>::from(p.as_deref().unwrap_or("").trim().to_lowercase())
+                    };
+                    narrow.assertions.push([
+                        Arc::from(a.predicate.trim().to_lowercase()),
+                        part(&a.object),
+                        Arc::from(a.quantity.as_deref().unwrap_or("").trim()),
+                        part(&a.unit),
+                    ]);
                 }
             }
         }
@@ -662,26 +860,36 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         }
         (c, narrow)
     });
-    let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
-    let demand = SubDemand { live: true, window: 0..FIND, fields, keys_only: false };
-    // The matches shown stay until the answer to the newer conditions lands (Content's C-124):
-    // the list never empties between two keys.
+    let fields: Arc<[FieldId]> = ["head", "slug"]
+        .iter()
+        .filter_map(|n| w.schema.id(n))
+        .collect();
+    let demand = SubDemand {
+        live: true,
+        window: 0..FIND,
+        fields,
+        keys_only: false,
+    };
     w.keep_rows_on_reissue(find);
     let hidden = st.hidden;
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {
         let (c, narrow) = w.read(conditions);
         w.untrack(|w| {
-            w.open_query(item, find, RecordQuery::Find { conditions: c, narrow }.to_query(), demand.clone());
-            // A change to the conditions shows the list again from its first row (RC36, RC40).
+            w.open_query(
+                item,
+                find,
+                RecordQuery::Find {
+                    conditions: c,
+                    narrow,
+                }
+                .to_query(),
+                demand.clone(),
+            );
             set_highlight(w, &s, &f, 0);
             w.set(hidden, false);
         });
     });
-    // Which of Title and Slug has the keyboard (RC31); moving between them shows the list again
-    // from its first row (RC36, RC40). A press on the matches puts the keyboard in their popup
-    // for a moment (the Stage focuses the item a press hits): they stay under their field, so the
-    // press still finds its row, and the keyboard goes back to the field (below).
     let f = fm.clone();
     let which: Memo<Option<NodeIdx>> = w.memo(move |w| {
         let focus = w.focus_tracked();
@@ -689,14 +897,19 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         if at.is_some() && at == f.popup.get() {
             return f.anchor.get();
         }
-        [Input::Title, Input::Slug].into_iter().filter_map(|i| f.node(Slot::Field(i))).find(|n| at == Some(item) && focus == Some(*n))
+        [Input::Title, Input::Slug]
+            .into_iter()
+            .filter_map(|i| f.node(Slot::Field(i)))
+            .find(|n| at == Some(item) && focus == Some(*n))
     });
-    // The matches never keep the keyboard (RC31): it goes back to the field they are under.
     let f = fm.clone();
     w.effect(move |w| {
         let _ = w.focus_tracked();
         let at = w.focus.map(|(i, _)| i);
-        if at.is_some() && at == f.popup.get() && let Some(a) = f.anchor.get() {
+        if at.is_some()
+            && at == f.popup.get()
+            && let Some(a) = f.anchor.get()
+        {
             w.untrack(|w| w.set_focus(Some(a)));
         }
     });
@@ -709,14 +922,19 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
             });
         }
     });
-    // Rows arriving put the highlight on the first again (RC36).
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {
         let _ = w.sub_keys(find);
         w.untrack(|w| set_highlight(w, &s, &f, 0));
     });
     let pending = st.pending;
-    let anchor: Memo<Option<NodeIdx>> = w.memo(move |w| if w.get(pending) || w.get(hidden) { None } else { w.read(which) });
+    let anchor: Memo<Option<NodeIdx>> = w.memo(move |w| {
+        if w.get(pending) || w.get(hidden) {
+            None
+        } else {
+            w.read(which)
+        }
+    });
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {
         let a = w.read(anchor);
@@ -730,41 +948,58 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
             }
         });
     });
-    // Up, Down, Enter and Escape on Title and Slug, before their editing (RC37–RC40).
     for i in [Input::Title, Input::Slug] {
-        let Some(n) = fm.node(Slot::Field(i)) else { continue };
+        let Some(n) = fm.node(Slot::Field(i)) else {
+            continue;
+        };
         let (s, f) = (st.clone(), fm.clone());
-        w.rows.handlers.entry(n).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| list_key(w, &s, &f, n, ks, mods, repeat)));
+        w.rows.handlers.entry(n).or_default().key_mods =
+            Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
+                list_key(w, &s, &f, n, ks, mods, repeat)
+            }));
     }
 }
 
 /// The text of the field in `slot` as a condition reads it — trimmed, lower-cased — followed as
 /// it is typed; blank when the form has no such field.
 fn typed(w: &mut World, fm: &Form, slot: Slot) -> String {
-    let Some(n) = fm.node(slot) else { return String::new() };
-    w.field_value(n).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default()
+    let Some(n) = fm.node(slot) else {
+        return String::new();
+    };
+    w.field_value(n)
+        .map(|(t, _)| t.trim().to_lowercase())
+        .unwrap_or_default()
 }
 
 /// A key on Title or Slug for the matches; true when it was used.
-fn list_key(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, n: NodeIdx, ks: u32, mods: Mods, repeat: bool) -> bool {
+fn list_key(
+    w: &mut World,
+    st: &Rc<CastleState>,
+    fm: &Rc<Form>,
+    n: NodeIdx,
+    ks: u32,
+    mods: Mods,
+    repeat: bool,
+) -> bool {
     if w.peek(st.pending).unwrap_or(false) {
-        // While creating, the list and every key wait (RC42, RC62).
         return ks != keysym::TAB;
     }
     if modified(mods) || w.fields.get(&n).is_some_and(|f| f.field.is_composing()) {
         return false;
     }
     let hidden = w.peek(st.hidden).unwrap_or(false);
-    // The rows shown: at most the first hundred matches (RC34).
     let count = (w.sub_keys(fm.find).len() as u32).min(FIND);
     match ks {
         keysym::UP | keysym::DOWN => {
             if hidden {
                 w.set(st.hidden, false);
             } else if !repeat && count > 0 {
-                // One row a press, stopping at either end (RC37).
                 let h = w.peek(st.highlight).unwrap_or(0).min(count - 1);
-                let next = if ks == keysym::UP { h.saturating_sub(1) } else { (h + 1).min(count - 1) };
+                let next = if ks == keysym::UP {
+                    h.saturating_sub(1)
+                } else {
+                    (h + 1).min(count - 1)
+                };
                 set_highlight(w, st, fm, next);
                 if let Some(list) = fm.list.get() {
                     w.list_scroll_to(list, next);
@@ -774,16 +1009,17 @@ fn list_key(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, n: NodeIdx, ks: 
         }
         keysym::RETURN | KP_ENTER => {
             w.set(st.hidden, false);
-            // The highlighted match opens; nothing without one (RC38: Enter never creates).
             let h = w.peek(st.highlight).unwrap_or(0);
-            let record = w.sub_keys(fm.find).get(h as usize).map(|k| w.sub_record(fm.find, *k).unwrap_or(*k));
+            let record = w
+                .sub_keys(fm.find)
+                .get(h as usize)
+                .map(|k| w.sub_record(fm.find, *k).unwrap_or(*k));
             if let Some(r) = record {
                 chosen(w, st, fm, r);
             }
             true
         }
         keysym::ESCAPE => {
-            // Escape hides the list, and does nothing else: it never closes the form (RC40, RC73).
             w.set(st.hidden, true);
             true
         }
@@ -797,7 +1033,6 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
     let build: Builder = Rc::new(move |w: &mut World, _item, root| matches_rows(w, root, &s, &f));
     let (s, f) = (st.clone(), fm.clone());
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-        // A press outside hides the list until something shows it again (RC40).
         if !f.closing.get() && f.live.get() {
             f.popup.set(None);
             f.anchor.set(None);
@@ -805,7 +1040,18 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
             w.set(s.hidden, true);
         }
     });
-    let p = popup::open(w, anchor, PopupDef { title: "Matches".into(), size: LIST_SIZE, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    let p = popup::open(
+        w,
+        anchor,
+        PopupDef {
+            title: "Matches".into(),
+            size: LIST_SIZE,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
     fm.popup.set(p);
     fm.anchor.set(p.map(|_| anchor));
 }
@@ -814,73 +1060,148 @@ fn open_matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, anchor: Node
 /// query (RC33–RC35).
 fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>) {
     let find = fm.find;
-    // The old list: "Panel background", an accent border at "Control border thickness", square.
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0).gap(2.0).clip(), Visual { fill: kit::PANEL, border: lince_controls::look::EDGE, border_colour: kit::ACCENT, radius: 0.0, shadow: None });
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(4.0)
+            .gap(2.0)
+            .clip(),
+        Visual {
+            fill: kit::PANEL,
+            border: lince_controls::look::EDGE,
+            border_colour: kit::ACCENT,
+            radius: 0.0,
+            shadow: None,
+        },
+    );
     let (head, slug) = (w.schema.id("head"), w.schema.id("slug"));
     let (s, f) = (st.clone(), fm.clone());
-    let row: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let record = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.sub_keys(find).get(i).map(|k| w.sub_record(find, *k).unwrap_or(*k))
-        });
-        let r = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad_xy(8.0, 6.0), Visual::NONE);
-        let label = move |w: &mut World| -> Arc<str> {
-            let Some(rec) = w.read(record) else { return Arc::from("") };
-            let title = head.map(|h| w.cell(rec, h).display()).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| Arc::from("Untitled"));
-            match slug.map(|sf| w.cell(rec, sf).display()).filter(|t| !t.trim().is_empty()) {
-                Some(sl) => Arc::from(format!("{title}  @{sl}")),
-                None => title,
-            }
-        };
-        let (s2, f2) = (s.clone(), f.clone());
-        kit::text_button(w, r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), label, move |w| {
-            if let Some(rec) = w.untrack(|w| w.read(record)) {
-                chosen(w, &s2, &f2, rec);
-            }
-        });
-        // The row says which match it shows (a pooled row is bound again), and takes the
-        // highlight's look if it is that one; moves of the highlight restyle it from outside.
-        let (highlight, f3) = (s.highlight, f.clone());
-        w.effect(move |w| {
-            let i = w.get(index);
-            w.untrack(|w| {
-                let mut rows = f3.rows_at.borrow_mut();
-                rows.retain(|_, n| *n != r);
-                rows.insert(i, r);
-                drop(rows);
-                w.set_visual(r, row_visual(w.peek(highlight) == Some(i)));
+    let row: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let record = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.sub_keys(find)
+                    .get(i)
+                    .map(|k| w.sub_record(find, *k).unwrap_or(*k))
             });
+            let r = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(ROW_H))
+                    .pad_xy(8.0, 6.0),
+                Visual::NONE,
+            );
+            let label = move |w: &mut World| -> Arc<str> {
+                let Some(rec) = w.read(record) else {
+                    return Arc::from("");
+                };
+                let title = head
+                    .map(|h| w.cell(rec, h).display())
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| Arc::from("Untitled"));
+                match slug
+                    .map(|sf| w.cell(rec, sf).display())
+                    .filter(|t| !t.trim().is_empty())
+                {
+                    Some(sl) => Arc::from(format!("{title}  @{sl}")),
+                    None => title,
+                }
+            };
+            let (s2, f2) = (s.clone(), f.clone());
+            kit::text_button(
+                w,
+                r,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(14.0, kit::INK),
+                label,
+                move |w| {
+                    if let Some(rec) = w.untrack(|w| w.read(record)) {
+                        chosen(w, &s2, &f2, rec);
+                    }
+                },
+            );
+            let (highlight, f3) = (s.highlight, f.clone());
+            w.effect(move |w| {
+                let i = w.get(index);
+                w.untrack(|w| {
+                    let mut rows = f3.rows_at.borrow_mut();
+                    rows.retain(|_, n| *n != r);
+                    rows.insert(i, r);
+                    drop(rows);
+                    w.set_visual(r, row_visual(w.peek(highlight) == Some(i)));
+                });
+            });
+            let f4 = f.clone();
+            w.on_cleanup(move |_| f4.rows_at.borrow_mut().retain(|_, n| *n != r));
+            r
         });
-        let f4 = f.clone();
-        w.on_cleanup(move |_| f4.rows_at.borrow_mut().retain(|_, n| *n != r));
-        r
-    });
-    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    let mut ll = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0));
     ll.max[1] = LIST_SIZE[1];
-    let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, row);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Matches".into()), ..Default::default() });
+    let list = w.list(
+        col,
+        ll,
+        Visual::NONE,
+        ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        row,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Matches".into()),
+            ..Default::default()
+        },
+    );
     fm.list.set(Some(list));
     let f5 = fm.clone();
     w.on_cleanup(move |_| f5.rows_at.borrow_mut().clear());
-    // At most a hundred rows (RC34): the query's window holds their values; every match's key
-    // comes, so the line under them can say how many there are.
     w.effect(move |w| {
         let n = (w.sub_keys(find).len() as u32).min(FIND);
         w.untrack(|w| w.set_list_count(list, n));
     });
-    let none = if fm.mode == Mode::Command { NO_COMMANDS } else { NO_MATCHES };
-    let state = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| {
-        let n = w.sub_keys(find).len();
-        match w.store.subs.get(&find) {
-            Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
-            Some(s) if s.rev == 0 => Arc::from(LOADING),
-            Some(_) if n == 0 => Arc::from(none),
-            Some(_) if n > FIND as usize => Arc::from(format!("{FIND} of {n} matches shown. Keep typing to narrow the list.")),
-            None => Arc::from(LOADING),
-            _ => Arc::from(""),
-        }
-    });
-    w.semantics(state, Semantics { role: Role::Label, name: Some("Matches status".into()), live: Some(Live::Polite), ..Default::default() });
+    let none = if fm.mode == Mode::Command {
+        NO_COMMANDS
+    } else {
+        NO_MATCHES
+    };
+    let state = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(13.0, kit::INK),
+        move |w| {
+            let n = w.sub_keys(find).len();
+            match w.store.subs.get(&find) {
+                Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
+                Some(s) if s.rev == 0 => Arc::from(LOADING),
+                Some(_) if n == 0 => Arc::from(none),
+                Some(_) if n > FIND as usize => Arc::from(format!(
+                    "{FIND} of {n} matches shown. Keep typing to narrow the list."
+                )),
+                None => Arc::from(LOADING),
+                _ => Arc::from(""),
+            }
+        },
+    );
+    w.semantics(
+        state,
+        Semantics {
+            role: Role::Label,
+            name: Some("Matches status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
 }
 
 /// The castle shows `record` in place of the form (RC47, RC66): everything typed goes, the
@@ -906,7 +1227,14 @@ fn chosen(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, record: RecordId) 
     fm.close_popup(w);
     w.set(st.message, Some(Arc::from(OPENING_COMMAND)));
     let (name, root) = (w.rt.event_name(COMMAND_CHOSEN), w.rt.root());
-    w.emit(root, name, Rc::new(CommandChosen { castle: fm.item, record }));
+    w.emit(
+        root,
+        name,
+        Rc::new(CommandChosen {
+            castle: fm.item,
+            record,
+        }),
+    );
 }
 
 /// The Command form's "Create" (RC68–RC71): the title trimmed ("Command" when blank), the slug
@@ -917,15 +1245,26 @@ fn create_command(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         return;
     }
     let head = fm.text(w, Slot::Field(Input::Title)).trim().to_string();
-    let slug = fm.text(w, Slot::Field(Input::Slug)).trim().trim_start_matches('@').to_string();
-    let action = RecordAction::CreateCommand { head: Arc::from(if head.is_empty() { "Command" } else { head.as_str() }), slug: (!slug.is_empty()).then(|| Arc::from(slug.as_str())), script: Arc::from(fm.text(w, Slot::Field(Input::Description))) };
+    let slug = fm
+        .text(w, Slot::Field(Input::Slug))
+        .trim()
+        .trim_start_matches('@')
+        .to_string();
+    let action = RecordAction::CreateCommand {
+        head: Arc::from(if head.is_empty() {
+            "Command"
+        } else {
+            head.as_str()
+        }),
+        slug: (!slug.is_empty()).then(|| Arc::from(slug.as_str())),
+        script: Arc::from(fm.text(w, Slot::Field(Input::Description))),
+    };
     send(w, st, fm, &action);
 }
 
 /// "Create" (RC49–RC67).
 fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     if w.peek(st.pending).unwrap_or(false) {
-        // Pressing it twice creates once (RC62).
         return;
     }
     if fm.mode == Mode::Command {
@@ -936,24 +1275,30 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         w.set(st.message, Some(Arc::from(COMPOSING)));
         return;
     }
-    // Every text as typed, read once.
-    let typed: FxHashMap<Input, String> = Input::ALL.iter().map(|i| (*i, fm.text(w, Slot::Field(*i)))).collect();
+    let typed: FxHashMap<Input, String> = Input::ALL
+        .iter()
+        .map(|i| (*i, fm.text(w, Slot::Field(*i))))
+        .collect();
     let text = |i: Input| typed.get(&i).cloned().unwrap_or_default();
     let given = |t: String| -> Option<Arc<str>> {
         let t = t.trim();
         (!t.is_empty()).then(|| Arc::from(t))
     };
     let estimate = given(text(Input::Estimate));
-    if estimate.as_deref().is_some_and(|e| e.parse::<f64>().is_err()) {
+    if estimate
+        .as_deref()
+        .is_some_and(|e| e.parse::<f64>().is_err())
+    {
         w.set(st.message, Some(Arc::from(BAD_ESTIMATE)));
         return;
     }
-    // The draft editor's chips and whatever parses in its text (RC52); its syntax errors refuse
-    // (RC57).
     let draft = fm.draft.borrow().clone();
     let mut assertions: Vec<DraftAssertion> = match &draft {
         Some(h) => match h.take_json(w) {
-            Ok(entries) => entries.iter().filter_map(|e| DraftAssertion::from_entry(e)).collect(),
+            Ok(entries) => entries
+                .iter()
+                .filter_map(|e| DraftAssertion::from_entry(e))
+                .collect(),
             Err(reason) => {
                 w.set(st.message, Some(reason));
                 return;
@@ -961,9 +1306,6 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         },
         None => Vec::new(),
     };
-    // The creation defaults of the Areas the form is in (`lince_component_hosts::CreationDefaults`):
-    // their Assertions join the form's, their file origin goes with the Program; Areas that
-    // disagree refuse the creation, in their words.
     if let Some(defaults) = w.ext::<lince_component_hosts::CreationDefaults>() {
         match (defaults.0)(w, fm.item, &st.identity) {
             Ok(entries) => {
@@ -980,14 +1322,21 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         }
     }
     let keys = w.peek(st.rows).unwrap_or_default();
-    let assignees: Vec<Arc<str>> = keys.iter().filter(|k| !k.log).filter_map(|k| given(fm.text(w, Slot::Row(k.id, 0)))).collect();
+    let assignees: Vec<Arc<str>> = keys
+        .iter()
+        .filter(|k| !k.log)
+        .filter_map(|k| given(fm.text(w, Slot::Row(k.id, 0))))
+        .collect();
     let logs: Vec<(Arc<str>, Option<Arc<str>>)> = keys
         .iter()
         .filter(|k| k.log)
         .filter_map(|k| {
-            let (start, end) = (given(fm.text(w, Slot::Row(k.id, 0))), given(fm.text(w, Slot::Row(k.id, 1))));
-            // A row with only its end goes too: the backend refuses it (RC60).
-            (start.is_some() || end.is_some()).then(|| (start.unwrap_or_else(|| Arc::from("")), end))
+            let (start, end) = (
+                given(fm.text(w, Slot::Row(k.id, 0))),
+                given(fm.text(w, Slot::Row(k.id, 1))),
+            );
+            (start.is_some() || end.is_some())
+                .then(|| (start.unwrap_or_else(|| Arc::from("")), end))
         })
         .collect();
     let action = RecordAction::Create {
@@ -1017,7 +1366,10 @@ fn send(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, action: &RecordActio
         w.set(s.pending, false);
         match result {
             Ok(()) => match w.untrack(|w| w.receipt(id)) {
-                Some(ReceiptState::Accepted { created: Some(record), .. }) => {
+                Some(ReceiptState::Accepted {
+                    created: Some(record),
+                    ..
+                }) => {
                     if f.live.get()
                         && let Some(h) = f.draft.borrow().clone()
                     {
@@ -1027,7 +1379,6 @@ fn send(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, action: &RecordActio
                 }
                 _ => w.set(s.message, Some(Arc::from(NO_RECORD))),
             },
-            // The backend's text as sent; every value stays (RC63, RC64).
             Err(reason) => w.set(s.message, Some(reason)),
         }
     });
@@ -1041,7 +1392,11 @@ mod tests {
     fn an_identity_is_a_record_uid_and_new_each_time() {
         let a = identity();
         assert!(a.starts_with("r_") && a.len() == 28, "{a}");
-        assert!(a[2..].bytes().all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b)));
+        assert!(
+            a[2..]
+                .bytes()
+                .all(|b| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&b))
+        );
         assert_ne!(identity(), a);
     }
 }

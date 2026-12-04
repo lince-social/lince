@@ -6,8 +6,7 @@ development program, on a development data directory of its own
 (`$XDG_DATA_HOME/lince-interface/dev`, or `--data DIR`, or `LINCE_INTERFACE_DATA`). It opens the
 saved scene, starts the Stage, Content, Dynamics and the backend in one process, connects them,
 and runs the workloads that measure them. The mobile app's presentation is a separate crate,
-`crates/mobile-presentation`. Design: `.agents/reports/interface-architecture/04-tuned-architecture.md`
-(`05n` threads and queues, `05h` start-up, `05o` the workloads). Every choice that fills a gap
+`crates/mobile-presentation`. Every choice that fills a gap
 in the design is in [`DECISIONS.md`](DECISIONS.md) (J-* for the journal and scene, P-* for the
 program); this file does not repeat them.
 
@@ -376,7 +375,7 @@ the new limits.
 | Program windows (`src/programs.rs`) | yes: Compositor as the Stage's extension; input; Xwayland; drops; capture; explicit sync | end-to-end test with a real Wayland client (frame offset) | ghostty smoke run |
 | Fixtures (`src/fixtures.rs`) | yes: 1,300 Records, 2,000 links, the daily scene, the relation Area | 3 tests | 138 s through the engine (debug) |
 | Window (`src/window.rs`) | yes: five faces (Lato Regular, DejaVu Sans Mono, Lato Bold, Italic, Bold Italic: Content's bold and italic, C-101); the relation view through the Stage's graph path with the Dynamics thread (P-27); the journal as the Stage's sink (J-21); H3 and H1 through the Stage's pointer; time to rest; per-input latency; slow frames; Content and the Cell started with the window (P-32); void phases marked (P-34); `--terminal`, `--editor`, `--elements`, `--snapshot` scenarios | 7 tests | g1, g2 (below); round 3: see "Round 3" |
-| Default elements (`src/elements.rs`) | yes (P-31): seeded once per workspace, restored on the Stage's thread before the first frame, declared in Content; moves saved as pins | 5 tests, one on the null Stage across a restart | `check-elements.sh` (round 3) |
+| Default elements (`src/elements.rs`) | yes (P-31): seeded once per workspace, restored on the Stage's thread before the first frame, declared in Content; moves saved as pins | 5 tests, one on the null Stage across a restart | round 3 |
 | Terminal (`window.rs`, P-33) | yes: sessions start their program through the Backend's `adapter::terminal`; a monospace face | — | `VARIANTS=terminal` (round 3) |
 | Programs' fullscreen (`src/programs.rs`) | yes: a program's fullscreen request fills the output above the pinned controls | — | — |
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
@@ -394,7 +393,7 @@ the new limits.
 | Park-mode timeline (`programs.rs` `GlueEvents`, `window.rs` `timeline`) | yes (round 6): the run record's per-second timeline — frames, late ones by cause, Stage CPU, overruns, and the glue's commits, buffers, releases, dones, buffers held, longest hold, commit → present | — | first on fast-r7 |
 | Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
 | Saved groups (`adding::saved_groups`, `regroup`, P-40) | yes: the open workspace's groups made Stage groups at load (`Stage::group_rows`) | a null-Stage restart test (grouped by GROUP, saved, placed again: moved and selected whole) | — |
-| Memory audit (`src/memory.rs`, `src/heap_audit.rs`, P-57, P-64) | yes (round 9): the whole sample from inside the process (smaps groups with thread stacks and glibc arenas, mallinfo2, GPU ledger and DRM, Content, threads by name, resident code pages); `--features heap-audit`: the live Rust heap by allocating thread, and (round 10) every glibc heap and thread pair with its live bytes, joined by `scripts/memory-heaps.py`; `--switch`'s rest sample after the start-up trim (round 10); `--features jemalloc` for the comparison | unit tests (groups, this process, the trim, the trimmer, the pairs across heaps) | rounds 9 and 10 (below) |
+| Memory audit (`src/memory.rs`, `src/heap_audit.rs`, P-57, P-64) | yes (round 9): the whole sample from inside the process (smaps groups with thread stacks and glibc arenas, mallinfo2, GPU ledger and DRM, Content, threads by name, resident code pages); `--features heap-audit`: the live Rust heap by allocating thread, and (round 10) every glibc heap and thread pair with its live bytes, joined into one table per heap; `--switch`'s rest sample after the start-up trim (round 10); `--features jemalloc` for the comparison | unit tests (groups, this process, the trim, the trimmer, the pairs across heaps) | rounds 9 and 10 (below) |
 | Trim after start-up and releases (`src/memory.rs`, P-58) | yes (round 9): a lowered `trim` thread, `malloc_trim(0)` 8 s after start and after ≥ 16 Content releases (checked 2.3 s after a switch); `--no-trim` | unit test (one trim per burst) | round 9 (below) |
 | Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
 | Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
@@ -448,7 +447,7 @@ the host's timeout): left out.
 Tests at the round's commit: lince-interface 65 pass, 4 ignored (23:54); the Stage's lib and null
 tests 289 pass in 22 binaries (23:25, covering the Stage's `dyn_watch`).
 
-- Default elements (P-31), `check-elements.sh` under the lock (21:44, debug backend, 1920 × 1052
+- Default elements (P-31) (21:44, debug backend, 1920 × 1052
   window at 60 Hz; `target/next-runs/r3-elements`): seeded once (8 placements), restored in every
   later run exactly where the saved pins put them (corner mark (11, 1041), toolbar (380, 1028));
   first frame 385–435 ms, elements live (the corner mark's hit map in a flipped frame) 418–479 ms,
@@ -461,10 +460,10 @@ tests 289 pass in 22 binaries (23:25, covering the Stage's `dyn_watch`).
   click, Delete, the dialog's Delete from the keyboard: one batch) and stayed removed after a
   restart (7 elements). First frame 355–599 ms, Cell open 0.81–0.97 s; elements live 841–1100 ms,
   later than at 21:44 (418–479 ms): Niri opened that window off screen on the narrow panel until
-  `window.sh` focused it, and a window it does not show composes frames it never presents (the
-  record now has `first_presented_ms`, and `window.sh` focuses the window as soon as it exists).
+  the harness focused it, and a window it does not show composes frames it never presents (the
+  record now has `first_presented_ms`, and the window was then focused as soon as it existed).
   To confirm with the next build.
-- Programs natively under Niri (`programs.sh`, 22:02–22:08, the machine not quiet: builds
+- Programs natively under Niri (22:02–22:08, the machine not quiet: builds
   running, see `not-quiet.txt`; `target/next-runs/r3-programs`): Firefox 160 with a fresh profile
   playing the local 1080p60 H.264 video, windowed (1920 × 967): 60.0 frames a second decoded,
   dropped 17 (13–99) of about 1,700 in 28 s, Firefox's process tree 0.69 cores (0.59–0.90);
@@ -480,10 +479,10 @@ Conditions: the HDMI output was disconnected, so every window ran on the laptop 
 1366 × 768 at 60.06 Hz; the window 1366 × 740), in the scope (P-29), at nice 5; the fast build is
 `target/next-runs/bin/lince-interface-fast-r4` (built 00:29–00:55 from 178e9ebe plus the working tree,
 which then held Dynamics' mid-edit pre-layout: its graph-layout figures are not Dynamics' own;
-`main` asked for a rebuild after Dynamics commits). From now on `build-measure.sh build` writes
-the tree it starts from beside the binary (`lince-interface.tree.txt`).
+`main` asked for a rebuild after Dynamics commits). From then on each measured build wrote
+the tree it started from beside the binary (`lince-interface.tree.txt`).
 
-- **The elements-live figure was the harness** (`check-elements.sh`, fast build, 01:01–01:12, not
+- **The elements-live figure was the harness** (fast build, 01:01–01:12, not
   quiet: the Compositor's lince-interface test build compiled; `target/next-runs/r4-elements`): elements
   live 1–19 ms after the first presented frame in every run — runs 2–4: first frame 341–367 ms,
   first presented 349–386 ms, elements live 368–387 ms; the cold first run 744 / 771 / 790 ms.
@@ -531,7 +530,7 @@ Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 ×
   time, wheel p50 3.2 ms; typing key p50 5.7 ms, p95 12.1 ms. Start-up: first frame 308 ms, Cell
   open 270–310 ms, cards shown about 490 ms. **Images: 0 of 100 landed** — the workload's camera
   (fit at 0.333 on this panel) kept every picture a summary (P-43, fixed for the next build).
-- **Programs on r4b** (`scripts/programs.sh`, after two script fixes: the play time read bash's
+- **Programs on r4b** (after two harness fixes: the play time read bash's
   `SECONDS`, so runs were 8 s; `lince_firefox` waited for the quality server, so the in-lince
   Firefox run had never finished; `target/next-runs/r5-fast-firefox`, `r5-fast-vkcube`, 05:44–06:03):
   Firefox windowed natively 59.99 fps decoded, 14 (12–15) dropped of about 2,040 (0.7 %), 0.87
@@ -557,8 +556,8 @@ Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 ×
   Firefox has 3 surfaces (a toplevel, two subsurfaces): the 5,500 commits a second of r4b were a
   spin, not many surfaces. After DR-52 an owed frame callback on an idle output is not answered
   (≈2 a second), so Firefox stops painting while its page still reports every frame decoded
-  (`getVideoPlaybackQuality` counts decoding, not display; `programs-summary.py` now prints the
-  glue's commits per second, the figure that shows painting). Render has it as its top priority;
+  (`getVideoPlaybackQuality` counts decoding, not display; the glue's commits per second are
+  the figure that shows painting). Render has it as its top priority;
   rerun this set on a fresh build after its fix. **mpv's drop counts are missing**: the
   Compositor's `mpv-stats.lua` dumps at `end-file`, after `--length` has ended playback, when only
   `display-fps` is left — dump on a timer at `PLAY_SECONDS − 1` instead.
@@ -568,10 +567,8 @@ Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 ×
 ### Round 6 (26 November)
 
 Conditions: the laptop panel (eDP-1, 1366 × 768 at 60.06 Hz; the window 1366 × 740), in the scope
-(P-29), at nice 5, under the lock with the build cap on (07 §4: guarded builds share one core while
-a measurer holds the lock); the binary `target/next-runs/bin/lince-interface-fast-r6`, built 07:18–07:38
-from a **clean snapshot of f1d69966** (render's DR-55, 443fdd38, included; `scripts/build-snapshot.sh`,
-its tree beside it); 3 runs each, native and inside interleaved in each hold; medians (range).
+(P-29), at nice 5, with builds capped to one core; the binary `target/next-runs/bin/lince-interface-fast-r6`, built 07:18–07:38
+from a **clean snapshot of f1d69966** (render's DR-55, 443fdd38, included; its tree beside it); 3 runs each, native and inside interleaved in each hold; medians (range).
 
 - **Firefox paints inside lince-interface again** (DR-55; one windowed run first, `r6-ff-check`, 07:43):
   its video subsurface 4,899 commits, 2,496 frame dones (59.4/s) and 2,390 buffers (56.9/s) in
@@ -592,10 +589,10 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
 
   By thread inside, Firefox: stage 47–54 ms/s at 532–591 wakeups/s, present0 8–10 ms/s at ~57/s,
   the nested host's readers `wl-tap` and `wl-seat` 5–6 ms/s at ~230/s each, `pump_events` 4 ms/s
-  at ~200/s, watchdog 1.9 ms/s at ~125/s (`programs-summary.py` prints each run's table).
+  at ~200/s, watchdog 1.9 ms/s at ~125/s.
   Round 5 counted lince-interface inside the program's cores (its command line names the program):
-  `programs.sh` now counts from the `sh -c` lince-interface starts it with.
-- **Firefox's drops inside lince-interface come in bursts** (`scripts/programs-timeline.py`): 2–4 a
+  it is now counted from the `sh -c` lince-interface starts it with.
+- **Firefox's drops inside lince-interface come in bursts**: 2–4 a
   windowed run of 2–4 s each at 20–28 drops a second, at different times in each run; native
   windowed has none (a 5–7-drop second at ~28 s of playback in every run, native and inside: the
   video or Firefox). No burst lines up with a late Stage frame or a watchdog overrun. `main`'s two
@@ -630,9 +627,8 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   `r8-vk-mpv` 11:58–12:07, the fixed cap; 3 runs each, native and inside interleaved in each
   hold; lince-interface's window `window0` 1920 × 1052 at 60 Hz on the HDMI monitor, in its scope at
   nice 5; load 1.1–2.7, package 69–93 °C, median 82). Medians (range); `summary.txt` in each
-  directory. (`r8-firefox` is void: programs.sh ran outside the development shell, so lince-interface
-  did not start, missing libxkbcommon. Run it as `nix develop .#interface -c
-  crates/interface/scripts/programs.sh …`.)
+  directory. (`r8-firefox` is void: it ran outside the development shell, so lince-interface
+  did not start, missing libxkbcommon.)
 
   | | Native under Niri | Inside lince-interface |
   | --- | --- | --- |
@@ -655,10 +651,9 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   (about 7.7 wakeups a frame of a 60 Hz video). One outlier: kiosk inside run 1, where the Stage
   made a frame at every other vblank for the whole run (frame interval p50 33.3 ms, GPU p50 4.1 ms
   against 2.1 ms in runs 2–3) and Firefox followed at 31 buffers a second (1,156 drops); told to
-  render through `main` (`programs-timeline.py target/next-runs/r8-firefox2 firefox-lince-fs-1`).
+  render through `main` (`target/next-runs/r8-firefox2`, `firefox-lince-fs-1`).
 
-- **The debug half of the workload set** (`measure-window.sh`, 3 runs each, inside the dev shell,
-  the watcher armed; the debug-backend build `lince-interface-debug-r8`, 38647b8d plus other
+- **The debug half of the workload set** (3 runs each, inside the dev shell; the debug-backend build `lince-interface-debug-r8`, 38647b8d plus other
   workstreams' uncommitted work (its tree file beside it), `r8-debug-a`/`-b` 13:09–13:25; the fast
   build `lince-interface-fast-r8`, `r8-fast-a`/`-b` 13:27–13:35; window0 1920 × 1052 at 60 Hz):
   every phase on time in every run of both builds (pan, zoom, drag, H1 drag+pan and settling,
@@ -712,9 +707,9 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
 
 ### Round 9 (26 November, evening)
 
-- **The memory audit** (P-57; `scripts/memory-audit.sh`, `memory-summary.py`, `memory-code.py`;
+- **The memory audit** (P-57;
   `target/next-runs/r11-mem` and `r11-audit`; fast-r11 = a clean snapshot of 41ce7d86, window0 at
-  60 Hz, under the lock, the watcher armed, 3 runs (heap-audit 2), medians). The cards session
+  60 Hz, 3 runs (heap-audit 2), medians). The cards session
   rests at **230.8 MiB**: glibc's thread arenas 117 resident, the binary's code 69.5 (of 239 MiB of
   functions) and read-only data 23.3, the Vulkan driver 4.7, libc 4.1, thread stacks 2.0 (51
   threads), other anonymous 6.5; glibc 106.5 MiB in use + 33.5 free; GPU 86 MiB by DRM (the Stage's
@@ -809,7 +804,7 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   parser, so every `cargo` call rebuilt the parser and every crate above lingua. A snapshot check
   of lince-interface with nothing changed went from 8 min 2 s to 1.3 to 1.5 s. Details in
   `crates/transport/HANDOFF.md`, item 7 of the approved backend fixes.
-- **Tests build with the plain profile** (`build-measure.sh test`, `check`, `clippy`): the
+- **Tests build with the plain profile** (`test`, `check`, `clippy`): the
   frame-path optimisation overrides are for `build` only. With them a test build made its own
   copy of every crate in the directory all workstreams share and held its lock for an hour.
   `LINCE_TEST_OPT=1` brings the overrides back for a test that needs the frame path fast.
@@ -834,7 +829,7 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   957d931e (the lesson slice), c10aee65 (the session), 691baf30 (the Park package), 2b2f6c8f
   (Castles' 3D records), 37a25457 (commands by key), ad463e54 (the albedo rule), and this
   hand-off's commit (the workspace names, the test profile, DECISIONS P-78 to P-85). Each
-  checked on its own tree in the Program's snapshot (07 §4) before it went in.
+  checked on its own tree in the Program's snapshot before it went in.
 
 ### Round 13 (28 November; the owner's wrap-up: code only, nothing run)
 
@@ -842,7 +837,7 @@ The owner's order for this round changed three times and ended as: wrap up quick
 test or measure**, fix only faults and stand-ins in what lince-interface already delivers. So every
 line below was checked with `cargo check --tests` only: lince-interface and the wire on the shared
 tree, and the wire again on a clean snapshot of the commit. For lince-interface's part of the
-commit, every name its hunks use was read against `HEAD` instead (the lesser check of 07 §4):
+commit, every name its hunks use was read against `HEAD` instead (the lesser check):
 a snapshot check of lince-interface starts from nothing and checks the whole backend.
 **No test was run, on any host; nothing was measured.**
 
@@ -1137,8 +1132,7 @@ compiled or run; expect small compile errors in these hunks.
   - **Commits of round 11:** 795163f9, 24a79fb4, f05e6732, c4416a06, 1f3aae70 (F5's Content side,
     undo part 3), c47d2f95 (runs), fbd6451b (C2), 4303759f (fbd6451b had taken another
     workstream's native-paste hunks in `programs.rs`: put back), e2fa2cdb (components' save hook,
-    main's one-off; its 11 editor tests pass). All re-checked or checked from clean snapshots
-    (07 §4).
+    main's one-off; its 11 editor tests pass). All re-checked or checked from clean snapshots.
   - **Not run yet:** lince-interface's full test suite on this round's commits. The test build was
     stopped for disk (27 November, 40 GB free). Run it in `target/next-program` when the tree is
     quiet and list the uncommitted hunks it carried. The new tests: `effects::tests`,
@@ -1158,7 +1152,7 @@ compiled or run; expect small compile errors in these hunks.
   `program-r10/build-thin.log`): when `target/next-runs/bin/lince-interface-release-thin-r13` exists,
   do next step 1. **Tests not run this round** (the shared tree's debug builds crawled under
   others' work; every check passed `--all-targets`, default and `heap-audit`): the heap-audit
-  unit tests (`build-measure.sh test --bin lince-interface --features heap-audit -- heap_audit::`;
+  unit tests (`cargo test -p lince-interface --bin lince-interface --features heap-audit -- heap_audit::`;
   the pairs follow a block into a mapped one and out when freed), and, if the round's last run
   did not finish (`program-r10/tests-final.log`), `grants::`, `overview::`,
   `the_stages_driver_variables` and `--test driver_env`. The overview and driver_env tests passed
@@ -1304,40 +1298,31 @@ use exists there).
 
 ## Build, test, measure
 
-All cargo commands go through the shared guard (07 §4); the scripts do it.
+Inside the development shell (`nix develop .#interface`): outside it lince-interface does not
+link or start (libxkbcommon).
 
 ```sh
 # Inside the repository root:
-nix develop .#interface -c crates/interface/scripts/build-measure.sh build          # debug backend, frame path opt-level 3
-nix develop .#interface -c crates/interface/scripts/build-measure.sh test           # the plain profile all workstreams share (round 12)
-#   The whole suite: `test --no-run`, then each executable it lists through tools/run-guarded.sh
-#   from crates/interface, with throwaway XDG_DATA_HOME, XDG_CONFIG_HOME and XDG_CACHE_HOME, and
-#   LINCE_CONTENT=<repo>/institute/trails. Keep the executables by hard link before running: the
-#   next build in the shared directory replaces them.
-nix develop .#interface -c crates/interface/scripts/build-measure.sh clippy --all-targets --no-deps
-nix develop .#interface -c crates/interface/scripts/build-measure.sh build --profile fast   # backend optimised too (gate figures)
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-journal CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh program test -p lince-scene -p lince-journal
+cargo build -p lince-interface
+cargo test -p lince-interface      # with throwaway XDG_DATA_HOME, XDG_CONFIG_HOME and XDG_CACHE_HOME,
+                                   # and LINCE_CONTENT=<repo>/institute/trails
+cargo clippy -p lince-interface --all-targets --no-deps
+cargo build -p lince-interface --profile fast   # backend optimised too (gate figures)
+cargo test -p lince-scene -p lince-journal
 
 # Runs (inside the dev shell, for the libraries). The data directory defaults to
 # ~/.local/share/lince-interface/dev and is never the owner's Lince directory.
 lince-interface fixtures [--fresh-scene]
 lince-interface headless --record out.json
 lince-interface e2e --record out.json
-crates/interface/scripts/window.sh <bin> out.json -- [--physics] [--program CMD] [--xwayland]
+lince-interface window --record out.json [--physics] [--program CMD] [--xwayland]
 #   [--elements] [--terminal --compositor] [--editor] [--snapshot] [--no-script] [--seconds N]
-crates/interface/scripts/measure-window.sh <bin> <out-dir>     # takes the lock, waits for quiet; 3 runs of each of $VARIANTS (default: cards h1 h1-b2b; also terminal, editor); a run with a void phase is run again (P-34)
-crates/interface/scripts/check-elements.sh <bin> <out-dir>     # the default elements across three restarts, with pictures
-crates/interface/scripts/programs.sh <bin> <out-dir>           # programs natively and inside lince-interface ($VARIANTS, $RUNS, $PLAY_SECONDS)
 lince-interface fixtures                                       # also adds the spatial Room to a scene from before it and writes its model to <data>/assets
-crates/interface/scripts/window.sh <bin> out.json -- --room --seconds 10   # the Room in 3D from the start (P-47), its frames recorded
-PKG=lince-stage crates/interface/scripts/build-measure.sh test --lib --test graph_null   # another package with the same settings
-# The memory audit (P-57): variants as label=binary[,window options]; one hold, 3 runs each.
-crates/interface/scripts/build-snapshot.sh <rev> fast-rN-audit --profile fast --features heap-audit
-EXTRA_CFLAGS=-Wno-error=int-conversion crates/interface/scripts/build-snapshot.sh <rev> fast-rN-jemalloc --profile fast --features jemalloc
-nix develop .#interface -c crates/interface/scripts/memory-audit.sh <out> trim=<bin> notrim=<bin>,--no-trim
-python3 crates/interface/scripts/memory-summary.py <out>          # RSS at rest / hidden / back, groups, trims
-python3 crates/interface/scripts/memory-code.py <bin> <out>/*.json  # code size and resident code by crate
+lince-interface window --record out.json --room --seconds 10   # the Room in 3D from the start (P-47), its frames recorded
+cargo test -p lince-stage --lib --test graph_null              # another package
+# The memory audit (P-57):
+cargo build -p lince-interface --profile fast --features heap-audit
+EXTRA_CFLAGS=-Wno-error=int-conversion cargo build -p lince-interface --profile fast --features jemalloc
 ```
 
 A feature build (`heap-audit`, `jemalloc`) rebuilds the backend's crates from `lingua` up in
@@ -1345,7 +1330,7 @@ A feature build (`heap-audit`, `jemalloc`) rebuilds the backend's crates from `l
 binary from before render's DR-74 (fast-r10 and older) without `LINCE_STAGE_PIPELINE_CACHE=off`: it
 writes a pipeline cache into the owner's `~/.cache/lince`.
 
-Keep at least 35 GB free on /home/user/git (07 §3): below 25 GB a service deletes the oldest
+Keep at least 35 GB free on /home/user/git: below 25 GB a service deletes the oldest
 files of `target/` and of the owner's Lince directories.
 
 **Launching programs: never fork.** Forking a process of about 1 GB copies its page tables under
@@ -1356,17 +1341,11 @@ every page (the Stage takes minor faults afterwards). Every launch from lince-in
 Xwayland, started by the vendored smithay with a `pre_exec` that clears CLOEXEC on the passed
 fds (`crates/vendor/smithay/src/xwayland/xserver.rs`, the Compositor's), so it forks.
 
-**GPU safety (26 November):** `window.sh` runs lince-interface under the shared GPU hang watcher
-(`tools/hang-watch.sh`: its own process group, killed at the first "GPU HANG" line of the kernel
-log, exit 99) and records `"hang_watcher": "armed"` and the exit in `<out>.launch.json`;
-`programs.sh`, `measure-window.sh` and `check-elements.sh` stop the batch at a 99, with a
-`GPU-HANG` marker beside the records, to be reported to `main` at once. Run the batch scripts
-inside the development shell (`nix develop .#interface -c …`): outside it lince-interface does not start
-(libxkbcommon).
+**GPU safety (26 November):** a real-GPU run comes after lavapipe; a "GPU HANG" line in the
+kernel log ends it and is reported to `main` at once.
 
-`window.sh` runs lince-interface in a scope of its own (P-29: no swap, 1 GB kept from reclaim,
-CPUWeight 1000), recorded in `<out>.launch.json`; `LINCE_INTERFACE_SCOPE=0` runs it directly. The
-same launch is a candidate for the product's session (the frontend's pages must not be swapped
+The measured runs ran lince-interface in a scope of its own (P-29: no swap, 1 GB kept from
+reclaim, CPUWeight 1000). The same launch is a candidate for the product's session (the frontend's pages must not be swapped
 out while idle). Our agent sessions run at nice 5, and so does the measured program; the
 owner's desktop runs at 0.
 
@@ -1485,8 +1464,7 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-0. **Parked by the owner's wrap-up of 28 November** (`05-staged-plan.md`, "Wrapping up the
-   performance refactor"; not taken up unless a big bug), in the order they were queued:
+0. **Parked by the owner's wrap-up of 28 November** (not taken up unless a big bug), in the order they were queued:
    - **`window --drive FILE`: the real program driven by a script**, then the owner's two
      mandatory cases (`05am`) as its first files, then the gate table on the real program.
      Round 13 designed it and read every interface it needs; none of it is built. The design:
@@ -1520,7 +1498,7 @@ owner's desktop runs at 0.
      - **Hosts:** `--host null` (`NullHost` with `Stage::new_null`: no GPU, for the suite) and
        the GPU's headless host (`--back-to-back`, with `--hz` and `--scale` for its output);
        never the displays. A drive file names its output's size and scale itself. Always a
-       dev data directory; a real-GPU run only under `tools/hang-watch.sh`, with
+       dev data directory; a real-GPU run only with
        `LINCE_STAGE_CACHE_DIR` set, after lavapipe with validation.
      - **The owner's Protein case cannot pass on the interface as written** (it is meant to
        run first in every suite run, the edit panel's second). Its subject, the
@@ -1571,10 +1549,10 @@ owner's desktop runs at 0.
    - **A model's file does not travel with a Castle** (P-83): the record does.
 
 1. **The product's code size (round 10, queue item 4), as a ThinLTO proxy** (`main`: never a
-   fat-LTO link of lince-interface on this machine while the owner's desktop is live): `build-snapshot.sh
-   <rev> release-thin-<rN> --profile release --config 'profile.release.lto="thin"'` (the release
-   profile otherwise as the owner's: opt-level 3, no debug info, symbols kept); then one hold with
-   `memory-audit.sh <out> thin=<bin>` (SESSIONS=cards) and `memory-code.py <bin> <out>/*.json`
+   fat-LTO link of lince-interface on this machine while the owner's desktop is live): a clean
+   snapshot of a commit built with `--profile release --config 'profile.release.lto="thin"'` (the release
+   profile otherwise as the owner's: opt-level 3, no debug info, symbols kept); then the memory
+   audit (P-57) on the cards session, its code size and resident code by crate
    beside fast's (239 MiB of functions, 80 of them duplicate copies; 69–73 MiB resident at rest).
    Label every figure "ThinLTO proxy for the release profile's fat LTO"; fat LTO's further gain
    stays unmeasured.
@@ -1765,16 +1743,13 @@ owner's `~/.config/lince`. Decisions and details: transport's DECISIONS-BUS and 
 
 ### Build and test
 
-The adapter lives in the `lince-interface` binary crate; through the guard (see transport's hand-off for
-the full command, target `target/next-backend`):
+The adapter lives in the `lince-interface` binary crate:
 
 ```
 cargo test -p lince-interface --bin lince-interface -- adapter:: fields::
 ```
 
-Build it with the Program's frame-path overrides (the list in `scripts/build-measure.sh`, with
-`CARGO_INCREMENTAL=0`) so its artifacts are shared, through the guard as `backend`, and inside
-the development shell: outside it the test binary does not link (`-lxkbcommon`).
+Build it inside the development shell: outside it the test binary does not link (`-lxkbcommon`).
 
 `adapter::live_tests` opens a Cell database in a temporary directory; the fetch test points
 Lince's data directory (a process-wide setting) at it.
@@ -1846,7 +1821,7 @@ lince-interface drive --suite all --list                   # what would run, and
   (`StageCtl::Snapshot`) for `painted` and `snapshot`; on the null host those two steps are
   recorded as skipped. Never a window, never the displays. The output's size and scale are the
   case's (`output WxH scale S`, device px). **A headless run uses the GPU: by the owner's rule
-  only under `tools/hang-watch.sh`, after lavapipe.** No GPU-path code was written: the capture is
+  only after lavapipe.** No GPU-path code was written: the capture is
   the Stage's existing `Snapshot`.
 - **The suite (`--suite all|protein|edit|input`).** The bundled cases tagged `interface`, the
   mandatory Protein case first in every selection. Before anything runs, the requirements of

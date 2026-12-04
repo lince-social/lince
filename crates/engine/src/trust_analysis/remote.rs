@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: mod commands, mod merge, mod worker, struct Runtime.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 78, 150, 151,
-//   154, 155, 163, 168, 209, 224, 274, 285.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option`
-//   value. Sites 279.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use crate::actions::ActionOutcome;
@@ -72,18 +64,27 @@ impl VerificationCheckpoint {
 impl Engine {
     pub async fn expire_trust_query_for_test(&self, job: &str) -> Result<(), EngineError> {
         let mut jobs = self.trust_remote.jobs.lock().await;
-        let job = jobs.get_mut(job).ok_or_else(|| invalid("Choose an existing reader job for expiry"))?;
+        let job = jobs
+            .get_mut(job)
+            .ok_or_else(|| invalid("Choose an existing reader job for expiry"))?;
         job.deadline = Instant::now() - Duration::from_secs(1);
         job.expire();
         Ok(())
     }
 
-    pub async fn pause_trust_verification_for_test(&self, job: &str) -> Result<Arc<VerificationCheckpoint>, EngineError> {
+    pub async fn pause_trust_verification_for_test(
+        &self,
+        job: &str,
+    ) -> Result<Arc<VerificationCheckpoint>, EngineError> {
         if !self.trust_remote.jobs.lock().await.contains_key(job) {
-            return Err(invalid("Choose an existing reader job for this test checkpoint"));
+            return Err(invalid(
+                "Choose an existing reader job for this test checkpoint",
+            ));
         }
         let mut held = self.trust_remote.verification_checkpoint.lock().await;
-        if held.is_some() { return Err(invalid("A verification test checkpoint is already armed")); }
+        if held.is_some() {
+            return Err(invalid("A verification test checkpoint is already armed"));
+        }
         let checkpoint = Arc::new(VerificationCheckpoint::default());
         *held = Some((job.into(), checkpoint.clone()));
         Ok(checkpoint)
@@ -266,14 +267,26 @@ impl Engine {
             return Err(invalid("This query's reader is no longer active"));
         }
         self.social_require_local_write_on(tx).await?;
-        let reader = self.contact_reader_on(tx, &review.person, actor, review.draft.as_organ)
+        let reader = self
+            .contact_reader_on(tx, &review.person, actor, review.draft.as_organ)
             .await?;
         for selected in &review.draft.linked_claims {
             if let Some(document) = &selected.snapshot {
-                if !document.statement.audience.allows(&reader, &document.statement.issuer) {
-                    return Err(invalid("The reviewed claim does not grant this reader access"));
+                if !document
+                    .statement
+                    .audience
+                    .allows(&reader, &document.statement.issuer)
+                {
+                    return Err(invalid(
+                        "The reviewed claim does not grant this reader access",
+                    ));
                 }
-                self.authenticate_profile_claim_on(tx, document, nucleus::execution::now().timestamp()).await?;
+                self.authenticate_profile_claim_on(
+                    tx,
+                    document,
+                    nucleus::execution::now().timestamp(),
+                )
+                .await?;
             }
         }
         self.trust_profiles_on(
@@ -352,7 +365,11 @@ impl Engine {
         Ok(())
     }
 
-    pub(super) async fn remote_signature(&self, artifact: &Artifact, now: DateTime<Utc>) -> Verification {
+    pub(super) async fn remote_signature(
+        &self,
+        artifact: &Artifact,
+        now: DateTime<Utc>,
+    ) -> Verification {
         let signature_valid = match artifact {
             Artifact::Contact(document) => document.signing_bytes().is_ok_and(|payload| {
                 crate::trust::verify_bytes_strict(

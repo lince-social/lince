@@ -66,7 +66,14 @@ pub struct OutputConfig {
 
 impl OutputConfig {
     pub fn named(name: &str) -> OutputConfig {
-        OutputConfig { name: name.to_string(), enabled: true, mode: None, position: None, scale: None, vrr: None }
+        OutputConfig {
+            name: name.to_string(),
+            enabled: true,
+            mode: None,
+            position: None,
+            scale: None,
+            vrr: None,
+        }
     }
 }
 
@@ -142,7 +149,9 @@ fn flag(name: &str, v: &str) -> Result<bool, ConfigError> {
     match v.trim() {
         "1" | "on" | "yes" | "true" => Ok(true),
         "0" | "off" | "no" | "false" => Ok(false),
-        other => Err(ConfigError(format!("{name}: expected 0 or 1, got {other:?}"))),
+        other => Err(ConfigError(format!(
+            "{name}: expected 0 or 1, got {other:?}"
+        ))),
     }
 }
 
@@ -154,7 +163,9 @@ pub fn parse_output(entry: &str) -> Result<OutputConfig, ConfigError> {
         None => (entry.trim(), ""),
     };
     if name.is_empty() {
-        return Err(ConfigError(format!("output entry {entry:?} has no connector name")));
+        return Err(ConfigError(format!(
+            "output entry {entry:?} has no connector name"
+        )));
     }
     let mut o = OutputConfig::named(name);
     for opt in opts.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -167,15 +178,29 @@ pub fn parse_output(entry: &str) -> Result<OutputConfig, ConfigError> {
             ("on", None) => o.enabled = true,
             ("vrr", None) => o.vrr = Some(true),
             ("vrr", Some(v)) => o.vrr = Some(flag("vrr", v)?),
-            ("mode", Some(v)) => o.mode = Some(ModeRequest::parse(v).ok_or_else(|| ConfigError(format!("{name}: mode {v:?} is not WxH or WxH@R")))?),
+            ("mode", Some(v)) => {
+                o.mode = Some(ModeRequest::parse(v).ok_or_else(|| {
+                    ConfigError(format!("{name}: mode {v:?} is not WxH or WxH@R"))
+                })?)
+            }
             ("pos", Some(v)) => {
-                let (x, y) = v.split_once(['x', 'X']).ok_or_else(|| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
-                let x: i32 = x.trim().parse().map_err(|_| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
-                let y: i32 = y.trim().parse().map_err(|_| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
+                let (x, y) = v
+                    .split_once(['x', 'X'])
+                    .ok_or_else(|| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
+                let x: i32 = x
+                    .trim()
+                    .parse()
+                    .map_err(|_| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
+                let y: i32 = y
+                    .trim()
+                    .parse()
+                    .map_err(|_| ConfigError(format!("{name}: pos {v:?} is not XxY")))?;
                 o.position = Some([x, y]);
             }
             ("scale", Some(v)) => {
-                let s: f32 = v.parse().map_err(|_| ConfigError(format!("{name}: scale {v:?} is not a number")))?;
+                let s: f32 = v
+                    .parse()
+                    .map_err(|_| ConfigError(format!("{name}: scale {v:?} is not a number")))?;
                 if !(0.5..=4.0).contains(&s) {
                     return Err(ConfigError(format!("{name}: scale {s} is outside 0.5 … 4")));
                 }
@@ -218,7 +243,11 @@ impl DrmConfig {
             c.ring = match v.trim() {
                 "2" => 2,
                 "3" => 3,
-                other => return Err(ConfigError(format!("LINCE_DRM_RING: 2 or 3, got {other:?}"))),
+                other => {
+                    return Err(ConfigError(format!(
+                        "LINCE_DRM_RING: 2 or 3, got {other:?}"
+                    )));
+                }
             };
         }
         if let Some(v) = get("LINCE_DRM_CURSOR") {
@@ -228,16 +257,25 @@ impl DrmConfig {
             c.input.accel_profile = Some(match v.trim() {
                 "flat" => AccelProfile::Flat,
                 "adaptive" => AccelProfile::Adaptive,
-                other => return Err(ConfigError(format!("LINCE_DRM_ACCEL: flat or adaptive, got {other:?}"))),
+                other => {
+                    return Err(ConfigError(format!(
+                        "LINCE_DRM_ACCEL: flat or adaptive, got {other:?}"
+                    )));
+                }
             });
         }
         if let Some(v) = get("LINCE_DRM_ACCEL_SPEED") {
-            let s: f64 = v.trim().parse().map_err(|_| ConfigError(format!("LINCE_DRM_ACCEL_SPEED: {v:?} is not a number")))?;
+            let s: f64 = v.trim().parse().map_err(|_| {
+                ConfigError(format!("LINCE_DRM_ACCEL_SPEED: {v:?} is not a number"))
+            })?;
             c.input.accel_speed = Some(s.clamp(-1.0, 1.0));
         }
-        let opt = |name: &str| -> Result<Option<bool>, ConfigError> { get(name).map(|v| flag(name, &v)).transpose() };
+        let opt = |name: &str| -> Result<Option<bool>, ConfigError> {
+            get(name).map(|v| flag(name, &v)).transpose()
+        };
         c.input.natural_scroll = opt("LINCE_DRM_NATURAL_SCROLL")?.or(c.input.natural_scroll);
-        c.input.natural_scroll_mouse = opt("LINCE_DRM_NATURAL_SCROLL_MOUSE")?.or(c.input.natural_scroll_mouse);
+        c.input.natural_scroll_mouse =
+            opt("LINCE_DRM_NATURAL_SCROLL_MOUSE")?.or(c.input.natural_scroll_mouse);
         c.input.tap = opt("LINCE_DRM_TAP")?.or(c.input.tap);
         c.input.tap_drag = opt("LINCE_DRM_TAP_DRAG")?.or(c.input.tap_drag);
         c.input.left_handed = opt("LINCE_DRM_LEFT_HANDED")?.or(c.input.left_handed);
@@ -246,11 +284,25 @@ impl DrmConfig {
         if let Some(v) = get("LINCE_DRM_TOUCH_OUTPUT").filter(|v| !v.is_empty()) {
             c.touch_output = Some(v);
         }
-        // XKB options contain colons themselves, so each name has its own variable.
-        let xkb = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-        let (layout, variant, options, model) = (xkb("LINCE_DRM_XKB_LAYOUT"), xkb("LINCE_DRM_XKB_VARIANT"), xkb("LINCE_DRM_XKB_OPTIONS"), xkb("LINCE_DRM_XKB_MODEL"));
+        let xkb = |k: &str| {
+            get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        let (layout, variant, options, model) = (
+            xkb("LINCE_DRM_XKB_LAYOUT"),
+            xkb("LINCE_DRM_XKB_VARIANT"),
+            xkb("LINCE_DRM_XKB_OPTIONS"),
+            xkb("LINCE_DRM_XKB_MODEL"),
+        );
         if layout.is_some() || variant.is_some() || options.is_some() || model.is_some() {
-            c.keymap = Some(KeymapNames { rules: String::new(), model: model.unwrap_or_default(), layout: layout.unwrap_or_default(), variant: variant.unwrap_or_default(), options });
+            c.keymap = Some(KeymapNames {
+                rules: String::new(),
+                model: model.unwrap_or_default(),
+                layout: layout.unwrap_or_default(),
+                variant: variant.unwrap_or_default(),
+                options,
+            });
         }
         if let Some(v) = get("LINCE_DRM_REPEAT") {
             let bad = || ConfigError(format!("LINCE_DRM_REPEAT: rate,delay, got {v:?}"));
@@ -275,7 +327,11 @@ impl DrmConfig {
 
     /// The settings of a connector: its entry, or the defaults.
     pub fn output(&self, name: &str) -> OutputConfig {
-        self.outputs.iter().find(|o| o.name == name).cloned().unwrap_or_else(|| OutputConfig::named(name))
+        self.outputs
+            .iter()
+            .find(|o| o.name == name)
+            .cloned()
+            .unwrap_or_else(|| OutputConfig::named(name))
     }
 }
 
@@ -285,7 +341,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn from(pairs: &[(&str, &str)]) -> Result<DrmConfig, ConfigError> {
-        let m: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         DrmConfig::from_lookup(|k| m.get(k).cloned())
     }
 
@@ -299,11 +358,22 @@ mod tests {
 
     #[test]
     fn outputs_parse_with_every_option() {
-        let c = from(&[("LINCE_DRM_OUTPUTS", "eDP-1:off; HDMI-A-1:mode=1920x1080@60,pos=1366x0,scale=1.25,vrr")]).expect("parses");
+        let c = from(&[(
+            "LINCE_DRM_OUTPUTS",
+            "eDP-1:off; HDMI-A-1:mode=1920x1080@60,pos=1366x0,scale=1.25,vrr",
+        )])
+        .expect("parses");
         assert_eq!(c.outputs.len(), 2);
         assert!(!c.outputs[0].enabled);
         let h = &c.outputs[1];
-        assert_eq!(h.mode, Some(ModeRequest { width: 1920, height: 1080, refresh_mhz: Some(60_000) }));
+        assert_eq!(
+            h.mode,
+            Some(ModeRequest {
+                width: 1920,
+                height: 1080,
+                refresh_mhz: Some(60_000)
+            })
+        );
         assert_eq!(h.position, Some([1366, 0]));
         assert_eq!(h.scale, Some(1.25));
         assert!(h.vrr == Some(true) && h.enabled);
@@ -335,11 +405,18 @@ mod tests {
         ])
         .expect("parses");
         assert_eq!(c.input.accel_profile, Some(AccelProfile::Flat));
-        assert_eq!(c.input.accel_speed, Some(1.0), "clamped to libinput's range");
+        assert_eq!(
+            c.input.accel_speed,
+            Some(1.0),
+            "clamped to libinput's range"
+        );
         assert_eq!(c.input.natural_scroll, Some(true));
         assert_eq!(c.input.tap, Some(false));
         let k = c.keymap.expect("keymap");
-        assert_eq!((k.layout.as_str(), k.variant.as_str(), k.options.as_deref()), ("us,br", "", Some("grp:alt_shift_toggle")));
+        assert_eq!(
+            (k.layout.as_str(), k.variant.as_str(), k.options.as_deref()),
+            ("us,br", "", Some("grp:alt_shift_toggle"))
+        );
         assert_eq!(c.repeat, Some((35, 300)));
         assert!(!c.vt_switch_keys);
     }

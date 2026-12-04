@@ -42,7 +42,9 @@ pub struct Wake {
 
 impl std::fmt::Debug for Wake {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Wake").field("armed", &self.armed.load(Ordering::Relaxed)).finish_non_exhaustive()
+        f.debug_struct("Wake")
+            .field("armed", &self.armed.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
     }
 }
 
@@ -50,26 +52,46 @@ impl Wake {
     /// A wake for a consumer that blocks in `epoll`: add [`Wake::fd`] to its set.
     pub fn eventfd() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
-        Ok(Arc::new(Wake { armed: AtomicBool::new(false), always: false, waker: Waker::Eventfd(fd), sent: AtomicU64::new(0) }))
+        Ok(Arc::new(Wake {
+            armed: AtomicBool::new(false),
+            always: false,
+            waker: Waker::Eventfd(fd),
+            sent: AtomicU64::new(0),
+        }))
     }
 
     /// An eventfd wake that fires on every send. The consumer only has to poll the fd.
     pub fn eventfd_always() -> std::io::Result<Arc<Wake>> {
         let fd = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?;
-        Ok(Arc::new(Wake { armed: AtomicBool::new(false), always: true, waker: Waker::Eventfd(fd), sent: AtomicU64::new(0) }))
+        Ok(Arc::new(Wake {
+            armed: AtomicBool::new(false),
+            always: true,
+            waker: Waker::Eventfd(fd),
+            sent: AtomicU64::new(0),
+        }))
     }
 
     /// A wake for a consumer that parks. It binds to the thread that first calls [`Wake::arm`],
     /// so it can be created before that thread exists.
     pub fn parked() -> Arc<Wake> {
-        Arc::new(Wake { armed: AtomicBool::new(false), always: false, waker: Waker::Parked(OnceLock::new()), sent: AtomicU64::new(0) })
+        Arc::new(Wake {
+            armed: AtomicBool::new(false),
+            always: false,
+            waker: Waker::Parked(OnceLock::new()),
+            sent: AtomicU64::new(0),
+        })
     }
 
     /// A parked wake bound to `thread` from the start.
     pub fn for_thread(thread: Thread) -> Arc<Wake> {
         let cell = OnceLock::new();
         let _ = cell.set(thread);
-        Arc::new(Wake { armed: AtomicBool::new(false), always: false, waker: Waker::Parked(cell), sent: AtomicU64::new(0) })
+        Arc::new(Wake {
+            armed: AtomicBool::new(false),
+            always: false,
+            waker: Waker::Parked(cell),
+            sent: AtomicU64::new(0),
+        })
     }
 
     /// The eventfd, when this wake has one.
@@ -151,13 +173,17 @@ pub struct Receiver<T> {
 
 impl<T> std::fmt::Debug for Sender<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Sender").field("spill", &self.spill.len()).finish_non_exhaustive()
+        f.debug_struct("Sender")
+            .field("spill", &self.spill.len())
+            .finish_non_exhaustive()
     }
 }
 
 impl<T> std::fmt::Debug for Receiver<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Receiver").field("pending", &self.ring.slots()).finish()
+        f.debug_struct("Receiver")
+            .field("pending", &self.ring.slots())
+            .finish()
     }
 }
 
@@ -165,7 +191,14 @@ impl<T> std::fmt::Debug for Receiver<T> {
 /// blocked; without, the consumer picks items up on its next turn (the free ring).
 pub fn mailbox<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (Sender<T>, Receiver<T>) {
     let (p, c) = rtrb::RingBuffer::new(capacity);
-    (Sender { ring: p, wake, spill: VecDeque::new() }, Receiver { ring: c })
+    (
+        Sender {
+            ring: p,
+            wake,
+            spill: VecDeque::new(),
+        },
+        Receiver { ring: c },
+    )
 }
 
 impl<T> Sender<T> {
@@ -258,23 +291,6 @@ pub fn lossy_ring<T>(capacity: usize, wake: Option<Arc<Wake>>) -> (LossySender<T
     (LossySender { ring: p, wake }, Receiver { ring: c })
 }
 
-// ── pose snapshots: an exchange slot that always holds the newest ────────────────────────────
-//
-// Designed by the Dynamics workstream (`crates/dynamics/src/ring.rs`, 24 November):
-//
-//  physics thread                                  Stage
-//  buffer() ◄── pool ◄── returns ring ◄────────── give_back(old s0)
-//     │ fill
-//  reclaim_unread() ─► merge its rows into the new one
-//  publish() ──► [ latest: one slot, atomic swap ] ──► take()  → s0 ← s1, s1 ← new
-//
-// One slot holds the newest unread snapshot. Publishing swaps the new one in; taking swaps
-// nothing in. Both are a single atomic exchange of a pointer (lock-free on this target, checked
-// by a test), so neither side can be held up by the other. When the reader has not taken the
-// previous snapshot by the time the next is ready, the publisher takes it back and merges its
-// rows into the new one: a reader that polls slower than 120 Hz still sees every body that moved,
-// and the final `settled` snapshot is never overwritten.
-
 use crate::dynamics::{Pose, PoseSnapshot, Row, Vel};
 use crossbeam_utils::atomic::AtomicCell;
 
@@ -293,7 +309,10 @@ struct Slot {
 pub struct SnapshotPublisher {
     slot: Arc<Slot>,
     returns: rtrb::Consumer<Box<PoseSnapshot>>,
-    #[expect(clippy::vec_box, reason = "snapshots travel between threads as boxes and are recycled as such")]
+    #[expect(
+        clippy::vec_box,
+        reason = "snapshots travel between threads as boxes and are recycled as such"
+    )]
     pool: Vec<Box<PoseSnapshot>>,
 }
 
@@ -305,7 +324,9 @@ pub struct SnapshotReader {
 
 impl std::fmt::Debug for SnapshotPublisher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SnapshotPublisher").field("pool", &self.pool.len()).finish_non_exhaustive()
+        f.debug_struct("SnapshotPublisher")
+            .field("pool", &self.pool.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -317,9 +338,20 @@ impl std::fmt::Debug for SnapshotReader {
 
 /// A new snapshot slot.
 pub fn snapshot_slot() -> (SnapshotPublisher, SnapshotReader) {
-    let slot = Arc::new(Slot { latest: AtomicCell::new(None), published: AtomicU64::new(0), taken: AtomicU64::new(0) });
+    let slot = Arc::new(Slot {
+        latest: AtomicCell::new(None),
+        published: AtomicU64::new(0),
+        taken: AtomicU64::new(0),
+    });
     let (p, c) = rtrb::RingBuffer::new(RETURN_CAPACITY);
-    (SnapshotPublisher { slot: slot.clone(), returns: c, pool: Vec::new() }, SnapshotReader { slot, returns: p })
+    (
+        SnapshotPublisher {
+            slot: slot.clone(),
+            returns: c,
+            pool: Vec::new(),
+        },
+        SnapshotReader { slot, returns: p },
+    )
 }
 
 impl SnapshotPublisher {
@@ -377,7 +409,6 @@ impl SnapshotReader {
 
     /// Hands a snapshot the reader no longer needs back to the publisher. Wait-free.
     pub fn give_back(&mut self, snap: Box<PoseSnapshot>) {
-        // Full only if the publisher stopped draining; the buffer is then simply freed here.
         let _ = self.returns.push(snap);
     }
 
@@ -394,7 +425,12 @@ impl SnapshotReader {
 /// Merges the rows of an unread snapshot into a newer one. Both are sorted by row; the newer
 /// entry wins on equal rows; rows of `unread` are kept only where `keep(row)` (the body still
 /// exists). The result, sorted, replaces `newer`'s rows; `scratch` is reused memory.
-pub fn merge_unread(newer: &mut Vec<(Row, Pose, Vel)>, unread: &[(Row, Pose, Vel)], keep: impl Fn(Row) -> bool, scratch: &mut Vec<(Row, Pose, Vel)>) {
+pub fn merge_unread(
+    newer: &mut Vec<(Row, Pose, Vel)>,
+    unread: &[(Row, Pose, Vel)],
+    keep: impl Fn(Row) -> bool,
+    scratch: &mut Vec<(Row, Pose, Vel)>,
+) {
     scratch.clear();
     scratch.reserve(newer.len() + unread.len());
     let (mut i, mut j) = (0, 0);
@@ -444,7 +480,8 @@ impl ThreadStats {
     /// Records the calling thread's id. Call once at thread start.
     pub fn register(&self) {
         let tid = rustix::thread::gettid();
-        self.tid.store(tid.as_raw_nonzero().get() as u32, Ordering::Relaxed);
+        self.tid
+            .store(tid.as_raw_nonzero().get() as u32, Ordering::Relaxed);
     }
 
     #[inline]
@@ -494,7 +531,10 @@ mod tests {
         tx.send(4);
         assert_eq!(wake.wakes_sent(), 1);
         wake.drain();
-        assert_eq!((rx.recv(), rx.recv(), rx.recv(), rx.recv()), (Some(2), Some(3), Some(4), None));
+        assert_eq!(
+            (rx.recv(), rx.recv(), rx.recv(), rx.recv()),
+            (Some(2), Some(3), Some(4), None)
+        );
     }
 
     #[test]
@@ -556,7 +596,13 @@ mod tests {
     #[test]
     fn merge_keeps_every_row_once_in_order() {
         let mut newer = vec![entry(2, 20.0), entry(5, 50.0), entry(9, 90.0)];
-        let unread = vec![entry(1, 1.0), entry(2, 2.0), entry(7, 7.0), entry(8, 8.0), entry(12, 12.0)];
+        let unread = vec![
+            entry(1, 1.0),
+            entry(2, 2.0),
+            entry(7, 7.0),
+            entry(8, 8.0),
+            entry(12, 12.0),
+        ];
         let mut scratch = Vec::new();
         merge_unread(&mut newer, &unread, |r| r != 8, &mut scratch);
         let rows: Vec<Row> = newer.iter().map(|e| e.0).collect();

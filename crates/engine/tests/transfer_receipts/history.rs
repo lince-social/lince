@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn republish, fn history, fn reader, fn import.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use super::*;
 use serde_json::Value;
@@ -47,7 +45,7 @@ async fn history(engine: &Engine, person: &str, bundle: &Bundle, actor: Option<S
                 person,
                 "receipt:history",
                 Command::History {
-                    before:None,
+                    before: None,
                     origin: bundle.publication.scope.source.origin.clone(),
                     occurrence: bundle.publication.scope.source.occurrence.clone(),
                 },
@@ -83,7 +81,12 @@ pub(super) async fn reader(engine: &Engine, label: &str) -> support::Person {
     person
 }
 
-pub(super) async fn import(fixture: &Fixture, person: &support::Person, key: &str, bundle: &Bundle) -> String {
+pub(super) async fn import(
+    fixture: &Fixture,
+    person: &support::Person,
+    key: &str,
+    bundle: &Bundle,
+) -> String {
     fixture
         .reader
         .set_signer(person.signer.clone())

@@ -3,10 +3,10 @@
 use nucleus::karma::rule_field::{RuleFieldInput, RuleFieldKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub mod transfers;
 mod suggestions;
-pub use suggestions::{Suggestions, suggestions};
+pub mod transfers;
 pub use suggestions::tail as suggestion_tail;
+pub use suggestions::{Suggestions, suggestions};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedField {
@@ -160,7 +160,6 @@ pub fn element_label(element: &str, records: &[Value]) -> String {
         .and_then(|value| value["value"].as_str());
     value.map_or_else(|| element.into(), |value| format!("{element} · {value}"))
 }
-
 
 pub fn insert_element(text: &str, element: &str, kind: RuleFieldKind) -> String {
     if kind == RuleFieldKind::Threshold {

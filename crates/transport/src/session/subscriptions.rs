@@ -27,9 +27,9 @@ use nucleus::{
     sync::{Activity, Direction, Instance, Outcome, Summary, Update},
 };
 use protein::{
-    FactChanges, Predicate, Protein, ProteinError, Source, depends_on_forecast,
+    FactChanges, Predicate, Protein, ProteinError, Source,
     dependencies::{Change, Effect, Footprint, TitleOrder},
-    error_code, is_ephemeral, uses_signer,
+    depends_on_forecast, error_code, is_ephemeral, uses_signer,
 };
 use serde_json::{Value, from_value};
 
@@ -130,9 +130,12 @@ struct Adapter {
 #[cfg(debug_assertions)]
 impl Adapter {
     fn check(&mut self, set: &ResultSet) {
-        let (feed, mirror) = self
-            .chain
-            .get_or_insert_with(|| (Feed::new(Demand::everything()), nucleus::rows::Mirror::new()));
+        let (feed, mirror) = self.chain.get_or_insert_with(|| {
+            (
+                Feed::new(Demand::everything()),
+                nucleus::rows::Mirror::new(),
+            )
+        });
         let Some(output) = feed.offer(set) else {
             assert_eq!(mirror.values().as_deref(), Some(set.rows().as_slice()));
             return;
@@ -232,10 +235,9 @@ impl Session {
                         Effect::Full
                     } else {
                         let result = subscription.result.as_ref();
-                        subscription
-                            .query
-                            .footprint
-                            .effect(change, |record| result.is_some_and(|set| set.contains(record)))
+                        subscription.query.footprint.effect(change, |record| {
+                            result.is_some_and(|set| set.contains(record))
+                        })
                     };
                     (before.affects(protein), effect)
                 }
@@ -250,7 +252,6 @@ impl Session {
                 (SubscriptionChange::Facts(_), None) => (true, Effect::Full),
             };
             if baseline {
-                // Aliases always shared one run per pass.
                 baseline_runs.insert(Arc::as_ptr(&subscription.query).addr());
             }
             if effect == Effect::None {
@@ -317,7 +318,6 @@ impl Session {
                 }
             };
             let result = result.map_err(|error| (error.to_string(), error_code(&error)));
-            // A failure is not shared: each alias tries again.
             if result.is_ok() {
                 evaluated.insert(key, result.clone());
             }
@@ -380,9 +380,6 @@ impl Session {
                     rows: Arc::clone(set.rows()),
                 };
                 let subscription = Subscription::new(query, Some(set), None);
-                // The chain's check runs in builds with debug assertions only, so only they need
-                // the subscription mutable (a build without them, `--profile fast`, denies an
-                // unused `mut`).
                 #[cfg(debug_assertions)]
                 let subscription = {
                     let mut subscription = subscription;
@@ -434,9 +431,11 @@ impl Session {
         let sent = self.pump(&id).await;
         if sent.is_empty()
             && let Some(subscription) = self.subscriptions.get_mut(&id)
-            && subscription.feed.as_ref().is_some_and(|feed| !feed.is_open())
+            && subscription
+                .feed
+                .as_ref()
+                .is_some_and(|feed| !feed.is_open())
         {
-            // The backlog is full: the new demand is answered by the catch-up.
             subscription.stale = true;
         }
         sent
@@ -527,7 +526,9 @@ impl Session {
             let Some(subscription) = self.subscriptions.get_mut(id) else {
                 return Vec::new();
             };
-            return deliver(id, subscription, result, false).into_iter().collect();
+            return deliver(id, subscription, result, false)
+                .into_iter()
+                .collect();
         }
         let Some(subscription) = self.subscriptions.get_mut(id) else {
             return Vec::new();
@@ -535,7 +536,10 @@ impl Session {
         let (Some(feed), Some(set)) = (&mut subscription.feed, &subscription.result) else {
             return Vec::new();
         };
-        feed.offer(set).map(|output| message(id, output)).into_iter().collect()
+        feed.offer(set)
+            .map(|output| message(id, output))
+            .into_iter()
+            .collect()
     }
 
     /// Reports whether nearby or collaborative updates still need periodic polling.
@@ -640,7 +644,12 @@ fn not_watched(id: String) -> ServerMessage {
 impl QueryScope<'_> {
     /// Runs the query and arranges its result, recording the run in the
     /// sync activity history.
-    async fn evaluate(&self, id: &str, query: &Query, epoch: u64) -> Result<ResultSet, ProteinError> {
+    async fn evaluate(
+        &self,
+        id: &str,
+        query: &Query,
+        epoch: u64,
+    ) -> Result<ResultSet, ProteinError> {
         let rows = self.execute_sync(id, &query.protein).await?;
         Ok(arranged(query, rows, epoch))
     }

@@ -28,7 +28,16 @@ fn fields(w: &World) -> [Option<FieldId>; 2] {
 /// Opens (or issues again) subscription `sub` for `query`, every row in full.
 pub fn open(w: &mut World, sub: SubId, query: Arc<str>) {
     let fields: Vec<FieldId> = fields(w).into_iter().flatten().collect();
-    w.subscribe(sub, query, SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+    w.subscribe(
+        sub,
+        query,
+        SubDemand {
+            live: true,
+            window: 0..u32::MAX,
+            fields: fields.into(),
+            keys_only: false,
+        },
+    );
 }
 
 /// Lets subscription `sub` go.
@@ -40,7 +49,12 @@ pub fn close(w: &mut World, sub: SubId) {
 
 /// Keeps `sub` open while the rows of the scope this is called in exist: opened with `query` by
 /// the first holder, closed when the last one's scope goes.
-pub fn hold(w: &mut World, sub: SubId, holders: &Rc<Cell<u32>>, query: impl FnOnce(&mut World) -> Arc<str>) {
+pub fn hold(
+    w: &mut World,
+    sub: SubId,
+    holders: &Rc<Cell<u32>>,
+    query: impl FnOnce(&mut World) -> Arc<str>,
+) {
     if holders.get() == 0 {
         let query = query(w);
         open(w, sub, query);
@@ -66,12 +80,21 @@ fn text(w: &mut World, record: RecordId, field: Option<FieldId>) -> Arc<str> {
 pub fn read(w: &mut World, sub: SubId) -> Vec<Row> {
     let [kind, data] = fields(w);
     let keys = w.sub_keys(sub);
-    let records = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let records = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
     keys.into_iter()
         .map(|key| {
             let id = records.get(&key).copied().unwrap_or(key);
             let data = text(w, id, data);
-            Row { id, kind: text(w, id, kind), data: Rc::new(serde_json::from_str(&data).unwrap_or(J::Null)) }
+            Row {
+                id,
+                kind: text(w, id, kind),
+                data: Rc::new(serde_json::from_str(&data).unwrap_or(J::Null)),
+            }
         })
         .collect()
 }

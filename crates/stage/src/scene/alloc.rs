@@ -86,7 +86,11 @@ impl RangeAlloc {
         if len > count {
             self.insert(block, first + count, len - count);
         }
-        Some(ArenaRange { block, first, count })
+        Some(ArenaRange {
+            block,
+            first,
+            count,
+        })
     }
 
     /// Returns a range. The caller guarantees no frame in flight still draws it (invariant G5).
@@ -95,7 +99,6 @@ impl RangeAlloc {
             return;
         }
         let (mut first, mut count) = (r.first, r.count);
-        // Merge with the free range that ends where this one starts.
         if let Some((&(b, f), &c)) = self.by_addr.range(..(r.block, r.first)).next_back()
             && b == r.block
             && f + c == r.first
@@ -104,7 +107,6 @@ impl RangeAlloc {
             first = f;
             count += c;
         }
-        // Merge with the free range that starts where this one ends.
         if let Some(&c) = self.by_addr.get(&(r.block, r.first + r.count)) {
             self.remove(r.block, r.first + r.count, c);
             count += c;
@@ -131,7 +133,6 @@ mod tests {
         a.free(x);
         a.free(z);
         assert_eq!(a.free_prims(), BLOCK_PRIMS as u64);
-        // Everything merged back into one range: the whole block can be taken again.
         let whole = a.alloc(BLOCK_PRIMS).unwrap();
         assert_eq!((whole.first, whole.count), (0, BLOCK_PRIMS));
         assert!(a.alloc(1).is_none());
@@ -148,7 +149,10 @@ mod tests {
         a.free(big);
         a.free(small);
         let got = a.alloc(30).unwrap();
-        assert_eq!(got.first, small.first, "the 40-prim hole, not the 1000-prim one");
+        assert_eq!(
+            got.first, small.first,
+            "the 40-prim hole, not the 1000-prim one"
+        );
     }
 
     #[test]
@@ -168,7 +172,9 @@ mod tests {
             if next() % 3 != 0 || live.is_empty() {
                 if let Some(r) = a.alloc(1 + (next() % 300) as u32) {
                     for o in &live {
-                        let disjoint = o.block != r.block || o.first + o.count <= r.first || r.first + r.count <= o.first;
+                        let disjoint = o.block != r.block
+                            || o.first + o.count <= r.first
+                            || r.first + r.count <= o.first;
                         assert!(disjoint, "{o:?} overlaps {r:?}");
                     }
                     live.push(r);

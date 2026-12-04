@@ -40,8 +40,16 @@ impl Wire {
             tracing::debug!(%error, "pending introductions not reconciled this pass");
         }
         let moved = self.sync_record_moves().await?;
-        let pushed = self.push_outbox_window(if explicit { OutboxScope::All } else { OutboxScope::Scheduled(&mut schedule.outbox) }).await? + moved;
-        let mut pulled = self.pull_catch_up(&mut schedule, explicit).await? + self.pull_siblings().await?;
+        let pushed = self
+            .push_outbox_window(if explicit {
+                OutboxScope::All
+            } else {
+                OutboxScope::Scheduled(&mut schedule.outbox)
+            })
+            .await?
+            + moved;
+        let mut pulled =
+            self.pull_catch_up(&mut schedule, explicit).await? + self.pull_siblings().await?;
         match self.collect_own_mail().await {
             Ok(count) => pulled += count,
             Err(error) => tracing::debug!(%error, "mail not collected this pass"),
@@ -58,16 +66,22 @@ impl Wire {
         if let Err(error) = self.engine.compact_changed_docs(!explicit).await {
             tracing::debug!(%error, "collab compaction skipped this pass");
         }
-        if explicit || schedule.last_prune.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(300)) {
+        if explicit
+            || schedule
+                .last_prune
+                .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(300))
+        {
             schedule.last_prune = Some(tokio::time::Instant::now());
             let result = if explicit {
                 self.engine.prune_op_log(false).await
             } else {
                 store::sync_ops::prune_batch(&self.engine.store.pool, schedule.prune_cursor)
-                    .await.map(|(report, cursor)| {
+                    .await
+                    .map(|(report, cursor)| {
                         schedule.prune_cursor = cursor;
                         report
-                    }).map_err(EngineError::from)
+                    })
+                    .map_err(EngineError::from)
             };
             match result {
                 Ok(report) if report.removed > 0 => {
@@ -168,14 +182,22 @@ impl Wire {
 
     /// Deliver active document edits only to connected recipients with queued sharing rights.
     pub async fn push_live_edits(&self, records: &[String]) -> Result<usize, EngineError> {
-        if records.is_empty() { return Ok(0); }
+        if records.is_empty() {
+            return Ok(0);
+        }
         let contacts: Vec<_> = {
             let mut live = self.live_connections.lock().expect("live connections");
             live.retain(|_, connection| connection.close_reason().is_none());
             live.keys().cloned().collect()
         };
-        if contacts.is_empty() { return Ok(0); }
-        self.push_outbox_window(OutboxScope::Live { records, contacts: &contacts }).await
+        if contacts.is_empty() {
+            return Ok(0);
+        }
+        self.push_outbox_window(OutboxScope::Live {
+            records,
+            contacts: &contacts,
+        })
+        .await
     }
 
     async fn push_outbox_window(&self, scope: OutboxScope<'_>) -> Result<usize, EngineError> {
@@ -310,7 +332,8 @@ impl Wire {
             }
         };
         let ours = store::sync_ops::version_vector_for_organ(pool, &local.uid).await?;
-        let they_lack = store::sync_ops::count_missing_from_vector(pool, &local.uid, &theirs).await? as usize;
+        let they_lack =
+            store::sync_ops::count_missing_from_vector(pool, &local.uid, &theirs).await? as usize;
         let unknown_cells = ours
             .iter()
             .filter(|entry| {
@@ -416,19 +439,36 @@ impl Wire {
         }
     }
 
-    async fn pull_catch_up(&self, schedule: &mut SyncSchedule, explicit: bool) -> Result<usize, EngineError> {
+    async fn pull_catch_up(
+        &self,
+        schedule: &mut SyncSchedule,
+        explicit: bool,
+    ) -> Result<usize, EngineError> {
         let pool = &self.engine.store.pool;
         let mut pulled = 0usize;
         let contacts = store::organs::contacts(pool).await?;
-        let known: std::collections::HashSet<_> = contacts.iter().map(|c| c.record_uid.as_str()).collect();
-        schedule.last_pull.retain(|uid, _| known.contains(uid.as_str()));
+        let known: std::collections::HashSet<_> =
+            contacts.iter().map(|c| c.record_uid.as_str()).collect();
+        schedule
+            .last_pull
+            .retain(|uid, _| known.contains(uid.as_str()));
         for contact in contacts {
-            if contact.trust == "blocked" { continue; }
-            let interval = std::time::Duration::from_secs(contact.catchup_interval_secs.clamp(5, 300) as u64);
-            if !explicit && schedule.last_pull.get(&contact.record_uid).is_some_and(|at| at.elapsed() < interval) {
+            if contact.trust == "blocked" {
                 continue;
             }
-            schedule.last_pull.insert(contact.record_uid.clone(), tokio::time::Instant::now());
+            let interval =
+                std::time::Duration::from_secs(contact.catchup_interval_secs.clamp(5, 300) as u64);
+            if !explicit
+                && schedule
+                    .last_pull
+                    .get(&contact.record_uid)
+                    .is_some_and(|at| at.elapsed() < interval)
+            {
+                continue;
+            }
+            schedule
+                .last_pull
+                .insert(contact.record_uid.clone(), tokio::time::Instant::now());
             let Some(connection) = self.dial(&contact).await else {
                 continue;
             };

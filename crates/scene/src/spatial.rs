@@ -121,7 +121,11 @@ impl LightDrive {
             LightDrive::Constant => 1.0,
             LightDrive::Pending => f32::from(u8::from(r.pending)),
             LightDrive::Completed => f32::from(u8::from(r.completed)),
-            LightDrive::Progress => r.progress.filter(|p| p.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0),
+            LightDrive::Progress => r
+                .progress
+                .filter(|p| p.is_finite())
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0),
         }
     }
 }
@@ -192,12 +196,19 @@ impl MaterialSpec {
         if !(0.25..=64.0).contains(&self.repeat) {
             return Some("a material repeats 0.25–64 times");
         }
-        if !(0.089..=1.0).contains(&self.roughness) || !(0.0..=1.0).contains(&self.metallic) || !(0.0..=32.0).contains(&self.emissive) {
+        if !(0.089..=1.0).contains(&self.roughness)
+            || !(0.0..=1.0).contains(&self.metallic)
+            || !(0.0..=32.0).contains(&self.emissive)
+        {
             return Some("a material's roughness, metallic or emissive is out of range");
         }
         match &self.texture {
-            Texture::Tiles { grout } if !(0.0..=0.5).contains(grout) => Some("tiles' grout is 0–0.5"),
-            Texture::Asset(id) if !is_asset_id(id) => Some("a texture names an asset by its 32 hex digits"),
+            Texture::Tiles { grout } if !(0.0..=0.5).contains(grout) => {
+                Some("tiles' grout is 0–0.5")
+            }
+            Texture::Asset(id) if !is_asset_id(id) => {
+                Some("a texture names an asset by its 32 hex digits")
+            }
             _ => None,
         }
     }
@@ -209,7 +220,9 @@ pub enum Texture {
     Plain,
     Grain,
     /// Grout 0–0.5.
-    Tiles { grout: f32 },
+    Tiles {
+        grout: f32,
+    },
     Brushed,
     /// An asset (its 32-hex id), at most 1,024 px.
     Asset(Text),
@@ -234,7 +247,15 @@ pub struct LightSpec {
 
 impl Default for LightSpec {
     fn default() -> Self {
-        LightSpec { kind: LightKind::Point, dir: [0.0, 0.0, -1.0], colour: [1.0; 3], intensity: 8_000.0, range: 1_600.0, shadow: None, enabled: true }
+        LightSpec {
+            kind: LightKind::Point,
+            dir: [0.0, 0.0, -1.0],
+            colour: [1.0; 3],
+            intensity: 8_000.0,
+            range: 1_600.0,
+            shadow: None,
+            enabled: true,
+        }
     }
 }
 
@@ -245,13 +266,19 @@ impl LightSpec {
         {
             return Some("a spot's cone is 0 < inner ≤ outer ≤ 1.5 radians");
         }
-        if !self.colour.iter().all(|v| (0.0..=1.0).contains(v)) || !self.dir.iter().all(|v| v.is_finite()) {
+        if !self.colour.iter().all(|v| (0.0..=1.0).contains(v))
+            || !self.dir.iter().all(|v| v.is_finite())
+        {
             return Some("a light's colour is 0–1 and its direction finite");
         }
-        if matches!(self.kind, LightKind::Spot { .. } | LightKind::Directional) && self.dir == [0.0; 3] {
+        if matches!(self.kind, LightKind::Spot { .. } | LightKind::Directional)
+            && self.dir == [0.0; 3]
+        {
             return Some("a spot or directional light shines somewhere");
         }
-        if !(self.intensity.is_finite() && self.intensity >= 0.0) || !(1.0..=100_000.0).contains(&self.range) {
+        if !(self.intensity.is_finite() && self.intensity >= 0.0)
+            || !(1.0..=100_000.0).contains(&self.range)
+        {
             return Some("a light's intensity is at least 0 and its range 1–100,000");
         }
         if self.shadow.is_some_and(|s| !matches!(s, 256 | 512 | 1024)) {
@@ -266,7 +293,10 @@ impl LightSpec {
 pub enum LightKind {
     Point,
     /// Radians, 0 < inner ≤ outer ≤ 1.5.
-    Spot { inner: f32, outer: f32 },
+    Spot {
+        inner: f32,
+        outer: f32,
+    },
     Directional,
 }
 
@@ -292,11 +322,16 @@ impl TerrainEffectSpec {
         if self.amplitude.abs() > 100_000.0 || !self.amplitude.is_finite() {
             return Some("a terrain effect's amplitude is at most 100,000 either way");
         }
-        if !self.radii.iter().all(|r| (32.0..=100_000.0).contains(r)) || !self.rotation.is_finite() || !(2.0..=16.0).contains(&self.falloff) {
+        if !self.radii.iter().all(|r| (32.0..=100_000.0).contains(r))
+            || !self.rotation.is_finite()
+            || !(2.0..=16.0).contains(&self.falloff)
+        {
             return Some("a terrain effect's radii are 32–100,000 and its falloff 2–16");
         }
         match &self.preset {
-            TerrainPreset::Formula(f) if f.len() > MAX_FORMULA => Some("a terrain formula is at most 4,096 bytes"),
+            TerrainPreset::Formula(f) if f.len() > MAX_FORMULA => {
+                Some("a terrain formula is at most 4,096 bytes")
+            }
             _ => None,
         }
     }
@@ -325,7 +360,10 @@ pub struct InstanceSpec {
 
 impl Default for InstanceSpec {
     fn default() -> Self {
-        InstanceSpec { scale: 100.0, budget: None }
+        InstanceSpec {
+            scale: 100.0,
+            budget: None,
+        }
     }
 }
 
@@ -361,7 +399,14 @@ impl Spatial {
     /// Bytes it holds, roughly, for undo accounting.
     pub fn weight(&self) -> usize {
         match self {
-            Spatial::Terrain(t) => 96 + t.name.len() + if let TerrainPreset::Formula(f) = &t.preset { f.len() } else { 0 },
+            Spatial::Terrain(t) => {
+                96 + t.name.len()
+                    + if let TerrainPreset::Formula(f) = &t.preset {
+                        f.len()
+                    } else {
+                        0
+                    }
+            }
             _ => 64,
         }
     }
@@ -377,13 +422,18 @@ pub struct Lighting {
 
 impl Default for Lighting {
     fn default() -> Self {
-        Lighting { ambient: [0.14, 0.15, 0.17], exposure_ev100: 6.0 }
+        Lighting {
+            ambient: [0.14, 0.15, 0.17],
+            exposure_ev100: 6.0,
+        }
     }
 }
 
 impl Lighting {
     pub fn invalid(&self) -> Option<&'static str> {
-        if !self.ambient.iter().all(|v| v.is_finite() && *v >= 0.0) || !self.exposure_ev100.is_finite() {
+        if !self.ambient.iter().all(|v| v.is_finite() && *v >= 0.0)
+            || !self.exposure_ev100.is_finite()
+        {
             return Some("a workspace's ambient light is at least 0 and its exposure finite");
         }
         None
@@ -416,7 +466,9 @@ impl Scene {
     /// The lights of workspace `ws`: each light placement's id and record.
     pub fn lights_of(&self, ws: Pid) -> impl Iterator<Item = (Pid, &LightSpec)> + '_ {
         self.spatial.iter().filter_map(move |(pid, s)| match s {
-            Spatial::Light(l) if self.placements.get(pid).is_some_and(|p| p.workspace == ws) => Some((*pid, l)),
+            Spatial::Light(l) if self.placements.get(pid).is_some_and(|p| p.workspace == ws) => {
+                Some((*pid, l))
+            }
             _ => None,
         })
     }
@@ -437,42 +489,83 @@ impl Scene {
         if old.as_ref().is_some_and(|o| o.workspace != m.workspace) {
             return Err(ApplyError::Invalid("a material stays in its workspace"));
         }
-        let others: Vec<&MaterialSpec> = self.materials_of(m.workspace).filter(|x| x.pid != m.pid).collect();
+        let others: Vec<&MaterialSpec> = self
+            .materials_of(m.workspace)
+            .filter(|x| x.pid != m.pid)
+            .collect();
         if others.len() >= MAX_MATERIALS {
-            return Err(ApplyError::Invalid("a workspace keeps at most 64 materials"));
+            return Err(ApplyError::Invalid(
+                "a workspace keeps at most 64 materials",
+            ));
         }
-        if matches!(m.texture, Texture::Asset(_)) && others.iter().filter(|x| matches!(x.texture, Texture::Asset(_))).count() >= MAX_TEXTURE_ASSETS {
-            return Err(ApplyError::Invalid("a workspace keeps at most 16 textures from assets"));
+        if matches!(m.texture, Texture::Asset(_))
+            && others
+                .iter()
+                .filter(|x| matches!(x.texture, Texture::Asset(_)))
+                .count()
+                >= MAX_TEXTURE_ASSETS
+        {
+            return Err(ApplyError::Invalid(
+                "a workspace keeps at most 16 textures from assets",
+            ));
         }
         self.materials.insert(m.pid, m.clone());
         let op = match old {
             Some(o) => SceneOp::SetMaterial(Box::new(o)),
             None => SceneOp::RemoveMaterial(m.pid),
         };
-        Ok(vec![Guarded { op, expect: Expect::Material { pid: m.pid, material: Some(Box::new(m.clone())) } }])
+        Ok(vec![Guarded {
+            op,
+            expect: Expect::Material {
+                pid: m.pid,
+                material: Some(Box::new(m.clone())),
+            },
+        }])
     }
 
     pub(crate) fn remove_material(&mut self, pid: Pid) -> Inverse {
-        let old = self.materials.remove(&pid).ok_or(ApplyError::Invalid("no such material"))?;
-        Ok(vec![Guarded { op: SceneOp::SetMaterial(Box::new(old)), expect: Expect::Material { pid, material: None } }])
+        let old = self
+            .materials
+            .remove(&pid)
+            .ok_or(ApplyError::Invalid("no such material"))?;
+        Ok(vec![Guarded {
+            op: SceneOp::SetMaterial(Box::new(old)),
+            expect: Expect::Material {
+                pid,
+                material: None,
+            },
+        }])
     }
 
     pub(crate) fn set_spatial(&mut self, pid: Pid, spatial: Option<&Spatial>) -> Inverse {
-        let p = self.placements.get(&pid).ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
+        let p = self
+            .placements
+            .get(&pid)
+            .ok_or(ApplyError::Missing(Entity::Placement(pid)))?;
         if let Some(s) = spatial {
             if !s.fits(&p.content) {
-                return Err(ApplyError::Invalid("a 3D record must match its placement's content"));
+                return Err(ApplyError::Invalid(
+                    "a 3D record must match its placement's content",
+                ));
             }
             if let Some(why) = s.invalid() {
                 return Err(ApplyError::Invalid(why));
             }
             if let Spatial::Light(l) = s {
-                let others: Vec<&LightSpec> = self.lights_of(p.workspace).filter(|(q, _)| *q != pid).map(|(_, l)| l).collect();
+                let others: Vec<&LightSpec> = self
+                    .lights_of(p.workspace)
+                    .filter(|(q, _)| *q != pid)
+                    .map(|(_, l)| l)
+                    .collect();
                 if others.len() >= MAX_LIGHTS {
                     return Err(ApplyError::Invalid("a workspace keeps at most 8 lights"));
                 }
-                if l.shadow.is_some() && others.iter().filter(|o| o.shadow.is_some()).count() >= MAX_SHADOWED {
-                    return Err(ApplyError::Invalid("at most 2 lights of a workspace cast a shadow"));
+                if l.shadow.is_some()
+                    && others.iter().filter(|o| o.shadow.is_some()).count() >= MAX_SHADOWED
+                {
+                    return Err(ApplyError::Invalid(
+                        "at most 2 lights of a workspace cast a shadow",
+                    ));
                 }
             }
         }
@@ -480,7 +573,16 @@ impl Scene {
             Some(s) => self.spatial.insert(pid, s.clone()),
             None => self.spatial.remove(&pid),
         };
-        Ok(vec![Guarded { op: SceneOp::SetSpatial { pid, spatial: old.map(Box::new) }, expect: Expect::Spatial { pid, spatial: spatial.cloned().map(Box::new) } }])
+        Ok(vec![Guarded {
+            op: SceneOp::SetSpatial {
+                pid,
+                spatial: old.map(Box::new),
+            },
+            expect: Expect::Spatial {
+                pid,
+                spatial: spatial.cloned().map(Box::new),
+            },
+        }])
     }
 
     pub(crate) fn set_lighting(&mut self, ws: Pid, lighting: Option<Lighting>) -> Inverse {
@@ -494,22 +596,57 @@ impl Scene {
             Some(l) => self.lighting.insert(ws, l),
             None => self.lighting.remove(&ws),
         };
-        Ok(vec![Guarded { op: SceneOp::SetLighting { workspace: ws, lighting: old }, expect: Expect::Lighting { workspace: ws, lighting } }])
+        Ok(vec![Guarded {
+            op: SceneOp::SetLighting {
+                workspace: ws,
+                lighting: old,
+            },
+            expect: Expect::Lighting {
+                workspace: ws,
+                lighting,
+            },
+        }])
     }
 
     /// Takes placement `pid`'s 3D record as the placement goes: the op that puts it back.
     pub(crate) fn take_spatial(&mut self, pid: Pid) -> Option<Guarded> {
         let s = self.spatial.remove(&pid)?;
-        Some(Guarded { op: SceneOp::SetSpatial { pid, spatial: Some(Box::new(s)) }, expect: Expect::Spatial { pid, spatial: None } })
+        Some(Guarded {
+            op: SceneOp::SetSpatial {
+                pid,
+                spatial: Some(Box::new(s)),
+            },
+            expect: Expect::Spatial { pid, spatial: None },
+        })
     }
 
     /// Takes workspace `ws`'s materials and lighting as it goes: the ops that put them back.
     pub(crate) fn take_world(&mut self, ws: Pid) -> Vec<Guarded> {
-        let mut back: Vec<Guarded> = self.lighting.remove(&ws).map(|l| Guarded { op: SceneOp::SetLighting { workspace: ws, lighting: Some(l) }, expect: Expect::Lighting { workspace: ws, lighting: None } }).into_iter().collect();
+        let mut back: Vec<Guarded> = self
+            .lighting
+            .remove(&ws)
+            .map(|l| Guarded {
+                op: SceneOp::SetLighting {
+                    workspace: ws,
+                    lighting: Some(l),
+                },
+                expect: Expect::Lighting {
+                    workspace: ws,
+                    lighting: None,
+                },
+            })
+            .into_iter()
+            .collect();
         let gone: Vec<Pid> = self.materials_of(ws).map(|m| m.pid).collect();
         for pid in gone {
             if let Some(m) = self.materials.remove(&pid) {
-                back.push(Guarded { op: SceneOp::SetMaterial(Box::new(m)), expect: Expect::Material { pid, material: None } });
+                back.push(Guarded {
+                    op: SceneOp::SetMaterial(Box::new(m)),
+                    expect: Expect::Material {
+                        pid,
+                        material: None,
+                    },
+                });
             }
         }
         back
@@ -520,7 +657,10 @@ impl Scene {
     pub(crate) fn check_world(&self) -> Result<(), String> {
         for (pid, m) in &self.materials {
             if m.pid != *pid || !self.workspaces.contains_key(&m.workspace) {
-                return Err(format!("material {pid} of missing workspace {}", m.workspace));
+                return Err(format!(
+                    "material {pid} of missing workspace {}",
+                    m.workspace
+                ));
             }
         }
         for ws in self.lighting.keys() {
@@ -533,12 +673,17 @@ impl Scene {
                 return Err(format!("3D record of missing placement {pid}"));
             };
             if !s.fits(&p.content) {
-                return Err(format!("3D record of placement {pid} does not fit its content"));
+                return Err(format!(
+                    "3D record of placement {pid} does not fit its content"
+                ));
             }
         }
         for ws in self.workspaces.keys() {
             let lights: Vec<&LightSpec> = self.lights_of(*ws).map(|(_, l)| l).collect();
-            if lights.len() > MAX_LIGHTS || lights.iter().filter(|l| l.shadow.is_some()).count() > MAX_SHADOWED || self.materials_of(*ws).count() > MAX_MATERIALS {
+            if lights.len() > MAX_LIGHTS
+                || lights.iter().filter(|l| l.shadow.is_some()).count() > MAX_SHADOWED
+                || self.materials_of(*ws).count() > MAX_MATERIALS
+            {
                 return Err(format!("workspace {ws} is over its 3D limits"));
             }
         }
@@ -556,13 +701,29 @@ mod tests {
     fn scene_with(contents: &[Content]) -> (Scene, Pid, Vec<Pid>) {
         let mut s = Scene::new();
         let ws = Pid::generate();
-        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: Workspace::new(ws, "Room", 0), settings: Vec::new() }))).expect("a workspace");
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: Workspace::new(ws, "Room", 0),
+            settings: Vec::new(),
+        })))
+        .expect("a workspace");
         let pids = contents
             .iter()
             .map(|c| {
-                let p = Placement::new(Pid::generate(), ws, c.clone(), WorldPos::from_units([0.0, 0.0, 120.0]), [100.0, 100.0]);
+                let p = Placement::new(
+                    Pid::generate(),
+                    ws,
+                    c.clone(),
+                    WorldPos::from_units([0.0, 0.0, 120.0]),
+                    [100.0, 100.0],
+                );
                 let pid = p.pid;
-                s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }))).expect("a placement");
+                s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+                    placement: p,
+                    at: ZAt::Top,
+                    area: None,
+                    settings: Vec::new(),
+                })))
+                .expect("a placement");
                 pid
             })
             .collect();
@@ -570,7 +731,10 @@ mod tests {
     }
 
     fn light(shadow: Option<u32>) -> Spatial {
-        Spatial::Light(LightSpec { shadow, ..LightSpec::default() })
+        Spatial::Light(LightSpec {
+            shadow,
+            ..LightSpec::default()
+        })
     }
 
     /// Records fit their placements, keep the product's ranges and limits, come back with an undo,
@@ -578,45 +742,128 @@ mod tests {
     #[test]
     fn records_fit_keep_their_limits_and_undo() {
         let mut contents = vec![Content::Light; 9];
-        contents.push(Content::Model { source: Text::from("0123456789abcdef0123456789abcdef") });
-        contents.push(Content::Native { kind: Text::from(TERRAIN_KIND) });
+        contents.push(Content::Model {
+            source: Text::from("0123456789abcdef0123456789abcdef"),
+        });
+        contents.push(Content::Native {
+            kind: Text::from(TERRAIN_KIND),
+        });
         let (mut s, ws, pids) = scene_with(&contents);
         let (model, terrain) = (pids[9], pids[10]);
-        let set = |s: &mut Scene, pid: Pid, sp: Spatial| s.apply(&SceneOp::SetSpatial { pid, spatial: Some(Box::new(sp)) });
-        // A record of another kind than the placement's content is refused.
+        let set = |s: &mut Scene, pid: Pid, sp: Spatial| {
+            s.apply(&SceneOp::SetSpatial {
+                pid,
+                spatial: Some(Box::new(sp)),
+            })
+        };
         assert!(set(&mut s, model, light(None)).is_err());
         assert!(set(&mut s, pids[0], Spatial::Instance(InstanceSpec::default())).is_err());
-        assert!(set(&mut s, model, Spatial::Instance(InstanceSpec { scale: 0.0, budget: None })).is_err(), "a scale above 0");
-        assert!(set(&mut s, model, Spatial::Instance(InstanceSpec { scale: 100.0, budget: Some(80_000) })).is_ok());
-        let hill = TerrainEffectSpec { name: Text::from("Hill"), enabled: true, preset: TerrainPreset::Hill, amplitude: 300.0, radii: [400.0, 400.0], rotation: 0.0, falloff: 4.0 };
-        assert!(set(&mut s, terrain, Spatial::Terrain(TerrainEffectSpec { falloff: 1.0, ..hill.clone() })).is_err(), "falloff 2–16");
+        assert!(
+            set(
+                &mut s,
+                model,
+                Spatial::Instance(InstanceSpec {
+                    scale: 0.0,
+                    budget: None
+                })
+            )
+            .is_err(),
+            "a scale above 0"
+        );
+        assert!(
+            set(
+                &mut s,
+                model,
+                Spatial::Instance(InstanceSpec {
+                    scale: 100.0,
+                    budget: Some(80_000)
+                })
+            )
+            .is_ok()
+        );
+        let hill = TerrainEffectSpec {
+            name: Text::from("Hill"),
+            enabled: true,
+            preset: TerrainPreset::Hill,
+            amplitude: 300.0,
+            radii: [400.0, 400.0],
+            rotation: 0.0,
+            falloff: 4.0,
+        };
+        assert!(
+            set(
+                &mut s,
+                terrain,
+                Spatial::Terrain(TerrainEffectSpec {
+                    falloff: 1.0,
+                    ..hill.clone()
+                })
+            )
+            .is_err(),
+            "falloff 2–16"
+        );
         assert!(set(&mut s, terrain, Spatial::Terrain(hill.clone())).is_ok());
-        // Eight lights, two with a shadow.
         for (i, &pid) in pids[..8].iter().enumerate() {
-            assert!(set(&mut s, pid, light((i < 2).then_some(1024))).is_ok(), "light {i}");
+            assert!(
+                set(&mut s, pid, light((i < 2).then_some(1024))).is_ok(),
+                "light {i}"
+            );
         }
         assert!(set(&mut s, pids[8], light(None)).is_err(), "a ninth light");
-        assert!(set(&mut s, pids[2], light(Some(512))).is_err(), "a third shadow");
-        assert!(set(&mut s, pids[2], light(Some(300))).is_err(), "a shadow map's side");
+        assert!(
+            set(&mut s, pids[2], light(Some(512))).is_err(),
+            "a third shadow"
+        );
+        assert!(
+            set(&mut s, pids[2], light(Some(300))).is_err(),
+            "a shadow map's side"
+        );
         assert_eq!(s.lights_of(ws).count(), 8);
         s.check().expect("consistent");
-        // A content change that would leave the record unfitting is refused.
-        assert!(s.apply(&SceneOp::SetPlacement { pid: model, value: crate::op::PlacementValue::Content(Content::Light) }).is_err());
+        assert!(
+            s.apply(&SceneOp::SetPlacement {
+                pid: model,
+                value: crate::op::PlacementValue::Content(Content::Light)
+            })
+            .is_err()
+        );
 
-        // Removing a light takes its record; undoing brings both back.
         let mut undo = UndoHistory::default();
-        undo.apply(&mut s, 7, &SceneOp::RemovePlacement(pids[0])).expect("removed");
+        undo.apply(&mut s, 7, &SceneOp::RemovePlacement(pids[0]))
+            .expect("removed");
         assert!(!s.spatial.contains_key(&pids[0]));
         s.check().expect("consistent after the removal");
         let undone = undo.undo(&mut s).expect("an undo");
         assert!(undone.conflicts.is_empty(), "{:?}", undone.conflicts);
-        assert_eq!(s.spatial.get(&pids[0]), Some(&light(Some(1024))), "the record is back");
+        assert_eq!(
+            s.spatial.get(&pids[0]),
+            Some(&light(Some(1024))),
+            "the record is back"
+        );
 
-        // Materials and lighting belong to the workspace.
         let m = MaterialSpec::new(Pid::generate(), ws);
-        assert!(s.apply(&SceneOp::SetMaterial(Box::new(MaterialSpec { repeat: 100.0, ..m.clone() }))).is_err(), "repeat 0.25–64");
-        undo.apply(&mut s, 8, &SceneOp::SetMaterial(Box::new(m.clone()))).expect("a material");
-        undo.apply(&mut s, 9, &SceneOp::SetLighting { workspace: ws, lighting: Some(Lighting { exposure_ev100: 9.0, ..Lighting::default() }) }).expect("lighting");
+        assert!(
+            s.apply(&SceneOp::SetMaterial(Box::new(MaterialSpec {
+                repeat: 100.0,
+                ..m.clone()
+            })))
+            .is_err(),
+            "repeat 0.25–64"
+        );
+        undo.apply(&mut s, 8, &SceneOp::SetMaterial(Box::new(m.clone())))
+            .expect("a material");
+        undo.apply(
+            &mut s,
+            9,
+            &SceneOp::SetLighting {
+                workspace: ws,
+                lighting: Some(Lighting {
+                    exposure_ev100: 9.0,
+                    ..Lighting::default()
+                }),
+            },
+        )
+        .expect("lighting");
         assert_eq!(s.materials_of(ws).count(), 1);
         s.check().expect("consistent");
         let undone = undo.undo(&mut s).expect("lighting undone");
@@ -626,12 +873,23 @@ mod tests {
             if i < MAX_TEXTURE_ASSETS {
                 more.texture = Texture::Asset(Text::from("0123456789abcdef0123456789abcdef"));
             }
-            s.apply(&SceneOp::SetMaterial(Box::new(more))).unwrap_or_else(|e| panic!("material {i}: {e}"));
+            s.apply(&SceneOp::SetMaterial(Box::new(more)))
+                .unwrap_or_else(|e| panic!("material {i}: {e}"));
         }
-        assert!(s.apply(&SceneOp::SetMaterial(Box::new(MaterialSpec::new(Pid::generate(), ws)))).is_err(), "a 65th material");
+        assert!(
+            s.apply(&SceneOp::SetMaterial(Box::new(MaterialSpec::new(
+                Pid::generate(),
+                ws
+            ))))
+            .is_err(),
+            "a 65th material"
+        );
         let mut textured = MaterialSpec::new(m.pid, ws);
         textured.texture = Texture::Asset(Text::from("0123456789abcdef0123456789abcdef"));
-        assert!(s.apply(&SceneOp::SetMaterial(Box::new(textured))).is_err(), "a 17th texture from an asset");
+        assert!(
+            s.apply(&SceneOp::SetMaterial(Box::new(textured))).is_err(),
+            "a 17th texture from an asset"
+        );
         assert!(s.apply(&SceneOp::RemoveMaterial(m.pid)).is_ok());
         s.check().expect("consistent");
     }
@@ -647,15 +905,40 @@ mod tests {
         }
         assert_eq!(names, ["Constant", "Pending", "Completed", "Progress"]);
         assert_eq!(d, LightDrive::Constant);
-        let pending = TaskReading { pending: true, completed: false, progress: Some(0.25) };
+        let pending = TaskReading {
+            pending: true,
+            completed: false,
+            progress: Some(0.25),
+        };
         assert_eq!(LightDrive::Constant.strength(None), 1.0);
-        assert_eq!(LightDrive::Pending.strength(None), 0.0, "no Record or effect: dark");
+        assert_eq!(
+            LightDrive::Pending.strength(None),
+            0.0,
+            "no Record or effect: dark"
+        );
         assert_eq!(LightDrive::Pending.strength(Some(pending)), 1.0);
         assert_eq!(LightDrive::Completed.strength(Some(pending)), 0.0);
         assert_eq!(LightDrive::Progress.strength(Some(pending)), 0.25);
-        assert_eq!(LightDrive::Progress.strength(Some(TaskReading { progress: Some(3.0), ..pending })), 1.0);
-        assert_eq!(LightDrive::Progress.strength(Some(TaskReading { progress: None, ..pending })), 0.0);
-        for d in [LightDrive::Constant, LightDrive::Pending, LightDrive::Completed, LightDrive::Progress] {
+        assert_eq!(
+            LightDrive::Progress.strength(Some(TaskReading {
+                progress: Some(3.0),
+                ..pending
+            })),
+            1.0
+        );
+        assert_eq!(
+            LightDrive::Progress.strength(Some(TaskReading {
+                progress: None,
+                ..pending
+            })),
+            0.0
+        );
+        for d in [
+            LightDrive::Constant,
+            LightDrive::Pending,
+            LightDrive::Completed,
+            LightDrive::Progress,
+        ] {
             assert_eq!(LightDrive::of(d.value().as_ref()), d);
         }
     }

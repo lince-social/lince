@@ -1,55 +1,149 @@
 //! Editors retain the id and original definition they opened. An edit from a replaced draft
 //! cannot retarget a different assumption or check.
-use super::{Castle,sections::{optional,entry}};
-use lince_content::{reactive::RtExt,rows::NodeIdx,world::World};
+use super::{
+    Castle,
+    sections::{entry, optional},
+};
+use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
 use lince_controls::look;
-use serde_json::{Value,json};
+use serde_json::{Value, json};
 use std::rc::Rc;
 
-pub(super) fn text(v:&Value)->String {v.as_str().map(str::to_owned).unwrap_or_else(||if v.is_null(){String::new()}else{v.to_string()})}
-pub(super) fn replace(s:&mut Value,list:&str,from:&Value,revised:Value)->Result<(),String>{
-    let target=entry(s,list)?.iter_mut().find(|v| **v==*from).ok_or("This entry changed. Open its editor again.")?;
-    *target=revised;Ok(())
+pub(super) fn text(v: &Value) -> String {
+    v.as_str().map(str::to_owned).unwrap_or_else(|| {
+        if v.is_null() {
+            String::new()
+        } else {
+            v.to_string()
+        }
+    })
 }
-pub(super) fn disclosure(w:&mut World,root:NodeIdx,name:&str,build:impl Fn(&mut World,NodeIdx)+'static) {
-    let active=w.signal(false);
-    Castle::button(w,root,name,move |w| {let open=w.get(active);w.set(active,!open);});
-    let host=look::column(w,root,3.);
-    look::keyed(w,host,move|w|w.get(active).then_some(()).into_iter().collect(),move|w,parent,_|{
-        let col=look::column(w,parent,3.); build(w,col);col
+pub(super) fn replace(
+    s: &mut Value,
+    list: &str,
+    from: &Value,
+    revised: Value,
+) -> Result<(), String> {
+    let target = entry(s, list)?
+        .iter_mut()
+        .find(|v| **v == *from)
+        .ok_or("This entry changed. Open its editor again.")?;
+    *target = revised;
+    Ok(())
+}
+pub(super) fn disclosure(
+    w: &mut World,
+    root: NodeIdx,
+    name: &str,
+    build: impl Fn(&mut World, NodeIdx) + 'static,
+) {
+    let active = w.signal(false);
+    Castle::button(w, root, name, move |w| {
+        let open = w.get(active);
+        w.set(active, !open);
     });
+    let host = look::column(w, root, 3.);
+    look::keyed(
+        w,
+        host,
+        move |w| w.get(active).then_some(()).into_iter().collect(),
+        move |w, parent, _| {
+            let col = look::column(w, parent, 3.);
+            build(w, col);
+            col
+        },
+    );
 }
 impl Castle {
-    pub(super) fn edit_transfer(self:&Rc<Self>,w:&mut World,root:NodeIdx,s:&Value,input:&Value) {
-        let c=self.clone();let original=input.clone();
-        let start=s["start_ms"].as_i64().unwrap_or_default();
-        disclosure(w,root,"Edit assumption",move|w,parent|{
-            let event=&original["event"];let loan=event["kind"]=="assume-loan";let key=if loan{"timing"}else{"assumption"};
-            let a=&event[key];let hours=(original["at_ms"].as_i64().unwrap_or(start).saturating_sub(start) as f64/3_600_000.).to_string();
-            let cell=c.field(w,parent,"Cell",&text(&original["cell"]),256);
-            let time=c.field(w,parent,"Hours after start",&hours,32);
-            let person=c.field(w,parent,"Person",&text(&a["person"]),256);
-            let inputs:Vec<_>=if loan {
-                vec![("Loan due",text(&a["until"])),("Returned quantity",(c.types.amount_text)(&a["returned"]).unwrap_or_default())]
-            } else {vec![("Title",text(&a["title"])),("Local Record",text(&a["record"])),("Quantity",(c.types.amount_text)(&a["quantity"]).unwrap_or_default()),
-                ("Unit",text(&a["unit"])),("Direction (incoming or outgoing)",text(&a["direction"]))]}
-                .into_iter().map(|(name,v)|c.field(w,parent,name,&v,4096)).collect();
-            let original=original.clone();let c=c.clone();
-            Castle::button(w,parent,"Apply assumption changes",move|w|{
-                let (owner,cell,hours)=(look::field_text(w,person),look::field_text(w,cell),look::field_text(w,time));
-                let values=inputs.iter().map(|&i|look::field_text(w,i)).collect::<Vec<_>>();
-                c.edit(w,|s|{
-                    let hours=hours.trim().parse::<f64>().map_err(|_|"Enter hours after the start")?;
-                    if !(0.0..=24.*365000.).contains(&hours){return Err("Choose a valid assumption time".into());}
-                    let mut update=original.clone();update["cell"]=json!(cell);
-                    update["at_ms"]=json!(start.checked_add((hours*3_600_000.).round() as i64).ok_or("Assumption time overflow")?);
-                    let a=&mut update["event"][key];a["person"]=json!(owner);
-                    if loan {a["until"]=json!((!values[0].trim().is_empty()).then_some(values[0].trim()));a["returned"]=json!(optional(&values[1],c.types.decimal)?);}
-                    else {
-                        a["title"]=json!(values[0]);a["record"]=json!(values[1]);a["quantity"]=(c.types.decimal)(&values[2])?;
-                        a["unit"]=json!((!values[3].trim().is_empty()).then_some(values[3].trim()));a["direction"]=json!(values[4]);
+    pub(super) fn edit_transfer(
+        self: &Rc<Self>,
+        w: &mut World,
+        root: NodeIdx,
+        s: &Value,
+        input: &Value,
+    ) {
+        let c = self.clone();
+        let original = input.clone();
+        let start = s["start_ms"].as_i64().unwrap_or_default();
+        disclosure(w, root, "Edit assumption", move |w, parent| {
+            let event = &original["event"];
+            let loan = event["kind"] == "assume-loan";
+            let key = if loan { "timing" } else { "assumption" };
+            let a = &event[key];
+            let hours = (original["at_ms"]
+                .as_i64()
+                .unwrap_or(start)
+                .saturating_sub(start) as f64
+                / 3_600_000.)
+                .to_string();
+            let cell = c.field(w, parent, "Cell", &text(&original["cell"]), 256);
+            let time = c.field(w, parent, "Hours after start", &hours, 32);
+            let person = c.field(w, parent, "Person", &text(&a["person"]), 256);
+            let inputs: Vec<_> = if loan {
+                vec![
+                    ("Loan due", text(&a["until"])),
+                    (
+                        "Returned quantity",
+                        (c.types.amount_text)(&a["returned"]).unwrap_or_default(),
+                    ),
+                ]
+            } else {
+                vec![
+                    ("Title", text(&a["title"])),
+                    ("Local Record", text(&a["record"])),
+                    (
+                        "Quantity",
+                        (c.types.amount_text)(&a["quantity"]).unwrap_or_default(),
+                    ),
+                    ("Unit", text(&a["unit"])),
+                    ("Direction (incoming or outgoing)", text(&a["direction"])),
+                ]
+            }
+            .into_iter()
+            .map(|(name, v)| c.field(w, parent, name, &v, 4096))
+            .collect();
+            let original = original.clone();
+            let c = c.clone();
+            Castle::button(w, parent, "Apply assumption changes", move |w| {
+                let (owner, cell, hours) = (
+                    look::field_text(w, person),
+                    look::field_text(w, cell),
+                    look::field_text(w, time),
+                );
+                let values = inputs
+                    .iter()
+                    .map(|&i| look::field_text(w, i))
+                    .collect::<Vec<_>>();
+                c.edit(w, |s| {
+                    let hours = hours
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| "Enter hours after the start")?;
+                    if !(0.0..=24. * 365000.).contains(&hours) {
+                        return Err("Choose a valid assumption time".into());
                     }
-                    replace(s,"inputs",&original,update)
+                    let mut update = original.clone();
+                    update["cell"] = json!(cell);
+                    update["at_ms"] = json!(
+                        start
+                            .checked_add((hours * 3_600_000.).round() as i64)
+                            .ok_or("Assumption time overflow")?
+                    );
+                    let a = &mut update["event"][key];
+                    a["person"] = json!(owner);
+                    if loan {
+                        a["until"] =
+                            json!((!values[0].trim().is_empty()).then_some(values[0].trim()));
+                        a["returned"] = json!(optional(&values[1], c.types.decimal)?);
+                    } else {
+                        a["title"] = json!(values[0]);
+                        a["record"] = json!(values[1]);
+                        a["quantity"] = (c.types.decimal)(&values[2])?;
+                        a["unit"] =
+                            json!((!values[3].trim().is_empty()).then_some(values[3].trim()));
+                        a["direction"] = json!(values[4]);
+                    }
+                    replace(s, "inputs", &original, update)
                 });
             });
         });

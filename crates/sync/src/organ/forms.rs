@@ -70,20 +70,49 @@ fn gated(w: &mut W, parent: Node, caption: &str, enabled: bool, f: impl Fn(&mut 
         }
     });
     if !enabled {
-        w.semantics(n, Semantics { role: Role::Button, name: Some(caption.into()), disabled: true, ..Default::default() });
+        w.semantics(
+            n,
+            Semantics {
+                role: Role::Button,
+                name: Some(caption.into()),
+                disabled: true,
+                ..Default::default()
+            },
+        );
     }
 }
 
 /// A form sending `payload` with its fields' values in place, under the button `caption`;
 /// answers its text editors in the fields' order.
-pub(super) fn form(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>) -> Vec<Node> {
+pub(super) fn form(
+    p: &Rc<Panel>,
+    w: &mut W,
+    parent: Node,
+    caption: &str,
+    payload: Value,
+    fields: Vec<F>,
+    confirm: Option<&'static str>,
+) -> Vec<Node> {
     form_then(p, w, parent, caption, payload, fields, confirm, None, true)
 }
 
 /// [`form`] whose answer `then` shows under it in place of the answer's text (the old social
 /// answers' own views); `enabled` false: its buttons do nothing (the old `disable_edit_form`).
-#[expect(clippy::too_many_arguments, reason = "the old form's arguments, its answer's view and whether it can act")]
-pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, payload: Value, fields: Vec<F>, confirm: Option<&'static str>, then: Option<Then>, enabled: bool) -> Vec<Node> {
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the old form's arguments, its answer's view and whether it can act"
+)]
+pub(super) fn form_then(
+    p: &Rc<Panel>,
+    w: &mut W,
+    parent: Node,
+    caption: &str,
+    payload: Value,
+    fields: Vec<F>,
+    confirm: Option<&'static str>,
+    then: Option<Then>,
+    enabled: bool,
+) -> Vec<Node> {
     let container = look::stack(w, parent);
     let mut inputs = Vec::new();
     let mut editors = Vec::new();
@@ -104,43 +133,117 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
             Kind::Choice(options) => {
                 let chosen = w.signal(value);
                 let names: Vec<(&'static str, Value)> = options.clone();
-                let n = w.bound_label(field, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), move |w| {
-                    let v = w.get(chosen);
-                    let name = names.iter().find(|(_, o)| *o == v).map_or("", |(n, _)| n);
-                    format!("{caption}: {name}").into()
-                });
-                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                let n = w.bound_label(
+                    field,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(look::BODY, look::INK),
+                    move |w| {
+                        let v = w.get(chosen);
+                        let name = names.iter().find(|(_, o)| *o == v).map_or("", |(n, _)| n);
+                        format!("{caption}: {name}").into()
+                    },
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
                 let row = look::wrap_row(w, field);
                 for (name, option) in options {
-                    gated(w, row, name, enabled, move |w| w.set(chosen, option.clone()));
+                    gated(w, row, name, enabled, move |w| {
+                        w.set(chosen, option.clone())
+                    });
                 }
                 inputs.push((path, Input::Choice(chosen)));
             }
             Kind::Scope => {
-                let names: Vec<&str> = value.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-                let mode = w.signal(if value.is_null() { "all" } else if names.is_empty() { "none" } else { "some" });
-                let n = w.bound_label(field, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), move |w| {
-                    let name = match w.get(mode) { "all" => "All fields", "none" => "Minimum only", _ => "Named fields" };
-                    format!("{caption}: {name}").into()
+                let names: Vec<&str> = value
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                let mode = w.signal(if value.is_null() {
+                    "all"
+                } else if names.is_empty() {
+                    "none"
+                } else {
+                    "some"
                 });
-                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                let n = w.bound_label(
+                    field,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(look::BODY, look::INK),
+                    move |w| {
+                        let name = match w.get(mode) {
+                            "all" => "All fields",
+                            "none" => "Minimum only",
+                            _ => "Named fields",
+                        };
+                        format!("{caption}: {name}").into()
+                    },
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
                 let row = look::wrap_row(w, field);
-                for (name, m) in [("All fields", "all"), ("Named fields", "some"), ("Minimum only", "none")] {
+                for (name, m) in [
+                    ("All fields", "all"),
+                    ("Named fields", "some"),
+                    ("Minimum only", "none"),
+                ] {
                     gated(w, row, name, enabled, move |w| w.set(mode, m));
                 }
-                let text = crate::field(w, field, "Field names, separated by commas", &names.join(", "), 4096);
+                let text = crate::field(
+                    w,
+                    field,
+                    "Field names, separated by commas",
+                    &names.join(", "),
+                    4096,
+                );
                 inputs.push((path, Input::Scope(mode, text)));
             }
             kind => {
                 line(w, field, &caption);
                 let initial = match &kind {
-                    Kind::DateTime => value.as_i64().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|t| t.to_rfc3339()).unwrap_or_default(),
-                    Kind::TextList => value.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default(),
-                    _ => value.as_str().map_or_else(|| if value.is_null() { String::new() } else { value.to_string() }, str::to_owned),
+                    Kind::DateTime => value
+                        .as_i64()
+                        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+                        .map(|t| t.to_rfc3339())
+                        .unwrap_or_default(),
+                    Kind::TextList => value
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default(),
+                    _ => value.as_str().map_or_else(
+                        || {
+                            if value.is_null() {
+                                String::new()
+                            } else {
+                                value.to_string()
+                            }
+                        },
+                        str::to_owned,
+                    ),
                 };
                 let n = crate::field(w, field, &caption, &initial, 8192);
                 editors.push(n);
-                let parse = match kind { Kind::Number => Parse::Number, Kind::OptionalText => Parse::Optional, Kind::TextList => Parse::List, Kind::DateTime => Parse::Time, _ => Parse::Text };
+                let parse = match kind {
+                    Kind::Number => Parse::Number,
+                    Kind::OptionalText => Parse::Optional,
+                    Kind::TextList => Parse::List,
+                    Kind::DateTime => Parse::Time,
+                    _ => Parse::Text,
+                };
                 inputs.push((path, Input::Text(n, parse)));
             }
         }
@@ -171,7 +274,13 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
                     Input::Scope(mode, n) => match w.peek(*mode).unwrap_or("all") {
                         "all" => Value::Null,
                         "none" => json!([]),
-                        _ => json!(crate::value(w, *n).split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
+                        _ => json!(
+                            crate::value(w, *n)
+                                .split(',')
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .collect::<Vec<_>>()
+                        ),
                     },
                     Input::Hidden(s) => json!(w.peek(*s).unwrap_or_default()),
                     Input::Value(s) => w.peek(*s).unwrap_or_default(),
@@ -194,8 +303,6 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
         w.untrack(|w| {
             if let (Some(v), Some(q)) = (question, confirm) {
                 line(w, out, q);
-                // The old `profile_confirmation`: the claim snapshots and the profile fields about
-                // to be signed, the chosen hosts, and what becomes public.
                 if v["action"] == "social" && v["request"]["command"] == "save-profile" {
                     let request = &v["request"];
                     for claim in rows(&request["fields"], "claims") {
@@ -214,7 +321,6 @@ pub(super) fn form_then(p: &Rc<Panel>, w: &mut W, parent: Node, caption: &str, p
                 });
                 button(w, out, "Cancel", move |w| w.set(asking, None));
             } else if let Some(then) = then.as_ref() {
-                // A social answer shows as its own view only, as the old `social::result`.
                 if !result.is_null() {
                     then(w, out, &result);
                 }

@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: impl Engine.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 111, 116.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 86.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   86.
 
 use crate::{Engine, EngineError};
 use std::collections::BTreeSet;
@@ -19,7 +12,9 @@ impl Engine {
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
         if actor.is_some() {
-            return Err(EngineError::Forbidden("Fiote configuration requires the local interface session".into()));
+            return Err(EngineError::Forbidden(
+                "Fiote configuration requires the local interface session".into(),
+            ));
         }
         let _guard = self.fiote_config_lock.lock().await;
         self.refuse_unreadable(actor, &[target.to_string()]).await?;
@@ -32,8 +27,15 @@ impl Engine {
             ));
         }
         let agent = store::vocabulary::feature_write(&self.store.pool, "agent").await?;
-        let agent_meanings=store::vocabulary::feature_binding(&self.store.pool,"agent").await?.concept_uids;
-        if row.kind == "person" && !row.identity_predicate_uid.as_ref().is_some_and(|identity|agent_meanings.contains(identity)) {
+        let agent_meanings = store::vocabulary::feature_binding(&self.store.pool, "agent")
+            .await?
+            .concept_uids;
+        if row.kind == "person"
+            && !row
+                .identity_predicate_uid
+                .as_ref()
+                .is_some_and(|identity| agent_meanings.contains(identity))
+        {
             return Err(EngineError::Consequence(
                 "Choose an Agent, not a human Person, for Fiote.".into(),
             ));

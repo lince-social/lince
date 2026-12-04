@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Mutex;
 
-use smithay::input::keyboard::{xkb, Keycode};
+use smithay::input::keyboard::{Keycode, xkb};
 use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::{
     zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
     zwp_text_input_v3::{self, ZwpTextInputV3},
@@ -30,13 +30,17 @@ use smithay::reexports::wayland_protocols_misc::zwp_virtual_keyboard_v1::server:
     zwp_virtual_keyboard_v1::{self, ZwpVirtualKeyboardV1},
 };
 use smithay::reexports::wayland_server::backend::{ClientId as WlClientId, ObjectId};
-use smithay::reexports::wayland_server::protocol::wl_keyboard::{KeyState as WlKeyState, KeymapFormat};
+use smithay::reexports::wayland_server::protocol::wl_keyboard::{
+    KeyState as WlKeyState, KeymapFormat,
+};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
 use smithay::utils::SERIAL_COUNTER;
 
 use crate::event::Event;
-use crate::state::{caps_of, State};
+use crate::state::{State, caps_of};
 use crate::surface::lock;
 use crate::types::*;
 
@@ -113,11 +117,23 @@ impl State {
         if !self.ime_grabs_keys() {
             return false;
         }
-        let Some(grab) = self.ime.grab.clone() else { return false };
-        let state = if ev.pressed { WlKeyState::Pressed } else { WlKeyState::Released };
+        let Some(grab) = self.ime.grab.clone() else {
+            return false;
+        };
+        let state = if ev.pressed {
+            WlKeyState::Pressed
+        } else {
+            WlKeyState::Released
+        };
         if ev.mods_changed {
             let m = self.current_serialized_mods();
-            grab.modifiers(SERIAL_COUNTER.next_serial().into(), m.depressed, m.latched, m.locked, m.layout_effective);
+            grab.modifiers(
+                SERIAL_COUNTER.next_serial().into(),
+                m.depressed,
+                m.latched,
+                m.locked,
+                m.layout_effective,
+            );
         }
         grab.key(SERIAL_COUNTER.next_serial().into(), time_ms, ev.code, state);
         true
@@ -130,7 +146,12 @@ impl State {
         }
         if let Some(old) = self.ime.entered.take() {
             if old.is_alive() {
-                for ti in self.ime.text_inputs.iter().filter(|t| same_client(*t, &old)) {
+                for ti in self
+                    .ime
+                    .text_inputs
+                    .iter()
+                    .filter(|t| same_client(*t, &old))
+                {
                     ti.leave(&old);
                 }
             }
@@ -160,9 +181,14 @@ impl State {
                         im.activate();
                     }
                 }
-                let old = if was_active { self.ime.native.clone() } else { None };
+                let old = if was_active {
+                    self.ime.native.clone()
+                } else {
+                    None
+                };
                 self.ime_send_state(
-                    old.as_ref().map(|o| o.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a))),
+                    old.as_ref()
+                        .map(|o| o.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a))),
                     f.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a)),
                     if f.changed_by_input_method { 0 } else { 1 },
                     (f.hint, f.purpose),
@@ -191,8 +217,16 @@ impl State {
 
     /// Tells the input method the field's state, then `done`. `old` is what it was told before
     /// (`None`: it was just activated); a secret field sends no surrounding text (R10).
-    fn ime_send_state(&mut self, old: Option<Option<(&str, u32, u32)>>, surrounding: Option<(&str, u32, u32)>, cause: u32, content: (u32, u32)) {
-        let Some(im) = self.ime.im.clone() else { return };
+    fn ime_send_state(
+        &mut self,
+        old: Option<Option<(&str, u32, u32)>>,
+        surrounding: Option<(&str, u32, u32)>,
+        cause: u32,
+        content: (u32, u32),
+    ) {
+        let Some(im) = self.ime.im.clone() else {
+            return;
+        };
         if old != Some(surrounding)
             && let Some((text, cursor, anchor)) = surrounding
         {
@@ -221,8 +255,14 @@ impl State {
 
     /// A program's text input committed its state.
     fn text_input_committed(&mut self, ti: &ZwpTextInputV3) {
-        let Some(data) = ti.data::<TextInputData>() else { return };
-        let focused = self.ime.entered.as_ref().is_some_and(|s| same_client(ti, s));
+        let Some(data) = ti.data::<TextInputData>() else {
+            return;
+        };
+        let focused = self
+            .ime
+            .entered
+            .as_ref()
+            .is_some_and(|s| same_client(ti, s));
         let cur = lock(&data.current).clone();
         if !focused {
             return;
@@ -237,14 +277,31 @@ impl State {
                 if let Some(im) = &self.ime.im {
                     im.activate();
                 }
-                self.ime_send_state(None, cur.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a)), cur.cause, cur.content);
+                self.ime_send_state(
+                    None,
+                    cur.surrounding
+                        .as_ref()
+                        .map(|(t, c, a)| (t.as_str(), *c, *a)),
+                    cur.cause,
+                    cur.content,
+                );
             } else {
-                self.ime_send_state(Some(None), cur.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a)), cur.cause, cur.content);
+                self.ime_send_state(
+                    Some(None),
+                    cur.surrounding
+                        .as_ref()
+                        .map(|(t, c, a)| (t.as_str(), *c, *a)),
+                    cur.cause,
+                    cur.content,
+                );
             }
             if let Some(r) = cur.cursor_rect {
                 self.ime_set_rect(Some(r));
                 if let Some(id) = self.ime.entered.as_ref().and_then(State::id_of) {
-                    self.emit(Event::TextInputCaret { surface: id, rect: r });
+                    self.emit(Event::TextInputCaret {
+                        surface: id,
+                        rect: r,
+                    });
                 }
             }
         } else if is_active {
@@ -256,7 +313,6 @@ impl State {
     fn input_method_committed(&mut self, serial: u32) {
         let pending = std::mem::take(&mut self.ime.pending);
         if serial != self.ime.dones {
-            // Based on a state the input method had not seen yet: dropped, as v2 asks.
             return;
         }
         match self.ime.active.clone() {
@@ -270,7 +326,10 @@ impl State {
                 if let Some(text) = pending.commit {
                     ti.commit_string(Some(text));
                 }
-                let commits = ti.data::<TextInputData>().map(|d| *lock(&d.commits)).unwrap_or(0);
+                let commits = ti
+                    .data::<TextInputData>()
+                    .map(|d| *lock(&d.commits))
+                    .unwrap_or(0);
                 ti.done(commits);
             }
             Some(Target::Native) => {
@@ -288,10 +347,21 @@ impl State {
     fn virtual_key(&mut self, vk: &ZwpVirtualKeyboardV1, time: u32, key: u32, pressed: bool) {
         let native = self.ime.active == Some(Target::Native);
         if native {
-            let Some(v) = self.ime.virtuals.get_mut(&vk.id()) else { return };
-            let Some((_, state)) = v.keymap.as_mut() else { return };
+            let Some(v) = self.ime.virtuals.get_mut(&vk.id()) else {
+                return;
+            };
+            let Some((_, state)) = v.keymap.as_mut() else {
+                return;
+            };
             let code = xkb::Keycode::new(key + 8);
-            let changed = state.update_key(code, if pressed { xkb::KeyDirection::Down } else { xkb::KeyDirection::Up });
+            let changed = state.update_key(
+                code,
+                if pressed {
+                    xkb::KeyDirection::Down
+                } else {
+                    xkb::KeyDirection::Up
+                },
+            );
             let sym = state.key_get_one_sym(code);
             let text = state.key_get_utf8(code);
             let mods = Mods {
@@ -315,10 +385,18 @@ impl State {
             }));
             return;
         }
-        let Some(kb) = self.seat.get_keyboard() else { return };
-        let state = if pressed { smithay::backend::input::KeyState::Pressed } else { smithay::backend::input::KeyState::Released };
+        let Some(kb) = self.seat.get_keyboard() else {
+            return;
+        };
+        let state = if pressed {
+            smithay::backend::input::KeyState::Pressed
+        } else {
+            smithay::backend::input::KeyState::Released
+        };
         let serial = SERIAL_COUNTER.next_serial();
-        let client = self.effective_keyboard_focus().and_then(|id| self.client_of_surface(id));
+        let client = self
+            .effective_keyboard_focus()
+            .and_then(|id| self.client_of_surface(id));
         self.remember_serial(serial, client);
         kb.input_forward(self, Keycode::new(key + 8), state, serial, time, true);
     }
@@ -344,7 +422,10 @@ impl State {
                 keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)
             }
         };
-        let Ok(fd) = rustix::fs::memfd_create("lince-keymap", rustix::fs::MemfdFlags::CLOEXEC) else { return };
+        let Ok(fd) = rustix::fs::memfd_create("lince-keymap", rustix::fs::MemfdFlags::CLOEXEC)
+        else {
+            return;
+        };
         let mut bytes = text.into_bytes();
         bytes.push(0);
         if rustix::io::pwrite(&fd, &bytes, 0).is_err() {
@@ -372,16 +453,29 @@ fn read_keymap(fd: &OwnedFd, size: u32) -> Option<String> {
     String::from_utf8(buf).ok()
 }
 
-// ── text-input v3 ────────────────────────────────────────────────────────────────────────────
-
 impl GlobalDispatch<ZwpTextInputManagerV3, ()> for State {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<ZwpTextInputManagerV3>, _: &(), init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpTextInputManagerV3>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
         init.init(resource, ());
     }
 }
 
 impl Dispatch<ZwpTextInputManagerV3, ()> for State {
-    fn request(state: &mut Self, _: &Client, _: &ZwpTextInputManagerV3, request: zwp_text_input_manager_v3::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ZwpTextInputManagerV3,
+        request: zwp_text_input_manager_v3::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         if let zwp_text_input_manager_v3::Request::GetTextInput { id, .. } = request {
             let ti = init.init(id, TextInputData::default());
             if let Some(focus) = &state.ime.entered
@@ -395,16 +489,31 @@ impl Dispatch<ZwpTextInputManagerV3, ()> for State {
 }
 
 impl Dispatch<ZwpTextInputV3, TextInputData> for State {
-    fn request(state: &mut Self, _: &Client, ti: &ZwpTextInputV3, request: zwp_text_input_v3::Request, data: &TextInputData, _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        ti: &ZwpTextInputV3,
+        request: zwp_text_input_v3::Request,
+        data: &TextInputData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         use zwp_text_input_v3::Request as R;
         match request {
             R::Enable => {
-                // Enabling resets the state to its defaults (text-input v3).
-                *lock(&data.pending) = Fields { enabled: true, ..Fields::default() };
+                *lock(&data.pending) = Fields {
+                    enabled: true,
+                    ..Fields::default()
+                };
             }
             R::Disable => lock(&data.pending).enabled = false,
-            R::SetSurroundingText { text, cursor, anchor } => {
-                lock(&data.pending).surrounding = Some((text, cursor.max(0) as u32, anchor.max(0) as u32));
+            R::SetSurroundingText {
+                text,
+                cursor,
+                anchor,
+            } => {
+                lock(&data.pending).surrounding =
+                    Some((text, cursor.max(0) as u32, anchor.max(0) as u32));
             }
             R::SetTextChangeCause { cause } => {
                 lock(&data.pending).cause = match cause {
@@ -423,7 +532,12 @@ impl Dispatch<ZwpTextInputV3, TextInputData> for State {
                 };
                 lock(&data.pending).content = (h, p);
             }
-            R::SetCursorRectangle { x, y, width, height } => {
+            R::SetCursorRectangle {
+                x,
+                y,
+                width,
+                height,
+            } => {
                 lock(&data.pending).cursor_rect = Some(Rect::new(x, y, width, height));
             }
             R::Commit => {
@@ -445,10 +559,15 @@ impl Dispatch<ZwpTextInputV3, TextInputData> for State {
     }
 }
 
-// ── input-method v2 ──────────────────────────────────────────────────────────────────────────
-
 impl GlobalDispatch<ZwpInputMethodManagerV2, Privileged> for State {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<ZwpInputMethodManagerV2>, _: &Privileged, init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpInputMethodManagerV2>,
+        _: &Privileged,
+        init: &mut DataInit<'_, Self>,
+    ) {
         init.init(resource, ());
     }
 
@@ -458,7 +577,15 @@ impl GlobalDispatch<ZwpInputMethodManagerV2, Privileged> for State {
 }
 
 impl Dispatch<ZwpInputMethodManagerV2, ()> for State {
-    fn request(state: &mut Self, _: &Client, _: &ZwpInputMethodManagerV2, request: zwp_input_method_manager_v2::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ZwpInputMethodManagerV2,
+        request: zwp_input_method_manager_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         if let zwp_input_method_manager_v2::Request::GetInputMethod { input_method, .. } = request {
             let im = init.init(input_method, ());
             if state.ime.im.as_ref().is_some_and(|i| i.is_alive()) {
@@ -467,7 +594,6 @@ impl Dispatch<ZwpInputMethodManagerV2, ()> for State {
             }
             state.ime.im = Some(im.clone());
             state.ime.dones = 0;
-            // A field that is already active is offered at once.
             match state.ime.active.clone() {
                 Some(Target::Native) => {
                     im.activate();
@@ -481,8 +607,18 @@ impl Dispatch<ZwpInputMethodManagerV2, ()> for State {
                 }
                 Some(Target::Program(ti)) => {
                     im.activate();
-                    let cur = ti.data::<TextInputData>().map(|d| lock(&d.current).clone()).unwrap_or_default();
-                    state.ime_send_state(None, cur.surrounding.as_ref().map(|(t, c, a)| (t.as_str(), *c, *a)), cur.cause, cur.content);
+                    let cur = ti
+                        .data::<TextInputData>()
+                        .map(|d| lock(&d.current).clone())
+                        .unwrap_or_default();
+                    state.ime_send_state(
+                        None,
+                        cur.surrounding
+                            .as_ref()
+                            .map(|(t, c, a)| (t.as_str(), *c, *a)),
+                        cur.cause,
+                        cur.content,
+                    );
                 }
                 None => {}
             }
@@ -491,30 +627,54 @@ impl Dispatch<ZwpInputMethodManagerV2, ()> for State {
 }
 
 impl Dispatch<ZwpInputMethodV2, ()> for State {
-    fn request(state: &mut Self, _: &Client, im: &ZwpInputMethodV2, request: zwp_input_method_v2::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        im: &ZwpInputMethodV2,
+        request: zwp_input_method_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         use zwp_input_method_v2::Request as R;
         let ours = state.ime.im.as_ref() == Some(im);
         match request {
             R::CommitString { text } if ours => state.ime.pending.commit = Some(text),
-            R::SetPreeditString { text, cursor_begin, cursor_end } if ours => {
+            R::SetPreeditString {
+                text,
+                cursor_begin,
+                cursor_end,
+            } if ours => {
                 state.ime.pending.preedit = Some((text, cursor_begin, cursor_end));
             }
-            R::DeleteSurroundingText { before_length, after_length } if ours => {
+            R::DeleteSurroundingText {
+                before_length,
+                after_length,
+            } if ours => {
                 state.ime.pending.delete = Some((before_length, after_length));
             }
             R::Commit { serial } if ours => state.input_method_committed(serial),
             R::GetInputPopupSurface { id, surface } => {
                 let popup = init.init(id, ());
-                if smithay::wayland::compositor::give_role(&surface, smithay::wayland::input_method::INPUT_POPUP_SURFACE_ROLE).is_err() {
+                if smithay::wayland::compositor::give_role(
+                    &surface,
+                    smithay::wayland::input_method::INPUT_POPUP_SURFACE_ROLE,
+                )
+                .is_err()
+                {
                     im.post_error(0u32, "the surface already has a role");
                     return;
                 }
-                let Some(sid) = State::id_of(&surface) else { return };
+                let Some(sid) = State::id_of(&surface) else {
+                    return;
+                };
                 if let Some(r) = state.surfaces.get_mut(&sid) {
                     r.role = Some(Role::InputMethodPopup);
                 }
                 let rect = match &state.ime.active {
-                    Some(Target::Program(ti)) => ti.data::<TextInputData>().and_then(|d| lock(&d.current).cursor_rect),
+                    Some(Target::Program(ti)) => ti
+                        .data::<TextInputData>()
+                        .and_then(|d| lock(&d.current).cursor_rect),
                     Some(Target::Native) => state.ime.native.as_ref().and_then(|n| n.cursor_rect),
                     None => None,
                 };
@@ -526,7 +686,10 @@ impl Dispatch<ZwpInputMethodV2, ()> for State {
                     _ => None,
                 };
                 state.ime.popups.push((popup, sid));
-                state.emit(Event::InputMethodPopupCreated { surface: sid, parent });
+                state.emit(Event::InputMethodPopupCreated {
+                    surface: sid,
+                    parent,
+                });
             }
             R::GrabKeyboard { keyboard } => {
                 let grab = init.init(keyboard, ());
@@ -550,7 +713,16 @@ impl Dispatch<ZwpInputMethodV2, ()> for State {
 }
 
 impl Dispatch<ZwpInputPopupSurfaceV2, ()> for State {
-    fn request(_: &mut Self, _: &Client, _: &ZwpInputPopupSurfaceV2, _: zwp_input_popup_surface_v2::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, Self>) {}
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpInputPopupSurfaceV2,
+        _: zwp_input_popup_surface_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
 
     fn destroyed(state: &mut Self, _: WlClientId, popup: &ZwpInputPopupSurfaceV2, _: &()) {
         if let Some(pos) = state.ime.popups.iter().position(|(p, _)| p == popup) {
@@ -561,7 +733,16 @@ impl Dispatch<ZwpInputPopupSurfaceV2, ()> for State {
 }
 
 impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for State {
-    fn request(_: &mut Self, _: &Client, _: &ZwpInputMethodKeyboardGrabV2, _: zwp_input_method_keyboard_grab_v2::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, Self>) {}
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ZwpInputMethodKeyboardGrabV2,
+        _: zwp_input_method_keyboard_grab_v2::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
 
     fn destroyed(state: &mut Self, _: WlClientId, grab: &ZwpInputMethodKeyboardGrabV2, _: &()) {
         if state.ime.grab.as_ref() == Some(grab) {
@@ -570,10 +751,15 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for State {
     }
 }
 
-// ── virtual keyboard v1 ──────────────────────────────────────────────────────────────────────
-
 impl GlobalDispatch<ZwpVirtualKeyboardManagerV1, Privileged> for State {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<ZwpVirtualKeyboardManagerV1>, _: &Privileged, init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<ZwpVirtualKeyboardManagerV1>,
+        _: &Privileged,
+        init: &mut DataInit<'_, Self>,
+    ) {
         init.init(resource, ());
     }
 
@@ -583,8 +769,17 @@ impl GlobalDispatch<ZwpVirtualKeyboardManagerV1, Privileged> for State {
 }
 
 impl Dispatch<ZwpVirtualKeyboardManagerV1, ()> for State {
-    fn request(state: &mut Self, _: &Client, _: &ZwpVirtualKeyboardManagerV1, request: zwp_virtual_keyboard_manager_v1::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
-        if let zwp_virtual_keyboard_manager_v1::Request::CreateVirtualKeyboard { id, .. } = request {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        _: &ZwpVirtualKeyboardManagerV1,
+        request: zwp_virtual_keyboard_manager_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        if let zwp_virtual_keyboard_manager_v1::Request::CreateVirtualKeyboard { id, .. } = request
+        {
             let vk = init.init(id, ());
             state.ime.virtuals.insert(vk.id(), Virtual { keymap: None });
         }
@@ -592,13 +787,26 @@ impl Dispatch<ZwpVirtualKeyboardManagerV1, ()> for State {
 }
 
 impl Dispatch<ZwpVirtualKeyboardV1, ()> for State {
-    fn request(state: &mut Self, _: &Client, vk: &ZwpVirtualKeyboardV1, request: zwp_virtual_keyboard_v1::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        vk: &ZwpVirtualKeyboardV1,
+        request: zwp_virtual_keyboard_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         use zwp_virtual_keyboard_v1::Request as R;
         match request {
             R::Keymap { fd, size, .. } => {
                 let compiled = read_keymap(&fd, size).and_then(|text| {
                     let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-                    xkb::Keymap::new_from_string(&ctx, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS)
+                    xkb::Keymap::new_from_string(
+                        &ctx,
+                        text,
+                        xkb::KEYMAP_FORMAT_TEXT_V1,
+                        xkb::KEYMAP_COMPILE_NO_FLAGS,
+                    )
                 });
                 if let Some(v) = state.ime.virtuals.get_mut(&vk.id()) {
                     v.keymap = compiled.map(|k| {
@@ -607,15 +815,34 @@ impl Dispatch<ZwpVirtualKeyboardV1, ()> for State {
                     });
                 }
             }
-            R::Key { time, key, state: s } => {
-                if state.ime.virtuals.get(&vk.id()).is_none_or(|v| v.keymap.is_none()) {
+            R::Key {
+                time,
+                key,
+                state: s,
+            } => {
+                if state
+                    .ime
+                    .virtuals
+                    .get(&vk.id())
+                    .is_none_or(|v| v.keymap.is_none())
+                {
                     vk.post_error(zwp_virtual_keyboard_v1::Error::NoKeymap, "no keymap set");
                     return;
                 }
                 state.virtual_key(vk, time, key, s == 1);
             }
-            R::Modifiers { mods_depressed, mods_latched, mods_locked, group } => {
-                if let Some((_, st)) = state.ime.virtuals.get_mut(&vk.id()).and_then(|v| v.keymap.as_mut()) {
+            R::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+            } => {
+                if let Some((_, st)) = state
+                    .ime
+                    .virtuals
+                    .get_mut(&vk.id())
+                    .and_then(|v| v.keymap.as_mut())
+                {
                     st.update_mask(mods_depressed, mods_latched, mods_locked, 0, 0, group);
                 }
             }

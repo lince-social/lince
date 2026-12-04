@@ -25,7 +25,9 @@ pub type Mono = Rc<dyn Fn(&World) -> u64>;
 
 /// The system's wall clock.
 pub fn system_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 /// The shared second.
@@ -42,7 +44,10 @@ pub struct Clock {
 
 impl std::fmt::Debug for Clock {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Clock").field("armed", &self.armed.get().is_some()).field("ticks", &self.ticks.get()).finish_non_exhaustive()
+        f.debug_struct("Clock")
+            .field("armed", &self.armed.get().is_some())
+            .field("ticks", &self.ticks.get())
+            .finish_non_exhaustive()
     }
 }
 
@@ -50,7 +55,13 @@ impl Clock {
     /// A clock whose signal belongs to the current scope (the components' shared scope).
     pub fn new(w: &mut World) -> Rc<Clock> {
         let now = system_ms();
-        Rc::new(Clock { second: w.signal(now.div_euclid(1000)), armed: Cell::new(None), source: RefCell::new(Rc::new(system_ms)), mono: RefCell::new(None), ticks: Cell::new(0) })
+        Rc::new(Clock {
+            second: w.signal(now.div_euclid(1000)),
+            armed: Cell::new(None),
+            source: RefCell::new(Rc::new(system_ms)),
+            mono: RefCell::new(None),
+            ticks: Cell::new(0),
+        })
     }
 
     /// Replaces the monotonic clock (a test whose fake wall clock must not run apart from it).
@@ -95,9 +106,6 @@ impl Clock {
         if self.armed.get().is_some() {
             return s;
         }
-        // Idle until now: the signal may be stale. The fresh second is returned at once; the
-        // signal catches up in the next turn (a write inside a computation is deferred), when
-        // readers that saw the fresh value re-run to the same text.
         let fresh = self.now_ms().div_euclid(1000);
         if fresh != s {
             w.set(self.second, fresh);
@@ -118,7 +126,6 @@ impl Clock {
 
     fn arm(self: &Rc<Self>, w: &mut World) {
         let now = self.now_ms();
-        // To the next whole second, and never less than 1 ms (a tick landing on the boundary).
         let delay_ms = (1000 - now.rem_euclid(1000)).max(1) as u64;
         let me = self.clone();
         let id = w.after(delay_ms * 1_000_000, move |w| me.tick(w));
@@ -128,7 +135,6 @@ impl Clock {
     fn tick(self: &Rc<Self>, w: &mut World) {
         self.armed.set(None);
         if w.rt_ref().readers(self.second.id).is_empty() {
-            // Nobody shows the time: stop until the next read.
             return;
         }
         self.ticks.set(self.ticks.get() + 1);

@@ -39,8 +39,16 @@ pub enum Prim {
 impl Prim {
     fn remote(&self) -> RemoteOp {
         match self {
-            Prim::Insert(at, text) => RemoteOp { at: *at as u32, delete: 0, insert: Arc::clone(text) },
-            Prim::Delete(at, n) => RemoteOp { at: *at as u32, delete: *n as u32, insert: Arc::from("") },
+            Prim::Insert(at, text) => RemoteOp {
+                at: *at as u32,
+                delete: 0,
+                insert: Arc::clone(text),
+            },
+            Prim::Delete(at, n) => RemoteOp {
+                at: *at as u32,
+                delete: *n as u32,
+                insert: Arc::from(""),
+            },
         }
     }
 
@@ -48,7 +56,11 @@ impl Prim {
     pub fn apply(&self, text: &mut String) -> bool {
         match self {
             Prim::Insert(at, s) if text.is_char_boundary(*at) => text.insert_str(*at, s),
-            Prim::Delete(at, n) if at + n <= text.len() && text.is_char_boundary(*at) && text.is_char_boundary(at + n) => {
+            Prim::Delete(at, n)
+                if at + n <= text.len()
+                    && text.is_char_boundary(*at)
+                    && text.is_char_boundary(at + n) =>
+            {
                 text.replace_range(*at..at + n, "");
             }
             _ => return false,
@@ -89,7 +101,10 @@ fn transform(a: &Prim, b: &Prim, a_first: bool) -> (Vec<Prim>, Vec<Prim>) {
                 (vec![Insert(p1 - n2, Arc::clone(s1))], vec![b.clone()])
             } else {
                 let before = p1 - p2;
-                (vec![Insert(*p2, Arc::clone(s1))], vec![Delete(*p2, before), Delete(p2 + s1.len(), n2 - before)])
+                (
+                    vec![Insert(*p2, Arc::clone(s1))],
+                    vec![Delete(*p2, before), Delete(p2 + s1.len(), n2 - before)],
+                )
             }
         }
         (Delete(..), Insert(..)) => {
@@ -108,9 +123,12 @@ fn rest(p1: usize, n1: usize, p2: usize, n2: usize) -> Vec<Prim> {
     if p1 >= p2 + n2 {
         return vec![Prim::Delete(p1 - n2, n1)];
     }
-    // They overlap: what lies before the other deletion and what lies after it, now adjacent.
     let length = p2.saturating_sub(p1) + (p1 + n1).saturating_sub(p2 + n2);
-    if length == 0 { Vec::new() } else { vec![Prim::Delete(p1.min(p2), length)] }
+    if length == 0 {
+        Vec::new()
+    } else {
+        vec![Prim::Delete(p1.min(p2), length)]
+    }
 }
 
 /// Two sequences of edits made on the same text, each rebased to follow the other.
@@ -135,7 +153,12 @@ pub fn transform_lists(a: &[Prim], b: &[Prim], a_first: bool) -> (Vec<Prim>, Vec
 /// Returns the remote operations that bring Content's text to the replica's: none when Content's
 /// text was the replica's. Operations that do not fit Content's text are left out (Content
 /// never makes one; a damaged request does not damage the document).
-pub fn apply_ops(replica: &mut TextReplica, field: TextField, base: &str, ops: &[TextOp]) -> Result<Vec<RemoteOp>, String> {
+pub fn apply_ops(
+    replica: &mut TextReplica,
+    field: TextField,
+    base: &str,
+    ops: &[TextOp],
+) -> Result<Vec<RemoteOp>, String> {
     let mut content = base.to_string();
     let mut mine: Vec<Prim> = Vec::with_capacity(ops.len() * 2);
     for op in ops {
@@ -178,17 +201,33 @@ pub fn set_text(replica: &mut TextReplica, field: TextField, value: &str) -> Res
 /// end cannot be read is its caret alone. The Cell keeps the limits (`engine::presence`: 256
 /// cursors a Record, each let go 20 s after its session last published it); Content cuts a
 /// longer list (`remote_cursors::MAX_CURSORS`).
-pub fn marks(replica: &TextReplica, field: TextField, cursors: &[CollabCursor]) -> Vec<RemoteCursor> {
-    let byte = |cursor: &str| replica.cursor_byte(field, cursor).and_then(|b| u32::try_from(b).ok());
+pub fn marks(
+    replica: &TextReplica,
+    field: TextField,
+    cursors: &[CollabCursor],
+) -> Vec<RemoteCursor> {
+    let byte = |cursor: &str| {
+        replica
+            .cursor_byte(field, cursor)
+            .and_then(|b| u32::try_from(b).ok())
+    };
     cursors
         .iter()
         .filter(|c| c.property == field.name())
         .filter_map(|c| {
             let focus = byte(&c.focus)?;
-            let anchor = if c.anchor == c.focus { focus } else { byte(&c.anchor).unwrap_or(focus) };
-            // Who it is: the person, else the Organ; neither is another window of this user.
+            let anchor = if c.anchor == c.focus {
+                focus
+            } else {
+                byte(&c.anchor).unwrap_or(focus)
+            };
             let name = c.person.as_deref().or(c.organ.as_deref()).unwrap_or("");
-            Some(RemoteCursor { session: Arc::from(c.session.as_str()), name: Arc::from(name), anchor, focus })
+            Some(RemoteCursor {
+                session: Arc::from(c.session.as_str()),
+                name: Arc::from(name),
+                anchor,
+                focus,
+            })
         })
         .collect()
 }
@@ -197,9 +236,16 @@ pub fn marks(replica: &TextReplica, field: TextField, cursors: &[CollabCursor]) 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Waiter {
     /// A text session's operations through `through` (`Receipt::Journaled`, `Receipt::Synced`).
-    Session { record: RecordId, field: FieldId, through: u64 },
+    Session {
+        record: RecordId,
+        field: FieldId,
+        through: u64,
+    },
     /// A field write (`Receipt::MutationJournaled`, then `Receipt::Mutation`).
-    Mutation { id: MutationId, warnings: Vec<Arc<str>> },
+    Mutation {
+        id: MutationId,
+        warnings: Vec<Arc<str>>,
+    },
 }
 
 /// A Record document Content edits.
@@ -228,7 +274,18 @@ pub struct Doc {
 
 impl Doc {
     pub fn new(record: RecordId, uid: Arc<str>, replica: TextReplica) -> Doc {
-        Doc { record, uid, replica: Some(replica), held: HashMap::new(), applied: HashMap::new(), waiting: Vec::new(), in_flight: 0, used: 0, cursors: Vec::new(), marked: HashMap::new() }
+        Doc {
+            record,
+            uid,
+            replica: Some(replica),
+            held: HashMap::new(),
+            applied: HashMap::new(),
+            waiting: Vec::new(),
+            in_flight: 0,
+            used: 0,
+            cursors: Vec::new(),
+            marked: HashMap::new(),
+        }
     }
 
     /// The marks of each text field that differ from what Content was last given: the listed
@@ -242,7 +299,9 @@ impl Doc {
         }
         for field in [fields::HEAD, fields::BODY] {
             let now = match (&self.replica, text_field(field)) {
-                (Some(replica), Some(tf)) if !self.cursors.is_empty() => marks(replica, tf, &self.cursors),
+                (Some(replica), Some(tf)) if !self.cursors.is_empty() => {
+                    marks(replica, tf, &self.cursors)
+                }
                 _ => Vec::new(),
             };
             let before: &[RemoteCursor] = self.marked.get(&field).map_or(&[], |m| &m[..]);
@@ -287,21 +346,30 @@ impl Doc {
     /// Merges a change from the Cell; returns the remote operations of each field Content edits
     /// whose text changed.
     pub fn merge(&mut self, update_base64: &str) -> Result<Vec<(FieldId, Vec<RemoteOp>)>, String> {
-        let Some(replica) = self.replica.as_mut() else { return Ok(Vec::new()) };
+        let Some(replica) = self.replica.as_mut() else {
+            return Ok(Vec::new());
+        };
         replica.import(update_base64)?;
         Ok(self.follow())
     }
 
     /// The remote operations that bring each field Content edits to the replica's text.
     pub fn follow(&mut self) -> Vec<(FieldId, Vec<RemoteOp>)> {
-        let Some(replica) = self.replica.as_ref() else { return Vec::new() };
+        let Some(replica) = self.replica.as_ref() else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         for (field, text) in self.held.iter_mut() {
-            let Some(f) = text_field(*field) else { continue };
+            let Some(f) = text_field(*field) else {
+                continue;
+            };
             let now = replica.text(f);
             if now != *text {
                 let (at, delete, insert) = diff(text, &now);
-                out.push((*field, prims(at, delete, insert).iter().map(Prim::remote).collect()));
+                out.push((
+                    *field,
+                    prims(at, delete, insert).iter().map(Prim::remote).collect(),
+                ));
                 *text = now;
             }
         }
@@ -332,7 +400,11 @@ mod tests {
             z ^ (z >> 31)
         }
         fn below(&mut self, n: usize) -> usize {
-            if n == 0 { 0 } else { (self.next() % n as u64) as usize }
+            if n == 0 {
+                0
+            } else {
+                (self.next() % n as u64) as usize
+            }
         }
     }
 
@@ -342,7 +414,11 @@ mod tests {
         let mut t = text.to_string();
         let mut out = Vec::new();
         for _ in 0..count {
-            let bounds: Vec<usize> = t.char_indices().map(|(i, _)| i).chain(std::iter::once(t.len())).collect();
+            let bounds: Vec<usize> = t
+                .char_indices()
+                .map(|(i, _)| i)
+                .chain(std::iter::once(t.len()))
+                .collect();
             let at = bounds[rng.below(bounds.len())];
             let op = if rng.below(2) == 0 || t.is_empty() {
                 Prim::Insert(at, Arc::from(words[rng.below(words.len())]))
@@ -366,10 +442,12 @@ mod tests {
         let mut rng = Rng(7);
         for round in 0..3000 {
             let n = 1 + rng.below(6);
-            let base: String = edits(&mut rng, "", n).iter().fold(String::new(), |mut t, op| {
-                op.apply(&mut t);
-                t
-            });
+            let base: String = edits(&mut rng, "", n)
+                .iter()
+                .fold(String::new(), |mut t, op| {
+                    op.apply(&mut t);
+                    t
+                });
             let (na, nb) = (rng.below(4), rng.below(4));
             let a = edits(&mut rng, &base, na);
             let b = edits(&mut rng, &base, nb);
@@ -377,7 +455,10 @@ mod tests {
                 let (a2, b2) = transform_lists(&a, &b, a_first);
                 let left = apply_all(&apply_all(&base, &a), &b2);
                 let right = apply_all(&apply_all(&base, &b), &a2);
-                assert_eq!(left, right, "round {round}: base {base:?}, a {a:?}, b {b:?}");
+                assert_eq!(
+                    left, right,
+                    "round {round}: base {base:?}, a {a:?}, b {b:?}"
+                );
             }
         }
     }

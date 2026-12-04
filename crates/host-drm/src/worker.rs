@@ -23,14 +23,24 @@ pub enum Job {
     /// Read every resource; `force` re-detects connectors (EDID).
     Probe { id: u64, force: bool },
     /// A blocking commit (a mode set).
-    Commit { id: u64, req: AtomicRequest, flags: CommitFlags },
+    Commit {
+        id: u64,
+        req: AtomicRequest,
+        flags: CommitFlags,
+    },
 }
 
 /// What a job gave.
 #[derive(Debug)]
 pub enum Done {
-    Probed { id: u64, result: io::Result<KmsSnapshot> },
-    Committed { id: u64, result: io::Result<()> },
+    Probed {
+        id: u64,
+        result: io::Result<KmsSnapshot>,
+    },
+    Committed {
+        id: u64,
+        result: io::Result<()>,
+    },
 }
 
 impl Done {
@@ -43,14 +53,27 @@ impl Done {
 
 fn run(dev: &dyn KmsDevice, job: Job) -> Done {
     match job {
-        Job::Probe { id, force } => Done::Probed { id, result: dev.snapshot(force) },
-        Job::Commit { id, req, flags } => Done::Committed { id, result: dev.commit(&req, flags) },
+        Job::Probe { id, force } => Done::Probed {
+            id,
+            result: dev.snapshot(force),
+        },
+        Job::Commit { id, req, flags } => Done::Committed {
+            id,
+            result: dev.commit(&req, flags),
+        },
     }
 }
 
 enum Mode {
-    Thread { tx: Option<Sender<Job>>, rx: Receiver<Done>, join: Option<JoinHandle<()>> },
-    Inline { dev: Arc<dyn KmsDevice>, done: VecDeque<Done> },
+    Thread {
+        tx: Option<Sender<Job>>,
+        rx: Receiver<Done>,
+        join: Option<JoinHandle<()>>,
+    },
+    Inline {
+        dev: Arc<dyn KmsDevice>,
+        done: VecDeque<Done>,
+    },
 }
 
 /// The helper and its wake-up fd.
@@ -62,7 +85,9 @@ pub struct Worker {
 
 impl std::fmt::Debug for Worker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Worker").field("inline", &matches!(self.mode, Mode::Inline { .. })).finish()
+        f.debug_struct("Worker")
+            .field("inline", &matches!(self.mode, Mode::Inline { .. }))
+            .finish()
     }
 }
 
@@ -77,22 +102,39 @@ impl Worker {
         let (tx, jobs) = channel::<Job>();
         let (done_tx, rx) = channel::<Done>();
         let w = wake.clone();
-        let join = std::thread::Builder::new().name("drm-display".into()).spawn(move || {
-            while let Ok(job) = jobs.recv() {
-                let done = run(dev.as_ref(), job);
-                if done_tx.send(done).is_err() {
-                    return;
+        let join = std::thread::Builder::new()
+            .name("drm-display".into())
+            .spawn(move || {
+                while let Ok(job) = jobs.recv() {
+                    let done = run(dev.as_ref(), job);
+                    if done_tx.send(done).is_err() {
+                        return;
+                    }
+                    signal(&w);
                 }
-                signal(&w);
-            }
-        })?;
-        Ok(Worker { mode: Mode::Thread { tx: Some(tx), rx, join: Some(join) }, wake, next_id: 1 })
+            })?;
+        Ok(Worker {
+            mode: Mode::Thread {
+                tx: Some(tx),
+                rx,
+                join: Some(join),
+            },
+            wake,
+            next_id: 1,
+        })
     }
 
     /// Runs every job at once, in `send` (tests).
     pub fn inline(dev: Arc<dyn KmsDevice>) -> io::Result<Worker> {
         let wake = Arc::new(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
-        Ok(Worker { mode: Mode::Inline { dev, done: VecDeque::new() }, wake, next_id: 1 })
+        Ok(Worker {
+            mode: Mode::Inline {
+                dev,
+                done: VecDeque::new(),
+            },
+            wake,
+            next_id: 1,
+        })
     }
 
     /// A fresh job id.
@@ -137,7 +179,6 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         if let Mode::Thread { tx, join, .. } = &mut self.mode {
-            // Closing the channel ends the thread after its current job.
             drop(tx.take());
             if let Some(j) = join.take() {
                 let _ = j.join();

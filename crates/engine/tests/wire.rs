@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: fn cell, fn secret, fn loopback, fn know.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 57, 60, 133, 136, 201, 204, 235, 238, 272, 275, 312, 315, 384, 387, 445, 448, 596, 599,
-//   694, 697, 774, 777, 837, 885, 933, 936, 990, 993, 1026, 1029, 1065, 1068, 1148, 1151, 1201,
-//   1202.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 183, 184.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 108, 122,
-//   185, 334, 366.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -1209,22 +1200,62 @@ async fn one_peer_cannot_hold_unlimited_connections() {
 async fn cursor_presence_crosses_authenticated_wire_and_clears_on_departure() {
     let (a, ao) = cell("http://presence-a").await;
     let (b, bo) = cell("http://presence-b").await;
-    let aw = Wire::bind(a.clone(), SecretKey::generate(), Reach::Local).await.unwrap();
-    let bw = Wire::bind(b.clone(), SecretKey::generate(), Reach::Local).await.unwrap();
+    let aw = Wire::bind(a.clone(), SecretKey::generate(), Reach::Local)
+        .await
+        .unwrap();
+    let bw = Wire::bind(b.clone(), SecretKey::generate(), Reach::Local)
+        .await
+        .unwrap();
     know(&a, &bo, &bw.node_id().to_string()).await;
     know(&b, &ao, &aw.node_id().to_string()).await;
-    store::organs::set_sync_policy(&a.store.pool, &bo, true, true).await.unwrap();
-    store::organs::set_sync_policy(&b.store.pool, &ao, true, true).await.unwrap();
-    let record = store::records::create(&a.store.pool, NewRecord { slug: None, kind: RecordKind::Plain, head: "Shared", body: "Text", quantity: store::exact::zero() }).await.unwrap();
+    store::organs::set_sync_policy(&a.store.pool, &bo, true, true)
+        .await
+        .unwrap();
+    store::organs::set_sync_policy(&b.store.pool, &ao, true, true)
+        .await
+        .unwrap();
+    let record = store::records::create(
+        &a.store.pool,
+        NewRecord {
+            slug: None,
+            kind: RecordKind::Plain,
+            head: "Shared",
+            body: "Text",
+            quantity: store::exact::zero(),
+        },
+    )
+    .await
+    .unwrap();
     let (ops, _) = a.ops_after(0, 500).await.unwrap();
-    b.import_op_batch(&OpBatch { from_organ: ao.clone(), ops }).await.unwrap();
+    b.import_op_batch(&OpBatch {
+        from_organ: ao.clone(),
+        ops,
+    })
+    .await
+    .unwrap();
     aw.remember_addr(loopback(&bw));
     bw.remember_addr(loopback(&aw));
-    let serving = { let bw = bw.clone(); tokio::spawn(async move { bw.serve().await }) };
+    let serving = {
+        let bw = bw.clone();
+        tokio::spawn(async move { bw.serve().await })
+    };
     a.presence.join(&record.uid, "writer");
     b.presence.join(&record.uid, "reader");
-    a.presence.cursor(&record.uid, engine::presence::Cursor { session: "writer".into(), person: None, organ: None, property: "body".into(), anchor: "a".into(), focus: "b".into() });
-    tokio::time::timeout(std::time::Duration::from_secs(10), aw.sync_presence()).await.unwrap().unwrap();
+    a.presence.cursor(
+        &record.uid,
+        engine::presence::Cursor {
+            session: "writer".into(),
+            person: None,
+            organ: None,
+            property: "body".into(),
+            anchor: "a".into(),
+            focus: "b".into(),
+        },
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(10), aw.sync_presence())
+        .await
+        .unwrap()
+        .unwrap();
     let cursors = b.presence.cursors(&record.uid);
     assert_eq!(cursors.len(), 1);
     assert_eq!(cursors[0].organ.as_deref(), Some(ao.as_str()));

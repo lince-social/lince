@@ -21,8 +21,11 @@ pub const CELL: f64 = 64.0;
 pub fn split(p: f64) -> (i32, f32) {
     let cell = (p / CELL).floor();
     let off = (p - cell * CELL) as f32;
-    // Rounding can carry a value a hair below the next cell boundary up to 64.0 exactly.
-    if off >= CELL as f32 { (cell as i32 + 1, 0.0) } else { (cell as i32, off) }
+    if off >= CELL as f32 {
+        (cell as i32 + 1, 0.0)
+    } else {
+        (cell as i32, off)
+    }
 }
 
 /// [`split`] per axis.
@@ -69,7 +72,18 @@ mod tests {
 
     #[test]
     fn split_is_exact_and_in_range() {
-        for &p in &[0.0, 63.999, 64.0, -0.001, -64.0, 1.0e7 + 0.125, -3.0e8 - 17.5, 64.0 - 1e-12, -1e-12, 900_000_000.25] {
+        for &p in &[
+            0.0,
+            63.999,
+            64.0,
+            -0.001,
+            -64.0,
+            1.0e7 + 0.125,
+            -3.0e8 - 17.5,
+            64.0 - 1e-12,
+            -1e-12,
+            900_000_000.25,
+        ] {
             let (c, o) = split(p);
             assert!((0.0..64.0).contains(&o), "offset {o} for {p}");
             let back = c as f64 * CELL + o as f64;
@@ -90,9 +104,7 @@ mod tests {
         let r = rel(ci, oi, cv, ov);
         assert!((r.x as f64 - (-99.75)).abs() < 1e-5, "{r:?}");
         assert_eq!(r.y, 0.0);
-        // A single f32 coordinate cannot even tell the item from its neighbour 32 units away.
         assert_eq!(900_000_000.25_f32, 900_000_032.0_f32);
-        // One step of the relative position near ±100 units:
         let step = f32::EPSILON * 128.0;
         assert!(step < 2e-5);
     }

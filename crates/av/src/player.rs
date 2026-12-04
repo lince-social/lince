@@ -7,8 +7,8 @@
 //! [`Event`]s through a callback the Program gives (it must not block: the Program posts them
 //! to Content); the position is read whenever the component wants it, never pushed per frame.
 
-use crate::error::Error;
 use crate::audio::Mixer;
+use crate::error::Error;
 use crate::exchange::{MediaClock, MediaNs, StreamSource, StreamWriter, stream};
 use crate::source;
 use lince_wire::sync::{Sender, Wake, mailbox};
@@ -51,7 +51,15 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { position: 0, paused: false, max_size: crate::ffmpeg::MAX_SIZE, stuck_after: source::STUCK_NS, sound: None, volume: 1.0, muted: false }
+        Options {
+            position: 0,
+            paused: false,
+            max_size: crate::ffmpeg::MAX_SIZE,
+            stuck_after: source::STUCK_NS,
+            sound: None,
+            volume: 1.0,
+            muted: false,
+        }
     }
 }
 
@@ -84,7 +92,17 @@ pub enum State {
 
 impl State {
     fn from_u8(v: u8) -> State {
-        [State::Opening, State::Playing, State::Paused, State::Ended, State::Failed, State::Closed].get(v as usize).copied().unwrap_or(State::Closed)
+        [
+            State::Opening,
+            State::Playing,
+            State::Paused,
+            State::Ended,
+            State::Failed,
+            State::Closed,
+        ]
+        .get(v as usize)
+        .copied()
+        .unwrap_or(State::Closed)
     }
 }
 
@@ -139,7 +157,10 @@ pub struct Player {
 
 impl std::fmt::Debug for Player {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Player").field("state", &self.state()).field("position", &self.position()).finish_non_exhaustive()
+        f.debug_struct("Player")
+            .field("state", &self.state())
+            .field("position", &self.position())
+            .finish_non_exhaustive()
     }
 }
 
@@ -147,25 +168,50 @@ impl Player {
     /// Starts playing `media`. Returns at once: the source is opened on its own thread, and
     /// [`Event::Ready`] or [`Event::Failed`] follows. The second value is the stream's consumer
     /// end, for the Stage.
-    pub fn open(media: Media, options: Options, events: Events) -> std::io::Result<(Player, StreamSource)> {
+    pub fn open(
+        media: Media,
+        options: Options,
+        events: Events,
+    ) -> std::io::Result<(Player, StreamSource)> {
         let wake = Wake::eventfd()?;
         let clock = Arc::new(MediaClock::new());
         let (writer, consumer) = stream(clock.clone(), wake.clone());
         let (commands, commands_rx) = mailbox::<Command>(16, Some(wake.clone()));
-        let shared = Arc::new(Shared { clock, state: AtomicU8::new(State::Opening as u8), duration: AtomicI64::new(-1), turns: AtomicU64::new(0), sound: AtomicU64::new(0) });
+        let shared = Arc::new(Shared {
+            clock,
+            state: AtomicU8::new(State::Opening as u8),
+            duration: AtomicI64::new(-1),
+            turns: AtomicU64::new(0),
+            sound: AtomicU64::new(0),
+        });
         let name = match media {
             Media::Gif(_) => "av-gif",
             Media::File(_) | Media::Url(_) => "av-video",
         };
         let wake_kept = wake.clone();
-        let ends = source::Ends { writer, commands: commands_rx, wake, shared: shared.clone(), events };
-        // A test's virtual clock follows onto the threads it starts.
+        let ends = source::Ends {
+            writer,
+            commands: commands_rx,
+            wake,
+            shared: shared.clone(),
+            events,
+        };
         let clock = lince_wire::time::test_clock::current();
-        let thread = std::thread::Builder::new().name(name.into()).spawn(move || {
-            lince_wire::time::test_clock::install(clock);
-            source::run(media, options, ends);
-        })?;
-        Ok((Player { commands, shared, wake: wake_kept, thread: Some(thread) }, consumer))
+        let thread = std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                lince_wire::time::test_clock::install(clock);
+                source::run(media, options, ends);
+            })?;
+        Ok((
+            Player {
+                commands,
+                shared,
+                wake: wake_kept,
+                thread: Some(thread),
+            },
+            consumer,
+        ))
     }
 
     /// A new consumer end for the pictures: what shows the source from now on (the one before

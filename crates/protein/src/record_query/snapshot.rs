@@ -217,7 +217,6 @@ impl<'a> Prepared<'a> {
                 return Err(QueryError::InvalidInput);
             }
             if assertion.role == AssertionRole::Identity {
-                // The full snapshot rejects more than one identity per subject.
                 identity_concepts.insert(
                     assertion.subject_uid.as_str(),
                     assertion.predicate_uid.as_str(),
@@ -271,7 +270,6 @@ impl<'a> Prepared<'a> {
                 return Err(QueryError::InvalidInput);
             }
         }
-        // Every row above was shown to have a distinct, readable Record UID.
         if rows.len() != readable.records.len() {
             return Err(QueryError::InvalidInput);
         }

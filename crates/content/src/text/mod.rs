@@ -28,7 +28,10 @@ use crate::style::TextStyle;
 use lince_wire::gpu::{MAX_FONT_INST, NONE};
 use lince_wire::{FontDef, FontInstGpu, GlyphDef, GlyphInfo, TableWriter};
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
-use parley::{FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty};
+use parley::{
+    FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight,
+    PositionedLayoutItem, StyleProperty,
+};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
@@ -44,12 +47,17 @@ pub use lince_wire::{Face, FontDb};
 
 /// A face from font bytes (the Program builds the one [`FontDb`] shared with the Stage).
 pub fn face_from_bytes(data: Arc<Vec<u8>>, index: u32) -> Result<Face, String> {
-    let font = swash::FontRef::from_index(&data, index as usize).ok_or_else(|| "not a font file".to_string())?;
+    let font = swash::FontRef::from_index(&data, index as usize)
+        .ok_or_else(|| "not a font file".to_string())?;
     let units_per_em = font.metrics(&[]).units_per_em;
     if units_per_em == 0 {
         return Err("font without units per em".into());
     }
-    Ok(Face { data, index, units_per_em })
+    Ok(Face {
+        data,
+        index,
+        units_per_em,
+    })
 }
 
 /// One positioned glyph: logical px from the top-left of the text box; `y` is the baseline.
@@ -105,7 +113,10 @@ pub mod face_bits {
 
 /// The face bits at byte `b` (ranges may overlap: bold over italic is both).
 pub fn faces_at(faces: &[(std::ops::Range<usize>, u8)], b: usize) -> u8 {
-    faces.iter().filter(|(r, _)| r.contains(&b)).fold(0, |a, (_, f)| a | f)
+    faces
+        .iter()
+        .filter(|(r, _)| r.contains(&b))
+        .fold(0, |a, (_, f)| a | f)
 }
 
 /// The colour of the span holding byte `b`, if one does.
@@ -142,7 +153,10 @@ pub struct Mono {
 
 impl Default for Mono {
     fn default() -> Self {
-        Mono { tab: 4, window: (0, u32::MAX) }
+        Mono {
+            tab: 4,
+            window: (0, u32::MAX),
+        }
     }
 }
 
@@ -210,7 +224,8 @@ impl CellTable {
         if font == Self::NOTHING {
             return None;
         }
-        self.get(text, ch, 0).map(|g| [g.x, g.y, f32::from_bits(g.slot), f32::from_bits(g.font)])
+        self.get(text, ch, 0)
+            .map(|g| [g.x, g.y, f32::from_bits(g.slot), f32::from_bits(g.font)])
     }
 
     /// The glyph of `ch` in `style`, `None` for a character that draws nothing.
@@ -218,7 +233,11 @@ impl CellTable {
     pub fn get(&mut self, text: &mut TextSys, ch: char, style: u8) -> Option<CellGlyph> {
         let style = style & 3;
         let u = ch as u32;
-        let idx = if u < 128 { self.ascii[(u as usize) << 2 | style as usize] } else { self.other.get(&(ch, style)).copied().unwrap_or(0) };
+        let idx = if u < 128 {
+            self.ascii[(u as usize) << 2 | style as usize]
+        } else {
+            self.other.get(&(ch, style)).copied().unwrap_or(0)
+        };
         if idx != 0 {
             return self.glyphs[idx as usize - 1];
         }
@@ -234,10 +253,15 @@ impl CellTable {
             match text.glyph_slot(mc.face, mc.gid) {
                 Some((slot, true)) => {
                     let font = text.font_inst(mc.face, self.size);
-                    (font != NONE).then(|| CellGlyph { slot, font, x: mc.dx * k, y: self.baseline + mc.dy * k, id: self.id_of(font, slot) })
+                    (font != NONE).then(|| CellGlyph {
+                        slot,
+                        font,
+                        x: mc.dx * k,
+                        y: self.baseline + mc.dy * k,
+                        id: self.id_of(font, slot),
+                    })
                 }
                 Some((_, false)) => None,
-                // The glyph table is full: not remembered, asked again next time.
                 None => return None,
             }
         } else {
@@ -278,7 +302,13 @@ impl CellTable {
     /// The glyphs of a cluster (a character with marks on it, `05b` §8) in `style`, over `cells`
     /// cells: shaped once by its text (Parley places the marks), centred in its cells, then a
     /// lookup. Returns their range for [`CellTable::cluster_glyph`].
-    pub fn cluster(&mut self, text: &mut TextSys, cluster: &Arc<str>, style: u8, cells: u8) -> std::ops::Range<usize> {
+    pub fn cluster(
+        &mut self,
+        text: &mut TextSys,
+        cluster: &Arc<str>,
+        style: u8,
+        cells: u8,
+    ) -> std::ops::Range<usize> {
         let style = (style & 3) | ((cells.clamp(1, 2) - 1) << 2);
         if let Some(&(a, b)) = self.clusters.get(&(cluster.clone(), style)) {
             return a as usize..b as usize;
@@ -294,7 +324,13 @@ impl CellTable {
                 let font = text.font_inst(f, self.size);
                 if font != NONE {
                     let id = self.id_of(font, slot);
-                    self.cluster_glyphs.push(CellGlyph { slot, font, x: (gx + dx) * k, y: self.baseline + gy * k, id });
+                    self.cluster_glyphs.push(CellGlyph {
+                        slot,
+                        font,
+                        x: (gx + dx) * k,
+                        y: self.baseline + gy * k,
+                        id,
+                    });
                 }
             }
         }
@@ -360,7 +396,11 @@ struct MonoCell {
 #[inline]
 pub fn mono_next(c: char, col: u32, tab: u32) -> u32 {
     if (c as u32) < 0x80 {
-        return if c == '\t' { (col / tab + 1) * tab } else { col + 1 };
+        return if c == '\t' {
+            (col / tab + 1) * tab
+        } else {
+            col + 1
+        };
     }
     if is_combining(c) {
         col
@@ -396,7 +436,6 @@ pub fn mono_byte(text: &str, col: u32, tab: u8) -> usize {
     let mut c0 = 0u32;
     for (i, c) in text.char_indices() {
         let next = mono_next(c, c0, tab);
-        // Past the middle of this character's cells: after it.
         if col < next && (col as f32) < (c0 as f32 + next as f32) * 0.5 {
             return i;
         }
@@ -510,7 +549,10 @@ pub struct TextSys {
 
 impl std::fmt::Debug for TextSys {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TextSys").field("families", &self.families).field("words", &self.words.len()).finish_non_exhaustive()
+        f.debug_struct("TextSys")
+            .field("families", &self.families)
+            .field("words", &self.words.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -531,15 +573,33 @@ pub struct Mask {
 /// its scripts. Only the families the font database holds are named: a database without them
 /// shapes as before. Added by the Program workstream (round 15, its P-93).
 const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
-    ("Noto Sans Symbols2", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
+    (
+        "Noto Sans Symbols2",
+        &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"],
+    ),
     ("DejaVu Sans", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
-    ("Noto Sans Mono CJK JP", &[*b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh"]),
+    (
+        "Noto Sans Mono CJK JP",
+        &[
+            *b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh",
+        ],
+    ),
 ];
 
 impl TextSys {
     /// Registers every face with Parley. No system fonts: layout must not depend on the machine.
-    pub fn new(db: Arc<FontDb>, font_writer: TableWriter<FontInstGpu>, glyph_writer: TableWriter<GlyphInfo>) -> Result<Self, String> {
-        let mut fcx = FontContext { collection: Collection::new(CollectionOptions { shared: false, system_fonts: false }), source_cache: SourceCache::default() };
+    pub fn new(
+        db: Arc<FontDb>,
+        font_writer: TableWriter<FontInstGpu>,
+        glyph_writer: TableWriter<GlyphInfo>,
+    ) -> Result<Self, String> {
+        let mut fcx = FontContext {
+            collection: Collection::new(CollectionOptions {
+                shared: false,
+                system_fonts: false,
+            }),
+            source_cache: SourceCache::default(),
+        };
         let mut families = Vec::new();
         let mut attrs = Vec::new();
         let mut blobs = Vec::new();
@@ -550,17 +610,28 @@ impl TextSys {
             let Some((family, infos)) = registered.first() else {
                 return Err(format!("face {id} could not be registered"));
             };
-            families.push(fcx.collection.family_name(*family).ok_or_else(|| format!("face {id} has no family name"))?.to_owned());
-            let info = infos.iter().find(|i| i.index() == face.index).or(infos.first());
-            attrs.push(info.map_or((400.0, false), |i| (i.weight().value(), !matches!(i.style(), FontStyle::Normal))));
+            families.push(
+                fcx.collection
+                    .family_name(*family)
+                    .ok_or_else(|| format!("face {id} has no family name"))?
+                    .to_owned(),
+            );
+            let info = infos
+                .iter()
+                .find(|i| i.index() == face.index)
+                .or(infos.first());
+            attrs.push(info.map_or((400.0, false), |i| {
+                (i.weight().value(), !matches!(i.style(), FontStyle::Normal))
+            }));
             blobs.push((blob_id, face.index, id as FaceId));
         }
-        // The fallback families among the faces registered (`FALLBACK_FAMILIES`): a glyph the
-        // run's face lacks is taken from the first of them that has it.
         for (family, tags) in FALLBACK_FAMILIES {
             if let Some(id) = fcx.collection.family_id(family) {
                 for tag in *tags {
-                    fcx.collection.append_fallbacks(parley::fontique::Script::from_bytes(*tag), std::iter::once(id));
+                    fcx.collection.append_fallbacks(
+                        parley::fontique::Script::from_bytes(*tag),
+                        std::iter::once(id),
+                    );
                 }
             }
         }
@@ -616,34 +687,67 @@ impl TextSys {
             let base = self.attrs.get(face as usize).map_or(400.0, |a| a.0);
             let want = if bold { base.max(700.0) } else { base };
             (0..self.families.len())
-                .filter(|&i| &self.families[i] == fam && self.attrs[i].1 == italic && (self.attrs[i].0 >= 600.0) == (bold || base >= 600.0))
-                .min_by(|&a, &b| (self.attrs[a].0 - want).abs().total_cmp(&(self.attrs[b].0 - want).abs()))
+                .filter(|&i| {
+                    &self.families[i] == fam
+                        && self.attrs[i].1 == italic
+                        && (self.attrs[i].0 >= 600.0) == (bold || base >= 600.0)
+                })
+                .min_by(|&a, &b| {
+                    (self.attrs[a].0 - want)
+                        .abs()
+                        .total_cmp(&(self.attrs[b].0 - want).abs())
+                })
                 .map(|i| i as FaceId)
         };
         let (bold, italic) = (bits & face_bits::BOLD != 0, bits & face_bits::ITALIC != 0);
-        let f = find(bold, italic).or_else(|| if bold && italic { find(true, false).or_else(|| find(false, true)) } else { None }).unwrap_or(face);
+        let f = find(bold, italic)
+            .or_else(|| {
+                if bold && italic {
+                    find(true, false).or_else(|| find(false, true))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(face);
         self.styled.insert((face, bits), f);
         f
     }
 
     /// The style properties that make Parley take exactly `face`: its family, weight and slant.
     fn face_props(&self, face: FaceId) -> (String, FontWeight, FontStyle) {
-        let fam = self.families.get(face as usize).cloned().unwrap_or_default();
-        let (w, italic) = self.attrs.get(face as usize).copied().unwrap_or((400.0, false));
-        (fam, FontWeight::new(w), if italic { FontStyle::Italic } else { FontStyle::Normal })
+        let fam = self
+            .families
+            .get(face as usize)
+            .cloned()
+            .unwrap_or_default();
+        let (w, italic) = self
+            .attrs
+            .get(face as usize)
+            .copied()
+            .unwrap_or((400.0, false));
+        (
+            fam,
+            FontWeight::new(w),
+            if italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            },
+        )
     }
 
     fn face_of_run(&self, font: &parley::FontData, fallback: FaceId) -> FaceId {
         let key = (font.data.id(), font.index);
-        self.blobs.iter().find(|b| (b.0, b.1) == key).map_or(fallback, |b| b.2)
+        self.blobs
+            .iter()
+            .find(|b| (b.0, b.1) == key)
+            .map_or(fallback, |b| b.2)
     }
 
     /// Words in the cache.
     pub fn cached_words(&self) -> usize {
         self.words.len()
     }
-
-    // ── labels: the word path ────────────────────────────────────────────────────────────────
 
     fn face_metrics(&mut self, face: FaceId) -> FaceMetrics {
         if let Some(m) = self.metrics.get(face as usize).copied().flatten() {
@@ -657,10 +761,19 @@ impl TextSys {
         b.push_default(StyleProperty::FontSize(REF_SIZE));
         b.build_into(&mut self.scratch, "x");
         self.scratch.break_all_lines(None);
-        let m = self.scratch.lines().next().map_or(FaceMetrics { ascent: REF_SIZE * 0.8, descent: REF_SIZE * 0.2 }, |l| {
-            let lm = l.metrics();
-            FaceMetrics { ascent: lm.ascent, descent: lm.descent }
-        });
+        let m = self.scratch.lines().next().map_or(
+            FaceMetrics {
+                ascent: REF_SIZE * 0.8,
+                descent: REF_SIZE * 0.2,
+            },
+            |l| {
+                let lm = l.metrics();
+                FaceMetrics {
+                    ascent: lm.ascent,
+                    descent: lm.descent,
+                }
+            },
+        );
         if let Some(slot) = self.metrics.get_mut(face as usize) {
             *slot = Some(m);
         }
@@ -675,9 +788,7 @@ impl TextSys {
             return w.clone();
         }
         self.stats.word_misses += 1;
-        // A word shaped for the first time: the late face is wanted if it holds its characters.
         self.note_late(word);
-        // Bounded: a long session of ever-new words starts the cache again rather than growing.
         if self.words.len() >= MAX_WORDS {
             self.words.clear();
         }
@@ -704,7 +815,10 @@ impl TextSys {
                 }
             }
         }
-        let w = Arc::new(ShapedWord { glyphs: glyphs.into_boxed_slice(), advance });
+        let w = Arc::new(ShapedWord {
+            glyphs: glyphs.into_boxed_slice(),
+            advance,
+        });
         self.words.insert((face, word.into()), w.clone());
         w
     }
@@ -724,13 +838,23 @@ impl TextSys {
     /// A word set from pieces shaped one by one and placed side by side: cut before and after
     /// every digit and at `cuts` (byte offsets inside the word: where a colour changes).
     /// Returns the word and, per piece, its first byte and its first glyph.
-    fn compose(&mut self, face: FaceId, word: &str, cuts: &[usize]) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
+    fn compose(
+        &mut self,
+        face: FaceId,
+        word: &str,
+        cuts: &[usize],
+    ) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
         self.compose_faced(word, cuts, &[(0, face)])
     }
 
     /// As [`TextSys::compose`], each piece shaped in the face of the last of `faces` (byte offset
     /// inside the word, face) that starts at or before it; a face changes only at a cut.
-    fn compose_faced(&mut self, word: &str, cuts: &[usize], faces: &[(usize, FaceId)]) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
+    fn compose_faced(
+        &mut self,
+        word: &str,
+        cuts: &[usize],
+        faces: &[(usize, FaceId)],
+    ) -> (Arc<ShapedWord>, smallvec::SmallVec<[(u32, u32); 8]>) {
         let mut at: smallvec::SmallVec<[usize; 16]> = cuts.iter().copied().collect();
         for (i, b) in word.bytes().enumerate() {
             if b.is_ascii_digit() {
@@ -747,13 +871,24 @@ impl TextSys {
         let mut start = 0;
         for end in at.into_iter().chain(std::iter::once(word.len())) {
             pieces.push((start as u32, glyphs.len() as u32));
-            let face = faces.iter().rev().find(|(s, _)| *s <= start).or(faces.first()).map_or(0, |f| f.1);
+            let face = faces
+                .iter()
+                .rev()
+                .find(|(s, _)| *s <= start)
+                .or(faces.first())
+                .map_or(0, |f| f.1);
             let w = self.word(face, &word[start..end]);
             glyphs.extend(w.glyphs.iter().map(|&(f, g, gx, gy)| (f, g, x + gx, gy)));
             x += w.advance;
             start = end;
         }
-        (Arc::new(ShapedWord { glyphs: glyphs.into_boxed_slice(), advance: x }), pieces)
+        (
+            Arc::new(ShapedWord {
+                glyphs: glyphs.into_boxed_slice(),
+                advance: x,
+            }),
+            pieces,
+        )
     }
 
     /// The width of one monospace cell of `face` at `size` (the advance of its "0").
@@ -769,10 +904,28 @@ impl TextSys {
         let (ascent, descent) = (m.ascent * k, m.descent * k);
         let baseline = ((line_h - (ascent + descent)) * 0.5 + ascent).round();
         let cw = self.word(style.face, "0").advance * k;
-        // Bold and italic cells in the family's own faces, where the Program loaded them (C-101).
         let f = style.face;
-        let faces = [f, self.styled_face(f, face_bits::BOLD), self.styled_face(f, face_bits::ITALIC), self.styled_face(f, face_bits::BOLD | face_bits::ITALIC)];
-        CellTable { faces, size: style.size, cw, baseline, ascii: Box::new([0; 512]), plain: Box::new([[0.0, 0.0, 0.0, f32::from_bits(CellTable::UNSEEN)]; 128]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
+        let faces = [
+            f,
+            self.styled_face(f, face_bits::BOLD),
+            self.styled_face(f, face_bits::ITALIC),
+            self.styled_face(f, face_bits::BOLD | face_bits::ITALIC),
+        ];
+        CellTable {
+            faces,
+            size: style.size,
+            cw,
+            baseline,
+            ascii: Box::new([0; 512]),
+            plain: Box::new([[0.0, 0.0, 0.0, f32::from_bits(CellTable::UNSEEN)]; 128]),
+            other: FxHashMap::default(),
+            glyphs: Vec::new(),
+            clusters: FxHashMap::default(),
+            cluster_glyphs: Vec::new(),
+            ids: FxHashMap::default(),
+            seen: Vec::new(),
+            stamp: 0,
+        }
     }
 
     fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {
@@ -784,9 +937,22 @@ impl TextSys {
         let w = self.word(face, c.encode_utf8(&mut buf));
         let cells = mono_next(c, 0, 1) as u8;
         let m = match w.glyphs.first() {
-            // Centred in its cells (a fallback face's glyph is rarely the cell's width).
-            Some(&(f, gid, gx, gy)) => MonoCell { face: f, gid, dx: gx + (cw * cells.max(1) as f32 - w.advance) * 0.5, dy: gy, cells, visible: true },
-            None => MonoCell { face, gid: 0, dx: 0.0, dy: 0.0, cells, visible: false },
+            Some(&(f, gid, gx, gy)) => MonoCell {
+                face: f,
+                gid,
+                dx: gx + (cw * cells.max(1) as f32 - w.advance) * 0.5,
+                dy: gy,
+                cells,
+                visible: true,
+            },
+            None => MonoCell {
+                face,
+                gid: 0,
+                dx: 0.0,
+                dy: 0.0,
+                cells,
+                visible: false,
+            },
         };
         self.cells.insert((face, c), m);
         m
@@ -796,7 +962,13 @@ impl TextSys {
     /// row, `05b` §7–8): a character takes one cell, a wide one two, a tab runs to the next
     /// stop, a combining mark sits on the cell before it. Nothing is shaped beyond one
     /// character at a time, once; column ↔ x is arithmetic. `spans` colour bytes of the line.
-    pub fn mono_line(&mut self, text: &str, style: &TextStyle, spans: &[(std::ops::Range<usize>, u32)], mono: Mono) -> TextLayout {
+    pub fn mono_line(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        spans: &[(std::ops::Range<usize>, u32)],
+        mono: Mono,
+    ) -> TextLayout {
         self.stats.mono_lines += 1;
         let k = style.size / REF_SIZE;
         let m = self.face_metrics(style.face);
@@ -806,7 +978,10 @@ impl TextSys {
         let cw = self.word(style.face, "0").advance * k;
         let tab = mono.tab.max(1) as u32;
         let (w0, w1) = mono.window;
-        let mut out = TextLayout { wrap: f32::INFINITY, ..Default::default() };
+        let mut out = TextLayout {
+            wrap: f32::INFINITY,
+            ..Default::default()
+        };
         let mut col = 0u32;
         let mut last_col = 0u32;
         for (b, c) in text.char_indices() {
@@ -818,16 +993,19 @@ impl TextSys {
                 col = next;
                 continue;
             }
-            // A combining mark goes over the cell before it.
             let at = if next == col { last_col } else { col };
             let span = (next - col).max(1);
-            // Only the columns the view shows get glyphs (a long line costs its window).
             if at + span > w0 && at < w1 {
                 let cell = self.mono_cell(style.face, c);
                 if cell.visible {
                     let x = (at as f32 - w0 as f32) * cw + cell.dx * k;
                     let g = out.glyphs.len() as u32;
-                    out.glyphs.push(PGlyph { face: cell.face, gid: cell.gid, x, y: baseline + cell.dy * k });
+                    out.glyphs.push(PGlyph {
+                        face: cell.face,
+                        gid: cell.gid,
+                        x,
+                        y: baseline + cell.dy * k,
+                    });
                     if !spans.is_empty()
                         && let Some(colour) = colour_at(spans, b)
                     {
@@ -841,7 +1019,13 @@ impl TextSys {
             }
         }
         let width = (col.min(w1).saturating_sub(w0)) as f32 * cw;
-        out.lines.push(LineInfo { top: 0.0, height: line_h, baseline, width, glyphs: (0, out.glyphs.len() as u32) });
+        out.lines.push(LineInfo {
+            top: 0.0,
+            height: line_h,
+            baseline,
+            width,
+            glyphs: (0, out.glyphs.len() as u32),
+        });
         out.width = width;
         out.height = line_h;
         out.max_content = width;
@@ -856,13 +1040,26 @@ impl TextSys {
 
     /// Lays out a label whose `spans` have colours of their own (syntax colours, a link, a
     /// match): the word path still, a word that changes colour inside set from its pieces.
-    pub fn label_spans(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)]) -> TextLayout {
+    pub fn label_spans(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        spans: &[(std::ops::Range<usize>, u32)],
+    ) -> TextLayout {
         self.label_styled(text, style, wrap, spans, &[])
     }
 
     /// As [`TextSys::label_spans`], with ranges in other faces of the family ([`Faces`]): a word
     /// shaped in its face, a word whose face changes inside it set from its pieces (C-101).
-    pub fn label_styled(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) -> TextLayout {
+    pub fn label_styled(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        spans: &[(std::ops::Range<usize>, u32)],
+        faces: &[(std::ops::Range<usize>, u8)],
+    ) -> TextLayout {
         if !is_word_text(text) {
             return self.paragraph_styled(text, style, wrap, spans, faces);
         }
@@ -873,10 +1070,12 @@ impl TextSys {
         let line_h = style.size * style.line_height;
         let base_off = (line_h - (ascent + descent)) * 0.5 + ascent;
         let space = self.word(style.face, " ").advance * k;
-        let mut out = TextLayout { wrap, ..Default::default() };
+        let mut out = TextLayout {
+            wrap,
+            ..Default::default()
+        };
         let mut top = 0.0f32;
         for hard in text.split('\n') {
-            // Pieces: (word, spaces after it). CJK characters are pieces of their own.
             let mut x = 0.0f32;
             let mut line_w = 0.0f32;
             let mut unwrapped = 0.0f32;
@@ -884,21 +1083,30 @@ impl TextSys {
             let mut line_has_word = false;
             let mut pending_space = 0.0f32;
             for (word, spaces) in pieces(hard) {
-                // Where the word sits in `text`, and the colour changes inside it.
                 let off = word.as_ptr() as usize - text.as_ptr() as usize;
                 let mut parts: smallvec::SmallVec<[(u32, u32); 8]> = smallvec::SmallVec::new();
                 let sw = if word.is_empty() {
                     None
                 } else if !spans.is_empty() || !faces.is_empty() {
                     let inside = |c: &usize| *c > off && *c < off + word.len();
-                    let mut cuts: smallvec::SmallVec<[usize; 4]> = spans.iter().flat_map(|(r, _)| [r.start, r.end]).filter(inside).map(|c| c - off).collect();
-                    let face_cuts: smallvec::SmallVec<[usize; 4]> = faces.iter().flat_map(|(r, _)| [r.start, r.end]).filter(inside).map(|c| c - off).collect();
+                    let mut cuts: smallvec::SmallVec<[usize; 4]> = spans
+                        .iter()
+                        .flat_map(|(r, _)| [r.start, r.end])
+                        .filter(inside)
+                        .map(|c| c - off)
+                        .collect();
+                    let face_cuts: smallvec::SmallVec<[usize; 4]> = faces
+                        .iter()
+                        .flat_map(|(r, _)| [r.start, r.end])
+                        .filter(inside)
+                        .map(|c| c - off)
+                        .collect();
                     let first = self.styled_face(style.face, faces_at(faces, off));
                     if cuts.is_empty() && face_cuts.is_empty() {
                         Some(self.placed_word(first, word))
                     } else {
-                        // Each piece in its own face: the faces at the word's start and at its cuts.
-                        let mut at: smallvec::SmallVec<[(usize, FaceId); 4]> = smallvec::smallvec![(0, first)];
+                        let mut at: smallvec::SmallVec<[(usize, FaceId); 4]> =
+                            smallvec::smallvec![(0, first)];
                         for &c in &face_cuts {
                             at.push((c, self.styled_face(style.face, faces_at(faces, off + c))));
                         }
@@ -913,9 +1121,14 @@ impl TextSys {
                 };
                 let ww = sw.as_ref().map_or(0.0, |w| w.advance * k);
                 unwrapped += pending_space + ww;
-                // Break before this word if it does not fit after what is on the line.
                 if line_has_word && x + pending_space + ww > wrap + 0.01 {
-                    out.lines.push(LineInfo { top, height: line_h, baseline: top + base_off, width: line_w, glyphs: (first_glyph, out.glyphs.len() as u32) });
+                    out.lines.push(LineInfo {
+                        top,
+                        height: line_h,
+                        baseline: top + base_off,
+                        width: line_w,
+                        glyphs: (first_glyph, out.glyphs.len() as u32),
+                    });
                     top += line_h;
                     x = 0.0;
                     line_w = 0.0;
@@ -945,16 +1158,32 @@ impl TextSys {
                     let baseline = top + base_off;
                     for &(face, gid, gx, gy) in sw.glyphs.iter() {
                         let px = x + gx * k;
-                        // A word wider than the line breaks between glyphs.
-                        if line_has_word && px + 0.5 > wrap && x > 0.0 && ww > wrap && px > 0.0 && gx > 0.0 {
-                            out.lines.push(LineInfo { top, height: line_h, baseline, width: line_w, glyphs: (first_glyph, out.glyphs.len() as u32) });
+                        if line_has_word
+                            && px + 0.5 > wrap
+                            && x > 0.0
+                            && ww > wrap
+                            && px > 0.0
+                            && gx > 0.0
+                        {
+                            out.lines.push(LineInfo {
+                                top,
+                                height: line_h,
+                                baseline,
+                                width: line_w,
+                                glyphs: (first_glyph, out.glyphs.len() as u32),
+                            });
                             top += line_h;
                             x -= px;
                             line_w = 0.0;
                             first_glyph = out.glyphs.len() as u32;
                         }
                         let baseline = top + base_off;
-                        out.glyphs.push(PGlyph { face, gid, x: x + gx * k, y: baseline + gy * k });
+                        out.glyphs.push(PGlyph {
+                            face,
+                            gid,
+                            x: x + gx * k,
+                            y: baseline + gy * k,
+                        });
                     }
                     x += ww;
                     line_w = x;
@@ -963,7 +1192,13 @@ impl TextSys {
                 pending_space = spaces as f32 * space;
             }
             out.max_content = out.max_content.max(unwrapped);
-            out.lines.push(LineInfo { top, height: line_h, baseline: top + base_off, width: line_w, glyphs: (first_glyph, out.glyphs.len() as u32) });
+            out.lines.push(LineInfo {
+                top,
+                height: line_h,
+                baseline: top + base_off,
+                width: line_w,
+                glyphs: (first_glyph, out.glyphs.len() as u32),
+            });
             top += line_h;
         }
         out.width = out.lines.iter().fold(0.0f32, |a, l| a.max(l.width));
@@ -971,21 +1206,33 @@ impl TextSys {
         out
     }
 
-    // ── paragraphs: Parley ───────────────────────────────────────────────────────────────────
-
     /// Lays out text with Parley: several styles, any script. `spans` are byte ranges with
     /// their own colour.
-    pub fn paragraph(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)]) -> TextLayout {
+    pub fn paragraph(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        spans: &[(std::ops::Range<usize>, u32)],
+    ) -> TextLayout {
         self.paragraph_styled(text, style, wrap, spans, &[])
     }
 
     /// As [`TextSys::paragraph`], with ranges in other faces of the family: Parley takes the
     /// family's face of that weight and slant.
-    pub fn paragraph_styled(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) -> TextLayout {
+    pub fn paragraph_styled(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        spans: &[(std::ops::Range<usize>, u32)],
+        faces: &[(std::ops::Range<usize>, u8)],
+    ) -> TextLayout {
         self.stats.paragraphs += 1;
         self.parley_into_scratch(text, style, spans, faces);
         let widths = self.scratch.calculate_content_widths();
-        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        self.scratch
+            .break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
         let mut out = extract(&self.scratch, &self.blobs, style.face, style.colour);
         out.max_content = widths.max;
         out.min_content = widths.min;
@@ -998,13 +1245,36 @@ impl TextSys {
     /// style becomes a `TextRun` child of `parent` with every character's length, position and
     /// width and where its words start, placed from `origin` (the text box's top-left in the
     /// item's space). Called only while a client is attached (`02f` X2).
-    #[allow(clippy::too_many_arguments, reason = "the text as it is laid out, and where its runs go")]
-    pub fn access_runs(&mut self, text: &str, style: &TextStyle, wrap: f32, faces: &[(std::ops::Range<usize>, u8)], update: &mut accesskit::TreeUpdate, parent: &mut accesskit::Node, next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the text as it is laid out, and where its runs go"
+    )]
+    pub fn access_runs(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        faces: &[(std::ops::Range<usize>, u8)],
+        update: &mut accesskit::TreeUpdate,
+        parent: &mut accesskit::Node,
+        next_id: impl FnMut() -> accesskit::NodeId,
+        origin: [f32; 2],
+    ) {
         self.stats.access_runs += 1;
         self.parley_into_scratch(text, style, &[], faces);
-        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        self.scratch
+            .break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
         let mut acc = parley::LayoutAccessibility::default();
-        acc.build_nodes(text, &self.scratch, update, parent, next_id, f64::from(origin[0]), f64::from(origin[1]), |_, _| {});
+        acc.build_nodes(
+            text,
+            &self.scratch,
+            update,
+            parent,
+            next_id,
+            f64::from(origin[0]),
+            f64::from(origin[1]),
+            |_, _| {},
+        );
     }
 
     /// The byte of `text` whose character is drawn at point `p` (logical px from the text box's
@@ -1013,12 +1283,20 @@ impl TextSys {
     /// on read-only text (a link inside a paragraph): Parley lays the text out again, as
     /// [`TextSys::access_runs`] does, so a label keeps nothing for it and the layout paths are
     /// untouched.
-    pub fn byte_at(&mut self, text: &str, style: &TextStyle, wrap: f32, faces: &[(std::ops::Range<usize>, u8)], p: [f32; 2]) -> Option<usize> {
+    pub fn byte_at(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        wrap: f32,
+        faces: &[(std::ops::Range<usize>, u8)],
+        p: [f32; 2],
+    ) -> Option<usize> {
         if text.is_empty() || p[0] < 0.0 || p[1] < 0.0 {
             return None;
         }
         self.parley_into_scratch(text, style, &[], faces);
-        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        self.scratch
+            .break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
         if p[1] >= self.scratch.height() {
             return None;
         }
@@ -1032,22 +1310,44 @@ impl TextSys {
     /// `parent` of at most 255 characters each, from `origin` (the line box's top-left), the
     /// window's first column at x 0. A word starts at a letter, digit or `_` after anything else.
     /// At most [`MAX_ACCESS_CHARS`] characters of a line are given.
-    #[allow(clippy::too_many_arguments, reason = "the line as it is laid out, and where its runs go")]
-    pub fn mono_access_runs(&mut self, text: &str, style: &TextStyle, mono: Mono, update: &mut accesskit::TreeUpdate, parent: &mut accesskit::Node, mut next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the line as it is laid out, and where its runs go"
+    )]
+    pub fn mono_access_runs(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        mono: Mono,
+        update: &mut accesskit::TreeUpdate,
+        parent: &mut accesskit::Node,
+        mut next_id: impl FnMut() -> accesskit::NodeId,
+        origin: [f32; 2],
+    ) {
         self.stats.access_runs += 1;
         let k = style.size / REF_SIZE;
         let cw = self.word(style.face, "0").advance * k;
         let line_h = style.size * style.line_height;
         let tab = mono.tab.max(1) as u32;
         let w0 = mono.window.0 as f32;
-        // (byte, length, x, width, a word starts here), one per character.
-        let mut chars: Vec<(usize, u8, f32, f32, bool)> = Vec::with_capacity(text.len().min(MAX_ACCESS_CHARS));
+        let mut chars: Vec<(usize, u8, f32, f32, bool)> =
+            Vec::with_capacity(text.len().min(MAX_ACCESS_CHARS));
         let (mut col, mut last_col, mut in_word) = (0u32, 0u32, false);
         for (b, c) in text.char_indices().take(MAX_ACCESS_CHARS) {
             let next = mono_next(c, col, tab);
-            let (at, span) = if next == col { (last_col, 0) } else { (col, next - col) };
+            let (at, span) = if next == col {
+                (last_col, 0)
+            } else {
+                (col, next - col)
+            };
             let word = c.is_alphanumeric() || c == '_';
-            chars.push((b, c.len_utf8() as u8, (at as f32 - w0) * cw, span as f32 * cw, word && !in_word));
+            chars.push((
+                b,
+                c.len_utf8() as u8,
+                (at as f32 - w0) * cw,
+                span as f32 * cw,
+                word && !in_word,
+            ));
             in_word = word;
             if next > col {
                 last_col = col;
@@ -1063,13 +1363,25 @@ impl TextSys {
             let id = next_id();
             let mut node = accesskit::Node::new(accesskit::Role::TextRun);
             let x0 = first.2;
-            node.set_bounds(accesskit::Rect { x0: f64::from(origin[0] + x0), y0: f64::from(origin[1]), x1: f64::from(origin[0] + (last.2 + last.3).max(x0)), y1: f64::from(origin[1] + line_h) });
+            node.set_bounds(accesskit::Rect {
+                x0: f64::from(origin[0] + x0),
+                y0: f64::from(origin[1]),
+                x1: f64::from(origin[0] + (last.2 + last.3).max(x0)),
+                y1: f64::from(origin[1] + line_h),
+            });
             node.set_text_direction(accesskit::TextDirection::LeftToRight);
             node.set_value(&text[first.0..last.0 + last.1 as usize]);
             node.set_character_lengths(chunk.iter().map(|c| c.1).collect::<Vec<u8>>());
             node.set_character_positions(chunk.iter().map(|c| c.2 - x0).collect::<Vec<f32>>());
             node.set_character_widths(chunk.iter().map(|c| c.3).collect::<Vec<f32>>());
-            node.set_word_starts(chunk.iter().enumerate().filter(|(_, c)| c.4).map(|(i, _)| i as u8).collect::<Vec<u8>>());
+            node.set_word_starts(
+                chunk
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.4)
+                    .map(|(i, _)| i as u8)
+                    .collect::<Vec<u8>>(),
+            );
             if let Some(p) = prev {
                 node.set_previous_on_line(p);
                 if let Some((_, pn)) = runs.last_mut() {
@@ -1087,13 +1399,25 @@ impl TextSys {
 
     /// Builds `text` with Parley into the scratch layout, unbroken: the family of `style.face`,
     /// its size, line height and colour, `spans`' colours and `faces`' weights and slants.
-    fn parley_into_scratch(&mut self, text: &str, style: &TextStyle, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) {
+    fn parley_into_scratch(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        spans: &[(std::ops::Range<usize>, u32)],
+        faces: &[(std::ops::Range<usize>, u8)],
+    ) {
         self.note_late(text);
-        let fam = self.families.get(style.face as usize).cloned().unwrap_or_default();
+        let fam = self
+            .families
+            .get(style.face as usize)
+            .cloned()
+            .unwrap_or_default();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
         b.push_default(StyleProperty::FontSize(style.size));
-        b.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(style.line_height)));
+        b.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
+            style.line_height,
+        )));
         b.push_default(StyleProperty::Brush(style.colour));
         for (r, c) in spans {
             b.push(StyleProperty::Brush(*c), r.clone());
@@ -1109,8 +1433,6 @@ impl TextSys {
         b.build_into(&mut self.scratch, text);
     }
 
-    // ── GPU glyph tables ─────────────────────────────────────────────────────────────────────
-
     /// The font instance of `face` at `size`, defined on first use.
     pub fn font_inst(&mut self, face: FaceId, size: f32) -> u32 {
         if let Some(&id) = self.font_insts.get(&(face, size.to_bits())) {
@@ -1121,12 +1443,28 @@ impl TextSys {
             return NONE;
         }
         let upem = self.db.face(face).map_or(1000, |f| f.units_per_em);
-        if self.font_writer.write(id, &FontInstGpu { size, inv_upem: 1.0 / upem as f32, face: face as u32, flags: 0 }).is_err() {
+        if self
+            .font_writer
+            .write(
+                id,
+                &FontInstGpu {
+                    size,
+                    inv_upem: 1.0 / upem as f32,
+                    face: face as u32,
+                    flags: 0,
+                },
+            )
+            .is_err()
+        {
             return NONE;
         }
         self.font_next += 1;
         self.font_insts.insert((face, size.to_bits()), id);
-        self.new_fonts.push(FontDef { font_inst: id, face, size });
+        self.new_fonts.push(FontDef {
+            font_inst: id,
+            face,
+            size,
+        });
         id
     }
 
@@ -1145,24 +1483,45 @@ impl TextSys {
         }
         let g_local = self.per_face[face as usize];
         let bbox = self.glyph_bbox(face, gid);
-        self.glyph_writer.write(slot, &GlyphInfo { curves_at: NONE, bands_at: NONE, bbox, g_local }).ok()?;
+        self.glyph_writer
+            .write(
+                slot,
+                &GlyphInfo {
+                    curves_at: NONE,
+                    bands_at: NONE,
+                    bbox,
+                    g_local,
+                },
+            )
+            .ok()?;
         self.per_face[face as usize] += 1;
         self.glyph_next += 1;
         let visible = bbox[2] > bbox[0] && bbox[3] > bbox[1];
         self.glyphs.insert((face, gid), (slot, visible));
-        self.new_glyphs.push(GlyphDef { slot, face, gid, g_local });
+        self.new_glyphs.push(GlyphDef {
+            slot,
+            face,
+            gid,
+            g_local,
+        });
         self.stats.glyphs_defined += 1;
         Some((slot, visible))
     }
 
     /// The (face, glyph id) of a glyph slot: the reverse of [`TextSys::glyph_slot`].
     pub fn glyph_of_slot(&self, slot: u32) -> Option<(FaceId, u16)> {
-        self.glyphs.iter().find(|(_, v)| v.0 == slot).map(|(k, _)| *k)
+        self.glyphs
+            .iter()
+            .find(|(_, v)| v.0 == slot)
+            .map(|(k, _)| *k)
     }
 
     /// Face and size of a font instance.
     pub fn font_of_inst(&self, inst: u32) -> Option<(FaceId, f32)> {
-        self.font_insts.iter().find(|(_, v)| **v == inst).map(|(k, _)| (k.0, f32::from_bits(k.1)))
+        self.font_insts
+            .iter()
+            .find(|(_, v)| **v == inst)
+            .map(|(k, _)| (k.0, f32::from_bits(k.1)))
     }
 
     fn glyph_bbox(&mut self, face: FaceId, gid: u16) -> [i16; 4] {
@@ -1172,7 +1531,12 @@ impl TextSys {
         let Some(font) = swash::FontRef::from_index(&f.data, f.index as usize) else {
             return [0; 4];
         };
-        let mut scaler = self.scale.builder(font).size(f.units_per_em as f32).hint(false).build();
+        let mut scaler = self
+            .scale
+            .builder(font)
+            .size(f.units_per_em as f32)
+            .hint(false)
+            .build();
         match scaler.scale_outline(gid) {
             Some(o) => {
                 let b = o.bounds();
@@ -1198,8 +1562,19 @@ impl TextSys {
         let f = self.db.face(face)?;
         let font = swash::FontRef::from_index(&f.data, f.index as usize)?;
         let mut scaler = self.scale.builder(font).size(ppem).hint(true).build();
-        let img = Render::new(&[Source::Outline, Source::Bitmap(StrikeWith::BestFit)]).format(Format::Alpha).offset(Vector::new(bin as f32 * 0.25, 0.0)).render(&mut scaler, gid);
-        let m = img.map(|img| Arc::new(Mask { left: img.placement.left, top: img.placement.top, width: img.placement.width, height: img.placement.height, alpha: img.data }));
+        let img = Render::new(&[Source::Outline, Source::Bitmap(StrikeWith::BestFit)])
+            .format(Format::Alpha)
+            .offset(Vector::new(bin as f32 * 0.25, 0.0))
+            .render(&mut scaler, gid);
+        let m = img.map(|img| {
+            Arc::new(Mask {
+                left: img.placement.left,
+                top: img.placement.top,
+                width: img.placement.width,
+                height: img.placement.height,
+                alpha: img.data,
+            })
+        });
         self.coverage.insert(key, m.clone());
         m
     }
@@ -1250,7 +1625,12 @@ impl std::hash::Hash for dyn WordKey + '_ {
 }
 
 /// Positioned glyphs and lines of a Parley layout.
-pub(crate) fn extract(layout: &Layout<u32>, blobs: &[(u64, u32, FaceId)], face: FaceId, colour: u32) -> TextLayout {
+pub(crate) fn extract(
+    layout: &Layout<u32>,
+    blobs: &[(u64, u32, FaceId)],
+    face: FaceId,
+    colour: u32,
+) -> TextLayout {
     let mut out = TextLayout::default();
     for line in layout.lines() {
         let lm = line.metrics();
@@ -1261,19 +1641,32 @@ pub(crate) fn extract(layout: &Layout<u32>, blobs: &[(u64, u32, FaceId)], face: 
             };
             let font = run.run().font();
             let key = (font.data.id(), font.index);
-            let rf = blobs.iter().find(|b| (b.0, b.1) == key).map_or(face, |b| b.2);
+            let rf = blobs
+                .iter()
+                .find(|b| (b.0, b.1) == key)
+                .map_or(face, |b| b.2);
             let g0 = out.glyphs.len() as u32;
             for g in run.positioned_glyphs() {
-                out.glyphs.push(PGlyph { face: rf, gid: g.id as u16, x: g.x, y: g.y });
+                out.glyphs.push(PGlyph {
+                    face: rf,
+                    gid: g.id as u16,
+                    x: g.x,
+                    y: g.y,
+                });
             }
-            // A run in a span's colour (Parley splits runs where the brush changes).
             let brush = run.style().brush;
             if brush != colour {
                 push_run(&mut out.colours, g0, out.glyphs.len() as u32, brush);
             }
         }
         let width = lm.advance - lm.trailing_whitespace;
-        out.lines.push(LineInfo { top: lm.block_min_coord, height: lm.line_height, baseline: lm.baseline, width, glyphs: (first, out.glyphs.len() as u32) });
+        out.lines.push(LineInfo {
+            top: lm.block_min_coord,
+            height: lm.line_height,
+            baseline: lm.baseline,
+            width,
+            glyphs: (first, out.glyphs.len() as u32),
+        });
         out.width = out.width.max(width);
     }
     out.height = layout.height();
@@ -1287,7 +1680,10 @@ pub fn is_word_text(text: &str) -> bool {
         let u = c as u32;
         u < 0x0590
             || (0x1E00..0x2000).contains(&u)
-            || ((0x2000..0x2C00).contains(&u) && !(0x200E..=0x200F).contains(&u) && !(0x202A..=0x202E).contains(&u) && !(0x2066..=0x2069).contains(&u))
+            || ((0x2000..0x2C00).contains(&u)
+                && !(0x200E..=0x200F).contains(&u)
+                && !(0x202A..=0x202E).contains(&u)
+                && !(0x2066..=0x2069).contains(&u))
             || (0x3000..0xA000).contains(&u)
             || (0xAC00..0xD7B0).contains(&u)
             || (0xF900..0xFB00).contains(&u)
@@ -1297,7 +1693,10 @@ pub fn is_word_text(text: &str) -> bool {
 
 fn is_cjk(c: char) -> bool {
     let u = c as u32;
-    (0x3000..0xA000).contains(&u) || (0xAC00..0xD7B0).contains(&u) || (0xF900..0xFB00).contains(&u) || (0xFF00..0xFFF0).contains(&u)
+    (0x3000..0xA000).contains(&u)
+        || (0xAC00..0xD7B0).contains(&u)
+        || (0xF900..0xFB00).contains(&u)
+        || (0xFF00..0xFFF0).contains(&u)
 }
 
 /// Splits a hard line into (word, spaces after it). A break opportunity follows every piece:
@@ -1324,7 +1723,10 @@ fn pieces(line: &str) -> impl Iterator<Item = (&str, usize)> {
         }
         let word = &rest[..end];
         let after = &rest[end..];
-        let spaces = after.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+        let spaces = after
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .count();
         rest = &after[spaces..];
         Some((word, spaces))
     })
@@ -1335,7 +1737,10 @@ pub(crate) mod tests {
     use super::*;
     use lince_wire::PlainTable;
 
-    pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+    pub const LATO: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+    ));
 
     pub fn text_sys() -> TextSys {
         let mut db = FontDb::default();
@@ -1346,15 +1751,30 @@ pub(crate) mod tests {
     }
 
     fn style(size: f32) -> TextStyle {
-        TextStyle { face: 0, size, line_height: 1.25, colour: 0xFFFF_FFFF }
+        TextStyle {
+            face: 0,
+            size,
+            line_height: 1.25,
+            colour: 0xFFFF_FFFF,
+        }
     }
 
     /// Lato's regular, bold, italic and bold italic faces, as faces 0–3.
     fn family_sys() -> TextSys {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/");
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/assets/fonts/Lato/"
+        );
         let mut db = FontDb::default();
-        for f in ["Lato-Regular.ttf", "Lato-Bold.ttf", "Lato-Italic.ttf", "Lato-BoldItalic.ttf"] {
-            db.push(face_from_bytes(Arc::new(std::fs::read(format!("{dir}{f}")).unwrap()), 0).unwrap());
+        for f in [
+            "Lato-Regular.ttf",
+            "Lato-Bold.ttf",
+            "Lato-Italic.ttf",
+            "Lato-BoldItalic.ttf",
+        ] {
+            db.push(
+                face_from_bytes(Arc::new(std::fs::read(format!("{dir}{f}")).unwrap()), 0).unwrap(),
+            );
         }
         let (_, fonts) = PlainTable::new::<FontInstGpu>(256);
         let (_, glyphs) = PlainTable::new::<GlyphInfo>(16384);
@@ -1368,26 +1788,50 @@ pub(crate) mod tests {
     fn faces_set_bold_and_italic_in_the_familys_faces() {
         use face_bits::{BOLD, ITALIC};
         let mut t = family_sys();
-        assert_eq!((t.styled_face(0, BOLD), t.styled_face(0, ITALIC), t.styled_face(0, BOLD | ITALIC)), (1, 2, 3));
+        assert_eq!(
+            (
+                t.styled_face(0, BOLD),
+                t.styled_face(0, ITALIC),
+                t.styled_face(0, BOLD | ITALIC)
+            ),
+            (1, 2, 3)
+        );
         let st = style(14.0);
         let text = "plain bold soft both";
         let faces = [(6..10, BOLD), (11..15, ITALIC), (16..20, BOLD | ITALIC)];
         let l = t.label_styled(text, &st, f32::INFINITY, &[], &faces);
-        let per_word: Vec<Vec<FaceId>> = [(0, 5), (5, 9), (9, 13), (13, 17)].iter().map(|&(a, b)| l.glyphs[a..b].iter().map(|g| g.face).collect()).collect();
-        assert_eq!(per_word, vec![vec![0; 5], vec![1; 4], vec![2; 4], vec![3; 4]], "each word in its face");
-        let (bold, regular) = (t.label_styled("bold", &st, f32::INFINITY, &[], &[(0..4, BOLD)]).width, t.label("bold", &st, f32::INFINITY).width);
-        assert!(bold > regular + 0.5, "bold letters are wider: {bold} vs {regular}");
-        // A face changing inside a word: "unbe" regular, "lievable" bold.
+        let per_word: Vec<Vec<FaceId>> = [(0, 5), (5, 9), (9, 13), (13, 17)]
+            .iter()
+            .map(|&(a, b)| l.glyphs[a..b].iter().map(|g| g.face).collect())
+            .collect();
+        assert_eq!(
+            per_word,
+            vec![vec![0; 5], vec![1; 4], vec![2; 4], vec![3; 4]],
+            "each word in its face"
+        );
+        let (bold, regular) = (
+            t.label_styled("bold", &st, f32::INFINITY, &[], &[(0..4, BOLD)])
+                .width,
+            t.label("bold", &st, f32::INFINITY).width,
+        );
+        assert!(
+            bold > regular + 0.5,
+            "bold letters are wider: {bold} vs {regular}"
+        );
         let w = t.label_styled("unbelievable", &st, f32::INFINITY, &[], &[(4..12, BOLD)]);
         let faces_of: Vec<FaceId> = w.glyphs.iter().map(|g| g.face).collect();
         assert_eq!(faces_of, [vec![0; 4], vec![1; 8]].concat());
-        assert!(w.glyphs.windows(2).all(|p| p[1].x > p[0].x), "the pieces stand side by side");
-        // Parley's path (text the word path does not take) takes the family's faces too.
+        assert!(
+            w.glyphs.windows(2).all(|p| p[1].x > p[0].x),
+            "the pieces stand side by side"
+        );
         let p = t.paragraph_styled("plain\tbold", &st, f32::INFINITY, &[], &[(6..10, BOLD)]);
-        assert!(p.glyphs.iter().any(|g| g.face == 1) && p.glyphs.iter().any(|g| g.face == 0), "{:?}", p.glyphs.iter().map(|g| g.face).collect::<Vec<_>>());
-        // A terminal's cells take the same faces for their bold and italic styles.
+        assert!(
+            p.glyphs.iter().any(|g| g.face == 1) && p.glyphs.iter().any(|g| g.face == 0),
+            "{:?}",
+            p.glyphs.iter().map(|g| g.face).collect::<Vec<_>>()
+        );
         assert_eq!(t.cell_table(&st, 18.0).faces, [0, 1, 2, 3]);
-        // One face only: bold stays in it.
         let mut one = text_sys();
         assert_eq!(one.styled_face(0, BOLD), 0);
         let l = one.label_styled(text, &st, f32::INFINITY, &[], &faces);
@@ -1399,23 +1843,36 @@ pub(crate) mod tests {
     #[test]
     fn spans_colour_the_glyphs_they_cover() {
         let mut t = text_sys();
-        let st = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: 0xFF00_0000 };
+        let st = TextStyle {
+            face: 0,
+            size: 14.0,
+            line_height: 1.3,
+            colour: 0xFF00_0000,
+        };
         let (red, blue, green) = (0xFFFF_0000u32, 0xFF00_00FFu32, 0xFF00_FF00u32);
         let text = "fn main() {}";
         let spans = [(0..2, red), (3..7, blue)];
         let l = t.label_spans(text, &st, f32::INFINITY, &spans);
-        // f n | m a i n | ( ) { } : spaces have no glyph on the word path.
         assert_eq!(l.glyphs.len(), 10);
         assert_eq!(l.colours, vec![(0, 2, red), (2, 6, blue)]);
         let plain = t.label(text, &st, f32::INFINITY);
-        assert!((plain.width - l.width).abs() < 0.5, "the same width: {} {}", plain.width, l.width);
+        assert!(
+            (plain.width - l.width).abs() < 0.5,
+            "the same width: {} {}",
+            plain.width,
+            l.width
+        );
         assert!(plain.colours.is_empty());
-        // A colour change inside one word.
         let w = t.label_spans("main", &st, f32::INFINITY, &[(1..3, green)]);
         assert_eq!(w.colours, vec![(1, 3, green)]);
-        // Parley's path keeps them too.
         let p = t.paragraph(text, &st, f32::INFINITY, &spans);
-        let len = |c: u32| p.colours.iter().filter(|r| r.2 == c).map(|r| r.1 - r.0).sum::<u32>();
+        let len = |c: u32| {
+            p.colours
+                .iter()
+                .filter(|r| r.2 == c)
+                .map(|r| r.1 - r.0)
+                .sum::<u32>()
+        };
         assert_eq!((len(red), len(blue)), (2, 4), "{:?}", p.colours);
     }
 
@@ -1424,17 +1881,28 @@ pub(crate) mod tests {
     #[test]
     fn words_with_digits_are_composed_from_cached_pieces() {
         let mut t = text_sys();
-        let st = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: 0xFF00_0000 };
+        let st = TextStyle {
+            face: 0,
+            size: 14.0,
+            line_height: 1.3,
+            colour: 0xFF00_0000,
+        };
         let warm = t.label("file_0123456789.txt", &st, f32::INFINITY);
         let misses = t.stats.word_misses;
         for n in 0..200 {
             t.label(&format!("file_{n:05}.txt"), &st, f32::INFINITY);
         }
-        assert_eq!(t.stats.word_misses, misses, "no new word shaped for new numbers");
+        assert_eq!(
+            t.stats.word_misses, misses,
+            "no new word shaped for new numbers"
+        );
         assert!(t.stats.composed_words >= 200);
         let one = t.label("1", &st, f32::INFINITY).width;
         let eleven = t.label("11", &st, f32::INFINITY).width;
-        assert!((eleven - 2.0 * one).abs() < 0.01, "digits side by side: {one} {eleven}");
+        assert!(
+            (eleven - 2.0 * one).abs() < 0.01,
+            "digits side by side: {one} {eleven}"
+        );
         assert!(warm.width > 0.0);
     }
 
@@ -1454,7 +1922,6 @@ pub(crate) mod tests {
         let b = t.label("Buy bread", &style(14.0), f32::INFINITY);
         assert_eq!(t.stats.word_misses, misses + 1, "only 'bread' is new");
         assert_eq!(a.glyphs[..3], b.glyphs[..3], "'Buy' is placed the same");
-        // The same words at another size shape nothing (T1).
         let before = t.stats.word_misses;
         let big = t.label("Buy milk", &style(28.0), f32::INFINITY);
         assert_eq!(t.stats.word_misses, before);
@@ -1464,22 +1931,44 @@ pub(crate) mod tests {
     #[test]
     fn the_word_path_agrees_with_parley() {
         let mut t = text_sys();
-        for text in ["Buy oat milk", "Call the plumber about the kitchen sink", "Record 0417 — quantity −1", "a  b"] {
+        for text in [
+            "Buy oat milk",
+            "Call the plumber about the kitchen sink",
+            "Record 0417 — quantity −1",
+            "a  b",
+        ] {
             for wrap in [f32::INFINITY, 120.0, 60.0] {
                 let s = style(14.0);
                 let w = t.label(text, &s, wrap);
                 let p = t.paragraph(text, &s, wrap, &[]);
-                // Parley positions the spaces too; the word path never draws them.
                 let space = t.word(0, " ").glyphs[0].1;
-                let pg: Vec<PGlyph> = p.glyphs.iter().copied().filter(|g| g.gid != space).collect();
+                let pg: Vec<PGlyph> = p
+                    .glyphs
+                    .iter()
+                    .copied()
+                    .filter(|g| g.gid != space)
+                    .collect();
                 assert_eq!(w.lines.len(), p.lines.len(), "{text:?} at {wrap}");
                 assert_eq!(w.glyphs.len(), pg.len(), "{text:?} at {wrap}");
                 for (a, b) in w.glyphs.iter().zip(&pg) {
                     assert_eq!(a.gid, b.gid);
-                    assert!((a.x - b.x).abs() < 0.05 && (a.y - b.y).abs() < 0.05, "{text:?} at {wrap}: {a:?} vs {b:?}");
+                    assert!(
+                        (a.x - b.x).abs() < 0.05 && (a.y - b.y).abs() < 0.05,
+                        "{text:?} at {wrap}: {a:?} vs {b:?}"
+                    );
                 }
-                assert!((w.height - p.height).abs() < 0.05, "{text:?}: {} vs {}", w.height, p.height);
-                assert!((w.max_content - p.max_content).abs() < 0.05, "{text:?}: {} vs {}", w.max_content, p.max_content);
+                assert!(
+                    (w.height - p.height).abs() < 0.05,
+                    "{text:?}: {} vs {}",
+                    w.height,
+                    p.height
+                );
+                assert!(
+                    (w.max_content - p.max_content).abs() < 0.05,
+                    "{text:?}: {} vs {}",
+                    w.max_content,
+                    p.max_content
+                );
             }
         }
     }
@@ -1491,15 +1980,26 @@ pub(crate) mod tests {
         let text = "see the plan here";
         let lay = sys.label(text, &st, f32::INFINITY);
         let y = lay.lines[0].top + lay.lines[0].height * 0.5;
-        // Just inside the first and the last character.
-        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, y]), Some(0));
-        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width - 1.0, y]), Some(text.len() - 1));
-        // Bytes grow with x along a line.
-        let mid = sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width * 0.5, y]).expect("a character in the middle");
+        assert_eq!(
+            sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, y]),
+            Some(0)
+        );
+        assert_eq!(
+            sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width - 1.0, y]),
+            Some(text.len() - 1)
+        );
+        let mid = sys
+            .byte_at(text, &st, f32::INFINITY, &[], [lay.width * 0.5, y])
+            .expect("a character in the middle");
         assert!(mid > 0 && mid < text.len() - 1);
-        // Where nothing is drawn: past the line's end, under the text, before it.
-        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width + 20.0, y]), None);
-        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, lay.height + 5.0]), None);
+        assert_eq!(
+            sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width + 20.0, y]),
+            None
+        );
+        assert_eq!(
+            sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, lay.height + 5.0]),
+            None
+        );
         assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [-1.0, y]), None);
         assert_eq!(sys.byte_at("", &st, f32::INFINITY, &[], [1.0, 1.0]), None);
     }

@@ -38,12 +38,15 @@ use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, pre
 use crate::gpu::target::TargetFormat;
 use crate::gpu::wsi::{WaylandTap, WaylandWindow, WlEvent};
 use crate::gpu::{AcquireWait, Gpu, GpuError, GpuResult, TargetImage};
-use crate::measure::InputClass;
+use crate::input::InputClass;
 use crate::scene::damage::Region;
 use crate::sync::{Receiver, Sender, ThreadStats, Wake, mailbox};
 use crate::time::{NS_PER_SEC, Ns, now_ns};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use rustix::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -83,7 +86,9 @@ enum Visibility {
     /// Unmapped: no buffer attached, nothing presented.
     Hidden,
     /// Asked to map again: this many round trips have come back.
-    Remapping { round_trips: u8 },
+    Remapping {
+        round_trips: u8,
+    },
 }
 
 /// Device px rectangles (x0, y0, x1, y1) as the window's surface-local logical px (x, y, w, h),
@@ -130,7 +135,11 @@ fn straight_rgba(argb: &[u32]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(argb.len() * 4);
     for &p in argb {
         let a = p >> 24;
-        let c = |shift: u32| (((p >> shift) & 0xFF) * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
+        let c = |shift: u32| {
+            (((p >> shift) & 0xFF) * 255 + a / 2)
+                .checked_div(a)
+                .map_or(0, |v| v.min(255) as u8)
+        };
         rgba.extend_from_slice(&[c(16), c(8), c(0), a as u8]);
     }
     rgba
@@ -139,9 +148,20 @@ fn straight_rgba(argb: &[u32]) -> Vec<u8> {
 /// The toolkit's custom cursor for a program's cursor image, its hotspot kept inside the image;
 /// `None` when the toolkit refuses it (larger than it takes).
 fn custom_cursor(image: &super::CursorImage) -> Option<winit::window::CustomCursorSource> {
-    let (w, h) = (u16::try_from(image.width).ok()?, u16::try_from(image.height).ok()?);
-    let hotspot = |v: i32, side: u16| u16::try_from(v.clamp(0, i32::from(side.max(1)) - 1)).unwrap_or(0);
-    winit::window::CustomCursor::from_rgba(straight_rgba(&image.argb), w, h, hotspot(image.hotspot[0], w), hotspot(image.hotspot[1], h)).ok()
+    let (w, h) = (
+        u16::try_from(image.width).ok()?,
+        u16::try_from(image.height).ok()?,
+    );
+    let hotspot =
+        |v: i32, side: u16| u16::try_from(v.clamp(0, i32::from(side.max(1)) - 1)).unwrap_or(0);
+    winit::window::CustomCursor::from_rgba(
+        straight_rgba(&image.argb),
+        w,
+        h,
+        hotspot(image.hotspot[0], w),
+        hotspot(image.hotspot[1], h),
+    )
+    .ok()
 }
 
 /// Options of the nested host.
@@ -162,7 +182,13 @@ pub struct NestedOptions {
 
 impl Default for NestedOptions {
     fn default() -> Self {
-        NestedOptions { outputs: 1, fullscreen: false, size: (1920, 1080), other_size: (1366, 768), parent_noise_hz: 0 }
+        NestedOptions {
+            outputs: 1,
+            fullscreen: false,
+            size: (1920, 1080),
+            other_size: (1366, 768),
+            parent_noise_hz: 0,
+        }
     }
 }
 
@@ -184,16 +210,22 @@ impl ApplicationHandler for App {
         if !self.windows.is_empty() || self.error.is_some() {
             return;
         }
-        // No control flow set here: the host sets it before each pump (render's round 12; left as
-        // Wait, a pump with no timeout would block until an event).
         let monitors: Vec<_> = el.available_monitors().collect();
         for i in 0..self.opts.outputs {
-            let (w, h) = if i == 0 { self.opts.size } else { self.opts.other_size };
-            let mut attrs = Window::default_attributes().with_title(window_title(i)).with_inner_size(PhysicalSize::new(w, h)).with_decorations(false);
+            let (w, h) = if i == 0 {
+                self.opts.size
+            } else {
+                self.opts.other_size
+            };
+            let mut attrs = Window::default_attributes()
+                .with_title(window_title(i))
+                .with_inner_size(PhysicalSize::new(w, h))
+                .with_decorations(false);
             if self.opts.fullscreen && (i == 0 || i < monitors.len()) {
-                // The largest monitor first; a further window takes a further monitor.
                 let mut sorted = monitors.clone();
-                sorted.sort_by_key(|m| std::cmp::Reverse(m.size().width as u64 * m.size().height as u64));
+                sorted.sort_by_key(|m| {
+                    std::cmp::Reverse(m.size().width as u64 * m.size().height as u64)
+                });
                 attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(sorted.get(i).cloned())));
             }
             match el.create_window(attrs) {
@@ -212,7 +244,10 @@ impl ApplicationHandler for App {
         };
         match event {
             WindowEvent::CloseRequested => self.events.push(AppEvent::Close),
-            WindowEvent::Resized(size) => self.events.push(AppEvent::Resized(index, size.width, size.height)),
+            WindowEvent::Resized(size) => {
+                self.events
+                    .push(AppEvent::Resized(index, size.width, size.height))
+            }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if let Some(ch) = event.text.as_ref().and_then(|t| t.chars().next()) {
                     self.events.push(AppEvent::Key(ch as u32));
@@ -294,8 +329,6 @@ pub struct NestedInfo {
 
 /// Windows with swapchains in the running Wayland compositor.
 pub struct NestedHost {
-    // Drop order: the present threads, the seat reader and the tap are joined in `Drop` before
-    // the windows go.
     outs: Vec<Out>,
     seat: Option<SeatReader>,
     /// Each window's surface on the toolkit's connection, for the parent's pointer lock.
@@ -340,7 +373,10 @@ pub struct NestedHost {
 
 impl std::fmt::Debug for NestedHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NestedHost").field("outputs", &self.descs).field("info", &self.info).finish()
+        f.debug_struct("NestedHost")
+            .field("outputs", &self.descs)
+            .field("info", &self.info)
+            .finish()
     }
 }
 
@@ -355,14 +391,20 @@ impl NestedHost {
         let mut builder = EventLoop::builder();
         builder.with_wayland().with_any_thread(true);
         let mut event_loop = builder.build().map_err(platform)?;
-        let mut app = App { opts: opts.clone(), windows: Vec::new(), events: Vec::new(), error: None };
-        // The first pumps create the windows (window creation waits for the initial configure).
+        let mut app = App {
+            opts: opts.clone(),
+            windows: Vec::new(),
+            events: Vec::new(),
+            error: None,
+        };
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while app.windows.len() < opts.outputs.max(1) && app.error.is_none() && std::time::Instant::now() < deadline {
-            // No timeout argument: winit then starts no "pump_events mon" thread, which took a read
-            // intention on the parent connection after every pump (render's round 12). The 20 ms
-            // wait is the control flow's.
-            event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(20)));
+        while app.windows.len() < opts.outputs.max(1)
+            && app.error.is_none()
+            && std::time::Instant::now() < deadline
+        {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                std::time::Instant::now() + Duration::from_millis(20),
+            ));
             let _ = event_loop.pump_app_events(None, &mut app);
         }
         if let Some(e) = app.error.take() {
@@ -371,18 +413,21 @@ impl NestedHost {
         if app.windows.len() < opts.outputs.max(1) {
             return Err(platform("the window toolkit did not create the windows"));
         }
-        // Let the compositor settle fullscreen and size requests.
         for _ in 0..10 {
-            event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(20)));
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                std::time::Instant::now() + Duration::from_millis(20),
+            ));
             let _ = event_loop.pump_app_events(None, &mut app);
         }
-        // From now on a pump never waits: the Stage reads the parent connection and pumps the
-        // toolkit after each read (DR-59).
         event_loop.set_control_flow(ControlFlow::Poll);
         app.events.clear();
 
         let wake = Wake::eventfd().map_err(platform)?;
-        let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(platform)?;
+        let timer = timerfd_create(
+            TimerfdClockId::Monotonic,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .map_err(platform)?;
         let first = WaylandWindow::of(app.windows[0].clone())?;
         let tap = WaylandTap::new(&first)?;
         let has_presentation = tap.has_presentation_clock();
@@ -392,25 +437,36 @@ impl NestedHost {
         let mut descs = Vec::new();
         let mut helper_stats = Vec::new();
         let mut format = None;
-        let mut info = NestedInfo { present_mode: String::new(), swapchain_images: 0, presentation_feedback: has_presentation, fullscreen: opts.fullscreen, seat: false };
+        let mut info = NestedInfo {
+            present_mode: String::new(),
+            swapchain_images: 0,
+            presentation_feedback: has_presentation,
+            fullscreen: opts.fullscreen,
+            seat: false,
+        };
         for (i, window) in app.windows.iter().enumerate() {
             let ww = WaylandWindow::of(window.clone())?;
             let size = window.inner_size();
             let swapchain = Swapchain::new(gpu, ww.clone(), size.width.max(1), size.height.max(1))?;
             let sc = swapchain.info();
             if *format.get_or_insert(sc.format) != sc.format {
-                return Err(GpuError::Missing("one swapchain format for all windows".into()));
+                return Err(GpuError::Missing(
+                    "one swapchain format for all windows".into(),
+                ));
             }
             info.present_mode = sc.present_mode.clone();
             info.swapchain_images = sc.images;
-            let period_ns = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).filter(|&mhz| mhz > 0).map_or(16_666_667, |mhz| 1_000_000_000_000u64 / mhz as u64);
+            let period_ns = window
+                .current_monitor()
+                .and_then(|m| m.refresh_rate_millihertz())
+                .filter(|&mhz| mhz > 0)
+                .map_or(16_666_667, |mhz| 1_000_000_000_000u64 / mhz as u64);
             descs.push(OutputDesc {
                 name: format!("window{i}"),
                 width: sc.width,
                 height: sc.height,
                 period_ns,
                 scale: window.scale_factor() as f32,
-                // The phase is learnt from the first presentation feedback.
                 phase: None,
                 present_latency_ns: period_ns,
                 needs_present_wait: true,
@@ -434,12 +490,36 @@ impl NestedHost {
             let present_wake = Wake::for_thread(join.thread().clone());
             let (tx, cmd_rx) = mailbox::<PresentCmd>(64, Some(present_wake.clone()));
             let acquire = Arc::new(crate::gpu::swapchain::AcquireStats::default());
-            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx, stage: wake.clone(), acquire: acquire.clone() }).map_err(|_| platform("present thread did not start"))?;
+            start_tx
+                .send(PresentLinks {
+                    wake: present_wake,
+                    rx: cmd_rx,
+                    tx: evt_tx,
+                    stage: wake.clone(),
+                    acquire: acquire.clone(),
+                })
+                .map_err(|_| platform("present thread did not start"))?;
             helper_stats.push((format!("present{i}"), stats.clone()));
-            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire, awaiting: false, later: Vec::new(), in_present: false });
+            outs.push(Out {
+                tx,
+                rx,
+                join: Some(join),
+                acquired: None,
+                generation: 0,
+                frame_no: 0,
+                image_frame: vec![0; sc.images as usize],
+                pending: None,
+                last_presented: None,
+                period_ns,
+                stats,
+                counts: OutCounts::default(),
+                acquire,
+                awaiting: false,
+                later: Vec::new(),
+                in_present: false,
+            });
         }
 
-        // The seat, on a queue of its own on the toolkit's connection.
         let surfaces: Vec<usize> = app
             .windows
             .iter()
@@ -448,12 +528,15 @@ impl NestedHost {
                 _ => 0,
             })
             .collect();
-        // Its first keymap and repeat settings wait in `seat_events` for the first `poll`.
         let mut seat_events = Vec::new();
         let seat = SeatReader::start(tap.connection(), surfaces, &mut seat_events).ok();
         info.seat = seat.is_some();
 
-        let noise = if opts.parent_noise_hz > 0 { tap.noise(opts.parent_noise_hz).ok() } else { None };
+        let noise = if opts.parent_noise_hz > 0 {
+            tap.noise(opts.parent_noise_hz).ok()
+        } else {
+            None
+        };
         let custom_cursor = vec![false; surface_taps.len()];
         Ok(NestedHost {
             outs,
@@ -492,7 +575,11 @@ impl NestedHost {
         let mut took = false;
         while let Some(ev) = out.rx.recv() {
             match ev {
-                PresentEvt::Acquired { target, wait, generation } if generation >= out.generation => {
+                PresentEvt::Acquired {
+                    target,
+                    wait,
+                    generation,
+                } if generation >= out.generation => {
                     out.generation = generation;
                     out.acquired = Some((target, wait));
                     out.in_present = false;
@@ -520,9 +607,22 @@ impl NestedHost {
     }
 
     fn arm_timeout(&self) {
-        let earliest = self.outs.iter().filter_map(|o| o.pending.as_ref().map(|p| p.since + LATCH_TIMEOUT_NS)).min();
+        let earliest = self
+            .outs
+            .iter()
+            .filter_map(|o| o.pending.as_ref().map(|p| p.since + LATCH_TIMEOUT_NS))
+            .min();
         let at = earliest.unwrap_or(0);
-        let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
+        let spec = Itimerspec {
+            it_interval: Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            it_value: Timespec {
+                tv_sec: (at / NS_PER_SEC) as i64,
+                tv_nsec: (at % NS_PER_SEC) as i64,
+            },
+        };
         let _ = timerfd_settime(&self.timer, TimerfdTimerFlags::ABSTIME, &spec);
     }
 
@@ -552,13 +652,21 @@ impl NestedHost {
             return;
         };
         if round_trips + 1 < REMAP_ROUND_TRIPS {
-            self.shown = Visibility::Remapping { round_trips: round_trips + 1 };
-            self.tap.sync(crate::gpu::wsi::FrameTag { output: crate::gpu::wsi::REMAP_OUTPUT, serial: 0 });
+            self.shown = Visibility::Remapping {
+                round_trips: round_trips + 1,
+            };
+            self.tap.sync(crate::gpu::wsi::FrameTag {
+                output: crate::gpu::wsi::REMAP_OUTPUT,
+                serial: 0,
+            });
             return;
         }
         self.shown = Visibility::Shown;
         for o in 0..self.outs.len() {
-            events.push(HostEvent::Presentable { output: o, presentable: true });
+            events.push(HostEvent::Presentable {
+                output: o,
+                presentable: true,
+            });
         }
         if let (Some(token), Some(first)) = (self.activation.take(), self.surface_taps.first()) {
             self.tap.activate(&token, first.wl_surface());
@@ -575,15 +683,24 @@ impl Host for NestedHost {
     /// constrained there too (`zwp_pointer_constraints_v1`) — locked, so its cursor stays and only
     /// relative motion comes (DS-39), or confined to the program's region on the window, in the
     /// window's logical px, rounded inwards (DS-40).
-    fn set_pointer_constraint(&mut self, o: OutputId, constraint: Option<super::HostConstraint<'_>>) {
+    fn set_pointer_constraint(
+        &mut self,
+        o: OutputId,
+        constraint: Option<super::HostConstraint<'_>>,
+    ) {
         let Some(seat) = &self.seat else {
             return;
         };
         let surface = self.surface_taps.get(o).map(|t| t.wl_surface());
-        let scale = self.descs.get(o).map_or(1.0, |d| f64::from(d.scale).max(1e-3));
+        let scale = self
+            .descs
+            .get(o)
+            .map_or(1.0, |d| f64::from(d.scale).max(1e-3));
         let parent = match (constraint, surface) {
             (Some(super::HostConstraint::Lock), Some(s)) => Some((s, ParentConstraint::Lock)),
-            (Some(super::HostConstraint::Confine(rects)), Some(s)) => Some((s, ParentConstraint::Confine(logical_rects(rects, scale)))),
+            (Some(super::HostConstraint::Confine(rects)), Some(s)) => {
+                Some((s, ParentConstraint::Confine(logical_rects(rects, scale))))
+            }
             _ => None,
         };
         seat.constrain(parent);
@@ -595,7 +712,6 @@ impl Host for NestedHost {
         let Some(window) = self.app.windows.get(o) else {
             return;
         };
-        // A shape (or none) replaces a program's own image (DR-47).
         if let Some(c) = self.custom_cursor.get_mut(o) {
             *c = false;
         }
@@ -614,7 +730,8 @@ impl Host for NestedHost {
     /// fractional one). The toolkit stays the only party that sets this window's cursor, and
     /// applies it again at each enter. `None`: nothing; the shape that follows replaces it.
     fn set_cursor_image(&mut self, o: OutputId, image: Option<&super::CursorImage>) {
-        let (Some(window), Some(shown)) = (self.app.windows.get(o), self.custom_cursor.get_mut(o)) else {
+        let (Some(window), Some(shown)) = (self.app.windows.get(o), self.custom_cursor.get_mut(o))
+        else {
             return;
         };
         let Some(image) = image else {
@@ -625,14 +742,10 @@ impl Host for NestedHost {
             Some(source) => window.set_cursor(self.event_loop.create_custom_cursor(source)),
             None => window.set_cursor(winit::window::CursorIcon::Default),
         }
-        // Made visible once, when the image replaces a shape (or none); each later image is
-        // applied once, by `set_cursor`.
         if !*shown {
             window.set_cursor_visible(true);
             *shown = true;
         }
-        // The toolkit's requests leave with its connection's next flush, which an idle window
-        // may not make soon.
         if let Some(t) = self.surface_taps.get(o) {
             t.flush();
         }
@@ -643,8 +756,10 @@ impl Host for NestedHost {
     /// there are any; otherwise the connection's read guard is held for the wait.
     fn before_block(&mut self) -> bool {
         let mut queued = !self.seat_events.is_empty() || !self.wl_events.is_empty();
-        // What `set_shown` left for the next `poll`, and the unmapping that waits for one (DS-124).
-        queued |= !self.queued.is_empty() || (self.shown == Visibility::Hiding && self.hide_told && !self.outs.iter().any(|o| o.in_present));
+        queued |= !self.queued.is_empty()
+            || (self.shown == Visibility::Hiding
+                && self.hide_told
+                && !self.outs.iter().any(|o| o.in_present));
         if let Some(seat) = self.seat.as_mut() {
             queued |= seat.dispatch(&mut self.seat_events) > 0;
         }
@@ -657,7 +772,6 @@ impl Host for NestedHost {
                 self.read_guard = Some(guard);
                 false
             }
-            // The connection's own queue holds events: dispatch them first.
             None => true,
         }
     }
@@ -696,21 +810,29 @@ impl Host for NestedHost {
     }
 
     fn acquire(&mut self, o: OutputId) -> Option<AcquiredTarget> {
-        // The present thread hands its next image over without a wake (DR-59).
         self.take_present(o);
         if self.outs.get(o)?.acquired.is_none() {
-            // None yet: the next acquisition wakes the Stage (armed, then looked at again).
             self.outs[o].awaiting = true;
             self.await_targets();
         }
         let out = self.outs.get_mut(o)?;
         let (mut image, wait) = out.acquired?;
         out.awaiting = false;
-        // Age: how many frames ago this image last held a complete frame of this output.
-        let last = out.image_frame.get(image.index as usize).copied().unwrap_or(0);
-        let age = if last == 0 { 0 } else { out.frame_no + 1 - last };
+        let last = out
+            .image_frame
+            .get(image.index as usize)
+            .copied()
+            .unwrap_or(0);
+        let age = if last == 0 {
+            0
+        } else {
+            out.frame_no + 1 - last
+        };
         image.age = if age > u8::MAX as u64 { 0 } else { age as u8 };
-        Some(AcquiredTarget { image, wait: Some(wait) })
+        Some(AcquiredTarget {
+            image,
+            wait: Some(wait),
+        })
     }
 
     fn present(&mut self, o: OutputId, frame: PresentInfo, damage: &Region, _cursor: CursorUpdate) {
@@ -720,12 +842,15 @@ impl Host for NestedHost {
         let Some(wait) = frame.present_wait else {
             return;
         };
-        // Unmapped (DS-124): a buffer committed now would end the parent connection. The Stage
-        // presents nothing to an unpresentable output, so this only guards the contract: the
-        // frame is reported as never shown, and its image stays acquired for the next one.
-        if matches!(self.shown, Visibility::Hidden | Visibility::Remapping { .. }) {
+        if matches!(
+            self.shown,
+            Visibility::Hidden | Visibility::Remapping { .. }
+        ) {
             out.counts.refused += 1;
-            self.queued.push(HostEvent::Discarded { output: o, serial: frame.serial });
+            self.queued.push(HostEvent::Discarded {
+                output: o,
+                serial: frame.serial,
+            });
             return;
         }
         out.in_present = true;
@@ -735,10 +860,23 @@ impl Host for NestedHost {
             *slot = out.frame_no;
         }
         let bounds = crate::geom::IRect::from_size(frame.target.width, frame.target.height);
-        let (rects, count) = if damage.is_full() { ([crate::geom::IRect::default(); 4], 0) } else { damage.scissors(bounds) };
-        out.tx.send(PresentCmd::Present { index: frame.target.index, serial: frame.serial, wait, damage: rects, damage_count: count as u8 });
+        let (rects, count) = if damage.is_full() {
+            ([crate::geom::IRect::default(); 4], 0)
+        } else {
+            damage.scissors(bounds)
+        };
+        out.tx.send(PresentCmd::Present {
+            index: frame.target.index,
+            serial: frame.serial,
+            wait,
+            damage: rects,
+            damage_count: count as u8,
+        });
         out.counts.presented_calls += 1;
-        out.pending = Some(Pending { serial: frame.serial, since: now_ns() });
+        out.pending = Some(Pending {
+            serial: frame.serial,
+            since: now_ns(),
+        });
         self.arm_timeout();
     }
 
@@ -765,12 +903,13 @@ impl Host for NestedHost {
                 self.shown = Visibility::Hiding;
                 self.hide_told = false;
                 for o in 0..self.outs.len() {
-                    self.queued.push(HostEvent::Presentable { output: o, presentable: false });
+                    self.queued.push(HostEvent::Presentable {
+                        output: o,
+                        presentable: false,
+                    });
                 }
                 super::Shown::Done
             }
-            // Hidden again before it was back: nothing was presented since, and the windows have
-            // no buffer.
             (false, Visibility::Remapping { .. }) => {
                 self.shown = Visibility::Hidden;
                 self.activation = None;
@@ -786,7 +925,6 @@ impl Host for NestedHost {
             }
             (true, Visibility::Hidden) => {
                 for (i, tap) in self.surface_taps.iter().enumerate() {
-                    // An unmapped toplevel lost its title with its other attributes.
                     if let Some(window) = self.app.windows.get(i) {
                         window.set_title(&window_title(i));
                     }
@@ -794,27 +932,32 @@ impl Host for NestedHost {
                 }
                 self.activation = token.map(str::to_owned);
                 self.shown = Visibility::Remapping { round_trips: 0 };
-                self.tap.sync(crate::gpu::wsi::FrameTag { output: crate::gpu::wsi::REMAP_OUTPUT, serial: 0 });
+                self.tap.sync(crate::gpu::wsi::FrameTag {
+                    output: crate::gpu::wsi::REMAP_OUTPUT,
+                    serial: 0,
+                });
                 super::Shown::Done
             }
-            // Not unmapped yet: the outputs can present again.
             (true, Visibility::Hiding) => {
                 self.shown = Visibility::Shown;
                 for o in 0..self.outs.len() {
-                    self.queued.push(HostEvent::Presentable { output: o, presentable: true });
+                    self.queued.push(HostEvent::Presentable {
+                        output: o,
+                        presentable: true,
+                    });
                 }
                 super::Shown::Done
             }
             (true, Visibility::Remapping { .. }) => super::Shown::Done,
-            // On the desktop already (or minimised by the plain way): brought to the user where
-            // the parent allows it.
             (true, Visibility::Shown) => {
                 let activated = match (token, self.surface_taps.first()) {
                     (Some(token), Some(first)) => self.tap.activate(token, first.wl_surface()),
                     _ => false,
                 };
                 if !activated && let Some(window) = self.app.windows.first() {
-                    window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
+                    window.request_user_attention(Some(
+                        winit::window::UserAttentionType::Informational,
+                    ));
                     self.tap.flush();
                 }
                 super::Shown::Asked
@@ -850,26 +993,22 @@ impl Host for NestedHost {
     }
 
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
-        // What the Stage's read (or another reader) brought for the seat's and the tap's queues.
         if let Some(seat) = self.seat.as_mut() {
             self.parent.seat_events += seat.dispatch(&mut self.seat_events) as u64;
         }
         self.parent.tap_events += self.tap.dispatch(&mut self.wl_events) as u64;
-        // The window toolkit: window events and host-window input (its queue was filled by the
-        // same read; the pump dispatches it and flushes the connection).
-        // `None` with the Poll flow set at start: the same zero-wait pump, without winit's notifier
-        // thread (render's round 12).
         let _ = self.event_loop.pump_app_events(None, &mut self.app);
-        // What `set_shown` and a frame refused while hidden left (DS-124). The windows are
-        // unmapped only in a later `poll` than the one that tells the Stage it cannot present.
         let told_before = self.hide_told;
         events.append(&mut self.queued);
         self.hide_told = self.shown == Visibility::Hiding;
         for ev in self.app.events.drain(..) {
             match ev {
                 AppEvent::Close => events.push(HostEvent::Close),
-                // Typed characters stand in for keys only without a seat of our own.
-                AppEvent::Key(code) if self.seat.is_none() => events.push(HostEvent::Input { class: InputClass::Key, code, t_dev: now }),
+                AppEvent::Key(code) if self.seat.is_none() => events.push(HostEvent::Input {
+                    class: InputClass::Key,
+                    code,
+                    t_dev: now,
+                }),
                 AppEvent::Key(_) => {}
                 AppEvent::Resized(i, w, h) => {
                     if let Some(out) = self.outs.get_mut(i)
@@ -877,7 +1016,10 @@ impl Host for NestedHost {
                         && w > 0
                         && h > 0
                     {
-                        out.tx.send(PresentCmd::Resize { width: w, height: h });
+                        out.tx.send(PresentCmd::Resize {
+                            width: w,
+                            height: h,
+                        });
                     }
                 }
             }
@@ -886,31 +1028,56 @@ impl Host for NestedHost {
         let mut buf = [0u8; 8];
         let _ = rustix::io::read(&self.timer, &mut buf);
 
-        // The seat: keys for the Stage's xkb state, the pointer in device px.
         for ev in std::mem::take(&mut self.seat_events) {
             match ev {
                 SeatEvent::Keymap(text) => {
                     self.keymap = Some(text);
                     events.push(HostEvent::Keymap);
                 }
-                SeatEvent::Key { code, pressed, t } => events.push(HostEvent::Key { code, pressed, t_dev: t }),
+                SeatEvent::Key { code, pressed, t } => events.push(HostEvent::Key {
+                    code,
+                    pressed,
+                    t_dev: t,
+                }),
                 SeatEvent::Modifiers { masks } => events.push(HostEvent::Modifiers { masks }),
-                SeatEvent::Repeat { rate_hz, delay_ms } => events.push(HostEvent::Repeat { rate_hz, delay_ms }),
-                SeatEvent::KeyboardLeft => events.push(HostEvent::KeyboardLeft),
-                SeatEvent::Pointer { output, pos, kind, t } => {
-                    let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
-                    events.push(HostEvent::Pointer { output, pos: [pos[0] * scale, pos[1] * scale], kind, t_dev: t });
+                SeatEvent::Repeat { rate_hz, delay_ms } => {
+                    events.push(HostEvent::Repeat { rate_hz, delay_ms })
                 }
-                // The parent's touch, in device px (DS-53).
-                SeatEvent::Touch { output, id, phase, pos, t } => {
+                SeatEvent::KeyboardLeft => events.push(HostEvent::KeyboardLeft),
+                SeatEvent::Pointer {
+                    output,
+                    pos,
+                    kind,
+                    t,
+                } => {
                     let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
-                    events.push(HostEvent::Touch { output, id, phase, pos: [pos[0] * scale, pos[1] * scale], t_dev: t });
+                    events.push(HostEvent::Pointer {
+                        output,
+                        pos: [pos[0] * scale, pos[1] * scale],
+                        kind,
+                        t_dev: t,
+                    });
+                }
+                SeatEvent::Touch {
+                    output,
+                    id,
+                    phase,
+                    pos,
+                    t,
+                } => {
+                    let scale = self.descs.get(output).map_or(1.0, |d| f64::from(d.scale));
+                    events.push(HostEvent::Touch {
+                        output,
+                        id,
+                        phase,
+                        pos: [pos[0] * scale, pos[1] * scale],
+                        t_dev: t,
+                    });
                 }
                 SeatEvent::TouchFrame => events.push(HostEvent::TouchFrame),
             }
         }
 
-        // The present threads: what `acquire` left, then what came since.
         for (o, out) in self.outs.iter_mut().enumerate() {
             let mut later = std::mem::take(&mut out.later);
             while let Some(ev) = out.rx.recv() {
@@ -918,7 +1085,11 @@ impl Host for NestedHost {
             }
             for ev in later.drain(..) {
                 match ev {
-                    PresentEvt::Acquired { target, wait, generation } => {
+                    PresentEvt::Acquired {
+                        target,
+                        wait,
+                        generation,
+                    } => {
                         if generation >= out.generation {
                             out.generation = generation;
                             out.acquired = Some((target, wait));
@@ -929,7 +1100,6 @@ impl Host for NestedHost {
                     }
                     PresentEvt::Queued { serial, ok, .. } => {
                         if !ok {
-                            // The window system refused the frame: it will never be shown.
                             if out.pending.as_ref().is_some_and(|p| p.serial == serial) {
                                 out.pending = None;
                             }
@@ -938,17 +1108,23 @@ impl Host for NestedHost {
                             events.push(HostEvent::Discarded { output: o, serial });
                         }
                     }
-                    PresentEvt::Recreated { width, height, generation } => {
+                    PresentEvt::Recreated {
+                        width,
+                        height,
+                        generation,
+                    } => {
                         out.generation = generation;
                         out.acquired = None;
                         out.image_frame.iter_mut().for_each(|f| *f = 0);
                         self.descs[o].width = width;
                         self.descs[o].height = height;
-                        events.push(HostEvent::Resized { output: o, width, height });
+                        events.push(HostEvent::Resized {
+                            output: o,
+                            width,
+                            height,
+                        });
                     }
                     PresentEvt::Lost => {
-                        // Nothing of this window can be hidden or shown again (DS-124): the
-                        // Program ends the session instead of closing to the tray.
                         self.lost = true;
                         out.in_present = false;
                         events.push(HostEvent::Close);
@@ -958,10 +1134,11 @@ impl Host for NestedHost {
             out.later = later;
         }
 
-        // The host compositor's word on our commits.
         for ev in std::mem::take(&mut self.wl_events) {
             match ev {
-                WlEvent::Latched { tag, .. } if tag.output == crate::gpu::wsi::REMAP_OUTPUT => self.remap_round_trip(events),
+                WlEvent::Latched { tag, .. } if tag.output == crate::gpu::wsi::REMAP_OUTPUT => {
+                    self.remap_round_trip(events)
+                }
                 WlEvent::Latched { tag, t } => {
                     let Some(out) = self.outs.get_mut(tag.output) else {
                         continue;
@@ -970,14 +1147,24 @@ impl Host for NestedHost {
                         out.pending = None;
                     }
                     out.counts.latched += 1;
-                    // The callback arrives just after the host's vblank: align to its phase.
                     let ts = match out.last_presented {
-                        Some(v) if t >= v => v + ((t - v + out.period_ns / 2) / out.period_ns) * out.period_ns,
+                        Some(v) if t >= v => {
+                            v + ((t - v + out.period_ns / 2) / out.period_ns) * out.period_ns
+                        }
                         _ => t,
                     };
-                    events.push(HostEvent::Flip { output: tag.output, serial: tag.serial, ts });
+                    events.push(HostEvent::Flip {
+                        output: tag.output,
+                        serial: tag.serial,
+                        ts,
+                    });
                 }
-                WlEvent::Presented { tag, ts, refresh_ns, seq } => {
+                WlEvent::Presented {
+                    tag,
+                    ts,
+                    refresh_ns,
+                    seq,
+                } => {
                     if let Some(out) = self.outs.get_mut(tag.output) {
                         out.counts.shown += 1;
                         out.last_presented = Some(ts);
@@ -985,11 +1172,14 @@ impl Host for NestedHost {
                             out.period_ns = refresh_ns as u64;
                         }
                     }
-                    events.push(HostEvent::Presented { output: tag.output, serial: tag.serial, ts, seq });
+                    events.push(HostEvent::Presented {
+                        output: tag.output,
+                        serial: tag.serial,
+                        ts,
+                        seq,
+                    });
                 }
                 WlEvent::Discarded { tag } => {
-                    // Replaced before it was shown (mailbox), or not visible. The frame
-                    // callback, if any, still drives the clock.
                     if let Some(out) = self.outs.get_mut(tag.output) {
                         out.counts.discarded += 1;
                     }
@@ -997,18 +1187,19 @@ impl Host for NestedHost {
             }
         }
 
-        // Frames the host compositor never acknowledged: the window is not being shown.
         for (o, out) in self.outs.iter_mut().enumerate() {
             if let Some(p) = &out.pending
                 && now >= p.since + LATCH_TIMEOUT_NS
             {
-                events.push(HostEvent::Discarded { output: o, serial: p.serial });
+                events.push(HostEvent::Discarded {
+                    output: o,
+                    serial: p.serial,
+                });
                 out.counts.latch_timeouts += 1;
                 out.pending = None;
             }
         }
         self.arm_timeout();
-        // Asked to hide and told in an earlier `poll`: unmapped once no present is on its way.
         if told_before {
             self.unmap_when_drained();
         }
@@ -1018,8 +1209,6 @@ impl Host for NestedHost {
 
 impl Drop for NestedHost {
     fn drop(&mut self) {
-        // Present threads first (they own the swapchains), then the tap; the windows and the
-        // event loop are dropped after this body, when nothing refers to them any more.
         for out in &mut self.outs {
             out.tx.send(PresentCmd::Stop);
         }
@@ -1033,7 +1222,6 @@ impl Drop for NestedHost {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             let _ = join.join();
         }
-        // No guard outlives the wait; the seat's objects go before the windows.
         drop(self.read_guard.take());
         drop(self.seat.take());
     }
@@ -1045,18 +1233,23 @@ mod tests {
 
     #[test]
     fn a_premultiplied_cursor_becomes_straight_rgba() {
-        // Opaque red, half-transparent black, a quarter-covered white, nothing.
         let rgba = straight_rgba(&[0xFFFF_0000, 0x8000_0000, 0x4040_4040, 0x0000_0000]);
-        assert_eq!(rgba, [255, 0, 0, 255, 0, 0, 0, 128, 255, 255, 255, 64, 0, 0, 0, 0]);
+        assert_eq!(
+            rgba,
+            [255, 0, 0, 255, 0, 0, 0, 128, 255, 255, 255, 64, 0, 0, 0, 0]
+        );
     }
 
     #[test]
     fn the_toolkits_cursor_keeps_its_hotspot_inside_and_refuses_what_it_cannot_take() {
-        let image = |w: u32, h: u32, hotspot: [i32; 2]| super::super::CursorImage { width: w, height: h, hotspot, argb: vec![0xFF00_0000; (w * h) as usize].into() };
+        let image = |w: u32, h: u32, hotspot: [i32; 2]| super::super::CursorImage {
+            width: w,
+            height: h,
+            hotspot,
+            argb: vec![0xFF00_0000; (w * h) as usize].into(),
+        };
         assert!(custom_cursor(&image(4, 4, [1, 2])).is_some());
-        // A hotspot outside the image is moved to its edge rather than refused.
         assert!(custom_cursor(&image(4, 4, [9, -3])).is_some());
-        // Past what the toolkit takes.
         assert!(custom_cursor(&image(70_000, 1, [0, 0])).is_none());
     }
 }

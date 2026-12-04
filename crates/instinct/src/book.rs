@@ -39,7 +39,10 @@ pub struct Book {
 /// A reference as a link writes it, without "@" or "record:" (I18).
 pub fn bare(reference: &str) -> &str {
     let r = reference.trim();
-    r.strip_prefix("record:").or_else(|| r.strip_prefix('@')).unwrap_or(r).trim()
+    r.strip_prefix("record:")
+        .or_else(|| r.strip_prefix('@'))
+        .unwrap_or(r)
+        .trim()
 }
 
 impl Book {
@@ -54,15 +57,21 @@ impl Book {
 
     /// The entry to open for a saved or chosen name: itself, else the first (I26).
     pub fn open(&self, page: Option<&str>) -> usize {
-        page.and_then(|p| self.pages.iter().position(|e| &*e.id == p)).unwrap_or(0)
+        page.and_then(|p| self.pages.iter().position(|e| &*e.id == p))
+            .unwrap_or(0)
     }
 
     /// Whether entry `i` is kept by the filter `query` (I13): "{name} {title} {chapter}" contains
     /// it, trimmed, case ignored; an empty text keeps all.
     pub fn matches(&self, i: usize, query: &str) -> bool {
         let q = query.trim().to_lowercase();
-        let Some(p) = self.pages.get(i) else { return false };
-        q.is_empty() || format!("{} {} {}", p.id, p.title, p.chapter).to_lowercase().contains(&q)
+        let Some(p) = self.pages.get(i) else {
+            return false;
+        };
+        q.is_empty()
+            || format!("{} {} {}", p.id, p.title, p.chapter)
+                .to_lowercase()
+                .contains(&q)
     }
 }
 
@@ -93,7 +102,11 @@ pub fn links(body: &str) -> Vec<(Arc<str>, Arc<str>)> {
             let tail = &after[close + 2..];
             let Some(end) = tail.find(')') else { break };
             let destination = tail[..end].split_whitespace().next().unwrap_or("");
-            if !picture && !words.contains('[') && !destination.is_empty() && !out.iter().any(|(_, d)| &**d == destination) {
+            if !picture
+                && !words.contains('[')
+                && !destination.is_empty()
+                && !out.iter().any(|(_, d)| &**d == destination)
+            {
                 out.push((Arc::from(words.trim()), Arc::from(destination)));
             }
             rest = &tail[end + 1..];
@@ -130,8 +143,26 @@ mod tests {
     use super::*;
 
     fn book() -> Book {
-        let page = |id: &str, uid: &str, title: &str, chapter: &str| Page { id: id.into(), uid: uid.into(), title: title.into(), chapter: chapter.into(), ..Default::default() };
-        Book { loaded: true, pages: vec![page("learn-philosophy", "r_1", "Welcome", "Welcome and finding help"), page("karma", "r_2", "Karma", "Reference")], error: None }
+        let page = |id: &str, uid: &str, title: &str, chapter: &str| Page {
+            id: id.into(),
+            uid: uid.into(),
+            title: title.into(),
+            chapter: chapter.into(),
+            ..Default::default()
+        };
+        Book {
+            loaded: true,
+            pages: vec![
+                page(
+                    "learn-philosophy",
+                    "r_1",
+                    "Welcome",
+                    "Welcome and finding help",
+                ),
+                page("karma", "r_2", "Karma", "Reference"),
+            ],
+            error: None,
+        }
     }
 
     #[test]
@@ -142,7 +173,11 @@ mod tests {
         assert_eq!(b.find("r_2"), Some(1));
         assert_eq!(b.find("nothing"), None);
         assert_eq!(b.find(""), None);
-        assert_eq!(b.open(Some("gone")), 0, "I26: a saved entry no longer in the book opens the first");
+        assert_eq!(
+            b.open(Some("gone")),
+            0,
+            "I26: a saved entry no longer in the book opens the first"
+        );
         assert_eq!(b.open(Some("karma")), 1);
     }
 
@@ -153,18 +188,33 @@ mod tests {
         assert!(b.matches(1, "reference"));
         assert!(!b.matches(0, "karma"));
         assert!(b.matches(0, ""), "an empty text keeps all");
-        assert!(!b.matches(0, "wel\ncome"), "I14: a text with a line break matches nothing");
+        assert!(
+            !b.matches(0, "wel\ncome"),
+            "I14: a text with a line break matches nothing"
+        );
     }
 
     #[test]
     fn links_are_read_outside_code_and_pictures_are_not_links() {
         let body = "See [Karma](@karma) and [the site](https://lince.social \"t\").\n![a picture](x.png)\n```\n[not](this)\n```\nAgain [Karma](@karma).";
         let l = links(body);
-        assert_eq!(l, vec![(Arc::from("Karma"), Arc::from("@karma")), (Arc::from("the site"), Arc::from("https://lince.social"))]);
+        assert_eq!(
+            l,
+            vec![
+                (Arc::from("Karma"), Arc::from("@karma")),
+                (Arc::from("the site"), Arc::from("https://lince.social"))
+            ]
+        );
         let b = book();
         assert_eq!(target(&b, "@karma"), Target::Entry(1));
-        assert_eq!(target(&b, "https://lince.social"), Target::Source("https://lince.social".into()));
-        assert_eq!(target(&b, "Lince.lingua#x"), Target::Source("Lince.lingua#x".into()));
+        assert_eq!(
+            target(&b, "https://lince.social"),
+            Target::Source("https://lince.social".into())
+        );
+        assert_eq!(
+            target(&b, "Lince.lingua#x"),
+            Target::Source("Lince.lingua#x".into())
+        );
         assert_eq!(target(&b, "record:r_9"), Target::Record("r_9".into()));
     }
 

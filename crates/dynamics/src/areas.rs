@@ -5,8 +5,11 @@
 //! grid over those boxes so that a body finds the few Areas near it, and a table of which
 //! Area centres lie inside which shields (immunity needs it for every pull).
 
-use lince_wire::{AreaId, AreaSpec, Axis, Force, ForceKind, ForceLaw, Immunity, Influence, InfluenceLine, RecordKey, Reach, Row};
 use crate::geom::{Aabb, Frame, ShapeGeom, V2, add, len, scale, sub};
+use lince_wire::{
+    AreaId, AreaSpec, Axis, Force, ForceKind, ForceLaw, Immunity, Influence, InfluenceLine, Reach,
+    RecordKey, Row,
+};
 
 /// Units between two sorted items (R46).
 pub const SORT_GAP: f64 = 16.0;
@@ -64,7 +67,14 @@ pub struct AreaRt {
 
 impl AreaRt {
     pub fn new(id: AreaId, spec: AreaSpec) -> AreaRt {
-        let frame = Frame::new(spec.centre, if spec.angle.is_finite() { spec.angle } else { 0.0 });
+        let frame = Frame::new(
+            spec.centre,
+            if spec.angle.is_finite() {
+                spec.angle
+            } else {
+                0.0
+            },
+        );
         let geom = ShapeGeom::new(&spec.shape);
         let r = geom.half_smaller_side();
         let target_local = geom.default_target();
@@ -74,11 +84,30 @@ impl AreaRt {
             Reach::Unlimited => None,
             Reach::Square { radius } => {
                 let h = geom.half_larger_side() + radius.max(0.0);
-                Some(Aabb { min: [-h, -h], max: [h, h] }.through(&frame))
+                Some(
+                    Aabb {
+                        min: [-h, -h],
+                        max: [h, h],
+                    }
+                    .through(&frame),
+                )
             }
             Reach::Shape { radius } => Some(local.grown(radius.max(0.0)).through(&frame)),
         };
-        AreaRt { id, spec, frame, geom, r, target_local, shape_box, reach_box, reach_members: Vec::new(), sort_places: Vec::new(), sort_dirty: true, paused: false }
+        AreaRt {
+            id,
+            spec,
+            frame,
+            geom,
+            r,
+            target_local,
+            shape_box,
+            reach_box,
+            reach_members: Vec::new(),
+            sort_places: Vec::new(),
+            sort_dirty: true,
+            paused: false,
+        }
     }
 
     /// Enabled, not paused by the user nor by the triggers.
@@ -94,20 +123,26 @@ impl AreaRt {
     }
 
     pub fn contains_flat_card_point(&self, frame: lince_wire::Pose, point: [f64; 3]) -> bool {
-        frame.pos[2] == 0. && !frame.is_rotated() && frame.scale.is_finite() && frame.scale > 0.
-            && point[2] >= -(self.spec.depth * f64::from(frame.scale)) - 1e-7 && point[2] <= 1e-7
+        frame.pos[2] == 0.
+            && !frame.is_rotated()
+            && frame.scale.is_finite()
+            && frame.scale > 0.
+            && point[2] >= -(self.spec.depth * f64::from(frame.scale)) - 1e-7
+            && point[2] <= 1e-7
             && self.in_shape(point, false)
     }
 
     /// A Kanban volume extends inward from its oriented face. Test the
     /// authored aperture in owner units after undoing the full placement pose.
     pub fn contains_card_point(&self, frame: lince_wire::Pose, point: [f64; 3]) -> bool {
-        if !frame.scale.is_finite() || frame.scale <= 0.0 { return false; }
+        if !frame.scale.is_finite() || frame.scale <= 0.0 {
+            return false;
+        }
         let rotation = lince_wire::dynamics::rotation_matrix(frame.rot);
         let delta = std::array::from_fn::<_, 3, _>(|i| point[i] - frame.pos[i]);
-        let local = std::array::from_fn(|axis| (0..3).map(|i| delta[i] * rotation[i][axis]).sum::<f64>() / f64::from(frame.scale));
-        // The rendered basis is a unit f32 quaternion. Its last-bit error
-        // scales with distance along the face, even for a point on that face.
+        let local = std::array::from_fn(|axis| {
+            (0..3).map(|i| delta[i] * rotation[i][axis]).sum::<f64>() / f64::from(frame.scale)
+        });
         let epsilon = 1e-7 + 2. * f64::from(f32::EPSILON) * (local[0].abs() + local[1].abs());
         local[2] >= -self.spec.depth - epsilon && local[2] <= epsilon && self.in_shape(local, false)
     }
@@ -115,7 +150,11 @@ impl AreaRt {
     /// Is the point inside the drawn shape? (Membership, triggers, scale, immunity.)
     pub fn in_shape(&self, p: [f64; 3], spatial: bool) -> bool {
         let q = [p[0], p[1]];
-        self.shape_box.contains(q) && (!spatial || self.in_depth(p[2])) && self.geom.inside(self.frame.to_local(q), self.spec.exclude_right_edge)
+        self.shape_box.contains(q)
+            && (!spatial || self.in_depth(p[2]))
+            && self
+                .geom
+                .inside(self.frame.to_local(q), self.spec.exclude_right_edge)
     }
 
     /// Is the point within reach? (Forces and sorting.)
@@ -129,7 +168,9 @@ impl AreaRt {
                 l[0].abs() <= h && l[1].abs() <= h && (!spatial || self.in_depth(p[2]))
             }
             Reach::Shape { radius } => {
-                self.reach_box.is_some_and(|b| b.contains(q)) && (!spatial || self.in_depth(p[2])) && self.geom.distance(self.frame.to_local(q)) <= radius.max(0.0)
+                self.reach_box.is_some_and(|b| b.contains(q))
+                    && (!spatial || self.in_depth(p[2]))
+                    && self.geom.distance(self.frame.to_local(q)) <= radius.max(0.0)
             }
         }
     }
@@ -149,7 +190,10 @@ impl AreaRt {
 
     /// The item's sorted place, if it has one.
     pub fn place_of(&self, row: Row) -> Option<V2> {
-        self.sort_places.binary_search_by_key(&row, |e| e.0).ok().map(|i| self.sort_places[i].1)
+        self.sort_places
+            .binary_search_by_key(&row, |e| e.0)
+            .ok()
+            .map(|i| self.sort_places[i].1)
     }
 
     /// Length of an axis-aligned box along the Area's sort axis.
@@ -182,7 +226,11 @@ impl AreaRt {
             Axis::Horizontal => size[0],
             Axis::Vertical => size[1],
         };
-        let k = if total > area_len && total > 0.0 { area_len / total } else { 1.0 };
+        let k = if total > area_len && total > 0.0 {
+            area_len / total
+        } else {
+            1.0
+        };
         let mut cursor = -total * 0.5;
         for it in items.iter() {
             let c = (cursor + it.len * 0.5) * k;
@@ -253,16 +301,32 @@ struct Grid {
 
 impl Grid {
     fn build(boxes: &[(u16, Option<Aabb>)]) -> Grid {
-        let always: Vec<u16> = boxes.iter().filter(|e| e.1.is_none()).map(|e| e.0).collect();
+        let always: Vec<u16> = boxes
+            .iter()
+            .filter(|e| e.1.is_none())
+            .map(|e| e.0)
+            .collect();
         let finite: Vec<(u16, Aabb)> = boxes.iter().filter_map(|e| e.1.map(|b| (e.0, b))).collect();
         let Some(union) = finite.iter().map(|e| e.1).reduce(|a, b| a.union(&b)) else {
-            return Grid { always, ..Grid::default() };
+            return Grid {
+                always,
+                ..Grid::default()
+            };
         };
         let size = union.size();
         let k = (((finite.len() as f64).sqrt().ceil() as usize) * 2).clamp(1, 32);
         let cell = (size[0].max(size[1]) / k as f64).max(1.0);
-        let n = [((size[0] / cell).ceil() as usize).clamp(1, 32), ((size[1] / cell).ceil() as usize).clamp(1, 32)];
-        let mut g = Grid { origin: union.min, inv_cell: 1.0 / cell, n, cells: vec![Vec::new(); n[0] * n[1]], always };
+        let n = [
+            ((size[0] / cell).ceil() as usize).clamp(1, 32),
+            ((size[1] / cell).ceil() as usize).clamp(1, 32),
+        ];
+        let mut g = Grid {
+            origin: union.min,
+            inv_cell: 1.0 / cell,
+            n,
+            cells: vec![Vec::new(); n[0] * n[1]],
+            always,
+        };
         for (i, b) in finite {
             let lo = g.cell_of(b.min);
             let hi = g.cell_of(b.max);
@@ -277,8 +341,13 @@ impl Grid {
 
     /// Cell of a point, clamped to the grid.
     fn cell_of(&self, p: V2) -> [usize; 2] {
-        let f = |v: f64, o: f64, n: usize| (((v - o) * self.inv_cell).floor().max(0.0) as usize).min(n - 1);
-        [f(p[0], self.origin[0], self.n[0]), f(p[1], self.origin[1], self.n[1])]
+        let f = |v: f64, o: f64, n: usize| {
+            (((v - o) * self.inv_cell).floor().max(0.0) as usize).min(n - 1)
+        };
+        [
+            f(p[0], self.origin[0], self.n[0]),
+            f(p[1], self.origin[1], self.n[1]),
+        ]
     }
 
     /// Candidates for `p`, ascending.
@@ -381,11 +450,23 @@ impl Areas {
 
     fn rebuild(&mut self) {
         let n = self.list.len();
-        let shape: Vec<(u16, Option<Aabb>)> = self.list.iter().enumerate().map(|(i, a)| (i as u16, Some(a.shape_box))).collect();
-        let reach: Vec<(u16, Option<Aabb>)> = self.list.iter().enumerate().map(|(i, a)| (i as u16, a.reach_box)).collect();
+        let shape: Vec<(u16, Option<Aabb>)> = self
+            .list
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (i as u16, Some(a.shape_box)))
+            .collect();
+        let reach: Vec<(u16, Option<Aabb>)> = self
+            .list
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (i as u16, a.reach_box))
+            .collect();
         self.shape_grid = Grid::build(&shape);
         self.reach_grid = Grid::build(&reach);
-        self.shields = (0..n).filter(|&i| self.list[i].spec.immunity != Immunity::None).collect();
+        self.shields = (0..n)
+            .filter(|&i| self.list[i].spec.immunity != Immunity::None)
+            .collect();
         self.centre_in = vec![false; n * n];
         for &s in &self.shields {
             for a in 0..n {
@@ -396,7 +477,14 @@ impl Areas {
     }
 
     /// The drawn shapes that contain `p` and the Areas whose reach does, both sorted by id.
-    pub fn membership(&self, p: [f64; 3], spatial: bool, inside: &mut Vec<AreaId>, reach: &mut Vec<AreaId>, scratch: &mut Vec<u16>) {
+    pub fn membership(
+        &self,
+        p: [f64; 3],
+        spatial: bool,
+        inside: &mut Vec<AreaId>,
+        reach: &mut Vec<AreaId>,
+        scratch: &mut Vec<u16>,
+    ) {
         inside.clear();
         reach.clear();
         let q = [p[0], p[1]];
@@ -480,12 +568,19 @@ impl Areas {
                 continue;
             }
             let place = match a.spec.sort {
-                Some(_) if affects(a, who, Effect::Sort) && self.shield_of(ai, who, false).is_none() => a.place_of(who.row),
+                Some(_)
+                    if affects(a, who, Effect::Sort)
+                        && self.shield_of(ai, who, false).is_none() =>
+                {
+                    a.place_of(who.row)
+                }
                 _ => None,
             };
-            if !a.spec.forces.is_empty() && affects(a, who, Effect::Force) && self.shield_of(ai, who, true).is_none() {
+            if !a.spec.forces.is_empty()
+                && affects(a, who, Effect::Force)
+                && self.shield_of(ai, who, true).is_none()
+            {
                 for f in &a.spec.forces {
-                    // A simple attraction of a sorting Area pulls toward the item's place (R46).
                     let target = match (f.kind, f.law, place) {
                         (ForceKind::Attract, ForceLaw::Simple, Some(pl)) => pl,
                         _ => a.force_target(f),
@@ -494,14 +589,30 @@ impl Areas {
                 }
             }
             if let (Some(pl), Some(sort)) = (place, a.spec.sort) {
-                acc = add(acc, force_acc(ForceKind::Attract, ForceLaw::Simple, sort.strength, p, pl, a.r));
+                acc = add(
+                    acc,
+                    force_acc(
+                        ForceKind::Attract,
+                        ForceLaw::Simple,
+                        sort.strength,
+                        p,
+                        pl,
+                        a.r,
+                    ),
+                );
             }
         }
         acc
     }
 
     /// The influence report of one body (`05z` §3): per Area, in the product's order of checks.
-    pub fn explain(&self, who: &Who, p: [f64; 3], spatial: bool, rules_paused: bool) -> Vec<InfluenceLine> {
+    pub fn explain(
+        &self,
+        who: &Who,
+        p: [f64; 3],
+        spatial: bool,
+        rules_paused: bool,
+    ) -> Vec<InfluenceLine> {
         self.list
             .iter()
             .enumerate()
@@ -518,11 +629,24 @@ impl Areas {
                 } else {
                     let any = match &a.spec.selector {
                         Some(set) => who.record.is_some_and(|r| set.contains(r)),
-                        None => a.spec.sort.is_some() || a.spec.scale != 1.0 || a.spec.graph.is_some() || a.spec.immunity != Immunity::None,
+                        None => {
+                            a.spec.sort.is_some()
+                                || a.spec.scale != 1.0
+                                || a.spec.graph.is_some()
+                                || a.spec.immunity != Immunity::None
+                        }
                     };
-                    if any { Influence::Active } else { Influence::NoMatch }
+                    if any {
+                        Influence::Active
+                    } else {
+                        Influence::NoMatch
+                    }
                 };
-                InfluenceLine { area: a.id, influence, inside }
+                InfluenceLine {
+                    area: a.id,
+                    influence,
+                    inside,
+                }
             })
             .collect()
     }
@@ -535,18 +659,36 @@ mod tests {
     use std::sync::Arc;
 
     fn who(inside: &[AreaId], record: Option<RecordKey>) -> Who<'_> {
-        Who { row: 1, record, exempt: false, inside }
+        Who {
+            row: 1,
+            record,
+            exempt: false,
+            inside,
+        }
     }
 
     fn attract(law: ForceLaw) -> Force {
-        Force { kind: ForceKind::Attract, law, strength: 500.0, target: None }
+        Force {
+            kind: ForceKind::Attract,
+            law,
+            strength: 500.0,
+            target: None,
+        }
     }
 
     #[test]
     fn force_laws_match_the_table_of_05z() {
-        // Strength 500, an Area 400 across, so R = 200.
         let r = 200.0;
-        let at = |d: f64, law| len(force_acc(ForceKind::Attract, law, 500.0, [d, 0.0], [0.0, 0.0], r));
+        let at = |d: f64, law| {
+            len(force_acc(
+                ForceKind::Attract,
+                law,
+                500.0,
+                [d, 0.0],
+                [0.0, 0.0],
+                r,
+            ))
+        };
         assert!((at(50.0, ForceLaw::Simple) - 125.0).abs() < 1e-9);
         assert!((at(200.0, ForceLaw::Simple) - 500.0).abs() < 1e-9);
         assert!((at(800.0, ForceLaw::Simple) - 500.0).abs() < 1e-9);
@@ -554,10 +696,23 @@ mod tests {
         assert!((at(400.0, ForceLaw::Newtonian) - 125.0).abs() < 1e-9);
         assert!((at(800.0, ForceLaw::Newtonian) - 31.25).abs() < 1e-9);
         assert_eq!(at(0.4, ForceLaw::Simple), 0.0, "nothing within half a unit");
-        // Direction: attraction toward the target, repulsion away, full strength when simple.
-        let a = force_acc(ForceKind::Attract, ForceLaw::Simple, 500.0, [300.0, 0.0], [0.0, 0.0], r);
+        let a = force_acc(
+            ForceKind::Attract,
+            ForceLaw::Simple,
+            500.0,
+            [300.0, 0.0],
+            [0.0, 0.0],
+            r,
+        );
         assert!(a[0] < 0.0);
-        let rep = force_acc(ForceKind::Repel, ForceLaw::Simple, 500.0, [10.0, 0.0], [0.0, 0.0], r);
+        let rep = force_acc(
+            ForceKind::Repel,
+            ForceLaw::Simple,
+            500.0,
+            [10.0, 0.0],
+            [0.0, 0.0],
+            r,
+        );
         assert!((rep[0] - 500.0).abs() < 1e-9);
     }
 
@@ -568,14 +723,29 @@ mod tests {
         let a = AreaRt::new(1, spec.clone());
         let w = who(&[], None);
         assert!(!affects(&a, &w, Effect::Force));
-        assert!(affects(&a, &w, Effect::Sort) && affects(&a, &w, Effect::Scale) && affects(&a, &w, Effect::Shield));
+        assert!(
+            affects(&a, &w, Effect::Sort)
+                && affects(&a, &w, Effect::Scale)
+                && affects(&a, &w, Effect::Shield)
+        );
         spec.selector = Some(Arc::new(RecordSet::from_query_order([7])));
         let a = AreaRt::new(1, spec);
         assert!(affects(&a, &who(&[], Some(7)), Effect::Force));
         assert!(!affects(&a, &who(&[], Some(8)), Effect::Force));
-        assert!(!affects(&a, &who(&[], Some(8)), Effect::Scale), "with a filter, only matching Records");
-        let ex = Who { row: 1, record: Some(7), exempt: true, inside: &[] };
-        assert!(!affects(&a, &ex, Effect::Sort), "exempt items are never affected");
+        assert!(
+            !affects(&a, &who(&[], Some(8)), Effect::Scale),
+            "with a filter, only matching Records"
+        );
+        let ex = Who {
+            row: 1,
+            record: Some(7),
+            exempt: true,
+            inside: &[],
+        };
+        assert!(
+            !affects(&a, &ex, Effect::Sort),
+            "exempt items are never affected"
+        );
     }
 
     #[test]
@@ -583,21 +753,24 @@ mod tests {
         let mut spec = AreaSpec::rect([0.0, 0.0], [100.0, 50.0]);
         spec.reach = Reach::Square { radius: 50.0 };
         let a = AreaRt::new(1, spec.clone());
-        // Half the larger side (100) plus the radius (50): a square of half-side 150.
         assert!(a.in_reach([140.0, 140.0, 0.0], false));
         assert!(!a.in_reach([160.0, 0.0, 0.0], false));
         spec.reach = Reach::Shape { radius: 50.0 };
         let a = AreaRt::new(1, spec);
         assert!(a.in_reach([0.0, 95.0, 0.0], false));
         assert!(!a.in_reach([0.0, 105.0, 0.0], false));
-        assert!(!a.in_reach([140.0, 90.0, 0.0], false), "the grown shape has round corners");
-        assert!(!a.in_shape([0.0, 95.0, 0.0], false), "membership is the drawn shape, never the reach");
+        assert!(
+            !a.in_reach([140.0, 90.0, 0.0], false),
+            "the grown shape has round corners"
+        );
+        assert!(
+            !a.in_shape([0.0, 95.0, 0.0], false),
+            "membership is the drawn shape, never the reach"
+        );
     }
 
     #[test]
     fn immunity_modes() {
-        // Shield S: a square around the origin. Area A acts from outside (centre at 1000) or
-        // from inside (centre at 10).
         let mut areas = Areas::default();
         let mut s = AreaSpec::rect([0.0, 0.0], [100.0, 100.0]);
         areas.upsert(2, AreaSpec::rect([1_000.0, 0.0], [50.0, 50.0]));
@@ -619,12 +792,19 @@ mod tests {
         for (mode, item_in, centre_in, stopped) in cases {
             s.immunity = mode;
             areas.upsert(1, s.clone());
-            let ai = if centre_in { areas.index(3).unwrap() } else { areas.index(2).unwrap() };
+            let ai = if centre_in {
+                areas.index(3).unwrap()
+            } else {
+                areas.index(2).unwrap()
+            };
             let inside: Vec<AreaId> = if item_in { vec![1] } else { vec![] };
             let got = areas.shield_of(ai, &who(&inside, None), true);
-            assert_eq!(got.is_some(), stopped, "{mode:?} item_in={item_in} centre_in={centre_in}");
+            assert_eq!(
+                got.is_some(),
+                stopped,
+                "{mode:?} item_in={item_in} centre_in={centre_in}"
+            );
         }
-        // Containment stops forces only.
         s.immunity = Immunity::Containment;
         areas.upsert(1, s);
         let ai = areas.index(3).unwrap();
@@ -642,7 +822,11 @@ mod tests {
         a.scale = 0.5;
         areas.upsert(2, a.clone());
         assert!((areas.scale_of(&who(&[1, 2], None), false) - 0.3).abs() < 1e-12);
-        assert_eq!(areas.scale_of(&who(&[1, 2], None), true), 1.0, "rules paused");
+        assert_eq!(
+            areas.scale_of(&who(&[1, 2], None), true),
+            1.0,
+            "rules paused"
+        );
         a.scale = 0.01;
         areas.upsert(3, a);
         assert_eq!(areas.scale_of(&who(&[3], None), false), SCALE_MIN);
@@ -651,14 +835,29 @@ mod tests {
     #[test]
     fn sorted_places_match_the_example_of_05z() {
         let mut spec = AreaSpec::rect([0.0, 0.0], [600.0, 200.0]);
-        spec.sort = Some(Sort { axis: Axis::Horizontal, reversed: false, strength: 100.0 });
+        spec.sort = Some(Sort {
+            axis: Axis::Horizontal,
+            reversed: false,
+            strength: 100.0,
+        });
         let mut a = AreaRt::new(1, spec);
-        let mut three: Vec<SortItem> = (0..3).map(|i| SortItem { row: i, key: (0, i as u64, i), len: 320.0 }).collect();
+        let mut three: Vec<SortItem> = (0..3)
+            .map(|i| SortItem {
+                row: i,
+                key: (0, i as u64, i),
+                len: 320.0,
+            })
+            .collect();
         a.set_sort_places(&mut three);
         let xs: Vec<f64> = (0..3).map(|r| a.place_of(r).unwrap()[0]).collect();
         assert_eq!(xs, vec![-336.0, 0.0, 336.0]);
-        // Five need 1,664 in an Area 1,200 wide: compressed by 0.72.
-        let mut five: Vec<SortItem> = (0..5).map(|i| SortItem { row: i, key: (0, i as u64, i), len: 320.0 }).collect();
+        let mut five: Vec<SortItem> = (0..5)
+            .map(|i| SortItem {
+                row: i,
+                key: (0, i as u64, i),
+                len: 320.0,
+            })
+            .collect();
         a.set_sort_places(&mut five);
         let xs: Vec<f64> = (0..5).map(|r| a.place_of(r).unwrap()[0].round()).collect();
         assert_eq!(xs, vec![-485.0, -242.0, 0.0, 242.0, 485.0]);
@@ -669,19 +868,30 @@ mod tests {
         let mut areas = Areas::default();
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
         let mut rnd = move || {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((seed >> 11) as f64) / ((1u64 << 53) as f64)
         };
         for id in 0..40 {
-            let mut s = AreaSpec::rect([rnd() * 10_000.0, rnd() * 10_000.0], [50.0 + rnd() * 800.0, 50.0 + rnd() * 800.0]);
+            let mut s = AreaSpec::rect(
+                [rnd() * 10_000.0, rnd() * 10_000.0],
+                [50.0 + rnd() * 800.0, 50.0 + rnd() * 800.0],
+            );
             s.angle = rnd() * 3.0;
             if id % 3 == 0 {
-                s.shape = Shape::Ellipse { half: [100.0 + rnd() * 500.0, 100.0 + rnd() * 500.0] };
+                s.shape = Shape::Ellipse {
+                    half: [100.0 + rnd() * 500.0, 100.0 + rnd() * 500.0],
+                };
             }
             s.reach = match id % 4 {
                 0 => Reach::Unlimited,
-                1 => Reach::Square { radius: rnd() * 400.0 },
-                _ => Reach::Shape { radius: rnd() * 400.0 },
+                1 => Reach::Square {
+                    radius: rnd() * 400.0,
+                },
+                _ => Reach::Shape {
+                    radius: rnd() * 400.0,
+                },
             };
             areas.upsert(id, s);
         }
@@ -689,8 +899,18 @@ mod tests {
         for _ in 0..2_000 {
             let p = [rnd() * 12_000.0 - 1_000.0, rnd() * 12_000.0 - 1_000.0, 0.0];
             areas.membership(p, false, &mut inside, &mut reach, &mut scratch);
-            let full_in: Vec<AreaId> = areas.list.iter().filter(|a| a.in_shape(p, false)).map(|a| a.id).collect();
-            let full_reach: Vec<AreaId> = areas.list.iter().filter(|a| a.in_reach(p, false)).map(|a| a.id).collect();
+            let full_in: Vec<AreaId> = areas
+                .list
+                .iter()
+                .filter(|a| a.in_shape(p, false))
+                .map(|a| a.id)
+                .collect();
+            let full_reach: Vec<AreaId> = areas
+                .list
+                .iter()
+                .filter(|a| a.in_reach(p, false))
+                .map(|a| a.id)
+                .collect();
             assert_eq!(inside, full_in);
             assert_eq!(reach, full_reach);
         }
@@ -711,7 +931,11 @@ mod tests {
         far.scale = 0.5;
         areas.upsert(3, far);
         let lines = areas.explain(&who(&[1], None), [0.0, 0.0, 0.0], false, false);
-        assert_eq!(lines[0].influence, Influence::NoMatch, "forces need a filter or rules");
+        assert_eq!(
+            lines[0].influence,
+            Influence::NoMatch,
+            "forces need a filter or rules"
+        );
         assert!(lines[0].inside);
         assert_eq!(lines[1].influence, Influence::Inactive);
         assert_eq!(lines[2].influence, Influence::OutOfReach);

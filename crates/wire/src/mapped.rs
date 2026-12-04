@@ -55,8 +55,6 @@ impl fmt::Display for MappedError {
 
 impl std::error::Error for MappedError {}
 
-// ── arena blocks ──────────────────────────────────────────────────────────────────────────────
-
 /// Memory of one arena block, as its writer sees it. Implemented by the Stage's GPU layer for a
 /// persistently mapped buffer, and by [`PlainBlock`] here.
 ///
@@ -76,7 +74,9 @@ pub struct BlockGrant {
 
 impl fmt::Debug for BlockGrant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("BlockGrant").field("capacity", &self.mem.capacity()).finish()
+        f.debug_struct("BlockGrant")
+            .field("capacity", &self.mem.capacity())
+            .finish()
     }
 }
 
@@ -147,7 +147,9 @@ pub struct PlainBlock {
 
 impl fmt::Debug for PlainBlock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PlainBlock").field("capacity", &self.capacity()).finish()
+        f.debug_struct("PlainBlock")
+            .field("capacity", &self.capacity())
+            .finish()
     }
 }
 
@@ -155,7 +157,9 @@ impl PlainBlock {
     /// A zeroed block of `capacity` prims (at most [`BLOCK_PRIMS`]) and its one grant.
     pub fn new(capacity: u32) -> (Arc<PlainBlock>, BlockGrant) {
         let capacity = capacity.min(BLOCK_PRIMS);
-        let words: Box<[AtomicU32]> = (0..capacity as usize * PRIM_WORDS).map(|_| AtomicU32::new(0)).collect();
+        let words: Box<[AtomicU32]> = (0..capacity as usize * PRIM_WORDS)
+            .map(|_| AtomicU32::new(0))
+            .collect();
         let block = Arc::new(PlainBlock { words });
         let grant = BlockGrant::new(block.clone());
         (block, grant)
@@ -199,8 +203,6 @@ impl BlockMemory for PlainBlock {
     }
 }
 
-// ── append-only tables ────────────────────────────────────────────────────────────────────────
-
 /// Memory of one append-only table. Implemented by the Stage's GPU layer for a persistently
 /// mapped buffer, and by [`PlainTable`] here.
 ///
@@ -222,7 +224,9 @@ pub struct TableWriter<T: Pod> {
 
 impl<T: Pod> fmt::Debug for TableWriter<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TableWriter").field("range", &self.range).finish()
+        f.debug_struct("TableWriter")
+            .field("range", &self.range)
+            .finish()
     }
 }
 
@@ -230,16 +234,34 @@ impl<T: Pod> TableWriter<T> {
     /// The one writer of a whole table of `capacity` entries. The creator of the memory makes
     /// exactly one; further writers come only from [`TableWriter::split_at`].
     pub fn new(mem: Arc<dyn TableMemory>, capacity: u32) -> TableWriter<T> {
-        assert!(size_of::<T>().is_multiple_of(4), "table entries are whole words");
+        assert!(
+            size_of::<T>().is_multiple_of(4),
+            "table entries are whole words"
+        );
         let capacity = capacity.min((mem.len_bytes() / size_of::<T>().max(1)) as u32);
-        TableWriter { mem, range: 0..capacity, _t: PhantomData }
+        TableWriter {
+            mem,
+            range: 0..capacity,
+            _t: PhantomData,
+        }
     }
 
     /// Splits the slot range at `mid`: `[start, mid)` and `[mid, end)`. Gives two threads (the
     /// Stage and Content) disjoint parts of one table.
     pub fn split_at(self, mid: u32) -> (TableWriter<T>, TableWriter<T>) {
         let mid = mid.clamp(self.range.start, self.range.end);
-        (TableWriter { mem: self.mem.clone(), range: self.range.start..mid, _t: PhantomData }, TableWriter { mem: self.mem, range: mid..self.range.end, _t: PhantomData })
+        (
+            TableWriter {
+                mem: self.mem.clone(),
+                range: self.range.start..mid,
+                _t: PhantomData,
+            },
+            TableWriter {
+                mem: self.mem,
+                range: mid..self.range.end,
+                _t: PhantomData,
+            },
+        )
     }
 
     pub fn range(&self) -> Range<u32> {
@@ -267,7 +289,9 @@ pub struct PlainTable {
 
 impl fmt::Debug for PlainTable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PlainTable").field("bytes", &(self.words.len() * 4)).finish()
+        f.debug_struct("PlainTable")
+            .field("bytes", &(self.words.len() * 4))
+            .finish()
     }
 }
 
@@ -275,7 +299,9 @@ impl PlainTable {
     /// A zeroed table of `capacity` entries of `T` and its one writer.
     pub fn new<T: Pod>(capacity: u32) -> (Arc<PlainTable>, TableWriter<T>) {
         let words = (capacity as usize * size_of::<T>()).div_ceil(4);
-        let table = Arc::new(PlainTable { words: (0..words).map(|_| AtomicU32::new(0)).collect() });
+        let table = Arc::new(PlainTable {
+            words: (0..words).map(|_| AtomicU32::new(0)).collect(),
+        });
         let writer = TableWriter::new(table.clone(), capacity);
         (table, writer)
     }
@@ -319,7 +345,15 @@ mod tests {
     use crate::gpu::{FontInstGpu, Kind, StyleId};
 
     fn prim(k: u32) -> Prim {
-        Prim::rect(Kind::Rect, [k as f32, 1.0, 2.0, 3.0], k, 0, StyleId(0), k, 0)
+        Prim::rect(
+            Kind::Rect,
+            [k as f32, 1.0, 2.0, 3.0],
+            k,
+            0,
+            StyleId(0),
+            k,
+            0,
+        )
     }
 
     #[test]
@@ -343,7 +377,12 @@ mod tests {
         let (table, writer) = PlainTable::new::<FontInstGpu>(16);
         let (mut a, mut b) = writer.split_at(4);
         assert_eq!((a.range(), b.range()), (0..4, 4..16));
-        let v = FontInstGpu { size: 11.0, inv_upem: 0.001, face: 2, flags: 0 };
+        let v = FontInstGpu {
+            size: 11.0,
+            inv_upem: 0.001,
+            face: 2,
+            flags: 0,
+        };
         a.write(1, &v).unwrap();
         b.write(9, &FontInstGpu { size: 22.0, ..v }).unwrap();
         assert_eq!(a.write(9, &v), Err(MappedError::NotInRange));

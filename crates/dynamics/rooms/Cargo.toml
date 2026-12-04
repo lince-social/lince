@@ -9,6 +9,7 @@ description = "Dynamics' spatial piles bench in the product's room: the H2 fixtu
 # The bench's machinery is lince-dynamics' `src/bin/spatial/piles.rs`, included by path.
 
 [features]
+measure = ["lince-dynamics/measure", "lince-stage/measure", "lince-wire/measure", "lince-world/measure"]
 # Rapier's timers of each step's phases (lince-dynamics' `profile`).
 profile = ["lince-dynamics/profile"]
 

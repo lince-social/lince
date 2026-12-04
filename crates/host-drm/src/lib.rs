@@ -1,6 +1,5 @@
 //! The physical-session host of the interface core (package B5): the program running as the
-//! desktop on the displays (`lince --park`), directly on KMS (design: `04-tuned-architecture.md` §2, `04c` C4 step 11,
-//! C7, C10; `05c`, `05m` §6 and §8).
+//! desktop on the displays (`lince --park`), directly on KMS.
 //!
 //! ```text
 //!  libseat ── DRM fd ──► KMS: atomic commits, one per frame { primary FB, IN_FENCE_FD,
@@ -78,20 +77,37 @@ use std::time::Duration;
 /// terminal to be in front), the KMS device (configured, else the seat's primary GPU), libinput
 /// on the seat, the hot-plug monitor and the helper thread.
 pub fn open_session(cfg: &DrmConfig) -> Result<Parts, DrmError> {
-    let session = session::libseat::LibSeat::open(Duration::from_secs(5)).map_err(DrmError::Session)?;
+    let session =
+        session::libseat::LibSeat::open(Duration::from_secs(5)).map_err(DrmError::Session)?;
     let seat = session.seat_name();
     let path = match &cfg.device {
         Some(p) => p.clone(),
-        None => hotplug::primary_gpu(&seat).ok_or_else(|| DrmError::Device(format!("no KMS device on {seat}")))?,
+        None => hotplug::primary_gpu(&seat)
+            .ok_or_else(|| DrmError::Device(format!("no KMS device on {seat}")))?,
     };
-    let fd = session.access().open(&path).map_err(|e| DrmError::Device(format!("{}: {e}", path.display())))?;
-    let dev = DrmDevice::new(fd, path.clone()).map_err(|e| DrmError::Device(format!("{}: {e}", path.display())))?;
+    let fd = session
+        .access()
+        .open(&path)
+        .map_err(|e| DrmError::Device(format!("{}: {e}", path.display())))?;
+    let dev = DrmDevice::new(fd, path.clone())
+        .map_err(|e| DrmError::Device(format!("{}: {e}", path.display())))?;
     let node = dev.node()?;
     let dev: Arc<dyn KmsDevice> = Arc::new(dev);
-    let input = input::libinput::Libinput::new(session.access(), &seat, cfg.input.clone()).map_err(DrmError::Input)?;
-    let hotplug = hotplug::UdevHotplug::new(node).ok().map(|h| Box::new(h) as Box<dyn HotplugSource>);
+    let input = input::libinput::Libinput::new(session.access(), &seat, cfg.input.clone())
+        .map_err(DrmError::Input)?;
+    let hotplug = hotplug::UdevHotplug::new(node)
+        .ok()
+        .map(|h| Box::new(h) as Box<dyn HotplugSource>);
     let worker = worker::Worker::spawn(dev.clone())?;
-    Ok(Parts { session: Box::new(session), dev, path, node, input: Some(Box::new(input)), hotplug, worker })
+    Ok(Parts {
+        session: Box::new(session),
+        dev,
+        path,
+        node,
+        input: Some(Box::new(input)),
+        hotplug,
+        worker,
+    })
 }
 
 /// The KMS device's node as `Gpu::new_on_node` takes it.
@@ -104,7 +120,14 @@ pub fn gpu_node(parts: &Parts) -> (i64, i64) {
 /// Call it on the thread that will run the Stage.
 pub fn open(cfg: DrmConfig, device: DeviceConfig) -> Result<(Gpu, DrmHost), DrmError> {
     let parts = open_session(&cfg)?;
-    let gpu = Gpu::new_on_node(DeviceConfig { wsi: false, ..device }, Some(gpu_node(&parts))).map_err(|e| DrmError::Device(format!("the GPU of {}: {e}", parts.path.display())))?;
+    let gpu = Gpu::new_on_node(
+        DeviceConfig {
+            wsi: false,
+            ..device
+        },
+        Some(gpu_node(&parts)),
+    )
+    .map_err(|e| DrmError::Device(format!("the GPU of {}: {e}", parts.path.display())))?;
     let host = DrmHost::new(parts, Box::new(GpuScanout::new(gpu.clone())), cfg)?;
     Ok((gpu, host))
 }

@@ -151,8 +151,10 @@ impl<H: Host> Stage<H> {
         WindowStates {
             tiled: self.tiled_member(row),
             maximised: bits & PlacementFlags::MAXIMISED != 0,
-            fullscreen: bits & (PlacementFlags::FULLSCREEN | PlacementFlags::WINDOWED_FULLSCREEN) != 0,
-            resizing: matches!(self.seat.grab, Grab::Resize { row: r, .. } if r == row) || self.seat.resizing.iter().any(|c| c.0 == row),
+            fullscreen: bits & (PlacementFlags::FULLSCREEN | PlacementFlags::WINDOWED_FULLSCREEN)
+                != 0,
+            resizing: matches!(self.seat.grab, Grab::Resize { row: r, .. } if r == row)
+                || self.seat.resizing.iter().any(|c| c.0 == row),
         }
     }
 
@@ -168,28 +170,55 @@ impl<H: Host> Stage<H> {
         let states = self.window_states(row);
         let h = self.shell.placements.half_ext[row as usize];
         let sizing = &mut self.shell.sizing;
-        // The size its program has: the kept tree's while the window is held (DS-92).
-        let own = whole(sizing.trees.get(&window).map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1));
+        let own = whole(
+            sizing
+                .trees
+                .get(&window)
+                .map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1),
+        );
         match sizing.asks.get_mut(&row) {
-            // The same as the last ask, not answered yet, or answered and the program still at
-            // the size it chose then: nothing new to say. (A program that changed its size since —
-            // by itself, or told by the glue — is asked again.)
             Some(a) if a.size == size && a.states == states && (!a.answered || a.got == own) => {
                 a.corner = corner;
                 return (!a.answered).then_some(a.serial);
             }
             Some(_) => {}
-            // Never asked: a window at that size already, with nothing to tell it, is left alone.
             None if states == WindowStates::default() && own == size => {
-                sizing.asks.insert(row, Ask { serial: 0, size, states, answered: true, got: own, corner });
+                sizing.asks.insert(
+                    row,
+                    Ask {
+                        serial: 0,
+                        size,
+                        states,
+                        answered: true,
+                        got: own,
+                        corner,
+                    },
+                );
                 return None;
             }
             None => {}
         }
         sizing.next_serial = sizing.next_serial.wrapping_add(1).max(1);
         let serial = sizing.next_serial;
-        sizing.asks.insert(row, Ask { serial, size, states, answered: false, got: own, corner });
-        self.tell_program(window, ProgramEv::Configure { serial, size, states });
+        sizing.asks.insert(
+            row,
+            Ask {
+                serial,
+                size,
+                states,
+                answered: false,
+                got: own,
+                corner,
+            },
+        );
+        self.tell_program(
+            window,
+            ProgramEv::Configure {
+                serial,
+                size,
+                states,
+            },
+        );
         Some(serial)
     }
 
@@ -198,7 +227,10 @@ impl<H: Host> Stage<H> {
     /// size its program committed, its top-left corner where the new box's is.
     pub(crate) fn resize_window_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
         let s = f64::from(self.shell.placements.resolved[row as usize].scale);
-        let corner = [centre[0] - f64::from(size[0]) * 0.5 * s, centre[1] - f64::from(size[1]) * 0.5 * s];
+        let corner = [
+            centre[0] - f64::from(size[0]) * 0.5 * s,
+            centre[1] - f64::from(size[1]) * 0.5 * s,
+        ];
         self.window_to_corner(row, corner);
         if self.window_states(row).resizing {
             let sizing = &mut self.shell.sizing;
@@ -216,7 +248,10 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let (h, p) = (pl.half_ext[row as usize], pl.resolved[row as usize]);
         let s = f64::from(p.scale);
-        let c = [corner[0] + f64::from(h[0]) * s, corner[1] + f64::from(h[1]) * s];
+        let c = [
+            corner[0] + f64::from(h[0]) * s,
+            corner[1] + f64::from(h[1]) * s,
+        ];
         if p.pos[0] != c[0] || p.pos[1] != c[1] {
             self.move_row(row, c[0], c[1]);
         }
@@ -250,8 +285,15 @@ impl<H: Host> Stage<H> {
             return own;
         }
         let s = f64::from(p.scale);
-        let from = |size: [f32; 2], corner: [f64; 2]| ([corner[0] + f64::from(size[0]) * 0.5 * s, corner[1] + f64::from(size[1]) * 0.5 * s], size);
-        // A pointer resize in progress: the newest size, not asked yet.
+        let from = |size: [f32; 2], corner: [f64; 2]| {
+            (
+                [
+                    corner[0] + f64::from(size[0]) * 0.5 * s,
+                    corner[1] + f64::from(size[1]) * 0.5 * s,
+                ],
+                size,
+            )
+        };
         if let Some(d) = self.shell.sizing.due.iter().find(|d| d.0 == row) {
             return from(d.1, d.2);
         }
@@ -279,14 +321,24 @@ impl<H: Host> Stage<H> {
     /// A row's states changed with no new box (a flag, a tile left): its program hears them with
     /// the size it has.
     pub(crate) fn window_states_changed(&mut self, row: Row) {
-        if !matches!(self.shell.placements.content.get(row as usize), Some(ContentRef::Window(_))) {
+        if !matches!(
+            self.shell.placements.content.get(row as usize),
+            Some(ContentRef::Window(_))
+        ) {
             return;
         }
         let pl = &self.shell.placements;
         let (h, p) = (pl.half_ext[row as usize], pl.resolved[row as usize]);
-        let size = self.shell.sizing.asked(row).unwrap_or([2.0 * h[0], 2.0 * h[1]]);
+        let size = self
+            .shell
+            .sizing
+            .asked(row)
+            .unwrap_or([2.0 * h[0], 2.0 * h[1]]);
         let s = f64::from(p.scale);
-        let corner = [p.pos[0] - f64::from(h[0]) * s, p.pos[1] - f64::from(h[1]) * s];
+        let corner = [
+            p.pos[0] - f64::from(h[0]) * s,
+            p.pos[1] - f64::from(h[1]) * s,
+        ];
         self.ask_window(row, size, corner);
     }
 
@@ -298,10 +350,20 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.window_row(window) else {
             return;
         };
-        // The size its program chose: the kept tree's while the window is held (DS-92).
         let h = self.shell.placements.half_ext[row as usize];
-        let got = self.shell.sizing.trees.get(&window).map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1);
-        let Some(a) = self.shell.sizing.asks.get_mut(&row).filter(|a| a.serial == serial) else {
+        let got = self
+            .shell
+            .sizing
+            .trees
+            .get(&window)
+            .map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1);
+        let Some(a) = self
+            .shell
+            .sizing
+            .asks
+            .get_mut(&row)
+            .filter(|a| a.serial == serial)
+        else {
             return;
         };
         a.answered = true;
@@ -310,22 +372,20 @@ impl<H: Host> Stage<H> {
         let ws = self.shell.placements.workspace[row as usize];
         let canvas = self.screen_canvas(ws).unwrap_or(ws);
         let resizing = self.window_states(row).resizing;
-        // Whether a layout waited for it, and whether it was the last one awaited.
         let waited = self.shell.sizing.held.get_mut(&canvas).and_then(|h| {
             let n = h.waiting.len();
             h.waiting.retain(|w| w.0 != row);
             (h.waiting.len() != n).then_some(h.waiting.is_empty())
         });
         match waited {
-            // With the last program awaited, every member takes its slot.
             Some(true) => {
                 self.shell.sizing.held.remove(&canvas);
                 self.place_members(canvas);
             }
             Some(false) => {}
-            // A tile answered late, or again: placed with the size it has now.
-            None if self.tiled_member(row) && !resizing && !self.shell.sizing.holds(canvas) => self.place_members(canvas),
-            // Anything else keeps the corner it was asked to keep, at the size the program chose.
+            None if self.tiled_member(row) && !resizing && !self.shell.sizing.holds(canvas) => {
+                self.place_members(canvas)
+            }
             None => self.window_to_corner(row, corner),
         }
     }
@@ -340,7 +400,10 @@ impl<H: Host> Stage<H> {
         let waiting: Vec<(Row, u32, Ns)> = waiting
             .into_iter()
             .map(|(row, serial)| {
-                let until = before.as_ref().and_then(|h| h.waiting.iter().find(|w| w.0 == row && w.1 == serial)).map_or(now + TRANSACTION_NS, |w| w.2);
+                let until = before
+                    .as_ref()
+                    .and_then(|h| h.waiting.iter().find(|w| w.0 == row && w.1 == serial))
+                    .map_or(now + TRANSACTION_NS, |w| w.2);
                 (row, serial, until)
             })
             .filter(|w| w.2 > now)
@@ -356,7 +419,11 @@ impl<H: Host> Stage<H> {
     /// When the next layout stops waiting, or the next ask of a window the pointer resizes is due.
     pub(crate) fn sizing_deadline(&self) -> Option<Ns> {
         let s = &self.shell.sizing;
-        s.held.values().flat_map(|h| h.waiting.iter().map(|w| w.2)).chain(s.due_at).min()
+        s.held
+            .values()
+            .flat_map(|h| h.waiting.iter().map(|w| w.2))
+            .chain(s.due_at)
+            .min()
     }
 
     /// Once per turn: layouts that waited long enough take their slots, with the windows that did
@@ -365,8 +432,6 @@ impl<H: Host> Stage<H> {
     pub(crate) fn sizing_tick(&mut self, now: Ns) {
         self.flush_window_asks(false);
         if self.shell.sizing.held.is_empty() {
-            // A tree kept for a window whose workspace waits no more (it moved away meanwhile)
-            // goes through.
             if !self.shell.sizing.trees.is_empty() || !self.shell.sizing.passed.is_empty() {
                 let mut spaces: Vec<u8> = self.shell.sizing.trees.values().map(|t| t.0).collect();
                 spaces.push(0);
@@ -396,7 +461,12 @@ impl<H: Host> Stage<H> {
     /// workspace whose tiles wait, when the tree changes its size, is its first, or a tree is
     /// kept for it already (the newest wins): its box and its surfaces keep what they show until
     /// the wait ends. Any other window's tree passes.
-    pub(crate) fn hold_window_tree(&mut self, window: WindowId, size: [f32; 2], tree: &[TreeSurface]) -> bool {
+    pub(crate) fn hold_window_tree(
+        &mut self,
+        window: WindowId,
+        size: [f32; 2],
+        tree: &[TreeSurface],
+    ) -> bool {
         let Some(row) = self.window_row(window) else {
             return false;
         };
@@ -405,11 +475,22 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let h = self.shell.placements.half_ext[row as usize];
-        let first = self.surfaces.windows.get(window as usize).is_some_and(|w| w.tree.is_empty()) && !tree.is_empty();
-        if !first && !self.shell.sizing.trees.contains_key(&window) && whole(size) == whole([2.0 * h[0], 2.0 * h[1]]) {
+        let first = self
+            .surfaces
+            .windows
+            .get(window as usize)
+            .is_some_and(|w| w.tree.is_empty())
+            && !tree.is_empty();
+        if !first
+            && !self.shell.sizing.trees.contains_key(&window)
+            && whole(size) == whole([2.0 * h[0], 2.0 * h[1]])
+        {
             return false;
         }
-        self.shell.sizing.trees.insert(window, (ws, size, tree.to_vec()));
+        self.shell
+            .sizing
+            .trees
+            .insert(window, (ws, size, tree.to_vec()));
         true
     }
 
@@ -425,7 +506,12 @@ impl<H: Host> Stage<H> {
         };
         let held = self.shell.sizing.trees.contains_key(&window)
             || (self.surfaces.pending_resizes(surface)
-                && self.window_row(window).is_some_and(|row| self.shell.sizing.holds(self.shell.placements.workspace[row as usize]) && self.tile_eligible(row)));
+                && self.window_row(window).is_some_and(|row| {
+                    self.shell
+                        .sizing
+                        .holds(self.shell.placements.workspace[row as usize])
+                        && self.tile_eligible(row)
+                }));
         if held && !self.shell.sizing.passed.contains(&surface) {
             self.shell.sizing.passed.push(surface);
         }
@@ -439,16 +525,20 @@ impl<H: Host> Stage<H> {
         if self.shell.sizing.trees.is_empty() && self.shell.sizing.passed.is_empty() {
             return;
         }
-        let windows: Vec<WindowId> = self.shell.sizing.trees.iter().filter(|(_, t)| t.0 == ws).map(|(&w, _)| w).collect();
+        let windows: Vec<WindowId> = self
+            .shell
+            .sizing
+            .trees
+            .iter()
+            .filter(|(_, t)| t.0 == ws)
+            .map(|(&w, _)| w)
+            .collect();
         for window in windows {
             let Some((_, size, tree)) = self.shell.sizing.trees.remove(&window) else {
                 continue;
             };
             self.set_window_tree(window, size, &tree);
         }
-        // Every commit the latch passed by is looked at again by the next frame's latch — the one
-        // that shows the members in their slots (one still held for another workspace's wait is
-        // passed by, and noted, again).
         let passed = std::mem::take(&mut self.shell.sizing.passed);
         self.surfaces.to_latch.extend(passed);
     }
@@ -483,8 +573,18 @@ mod tests {
     #[test]
     fn a_window_that_goes_ends_the_waits_it_was_the_last_of() {
         let mut s = Sizing::default();
-        s.held.insert(3, Held { waiting: vec![(7, 1, 10), (8, 2, 10)] });
-        s.held.insert(4, Held { waiting: vec![(7, 1, 10)] });
+        s.held.insert(
+            3,
+            Held {
+                waiting: vec![(7, 1, 10), (8, 2, 10)],
+            },
+        );
+        s.held.insert(
+            4,
+            Held {
+                waiting: vec![(7, 1, 10)],
+            },
+        );
         assert_eq!(s.forget(7), vec![4], "workspace 4 waited for it alone");
         assert_eq!(s.held[&3].waiting, vec![(8, 2, 10)]);
     }

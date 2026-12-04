@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: fn
-//   transclusion_subscription_follows_edits_and_revocation_and_assets_follow_the_same_access.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 66.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 63.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine::{Engine, actions::Action};
@@ -49,12 +43,26 @@ async fn transclusion_subscription_follows_edits_and_revocation_and_assets_follo
     let role = store::auth::ensure_role(&engine.store.pool, store::auth::ADMIN_ROLE)
         .await
         .unwrap();
-    let permission = store::auth::ensure_permission(&engine.store.pool, "record", "read").await.unwrap();
-    store::auth::grant(&engine.store.pool, role, permission).await.unwrap();
+    let permission = store::auth::ensure_permission(&engine.store.pool, "record", "read")
+        .await
+        .unwrap();
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
     store::auth::create_credential(&engine.store.pool, &person, "reader", "hash", role)
         .await
         .unwrap();
-    engine.act(Action::GrantVisibility { subject_kind: "actor".into(), subject: Some(person.clone()), target: uid.clone() }, None).await.unwrap();
+    engine
+        .act(
+            Action::GrantVisibility {
+                subject_kind: "actor".into(),
+                subject: Some(person.clone()),
+                target: uid.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
     let bytes = serde_json::to_vec(&Drawing::default()).unwrap();
     let Response::Stored { asset } = engine
         .description_asset(

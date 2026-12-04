@@ -72,12 +72,31 @@ pub(crate) struct RowSlides {
 
 /// The springs of a slide from `from` to `to` starting at `t`, at rest.
 fn springs(from: [f64; 2], to: [f64; 2], t: Ns) -> (Spring, Spring) {
-    (Spring { x0: from[0], v0: 0.0, to: to[0], omega: SLIDE_OMEGA, t0: t }, Spring { x0: from[1], v0: 0.0, to: to[1], omega: SLIDE_OMEGA, t0: t })
+    (
+        Spring {
+            x0: from[0],
+            v0: 0.0,
+            to: to[0],
+            omega: SLIDE_OMEGA,
+            t0: t,
+        },
+        Spring {
+            x0: from[1],
+            v0: 0.0,
+            to: to[1],
+            omega: SLIDE_OMEGA,
+            t0: t,
+        },
+    )
 }
 
 /// `s` carried `d` further: the same motion, everywhere `d` along.
 fn shifted(s: &Spring, d: f64) -> Spring {
-    Spring { x0: s.x0 + d, to: s.to + d, ..*s }
+    Spring {
+        x0: s.x0 + d,
+        to: s.to + d,
+        ..*s
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -124,14 +143,21 @@ impl<H: Host> Stage<H> {
         }
         let at = self.shell.placements.resolved[row as usize].pos;
         let d = [to[0] - at[0], to[1] - at[1]];
-        if d[0] * d[0] + d[1] * d[1] < MIN_TRAVEL * MIN_TRAVEL || self.row_slide_period(row).is_none() {
+        if d[0] * d[0] + d[1] * d[1] < MIN_TRAVEL * MIN_TRAVEL
+            || self.row_slide_period(row).is_none()
+        {
             self.put_row(row, to[0], to[1]);
             return;
         }
         let (x, y) = springs([at[0], at[1]], to, now);
         let content = self.shell.placements.content[row as usize];
-        self.shell.slides.list.push(RowSlide { row, content, x, y, written_at: 0 });
-        // The step at the end of this turn's `on_mail`, or the turn this deadline wakes.
+        self.shell.slides.list.push(RowSlide {
+            row,
+            content,
+            x,
+            y,
+            written_at: 0,
+        });
         self.shell.slides.next = Some(now);
     }
 
@@ -190,8 +216,11 @@ impl<H: Host> Stage<H> {
             let s = self.shell.slides.list[k];
             let i = s.row as usize;
             let pl = &self.shell.placements;
-            // The row went, shows something else now, or is under the pointer: left as it is.
-            let left = i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.content[i] != s.content || held == Some(s.row) || self.seat.moving.iter().any(|m| m.0 == s.row);
+            let left = i >= pl.flags.len()
+                || pl.flags[i] & pl_flags::REMOVED != 0
+                || pl.content[i] != s.content
+                || held == Some(s.row)
+                || self.seat.moving.iter().any(|m| m.0 == s.row);
             if left {
                 self.shell.slides.list.swap_remove(k);
                 self.shell.slides.counts[1] += 1;
@@ -201,7 +230,6 @@ impl<H: Host> Stage<H> {
             let period = self.row_slide_period(s.row);
             let arrived = s.x.settled(now, SETTLED) && s.y.settled(now, SETTLED);
             let (Some(period), false) = (period, arrived) else {
-                // There, or not to be seen: its place, exactly.
                 self.shell.slides.list.swap_remove(k);
                 self.shell.slides.counts[1] += 1;
                 let at = self.shell.placements.resolved[i].pos;
@@ -236,9 +264,13 @@ mod tests {
     fn a_slide_starts_where_the_row_is_and_ends_at_its_place() {
         let (x, y) = springs([10.0, -4.0], [310.0, 96.0], 1_000);
         assert_eq!((x.at(1_000).0, y.at(1_000).0), (10.0, -4.0));
-        // About a third of a second for 300 units to the eye; within SETTLED of it by 0.9 s.
         let t = 1_000 + 900_000_000;
-        assert!(x.settled(t, SETTLED) && y.settled(t, SETTLED), "{:?} {:?}", x.at(t), y.at(t));
+        assert!(
+            x.settled(t, SETTLED) && y.settled(t, SETTLED),
+            "{:?} {:?}",
+            x.at(t),
+            y.at(t)
+        );
         assert!(!x.settled(1_000 + 100_000_000, SETTLED));
     }
 
@@ -249,7 +281,10 @@ mod tests {
         for t in [0, 50_000_000, 200_000_000, 900_000_000] {
             let (a, va) = x.at(t);
             let (b, vb) = moved.at(t);
-            assert!((b - a - 40.0).abs() < 1e-9 && (vb - va).abs() < 1e-9, "at {t}: {a} {b}");
+            assert!(
+                (b - a - 40.0).abs() < 1e-9 && (vb - va).abs() < 1e-9,
+                "at {t}: {a} {b}"
+            );
         }
         assert_eq!(moved.to, 140.0);
     }

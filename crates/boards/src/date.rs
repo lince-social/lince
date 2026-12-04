@@ -81,7 +81,11 @@ mod tests {
     #[test]
     fn round_trips_and_known_days() {
         assert_eq!(days_from_civil(1970, 1, 1), 0);
-        assert_eq!(days_from_civil(2026, 11, 24), 20_781, "the Program's adapter agrees");
+        assert_eq!(
+            days_from_civil(2026, 11, 24),
+            20_781,
+            "the Program's adapter agrees"
+        );
         assert_eq!(civil_from_days(20_781), (2026, 11, 24));
         assert_eq!(weekday(20_781), 1, "24 November 2026 is a Tuesday");
         assert_eq!(weekday(0), 3, "1 January 1970 was a Thursday");

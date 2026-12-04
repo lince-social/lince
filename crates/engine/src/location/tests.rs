@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod freshness, mod handover, mod invitations, mod stopping.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 71, 954, 961, 964, 965, 1501.
 
 use super::*;
 #[path = "tests/freshness.rs"]
@@ -35,11 +31,15 @@ impl Network for Linked {
         if !self.online.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(invalid("offline"));
         }
-        let publish = matches!(&request,PeerRequest::Publish {..});
-        let peer = self.peer
-            .upgrade()
-            .ok_or_else(|| invalid("disconnected"))?;
-        if publish {self.publish_clock.scope(peer.location_peer(&self.organ,&self.node,request)).await} else {peer.location_peer(&self.organ,&self.node,request).await}
+        let publish = matches!(&request, PeerRequest::Publish { .. });
+        let peer = self.peer.upgrade().ok_or_else(|| invalid("disconnected"))?;
+        if publish {
+            self.publish_clock
+                .scope(peer.location_peer(&self.organ, &self.node, request))
+                .await
+        } else {
+            peer.location_peer(&self.organ, &self.node, request).await
+        }
     }
 }
 
@@ -53,8 +53,14 @@ impl Network for Offline {
     }
 }
 
-async fn approval_epoch(engine:&Engine,record:&str)->String {
-    engine.location_pending_sources().await.into_iter().find(|lease|lease.settings.record_uid==record).expect("Pending source approval").session_uid
+async fn approval_epoch(engine: &Engine, record: &str) -> String {
+    engine
+        .location_pending_sources()
+        .await
+        .into_iter()
+        .find(|lease| lease.settings.record_uid == record)
+        .expect("Pending source approval")
+        .session_uid
 }
 
 struct Fixture {
@@ -173,7 +179,7 @@ impl Fixture {
                 Command::Approve {
                     person: self.controller.clone(),
                     record_uid: self.record.clone(),
-                    expected_session_uid: approval_epoch(&self.engine,&self.record).await,
+                    expected_session_uid: approval_epoch(&self.engine, &self.record).await,
                 },
                 None,
             )
@@ -958,14 +964,14 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
         organ: organ.clone(),
         peer: Arc::downgrade(&source),
         online: online.clone(),
-        publish_clock: nucleus::execution::Execution::new([54;32],now_ms()-86_400_000).unwrap(),
+        publish_clock: nucleus::execution::Execution::new([54; 32], now_ms() - 86_400_000).unwrap(),
     });
     let source_network: Arc<dyn Network> = Arc::new(Linked {
         node: "b".repeat(64),
         organ: organ.clone(),
         peer: Arc::downgrade(&authority),
         online: online.clone(),
-        publish_clock: nucleus::execution::Execution::new([55;32],now_ms()+86_400_000).unwrap(),
+        publish_clock: nucleus::execution::Execution::new([55; 32], now_ms() + 86_400_000).unwrap(),
     });
     authority.attach_location_network(authority_network.clone());
     source.attach_location_network(source_network.clone());
@@ -1000,7 +1006,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
                     request: Command::Approve {
                         person: stranger,
                         record_uid: record.clone(),
-                        expected_session_uid: approval_epoch(&source,&record).await,
+                        expected_session_uid: approval_epoch(&source, &record).await,
                     }
                 },
                 None
@@ -1015,7 +1021,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
                     request: Command::Approve {
                         person: controller.clone(),
                         record_uid: record.clone(),
-                        expected_session_uid: approval_epoch(&source,&record).await,
+                        expected_session_uid: approval_epoch(&source, &record).await,
                     }
                 },
                 None
@@ -1042,7 +1048,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
                 request: Command::Approve {
                     person: controller.clone(),
                     record_uid: record.clone(),
-                    expected_session_uid: approval_epoch(&source,&record).await,
+                    expected_session_uid: approval_epoch(&source, &record).await,
                 },
             },
             None,
@@ -1051,7 +1057,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
         .unwrap();
     assert_eq!(source.location_sources().await.len(), 1);
     source
-        .publish_device_location(-23.5505, -46.6333, Some(8.0), now_ms()-86_400_000, 0, 1)
+        .publish_device_location(-23.5505, -46.6333, Some(8.0), now_ms() - 86_400_000, 0, 1)
         .await
         .unwrap();
     assert!(
@@ -1160,7 +1166,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
                 request: Command::Approve {
                     person: controller.clone(),
                     record_uid: record.clone(),
-                    expected_session_uid: approval_epoch(&source,&record).await,
+                    expected_session_uid: approval_epoch(&source, &record).await,
                 },
             },
             None,
@@ -1193,7 +1199,7 @@ async fn another_device_requires_local_approval_and_stops_acquiring_while_offlin
             .await
             .is_err()
     );
-    handover::source_race(&authority,&source,&controller,&record,&organ).await;
+    handover::source_race(&authority, &source, &controller, &record, &organ).await;
 }
 
 #[tokio::test]
@@ -1337,7 +1343,7 @@ async fn approval_replay_and_source_identity_are_enforced() {
                 Command::Approve {
                     person: fixture.stranger.clone(),
                     record_uid: fixture.record.clone(),
-                    expected_session_uid: approval_epoch(&fixture.engine,&fixture.record).await,
+                    expected_session_uid: approval_epoch(&fixture.engine, &fixture.record).await,
                 },
                 None
             )
@@ -1350,7 +1356,7 @@ async fn approval_replay_and_source_identity_are_enforced() {
             Command::Approve {
                 person: fixture.controller.clone(),
                 record_uid: fixture.record.clone(),
-                expected_session_uid: approval_epoch(&fixture.engine,&fixture.record).await,
+                expected_session_uid: approval_epoch(&fixture.engine, &fixture.record).await,
             },
             Some(&fixture.controller),
         )
@@ -1663,10 +1669,12 @@ async fn owner_cannot_configure_an_unprivileged_controller_until_local_role_assi
         matches!(&error, EngineError::Forbidden(message) if message == "unrecognized actor"),
         "{error}"
     );
-    assert!(store::location::settings(&fixture.engine.store.pool, &fixture.record)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store::location::settings(&fixture.engine.store.pool, &fixture.record)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(fixture.engine.location_pending_sources().await.is_empty());
     fixture
         .engine
@@ -1723,7 +1731,7 @@ async fn concurrent_starts_keep_one_source_and_permission_loss_stops_it() {
                 request: Command::Approve {
                     person: fixture.controller.clone(),
                     record_uid: fixture.record.clone(),
-                    expected_session_uid: approval_epoch(&fixture.engine,&fixture.record).await,
+                    expected_session_uid: approval_epoch(&fixture.engine, &fixture.record).await,
                 },
             },
             None,

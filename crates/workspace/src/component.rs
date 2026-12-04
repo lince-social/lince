@@ -19,7 +19,7 @@ use crate::item::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::{layer, ItemId, Pose, ScreenPin, Visible};
+use lince_content::vocab::{ItemId, Pose, ScreenPin, Visible, layer};
 use lince_content::world::{Builder, DeclareAt, World};
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::cell::Cell;
@@ -41,9 +41,11 @@ pub const FIRST: &str = "First parts";
 pub const NEXT: &str = "Next parts";
 pub const PROPERTIES: &str = "Part properties";
 pub const PART_TEXT: &str = "Part text";
-pub const HINT: &str = "Select a part. Edits apply to this instance; saving creates a library component.";
+pub const HINT: &str =
+    "Select a part. Edits apply to this instance; saving creates a library component.";
 pub const REFRESHED: &str = "Refreshed.";
-pub const NO_PARTS: &str = "This element shows no parts now. Bring it into view at a readable size, then refresh.";
+pub const NO_PARTS: &str =
+    "This element shows no parts now. Bring it into view at a readable size, then refresh.";
 pub const GONE: &str = "The placement was removed.";
 pub const SELECT_PART: &str = "Select a part first.";
 /// Said for every edit while no canvas host is installed.
@@ -52,7 +54,11 @@ pub const NOT_YET: &str = "Editing a native component's parts is not available y
 pub const PAGE: usize = 12;
 /// The panel's box and where it is pinned: the bottom-right corner, 16 px in.
 pub const SIZE: [f32; 2] = [360.0, 560.0];
-pub const PIN: ScreenPin = ScreenPin { anchor: [1.0, 1.0], offset: [-16.0, -16.0], scale: 1.0 };
+pub const PIN: ScreenPin = ScreenPin {
+    anchor: [1.0, 1.0],
+    offset: [-16.0, -16.0],
+    scale: 1.0,
+};
 /// The longest text a part's editor or a property's field takes.
 pub const MAX_TEXT: usize = 4096;
 
@@ -75,9 +81,15 @@ pub enum Property {
     Wrap(bool),
     Show(bool),
     /// A token's value for this part; `None` inherits it again.
-    Token { token: String, value: Option<String> },
+    Token {
+        token: String,
+        value: Option<String>,
+    },
     /// Pixels or "auto".
-    Dimensions { width: String, height: String },
+    Dimensions {
+        width: String,
+        height: String,
+    },
     /// "Add flow group inside this part".
     AddFlowGroup,
 }
@@ -86,14 +98,26 @@ pub enum Property {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// The chosen part's text as edited.
-    Apply { part: Arc<str>, text: String },
-    Reset { part: Arc<str> },
-    Remove { part: Arc<str> },
+    Apply {
+        part: Arc<str>,
+        text: String,
+    },
+    Reset {
+        part: Arc<str>,
+    },
+    Remove {
+        part: Arc<str>,
+    },
     Duplicate,
     Undo,
     /// Save the element as a library component of this name.
-    Save { name: String },
-    Set { part: Arc<str>, property: Property },
+    Save {
+        name: String,
+    },
+    Set {
+        part: Arc<str>,
+        property: Property,
+    },
 }
 
 /// Carries an edit of an element out and answers with the status line.
@@ -135,7 +159,18 @@ pub fn state(w: &mut World) -> Rc<State> {
         return s;
     }
     let root = w.rt.root();
-    let s = w.within(root, |w| Rc::new(State { item: Cell::new(None), workspace: Cell::new(0), target: w.signal(None), rev: w.signal(0), selected: w.signal(None), offset: w.signal(0), status: w.signal(Arc::from(HINT)), editor: Cell::new(None) }));
+    let s = w.within(root, |w| {
+        Rc::new(State {
+            item: Cell::new(None),
+            workspace: Cell::new(0),
+            target: w.signal(None),
+            rev: w.signal(0),
+            selected: w.signal(None),
+            offset: w.signal(0),
+            status: w.signal(Arc::from(HINT)),
+            editor: Cell::new(None),
+        })
+    });
     w.set_ext(s.clone());
     s
 }
@@ -149,9 +184,17 @@ pub fn parts(w: &World, item: ItemId) -> Vec<Part> {
             continue;
         }
         let text: Option<Arc<str>> = w.text_of(n).map(|t| Arc::from(&*t));
-        let Some(name) = s.name.clone().or_else(|| text.clone()) else { continue };
+        let Some(name) = s.name.clone().or_else(|| text.clone()) else {
+            continue;
+        };
         let size = w.region_of(n).map(|r| [r.2[2], r.2[3]]);
-        out.push(Part { node: n, role: format!("{:?}", s.role).into(), name, text, size });
+        out.push(Part {
+            node: n,
+            role: format!("{:?}", s.role).into(),
+            name,
+            text,
+            size,
+        });
     }
     out.sort_by_key(|p| p.node);
     out
@@ -179,8 +222,9 @@ pub fn open(w: &mut World, target: ItemId) {
         w.notices.push(Arc::from(GONE));
         return;
     }
-    let workspace = w.ext::<ItemControls>().map_or(0, |t| t.model.notice_workspace(w));
-    // An element pinned to the screen shows where its workspace is shown.
+    let workspace = w
+        .ext::<ItemControls>()
+        .map_or(0, |t| t.model.notice_workspace(w));
     if let Some(item) = st.item.get()
         && st.workspace.get() != workspace
     {
@@ -196,10 +240,22 @@ pub fn open(w: &mut World, target: ItemId) {
     match st.item.get() {
         Some(item) => w.set_visible(item, Visible::Shown(true)),
         None => {
-            let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+            let item = w
+                .alloc_item()
+                .unwrap_or_else(lince_controls::screen::next_item);
             st.item.set(Some(item));
             st.workspace.set(workspace);
-            w.declare(item, TITLE, builder(st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::PANEL });
+            w.declare(
+                item,
+                TITLE,
+                builder(st.clone()),
+                DeclareAt {
+                    workspace,
+                    pose: Pose::flat(0.0, 0.0),
+                    size: SIZE,
+                    layer: layer::PANEL,
+                },
+            );
             w.pin(item, Some(PIN));
             w.set_visible(item, Visible::Shown(true));
         }
@@ -223,7 +279,9 @@ fn refresh(w: &mut World, st: &State) {
 /// Sends an edit to the canvas host and says its answer; without a host, that it is not
 /// available yet.
 fn act(w: &mut World, st: &State, command: Command) {
-    let Some(target) = w.peek(st.target).flatten() else { return };
+    let Some(target) = w.peek(st.target).flatten() else {
+        return;
+    };
     let said: Arc<str> = match w.ext::<Host>() {
         Some(host) => match (host.run)(w, target, command) {
             Ok(said) | Err(said) => said,
@@ -236,7 +294,16 @@ fn act(w: &mut World, st: &State, command: Command) {
 
 /// The chosen part's name, or the status line says to choose one.
 fn chosen(w: &mut World, st: &State) -> Option<Arc<str>> {
-    let found = w.peek(st.target).flatten().zip(w.peek(st.selected).flatten()).and_then(|(target, node)| parts(w, target).into_iter().find(|p| p.node == node).map(|p| p.name));
+    let found = w
+        .peek(st.target)
+        .flatten()
+        .zip(w.peek(st.selected).flatten())
+        .and_then(|(target, node)| {
+            parts(w, target)
+                .into_iter()
+                .find(|p| p.node == node)
+                .map(|p| p.name)
+        });
     if found.is_none() {
         w.set(st.status, Arc::from(SELECT_PART));
     }
@@ -245,15 +312,38 @@ fn chosen(w: &mut World, st: &State) -> Option<Arc<str>> {
 
 fn builder(st: Rc<State>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(6.0), look::floating_visual());
-        w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
-        // The card is the element's body: in edit mode a press between its controls moves it.
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(6.0),
+            look::floating_visual(),
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Group,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         look::block_input(w, card);
         look::heading(w, card, TITLE);
         look::label(w, card, SMALL, MUTED, NAME);
-        let name = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), NAME, DEFAULT_NAME, 128);
-        // The commands: "Refresh" and "Close" are the inspector's own, the others the host's.
+        let name = look::input(
+            w,
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            NAME,
+            DEFAULT_NAME,
+            128,
+        );
         let row = look::row(w, card, 8.0);
         let s = st.clone();
         look::button(w, row, REFRESH, move |w| {
@@ -263,7 +353,11 @@ fn builder(st: Rc<State>) -> Builder {
         let s = st.clone();
         look::button(w, row, APPLY, move |w| {
             let Some(part) = chosen(w, &s) else { return };
-            let text = s.editor.get().map(|f| look::field_text(w, f)).unwrap_or_default();
+            let text = s
+                .editor
+                .get()
+                .map(|f| look::field_text(w, f))
+                .unwrap_or_default();
             act(w, &s, Command::Apply { part, text });
         });
         let s = st.clone();
@@ -292,12 +386,12 @@ fn builder(st: Rc<State>) -> Builder {
         look::button(w, row, CLOSE, close);
         let status = st.status;
         look::status(w, card, "Native component status", move |w| w.get(status));
-        // The parts and the chosen one, built again when the element, the page or the choice
-        // changes, and at "Refresh".
         let holder = look::column(w, card, 4.0);
         let s = st.clone();
         w.effect(move |w| {
-            let Some(target) = w.get(s.target) else { return };
+            let Some(target) = w.get(s.target) else {
+                return;
+            };
             w.with(s.rev, |_| ());
             let (selected, offset) = (w.get(s.selected), w.get(s.offset));
             let s = s.clone();
@@ -306,7 +400,14 @@ fn builder(st: Rc<State>) -> Builder {
     })
 }
 
-fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, selected: Option<NodeIdx>, offset: usize) {
+fn draw(
+    w: &mut World,
+    holder: NodeIdx,
+    st: &Rc<State>,
+    target: ItemId,
+    selected: Option<NodeIdx>,
+    offset: usize,
+) {
     st.editor.set(None);
     let all = parts(w, target);
     if all.is_empty() {
@@ -315,10 +416,21 @@ fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, selected
     }
     let offset = offset.min(all.len().saturating_sub(1)) / PAGE * PAGE;
     let list = look::column(w, holder, 2.0);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Parts".into()), ..Default::default() });
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Parts".into()),
+            ..Default::default()
+        },
+    );
     for p in all.iter().skip(offset).take(PAGE) {
         let (choice, node) = (st.selected, p.node);
-        let line = if selected == Some(node) { format!("▸ {}", part_line(p)) } else { part_line(p) };
+        let line = if selected == Some(node) {
+            format!("▸ {}", part_line(p))
+        } else {
+            part_line(p)
+        };
         look::button(w, list, &line, move |w| w.set(choice, Some(node)));
     }
     if all.len() > PAGE {
@@ -329,10 +441,19 @@ fn draw(w: &mut World, holder: NodeIdx, st: &Rc<State>, target: ItemId, selected
             look::button(w, pages, NEXT, move |w| w.set(first, offset + PAGE));
         }
     }
-    let Some(p) = selected.and_then(|n| all.iter().find(|p| p.node == n)) else { return };
+    let Some(p) = selected.and_then(|n| all.iter().find(|p| p.node == n)) else {
+        return;
+    };
     look::paragraph(w, holder, SMALL, MUTED, &part_details(p));
     look::label(w, holder, SMALL, MUTED, PART_TEXT);
-    let editor = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), PART_TEXT, p.text.as_deref().unwrap_or(""), MAX_TEXT);
+    let editor = look::input(
+        w,
+        holder,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        PART_TEXT,
+        p.text.as_deref().unwrap_or(""),
+        MAX_TEXT,
+    );
     st.editor.set(Some(editor));
     properties(w, holder, st, p.name.clone());
 }
@@ -343,7 +464,16 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
     look::label(w, holder, BODY, INK, PROPERTIES);
     let set = |w: &mut World, parent: NodeIdx, caption: &str, property: Property| {
         let (s, part) = (st.clone(), part.clone());
-        look::button(w, parent, caption, move |w| act(w, &s, Command::Set { part: part.clone(), property: property.clone() }));
+        look::button(w, parent, caption, move |w| {
+            act(
+                w,
+                &s,
+                Command::Set {
+                    part: part.clone(),
+                    property: property.clone(),
+                },
+            )
+        });
     };
     let row = look::row(w, holder, 8.0);
     set(w, row, "Row", Property::Row(true));
@@ -353,28 +483,85 @@ fn properties(w: &mut World, holder: NodeIdx, st: &Rc<State>, part: Arc<str>) {
     set(w, row, "Show", Property::Show(true));
     set(w, row, "Hide", Property::Show(false));
     let row = look::row(w, holder, 8.0);
-    let token = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "Token", "FontSize", 64);
-    let value = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "Value", "16", 64);
+    let token = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "Token",
+        "FontSize",
+        64,
+    );
+    let value = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "Value",
+        "16",
+        64,
+    );
     let row = look::row(w, holder, 8.0);
     let (s, p) = (st.clone(), part.clone());
     look::button(w, row, "Set token", move |w| {
         let (token, value) = (look::field_text(w, token), look::field_text(w, value));
-        act(w, &s, Command::Set { part: p.clone(), property: Property::Token { token, value: Some(value) } });
+        act(
+            w,
+            &s,
+            Command::Set {
+                part: p.clone(),
+                property: Property::Token {
+                    token,
+                    value: Some(value),
+                },
+            },
+        );
     });
     let (s, p) = (st.clone(), part.clone());
     look::button(w, row, "Inherit token", move |w| {
         let token = look::field_text(w, token);
-        act(w, &s, Command::Set { part: p.clone(), property: Property::Token { token, value: None } });
+        act(
+            w,
+            &s,
+            Command::Set {
+                part: p.clone(),
+                property: Property::Token { token, value: None },
+            },
+        );
     });
     let row = look::row(w, holder, 8.0);
-    let width = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "Width (px or auto)", "auto", 16);
-    let height = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "Height (px or auto)", "auto", 16);
+    let width = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "Width (px or auto)",
+        "auto",
+        16,
+    );
+    let height = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "Height (px or auto)",
+        "auto",
+        16,
+    );
     let (s, p) = (st.clone(), part.clone());
     look::button(w, holder, "Set dimensions", move |w| {
         let (width, height) = (look::field_text(w, width), look::field_text(w, height));
-        act(w, &s, Command::Set { part: p.clone(), property: Property::Dimensions { width, height } });
+        act(
+            w,
+            &s,
+            Command::Set {
+                part: p.clone(),
+                property: Property::Dimensions { width, height },
+            },
+        );
     });
-    set(w, holder, "Add flow group inside this part", Property::AddFlowGroup);
+    set(
+        w,
+        holder,
+        "Add flow group inside this part",
+        Property::AddFlowGroup,
+    );
 }
 
 #[cfg(test)]
@@ -383,10 +570,19 @@ mod tests {
 
     #[test]
     fn a_part_reads_its_role_name_and_size() {
-        let mut p = Part { node: 7, role: "Button".into(), name: "Add task".into(), text: None, size: Some([120.4, 32.0]) };
+        let mut p = Part {
+            node: 7,
+            role: "Button".into(),
+            name: "Add task".into(),
+            text: None,
+            size: Some([120.4, 32.0]),
+        };
         assert_eq!(part_line(&p), "Button · Add task");
         assert_eq!(part_details(&p), "Button\nName Add task\nSize 120 × 32 px");
         p.size = None;
-        assert_eq!(part_details(&p), "Button\nName Add task\nSize not laid out yet");
+        assert_eq!(
+            part_details(&p),
+            "Button\nName Add task\nSize not laid out yet"
+        );
     }
 }

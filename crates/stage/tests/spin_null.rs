@@ -16,7 +16,10 @@ use lince_wire::gpu::NONE;
 use lince_wire::hit::{CursorShape, HitMap, HitRegion, NodeRef, hit_flags};
 use lince_wire::screen::Visible;
 use lince_wire::time::test_clock::VirtualClock;
-use lince_wire::{AnchoredLayout, Arrangement, CardPoint, ContentEnds, ItemId, ItemUpdate, PointerKind, PropPatch, ShellRequest, SpawnMode, SpawnRow, StyleId, Txn, UiEvent, button, slots};
+use lince_wire::{
+    AnchoredLayout, Arrangement, CardPoint, ContentEnds, ItemId, ItemUpdate, PointerKind,
+    PropPatch, ShellRequest, SpawnMode, SpawnRow, StyleId, Txn, UiEvent, button, slots,
+};
 use std::collections::VecDeque;
 use std::f64::consts::FRAC_PI_2;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -71,11 +74,17 @@ fn near(a: [f32; 6], b: [f32; 6]) -> bool {
 }
 
 impl Rig {
-    fn call<R: Send + 'static>(&mut self, f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static) -> R {
+    fn call<R: Send + 'static>(
+        &mut self,
+        f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
+    ) -> R {
         let (tx, rx) = mpsc::channel();
-        self.calls.lock().expect("calls").push_back(Box::new(move |s| {
-            let _ = tx.send(f(s));
-        }));
+        self.calls
+            .lock()
+            .expect("calls")
+            .push_back(Box::new(move |s| {
+                let _ = tx.send(f(s));
+            }));
         rustix::io::write(&self.kick, &1u64.to_ne_bytes()).expect("kick");
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
@@ -83,12 +92,19 @@ impl Rig {
     /// One transaction, returning once the Stage has applied it.
     fn txn(&mut self, f: impl FnOnce(&mut Txn)) {
         self.turn += 1;
-        let mut t = Box::new(Txn { turn: self.turn, ..Default::default() });
+        let mut t = Box::new(Txn {
+            turn: self.turn,
+            ..Default::default()
+        });
         f(&mut t);
         self.content.txn_tx.send(t);
         self.content.txn_tx.flush();
         let n = self.turn;
-        assert!(self.stage.wait_until(PATIENCE, |s| s.txns.load(Ordering::Relaxed) >= n), "transaction {n} applied");
+        assert!(
+            self.stage
+                .wait_until(PATIENCE, |s| s.txns.load(Ordering::Relaxed) >= n),
+            "transaction {n} applied"
+        );
     }
 
     fn request(&mut self, req: ShellRequest) {
@@ -97,18 +113,37 @@ impl Rig {
 
     fn props(&mut self, props: Vec<PropPatch>) {
         let dial = self.dial;
-        self.txn(|t| t.items.push(ItemUpdate { item: dial, props, ..Default::default() }));
+        self.txn(|t| {
+            t.items.push(ItemUpdate {
+                item: dial,
+                props,
+                ..Default::default()
+            })
+        });
     }
 
     /// The dial's node turned at `rate` rad/s from angle 0 at `epoch`, its rim `radius` px out.
     fn spin(&mut self, rate: f64, epoch: u64, radius: f32) {
-        self.props(vec![PropPatch::Spin { slot: NODE, xf: IDENTITY, pivot: PIVOT, rate, epoch, radius, upright: false }]);
+        self.props(vec![PropPatch::Spin {
+            slot: NODE,
+            xf: IDENTITY,
+            pivot: PIVOT,
+            rate,
+            epoch,
+            radius,
+            upright: false,
+        }]);
     }
 
     /// The nodes the Stage wrote on its own so far (not the write a `Spin` itself makes), and the
     /// dial's node as it stands.
     fn written(&mut self) -> (u64, [f32; 6]) {
-        self.call(|s| (s.spin_counts()[0], s.node_transform(NODE).expect("the node")))
+        self.call(|s| {
+            (
+                s.spin_counts()[0],
+                s.node_transform(NODE).expect("the node"),
+            )
+        })
     }
 
     fn spinning(&mut self) -> usize {
@@ -128,7 +163,11 @@ impl Rig {
     }
 
     fn camera(&mut self, centre: [f64; 2], zoom: f64) {
-        self.stage.send(StageCtl::Camera { view: 0, centre, zoom });
+        self.stage.send(StageCtl::Camera {
+            view: 0,
+            centre,
+            zoom,
+        });
         self.barrier();
     }
 
@@ -139,7 +178,12 @@ impl Rig {
             let (tx, rx) = mpsc::channel();
             self.stage.send(StageCtl::ItemBox { item, reply: tx });
             let b = rx.recv_timeout(PATIENCE).expect("reply");
-            if b.is_some_and(|(c, s)| (c[0] - want.0[0]).abs() < 0.05 && (c[1] - want.0[1]).abs() < 0.05 && (s[0] - want.1[0]).abs() < 0.05 && (s[1] - want.1[1]).abs() < 0.05) {
+            if b.is_some_and(|(c, s)| {
+                (c[0] - want.0[0]).abs() < 0.05
+                    && (c[1] - want.0[1]).abs() < 0.05
+                    && (s[0] - want.1[0]).abs() < 0.05
+                    && (s[1] - want.1[1]).abs() < 0.05
+            }) {
                 return;
             }
             assert!(Instant::now() < deadline, "{what}: {b:?}, want {want:?}");
@@ -151,19 +195,39 @@ impl Rig {
     /// the press.
     fn press(&mut self, at: [f64; 2]) -> NodeRef {
         while self.content.ui_rx.recv().is_some() {}
-        self.stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: button::LEFT } });
-        self.stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: button::LEFT } });
+        self.stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: at,
+            kind: PointerCtl::Press {
+                button: button::LEFT,
+            },
+        });
+        self.stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: at,
+            kind: PointerCtl::Release {
+                button: button::LEFT,
+            },
+        });
         let dial = self.dial;
         let deadline = Instant::now() + PATIENCE;
         loop {
             while let Some(e) = self.content.ui_rx.recv() {
-                if let UiEvent::Pointer { item, node, kind: PointerKind::Press { .. }, .. } = e
+                if let UiEvent::Pointer {
+                    item,
+                    node,
+                    kind: PointerKind::Press { .. },
+                    ..
+                } = e
                     && item == dial
                 {
                     return node;
                 }
             }
-            assert!(Instant::now() < deadline, "a press at {at:?} reaches the dial");
+            assert!(
+                Instant::now() < deadline,
+                "a press at {at:?} reaches the dial"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -175,7 +239,10 @@ impl Rig {
         for _ in 0..30 {
             self.step(PERIOD);
             let (tx, rx) = mpsc::channel();
-            self.stage.send(StageCtl::HitProbe { item: dial, reply: tx });
+            self.stage.send(StageCtl::HitProbe {
+                item: dial,
+                reply: tx,
+            });
             if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn[0] >= turn {
                 return;
             }
@@ -191,23 +258,62 @@ fn start() -> Rig {
     let clock = VirtualClock::new();
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
-    let fd = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd");
+    let fd = rustix::event::eventfd(
+        0,
+        rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+    )
+    .expect("eventfd");
     let kick = fd.try_clone().expect("dup");
     let calls: Arc<Mutex<VecDeque<Call>>> = Arc::default();
-    let ext = CallExt { fd, calls: calls.clone() };
-    let output = HeadlessOutput { name: "V".into(), width: 800, height: 480, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 };
-    let cfg = NullStageConfig { outputs: vec![output], clock: Some(clock.clone()), ..Default::default() };
+    let ext = CallExt {
+        fd,
+        calls: calls.clone(),
+    };
+    let output = HeadlessOutput {
+        name: "V".into(),
+        width: 800,
+        height: 480,
+        period_ns: PERIOD,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    };
+    let cfg = NullStageConfig {
+        outputs: vec![output],
+        clock: Some(clock.clone()),
+        ..Default::default()
+    };
     let (stage, _grants, dial) = spawn_null_with(cfg, ends, move |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let dial = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 100.0, 0.0], 0xFF20_2020, Authority::Authored).expect("dial");
+        let dial = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [100.0, 100.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("dial");
         (dial, ext)
     })
     .expect("stage");
-    let mut r = Rig { stage, content, clock, calls, kick, turn: 0, dial };
-    r.props(vec![PropPatch::Add { slot: NODE, parent: NONE, xf: IDENTITY, flags: 0, opacity: 1.0 }]);
-    // The first frames: the view has classified the dial.
+    let mut r = Rig {
+        stage,
+        content,
+        clock,
+        calls,
+        kick,
+        turn: 0,
+        dial,
+    };
+    r.props(vec![PropPatch::Add {
+        slot: NODE,
+        parent: NONE,
+        xf: IDENTITY,
+        flags: 0,
+        opacity: 1.0,
+    }]);
     r.step(4 * PERIOD);
     r
 }
@@ -215,27 +321,37 @@ fn start() -> Rig {
 #[test]
 fn a_node_is_written_when_its_rim_would_have_moved_half_a_pixel_and_never_before() {
     let mut r = start();
-    // A rim 100 px out, at zoom 1 on a 1× output, moves half a pixel in 0.005 rad: at 0.01 rad/s
-    // that is every half second.
     let t0 = r.clock.now();
     r.spin(0.01, t0, 100.0);
     assert_eq!(r.spinning(), 1);
     let (n, xf) = r.written();
-    assert!(n == 0 && near(xf, IDENTITY), "set at its angle now, 0: {n} {xf:?}");
-    // 0.4 s on: nothing is due, nothing written.
+    assert!(
+        n == 0 && near(xf, IDENTITY),
+        "set at its angle now, 0: {n} {xf:?}"
+    );
     r.step(400_000_000);
     let (n, xf) = r.written();
-    assert!(n == 0 && near(xf, IDENTITY), "nothing before it is due: {n} {xf:?}");
-    // By 0.6 s: one write, at 0.5 s, of the angle then.
+    assert!(
+        n == 0 && near(xf, IDENTITY),
+        "nothing before it is due: {n} {xf:?}"
+    );
     r.step(200_000_000);
     let (n, xf) = r.written();
-    assert!(n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)), "{n} {xf:?}");
-    // One each half second from there (1.0 s, 1.5 s), each the rate times the time: nothing
-    // accumulates.
+    assert!(
+        n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)),
+        "{n} {xf:?}"
+    );
     r.step(SEC);
     let (n, xf) = r.written();
-    assert!(n == 3 && near(xf, turned(&IDENTITY, PIVOT, 0.015, false)), "{n} {xf:?}");
-    assert_eq!(r.clock.now(), t0 + 1_600_000_000, "the clock moved as stepped");
+    assert!(
+        n == 3 && near(xf, turned(&IDENTITY, PIVOT, 0.015, false)),
+        "{n} {xf:?}"
+    );
+    assert_eq!(
+        r.clock.now(),
+        t0 + 1_600_000_000,
+        "the clock moved as stepped"
+    );
     r.stage.stop().expect("clean stop");
 }
 
@@ -244,26 +360,23 @@ fn the_cadence_follows_the_views_zoom() {
     let mut r = start();
     let t0 = r.clock.now();
     r.spin(0.01, t0, 100.0);
-    // Zoom 1: every 0.5 s (at 0.5, 1.0, 1.5 and 2.0 s).
     r.step(2 * SEC);
     assert_eq!(r.written().0, 4);
-    // Zoom 2: the rim is twice as large on the screen, so half a pixel is half the angle: every
-    // 0.25 s.
     r.camera([0.0, 0.0], 2.0);
     r.step(SEC);
     assert_eq!(r.written().0, 8);
-    // Zoom 0.5: every second.
     r.camera([0.0, 0.0], 0.5);
     r.step(2 * SEC);
     assert_eq!(r.written().0, 10);
-    // Zoom 0.25: the dial is below Live, its node's content is not drawn. Nothing is written.
     r.camera([0.0, 0.0], 0.25);
     r.step(3 * SEC);
     assert_eq!(r.written().0, 10);
-    // Back at zoom 1: the angle of now (8 s: 0.08 rad) at once, with no time passing.
     r.camera([0.0, 0.0], 1.0);
     let (n, xf) = r.written();
-    assert!(n == 11 && near(xf, turned(&IDENTITY, PIVOT, 0.08, false)), "{n} {xf:?}");
+    assert!(
+        n == 11 && near(xf, turned(&IDENTITY, PIVOT, 0.08, false)),
+        "{n} {xf:?}"
+    );
     assert_eq!(r.clock.now(), t0 + 8 * SEC);
     r.stage.stop().expect("clean stop");
 }
@@ -276,27 +389,40 @@ fn an_item_no_view_shows_is_not_written_and_has_the_angle_of_now_when_one_shows_
     r.spin(0.01, t0, 100.0);
     r.step(600_000_000);
     assert_eq!(r.written().0, 1);
-    // Hidden: nothing for it, however long.
-    r.request(ShellRequest::Visible { item: dial, visible: Visible::Shown(false) });
+    r.request(ShellRequest::Visible {
+        item: dial,
+        visible: Visible::Shown(false),
+    });
     r.step(10 * SEC);
     let (n, xf) = r.written();
-    assert!(n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)), "hidden, it keeps what it had: {n} {xf:?}");
-    // Shown again: written at the angle of now (10.6 s: 0.106 rad) by the turn that shows it,
-    // before any frame — the clock has not moved.
-    r.request(ShellRequest::Visible { item: dial, visible: Visible::Shown(true) });
+    assert!(
+        n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)),
+        "hidden, it keeps what it had: {n} {xf:?}"
+    );
+    r.request(ShellRequest::Visible {
+        item: dial,
+        visible: Visible::Shown(true),
+    });
     let (n, xf) = r.written();
-    assert!(n == 2 && near(xf, turned(&IDENTITY, PIVOT, 0.106, false)), "{n} {xf:?}");
-    // The camera elsewhere (the dial outside the view and its margin): nothing again.
+    assert!(
+        n == 2 && near(xf, turned(&IDENTITY, PIVOT, 0.106, false)),
+        "{n} {xf:?}"
+    );
     r.camera([5000.0, 0.0], 1.0);
     r.step(5 * SEC);
     assert_eq!(r.written().0, 2);
-    // Back: the angle of now (15.6 s), then its cadence again.
     r.camera([0.0, 0.0], 1.0);
     let (n, xf) = r.written();
-    assert!(n == 3 && near(xf, turned(&IDENTITY, PIVOT, 0.156, false)), "{n} {xf:?}");
+    assert!(
+        n == 3 && near(xf, turned(&IDENTITY, PIVOT, 0.156, false)),
+        "{n} {xf:?}"
+    );
     r.step(500_000_000);
     let (n, xf) = r.written();
-    assert!(n == 4 && near(xf, turned(&IDENTITY, PIVOT, 0.161, false)), "{n} {xf:?}");
+    assert!(
+        n == 4 && near(xf, turned(&IDENTITY, PIVOT, 0.161, false)),
+        "{n} {xf:?}"
+    );
     assert_eq!(r.clock.now(), t0 + 16_100_000_000);
     r.stage.stop().expect("clean stop");
 }
@@ -305,36 +431,51 @@ fn an_item_no_view_shows_is_not_written_and_has_the_angle_of_now_when_one_shows_
 fn a_rate_of_zero_rests_and_a_later_transform_turn_or_removal_replaces_a_turn() {
     let mut r = start();
     let moved = [1.0, 0.0, 0.0, 1.0, 5.0, 7.0];
-    // Rate 0: the node at the transform given, nothing kept, nothing ever written.
     let t0 = r.clock.now();
-    r.props(vec![PropPatch::Spin { slot: NODE, xf: moved, pivot: PIVOT, rate: 0.0, epoch: t0, radius: 100.0, upright: false }]);
+    r.props(vec![PropPatch::Spin {
+        slot: NODE,
+        xf: moved,
+        pivot: PIVOT,
+        rate: 0.0,
+        epoch: t0,
+        radius: 100.0,
+        upright: false,
+    }]);
     assert_eq!(r.spinning(), 0);
     r.step(5 * SEC);
     let (n, xf) = r.written();
     assert!(n == 0 && near(xf, moved), "{n} {xf:?}");
-    // A turn whose epoch lies 20 s back starts at the angle of now, 0.2 rad.
     let t1 = r.clock.now();
     r.spin(0.01, t1 - 20 * SEC, 100.0);
     let (n, xf) = r.written();
-    assert!(n == 0 && near(xf, turned(&IDENTITY, PIVOT, 0.2, false)), "{n} {xf:?}");
+    assert!(
+        n == 0 && near(xf, turned(&IDENTITY, PIVOT, 0.2, false)),
+        "{n} {xf:?}"
+    );
     r.step(600_000_000);
     let (n, xf) = r.written();
-    assert!(n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.205, false)), "{n} {xf:?}");
-    // A later `SetLocal`: the node rests there, the turn is over.
-    r.props(vec![PropPatch::SetLocal { slot: NODE, xf: moved }]);
+    assert!(
+        n == 1 && near(xf, turned(&IDENTITY, PIVOT, 0.205, false)),
+        "{n} {xf:?}"
+    );
+    r.props(vec![PropPatch::SetLocal {
+        slot: NODE,
+        xf: moved,
+    }]);
     assert_eq!(r.spinning(), 0);
     r.step(5 * SEC);
     let (n, xf) = r.written();
     assert!(n == 1 && near(xf, moved), "{n} {xf:?}");
-    // A later `Spin` replaces a `Spin`: one turn, at the new rate (0.02 rad/s: every 0.25 s).
     let t2 = r.clock.now();
     r.spin(0.01, t2, 100.0);
     r.spin(0.02, t2, 100.0);
     assert_eq!(r.spinning(), 1);
     r.step(300_000_000);
     let (n, xf) = r.written();
-    assert!(n == 2 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)), "{n} {xf:?}");
-    // The node removed: nothing turns.
+    assert!(
+        n == 2 && near(xf, turned(&IDENTITY, PIVOT, 0.005, false)),
+        "{n} {xf:?}"
+    );
     r.props(vec![PropPatch::Remove { slot: NODE }]);
     assert_eq!(r.spinning(), 0);
     r.step(SEC);
@@ -345,31 +486,71 @@ fn a_rate_of_zero_rests_and_a_later_transform_turn_or_removal_replaces_a_turn() 
 #[test]
 fn an_upright_node_goes_round_without_turning_and_is_written_in_its_dials_turn() {
     let mut r = start();
-    // A label beside the dial (a node of its own in the item's space, not in the dial's): 80 px
-    // right of the pivot, with the dial's rate, epoch and radius, upright.
     const LABEL: u32 = NODE + 1;
     let at = [1.0, 0.0, 0.0, 1.0, 180.0, 100.0];
     let t0 = r.clock.now();
     r.props(vec![
-        PropPatch::Add { slot: LABEL, parent: NONE, xf: at, flags: 0, opacity: 1.0 },
-        PropPatch::Spin { slot: NODE, xf: IDENTITY, pivot: PIVOT, rate: 0.01, epoch: t0, radius: 100.0, upright: false },
-        PropPatch::Spin { slot: LABEL, xf: at, pivot: PIVOT, rate: 0.01, epoch: t0, radius: 100.0, upright: true },
+        PropPatch::Add {
+            slot: LABEL,
+            parent: NONE,
+            xf: at,
+            flags: 0,
+            opacity: 1.0,
+        },
+        PropPatch::Spin {
+            slot: NODE,
+            xf: IDENTITY,
+            pivot: PIVOT,
+            rate: 0.01,
+            epoch: t0,
+            radius: 100.0,
+            upright: false,
+        },
+        PropPatch::Spin {
+            slot: LABEL,
+            xf: at,
+            pivot: PIVOT,
+            rate: 0.01,
+            epoch: t0,
+            radius: 100.0,
+            upright: true,
+        },
     ]);
     assert_eq!(r.spinning(), 2);
-    // Twelve writes, one each half second: at every one the label is written in the dial's turn
-    // — the same instant, the same angle —, its axes are exactly the ones it had (no rotation at
-    // all), and its origin is where the dial's turn puts that point.
     for k in 1..=12u64 {
         r.step(500_000_000);
-        let (n, dial, label, written) = r.call(|s| (s.spin_counts()[0], s.node_transform(NODE).expect("dial"), s.node_transform(LABEL).expect("label"), (s.spin_written(NODE), s.spin_written(LABEL))));
+        let (n, dial, label, written) = r.call(|s| {
+            (
+                s.spin_counts()[0],
+                s.node_transform(NODE).expect("dial"),
+                s.node_transform(LABEL).expect("label"),
+                (s.spin_written(NODE), s.spin_written(LABEL)),
+            )
+        });
         assert_eq!(n, 2 * k, "both written at each of {k} half seconds");
-        let (Some((angle, when)), Some(label_written)) = written else { panic!("both turn") };
-        assert_eq!((angle, when), label_written, "in the same turn, at the same angle");
+        let (Some((angle, when)), Some(label_written)) = written else {
+            panic!("both turn")
+        };
+        assert_eq!(
+            (angle, when),
+            label_written,
+            "in the same turn, at the same angle"
+        );
         assert_eq!(when, t0 + k * 500_000_000);
-        assert_eq!(label[..4], [1.0, 0.0, 0.0, 1.0], "upright to the bit at write {k}");
+        assert_eq!(
+            label[..4],
+            [1.0, 0.0, 0.0, 1.0],
+            "upright to the bit at write {k}"
+        );
         let origin = lince_stage::scene::nodes::apply(&dial, [180.0, 100.0]);
-        assert!((label[4] - origin[0]).abs() < 1e-3 && (label[5] - origin[1]).abs() < 1e-3, "it went round with the dial: {label:?} against {origin:?}");
-        assert!(near(dial, turned(&IDENTITY, PIVOT, 0.005 * k as f64, false)), "the dial itself turns");
+        assert!(
+            (label[4] - origin[0]).abs() < 1e-3 && (label[5] - origin[1]).abs() < 1e-3,
+            "it went round with the dial: {label:?} against {origin:?}"
+        );
+        assert!(
+            near(dial, turned(&IDENTITY, PIVOT, 0.005 * k as f64, false)),
+            "the dial itself turns"
+        );
     }
     r.stage.stop().expect("clean stop");
 }
@@ -378,19 +559,53 @@ fn an_upright_node_goes_round_without_turning_and_is_written_in_its_dials_turn()
 fn hit_regions_and_cards_beside_the_nodes_points_follow_each_write() {
     let mut r = start();
     let dial = r.dial;
-    // A control at the right end of the dial, in the node's space, over the dial's body; and a
-    // card beside the node's point there.
     let map = Arc::new(HitMap::new(vec![
-        HitRegion::rect([0.0, 0.0, 200.0, 200.0], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default),
-        HitRegion { node: NODE, ..HitRegion::rect([165.0, 90.0, 30.0, 20.0], NodeRef(7), 1, hit_flags::CLICK, CursorShape::Pointer) },
+        HitRegion::rect(
+            [0.0, 0.0, 200.0, 200.0],
+            NodeRef(1),
+            1,
+            hit_flags::CLICK,
+            CursorShape::Default,
+        ),
+        HitRegion {
+            node: NODE,
+            ..HitRegion::rect(
+                [165.0, 90.0, 30.0, 20.0],
+                NodeRef(7),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            )
+        },
     ]));
-    r.txn(|t| t.items.push(ItemUpdate { item: dial, hit: Some(map), ..Default::default() }));
-    let rows = vec![SpawnRow { key: 1, record: 1, order: 1, group: [lince_wire::NO_GROUP; 2], size: CARD, title: "card".into(), colour: 0xFF30_3030 }];
-    r.request(ShellRequest::Spawn { owner: dial, batch: 1, rows, mode: SpawnMode::AtSource });
+    r.txn(|t| {
+        t.items.push(ItemUpdate {
+            item: dial,
+            hit: Some(map),
+            ..Default::default()
+        })
+    });
+    let rows = vec![SpawnRow {
+        key: 1,
+        record: 1,
+        order: 1,
+        group: [lince_wire::NO_GROUP; 2],
+        size: CARD,
+        title: "card".into(),
+        colour: 0xFF30_3030,
+    }];
+    r.request(ShellRequest::Spawn {
+        owner: dial,
+        batch: 1,
+        rows,
+        mode: SpawnMode::AtSource,
+    });
     let deadline = Instant::now() + PATIENCE;
     let card = loop {
         let spawned = std::iter::from_fn(|| r.content.ui_rx.recv()).find_map(|e| match e {
-            UiEvent::Spawned { owner, items, .. } if owner == dial => items.first().map(|(_, item)| *item),
+            UiEvent::Spawned { owner, items, .. } if owner == dial => {
+                items.first().map(|(_, item)| *item)
+            }
             _ => None,
         });
         if let Some(card) = spawned {
@@ -399,51 +614,110 @@ fn hit_regions_and_cards_beside_the_nodes_points_follow_each_write() {
         assert!(Instant::now() < deadline, "the card is spawned");
         std::thread::sleep(Duration::from_millis(2));
     };
-    let layout = AnchoredLayout { node: NODE, centre: PIVOT, radius: 80.0, slide: false, string: Some(StyleId(2)), ..AnchoredLayout::default() };
-    r.request(ShellRequest::Arrange { owner: dial, arrangement: Arrangement::Anchored(layout) });
-    r.request(ShellRequest::CardAnchors { owner: dial, points: vec![CardPoint { key: 1, at: [180.0, 100.0], colour: 0x7340_4040 }] });
+    let layout = AnchoredLayout {
+        node: NODE,
+        centre: PIVOT,
+        radius: 80.0,
+        slide: false,
+        string: Some(StyleId(2)),
+        ..AnchoredLayout::default()
+    };
+    r.request(ShellRequest::Arrange {
+        owner: dial,
+        arrangement: Arrangement::Anchored(layout),
+    });
+    r.request(ShellRequest::CardAnchors {
+        owner: dial,
+        points: vec![CardPoint {
+            key: 1,
+            at: [180.0, 100.0],
+            colour: 0x7340_4040,
+        }],
+    });
     r.wait_box(card, "the card right of the face", ([170.0, 0.0], CARD));
     r.shown();
-    assert_eq!(r.press([480.0, 240.0]), NodeRef(7), "the control at the right end");
-    // A quarter turn in 90 refreshes. The rim moves more than half a pixel per refresh, so the
-    // cadence is the output's: a write at each refresh, 90 of them.
+    assert_eq!(
+        r.press([480.0, 240.0]),
+        NodeRef(7),
+        "the control at the right end"
+    );
     let rate = FRAC_PI_2 / (90.0 * PERIOD as f64 * 1e-9);
     let t0 = r.clock.now();
     r.spin(rate, t0, 80.0);
     r.step(90 * PERIOD);
     let (n, xf) = r.written();
-    assert!(n == 90 && near(xf, turned(&IDENTITY, PIVOT, FRAC_PI_2, false)), "{n} {xf:?}");
-    // The control is at the bottom of the dial now — item (90..110, 165..195) — and no longer at
-    // the right end, where the body takes the press.
-    assert_eq!(r.press([400.0, 320.0]), NodeRef(7), "the control went round with its node");
-    assert_eq!(r.press([480.0, 240.0]), NodeRef(1), "the body where the control was");
-    // The card went round with its point: below the face.
+    assert!(
+        n == 90 && near(xf, turned(&IDENTITY, PIVOT, FRAC_PI_2, false)),
+        "{n} {xf:?}"
+    );
+    assert_eq!(
+        r.press([400.0, 320.0]),
+        NodeRef(7),
+        "the control went round with its node"
+    );
+    assert_eq!(
+        r.press([480.0, 240.0]),
+        NodeRef(1),
+        "the body where the control was"
+    );
     r.wait_box(card, "the card below the face", ([0.0, 130.0], CARD));
     r.stage.stop().expect("clean stop");
 }
 
-/// Measures the Stage's own side of a turn (run under the measuring lock, `-- --ignored
+/// Measures the Stage's own side of a turn (build with `--features measure`, `-- --ignored
 /// --nocapture`): the look a turn of the Stage pays while a node turns and no write is due, and a
 /// write — the node's table entry and the damage — alone and with 12 cards resting beside the
 /// node's points, each placed again. Three runs of 200,000 looks and 2,000 writes each; the clock
 /// is the test's, moved on by one interval before each write.
 #[test]
-#[ignore = "a measurement: run under the measuring lock"]
+#[cfg(feature = "measure")]
+#[ignore = "a measurement: build with --features measure"]
 fn measure_a_look_and_a_write_of_a_node_the_stage_turns() {
     for cards in [0u64, 12] {
         let mut r = start();
         let dial = r.dial;
         if cards > 0 {
-            let rows: Vec<SpawnRow> = (1..=cards).map(|key| SpawnRow { key, record: key, order: key as u32, group: [lince_wire::NO_GROUP; 2], size: CARD, title: "card".into(), colour: 0xFF30_3030 }).collect();
-            r.request(ShellRequest::Spawn { owner: dial, batch: 1, rows, mode: SpawnMode::AtSource });
-            let layout = AnchoredLayout { node: NODE, centre: PIVOT, radius: 80.0, slide: false, string: Some(StyleId(2)), ..AnchoredLayout::default() };
-            r.request(ShellRequest::Arrange { owner: dial, arrangement: Arrangement::Anchored(layout) });
-            // The points round the rim, as a dial's entries are.
+            let rows: Vec<SpawnRow> = (1..=cards)
+                .map(|key| SpawnRow {
+                    key,
+                    record: key,
+                    order: key as u32,
+                    group: [lince_wire::NO_GROUP; 2],
+                    size: CARD,
+                    title: "card".into(),
+                    colour: 0xFF30_3030,
+                })
+                .collect();
+            r.request(ShellRequest::Spawn {
+                owner: dial,
+                batch: 1,
+                rows,
+                mode: SpawnMode::AtSource,
+            });
+            let layout = AnchoredLayout {
+                node: NODE,
+                centre: PIVOT,
+                radius: 80.0,
+                slide: false,
+                string: Some(StyleId(2)),
+                ..AnchoredLayout::default()
+            };
+            r.request(ShellRequest::Arrange {
+                owner: dial,
+                arrangement: Arrangement::Anchored(layout),
+            });
             let points = (1..=cards).map(|key| {
                 let a = key as f32 / cards as f32 * std::f32::consts::TAU;
-                CardPoint { key, at: [100.0 + 80.0 * a.cos(), 100.0 + 80.0 * a.sin()], colour: 0x7340_4040 }
+                CardPoint {
+                    key,
+                    at: [100.0 + 80.0 * a.cos(), 100.0 + 80.0 * a.sin()],
+                    colour: 0x7340_4040,
+                }
             });
-            r.request(ShellRequest::CardAnchors { owner: dial, points: points.collect() });
+            r.request(ShellRequest::CardAnchors {
+                owner: dial,
+                points: points.collect(),
+            });
             r.step(4 * PERIOD);
         }
         let t0 = r.clock.now();
@@ -454,7 +728,10 @@ fn measure_a_look_and_a_write_of_a_node_the_stage_turns() {
             let (look, write) = r.call(move |s| {
                 let t = Instant::now();
                 for _ in 0..200_000 {
-                    assert!(!std::hint::black_box(s.spins_due()), "nothing is due while the clock stands");
+                    assert!(
+                        !std::hint::black_box(s.spins_due()),
+                        "nothing is due while the clock stands"
+                    );
                 }
                 let look = t.elapsed().as_nanos() as f64 / 200_000.0;
                 let t = Instant::now();
@@ -470,7 +747,15 @@ fn measure_a_look_and_a_write_of_a_node_the_stage_turns() {
         }
         looks.sort_by(f64::total_cmp);
         writes.sort_by(f64::total_cmp);
-        println!("{cards} cards beside the node: a look with nothing due {:.0} ns [{:.0}–{:.0}]; a write {:.2} µs [{:.2}–{:.2}]", looks[1], looks[0], looks[2], writes[1] / 1e3, writes[0] / 1e3, writes[2] / 1e3);
+        println!(
+            "{cards} cards beside the node: a look with nothing due {:.0} ns [{:.0}–{:.0}]; a write {:.2} µs [{:.2}–{:.2}]",
+            looks[1],
+            looks[0],
+            looks[2],
+            writes[1] / 1e3,
+            writes[0] / 1e3,
+            writes[2] / 1e3
+        );
         r.stage.stop().expect("clean stop");
     }
 }

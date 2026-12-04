@@ -84,7 +84,10 @@ fn snapshot_name(seq: u64) -> String {
 }
 
 fn number(name: &str, prefix: &str, suffix: &str) -> Option<u64> {
-    name.strip_prefix(prefix)?.strip_suffix(suffix)?.parse().ok()
+    name.strip_prefix(prefix)?
+        .strip_suffix(suffix)?
+        .parse()
+        .ok()
 }
 
 fn sync_dir(dir: &Path) -> io::Result<()> {
@@ -96,20 +99,33 @@ impl DirStorage {
     /// snapshot files left half-written by a crash.
     pub fn open(dir: &Path) -> io::Result<DirStorage> {
         fs::create_dir_all(dir)?;
-        let lock = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("lock"))?;
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join("lock"))?;
         lock.try_lock().map_err(|e| match e {
-            fs::TryLockError::WouldBlock => {
-                io::Error::new(io::ErrorKind::WouldBlock, format!("{} is open in another journal", dir.display()))
-            }
+            fs::TryLockError::WouldBlock => io::Error::new(
+                io::ErrorKind::WouldBlock,
+                format!("{} is open in another journal", dir.display()),
+            ),
             fs::TryLockError::Error(e) => e,
         })?;
         for entry in fs::read_dir(dir)? {
             let name = entry?.file_name();
-            if name.to_str().is_some_and(|n| n.starts_with("snapshot-") && n.ends_with(".tmp")) {
+            if name
+                .to_str()
+                .is_some_and(|n| n.starts_with("snapshot-") && n.ends_with(".tmp"))
+            {
                 fs::remove_file(dir.join(&name))?;
             }
         }
-        Ok(DirStorage { dir: dir.to_path_buf(), current: None, named: Arc::new(AtomicBool::new(false)), _lock: lock })
+        Ok(DirStorage {
+            dir: dir.to_path_buf(),
+            current: None,
+            named: Arc::new(AtomicBool::new(false)),
+            _lock: lock,
+        })
     }
 
     /// The directory.
@@ -145,7 +161,11 @@ impl Storage for DirStorage {
 
     fn begin_segment(&mut self, base: u64, header: &[u8]) -> io::Result<()> {
         let path = self.dir.join(segment_name(base));
-        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&path)?;
         file.write_all(header)?;
         self.current = Some(Arc::new(file));
         self.named = Arc::new(AtomicBool::new(false));
@@ -154,7 +174,6 @@ impl Storage for DirStorage {
 
     fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
         match &self.current {
-            // `Write` is implemented for `&File`: the syncer holds the same file meanwhile.
             Some(file) => (&**file).write_all(bytes),
             None => Err(io::Error::other("no journal segment is open")),
         }
@@ -162,7 +181,11 @@ impl Storage for DirStorage {
 
     fn sync_job(&mut self) -> io::Result<Box<dyn Fsync>> {
         match &self.current {
-            Some(file) => Ok(Box::new(DirSync { file: Arc::clone(file), named: Arc::clone(&self.named), dir: self.dir.clone() })),
+            Some(file) => Ok(Box::new(DirSync {
+                file: Arc::clone(file),
+                named: Arc::clone(&self.named),
+                dir: self.dir.clone(),
+            })),
             None => Err(io::Error::other("no journal segment is open")),
         }
     }
@@ -176,7 +199,9 @@ impl Storage for DirStorage {
     }
 
     fn snapshot_writer(&self) -> Box<dyn SnapshotWriter> {
-        Box::new(DirSnapshotWriter { dir: self.dir.clone() })
+        Box::new(DirSnapshotWriter {
+            dir: self.dir.clone(),
+        })
     }
 }
 
@@ -189,7 +214,6 @@ struct DirSync {
 impl Fsync for DirSync {
     fn run(self: Box<Self>) -> io::Result<()> {
         self.file.sync_data()?;
-        // The first sync of a segment also makes its name durable.
         if !self.named.load(Ordering::Acquire) {
             sync_dir(&self.dir)?;
             self.named.store(true, Ordering::Release);
@@ -205,7 +229,11 @@ struct DirSnapshotWriter {
 impl SnapshotWriter for DirSnapshotWriter {
     fn write(&mut self, seq: u64, bytes: &[u8]) -> io::Result<()> {
         let temp = self.dir.join(format!("snapshot-{seq:020}.tmp"));
-        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
@@ -214,7 +242,10 @@ impl SnapshotWriter for DirSnapshotWriter {
     }
 
     fn remove(&mut self, snapshots: &[u64], segments: &[u64]) -> io::Result<()> {
-        let names = snapshots.iter().map(|s| snapshot_name(*s)).chain(segments.iter().map(|b| segment_name(*b)));
+        let names = snapshots
+            .iter()
+            .map(|s| snapshot_name(*s))
+            .chain(segments.iter().map(|b| segment_name(*b)));
         for name in names {
             match fs::remove_file(self.dir.join(name)) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -233,18 +264,36 @@ mod tests {
     fn files_and_the_lock() {
         let dir = tempfile::tempdir().expect("temp dir");
         let mut s = DirStorage::open(dir.path()).expect("open");
-        assert!(DirStorage::open(dir.path()).is_err(), "a second journal on the same directory is refused");
+        assert!(
+            DirStorage::open(dir.path()).is_err(),
+            "a second journal on the same directory is refused"
+        );
         s.begin_segment(1, b"head").expect("segment");
         s.append(b"-tail").expect("append");
         s.sync().expect("sync");
         s.snapshot_writer().write(7, b"snap").expect("snapshot");
-        fs::write(dir.path().join("snapshot-00000000000000000009.tmp"), b"half").expect("temp");
-        assert_eq!(s.list().expect("list"), Listing { snapshots: vec![7], segments: vec![1] });
+        fs::write(
+            dir.path().join("snapshot-00000000000000000009.tmp"),
+            b"half",
+        )
+        .expect("temp");
+        assert_eq!(
+            s.list().expect("list"),
+            Listing {
+                snapshots: vec![7],
+                segments: vec![1]
+            }
+        );
         assert_eq!(s.read_segment(1).expect("read"), b"head-tail");
         assert_eq!(s.read_snapshot(7).expect("read"), b"snap");
         drop(s);
         let s = DirStorage::open(dir.path()).expect("reopen after the lock is released");
-        assert!(!dir.path().join("snapshot-00000000000000000009.tmp").exists(), "half-written snapshots are removed");
+        assert!(
+            !dir.path()
+                .join("snapshot-00000000000000000009.tmp")
+                .exists(),
+            "half-written snapshots are removed"
+        );
         assert_eq!(s.list().expect("list").snapshots, [7]);
     }
 }

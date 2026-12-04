@@ -53,7 +53,10 @@ pub struct Listed {
 /// The rule that decided.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
-    #[allow(dead_code, reason = "read by the opening rules' list (chunk 5d: which rule matched) once it is installed")]
+    #[allow(
+        dead_code,
+        reason = "read by the opening rules' list (chunk 5d: which rule matched) once it is installed"
+    )]
     pub uid: Arc<str>,
     pub title: Arc<str>,
     pub revision: u64,
@@ -97,12 +100,19 @@ impl Catalog {
             match &listed.rule {
                 Ok(rule) if rule.matches(&metadata) => {
                     decision.properties = rule.properties.clone();
-                    decision.matched = Some(Match { uid: listed.uid.clone(), title: listed.title.clone(), revision: rule.revision });
+                    decision.matched = Some(Match {
+                        uid: listed.uid.clone(),
+                        title: listed.title.clone(),
+                        revision: rule.revision,
+                    });
                     break;
                 }
                 Ok(_) => {}
                 Err(why) => {
-                    decision.warning = Some(format!("Opening rule {} is unavailable: {why}", listed.title));
+                    decision.warning = Some(format!(
+                        "Opening rule {} is unavailable: {why}",
+                        listed.title
+                    ));
                     break;
                 }
             }
@@ -121,11 +131,26 @@ pub fn parse(extension: &str) -> Result<Rule, String> {
 /// The order a document's `opening_rules` names: the uids, without repeats, at most
 /// [`MAX_RULES`]. A list that breaks the product's bounds names nothing.
 pub fn order_of(doc: &serde_json::Map<String, serde_json::Value>) -> Vec<Arc<str>> {
-    let Some(list) = doc.get("opening_rules").and_then(serde_json::Value::as_array) else { return Vec::new() };
-    let uids: Vec<Arc<str>> = list.iter().filter_map(serde_json::Value::as_str).map(Arc::from).collect();
+    let Some(list) = doc
+        .get("opening_rules")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let uids: Vec<Arc<str>> = list
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .map(Arc::from)
+        .collect();
     let distinct: std::collections::BTreeSet<&Arc<str>> = uids.iter().collect();
-    if uids.len() != list.len() || uids.len() > MAX_RULES || distinct.len() != uids.len() || uids.iter().any(|uid| !nucleus::valid_uid(uid, "r")) {
-        eprintln!("lince-interface: interface settings: opening_rules must name up to {MAX_RULES} distinct Records");
+    if uids.len() != list.len()
+        || uids.len() > MAX_RULES
+        || distinct.len() != uids.len()
+        || uids.iter().any(|uid| !nucleus::valid_uid(uid, "r"))
+    {
+        eprintln!(
+            "lince-interface: interface settings: opening_rules must name up to {MAX_RULES} distinct Records"
+        );
         return Vec::new();
     }
     uids
@@ -134,7 +159,11 @@ pub fn order_of(doc: &serde_json::Map<String, serde_json::Value>) -> Vec<Arc<str
 /// The order in a data directory's interface document; nothing with no file or one that does not
 /// read (the bindings' reader says why).
 pub fn read_order(path: &Path) -> Vec<Arc<str>> {
-    std::fs::read(path).ok().and_then(|bytes| crate::commands::fields(&bytes).ok()).map(|doc| order_of(&doc)).unwrap_or_default()
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| crate::commands::fields(&bytes).ok())
+        .map(|doc| order_of(&doc))
+        .unwrap_or_default()
 }
 
 /// The rule Records Content holds now: the listed ones in order, and the others.
@@ -142,7 +171,10 @@ pub fn read_order(path: &Path) -> Vec<Arc<str>> {
 pub struct Rows {
     pub catalog: Catalog,
     /// Records with the extension that the order does not name (the list's "Add existing").
-    #[allow(dead_code, reason = "read by the opening rules' list (chunk 5d) once it is installed")]
+    #[allow(
+        dead_code,
+        reason = "read by the opening rules' list (chunk 5d) once it is installed"
+    )]
     pub unlisted: Vec<Listed>,
 }
 
@@ -162,7 +194,10 @@ pub struct Installed {
 
 impl std::fmt::Debug for Installed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Installed").field("sub", &self.sub).field("order", &self.order.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Installed")
+            .field("sub", &self.sub)
+            .field("order", &self.order.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -172,19 +207,43 @@ const MOST: u32 = 1_024;
 /// Opens the rules' query and keeps the glue's catalogue current: read again when the rule
 /// Records change or the order does, handed over only when it differs. `order` is the interface
 /// document's at start; `adder` the way to the Stage thread (`None`: nothing is handed over).
-pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, order: Vec<Arc<str>>, adder: Option<Adder>) {
+pub fn install(
+    w: &mut World,
+    uids: Arc<Mutex<Interner>>,
+    order: Vec<Arc<str>>,
+    adder: Option<Adder>,
+) {
     let sub = w.own_sub();
     let (extension, head) = (w.schema.id("extension"), w.schema.id("head"));
     let fields: Arc<[FieldId]> = [extension, head].into_iter().flatten().collect();
-    w.subscribe(sub, Arc::from(crate::adapter::opening::query(crate::adapter::opening::RULE)), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, head, uids, order: RefCell::new(order), sent: RefCell::new(None), rows: RefCell::new(Rows::default()), adder });
+    w.subscribe(
+        sub,
+        Arc::from(crate::adapter::opening::query(
+            crate::adapter::opening::RULE,
+        )),
+        SubDemand {
+            live: true,
+            window: 0..MOST,
+            fields,
+            keys_only: false,
+        },
+    );
+    let installed = Rc::new(Installed {
+        sub,
+        extension,
+        head,
+        uids,
+        order: RefCell::new(order),
+        sent: RefCell::new(None),
+        rows: RefCell::new(Rows::default()),
+        adder,
+    });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     w.within(root, |w| {
         w.effect(move |w| {
             let rows = read(w, &installed);
             installed.took(rows);
-            // The opening rules' list shows them (chunk 5d).
             w.untrack(crate::desktop_settings::opening_changed);
         });
     });
@@ -210,33 +269,86 @@ fn read(w: &mut World, i: &Installed) -> Rows {
     let keys = w.sub_keys(i.sub);
     let mut found: Vec<(RecordId, Listed)> = Vec::with_capacity(keys.len());
     for key in keys {
-        let record = w.store.subs.get(&i.sub).and_then(|s| s.records.get(&key).copied()).unwrap_or(key);
-        let extension = i.extension.map(|f| w.cell(record, f).display()).unwrap_or_default();
-        let title = i.head.map(|f| w.cell(record, f).display()).unwrap_or_default();
-        let Some(uid) = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned() else { continue };
-        found.push((record, Listed { uid, title, rule: parse(&extension) }));
+        let record = w
+            .store
+            .subs
+            .get(&i.sub)
+            .and_then(|s| s.records.get(&key).copied())
+            .unwrap_or(key);
+        let extension = i
+            .extension
+            .map(|f| w.cell(record, f).display())
+            .unwrap_or_default();
+        let title = i
+            .head
+            .map(|f| w.cell(record, f).display())
+            .unwrap_or_default();
+        let Some(uid) = i
+            .uids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .uid(record)
+            .cloned()
+        else {
+            continue;
+        };
+        found.push((
+            record,
+            Listed {
+                uid,
+                title,
+                rule: parse(&extension),
+            },
+        ));
     }
     let order = i.order.borrow();
     let rules = order
         .iter()
-        .map(|uid| found.iter().find(|(_, l)| l.uid == *uid).map(|(_, l)| l.clone()).unwrap_or_else(|| Listed { uid: uid.clone(), title: uid.clone(), rule: Err(NOT_LOADED.into()) }))
+        .map(|uid| {
+            found
+                .iter()
+                .find(|(_, l)| l.uid == *uid)
+                .map(|(_, l)| l.clone())
+                .unwrap_or_else(|| Listed {
+                    uid: uid.clone(),
+                    title: uid.clone(),
+                    rule: Err(NOT_LOADED.into()),
+                })
+        })
         .collect();
-    let mut unlisted: Vec<Listed> = found.into_iter().map(|(_, l)| l).filter(|l| !order.contains(&l.uid)).collect();
+    let mut unlisted: Vec<Listed> = found
+        .into_iter()
+        .map(|(_, l)| l)
+        .filter(|l| !order.contains(&l.uid))
+        .collect();
     unlisted.sort_by(|a, b| a.title.cmp(&b.title).then_with(|| a.uid.cmp(&b.uid)));
-    Rows { catalog: Catalog { rules }, unlisted }
+    Rows {
+        catalog: Catalog { rules },
+        unlisted,
+    }
 }
 
 /// The rules as last read: the listed ones in order and the others (an editor's list).
-#[allow(dead_code, reason = "called by the opening rules' list and editor (chunk 5d) once they are installed")]
+#[allow(
+    dead_code,
+    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
+)]
 pub fn rows(w: &World) -> Rows {
-    w.ext::<Installed>().map(|i| i.rows.borrow().clone()).unwrap_or_default()
+    w.ext::<Installed>()
+        .map(|i| i.rows.borrow().clone())
+        .unwrap_or_default()
 }
 
 /// The order changed (the list's editor saved the interface document): the rules are read again
 /// in it and the glue follows.
-#[allow(dead_code, reason = "called by the opening rules' list and editor (chunk 5d) once they are installed")]
+#[allow(
+    dead_code,
+    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
+)]
 pub fn set_order(w: &mut World, order: Vec<Arc<str>>) {
-    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     *i.order.borrow_mut() = order;
     let rows = w.untrack(|w| read(w, &i));
     i.took(rows);
@@ -245,8 +357,15 @@ pub fn set_order(w: &mut World, order: Vec<Arc<str>>) {
 /// Stores `rule` on Record `record` at its next revision (the rule's editor): the action
 /// `save-opening`, whose receipt says what became of it (`World::receipt`). The rule is checked
 /// first; a rule that breaks a bound is not sent.
-#[allow(dead_code, reason = "called by the opening rules' list and editor (chunk 5d) once they are installed")]
-pub fn save(w: &mut World, record: RecordId, rule: &Rule) -> Result<lince_content::bus::MutationId, String> {
+#[allow(
+    dead_code,
+    reason = "called by the opening rules' list and editor (chunk 5d) once they are installed"
+)]
+pub fn save(
+    w: &mut World,
+    record: RecordId,
+    rule: &Rule,
+) -> Result<lince_content::bus::MutationId, String> {
     rule.validate()?;
     let action = serde_json::json!({ "action": "save-opening", "namespace": crate::adapter::opening::RULE, "extension": rule });
     Ok(w.action(Some(record), &action.to_string()))
@@ -255,31 +374,58 @@ pub fn save(w: &mut World, record: RecordId, rule: &Rule) -> Result<lince_conten
 /// Asks for the rule Records again (the list's "Refresh rule Records"): an empty result until the
 /// snapshot comes.
 pub fn refresh(w: &mut World) {
-    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     let fields: Arc<[FieldId]> = [i.extension, i.head].into_iter().flatten().collect();
-    w.subscribe(i.sub, Arc::from(crate::adapter::opening::query(crate::adapter::opening::RULE)), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
+    w.subscribe(
+        i.sub,
+        Arc::from(crate::adapter::opening::query(
+            crate::adapter::opening::RULE,
+        )),
+        SubDemand {
+            live: true,
+            window: 0..MOST,
+            fields,
+            keys_only: false,
+        },
+    );
 }
 
 /// Content's id of the Record `uid` names (the list and the editor name a rule by its uid);
 /// none before the rules are installed.
 pub fn record_of(w: &World, uid: &str) -> Option<RecordId> {
     let i = w.ext::<Installed>()?;
-    Some(i.uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid))
+    Some(
+        i.uids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .id(uid),
+    )
 }
 
 /// The uid of Record `record` (a rule Record just made), once the adapter named it.
 pub fn uid_of(w: &World, record: RecordId) -> Option<Arc<str>> {
     let i = w.ext::<Installed>()?;
-    i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned()
+    i.uids
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .uid(record)
+        .cloned()
 }
 
 /// "Reapply opening rules": the glue decides again for the selected program windows and says
 /// what it did in a line each. False when nothing reaches the Stage thread (no compositor).
 pub fn reapply(w: &mut World) -> bool {
-    let Some(i) = w.ext::<Installed>() else { return false };
+    let Some(i) = w.ext::<Installed>() else {
+        return false;
+    };
     let Some(adder) = &i.adder else { return false };
-    // The command's own id, for a move the Stage refuses (a line names the command).
-    let command = crate::commands::table().iter().position(|c| &*c.id == REAPPLY).and_then(|index| u16::try_from(index).ok()).map_or(0, lince_wire::screen::command::program);
+    let command = crate::commands::table()
+        .iter()
+        .position(|c| &*c.id == REAPPLY)
+        .and_then(|index| u16::try_from(index).ok())
+        .map_or(0, lince_wire::screen::command::program);
     adder.reapply_opening(command, w.poster())
 }
 
@@ -289,24 +435,54 @@ mod tests {
     use nucleus::window_opening::Dimension;
 
     fn rule(app_id: &str, properties: Properties) -> Rule {
-        let condition = nucleus::property_rule::PropertyRule { property: nucleus::property_rule::Property::ApplicationId, value: app_id.into() };
-        Rule { revision: 1, enabled: true, match_all: true, conditions: vec![condition], properties }
+        let condition = nucleus::property_rule::PropertyRule {
+            property: nucleus::property_rule::Property::ApplicationId,
+            value: app_id.into(),
+        };
+        Rule {
+            revision: 1,
+            enabled: true,
+            match_all: true,
+            conditions: vec![condition],
+            properties,
+        }
     }
 
     fn listed(uid: &str, rule: Result<Rule, String>) -> Listed {
-        Listed { uid: Arc::from(uid), title: Arc::from(uid), rule }
+        Listed {
+            uid: Arc::from(uid),
+            title: Arc::from(uid),
+            rule,
+        }
     }
 
     #[test]
     fn the_first_matching_rule_decides_and_a_broken_rule_stops_the_walk() {
-        let wide = Properties { width: Some(Dimension::Pixels(1200)), ..Properties::default() };
-        let floating = Properties { floating: Some(true), ..Properties::default() };
-        let catalog = Catalog { rules: vec![listed("r-1", Ok(rule("org.editor", wide.clone()))), listed("r-2", Ok(rule("org.term", floating.clone()))), listed("r-3", Ok(rule("org.term", wide.clone())))] };
+        let wide = Properties {
+            width: Some(Dimension::Pixels(1200)),
+            ..Properties::default()
+        };
+        let floating = Properties {
+            floating: Some(true),
+            ..Properties::default()
+        };
+        let catalog = Catalog {
+            rules: vec![
+                listed("r-1", Ok(rule("org.editor", wide.clone()))),
+                listed("r-2", Ok(rule("org.term", floating.clone()))),
+                listed("r-3", Ok(rule("org.term", wide.clone()))),
+            ],
+        };
         let d = catalog.decide(Some("org.term"), Some("Terminal"));
         assert_eq!(d.properties, floating);
         assert_eq!(d.matched.map(|m| m.uid), Some(Arc::from("r-2")));
         assert_eq!(catalog.decide(Some("org.other"), None), Decision::default());
-        let broken = Catalog { rules: vec![listed("r-0", Err("it does not read".into())), listed("r-2", Ok(rule("org.term", floating)))] };
+        let broken = Catalog {
+            rules: vec![
+                listed("r-0", Err("it does not read".into())),
+                listed("r-2", Ok(rule("org.term", floating))),
+            ],
+        };
         let d = broken.decide(Some("org.term"), None);
         assert!(d.matched.is_none() && d.warning.is_some());
     }
@@ -315,6 +491,11 @@ mod tests {
     fn the_order_is_the_documents_distinct_uids_or_nothing() {
         let doc = |v: serde_json::Value| v.as_object().cloned().expect("an object");
         assert!(order_of(&doc(serde_json::json!({}))).is_empty());
-        assert!(order_of(&doc(serde_json::json!({ "opening_rules": ["not a uid", 4] }))).is_empty());
+        assert!(
+            order_of(&doc(
+                serde_json::json!({ "opening_rules": ["not a uid", 4] })
+            ))
+            .is_empty()
+        );
     }
 }

@@ -10,13 +10,16 @@
 
 use lince_content::vocab::{CoverRect, ScreenPin, Visible};
 use lince_content::world::World;
-use lince_scene::{Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Summary, Text, Value, Visibility, WorldPos, ZAt};
+use lince_scene::{
+    Content, NewPlacement, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Summary, Text,
+    Value, Visibility, WorldPos, ZAt,
+};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::Stage;
+use lince_wire::ItemId;
 use lince_workspace::model::Op;
 use lince_workspace::{Kind, Placement as Place, Show, Workspace};
-use lince_wire::ItemId;
 use std::rc::Rc;
 
 /// The workspace setting that says its defaults were seeded: they are seeded once, so a default
@@ -46,7 +49,10 @@ pub fn kind_name(kind: Kind) -> &'static str {
         Kind::Overview { .. } => Kind::Overview { monitor: None },
         k => k,
     };
-    KINDS.iter().find(|(k, _)| *k == kind).map_or("workspace.unknown", |(_, n)| n)
+    KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or("workspace.unknown", |(_, n)| n)
 }
 
 /// The kind of the workspace components a saved native kind names, if it is one.
@@ -55,11 +61,19 @@ pub fn kind_of(name: &str) -> Option<Kind> {
 }
 
 fn scene_pin(p: ScreenPin) -> Pin {
-    Pin { anchor: p.anchor, offset: p.offset, scale: p.scale }
+    Pin {
+        anchor: p.anchor,
+        offset: p.offset,
+        scale: p.scale,
+    }
 }
 
 fn screen_pin(p: Pin) -> ScreenPin {
-    ScreenPin { anchor: p.anchor, offset: p.offset, scale: p.scale }
+    ScreenPin {
+        anchor: p.anchor,
+        offset: p.offset,
+        scale: p.scale,
+    }
 }
 
 /// The ops that give `workspace` its default elements, or `None` when it has had them (or does
@@ -68,10 +82,18 @@ fn screen_pin(p: Pin) -> ScreenPin {
 /// workspace seeded. A filling element is pinned at the top-left as well, so that it stays on the
 /// screen at its natural size if the user lets it stop filling.
 pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
-    if !scene.workspaces.contains_key(&workspace) || scene.settings.contains_key(&(workspace, Text::from(SEEDED))) {
+    if !scene.workspaces.contains_key(&workspace)
+        || scene
+            .settings
+            .contains_key(&(workspace, Text::from(SEEDED)))
+    {
         return None;
     }
-    Some(seed_ops_with(workspace, |t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))))
+    Some(seed_ops_with(workspace, |t| {
+        !scene
+            .settings
+            .contains_key(&(workspace, Text::from(t.seeded)))
+    }))
 }
 
 /// The ops of [`seed`] for `workspace`, unchecked: for a workspace being created, which the saved
@@ -82,35 +104,74 @@ pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
 }
 
 /// [`seed_ops`], with the default elements of each component crate `component` takes.
-fn seed_ops_with(workspace: Pid, component: impl Fn(&crate::store::ComponentKinds) -> bool) -> Vec<SceneOp> {
+fn seed_ops_with(
+    workspace: Pid,
+    component: impl Fn(&crate::store::ComponentKinds) -> bool,
+) -> Vec<SceneOp> {
     let defaults = Workspace::defaults();
     let pids: Vec<Pid> = defaults.iter().map(|_| Pid::generate()).collect();
-    let pid_of = |kind: Kind| defaults.iter().position(|d| d.kind == kind).map(|i| pids[i]);
+    let pid_of = |kind: Kind| {
+        defaults
+            .iter()
+            .position(|d| d.kind == kind)
+            .map(|i| pids[i])
+    };
     let mut ops = Vec::with_capacity(defaults.len() + 1);
     for (d, &pid) in defaults.iter().zip(&pids) {
         let top_left = Some(scene_pin(ScreenPin::at([0.0, 0.0])));
         let (pin, flags, natural) = match d.placement {
             Place::Pin { pin, size } => (Some(scene_pin(pin)), PlacementFlags::default(), size),
-            Place::Fill(CoverRect::Usable) => (top_left, PlacementFlags::default().with(PlacementFlags::MAXIMISED, true), FILL_NATURAL),
-            Place::Fill(CoverRect::Output) => (top_left, PlacementFlags::default().with(PlacementFlags::FULLSCREEN, true), FILL_NATURAL),
+            Place::Fill(CoverRect::Usable) => (
+                top_left,
+                PlacementFlags::default().with(PlacementFlags::MAXIMISED, true),
+                FILL_NATURAL,
+            ),
+            Place::Fill(CoverRect::Output) => (
+                top_left,
+                PlacementFlags::default().with(PlacementFlags::FULLSCREEN, true),
+                FILL_NATURAL,
+            ),
             Place::Popup => (None, PlacementFlags::default(), POPUP_NATURAL),
         };
         let visibility = match d.show {
             Show::Always => Visibility::Always,
             Show::EditMode => Visibility::EditMode,
             Show::OnRequest => Visibility::OnDemand,
-            Show::RevealedBy(kind, hide_ms) => pid_of(kind).map_or(Visibility::Always, |trigger| Visibility::Reveal { trigger, hide_ms }),
+            Show::RevealedBy(kind, hide_ms) => pid_of(kind).map_or(Visibility::Always, |trigger| {
+                Visibility::Reveal { trigger, hide_ms }
+            }),
         };
-        let mut p = Placement::new(pid, workspace, Content::Native { kind: Text::from(kind_name(d.kind)) }, WorldPos::ORIGIN, natural);
+        let mut p = Placement::new(
+            pid,
+            workspace,
+            Content::Native {
+                kind: Text::from(kind_name(d.kind)),
+            },
+            WorldPos::ORIGIN,
+            natural,
+        );
         p.pin = pin;
         p.flags = flags;
         p.visibility = visibility;
         p.layer = d.layer;
-        // Transparent until Content builds it: an element is drawn by its rows, never as a box.
-        p.summary = Summary { title: Text::from(d.title), colour: 0, accent: 0, icon: 0 };
-        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
+        p.summary = Summary {
+            title: Text::from(d.title),
+            colour: 0,
+            accent: 0,
+            icon: 0,
+        };
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            at: ZAt::Top,
+            area: None,
+            settings: Vec::new(),
+        })));
     }
-    ops.push(SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) });
+    ops.push(SceneOp::Setting {
+        pid: workspace,
+        key: Text::from(SEEDED),
+        value: Some(Value::Bool(true)),
+    });
     for t in crate::store::COMPONENTS.iter().filter(|t| component(t)) {
         ops.extend((t.seed_ops)(workspace, pid_of(Kind::CornerMark)));
     }
@@ -144,7 +205,16 @@ pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
                 return None;
             };
             let kind = kind_of(kind)?;
-            Some(Saved { pid: p.pid, kind, title: p.summary.title.to_string(), natural: p.natural, pin: p.pin.map(screen_pin), flags: p.flags, layer: p.layer, visibility: p.visibility })
+            Some(Saved {
+                pid: p.pid,
+                kind,
+                title: p.summary.title.to_string(),
+                natural: p.natural,
+                pin: p.pin.map(screen_pin),
+                flags: p.flags,
+                layer: p.layer,
+                visibility: p.visibility,
+            })
         })
         .collect()
 }
@@ -167,7 +237,13 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
     let mut placed: Vec<(ItemId, &Saved)> = Vec::with_capacity(saved.len());
     for s in saved {
         let half = [s.natural[0] / 2.0, s.natural[1] / 2.0, 0.0];
-        if let Some(item) = stage.add_item(workspace, Pose::flat(0.0, 0.0), half, 0, Authority::Authored) {
+        if let Some(item) = stage.add_item(
+            workspace,
+            Pose::flat(0.0, 0.0),
+            half,
+            0,
+            Authority::Authored,
+        ) {
             stage.set_item_pid(item, s.pid);
             placed.push((item, s));
         }
@@ -176,29 +252,39 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
         if let Some(pin) = s.pin {
             stage.set_item_pin(item, Some(pin));
         }
-        // Its whole flags, after its pin (stage DS-86): a filling element is fullscreen or
-        // maximised.
         stage.set_item_flags(item, s.flags);
         stage.set_layer(item, s.layer);
         match s.visibility {
             Visibility::Always => stage.set_visible(item, Visible::Always),
             Visibility::EditMode => stage.set_visible(item, Visible::EditMode),
             Visibility::OnDemand => stage.set_visible(item, Visible::Shown(false)),
-            Visibility::Reveal { trigger, hide_ms } => match placed.iter().find(|(_, t)| t.pid == trigger) {
-                Some(&(t, _)) => stage.set_reveal(item, t, hide_ms),
-                None => stage.set_visible(item, Visible::Always),
-            },
+            Visibility::Reveal { trigger, hide_ms } => {
+                match placed.iter().find(|(_, t)| t.pid == trigger) {
+                    Some(&(t, _)) => stage.set_reveal(item, t, hide_ms),
+                    None => stage.set_visible(item, Visible::Always),
+                }
+            }
         }
     }
-    placed.into_iter().map(|(item, s)| Placed { item, pid: s.pid, kind: s.kind, title: s.title.clone() }).collect()
+    placed
+        .into_iter()
+        .map(|(item, s)| Placed {
+            item,
+            pid: s.pid,
+            kind: s.kind,
+            title: s.title.clone(),
+        })
+        .collect()
 }
 
 /// Installs the workspace components in Content and gives each placed element its builder (built as
 /// soon as it shows); `workspace` is the Stage workspace of the canvas they belong to (the
 /// toolbar's percentage follows its zoom).
 pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
-    // The file picker lists folders through trusted Program code (`folders`), never a composition.
-    let env = lince_workspace::Env { folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)), ..lince_workspace::Env::default() };
+    let env = lince_workspace::Env {
+        folders: Some(std::sync::Arc::new(crate::folders::LocalFolders)),
+        ..lince_workspace::Env::default()
+    };
     let components = Workspace::install(w, env);
     for p in placed {
         components.declare(w, p.item, p.kind, &p.title, workspace);
@@ -213,7 +299,12 @@ pub fn declare(w: &mut World, placed: &[Placed], workspace: u8) -> Workspace {
 /// `closing` has let go of what the removed items held (a terminal's session). An item from the
 /// store is added at the centre of the view (P-36). The other operations (workspaces, settings,
 /// bindings, commands) go to `rest` (the workspace model's side, P-41).
-pub fn carry_out(w: &mut World, components: &Workspace, closing: Rc<dyn Fn(&[ItemId])>, rest: Option<Rc<dyn Fn(&mut World, Op)>>) {
+pub fn carry_out(
+    w: &mut World,
+    components: &Workspace,
+    closing: Rc<dyn Fn(&[ItemId])>,
+    rest: Option<Rc<dyn Fn(&mut World, Op)>>,
+) {
     let model = components.model();
     w.on_turn_end(Rc::new(move |w: &mut World| {
         for op in model.take_ops() {
@@ -250,7 +341,11 @@ mod tests {
     fn scene_with_workspace() -> (Scene, Pid) {
         let mut s = Scene::new();
         let ws = Pid::generate();
-        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Graph", 0), settings: Vec::new() }))).expect("a workspace");
+        s.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: SavedWorkspace::new(ws, "Graph", 0),
+            settings: Vec::new(),
+        })))
+        .expect("a workspace");
         (s, ws)
     }
 
@@ -266,7 +361,10 @@ mod tests {
             assert_eq!(kind_name(kind), name);
             assert_eq!(kind_of(name), Some(kind));
         }
-        assert_eq!(kind_name(Kind::Overview { monitor: Some(2) }), "workspace.overview");
+        assert_eq!(
+            kind_name(Kind::Overview { monitor: Some(2) }),
+            "workspace.overview"
+        );
         assert_eq!(kind_of("todo"), None);
     }
 
@@ -280,32 +378,70 @@ mod tests {
         let saved = saved(&s, ws);
         assert_eq!(saved.len(), defaults.len());
         for (d, e) in defaults.iter().zip(&saved) {
-            assert_eq!((d.kind, d.title, d.layer), (e.kind, e.title.as_str(), e.layer), "in the defaults' order");
+            assert_eq!(
+                (d.kind, d.title, d.layer),
+                (e.kind, e.title.as_str(), e.layer),
+                "in the defaults' order"
+            );
         }
         let corner = &saved[0];
         assert_eq!(corner.kind, Kind::CornerMark);
         assert_eq!(corner.pin, Some(lince_workspace::BOTTOM_LEFT));
-        assert!(!corner.flags.has(PlacementFlags::MAXIMISED) && !corner.flags.has(PlacementFlags::FULLSCREEN));
+        assert!(
+            !corner.flags.has(PlacementFlags::MAXIMISED)
+                && !corner.flags.has(PlacementFlags::FULLSCREEN)
+        );
         assert_eq!(corner.visibility, Visibility::Always);
-        // The toolbar is revealed by the corner mark, by its persistent id.
-        let bar = saved.iter().find(|e| e.kind == Kind::Toolbar).expect("the toolbar");
-        assert_eq!(bar.visibility, Visibility::Reveal { trigger: corner.pid, hide_ms: 1000 });
+        let bar = saved
+            .iter()
+            .find(|e| e.kind == Kind::Toolbar)
+            .expect("the toolbar");
+        assert_eq!(
+            bar.visibility,
+            Visibility::Reveal {
+                trigger: corner.pid,
+                hide_ms: 1000
+            }
+        );
         assert_eq!(bar.natural, lince_workspace::toolbar::SIZE);
-        let panel = saved.iter().find(|e| e.kind == Kind::EditPanel).expect("the panel");
-        assert_eq!((panel.flags.has(PlacementFlags::MAXIMISED), panel.visibility), (true, Visibility::EditMode));
-        let dialog = saved.iter().find(|e| e.kind == Kind::DeleteDialog).expect("the dialog");
-        assert_eq!((dialog.flags.has(PlacementFlags::FULLSCREEN), dialog.visibility), (true, Visibility::OnDemand));
-        let tip = saved.iter().find(|e| e.kind == Kind::Tooltip).expect("the tooltip");
+        let panel = saved
+            .iter()
+            .find(|e| e.kind == Kind::EditPanel)
+            .expect("the panel");
+        assert_eq!(
+            (panel.flags.has(PlacementFlags::MAXIMISED), panel.visibility),
+            (true, Visibility::EditMode)
+        );
+        let dialog = saved
+            .iter()
+            .find(|e| e.kind == Kind::DeleteDialog)
+            .expect("the dialog");
+        assert_eq!(
+            (
+                dialog.flags.has(PlacementFlags::FULLSCREEN),
+                dialog.visibility
+            ),
+            (true, Visibility::OnDemand)
+        );
+        let tip = saved
+            .iter()
+            .find(|e| e.kind == Kind::Tooltip)
+            .expect("the tooltip");
         assert_eq!((tip.pin, tip.flags), (None, PlacementFlags::default()));
-        // Seeded once: not again, and a default the user removed stays removed.
         assert_eq!(seed(&s, ws), None);
         apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);
         assert_eq!(seed(&s, ws), None);
-        assert_eq!(saved_kinds(&s, ws).iter().filter(|k| **k == Kind::Toolbar).count(), 0);
-        // The corner mark still reveals the components' own defaults (the notifications' bell, P-69),
-        // and the scene keeps a trigger while something is revealed by it. Those gone, it can
-        // go too.
-        assert!(s.apply(&SceneOp::RemovePlacement(corner.pid)).is_err(), "a trigger in use stays");
+        assert_eq!(
+            saved_kinds(&s, ws)
+                .iter()
+                .filter(|k| **k == Kind::Toolbar)
+                .count(),
+            0
+        );
+        assert!(
+            s.apply(&SceneOp::RemovePlacement(corner.pid)).is_err(),
+            "a trigger in use stays"
+        );
         let revealed: Vec<Pid> = s.revealed_by(corner.pid).map(|p| p.pid).collect();
         for pid in revealed {
             apply(&mut s, &[SceneOp::RemovePlacement(pid)]);
@@ -325,7 +461,10 @@ mod tests {
         let ops = seed(&s, ws).expect("seeded");
         apply(&mut s, &ops);
         let corner = saved(&s, ws)[0].pid;
-        assert!(s.apply(&SceneOp::RemovePlacement(corner)).is_err(), "the toolbar still names it");
+        assert!(
+            s.apply(&SceneOp::RemovePlacement(corner)).is_err(),
+            "the toolbar still names it"
+        );
     }
 
     #[test]
@@ -334,12 +473,22 @@ mod tests {
         let ops = seed(&s, ws).expect("seeded");
         apply(&mut s, &ops);
         let corner = saved(&s, ws)[0].pid;
-        let moved = Pin { anchor: [0.0, 1.0], offset: [240.0, -160.0], scale: 1.0 };
+        let moved = Pin {
+            anchor: [0.0, 1.0],
+            offset: [240.0, -160.0],
+            scale: 1.0,
+        };
         apply(
             &mut s,
             &[
-                SceneOp::SetPlacement { pid: corner, value: lince_scene::PlacementValue::Pin(Some(moved)) },
-                SceneOp::SetPlacement { pid: corner, value: lince_scene::PlacementValue::Layer(3) },
+                SceneOp::SetPlacement {
+                    pid: corner,
+                    value: lince_scene::PlacementValue::Pin(Some(moved)),
+                },
+                SceneOp::SetPlacement {
+                    pid: corner,
+                    value: lince_scene::PlacementValue::Layer(3),
+                },
             ],
         );
         let e = &saved(&s, ws)[0];
@@ -350,26 +499,55 @@ mod tests {
     #[test]
     fn a_confirmed_removal_is_carried_out_at_the_end_of_the_turn() {
         use lince_content::harness::{StageDouble, headless_content};
-        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts"))
+            .expect("content");
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
         let components = declare(d.w(), &[], 0);
         let closed: Rc<std::cell::RefCell<Vec<ItemId>>> = Rc::default();
         let seen = closed.clone();
-        carry_out(d.w(), &components, Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)), None);
-        // What the deletion dialog's Delete hands back, then a turn in which component code runs (an
-        // item built).
+        carry_out(
+            d.w(),
+            &components,
+            Rc::new(move |items: &[ItemId]| seen.borrow_mut().extend_from_slice(items)),
+            None,
+        );
         components.model().push(Op::DeleteItems(vec![7, 8]));
-        d.w().add_item(9, "Other", Rc::new(|_: &mut World, _, _| {}));
+        d.w()
+            .add_item(9, "Other", Rc::new(|_: &mut World, _, _| {}));
         d.place(9, [0.0, 0.0], [100.0, 100.0], lince_wire::Lod::Live);
         d.pump();
-        assert_eq!(*closed.borrow(), [7, 8], "what the items held is let go first");
-        let removes: Vec<&Vec<ItemId>> = d.shell.iter().filter_map(|r| if let lince_wire::ShellRequest::Remove { items } = r { Some(items) } else { None }).collect();
-        assert_eq!(removes, [&vec![7, 8]], "one removal, for the Stage to hide and save");
-        // Nothing more to do: the next turns remove nothing.
-        d.w().add_item(10, "Another", Rc::new(|_: &mut World, _, _| {}));
+        assert_eq!(
+            *closed.borrow(),
+            [7, 8],
+            "what the items held is let go first"
+        );
+        let removes: Vec<&Vec<ItemId>> = d
+            .shell
+            .iter()
+            .filter_map(|r| {
+                if let lince_wire::ShellRequest::Remove { items } = r {
+                    Some(items)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            removes,
+            [&vec![7, 8]],
+            "one removal, for the Stage to hide and save"
+        );
+        d.w()
+            .add_item(10, "Another", Rc::new(|_: &mut World, _, _| {}));
         d.place(10, [200.0, 0.0], [100.0, 100.0], lince_wire::Lod::Live);
         d.pump();
-        assert_eq!(d.shell.iter().filter(|r| matches!(r, lince_wire::ShellRequest::Remove { .. })).count(), 1);
+        assert_eq!(
+            d.shell
+                .iter()
+                .filter(|r| matches!(r, lince_wire::ShellRequest::Remove { .. }))
+                .count(),
+            1
+        );
     }
 
     /// The batches the Stage saves, for the test thread.
@@ -397,7 +575,10 @@ mod tests {
     fn run(scene: &Scene, ws: Pid) -> Run {
         let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
         let (stage_ends, content_ends, dynamics) = lince_wire::channels().expect("rings");
-        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let cfg = lince_stage::harness::NullStageConfig {
+            fonts: Some(fonts.clone()),
+            ..Default::default()
+        };
         let saved = saved(scene, ws);
         let (tx, batches) = std::sync::mpsc::channel();
         let (stage, grants, placed) = lince_stage::harness::spawn_null(cfg, stage_ends, move |s| {
@@ -415,21 +596,45 @@ mod tests {
             let _components = declare(&mut c.w, &declared, 0);
             c.run(content_ends, None);
         });
-        Run { stage, content, placed, batches, _dynamics: dynamics }
+        Run {
+            stage,
+            content,
+            placed,
+            batches,
+            _dynamics: dynamics,
+        }
     }
 
-    fn item_box(stage: &mut lince_stage::harness::StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2])> {
+    fn item_box(
+        stage: &mut lince_stage::harness::StageHandle,
+        item: ItemId,
+    ) -> Option<([f64; 2], [f32; 2])> {
         let (tx, rx) = std::sync::mpsc::channel();
         stage.send(lince_stage::stage::proto::StageCtl::ItemBox { item, reply: tx });
-        rx.recv_timeout(std::time::Duration::from_secs(2)).expect("a reply")
+        rx.recv_timeout(std::time::Duration::from_secs(2))
+            .expect("a reply")
     }
 
-    fn pointer(stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: lince_stage::stage::PointerCtl) {
-        stage.send(lince_stage::stage::proto::StageCtl::Pointer { output: 0, pos, kind });
+    fn pointer(
+        stage: &mut lince_stage::harness::StageHandle,
+        pos: [f64; 2],
+        kind: lince_stage::stage::PointerCtl,
+    ) {
+        stage.send(lince_stage::stage::proto::StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind,
+        });
     }
 
     fn settle(stage: &lince_stage::harness::StageHandle, what: &str) {
-        assert!(stage.settle(std::time::Duration::from_millis(200), std::time::Duration::from_secs(30)), "{what}: the screen comes to rest");
+        assert!(
+            stage.settle(
+                std::time::Duration::from_millis(200),
+                std::time::Duration::from_secs(30)
+            ),
+            "{what}: the screen comes to rest"
+        );
     }
 
     #[test]
@@ -439,50 +644,129 @@ mod tests {
         let ops = seed(&s, ws).expect("seeded");
         apply(&mut s, &ops);
         let mut r = run(&s, ws);
-        assert_eq!(r.placed.len(), Workspace::defaults().len(), "every default is placed");
-        let corner = r.placed.iter().find(|p| p.kind == Kind::CornerMark).expect("the corner mark").clone();
-        let bar = r.placed.iter().find(|p| p.kind == Kind::Toolbar).expect("the toolbar").clone();
+        assert_eq!(
+            r.placed.len(),
+            Workspace::defaults().len(),
+            "every default is placed"
+        );
+        let corner = r
+            .placed
+            .iter()
+            .find(|p| p.kind == Kind::CornerMark)
+            .expect("the corner mark")
+            .clone();
+        let bar = r
+            .placed
+            .iter()
+            .find(|p| p.kind == Kind::Toolbar)
+            .expect("the toolbar")
+            .clone();
         settle(&r.stage, "at start");
-        // Pinned at the bottom-left of the usable rectangle (the whole output here).
         let c = lince_workspace::toolbar::CORNER;
-        assert_eq!(item_box(&mut r.stage, corner.item), Some(([f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0], [c, c])), "the corner mark");
+        assert_eq!(
+            item_box(&mut r.stage, corner.item),
+            Some(([f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0], [c, c])),
+            "the corner mark"
+        );
         let size = lince_workspace::toolbar::SIZE;
-        assert_eq!(item_box(&mut r.stage, bar.item), Some(([f64::from(size[0]) / 2.0, 480.0 - f64::from(size[1]) / 2.0], size)), "the toolbar");
-        // The toolbar revealed by the corner mark, then carried by the Stage's move (a right press
-        // on its Edit toggle: it is transparent between its controls) 40 px right and 160 px up:
-        // one batch, its pin with the new offset; nothing else changes.
+        assert_eq!(
+            item_box(&mut r.stage, bar.item),
+            Some((
+                [f64::from(size[0]) / 2.0, 480.0 - f64::from(size[1]) / 2.0],
+                size
+            )),
+            "the toolbar"
+        );
         let corner_at = [f64::from(c) / 2.0, 480.0 - f64::from(c) / 2.0];
         pointer(&mut r.stage, corner_at, PointerCtl::Motion);
         settle(&r.stage, "revealed");
         use lince_workspace::toolbar::{CONTROL_H, EDIT_W, PAD};
-        let from = [f64::from(PAD + EDIT_W / 2.0), 480.0 - f64::from(PAD + CONTROL_H / 2.0)];
+        let from = [
+            f64::from(PAD + EDIT_W / 2.0),
+            480.0 - f64::from(PAD + CONTROL_H / 2.0),
+        ];
         pointer(&mut r.stage, from, PointerCtl::Motion);
-        pointer(&mut r.stage, from, PointerCtl::Press { button: lince_wire::button::RIGHT });
+        pointer(
+            &mut r.stage,
+            from,
+            PointerCtl::Press {
+                button: lince_wire::button::RIGHT,
+            },
+        );
         for k in 1..=16 {
             let f = f64::from(k) / 16.0;
-            pointer(&mut r.stage, [from[0] + 40.0 * f, from[1] - 160.0 * f], PointerCtl::Motion);
+            pointer(
+                &mut r.stage,
+                [from[0] + 40.0 * f, from[1] - 160.0 * f],
+                PointerCtl::Motion,
+            );
         }
-        pointer(&mut r.stage, [from[0] + 40.0, from[1] - 160.0], PointerCtl::Release { button: lince_wire::button::RIGHT });
-        let batch = r.batches.recv_timeout(std::time::Duration::from_secs(5)).expect("the move is saved");
-        let moved = Pin { anchor: [0.0, 1.0], offset: [40.0, -160.0], scale: 1.0 };
-        assert_eq!(batch.ops, [SceneOp::SetPlacement { pid: bar.pid, value: lince_scene::PlacementValue::Pin(Some(moved)) }]);
+        pointer(
+            &mut r.stage,
+            [from[0] + 40.0, from[1] - 160.0],
+            PointerCtl::Release {
+                button: lince_wire::button::RIGHT,
+            },
+        );
+        let batch = r
+            .batches
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the move is saved");
+        let moved = Pin {
+            anchor: [0.0, 1.0],
+            offset: [40.0, -160.0],
+            scale: 1.0,
+        };
+        assert_eq!(
+            batch.ops,
+            [SceneOp::SetPlacement {
+                pid: bar.pid,
+                value: lince_scene::PlacementValue::Pin(Some(moved))
+            }]
+        );
         assert!(batch.group > 0, "a user's action is one undo group");
         settle(&r.stage, "after the move");
-        let bar_moved = ([f64::from(size[0]) / 2.0 + 40.0, 480.0 - f64::from(size[1]) / 2.0 - 160.0], size);
+        let bar_moved = (
+            [
+                f64::from(size[0]) / 2.0 + 40.0,
+                480.0 - f64::from(size[1]) / 2.0 - 160.0,
+            ],
+            size,
+        );
         assert_eq!(item_box(&mut r.stage, bar.item), Some(bar_moved));
-        assert_eq!(item_box(&mut r.stage, corner.item), Some((corner_at, [c, c])), "the corner mark stays");
+        assert_eq!(
+            item_box(&mut r.stage, corner.item),
+            Some((corner_at, [c, c])),
+            "the corner mark stays"
+        );
         r.stage.stop().expect("a clean stop");
         r.content.join().expect("content stops");
 
-        // A restart: the saved scene with that batch applied places the toolbar where it was left
-        // and the corner mark where it was.
         apply(&mut s, &batch.ops);
         let mut r = run(&s, ws);
-        let corner = r.placed.iter().find(|p| p.kind == Kind::CornerMark).expect("the corner mark").clone();
-        let bar = r.placed.iter().find(|p| p.kind == Kind::Toolbar).expect("the toolbar").clone();
+        let corner = r
+            .placed
+            .iter()
+            .find(|p| p.kind == Kind::CornerMark)
+            .expect("the corner mark")
+            .clone();
+        let bar = r
+            .placed
+            .iter()
+            .find(|p| p.kind == Kind::Toolbar)
+            .expect("the toolbar")
+            .clone();
         settle(&r.stage, "after the restart");
-        assert_eq!(item_box(&mut r.stage, bar.item), Some(bar_moved), "the toolbar where it was left");
-        assert_eq!(item_box(&mut r.stage, corner.item), Some((corner_at, [c, c])), "the corner mark where it was");
+        assert_eq!(
+            item_box(&mut r.stage, bar.item),
+            Some(bar_moved),
+            "the toolbar where it was left"
+        );
+        assert_eq!(
+            item_box(&mut r.stage, corner.item),
+            Some((corner_at, [c, c])),
+            "the corner mark where it was"
+        );
         assert!(r.batches.try_recv().is_err(), "restoring saves nothing");
         r.stage.stop().expect("a clean stop");
         r.content.join().expect("content stops");

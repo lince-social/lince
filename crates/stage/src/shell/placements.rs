@@ -62,7 +62,6 @@ pub mod pl_flags {
 /// The placement table.
 #[derive(Debug, Default)]
 pub struct Placements {
-    // hot
     pub flags: Vec<u32>,
     pub workspace: Vec<u8>,
     pub resolved: Vec<Pose>,
@@ -71,14 +70,12 @@ pub struct Placements {
     pub content: Vec<ContentRef>,
     /// Dense rank inside the workspace's stacking order.
     pub z_rank: Vec<u32>,
-    // hot bounds columns: resolved flat bounds, world units
     pub bx0: Vec<f64>,
     pub by0: Vec<f64>,
     pub bx1: Vec<f64>,
     pub by1: Vec<f64>,
     /// Bounding radius for spatial views.
     pub sphere_r: Vec<f32>,
-    // warm
     pub authority: Vec<Authority>,
     /// Summary colour: what a proxy quad shows (premultiplied literal).
     pub summary_colour: Vec<u32>,
@@ -108,8 +105,14 @@ impl Placements {
     }
 
     /// Appends a row. The caller adds it to its workspace's stacking order.
-    pub fn push(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<Row> {
-        // A row given back is made new (DS-60).
+    pub fn push(
+        &mut self,
+        workspace: u8,
+        pose: Pose,
+        half_ext: [f32; 3],
+        colour: u32,
+        authority: Authority,
+    ) -> Option<Row> {
         if let Some(row) = self.free.pop() {
             let i = row as usize;
             self.flags[i] = pl_flags::LIVE_SLOT;
@@ -195,7 +198,12 @@ impl Placements {
 
     pub fn bounds(&self, row: Row) -> DRect {
         let i = row as usize;
-        DRect { x0: self.bx0[i], y0: self.by0[i], x1: self.bx1[i], y1: self.by1[i] }
+        DRect {
+            x0: self.bx0[i],
+            y0: self.by0[i],
+            x1: self.bx1[i],
+            y1: self.by1[i],
+        }
     }
 
     /// The root record of a row: where its box's top-left corner is and how item-local units
@@ -222,7 +230,6 @@ impl Placements {
         } else {
             ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
         };
-        // Origin = centre − m0·half_w − m1·half_h, in f64 so the cell split stays exact.
         let ox = p.pos[0] - (m0[0] * h[0] + m1[0] * h[1]) as f64 * s as f64;
         let oy = p.pos[1] - (m0[1] * h[0] + m1[1] * h[1]) as f64 * s as f64;
         let oz = p.pos[2] - (m0[2] * h[0] + m1[2] * h[1]) as f64 * s as f64;
@@ -234,7 +241,12 @@ impl Placements {
             flags,
             off: [fx, fy, fz],
             opacity: self.opacity[i],
-            m0: [m0[0] * s, m0[1] * s, m0[2] * s, f32::from_bits(self.clip[i])],
+            m0: [
+                m0[0] * s,
+                m0[1] * s,
+                m0[2] * s,
+                f32::from_bits(self.clip[i]),
+            ],
             m1: [m1[0] * s, m1[1] * s, m1[2] * s, s],
             m2: [m2[0] * s, m2[1] * s, m2[2] * s, 0.0],
         }
@@ -253,7 +265,12 @@ pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
     } else {
         ((h[0] * p.scale) as f64, (h[1] * p.scale) as f64)
     };
-    DRect { x0: p.pos[0] - hx, y0: p.pos[1] - hy, x1: p.pos[0] + hx, y1: p.pos[1] + hy }
+    DRect {
+        x0: p.pos[0] - hx,
+        y0: p.pos[1] - hy,
+        x1: p.pos[0] + hx,
+        y1: p.pos[1] + hy,
+    }
 }
 
 /// How item-local units map to the flat world for a box of half extents `h` at pose `p`: the
@@ -261,7 +278,11 @@ pub fn bounds_of(p: &Pose, h: [f32; 3]) -> DRect {
 #[inline]
 pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
     let s = p.scale;
-    let (m0, m1, _) = if p.is_rotated() { quat_columns(p.rot) } else { ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]) };
+    let (m0, m1, _) = if p.is_rotated() {
+        quat_columns(p.rot)
+    } else {
+        ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+    };
     let ox = p.pos[0] - (m0[0] * h[0] + m1[0] * h[1]) as f64 * s as f64;
     let oy = p.pos[1] - (m0[1] * h[0] + m1[1] * h[1]) as f64 * s as f64;
     ([ox, oy], [m0[0] * s, m0[1] * s], [m1[0] * s, m1[1] * s])
@@ -271,9 +292,21 @@ pub fn frame_of(p: &Pose, h: [f32; 3]) -> ([f64; 2], [f32; 2], [f32; 2]) {
 fn quat_columns(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let [x, y, z, w] = q;
     (
-        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
-        [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
-        [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y + z * w),
+            2.0 * (x * z - y * w),
+        ],
+        [
+            2.0 * (x * y - z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z + x * w),
+        ],
+        [
+            2.0 * (x * z + y * w),
+            2.0 * (y * z - x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
     )
 }
 
@@ -285,34 +318,96 @@ mod tests {
     #[test]
     fn a_row_given_back_is_taken_again_made_new() {
         let mut pl = Placements::default();
-        let a = pl.push(0, Pose::flat(1.0, 2.0), [5.0, 5.0, 0.0], 7, Authority::Physics).expect("a");
-        let b = pl.push(0, Pose::flat(3.0, 4.0), [5.0, 5.0, 0.0], 7, Authority::Authored).expect("b");
+        let a = pl
+            .push(
+                0,
+                Pose::flat(1.0, 2.0),
+                [5.0, 5.0, 0.0],
+                7,
+                Authority::Physics,
+            )
+            .expect("a");
+        let b = pl
+            .push(
+                0,
+                Pose::flat(3.0, 4.0),
+                [5.0, 5.0, 0.0],
+                7,
+                Authority::Authored,
+            )
+            .expect("b");
         pl.summary_title[a as usize] = Some("A".into());
         pl.flags[a as usize] |= pl_flags::MUST_BE_LIVE;
         pl.give_back(a);
         pl.give_back(a);
         assert_eq!(pl.free_rows(), 1, "given back once");
         assert!(pl.hidden(a) && pl.flags[a as usize] & pl_flags::REMOVED != 0);
-        let c = pl.push(2, Pose::flat(9.0, 9.0), [1.0, 2.0, 0.0], 3, Authority::Authored).expect("c");
+        let c = pl
+            .push(
+                2,
+                Pose::flat(9.0, 9.0),
+                [1.0, 2.0, 0.0],
+                3,
+                Authority::Authored,
+            )
+            .expect("c");
         assert_eq!(c, a, "the row given back is taken first");
         assert_eq!((pl.len(), pl.free_rows()), (2, 0), "the table did not grow");
-        assert_eq!((pl.flags[c as usize], pl.workspace[c as usize], pl.summary_title[c as usize].clone()), (pl_flags::LIVE_SLOT, 2, None));
-        assert_eq!((pl.authority[c as usize], pl.summary_colour[c as usize], pl.content[c as usize]), (Authority::Authored, 3, ContentRef::None));
-        assert_eq!(pl.bounds(c), DRect { x0: 8.0, y0: 7.0, x1: 10.0, y1: 11.0 });
+        assert_eq!(
+            (
+                pl.flags[c as usize],
+                pl.workspace[c as usize],
+                pl.summary_title[c as usize].clone()
+            ),
+            (pl_flags::LIVE_SLOT, 2, None)
+        );
+        assert_eq!(
+            (
+                pl.authority[c as usize],
+                pl.summary_colour[c as usize],
+                pl.content[c as usize]
+            ),
+            (Authority::Authored, 3, ContentRef::None)
+        );
+        assert_eq!(
+            pl.bounds(c),
+            DRect {
+                x0: 8.0,
+                y0: 7.0,
+                x1: 10.0,
+                y1: 11.0
+            }
+        );
         assert_ne!(b, c);
     }
 
     #[test]
     fn root_origin_is_the_top_left_corner() {
         let mut p = Placements::default();
-        let row = p.push(0, Pose::flat(1000.0, -500.0), [140.0, 56.0, 0.0], 0, Authority::Authored).unwrap();
+        let row = p
+            .push(
+                0,
+                Pose::flat(1000.0, -500.0),
+                [140.0, 56.0, 0.0],
+                0,
+                Authority::Authored,
+            )
+            .unwrap();
         let r = p.root(row);
         let ox = r.cell[0] as f64 * CELL + r.off[0] as f64;
         let oy = r.cell[1] as f64 * CELL + r.off[1] as f64;
         assert!((ox - 860.0).abs() < 1e-4 && (oy + 556.0).abs() < 1e-4);
         assert_eq!(r.flags & (root_flags::SCALED | root_flags::ROTATED), 0);
         assert_eq!(r.m1[3], 1.0);
-        assert_eq!(p.bounds(row), DRect { x0: 860.0, y0: -556.0, x1: 1140.0, y1: -444.0 });
+        assert_eq!(
+            p.bounds(row),
+            DRect {
+                x0: 860.0,
+                y0: -556.0,
+                x1: 1140.0,
+                y1: -444.0
+            }
+        );
     }
 
     #[test]
@@ -320,15 +415,15 @@ mod tests {
         let mut p = Placements::default();
         let mut pose = Pose::flat(0.0, 0.0);
         pose.scale = 2.0;
-        // 90° about z.
         let h = std::f32::consts::FRAC_1_SQRT_2;
         pose.rot = [0.0, 0.0, h, h];
-        let row = p.push(0, pose, [10.0, 20.0, 0.0], 0, Authority::Authored).unwrap();
+        let row = p
+            .push(0, pose, [10.0, 20.0, 0.0], 0, Authority::Authored)
+            .unwrap();
         let r = p.root(row);
         assert_ne!(r.flags & root_flags::SCALED, 0);
         assert_ne!(r.flags & root_flags::ROTATED, 0);
         let b = p.bounds(row);
-        // Rotated by 90°: the 20×40 box becomes 80 wide and 40 tall at scale 2.
         assert!((b.x1 - b.x0 - 80.0).abs() < 1e-3, "{b:?}");
         assert!((b.y1 - b.y0 - 40.0).abs() < 1e-3, "{b:?}");
     }
@@ -336,7 +431,15 @@ mod tests {
     #[test]
     fn far_from_the_origin_the_split_stays_exact() {
         let mut p = Placements::default();
-        let row = p.push(0, Pose::flat(3.0e8 + 0.25, -7.0e7 - 0.5), [1.0, 1.0, 0.0], 0, Authority::Authored).unwrap();
+        let row = p
+            .push(
+                0,
+                Pose::flat(3.0e8 + 0.25, -7.0e7 - 0.5),
+                [1.0, 1.0, 0.0],
+                0,
+                Authority::Authored,
+            )
+            .unwrap();
         let r = p.root(row);
         let ox = r.cell[0] as f64 * CELL + r.off[0] as f64;
         assert!((ox - (3.0e8 + 0.25 - 1.0)).abs() < 1e-4);

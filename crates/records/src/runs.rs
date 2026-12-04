@@ -6,7 +6,7 @@
 //! `"records-run"`, so it never collides with another crate's runs.
 
 use lince_content::bus::RecordId;
-use serde_json::{json, Value as J};
+use serde_json::{Value as J, json};
 use std::sync::Arc;
 
 /// A run of the Record components.
@@ -30,8 +30,12 @@ impl RecordsRun {
     /// The spec a `Request::Run` carries.
     pub fn spec(&self) -> String {
         match self {
-            RecordsRun::Protein { query } => json!({ "records-run": { "protein": { "query": &**query } } }).to_string(),
-            RecordsRun::Relation { query } => json!({ "records-run": { "relation": { "query": &**query } } }).to_string(),
+            RecordsRun::Protein { query } => {
+                json!({ "records-run": { "protein": { "query": &**query } } }).to_string()
+            }
+            RecordsRun::Relation { query } => {
+                json!({ "records-run": { "relation": { "query": &**query } } }).to_string()
+            }
         }
     }
 
@@ -41,8 +45,12 @@ impl RecordsRun {
         let body = v.get("records-run")?.as_object()?;
         let (verb, args) = body.iter().next()?;
         match verb.as_str() {
-            "protein" => Some(RecordsRun::Protein { query: Arc::from(args.get("query")?.as_str()?) }),
-            "relation" => Some(RecordsRun::Relation { query: Arc::from(args.get("query")?.as_str()?) }),
+            "protein" => Some(RecordsRun::Protein {
+                query: Arc::from(args.get("query")?.as_str()?),
+            }),
+            "relation" => Some(RecordsRun::Relation {
+                query: Arc::from(args.get("query")?.as_str()?),
+            }),
             _ => None,
         }
     }
@@ -85,9 +93,15 @@ mod tests {
 
     #[test]
     fn a_run_round_trips() {
-        let run = RecordsRun::Protein { query: r#"{"source":"record","where":[{"kind_eq":"plain \"x\""}]}"#.into() };
+        let run = RecordsRun::Protein {
+            query: r#"{"source":"record","where":[{"kind_eq":"plain \"x\""}]}"#.into(),
+        };
         assert_eq!(RecordsRun::parse(&run.spec()), Some(run));
-        assert_eq!(RecordsRun::parse(r#"{"life-run":{"reading":{}}}"#), None, "another crate's run");
+        assert_eq!(
+            RecordsRun::parse(r#"{"life-run":{"reading":{}}}"#),
+            None,
+            "another crate's run"
+        );
         assert_eq!(RecordsRun::parse("not json"), None);
     }
 }

@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: const REPUBLISH_INTERVAL, fn spawn_runner, fn supervised, fn spawn_social.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 13, 57, 134, 189,
-//   252.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 237.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 237.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 57.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 253.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   7, 60, 88, 102, 115, 132, 165, 185, 240, 266.
 
 use std::time::Duration;
 
@@ -63,7 +50,9 @@ pub fn spawn_runner(state: CellRuntime) -> tokio::task::JoinHandle<()> {
             }
         }
     });
-    tokio::spawn(async move { tokio::join!(periodic, live_edits(live)); })
+    tokio::spawn(async move {
+        tokio::join!(periodic, live_edits(live));
+    })
 }
 
 async fn live_edits(state: CellRuntime) {
@@ -117,7 +106,6 @@ where
     let mut bus = engine.subscribe();
     let mut queries = engine.watch_general_query_changes();
     loop {
-        // On a failed read it behaves as before: it passes and looks on its interval.
         let peers = engine.replication_has_work().await.unwrap_or(true);
         pass(peers).await;
         let rest = if peers {
@@ -132,8 +120,6 @@ where
             crate::pace::IDLE_CEILING
         };
         if peers {
-            // Apply an edited feed policy promptly. Ordinary facts, including facts
-            // produced by sync itself, keep the original deadline.
             let deadline = tokio::time::sleep(rest);
             tokio::pin!(deadline);
             loop {
@@ -169,37 +155,75 @@ where
     }
 }
 
-fn supervised<F, Fut>(state: CellRuntime, worker: engine::social::Worker, run: F) -> tokio::task::JoinHandle<()>
+fn supervised<F, Fut>(
+    state: CellRuntime,
+    worker: engine::social::Worker,
+    run: F,
+) -> tokio::task::JoinHandle<()>
 where
     F: Fn(CellRuntime) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
-    crate::social_host::supervise(state.engine.clone(), worker, move || tokio::spawn(run(state.clone())))
+    crate::social_host::supervise(state.engine.clone(), worker, move || {
+        tokio::spawn(run(state.clone()))
+    })
 }
 
 pub fn spawn_social(state: CellRuntime) -> tokio::task::JoinHandle<()> {
-    supervised(state, engine::social::Worker::Publication, |state| async move {
-        let mut changes = state.engine.watch_general_query_changes();
-        loop {
-            let active = social_work(&state).await;
-            if active {
-                let online = state.wire.read().await.is_some();
-                let mut succeeded = true;
-                succeeded &= state.engine.social_refresh_reply_authorizations().await.is_ok();
-                succeeded &= state.engine.social_reconcile_private_admissions().await.is_ok();
-                succeeded &= state.engine.social_reconcile_revealed_contacts().await.is_ok();
-                succeeded &= state.engine.social_prepare_messages_once().await.is_ok();
-                succeeded &= state.engine.social_process_message_events_once().await.is_ok();
-                if online {
-                    succeeded &= state.engine.social_publish_once().await.is_ok();
-                    succeeded &= state.engine.social_send_reports_once().await.is_ok();
+    supervised(
+        state,
+        engine::social::Worker::Publication,
+        |state| async move {
+            let mut changes = state.engine.watch_general_query_changes();
+            loop {
+                let active = social_work(&state).await;
+                if active {
+                    let online = state.wire.read().await.is_some();
+                    let mut succeeded = true;
+                    succeeded &= state
+                        .engine
+                        .social_refresh_reply_authorizations()
+                        .await
+                        .is_ok();
+                    succeeded &= state
+                        .engine
+                        .social_reconcile_private_admissions()
+                        .await
+                        .is_ok();
+                    succeeded &= state
+                        .engine
+                        .social_reconcile_revealed_contacts()
+                        .await
+                        .is_ok();
+                    succeeded &= state.engine.social_prepare_messages_once().await.is_ok();
+                    succeeded &= state
+                        .engine
+                        .social_process_message_events_once()
+                        .await
+                        .is_ok();
+                    if online {
+                        succeeded &= state.engine.social_publish_once().await.is_ok();
+                        succeeded &= state.engine.social_send_reports_once().await.is_ok();
+                    }
+                    state
+                        .engine
+                        .social_worker_completed(engine::social::Worker::Publication, succeeded);
+                    if !succeeded {
+                        tracing::debug!("Social publication or authorization remains queued");
+                    }
                 }
-                state.engine.social_worker_completed(engine::social::Worker::Publication, succeeded);
-                if !succeeded { tracing::debug!("Social publication or authorization remains queued"); }
+                if !rest(
+                    &mut changes,
+                    active.then_some(Duration::from_secs(5)),
+                    SETTLE,
+                )
+                .await
+                {
+                    break;
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
-        }
-    })
+        },
+    )
 }
 
 pub fn spawn_private_send(state: CellRuntime) -> tokio::task::JoinHandle<()> {
@@ -209,11 +233,27 @@ pub fn spawn_private_send(state: CellRuntime) -> tokio::task::JoinHandle<()> {
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let sent = state.engine.social_send_private_once().await.is_ok();
-                let refreshed = state.engine.social_refresh_private_routes_once().await.is_ok();
-                state.engine.social_worker_completed(engine::social::Worker::Send, sent && refreshed);
-                if !sent || !refreshed { tracing::debug!("Private delivery or route refresh remains queued"); }
+                let refreshed = state
+                    .engine
+                    .social_refresh_private_routes_once()
+                    .await
+                    .is_ok();
+                state
+                    .engine
+                    .social_worker_completed(engine::social::Worker::Send, sent && refreshed);
+                if !sent || !refreshed {
+                    tracing::debug!("Private delivery or route refresh remains queued");
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
+            if !rest(
+                &mut changes,
+                active.then_some(Duration::from_secs(5)),
+                SETTLE,
+            )
+            .await
+            {
+                break;
+            }
         }
     })
 }
@@ -225,10 +265,22 @@ pub fn spawn_private_pickup(state: CellRuntime) -> tokio::task::JoinHandle<()> {
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let succeeded = state.engine.social_collect_private_once().await.is_ok();
-                state.engine.social_worker_completed(engine::social::Worker::Pickup, succeeded);
-                if !succeeded { tracing::debug!("Private mailbox pickup remains queued"); }
+                state
+                    .engine
+                    .social_worker_completed(engine::social::Worker::Pickup, succeeded);
+                if !succeeded {
+                    tracing::debug!("Private mailbox pickup remains queued");
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
+            if !rest(
+                &mut changes,
+                active.then_some(Duration::from_secs(5)),
+                SETTLE,
+            )
+            .await
+            {
+                break;
+            }
         }
     })
 }
@@ -240,62 +292,123 @@ pub fn spawn_gossip(state: CellRuntime) -> tokio::task::JoinHandle<()> {
             let active = social_work(&state).await;
             if active && state.wire.read().await.is_some() {
                 let succeeded = state.engine.social_gossip_once().await.is_ok();
-                state.engine.social_worker_completed(engine::social::Worker::Gossip, succeeded);
-                if !succeeded { tracing::debug!("Public announcement forwarding remains bounded and queued"); }
+                state
+                    .engine
+                    .social_worker_completed(engine::social::Worker::Gossip, succeeded);
+                if !succeeded {
+                    tracing::debug!("Public announcement forwarding remains bounded and queued");
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
+            if !rest(
+                &mut changes,
+                active.then_some(Duration::from_secs(5)),
+                SETTLE,
+            )
+            .await
+            {
+                break;
+            }
         }
     })
 }
 
 pub fn spawn_ask(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     supervised(state, engine::social::Worker::Ask, |state| async move {
-        let evidence_state=state.clone();
-        let evidence=async move {
-            let mut changes=evidence_state.engine.watch_general_query_changes();
+        let evidence_state = state.clone();
+        let evidence = async move {
+            let mut changes = evidence_state.engine.watch_general_query_changes();
             loop {
-                // A query is queued by an action, which announces a change.
                 let active = evidence_state.engine.trust_requests_pending().await;
-                if active && evidence_state.wire.read().await.is_some() && evidence_state.engine.refresh_trust_requests_once().await.is_err() {
-                    tracing::debug!("Reviewed evidence query work remains bounded by its original deadline");
+                if active
+                    && evidence_state.wire.read().await.is_some()
+                    && evidence_state
+                        .engine
+                        .refresh_trust_requests_once()
+                        .await
+                        .is_err()
+                {
+                    tracing::debug!(
+                        "Reviewed evidence query work remains bounded by its original deadline"
+                    );
                 }
-                if !rest(&mut changes, active.then_some(Duration::from_secs(1)), Duration::from_millis(100)).await { break; }
+                if !rest(
+                    &mut changes,
+                    active.then_some(Duration::from_secs(1)),
+                    Duration::from_millis(100),
+                )
+                .await
+                {
+                    break;
+                }
             }
         };
-        let announcements=async move {
-        let mut changes = state.engine.watch_general_query_changes();
-        loop {
-            let active = social_work(&state).await;
-            if active && state.wire.read().await.is_some() {
-                let succeeded = state.engine.social_ask_once().await.is_ok();
-                state.engine.social_worker_completed(engine::social::Worker::Ask, succeeded);
-                if !succeeded { tracing::debug!("Contact query work waits within its original bounded deadline"); }
+        let announcements = async move {
+            let mut changes = state.engine.watch_general_query_changes();
+            loop {
+                let active = social_work(&state).await;
+                if active && state.wire.read().await.is_some() {
+                    let succeeded = state.engine.social_ask_once().await.is_ok();
+                    state
+                        .engine
+                        .social_worker_completed(engine::social::Worker::Ask, succeeded);
+                    if !succeeded {
+                        tracing::debug!(
+                            "Contact query work waits within its original bounded deadline"
+                        );
+                    }
+                }
+                if !rest(
+                    &mut changes,
+                    active.then_some(Duration::from_secs(1)),
+                    SETTLE,
+                )
+                .await
+                {
+                    break;
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(1)), SETTLE).await { break; }
-        }
         };
-        tokio::join!(announcements,evidence);
+        tokio::join!(announcements, evidence);
     })
 }
 
 pub fn spawn_subscriptions(state: CellRuntime) -> tokio::task::JoinHandle<()> {
-    supervised(state,engine::social::Worker::Subscriptions,|state| async move {
-        let mut changes=state.engine.watch_general_query_changes();
-        loop {
-            let active = social_work(&state).await;
-            if active {
-                let online=state.wire.read().await.is_some();
-                let result=state.engine.social_subscriptions_once(online).await;
-                state.engine.social_worker_completed(engine::social::Worker::Subscriptions,result.is_ok());
-                if let Ok(notices)=result {
-                    for id in notices {
-                        utils::diagnostics::Diagnostics::global().report(&format!("social::saved-search::{id}"),"New public announcements match a saved search. Open Discovery's saved searches to review cached matches.");
+    supervised(
+        state,
+        engine::social::Worker::Subscriptions,
+        |state| async move {
+            let mut changes = state.engine.watch_general_query_changes();
+            loop {
+                let active = social_work(&state).await;
+                if active {
+                    let online = state.wire.read().await.is_some();
+                    let result = state.engine.social_subscriptions_once(online).await;
+                    state.engine.social_worker_completed(
+                        engine::social::Worker::Subscriptions,
+                        result.is_ok(),
+                    );
+                    if let Ok(notices) = result {
+                        for id in notices {
+                            utils::diagnostics::Diagnostics::global().report(&format!("social::saved-search::{id}"),"New public announcements match a saved search. Open Discovery's saved searches to review cached matches.");
+                        }
+                    } else {
+                        tracing::debug!(
+                            "Saved-search work waits for participation, permission or bounded resources"
+                        );
                     }
-                } else {tracing::debug!("Saved-search work waits for participation, permission or bounded resources");}
+                }
+                if !rest(
+                    &mut changes,
+                    active.then_some(Duration::from_secs(5)),
+                    SETTLE,
+                )
+                .await
+                {
+                    break;
+                }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
-        }
-    })
+        },
+    )
 }
 
 pub fn spawn_mail_delivery(state: CellRuntime) -> tokio::task::JoinHandle<()> {
@@ -312,7 +425,15 @@ pub fn spawn_mail_delivery(state: CellRuntime) -> tokio::task::JoinHandle<()> {
                     tracing::debug!(%error, "Mail collection will retry");
                 }
             }
-            if !rest(&mut changes, active.then_some(Duration::from_secs(5)), SETTLE).await { break; }
+            if !rest(
+                &mut changes,
+                active.then_some(Duration::from_secs(5)),
+                SETTLE,
+            )
+            .await
+            {
+                break;
+            }
         }
     })
 }
@@ -379,8 +500,6 @@ pub fn spawn_location(state: CellRuntime) -> tokio::task::JoinHandle<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            // Nothing shared, requested or offered: nothing to renew or expire until something is
-            // (the Engine signals it); otherwise every second, as before.
             if state.engine.location_idle().await {
                 state.engine.location_activity().await;
                 interval.reset();
@@ -401,7 +520,12 @@ mod tests {
 
     /// Starts the runner's loop with a pass that reports when it ran and whether the Cell had
     /// peers.
-    fn runner(engine: &Arc<engine::Engine>) -> (tokio::task::JoinHandle<()>, tokio::sync::mpsc::UnboundedReceiver<(Instant, bool)>) {
+    fn runner(
+        engine: &Arc<engine::Engine>,
+    ) -> (
+        tokio::task::JoinHandle<()>,
+        tokio::sync::mpsc::UnboundedReceiver<(Instant, bool)>,
+    ) {
         let (tx, passes) = tokio::sync::mpsc::unbounded_channel();
         let handle = tokio::spawn(run(engine.clone(), move |peers| {
             let _ = tx.send((Instant::now(), peers));
@@ -411,14 +535,28 @@ mod tests {
     }
 
     /// Waits until no pass has come for `quiet`.
-    async fn settle(passes: &mut tokio::sync::mpsc::UnboundedReceiver<(Instant, bool)>, quiet: Duration) {
+    async fn settle(
+        passes: &mut tokio::sync::mpsc::UnboundedReceiver<(Instant, bool)>,
+        quiet: Duration,
+    ) {
         while tokio::time::timeout(quiet, passes.recv()).await.is_ok() {}
     }
 
     async fn add_contact(engine: &engine::Engine, node: &str) {
-        let invite = engine::pairing::PairingInvite { node_id: node.into(), root_key: None, label: None, addrs: vec![] };
+        let invite = engine::pairing::PairingInvite {
+            node_id: node.into(),
+            root_key: None,
+            label: None,
+            addrs: vec![],
+        };
         engine
-            .act(engine::actions::Action::AddKnownOrgan { invite: invite.encode(), name: "Bea".into() }, None)
+            .act(
+                engine::actions::Action::AddKnownOrgan {
+                    invite: invite.encode(),
+                    name: "Bea".into(),
+                },
+                None,
+            )
             .await
             .expect("add a contact by its code");
     }
@@ -426,29 +564,59 @@ mod tests {
     #[tokio::test]
     async fn live_edits_coalesce_only_viewed_documents_and_stop_when_the_editor_closes() {
         let engine = engine::Engine::open_memory().await.unwrap();
-        store::organs::ensure_local(&engine.store.pool, "http://editing").await.unwrap();
+        store::organs::ensure_local(&engine.store.pool, "http://editing")
+            .await
+            .unwrap();
         let mut records = Vec::new();
         for head in ["Editing", "Quiet"] {
-            let row = store::records::create(&engine.store.pool, store::records::NewRecord {
-                slug: None, kind: nucleus::RecordKind::Plain, head, body: "",
-                quantity: store::exact::zero(),
-            }).await.unwrap();
+            let row = store::records::create(
+                &engine.store.pool,
+                store::records::NewRecord {
+                    slug: None,
+                    kind: nucleus::RecordKind::Plain,
+                    head,
+                    body: "",
+                    quantity: store::exact::zero(),
+                },
+            )
+            .await
+            .unwrap();
             records.push(row.uid);
         }
         let mut bus = engine.subscribe();
         let editing = &records[0];
         engine.presence.join(editing, "editor");
-        for (uid, body) in [(&records[1], "quiet"), (editing, "first"), (editing, "second")] {
-            engine.act(engine::actions::Action::EditRecordText {
-                target: uid.clone(), head: None, body: Some(body.into()),
-            }, None).await.unwrap();
+        for (uid, body) in [
+            (&records[1], "quiet"),
+            (editing, "first"),
+            (editing, "second"),
+        ] {
+            engine
+                .act(
+                    engine::actions::Action::EditRecordText {
+                        target: uid.clone(),
+                        head: None,
+                        body: Some(body.into()),
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
         }
         let batch = tokio::time::timeout(Duration::from_secs(3), live_documents(&engine, &mut bus))
-            .await.expect("the edit became due ahead of the five-second ordinary check");
+            .await
+            .expect("the edit became due ahead of the five-second ordinary check");
         assert_eq!(batch, Some(vec![editing.clone()]));
         engine.presence.leave_cursor(Some(editing), "editor");
-        engine.write_record_text(editing, None, Some("after closing")).await.unwrap();
-        assert!(tokio::time::timeout(SETTLE * 2, live_documents(&engine, &mut bus)).await.is_err());
+        engine
+            .write_record_text(editing, None, Some("after closing"))
+            .await
+            .unwrap();
+        assert!(
+            tokio::time::timeout(SETTLE * 2, live_documents(&engine, &mut bus))
+                .await
+                .is_err()
+        );
     }
 
     /// A Cell with nobody to sync with does not pass on a timer; the moment a peer arrives (here
@@ -462,7 +630,9 @@ mod tests {
         assert!(!peers, "a new Cell has nobody to sync with");
         settle(&mut passes, Duration::from_millis(800)).await;
         assert!(
-            tokio::time::timeout(Duration::from_millis(1500), passes.recv()).await.is_err(),
+            tokio::time::timeout(Duration::from_millis(1500), passes.recv())
+                .await
+                .is_err(),
             "at rest the runner does not pass"
         );
         let arrived = Instant::now();
@@ -473,7 +643,10 @@ mod tests {
             .expect("open");
         let after = passed.duration_since(arrived);
         assert!(peers, "the pass knows it has a peer to sync with");
-        assert!(after >= SETTLE && after < Duration::from_secs(1), "{after:?}");
+        assert!(
+            after >= SETTLE && after < Duration::from_secs(1),
+            "{after:?}"
+        );
         handle.abort();
     }
 
@@ -490,7 +663,6 @@ mod tests {
         let (handle, mut passes) = runner(&engine);
         let (_, peers) = passes.recv().await.expect("the first pass");
         assert!(peers);
-        // Whatever the opening announced passes first; then the interval alone.
         settle(&mut passes, Duration::from_millis(600)).await;
         let quiet = Instant::now();
         let (passed, peers) = tokio::time::timeout(Duration::from_secs(8), passes.recv())
@@ -499,7 +671,10 @@ mod tests {
             .expect("open");
         let after = passed.duration_since(quiet);
         assert!(peers);
-        assert!(after > Duration::from_secs(3) && after < Duration::from_millis(5600), "{after:?}");
+        assert!(
+            after > Duration::from_secs(3) && after < Duration::from_millis(5600),
+            "{after:?}"
+        );
         handle.abort();
     }
 }

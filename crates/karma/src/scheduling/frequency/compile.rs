@@ -198,7 +198,6 @@ fn validate_timer_range(
     Ok(())
 }
 
-// The field names also define the diagnostic paths and their validation order.
 macro_rules! cadence_step_fields {
     ($($field:ident),+ $(,)?) => {
         fn validate(&self, parameters: &ParameterDefinitions) -> Result<(), CompileError> {

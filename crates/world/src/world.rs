@@ -7,13 +7,14 @@
 
 use crate::camera::Camera;
 use crate::coords::{self, split3};
-use crate::gpu::{self, LightGpu, MaterialGpu, ObjectGpu, ShadowGpu, WorldViewGpu, light_kind, material_flags as mf, object_flags as of};
+use crate::gpu::{
+    self, LightGpu, MaterialGpu, ObjectGpu, ShadowGpu, WorldViewGpu, light_kind,
+    material_flags as mf, object_flags as of,
+};
 use crate::math::{DVec3, Quat, Vec3, pack_rgba8};
 use crate::mesh::MeshId;
 use bytemuck::Pod;
 use std::ops::Range;
-
-// ── tables ──────────────────────────────────────────────────────────────────────────────────
 
 /// At most this many disjoint dirty ranges are kept per table (C2.3).
 pub const MAX_DIRTY: usize = 8;
@@ -47,8 +48,9 @@ impl DirtyRanges {
         }
         self.ranges.splice(at..end, std::iter::once(merged));
         while self.ranges.len() > MAX_DIRTY {
-            // Merge the pair with the smallest gap.
-            let i = (0..self.ranges.len() - 1).min_by_key(|&i| self.ranges[i + 1].start - self.ranges[i].end).unwrap_or(0);
+            let i = (0..self.ranges.len() - 1)
+                .min_by_key(|&i| self.ranges[i + 1].start - self.ranges[i].end)
+                .unwrap_or(0);
             let next = self.ranges.remove(i + 1);
             self.ranges[i].end = next.end;
         }
@@ -76,7 +78,10 @@ pub struct Table<T: Pod> {
 
 impl<T: Pod> Table<T> {
     pub fn new() -> Table<T> {
-        Table { rows: Vec::new(), dirty: DirtyRanges::default() }
+        Table {
+            rows: Vec::new(),
+            dirty: DirtyRanges::default(),
+        }
     }
 
     pub fn rows(&self) -> &[T] {
@@ -114,7 +119,10 @@ impl<T: Pod> Table<T> {
             .map(|r| {
                 let end = (r.end as usize).min(self.rows.len());
                 let start = (r.start as usize).min(end);
-                (r.start..end as u32, bytemuck::cast_slice(&self.rows[start..end]))
+                (
+                    r.start..end as u32,
+                    bytemuck::cast_slice(&self.rows[start..end]),
+                )
             })
             .collect()
     }
@@ -124,19 +132,23 @@ impl<T: Pod> Table<T> {
     }
 }
 
-// ── materials ───────────────────────────────────────────────────────────────────────────────
-
 /// A procedural pattern of a material.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pattern {
     None,
     Grain,
     /// Grout width as a fraction of a tile.
-    Tiles { grout: f32 },
+    Tiles {
+        grout: f32,
+    },
     Brushed,
     /// The canvas grid (`05t` §12): spacing in units (8–128), line thickness in pixels (0.5–4),
     /// arm reach 0–1 ("Pattern" 0–100).
-    Ground { spacing: f32, thickness_px: f32, reach: f32 },
+    Ground {
+        spacing: f32,
+        thickness_px: f32,
+        reach: f32,
+    },
 }
 
 /// A material as authored (`02e` §11.1; the product's fields, `nucleus::canvas::appearance`).
@@ -182,7 +194,12 @@ impl Default for Material {
 impl Material {
     /// A lit material of the given sRGB colour.
     pub fn lit(colour: [f32; 3], roughness: f32) -> Material {
-        Material { lit: true, colour: [colour[0], colour[1], colour[2], 1.0], roughness, ..Material::default() }
+        Material {
+            lit: true,
+            colour: [colour[0], colour[1], colour[2], 1.0],
+            roughness,
+            ..Material::default()
+        }
     }
 
     /// The ground: the canvas background with its grid (`05t` §12 defaults: background 18, 18, 20;
@@ -191,7 +208,11 @@ impl Material {
         Material {
             lit: false,
             colour: [18.0 / 255.0, 18.0 / 255.0, 20.0 / 255.0, 1.0],
-            pattern: Pattern::Ground { spacing: 32.0, thickness_px: 1.0, reach: 1.0 },
+            pattern: Pattern::Ground {
+                spacing: 32.0,
+                thickness_px: 1.0,
+                reach: 1.0,
+            },
             pattern_colour: [44.0 / 255.0, 44.0 / 255.0, 49.0 / 255.0, 1.0],
             cast: false,
             ..Material::default()
@@ -201,7 +222,12 @@ impl Material {
     /// The table row.
     pub fn gpu(&self) -> MaterialGpu {
         let lin = |c: f32| crate::math::srgb_to_linear(c.clamp(0.0, 1.0));
-        let base = [lin(self.colour[0]), lin(self.colour[1]), lin(self.colour[2]), self.colour[3].clamp(0.0, 1.0)];
+        let base = [
+            lin(self.colour[0]),
+            lin(self.colour[1]),
+            lin(self.colour[2]),
+            self.colour[3].clamp(0.0, 1.0),
+        ];
         let e = self.emissive.clamp(0.0, 32.0);
         let mut flags = 0;
         if self.lit {
@@ -224,7 +250,16 @@ impl Material {
             Pattern::Grain => (mf::PATTERN_GRAIN, 0.0, 0.0, self.repeat),
             Pattern::Tiles { grout } => (mf::PATTERN_TILES, grout, 0.0, self.repeat),
             Pattern::Brushed => (mf::PATTERN_BRUSHED, 0.0, 0.0, self.repeat),
-            Pattern::Ground { spacing, thickness_px, reach } => (mf::PATTERN_GROUND, thickness_px, reach, [spacing.clamp(8.0, 128.0), 0.0]),
+            Pattern::Ground {
+                spacing,
+                thickness_px,
+                reach,
+            } => (
+                mf::PATTERN_GROUND,
+                thickness_px,
+                reach,
+                [spacing.clamp(8.0, 128.0), 0.0],
+            ),
         };
         flags |= pattern << mf::PATTERN_SHIFT;
         MaterialGpu {
@@ -241,8 +276,6 @@ impl Material {
         }
     }
 }
-
-// ── lights ──────────────────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LightKind {
@@ -277,11 +310,29 @@ pub struct Light {
 
 impl Light {
     pub fn point(pos: DVec3, colour: [f32; 3], intensity: f32, range: f32) -> Light {
-        Light { kind: LightKind::Point, pos, dir: -Vec3::Z, colour, intensity, range, shadow: None, enabled: true }
+        Light {
+            kind: LightKind::Point,
+            pos,
+            dir: -Vec3::Z,
+            colour,
+            intensity,
+            range,
+            shadow: None,
+            enabled: true,
+        }
     }
 
     pub fn directional(dir: Vec3, colour: [f32; 3], intensity: f32) -> Light {
-        Light { kind: LightKind::Directional, pos: DVec3::ZERO, dir: dir.normalize_or_zero(), colour, intensity, range: f32::MAX, shadow: None, enabled: true }
+        Light {
+            kind: LightKind::Directional,
+            pos: DVec3::ZERO,
+            dir: dir.normalize_or_zero(),
+            colour,
+            intensity,
+            range: f32::MAX,
+            shadow: None,
+            enabled: true,
+        }
     }
 
     /// Estimated illuminance at a point, for choosing each object's strongest lights.
@@ -315,7 +366,9 @@ pub struct Exposure {
 
 impl Exposure {
     pub fn ev100(ev: f32) -> Exposure {
-        Exposure { scale: 1.0 / (1.2 * ev.exp2()) }
+        Exposure {
+            scale: 1.0 / (1.2 * ev.exp2()),
+        }
     }
 }
 
@@ -324,8 +377,6 @@ impl Default for Exposure {
         Exposure::ev100(6.0)
     }
 }
-
-// ── objects ─────────────────────────────────────────────────────────────────────────────────
 
 /// Position, rotation and per-axis scale of an object.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -336,10 +387,17 @@ pub struct Pose {
 }
 
 impl Pose {
-    pub const IDENTITY: Pose = Pose { pos: DVec3::ZERO, rot: Quat::IDENTITY, scale: Vec3::new(1.0, 1.0, 1.0) };
+    pub const IDENTITY: Pose = Pose {
+        pos: DVec3::ZERO,
+        rot: Quat::IDENTITY,
+        scale: Vec3::new(1.0, 1.0, 1.0),
+    };
 
     pub fn at(pos: DVec3) -> Pose {
-        Pose { pos, ..Pose::IDENTITY }
+        Pose {
+            pos,
+            ..Pose::IDENTITY
+        }
     }
 
     /// Local → world for a point, in double precision.
@@ -357,7 +415,12 @@ impl Pose {
         let (cell, off) = split3(self.pos);
         let [c0, c1, c2] = self.rot.to_basis();
         let (c0, c1, c2) = (c0 * self.scale.x, c1 * self.scale.y, c2 * self.scale.z);
-        ([c0.x, c1.x, c2.x, off[0], c0.y, c1.y, c2.y, off[1], c0.z, c1.z, c2.z, off[2]], cell)
+        (
+            [
+                c0.x, c1.x, c2.x, off[0], c0.y, c1.y, c2.y, off[1], c0.z, c1.z, c2.z, off[2],
+            ],
+            cell,
+        )
     }
 }
 
@@ -419,7 +482,11 @@ impl Serials {
     /// What a layer that last showed `seen` must redraw now (C9.2): any change → OPAQUE; a caster
     /// change → every shadow map; light i's change → its map. `shadow_lights[layer]` names the light
     /// in each shadow-map layer.
-    pub fn stale_since(&self, seen: &Serials, shadow_lights: &[Option<usize>; gpu::MAX_SHADOWS]) -> u32 {
+    pub fn stale_since(
+        &self,
+        seen: &Serials,
+        shadow_lights: &[Option<usize>; gpu::MAX_SHADOWS],
+    ) -> u32 {
         let mut bits = 0;
         if self.world != seen.world {
             bits |= stale::OPAQUE;
@@ -511,8 +578,6 @@ impl World {
         w
     }
 
-    // ── materials ──
-
     pub fn add_material(&mut self, m: Material) -> u16 {
         let slot = self.material_desc.len() as u16;
         self.material_desc.push(m);
@@ -552,8 +617,6 @@ impl World {
         self.material_desc.len()
     }
 
-    // ── lights ──
-
     /// Puts a light in slot `i` (0–7), or clears it.
     pub fn set_light(&mut self, i: usize, light: Option<Light>) {
         if i < gpu::MAX_LIGHTS {
@@ -570,8 +633,13 @@ impl World {
 
     /// The four strongest lights at a sphere, as an [`ObjectGpu::lights`] word.
     pub fn lights_word(&self, centre: DVec3, radius: f32) -> u32 {
-        let mut ranked: Vec<(f32, u8)> =
-            self.lights.iter().enumerate().filter_map(|(i, l)| l.map(|l| (l.strength_at(centre, radius), i as u8))).filter(|(s, _)| *s > 0.0).collect();
+        let mut ranked: Vec<(f32, u8)> = self
+            .lights
+            .iter()
+            .enumerate()
+            .filter_map(|(i, l)| l.map(|l| (l.strength_at(centre, radius), i as u8)))
+            .filter(|(s, _)| *s > 0.0)
+            .collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         let mut word = u32::MAX;
         for (k, (_, i)) in ranked.iter().take(gpu::LIGHTS_PER_OBJECT).enumerate() {
@@ -588,8 +656,6 @@ impl World {
             }
         }
     }
-
-    // ── objects ──
 
     pub fn add(&mut self, obj: Object, bounds: &crate::mesh::Meshes) -> ObjectId {
         let slot = self.free.pop().unwrap_or(self.records.len() as u32);
@@ -656,7 +722,11 @@ impl World {
         {
             self.columns.mesh[i] = MeshId::NONE;
             self.columns.bits[i] = 0;
-            let mut row = self.objects.get(id.0).copied().unwrap_or_else(bytemuck::Zeroable::zeroed);
+            let mut row = self
+                .objects
+                .get(id.0)
+                .copied()
+                .unwrap_or_else(bytemuck::Zeroable::zeroed);
             row.material_flags |= of::HIDDEN;
             self.objects.set(id.0, row);
             self.retiring.push((serial, id.0));
@@ -687,7 +757,10 @@ impl World {
     }
 
     pub fn objects(&self) -> impl Iterator<Item = (ObjectId, &Object)> {
-        self.records.iter().enumerate().filter_map(|(i, r)| r.as_ref().map(|o| (ObjectId(i as u32), o)))
+        self.records
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| r.as_ref().map(|o| (ObjectId(i as u32), o)))
     }
 
     fn update_columns(&mut self, slot: u32, meshes: &crate::mesh::Meshes) {
@@ -710,12 +783,14 @@ impl World {
         c.fx[i] = rel.x as f32;
         c.fy[i] = rel.y as f32;
         c.fz[i] = rel.z as f32;
-        // Single precision rounds each coordinate by at most 2⁻²⁴ of its size: grow the radius by
-        // more than that, so the scan never rejects what touches the frustum.
         c.fr[i] = radius + (rel.length() * 1.0e-6) as f32 + 1.0e-3;
         c.mesh[i] = o.mesh;
         c.scale[i] = o.pose.scale.abs().max_element();
-        let material = self.material_desc.get(o.material as usize).copied().unwrap_or_default();
+        let material = self
+            .material_desc
+            .get(o.material as usize)
+            .copied()
+            .unwrap_or_default();
         let mut bits = 0;
         if !o.hidden && o.kind != ObjectKind::Splats && o.mesh != MeshId::NONE {
             bits |= BIT_DRAWN;
@@ -745,10 +820,17 @@ impl World {
         }
         let centre = DVec3::new(self.columns.cx[i], self.columns.cy[i], self.columns.cz[i]);
         let lights = self.lights_word(centre, self.columns.radius[i]);
-        self.objects.set(slot, ObjectGpu { model, cell, material_flags: o.material as u32 | flags, lights, tint: o.tint });
+        self.objects.set(
+            slot,
+            ObjectGpu {
+                model,
+                cell,
+                material_flags: o.material as u32 | flags,
+                lights,
+                tint: o.tint,
+            },
+        );
     }
-
-    // ── the view block ──
 
     /// The uniform of one spatial frame: camera, tier, lights relative to the camera, shadows.
     pub fn view_gpu(&self, view: &ViewParams) -> WorldViewGpu {
@@ -772,11 +854,19 @@ impl World {
                 LightKind::Spot { inner, outer } => (inner.cos(), outer.cos()),
                 _ => (1.0, -1.0),
             };
-            let shadow = view.shadow_layers.iter().position(|&x| x == Some(i)).map_or(-1, |p| p as i32);
+            let shadow = view
+                .shadow_layers
+                .iter()
+                .position(|&x| x == Some(i))
+                .map_or(-1, |p| p as i32);
             lights[i] = LightGpu {
                 pos: coords::rel_d(l.pos, cam.pos).to_array(),
                 kind,
-                colour: [lin(l.colour[0]) * s, lin(l.colour[1]) * s, lin(l.colour[2]) * s],
+                colour: [
+                    lin(l.colour[0]) * s,
+                    lin(l.colour[1]) * s,
+                    lin(l.colour[2]) * s,
+                ],
                 range: l.range,
                 dir: l.dir.normalize_or_zero().to_array(),
                 cos_outer,
@@ -806,8 +896,18 @@ impl World {
             rel_to_clip: cam.rel_to_clip(),
             viewport: view.viewport,
             ambient: [self.ambient[0], self.ambient[1], self.ambient[2], 0.0],
-            ground: [(-cam.pos.z) as f32, modulo(cam.pos.x), modulo(cam.pos.y), cam.focal_px(view.viewport[3])],
-            params: [view.lights_per_object.min(4), view.shadow_taps, self.ground_material as u32, ground_lights],
+            ground: [
+                (-cam.pos.z) as f32,
+                modulo(cam.pos.x),
+                modulo(cam.pos.y),
+                cam.focal_px(view.viewport[3]),
+            ],
+            params: [
+                view.lights_per_object.min(4),
+                view.shadow_taps,
+                self.ground_material as u32,
+                ground_lights,
+            ],
             holes: view.holes,
             lights,
             shadows: view.shadows,
@@ -872,11 +972,9 @@ mod tests {
             d.add(10_000 + k * 1000);
         }
         assert!(d.ranges().len() <= MAX_DIRTY);
-        // Every added slot is covered.
         for s in [5, 10, 1000, 10_000, 29_000] {
             assert!(d.ranges().iter().any(|r| r.contains(&s)), "{s}");
         }
-        // Sorted and disjoint.
         for w in d.ranges().windows(2) {
             assert!(w[0].end < w[1].start);
         }
@@ -896,10 +994,18 @@ mod tests {
 
     #[test]
     fn pose_model_rows_place_points() {
-        let pose = Pose { pos: DVec3::new(1000.5, -20.25, 64.0), rot: Quat::from_axis_angle(Vec3::Z, 0.5), scale: Vec3::new(2.0, 3.0, 4.0) };
+        let pose = Pose {
+            pos: DVec3::new(1000.5, -20.25, 64.0),
+            rot: Quat::from_axis_angle(Vec3::Z, 0.5),
+            scale: Vec3::new(2.0, 3.0, 4.0),
+        };
         let (m, cell) = pose.model();
         let p = Vec3::new(0.3, -0.7, 0.9);
-        let local = Vec3::new(m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]);
+        let local = Vec3::new(
+            m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3],
+            m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7],
+            m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11],
+        );
         let world = coords::join3(cell, [0.0; 3]) + local.as_dvec3();
         assert!((world - pose.apply(p)).abs().max_element() < 1e-4);
     }
@@ -916,7 +1022,15 @@ mod tests {
         w.set_light(2, Some(far));
         w.set_light(5, Some(near));
         w.set_light(6, Some(out_of_range));
-        let obj = Object { kind: ObjectKind::Slab, pose: Pose::IDENTITY, mesh: cube, material: mat, tint: u32::MAX, flags: 0, hidden: false };
+        let obj = Object {
+            kind: ObjectKind::Slab,
+            pose: Pose::IDENTITY,
+            mesh: cube,
+            material: mat,
+            tint: u32::MAX,
+            flags: 0,
+            hidden: false,
+        };
         let id = w.add(obj, &meshes);
         let row = *w.objects.get(id.0).unwrap();
         assert_eq!(row.lights & 0xFF, 5, "nearest first");
@@ -945,20 +1059,47 @@ mod tests {
         let layers = [Some(0), None];
         let seen = w.serials;
         assert_eq!(w.serials.stale_since(&seen, &layers), 0, "nothing changed");
-        let id = w.add(Object { kind: ObjectKind::Slab, pose: Pose::IDENTITY, mesh: cube, material: mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
-        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE | stale::SHADOW_0, "a caster appeared");
+        let id = w.add(
+            Object {
+                kind: ObjectKind::Slab,
+                pose: Pose::IDENTITY,
+                mesh: cube,
+                material: mat,
+                tint: u32::MAX,
+                flags: 0,
+                hidden: false,
+            },
+            &meshes,
+        );
+        assert_eq!(
+            w.serials.stale_since(&seen, &layers),
+            stale::OPAQUE | stale::SHADOW_0,
+            "a caster appeared"
+        );
         let seen = w.serials;
         w.set_light(3, Some(Light::point(DVec3::ZERO, [1.0; 3], 200.0, 100.0)));
-        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE, "an unshadowed light: no map is stale");
+        assert_eq!(
+            w.serials.stale_since(&seen, &layers),
+            stale::OPAQUE,
+            "an unshadowed light: no map is stale"
+        );
         let seen = w.serials;
-        w.set_light(0, Some(Light { intensity: 120.0, ..sun }));
-        assert_eq!(w.serials.stale_since(&seen, &layers), stale::OPAQUE | stale::SHADOW_0);
+        w.set_light(
+            0,
+            Some(Light {
+                intensity: 120.0,
+                ..sun
+            }),
+        );
+        assert_eq!(
+            w.serials.stale_since(&seen, &layers),
+            stale::OPAQUE | stale::SHADOW_0
+        );
         let _ = id;
     }
 
     #[test]
     fn exposure_shows_the_default_lamp_as_documented() {
-        // A white Lambertian wall 2 m from 8,000 lm: (1 / π) · 8000 / (4π) · scale / 2².
         let k = Exposure::default().scale;
         let pixel = (1.0 / std::f32::consts::PI) * 8000.0 / (4.0 * std::f32::consts::PI) * k / 4.0;
         assert!((pixel - 0.66).abs() < 0.02, "{pixel}");
@@ -967,8 +1108,17 @@ mod tests {
     #[test]
     fn view_block_places_lights_relative_to_the_camera() {
         let mut w = World::new();
-        w.set_light(0, Some(Light::point(DVec3::new(1_000_000.0, 5.0, 100.0), [1.0; 3], 8000.0, 1000.0)));
-        let cam = Camera::from_yaw_pitch(DVec3::new(1_000_010.0, 5.0, 150.0), 0.0, 0.0, 1.0, 0.5, 1.5);
+        w.set_light(
+            0,
+            Some(Light::point(
+                DVec3::new(1_000_000.0, 5.0, 100.0),
+                [1.0; 3],
+                8000.0,
+                1000.0,
+            )),
+        );
+        let cam =
+            Camera::from_yaw_pitch(DVec3::new(1_000_010.0, 5.0, 150.0), 0.0, 0.0, 1.0, 0.5, 1.5);
         let v = w.view_gpu(&ViewParams::new(cam, [0.0, 0.0, 1344.0, 756.0]));
         assert_eq!(v.lights[0].pos, [-10.0, 0.0, -50.0]);
         assert_eq!(v.lights[0].kind, light_kind::POINT);

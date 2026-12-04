@@ -61,7 +61,17 @@ macro_rules! raw_id {
         }
     )*};
 }
-raw_id!(ClientId, SurfaceId, OutputId, BufferId, CommitSerial, CaptureSessionId, CaptureFrameId, TabletId, TabletToolId);
+raw_id!(
+    ClientId,
+    SurfaceId,
+    OutputId,
+    BufferId,
+    CommitSerial,
+    CaptureSessionId,
+    CaptureFrameId,
+    TabletId,
+    TabletToolId
+);
 
 macro_rules! display_id {
     ($($t:ty => $p:literal),*) => {$(
@@ -151,7 +161,13 @@ pub enum Transform {
 impl Transform {
     /// True when width and height trade places.
     pub const fn swaps_axes(self) -> bool {
-        matches!(self, Transform::Rotate90 | Transform::Rotate270 | Transform::Flipped90 | Transform::Flipped270)
+        matches!(
+            self,
+            Transform::Rotate90
+                | Transform::Rotate270
+                | Transform::Flipped90
+                | Transform::Flipped270
+        )
     }
 }
 
@@ -473,14 +489,34 @@ pub struct AxisEvent {
 /// three or four fingers that the Stage keeps for itself (`05d` §10) are never sent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Gesture {
-    SwipeBegin { fingers: u32 },
-    SwipeUpdate { dx: f64, dy: f64 },
-    SwipeEnd { cancelled: bool },
-    PinchBegin { fingers: u32 },
-    PinchUpdate { dx: f64, dy: f64, scale: f64, rotation: f64 },
-    PinchEnd { cancelled: bool },
-    HoldBegin { fingers: u32 },
-    HoldEnd { cancelled: bool },
+    SwipeBegin {
+        fingers: u32,
+    },
+    SwipeUpdate {
+        dx: f64,
+        dy: f64,
+    },
+    SwipeEnd {
+        cancelled: bool,
+    },
+    PinchBegin {
+        fingers: u32,
+    },
+    PinchUpdate {
+        dx: f64,
+        dy: f64,
+        scale: f64,
+        rotation: f64,
+    },
+    PinchEnd {
+        cancelled: bool,
+    },
+    HoldBegin {
+        fingers: u32,
+    },
+    HoldEnd {
+        cancelled: bool,
+    },
 }
 
 /// Flags of a presentation (`wp_presentation_feedback.kind`).
@@ -495,11 +531,19 @@ pub struct PresentFlags {
 impl PresentFlags {
     /// From `wp_presentation_feedback.kind` bits (vsync 1, hw clock 2, hw completion 4, zero copy 8).
     pub const fn from_bits(bits: u32) -> Self {
-        Self { vsync: bits & 1 != 0, hw_clock: bits & 2 != 0, hw_completion: bits & 4 != 0, zero_copy: bits & 8 != 0 }
+        Self {
+            vsync: bits & 1 != 0,
+            hw_clock: bits & 2 != 0,
+            hw_completion: bits & 4 != 0,
+            zero_copy: bits & 8 != 0,
+        }
     }
 
     pub const fn bits(self) -> u32 {
-        (self.vsync as u32) | (self.hw_clock as u32) << 1 | (self.hw_completion as u32) << 2 | (self.zero_copy as u32) << 3
+        (self.vsync as u32)
+            | (self.hw_clock as u32) << 1
+            | (self.hw_completion as u32) << 2
+            | (self.zero_copy as u32) << 3
     }
 }
 
@@ -542,9 +586,16 @@ pub struct OutputDesc {
 impl OutputDesc {
     /// Logical size: the mode divided by the scale, rotated by the transform.
     pub fn logical_size(&self) -> [i32; 2] {
-        let [w, h] = if self.transform.swaps_axes() { [self.mode[1], self.mode[0]] } else { self.mode };
+        let [w, h] = if self.transform.swaps_axes() {
+            [self.mode[1], self.mode[0]]
+        } else {
+            self.mode
+        };
         let s = if self.scale > 0.0 { self.scale } else { 1.0 };
-        [(f64::from(w) / s).round() as i32, (f64::from(h) / s).round() as i32]
+        [
+            (f64::from(w) / s).round() as i32,
+            (f64::from(h) / s).round() as i32,
+        ]
     }
 }
 
@@ -596,11 +647,23 @@ pub struct ClientCaps {
 impl ClientCaps {
     /// Every shell global; no desktop automation (see [`ClientCaps::automation`]).
     pub const fn all() -> Self {
-        Self { layer_shell: true, session_lock: true, input_method: true, capture: true, automation: Automation::NONE }
+        Self {
+            layer_shell: true,
+            session_lock: true,
+            input_method: true,
+            capture: true,
+            automation: Automation::NONE,
+        }
     }
 
     pub const fn none() -> Self {
-        Self { layer_shell: false, session_lock: false, input_method: false, capture: false, automation: Automation::NONE }
+        Self {
+            layer_shell: false,
+            session_lock: false,
+            input_method: false,
+            capture: false,
+            automation: Automation::NONE,
+        }
     }
 }
 
@@ -801,7 +864,11 @@ pub struct DmabufConfig {
 impl DmabufConfig {
     /// The Stage's verified formats on its main device, without preference tranches.
     pub fn new(main_device: u64, formats: std::collections::BTreeMap<u32, Vec<u64>>) -> Self {
-        Self { main_device, formats, tranches: Vec::new() }
+        Self {
+            main_device,
+            formats,
+            tranches: Vec::new(),
+        }
     }
 }
 
@@ -871,7 +938,9 @@ impl Default for Config {
             seat_name: "seat0".into(),
             keyboard: KeyboardConfig::default(),
             dmabuf: None,
-            shm_formats: [*b"AR24", *b"XR24", *b"AB24", *b"XB24"].map(u32::from_le_bytes).to_vec(),
+            shm_formats: [*b"AR24", *b"XR24", *b"AB24", *b"XB24"]
+                .map(u32::from_le_bytes)
+                .to_vec(),
             decoration: DecorationPolicy::default(),
             default_scale: 1.0,
             explicit_sync: false,

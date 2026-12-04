@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: mod roots, fn invalid, fn validate.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 87.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 22, 25,
-//   147.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 22, 25, 147.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 41.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   41.
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -57,18 +46,27 @@ impl Engine {
         actor: Option<&str>,
         now: DateTime<Utc>,
     ) -> Result<ActionOutcome, EngineError> {
-        self.identity_command_with_authorship(request,actor,now,None).await
+        self.identity_command_with_authorship(request, actor, now, None)
+            .await
     }
 
     pub(crate) async fn identity_command_with_authorship(
         &self,
-        request:Command,
-        actor:Option<&str>,
-        now:DateTime<Utc>,
-        authorship:Option<&crate::actions::VerifiedActionAuthorship>,
-    )->Result<ActionOutcome,EngineError> {
-        if matches!(request,Command::OrganRoots {..}|Command::ExportOrganRoot {..}|Command::PreviewOrganRoot {..}|Command::AcceptOrganRoot {..}) {
-            return self.organ_root_command(&request,actor,now,authorship).await;
+        request: Command,
+        actor: Option<&str>,
+        now: DateTime<Utc>,
+        authorship: Option<&crate::actions::VerifiedActionAuthorship>,
+    ) -> Result<ActionOutcome, EngineError> {
+        if matches!(
+            request,
+            Command::OrganRoots { .. }
+                | Command::ExportOrganRoot { .. }
+                | Command::PreviewOrganRoot { .. }
+                | Command::AcceptOrganRoot { .. }
+        ) {
+            return self
+                .organ_root_command(&request, actor, now, authorship)
+                .await;
         }
         self.require_permission(actor, request.permission()).await?;
         let subject = self.resolve(request.subject()).await?;
@@ -89,7 +87,10 @@ impl Engine {
                 .await?
                 .revision;
         let value = match &request {
-            Command::OrganRoots {..}|Command::ExportOrganRoot {..}|Command::PreviewOrganRoot {..}|Command::AcceptOrganRoot {..} => unreachable!(),
+            Command::OrganRoots { .. }
+            | Command::ExportOrganRoot { .. }
+            | Command::PreviewOrganRoot { .. }
+            | Command::AcceptOrganRoot { .. } => unreachable!(),
             Command::PersonKeys { .. } => {
                 let mut keys: Vec<(String,String)> = store::sqlx::query_as("SELECT key_id,public_key FROM identity_key WHERE actor_uid=? ORDER BY key_id LIMIT 33").bind(&subject).fetch_all(&self.store.pool).await?;
                 let partial = keys.len() > 32;

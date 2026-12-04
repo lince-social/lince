@@ -59,7 +59,9 @@ impl Selection {
 
     /// Whether `row` is selected: O(1).
     pub fn contains(&self, row: Row) -> bool {
-        self.bits.get((row >> 6) as usize).is_some_and(|w| w & (1u64 << (row & 63)) != 0)
+        self.bits
+            .get((row >> 6) as usize)
+            .is_some_and(|w| w & (1u64 << (row & 63)) != 0)
     }
 
     /// Replaces the selection with `rows` (duplicates kept once). Returns whether it changed.
@@ -181,7 +183,10 @@ impl Groups {
 
 /// Why `GROUP` refuses `rows` (`05al` §1: at least two, all under one parent — one workspace on the
 /// Stage — none pinned to the screen), in that order; `None`: it may group them.
-pub(crate) fn group_refusal(workspaces: &[u8], pinned: impl Fn(u8) -> bool) -> Option<&'static str> {
+pub(crate) fn group_refusal(
+    workspaces: &[u8],
+    pinned: impl Fn(u8) -> bool,
+) -> Option<&'static str> {
     if workspaces.len() < 2 {
         return Some("Select at least two items to group them.");
     }
@@ -260,12 +265,22 @@ impl<H: Host> Stage<H> {
     pub(crate) fn set_selected(&mut self, rows: &[Row]) -> bool {
         let old = self.seat.selection.rows().to_vec();
         let selectable;
-        let flags=&self.shell.placements.flags;
-        let presentation=|row:&Row|flags.get(*row as usize).is_some_and(|flags|flags&crate::shell::placements::pl_flags::PRESENTATION!=0);
-        let rows=if rows.iter().any(presentation){
-            selectable=rows.iter().copied().filter(|row|!presentation(row)).collect::<Vec<_>>();
+        let flags = &self.shell.placements.flags;
+        let presentation = |row: &Row| {
+            flags
+                .get(*row as usize)
+                .is_some_and(|flags| flags & crate::shell::placements::pl_flags::PRESENTATION != 0)
+        };
+        let rows = if rows.iter().any(presentation) {
+            selectable = rows
+                .iter()
+                .copied()
+                .filter(|row| !presentation(row))
+                .collect::<Vec<_>>();
             selectable.as_slice()
-        }else{rows};
+        } else {
+            rows
+        };
         if !self.seat.selection.set(rows) {
             return false;
         }
@@ -277,8 +292,19 @@ impl<H: Host> Stage<H> {
     /// its selected rows anew (`MarksSrc::outlines`, its marks stream to re-encode), and each
     /// changed row's box is damaged (its outline lies inside it). O(changed + selection).
     fn outlines_changed(&mut self, old: &[Row]) {
-        let mut changed: Vec<Row> = old.iter().copied().filter(|&r| !self.seat.selection.contains(r)).collect();
-        changed.extend(self.seat.selection.rows().iter().copied().filter(|r| !old.contains(r)));
+        let mut changed: Vec<Row> = old
+            .iter()
+            .copied()
+            .filter(|&r| !self.seat.selection.contains(r))
+            .collect();
+        changed.extend(
+            self.seat
+                .selection
+                .rows()
+                .iter()
+                .copied()
+                .filter(|r| !old.contains(r)),
+        );
         let mut spaces: Vec<u8> = Vec::new();
         for &row in &changed {
             let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
@@ -288,11 +314,21 @@ impl<H: Host> Stage<H> {
                 spaces.push(ws);
             }
             let h = self.shell.placements.half_ext[row as usize];
-            self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+            self.damage_row(
+                row,
+                &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+            );
         }
         for ws in spaces {
             let pl = &self.shell.placements;
-            let rows: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| pl.workspace.get(r as usize) == Some(&ws)).collect();
+            let rows: Vec<Row> = self
+                .seat
+                .selection
+                .rows()
+                .iter()
+                .copied()
+                .filter(|&r| pl.workspace.get(r as usize) == Some(&ws))
+                .collect();
             if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
                 w.marks_src.outlines = rows;
                 w.marks.dirty = true;
@@ -306,8 +342,6 @@ impl<H: Host> Stage<H> {
         if let Some(&ws) = self.shell.placements.workspace.get(row as usize)
             && let Some(w) = self.shell.workspaces.get_mut(ws as usize)
         {
-            // The proxy stream carries the box's size (render's DR-63): a gesture resize, which
-            // tells Content later (DS-51), re-encodes it too.
             w.proxies.dirty = true;
             if selected {
                 w.marks.dirty = true;
@@ -338,7 +372,6 @@ impl<H: Host> Stage<H> {
     pub(crate) fn selection_changed(&mut self) {
         let (items, windows) = (self.selection(), self.selected_windows());
         self.send_ui(UiEvent::Selection { items, windows });
-        // The drawn Area selected in edit mode shows its force arrows (`stage::area_watch`).
         self.area_watch_follow();
     }
 
@@ -359,15 +392,19 @@ impl<H: Host> Stage<H> {
             command::GROUP => self.group_selection(),
             command::UNGROUP => self.ungroup_selection(),
             command::DETACH => self.detach_selected(),
-            // Undo and redo of the scene's changes (DS-84): the Program asks the journal.
             command::UNDO => self.ask_undo(false),
             command::REDO => self.ask_undo(true),
-            // Held with a mouse button (DS-110): run once, nothing.
             command::POINTER_MOVE | command::POINTER_RESIZE => {}
-            // Focus / Unfocus (DS-113).
             command::FOCUS_TOGGLE => self.focus_toggle(),
-            // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
-            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd) || self.stacking_command(cmd) || self.monitor_command(cmd) || self.tab_gather_command(cmd) || self.placing_command(cmd),
+            _ => {
+                return self.move_command(cmd)
+                    || self.workspace_command(cmd)
+                    || self.tiling_command(cmd)
+                    || self.stacking_command(cmd)
+                    || self.monitor_command(cmd)
+                    || self.tab_gather_command(cmd)
+                    || self.placing_command(cmd);
+            }
         }
         true
     }
@@ -399,21 +436,33 @@ impl<H: Host> Stage<H> {
     /// new one and end. One saved action; Dynamics hears the members' group.
     fn group_selection(&mut self) {
         let rows = self.with_groups(self.seat.selection.rows());
-        let spaces: Vec<u8> = rows.iter().filter_map(|&r| self.shell.placements.workspace.get(r as usize).copied()).collect();
+        let spaces: Vec<u8> = rows
+            .iter()
+            .filter_map(|&r| self.shell.placements.workspace.get(r as usize).copied())
+            .collect();
         if let Some(reason) = group_refusal(&spaces, |w| self.is_screen_workspace(w)) {
-            self.send_ui(UiEvent::CommandRefused { command: command::GROUP, reason: reason.into() });
+            self.send_ui(UiEvent::CommandRefused {
+                command: command::GROUP,
+                reason: reason.into(),
+            });
             return;
         }
         let mut ended: Vec<Pid> = Vec::new();
         for &r in &rows {
-            if let Some(p) = self.shell.groups.of(r).and_then(|g| self.shell.groups.pid(g))
+            if let Some(p) = self
+                .shell
+                .groups
+                .of(r)
+                .and_then(|g| self.shell.groups.pid(g))
                 && !ended.contains(&p)
             {
                 ended.push(p);
             }
         }
-        // Saved when any member is: the scene's group holds the saved members.
-        let pid = rows.iter().any(|&r| self.saved.pid(r).is_some()).then(Pid::generate);
+        let pid = rows
+            .iter()
+            .any(|&r| self.saved.pid(r).is_some())
+            .then(Pid::generate);
         let g = self.shell.groups.make(&rows, pid);
         for &r in &rows {
             self.set_body_group(r, Some(g));
@@ -449,7 +498,14 @@ impl<H: Host> Stage<H> {
     /// `DETACH`: the first selected element in a group leaves it and becomes the selection; a group
     /// left with one member ends. One saved action.
     fn detach_selected(&mut self) {
-        let Some(row) = self.seat.selection.rows().iter().copied().find(|&r| self.shell.groups.of(r).is_some()) else {
+        let Some(row) = self
+            .seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .find(|&r| self.shell.groups.of(r).is_some())
+        else {
             return;
         };
         let Some(g) = self.shell.groups.of(row) else {
@@ -473,7 +529,11 @@ impl<H: Host> Stage<H> {
     /// The Program's: `rows` form one group, saved as scene group `pid` (at load, from the scene's
     /// `Placement::group`; each row leaves the group it was in). Nothing is saved.
     pub fn group_rows(&mut self, rows: &[Row], pid: Option<Pid>) {
-        let rows: Vec<Row> = rows.iter().copied().filter(|&r| (r as usize) < self.shell.placements.flags.len()).collect();
+        let rows: Vec<Row> = rows
+            .iter()
+            .copied()
+            .filter(|&r| (r as usize) < self.shell.placements.flags.len())
+            .collect();
         if rows.is_empty() {
             return;
         }
@@ -486,7 +546,9 @@ impl<H: Host> Stage<H> {
     /// Binds a chord to a Stage command (`lince_wire::screen::command`), or unbinds it with
     /// `None`. By default `Delete` deletes the selection.
     pub fn set_binding(&mut self, mods: Mods, keysym: Keysym, cmd: Option<u32>) {
-        self.seat.bindings.bind(crate::input::bindings::Chord::new(mods, keysym), cmd);
+        self.seat
+            .bindings
+            .bind(crate::input::bindings::Chord::new(mods, keysym), cmd);
     }
 
     /// Marks the commands a held chord sends again (DS-118): while the chord's key stays down and
@@ -510,18 +572,13 @@ impl<H: Host> Stage<H> {
     /// `Escape`. `Escape` clears a selection; a bound chord runs its command on the press (Content's
     /// commands go to Content), and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
-        // Any key event ends a held chord's repeat (DS-118); the press that sends a marked
-        // command arms it again below.
         self.seat.bindings.held_cancel();
-        // The release of a key that holds a camera command, whatever has the keyboard now (DS-68).
         if !pressed && self.camera_key_released(keysym) {
             return true;
         }
-        // An open switcher session takes every key but its own commands' chords (DS-89).
         if self.switcher_key(keysym, pressed, mods) == Some(true) {
             return true;
         }
-        // `Escape` during a live rectangle gives back the selection it replaced (`05al` §1).
         if keysym == KEY_ESCAPE && self.seat.select_before.is_some() {
             if pressed {
                 self.cancel_live_rect();
@@ -531,13 +588,13 @@ impl<H: Host> Stage<H> {
         if self.key_owner().is_some() || self.seat.program_drag {
             return false;
         }
-        // With keyboard focus, only a chord with the logo key is the table's, and not one text
-        // editing keeps (DS-56): a field types its own `Delete`, `Escape` and `Ctrl+…`. A held
-        // camera command passes too while the focus is an element with no text field focused
-        // (DS-75): after `Tab` docks the camera at a card in 3D, `W` flies. A command the Program
-        // marks global passes while an element has the keyboard (`Ctrl+K` from a field, as the old).
         let focus = self.seat.router.focus();
-        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) && !self.editing_chord_passes(focus, mods) && !(matches!(focus, Target::Native(_)) && self.seat.bindings.global(mods, keysym)) {
+        if focus != Target::None
+            && !crate::input::bindings::desktop_chord(mods, keysym)
+            && !self.camera_key_passes(focus, mods, keysym)
+            && !self.editing_chord_passes(focus, mods)
+            && !(matches!(focus, Target::Native(_)) && self.seat.bindings.global(mods, keysym))
+        {
             return false;
         }
         if keysym == KEY_ESCAPE && mods.0 & CHORD_MODS == 0 {
@@ -552,23 +609,27 @@ impl<H: Host> Stage<H> {
         let Some(cmd) = self.seat.bindings.command(mods, keysym) else {
             return false;
         };
-        // A held camera command, while the pointer's output shows a canvas in 3D (DS-68).
         if let Some(bit) = lince_wire::screen::command::camera_bit(cmd) {
             return pressed && self.camera_key_pressed(keysym, bit);
         }
-        // A command the Stage does not run itself is Content's (`02e` §10.2 step 4: content
-        // commands as `UiEvent::Command`, in input order): Overview, the palette (DS-56). The
-        // chord's modifiers are known while it runs: the switcher's session lasts while they are
-        // held (DS-89).
         if pressed {
             self.shell.recent.chord = mods.0;
             let ran = self.run_command(cmd);
             self.shell.recent.chord = 0;
             if !ran {
                 let seq = self.next_input_seq();
-                self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
+                self.send_ui(UiEvent::Command {
+                    seq,
+                    item: None,
+                    command: cmd,
+                });
                 let repeat = self.seat.keyboard.repeat;
-                self.seat.bindings.held_pressed(cmd, crate::time::now_ns(), repeat.delay_ms, repeat.rate_hz);
+                self.seat.bindings.held_pressed(
+                    cmd,
+                    crate::time::now_ns(),
+                    repeat.delay_ms,
+                    repeat.rate_hz,
+                );
             }
         }
         true
@@ -602,7 +663,11 @@ impl<H: Host> Stage<H> {
         if self.seat.ime.as_ref().is_some_and(|s| s.item == item) {
             return false;
         }
-        self.seat.bindings.command(mods, keysym).and_then(command::camera_bit).is_some()
+        self.seat
+            .bindings
+            .command(mods, keysym)
+            .and_then(command::camera_bit)
+            .is_some()
     }
 
     /// What a press of `btn` that starts gesture `g` does to the selection, before the gesture
@@ -610,7 +675,13 @@ impl<H: Host> Stage<H> {
     /// (unless selected already), as the old interface's edit mode did; in normal mode a left
     /// press on the canvas clears it (one on an element pinned to the screen, `on_screen`, does
     /// not).
-    pub(crate) fn press_selection(&mut self, g: Gesture, row: Option<Row>, on_screen: bool, btn: u32) {
+    pub(crate) fn press_selection(
+        &mut self,
+        g: Gesture,
+        row: Option<Row>,
+        on_screen: bool,
+        btn: u32,
+    ) {
         match self.seat.mode {
             Mode::Edit => {
                 if (btn == button::LEFT || btn == button::RIGHT)
@@ -618,7 +689,6 @@ impl<H: Host> Stage<H> {
                     && let Some(row) = row
                     && !self.seat.selection.contains(row)
                 {
-                    // The element and its group (`05al` §1).
                     let rows = self.with_groups(&[row]);
                     self.select_rows(&rows);
                 }
@@ -657,23 +727,38 @@ mod tests {
     fn groups_merge_when_made_over_members_and_end_when_their_last_member_leaves() {
         let mut g = Groups::default();
         let a = g.make(&[1, 2], Some(Pid(7)));
-        assert_eq!((g.of(1), g.of(2), g.members(a)), (Some(a), Some(a), &[1u32, 2][..]));
+        assert_eq!(
+            (g.of(1), g.of(2), g.members(a)),
+            (Some(a), Some(a), &[1u32, 2][..])
+        );
         assert_eq!(g.pid(a), Some(Pid(7)));
-        // A new group over a member and a loose row: the member moves; the old group keeps the rest.
         let b = g.make(&[2, 3, 3], None);
         assert_eq!((g.members(a), g.members(b)), (&[1u32][..], &[2u32, 3][..]));
         assert_eq!(g.pid(b), None);
         assert_eq!(g.leave(1), Some(a));
-        assert_eq!((g.members(a), g.pid(a)), (&[][..], None), "an empty group is forgotten");
+        assert_eq!(
+            (g.members(a), g.pid(a)),
+            (&[][..], None),
+            "an empty group is forgotten"
+        );
         assert_eq!(g.leave(1), None);
     }
 
     #[test]
     fn grouping_needs_two_items_of_one_workspace_none_pinned() {
         let pinned = |w: u8| w == 9;
-        assert_eq!(group_refusal(&[0], pinned), Some("Select at least two items to group them."));
-        assert_eq!(group_refusal(&[0, 1], pinned), Some("Only items in the same workspace can be grouped."));
-        assert_eq!(group_refusal(&[9, 9], pinned), Some("Items pinned to the screen cannot be grouped."));
+        assert_eq!(
+            group_refusal(&[0], pinned),
+            Some("Select at least two items to group them.")
+        );
+        assert_eq!(
+            group_refusal(&[0, 1], pinned),
+            Some("Only items in the same workspace can be grouped.")
+        );
+        assert_eq!(
+            group_refusal(&[9, 9], pinned),
+            Some("Items pinned to the screen cannot be grouped.")
+        );
         assert_eq!(group_refusal(&[0, 0, 0], pinned), None);
     }
 

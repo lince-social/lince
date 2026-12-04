@@ -30,7 +30,11 @@ pub enum Mapped {
     ReceivePackage { package: RecordId },
     /// Save the action's Record (a component of this Organ's library) as a private package of
     /// this kind with these licences and credits.
-    SavePackage { kind: nucleus::sand_package::Kind, licenses: Vec<nucleus::sand_package::License>, credits: Vec<String> },
+    SavePackage {
+        kind: nucleus::sand_package::Kind,
+        licenses: Vec<nucleus::sand_package::License>,
+        credits: Vec<String>,
+    },
     /// Save one program of the action's Record's effect (the adapter reads the stored extension).
     SaveEffect(super::effects::Save),
     /// Store an opening rule, or a window's opening overrides, on the action's Record.
@@ -53,7 +57,17 @@ pub fn parse(json: &str) -> Option<Result<Mapped, String>> {
 
 fn sand_package(object: &Map<String, Value>) -> Result<Mapped, String> {
     if object.get("operation").and_then(Value::as_str) == Some("save") {
-        only(object, &["action", "operation", "kind", "license", "license_text", "credits"])?;
+        only(
+            object,
+            &[
+                "action",
+                "operation",
+                "kind",
+                "license",
+                "license_text",
+                "credits",
+            ],
+        )?;
         let kind = match object.get("kind").and_then(Value::as_str) {
             Some("sand") => nucleus::sand_package::Kind::Sand,
             Some("castle") => nucleus::sand_package::Kind::Castle,
@@ -61,16 +75,29 @@ fn sand_package(object: &Map<String, Value>) -> Result<Mapped, String> {
         };
         let credits = match object.get("credits") {
             None => Vec::new(),
-            Some(Value::Array(lines)) => lines.iter().map(|l| l.as_str().map(str::to_owned).ok_or("credits must be text")).collect::<Result<_, _>>()?,
+            Some(Value::Array(lines)) => lines
+                .iter()
+                .map(|l| l.as_str().map(str::to_owned).ok_or("credits must be text"))
+                .collect::<Result<_, _>>()?,
             Some(_) => return Err("credits must be a list of text".into()),
         };
-        let licenses = vec![nucleus::sand_package::License { name: text(object, "license", true)?, text: text(object, "license_text", true)? }];
-        return Ok(Mapped::SavePackage { kind, licenses, credits });
+        let licenses = vec![nucleus::sand_package::License {
+            name: text(object, "license", true)?,
+            text: text(object, "license_text", true)?,
+        }];
+        return Ok(Mapped::SavePackage {
+            kind,
+            licenses,
+            credits,
+        });
     }
     only(object, &["action", "operation", "package"])?;
     match object.get("operation").and_then(Value::as_str) {
         Some("receive") => {
-            let package = object.get("package").and_then(Value::as_u64).ok_or("package must be a package row's id")?;
+            let package = object
+                .get("package")
+                .and_then(Value::as_u64)
+                .ok_or("package must be a package row's id")?;
             Ok(Mapped::ReceivePackage { package })
         }
         Some(operation) => Err(format!("packages are not {operation}d by an action")),
@@ -79,7 +106,10 @@ fn sand_package(object: &Map<String, Value>) -> Result<Mapped, String> {
 }
 
 fn save_effect(object: &Map<String, Value>) -> Result<super::effects::Save, String> {
-    only(object, &["action", "effect", "program", "text", "base", "replace"])?;
+    only(
+        object,
+        &["action", "effect", "program", "text", "base", "replace"],
+    )?;
     let effect = match object.get("effect") {
         None | Some(Value::Null) => None,
         Some(Value::String(id)) => Some(id.clone()),
@@ -94,14 +124,31 @@ fn save_effect(object: &Map<String, Value>) -> Result<super::effects::Save, Stri
         Some(Value::Bool(replace)) => *replace,
         Some(_) => return Err("replace must be true or false".into()),
     };
-    Ok(super::effects::Save { effect, program: text(object, "program", true)?, text: text(object, "text", true)?, base, replace })
+    Ok(super::effects::Save {
+        effect,
+        program: text(object, "program", true)?,
+        text: text(object, "text", true)?,
+        base,
+        replace,
+    })
 }
 
 fn save_opening(object: &Map<String, Value>) -> Result<super::opening::Save, String> {
     only(object, &["action", "namespace", "extension"])?;
-    let namespace = object.get("namespace").and_then(Value::as_str).and_then(super::opening::namespace).ok_or("namespace must be an opening extension's")?;
-    let extension = object.get("extension").filter(|e| e.is_object()).cloned().ok_or("extension must be an object")?;
-    Ok(super::opening::Save { namespace, extension })
+    let namespace = object
+        .get("namespace")
+        .and_then(Value::as_str)
+        .and_then(super::opening::namespace)
+        .ok_or("namespace must be an opening extension's")?;
+    let extension = object
+        .get("extension")
+        .filter(|e| e.is_object())
+        .cloned()
+        .ok_or("extension must be an object")?;
+    Ok(super::opening::Save {
+        namespace,
+        extension,
+    })
 }
 
 /// Refuses fields an action does not have.
@@ -127,8 +174,16 @@ fn create_record(object: &Map<String, Value>) -> Result<Action, String> {
     let body = text(object, "body", false)?;
     match object.get("kind").and_then(Value::as_str) {
         Some("sand") => Ok(Action::CreateCustomComponent { head, body }),
-        Some("plain") => Ok(Action::CreateRecord { slug: None, kind: nucleus::RecordKind::Plain, head, body, quantity: 0.0 }),
-        Some(kind) => Err(format!("Records of kind {kind} are not created by an action")),
+        Some("plain") => Ok(Action::CreateRecord {
+            slug: None,
+            kind: nucleus::RecordKind::Plain,
+            head,
+            body,
+            quantity: 0.0,
+        }),
+        Some(kind) => Err(format!(
+            "Records of kind {kind} are not created by an action"
+        )),
         None => Err("kind is missing".into()),
     }
 }
@@ -139,28 +194,68 @@ mod tests {
 
     #[test]
     fn only_the_listed_actions_and_kinds_map() {
-        let sand = parse(r#"{"action":"create-record","kind":"sand","head":"Counter","body":"{}"}"#);
-        assert!(matches!(sand, Some(Ok(Mapped::Engine(Action::CreateCustomComponent { ref head, ref body }))) if head == "Counter" && body == "{}"));
+        let sand =
+            parse(r#"{"action":"create-record","kind":"sand","head":"Counter","body":"{}"}"#);
+        assert!(
+            matches!(sand, Some(Ok(Mapped::Engine(Action::CreateCustomComponent { ref head, ref body }))) if head == "Counter" && body == "{}")
+        );
         let plain = parse(r#"{"action":"create-record","kind":"plain","head":"Milk"}"#);
-        assert!(matches!(plain, Some(Ok(Mapped::Engine(Action::CreateRecord { kind: nucleus::RecordKind::Plain, ref head, ref body, .. }))) if head == "Milk" && body.is_empty()));
+        assert!(
+            matches!(plain, Some(Ok(Mapped::Engine(Action::CreateRecord { kind: nucleus::RecordKind::Plain, ref head, ref body, .. }))) if head == "Milk" && body.is_empty())
+        );
         let receive = parse(r#"{"action":"sand-package","operation":"receive","package":42}"#);
-        assert!(matches!(receive, Some(Ok(Mapped::ReceivePackage { package: 42 }))));
-        // The library's package of a component, as `organ::package_action` writes it.
-        let save = parse(&lince_components::organ::package_action("castle", "MIT", "Permission is granted.", &["Ana".into()]));
-        assert!(matches!(save, Some(Ok(Mapped::SavePackage { kind: nucleus::sand_package::Kind::Castle, ref licenses, ref credits }))
-            if licenses[0].name == "MIT" && licenses[0].text == "Permission is granted." && credits == &["Ana".to_string()]));
-        assert!(matches!(parse(r#"{"action":"sand-package","operation":"save","kind":"tool","license":"","license_text":""}"#), Some(Err(_))));
-        // A revision is any u64: it is read exactly.
-        let effect = parse(r#"{"action":"save-effect","program":"high","text":"fn shade() {}","base":18446744073709551615}"#);
-        assert!(matches!(effect, Some(Ok(Mapped::SaveEffect(ref s))) if *s == crate::adapter::effects::Save { effect: None, program: "high".into(), text: "fn shade() {}".into(), base: Some(u64::MAX), replace: false }));
-        let first = parse(r#"{"action":"save-effect","effect":"main","program":"main","text":"","base":null,"replace":true}"#);
-        assert!(matches!(first, Some(Ok(Mapped::SaveEffect(ref s))) if s.effect.as_deref() == Some("main") && s.base.is_none() && s.replace));
-        // What the editor sends is read back whole.
+        assert!(matches!(
+            receive,
+            Some(Ok(Mapped::ReceivePackage { package: 42 }))
+        ));
+        let save = parse(&lince_components::organ::package_action(
+            "castle",
+            "MIT",
+            "Permission is granted.",
+            &["Ana".into()],
+        ));
+        assert!(
+            matches!(save, Some(Ok(Mapped::SavePackage { kind: nucleus::sand_package::Kind::Castle, ref licenses, ref credits }))
+            if licenses[0].name == "MIT" && licenses[0].text == "Permission is granted." && credits == &["Ana".to_string()])
+        );
+        assert!(matches!(
+            parse(
+                r#"{"action":"sand-package","operation":"save","kind":"tool","license":"","license_text":""}"#
+            ),
+            Some(Err(_))
+        ));
+        let effect = parse(
+            r#"{"action":"save-effect","program":"high","text":"fn shade() {}","base":18446744073709551615}"#,
+        );
+        assert!(
+            matches!(effect, Some(Ok(Mapped::SaveEffect(ref s))) if *s == crate::adapter::effects::Save { effect: None, program: "high".into(), text: "fn shade() {}".into(), base: Some(u64::MAX), replace: false })
+        );
+        let first = parse(
+            r#"{"action":"save-effect","effect":"main","program":"main","text":"","base":null,"replace":true}"#,
+        );
+        assert!(
+            matches!(first, Some(Ok(Mapped::SaveEffect(ref s))) if s.effect.as_deref() == Some("main") && s.base.is_none() && s.replace)
+        );
         for save in [
-            crate::adapter::effects::Save { effect: None, program: "low".into(), text: "fn shade() {}\n// \"quoted\"".into(), base: Some(0xcbf2_9ce4_8422_2325), replace: false },
-            crate::adapter::effects::Save { effect: Some("glow".into()), program: "main".into(), text: String::new(), base: None, replace: true },
+            crate::adapter::effects::Save {
+                effect: None,
+                program: "low".into(),
+                text: "fn shade() {}\n// \"quoted\"".into(),
+                base: Some(0xcbf2_9ce4_8422_2325),
+                replace: false,
+            },
+            crate::adapter::effects::Save {
+                effect: Some("glow".into()),
+                program: "main".into(),
+                text: String::new(),
+                base: None,
+                replace: true,
+            },
         ] {
-            assert!(matches!(parse(&save.action()), Some(Ok(Mapped::SaveEffect(ref s))) if *s == save), "{save:?}");
+            assert!(
+                matches!(parse(&save.action()), Some(Ok(Mapped::SaveEffect(ref s))) if *s == save),
+                "{save:?}"
+            );
         }
         for refused in [
             r#"{"action":"create-record","kind":"rule","head":"x"}"#,
@@ -183,7 +278,6 @@ mod tests {
         ] {
             assert!(matches!(parse(refused), Some(Err(_))), "{refused}");
         }
-        // Not this list's: engine Action JSON, Boards' actions, anything else.
         for other in [
             r#"{"DeleteRecord":{"target":"r-1"}}"#,
             r#"{"type":"create_record","kind":"plain","head":"x"}"#,

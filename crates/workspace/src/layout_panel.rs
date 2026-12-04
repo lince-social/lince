@@ -61,7 +61,9 @@ pub struct LayoutPanel {
 
 impl std::fmt::Debug for LayoutPanel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LayoutPanel").field("hosted", &self.host.borrow().is_some()).finish_non_exhaustive()
+        f.debug_struct("LayoutPanel")
+            .field("hosted", &self.host.borrow().is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -73,7 +75,13 @@ impl LayoutPanel {
         }
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let p = w.within(scope, |w| Rc::new(LayoutPanel { open: w.signal(None), message: w.signal(Arc::from("")), host: RefCell::new(None) }));
+        let p = w.within(scope, |w| {
+            Rc::new(LayoutPanel {
+                open: w.signal(None),
+                message: w.signal(Arc::from("")),
+                host: RefCell::new(None),
+            })
+        });
         w.set_ext(p.clone());
         p
     }
@@ -92,7 +100,10 @@ pub fn typed_size(width: &str, height: &str) -> Result<[f32; 2], &'static str> {
     let (Ok(w), Ok(h)) = (width.trim().parse::<f32>(), height.trim().parse::<f32>()) else {
         return Err(BAD_NUMBER);
     };
-    if !(w.is_finite() && h.is_finite()) || !(MIN[0]..=MAX).contains(&w) || !(MIN[1]..=MAX).contains(&h) {
+    if !(w.is_finite() && h.is_finite())
+        || !(MIN[0]..=MAX).contains(&w)
+        || !(MIN[1]..=MAX).contains(&h)
+    {
         return Err(BAD_SIZE);
     }
     Ok([w, h])
@@ -101,8 +112,14 @@ pub fn typed_size(width: &str, height: &str) -> Result<[f32; 2], &'static str> {
 /// Whether the element's own content decides its size on `axis` (its root fits its content).
 /// `false` for an element whose rows are not built.
 pub fn fits(w: &World, item: ItemId, axis: usize) -> bool {
-    let Some(root) = w.items.get(&item).map(|i| i.root) else { return false };
-    w.rows.is_live(root) && matches!(w.styles.l(w.rows.lstyle[root as usize]).size[axis], Sizing::Fit)
+    let Some(root) = w.items.get(&item).map(|i| i.root) else {
+        return false;
+    };
+    w.rows.is_live(root)
+        && matches!(
+            w.styles.l(w.rows.lstyle[root as usize]).size[axis],
+            Sizing::Fit
+        )
 }
 
 /// The Layout panel's rows for `item` under `parent`: a button that opens it, and the panel
@@ -114,7 +131,13 @@ pub fn section(w: &mut World, parent: NodeIdx, m: &Rc<Model>, item: ItemId) {
     look::toggle(
         w,
         parent,
-        move |w| Arc::from(if w.get(open) == Some(item) { CLOSE } else { OPEN }),
+        move |w| {
+            Arc::from(if w.get(open) == Some(item) {
+                CLOSE
+            } else {
+                OPEN
+            })
+        },
         move |w| {
             let shown = w.peek(s.open).flatten() == Some(item);
             w.set(s.open, if shown { None } else { Some(item) });
@@ -136,41 +159,100 @@ pub fn section(w: &mut World, parent: NodeIdx, m: &Rc<Model>, item: ItemId) {
 fn axis(w: &mut World, card: NodeIdx, item: ItemId, at: usize) {
     let title = ["Width", "Height"][at];
     let fit = fits(w, item, at);
-    look::value_label(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, title, move |w| {
-        format!("{title}: {} · {} px", if fit { MODES[1] } else { MODES[0] }, w.item_size(item)[at].round()).into()
-    });
+    look::value_label(
+        w,
+        card,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        BODY,
+        INK,
+        title,
+        move |w| {
+            format!(
+                "{title}: {} · {} px",
+                if fit { MODES[1] } else { MODES[0] },
+                w.item_size(item)[at].round()
+            )
+            .into()
+        },
+    );
     let row = look::row(w, card, 6.0);
     for (k, mode) in MODES.into_iter().enumerate() {
         let chosen = k == usize::from(fit);
-        let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, if chosen { ACCENT } else { MUTED }), mode);
-        w.semantics(b, Semantics { role: Role::Button, name: Some(format!("{title}: {mode}").into()), selected: Some(chosen), disabled: !chosen, ..Default::default() });
+        let b = w.label(
+            row,
+            LayoutStyle::default().pad(4.0),
+            look::text(SMALL, if chosen { ACCENT } else { MUTED }),
+            mode,
+        );
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                name: Some(format!("{title}: {mode}").into()),
+                selected: Some(chosen),
+                disabled: !chosen,
+                ..Default::default()
+            },
+        );
     }
 }
 
 fn panel(w: &mut World, holder: NodeIdx, state: &Rc<LayoutPanel>, m: &Rc<Model>, item: ItemId) {
-    let card = w.node(holder, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), look::field_visual());
+    let card = w.node(
+        holder,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0),
+        look::field_visual(),
+    );
     let model = m.clone();
-    look::value_label(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Layout", move |w| format!("Layout · {}", model.placed_name(w, Placed::Item(item))).into());
-    w.semantics(card, Semantics { role: Role::Group, name: Some("Layout".into()), ..Default::default() });
+    look::value_label(
+        w,
+        card,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        BODY,
+        INK,
+        "Layout",
+        move |w| format!("Layout · {}", model.placed_name(w, Placed::Item(item))).into(),
+    );
+    w.semantics(
+        card,
+        Semantics {
+            role: Role::Group,
+            name: Some("Layout".into()),
+            ..Default::default()
+        },
+    );
     axis(w, card, item, 0);
     axis(w, card, item, 1);
     let fit_height = fits(w, item, 1);
     if fit_height {
         look::paragraph(w, card, SMALL, MUTED, FIT_NOTE);
     }
-    // The exact size: typed, then applied together.
     let [width, height] = w.item_size(item);
     let row = look::row(w, card, 6.0);
     look::label(w, row, SMALL, MUTED, "Width");
-    let wf = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0), "Layout width", &format!("{}", width.round()), 16);
+    let wf = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0),
+        "Layout width",
+        &format!("{}", width.round()),
+        16,
+    );
     look::label(w, row, SMALL, MUTED, "Height");
-    let hf = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0), "Layout height", &format!("{}", height.round()), 16);
+    let hf = look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Sizing::Fixed(84.0)).pad(4.0),
+        "Layout height",
+        &format!("{}", height.round()),
+        16,
+    );
     let s = state.clone();
     let apply = Rc::new(move |w: &mut World| {
         let said = match typed_size(&look::field_text(w, wf), &look::field_text(w, hf)) {
             Err(why) => why,
             Ok(mut size) => {
-                // A height the content sets stays the content's.
                 if fit_height {
                     size[1] = w.item_size(item)[1].max(MIN[1]);
                 }
@@ -191,8 +273,6 @@ fn panel(w: &mut World, holder: NodeIdx, state: &Rc<LayoutPanel>, m: &Rc<Model>,
     }
     let message = state.message;
     look::status(w, card, "Layout status", move |w| w.get(message));
-    // Its rules inside an enclosing item, and for the items inside it (`layout_container`; the
-    // Stage's container, stage DS-123).
     crate::layout_container::section(w, card, item);
 }
 

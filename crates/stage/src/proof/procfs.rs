@@ -17,16 +17,32 @@ pub struct TaskStat {
 }
 
 fn field(status: &str, key: &str) -> u64 {
-    status.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix(key))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Reads one thread.
 pub fn task(tid: u32) -> Option<TaskStat> {
     let base = format!("/proc/self/task/{tid}");
     let status = std::fs::read_to_string(format!("{base}/status")).ok()?;
-    let name = std::fs::read_to_string(format!("{base}/comm")).ok()?.trim().to_owned();
-    let run_ns = std::fs::read_to_string(format!("{base}/schedstat")).ok().and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok())).unwrap_or(0);
-    Some(TaskStat { tid, name, voluntary_switches: field(&status, "voluntary_ctxt_switches:"), involuntary_switches: field(&status, "nonvoluntary_ctxt_switches:"), run_ns })
+    let name = std::fs::read_to_string(format!("{base}/comm"))
+        .ok()?
+        .trim()
+        .to_owned();
+    let run_ns = std::fs::read_to_string(format!("{base}/schedstat"))
+        .ok()
+        .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
+        .unwrap_or(0);
+    Some(TaskStat {
+        tid,
+        name,
+        voluntary_switches: field(&status, "voluntary_ctxt_switches:"),
+        involuntary_switches: field(&status, "nonvoluntary_ctxt_switches:"),
+        run_ns,
+    })
 }
 
 /// Reads every thread of this process.
@@ -34,7 +50,11 @@ pub fn tasks() -> Vec<TaskStat> {
     let Ok(dir) = std::fs::read_dir("/proc/self/task") else {
         return Vec::new();
     };
-    let mut out: Vec<TaskStat> = dir.filter_map(|e| e.ok()).filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter_map(task).collect();
+    let mut out: Vec<TaskStat> = dir
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()))
+        .filter_map(task)
+        .collect();
     out.sort_by_key(|t| t.tid);
     out
 }
@@ -57,9 +77,21 @@ pub fn memory() -> MemStat {
     let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
         return MemStat::default();
     };
-    // The values carry a " kB" suffix.
-    let kib = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse().ok()).unwrap_or(0);
-    MemStat { rss_kib: kib("VmRSS:"), peak_kib: kib("VmHWM:"), anon_kib: kib("RssAnon:"), file_kib: kib("RssFile:"), shmem_kib: kib("RssShmem:") }
+    let kib = |key: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|v| v.split_whitespace().next())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    };
+    MemStat {
+        rss_kib: kib("VmRSS:"),
+        peak_kib: kib("VmHWM:"),
+        anon_kib: kib("RssAnon:"),
+        file_kib: kib("RssFile:"),
+        shmem_kib: kib("RssShmem:"),
+    }
 }
 
 /// One DRM client (an open GPU device file) of this process, as the kernel accounts it in
@@ -101,9 +133,12 @@ pub fn parse_drm_fdinfo(text: &str) -> Option<DrmClient> {
             c.id = value.parse().ok()?;
             is_drm = true;
         } else if key == "drm-engine-render" {
-            c.render_ns = value.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            c.render_ns = value
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
         } else if key.starts_with("drm-total-") {
-            // One key per memory region (`system0`, `stolen-system0`, ...): summed.
             c.total_kib += fdinfo_kib(value);
         } else if key.starts_with("drm-resident-") {
             c.resident_kib += fdinfo_kib(value);
@@ -138,7 +173,7 @@ pub fn drm_clients() -> Vec<DrmClient> {
 /// Resident memory by what is mapped (`/proc/self/smaps`), KiB per group: the program, the Vulkan
 /// driver and layers, LLVM, the rest of Mesa and the loader, libc, other libraries, fonts, the
 /// heap and anonymous mappings (the allocator's arenas and large blocks), thread stacks
-/// (render's memory audit, DR-66). The groups of `scripts/memory.py`, which reads any process.
+/// (render's memory audit, DR-66).
 pub fn resident_by_group() -> Vec<(&'static str, u64)> {
     let Ok(text) = std::fs::read_to_string("/proc/self/smaps") else {
         return Vec::new();
@@ -175,9 +210,28 @@ fn mapping_group(path: &str, exe: Option<&str>) -> &'static str {
         "vulkan driver and layers"
     } else if base.starts_with("libLLVM") || base.starts_with("libclang") {
         "llvm"
-    } else if ["libgallium", "libdrm", "libvulkan.so", "libwayland", "libxkbcommon", "libexpat", "libz.so", "libzstd", "libelf", "libxcb", "libX11", "libsensors"].iter().any(|p| base.starts_with(p)) {
+    } else if [
+        "libgallium",
+        "libdrm",
+        "libvulkan.so",
+        "libwayland",
+        "libxkbcommon",
+        "libexpat",
+        "libz.so",
+        "libzstd",
+        "libelf",
+        "libxcb",
+        "libX11",
+        "libsensors",
+    ]
+    .iter()
+    .any(|p| base.starts_with(p))
+    {
         "mesa, loader, wayland and their libraries"
-    } else if ["libc.so", "libm.so", "libstdc++", "libgcc_s", "ld-linux"].iter().any(|p| base.starts_with(p)) {
+    } else if ["libc.so", "libm.so", "libstdc++", "libgcc_s", "ld-linux"]
+        .iter()
+        .any(|p| base.starts_with(p))
+    {
         "libc and runtime"
     } else if [".ttf", ".otf", ".ttc"].iter().any(|e| base.ends_with(e)) {
         "fonts"
@@ -197,14 +251,22 @@ pub fn parse_smaps_groups(text: &str, exe: Option<&str>) -> Vec<(&'static str, u
         let Some(first) = fields.next() else {
             continue;
         };
-        if let Some(kib) = first.strip_prefix("Rss:").map(|_| fields.next().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0)) {
+        if let Some(kib) = first.strip_prefix("Rss:").map(|_| {
+            fields
+                .next()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0)
+        }) {
             match groups.iter_mut().find(|(g, _)| *g == current) {
                 Some((_, v)) => *v += kib,
                 None => groups.push((current, kib)),
             }
         } else if first.contains('-') && first.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
-            // A mapping's first line: range, permissions, offset, device, inode, then the path.
-            let path = line.split_whitespace().skip(5).collect::<Vec<_>>().join(" ");
+            let path = line
+                .split_whitespace()
+                .skip(5)
+                .collect::<Vec<_>>()
+                .join(" ");
             current = mapping_group(&path, exe);
         }
     }
@@ -216,14 +278,26 @@ pub fn parse_smaps_groups(text: &str, exe: Option<&str>) -> Vec<(&'static str, u
 /// and its clock now (MHz), from the first DRM card that reports them. `None` without them.
 pub fn gpu_idle_ms_and_mhz() -> Option<(u64, u32)> {
     let dir = std::fs::read_dir("/sys/class/drm").ok()?;
-    let mut cards: Vec<std::path::PathBuf> = dir.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card") && !n.contains('-'))).collect();
+    let mut cards: Vec<std::path::PathBuf> = dir
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("card") && !n.contains('-'))
+        })
+        .collect();
     cards.sort();
     for card in cards {
-        let rc6 = std::fs::read_to_string(card.join("gt/gt0/rc6_residency_ms")).or_else(|_| std::fs::read_to_string(card.join("power/rc6_residency_ms")));
+        let rc6 = std::fs::read_to_string(card.join("gt/gt0/rc6_residency_ms"))
+            .or_else(|_| std::fs::read_to_string(card.join("power/rc6_residency_ms")));
         if let Ok(rc6) = rc6
             && let Ok(ms) = rc6.trim().parse::<u64>()
         {
-            let mhz = std::fs::read_to_string(card.join("gt_act_freq_mhz")).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            let mhz = std::fs::read_to_string(card.join("gt_act_freq_mhz"))
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0);
             return Some((ms, mhz));
         }
     }
@@ -253,7 +327,10 @@ mod tests {
         assert_eq!(c.total_kib, 347_016);
         assert_eq!(c.resident_kib, 268_588);
         assert_eq!(c.shared_kib, 16 * 1024);
-        assert!(parse_drm_fdinfo("pos:\t0\nflags:\t0\n").is_none(), "not a DRM file");
+        assert!(
+            parse_drm_fdinfo("pos:\t0\nflags:\t0\n").is_none(),
+            "not a DRM file"
+        );
         assert_eq!(fdinfo_kib("2048"), 2, "no unit: bytes");
     }
 

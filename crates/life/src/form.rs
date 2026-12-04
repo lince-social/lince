@@ -36,7 +36,11 @@ impl Texts {
 
     pub fn from(w: &mut World, cells: Vec<Arc<str>>) -> Rc<Texts> {
         let nodes = vec![NIL; cells.len()];
-        Rc::new(Texts { cells: RefCell::new(cells), nodes: RefCell::new(nodes), rev: w.signal(0) })
+        Rc::new(Texts {
+            cells: RefCell::new(cells),
+            nodes: RefCell::new(nodes),
+            rev: w.signal(0),
+        })
     }
 
     /// Text `i` as typed.
@@ -97,8 +101,9 @@ impl Texts {
         }
         let t = self.clone();
         w.effect(move |w| {
-            // A field that is gone says nothing: its text stays as it was last typed.
-            let Some((now, _)) = w.field_value(f) else { return };
+            let Some((now, _)) = w.field_value(f) else {
+                return;
+            };
             if t.get(i) != now {
                 if let Some(c) = t.cells.borrow_mut().get_mut(i) {
                     *c = now;
@@ -106,7 +111,6 @@ impl Texts {
                 t.changed(w);
             }
         });
-        // The node's number may be given to another row once this field is gone.
         let t = self.clone();
         w.on_cleanup(move |_w| {
             if let Some(n) = t.nodes.borrow_mut().get_mut(i)
@@ -118,26 +122,84 @@ impl Texts {
     }
 
     /// A one-line field of text `i`, named `name`.
-    pub fn line(self: &Rc<Self>, w: &mut World, parent: NodeIdx, l: LayoutStyle, i: usize, name: &str, max_chars: usize) -> NodeIdx {
+    pub fn line(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        i: usize,
+        name: &str,
+        max_chars: usize,
+    ) -> NodeIdx {
         let f = look::input(w, parent, l, name, &self.get(i), max_chars);
         self.bind(w, f, i);
         f
     }
 
     /// A caption above a one-line field of text `i`; the caption is the field's name.
-    pub fn input(self: &Rc<Self>, w: &mut World, parent: NodeIdx, i: usize, caption: &str, max_chars: usize) -> NodeIdx {
-        w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), caption);
-        let f = self.line(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), i, caption, max_chars);
+    pub fn input(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        i: usize,
+        caption: &str,
+        max_chars: usize,
+    ) -> NodeIdx {
+        w.label(
+            parent,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(look::SMALL, MUTED),
+            caption,
+        );
+        let f = self.line(
+            w,
+            parent,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+            i,
+            caption,
+            max_chars,
+        );
         look::tip(w, f, caption, false);
         f
     }
 
     /// A caption above a field of several lines of text `i`, at most `tall` px before it scrolls.
-    pub fn area(self: &Rc<Self>, w: &mut World, parent: NodeIdx, i: usize, caption: &str, max_chars: usize, tall: f32) -> NodeIdx {
-        w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), caption);
-        let l = LayoutStyle { min: [0.0, 58.0], max: [f32::INFINITY, tall], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip() };
-        let f = w.field(parent, l, look::field_visual(), look::text(look::BODY, INK), FieldBinding::Local, true);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.into()), ..Default::default() });
+    pub fn area(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        i: usize,
+        caption: &str,
+        max_chars: usize,
+        tall: f32,
+    ) -> NodeIdx {
+        w.label(
+            parent,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(look::SMALL, MUTED),
+            caption,
+        );
+        let l = LayoutStyle {
+            min: [0.0, 58.0],
+            max: [f32::INFINITY, tall],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip()
+        };
+        let f = w.field(
+            parent,
+            l,
+            look::field_visual(),
+            look::text(look::BODY, INK),
+            FieldBinding::Local,
+            true,
+        );
+        w.semantics(
+            f,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(caption.into()),
+                ..Default::default()
+            },
+        );
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = max_chars;
         }
@@ -152,41 +214,94 @@ impl Texts {
 
 /// A button that reads one of `captions` and moves to the next when pressed (a toggle of two, or
 /// a choice of more); `then` runs after each press. Its name is its caption.
-pub fn cycle(w: &mut World, parent: NodeIdx, choice: Signal<usize>, captions: &'static [&'static str], then: impl Fn(&mut World) + 'static) -> NodeIdx {
+pub fn cycle(
+    w: &mut World,
+    parent: NodeIdx,
+    choice: Signal<usize>,
+    captions: &'static [&'static str],
+    then: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let n = captions.len().max(1);
-    let b = look::toggle(w, parent, move |w| captions.get(w.get(choice) % n).copied().unwrap_or("").into(), move |w| {
-        let at = w.peek(choice).unwrap_or(0);
-        w.set(choice, (at + 1) % n);
-        then(w);
-    });
+    let b = look::toggle(
+        w,
+        parent,
+        move |w| {
+            captions
+                .get(w.get(choice) % n)
+                .copied()
+                .unwrap_or("")
+                .into()
+        },
+        move |w| {
+            let at = w.peek(choice).unwrap_or(0);
+            w.set(choice, (at + 1) % n);
+            then(w);
+        },
+    );
     if n == 2 {
-        // A toggle of two says which state it is in (X3).
         w.effect(move |w| {
             let on = w.get(choice) % 2 == 1;
-            w.semantics(b, Semantics { role: Role::Button, checked: Some(on), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    checked: Some(on),
+                    ..Default::default()
+                },
+            );
         });
     }
     b
 }
 
 /// A button that is on or off: `label` names it, and it says its state (X3).
-pub fn switch(w: &mut World, parent: NodeIdx, on: Signal<bool>, label: impl Fn(bool) -> Arc<str> + 'static, then: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = look::toggle(w, parent, move |w| label(w.get(on)), move |w| {
-        let now = w.peek(on).unwrap_or(false);
-        w.set(on, !now);
-        then(w);
-    });
+pub fn switch(
+    w: &mut World,
+    parent: NodeIdx,
+    on: Signal<bool>,
+    label: impl Fn(bool) -> Arc<str> + 'static,
+    then: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = look::toggle(
+        w,
+        parent,
+        move |w| label(w.get(on)),
+        move |w| {
+            let now = w.peek(on).unwrap_or(false);
+            w.set(on, !now);
+            then(w);
+        },
+    );
     w.effect(move |w| {
         let now = w.get(on);
-        w.semantics(b, Semantics { role: Role::Button, checked: Some(now), ..Default::default() });
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                checked: Some(now),
+                ..Default::default()
+            },
+        );
     });
     b
 }
 
 /// A named group of a panel's rows: a column under a heading, announced as one section (X3).
 pub fn section(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-    w.semantics(col, Semantics { role: Role::Group, name: Some(title.into()), ..Default::default() });
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some(title.into()),
+            ..Default::default()
+        },
+    );
     self::title(w, col, title);
     col
 }
@@ -199,7 +314,16 @@ pub fn editor_height(w: &mut World, field: NodeIdx, l: LayoutStyle, inside: f32,
     w.effect(move |w| {
         let edge = lince_controls::theme::number(w, lince_controls::theme::Token::ControlBorder);
         let h = inside + 2.0 * edge;
-        w.untrack(|w| w.set_layout(field, LayoutStyle { min: [l.min[0], h], max: [l.max[0], if fixed { h } else { l.max[1] }], ..l }));
+        w.untrack(|w| {
+            w.set_layout(
+                field,
+                LayoutStyle {
+                    min: [l.min[0], h],
+                    max: [l.max[0], if fixed { h } else { l.max[1] }],
+                    ..l
+                },
+            )
+        });
     });
 }
 
@@ -220,7 +344,13 @@ pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
 
 /// A part of a panel that exists only while `shown` says so: `build` makes its rows, which go when
 /// `shown` changes (and are made again from the kept state when it comes back).
-pub fn part<T: PartialEq + Clone + 'static>(w: &mut World, parent: NodeIdx, gap: f32, mut shown: impl FnMut(&mut World) -> Option<T> + 'static, build: impl Fn(&mut World, NodeIdx, T) + 'static) -> NodeIdx {
+pub fn part<T: PartialEq + Clone + 'static>(
+    w: &mut World,
+    parent: NodeIdx,
+    gap: f32,
+    mut shown: impl FnMut(&mut World) -> Option<T> + 'static,
+    build: impl Fn(&mut World, NodeIdx, T) + 'static,
+) -> NodeIdx {
     let slot = look::column(w, parent, gap);
     let what = w.memo(move |w| shown(w));
     w.effect(move |w| {
@@ -252,11 +382,19 @@ pub enum Asked<'a> {
 
 impl Latest {
     pub fn new(w: &mut World) -> Latest {
-        Latest { run: w.signal(None) }
+        Latest {
+            run: w.signal(None),
+        }
     }
 
     /// Asks `a` for `owner`, about `record`; the question asked before is forgotten.
-    pub fn ask(&self, w: &mut World, owner: ItemId, record: Option<RecordId>, a: Ask) -> MutationId {
+    pub fn ask(
+        &self,
+        w: &mut World,
+        owner: ItemId,
+        record: Option<RecordId>,
+        a: Ask,
+    ) -> MutationId {
         self.clear(w);
         let id = w.run(Some(owner), record, &LifeRun::Ask(a).spec());
         w.set(self.run, Some(id));
@@ -319,7 +457,13 @@ pub fn with_asked<R>(state: Option<&RunState>, f: impl FnOnce(Asked<'_>) -> R) -
 
 /// Asks `a` once and runs `then` with its answer or its refusal (the plain reason) when it ends;
 /// nothing runs when the question is forgotten first.
-pub fn ask_then(w: &mut World, owner: ItemId, record: Option<RecordId>, a: Ask, then: impl FnOnce(&mut World, Result<&J, &str>) + 'static) -> MutationId {
+pub fn ask_then(
+    w: &mut World,
+    owner: ItemId,
+    record: Option<RecordId>,
+    a: Ask,
+    then: impl FnOnce(&mut World, Result<&J, &str>) + 'static,
+) -> MutationId {
     let id = w.run(Some(owner), record, &LifeRun::Ask(a).spec());
     w.on_run_end(id, move |w, state| {
         with_asked(Some(state), |asked| match asked {
@@ -336,7 +480,17 @@ pub fn ask_then(w: &mut World, owner: ItemId, record: Option<RecordId>, a: Ask, 
 pub fn plain(reason: &str) -> &str {
     let mut r = reason;
     loop {
-        match ["conflict: ", "forbidden: ", "store: ", "consequence: ", "invalid-input: ", "encountered unexpected or invalid data: "].iter().find_map(|p| r.strip_prefix(p)) {
+        match [
+            "conflict: ",
+            "forbidden: ",
+            "store: ",
+            "consequence: ",
+            "invalid-input: ",
+            "encountered unexpected or invalid data: ",
+        ]
+        .iter()
+        .find_map(|p| r.strip_prefix(p))
+        {
             Some(rest) => r = rest,
             None => return r,
         }
@@ -356,11 +510,28 @@ pub struct RowFields {
 
 impl RowFields {
     pub fn of(w: &World) -> RowFields {
-        RowFields { name: w.schema.id("name"), slug: w.schema.id("slug"), head: w.schema.id("head"), revision: w.schema.id("revision"), quantity: w.schema.id("quantity"), data: w.schema.id("life_data") }
+        RowFields {
+            name: w.schema.id("name"),
+            slug: w.schema.id("slug"),
+            head: w.schema.id("head"),
+            revision: w.schema.id("revision"),
+            quantity: w.schema.id("quantity"),
+            data: w.schema.id("life_data"),
+        }
     }
 
     fn ids(&self) -> Vec<FieldId> {
-        [self.name, self.slug, self.head, self.revision, self.quantity, self.data].into_iter().flatten().collect()
+        [
+            self.name,
+            self.slug,
+            self.head,
+            self.revision,
+            self.quantity,
+            self.data,
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 
@@ -381,13 +552,29 @@ pub struct Row {
 /// has no rows, ended when it is closed.
 pub fn open_rows(w: &mut World, item: ItemId, sub: SubId, what: &str, arg: &str) {
     let fields = RowFields::of(w).ids();
-    w.open_query(item, sub, LifeQuery::Rows { what: what.into(), arg: arg.into() }.to_query(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+    w.open_query(
+        item,
+        sub,
+        LifeQuery::Rows {
+            what: what.into(),
+            arg: arg.into(),
+        }
+        .to_query(),
+        SubDemand {
+            live: true,
+            window: 0..u32::MAX,
+            fields: fields.into(),
+            keys_only: false,
+        },
+    );
 }
 
 /// Lets a list opened with [`open_rows`] go (its panel closed).
 pub fn close_rows(w: &mut World, sub: SubId) {
     if w.store.subs.remove(&sub).is_some() {
-        w.store.out.push(lince_content::bus::Request::Unsubscribe { sub });
+        w.store
+            .out
+            .push(lince_content::bus::Request::Unsubscribe { sub });
     }
 }
 
@@ -416,20 +603,37 @@ pub fn row(w: &mut World, f: &RowFields, id: RecordId) -> Row {
         Some(n) => Arc::from(n),
         None => cell_text(w, id, f.name),
     };
-    Row { id, name, slug: cell_text(w, id, f.slug), head: cell_text(w, id, f.head), revision, data: Rc::new(data) }
+    Row {
+        id,
+        name,
+        slug: cell_text(w, id, f.slug),
+        head: cell_text(w, id, f.head),
+        revision,
+        data: Rc::new(data),
+    }
 }
 
 /// The Records of a live list, in its order, tracked on its membership only.
 pub fn row_ids(w: &mut World, sub: SubId) -> Vec<RecordId> {
     let keys = w.sub_keys(sub);
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-    keys.into_iter().map(|key| recs.get(&key).copied().unwrap_or(key)).collect()
+    let recs = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
+    keys.into_iter()
+        .map(|key| recs.get(&key).copied().unwrap_or(key))
+        .collect()
 }
 
 /// Every row of a live list, tracked (a short list: its rows are read whole).
 pub fn rows(w: &mut World, sub: SubId) -> Vec<Row> {
     let f = RowFields::of(w);
-    row_ids(w, sub).into_iter().map(|id| row(w, &f, id)).collect()
+    row_ids(w, sub)
+        .into_iter()
+        .map(|id| row(w, &f, id))
+        .collect()
 }
 
 /// Why a live list cannot be read, tracked on nothing: the Cell's reason when it closed the query.
@@ -454,7 +658,9 @@ pub fn jbool(v: &J, key: &str) -> bool {
 
 /// The items of a JSON list in an object; absent: none.
 pub fn jlist<'a>(v: &'a J, key: &str) -> &'a [J] {
-    v.get(key).and_then(J::as_array).map_or(&[][..], Vec::as_slice)
+    v.get(key)
+        .and_then(J::as_array)
+        .map_or(&[][..], Vec::as_slice)
 }
 
 #[cfg(test)]
@@ -463,9 +669,22 @@ mod tests {
 
     #[test]
     fn refusals_lose_the_backends_prefixes() {
-        assert_eq!(plain("conflict: Rule changed. Refresh before saving."), "Rule changed. Refresh before saving.");
-        assert_eq!(plain("store: encountered unexpected or invalid data: retired Karma Frequencies cannot be revised"), "retired Karma Frequencies cannot be revised");
-        assert_eq!(plain("conflict: encountered unexpected or invalid data: a rule still reads that frequency"), "a rule still reads that frequency");
+        assert_eq!(
+            plain("conflict: Rule changed. Refresh before saving."),
+            "Rule changed. Refresh before saving."
+        );
+        assert_eq!(
+            plain(
+                "store: encountered unexpected or invalid data: retired Karma Frequencies cannot be revised"
+            ),
+            "retired Karma Frequencies cannot be revised"
+        );
+        assert_eq!(
+            plain(
+                "conflict: encountered unexpected or invalid data: a rule still reads that frequency"
+            ),
+            "a rule still reads that frequency"
+        );
         assert_eq!(plain("No Cell connection"), "No Cell connection");
     }
 
@@ -474,11 +693,28 @@ mod tests {
         use lince_content::bus::{Progress, Reply};
         let answer = |v: J| Some(Reply::new(Answer(v)));
         with_asked(None, |a| assert_eq!(a, Asked::No));
-        with_asked(Some(&RunState::Running(Progress::default())), |a| assert_eq!(a, Asked::Waiting));
-        with_asked(Some(&RunState::Running(Progress { partial: answer(serde_json::json!(3)), ..Progress::default() })), |a| assert_eq!(a, Asked::Answer(&serde_json::json!(3))));
-        with_asked(Some(&RunState::Done(answer(serde_json::json!({"a": 1})))), |a| assert_eq!(a, Asked::Answer(&serde_json::json!({"a": 1}))));
-        with_asked(Some(&RunState::Done(None)), |a| assert_eq!(a, Asked::Answer(&J::Null)));
-        with_asked(Some(&RunState::Failed("forbidden: no".into())), |a| assert_eq!(a, Asked::Failed("forbidden: no")));
-        with_asked(Some(&RunState::Stopped(None)), |a| assert_eq!(a, Asked::Stopped));
+        with_asked(Some(&RunState::Running(Progress::default())), |a| {
+            assert_eq!(a, Asked::Waiting)
+        });
+        with_asked(
+            Some(&RunState::Running(Progress {
+                partial: answer(serde_json::json!(3)),
+                ..Progress::default()
+            })),
+            |a| assert_eq!(a, Asked::Answer(&serde_json::json!(3))),
+        );
+        with_asked(
+            Some(&RunState::Done(answer(serde_json::json!({"a": 1})))),
+            |a| assert_eq!(a, Asked::Answer(&serde_json::json!({"a": 1}))),
+        );
+        with_asked(Some(&RunState::Done(None)), |a| {
+            assert_eq!(a, Asked::Answer(&J::Null))
+        });
+        with_asked(Some(&RunState::Failed("forbidden: no".into())), |a| {
+            assert_eq!(a, Asked::Failed("forbidden: no"))
+        });
+        with_asked(Some(&RunState::Stopped(None)), |a| {
+            assert_eq!(a, Asked::Stopped)
+        });
     }
 }

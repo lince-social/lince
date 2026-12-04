@@ -1,22 +1,4 @@
 // non-lean-yet
-// Scope: mod policy, mod schema, const VECTOR_PREFIX, const MAX_MESSAGE_BYTES.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 323, 326, 327, 328, 329, 451, 452, 453, 454, 464, 470, 476, 478, 486, 487, 494, 496, 499,
-//   508, 583.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 305, 307, 308,
-//   461, 474, 496, 547, 548, 551, 554, 556, 579.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 175, 412.
-// - [Clippy: clippy::collapsible_if] this `if` statement can be collapsed. Sites 213, 282, 291,
-//   297.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 56, 62, 69, 134, 148, 166, 372, 389, 420, 620.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 11, 13,
-//   14, 15, 17, 23, 24, 25, 26, 31, 32, 33, 38, 39, 40, 41, 42, 43, 44, 45, 50, 51, 52, 56, 62, 69,
-//   134, 148, 166, 372, 389, 420, 620.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   213, 267.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -55,10 +55,10 @@ pub mod protein;
 pub mod queries;
 pub mod query;
 pub mod relation;
-pub mod shader_block;
 pub mod rules;
 pub mod runs;
 pub mod schema;
+pub mod shader_block;
 pub mod view;
 pub mod window;
 
@@ -120,9 +120,20 @@ impl Records {
     /// (`World::schema`) should name [`FIELDS`] before the first component is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        // Rendered bodies everywhere open their links and embed Records through these components.
         let bodies = body::install(w);
-        Records { shared: Rc::new(Shared { views, bodies, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), relations: Rc::default(), columns: Rc::default(), windows: Rc::default(), ext_defs: Default::default() }) }
+        Records {
+            shared: Rc::new(Shared {
+                views,
+                bodies,
+                extensions: Rc::default(),
+                castles: Rc::default(),
+                proteins: Rc::default(),
+                relations: Rc::default(),
+                columns: Rc::default(),
+                windows: Rc::default(),
+                ext_defs: Default::default(),
+            }),
+        }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -157,9 +168,13 @@ impl Records {
         match kind {
             Kind::Protein(def) => protein::castle(def, self.shared.proteins.clone()),
             Kind::Rules(def) => rules::window(def, self.shared.relations.clone()),
-            Kind::Window(def) => window::view(def, self.shared.windows.clone(), self.shared.views.clone()),
+            Kind::Window(def) => {
+                window::view(def, self.shared.windows.clone(), self.shared.views.clone())
+            }
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
-            Kind::Castle(def) => create::castle(def, self.shared.castles.clone(), self.shared.views.clone()),
+            Kind::Castle(def) => {
+                create::castle(def, self.shared.castles.clone(), self.shared.views.clone())
+            }
             Kind::Extensions(def) => {
                 let shared = self.shared.clone();
                 let b = ext::editor(def.clone(), self.shared.extensions.clone());
@@ -174,8 +189,6 @@ impl Records {
     /// What an item saves with the workspace, as the kind to rebuild it with; `None` for an item
     /// these components did not build.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
-        // A castle first: once it shows a Record, its view's settings are kept under the same item.
-        // A window's view likewise.
         if let Some(d) = self.shared.castles.settings(w, item) {
             return Some(Kind::Castle(d));
         }
@@ -192,7 +205,9 @@ impl Records {
             return Some(Kind::Rules(d));
         }
         let def = self.shared.ext_defs.borrow().get(&item).cloned()?;
-        Some(Kind::Extensions(self.shared.extensions.settings(w, item, &def)))
+        Some(Kind::Extensions(
+            self.shared.extensions.settings(w, item, &def),
+        ))
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go

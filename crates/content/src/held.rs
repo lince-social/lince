@@ -66,13 +66,17 @@ impl World {
 
     /// A press on `n` of `item` at `local` (its region's space).
     pub(crate) fn held_press(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2]) {
-        // A press whose end never came (the Stage restarted the grab) ends here.
         self.held_end(false);
         let Some(hear) = self.held_fn(n) else {
             return;
         };
         let from = self.region_of(n).filter(|r| r.1 == 0).map(|_| local);
-        self.drags.held = Some(HeldPress { item, node: n, from, travel: [0.0, 0.0] });
+        self.drags.held = Some(HeldPress {
+            item,
+            node: n,
+            from,
+            travel: [0.0, 0.0],
+        });
         let point = self.node_local(n, local);
         hear(self, n, Held::Begin { point });
     }

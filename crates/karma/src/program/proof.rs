@@ -127,7 +127,6 @@ impl Validator {
         message: impl Into<String>,
         related_nodes: BTreeSet<LocalId>,
     ) {
-        // Validated LocalIds and the fixed path segments form valid JSON pointers.
         self.issues.push(ProofIssue {
             severity: ProofSeverity::Error,
             code,

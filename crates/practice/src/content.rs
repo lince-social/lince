@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: struct Authored, struct AuthoredPage, struct AuthoredLesson, struct AuthoredStep.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 176.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 176.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 103.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 57,
-//   103, 240.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites publication:
-//   String (103).
 
 use std::{
     collections::BTreeMap,

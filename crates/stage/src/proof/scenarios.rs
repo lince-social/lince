@@ -8,6 +8,8 @@
 //! | `typing` | a key that makes Content re-encode one label: input-to-frame latency |
 
 use super::procfs::{self, TaskStat};
+pub use super::ready::{bring_up, settle, wait_pipelines, wait_shown};
+use super::ready::sleep;
 use super::{HostChoice, Rig, RigConfig, RigReport, Rng, SceneSpec};
 use crate::host::headless::HeadlessOutput;
 use crate::measure::{FrameRec, InputClass, InputRec, MissReason, Summary, quantile};
@@ -127,7 +129,12 @@ impl Default for Options {
 }
 
 fn rig_config(opts: &Options) -> RigConfig {
-    let mut scene = SceneSpec { items: opts.items, edges: opts.edges, grid: opts.grid, ..Default::default() };
+    let mut scene = SceneSpec {
+        items: opts.items,
+        edges: opts.edges,
+        grid: opts.grid,
+        ..Default::default()
+    };
     scene.look.body_lines = opts.body_lines;
     scene.look.live_text = opts.live_text;
     if let Some(z) = opts.zoom {
@@ -138,120 +145,45 @@ fn rig_config(opts: &Options) -> RigConfig {
         scene.look.line_px = (px * 1.2).ceil();
     }
     if opts.shadows {
-        scene.look.shadow = Some(([0.0, 6.0, 10.0, 0.0], crate::scene::types::premul_rgba8(0, 0, 0, 110)));
+        scene.look.shadow = Some((
+            [0.0, 6.0, 10.0, 0.0],
+            crate::scene::types::premul_rgba8(0, 0, 0, 110),
+        ));
     }
     scene.look.pictures = opts.pictures;
-    let headless_outputs = opts.headless_hz.or(opts.unpaced.then_some(1000.0)).filter(|hz| *hz > 0.0).map(|hz| {
-        let mut outputs = vec![HeadlessOutput { period_ns: (1e9 / hz) as u64, ..HeadlessOutput::reference_e() }];
-        if opts.second_output {
-            outputs.push(HeadlessOutput::reference_l());
-        }
-        outputs
-    });
+    let headless_outputs = opts
+        .headless_hz
+        .or(opts.unpaced.then_some(1000.0))
+        .filter(|hz| *hz > 0.0)
+        .map(|hz| {
+            let mut outputs = vec![HeadlessOutput {
+                period_ns: (1e9 / hz) as u64,
+                ..HeadlessOutput::reference_e()
+            }];
+            if opts.second_output {
+                outputs.push(HeadlessOutput::reference_l());
+            }
+            outputs
+        });
     RigConfig {
         host: opts.host.clone(),
         scene,
-        stage: StageConfig { glide: opts.glide, pack_summaries: opts.pack_summaries, text_mode: opts.text_mode, unpaced: opts.unpaced, ..Default::default() },
+        stage: StageConfig {
+            glide: opts.glide,
+            pack_summaries: opts.pack_summaries,
+            text_mode: opts.text_mode,
+            unpaced: opts.unpaced,
+            ..Default::default()
+        },
         second_output: opts.second_output,
         validation: opts.validation,
         headless_outputs,
     }
 }
 
-fn sleep(seconds: f64) {
-    std::thread::sleep(Duration::from_secs_f64(seconds.max(0.0)));
-}
-
-fn all_idle(s: &StageStatus, outputs: usize) -> bool {
-    (0..outputs).all(|o| s.idle[o].load(Ordering::Relaxed))
-}
-
-/// Waits until every item in view has its summary, every glyph its raster, and every output is
-/// idle and stays idle for 400 ms (the settle frames of C6.4 come 150 ms after the last change).
-pub fn bring_up(rig: &Rig) -> Result<f64, String> {
-    let t0 = std::time::Instant::now();
-    let outputs = rig.info.outputs.len();
-    // `LINCE_PROOF_TRACE_BRING_UP=1`: what changed during bring-up, each millisecond, on standard
-    // error (frames composed, pictures prepared and landed, summaries against demanded, text quiet,
-    // the outputs idle): where its time goes.
-    let trace = std::env::var_os("LINCE_PROOF_TRACE_BRING_UP").map(|_| {
-        let (status, stop) = (rig.status.clone(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
-        let stop2 = stop.clone();
-        let join = std::thread::spawn(move || {
-            let mut last = String::new();
-            while !stop2.load(Ordering::Relaxed) {
-                let s = &status;
-                let now = format!(
-                    "frames {} prepared {} landed {} summaries {}/{} quiet {} idle {}",
-                    (0..outputs).map(|o| s.frames[o].load(Ordering::Relaxed)).sum::<u64>(),
-                    s.images_prepared.load(Ordering::Relaxed),
-                    s.images_landed.load(Ordering::Relaxed),
-                    s.summaries.load(Ordering::Relaxed),
-                    s.demanded.load(Ordering::Relaxed),
-                    s.text_quiet.load(Ordering::Relaxed),
-                    all_idle(s, outputs)
-                );
-                if now != last {
-                    eprintln!("bring-up {:8.1} ms: {now}", t0.elapsed().as_secs_f64() * 1e3);
-                    last = now;
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            }
-        });
-        (stop, join)
-    });
-    let result = bring_up_inner(rig, t0, outputs);
-    if let Some((stop, join)) = trace {
-        stop.store(true, Ordering::Relaxed);
-        let _ = join.join();
-        eprintln!("bring-up done {:8.1} ms", t0.elapsed().as_secs_f64() * 1e3);
-    }
-    result
-}
-
-fn bring_up_inner(rig: &Rig, t0: std::time::Instant, outputs: usize) -> Result<f64, String> {
-    // A scene with no cards (the grid alone, a measurement of its cost) has nothing to wait for;
-    // one whose cards are all proxies (far out) demands no summary: past a second with nothing
-    // demanded and every output idle, there is nothing to wait for either.
-    let empty = rig.info.items == 0 && rig.info.idle_items == 0;
-    let arrived = |s: &StageStatus| {
-        let demanded = s.demanded.load(Ordering::Relaxed);
-        let nothing_asked = demanded == 0 && t0.elapsed() > Duration::from_secs(1) && all_idle(s, outputs);
-        (demanded > 0 || empty || nothing_asked) && s.summaries.load(Ordering::Relaxed) >= demanded && s.text_quiet.load(Ordering::Relaxed)
-    };
-    if !rig.wait_until(Duration::from_secs(60), arrived) {
-        return Err(format!("content did not arrive: {} summaries for {} demanded", rig.status.summaries.load(Ordering::Relaxed), rig.status.demanded.load(Ordering::Relaxed)));
-    }
-    // The first look complete: every summary arrived and the outputs idle for the first time (no
-    // picture still landing). `settle` then wants 0.4 s windows without a frame, so the bring-up's
-    // whole time moves in steps of 0.4 s (render's round 11: a timer frame just after the first
-    // idle added one step).
-    if rig.wait_until(Duration::from_secs(20), |s| all_idle(s, outputs)) {
-        BRING_UP_SHOWN_NS.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
-    }
-    settle(rig, outputs)?;
-    Ok(t0.elapsed().as_secs_f64() * 1e3)
-}
-
-/// When the last bring-up first showed everything it asked for (`bring_up_inner`), ns from its start.
-static BRING_UP_SHOWN_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 /// The last bring-up's first look complete, ms (`bring_up_shown_ms` in the result).
 fn bring_up_shown_ms() -> f64 {
-    BRING_UP_SHOWN_NS.load(Ordering::Relaxed) as f64 / 1e6
-}
-
-/// Waits until the late Prep step has made every pipeline (DR-24), so a measurement sees the
-/// pipelines of the steady state (the specialised ones of DR-30 included). Nothing to wait for
-/// with no GPU.
-pub fn wait_pipelines(rig: &Rig) {
-    if rig.info.host_name == "null" {
-        return;
-    }
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
-    while crate::gpu::cache::STARTUP.late_ns.load(Ordering::Relaxed) == 0 && std::time::Instant::now() < deadline {
-        sleep(0.01);
-    }
+    super::ready::BRING_UP_SHOWN_NS.load(Ordering::Relaxed) as f64 / 1e6
 }
 
 /// Waits until the pictures the drawn cards show have landed (the many-images scenario), then
@@ -272,61 +204,16 @@ fn pictures_landed(rig: &Rig, n: u32) -> Result<(f64, u64), String> {
             break;
         }
         if std::time::Instant::now() >= deadline {
-            return Err(format!("{landed} of {n} pictures landed ({} refused)", rig.status.images_failed.load(Ordering::Relaxed)));
+            return Err(format!(
+                "{landed} of {n} pictures landed ({} refused)",
+                rig.status.images_failed.load(Ordering::Relaxed)
+            ));
         }
         std::thread::sleep(Duration::from_millis(10));
     }
     let ms = at.duration_since(t0).as_secs_f64() * 1e3;
     settle(rig, rig.info.outputs.len())?;
     Ok((ms, count))
-}
-
-/// Waits until the host shows what it is given: three redraws of the busy output in a row
-/// reach the screen within a quarter of a second each. A window that the host compositor is
-/// not showing yet fails this until it is shown; measuring before that would measure the
-/// window manager.
-pub fn wait_shown(rig: &mut Rig) -> Result<(), String> {
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    let outputs = rig.info.outputs.len();
-    let mut good = 0;
-    while good < 3 {
-        if std::time::Instant::now() > deadline {
-            return Err("the host does not show the busy output's frames (is its window visible?)".into());
-        }
-        let before = rig.status.shown[0].load(Ordering::Relaxed);
-        rig.send(StageCtl::Redraw { output: 0 });
-        good = if rig.wait_until(Duration::from_millis(250), |s| s.shown[0].load(Ordering::Relaxed) > before) { good + 1 } else { 0 };
-    }
-    settle(rig, outputs)
-}
-
-/// Waits for every output to be idle, with no frame for 400 ms.
-pub fn settle(rig: &Rig, outputs: usize) -> Result<(), String> {
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    loop {
-        if !rig.wait_until(Duration::from_secs(20), |s| all_idle(s, outputs) && s.text_quiet.load(Ordering::Relaxed)) {
-            let s = &rig.status;
-            let per: Vec<String> = (0..outputs)
-                .map(|o| format!("output {o}: frames {} flips {} idle {}", s.frames[o].load(Ordering::Relaxed), s.flips[o].load(Ordering::Relaxed), s.idle[o].load(Ordering::Relaxed)))
-                .collect();
-            return Err(format!(
-                "outputs did not become idle ({}; skipped {}, text quiet {}, submissions {})",
-                per.join("; "),
-                s.skipped.load(Ordering::Relaxed),
-                s.text_quiet.load(Ordering::Relaxed),
-                s.submissions.load(Ordering::Relaxed)
-            ));
-        }
-        let frames: u64 = (0..outputs).map(|o| rig.status.frames[o].load(Ordering::Relaxed)).sum();
-        sleep(0.4);
-        let after: u64 = (0..outputs).map(|o| rig.status.frames[o].load(Ordering::Relaxed)).sum();
-        if after == frames && all_idle(&rig.status, outputs) {
-            return Ok(());
-        }
-        if std::time::Instant::now() > deadline {
-            return Err("outputs kept producing frames".into());
-        }
-    }
 }
 
 /// Counters of every thread at one instant.
@@ -383,8 +270,17 @@ pub fn memory_audit_fields(r: &Resources, stage_drm: &[u64]) -> Value {
         owners.insert(u.owner.name().into(), json!({ "mib": mib(u.bytes), "peak_mib": mib(u.peak_bytes), "count": u.count, "allocations": u.allocations }));
     }
     let ours = crate::gpu::ledger::stage_device_bytes(&r.ledger);
-    let device_kib: u64 = r.drm.iter().filter(|c| stage_drm.contains(&c.id)).map(|c| c.total_kib).sum();
-    let groups: serde_json::Map<String, Value> = r.groups.iter().map(|(g, kib)| ((*g).to_owned(), Value::from(round(*kib as f64 / 1024.0, 1)))).collect();
+    let device_kib: u64 = r
+        .drm
+        .iter()
+        .filter(|c| stage_drm.contains(&c.id))
+        .map(|c| c.total_kib)
+        .sum();
+    let groups: serde_json::Map<String, Value> = r
+        .groups
+        .iter()
+        .map(|(g, kib)| ((*g).to_owned(), Value::from(round(*kib as f64 / 1024.0, 1))))
+        .collect();
     json!({
         "gpu_by_owner": owners,
         "gpu_ledger_stage_device_mib": mib(ours),
@@ -399,9 +295,22 @@ fn sample(rig: &Rig) -> Sample {
     let outputs = rig.info.outputs.len();
     Sample {
         t: now_ns(),
-        rig: rig.threads.iter().map(|t| (t.name.clone(), t.stats.wakes.load(Ordering::Relaxed), t.stats.work.load(Ordering::Relaxed), procfs::task(t.stats.tid.load(Ordering::Relaxed)))).collect(),
+        rig: rig
+            .threads
+            .iter()
+            .map(|t| {
+                (
+                    t.name.clone(),
+                    t.stats.wakes.load(Ordering::Relaxed),
+                    t.stats.work.load(Ordering::Relaxed),
+                    procfs::task(t.stats.tid.load(Ordering::Relaxed)),
+                )
+            })
+            .collect(),
         all: procfs::tasks(),
-        frames: (0..outputs).map(|o| rig.status.frames[o].load(Ordering::Relaxed)).collect(),
+        frames: (0..outputs)
+            .map(|o| rig.status.frames[o].load(Ordering::Relaxed))
+            .collect(),
         submissions: rig.status.submissions.load(Ordering::Relaxed),
         txns: rig.status.txns.load(Ordering::Relaxed),
         rasters: rig.status.raster_requests.load(Ordering::Relaxed),
@@ -415,21 +324,33 @@ fn sample(rig: &Rig) -> Sample {
 pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value {
     let secs = (b.t.saturating_sub(a.t)) as f64 * 1e-9;
     let mib = |kib: u64| round(kib as f64 / 1024.0, 1);
-    let sum = |r: &Resources, mine: bool, f: &dyn Fn(&procfs::DrmClient) -> u64| -> u64 { r.drm.iter().filter(|c| !mine || stage_drm.contains(&c.id)).map(f).sum() };
+    let sum = |r: &Resources, mine: bool, f: &dyn Fn(&procfs::DrmClient) -> u64| -> u64 {
+        r.drm
+            .iter()
+            .filter(|c| !mine || stage_drm.contains(&c.id))
+            .map(f)
+            .sum()
+    };
     let busy = |mine: bool| -> f64 {
         if secs <= 0.0 {
             return 0.0;
         }
-        // A client that exists only at the end started inside the window: all of its time counts.
         let mut ns = 0u64;
         for c in b.drm.iter().filter(|c| !mine || stage_drm.contains(&c.id)) {
-            let before = a.drm.iter().find(|x| x.id == c.id).map_or(0, |x| x.render_ns);
+            let before = a
+                .drm
+                .iter()
+                .find(|x| x.id == c.id)
+                .map_or(0, |x| x.render_ns);
             ns += c.render_ns.saturating_sub(before);
         }
         round(ns as f64 * 1e-9 / secs, 4)
     };
     let gpu_busy_rc6 = match (a.gpu_idle, b.gpu_idle) {
-        (Some((i0, _)), Some((i1, _))) if secs > 0.0 => Value::from(round((1.0 - (i1.saturating_sub(i0)) as f64 * 1e-3 / secs).clamp(0.0, 1.0), 4)),
+        (Some((i0, _)), Some((i1, _))) if secs > 0.0 => Value::from(round(
+            (1.0 - (i1.saturating_sub(i0)) as f64 * 1e-3 / secs).clamp(0.0, 1.0),
+            4,
+        )),
         _ => Value::Null,
     };
     json!({
@@ -460,13 +381,28 @@ pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value
 /// stage (Stage · shell's trace, `input::latency`, DS-23).
 fn latency_fields(traced: &crate::input::latency::Traced, t0: Ns, t1: Ns) -> Value {
     let mut by_class = serde_json::Map::new();
-    for class in [InputClass::Motion, InputClass::Button, InputClass::Wheel, InputClass::Key, InputClass::Command] {
-        let mine: Vec<&crate::input::latency::LatencySplit> = traced.iter().filter(|(t, s)| t.class == class && t.t_dev >= t0 && t.t_dev < t1 && s.is_some()).filter_map(|(_, s)| s.as_ref()).collect();
-        let traced_n = traced.iter().filter(|(t, _)| t.class == class && t.t_dev >= t0 && t.t_dev < t1).count();
+    for class in [
+        InputClass::Motion,
+        InputClass::Button,
+        InputClass::Wheel,
+        InputClass::Key,
+        InputClass::Command,
+    ] {
+        let mine: Vec<&crate::input::latency::LatencySplit> = traced
+            .iter()
+            .filter(|(t, s)| t.class == class && t.t_dev >= t0 && t.t_dev < t1 && s.is_some())
+            .filter_map(|(_, s)| s.as_ref())
+            .collect();
+        let traced_n = traced
+            .iter()
+            .filter(|(t, _)| t.class == class && t.t_dev >= t0 && t.t_dev < t1)
+            .count();
         if traced_n == 0 {
             continue;
         }
-        let part = |f: &dyn Fn(&crate::input::latency::LatencySplit) -> u64| ms_summary(mine.iter().map(|s| f(s)).collect());
+        let part = |f: &dyn Fn(&crate::input::latency::LatencySplit) -> u64| {
+            ms_summary(mine.iter().map(|s| f(s)).collect())
+        };
         by_class.insert(
             format!("{class:?}").to_lowercase(),
             json!({
@@ -502,7 +438,10 @@ fn thread_deltas(a: &Sample, b: &Sample) -> (Value, Value) {
     let mut rig = serde_json::Map::new();
     let mut rig_tids = Vec::new();
     for (ta, tb) in a.rig.iter().zip(&b.rig) {
-        let (ka, kb) = (ta.3.clone().unwrap_or_default(), tb.3.clone().unwrap_or_default());
+        let (ka, kb) = (
+            ta.3.clone().unwrap_or_default(),
+            tb.3.clone().unwrap_or_default(),
+        );
         rig_tids.push(kb.tid);
         rig.insert(
             ta.0.clone(),
@@ -516,14 +455,17 @@ fn thread_deltas(a: &Sample, b: &Sample) -> (Value, Value) {
             }),
         );
     }
-    // Every other thread of the process: the driver (this harness) and whatever the driver
-    // stack started.
     let mut others = Vec::new();
     for tb in &b.all {
         if rig_tids.contains(&tb.tid) {
             continue;
         }
-        let ta = a.all.iter().find(|t| t.tid == tb.tid).cloned().unwrap_or_default();
+        let ta = a
+            .all
+            .iter()
+            .find(|t| t.tid == tb.tid)
+            .cloned()
+            .unwrap_or_default();
         others.push(json!({
             "name": tb.name,
             "kernel_voluntary_switches": tb.voluntary_switches.saturating_sub(ta.voluntary_switches),
@@ -544,7 +486,10 @@ fn periods_after(r: &FrameRec, period: u64) -> u64 {
 
 /// Statistics of the frames of one output latched in `[t0, t1)`.
 pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
-    let f: Vec<&FrameRec> = frames.iter().filter(|r| r.t_latch >= t0 && r.t_latch < t1).collect();
+    let f: Vec<&FrameRec> = frames
+        .iter()
+        .filter(|r| r.t_latch >= t0 && r.t_latch < t1)
+        .collect();
     let due = ((t1 - t0) as f64 / period as f64).round() as u64;
     let presented = f.iter().filter(|r| r.t_presented != 0).count() as u64;
     let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count() as u64;
@@ -556,16 +501,16 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         max_run = max_run.max(run);
     }
     let why = |w: MissReason| late.iter().filter(|r| r.why == w).count();
-    // Vblanks that showed no new frame between two frames at most four periods apart, the vblanks
-    // a late frame was shown after its target left out: in a continuous workload, frames dropped
-    // without being late (a flip handled after the next latch, DW-7). In the longest run of misses
-    // each counts beside the late frames, in frame order; a longer gap is idle and ends the run.
     let (mut frameless, mut miss_run, mut max_miss_run) = (0u64, 0u64, 0u64);
     for w in f.windows(2) {
         let (p, r) = (w[0], w[1]);
         let gap = (r.target_vblank.saturating_sub(p.target_vblank) + period / 2) / period;
         if gap <= 4 {
-            let shown_late = if p.t_presented != 0 { periods_after(p, period) } else { 0 };
+            let shown_late = if p.t_presented != 0 {
+                periods_after(p, period)
+            } else {
+                0
+            };
             let n = gap.saturating_sub(1).saturating_sub(shown_late);
             frameless += n;
             miss_run += n;
@@ -579,15 +524,23 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     if f.first().is_some_and(|r| r.late) {
         max_miss_run = max_miss_run.max(1);
     }
-    // Largest gap between consecutive shown frames.
-    let mut shown: Vec<Ns> = f.iter().filter(|r| r.t_presented != 0).map(|r| r.t_presented).collect();
+    let mut shown: Vec<Ns> = f
+        .iter()
+        .filter(|r| r.t_presented != 0)
+        .map(|r| r.t_presented)
+        .collect();
     shown.sort_unstable();
     let max_gap = shown.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
-    // Frame time at the display: between consecutive shown frames.
     let intervals: Vec<u64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
     let window_s = (t1 - t0) as f64 * 1e-9;
     let full = f.iter().filter(|r| r.class == 1).count();
-    let mean = |g: &dyn Fn(&FrameRec) -> u64| if f.is_empty() { 0.0 } else { f.iter().map(|r| g(r)).sum::<u64>() as f64 / f.len() as f64 };
+    let mean = |g: &dyn Fn(&FrameRec) -> u64| {
+        if f.is_empty() {
+            0.0
+        } else {
+            f.iter().map(|r| g(r)).sum::<u64>() as f64 / f.len() as f64
+        }
+    };
     json!({
         "frames_composed": f.len(),
         "frames_due": due,
@@ -614,8 +567,6 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         },
         "gpu_ms": ms_summary(f.iter().filter(|r| r.gpu_total_ns != 0).map(|r| r.gpu_total_ns as u64).collect()),
         "fragments_per_frame_mean": round(mean(&|r| r.fragments), 0),
-        // From submission to the fence: the frame's GPU time plus its wait behind other users
-        // of the GPU. This, not the frame's own time, is what the lead has to cover.
         "submit_to_complete_ms": ms_summary(f.iter().filter(|r| r.t_gpu_done != 0).map(|r| r.t_gpu_done.saturating_sub(r.t_submitted)).collect()),
         "gpu_parts_mean_ms": {
             "table_copies_and_uploads": round(mean(&|r| r.gpu_ns[0] as u64) / 1e6, 4),
@@ -637,8 +588,6 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
             "damage_px": round(mean(&|r| r.n.damage_px as u64), 0),
         },
         "lead_latch_to_target_ms": ms_summary(f.iter().map(|r| r.target_vblank.saturating_sub(r.t_latch)).collect()),
-        // How long after the vblank it was composed for a frame reached the screen: zero on a
-        // display plane; whatever the host compositor adds on a nested host.
         "shown_after_target_ms": ms_summary(f.iter().filter(|r| r.t_presented != 0).map(|r| r.t_presented.saturating_sub(r.target_vblank)).collect()),
         "shown_after_target_in_periods": {
             "0": f.iter().filter(|r| r.t_presented != 0 && periods_after(r, period) == 0).count(),
@@ -663,9 +612,19 @@ fn clock_stats(f: &[&FrameRec]) -> Value {
     let part = |late: bool| {
         let rs: Vec<&FrameRec> = rec.iter().copied().filter(|r| r.late == late).collect();
         let mut req: Vec<u64> = rs.iter().map(|r| r.gpu_req_mhz as u64).collect();
-        let mut act: Vec<u64> = rs.iter().filter(|r| r.gpu_act_mhz != 0).map(|r| r.gpu_act_mhz as u64).collect();
-        let (req_min, req_max) = (req.iter().min().copied().unwrap_or(0), req.iter().max().copied().unwrap_or(0));
-        let (act_min, act_max) = (act.iter().min().copied().unwrap_or(0), act.iter().max().copied().unwrap_or(0));
+        let mut act: Vec<u64> = rs
+            .iter()
+            .filter(|r| r.gpu_act_mhz != 0)
+            .map(|r| r.gpu_act_mhz as u64)
+            .collect();
+        let (req_min, req_max) = (
+            req.iter().min().copied().unwrap_or(0),
+            req.iter().max().copied().unwrap_or(0),
+        );
+        let (act_min, act_max) = (
+            act.iter().min().copied().unwrap_or(0),
+            act.iter().max().copied().unwrap_or(0),
+        );
         json!({
             "frames": rs.len(),
             "requested_mhz": { "p50": quantile(&mut req, 0.5), "min": req_min, "max": req_max },
@@ -731,11 +690,24 @@ fn describe(rig: &Rig, scenario: &str) -> serde_json::Map<String, Value> {
 fn dump_image(rig: &mut Rig, path: &PathBuf) -> Result<(), String> {
     let before = rig.status.snapshot_count.load(Ordering::Relaxed);
     rig.send(StageCtl::Snapshot { output: 0 });
-    if !rig.wait_until(Duration::from_secs(10), |s| s.snapshot_count.load(Ordering::Relaxed) > before) {
+    if !rig.wait_until(Duration::from_secs(10), |s| {
+        s.snapshot_count.load(Ordering::Relaxed) > before
+    }) {
         return Err("no snapshot".into());
     }
-    let snap = rig.status.snapshots.lock().map_err(|_| "snapshot lock".to_string())?.pop();
-    let Some(crate::stage::SnapshotImage { width: w, height: h, bgra, .. }) = snap else {
+    let snap = rig
+        .status
+        .snapshots
+        .lock()
+        .map_err(|_| "snapshot lock".to_string())?
+        .pop();
+    let Some(crate::stage::SnapshotImage {
+        width: w,
+        height: h,
+        bgra,
+        ..
+    }) = snap
+    else {
         return Err("this host cannot read its image back".into());
     };
     let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
@@ -752,7 +724,8 @@ fn write_records(path: &PathBuf, report: &RigReport) -> Result<(), String> {
         "inputs": report.stage.inputs,
         "turns": report.content.turns,
     });
-    std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 fn finish(mut rig: Rig, opts: &Options) -> Result<RigReport, String> {
@@ -792,7 +765,11 @@ fn tail(report: &RigReport) -> Value {
 
 /// `idle`: a settled scene. Every thread must stay blocked and no frame may be produced.
 pub fn idle(opts: &Options) -> Result<Value, String> {
-    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 10.0 };
+    let seconds = if opts.seconds > 0.0 {
+        opts.seconds
+    } else {
+        10.0
+    };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
@@ -826,8 +803,19 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
 
 /// The moving scene of H1, measured over a window. `start` begins the motion (and may hand back
 /// a pointer drag to drive); `stop` ends it.
-fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl FnOnce(&mut Rig) -> Option<PointerPan>, stop: impl FnOnce(&mut Rig), notes: Value) -> Result<Value, String> {
-    let seconds = if opts.seconds > 0.0 { opts.seconds } else { default_seconds };
+fn run_window(
+    scenario: &str,
+    opts: &Options,
+    default_seconds: f64,
+    start: impl FnOnce(&mut Rig) -> Option<PointerPan>,
+    stop: impl FnOnce(&mut Rig),
+    notes: Value,
+) -> Result<Value, String> {
+    let seconds = if opts.seconds > 0.0 {
+        opts.seconds
+    } else {
+        default_seconds
+    };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
@@ -835,11 +823,12 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
         Some((n, _)) => Some(pictures_landed(&rig, n)?),
         None => None,
     };
-    // The pictures' figures as they landed (render's DR-81): the worker's CPU per picture and each
-    // picture's time from its request to the frame that shows it.
     let picture_costs = {
         let st = &rig.status;
-        let (prepared, landed) = (st.images_prepared.load(Ordering::Relaxed), st.images_landed.load(Ordering::Relaxed));
+        let (prepared, landed) = (
+            st.images_prepared.load(Ordering::Relaxed),
+            st.images_landed.load(Ordering::Relaxed),
+        );
         json!({
             "host_written": rig.info.device.host_image_copy && std::env::var("LINCE_STAGE_HOST_COPY").map_or(true, |v| v != "off" && v != "0"),
             "worker_cpu_ms_per_picture": round(st.images_worker_cpu_ns.load(Ordering::Relaxed) as f64 / prepared.max(1) as f64 / 1e6, 4),
@@ -851,19 +840,28 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
     let pointer = start(&mut rig);
-    let mut d = Drivers { producers: Vec::new(), pointer };
+    let mut d = Drivers {
+        producers: Vec::new(),
+        pointer,
+    };
     if let Some(slow) = opts.producer {
         for k in 0..opts.producers.max(1) {
-            d.producers.push(Producer::start(&mut rig, slow, k, opts.producers.max(1))?);
+            d.producers
+                .push(Producer::start(&mut rig, slow, k, opts.producers.max(1))?);
         }
     }
-    // Warm-up: the lead estimators fill their windows and the first full frame is behind us.
     drive(&mut rig, &mut d, 2.0);
     let a = sample(&rig);
-    let p0: (u64, u64) = d.producers.iter().fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
+    let p0: (u64, u64) = d
+        .producers
+        .iter()
+        .fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
     drive(&mut rig, &mut d, seconds);
     let b = sample(&rig);
-    let p1: (u64, u64) = d.producers.iter().fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
+    let p1: (u64, u64) = d
+        .producers
+        .iter()
+        .fold((0, 0), |s, p| (s.0 + p.committed, s.1 + p.skipped));
     if let Some(p) = d.pointer.take() {
         p.release(&mut rig);
     }
@@ -881,8 +879,12 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
     let report = finish(rig, opts)?;
     let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
     let share = stats["share_on_time_of_due"].as_f64().unwrap_or(0.0);
-    let cpu_p95 = stats["stage_compose_wall_ms"]["p95_ms"].as_f64().unwrap_or(0.0);
-    let cpu_mean = stats["stage_compose_wall_ms"]["mean_ms"].as_f64().unwrap_or(0.0);
+    let cpu_p95 = stats["stage_compose_wall_ms"]["p95_ms"]
+        .as_f64()
+        .unwrap_or(0.0);
+    let cpu_mean = stats["stage_compose_wall_ms"]["mean_ms"]
+        .as_f64()
+        .unwrap_or(0.0);
     let gpu_p95 = stats["gpu_ms"]["p95_ms"].as_f64().unwrap_or(0.0);
     let gpu_mean = stats["gpu_ms"]["mean_ms"].as_f64().unwrap_or(0.0);
     let frames = stats["frames_composed"].as_u64().unwrap_or(0).max(1);
@@ -953,30 +955,65 @@ impl Producer {
     /// showing its buffer 1:1.
     fn start(rig: &mut Rig, slow: bool, k: usize, of: usize) -> Result<Producer, String> {
         use crate::stage::proto::SurfaceCtl;
-        let p = crate::gpu::producer::SyntheticProducer::new(PRODUCER_W, PRODUCER_H, 3).map_err(|e| format!("producer: {e}"))?;
+        let p = crate::gpu::producer::SyntheticProducer::new(PRODUCER_W, PRODUCER_H, 3)
+            .map_err(|e| format!("producer: {e}"))?;
         let surface = k as u64 + 1;
         let first_buffer = k as u64 * 8 + 1;
         for i in 0..p.buffers() {
             let (tx, rx) = std::sync::mpsc::channel();
-            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: first_buffer + i as u64, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
-            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf {
+                buffer: first_buffer + i as u64,
+                desc: p.desc(i).map_err(|e| e.to_string())?,
+                reply: Some(tx),
+            }));
+            rx.recv_timeout(Duration::from_secs(5))
+                .map_err(|_| "no import reply")?
+                .map_err(|e| format!("import: {e}"))?;
         }
         let info = rig.info.clone();
-        let size = [PRODUCER_W as f32 / info.zoom as f32, PRODUCER_H as f32 / info.zoom as f32];
+        let size = [
+            PRODUCER_W as f32 / info.zoom as f32,
+            PRODUCER_H as f32 / info.zoom as f32,
+        ];
         let view_w = info.outputs[0].width as f64 / info.zoom;
-        // One window: a quarter of the view right of centre, as before. Several: evenly spread.
-        let x = if of <= 1 { info.centre[0] + 0.25 * view_w } else { info.centre[0] - 0.35 * view_w + 0.7 * view_w * k as f64 / (of - 1) as f64 };
-        let y = info.centre[1] + if of <= 1 { 0.0 } else { (k % 2) as f64 * 0.3 * info.outputs[0].height as f64 / info.zoom - 0.15 * info.outputs[0].height as f64 / info.zoom };
+        let x = if of <= 1 {
+            info.centre[0] + 0.25 * view_w
+        } else {
+            info.centre[0] - 0.35 * view_w + 0.7 * view_w * k as f64 / (of - 1) as f64
+        };
+        let y = info.centre[1]
+            + if of <= 1 {
+                0.0
+            } else {
+                (k % 2) as f64 * 0.3 * info.outputs[0].height as f64 / info.zoom
+                    - 0.15 * info.outputs[0].height as f64 / info.zoom
+            };
         let (tx, rx) = std::sync::mpsc::channel();
         rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
             workspace: 0,
             pose: crate::shell::placements::Pose::flat(x, y),
             size,
-            tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size }],
+            tree: vec![crate::surfaces::TreeSurface {
+                surface,
+                offset: [0.0, 0.0],
+                size,
+            }],
             reply: tx,
         }));
-        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
-        Ok(Producer { free: (0..p.buffers()).collect(), p, slow, surface, first_buffer, next: std::time::Instant::now(), frame: 0, committed: 0, skipped: 0 })
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "no map reply")?
+            .ok_or("window not mapped")?;
+        Ok(Producer {
+            free: (0..p.buffers()).collect(),
+            p,
+            slow,
+            surface,
+            first_buffer,
+            next: std::time::Instant::now(),
+            frame: 0,
+            committed: 0,
+            skipped: 0,
+        })
     }
 
     /// One period: render and commit the next frame if a buffer is free.
@@ -990,13 +1027,24 @@ impl Producer {
         self.frame += 1;
         let k = self.frame as f32;
         let colour = [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0];
-        let at = [((self.frame * 4) % (PRODUCER_W as u64 - 64)) as u32, ((self.frame * 2) % (PRODUCER_H as u64 - 64)) as u32];
+        let at = [
+            ((self.frame * 4) % (PRODUCER_W as u64 - 64)) as u32,
+            ((self.frame * 2) % (PRODUCER_H as u64 - 64)) as u32,
+        ];
         let extra = if self.slow { PRODUCER_SLOW_CLEARS } else { 0 };
         match self.p.render(i, colour, [1.0, 0.8, 0.2, 1.0], at, extra) {
             Ok(ready) => {
                 rig.send(StageCtl::Surface(SurfaceCtl::Commit {
                     surface: self.surface,
-                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false, ..Default::default() },
+                    commit: Commit {
+                        serial: self.frame,
+                        attach: Attach::Buffer(self.first_buffer + i as u64),
+                        damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]],
+                        ready: Some(ready),
+                        wants_frame: true,
+                        wants_feedback: false,
+                        ..Default::default()
+                    },
                 }));
                 self.committed += 1;
             }
@@ -1027,33 +1075,64 @@ impl PointerPan {
         use crate::stage::PointerCtl;
         let info = rig.info.clone();
         let (w, h) = (info.outputs[0].width as f64, info.outputs[0].height as f64);
-        // Between two rows of cards near the middle (a card is 112 units tall on a 262-unit pitch;
-        // 159 units below a row's position is in the gap whether the pose is a centre or a corner).
         let pitch = SceneSpec::default().pitch;
         let rows = info.items.div_ceil(SceneSpec::default().cols.max(1)).max(1) as f64;
         let world_y = (rows / 2.0).floor() * pitch[1] + 159.0;
         let y = ((world_y - info.centre[1]) * info.zoom + h * 0.5).clamp(1.0, h - 1.0);
         let x0 = 0.1 * w;
-        rig.send(StageCtl::Pointer { output: 0, pos: [x0, y], kind: PointerCtl::Motion });
-        rig.send(StageCtl::Pointer { output: 0, pos: [x0, y], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos: [x0, y],
+            kind: PointerCtl::Motion,
+        });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos: [x0, y],
+            kind: PointerCtl::Press {
+                button: lince_wire::button::LEFT,
+            },
+        });
         let now = std::time::Instant::now();
-        PointerPan { y, x0, span: 0.8 * w, speed: 600.0, t0: now, next: now, period: Duration::from_secs_f64(1.0 / hz.max(1.0)) }
+        PointerPan {
+            y,
+            x0,
+            span: 0.8 * w,
+            speed: 600.0,
+            t0: now,
+            next: now,
+            period: Duration::from_secs_f64(1.0 / hz.max(1.0)),
+        }
     }
 
     fn x(&self, t: std::time::Instant) -> f64 {
         let d = self.speed * (t - self.t0).as_secs_f64();
         let m = d.rem_euclid(2.0 * self.span);
-        self.x0 + if m <= self.span { m } else { 2.0 * self.span - m }
+        self.x0
+            + if m <= self.span {
+                m
+            } else {
+                2.0 * self.span - m
+            }
     }
 
     fn tick(&mut self, rig: &mut Rig) {
         let x = self.x(std::time::Instant::now());
-        rig.send(StageCtl::Pointer { output: 0, pos: [x, self.y], kind: crate::stage::PointerCtl::Motion });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos: [x, self.y],
+            kind: crate::stage::PointerCtl::Motion,
+        });
     }
 
     fn release(self, rig: &mut Rig) {
         let x = self.x(std::time::Instant::now());
-        rig.send(StageCtl::Pointer { output: 0, pos: [x, self.y], kind: crate::stage::PointerCtl::Release { button: lince_wire::button::LEFT } });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos: [x, self.y],
+            kind: crate::stage::PointerCtl::Release {
+                button: lince_wire::button::LEFT,
+            },
+        });
     }
 }
 
@@ -1072,13 +1151,15 @@ fn drive(rig: &mut Rig, d: &mut Drivers, seconds: f64) {
     let end = std::time::Instant::now() + Duration::from_secs_f64(seconds);
     let period = Duration::from_nanos(16_666_667);
     while std::time::Instant::now() < end {
-        // Released buffers go back to their programs.
         if !d.producers.is_empty()
             && let Ok(mut ev) = rig.status.surface_events.lock()
         {
             for e in ev.drain(..) {
                 if let crate::surfaces::SurfaceEvent::Release { buffer } = e
-                    && let Some(p) = d.producers.iter_mut().find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8)
+                    && let Some(p) = d
+                        .producers
+                        .iter_mut()
+                        .find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8)
                 {
                     p.free.push_back((buffer - p.first_buffer) as usize);
                 }
@@ -1103,7 +1184,14 @@ fn drive(rig: &mut Rig, d: &mut Drivers, seconds: f64) {
                 pp.next = now;
             }
         }
-        let next = d.producers.iter().map(|p| p.next).chain(d.pointer.as_ref().map(|p| p.next)).min().unwrap_or(end).min(end);
+        let next = d
+            .producers
+            .iter()
+            .map(|p| p.next)
+            .chain(d.pointer.as_ref().map(|p| p.next))
+            .min()
+            .unwrap_or(end)
+            .min(end);
         let now = std::time::Instant::now();
         if next > now {
             std::thread::sleep(next - now);
@@ -1119,12 +1207,15 @@ pub fn h1_synthetic(opts: &Options) -> Result<Value, String> {
         60.0,
         |rig| {
             rig.send(StageCtl::Dynamics { awake: true });
-            rig.wait_until(Duration::from_secs(5), |s| s.dyn_awake.load(Ordering::Relaxed));
-            // `--pointer`: the canvas is dragged while everything moves (`05o` §3's H1 pan).
+            rig.wait_until(Duration::from_secs(5), |s| {
+                s.dyn_awake.load(Ordering::Relaxed)
+            });
             opts.pointer.map(|hz| PointerPan::press(rig, hz))
         },
         |rig| rig.send(StageCtl::Dynamics { awake: false }),
-        json!("Poses come from a closed-form source, not a rigid-body step: the Dynamics CPU figure is not the physics cost."),
+        json!(
+            "Poses come from a closed-form source, not a rigid-body step: the Dynamics CPU figure is not the physics cost."
+        ),
     )
 }
 
@@ -1150,28 +1241,40 @@ fn pan_as(name: &str, opts: &Options) -> Result<Value, String> {
         20.0,
         |rig| {
             if let Some(hz) = opts.pointer {
-                // A person dragging the canvas: every motion is traced to the frame that shows it.
                 return Some(PointerPan::press(rig, hz));
             }
-            // 600 device px per second, back and forth across 80 % of the view's width.
             let info = rig.info.clone();
             let width_units = info.outputs[0].width as f64 / info.zoom;
-            let (x0, x1) = (info.centre[0] - 0.4 * width_units, info.centre[0] + 0.4 * width_units);
-            rig.send(StageCtl::Sweep { view: info.view, x0, x1, speed: 600.0 / info.zoom });
+            let (x0, x1) = (
+                info.centre[0] - 0.4 * width_units,
+                info.centre[0] + 0.4 * width_units,
+            );
+            rig.send(StageCtl::Sweep {
+                view: info.view,
+                x0,
+                x1,
+                speed: 600.0 / info.zoom,
+            });
             None
         },
         |rig| {
             let view = rig.info.view;
             rig.send(StageCtl::SweepStop { view });
         },
-        json!("Camera sweep at 600 device px per second (Stage-driven, or dragged with the pointer under --pointer); the camera is quantised to device pixels, so text stays on the exact atlas."),
+        json!(
+            "Camera sweep at 600 device px per second (Stage-driven, or dragged with the pointer under --pointer); the camera is quantised to device pixels, so text stays on the exact atlas."
+        ),
     )
 }
 
 /// `typing`: each key makes Content re-encode one label; the frame that shows it is a partial
 /// redraw. Reports input-to-frame latency.
 pub fn typing(opts: &Options) -> Result<Value, String> {
-    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 20.0 };
+    let seconds = if opts.seconds > 0.0 {
+        opts.seconds
+    } else {
+        20.0
+    };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
@@ -1181,26 +1284,31 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     let focus = rig.info.focus_item;
     rig.send(StageCtl::Focus { item: focus });
 
-    // Warm-up: type every character once, so that its glyph is rastered before latency is
-    // measured (a first-use raster costs one more frame; it is reported, not hidden).
     let alphabet: Vec<char> = "abcdefghijklmnopqrstuvwxyz0123456789".chars().collect();
     for &ch in &alphabet {
-        rig.send(StageCtl::Key { code: ch as u32, t_dev: now_ns() });
+        rig.send(StageCtl::Key {
+            code: ch as u32,
+            t_dev: now_ns(),
+        });
         sleep(0.03);
     }
-    rig.wait_until(Duration::from_secs(5), |s| s.text_quiet.load(Ordering::Relaxed));
+    rig.wait_until(Duration::from_secs(5), |s| {
+        s.text_quiet.load(Ordering::Relaxed)
+    });
     settle(&rig, outputs)?;
     let warm = alphabet.len() as u64;
 
     let a = sample(&rig);
-    // Keys at random phases of the refresh cycle: 40 … 125 ms apart.
     let mut rng = Rng(0xC0FF_EE00_1234_5678);
     let mut sent = 0u64;
     let deadline = std::time::Instant::now() + Duration::from_secs_f64(seconds);
     while std::time::Instant::now() < deadline {
         sleep(0.040 + 0.085 * rng.unit() as f64);
         let ch = alphabet[(rng.next_u32() % alphabet.len() as u32) as usize];
-        rig.send(StageCtl::Key { code: ch as u32, t_dev: now_ns() });
+        rig.send(StageCtl::Key {
+            code: ch as u32,
+            t_dev: now_ns(),
+        });
         sent += 1;
     }
     settle(&rig, outputs)?;
@@ -1213,18 +1321,43 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     let host_is_nested = rig.info.host_name == "nested";
     let report = finish(rig, opts)?;
 
-    let inputs: Vec<&InputRec> = report.stage.inputs.iter().filter(|r| r.seq > warm).collect();
-    let answered: Vec<&&InputRec> = inputs.iter().filter(|r| r.t_completed != 0 && r.t_flip != 0).collect();
-    let completed: Vec<u64> = answered.iter().map(|r| r.t_completed.saturating_sub(r.t_dev)).collect();
-    let scanout: Vec<u64> = answered.iter().map(|r| r.t_flip.saturating_sub(r.t_dev)).collect();
-    let routed: Vec<u64> = inputs.iter().map(|r| r.t_routed.saturating_sub(r.t_dev)).collect();
+    let inputs: Vec<&InputRec> = report
+        .stage
+        .inputs
+        .iter()
+        .filter(|r| r.seq > warm)
+        .collect();
+    let answered: Vec<&&InputRec> = inputs
+        .iter()
+        .filter(|r| r.t_completed != 0 && r.t_flip != 0)
+        .collect();
+    let completed: Vec<u64> = answered
+        .iter()
+        .map(|r| r.t_completed.saturating_sub(r.t_dev))
+        .collect();
+    let scanout: Vec<u64> = answered
+        .iter()
+        .map(|r| r.t_flip.saturating_sub(r.t_dev))
+        .collect();
+    let routed: Vec<u64> = inputs
+        .iter()
+        .map(|r| r.t_routed.saturating_sub(r.t_dev))
+        .collect();
     let scan = Summary::of(scanout.clone());
     let p = period as f64 / 1e6;
-    // The frames that answered the keys.
     let serials: Vec<u64> = answered.iter().map(|r| r.frame).collect();
-    let frames: Vec<&FrameRec> = report.stage.frames[0].iter().filter(|r| serials.contains(&r.serial)).collect();
+    let frames: Vec<&FrameRec> = report.stage.frames[0]
+        .iter()
+        .filter(|r| serials.contains(&r.serial))
+        .collect();
     let partial = frames.iter().filter(|r| r.class == 0).count();
-    let turn_ns: Vec<u64> = report.content.turns.iter().filter(|t| t.covers_input > warm && t.n.items_encoded > 0).map(|t| t.t_commit.saturating_sub(t.t_begin)).collect();
+    let turn_ns: Vec<u64> = report
+        .content
+        .turns
+        .iter()
+        .filter(|t| t.covers_input > warm && t.n.items_encoded > 0)
+        .map(|t| t.t_commit.saturating_sub(t.t_begin))
+        .collect();
     let not_observed: Vec<&str> = if host_is_nested {
         vec![
             "the device timestamp: keys are injected by the driver thread, so t_dev is the injection time and the kernel-to-Stage hop of a real device is not included",
@@ -1291,20 +1424,40 @@ pub fn press(opts: &Options) -> Result<Value, String> {
     wait_shown(&mut rig)?;
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
-    // The focus card's centre in device px of output 0 (the busy view fills it).
     let (tx, rx) = std::sync::mpsc::channel();
-    rig.send(StageCtl::ItemBox { item: rig.info.focus_item, reply: tx });
-    let (c, _) = rx.recv_timeout(Duration::from_secs(5)).ok().flatten().ok_or("no box for the focus card")?;
+    rig.send(StageCtl::ItemBox {
+        item: rig.info.focus_item,
+        reply: tx,
+    });
+    let (c, _) = rx
+        .recv_timeout(Duration::from_secs(5))
+        .ok()
+        .flatten()
+        .ok_or("no box for the focus card")?;
     let out = rig.info.outputs[0].clone();
     let ppu = rig.info.zoom * out.scale as f64;
-    let pos = [(c[0] - rig.info.centre[0]) * ppu + out.width as f64 * 0.5, (c[1] - rig.info.centre[1]) * ppu + out.height as f64 * 0.5];
+    let pos = [
+        (c[0] - rig.info.centre[0]) * ppu + out.width as f64 * 0.5,
+        (c[1] - rig.info.centre[1]) * ppu + out.height as f64 * 0.5,
+    ];
     let click = |rig: &mut Rig| {
-        rig.send(StageCtl::Pointer { output: 0, pos, kind: crate::stage::PointerCtl::Press { button: lince_wire::button::LEFT } });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind: crate::stage::PointerCtl::Press {
+                button: lince_wire::button::LEFT,
+            },
+        });
         sleep(0.05);
-        rig.send(StageCtl::Pointer { output: 0, pos, kind: crate::stage::PointerCtl::Release { button: lince_wire::button::LEFT } });
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind: crate::stage::PointerCtl::Release {
+                button: lince_wire::button::LEFT,
+            },
+        });
         sleep(0.05);
     };
-    // Warm-up: the pressed look's first encodings (reported, not hidden).
     for _ in 0..4 {
         click(&mut rig);
     }
@@ -1323,17 +1476,29 @@ pub fn press(opts: &Options) -> Result<Value, String> {
     let host_is_nested = rig.info.host_name == "nested";
     let report = finish(rig, opts)?;
 
-    // A press is traced by the latency split (`input::latency`, class Button): the per-input
-    // records (`report.stage.inputs`) are the keys' only.
     let latency = latency_fields(&traced, t0, b.t);
     let button = latency.get("button").cloned().unwrap_or(Value::Null);
     let n = |k: &str| button.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let total_p95 = button.get("total_ms").and_then(|t| t.get("p95_ms")).and_then(Value::as_f64).unwrap_or(f64::INFINITY);
+    let total_p95 = button
+        .get("total_ms")
+        .and_then(|t| t.get("p95_ms"))
+        .and_then(Value::as_f64)
+        .unwrap_or(f64::INFINITY);
     let p = period as f64 / 1e6;
-    let turn_ns: Vec<u64> = report.content.turns.iter().filter(|t| t.t_begin >= t0 && t.n.items_encoded > 0).map(|t| t.t_commit.saturating_sub(t.t_begin)).collect();
+    let turn_ns: Vec<u64> = report
+        .content
+        .turns
+        .iter()
+        .filter(|t| t.t_begin >= t0 && t.n.items_encoded > 0)
+        .map(|t| t.t_commit.saturating_sub(t.t_begin))
+        .collect();
     let not_observed = vec![
         "the device: the driver's presses reach the Stage through its control ring and are stamped when the Stage reads them, so the kernel-to-Stage hop of a real device is not included",
-        if host_is_nested { "anything after the host's latch: the nested host's shown time is the parent compositor's taking of the frame" } else { "physical scan-out: the flip is a virtual vblank" },
+        if host_is_nested {
+            "anything after the host's latch: the nested host's shown time is the parent compositor's taking of the frame"
+        } else {
+            "physical scan-out: the flip is a virtual vblank"
+        },
     ];
     m.insert(
         "result".into(),
@@ -1367,7 +1532,11 @@ pub fn press(opts: &Options) -> Result<Value, String> {
 /// and back out the same way; repeated for the window. Reports the frames of the window and, per
 /// zoom in, the time from the last step to rest ("sharp at rest", budget about 190 ms).
 pub fn zoom(opts: &Options) -> Result<Value, String> {
-    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 20.0 };
+    let seconds = if opts.seconds > 0.0 {
+        opts.seconds
+    } else {
+        20.0
+    };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
@@ -1375,15 +1544,31 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
     let info = rig.info.clone();
-    // The product's input: a wheel step zooms ×1.2 about the pointer (`05u` #34), here at the view's
-    // centre, so the zoom goes into the card there. Each step is traced to the frame that shows it.
-    let centre_px = [info.outputs[0].width as f64 * 0.5, info.outputs[0].height as f64 * 0.5];
-    rig.send(StageCtl::Pointer { output: 0, pos: centre_px, kind: crate::stage::PointerCtl::Motion });
-    let step = |rig: &mut Rig, inwards: bool| rig.send(StageCtl::Pointer { output: 0, pos: centre_px, kind: crate::stage::PointerCtl::Wheel { steps: [0.0, if inwards { -1.0 } else { 1.0 }] } });
-    // Back to the overview exactly (the zoom stops at 3.0, so 16 steps out land a little short).
-    let reset = |rig: &mut Rig| rig.send(StageCtl::Camera { view: info.view, centre: info.centre, zoom: info.zoom });
-    // Warm-up: one zoom in and out, so that the ladder buckets exist (their first use is the
-    // design's "first zoom" and is reported by the warm-up, not the window).
+    let centre_px = [
+        info.outputs[0].width as f64 * 0.5,
+        info.outputs[0].height as f64 * 0.5,
+    ];
+    rig.send(StageCtl::Pointer {
+        output: 0,
+        pos: centre_px,
+        kind: crate::stage::PointerCtl::Motion,
+    });
+    let step = |rig: &mut Rig, inwards: bool| {
+        rig.send(StageCtl::Pointer {
+            output: 0,
+            pos: centre_px,
+            kind: crate::stage::PointerCtl::Wheel {
+                steps: [0.0, if inwards { -1.0 } else { 1.0 }],
+            },
+        })
+    };
+    let reset = |rig: &mut Rig| {
+        rig.send(StageCtl::Camera {
+            view: info.view,
+            centre: info.centre,
+            zoom: info.zoom,
+        })
+    };
     for k in 0..32 {
         step(&mut rig, k < 16);
         sleep(0.08);
@@ -1391,7 +1576,6 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     reset(&mut rig);
     settle(&rig, outputs)?;
     let a = sample(&rig);
-    // Per zoom in: the last step, and the moment the scene was found at rest.
     let mut zooms: Vec<(Ns, Ns)> = Vec::new();
     let deadline = std::time::Instant::now() + Duration::from_secs_f64(seconds);
     while std::time::Instant::now() < deadline {
@@ -1417,11 +1601,15 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
     let report = finish(rig, opts)?;
     let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
     let share = stats["share_on_time_of_due"].as_f64().unwrap_or(0.0);
-    // The last frame composed after the last step is the one that shows the text at rest.
     let to_rest_ms: Vec<f64> = zooms
         .iter()
         .map(|&(t_last, t_found)| {
-            let last = report.stage.frames[0].iter().filter(|r| r.t_latch >= t_last && r.t_latch < t_found).map(|r| r.t_committed).max().unwrap_or(t_last);
+            let last = report.stage.frames[0]
+                .iter()
+                .filter(|r| r.t_latch >= t_last && r.t_latch < t_found)
+                .map(|r| r.t_committed)
+                .max()
+                .unwrap_or(t_last);
             round(last.saturating_sub(t_last) as f64 / 1e6, 2)
         })
         .collect();
@@ -1460,7 +1648,9 @@ pub fn startup(opts: &Options) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let rig = Rig::start(rig_config(opts))?;
     let started_ms = t0.elapsed().as_secs_f64() * 1e3;
-    let flipped = rig.wait_until(Duration::from_secs(30), |s| s.flips[0].load(Ordering::Relaxed) >= 1);
+    let flipped = rig.wait_until(Duration::from_secs(30), |s| {
+        s.flips[0].load(Ordering::Relaxed) >= 1
+    });
     let first_frame_ms = t0.elapsed().as_secs_f64() * 1e3;
     let bring_up_ms = bring_up(&rig)?;
     let all_summaries_ms = t0.elapsed().as_secs_f64() * 1e3;
@@ -1537,41 +1727,84 @@ struct PacedStats {
 impl PacedProgram {
     /// Program `k` of `of` with buffers of `size`, mapped 1:1 at the busy view's zoom: a single
     /// program the size of the output covers it exactly; otherwise windows sit across the middle.
-    fn start(rig: &mut Rig, k: usize, of: usize, size: [u32; 2], slow: bool, delay_ms: f64, callback_commit: bool) -> Result<PacedProgram, String> {
+    fn start(
+        rig: &mut Rig,
+        k: usize,
+        of: usize,
+        size: [u32; 2],
+        slow: bool,
+        delay_ms: f64,
+        callback_commit: bool,
+    ) -> Result<PacedProgram, String> {
         use crate::stage::proto::SurfaceCtl;
-        let p = crate::gpu::producer::SyntheticProducer::new(size[0], size[1], 3).map_err(|e| format!("program: {e}"))?;
+        let p = crate::gpu::producer::SyntheticProducer::new(size[0], size[1], 3)
+            .map_err(|e| format!("program: {e}"))?;
         let surface = 100 + k as u64;
         let first_buffer = 1000 + k as u64 * 8;
         for i in 0..p.buffers() {
             let (tx, rx) = std::sync::mpsc::channel();
-            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: first_buffer + i as u64, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
-            rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+            rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf {
+                buffer: first_buffer + i as u64,
+                desc: p.desc(i).map_err(|e| e.to_string())?,
+                reply: Some(tx),
+            }));
+            rx.recv_timeout(Duration::from_secs(5))
+                .map_err(|_| "no import reply")?
+                .map_err(|e| format!("import: {e}"))?;
         }
         let info = rig.info.clone();
         let (ow, oh) = (info.outputs[0].width, info.outputs[0].height);
-        let units = [size[0] as f32 / info.zoom as f32, size[1] as f32 / info.zoom as f32];
+        let units = [
+            size[0] as f32 / info.zoom as f32,
+            size[1] as f32 / info.zoom as f32,
+        ];
         let (x, y) = if of <= 1 && size == [ow, oh] {
             (info.centre[0], info.centre[1])
         } else if of <= 1 {
             (info.centre[0] + 0.2 * ow as f64 / info.zoom, info.centre[1])
         } else {
             let t = k as f64 / (of - 1) as f64;
-            (info.centre[0] + (t - 0.5) * 0.6 * ow as f64 / info.zoom, info.centre[1] + ((k % 2) as f64 - 0.5) * 0.3 * oh as f64 / info.zoom)
+            (
+                info.centre[0] + (t - 0.5) * 0.6 * ow as f64 / info.zoom,
+                info.centre[1] + ((k % 2) as f64 - 0.5) * 0.3 * oh as f64 / info.zoom,
+            )
         };
         let (tx, rx) = std::sync::mpsc::channel();
         rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
             workspace: 0,
             pose: crate::shell::placements::Pose::flat(x, y),
             size: units,
-            tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size: units }],
+            tree: vec![crate::surfaces::TreeSurface {
+                surface,
+                offset: [0.0, 0.0],
+                size: units,
+            }],
             reply: tx,
         }));
-        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
-        // Its pixels are opaque, and it says so as Vulkan's WSI does for an opaque swapchain: an
-        // alpha format with an opaque region over the whole surface (DR-32).
-        rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion { surface, rects: vec![[0, 0, units[0].ceil() as i32, units[1].ceil() as i32]] }));
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "no map reply")?
+            .ok_or("window not mapped")?;
+        rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion {
+            surface,
+            rects: vec![[0, 0, units[0].ceil() as i32, units[1].ceil() as i32]],
+        }));
         let delay_ns = (delay_ms.max(0.0) * 1e6) as u64;
-        Ok(PacedProgram { free: (0..p.buffers()).collect(), p, size, slow, surface, first_buffer, may_draw: true, draw_at: 0, delay_ns, frame: 0, callback_commit, serial: 0, open: Default::default(), stats: PacedStats::default() })
+        Ok(PacedProgram {
+            free: (0..p.buffers()).collect(),
+            p,
+            size,
+            slow,
+            surface,
+            first_buffer,
+            may_draw: true,
+            draw_at: 0,
+            delay_ns,
+            frame: 0,
+            callback_commit,
+            serial: 0,
+            open: Default::default(),
+            stats: PacedStats::default(),
+        })
     }
 
     /// Draws and commits the next frame if its callback came and a buffer is free.
@@ -1587,21 +1820,45 @@ impl PacedProgram {
         };
         self.frame += 1;
         let k = self.frame as f32;
-        let at = [((self.frame * 4) % (self.size[0] as u64 - 64)) as u32, ((self.frame * 2) % (self.size[1] as u64 - 64)) as u32];
+        let at = [
+            ((self.frame * 4) % (self.size[0] as u64 - 64)) as u32,
+            ((self.frame * 2) % (self.size[1] as u64 - 64)) as u32,
+        ];
         let extra = if self.slow { PRODUCER_SLOW_CLEARS } else { 0 };
-        match self.p.render(i, [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0], [1.0, 0.8, 0.2, 1.0], at, extra) {
+        match self.p.render(
+            i,
+            [0.2 + 0.2 * (k * 0.05).sin().abs(), 0.25, 0.35, 1.0],
+            [1.0, 0.8, 0.2, 1.0],
+            at,
+            extra,
+        ) {
             Ok(ready) => {
                 let t = now_ns();
                 self.serial += 1;
                 let serial = self.serial;
                 rig.send(StageCtl::Surface(SurfaceCtl::Commit {
                     surface: self.surface,
-                    commit: Commit { serial, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: !self.callback_commit, wants_feedback: true, ..Default::default() },
+                    commit: Commit {
+                        serial,
+                        attach: Attach::Buffer(self.first_buffer + i as u64),
+                        damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]],
+                        ready: Some(ready),
+                        wants_frame: !self.callback_commit,
+                        wants_feedback: true,
+                        ..Default::default()
+                    },
                 }));
                 if self.callback_commit {
-                    // Then nothing new but the callback, as Firefox's video does (DR-55).
                     self.serial += 1;
-                    rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface: self.surface, commit: Commit { serial: self.serial, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } }));
+                    rig.send(StageCtl::Surface(SurfaceCtl::Commit {
+                        surface: self.surface,
+                        commit: Commit {
+                            serial: self.serial,
+                            attach: Attach::Unchanged,
+                            wants_frame: true,
+                            ..Default::default()
+                        },
+                    }));
                 }
                 self.open.push_back((serial, t));
                 self.may_draw = false;
@@ -1614,43 +1871,89 @@ impl PacedProgram {
 
 /// `count` windows of 64 × 64 that show one still picture each, in a grid over the busy view;
 /// their buffers come from one producer, drawn once. Kept alive while they are shown.
-fn map_still_windows(rig: &mut Rig, count: usize) -> Result<Option<crate::gpu::producer::SyntheticProducer>, String> {
+fn map_still_windows(
+    rig: &mut Rig,
+    count: usize,
+) -> Result<Option<crate::gpu::producer::SyntheticProducer>, String> {
     use crate::stage::proto::SurfaceCtl;
     use crate::surfaces::{Attach, Commit};
     if count == 0 {
         return Ok(None);
     }
-    let mut p = crate::gpu::producer::SyntheticProducer::new(64, 64, count).map_err(|e| format!("stills: {e}"))?;
+    let mut p = crate::gpu::producer::SyntheticProducer::new(64, 64, count)
+        .map_err(|e| format!("stills: {e}"))?;
     let info = rig.info.clone();
     let units = [64.0 / info.zoom as f32, 64.0 / info.zoom as f32];
-    let (ow, oh) = (info.outputs[0].width as f64 / info.zoom, info.outputs[0].height as f64 / info.zoom);
+    let (ow, oh) = (
+        info.outputs[0].width as f64 / info.zoom,
+        info.outputs[0].height as f64 / info.zoom,
+    );
     let cols = (count as f64).sqrt().ceil().max(1.0) as usize;
     for i in 0..count {
         let buffer = 5000 + i as u64;
         let surface = 5000 + i as u64;
         let (tx, rx) = std::sync::mpsc::channel();
-        rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
-        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+        rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf {
+            buffer,
+            desc: p.desc(i).map_err(|e| e.to_string())?,
+            reply: Some(tx),
+        }));
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "no import reply")?
+            .map_err(|e| format!("import: {e}"))?;
         let (c, r) = (i % cols, i / cols);
         let x = info.centre[0] - 0.45 * ow + 0.9 * ow * (c as f64 + 0.5) / cols as f64;
         let y = info.centre[1] - 0.45 * oh + 0.9 * oh * (r as f64 + 0.5) / cols as f64;
         let (tx, rx) = std::sync::mpsc::channel();
-        rig.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: crate::shell::placements::Pose::flat(x, y), size: units, tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size: units }], reply: tx }));
-        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
-        let ready = p.render(i, [0.3, 0.2 + 0.5 * i as f32 / count as f32, 0.4, 1.0], [0.9, 0.9, 0.9, 1.0], [8, 8], 0).map_err(|e| format!("stills: {e}"))?;
-        rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface, commit: Commit { serial: 1, attach: Attach::Buffer(buffer), damage: vec![[0, 0, 64, 64]], ready: Some(ready), ..Default::default() } }));
+        rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+            workspace: 0,
+            pose: crate::shell::placements::Pose::flat(x, y),
+            size: units,
+            tree: vec![crate::surfaces::TreeSurface {
+                surface,
+                offset: [0.0, 0.0],
+                size: units,
+            }],
+            reply: tx,
+        }));
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "no map reply")?
+            .ok_or("window not mapped")?;
+        let ready = p
+            .render(
+                i,
+                [0.3, 0.2 + 0.5 * i as f32 / count as f32, 0.4, 1.0],
+                [0.9, 0.9, 0.9, 1.0],
+                [8, 8],
+                0,
+            )
+            .map_err(|e| format!("stills: {e}"))?;
+        rig.send(StageCtl::Surface(SurfaceCtl::Commit {
+            surface,
+            commit: Commit {
+                serial: 1,
+                attach: Attach::Buffer(buffer),
+                damage: vec![[0, 0, 64, 64]],
+                ready: Some(ready),
+                ..Default::default()
+            },
+        }));
     }
     Ok(Some(p))
 }
 
-/// `program`: program windows at their own pace (`05-staged-plan.md`, "Programs' windows keep their
-/// native performance"): each renders on its frame callbacks with presentation feedback, beside the
+/// `program`: program windows at their own pace (programs' windows keep their
+/// native performance): each renders on its frame callbacks with presentation feedback, beside the
 /// H1 scene idle (`--canvas idle`), panned (`pan`) or moving (`h1`). Reports, per program, the frames
 /// shown per second and their intervals (its pacing), commit-to-shown latency and dropped commits;
 /// and the Stage's CPU and GPU per program frame. `--program-size WxH` (or `full`, the output's
 /// size), `--producers N`, `--producer slow`.
 pub fn program(opts: &Options) -> Result<Value, String> {
-    let seconds = if opts.seconds > 0.0 { opts.seconds } else { 15.0 };
+    let seconds = if opts.seconds > 0.0 {
+        opts.seconds
+    } else {
+        15.0
+    };
     let mut rig = Rig::start(rig_config(opts))?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
@@ -1666,31 +1969,52 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     let n = opts.producers.max(1);
     let mut programs = Vec::with_capacity(n);
     for k in 0..n {
-        programs.push(PacedProgram::start(&mut rig, k, n, size, opts.producer == Some(true), opts.program_delay_ms, opts.program_callback_commit)?);
+        programs.push(PacedProgram::start(
+            &mut rig,
+            k,
+            n,
+            size,
+            opts.producer == Some(true),
+            opts.program_delay_ms,
+            opts.program_callback_commit,
+        )?);
     }
     let _stills = map_still_windows(&mut rig, opts.static_windows)?;
     match opts.canvas.as_str() {
         "pan" => {
             let width_units = info.outputs[0].width as f64 / info.zoom;
-            rig.send(StageCtl::Sweep { view: info.view, x0: info.centre[0] - 0.4 * width_units, x1: info.centre[0] + 0.4 * width_units, speed: 600.0 / info.zoom });
+            rig.send(StageCtl::Sweep {
+                view: info.view,
+                x0: info.centre[0] - 0.4 * width_units,
+                x1: info.centre[0] + 0.4 * width_units,
+                speed: 600.0 / info.zoom,
+            });
         }
         "h1" => {
             rig.send(StageCtl::Dynamics { awake: true });
-            rig.wait_until(Duration::from_secs(5), |s| s.dyn_awake.load(Ordering::Relaxed));
+            rig.wait_until(Duration::from_secs(5), |s| {
+                s.dyn_awake.load(Ordering::Relaxed)
+            });
         }
         _ => {}
     }
-    // The programs' loop: events, then whoever may draw draws. A millisecond's poll, as a client's
-    // event loop would wake on its socket.
     let run = |rig: &mut Rig, programs: &mut Vec<PacedProgram>, secs: f64| {
         let end = std::time::Instant::now() + Duration::from_secs_f64(secs);
         while std::time::Instant::now() < end {
-            let events: Vec<crate::surfaces::SurfaceEvent> = rig.status.surface_events.lock().map(|mut e| e.drain(..).collect()).unwrap_or_default();
+            let events: Vec<crate::surfaces::SurfaceEvent> = rig
+                .status
+                .surface_events
+                .lock()
+                .map(|mut e| e.drain(..).collect())
+                .unwrap_or_default();
             for e in events {
                 use crate::surfaces::SurfaceEvent as E;
                 match e {
                     E::Release { buffer } => {
-                        if let Some(p) = programs.iter_mut().find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8) {
+                        if let Some(p) = programs
+                            .iter_mut()
+                            .find(|p| buffer >= p.first_buffer && buffer < p.first_buffer + 8)
+                        {
                             p.free.push_back((buffer - p.first_buffer) as usize);
                         }
                     }
@@ -1702,7 +2026,12 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                             p.stats.callbacks.push(t);
                         }
                     }
-                    E::Presented { surface, through, time_ns, .. } => {
+                    E::Presented {
+                        surface,
+                        through,
+                        time_ns,
+                        ..
+                    } => {
                         if let Some(p) = programs.iter_mut().find(|p| p.surface == surface) {
                             while p.open.front().is_some_and(|&(s, _)| s <= through) {
                                 if let Some((serial, t)) = p.open.pop_front() {
@@ -1747,9 +2076,6 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             let shown: Vec<Ns> = p.stats.presented.iter().map(|x| x.2).collect();
             let intervals: Vec<u64> = shown.windows(2).map(|w| w[1].saturating_sub(w[0])).collect();
             let late = intervals.iter().filter(|&&d| d > period + period / 2).count();
-            // Where in the refresh each commit came, from the vblank that showed the frame before
-            // it (when its frame callback went out), for the frames shown one period later (on
-            // time) and later (a refresh missed); and when the callback reached the program.
             let pr = &p.stats.presented;
             let (mut hit, mut miss) = (Vec::new(), Vec::new());
             for w in pr.windows(2) {
@@ -1773,7 +2099,10 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             })
         })
         .collect();
-    let program_frames: u64 = programs.iter().map(|p| p.stats.presented.len() as u64).sum();
+    let program_frames: u64 = programs
+        .iter()
+        .map(|p| p.stats.presented.len() as u64)
+        .sum();
     drop(programs);
     let settled = settle(&rig, outputs).is_ok();
     let (threads, others) = thread_deltas(&a, &b);
@@ -1821,7 +2150,9 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "images" => images(opts),
         "startup" => startup(opts),
         "program" => program(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, press, zoom, images, startup, program, h2 or h2-fly")),
+        other => Err(format!(
+            "unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, press, zoom, images, startup, program, h2 or h2-fly"
+        )),
     }
 }
 
@@ -1833,26 +2164,43 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
 /// a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
     use crate::proof::device::spawn_headless;
-    let hz = opts.headless_hz.unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
+    let hz = opts
+        .headless_hz
+        .unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
     let period = (1e9 / hz).round() as u64;
     let mut out = crate::host::headless::HeadlessOutput::reference_e();
     out.period_ns = period;
     let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
     std::mem::forget(content);
-    let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options::default() };
+    let scene_opts = if opts.small_scene {
+        lince_world::fixture::H2Options::small()
+    } else {
+        lince_world::fixture::H2Options::default()
+    };
     let (path_at, path_start) = (opts.path_at, opts.path_start);
     let t_build = std::time::Instant::now();
-    let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {
-        let b = crate::proof::h2::build(s, 0, &scene_opts);
-        match path_at {
-            Some(t) => s.set_spatial_camera(b.view, b.path.camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0)),
-            None => s.fly_from(b.view, Some(b.path.clone()), path_start),
-        }
-        b
-    })?;
+    let (mut stage, _grants, built) = spawn_headless(
+        vec![out],
+        crate::stage::StageConfig {
+            unpaced: opts.unpaced,
+            ..Default::default()
+        },
+        stage_ends,
+        move |s| {
+            let b = crate::proof::h2::build(s, 0, &scene_opts);
+            match path_at {
+                Some(t) => s.set_spatial_camera(
+                    b.view,
+                    b.path
+                        .camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0),
+                ),
+                None => s.fly_from(b.view, Some(b.path.clone()), path_start),
+            }
+            b
+        },
+    )?;
     let build_s = t_build.elapsed().as_secs_f64();
     let stage_drm: Vec<u64> = procfs::drm_clients().iter().map(|c| c.id).collect();
-    // Warm up: the world's meshes upload over the first frames.
     std::thread::sleep(Duration::from_secs(3));
     let (res0, tasks0) = (Resources::now(Some(&stage.status)), procfs::tasks());
     let t0 = now_ns();
@@ -1870,10 +2218,14 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     let report = stage.stop()?;
     if let Some(path) = &opts.records {
         let v = json!({ "frames": report.frames, "inputs": report.inputs });
-        std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
     }
     let frames = &report.frames[0];
-    let window: Vec<&FrameRec> = frames.iter().filter(|r| r.t_latch >= t0 && r.t_latch < t1).collect();
+    let window: Vec<&FrameRec> = frames
+        .iter()
+        .filter(|r| r.t_latch >= t0 && r.t_latch < t1)
+        .collect();
     let mut tiers = [0u32; 5];
     for r in &window {
         tiers[(r.tier as usize).min(4)] += 1;
@@ -1902,5 +2254,16 @@ fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
         let before = a.iter().find(|t| t.tid == tb.tid).map_or(0, |t| t.run_ns);
         *by_name.entry(tb.name.clone()).or_default() += tb.run_ns.saturating_sub(before);
     }
-    Value::Object(by_name.into_iter().filter(|(_, ns)| *ns > 0).map(|(name, ns)| (name, json!(round(ns as f64 / (secs.max(1e-9) * 1e9) * 100.0, 2)))).collect())
+    Value::Object(
+        by_name
+            .into_iter()
+            .filter(|(_, ns)| *ns > 0)
+            .map(|(name, ns)| {
+                (
+                    name,
+                    json!(round(ns as f64 / (secs.max(1e-9) * 1e9) * 100.0, 2)),
+                )
+            })
+            .collect(),
+    )
 }

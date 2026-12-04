@@ -53,7 +53,15 @@ pub fn member_of(uid: &str) -> Option<(&str, &str)> {
 /// `created_at` when, `amount` its duration in seconds).
 pub async fn calls(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
     let mut rows = Vec::new();
-    if let Ok(live) = engine.call_for_session(thread.to_string(), None, None, DEVICE, engine::calls::Operation::Inspect).await
+    if let Ok(live) = engine
+        .call_for_session(
+            thread.to_string(),
+            None,
+            None,
+            DEVICE,
+            engine::calls::Operation::Inspect,
+        )
+        .await
         && let Some(call) = &live.call
     {
         for p in &live.participants {
@@ -62,14 +70,29 @@ pub async fn calls(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, Stri
         }
     }
     let pool = &engine.store.pool;
-    let private = match store::replica::root_of(pool, thread).await.map_err(failed)? {
-        Some(root) => store::records::get_extension(pool, &root, nucleus::social::requests::PARTICIPANTS_NAMESPACE).await.map_err(failed)?.is_some(),
+    let private = match store::replica::root_of(pool, thread)
+        .await
+        .map_err(failed)?
+    {
+        Some(root) => store::records::get_extension(
+            pool,
+            &root,
+            nucleus::social::requests::PARTICIPANTS_NAMESPACE,
+        )
+        .await
+        .map_err(failed)?
+        .is_some(),
         None => false,
     };
     if private {
         return Ok(rows);
     }
-    let Some(call) = store::vocabulary::feature_read(pool, "call").await.map_err(failed)? else { return Ok(rows) };
+    let Some(call) = store::vocabulary::feature_read(pool, "call")
+        .await
+        .map_err(failed)?
+    else {
+        return Ok(rows);
+    };
     let mut finished: Vec<(String, J)> = store::assertions::subjects_pointing_to(pool, &call, thread)
         .await
         .map_err(failed)?
@@ -120,9 +143,19 @@ mod tests {
 
     #[test]
     fn membership_rows_carry_their_group_and_who() {
-        assert_eq!(person_of(&person_row("r_root", "r_ana")), Some(("r_root", "r_ana")));
-        assert_eq!(member_of(&member_row("r_root", "r_home")), Some(("r_root", "r_home")));
-        assert_eq!(person_of(&member_row("r_root", "r_home")), None, "a member row is not a Person row");
+        assert_eq!(
+            person_of(&person_row("r_root", "r_ana")),
+            Some(("r_root", "r_ana"))
+        );
+        assert_eq!(
+            member_of(&member_row("r_root", "r_home")),
+            Some(("r_root", "r_home"))
+        );
+        assert_eq!(
+            person_of(&member_row("r_root", "r_home")),
+            None,
+            "a member row is not a Person row"
+        );
         assert_eq!(member_of("r_home"), None);
     }
 }

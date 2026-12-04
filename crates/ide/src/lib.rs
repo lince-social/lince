@@ -27,8 +27,8 @@ mod state;
 mod view;
 
 use lince_components::editor::DocStore;
-use lince_content::vocab::ItemId;
 use lince_content::view_state::PerItem;
+use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -71,7 +71,13 @@ pub struct LangTools {
 impl LangTools {
     /// Within the limits a command is kept under.
     pub fn valid(&self) -> bool {
-        [&self.server, &self.formatter, &self.linter].into_iter().all(|c| c.len() <= runs::MAX_ARGS && c.iter().all(|a| a.len() <= runs::MAX_ARG_BYTES && !a.contains('\0')))
+        [&self.server, &self.formatter, &self.linter]
+            .into_iter()
+            .all(|c| {
+                c.len() <= runs::MAX_ARGS
+                    && c.iter()
+                        .all(|a| a.len() <= runs::MAX_ARG_BYTES && !a.contains('\0'))
+            })
     }
 
     /// The usual programs of `language` (the fields start with them; nothing is installed).
@@ -79,8 +85,16 @@ impl LangTools {
         let (server, formatter, linter): (&[&str], &[&str], &[&str]) = match language {
             "rust" => (&["rust-analyzer"], &["rustfmt", "--emit", "stdout"], &[]),
             "nix" => (&["nixd"], &["nixfmt"], &["statix", "check", "--stdin"]),
-            "shellscript" => (&["bash-language-server", "start"], &["shfmt"], &["shellcheck", "-"]),
-            "python" => (&["pylsp"], &["ruff", "format", "-"], &["ruff", "check", "-"]),
+            "shellscript" => (
+                &["bash-language-server", "start"],
+                &["shfmt"],
+                &["shellcheck", "-"],
+            ),
+            "python" => (
+                &["pylsp"],
+                &["ruff", "format", "-"],
+                &["ruff", "check", "-"],
+            ),
             "javascript" | "typescript" => (&["typescript-language-server", "--stdio"], &[], &[]),
             "toml" => (&["taplo", "lsp", "stdio"], &["taplo", "fmt", "-"], &[]),
             "json" => (&["vscode-json-language-server", "--stdio"], &[], &[]),
@@ -88,7 +102,11 @@ impl LangTools {
             _ => (&[], &[], &[]),
         };
         let list = |c: &[&str]| c.iter().map(|a| Arc::from(*a)).collect();
-        LangTools { server: list(server), formatter: list(formatter), linter: list(linter) }
+        LangTools {
+            server: list(server),
+            formatter: list(formatter),
+            linter: list(linter),
+        }
     }
 }
 
@@ -141,7 +159,9 @@ pub struct Ide {
 
 impl std::fmt::Debug for Ide {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ide").field("items", &self.shared.kept.items()).finish()
+        f.debug_struct("Ide")
+            .field("items", &self.shared.kept.items())
+            .finish()
     }
 }
 
@@ -149,7 +169,13 @@ impl Ide {
     /// Installs the component; `docs` is the code editor's documents (`Components::docs`), so a file shown
     /// in a tab and in an editor of its own is one text.
     pub fn install(_w: &mut World, docs: Rc<DocStore>) -> Ide {
-        Ide { shared: Rc::new(Shared { kept: PerItem::default(), docs, explorers: Rc::default() }) }
+        Ide {
+            shared: Rc::new(Shared {
+                kept: PerItem::default(),
+                docs,
+                explorers: Rc::default(),
+            }),
+        }
     }
 
     /// The builder of an IDE that starts as `def`.
@@ -162,7 +188,6 @@ impl Ide {
                 state::Kept::make(w, item, &def, shared.docs.clone())
             });
             if made.get() {
-                // What it does whether or not it has rows, once, in its kept scope.
                 shared.kept.within(w, item, |w| state::wire(w, &k));
             }
             view::build(w, root, &k, &shared.explorers);
@@ -212,9 +237,15 @@ mod tests {
         assert_eq!(language_of("README"), None);
         assert_eq!(language_of("notes.txt"), None);
         let sh = LangTools::for_language("shellscript");
-        assert_eq!(sh.linter, vec![Arc::<str>::from("shellcheck"), Arc::from("-")]);
+        assert_eq!(
+            sh.linter,
+            vec![Arc::<str>::from("shellcheck"), Arc::from("-")]
+        );
         assert!(sh.valid() && LangTools::for_language("cobol") == LangTools::default());
-        let long = LangTools { server: vec![Arc::from("x"); runs::MAX_ARGS + 1], ..Default::default() };
+        let long = LangTools {
+            server: vec![Arc::from("x"); runs::MAX_ARGS + 1],
+            ..Default::default()
+        };
         assert!(!long.valid());
     }
 }

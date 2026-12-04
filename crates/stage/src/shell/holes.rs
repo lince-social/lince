@@ -72,16 +72,31 @@ pub(crate) struct Holes {
 /// each axis, so the hole's camera — the view's, moved by half the difference of the two
 /// rectangles — stays on whole device px where the view's is and its text stays exact. `None`
 /// when the camera is rotated or the result is smaller than [`MIN_HOLE_PX`] on a side.
-pub(crate) fn opening(bounds: DRect, part: [f32; 4], camera: &FlatCamera, target: IRect, px_per_logical: f32) -> Option<IRect> {
+pub(crate) fn opening(
+    bounds: DRect,
+    part: [f32; 4],
+    camera: &FlatCamera,
+    target: IRect,
+    px_per_logical: f32,
+) -> Option<IRect> {
     let ppu = camera.zoom * f64::from(px_per_logical);
     if camera.rot != 0.0 || !(ppu.is_finite() && ppu > 0.0) || target.is_empty() {
         return None;
     }
-    let f = |v: f32| if v.is_finite() { f64::from(v.clamp(0.0, 1.0)) } else { 0.0 };
+    let f = |v: f32| {
+        if v.is_finite() {
+            f64::from(v.clamp(0.0, 1.0))
+        } else {
+            0.0
+        }
+    };
     let (fx0, fy0) = (f(part[0]), f(part[1]));
     let (fx1, fy1) = ((fx0 + f(part[2])).min(1.0), (fy0 + f(part[3])).min(1.0));
     let (w, h) = (bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
-    let (cx, cy) = (f64::from(target.x0) + f64::from(target.width()) * 0.5, f64::from(target.y0) + f64::from(target.height()) * 0.5);
+    let (cx, cy) = (
+        f64::from(target.x0) + f64::from(target.width()) * 0.5,
+        f64::from(target.y0) + f64::from(target.height()) * 0.5,
+    );
     let x0 = ((bounds.x0 + w * fx0 - camera.centre[0]) * ppu + cx).ceil();
     let y0 = ((bounds.y0 + h * fy0 - camera.centre[1]) * ppu + cy).ceil();
     let x1 = ((bounds.x0 + w * fx1 - camera.centre[0]) * ppu + cx).floor();
@@ -89,10 +104,16 @@ pub(crate) fn opening(bounds: DRect, part: [f32; 4], camera: &FlatCamera, target
     if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
         return None;
     }
-    // Cut by the target before the conversion: every edge is then a px of the output.
     let cut = |v: f64, lo: i32, hi: i32| v.clamp(f64::from(lo), f64::from(hi)) as i32;
-    let mut r = IRect::new(cut(x0, target.x0, target.x1), cut(y0, target.y0, target.y1), cut(x1, target.x0, target.x1), cut(y1, target.y0, target.y1));
-    let odd = |a0: i32, a1: i32, b0: i32, b1: i32| (i64::from(a0) + i64::from(a1) - i64::from(b0) - i64::from(b1)) % 2 != 0;
+    let mut r = IRect::new(
+        cut(x0, target.x0, target.x1),
+        cut(y0, target.y0, target.y1),
+        cut(x1, target.x0, target.x1),
+        cut(y1, target.y0, target.y1),
+    );
+    let odd = |a0: i32, a1: i32, b0: i32, b1: i32| {
+        (i64::from(a0) + i64::from(a1) - i64::from(b0) - i64::from(b1)) % 2 != 0
+    };
     if odd(r.x0, r.x1, target.x0, target.x1) {
         r.x1 -= 1;
     }
@@ -104,11 +125,22 @@ pub(crate) fn opening(bounds: DRect, part: [f32; 4], camera: &FlatCamera, target
 
 /// The camera that shows, in `target` (a rectangle inside `full`, device px), what `camera` shows
 /// there in `full`: the same mapping, its centre moved to the target's.
-pub(crate) fn camera_through(camera: FlatCamera, full: IRect, target: IRect, px_per_logical: f32) -> FlatCamera {
+pub(crate) fn camera_through(
+    camera: FlatCamera,
+    full: IRect,
+    target: IRect,
+    px_per_logical: f32,
+) -> FlatCamera {
     let ppu = camera.zoom * f64::from(px_per_logical.max(1e-3));
     let mid = |a: IRect| (f64::from(a.x0) + f64::from(a.x1)) * 0.5;
     let mid_y = |a: IRect| (f64::from(a.y0) + f64::from(a.y1)) * 0.5;
-    FlatCamera { centre: [camera.centre[0] + (mid(target) - mid(full)) / ppu, camera.centre[1] + (mid_y(target) - mid_y(full)) / ppu], ..camera }
+    FlatCamera {
+        centre: [
+            camera.centre[0] + (mid(target) - mid(full)) / ppu,
+            camera.centre[1] + (mid_y(target) - mid_y(full)) / ppu,
+        ],
+        ..camera
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -125,7 +157,9 @@ impl<H: Host> Stage<H> {
             }
             return;
         };
-        let row = self.item_row(item).filter(|&r| self.shell.placements.flags[r as usize] & pl_flags::REMOVED == 0);
+        let row = self
+            .item_row(item)
+            .filter(|&r| self.shell.placements.flags[r as usize] & pl_flags::REMOVED == 0);
         let usable = row.is_some_and(|r| self.shell.placements.workspace[r as usize] != ws)
             && (ws as usize) < self.shell.workspaces.len()
             && !self.is_screen_workspace(ws)
@@ -145,14 +179,18 @@ impl<H: Host> Stage<H> {
                 if h.workspace != ws
                     && let Some((v, o, _)) = h.view
                 {
-                    // Another workspace: its view is pointed afresh at the next tick.
                     self.retire_hole_view(v, o);
                     self.shell.holes.list[k].view = None;
                 }
                 let h = &mut self.shell.holes.list[k];
                 (h.workspace, h.part) = (ws, part);
             }
-            None => self.shell.holes.list.push(HoleRec { item, workspace: ws, part, view: None }),
+            None => self.shell.holes.list.push(HoleRec {
+                item,
+                workspace: ws,
+                part,
+                view: None,
+            }),
         }
     }
 
@@ -178,7 +216,10 @@ impl<H: Host> Stage<H> {
         let mut k = 0;
         while k < self.shell.holes.list.len() {
             let h = self.shell.holes.list[k];
-            if self.item_row(h.item).is_none_or(|r| self.shell.placements.flags[r as usize] & pl_flags::REMOVED != 0) {
+            if self
+                .item_row(h.item)
+                .is_none_or(|r| self.shell.placements.flags[r as usize] & pl_flags::REMOVED != 0)
+            {
                 self.drop_hole(k);
                 continue;
             }
@@ -205,7 +246,12 @@ impl<H: Host> Stage<H> {
 
     /// How many holes show on output `o`.
     pub(crate) fn holes_on(&self, o: usize) -> usize {
-        self.shell.holes.list.iter().filter(|h| h.view.is_some_and(|(_, out, _)| out == o)).count()
+        self.shell
+            .holes
+            .list
+            .iter()
+            .filter(|h| h.view.is_some_and(|(_, out, _)| out == o))
+            .count()
     }
 
     /// Hole `k` takes a view on output `o` under canvas view `canvas`, aimed at `target` — unless
@@ -228,7 +274,8 @@ impl<H: Host> Stage<H> {
         let row = self.item_row(h.item)?;
         let pl = &self.shell.placements;
         let i = row as usize;
-        if pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 || pl.resolved[i].is_rotated() {
+        if pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 || pl.resolved[i].is_rotated()
+        {
             return None;
         }
         let ws = pl.workspace[i];
@@ -238,10 +285,20 @@ impl<H: Host> Stage<H> {
         for (o, out) in self.outputs.iter().enumerate() {
             for &v in out.views.iter().rev() {
                 let view = &self.shell.views[v as usize];
-                if view.kind != ViewKind::Canvas || view.workspace != ws || self.is_strip(v) || self.is_spatial(v) {
+                if view.kind != ViewKind::Canvas
+                    || view.workspace != ws
+                    || self.is_strip(v)
+                    || self.is_spatial(v)
+                {
                     continue;
                 }
-                if let Some(target) = opening(pl.bounds(row), h.part, &view.camera, view.target, view.px_per_logical) {
+                if let Some(target) = opening(
+                    pl.bounds(row),
+                    h.part,
+                    &view.camera,
+                    view.target,
+                    view.px_per_logical,
+                ) {
                     return Some((o, v, target));
                 }
             }
@@ -266,8 +323,6 @@ impl<H: Host> Stage<H> {
                 let v = self.add_view(o, ws);
                 let view = &mut self.shell.views[v as usize];
                 view.kind = ViewKind::Hole;
-                // Listed as a preview: no lookup takes it for the view that shows its workspace.
-                // It asks Content for its rows all the same (`View::update`).
                 view.preview = true;
                 v
             }
@@ -283,10 +338,17 @@ impl<H: Host> Stage<H> {
         let Some(out) = self.outputs.get_mut(o) else {
             return;
         };
-        let (Some(at), Some(top)) = (out.views.iter().position(|&x| x == v), out.views.iter().position(|&x| x == canvas)) else {
+        let (Some(at), Some(top)) = (
+            out.views.iter().position(|&x| x == v),
+            out.views.iter().position(|&x| x == canvas),
+        ) else {
             return;
         };
-        if at < top && out.views[at + 1..top].iter().all(|&x| self.shell.views[x as usize].is_hole()) {
+        if at < top
+            && out.views[at + 1..top]
+                .iter()
+                .all(|&x| self.shell.views[x as usize].is_hole())
+        {
             return;
         }
         out.views.remove(at);
@@ -325,7 +387,12 @@ impl<H: Host> Stage<H> {
     /// or its camera changed; `wake`: outside a frame, so the output's clock is told too.
     fn aim_hole_view(&mut self, v: u32, o: usize, canvas: u32, target: IRect, wake: bool) {
         let main = &self.shell.views[canvas as usize];
-        let (camera, ppl, scaled, moved) = (camera_through(main.camera, main.target, target, main.px_per_logical), main.px_per_logical, main.last_scale_change_ns, main.last_move_ns);
+        let (camera, ppl, scaled, moved) = (
+            camera_through(main.camera, main.target, target, main.px_per_logical),
+            main.px_per_logical,
+            main.last_scale_change_ns,
+            main.last_move_ns,
+        );
         let view = &mut self.shell.views[v as usize];
         view.px_per_logical = ppl;
         view.last_scale_change_ns = scaled;
@@ -333,7 +400,6 @@ impl<H: Host> Stage<H> {
         if view.target == target && view.camera == camera {
             return;
         }
-        // A rectangle of another size shows another part of the workspace: classified again.
         if view.target.width() != target.width() || view.target.height() != target.height() {
             view.placements_changed = true;
         }
@@ -351,7 +417,14 @@ impl<H: Host> Stage<H> {
     /// nothing of it shows in this frame (the view is left out of it; the next turn's
     /// [`Stage::place_holes`] takes it off).
     pub(crate) fn aim_hole(&mut self, v: u32) -> bool {
-        let Some(h) = self.shell.holes.list.iter().copied().find(|h| h.view.is_some_and(|(view, ..)| view == v)) else {
+        let Some(h) = self
+            .shell
+            .holes
+            .list
+            .iter()
+            .copied()
+            .find(|h| h.view.is_some_and(|(view, ..)| view == v))
+        else {
             return false;
         };
         let Some((_, o, canvas)) = h.view else {
@@ -375,14 +448,34 @@ impl<H: Host> Stage<H> {
         let (x, y) = (pos[0].floor() as i32, pos[1].floor() as i32);
         self.outputs.get(o)?.views.iter().rev().copied().find(|&v| {
             let view = &self.shell.views[v as usize];
-            view.is_hole() && x >= view.target.x0 && x < view.target.x1 && y >= view.target.y0 && y < view.target.y1
+            view.is_hole()
+                && x >= view.target.x0
+                && x < view.target.x1
+                && y >= view.target.y0
+                && y < view.target.y1
         })
     }
 
     /// The holes the Stage holds (tests): each element with the workspace seen through it and,
     /// while it shows, its view and its rectangle on the output.
+    #[allow(
+        clippy::type_complexity,
+        reason = "each hole's element, workspace and, while it shows, view and rectangle"
+    )]
     pub fn holes_probe(&self) -> Vec<(ItemId, u8, Option<(u32, IRect)>)> {
-        self.shell.holes.list.iter().map(|h| (h.item, h.workspace, h.view.map(|(v, ..)| (v, self.shell.views[v as usize].target)))).collect()
+        self.shell
+            .holes
+            .list
+            .iter()
+            .map(|h| {
+                (
+                    h.item,
+                    h.workspace,
+                    h.view
+                        .map(|(v, ..)| (v, self.shell.views[v as usize].target)),
+                )
+            })
+            .collect()
     }
 }
 
@@ -391,49 +484,158 @@ mod tests {
     use super::*;
 
     fn cam(x: f64, y: f64, zoom: f64) -> FlatCamera {
-        FlatCamera { centre: [x, y], zoom, rot: 0.0 }
+        FlatCamera {
+            centre: [x, y],
+            zoom,
+            rot: 0.0,
+        }
     }
 
     #[test]
     fn a_hole_is_its_areas_box_on_the_output_rounded_inwards() {
-        // An 800 × 600 view whose centre shows world (400, 300) at one px a unit: device = world.
         let target = IRect::from_size(800, 600);
         let whole = [0.0, 0.0, 1.0, 1.0];
-        let r = opening(DRect { x0: 100.0, y0: 100.0, x1: 300.0, y1: 200.0 }, whole, &cam(400.0, 300.0, 1.0), target, 1.0);
+        let r = opening(
+            DRect {
+                x0: 100.0,
+                y0: 100.0,
+                x1: 300.0,
+                y1: 200.0,
+            },
+            whole,
+            &cam(400.0, 300.0, 1.0),
+            target,
+            1.0,
+        );
         assert_eq!(r, Some(IRect::new(100, 100, 300, 200)));
-        // Fractional edges go inwards, and one px more where the parity differs from the view's.
-        let r = opening(DRect { x0: 100.4, y0: 100.6, x1: 300.7, y1: 200.2 }, whole, &cam(400.0, 300.0, 1.0), target, 1.0).expect("shown");
-        assert!(r.x0 >= 101 && r.y0 >= 101 && r.x1 <= 300 && r.y1 <= 200, "{r:?}");
+        let r = opening(
+            DRect {
+                x0: 100.4,
+                y0: 100.6,
+                x1: 300.7,
+                y1: 200.2,
+            },
+            whole,
+            &cam(400.0, 300.0, 1.0),
+            target,
+            1.0,
+        )
+        .expect("shown");
+        assert!(
+            r.x0 >= 101 && r.y0 >= 101 && r.x1 <= 300 && r.y1 <= 200,
+            "{r:?}"
+        );
         assert_eq!((r.x0 + r.x1) % 2, 0);
         assert_eq!((r.y0 + r.y1) % 2, 0);
-        // A part of the box: the middle half.
-        let r = opening(DRect { x0: 100.0, y0: 100.0, x1: 300.0, y1: 200.0 }, [0.25, 0.25, 0.5, 0.5], &cam(400.0, 300.0, 1.0), target, 1.0);
+        let r = opening(
+            DRect {
+                x0: 100.0,
+                y0: 100.0,
+                x1: 300.0,
+                y1: 200.0,
+            },
+            [0.25, 0.25, 0.5, 0.5],
+            &cam(400.0, 300.0, 1.0),
+            target,
+            1.0,
+        );
         assert_eq!(r, Some(IRect::new(150, 125, 250, 175)));
-        // Half off the view: cut by it. Wholly off, too small, or under a rotated camera: none.
-        let r = opening(DRect { x0: -100.0, y0: 100.0, x1: 100.0, y1: 200.0 }, whole, &cam(400.0, 300.0, 1.0), target, 1.0);
+        let r = opening(
+            DRect {
+                x0: -100.0,
+                y0: 100.0,
+                x1: 100.0,
+                y1: 200.0,
+            },
+            whole,
+            &cam(400.0, 300.0, 1.0),
+            target,
+            1.0,
+        );
         assert_eq!(r, Some(IRect::new(0, 100, 100, 200)));
-        assert_eq!(opening(DRect { x0: 900.0, y0: 100.0, x1: 1000.0, y1: 200.0 }, whole, &cam(400.0, 300.0, 1.0), target, 1.0), None);
-        assert_eq!(opening(DRect { x0: 100.0, y0: 100.0, x1: 102.0, y1: 200.0 }, whole, &cam(400.0, 300.0, 1.0), target, 1.0), None);
-        let turned = FlatCamera { rot: 0.3, ..cam(400.0, 300.0, 1.0) };
-        assert_eq!(opening(DRect { x0: 100.0, y0: 100.0, x1: 300.0, y1: 200.0 }, whole, &turned, target, 1.0), None);
+        assert_eq!(
+            opening(
+                DRect {
+                    x0: 900.0,
+                    y0: 100.0,
+                    x1: 1000.0,
+                    y1: 200.0
+                },
+                whole,
+                &cam(400.0, 300.0, 1.0),
+                target,
+                1.0
+            ),
+            None
+        );
+        assert_eq!(
+            opening(
+                DRect {
+                    x0: 100.0,
+                    y0: 100.0,
+                    x1: 102.0,
+                    y1: 200.0
+                },
+                whole,
+                &cam(400.0, 300.0, 1.0),
+                target,
+                1.0
+            ),
+            None
+        );
+        let turned = FlatCamera {
+            rot: 0.3,
+            ..cam(400.0, 300.0, 1.0)
+        };
+        assert_eq!(
+            opening(
+                DRect {
+                    x0: 100.0,
+                    y0: 100.0,
+                    x1: 300.0,
+                    y1: 200.0
+                },
+                whole,
+                &turned,
+                target,
+                1.0
+            ),
+            None
+        );
     }
 
     #[test]
     fn both_workspaces_line_up_through_a_hole() {
-        // World (150, 130) shows at device (150, 130) in the canvas view; through the hole's
-        // camera, in the hole's rectangle, the same world point shows at the same pixel.
         let (full, target) = (IRect::from_size(800, 600), IRect::new(100, 100, 300, 200));
         let main = cam(400.0, 300.0, 1.0);
         let through = camera_through(main, full, target, 1.0);
         assert_eq!(through.centre, [200.0, 150.0]);
         assert_eq!(through.zoom, main.zoom);
-        let device = |c: &FlatCamera, t: IRect, world: [f64; 2]| [(world[0] - c.centre[0]) * c.zoom + f64::from(t.x0 + t.x1) * 0.5, (world[1] - c.centre[1]) * c.zoom + f64::from(t.y0 + t.y1) * 0.5];
-        assert_eq!(device(&main, full, [150.0, 130.0]), device(&through, target, [150.0, 130.0]));
-        // Zoomed in twice on a display of two px a logical px: still the same pixel.
+        let device = |c: &FlatCamera, t: IRect, world: [f64; 2]| {
+            [
+                (world[0] - c.centre[0]) * c.zoom + f64::from(t.x0 + t.x1) * 0.5,
+                (world[1] - c.centre[1]) * c.zoom + f64::from(t.y0 + t.y1) * 0.5,
+            ]
+        };
+        assert_eq!(
+            device(&main, full, [150.0, 130.0]),
+            device(&through, target, [150.0, 130.0])
+        );
         let main = cam(10.0, -20.0, 2.0);
         let through = camera_through(main, full, target, 2.0);
-        let device = |c: &FlatCamera, t: IRect, world: [f64; 2]| [(world[0] - c.centre[0]) * c.zoom * 2.0 + f64::from(t.x0 + t.x1) * 0.5, (world[1] - c.centre[1]) * c.zoom * 2.0 + f64::from(t.y0 + t.y1) * 0.5];
-        let (a, b) = (device(&main, full, [33.0, 7.0]), device(&through, target, [33.0, 7.0]));
-        assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} {b:?}");
+        let device = |c: &FlatCamera, t: IRect, world: [f64; 2]| {
+            [
+                (world[0] - c.centre[0]) * c.zoom * 2.0 + f64::from(t.x0 + t.x1) * 0.5,
+                (world[1] - c.centre[1]) * c.zoom * 2.0 + f64::from(t.y0 + t.y1) * 0.5,
+            ]
+        };
+        let (a, b) = (
+            device(&main, full, [33.0, 7.0]),
+            device(&through, target, [33.0, 7.0]),
+        );
+        assert!(
+            (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
     }
 }

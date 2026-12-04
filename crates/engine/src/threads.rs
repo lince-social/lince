@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: const THREAD_OF_PREDICATE, const MESSAGE_IN_PREDICATE.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 10, 35, 61, 113, 122, 137, 155.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   6, 7, 10, 35, 61, 113, 122, 137, 155.
 
 use nucleus::RecordKind;
 
@@ -100,7 +94,15 @@ impl Engine {
         predicate_name: &str,
     ) -> Result<(), EngineError> {
         let pool = &self.store.pool;
-        let feature=match predicate_name { THREAD_OF_PREDICATE=>"thread", MESSAGE_IN_PREDICATE=>"message", _=>return Err(EngineError::Consequence("Unknown discussion relationship".into())) };
+        let feature = match predicate_name {
+            THREAD_OF_PREDICATE => "thread",
+            MESSAGE_IN_PREDICATE => "message",
+            _ => {
+                return Err(EngineError::Consequence(
+                    "Unknown discussion relationship".into(),
+                ));
+            }
+        };
         let predicate = store::vocabulary::feature_write(pool, feature).await?;
         store::assertions::assert(
             pool,
@@ -134,9 +136,17 @@ impl Engine {
         if self.group(&invite.root).await?.is_some() {
             self.accept_group(&invite.root).await?;
         } else {
-            self.accept_conversation(&invite.root, &invite.from_organ).await?;
+            self.accept_conversation(&invite.root, &invite.from_organ)
+                .await?;
         }
-        store::offers::remember_outcome(&self.store.pool, store::offers::OfferKind::ThreadInvite, invite_uid, &invite.from_organ, "accepted").await?;
+        store::offers::remember_outcome(
+            &self.store.pool,
+            store::offers::OfferKind::ThreadInvite,
+            invite_uid,
+            &invite.from_organ,
+            "accepted",
+        )
+        .await?;
         store::invites::clear(&self.store.pool, invite_uid).await?;
         self.notify_notifications_changed();
         Ok(invite.root)
@@ -154,7 +164,14 @@ impl Engine {
             &invite.from_organ,
         )
         .await?;
-        store::offers::remember_outcome(&self.store.pool, store::offers::OfferKind::ThreadInvite, invite_uid, &invite.from_organ, "declined").await?;
+        store::offers::remember_outcome(
+            &self.store.pool,
+            store::offers::OfferKind::ThreadInvite,
+            invite_uid,
+            &invite.from_organ,
+            "declined",
+        )
+        .await?;
         store::invites::clear(&self.store.pool, invite_uid).await?;
         self.notify_notifications_changed();
         Ok(())

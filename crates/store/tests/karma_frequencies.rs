@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: const PERSON_UID, const OTHER_PERSON_UID, fn
-//   create_replay_and_reopen_preserve_definition_and_original_result, fn
-//   activation_parameter_epochs_revision_switch_and_pause_keep_exact_history.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 576, 584, 591.
-// - [Clippy: clippy::unnecessary_wraps] this function's return value is unnecessarily wrapped by
-//   `Option`. Sites 595.
 
 #![cfg(test)]
 

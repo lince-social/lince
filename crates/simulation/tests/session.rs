@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn stepping_and_resuming_preserve_the_headless_result_and_cancellation_replays.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use nucleus::simulation::{ReplayStatus, Stop, Verdict};
 use simulation::{artifacts, fixtures};
@@ -28,7 +26,10 @@ async fn stepping_and_resuming_preserve_the_headless_result_and_cancellation_rep
         .await
         .unwrap();
     if !matches!(replay, ReplayStatus::Verified { .. }) {
-        panic!("{replay:?}; evidence retained in {}", directory.keep().display());
+        panic!(
+            "{replay:?}; evidence retained in {}",
+            directory.keep().display()
+        );
     }
     let stopped = directory.path().join("stopped");
     let mut session =
@@ -45,6 +46,9 @@ async fn stepping_and_resuming_preserve_the_headless_result_and_cancellation_rep
         .await
         .unwrap();
     if !matches!(replay, ReplayStatus::Verified { .. }) {
-        panic!("{replay:?}; evidence retained in {}", directory.keep().display());
+        panic!(
+            "{replay:?}; evidence retained in {}",
+            directory.keep().display()
+        );
     }
 }

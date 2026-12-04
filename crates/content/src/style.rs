@@ -27,7 +27,9 @@ pub enum Dir {
     Free,
     Row,
     Column,
-    Grid { cols: u16 },
+    Grid {
+        cols: u16,
+    },
     /// A row that wraps: children go left to right and start a new line when the next one does
     /// not fit (the old interface's `flex_wrap` rows). `gap[0]` is between children on a line,
     /// `gap[1]` between lines; `align[0]` places each line, `align[1]` a child within its line.
@@ -87,10 +89,16 @@ impl Default for LayoutStyle {
 
 impl LayoutStyle {
     pub fn row() -> Self {
-        LayoutStyle { dir: Dir::Row, ..Default::default() }
+        LayoutStyle {
+            dir: Dir::Row,
+            ..Default::default()
+        }
     }
     pub fn column() -> Self {
-        LayoutStyle { dir: Dir::Column, ..Default::default() }
+        LayoutStyle {
+            dir: Dir::Column,
+            ..Default::default()
+        }
     }
     pub fn w(mut self, s: Sizing) -> Self {
         self.size[0] = s;
@@ -113,7 +121,10 @@ impl LayoutStyle {
     }
     /// A wrapping row ([`Dir::Wrap`]).
     pub fn wrap() -> Self {
-        LayoutStyle { dir: Dir::Wrap, ..Default::default() }
+        LayoutStyle {
+            dir: Dir::Wrap,
+            ..Default::default()
+        }
     }
     /// Gaps between children along x and along y (a wrapping row's: on a line, between lines).
     pub fn gaps(mut self, x: f32, y: f32) -> Self {
@@ -200,22 +211,34 @@ impl LayoutStyle {
     /// Whether a fixed size names a slot (`theme::size`).
     fn size_refs(&self) -> bool {
         use crate::theme::is_size_ref;
-        self.size.iter().any(|s| matches!(s, Sizing::Fixed(v) if is_size_ref(*v)))
+        self.size
+            .iter()
+            .any(|s| matches!(s, Sizing::Fixed(v) if is_size_ref(*v)))
     }
 
     fn resolved(&self, th: &Theme) -> LayoutStyle {
         use crate::theme::is_size_ref;
         let (g, p) = (th.spacing(), th.padding());
-        if g == 1.0 && p == 1.0 && !self.padding.iter().any(|v| is_size_ref(*v)) && !self.size_refs() {
+        if g == 1.0
+            && p == 1.0
+            && !self.padding.iter().any(|v| is_size_ref(*v))
+            && !self.size_refs()
+        {
             return *self;
         }
         let size = self.size.map(|s| match s {
             Sizing::Fixed(v) => Sizing::Fixed(th.size(v)),
             other => other,
         });
-        // A padding that names a slot is the slot's value; any other is scaled.
-        let padding = self.padding.map(|v| if is_size_ref(v) { th.size(v) } else { v * p });
-        LayoutStyle { gap: self.gap.map(|v| v * g), padding, size, ..*self }
+        let padding = self
+            .padding
+            .map(|v| if is_size_ref(v) { th.size(v) } else { v * p });
+        LayoutStyle {
+            gap: self.gap.map(|v| v * g),
+            padding,
+            size,
+            ..*self
+        }
     }
 }
 
@@ -231,10 +254,18 @@ pub struct Visual {
 }
 
 impl Visual {
-    pub const NONE: Visual = Visual { fill: 0, border_colour: 0, border: 0.0, radius: 0.0, shadow: None };
+    pub const NONE: Visual = Visual {
+        fill: 0,
+        border_colour: 0,
+        border: 0.0,
+        radius: 0.0,
+        shadow: None,
+    };
 
     pub fn draws(&self) -> bool {
-        self.fill >> 24 != 0 || (self.border > 0.0 && self.border_colour >> 24 != 0) || self.shadow.is_some()
+        self.fill >> 24 != 0
+            || (self.border > 0.0 && self.border_colour >> 24 != 0)
+            || self.shadow.is_some()
     }
 
     /// Whether the box covers its area with an opaque colour.
@@ -244,17 +275,39 @@ impl Visual {
 
     fn key(&self, scope: u32) -> [u32; 11] {
         let (sh, sc) = self.shadow.unwrap_or(([0.0; 4], 0));
-        [self.fill, self.border_colour, self.border.to_bits(), self.radius.to_bits(), sh[0].to_bits(), sh[1].to_bits(), sh[2].to_bits(), sh[3].to_bits(), sc, self.shadow.is_some() as u32, scope]
+        [
+            self.fill,
+            self.border_colour,
+            self.border.to_bits(),
+            self.radius.to_bits(),
+            sh[0].to_bits(),
+            sh[1].to_bits(),
+            sh[2].to_bits(),
+            sh[3].to_bits(),
+            sc,
+            self.shadow.is_some() as u32,
+            scope,
+        ]
     }
 
     /// Whether the theme decides any part of it.
     fn themed(&self) -> bool {
         use crate::theme::is_reference;
-        is_reference(self.fill) || is_reference(self.border_colour) || self.border < 0.0 || self.radius < 0.0 || self.shadow.is_some_and(|(_, c)| is_reference(c))
+        is_reference(self.fill)
+            || is_reference(self.border_colour)
+            || self.border < 0.0
+            || self.radius < 0.0
+            || self.shadow.is_some_and(|(_, c)| is_reference(c))
     }
 
     fn resolved(&self, th: &Theme) -> Visual {
-        Visual { fill: th.colour(self.fill), border_colour: th.colour(self.border_colour), border: th.length(self.border), radius: th.length(self.radius), shadow: self.shadow.map(|(p, c)| (p, th.colour(c))) }
+        Visual {
+            fill: th.colour(self.fill),
+            border_colour: th.colour(self.border_colour),
+            border: th.length(self.border),
+            radius: th.length(self.radius),
+            shadow: self.shadow.map(|(p, c)| (p, th.colour(c))),
+        }
     }
 }
 
@@ -279,11 +332,25 @@ pub struct TextStyle {
 
 impl TextStyle {
     fn key(&self, scope: u32) -> [u32; 5] {
-        [self.face as u32, self.size.to_bits(), self.line_height.to_bits(), self.colour, scope]
+        [
+            self.face as u32,
+            self.size.to_bits(),
+            self.line_height.to_bits(),
+            self.colour,
+            scope,
+        ]
     }
 
     fn resolved(&self, th: &Theme, fixed: bool) -> TextStyle {
-        TextStyle { size: if fixed { self.size } else { self.size * th.font() }, colour: th.colour(self.colour), ..*self }
+        TextStyle {
+            size: if fixed {
+                self.size
+            } else {
+                self.size * th.font()
+            },
+            colour: th.colour(self.colour),
+            ..*self
+        }
     }
 }
 
@@ -348,7 +415,11 @@ pub struct Styles {
 
 impl std::fmt::Debug for Styles {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Styles").field("layout", &self.layout.len()).field("visual", &self.visual.len()).field("text", &self.text.len()).finish_non_exhaustive()
+        f.debug_struct("Styles")
+            .field("layout", &self.layout.len())
+            .field("visual", &self.visual.len())
+            .field("text", &self.text.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -393,8 +464,11 @@ impl Styles {
 
     /// Interns `l` for the rows of an item whose theme is `scope` ([`Styles::scope_of`]).
     pub fn intern_layout_in(&mut self, scope: u16, l: LayoutStyle) -> LayoutStyleId {
-        // A style the theme does not touch is the same in every scope.
-        let scope = if scope != 0 && l.themed() { scope as u32 } else { 0 };
+        let scope = if scope != 0 && l.themed() {
+            scope as u32
+        } else {
+            0
+        };
         let k = l.key(scope);
         if let Some(&id) = self.layout_map.get(&k) {
             return id;
@@ -412,7 +486,11 @@ impl Styles {
 
     /// Interns `v` for the rows of an item whose theme is `scope`.
     pub fn intern_visual_in(&mut self, scope: u16, v: Visual) -> VisualId {
-        let scope = if scope != 0 && v.themed() { scope as u32 } else { 0 };
+        let scope = if scope != 0 && v.themed() {
+            scope as u32
+        } else {
+            0
+        };
         let k = v.key(scope);
         if let Some(&id) = self.visual_map.get(&k) {
             return id;
@@ -429,9 +507,19 @@ impl Styles {
 
     /// The GPU styles (rect, shadow) of a resolved visual, held by it ([`Styles::gpu_release`]).
     fn visual_gpu_styles(&mut self, v: &Visual) -> (StyleId, StyleId) {
-        let rect = self.gpu_acquire(Style { radii: [v.radius; 4], border: [v.border; 4], colour2: v.border_colour, ..Default::default() });
+        let rect = self.gpu_acquire(Style {
+            radii: [v.radius; 4],
+            border: [v.border; 4],
+            colour2: v.border_colour,
+            ..Default::default()
+        });
         let shadow = match v.shadow {
-            Some((p, c)) => self.gpu_acquire(Style { radii: [v.radius; 4], border: p, colour2: c, ..Default::default() }),
+            Some((p, c)) => self.gpu_acquire(Style {
+                radii: [v.radius; 4],
+                border: p,
+                colour2: c,
+                ..Default::default()
+            }),
             None => StyleId(0),
         };
         (rect, shadow)
@@ -482,14 +570,15 @@ impl Styles {
                 self.gpu_counts.insert(id.0, (1, k));
                 id
             }
-            // The table is full: the default style draws a plain rectangle.
             None => StyleId(0),
         }
     }
 
     /// A visual lets go of GPU style `id`.
     fn gpu_release(&mut self, id: StyleId) {
-        let Some(c) = self.gpu_counts.get_mut(&id.0) else { return };
+        let Some(c) = self.gpu_counts.get_mut(&id.0) else {
+            return;
+        };
         c.0 -= 1;
         if c.0 == 0 {
             let (_, k) = self.gpu_counts.remove(&id.0).expect("counted above");
@@ -534,7 +623,8 @@ impl Styles {
 
     /// GPU slots in use by Content (for the measurements): written, minus those given back.
     pub fn gpu_styles_in_use(&self) -> usize {
-        (self.gpu_next - self.gpu.range().start.max(slots::STAGE_STYLES)) as usize - self.gpu_free.len()
+        (self.gpu_next - self.gpu.range().start.max(slots::STAGE_STYLES)) as usize
+            - self.gpu_free.len()
     }
 
     /// Visual styles interned so far (for the measurements).
@@ -563,7 +653,8 @@ impl Styles {
             return id;
         }
         let id = TextStyleId(self.text.len() as u32);
-        self.text.push(t.resolved(&self.themes[(word & 0xFFFF) as usize], word & FIXED != 0));
+        self.text
+            .push(t.resolved(&self.themes[(word & 0xFFFF) as usize], word & FIXED != 0));
         self.text_src.push((t, word));
         self.text_map.insert(k, id);
         id
@@ -590,12 +681,14 @@ impl Styles {
         self.layout_src[id.0 as usize].0
     }
 
-    // ── themes ───────────────────────────────────────────────────────────────────────────────
-
     /// The scope of item `item`'s theme: 0 unless it has one of its own.
     #[inline]
     pub fn scope_of(&self, item: ItemId) -> u16 {
-        if self.scopes.is_empty() { 0 } else { self.scopes.get(&item).copied().unwrap_or(0) }
+        if self.scopes.is_empty() {
+            0
+        } else {
+            self.scopes.get(&item).copied().unwrap_or(0)
+        }
     }
 
     pub fn theme(&self, scope: u16) -> &Theme {
@@ -691,12 +784,10 @@ impl Styles {
             if s == word {
                 let r = src.resolved(&th);
                 if r != self.visual[i] {
-                    // The new GPU styles first, so one both resolve to is kept, not churned.
                     let old = self.visual_gpu[i];
                     self.visual_gpu[i] = self.visual_gpu_styles(&r);
                     self.gpu_release(old.0);
                     self.gpu_release(old.1);
-                    // A border takes room in its box: a new width lays the box out again.
                     change.layout |= r.border != self.visual[i].border;
                     self.visual[i] = r;
                     change.paint = true;
@@ -714,7 +805,6 @@ impl Styles {
                 }
             }
         }
-        // A colour outside the tables (a span, a stroke, a field's text) may have changed too.
         change.paint = true;
         change
     }
@@ -740,11 +830,9 @@ impl Styles {
     pub fn gpu_style(&mut self, st: Style) -> StyleId {
         let k = Self::gpu_key(&st);
         if let Some(&id) = self.gpu_map.get(&k) {
-            // Held by visuals so far: from now on it stays.
             self.gpu_counts.remove(&id.0);
             return id;
         }
-        // The table is full: the default style draws a plain rectangle.
         self.gpu_alloc(k, &st).unwrap_or(StyleId(0))
     }
 

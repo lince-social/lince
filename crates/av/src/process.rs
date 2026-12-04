@@ -52,10 +52,14 @@ pub fn tool(name: &str) -> Result<PathBuf, Error> {
         return Ok(path.clone());
     }
     let found = std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths).map(|dir| dir.join(name)).find(|candidate| {
-            use std::os::unix::fs::PermissionsExt;
-            candidate.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join(name))
+            .find(|candidate| {
+                use std::os::unix::fs::PermissionsExt;
+                candidate
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            })
     });
     match found {
         Some(path) => {
@@ -79,7 +83,9 @@ pub(crate) struct Child {
 
 impl std::fmt::Debug for Child {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Child").field("pid", &self.child.id()).finish_non_exhaustive()
+        f.debug_struct("Child")
+            .field("pid", &self.child.id())
+            .finish_non_exhaustive()
     }
 }
 
@@ -95,14 +101,24 @@ fn set_nonblocking(fd: impl AsFd) {
 impl Child {
     /// Starts `program` (a full path) with `args`: no input, its output and its error text
     /// through pipes read without blocking.
-    pub fn start(program: &PathBuf, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<Child, Error> {
+    pub fn start(
+        program: &PathBuf,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> Result<Child, Error> {
         use std::os::unix::process::CommandExt;
         let mut command = Command::new(program);
-        command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0);
+        command
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
         if let Some(hook) = HOOK.get() {
             hook(&mut command);
         }
-        let mut child = command.spawn().map_err(|e| Error::NoDecoder(e.to_string()))?;
+        let mut child = command
+            .spawn()
+            .map_err(|e| Error::NoDecoder(e.to_string()))?;
         let (Some(out), err) = (child.stdout.take(), child.stderr.take()) else {
             let _ = child.kill();
             let _ = child.wait();
@@ -112,7 +128,13 @@ impl Child {
         if let Some(err) = &err {
             set_nonblocking(err);
         }
-        Ok(Child { child, out, err, errors: Vec::new(), reaped: false })
+        Ok(Child {
+            child,
+            out,
+            err,
+            errors: Vec::new(),
+            reaped: false,
+        })
     }
 
     /// Kills the child and everything in its process group, and reaps it. Only while it has not
@@ -158,7 +180,11 @@ impl Child {
     pub fn last_error(&mut self) -> Option<String> {
         self.drain_errors();
         let text = String::from_utf8_lossy(&self.errors);
-        text.lines().rev().map(str::trim).find(|l| !l.is_empty()).map(str::to_owned)
+        text.lines()
+            .rev()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(str::to_owned)
     }
 
     /// The child's output has ended: whether it ended well. One that has not exited within a
@@ -171,7 +197,9 @@ impl Child {
                     self.reaped = true;
                     return status.success();
                 }
-                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(2)),
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(2))
+                }
                 _ => {
                     self.end();
                     return true;
@@ -202,7 +230,10 @@ impl Child {
                     }
                     self.drain_errors();
                     let mut fds = [PollFd::new(&self.out, PollFlags::IN)];
-                    let t = rustix::time::Timespec { tv_sec: left.as_secs() as i64, tv_nsec: i64::from(left.subsec_nanos()) };
+                    let t = rustix::time::Timespec {
+                        tv_sec: left.as_secs() as i64,
+                        tv_nsec: i64::from(left.subsec_nanos()),
+                    };
                     let _ = poll(&mut fds, Some(&t));
                 }
                 Err(e) => return Err(Error::Decoder(e.to_string())),
@@ -211,7 +242,10 @@ impl Child {
         if self.finish() {
             Ok(data)
         } else {
-            Err(Error::Open(self.last_error().unwrap_or_else(|| "the file could not be read".into())))
+            Err(Error::Open(
+                self.last_error()
+                    .unwrap_or_else(|| "the file could not be read".into()),
+            ))
         }
     }
 }

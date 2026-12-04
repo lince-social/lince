@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn role, fn reading_policies_preserves_the_source_state, fn
-//   the_real_migration_has_a_strict_role_policy_home, fn
-//   absent_and_cleared_policies_grant_no_stored_policy.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

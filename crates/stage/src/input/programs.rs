@@ -30,25 +30,51 @@ pub enum TouchPhase {
 /// gesture's start; `rotation` in degrees, clockwise, since the last update.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PadGesture {
-    SwipeBegin { fingers: u32 },
-    SwipeUpdate { delta: [f32; 2] },
-    SwipeEnd { cancelled: bool },
-    PinchBegin { fingers: u32 },
-    PinchUpdate { delta: [f32; 2], scale: f32, rotation: f32 },
-    PinchEnd { cancelled: bool },
-    HoldBegin { fingers: u32 },
-    HoldEnd { cancelled: bool },
+    SwipeBegin {
+        fingers: u32,
+    },
+    SwipeUpdate {
+        delta: [f32; 2],
+    },
+    SwipeEnd {
+        cancelled: bool,
+    },
+    PinchBegin {
+        fingers: u32,
+    },
+    PinchUpdate {
+        delta: [f32; 2],
+        scale: f32,
+        rotation: f32,
+    },
+    PinchEnd {
+        cancelled: bool,
+    },
+    HoldBegin {
+        fingers: u32,
+    },
+    HoldEnd {
+        cancelled: bool,
+    },
 }
 
 impl PadGesture {
     /// Whether this event begins a gesture.
     pub fn is_begin(&self) -> bool {
-        matches!(self, PadGesture::SwipeBegin { .. } | PadGesture::PinchBegin { .. } | PadGesture::HoldBegin { .. })
+        matches!(
+            self,
+            PadGesture::SwipeBegin { .. }
+                | PadGesture::PinchBegin { .. }
+                | PadGesture::HoldBegin { .. }
+        )
     }
 
     /// Whether this event ends a gesture.
     pub fn is_end(&self) -> bool {
-        matches!(self, PadGesture::SwipeEnd { .. } | PadGesture::PinchEnd { .. } | PadGesture::HoldEnd { .. })
+        matches!(
+            self,
+            PadGesture::SwipeEnd { .. } | PadGesture::PinchEnd { .. } | PadGesture::HoldEnd { .. }
+        )
     }
 
     /// Swipes of three or four fingers belong to the Stage (`05d` §10: rows, workspaces,
@@ -67,8 +93,10 @@ pub fn confine(p: [f32; 2], region: &[[f32; 4]], size: [f32; 2]) -> [f32; 2] {
     let mut best = p;
     let mut best_d = f32::INFINITY;
     for r in rects {
-        // Half a unit inside the far edges, so the clamped point is inside, not on the boundary.
-        let q = [p[0].clamp(r[0], (r[0] + r[2] - 0.5).max(r[0])), p[1].clamp(r[1], (r[1] + r[3] - 0.5).max(r[1]))];
+        let q = [
+            p[0].clamp(r[0], (r[0] + r[2] - 0.5).max(r[0])),
+            p[1].clamp(r[1], (r[1] + r[3] - 0.5).max(r[1])),
+        ];
         let d = (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
         if d < best_d {
             best_d = d;
@@ -89,9 +117,20 @@ mod tests {
     fn a_confined_point_stays_where_it_is_inside_and_comes_back_to_the_nearest_edge_outside() {
         let region = [[10.0, 10.0, 100.0, 50.0], [200.0, 10.0, 50.0, 50.0]];
         assert_eq!(confine([20.0, 20.0], &region, [300.0, 300.0]), [20.0, 20.0]);
-        assert_eq!(confine([150.0, 20.0], &region, [300.0, 300.0]), [109.5, 20.0], "nearer the first rectangle");
-        assert_eq!(confine([190.0, 100.0], &region, [300.0, 300.0]), [200.0, 59.5]);
-        assert_eq!(confine([-5.0, 400.0], &[], [300.0, 300.0]), [0.0, 299.5], "no region: the whole window");
+        assert_eq!(
+            confine([150.0, 20.0], &region, [300.0, 300.0]),
+            [109.5, 20.0],
+            "nearer the first rectangle"
+        );
+        assert_eq!(
+            confine([190.0, 100.0], &region, [300.0, 300.0]),
+            [200.0, 59.5]
+        );
+        assert_eq!(
+            confine([-5.0, 400.0], &[], [300.0, 300.0]),
+            [0.0, 299.5],
+            "no region: the whole window"
+        );
     }
 
     #[test]
@@ -100,6 +139,9 @@ mod tests {
         assert!(PadGesture::SwipeBegin { fingers: 4 }.kept_by_stage());
         assert!(!PadGesture::SwipeBegin { fingers: 2 }.kept_by_stage());
         assert!(!PadGesture::PinchBegin { fingers: 3 }.kept_by_stage());
-        assert!(PadGesture::HoldBegin { fingers: 1 }.is_begin() && PadGesture::PinchEnd { cancelled: false }.is_end());
+        assert!(
+            PadGesture::HoldBegin { fingers: 1 }.is_begin()
+                && PadGesture::PinchEnd { cancelled: false }.is_end()
+        );
     }
 }

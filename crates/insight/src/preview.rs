@@ -38,7 +38,9 @@ enum Shown {
 
 /// Whether a media type has a preview: pictures, videos, PDF and EPUB documents.
 pub fn previewable(media_type: &str) -> bool {
-    media_type.starts_with("image/") || media_type.starts_with("video/") || matches!(media_type, "application/pdf" | "application/epub+zip")
+    media_type.starts_with("image/")
+        || media_type.starts_with("video/")
+        || matches!(media_type, "application/pdf" | "application/epub+zip")
 }
 
 /// What the preview says when it cannot be made.
@@ -59,14 +61,24 @@ pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Optio
         Some(title) => format!("Preview of {title}").into(),
         None => "Source preview".into(),
     };
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    // What the slot shows is kept here: the run's own state goes a while after it ended.
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let shown = w.signal(Shown::Loading);
     let owner = w.rows.item[parent as usize];
-    let run = w.run(Some(owner), None, &InsightRun::Preview { resource: resource.into() }.spec());
+    let run = w.run(
+        Some(owner),
+        None,
+        &InsightRun::Preview {
+            resource: resource.into(),
+        }
+        .spec(),
+    );
     w.on_cleanup(move |w| w.forget_run(run));
     w.on_run_end(run, move |w, state| {
-        // The rows may be gone: the signal went with them.
         if !w.rt_ref().signal_alive(shown.id) {
             return;
         }
@@ -80,19 +92,42 @@ pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Optio
         };
         w.set(shown, now);
     });
-    // The slot's content: built again when the picture or the refusal arrives.
     w.effect(move |w| {
         let now = w.get(shown);
         let name = name.clone();
         w.untrack(|w| match now {
             Shown::Loading => {
                 let waiting = look::label(w, slot, SMALL, MUTED, LOADING);
-                w.semantics(waiting, Semantics { role: Role::Label, name: Some("Source preview status".into()), live: Some(Live::Polite), ..Default::default() });
+                w.semantics(
+                    waiting,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Source preview status".into()),
+                        live: Some(Live::Polite),
+                        ..Default::default()
+                    },
+                );
             }
             Shown::Picture(bytes) => {
                 let key = w.image_from_bytes(bytes);
-                let image = w.image(slot, LayoutStyle { max: [f32::INFINITY, MAX_HEIGHT], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit) }, Visual::NONE, key, ImageFit::Contain);
-                w.semantics(image, Semantics { role: Role::Image, name: Some(name), ..Default::default() });
+                let image = w.image(
+                    slot,
+                    LayoutStyle {
+                        max: [f32::INFINITY, MAX_HEIGHT],
+                        ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit)
+                    },
+                    Visual::NONE,
+                    key,
+                    ImageFit::Contain,
+                );
+                w.semantics(
+                    image,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some(name),
+                        ..Default::default()
+                    },
+                );
             }
             Shown::Failed(why) => {
                 look::label(w, slot, SMALL, DANGER, &unavailable(&why));
@@ -108,12 +143,21 @@ mod tests {
 
     #[test]
     fn pictures_videos_and_documents_have_previews() {
-        for media in ["image/png", "image/jpeg", "video/mp4", "application/pdf", "application/epub+zip"] {
+        for media in [
+            "image/png",
+            "image/jpeg",
+            "video/mp4",
+            "application/pdf",
+            "application/epub+zip",
+        ] {
             assert!(previewable(media), "{media}");
         }
         for media in ["text/plain", "audio/wav", "application/json", ""] {
             assert!(!previewable(media), "{media}");
         }
-        assert_eq!(unavailable("no such file"), "Preview unavailable: no such file");
+        assert_eq!(
+            unavailable("no such file"),
+            "Preview unavailable: no such file"
+        );
     }
 }

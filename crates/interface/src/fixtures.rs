@@ -20,8 +20,9 @@ use std::time::{Duration, Instant};
 
 use lince_journal::{Journal, Options};
 use lince_scene::{
-    Area, Batch, Cameras, Content, Dim, FlatCamera, InstanceSpec, LightSpec, Lighting, MaterialSpec, NewPlacement, NewWorkspace, Output, Pid, Placement, Reach,
-    SceneOp, Shape, Spatial, Summary, TerrainEffectSpec, TerrainPreset, Text, Value, WorldPos, Workspace, ZAt,
+    Area, Batch, Cameras, Content, Dim, FlatCamera, InstanceSpec, LightSpec, Lighting,
+    MaterialSpec, NewPlacement, NewWorkspace, Output, Pid, Placement, Reach, SceneOp, Shape,
+    Spatial, Summary, TerrainEffectSpec, TerrainPreset, Text, Value, Workspace, WorldPos, ZAt,
 };
 use transport::{ClientMessage, ServerMessage};
 
@@ -44,7 +45,6 @@ pub fn graph_query() -> String {
     serde_json::json!({
         "source": "record",
         "where": [{ "text_contains": GRAPH_TAG }],
-        // An include is applied only when its field is asked for (`links` among the fields).
         "fields": ["head", "quantity", "kind", "due_date", "slug", "links"],
         "include": { "links": { "kinds": [LINK_KIND], "direction": "out", "depth": 1 } }
     })
@@ -77,7 +77,10 @@ impl Rng {
     }
 }
 
-const VERBS: [&str; 16] = ["Review", "Draft", "Plan", "Fix", "Call", "Buy", "Write", "Test", "Measure", "Ship", "Read", "Sketch", "Order", "Book", "Clean", "Answer"];
+const VERBS: [&str; 16] = [
+    "Review", "Draft", "Plan", "Fix", "Call", "Buy", "Write", "Test", "Measure", "Ship", "Read",
+    "Sketch", "Order", "Book", "Clean", "Answer",
+];
 const OBJECTS: [&str; 16] = [
     "the shader cache",
     "oat milk",
@@ -96,10 +99,22 @@ const OBJECTS: [&str; 16] = [
     "the train tickets",
     "the calibration table",
 ];
-const TAILS: [&str; 6] = ["", "", " before Friday", " (second pass)", " with Bruno", " for the demo"];
+const TAILS: [&str; 6] = [
+    "",
+    "",
+    " before Friday",
+    " (second pass)",
+    " with Bruno",
+    " for the demo",
+];
 
 fn title(rng: &mut Rng) -> String {
-    format!("{} {}{}", rng.pick(&VERBS), rng.pick(&OBJECTS), rng.pick(&TAILS))
+    format!(
+        "{} {}{}",
+        rng.pick(&VERBS),
+        rng.pick(&OBJECTS),
+        rng.pick(&TAILS)
+    )
 }
 
 /// What a fixture run made or found.
@@ -118,11 +133,19 @@ pub struct Report {
 }
 
 /// The uids a query returns, in result order.
-pub async fn query_uids(runtime: &cell::CellRuntime, query: &str) -> io::Result<Vec<(String, serde_json::Value)>> {
+pub async fn query_uids(
+    runtime: &cell::CellRuntime,
+    query: &str,
+) -> io::Result<Vec<(String, serde_json::Value)>> {
     let protein: protein::Protein = serde_json::from_str(query).map_err(io::Error::other)?;
     let mut session = runtime.local_session();
     let id = "fixture-probe".to_string();
-    let replies = session.handle(ClientMessage::Subscribe { id: id.clone(), protein }).await;
+    let replies = session
+        .handle(ClientMessage::Subscribe {
+            id: id.clone(),
+            protein,
+        })
+        .await;
     let _ = session.handle(ClientMessage::Unsubscribe { id }).await;
     for reply in replies {
         match reply {
@@ -139,7 +162,13 @@ pub async fn query_uids(runtime: &cell::CellRuntime, query: &str) -> io::Result<
     Err(io::Error::other("the query gave no answer"))
 }
 
-async fn create_records(runtime: &cell::CellRuntime, rng: &mut Rng, count: usize, tag: &str, slug: &str) -> io::Result<Vec<String>> {
+async fn create_records(
+    runtime: &cell::CellRuntime,
+    rng: &mut Rng,
+    count: usize,
+    tag: &str,
+    slug: &str,
+) -> io::Result<Vec<String>> {
     let mut uids = Vec::with_capacity(count);
     for i in 0..count {
         let head = title(rng);
@@ -150,8 +179,16 @@ async fn create_records(runtime: &cell::CellRuntime, rng: &mut Rng, count: usize
             body: format!("{tag} fixture record {i} of {count}"),
             quantity: rng.below(11) as f64 - 5.0,
         };
-        let outcome = runtime.engine.act(action, None).await.map_err(io::Error::other)?;
-        uids.push(outcome.created.ok_or_else(|| io::Error::other("CreateRecord returned no uid"))?);
+        let outcome = runtime
+            .engine
+            .act(action, None)
+            .await
+            .map_err(io::Error::other)?;
+        uids.push(
+            outcome
+                .created
+                .ok_or_else(|| io::Error::other("CreateRecord returned no uid"))?,
+        );
     }
     Ok(uids)
 }
@@ -180,46 +217,117 @@ fn cluster_links(rng: &mut Rng, records: usize, links: usize) -> Vec<(usize, usi
 }
 
 /// Makes or finds the fixture Records and links.
-async fn records(runtime: &cell::CellRuntime, opts: &FixtureOptions, report: &mut Report) -> io::Result<(Vec<(String, String)>, Vec<(String, String)>)> {
+async fn records(
+    runtime: &cell::CellRuntime,
+    opts: &FixtureOptions,
+    report: &mut Report,
+) -> io::Result<(Vec<(String, String)>, Vec<(String, String)>)> {
     let mut rng = Rng(opts.seed);
     let mut graph = query_uids(runtime, &graph_query()).await?;
     if graph.is_empty() {
-        store::concepts::ensure(&runtime.store.pool, LINK_KIND).await.map_err(io::Error::other)?;
+        store::concepts::ensure(&runtime.store.pool, LINK_KIND)
+            .await
+            .map_err(io::Error::other)?;
         let uids = create_records(runtime, &mut rng, opts.records, GRAPH_TAG, "h1").await?;
         report.created_records += uids.len();
         for (a, b) in cluster_links(&mut rng, uids.len(), opts.links) {
-            let action = engine::actions::Action::AssertRecord { subject: uids[a].clone(), predicate: LINK_KIND.into(), object: Some(uids[b].clone()), quantity: None, unit: None };
-            runtime.engine.act(action, None).await.map_err(io::Error::other)?;
+            let action = engine::actions::Action::AssertRecord {
+                subject: uids[a].clone(),
+                predicate: LINK_KIND.into(),
+                object: Some(uids[b].clone()),
+                quantity: None,
+                unit: None,
+            };
+            runtime
+                .engine
+                .act(action, None)
+                .await
+                .map_err(io::Error::other)?;
             report.created_links += 1;
         }
         graph = query_uids(runtime, &graph_query()).await?;
     } else if graph.len() < opts.records {
-        return Err(io::Error::other(format!("the data directory holds {} of {} fixture Records; start from an empty one", graph.len(), opts.records)));
+        return Err(io::Error::other(format!(
+            "the data directory holds {} of {} fixture Records; start from an empty one",
+            graph.len(),
+            opts.records
+        )));
     }
     let mut daily = query_uids(runtime, &daily_query()).await?;
     if daily.is_empty() && opts.daily_records > 0 {
-        let uids = create_records(runtime, &mut rng, opts.daily_records, DAILY_TAG, "daily").await?;
+        let uids =
+            create_records(runtime, &mut rng, opts.daily_records, DAILY_TAG, "daily").await?;
         report.created_records += uids.len();
         daily = query_uids(runtime, &daily_query()).await?;
     }
     report.graph_records = graph.len();
     report.daily_records = daily.len();
-    report.links = graph.iter().map(|(_, r)| r.get("links").and_then(serde_json::Value::as_array).map_or(0, Vec::len)).sum();
-    let head = |r: &serde_json::Value| r.get("head").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
-    Ok((graph.iter().map(|(u, r)| (u.clone(), head(r))).collect(), daily.iter().map(|(u, r)| (u.clone(), head(r))).collect()))
+    report.links = graph
+        .iter()
+        .map(|(_, r)| {
+            r.get("links")
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len)
+        })
+        .sum();
+    let head = |r: &serde_json::Value| {
+        r.get("head")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    Ok((
+        graph.iter().map(|(u, r)| (u.clone(), head(r))).collect(),
+        daily.iter().map(|(u, r)| (u.clone(), head(r))).collect(),
+    ))
 }
 
 /// A placement with a title and a size.
-fn item(workspace: Pid, content: Content, x: f64, y: f64, size: [f32; 2], title: &str, colour: u32) -> NewPlacement {
-    let mut p = Placement::new(Pid::generate(), workspace, content, WorldPos::from_units([x, y, 0.0]), size);
-    p.summary = Summary { title: Text::from(title), colour, accent: 0x8AB4_F8FF, icon: 0 };
-    NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }
+fn item(
+    workspace: Pid,
+    content: Content,
+    x: f64,
+    y: f64,
+    size: [f32; 2],
+    title: &str,
+    colour: u32,
+) -> NewPlacement {
+    let mut p = Placement::new(
+        Pid::generate(),
+        workspace,
+        content,
+        WorldPos::from_units([x, y, 0.0]),
+        size,
+    );
+    p.summary = Summary {
+        title: Text::from(title),
+        colour,
+        accent: 0x8AB4_F8FF,
+        icon: 0,
+    };
+    NewPlacement {
+        placement: p,
+        at: ZAt::Top,
+        area: None,
+        settings: Vec::new(),
+    }
 }
 
-fn area(workspace: Pid, x: f64, y: f64, size: [f32; 2], title: &str, enabled: bool, settings: Vec<(Text, Value)>) -> NewPlacement {
+fn area(
+    workspace: Pid,
+    x: f64,
+    y: f64,
+    size: [f32; 2],
+    title: &str,
+    enabled: bool,
+    settings: Vec<(Text, Value)>,
+) -> NewPlacement {
     let mut np = item(workspace, Content::Area, x, y, size, title, 0x1E2A_3A80);
     let pid = np.placement.pid;
-    np.area = Some(Area { enabled, ..Area::new(pid) });
+    np.area = Some(Area {
+        enabled,
+        ..Area::new(pid)
+    });
     np.settings = settings;
     np
 }
@@ -253,19 +361,34 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
     let (daily_a, daily_b, graph_ws) = (Pid::generate(), Pid::generate(), Pid::generate());
     let mut batches = Vec::new();
     let mut ws_ops = Vec::new();
-    for (pid, name, order) in [(daily_a, "Daily", 0), (daily_b, "Daily 2", 1), (graph_ws, "Graph", 2)] {
+    for (pid, name, order) in [
+        (daily_a, "Daily", 0),
+        (daily_b, "Daily 2", 1),
+        (graph_ws, "Graph", 2),
+    ] {
         let mut w = Workspace::new(pid, name, order);
         if pid == graph_ws {
             w.physics = true;
-            // H3 starts zoomed out to 0.164 over the whole graph (`05o` §3).
-            w.cameras = Cameras { flat: FlatCamera { centre: WorldPos::ORIGIN, zoom: 0.164, rot: 0.0 }, ..Cameras::default() };
+            w.cameras = Cameras {
+                flat: FlatCamera {
+                    centre: WorldPos::ORIGIN,
+                    zoom: 0.164,
+                    rot: 0.0,
+                },
+                ..Cameras::default()
+            };
         }
-        ws_ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: w, settings: Vec::new() })));
+        ws_ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: w,
+            settings: Vec::new(),
+        })));
     }
-    batches.push(Batch { group: 0, ops: ws_ops });
+    batches.push(Batch {
+        group: 0,
+        ops: ws_ops,
+    });
     let mut placements = 0;
 
-    // Daily: 30 native items of 13 kinds over two workspaces, 8 inactive Areas, two programs.
     for (index, ws) in [daily_a, daily_b].into_iter().enumerate() {
         let mut ops = Vec::new();
         let items = if index == 0 { 18 } else { 12 };
@@ -273,25 +396,62 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
             let n = index * 18 + i;
             let (kind, size) = DAILY_KINDS[n % DAILY_KINDS.len()];
             let (col, row) = ((i % 5) as f64, (i / 5) as f64);
-            let (x, y) = (col * 1_000.0 + rng.unit() * 60.0, row * 650.0 + rng.unit() * 40.0);
+            let (x, y) = (
+                col * 1_000.0 + rng.unit() * 60.0,
+                row * 650.0 + rng.unit() * 40.0,
+            );
             let content = if kind == "record-card" && !daily.is_empty() {
-                Content::Record { record: Text::from(daily[n % daily.len()].0.as_str()), owner: None }
+                Content::Record {
+                    record: Text::from(daily[n % daily.len()].0.as_str()),
+                    owner: None,
+                }
             } else {
-                Content::Native { kind: Text::from(kind) }
+                Content::Native {
+                    kind: Text::from(kind),
+                }
             };
-            let title = if let Content::Record { .. } = content { daily[n % daily.len()].1.clone() } else { format!("{kind} {n}") };
-            ops.push(SceneOp::AddPlacement(Box::new(item(ws, content, x, y, size, &title, 0x2A2A_2EFF))));
+            let title = if let Content::Record { .. } = content {
+                daily[n % daily.len()].1.clone()
+            } else {
+                format!("{kind} {n}")
+            };
+            ops.push(SceneOp::AddPlacement(Box::new(item(
+                ws,
+                content,
+                x,
+                y,
+                size,
+                &title,
+                0x2A2A_2EFF,
+            ))));
         }
         for a in 0..4 {
-            let settings = vec![(Text::from("area.protein"), Value::Text(Text::from(daily_query()))), (Text::from("area.spawn"), Value::Text(Text::from("none")))];
+            let settings = vec![
+                (
+                    Text::from("area.protein"),
+                    Value::Text(Text::from(daily_query())),
+                ),
+                (Text::from("area.spawn"), Value::Text(Text::from("none"))),
+            ];
             let x = -1_400.0 - (a as f64) * 50.0;
             let y = a as f64 * 700.0;
-            ops.push(SceneOp::AddPlacement(Box::new(area(ws, x, y, [1_200.0, 600.0], &format!("Area {}", index * 4 + a + 1), false, settings))));
+            ops.push(SceneOp::AddPlacement(Box::new(area(
+                ws,
+                x,
+                y,
+                [1_200.0, 600.0],
+                &format!("Area {}", index * 4 + a + 1),
+                false,
+                settings,
+            ))));
         }
         if index == 0 {
             ops.push(SceneOp::AddPlacement(Box::new(item(
                 ws,
-                Content::Program { app_id: Text::from("com.mitchellh.ghostty"), command: Some(Text::from("ghostty")) },
+                Content::Program {
+                    app_id: Text::from("com.mitchellh.ghostty"),
+                    command: Some(Text::from("ghostty")),
+                },
                 1_800.0,
                 2_100.0,
                 [900.0, 600.0],
@@ -300,7 +460,10 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
             ))));
             ops.push(SceneOp::AddPlacement(Box::new(item(
                 ws,
-                Content::Program { app_id: Text::from("vkcube"), command: Some(Text::from("vkcube")) },
+                Content::Program {
+                    app_id: Text::from("vkcube"),
+                    command: Some(Text::from("vkcube")),
+                },
                 2_900.0,
                 2_100.0,
                 [500.0, 500.0],
@@ -312,22 +475,53 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
         batches.push(Batch { group: 0, ops });
     }
 
-    // Graph: one relation Area over the 1,000 Records. Its cards are derived from its result (the
-    // Stage's graph arrangement places them, P-27) and not saved; only a user's change to one
-    // would be (an override keyed by the Area and the row, `Content::Member`).
     let mut ops = Vec::new();
     let graph_settings = vec![
-        (Text::from("area.protein"), Value::Text(Text::from(graph_query()))),
-        (Text::from("area.layout"), Value::Text(Text::from("relation"))),
-        (Text::from("area.card"), Value::List(Arc::from([Value::Text(Text::from("head")), Value::Text(Text::from("quantity")), Value::Text(Text::from("kind"))]))),
-        // R24: centre pull, repulsion, link spacing, clearance, settle rate.
-        (Text::from("area.graph"), Value::List(Arc::from([Value::Float(0.02), Value::Float(900.0), Value::Float(160.0), Value::Float(24.0), Value::Float(0.9)]))),
-        // The Area's own colour: clear. It is 20,000 wide at the origin, under everything a fresh
-        // workspace places at its centre (the parity captures), and an Area is drawn in its
-        // colour at its opacity.
-        (Text::from(crate::areas::BACKGROUND), Value::List(Arc::from([Value::Int(0), Value::Int(0), Value::Int(0), Value::Int(0)]))),
+        (
+            Text::from("area.protein"),
+            Value::Text(Text::from(graph_query())),
+        ),
+        (
+            Text::from("area.layout"),
+            Value::Text(Text::from("relation")),
+        ),
+        (
+            Text::from("area.card"),
+            Value::List(Arc::from([
+                Value::Text(Text::from("head")),
+                Value::Text(Text::from("quantity")),
+                Value::Text(Text::from("kind")),
+            ])),
+        ),
+        (
+            Text::from("area.graph"),
+            Value::List(Arc::from([
+                Value::Float(0.02),
+                Value::Float(900.0),
+                Value::Float(160.0),
+                Value::Float(24.0),
+                Value::Float(0.9),
+            ])),
+        ),
+        (
+            Text::from(crate::areas::BACKGROUND),
+            Value::List(Arc::from([
+                Value::Int(0),
+                Value::Int(0),
+                Value::Int(0),
+                Value::Int(0),
+            ])),
+        ),
     ];
-    let mut relation = area(graph_ws, 0.0, 0.0, [20_000.0, 20_000.0], "Relation view", true, graph_settings);
+    let mut relation = area(
+        graph_ws,
+        0.0,
+        0.0,
+        [20_000.0, 20_000.0],
+        "Relation view",
+        true,
+        graph_settings,
+    );
     relation.at = ZAt::Bottom;
     if let Some(a) = &mut relation.area {
         a.shape = Shape::Box;
@@ -339,9 +533,20 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
     batches.push(Batch {
         group: 0,
         ops: vec![
-            // Keyed by the nested host's output names (P-45): a plain run starts on Daily.
-            SceneOp::SetOutput { key: Text::from("window0"), output: Some(Box::new(Output { workspace: Some(daily_a), history: vec![] })) },
-            SceneOp::SetOutput { key: Text::from("window1"), output: Some(Box::new(Output { workspace: Some(graph_ws), history: vec![] })) },
+            SceneOp::SetOutput {
+                key: Text::from("window0"),
+                output: Some(Box::new(Output {
+                    workspace: Some(daily_a),
+                    history: vec![],
+                })),
+            },
+            SceneOp::SetOutput {
+                key: Text::from("window1"),
+                output: Some(Box::new(Output {
+                    workspace: Some(graph_ws),
+                    history: vec![],
+                })),
+            },
         ],
     });
     let (_, room, n) = room(3);
@@ -361,40 +566,136 @@ pub const ROOM_ASSET: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 pub fn room(order: i32) -> (Pid, Batch, usize) {
     let ws = Pid::generate();
     let mut w = Workspace::new(ws, ROOM, order);
-    let eye = lince_world::camera::Camera::from_yaw_pitch(lince_world::math::DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 16.0 / 9.0);
-    w.cameras = Cameras { dim: Dim::Spatial, spatial: lince_world::records::camera_record(&eye), ..Cameras::default() };
-    let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: w, settings: Vec::new() }))];
+    let eye = lince_world::camera::Camera::from_yaw_pitch(
+        lince_world::math::DVec3::new(0.0, 1500.0, 1800.0),
+        0.0,
+        -0.7,
+        1.05,
+        0.5,
+        16.0 / 9.0,
+    );
+    w.cameras = Cameras {
+        dim: Dim::Spatial,
+        spatial: lince_world::records::camera_record(&eye),
+        ..Cameras::default()
+    };
+    let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace {
+        workspace: w,
+        settings: Vec::new(),
+    }))];
     let material = Pid::generate();
-    ops.push(SceneOp::SetMaterial(Box::new(MaterialSpec { colour: [0.8, 0.35, 0.2, 1.0], ..MaterialSpec::new(material, ws) })));
+    ops.push(SceneOp::SetMaterial(Box::new(MaterialSpec {
+        colour: [0.8, 0.35, 0.2, 1.0],
+        ..MaterialSpec::new(material, ws)
+    })));
     let body = crate::store::starter_composition();
     for (n, x) in [-900.0, -300.0, 300.0, 900.0].into_iter().enumerate() {
-        let mut p = Placement::new(Pid::generate(), ws, Content::Native { kind: Text::from("composition") }, WorldPos::from_units([x, 0.0, 20.0]), [500.0, 450.0]);
+        let mut p = Placement::new(
+            Pid::generate(),
+            ws,
+            Content::Native {
+                kind: Text::from("composition"),
+            },
+            WorldPos::from_units([x, 0.0, 20.0]),
+            [500.0, 450.0],
+        );
         p.depth = 40.0;
         p.summary.title = Text::from(format!("Room card {}", n + 1).as_str());
-        let mut settings = vec![(Text::from(crate::store::COMPOSITION_BODY), Value::Text(Text::from(&*body)))];
+        let mut settings = vec![(
+            Text::from(crate::store::COMPOSITION_BODY),
+            Value::Text(Text::from(&*body)),
+        )];
         if n == 1 {
-            settings.push((Text::from(lince_scene::spatial::MATERIAL_KEY), Value::Pid(material)));
+            settings.push((
+                Text::from(lince_scene::spatial::MATERIAL_KEY),
+                Value::Pid(material),
+            ));
         }
-        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings })));
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            at: ZAt::Top,
+            area: None,
+            settings,
+        })));
     }
-    let carry = |ops: &mut Vec<SceneOp>, content: Content, at: [f64; 3], size: [f32; 2], title: &str, record: Spatial| {
+    let carry = |ops: &mut Vec<SceneOp>,
+                 content: Content,
+                 at: [f64; 3],
+                 size: [f32; 2],
+                 title: &str,
+                 record: Spatial| {
         let mut p = Placement::new(Pid::generate(), ws, content, WorldPos::from_units(at), size);
         p.summary.title = Text::from(title);
         let pid = p.pid;
-        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
-        ops.push(SceneOp::SetSpatial { pid, spatial: Some(Box::new(record)) });
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: p,
+            at: ZAt::Top,
+            area: None,
+            settings: Vec::new(),
+        })));
+        ops.push(SceneOp::SetSpatial {
+            pid,
+            spatial: Some(Box::new(record)),
+        });
     };
-    carry(&mut ops, Content::Light, [100.0, 100.0, 300.0], [20.0, 20.0], "Lamp", Spatial::Light(LightSpec { shadow: Some(512), ..LightSpec::default() }));
-    carry(&mut ops, Content::Model { source: Text::from(ROOM_ASSET) }, [-500.0, 600.0, 0.0], [100.0, 100.0], "Model", Spatial::Instance(InstanceSpec { scale: 200.0, budget: None }));
-    let hill = TerrainEffectSpec { name: Text::from("hill"), enabled: true, preset: TerrainPreset::Hill, amplitude: 200.0, radii: [600.0, 600.0], rotation: 0.0, falloff: 3.0 };
-    carry(&mut ops, Content::Native { kind: Text::from(lince_scene::spatial::TERRAIN_KIND) }, [0.0, -1200.0, 0.0], [64.0, 64.0], "Hill", Spatial::Terrain(hill));
-    ops.push(SceneOp::SetLighting { workspace: ws, lighting: Some(Lighting::default()) });
+    carry(
+        &mut ops,
+        Content::Light,
+        [100.0, 100.0, 300.0],
+        [20.0, 20.0],
+        "Lamp",
+        Spatial::Light(LightSpec {
+            shadow: Some(512),
+            ..LightSpec::default()
+        }),
+    );
+    carry(
+        &mut ops,
+        Content::Model {
+            source: Text::from(ROOM_ASSET),
+        },
+        [-500.0, 600.0, 0.0],
+        [100.0, 100.0],
+        "Model",
+        Spatial::Instance(InstanceSpec {
+            scale: 200.0,
+            budget: None,
+        }),
+    );
+    let hill = TerrainEffectSpec {
+        name: Text::from("hill"),
+        enabled: true,
+        preset: TerrainPreset::Hill,
+        amplitude: 200.0,
+        radii: [600.0, 600.0],
+        rotation: 0.0,
+        falloff: 3.0,
+    };
+    carry(
+        &mut ops,
+        Content::Native {
+            kind: Text::from(lince_scene::spatial::TERRAIN_KIND),
+        },
+        [0.0, -1200.0, 0.0],
+        [64.0, 64.0],
+        "Hill",
+        Spatial::Terrain(hill),
+    );
+    ops.push(SceneOp::SetLighting {
+        workspace: ws,
+        lighting: Some(Lighting::default()),
+    });
     (ws, Batch { group: 0, ops }, 7)
 }
 
 /// The room's model as a glTF: a tetrahedron, its buffer in a data URI.
 pub fn room_model() -> Vec<u8> {
-    let v: [[f32; 3]; 4] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let v: [[f32; 3]; 4] = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    ];
     let mut bin = Vec::new();
     for face in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
         for i in face {
@@ -406,9 +707,15 @@ pub fn room_model() -> Vec<u8> {
     const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut enc = String::new();
     for c in bin.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         for k in 0..4 {
-            enc.push(if k <= c.len() { B64[((n >> (18 - 6 * k)) & 63) as usize] as char } else { '=' });
+            enc.push(if k <= c.len() {
+                B64[((n >> (18 - 6 * k)) & 63) as usize] as char
+            } else {
+                '='
+            });
         }
     }
     let len = bin.len();
@@ -436,28 +743,53 @@ pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> i
     if opts.fresh_scene && scene_dir.exists() {
         std::fs::remove_dir_all(scene_dir)?;
     }
-    let (journal, recovered, mut senders) = Journal::open(scene_dir, Options { senders: 1, ..Options::default() })?;
+    let (journal, recovered, mut senders) = Journal::open(
+        scene_dir,
+        Options {
+            senders: 1,
+            ..Options::default()
+        },
+    )?;
     report.workspaces = recovered.scene.workspaces.len();
     report.placements = recovered.scene.placements.len();
     if recovered.scene.workspaces.is_empty() {
         let (batches, placements) = scene(&daily, opts.seed);
-        let sender = senders.pop().ok_or_else(|| io::Error::other("no journal sender"))?;
+        let sender = senders
+            .pop()
+            .ok_or_else(|| io::Error::other("no journal sender"))?;
         let mut sender = sender;
         for batch in batches {
             sender.push(batch);
         }
-        sender.flush_blocking(Duration::from_secs(30)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        sender
+            .flush_blocking(Duration::from_secs(30))
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
         drop(sender);
         report.scene_written = true;
         report.placements = placements;
         report.workspaces = 4;
-    } else if !recovered.scene.workspaces.values().any(|w| &*w.name == ROOM) {
-        // A scene from before the room: the room is added after its workspaces (P-47).
-        let order = recovered.scene.workspaces.values().map(|w| w.order).max().unwrap_or(0) + 1;
+    } else if !recovered
+        .scene
+        .workspaces
+        .values()
+        .any(|w| &*w.name == ROOM)
+    {
+        let order = recovered
+            .scene
+            .workspaces
+            .values()
+            .map(|w| w.order)
+            .max()
+            .unwrap_or(0)
+            + 1;
         let (_, batch, n) = room(order);
-        let mut sender = senders.pop().ok_or_else(|| io::Error::other("no journal sender"))?;
+        let mut sender = senders
+            .pop()
+            .ok_or_else(|| io::Error::other("no journal sender"))?;
         sender.push(batch);
-        sender.flush_blocking(Duration::from_secs(30)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        sender
+            .flush_blocking(Duration::from_secs(30))
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
         report.scene_written = true;
         report.placements += n;
         report.workspaces += 1;
@@ -468,7 +800,9 @@ pub fn generate(backend: &Backend, scene_dir: &Path, opts: &FixtureOptions) -> i
     let mut journal = journal;
     while let Some(event) = journal.poll_event() {
         if let lince_journal::Event::Rejected { error, .. } = event {
-            return Err(io::Error::other(format!("the scene journal refused a fixture op: {error}")));
+            return Err(io::Error::other(format!(
+                "the scene journal refused a fixture op: {error}"
+            )));
         }
     }
     journal.close();
@@ -495,7 +829,9 @@ mod tests {
 
     #[test]
     fn the_scene_applies_and_holds_what_the_workloads_need() {
-        let daily: Vec<(String, String)> = (0..300).map(|i| (format!("rec_d{i:025}"), format!("Daily {i}"))).collect();
+        let daily: Vec<(String, String)> = (0..300)
+            .map(|i| (format!("rec_d{i:025}"), format!("Daily {i}")))
+            .collect();
         let (batches, placements) = scene(&daily, 7);
         let mut s = lince_scene::Scene::new();
         for b in &batches {
@@ -504,10 +840,29 @@ mod tests {
             }
         }
         s.check().expect("consistent");
-        assert_eq!(s.workspaces.len(), 4, "two daily workspaces, the graph, the room");
+        assert_eq!(
+            s.workspaces.len(),
+            4,
+            "two daily workspaces, the graph, the room"
+        );
         assert_eq!(s.placements.len(), placements);
-        let room = s.workspaces.values().find(|w| &*w.name == ROOM).expect("the room").pid;
-        let natives = s.placements.values().filter(|p| p.workspace != room && matches!(p.content, Content::Native { .. } | Content::Record { owner: None, .. })).count();
+        let room = s
+            .workspaces
+            .values()
+            .find(|w| &*w.name == ROOM)
+            .expect("the room")
+            .pid;
+        let natives = s
+            .placements
+            .values()
+            .filter(|p| {
+                p.workspace != room
+                    && matches!(
+                        p.content,
+                        Content::Native { .. } | Content::Record { owner: None, .. }
+                    )
+            })
+            .count();
         assert_eq!(natives, 30, "30 native items in the daily scene");
         let kinds: HashSet<String> = s
             .placements
@@ -522,7 +877,16 @@ mod tests {
         assert_eq!(kinds.len(), 13, "13 kinds");
         let areas = s.areas.len();
         assert_eq!(areas, 9, "8 inactive daily Areas and the relation view");
-        let derived = s.placements.values().filter(|p| matches!(p.content, Content::Record { owner: Some(_), .. } | Content::Member { .. })).count();
+        let derived = s
+            .placements
+            .values()
+            .filter(|p| {
+                matches!(
+                    p.content,
+                    Content::Record { owner: Some(_), .. } | Content::Member { .. }
+                )
+            })
+            .count();
         assert_eq!(derived, 0, "an Area's derived cards are not saved");
     }
 }

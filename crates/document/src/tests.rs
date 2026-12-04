@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: fn pdf, fn pdf_fixture, fn epub, fn epub_fixture.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 137, 146, 147, 165, 173, 183, 372, 432.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 144.
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites
-//   402, 403.
-// - [Clippy: clippy::manual_let_else] this could be rewritten as `let...else`. Sites 406.
 
 use std::{
     io::{Cursor, Read, Write},
@@ -578,10 +569,7 @@ fn crop_keeps_every_partially_covered_pixel() {
         ([0.0, 0.0, 1.0, 1.0], rect(0, 0, 9, 7)),
         ([0.25, 0.25, 0.5, 0.5], rect(2, 1, 5, 4)),
         ([0.33, 0.66, 0.67, 0.34], rect(2, 4, 7, 3)),
-        // Validation tolerates a region that overshoots the edge by 0.0001,
-        // and the crop clamps it to the tile.
         ([0.5, 0.0, 0.5001, 1.0], rect(4, 0, 5, 7)),
-        // A region smaller than a pixel still keeps the pixel it touches.
         ([0.1, 0.3, 0.0001, 0.0001], rect(0, 2, 1, 1)),
         ([0.9999, 0.9999, 0.0001, 0.0001], rect(8, 6, 1, 1)),
     ] {
@@ -673,7 +661,6 @@ fn scaled_fractions_round_at_the_extent_edges() {
     assert_eq!(scale_ceil(0.9999, 7), 7);
     assert_eq!(scale_ceil(0.0001, 7), 1);
     assert_eq!(scale_floor(0.0, 7), 0);
-    // `u32::MAX` rounds up to 2^32 in f32, so the conversion saturates.
     assert_eq!(scale_floor(1.0, u32::MAX), u32::MAX);
 }
 
@@ -723,8 +710,6 @@ fn excerpt_regions_cut_the_same_pixels_as_the_whole_section() {
             )
             .unwrap();
         assert_eq!((whole.width, whole.height), (layout.width, layout.height));
-        // A PDF excerpt starts at the region's top row. An EPUB excerpt
-        // starts at the located passage, here the chapter start.
         let top = |pdf_top: u32| if reader.info.is_pdf() { pdf_top } else { 0 };
         for (region, expected) in [
             (

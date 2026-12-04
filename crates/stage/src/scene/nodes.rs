@@ -29,7 +29,10 @@ pub fn compose(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
 /// Maps a point through a transform.
 #[inline]
 pub fn apply(xf: &[f32; 6], p: [f32; 2]) -> [f32; 2] {
-    [xf[0] * p[0] + xf[2] * p[1] + xf[4], xf[1] * p[0] + xf[3] * p[1] + xf[5]]
+    [
+        xf[0] * p[0] + xf[2] * p[1] + xf[4],
+        xf[1] * p[0] + xf[3] * p[1] + xf[5],
+    ]
 }
 
 /// The inverse transform, if it exists.
@@ -41,11 +44,19 @@ pub fn invert(xf: &[f32; 6]) -> Option<[f32; 6]> {
     }
     let inv = 1.0 / det;
     let (a, b, c, d) = (xf[3] * inv, -xf[1] * inv, -xf[2] * inv, xf[0] * inv);
-    Some([a, b, c, d, -(a * xf[4] + c * xf[5]), -(b * xf[4] + d * xf[5])])
+    Some([
+        a,
+        b,
+        c,
+        d,
+        -(a * xf[4] + c * xf[5]),
+        -(b * xf[4] + d * xf[5]),
+    ])
 }
 
 /// Flags a node passes on to its descendants.
-const INHERITED: u32 = inner_flags::HIDDEN | inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
+const INHERITED: u32 =
+    inner_flags::HIDDEN | inner_flags::SCALED | inner_flags::ROTATED | inner_flags::SCALING;
 
 /// `ROTATED` and `SCALED` as a node's own transform has them, whoever wrote it (Content's add, a
 /// turn, an ease): the vertex stage draws a glyph of a node without them as exact text, an
@@ -75,7 +86,10 @@ pub struct Scroller {
 impl Scroller {
     /// Largest offset per axis.
     pub fn max_offset(&self) -> [f32; 2] {
-        [(self.content[0] - self.viewport[2]).max(0.0), (self.content[1] - self.viewport[3]).max(0.0)]
+        [
+            (self.content[0] - self.viewport[2]).max(0.0),
+            (self.content[1] - self.viewport[3]).max(0.0),
+        ]
     }
 
     /// Clamps an offset into range.
@@ -119,7 +133,8 @@ impl NodeTree {
 
     /// The parent of a node (0: the item's own space).
     pub fn parent_of(&self, slot: u32) -> Option<u32> {
-        self.get(slot).map(|n| if n.parent == NONE { 0 } else { n.parent })
+        self.get(slot)
+            .map(|n| if n.parent == NONE { 0 } else { n.parent })
     }
 
     /// The nearest node from `slot` outward (itself first) that is a Stage-owned scroller
@@ -150,16 +165,41 @@ impl NodeTree {
     /// space). A parent that does not exist, or belongs to another item, is taken as `NONE`.
     /// Writes the composed values of the node through `write`.
     #[allow(clippy::too_many_arguments, reason = "a node is these seven numbers")]
-    pub fn add(&mut self, slot: u32, item: u32, root: u32, parent: u32, local: [f32; 6], flags: u32, opacity: f32, write: &mut impl FnMut(u32, InnerGpu)) {
+    pub fn add(
+        &mut self,
+        slot: u32,
+        item: u32,
+        root: u32,
+        parent: u32,
+        local: [f32; 6],
+        flags: u32,
+        opacity: f32,
+        write: &mut impl FnMut(u32, InnerGpu),
+    ) {
         if self.contains(slot) {
             self.remove(slot);
         }
-        let parent = if parent != NONE && parent != slot && self.get(parent).is_some_and(|p| p.item == item) { parent } else { NONE };
+        let parent =
+            if parent != NONE && parent != slot && self.get(parent).is_some_and(|p| p.item == item)
+            {
+                parent
+            } else {
+                NONE
+            };
         let i = slot as usize;
         if self.nodes.len() <= i {
             self.nodes.resize(i + 1, None);
         }
-        self.nodes[i] = Some(Node { item, root, parent, local, flags, opacity, children: Vec::new(), scroll: None });
+        self.nodes[i] = Some(Node {
+            item,
+            root,
+            parent,
+            local,
+            flags,
+            opacity,
+            children: Vec::new(),
+            scroll: None,
+        });
         if parent != NONE
             && let Some(p) = self.get_mut(parent)
         {
@@ -201,14 +241,30 @@ impl NodeTree {
 
     /// Makes `slot` a scroller's content, or updates its viewport and content size. The offset
     /// is kept, clamped to the new range.
-    pub fn set_scroller(&mut self, slot: u32, viewport: [f32; 4], content: [f32; 2], write: &mut impl FnMut(u32, InnerGpu)) {
+    pub fn set_scroller(
+        &mut self,
+        slot: u32,
+        viewport: [f32; 4],
+        content: [f32; 2],
+        write: &mut impl FnMut(u32, InnerGpu),
+    ) {
         let Some(n) = self.get_mut(slot) else {
             return;
         };
-        let mut s = n.scroll.unwrap_or(Scroller { viewport, content, painted: [0.0, 0.0, content[0], content[1]], offset: [0.0; 2], stick_end: false });
+        let mut s = n.scroll.unwrap_or(Scroller {
+            viewport,
+            content,
+            painted: [0.0, 0.0, content[0], content[1]],
+            offset: [0.0; 2],
+            stick_end: false,
+        });
         s.viewport = viewport;
         s.content = content;
-        s.offset = s.clamp(if s.stick_end { s.max_offset() } else { s.offset });
+        s.offset = s.clamp(if s.stick_end {
+            s.max_offset()
+        } else {
+            s.offset
+        });
         n.scroll = Some(s);
         self.recompose(slot, write);
     }
@@ -219,7 +275,12 @@ impl NodeTree {
 
     /// Changes a scroller with `f`; recomposes the subtree if the offset moved. Returns the new
     /// offset when it changed.
-    pub fn update_scroller(&mut self, slot: u32, f: impl FnOnce(&mut Scroller), write: &mut impl FnMut(u32, InnerGpu)) -> Option<[f32; 2]> {
+    pub fn update_scroller(
+        &mut self,
+        slot: u32,
+        f: impl FnOnce(&mut Scroller),
+        write: &mut impl FnMut(u32, InnerGpu),
+    ) -> Option<[f32; 2]> {
         let n = self.get_mut(slot)?;
         let s = n.scroll.as_mut()?;
         let before = s.offset;
@@ -254,14 +315,27 @@ impl NodeTree {
             let (parent_xf, parent_flags, parent_opacity) = match n.parent {
                 NONE => (IDENTITY, 0, 1.0),
                 p => match self.get(p) {
-                    Some(_) => (self.composed(p).unwrap_or(IDENTITY), self.composed_flags(p), self.composed_opacity(p)),
+                    Some(_) => (
+                        self.composed(p).unwrap_or(IDENTITY),
+                        self.composed_flags(p),
+                        self.composed_opacity(p),
+                    ),
                     None => (IDENTITY, 0, 1.0),
                 },
             };
             let xf = compose(&parent_xf, &effective_local(n));
             let flags = n.flags | shape_flags(&n.local) | (parent_flags & INHERITED);
             let opacity = n.opacity * parent_opacity;
-            write(s, InnerGpu { xf, opacity, flags, root: n.root, _pad: 0 });
+            write(
+                s,
+                InnerGpu {
+                    xf,
+                    opacity,
+                    flags,
+                    root: n.root,
+                    _pad: 0,
+                },
+            );
             stack.extend_from_slice(&n.children);
         }
     }
@@ -270,14 +344,25 @@ impl NodeTree {
         let Some(n) = self.get(slot) else {
             return 0;
         };
-        n.flags | shape_flags(&n.local) | if n.parent == NONE { 0 } else { self.composed_flags(n.parent) & INHERITED }
+        n.flags
+            | shape_flags(&n.local)
+            | if n.parent == NONE {
+                0
+            } else {
+                self.composed_flags(n.parent) & INHERITED
+            }
     }
 
     fn composed_opacity(&self, slot: u32) -> f32 {
         let Some(n) = self.get(slot) else {
             return 1.0;
         };
-        n.opacity * if n.parent == NONE { 1.0 } else { self.composed_opacity(n.parent) }
+        n.opacity
+            * if n.parent == NONE {
+                1.0
+            } else {
+                self.composed_opacity(n.parent)
+            }
     }
 }
 
@@ -307,7 +392,10 @@ mod tests {
     fn composition_and_inversion() {
         let a = [2.0, 0.0, 0.0, 2.0, 10.0, 5.0];
         let b = translate(3.0, 4.0);
-        assert_eq!(apply(&compose(&a, &b), [1.0, 1.0]), apply(&a, apply(&b, [1.0, 1.0])));
+        assert_eq!(
+            apply(&compose(&a, &b), [1.0, 1.0]),
+            apply(&a, apply(&b, [1.0, 1.0]))
+        );
         let inv = invert(&a).unwrap();
         let p = apply(&inv, apply(&a, [7.0, -3.0]));
         assert!((p[0] - 7.0).abs() < 1e-5 && (p[1] + 3.0).abs() < 1e-5);
@@ -321,24 +409,48 @@ mod tests {
         let mut written: Vec<(u32, InnerGpu)> = Vec::new();
         let mut w = |s: u32, v: InnerGpu| written.push((s, v));
         t.add(300, 7, 42, NONE, translate(10.0, 20.0), 0, 0.5, &mut w);
-        t.add(301, 7, 42, 300, translate(1.0, 2.0), inner_flags::SCREEN_SIZED, 0.5, &mut w);
-        let last = |written: &Vec<(u32, InnerGpu)>, s: u32| written.iter().rev().find(|(k, _)| *k == s).unwrap().1;
+        t.add(
+            301,
+            7,
+            42,
+            300,
+            translate(1.0, 2.0),
+            inner_flags::SCREEN_SIZED,
+            0.5,
+            &mut w,
+        );
+        let last = |written: &Vec<(u32, InnerGpu)>, s: u32| {
+            written.iter().rev().find(|(k, _)| *k == s).unwrap().1
+        };
         assert_eq!(last(&written, 301).xf, translate(11.0, 22.0));
         assert_eq!(last(&written, 301).opacity, 0.25);
         assert_eq!(last(&written, 301).root, 42);
-        // Moving the parent rewrites the child.
         written.clear();
         let mut w = |s: u32, v: InnerGpu| written.push((s, v));
         t.set_local(300, translate(0.0, 0.0), &mut w);
-        assert_eq!(written.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![300, 301]);
+        assert_eq!(
+            written.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
+            vec![300, 301]
+        );
         assert_eq!(last(&written, 301).xf, translate(1.0, 2.0));
-        // A parent's motion flags reach its children; a label's own flag does not climb.
         let mut written2: Vec<(u32, InnerGpu)> = Vec::new();
         let mut w2 = |s: u32, v: InnerGpu| written2.push((s, v));
         t.add(302, 7, 42, 301, IDENTITY, 0, 1.0, &mut w2);
-        assert_eq!(written2.last().unwrap().1.flags & inner_flags::SCREEN_SIZED, 0);
+        assert_eq!(
+            written2.last().unwrap().1.flags & inner_flags::SCREEN_SIZED,
+            0
+        );
         let mut w3 = |_: u32, _: InnerGpu| {};
-        t.add(303, 7, 42, NONE, IDENTITY, inner_flags::SCALED, 1.0, &mut w3);
+        t.add(
+            303,
+            7,
+            42,
+            NONE,
+            IDENTITY,
+            inner_flags::SCALED,
+            1.0,
+            &mut w3,
+        );
         let mut written4: Vec<(u32, InnerGpu)> = Vec::new();
         let mut w4 = |s: u32, v: InnerGpu| written4.push((s, v));
         t.add(304, 7, 42, 303, IDENTITY, 0, 1.0, &mut w4);
@@ -354,10 +466,8 @@ mod tests {
         t.add(300, 7, 42, NONE, translate(10.0, 20.0), 0, 1.0, &mut w);
         t.add(301, 7, 42, 300, translate(1.0, 2.0), 0, 1.0, &mut w);
         assert_eq!(*flags.borrow(), [0, 0]);
-        // A quarter turn written later (a turn, an ease): the node and its text child are turned.
         t.set_local(300, [0.0, 1.0, -1.0, 0.0, 10.0, 20.0], &mut w);
         assert_eq!(*flags.borrow(), [inner_flags::ROTATED; 2]);
-        // Scaled, then back at rest: the flags follow the transform.
         t.set_local(300, [2.0, 0.0, 0.0, 2.0, 10.0, 20.0], &mut w);
         assert_eq!(*flags.borrow(), [inner_flags::SCALED; 2]);
         t.set_local(300, translate(10.0, 20.0), &mut w);
@@ -370,7 +480,11 @@ mod tests {
         let mut w = |_: u32, _: InnerGpu| {};
         t.add(300, 1, 10, NONE, translate(5.0, 0.0), 0, 1.0, &mut w);
         t.add(301, 2, 11, 300, IDENTITY, 0, 1.0, &mut w);
-        assert_eq!(t.composed(301), Some(IDENTITY), "another item's node is not a parent");
+        assert_eq!(
+            t.composed(301),
+            Some(IDENTITY),
+            "another item's node is not a parent"
+        );
         t.add(302, 1, 10, 300, IDENTITY, 0, 1.0, &mut w);
         assert_eq!(t.composed(302), Some(translate(5.0, 0.0)));
         t.remove(300);
@@ -383,15 +497,20 @@ mod tests {
         let mut t = NodeTree::default();
         let mut w = |_: u32, _: InnerGpu| {};
         t.add(300, 1, 10, NONE, translate(0.0, 48.0), 0, 1.0, &mut w);
-        t.add(301, 1, 10, 300, translate(0.0, 200.0), 0, 1.0, &mut w); // a row 200 down
+        t.add(301, 1, 10, 300, translate(0.0, 200.0), 0, 1.0, &mut w);
         t.set_scroller(300, [0.0, 48.0, 320.0, 400.0], [320.0, 1000.0], &mut w);
         let moved = t.update_scroller(300, |s| s.offset[1] += 150.0, &mut w);
         assert_eq!(moved, Some([0.0, 150.0]));
         assert_eq!(t.composed(301), Some(translate(0.0, 48.0 + 200.0 - 150.0)));
-        // Past the end: clamped to content − viewport.
-        assert_eq!(t.update_scroller(300, |s| s.offset[1] += 10_000.0, &mut w), Some([0.0, 600.0]));
-        assert_eq!(t.update_scroller(300, |s| s.offset[1] += 1.0, &mut w), None, "already at the end");
-        // A smaller content keeps the offset in range.
+        assert_eq!(
+            t.update_scroller(300, |s| s.offset[1] += 10_000.0, &mut w),
+            Some([0.0, 600.0])
+        );
+        assert_eq!(
+            t.update_scroller(300, |s| s.offset[1] += 1.0, &mut w),
+            None,
+            "already at the end"
+        );
         t.set_scroller(300, [0.0, 48.0, 320.0, 400.0], [320.0, 500.0], &mut w);
         assert_eq!(t.scroller(300).unwrap().offset, [0.0, 100.0]);
     }

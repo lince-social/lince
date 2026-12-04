@@ -10,6 +10,7 @@ readme = "README.md"
 keywords = ["registry", "automation", "self-hosted"]
 
 [features]
+measure = ["cell/measure", "engine/measure", "lince-interface?/measure", "nucleus/measure", "protein/measure", "store/measure"]
 default = ["ui"]
 # The handbook's backend (the import, the daily habit helper). The interface's Instinct components
 # are always part of it.

@@ -27,7 +27,10 @@ use crate::sync::Wake;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
 use lince_wire::Heartbeat;
 use rustix::event::{PollFd, PollFlags};
-use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use rustix::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -94,11 +97,15 @@ fn thread_use(tid: u32, at: Ns) -> Option<ThreadUse> {
     let mut f = sched.split_whitespace();
     let cpu_ns = f.next()?.parse().ok()?;
     let runq_ns = f.next()?.parse().ok()?;
-    // `stat`: the fields after the command's closing parenthesis; majflt is the 12th field overall.
     let stat = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok()?;
     let rest = &stat[stat.rfind(')')? + 2..];
     let major_faults = rest.split_whitespace().nth(9)?.parse().ok()?;
-    Some(ThreadUse { at, cpu_ns, runq_ns, major_faults })
+    Some(ThreadUse {
+        at,
+        cpu_ns,
+        runq_ns,
+        major_faults,
+    })
 }
 
 /// What a thread is doing now: `running`, or asleep in which kernel function (its wait channel)
@@ -163,7 +170,9 @@ impl Overrun {
     fn saw(&mut self, what: String) {
         if let Some(e) = self.seen.iter_mut().find(|(k, _)| *k == what) {
             e.1 += 1;
-        } else if self.seen.len() < SEEN_KINDS - 1 || (self.seen.len() < SEEN_KINDS && what == "other") {
+        } else if self.seen.len() < SEEN_KINDS - 1
+            || (self.seen.len() < SEEN_KINDS && what == "other")
+        {
             self.seen.push((what, 1));
         } else if let Some(e) = self.seen.iter_mut().find(|(k, _)| k == "other") {
             e.1 += 1;
@@ -230,9 +239,21 @@ impl Deadline {
 
 /// Sets a timer to fire at `at` (`CLOCK_MONOTONIC` ns); 0 disarms it.
 fn set_deadline(fd: &OwnedFd, at: Ns) {
-    // A test's virtual clock: as far ahead of the real one (DS-79); `at` itself (0 disarms).
-    let at = if at == 0 { 0 } else { crate::time::timer_ns(at) };
-    let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
+    let at = if at == 0 {
+        0
+    } else {
+        crate::time::timer_ns(at)
+    };
+    let spec = Itimerspec {
+        it_interval: Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        it_value: Timespec {
+            tv_sec: (at / NS_PER_SEC) as i64,
+            tv_nsec: (at % NS_PER_SEC) as i64,
+        },
+    };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
 
@@ -256,29 +277,66 @@ impl Watchdog {
 
     /// As [`Watchdog::start`] for `woken`, and for `timed` the [`Deadline`]s their threads arm
     /// instead (in order): their units never wake the watchdog unless they pass the limit (DR-59).
-    pub fn start_with(woken: Vec<(Arc<Heartbeat>, u64)>, timed: Vec<(Arc<Heartbeat>, u64)>) -> std::io::Result<(Watchdog, Vec<Deadline>)> {
+    pub fn start_with(
+        woken: Vec<(Arc<Heartbeat>, u64)>,
+        timed: Vec<(Arc<Heartbeat>, u64)>,
+    ) -> std::io::Result<(Watchdog, Vec<Deadline>)> {
         let stop = Arc::new(AtomicBool::new(false));
         let wake = Wake::eventfd()?;
         for (hb, _) in &woken {
             hb.watch_with(wake.clone());
         }
-        let mut watched: Vec<Watched> = woken.into_iter().map(|(hb, limit_ns)| Watched { hb, limit_ns, last: None, first: None, timer: None, fired: false }).collect();
+        let mut watched: Vec<Watched> = woken
+            .into_iter()
+            .map(|(hb, limit_ns)| Watched {
+                hb,
+                limit_ns,
+                last: None,
+                first: None,
+                timer: None,
+                fired: false,
+            })
+            .collect();
         let mut deadlines = Vec::with_capacity(timed.len());
         for (hb, limit_ns) in timed {
-            let fd = Arc::new(timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)?);
-            deadlines.push(Deadline { fd: fd.clone(), limit_ns, armed: false });
-            watched.push(Watched { hb, limit_ns, last: None, first: None, timer: Some(fd), fired: false });
+            let fd = Arc::new(timerfd_create(
+                TimerfdClockId::Monotonic,
+                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+            )?);
+            deadlines.push(Deadline {
+                fd: fd.clone(),
+                limit_ns,
+                armed: false,
+            });
+            watched.push(Watched {
+                hb,
+                limit_ns,
+                last: None,
+                first: None,
+                timer: Some(fd),
+                fired: false,
+            });
         }
         let records: Arc<Mutex<Vec<Overrun>>> = Arc::default();
         let wakes = Arc::new(AtomicU64::new(0));
         let (s, w, r, k) = (stop.clone(), wake.clone(), records.clone(), wakes.clone());
-        // A test's virtual clock is the watchdog's time too (DS-79; nothing without one).
         let clock = lince_wire::time::test_clock::current();
-        let join = std::thread::Builder::new().name("watchdog".into()).spawn(move || {
-            lince_wire::time::test_clock::install(clock);
-            run(watched, s, w, r, k)
-        })?;
-        Ok((Watchdog { stop, wake, records, wakes, join: Some(join) }, deadlines))
+        let join = std::thread::Builder::new()
+            .name("watchdog".into())
+            .spawn(move || {
+                lince_wire::time::test_clock::install(clock);
+                run(watched, s, w, r, k)
+            })?;
+        Ok((
+            Watchdog {
+                stop,
+                wake,
+                records,
+                wakes,
+                join: Some(join),
+            },
+            deadlines,
+        ))
     }
 
     /// How often the watchdog has woken so far.
@@ -313,16 +371,19 @@ impl Drop for Watchdog {
     }
 }
 
-fn run(mut watched: Vec<Watched>, stop: Arc<AtomicBool>, wake: Arc<Wake>, records: Arc<Mutex<Vec<Overrun>>>, wakes: Arc<AtomicU64>) {
+fn run(
+    mut watched: Vec<Watched>,
+    stop: Arc<AtomicBool>,
+    wake: Arc<Wake>,
+    records: Arc<Mutex<Vec<Overrun>>>,
+    wakes: Arc<AtomicU64>,
+) {
     let Some(wake_fd) = wake.fd() else {
         return;
     };
     let timers: Vec<Arc<OwnedFd>> = watched.iter().filter_map(|w| w.timer.clone()).collect();
     while !stop.load(Ordering::Acquire) {
         let mut next = look(&mut watched, &records, now_ns());
-        // Sleep until the next look is due, a woken thread begins a unit, a timed thread's
-        // deadline passes, or stop. After arming, a woken thread's unit begun since the look (its
-        // `begin` found the wake not armed yet) is waited for too.
         wake.arm();
         for w in watched.iter().filter(|w| w.timer.is_none()) {
             if let Some((since, _, _)) = w.hb.current() {
@@ -335,7 +396,10 @@ fn run(mut watched: Vec<Watched>, stop: Arc<AtomicBool>, wake: Arc<Wake>, record
         }
         let timeout = next.map(|t| {
             let left = t.saturating_sub(now_ns());
-            Timespec { tv_sec: (left / NS_PER_SEC) as i64, tv_nsec: (left % NS_PER_SEC) as i64 }
+            Timespec {
+                tv_sec: (left / NS_PER_SEC) as i64,
+                tv_nsec: (left % NS_PER_SEC) as i64,
+            }
         });
         let mut fds: Vec<PollFd<'_>> = Vec::with_capacity(1 + timers.len());
         fds.push(PollFd::new(&wake_fd, PollFlags::IN));
@@ -343,12 +407,15 @@ fn run(mut watched: Vec<Watched>, stop: Arc<AtomicBool>, wake: Arc<Wake>, record
             fds.push(PollFd::new(t.as_ref(), PollFlags::IN));
         }
         let _ = rustix::event::poll(&mut fds, timeout.as_ref());
-        let fired: Vec<bool> = fds.iter().skip(1).map(|f| f.revents().contains(PollFlags::IN)).collect();
+        let fired: Vec<bool> = fds
+            .iter()
+            .skip(1)
+            .map(|f| f.revents().contains(PollFlags::IN))
+            .collect();
         drop(fds);
         wake.disarm();
         wake.drain();
         wakes.fetch_add(1, Ordering::Relaxed);
-        // A deadline that passed: its thread is still busy (else it would have disarmed it).
         let mut k = 0;
         for w in watched.iter_mut() {
             if let Some(t) = &w.timer {
@@ -371,7 +438,6 @@ fn look(watched: &mut [Watched], records: &Mutex<Vec<Overrun>>, now: Ns) -> Opti
     let mut due = |at: Ns| next = Some(next.map_or(at, |n| n.min(at)));
     for w in watched.iter_mut() {
         let Some((since, what, unit)) = w.hb.current() else {
-            // Blocked: its deadline (if any) is armed again when it wakes.
             w.fired = false;
             continue;
         };
@@ -389,7 +455,6 @@ fn look(watched: &mut [Watched], records: &Mutex<Vec<Overrun>>, now: Ns) -> Opti
             continue;
         };
         let i = match w.last {
-            // The same unit, still running: the record grows.
             Some((u, i)) if u == unit && i < r.len() => {
                 r[i].seen_ns = ran;
                 r[i].long |= ran > LONG_NS;
@@ -397,7 +462,19 @@ fn look(watched: &mut [Watched], records: &Mutex<Vec<Overrun>>, now: Ns) -> Opti
                 i
             }
             _ => {
-                r.push(Overrun { thread: w.hb.name(), what: w.hb.label_name(what), since, seen_ns: ran, limit_ns: w.limit_ns, long: ran > LONG_NS, cpu_ns: 0, runq_ns: 0, blocked_ns: 0, major_faults: 0, seen: Vec::new() });
+                r.push(Overrun {
+                    thread: w.hb.name(),
+                    what: w.hb.label_name(what),
+                    since,
+                    seen_ns: ran,
+                    limit_ns: w.limit_ns,
+                    long: ran > LONG_NS,
+                    cpu_ns: 0,
+                    runq_ns: 0,
+                    blocked_ns: 0,
+                    major_faults: 0,
+                    seen: Vec::new(),
+                });
                 w.last = Some((unit, r.len() - 1));
                 w.first = used;
                 r.len() - 1
@@ -417,24 +494,31 @@ mod tests {
     #[test]
     fn a_threads_use_is_read_and_split_into_cpu_waiting_and_blocked() {
         let tid = rustix::thread::gettid().as_raw_nonzero().get() as u32;
-        // Each reading's time on the safe side of its counters: the first taken before it is read,
-        // the second after, so a preemption between a clock and a read (a loaded machine) widens
-        // the wall time instead of shrinking the blocked time below the sleep.
         let a = thread_use(tid, now_ns()).expect("schedstat and stat of this thread");
-        // 5 ms of this thread's CPU (however long a loaded machine makes that), then a sleep:
-        // the second reading has the CPU, and the sleep is blocked time.
         let c0 = crate::time::thread_cpu_ns();
         while crate::time::thread_cpu_ns() - c0 < 5_000_000 {}
         std::thread::sleep(Duration::from_millis(20));
         let mut b = thread_use(tid, 0).expect("again");
         b.at = now_ns();
         assert!(b.cpu_ns > a.cpu_ns);
-        let mut o = Overrun { thread: "t", what: "w", since: 0, seen_ns: 0, limit_ns: 0, long: false, cpu_ns: 0, runq_ns: 0, blocked_ns: 0, major_faults: 0, seen: Vec::new() };
+        let mut o = Overrun {
+            thread: "t",
+            what: "w",
+            since: 0,
+            seen_ns: 0,
+            limit_ns: 0,
+            long: false,
+            cpu_ns: 0,
+            runq_ns: 0,
+            blocked_ns: 0,
+            major_faults: 0,
+            seen: Vec::new(),
+        };
         o.account(Some(a), Some(b));
-        // The sleep is time off the CPU. On a loaded machine the kernel can count part of a sleep
-        // as run-queue wait (seen at load 9 on 6.18: 5.3 ms CPU, 54.9 ms waiting, 6.6 ms blocked
-        // across a 20 ms sleep), so only the two together are bounded.
-        assert!(o.cpu_ns >= 4_000_000 && o.runq_ns + o.blocked_ns >= 15_000_000, "{o:?}");
+        assert!(
+            o.cpu_ns >= 4_000_000 && o.runq_ns + o.blocked_ns >= 15_000_000,
+            "{o:?}"
+        );
         assert_eq!(thread_use(0, 0), None);
     }
 
@@ -443,12 +527,11 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel::<u32>();
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         let t = std::thread::spawn(move || {
-            tx.send(rustix::thread::gettid().as_raw_nonzero().get() as u32).expect("tid");
-            // Blocks in a futex until told to finish.
+            tx.send(rustix::thread::gettid().as_raw_nonzero().get() as u32)
+                .expect("tid");
             let _ = done_rx.recv();
         });
         let tid = rx.recv().expect("tid");
-        // However long a loaded machine takes the thread to reach its wait.
         let mut doing = None;
         let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
@@ -465,19 +548,37 @@ mod tests {
         #[cfg(target_arch = "x86_64")]
         assert!(doing.ends_with("syscall futex"), "{doing}");
         assert_eq!(thread_doing(u32::MAX).as_deref(), None, "no such thread");
-        assert_eq!(thread_doing(rustix::thread::gettid().as_raw_nonzero().get() as u32).as_deref(), Some("running"));
+        assert_eq!(
+            thread_doing(rustix::thread::gettid().as_raw_nonzero().get() as u32).as_deref(),
+            Some("running")
+        );
 
-        let mut o = Overrun { thread: "t", what: "w", since: 0, seen_ns: 0, limit_ns: 0, long: false, cpu_ns: 0, runq_ns: 0, blocked_ns: 0, major_faults: 0, seen: Vec::new() };
+        let mut o = Overrun {
+            thread: "t",
+            what: "w",
+            since: 0,
+            seen_ns: 0,
+            limit_ns: 0,
+            long: false,
+            cpu_ns: 0,
+            runq_ns: 0,
+            blocked_ns: 0,
+            major_faults: 0,
+            seen: Vec::new(),
+        };
         for k in 0..20 {
             o.saw(format!("kind {}", k % 9));
         }
         o.saw("kind 0".into());
         assert_eq!(o.seen.len(), SEEN_KINDS);
-        // Kinds 0–4 have their own entries; 5–8 came when no room was left.
         assert_eq!(o.seen[0], ("other".to_string(), 8), "most seen first");
         assert_eq!(o.seen[1], ("kind 0".to_string(), 4));
         assert!(o.seen.windows(2).all(|w| w[0].1 >= w[1].1));
-        assert_eq!(o.seen.iter().map(|e| e.1).sum::<u32>(), 21, "every look counted");
+        assert_eq!(
+            o.seen.iter().map(|e| e.1).sum::<u32>(),
+            21,
+            "every look counted"
+        );
         assert!(o.seen.iter().any(|(k, _)| k == "other"));
     }
 
@@ -485,18 +586,31 @@ mod tests {
     fn a_unit_over_its_limit_is_recorded_once_with_its_name_and_grows_while_it_runs() {
         let hb = Heartbeat::new("stage");
         let compose = hb.label("compose");
-        let mut watched = vec![Watched { hb: hb.clone(), limit_ns: STAGE_LIMIT_NS, last: None, first: None, timer: None, fired: false }];
+        let mut watched = vec![Watched {
+            hb: hb.clone(),
+            limit_ns: STAGE_LIMIT_NS,
+            last: None,
+            first: None,
+            timer: None,
+            fired: false,
+        }];
         let records = Mutex::new(Vec::new());
         assert_eq!(look(&mut watched, &records, 1_000), None, "nothing running");
         hb.begin(compose, 1_000);
-        assert_eq!(look(&mut watched, &records, 1_000 + 3_000_000), Some(1_000 + STAGE_LIMIT_NS + 1), "running, under the limit: a look when it passes it");
+        assert_eq!(
+            look(&mut watched, &records, 1_000 + 3_000_000),
+            Some(1_000 + STAGE_LIMIT_NS + 1),
+            "running, under the limit: a look when it passes it"
+        );
         assert!(records.lock().unwrap().is_empty());
         look(&mut watched, &records, 1_000 + 5_000_000);
         look(&mut watched, &records, 1_000 + 60_000_000);
         let r = records.lock().unwrap().clone();
         assert_eq!(r.len(), 1, "one record per unit");
-        assert_eq!((r[0].thread, r[0].what, r[0].seen_ns, r[0].long), ("stage", "compose", 60_000_000, true));
-        // A new unit over the limit is a new record.
+        assert_eq!(
+            (r[0].thread, r[0].what, r[0].seen_ns, r[0].long),
+            ("stage", "compose", 60_000_000, true)
+        );
         hb.end();
         hb.begin(compose, 100_000_000);
         look(&mut watched, &records, 100_000_000 + 4_500_000);
@@ -512,23 +626,29 @@ mod tests {
     fn until_recorded(dog: &Watchdog) {
         let deadline = std::time::Instant::now() + PATIENCE;
         while dog.records().is_empty() {
-            assert!(std::time::Instant::now() < deadline, "the unit was recorded");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the unit was recorded"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
 
     #[test]
     fn units_of_a_thread_with_a_deadline_that_end_in_time_never_wake_the_watchdog() {
-        // Two threads with deadlines: one whose limit no preemption of this test can reach (a
-        // short unit preempted past the Stage's 4 ms would rightly wake the watchdog), and one at
-        // the Stage's limit.
         let (quick, hb) = (Heartbeat::new("quick"), Heartbeat::new("stage"));
         let (step, compose) = (quick.label("step"), hb.label("compose"));
-        let (dog, mut deadlines) = Watchdog::start_with(Vec::new(), vec![(quick.clone(), 60 * NS_PER_SEC), (hb.clone(), STAGE_LIMIT_NS)]).expect("watchdog");
+        let (dog, mut deadlines) = Watchdog::start_with(
+            Vec::new(),
+            vec![
+                (quick.clone(), 60 * NS_PER_SEC),
+                (hb.clone(), STAGE_LIMIT_NS),
+            ],
+        )
+        .expect("watchdog");
         let mut d = deadlines.pop().expect("the Stage's deadline");
         let mut q = deadlines.pop().expect("the quick thread's deadline");
         let woke = dog.wakes();
-        // Fifty short turns: woken, a unit of 0.2 ms, blocked again.
         for _ in 0..50 {
             let now = now_ns();
             q.arm(now);
@@ -539,8 +659,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(dog.wakes(), woke, "units that end in time cost it nothing");
-        // A turn past the Stage's limit: its deadline wakes the watchdog, which records it with its
-        // name while it runs.
         let now = now_ns();
         d.arm(now);
         hb.begin(compose, now);
@@ -566,7 +684,9 @@ mod tests {
         let r = dog.stop();
         assert_eq!(r.len(), 1, "{r:?}");
         assert_eq!((r[0].thread, r[0].what), ("content", "step"));
-        // Long only past 50 ms, which a watchdog kept from a CPU may first look at.
-        assert!(r[0].seen_ns >= CONTENT_LIMIT_NS && r[0].long == (r[0].seen_ns > LONG_NS), "{r:?}");
+        assert!(
+            r[0].seen_ns >= CONTENT_LIMIT_NS && r[0].long == (r[0].seen_ns > LONG_NS),
+            "{r:?}"
+        );
     }
 }

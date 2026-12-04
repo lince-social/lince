@@ -1,14 +1,10 @@
 // non-lean-yet
-// Scope: mod lifecycle, mod custody, struct PublicationFixture, fn action.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 320, 444,
-//   752, 873, 882, 953, 1047.
 
 use super::*;
+#[path = "custody.rs"]
+mod custody;
 #[path = "lifecycle.rs"]
 mod lifecycle;
-#[path="custody.rs"]
-mod custody;
 use nucleus::transfer::receipt::{
     ApprovalRole, Command, Content as PublicContent, Document, EventRequest, EventSource,
     ScopeRequest, Stage,
@@ -810,8 +806,23 @@ fn real_publication_roundtrip_preserves_need_reported_and_settled_amounts_withou
         assert_eq!(document(&reader, &imported).await, history);
         let replay = import(&reader, &reader_person, "events:reader:repeat", &history).await;
         assert_eq!(imported, replay);
-        super::analysis::inspect_original_outcomes(&reader,&reader_person,&bundle.publication.scope.giver,&bundle.publication.scope.receiver,&f.engine).await;
-        custody::forwarded_receipts(&setup,&giver_receipt,&receiver_receipt,&received,&reader,&imported).await;
+        super::analysis::inspect_original_outcomes(
+            &reader,
+            &reader_person,
+            &bundle.publication.scope.giver,
+            &bundle.publication.scope.receiver,
+            &f.engine,
+        )
+        .await;
+        custody::forwarded_receipts(
+            &setup,
+            &giver_receipt,
+            &receiver_receipt,
+            &received,
+            &reader,
+            &imported,
+        )
+        .await;
         let foreign: i64 = store::sqlx::query_scalar("SELECT COUNT(*) FROM transfer_occurrence")
             .fetch_one(&reader.store.pool)
             .await

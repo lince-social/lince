@@ -101,7 +101,6 @@ impl SyncEvents {
     /// Waits for the next event. `ephemeral` enables the periodic tick.
     pub async fn next(&mut self, ephemeral: bool) -> Option<SyncEvent> {
         tokio::select! {
-            // An update or closure on an attached watcher schedules a presence refresh.
             Some(_) = async { Some(self.presence.as_mut()?.changed().await) } => Some(SyncEvent::Presence),
             fact = self.facts.recv() => match fact {
                 Ok(fact) => Some(self.fact_batch(fact)),

@@ -18,11 +18,18 @@ use crate::time::{Ns, now_ns};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::Mutex;
-use wayland_client::protocol::{wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_surface, wl_touch};
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
 use wayland_client::backend::ObjectId;
-use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
-use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
+use wayland_client::protocol::{
+    wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat,
+    wl_surface, wl_touch,
+};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{
+    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+};
+use wayland_protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
+};
 
 /// Highest `wl_seat` version the reader understands (9: `axis_relative_direction`).
 const SEAT_VERSION: u32 = 9;
@@ -32,18 +39,38 @@ const SEAT_VERSION: u32 = 9;
 pub enum SeatEvent {
     /// The keymap as XKB text (v1).
     Keymap(String),
-    Key { code: u32, pressed: bool, t: Ns },
+    Key {
+        code: u32,
+        pressed: bool,
+        t: Ns,
+    },
     /// `[depressed, latched, locked, group]`.
-    Modifiers { masks: [u32; 4] },
+    Modifiers {
+        masks: [u32; 4],
+    },
     /// Repeats per second (0: off) and delay in ms.
-    Repeat { rate_hz: u32, delay_ms: u32 },
+    Repeat {
+        rate_hz: u32,
+        delay_ms: u32,
+    },
     /// The keyboard left this client's windows: held keys count as released.
     KeyboardLeft,
     /// The pointer on output `output` at a surface-local point (logical px).
-    Pointer { output: usize, pos: [f64; 2], kind: PointerCtl, t: Ns },
+    Pointer {
+        output: usize,
+        pos: [f64; 2],
+        kind: PointerCtl,
+        t: Ns,
+    },
     /// A touch point on output `output` at a surface-local point (logical px; an `Up` at where the
     /// point was last; a `Cancel` takes every point).
-    Touch { output: usize, id: u32, phase: TouchPhase, pos: [f64; 2], t: Ns },
+    Touch {
+        output: usize,
+        id: u32,
+        phase: TouchPhase,
+        pos: [f64; 2],
+        t: Ns,
+    },
     /// The end of one set of touch events (`wl_touch.frame`).
     TouchFrame,
 }
@@ -104,7 +131,10 @@ struct SeatState {
 }
 
 impl SeatState {
-    fn output_of(&self, surface: &wayland_client::protocol::wl_surface::WlSurface) -> Option<usize> {
+    fn output_of(
+        &self,
+        surface: &wayland_client::protocol::wl_surface::WlSurface,
+    ) -> Option<usize> {
         let ptr = surface.id().as_ptr() as usize;
         self.surfaces.iter().position(|&s| s == ptr)
     }
@@ -116,7 +146,12 @@ impl SeatState {
         }
         let acc = std::mem::take(&mut self.axis);
         if let Some((output, pos)) = self.pointer_at {
-            self.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Axis(acc.frame), t: acc.t });
+            self.out.push(SeatEvent::Pointer {
+                output,
+                pos,
+                kind: PointerCtl::Axis(acc.frame),
+                t: acc.t,
+            });
         }
     }
 }
@@ -126,7 +161,11 @@ impl SeatState {
 pub fn wl_time_ns(ms: u32) -> Ns {
     let now = now_ns();
     let age = ((now / 1_000_000) as u32).wrapping_sub(ms);
-    if age < 10_000 { now.saturating_sub(u64::from(age) * 1_000_000) } else { now }
+    if age < 10_000 {
+        now.saturating_sub(u64::from(age) * 1_000_000)
+    } else {
+        now
+    }
 }
 
 /// Reads the keymap the parent compositor shared (a memory file of `size` bytes).
@@ -151,14 +190,34 @@ fn read_keymap(fd: OwnedFd, size: u32) -> Option<String> {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
-    fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        let wl_registry::Event::Global { name, interface, version } = event else {
+    fn event(
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        else {
             return;
         };
         match interface.as_str() {
-            // The first seat: a window toolkit's own seat is the same one.
-            "wl_seat" if state.seat.is_none() => state.seat = Some(registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(SEAT_VERSION), qh, ())),
-            "zwp_relative_pointer_manager_v1" if state.relative_manager.is_none() => state.relative_manager = Some(registry.bind(name, 1, qh, ())),
+            "wl_seat" if state.seat.is_none() => {
+                state.seat = Some(registry.bind::<wl_seat::WlSeat, _, _>(
+                    name,
+                    version.min(SEAT_VERSION),
+                    qh,
+                    (),
+                ))
+            }
+            "zwp_relative_pointer_manager_v1" if state.relative_manager.is_none() => {
+                state.relative_manager = Some(registry.bind(name, 1, qh, ()))
+            }
             "zwp_pointer_constraints_v1" => {
                 if let Ok(mut p) = state.lock_parts.lock()
                     && p.constraints.is_none()
@@ -166,7 +225,6 @@ impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
                     p.constraints = Some(registry.bind(name, 1, qh, ()));
                 }
             }
-            // For a confinement's region (DS-40); version 1 has `create_region`.
             "wl_compositor" => {
                 if let Ok(mut p) = state.lock_parts.lock()
                     && p.compositor.is_none()
@@ -180,8 +238,18 @@ impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
 }
 
 impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
-    fn event(state: &mut Self, seat: &wl_seat::WlSeat, event: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = event else {
+    fn event(
+        state: &mut Self,
+        seat: &wl_seat::WlSeat,
+        event: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(caps),
+        } = event
+        else {
             return;
         };
         let release = seat.version() >= 3;
@@ -227,7 +295,13 @@ impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
                 t.release();
             }
             if let Some(&(_, output, pos)) = state.touches.first() {
-                state.out.push(SeatEvent::Touch { output, id: 0, phase: TouchPhase::Cancel, pos, t: now_ns() });
+                state.out.push(SeatEvent::Touch {
+                    output,
+                    id: 0,
+                    phase: TouchPhase::Cancel,
+                    pos,
+                    t: now_ns(),
+                });
             }
             state.touches.clear();
         }
@@ -235,32 +309,70 @@ impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
 }
 
 impl Dispatch<wl_touch::WlTouch, ()> for SeatState {
-    fn event(state: &mut Self, _: &wl_touch::WlTouch, event: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wl_touch::Event::Down { time, surface, id, x, y, .. } => {
+            wl_touch::Event::Down {
+                time,
+                surface,
+                id,
+                x,
+                y,
+                ..
+            } => {
                 if let Some(output) = state.output_of(&surface) {
                     state.touches.retain(|t| t.0 != id);
                     state.touches.push((id, output, [x, y]));
-                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Down, pos: [x, y], t: wl_time_ns(time) });
+                    state.out.push(SeatEvent::Touch {
+                        output,
+                        id: id as u32,
+                        phase: TouchPhase::Down,
+                        pos: [x, y],
+                        t: wl_time_ns(time),
+                    });
                 }
             }
             wl_touch::Event::Motion { time, id, x, y } => {
                 if let Some(t) = state.touches.iter_mut().find(|t| t.0 == id) {
                     t.2 = [x, y];
                     let (output, pos) = (t.1, t.2);
-                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Motion, pos, t: wl_time_ns(time) });
+                    state.out.push(SeatEvent::Touch {
+                        output,
+                        id: id as u32,
+                        phase: TouchPhase::Motion,
+                        pos,
+                        t: wl_time_ns(time),
+                    });
                 }
             }
             wl_touch::Event::Up { time, id, .. } => {
                 if let Some(k) = state.touches.iter().position(|t| t.0 == id) {
                     let (_, output, pos) = state.touches.remove(k);
-                    state.out.push(SeatEvent::Touch { output, id: id as u32, phase: TouchPhase::Up, pos, t: wl_time_ns(time) });
+                    state.out.push(SeatEvent::Touch {
+                        output,
+                        id: id as u32,
+                        phase: TouchPhase::Up,
+                        pos,
+                        t: wl_time_ns(time),
+                    });
                 }
             }
             wl_touch::Event::Frame => state.out.push(SeatEvent::TouchFrame),
             wl_touch::Event::Cancel => {
                 if let Some(&(_, output, pos)) = state.touches.first() {
-                    state.out.push(SeatEvent::Touch { output, id: 0, phase: TouchPhase::Cancel, pos, t: now_ns() });
+                    state.out.push(SeatEvent::Touch {
+                        output,
+                        id: 0,
+                        phase: TouchPhase::Cancel,
+                        pos,
+                        t: now_ns(),
+                    });
                 }
                 state.touches.clear();
             }
@@ -270,24 +382,53 @@ impl Dispatch<wl_touch::WlTouch, ()> for SeatState {
 }
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for SeatState {
-    fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wl_keyboard::Event::Keymap { format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1), fd, size } => {
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
+                fd,
+                size,
+            } => {
                 if let Some(text) = read_keymap(fd, size) {
                     state.out.push(SeatEvent::Keymap(text));
                 }
             }
-            wl_keyboard::Event::Key { time, key, state: WEnum::Value(s), .. } => {
-                state.out.push(SeatEvent::Key { code: key, pressed: s == wl_keyboard::KeyState::Pressed, t: wl_time_ns(time) });
+            wl_keyboard::Event::Key {
+                time,
+                key,
+                state: WEnum::Value(s),
+                ..
+            } => {
+                state.out.push(SeatEvent::Key {
+                    code: key,
+                    pressed: s == wl_keyboard::KeyState::Pressed,
+                    t: wl_time_ns(time),
+                });
             }
-            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
-                state.out.push(SeatEvent::Modifiers { masks: [mods_depressed, mods_latched, mods_locked, group] });
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
+                state.out.push(SeatEvent::Modifiers {
+                    masks: [mods_depressed, mods_latched, mods_locked, group],
+                });
             }
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                state.out.push(SeatEvent::Repeat { rate_hz: rate.max(0) as u32, delay_ms: delay.max(0) as u32 });
+                state.out.push(SeatEvent::Repeat {
+                    rate_hz: rate.max(0) as u32,
+                    delay_ms: delay.max(0) as u32,
+                });
             }
-            // Keys held at enter are not presses (the protocol); the modifiers event that follows
-            // gives the state.
             wl_keyboard::Event::Leave { .. } => state.out.push(SeatEvent::KeyboardLeft),
             _ => {}
         }
@@ -295,42 +436,94 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for SeatState {
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
-    fn event(state: &mut Self, pointer: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        pointer: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         let now = now_ns();
         match event {
-            wl_pointer::Event::Enter { surface, surface_x, surface_y, .. } => {
-                state.pointer_at = state.output_of(&surface).map(|o| (o, [surface_x, surface_y]));
+            wl_pointer::Event::Enter {
+                surface,
+                surface_x,
+                surface_y,
+                ..
+            } => {
+                state.pointer_at = state
+                    .output_of(&surface)
+                    .map(|o| (o, [surface_x, surface_y]));
                 if let Some((output, pos)) = state.pointer_at {
-                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Motion, t: now });
+                    state.out.push(SeatEvent::Pointer {
+                        output,
+                        pos,
+                        kind: PointerCtl::Motion,
+                        t: now,
+                    });
                 }
             }
             wl_pointer::Event::Leave { .. } => {
                 state.flush_axis();
-                // The Stage ends hover and tells the program that had the pointer (DS-40).
                 if let Some((output, pos)) = state.pointer_at.take() {
-                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Leave, t: now });
+                    state.out.push(SeatEvent::Pointer {
+                        output,
+                        pos,
+                        kind: PointerCtl::Leave,
+                        t: now,
+                    });
                 }
             }
-            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
+            wl_pointer::Event::Motion {
+                time,
+                surface_x,
+                surface_y,
+            } => {
                 if let Some((output, pos)) = state.pointer_at.as_mut() {
                     *pos = [surface_x, surface_y];
                     let (output, pos) = (*output, *pos);
-                    state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Motion, t: wl_time_ns(time) });
+                    state.out.push(SeatEvent::Pointer {
+                        output,
+                        pos,
+                        kind: PointerCtl::Motion,
+                        t: wl_time_ns(time),
+                    });
                 }
             }
-            wl_pointer::Event::Button { time, button, state: WEnum::Value(s), .. } => {
+            wl_pointer::Event::Button {
+                time,
+                button,
+                state: WEnum::Value(s),
+                ..
+            } => {
                 if let Some((output, pos)) = state.pointer_at {
-                    let kind = if s == wl_pointer::ButtonState::Pressed { PointerCtl::Press { button } } else { PointerCtl::Release { button } };
-                    state.out.push(SeatEvent::Pointer { output, pos, kind, t: wl_time_ns(time) });
+                    let kind = if s == wl_pointer::ButtonState::Pressed {
+                        PointerCtl::Press { button }
+                    } else {
+                        PointerCtl::Release { button }
+                    };
+                    state.out.push(SeatEvent::Pointer {
+                        output,
+                        pos,
+                        kind,
+                        t: wl_time_ns(time),
+                    });
                 }
             }
-            wl_pointer::Event::Axis { time, axis: WEnum::Value(axis), value } => {
+            wl_pointer::Event::Axis {
+                time,
+                axis: WEnum::Value(axis),
+                value,
+            } => {
                 let k = usize::from(axis == wl_pointer::Axis::VerticalScroll);
                 state.axis.frame.delta[k] += value as f32;
                 state.axis.t = wl_time_ns(time);
                 state.axis.any = true;
             }
-            wl_pointer::Event::AxisSource { axis_source: WEnum::Value(source) } => {
+            wl_pointer::Event::AxisSource {
+                axis_source: WEnum::Value(source),
+            } => {
                 state.axis.frame.source = match source {
                     wl_pointer::AxisSource::Finger => AxisSource::Finger,
                     wl_pointer::AxisSource::Continuous => AxisSource::Continuous,
@@ -339,27 +532,39 @@ impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
                 };
                 state.axis.any = true;
             }
-            wl_pointer::Event::AxisStop { time, axis: WEnum::Value(axis) } => {
+            wl_pointer::Event::AxisStop {
+                time,
+                axis: WEnum::Value(axis),
+            } => {
                 state.axis.frame.stop[usize::from(axis == wl_pointer::Axis::VerticalScroll)] = true;
                 state.axis.t = wl_time_ns(time);
                 state.axis.any = true;
             }
-            wl_pointer::Event::AxisDiscrete { axis: WEnum::Value(axis), discrete } => {
-                // Versions 5–7: whole steps (from 8 on, `axis_value120` replaces it).
-                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] += discrete as f32;
+            wl_pointer::Event::AxisDiscrete {
+                axis: WEnum::Value(axis),
+                discrete,
+            } => {
+                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] +=
+                    discrete as f32;
                 state.axis.any = true;
             }
-            wl_pointer::Event::AxisValue120 { axis: WEnum::Value(axis), value120 } => {
-                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] += value120 as f32 / 120.0;
+            wl_pointer::Event::AxisValue120 {
+                axis: WEnum::Value(axis),
+                value120,
+            } => {
+                state.axis.frame.steps[usize::from(axis == wl_pointer::Axis::VerticalScroll)] +=
+                    value120 as f32 / 120.0;
                 state.axis.any = true;
             }
-            wl_pointer::Event::AxisRelativeDirection { direction: WEnum::Value(d), .. } => {
+            wl_pointer::Event::AxisRelativeDirection {
+                direction: WEnum::Value(d),
+                ..
+            } => {
                 state.axis.frame.inverted = d == wl_pointer::AxisRelativeDirection::Inverted;
             }
             wl_pointer::Event::Frame => state.flush_axis(),
             _ => {}
         }
-        // Before version 5 there are no frames: each axis event is its own frame.
         if pointer.version() < 5 {
             state.flush_axis();
         }
@@ -367,46 +572,125 @@ impl Dispatch<wl_pointer::WlPointer, ()> for SeatState {
 }
 
 impl Dispatch<wl_callback::WlCallback, ()> for SeatState {
-    fn event(_: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1, ()> for SeatState {
-    fn event(_: &mut Self, _: &zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1, _: zwp_relative_pointer_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1,
+        _: zwp_relative_pointer_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for SeatState {
     /// Relative motion, accelerated and not, in the parent's logical px, with its µs time: what a
     /// game's mouse look reads (DS-39). The absolute motion comes on its own (`wl_pointer.motion`),
     /// unless the parent's pointer is locked, when only this comes.
-    fn event(state: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let zwp_relative_pointer_v1::Event::RelativeMotion { utime_hi, utime_lo, dx, dy, dx_unaccel, dy_unaccel } = event else {
+    fn event(
+        state: &mut Self,
+        _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
+        event: zwp_relative_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let zwp_relative_pointer_v1::Event::RelativeMotion {
+            utime_hi,
+            utime_lo,
+            dx,
+            dy,
+            dx_unaccel,
+            dy_unaccel,
+        } = event
+        else {
             return;
         };
         if let Some((output, pos)) = state.pointer_at {
             let us = (u64::from(utime_hi) << 32) | u64::from(utime_lo);
-            state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Relative { delta: [dx, dy], unaccel: [dx_unaccel, dy_unaccel] }, t: wl_time_us_ns(us) });
+            state.out.push(SeatEvent::Pointer {
+                output,
+                pos,
+                kind: PointerCtl::Relative {
+                    delta: [dx, dy],
+                    unaccel: [dx_unaccel, dy_unaccel],
+                },
+                t: wl_time_us_ns(us),
+            });
         }
     }
 }
 
 impl Dispatch<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1, ()> for SeatState {
-    fn event(_: &mut Self, _: &zwp_pointer_constraints_v1::ZwpPointerConstraintsV1, _: zwp_pointer_constraints_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &zwp_pointer_constraints_v1::ZwpPointerConstraintsV1,
+        _: zwp_pointer_constraints_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for SeatState {
-    fn event(_: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, _: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &zwp_locked_pointer_v1::ZwpLockedPointerV1,
+        _: zwp_locked_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for SeatState {
-    fn event(_: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, _: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+        _: zwp_confined_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wl_compositor::WlCompositor, ()> for SeatState {
-    fn event(_: &mut Self, _: &wl_compositor::WlCompositor, _: wl_compositor::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_compositor::WlCompositor,
+        _: wl_compositor::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wl_region::WlRegion, ()> for SeatState {
-    fn event(_: &mut Self, _: &wl_region::WlRegion, _: wl_region::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_region::WlRegion,
+        _: wl_region::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 /// The parent compositor's µs time of a relative motion on the Stage's clock: the same instant
@@ -414,7 +698,11 @@ impl Dispatch<wl_region::WlRegion, ()> for SeatState {
 pub fn wl_time_us_ns(us: u64) -> Ns {
     let now = now_ns();
     let t = us.saturating_mul(1_000);
-    if now.abs_diff(t) < 10_000_000_000 { t.min(now) } else { now }
+    if now.abs_diff(t) < 10_000_000_000 {
+        t.min(now)
+    } else {
+        now
+    }
 }
 
 /// The seat reader: its queue and state, on the Stage's thread.
@@ -430,7 +718,9 @@ pub struct SeatReader {
 
 impl std::fmt::Debug for SeatReader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SeatReader").field("seat", &self.state.seat.is_some()).finish()
+        f.debug_struct("SeatReader")
+            .field("seat", &self.state.seat.is_some())
+            .finish()
     }
 }
 
@@ -438,21 +728,46 @@ impl SeatReader {
     /// Binds the seat on a queue of `conn`. `surfaces` are the windows' `wl_surface` proxy
     /// addresses, by output. The first keymap and repeat settings are read before this returns
     /// (round trips, start-up only), into `out`.
-    pub fn start(conn: Connection, surfaces: Vec<usize>, out: &mut Vec<SeatEvent>) -> Result<SeatReader, String> {
+    pub fn start(
+        conn: Connection,
+        surfaces: Vec<usize>,
+        out: &mut Vec<SeatEvent>,
+    ) -> Result<SeatReader, String> {
         let mut queue: EventQueue<SeatState> = conn.new_event_queue();
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
         let lock_parts = Arc::new(Mutex::new(LockParts::default()));
-        let mut state = SeatState { seat: None, keyboard: None, pointer: None, touch: None, touches: Vec::new(), relative_manager: None, relative: None, lock_parts: lock_parts.clone(), surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
-        // The globals; then the seat's capabilities; then the keyboard's keymap and repeat.
+        let mut state = SeatState {
+            seat: None,
+            keyboard: None,
+            pointer: None,
+            touch: None,
+            touches: Vec::new(),
+            relative_manager: None,
+            relative: None,
+            lock_parts: lock_parts.clone(),
+            surfaces,
+            pointer_at: None,
+            axis: AxisAcc::default(),
+            out: Vec::new(),
+        };
         for _ in 0..3 {
-            queue.roundtrip(&mut state).map_err(|e| format!("wayland roundtrip: {e}"))?;
+            queue
+                .roundtrip(&mut state)
+                .map_err(|e| format!("wayland roundtrip: {e}"))?;
         }
         if state.seat.is_none() {
             return Err("the host compositor has no seat".into());
         }
         out.append(&mut state.out);
-        Ok(SeatReader { conn, qh, queue, state, lock_parts, held: Mutex::new(None) })
+        Ok(SeatReader {
+            conn,
+            qh,
+            queue,
+            state,
+            lock_parts,
+            held: Mutex::new(None),
+        })
     }
 
     /// Dispatches what was read for the seat's queue (by the Stage's read, or any other reader of
@@ -481,7 +796,10 @@ impl SeatReader {
             }
             Some(region)
         };
-        if let (Some((surface, ParentConstraint::Confine(rects))), Some(Held::Confined(confined, on))) = (&constraint, held.as_ref())
+        if let (
+            Some((surface, ParentConstraint::Confine(rects))),
+            Some(Held::Confined(confined, on)),
+        ) = (&constraint, held.as_ref())
             && *on == surface.id()
         {
             if let Some(r) = region(rects) {
@@ -501,10 +819,13 @@ impl SeatReader {
         {
             let lifetime = zwp_pointer_constraints_v1::Lifetime::Persistent;
             *held = Some(match c {
-                ParentConstraint::Lock => Held::Locked(k.lock_pointer(surface, p, None, lifetime, &self.qh, ())),
+                ParentConstraint::Lock => {
+                    Held::Locked(k.lock_pointer(surface, p, None, lifetime, &self.qh, ()))
+                }
                 ParentConstraint::Confine(rects) => {
                     let r = region(&rects);
-                    let confined = k.confine_pointer(surface, p, r.as_ref(), lifetime, &self.qh, ());
+                    let confined =
+                        k.confine_pointer(surface, p, r.as_ref(), lifetime, &self.qh, ());
                     if let Some(r) = r {
                         r.destroy();
                     }
@@ -516,7 +837,6 @@ impl SeatReader {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,9 +846,11 @@ mod tests {
         let now = now_ns();
         let ms = (now / 1_000_000) as u32;
         let t = wl_time_ns(ms.wrapping_sub(5));
-        // Milliseconds are whole: the instant is known to within one.
-        assert!(now.saturating_sub(t) >= 4_000_000 && now.saturating_sub(t) < 7_000_000, "5 ms ago: {}", now.saturating_sub(t));
-        // A clock that does not agree: now.
+        assert!(
+            now.saturating_sub(t) >= 4_000_000 && now.saturating_sub(t) < 7_000_000,
+            "5 ms ago: {}",
+            now.saturating_sub(t)
+        );
         let t = wl_time_ns(ms.wrapping_add(1_000_000));
         assert!(t >= now);
     }
@@ -563,12 +885,17 @@ mod tests {
             }
         }
         let Some(text) = keymap else {
-            return; // a seat without a keyboard
+            return;
         };
         let mut kb = crate::input::keyboard::Keyboard::new();
         let t1 = std::time::Instant::now();
-        kb.set_keymap(&text).expect("the compositor's keymap compiles");
-        eprintln!("seat bound and read in {started:?}; keymap of {} bytes compiled in {:?}; repeat {repeat:?}", text.len(), t1.elapsed());
+        kb.set_keymap(&text)
+            .expect("the compositor's keymap compiles");
+        eprintln!(
+            "seat bound and read in {started:?}; keymap of {} bytes compiled in {:?}; repeat {repeat:?}",
+            text.len(),
+            t1.elapsed()
+        );
         drop(reader);
     }
 

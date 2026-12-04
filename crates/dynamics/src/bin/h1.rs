@@ -11,14 +11,19 @@
 //! Usage: `dynamics-h1 [--cards N] [--links M] [--iterations K] [--scene spiral|spread] [--json]`
 //! Output: a summary on stderr; with `--json`, one JSON object on stdout.
 
-use lince_dynamics::{AreaSpec, BodySpec, GraphLayout, Outbox, Pose, World, WorldCmd, WorldSettings};
+use lince_dynamics::{
+    AreaSpec, BodySpec, GraphLayout, Outbox, Pose, World, WorldCmd, WorldSettings,
+};
 use std::time::Instant;
 
 struct Lcg(u64);
 
 impl Lcg {
     fn f(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
     }
 
@@ -135,37 +140,69 @@ fn overlaps(w: &World, half: [f64; 2], skip: Option<u32>) -> (usize, f64, f64) {
 
 fn main() {
     let cards: u32 = arg("--cards").and_then(|v| v.parse().ok()).unwrap_or(1_000);
-    let links: u32 = arg("--links").and_then(|v| v.parse().ok()).unwrap_or(2 * cards);
-    let iterations: u8 = arg("--iterations").and_then(|v| v.parse().ok()).unwrap_or(4);
+    let links: u32 = arg("--links")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2 * cards);
+    let iterations: u8 = arg("--iterations")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4);
     let json = std::env::args().any(|a| a == "--json");
-    // `spread`: the cards far apart on a grid, no layout, kept awake by a faint pull: the solver's
-    // cost per awake body with no contacts (an exploratory floor, not H1).
     let spread = arg("--scene").as_deref() == Some("spread");
-    // `spiral`: the cards start where the Stage seeds a graph's cards (a golden-angle spiral, no
-    // overlap) instead of at random in the box (where many start on top of each other).
     let spiral = arg("--scene").as_deref() == Some("spiral");
 
-    let mut w = World::new(1, WorldSettings { solver_iterations: iterations, ..WorldSettings::default() });
+    let mut w = World::new(
+        1,
+        WorldSettings {
+            solver_iterations: iterations,
+            ..WorldSettings::default()
+        },
+    );
     let mut out = Outbox::default();
     let mut rng = Lcg(0x5eed_0001);
     let mut g = AreaSpec::rect([0.0, 0.0], [200_000.0, 200_000.0]);
     if spread {
-        g.forces.push(lince_dynamics::Force { kind: lince_dynamics::ForceKind::Attract, law: lince_dynamics::ForceLaw::Simple, strength: 50.0, target: None });
-        g.selector = Some(std::sync::Arc::new(lince_dynamics::RecordSet::from_query_order(0..cards as u64)));
+        g.forces.push(lince_dynamics::Force {
+            kind: lince_dynamics::ForceKind::Attract,
+            law: lince_dynamics::ForceLaw::Simple,
+            strength: 50.0,
+            target: None,
+        });
+        g.selector = Some(std::sync::Arc::new(
+            lince_dynamics::RecordSet::from_query_order(0..cards as u64),
+        ));
     } else {
         g.graph = Some(GraphLayout::default());
     }
-    w.apply(WorldCmd::SetArea { area: 1, spec: Box::new(g) }, &mut out);
+    w.apply(
+        WorldCmd::SetArea {
+            area: 1,
+            spec: Box::new(g),
+        },
+        &mut out,
+    );
     let side = (cards as f64).sqrt().ceil() as u32;
     for i in 0..cards {
         let mut spec = if spread {
-            BodySpec::card((i % side) as f64 * 1_000.0 - 50_000.0, (i / side) as f64 * 1_000.0 - 50_000.0, 280.0, 112.0)
+            BodySpec::card(
+                (i % side) as f64 * 1_000.0 - 50_000.0,
+                (i / side) as f64 * 1_000.0 - 50_000.0,
+                280.0,
+                112.0,
+            )
         } else if spiral {
             let c = (3.0 * 304.0 * 136.0 / std::f64::consts::PI).sqrt();
-            let (r, a) = (c * (i as f64 + 0.5).sqrt(), i as f64 * 2.399_963_229_728_653);
+            let (r, a) = (
+                c * (i as f64 + 0.5).sqrt(),
+                i as f64 * 2.399_963_229_728_653,
+            );
             BodySpec::card(r * a.cos(), r * a.sin(), 280.0, 112.0)
         } else {
-            BodySpec::card(rng.f() * 8_000.0 - 4_000.0, rng.f() * 5_000.0 - 2_500.0, 280.0, 112.0)
+            BodySpec::card(
+                rng.f() * 8_000.0 - 4_000.0,
+                rng.f() * 5_000.0 - 2_500.0,
+                280.0,
+                112.0,
+            )
         };
         spec.record = Some(i as u64);
         w.apply(WorldCmd::AddBody { row: i, spec }, &mut out);
@@ -194,7 +231,11 @@ fn main() {
     let mut unread: Vec<(u32, Pose, lince_dynamics::Vel)> = Vec::new();
     let mut merge_scratch = Vec::new();
     let gone: std::collections::HashSet<u32> = std::collections::HashSet::new();
-    let mut run = |w: &mut World, phase: &mut Phase, steps: usize, skip: Option<u32>, drive: &mut dyn FnMut(&mut World, usize, &mut Outbox)| {
+    let mut run = |w: &mut World,
+                   phase: &mut Phase,
+                   steps: usize,
+                   skip: Option<u32>,
+                   drive: &mut dyn FnMut(&mut World, usize, &mut Outbox)| {
         let broad0 = w.broad_phase().map_or(0, |b| b.1);
         for k in 0..steps {
             drive(w, k, &mut out);
@@ -205,11 +246,14 @@ fn main() {
             w.drain_changed(&mut poses);
             poses.sort_unstable_by_key(|e| e.0);
             let t2 = Instant::now();
-            // A reader at 60 Hz takes every other snapshot: the one it skipped is merged into the
-            // next (the thread's `merge_unread`, keeping rows of live worlds: a hash lookup each).
             if k % 2 == 1 {
                 let t3 = Instant::now();
-                lince_wire::merge_unread(&mut poses, &unread, |row| !gone.contains(&row), &mut merge_scratch);
+                lince_wire::merge_unread(
+                    &mut poses,
+                    &unread,
+                    |row| !gone.contains(&row),
+                    &mut merge_scratch,
+                );
                 phase.merge_ns.push((Instant::now() - t3).as_nanos() as u64);
                 phase.merged_rows += poses.len() as u64;
             } else {
@@ -231,7 +275,15 @@ fn main() {
                 phase.broad_pairs += pairs as u64;
             }
             if let Some(seen) = w.seen() {
-                for (k, t) in [seen.broad_ns, seen.contacts_ns, seen.solve_ns, seen.sleep_ns].into_iter().enumerate() {
+                for (k, t) in [
+                    seen.broad_ns,
+                    seen.contacts_ns,
+                    seen.solve_ns,
+                    seen.sleep_ns,
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     phase.plane_ns[k] += t;
                 }
             }
@@ -249,11 +301,13 @@ fn main() {
     run(&mut w, &mut layout, 1_200, None, &mut |_, _, _| {});
     let heat_after_layout = w.heat(1).unwrap_or(0.0);
 
-    // The card nearest the cluster's centre, dragged along a 1,200-unit diagonal over 4 s.
     let mut all = Vec::new();
     w.all_poses(&mut all);
     let n = all.len().max(1) as f64;
-    let c = [all.iter().map(|e| e.1.pos[0]).sum::<f64>() / n, all.iter().map(|e| e.1.pos[1]).sum::<f64>() / n];
+    let c = [
+        all.iter().map(|e| e.1.pos[0]).sum::<f64>() / n,
+        all.iter().map(|e| e.1.pos[1]).sum::<f64>() / n,
+    ];
     let dragged = all.iter().min_by(|a, b| {
         let da = (a.1.pos[0] - c[0]).powi(2) + (a.1.pos[1] - c[1]).powi(2);
         let db = (b.1.pos[0] - c[0]).powi(2) + (b.1.pos[1] - c[1]).powi(2);
@@ -267,7 +321,14 @@ fn main() {
         let target = Pose::flat(from[0] + 848.0 * t, from[1] + 848.0 * t);
         w.apply(WorldCmd::Hold { row, target }, out);
         if k == 479 {
-            w.apply(WorldCmd::Release { row, vel: None, cancel: false }, out);
+            w.apply(
+                WorldCmd::Release {
+                    row,
+                    vel: None,
+                    cancel: false,
+                },
+                out,
+            );
         }
     });
     let mut both = Phase::default();
@@ -303,14 +364,22 @@ fn main() {
             "rapier3d-f64"
         },
         cfg!(feature = "block-solver"),
-        if cfg!(debug_assertions) { "debug" } else { "release" },
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        },
         cfg!(target_feature = "avx2"),
         loadavg.trim(),
         layout.summary("layout_10s"),
         drag.summary("drag_4s"),
         both.summary("all"),
     );
-    for (name, p) in [("layout 10 s", &layout), ("drag 4 s", &drag), ("all", &both)] {
+    for (name, p) in [
+        ("layout 10 s", &layout),
+        ("drag 4 s", &drag),
+        ("all", &both),
+    ] {
         let mut s = p.step_ns.clone();
         s.sort_unstable();
         let mean = s.iter().sum::<u64>() as f64 / s.len().max(1) as f64;

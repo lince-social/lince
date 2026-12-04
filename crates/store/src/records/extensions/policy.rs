@@ -94,7 +94,6 @@ pub(super) async fn check_set(
         .map(from_str::<Value>)
         .transpose()
         .map_err(|error| protocol(error.to_string()))?;
-    // The first outcome sets its fields before the signed outcome row exists.
     if original.as_ref() == Some(fields) || (namespace == outcome::NAMESPACE && original.is_none())
     {
         Ok(())

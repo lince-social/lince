@@ -29,7 +29,11 @@ use crate::scene::alloc::ArenaRange;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags, surface_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
-use crate::surfaces::{Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags};
+use crate::surfaces::{
+    Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ExplicitSync, ImportError,
+    PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface,
+    drm_format, presentation_flags,
+};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use rustix::event::epoll;
@@ -113,7 +117,13 @@ fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<Up
             }
             ok &= (job.copy)(*r, &mut bytes[at..], stride);
         }
-        tx.send(UploadDone { surface: job.surface, serial: job.serial, mem: job.mem, rects: std::mem::take(&mut job.rects), ok });
+        tx.send(UploadDone {
+            surface: job.surface,
+            serial: job.serial,
+            mem: job.mem,
+            rects: std::mem::take(&mut job.rects),
+            ok,
+        });
         tx.flush();
     }
 }
@@ -122,7 +132,10 @@ fn upload_worker(wake: Arc<Wake>, mut rx: Receiver<UploadJob>, mut tx: Sender<Up
 enum BufKind {
     /// `desc`: the program's description with the Stage's own copies of its fds, for the display
     /// planes (P-11); `None` when they could not be duplicated (never offered to a plane).
-    Dmabuf { tex: u32, desc: Option<Box<DmabufDesc>> },
+    Dmabuf {
+        tex: u32,
+        desc: Option<Box<DmabufDesc>>,
+    },
     Shm(ShmDesc),
 }
 
@@ -400,8 +413,18 @@ fn read_cursor(desc: &ShmDesc, hotspot: [i32; 2]) -> Option<crate::host::CursorI
     if !(desc.copy)([0, 0, w as i32, h as i32], &mut bytes, w as usize * 4) {
         return None;
     }
-    let argb: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|p| u32::from_le_bytes(*p) | if opaque { 0xFF00_0000 } else { 0 }).collect();
-    Some(crate::host::CursorImage { width: w, height: h, hotspot, argb: argb.into() })
+    let argb: Vec<u32> = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| u32::from_le_bytes(*p) | if opaque { 0xFF00_0000 } else { 0 })
+        .collect();
+    Some(crate::host::CursorImage {
+        width: w,
+        height: h,
+        hotspot,
+        argb: argb.into(),
+    })
 }
 
 /// Program buffers on the host's display planes (P-11): a buffer a plane shows is given back to its
@@ -447,7 +470,9 @@ pub(crate) struct OnOverlay {
 impl Planes {
     /// Whether the window at placement `row` is on an overlay plane of output `o`.
     pub(crate) fn on_overlay(&self, o: usize, row: Row) -> bool {
-        self.overlays.get(o).is_some_and(|v| v.iter().any(|u| u.row == row))
+        self.overlays
+            .get(o)
+            .is_some_and(|v| v.iter().any(|u| u.row == row))
     }
 
     pub(crate) fn set_overlay_due(&mut self, o: usize, due: bool) {
@@ -475,19 +500,26 @@ impl Surfaces {
     /// without alpha, or an opaque region over all of `size`, its logical size): what the plane
     /// step may put on a plane (P-11). `None` for a shared-memory surface, an inverted buffer or one
     /// whose description was not kept.
-    pub(crate) fn direct_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 4], bool)> {
+    pub(crate) fn direct_buffer(
+        &self,
+        surface: u64,
+        size: [f32; 2],
+    ) -> Option<(u64, [u32; 4], bool)> {
         let s = self.surfaces.get(&surface)?;
         let buffer = s.current?;
         let b = self.buffers.get(&buffer)?;
-        let BufKind::Dmabuf { desc: Some(desc), .. } = &b.kind else {
+        let BufKind::Dmabuf {
+            desc: Some(desc), ..
+        } = &b.kind
+        else {
             return None;
         };
         if b.y_inverted {
             return None;
         }
-        // Untransformed, cropped (or not) to whole pixels: a plane takes the source as it is.
         let src = s.view.plane_source(b.size)?;
-        let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888) || self.region_covers(surface, size);
+        let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888)
+            || self.region_covers(surface, size);
         Some((buffer, src, opaque))
     }
 
@@ -504,9 +536,17 @@ impl Surfaces {
     /// `LATCH_HISTORY` buffers within `ANIMATING_NS` to come onto a plane, and stays (`staying`:
     /// it is on one now) until it has latched nothing for `QUIET_NS`; the gap between the two keeps
     /// a window that draws in bursts from moving onto a plane and off it again and again.
-    pub(crate) fn overlay_buffer(&self, surface: u64, size: [f32; 2], now: Ns, staying: bool) -> Option<(u64, [u32; 4])> {
+    pub(crate) fn overlay_buffer(
+        &self,
+        surface: u64,
+        size: [f32; 2],
+        now: Ns,
+        staying: bool,
+    ) -> Option<(u64, [u32; 4])> {
         let s = self.surfaces.get(&surface)?;
-        if !matches!(s.content_type, ContentType::Video | ContentType::Game) && !Self::animating(s, now, staying) {
+        if !matches!(s.content_type, ContentType::Video | ContentType::Game)
+            && !Self::animating(s, now, staying)
+        {
             return None;
         }
         let (buffer, src, opaque) = self.direct_buffer(surface, size)?;
@@ -518,9 +558,13 @@ impl Surfaces {
     fn animating(s: &SurfaceEntry, now: Ns, staying: bool) -> bool {
         let n = s.latches;
         if staying {
-            n > 0 && now.saturating_sub(s.latched_at[((n - 1) % LATCH_HISTORY as u64) as usize]) < QUIET_NS
+            n > 0
+                && now.saturating_sub(s.latched_at[((n - 1) % LATCH_HISTORY as u64) as usize])
+                    < QUIET_NS
         } else {
-            n >= LATCH_HISTORY as u64 && now.saturating_sub(s.latched_at[(n % LATCH_HISTORY as u64) as usize]) <= ANIMATING_NS
+            n >= LATCH_HISTORY as u64
+                && now.saturating_sub(s.latched_at[(n % LATCH_HISTORY as u64) as usize])
+                    <= ANIMATING_NS
         }
     }
 
@@ -530,7 +574,8 @@ impl Surfaces {
     pub(crate) fn rate_only(&self, surface: u64) -> Option<Ns> {
         let s = self.surfaces.get(&surface)?;
         let n = s.latches.checked_sub(1)?;
-        (!matches!(s.content_type, ContentType::Video | ContentType::Game)).then(|| s.latched_at[(n % LATCH_HISTORY as u64) as usize])
+        (!matches!(s.content_type, ContentType::Video | ContentType::Game))
+            .then(|| s.latched_at[(n % LATCH_HISTORY as u64) as usize])
     }
 
     /// The one surface of window `win` that shows something, when it is its root: the others
@@ -538,25 +583,42 @@ impl Surfaces {
     /// window as the composed frame would (DR-86).
     pub(crate) fn single_shown(&self, win: &WindowContent) -> Option<TreeSurface> {
         let root = *win.tree.first()?;
-        win.tree[1..].iter().all(|t| self.surfaces.get(&t.surface).is_none_or(|s| s.tex == 0)).then_some(root)
+        win.tree[1..]
+            .iter()
+            .all(|t| self.surfaces.get(&t.surface).is_none_or(|s| s.tex == 0))
+            .then_some(root)
     }
 
     /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
     pub(crate) fn tearing(&self, surface: u64) -> bool {
-        self.surfaces.get(&surface).is_some_and(|s| s.presentation_hint == PresentationHint::Async)
+        self.surfaces
+            .get(&surface)
+            .is_some_and(|s| s.presentation_hint == PresentationHint::Async)
     }
 
     /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
     fn region_covers(&self, surface: u64, size: [f32; 2]) -> bool {
-        self.opaque.get(&surface).is_some_and(|rects| rects.iter().any(|r| r[0] <= 0 && r[1] <= 0 && (r[0] + r[2]) as f32 >= size[0] && (r[1] + r[3]) as f32 >= size[1]))
+        self.opaque.get(&surface).is_some_and(|rects| {
+            rects.iter().any(|r| {
+                r[0] <= 0
+                    && r[1] <= 0
+                    && (r[0] + r[2]) as f32 >= size[0]
+                    && (r[1] + r[3]) as f32 >= size[1]
+            })
+        })
     }
 
     /// The image of program cursor surface `surface` (`ProgramCursor::Surface`), with a serial that
     /// changes with every new image or hotspot: its shared-memory buffer as premultiplied ARGB,
     /// read when it was committed. `None` while it has none, past 256 × 256, or for a dmabuf (not
     /// read back): the default arrow stands in.
-    pub(crate) fn program_cursor_image(&self, surface: u64) -> Option<(u64, &crate::host::CursorImage)> {
-        self.cursors.get(&surface).map(|(serial, image)| (*serial, image))
+    pub(crate) fn program_cursor_image(
+        &self,
+        surface: u64,
+    ) -> Option<(u64, &crate::host::CursorImage)> {
+        self.cursors
+            .get(&surface)
+            .map(|(serial, image)| (*serial, image))
     }
 
     /// The rectangle of window `w` (window-local logical px: x, y, w, h) that is opaque and shown:
@@ -569,12 +631,22 @@ impl Surfaces {
         if s.tex == 0 {
             return None;
         }
-        let format_opaque = s.current.and_then(|b| self.buffers.get(&b)).is_some_and(|b| match &b.kind {
-            BufKind::Dmabuf { desc: Some(desc), .. } => matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
-            BufKind::Shm(d) => matches!(d.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
-            _ => false,
-        });
-        (format_opaque || self.region_covers(t.surface, t.size)).then_some([t.offset[0], t.offset[1], t.size[0], t.size[1]])
+        let format_opaque = s
+            .current
+            .and_then(|b| self.buffers.get(&b))
+            .is_some_and(|b| match &b.kind {
+                BufKind::Dmabuf {
+                    desc: Some(desc), ..
+                } => matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
+                BufKind::Shm(d) => matches!(d.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888),
+                _ => false,
+            });
+        (format_opaque || self.region_covers(t.surface, t.size)).then_some([
+            t.offset[0],
+            t.offset[1],
+            t.size[0],
+            t.size[1],
+        ])
     }
 }
 
@@ -582,14 +654,29 @@ impl Surfaces {
 fn dup_desc(desc: &DmabufDesc) -> Option<DmabufDesc> {
     let mut planes = Vec::with_capacity(desc.planes.len());
     for p in &desc.planes {
-        planes.push(crate::surfaces::DmabufPlane { fd: p.fd.try_clone().ok()?, offset: p.offset, stride: p.stride });
+        planes.push(crate::surfaces::DmabufPlane {
+            fd: p.fd.try_clone().ok()?,
+            offset: p.offset,
+            stride: p.stride,
+        });
     }
-    Some(DmabufDesc { fourcc: desc.fourcc, width: desc.width, height: desc.height, modifier: desc.modifier, y_inverted: desc.y_inverted, planes })
+    Some(DmabufDesc {
+        fourcc: desc.fourcc,
+        width: desc.width,
+        height: desc.height,
+        modifier: desc.modifier,
+        y_inverted: desc.y_inverted,
+        planes,
+    })
 }
 
 impl std::fmt::Debug for Surfaces {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Surfaces").field("buffers", &self.buffers.len()).field("surfaces", &self.surfaces.len()).field("windows", &self.windows.len()).finish_non_exhaustive()
+        f.debug_struct("Surfaces")
+            .field("buffers", &self.buffers.len())
+            .field("surfaces", &self.surfaces.len())
+            .field("windows", &self.windows.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -597,7 +684,10 @@ impl Surfaces {
     /// One of the Stage's own workers (shared-memory copies, pictures, capture writes) has
     /// results the Stage has not taken yet. Part of the loop's re-check after arming its wake.
     pub(crate) fn has_mail(&self) -> bool {
-        self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty()) || self.images.has_mail() || self.captures.has_mail() || self.media.has_mail()
+        self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty())
+            || self.images.has_mail()
+            || self.captures.has_mail()
+            || self.media.has_mail()
     }
 
     /// The window a surface belongs to.
@@ -611,7 +701,11 @@ impl Surfaces {
         let Some(s) = self.surfaces.get(&surface) else {
             return false;
         };
-        s.tex != 0 && s.pending.as_ref().and_then(|p| self.buffers.get(&p.buffer)).is_some_and(|b| b.size != s.size)
+        s.tex != 0
+            && s.pending
+                .as_ref()
+                .and_then(|p| self.buffers.get(&p.buffer))
+                .is_some_and(|b| b.size != s.size)
     }
 
     /// A surface's record slot.
@@ -623,7 +717,6 @@ impl Surfaces {
         if let Some(s) = self.free_slots.pop() {
             return Some(s);
         }
-        // Slot 0 is never a surface: a prim naming it draws nothing.
         self.next_slot = self.next_slot.max(1);
         (self.next_slot < crate::scene::STAGE_SURFACE_SLOTS).then(|| {
             self.next_slot += 1;
@@ -673,7 +766,13 @@ impl Surfaces {
     /// sampled as its bytes are: program buffers are composed in encoded space as they are).
     /// `view` (crop, transform) and the rows' order fold into the record's uv transform; `flags`
     /// are the surface's (`SurfaceEntry::flags`).
-    fn record(tex: u32, size: [u32; 2], y_inverted: bool, view: &SurfaceView, flags: u32) -> SurfaceGpu {
+    fn record(
+        tex: u32,
+        size: [u32; 2],
+        y_inverted: bool,
+        view: &SurfaceView,
+        flags: u32,
+    ) -> SurfaceGpu {
         SurfaceGpu::new(tex, flags, size, 1, view.uv_xf(size, y_inverted))
     }
 
@@ -684,7 +783,13 @@ impl Surfaces {
     /// `views` and that `meets` (the frame's damage, for a damage-filtered frame); a texture two
     /// surfaces show is named once. O(windows) on the CPU instead of a barrier per shown texture on
     /// the GPU (DR-39).
-    pub(crate) fn frame_foreign_into(&self, out: &mut Vec<u32>, all: bool, views: u64, meets: impl Fn(&WindowContent) -> bool) {
+    pub(crate) fn frame_foreign_into(
+        &self,
+        out: &mut Vec<u32>,
+        all: bool,
+        views: u64,
+        meets: impl Fn(&WindowContent) -> bool,
+    ) {
         out.clear();
         if all {
             out.extend_from_slice(&self.foreign);
@@ -697,13 +802,22 @@ impl Surfaces {
             if !win.mapped || win.views & views == 0 || !meets(win) {
                 continue;
             }
-            out.extend(win.tree.iter().filter_map(|t| self.surfaces.get(&t.surface).and_then(|s| s.foreign_tex)));
+            out.extend(
+                win.tree
+                    .iter()
+                    .filter_map(|t| self.surfaces.get(&t.surface).and_then(|s| s.foreign_tex)),
+            );
         }
         out.sort_unstable();
         out.dedup();
     }
 
-    pub(crate) fn record_uploads(&mut self, enc: &mut FrameEncoder<'_>, serial: u64, foreign: &[u32]) -> GpuResult<()> {
+    pub(crate) fn record_uploads(
+        &mut self,
+        enc: &mut FrameEncoder<'_>,
+        serial: u64,
+        foreign: &[u32],
+    ) -> GpuResult<()> {
         let ids = std::mem::take(&mut self.copying);
         for (k, &id) in ids.iter().enumerate() {
             let Some(s) = self.surfaces.get_mut(&id) else {
@@ -714,7 +828,17 @@ impl Surfaces {
             };
             if let UploadMem::Gpu(buf) = &mem {
                 let width = s.shm_size[0];
-                let copies: Vec<TexCopy> = rects.iter().map(|r| TexCopy { src: (r[1] as u64 * width as u64 + r[0] as u64) * 4, row_texels: width, x: r[0] as u32, y: r[1] as u32, w: r[2] as u32, h: r[3] as u32 }).collect();
+                let copies: Vec<TexCopy> = rects
+                    .iter()
+                    .map(|r| TexCopy {
+                        src: (r[1] as u64 * width as u64 + r[0] as u64) * 4,
+                        row_texels: width,
+                        x: r[0] as u32,
+                        y: r[1] as u32,
+                        w: r[2] as u32,
+                        h: r[3] as u32,
+                    })
+                    .collect();
                 if let Err(e) = enc.upload_texture(s.shm_tex, buf, &copies) {
                     s.copies = Some((rects, mem));
                     self.copying.extend_from_slice(&ids[k..]);
@@ -738,7 +862,12 @@ impl Surfaces {
     /// recorded by the next frame (the GPU never ran them).
     pub(crate) fn requeue_uploads(&mut self, serial: u64) {
         self.media.requeue(serial);
-        let Surfaces { surfaces, copying, reading, .. } = self;
+        let Surfaces {
+            surfaces,
+            copying,
+            reading,
+            ..
+        } = self;
         reading.retain(|id| {
             let Some(s) = surfaces.get_mut(id) else {
                 return false;
@@ -787,13 +916,20 @@ pub(crate) fn callbacks_at_frames_phase() -> bool {
 fn fence_signalled(fd: &OwnedFd) -> bool {
     use rustix::event::{PollFd, PollFlags, poll};
     let mut fds = [PollFd::new(fd, PollFlags::IN)];
-    let zero = rustix::time::Timespec { tv_sec: 0, tv_nsec: 0 };
-    matches!(poll(&mut fds, Some(&zero)), Ok(n) if n > 0) && fds[0].revents().contains(PollFlags::IN)
+    let zero = rustix::time::Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    matches!(poll(&mut fds, Some(&zero)), Ok(n) if n > 0)
+        && fds[0].revents().contains(PollFlags::IN)
 }
 
 /// The part of the buffer a commit shows and its transform.
 fn commit_view(commit: &Commit) -> SurfaceView {
-    SurfaceView { source: commit.source, transform: commit.transform }
+    SurfaceView {
+        source: commit.source,
+        transform: commit.transform,
+    }
 }
 
 /// A commit's damage rectangles reach the outputs one by one up to this many; more are their
@@ -813,7 +949,10 @@ fn clip_rects(rects: &[[i32; 4]], size: [u32; 2]) -> Vec<[i32; 4]> {
         .iter()
         .filter_map(|r| {
             let (x0, y0) = (r[0].max(0), r[1].max(0));
-            let (x1, y1) = (r[0].saturating_add(r[2]).min(bw), r[1].saturating_add(r[3]).min(bh));
+            let (x1, y1) = (
+                r[0].saturating_add(r[2]).min(bw),
+                r[1].saturating_add(r[3]).min(bh),
+            );
             (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
         })
         .collect()
@@ -836,8 +975,6 @@ fn merge_rects(into: &mut Vec<[i32; 4]>, more: &[[i32; 4]]) {
 }
 
 impl<H: Host> Stage<H> {
-    // ── the Compositor's API ────────────────────────────────────────────────────────────────
-
     /// The dmabuf formats and modifiers this Stage samples, for linux-dmabuf feedback: the only
     /// ones to advertise (C7 point 4).
     pub fn dmabuf_formats(&self) -> DmabufFormats {
@@ -852,7 +989,15 @@ impl<H: Host> Stage<H> {
         }
         let tex = self.gfx.import_dmabuf(desc)?;
         let kept = dup_desc(desc).map(Box::new);
-        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Dmabuf { tex, desc: kept }, size: [desc.width, desc.height], y_inverted: desc.y_inverted, destroyed: false });
+        self.surfaces.buffers.insert(
+            buffer,
+            BufferEntry {
+                kind: BufKind::Dmabuf { tex, desc: kept },
+                size: [desc.width, desc.height],
+                y_inverted: desc.y_inverted,
+                destroyed: false,
+            },
+        );
         Ok(())
     }
 
@@ -862,20 +1007,41 @@ impl<H: Host> Stage<H> {
             return Err(ImportError::Duplicate);
         }
         if drm_format::info(desc.fourcc).is_none() {
-            return Err(ImportError::Unsupported { fourcc: desc.fourcc, modifier: drm_format::MOD_LINEAR });
+            return Err(ImportError::Unsupported {
+                fourcc: desc.fourcc,
+                modifier: drm_format::MOD_LINEAR,
+            });
         }
-        if desc.width == 0 || desc.height == 0 || desc.width > 16_384 || desc.height > 16_384 || desc.stride < desc.width * 4 {
-            return Err(ImportError::Malformed(format!("{}x{} with stride {}", desc.width, desc.height, desc.stride)));
+        if desc.width == 0
+            || desc.height == 0
+            || desc.width > 16_384
+            || desc.height > 16_384
+            || desc.stride < desc.width * 4
+        {
+            return Err(ImportError::Malformed(format!(
+                "{}x{} with stride {}",
+                desc.width, desc.height, desc.stride
+            )));
         }
         let size = [desc.width, desc.height];
-        self.surfaces.buffers.insert(buffer, BufferEntry { kind: BufKind::Shm(desc), size, y_inverted: false, destroyed: false });
+        self.surfaces.buffers.insert(
+            buffer,
+            BufferEntry {
+                kind: BufKind::Shm(desc),
+                size,
+                y_inverted: false,
+                destroyed: false,
+            },
+        );
         Ok(())
     }
 
     /// The program destroyed a `wl_buffer`. A buffer still shown stays until it is replaced.
     pub fn destroy_buffer(&mut self, buffer: u64) {
         self.forget_capture_buffer(buffer);
-        let held = self.surfaces.surfaces.values().any(|s| s.current == Some(buffer) || s.pending.as_ref().is_some_and(|p| p.buffer == buffer));
+        let held = self.surfaces.surfaces.values().any(|s| {
+            s.current == Some(buffer) || s.pending.as_ref().is_some_and(|p| p.buffer == buffer)
+        });
         if held {
             if let Some(b) = self.surfaces.buffers.get_mut(&buffer) {
                 b.destroyed = true;
@@ -890,7 +1056,6 @@ impl<H: Host> Stage<H> {
             && let BufKind::Dmabuf { tex, .. } = b.kind
         {
             self.gfx.drop_texture(tex);
-            // The display planes forget it too, now or once none shows it (P-11).
             self.host.forget_buffer(buffer);
         }
     }
@@ -905,7 +1070,12 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.surfaces.events.push(SurfaceEvent::Release { buffer });
-        if self.surfaces.buffers.get(&buffer).is_some_and(|b| b.destroyed) {
+        if self
+            .surfaces
+            .buffers
+            .get(&buffer)
+            .is_some_and(|b| b.destroyed)
+        {
             self.forget_buffer(buffer);
         }
     }
@@ -913,7 +1083,8 @@ impl<H: Host> Stage<H> {
     /// Program buffer `buffer` is on a display plane of output `o` (P-11): it stays the program's
     /// to keep until the host gives it up.
     pub(crate) fn plane_holds(&mut self, o: usize, buffer: u64) {
-        *self.surfaces.planes.held.entry(buffer).or_insert(0) |= 1u32.checked_shl(o as u32).unwrap_or(0);
+        *self.surfaces.planes.held.entry(buffer).or_insert(0) |=
+            1u32.checked_shl(o as u32).unwrap_or(0);
     }
 
     /// The host gave up `released`, which output `o`'s planes showed: a buffer no plane holds any
@@ -932,7 +1103,13 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             self.surfaces.planes.held.remove(&buffer);
-            if let Some(i) = self.surfaces.planes.deferred.iter().position(|&b| b == buffer) {
+            if let Some(i) = self
+                .surfaces
+                .planes
+                .deferred
+                .iter()
+                .position(|&b| b == buffer)
+            {
                 self.surfaces.planes.deferred.swap_remove(i);
                 self.give_back(buffer);
             }
@@ -990,8 +1167,17 @@ impl<H: Host> Stage<H> {
     /// the same composed and on a plane. A change rewrites its record and redraws it. O(the
     /// window's surfaces).
     fn refresh_surface_flags(&mut self, surface: u64) {
-        let size = self.surfaces.window_of(surface).and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface)).map(|t| t.size);
-        let flags = if size.is_some_and(|size| self.surfaces.region_covers(surface, size)) { surface_flags::OPAQUE } else { 0 };
+        let size = self
+            .surfaces
+            .window_of(surface)
+            .and_then(|w| self.surfaces.windows.get(w as usize))
+            .and_then(|win| win.tree.iter().find(|t| t.surface == surface))
+            .map(|t| t.size);
+        let flags = if size.is_some_and(|size| self.surfaces.region_covers(surface, size)) {
+            surface_flags::OPAQUE
+        } else {
+            0
+        };
         let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
             return;
         };
@@ -1000,7 +1186,10 @@ impl<H: Host> Stage<H> {
         }
         s.flags = flags;
         if s.tex != 0 {
-            let (slot, rec) = (s.slot, Surfaces::record(s.tex, s.size, s.y_inverted, &s.view, flags));
+            let (slot, rec) = (
+                s.slot,
+                Surfaces::record(s.tex, s.size, s.y_inverted, &s.view, flags),
+            );
             self.tables.surfaces.write(slot, rec);
             self.damage_surface_whole(surface);
         }
@@ -1016,7 +1205,13 @@ impl<H: Host> Stage<H> {
     /// only once `sync.acquire` has signalled (that point replaces `commit.ready`), and
     /// `sync.release` is signalled once nothing reads the buffer for this commit. Each point of
     /// `release_unused` (commits replaced before they ever applied) is signalled at once.
-    pub fn commit_explicit(&mut self, surface: u64, mut commit: Commit, sync: Option<ExplicitSync>, release_unused: Vec<SyncPoint>) {
+    pub fn commit_explicit(
+        &mut self,
+        surface: u64,
+        mut commit: Commit,
+        sync: Option<ExplicitSync>,
+        release_unused: Vec<SyncPoint>,
+    ) {
         for p in release_unused {
             self.signal_release(&p);
         }
@@ -1024,15 +1219,18 @@ impl<H: Host> Stage<H> {
         if let Some(sync) = sync {
             if matches!(commit.attach, Attach::Buffer(_)) {
                 let acquire = sync.acquire;
-                let fd = self.timeline_handle(&acquire.timeline).and_then(|h| self.surfaces.drm.as_ref().map(|d| d.eventfd(h, acquire.point)));
+                let fd = self.timeline_handle(&acquire.timeline).and_then(|h| {
+                    self.surfaces
+                        .drm
+                        .as_ref()
+                        .map(|d| d.eventfd(h, acquire.point))
+                });
                 match fd {
                     Some(Ok(fd)) => commit.ready = Some(fd),
-                    // A point that cannot be watched cannot be waited for either (as `watch`).
                     _ => self.surfaces.sync_errors += 1,
                 }
                 release = Some(sync.release);
             } else {
-                // No buffer for this commit: nothing will read one.
                 self.signal_release(&sync.release);
             }
         }
@@ -1042,7 +1240,11 @@ impl<H: Host> Stage<H> {
     /// The DRM render node of the Stage's device, opened on first use.
     fn sync_device(&mut self) -> Option<&crate::gpu::syncobj::DrmSync> {
         if self.surfaces.drm.is_none() {
-            let minor = self.gfx.gpu().and_then(|g| g.info().drm_render).map(|(_, m)| m);
+            let minor = self
+                .gfx
+                .gpu()
+                .and_then(|g| g.info().drm_render)
+                .map(|(_, m)| m);
             match crate::gpu::syncobj::DrmSync::open(minor) {
                 Ok(d) => self.surfaces.drm = Some(d),
                 Err(_) => self.surfaces.sync_errors += 1,
@@ -1060,8 +1262,13 @@ impl<H: Host> Stage<H> {
             return Some(handle);
         }
         self.sweep_timelines();
-        let handle = self.sync_device()?.import(std::os::fd::AsFd::as_fd(&**timeline)).ok()?;
-        self.surfaces.timelines.insert(key, (timeline.clone(), handle));
+        let handle = self
+            .sync_device()?
+            .import(std::os::fd::AsFd::as_fd(&**timeline))
+            .ok()?;
+        self.surfaces
+            .timelines
+            .insert(key, (timeline.clone(), handle));
         self.surfaces.timeline_imports += 1;
         Some(handle)
     }
@@ -1086,12 +1293,20 @@ impl<H: Host> Stage<H> {
     /// Signals a program's release point now. The last point of a timeline whose object is gone
     /// lets go of its handle at once (only the cache and this point hold its `Arc`).
     fn signal_release(&mut self, p: &SyncPoint) {
-        let ok = self.timeline_handle(&p.timeline).is_some_and(|h| self.surfaces.drm.as_ref().is_some_and(|d| d.signal(h, p.point).is_ok()));
+        let ok = self.timeline_handle(&p.timeline).is_some_and(|h| {
+            self.surfaces
+                .drm
+                .as_ref()
+                .is_some_and(|d| d.signal(h, p.point).is_ok())
+        });
         if !ok {
             self.surfaces.sync_errors += 1;
         }
         if Arc::strong_count(&p.timeline) == 2
-            && let Some((_, handle)) = self.surfaces.timelines.remove(&(Arc::as_ptr(&p.timeline) as usize))
+            && let Some((_, handle)) = self
+                .surfaces
+                .timelines
+                .remove(&(Arc::as_ptr(&p.timeline) as usize))
             && let Some(drm) = self.surfaces.drm.as_ref()
         {
             drm.destroy(handle);
@@ -1149,7 +1364,20 @@ impl<H: Host> Stage<H> {
         if let Some(hotspot) = commit.cursor_hotspot {
             self.cursor_committed(surface, commit.attach, hotspot);
         }
-        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback, fifo_barrier, fifo_wait, target_time, presentation_hint, content_type, .. } = commit;
+        let Commit {
+            serial,
+            attach,
+            damage,
+            ready,
+            wants_frame,
+            wants_feedback,
+            fifo_barrier,
+            fifo_wait,
+            target_time,
+            presentation_hint,
+            content_type,
+            ..
+        } = commit;
         if let Some(s) = self.surfaces.surfaces.get_mut(&surface) {
             s.presentation_hint = presentation_hint;
             s.content_type = content_type;
@@ -1160,12 +1388,27 @@ impl<H: Host> Stage<H> {
                     self.counters.requests_ignored += 1;
                     return;
                 }
-                let q = Queued { serial, buffer, damage, ready, wants_frame, wants_feedback, release, view, fifo_barrier, fifo_wait, target_time };
-                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                let q = Queued {
+                    serial,
+                    buffer,
+                    damage,
+                    ready,
+                    wants_frame,
+                    wants_feedback,
+                    release,
+                    view,
+                    fifo_barrier,
+                    fifo_wait,
+                    target_time,
+                };
+                let s = self
+                    .surfaces
+                    .surfaces
+                    .get_mut(&surface)
+                    .expect("inserted above");
                 if s.queue.is_empty() && !fifo_wait && target_time.is_none() {
                     self.start_pending(surface, q);
                 } else {
-                    // fifo-v1 and commit-timing-v1 (S-10): in order, behind what is held back.
                     s.queue.push_back(q);
                     if s.queue.len() == 1 {
                         self.surfaces.queued.push(surface);
@@ -1175,7 +1418,11 @@ impl<H: Host> Stage<H> {
                 }
             }
             Attach::Unchanged => {
-                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                let s = self
+                    .surfaces
+                    .surfaces
+                    .get_mut(&surface)
+                    .expect("inserted above");
                 if wants_frame {
                     s.frame_requested = true;
                 }
@@ -1187,8 +1434,6 @@ impl<H: Host> Stage<H> {
                 }
                 let size = s.size;
                 if s.view != view {
-                    // A new crop or transform of the same buffer: the record changes, all of the
-                    // surface is redrawn.
                     s.view = view;
                     if s.tex != 0 {
                         let rec = Surfaces::record(s.tex, size, s.y_inverted, &view, s.flags);
@@ -1199,8 +1444,6 @@ impl<H: Host> Stage<H> {
                 } else if !damage.is_empty() {
                     self.damage_surface(surface, &clip_rects(&damage, size));
                 } else if wants_frame {
-                    // No new pixels: the outputs that show it compose nothing and answer at
-                    // their next vblank.
                     self.dirty_surface_outputs(surface);
                 }
                 self.apply_opaque_region(surface);
@@ -1213,7 +1456,11 @@ impl<H: Host> Stage<H> {
                 self.drain_queue(surface);
                 self.supersede_pending(surface, None);
                 let last = self.gfx.last_submitted();
-                let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
+                let s = self
+                    .surfaces
+                    .surfaces
+                    .get_mut(&surface)
+                    .expect("inserted above");
                 let old_release = s.current_release.take();
                 let old = s.current.take();
                 s.tex = 0;
@@ -1244,7 +1491,18 @@ impl<H: Host> Stage<H> {
     /// A commit with a buffer becomes the surface's pending one (replacing a pending commit not
     /// yet latched): ready now, waiting for its fence, or queued for its copy.
     fn start_pending(&mut self, surface: u64, q: Queued) {
-        let Queued { serial, buffer, damage, ready, wants_frame, wants_feedback, release, view, fifo_barrier, .. } = q;
+        let Queued {
+            serial,
+            buffer,
+            damage,
+            ready,
+            wants_frame,
+            wants_feedback,
+            release,
+            view,
+            fifo_barrier,
+            ..
+        } = q;
         let Some(b) = self.surfaces.buffers.get(&buffer) else {
             if let Some(r) = release {
                 self.signal_release(&r);
@@ -1255,21 +1513,29 @@ impl<H: Host> Stage<H> {
         let size = b.size;
         self.supersede_pending(surface, Some(buffer));
         let state = if is_shm {
-            let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-            // A new size (or the first buffer) needs a whole copy into a new texture.
+            let s = self
+                .surfaces
+                .surfaces
+                .get_mut(&surface)
+                .expect("inserted above");
             let whole = s.shm_size != size || s.shm_tex == 0;
-            let rects = if whole { vec![[0, 0, size[0] as i32, size[1] as i32]] } else { clip_rects(&damage, size) };
+            let rects = if whole {
+                vec![[0, 0, size[0] as i32, size[1] as i32]]
+            } else {
+                clip_rects(&damage, size)
+            };
             merge_rects(&mut s.shm_damage, &rects);
             PendState::Queued
         } else {
-            let shown = self.surfaces.surfaces.get(&surface).and_then(|s| s.window).and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views != 0);
+            let shown = self
+                .surfaces
+                .surfaces
+                .get(&surface)
+                .and_then(|s| s.window)
+                .and_then(|w| self.surfaces.windows.get(w as usize))
+                .is_some_and(|w| w.mapped && w.views != 0);
             match ready {
-                // A fence that has signalled already makes the buffer ready now: shown at the next
-                // frame, not one epoll turn later.
                 Some(fd) if fence_signalled(&fd) => PendState::Ready,
-                // Not yet: the next latch looks again, and only a fence still unsignalled then joins
-                // the epoll set. A program whose GPU work ends before the latch costs no wake
-                // (DR-61). A surface no output shows has no latch coming: watched now.
                 Some(fd) if shown => match self.hold_fence(surface, fd) {
                     Some(i) => PendState::Held(i),
                     None => PendState::Ready,
@@ -1281,16 +1547,27 @@ impl<H: Host> Stage<H> {
                 None => PendState::Ready,
             }
         };
-        let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-        s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release, view, fifo_barrier });
+        let s = self
+            .surfaces
+            .surfaces
+            .get_mut(&surface)
+            .expect("inserted above");
+        s.pending = Some(Pending {
+            serial,
+            buffer,
+            damage,
+            state,
+            wants_frame,
+            wants_feedback,
+            release,
+            view,
+            fifo_barrier,
+        });
         match state {
             PendState::Ready => {
                 self.surfaces.to_latch.push(surface);
                 self.damage_surface_pending(surface);
             }
-            // The outputs that show it compose at their next latch, which looks at the fence again;
-            // no damage until the buffer is latched (a frame that finds it not ready draws nothing
-            // for it).
             PendState::Held(_) => {
                 self.surfaces.to_latch.push(surface);
                 self.dirty_surface_outputs(surface);
@@ -1315,13 +1592,21 @@ impl<H: Host> Stage<H> {
             if head.fifo_wait && (s.barrier || s.pending.is_some()) {
                 break;
             }
-            if head.target_time.is_some_and(|t| t > t_present.saturating_add(TIMING_SLACK_NS)) {
+            if head
+                .target_time
+                .is_some_and(|t| t > t_present.saturating_add(TIMING_SLACK_NS))
+            {
                 break;
             }
             let q = s.queue.pop_front().expect("a head");
             self.start_pending(surface, q);
         }
-        if self.surfaces.surfaces.get(&surface).is_none_or(|s| s.queue.is_empty()) {
+        if self
+            .surfaces
+            .surfaces
+            .get(&surface)
+            .is_none_or(|s| s.queue.is_empty())
+        {
             self.surfaces.queued.retain(|&x| x != surface);
         }
     }
@@ -1334,8 +1619,18 @@ impl<H: Host> Stage<H> {
             return;
         }
         let horizon = now.saturating_add(2 * self.outputs[o].desc.period_ns);
-        let Surfaces { queued, surfaces, to_latch, .. } = &mut self.surfaces;
-        if queued.iter().filter_map(|id| surfaces.get(id)).filter_map(|s| s.queue.front().and_then(|q| q.target_time)).any(|t| t <= horizon) {
+        let Surfaces {
+            queued,
+            surfaces,
+            to_latch,
+            ..
+        } = &mut self.surfaces;
+        if queued
+            .iter()
+            .filter_map(|id| surfaces.get(id))
+            .filter_map(|s| s.queue.front().and_then(|q| q.target_time))
+            .any(|t| t <= horizon)
+        {
             to_latch.extend_from_slice(queued);
             self.outputs[o].dirty = true;
         }
@@ -1344,14 +1639,23 @@ impl<H: Host> Stage<H> {
     /// Held-back timed commits wake the outputs for the frame before their time (S-10): the frame
     /// composed then, or the one after it, is the first presented at or after that time.
     fn wake_for_timed(&mut self) {
-        let Surfaces { queued, surfaces, .. } = &self.surfaces;
-        let Some(t) = queued.iter().filter_map(|id| surfaces.get(id)).filter_map(|s| s.queue.front().and_then(|q| q.target_time)).min() else {
+        let Surfaces {
+            queued, surfaces, ..
+        } = &self.surfaces;
+        let Some(t) = queued
+            .iter()
+            .filter_map(|id| surfaces.get(id))
+            .filter_map(|s| s.queue.front().and_then(|q| q.target_time))
+            .min()
+        else {
             return;
         };
         let now = now_ns();
         for o in 0..self.outputs.len() {
             let period = self.outputs[o].desc.period_ns;
-            let action = self.outputs[o].clock.request_wake(now, t.saturating_sub(period + period / 2));
+            let action = self.outputs[o]
+                .clock
+                .request_wake(now, t.saturating_sub(period + period / 2));
             super::set_timer(&self.outputs[o].timer, action);
         }
     }
@@ -1374,11 +1678,21 @@ impl<H: Host> Stage<H> {
         }
         for q in queue {
             if q.wants_feedback {
-                self.surfaces.events.push(SurfaceEvent::Discarded { surface, through: q.serial });
+                self.surfaces.events.push(SurfaceEvent::Discarded {
+                    surface,
+                    through: q.serial,
+                });
             }
             if !keep.contains(&Some(q.buffer)) {
-                self.surfaces.events.push(SurfaceEvent::Release { buffer: q.buffer });
-                if self.surfaces.buffers.get(&q.buffer).is_some_and(|b| b.destroyed) {
+                self.surfaces
+                    .events
+                    .push(SurfaceEvent::Release { buffer: q.buffer });
+                if self
+                    .surfaces
+                    .buffers
+                    .get(&q.buffer)
+                    .is_some_and(|b| b.destroyed)
+                {
                     self.forget_buffer(q.buffer);
                 }
             }
@@ -1416,24 +1730,51 @@ impl<H: Host> Stage<H> {
         if let Some(w) = s.window
             && let Some(win) = self.surfaces.windows.get(w as usize)
         {
-            let tree: Vec<TreeSurface> = win.tree.iter().copied().filter(|t| t.surface != surface).collect();
+            let tree: Vec<TreeSurface> = win
+                .tree
+                .iter()
+                .copied()
+                .filter(|t| t.surface != surface)
+                .collect();
             let h = self.shell.placements.half_ext[win.row as usize];
             self.set_window_tree(w, [2.0 * h[0], 2.0 * h[1]], &tree);
         }
-        // Its timelines may be held by nothing else now.
         self.sweep_timelines();
     }
 
     /// Maps a program window: a placement in `workspace` at `pose` whose content is the surface
     /// tree `tree` (window-local logical px, paint order). Returns the window's id.
-    pub fn map_window(&mut self, workspace: u8, pose: Pose, size: [f32; 2], tree: &[TreeSurface]) -> Option<u32> {
-        let row = self.shell.add_placement(workspace, pose, [size[0] * 0.5, size[1] * 0.5, 0.0], 0, Authority::Authored)?;
-        self.tables.roots.write(row, self.shell.placements.root(row));
+    pub fn map_window(
+        &mut self,
+        workspace: u8,
+        pose: Pose,
+        size: [f32; 2],
+        tree: &[TreeSurface],
+    ) -> Option<u32> {
+        let row = self.shell.add_placement(
+            workspace,
+            pose,
+            [size[0] * 0.5, size[1] * 0.5, 0.0],
+            0,
+            Authority::Authored,
+        )?;
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
         let id = self.surfaces.windows.len() as u32;
-        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, shown_in: 0, told: (0, 0), mapped: true, occluder: None });
+        self.surfaces.windows.push(WindowContent {
+            row,
+            tree: Vec::new(),
+            chunk: ArenaRange::EMPTY,
+            bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]),
+            views: 0,
+            shown_in: 0,
+            told: (0, 0),
+            mapped: true,
+            occluder: None,
+        });
         self.shell.placements.content[row as usize] = ContentRef::Window(id);
         self.set_window_tree(id, size, tree);
-        // It fades in when the user set an appearance fade (render's DR-91; one branch otherwise).
         self.row_appeared(row);
         Some(id)
     }
@@ -1441,8 +1782,6 @@ impl<H: Host> Stage<H> {
     /// Replaces a window's surface tree (a popup opened, a subsurface moved) and its size.
     /// Re-encodes its Surface prims: O(surfaces of the tree).
     pub fn set_window_tree(&mut self, window: u32, size: [f32; 2], tree: &[TreeSurface]) {
-        // A window resized for a layout that still waits for other programs keeps its tree — its
-        // box and its surfaces' sizes — until every member takes its slot (shell's DS-92).
         if self.shell.sizing.transacting() && self.hold_window_tree(window, size, tree) {
             return;
         }
@@ -1451,7 +1790,6 @@ impl<H: Host> Stage<H> {
         };
         let row = win.row;
         let old_bounds = win.bounds;
-        // Surfaces leave the window they were in.
         let old_tree = win.tree.clone();
         for t in &old_tree {
             if let Some(s) = self.surfaces.surfaces.get_mut(&t.surface) {
@@ -1461,18 +1799,35 @@ impl<H: Host> Stage<H> {
         let mut prims = std::mem::take(&mut self.scratch_prims);
         prims.clear();
         for t in tree {
-            // A surface that has never committed gets its record now; it draws nothing yet.
             if !self.surfaces.surfaces.contains_key(&t.surface) {
-                self.commit(t.surface, Commit { attach: Attach::Unchanged, ..Default::default() });
+                self.commit(
+                    t.surface,
+                    Commit {
+                        attach: Attach::Unchanged,
+                        ..Default::default()
+                    },
+                );
             }
             if let Some(s) = self.surfaces.surfaces.get_mut(&t.surface) {
                 s.window = Some(window);
-                prims.push(Prim::surface(Kind::Surface, [t.offset[0], t.offset[1], t.size[0], t.size[1]], s.slot, 0xFFFF_FFFF, prim_flags::ROOT_DIRECT, row, 0));
+                prims.push(Prim::surface(
+                    Kind::Surface,
+                    [t.offset[0], t.offset[1], t.size[0], t.size[1]],
+                    s.slot,
+                    0xFFFF_FFFF,
+                    prim_flags::ROOT_DIRECT,
+                    row,
+                    0,
+                ));
             }
         }
         let count = prims.len() as u32;
         let chunk = match self.arena_alloc.alloc(count) {
-            Some(range) if count == 0 || self.arena.write(range.block, range.first, &prims).is_ok() => range,
+            Some(range)
+                if count == 0 || self.arena.write(range.block, range.first, &prims).is_ok() =>
+            {
+                range
+            }
             Some(range) => {
                 self.arena_alloc.free(range);
                 ArenaRange::EMPTY
@@ -1480,7 +1835,16 @@ impl<H: Host> Stage<H> {
             None => ArenaRange::EMPTY,
         };
         self.scratch_prims = prims;
-        let bounds = tree.iter().fold(Rect::from_xywh(0.0, 0.0, size[0], size[1]), |b, t| b.union(&Rect::from_xywh(t.offset[0], t.offset[1], t.size[0], t.size[1])));
+        let bounds = tree
+            .iter()
+            .fold(Rect::from_xywh(0.0, 0.0, size[0], size[1]), |b, t| {
+                b.union(&Rect::from_xywh(
+                    t.offset[0],
+                    t.offset[1],
+                    t.size[0],
+                    t.size[1],
+                ))
+            });
         let old_chunk = std::mem::replace(&mut self.surfaces.windows[window as usize].chunk, chunk);
         {
             let win = &mut self.surfaces.windows[window as usize];
@@ -1490,17 +1854,17 @@ impl<H: Host> Stage<H> {
         if !old_chunk.is_empty() {
             self.retire_stage_range(old_chunk);
         }
-        // Its surfaces' sizes as the window shows them decide whether their regions cover them.
         for t in tree {
             self.refresh_surface_flags(t.surface);
         }
-        // A new size changes the placement's box.
         let half = [size[0] * 0.5, size[1] * 0.5];
         let pl = &mut self.shell.placements;
         if pl.half_ext[row as usize][0] != half[0] || pl.half_ext[row as usize][1] != half[1] {
             pl.half_ext[row as usize] = [half[0], half[1], 0.0];
             pl.refresh_bounds(row);
-            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
         }
         let ws = self.shell.placements.workspace[row as usize];
         self.shell.mark_placements_changed(ws);
@@ -1550,13 +1914,21 @@ impl<H: Host> Stage<H> {
     pub(crate) fn on_surface_ctl(&mut self, op: crate::stage::proto::SurfaceCtl) {
         use crate::stage::proto::SurfaceCtl as C;
         match op {
-            C::ImportDmabuf { buffer, desc, reply } => {
+            C::ImportDmabuf {
+                buffer,
+                desc,
+                reply,
+            } => {
                 let r = self.import_dmabuf(buffer, &desc);
                 if let Some(tx) = reply {
                     let _ = tx.send(r);
                 }
             }
-            C::ImportShm { buffer, desc, reply } => {
+            C::ImportShm {
+                buffer,
+                desc,
+                reply,
+            } => {
                 let r = self.import_shm(buffer, desc);
                 if let Some(tx) = reply {
                     let _ = tx.send(r);
@@ -1564,9 +1936,20 @@ impl<H: Host> Stage<H> {
             }
             C::DestroyBuffer { buffer } => self.destroy_buffer(buffer),
             C::Commit { surface, commit } => self.commit(surface, commit),
-            C::CommitExplicit { surface, commit, sync, release_unused } => self.commit_explicit(surface, commit, sync, release_unused),
+            C::CommitExplicit {
+                surface,
+                commit,
+                sync,
+                release_unused,
+            } => self.commit_explicit(surface, commit, sync, release_unused),
             C::DestroySurface { surface } => self.destroy_surface(surface),
-            C::MapWindow { workspace, pose, size, tree, reply } => {
+            C::MapWindow {
+                workspace,
+                pose,
+                size,
+                tree,
+                reply,
+            } => {
                 let _ = reply.send(self.map_window(workspace, pose, size, &tree));
             }
             C::SetWindowTree { window, size, tree } => self.set_window_tree(window, size, &tree),
@@ -1581,23 +1964,38 @@ impl<H: Host> Stage<H> {
                 let _ = reply.send(self.stream_probe(slot));
             }
             C::StreamsLost => self.surfaces.media.lose(),
-            C::ImportCaptureDmabuf { buffer, desc, reply } => {
+            C::ImportCaptureDmabuf {
+                buffer,
+                desc,
+                reply,
+            } => {
                 let r = self.import_capture_dmabuf(buffer, &desc);
                 if let Some(tx) = reply {
                     let _ = tx.send(r);
                 }
             }
-            C::Capture { frame, session, target, dst, damage, immediate } => self.capture(frame, session, target, dst, &damage, false, immediate),
+            C::Capture {
+                frame,
+                session,
+                target,
+                dst,
+                damage,
+                immediate,
+            } => self.capture(frame, session, target, dst, &damage, false, immediate),
             C::CancelCapture { frame } => self.cancel_capture(frame),
-            C::AllowWindowCapture { window, allowed } => self.set_window_capture_allowed(window, allowed),
+            C::AllowWindowCapture { window, allowed } => {
+                self.set_window_capture_allowed(window, allowed)
+            }
             C::OpaqueRegion { surface, rects } => self.set_opaque_region(surface, &rects),
             C::ScanoutTranche { output, reply } => {
-                let _ = reply.send(if output < self.outputs.len() { self.host.scanout_tranche(output) } else { None });
+                let _ = reply.send(if output < self.outputs.len() {
+                    self.host.scanout_tranche(output)
+                } else {
+                    None
+                });
             }
         }
     }
-
-    // ── internals ───────────────────────────────────────────────────────────────────────────
 
     /// Puts a readiness fence into the epoll set. `None` if it cannot be watched (then the
     /// buffer is treated as ready: an fd that cannot be polled cannot be waited for either).
@@ -1611,7 +2009,14 @@ impl<H: Host> Stage<H> {
             }
             None => return None,
         };
-        if epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).is_err() {
+        if epoll::add(
+            &self.epoll,
+            &fd,
+            epoll::EventData::new_u64(TOK_READY + i as u64),
+            epoll::EventFlags::IN,
+        )
+        .is_err()
+        {
             self.surfaces.free_watches.push(i);
             return None;
         }
@@ -1645,18 +2050,28 @@ impl<H: Host> Stage<H> {
         let state = if fence_signalled(fd) {
             self.surfaces.held_latched += 1;
             None
-        } else if epoll::add(&self.epoll, fd, epoll::EventData::new_u64(TOK_READY + i as u64), epoll::EventFlags::IN).is_ok() {
+        } else if epoll::add(
+            &self.epoll,
+            fd,
+            epoll::EventData::new_u64(TOK_READY + i as u64),
+            epoll::EventFlags::IN,
+        )
+        .is_ok()
+        {
             self.surfaces.held_watched += 1;
             Some(PendState::Waiting(i))
         } else {
-            // Cannot be watched: treated as ready (as `watch`).
             None
         };
         if state.is_none() {
             self.surfaces.watches[i] = None;
             self.surfaces.free_watches.push(i);
         }
-        if let Some(p) = self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.pending.as_mut())
+        if let Some(p) = self
+            .surfaces
+            .surfaces
+            .get_mut(&surface)
+            .and_then(|s| s.pending.as_mut())
             && p.state == PendState::Held(i)
         {
             p.state = state.unwrap_or(PendState::Ready);
@@ -1686,7 +2101,11 @@ impl<H: Host> Stage<H> {
         };
         let _ = epoll::delete(&self.epoll, &fd);
         self.surfaces.free_watches.push(i);
-        if let Some(p) = self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.pending.as_mut())
+        if let Some(p) = self
+            .surfaces
+            .surfaces
+            .get_mut(&surface)
+            .and_then(|s| s.pending.as_mut())
             && p.state == PendState::Waiting(i)
         {
             p.state = PendState::Ready;
@@ -1706,7 +2125,10 @@ impl<H: Host> Stage<H> {
         };
         let current = s.current;
         if p.wants_feedback {
-            self.surfaces.events.push(SurfaceEvent::Discarded { surface, through: p.serial });
+            self.surfaces.events.push(SurfaceEvent::Discarded {
+                surface,
+                through: p.serial,
+            });
         }
         if p.wants_frame {
             s.frame_requested = true;
@@ -1717,15 +2139,23 @@ impl<H: Host> Stage<H> {
             PendState::Held(i) => self.release_hold(i),
             _ => {}
         }
-        // A shm copy in flight comes back to a pending commit with another serial: discarded then.
-        if p.buffer != current.unwrap_or(u64::MAX) && Some(p.buffer) != next && !matches!(p.state, PendState::Copied) {
-            self.surfaces.events.push(SurfaceEvent::Release { buffer: p.buffer });
-            if self.surfaces.buffers.get(&p.buffer).is_some_and(|b| b.destroyed) {
+        if p.buffer != current.unwrap_or(u64::MAX)
+            && Some(p.buffer) != next
+            && !matches!(p.state, PendState::Copied)
+        {
+            self.surfaces
+                .events
+                .push(SurfaceEvent::Release { buffer: p.buffer });
+            if self
+                .surfaces
+                .buffers
+                .get(&p.buffer)
+                .is_some_and(|b| b.destroyed)
+            {
                 self.forget_buffer(p.buffer);
             }
         }
         if let Some(r) = p.release {
-            // This commit never became current: nothing read its buffer for it.
             self.signal_release(&r);
         }
     }
@@ -1750,12 +2180,16 @@ impl<H: Host> Stage<H> {
         if p.state != PendState::Queued || s.busy.is_some() {
             return;
         }
-        let Some(BufferEntry { kind: BufKind::Shm(desc), size, .. }) = self.surfaces.buffers.get(&p.buffer) else {
+        let Some(BufferEntry {
+            kind: BufKind::Shm(desc),
+            size,
+            ..
+        }) = self.surfaces.buffers.get(&p.buffer)
+        else {
             return;
         };
         let (size, copy, fourcc) = (*size, desc.copy.clone(), desc.fourcc);
         let serial = p.serial;
-        // The surface's texture and upload buffer, at the buffer's size.
         if s.shm_size != size || s.shm_tex == 0 {
             let old_tex = s.shm_tex;
             let tex = match self.gfx.create_owned(size[0], size[1], fourcc) {
@@ -1768,13 +2202,22 @@ impl<H: Host> Stage<H> {
             if old_tex != 0 {
                 self.gfx.drop_texture(old_tex);
             }
-            let s = self.surfaces.surfaces.get_mut(&surface).expect("checked above");
+            let s = self
+                .surfaces
+                .surfaces
+                .get_mut(&surface)
+                .expect("checked above");
             s.shm_tex = tex;
             s.shm_size = size;
             s.mem = None;
         }
         let need = size[0] as usize * size[1] as usize * 4;
-        let mem = match self.surfaces.surfaces.get_mut(&surface).and_then(|s| s.mem.take()) {
+        let mem = match self
+            .surfaces
+            .surfaces
+            .get_mut(&surface)
+            .and_then(|s| s.mem.take())
+        {
             Some(m) if m.len() >= need => m,
             _ => match self.gfx.upload_mem(need) {
                 Ok(m) => m,
@@ -1785,13 +2228,24 @@ impl<H: Host> Stage<H> {
             },
         };
         self.ensure_upload_worker();
-        let s = self.surfaces.surfaces.get_mut(&surface).expect("checked above");
+        let s = self
+            .surfaces
+            .surfaces
+            .get_mut(&surface)
+            .expect("checked above");
         let rects = std::mem::take(&mut s.shm_damage);
         if let Some(p) = s.pending.as_mut() {
             p.state = PendState::Uploading;
         }
         if let Some(tx) = self.surfaces.upload_tx.as_mut() {
-            tx.send(UploadJob { surface, serial, mem, copy, rects, width: size[0] });
+            tx.send(UploadJob {
+                surface,
+                serial,
+                mem,
+                copy,
+                rects,
+                width: size[0],
+            });
             tx.flush();
         }
     }
@@ -1803,7 +2257,10 @@ impl<H: Host> Stage<H> {
         let wake = Wake::parked();
         let (tx, worker_rx) = mailbox::<UploadJob>(64, Some(wake.clone()));
         let (worker_tx, rx) = mailbox::<UploadDone>(64, Some(self.links.wake.clone()));
-        if let Ok(join) = std::thread::Builder::new().name("upload".into()).spawn(move || upload_worker(wake, worker_rx, worker_tx)) {
+        if let Ok(join) = std::thread::Builder::new()
+            .name("upload".into())
+            .spawn(move || upload_worker(wake, worker_rx, worker_tx))
+        {
             self.surfaces.upload_tx = Some(tx);
             self.surfaces.upload_rx = Some(rx);
             self.surfaces.upload_join = Some(join);
@@ -1822,14 +2279,21 @@ impl<H: Host> Stage<H> {
         }
         let any = pictures || !done.is_empty();
         for d in done {
-            let UploadDone { surface, serial, mem, rects, ok } = d;
+            let UploadDone {
+                surface,
+                serial,
+                mem,
+                rects,
+                ok,
+            } = d;
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
                 continue;
             };
-            let current_pending = s.pending.as_ref().is_some_and(|p| p.serial == serial && p.state == PendState::Uploading);
+            let current_pending = s
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.serial == serial && p.state == PendState::Uploading);
             if !current_pending || !ok {
-                // Replaced while copying (or the pool went away): the rows copied are kept for the
-                // next copy's damage, the buffer is home again.
                 merge_rects(&mut s.shm_damage, &rects);
                 s.mem = Some(mem);
                 if let Some(p) = s.pending.as_mut()
@@ -1845,7 +2309,6 @@ impl<H: Host> Stage<H> {
             if let Some(p) = s.pending.as_mut() {
                 p.state = PendState::Copied;
                 let buffer = p.buffer;
-                // The rows are the Stage's now: the program may reuse its buffer.
                 self.surfaces.events.push(SurfaceEvent::Release { buffer });
             }
             self.surfaces.to_latch.push(surface);
@@ -1856,7 +2319,6 @@ impl<H: Host> Stage<H> {
 
     /// Compose step 4: every pending buffer that may be shown becomes current. O(commits).
     pub(crate) fn latch_surfaces(&mut self, t_present: Ns) {
-        // Held-back commits due for this frame join their surfaces' pending slots (S-10).
         if !self.surfaces.queued.is_empty() {
             for surface in self.surfaces.queued.clone() {
                 self.admit(surface, t_present);
@@ -1875,18 +2337,25 @@ impl<H: Host> Stage<H> {
         latched.dedup();
         let holding = self.shell.sizing.transacting();
         for &surface in &latched {
-            // Its window is held for a layout transaction: its commit stays pending (DS-92).
             if holding && self.latch_held(surface) {
                 continue;
             }
-            // A commit held for this latch: its fence looked at once more (DR-61).
-            if let Some(PendState::Held(i)) = self.surfaces.surfaces.get(&surface).and_then(|s| s.pending.as_ref()).map(|p| p.state) {
+            if let Some(PendState::Held(i)) = self
+                .surfaces
+                .surfaces
+                .get(&surface)
+                .and_then(|s| s.pending.as_ref())
+                .map(|p| p.state)
+            {
                 self.recheck_held(surface, i);
             }
             let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
                 continue;
             };
-            let Some(p) = s.pending.take_if(|p| matches!(p.state, PendState::Ready | PendState::Copied)) else {
+            let Some(p) = s
+                .pending
+                .take_if(|p| matches!(p.state, PendState::Ready | PendState::Copied))
+            else {
                 continue;
             };
             let Some(b) = self.surfaces.buffers.get(&p.buffer) else {
@@ -1897,17 +2366,19 @@ impl<H: Host> Stage<H> {
                 BufKind::Shm(_) => (s.shm_tex, false, b.size, None),
             };
             let old_foreign = std::mem::replace(&mut s.foreign_tex, foreign);
-            // The window's drawing rate (DR-86): one entry per buffer latched.
             s.latched_at[(s.latches % LATCH_HISTORY as u64) as usize] = now_ns();
             s.latches += 1;
-            let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
-            let first_or_resized = s.tex == 0 || s.size != size || s.view != p.view || s.y_inverted != y_inverted;
+            let old = if matches!(b.kind, BufKind::Dmabuf { .. }) {
+                s.current.replace(p.buffer)
+            } else {
+                s.current.take()
+            };
+            let first_or_resized =
+                s.tex == 0 || s.size != size || s.view != p.view || s.y_inverted != y_inverted;
             s.tex = tex;
             s.size = size;
             s.view = p.view;
             s.y_inverted = y_inverted;
-            // Explicit sync: the commit shown until now is released once the frames that may
-            // read it have completed, whatever its buffer (the same buffer may come back).
             let old_release = std::mem::replace(&mut s.current_release, p.release.clone());
             if p.wants_frame {
                 s.frame_requested = true;
@@ -1923,17 +2394,26 @@ impl<H: Host> Stage<H> {
                 self.surfaces.barriers.push(surface);
             }
             let slot = s.slot;
-            let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
-            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted, &p.view, s.flags));
+            let damage = if first_or_resized {
+                vec![full(size)]
+            } else {
+                clip_rects(&p.damage, size)
+            };
+            self.tables.surfaces.write(
+                slot,
+                Surfaces::record(tex, size, y_inverted, &p.view, s.flags),
+            );
             if let Some(old) = old
                 && old != p.buffer
-                && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
+                && matches!(
+                    self.surfaces.buffers.get(&old).map(|b| &b.kind),
+                    Some(BufKind::Dmabuf { .. })
+                )
             {
                 self.release_after(old, last);
             }
             if let Some(r) = old_release {
                 match old.filter(|b| self.surfaces.planes.held.contains_key(b)) {
-                    // A display plane still shows the commit's buffer: its point waits for the host.
                     Some(b) => self.surfaces.planes.deferred_points.push((b, r)),
                     None => self.release_point_after(r, last),
                 }
@@ -1949,20 +2429,16 @@ impl<H: Host> Stage<H> {
         }
         self.surfaces.to_latch = latched;
         self.surfaces.to_latch.clear();
-        // fifo-v1: a barrier stands for the latch that set it; the next commit becomes pending now
-        // (its fence watched), to be latched at the next frame: one commit per refresh, in order.
         for surface in std::mem::take(&mut self.surfaces.barriers) {
             if let Some(s) = self.surfaces.surfaces.get_mut(&surface) {
                 s.barrier = false;
             }
             self.admit(surface, now_ns());
         }
-        // Commits still held back for their time wake the outputs for their frame.
         if !self.surfaces.queued.is_empty() {
             self.wake_for_timed();
         }
     }
-
 
     /// A commit of a program's cursor surface (`Commit::cursor_hotspot`): a shared-memory buffer is
     /// read into its cursor image now, while the program may not touch it (≤ 256 × 256, once per
@@ -1974,13 +2450,23 @@ impl<H: Host> Stage<H> {
                 Some(BufKind::Shm(desc)) => read_cursor(desc, hotspot),
                 _ => None,
             },
-            Attach::Unchanged => self.surfaces.cursors.get(&surface).map(|(_, i)| crate::host::CursorImage { hotspot, ..i.clone() }),
+            Attach::Unchanged => {
+                self.surfaces
+                    .cursors
+                    .get(&surface)
+                    .map(|(_, i)| crate::host::CursorImage {
+                        hotspot,
+                        ..i.clone()
+                    })
+            }
             _ => None,
         };
         match image {
             Some(image) => {
                 self.surfaces.cursor_serial += 1;
-                self.surfaces.cursors.insert(surface, (self.surfaces.cursor_serial, image));
+                self.surfaces
+                    .cursors
+                    .insert(surface, (self.surfaces.cursor_serial, image));
             }
             None => {
                 self.surfaces.cursors.remove(&surface);
@@ -1990,7 +2476,14 @@ impl<H: Host> Stage<H> {
 
     /// Marks the outputs that show a surface's window as needing a look (a frame callback is owed).
     fn dirty_surface_outputs(&mut self, surface: u64) {
-        let Some(row) = self.surfaces.surfaces.get(&surface).and_then(|s| s.window).and_then(|w| self.surfaces.windows.get(w as usize)).map(|w| w.row) else {
+        let Some(row) = self
+            .surfaces
+            .surfaces
+            .get(&surface)
+            .and_then(|s| s.window)
+            .and_then(|w| self.surfaces.windows.get(w as usize))
+            .map(|w| w.row)
+        else {
             return;
         };
         let ws = self.shell.placements.workspace[row as usize] as usize;
@@ -2045,11 +2538,21 @@ impl<H: Host> Stage<H> {
             return;
         }
         let ([ox, oy], [tw, th]) = (t.offset, t.size);
-        // Buffer px → the surface's unit square (through the crop and the transform) → window px.
-        let local = |r: &[i32; 4]| view.unit_rect(size, r).map(|[s0, t0, s1, t1]| Rect::from_xywh(ox + s0 * tw, oy + t0 * th, (s1 - s0) * tw, (t1 - t0) * th));
-        // Only what the program damaged: each rectangle on its own (a video and its progress bar
-        // are not their bounding box), up to a few; more are their box.
-        let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().filter_map(local).collect() } else { vec![rects.iter().filter_map(local).fold(Rect::EMPTY, |a, r| a.union(&r))] };
+        let local = |r: &[i32; 4]| {
+            view.unit_rect(size, r).map(|[s0, t0, s1, t1]| {
+                Rect::from_xywh(ox + s0 * tw, oy + t0 * th, (s1 - s0) * tw, (t1 - t0) * th)
+            })
+        };
+        let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE {
+            rects.iter().filter_map(local).collect()
+        } else {
+            vec![
+                rects
+                    .iter()
+                    .filter_map(local)
+                    .fold(Rect::EMPTY, |a, r| a.union(&r)),
+            ]
+        };
         let whole = Rect::from_xywh(ox, oy, tw, th);
         for area in &areas {
             self.damage_in_window(row, exact, &whole, area);
@@ -2092,8 +2595,6 @@ impl<H: Host> Stage<H> {
         for &v in &ws.shown_by {
             let view = &self.shell.views[v as usize];
             let o = view.output as usize;
-            // A window on an overlay plane of this output shows its new pixels there: the overlays
-            // alone are committed, nothing is composed for it (P-11).
             if self.surfaces.planes.on_overlay(o, row) {
                 self.surfaces.planes.set_overlay_due(o, true);
                 self.outputs[o].dirty = true;
@@ -2114,7 +2615,16 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
         };
-        let Some(t) = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface).map(|t| (win.row, win.occluder.is_some(), *t))) else {
+        let Some(t) = s
+            .window
+            .and_then(|w| self.surfaces.windows.get(w as usize))
+            .and_then(|win| {
+                win.tree
+                    .iter()
+                    .find(|t| t.surface == surface)
+                    .map(|t| (win.row, win.occluder.is_some(), *t))
+            })
+        else {
             return;
         };
         let (row, exact, t) = t;
@@ -2127,13 +2637,21 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.surfaces.surfaces.get(&surface) else {
             return;
         };
-        let damage = s.pending.as_ref().map(|p| p.damage.clone()).unwrap_or_default();
-        let new_size = s.pending.as_ref().and_then(|p| self.surfaces.buffers.get(&p.buffer)).map(|b| b.size);
-        let visible = s.window.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && w.views != 0);
+        let damage = s
+            .pending
+            .as_ref()
+            .map(|p| p.damage.clone())
+            .unwrap_or_default();
+        let new_size = s
+            .pending
+            .as_ref()
+            .and_then(|p| self.surfaces.buffers.get(&p.buffer))
+            .map(|b| b.size);
+        let visible = s
+            .window
+            .and_then(|w| self.surfaces.windows.get(w as usize))
+            .is_some_and(|w| w.mapped && w.views != 0);
         if !visible {
-            // No output shows it: nothing can sample it, so it is latched now (and the buffer it
-            // replaces released once no frame in flight samples it). FIFO commits of a surface no
-            // output shows go through at once too (fifo-v1 lets the barrier be ignored there).
             self.latch_surfaces(now_ns());
             return;
         }
@@ -2143,8 +2661,6 @@ impl<H: Host> Stage<H> {
             let rects = clip_rects(&damage, s.size);
             self.damage_surface(surface, &rects);
         }
-        // Even with no pixels changed the buffer must be latched (and the old one released):
-        // the outputs that show it compose, and go idle if nothing else changed.
         self.dirty_surface_outputs(surface);
     }
 
@@ -2162,10 +2678,21 @@ impl<H: Host> Stage<H> {
         if self.surfaces.owing.is_empty() || callbacks_at_flip() {
             return;
         }
-        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
+        let views: u64 = self.outputs[o]
+            .views
+            .iter()
+            .filter(|&&v| v < 64)
+            .fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
         let time_ms = (target.saturating_sub(period).min(now_ns()) / 1_000_000) as u32;
-        let Surfaces { surfaces, windows, events, owing, owing_walk, .. } = &mut self.surfaces;
+        let Surfaces {
+            surfaces,
+            windows,
+            events,
+            owing,
+            owing_walk,
+            ..
+        } = &mut self.surfaces;
         std::mem::swap(owing, owing_walk);
         owing_walk.sort_unstable();
         owing_walk.dedup();
@@ -2173,9 +2700,16 @@ impl<H: Host> Stage<H> {
             let Some(s) = surfaces.get_mut(&id) else {
                 continue;
             };
-            if s.frame_requested && s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0) {
+            if s.frame_requested
+                && s.window
+                    .and_then(|w| windows.get(w as usize))
+                    .is_some_and(|w| w.mapped && w.views & views != 0)
+            {
                 s.frame_requested = false;
-                events.push(SurfaceEvent::FrameDone { surface: id, time_ms });
+                events.push(SurfaceEvent::FrameDone {
+                    surface: id,
+                    time_ms,
+                });
             }
             if s.frame_requested || !s.feedback.is_empty() {
                 owing.push(id);
@@ -2190,14 +2724,23 @@ impl<H: Host> Stage<H> {
     /// the parent's presentation report on a nested host (DR-41), so a program's timing follows the
     /// light, not the moment the parent took the frame. Their frame callbacks went out with the
     /// frame (`surfaces_frame_done`).
-    pub(crate) fn surfaces_shown(&mut self, o: usize, serial: u64, ts: Ns, presented: bool, host_seq: Option<u64>) {
+    pub(crate) fn surfaces_shown(
+        &mut self,
+        o: usize,
+        serial: u64,
+        ts: Ns,
+        presented: bool,
+        host_seq: Option<u64>,
+    ) {
         if self.surfaces.owing.is_empty() {
             return;
         }
-        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
+        let views: u64 = self.outputs[o]
+            .views
+            .iter()
+            .filter(|&&v| v < 64)
+            .fold(0, |m, &v| m | 1 << v);
         let period = self.outputs[o].desc.period_ns;
-        // The host's own vblank count when it gives one (the parent's MSC when nested, DR-45), else
-        // counted from the times; either way the next count follows on from it.
         let seq = match host_seq {
             Some(s) => {
                 let m = &mut self.surfaces.msc;
@@ -2209,7 +2752,14 @@ impl<H: Host> Stage<H> {
             }
             None => self.vblank_seq(o, ts, period),
         };
-        let Surfaces { surfaces, windows, events, owing, owing_walk, .. } = &mut self.surfaces;
+        let Surfaces {
+            surfaces,
+            windows,
+            events,
+            owing,
+            owing_walk,
+            ..
+        } = &mut self.surfaces;
         std::mem::swap(owing, owing_walk);
         owing_walk.sort_unstable();
         owing_walk.dedup();
@@ -2220,20 +2770,27 @@ impl<H: Host> Stage<H> {
             if !s.frame_requested && s.feedback.is_empty() {
                 continue;
             }
-            let visible = s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0);
+            let visible = s
+                .window
+                .and_then(|w| windows.get(w as usize))
+                .is_some_and(|w| w.mapped && w.views & views != 0);
             if !visible {
                 owing.push(id);
                 continue;
             }
             if s.frame_requested && callbacks_at_flip() {
-                // Measurement only: the rule before DR-37.
                 s.frame_requested = false;
-                events.push(SurfaceEvent::FrameDone { surface: id, time_ms: (ts / 1_000_000) as u32 });
+                events.push(SurfaceEvent::FrameDone {
+                    surface: id,
+                    time_ms: (ts / 1_000_000) as u32,
+                });
             }
-            // A commit latched at a vblank that composed nothing (no pixels changed) is on screen
-            // from that vblank: frame `serial + 1` would have shown it.
             let limit = if presented { serial } else { serial + 1 };
-            let flags = if presented { presentation_flags::VSYNC | presentation_flags::HW_COMPLETION } else { presentation_flags::VSYNC };
+            let flags = if presented {
+                presentation_flags::VSYNC | presentation_flags::HW_COMPLETION
+            } else {
+                presentation_flags::VSYNC
+            };
             if !s.feedback.is_empty() {
                 let mut through = None;
                 s.feedback.retain(|&(commit, frame)| {
@@ -2294,8 +2851,9 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn surfaces_want_frame(&self, o: usize) -> bool {
-        // Pictures on their way, and captures due, ride on this output's frames.
-        self.surfaces.images.wants_frame(o) || self.surfaces.captures.wants_frame(o) || self.program_callbacks_owed(o)
+        self.surfaces.images.wants_frame(o)
+            || self.surfaces.captures.wants_frame(o)
+            || self.program_callbacks_owed(o)
     }
 
     /// A program waits for its next frame on output `o`: a frame callback owed to a surface shown
@@ -2304,7 +2862,8 @@ impl<H: Host> Stage<H> {
     /// makes the next latch. `LINCE_STAGE_CALLBACK_PHASE=late` restores the rule before (a quiet
     /// arm's class: Partial's late latch) for before-and-after runs.
     pub(crate) fn program_frame_due(&self, o: usize) -> bool {
-        callbacks_at_frames_phase() && (!self.surfaces.to_latch.is_empty() || self.program_callbacks_owed(o))
+        callbacks_at_frames_phase()
+            && (!self.surfaces.to_latch.is_empty() || self.program_callbacks_owed(o))
     }
 
     /// A frame callback is owed to a program surface shown on output `o`.
@@ -2312,9 +2871,25 @@ impl<H: Host> Stage<H> {
         if self.surfaces.owing.is_empty() {
             return false;
         }
-        let views: u64 = self.outputs[o].views.iter().filter(|&&v| v < 64).fold(0, |m, &v| m | 1 << v);
-        let Surfaces { surfaces, windows, owing, .. } = &self.surfaces;
-        owing.iter().any(|id| surfaces.get(id).is_some_and(|s| s.frame_requested && s.window.and_then(|w| windows.get(w as usize)).is_some_and(|w| w.mapped && w.views & views != 0)))
+        let views: u64 = self.outputs[o]
+            .views
+            .iter()
+            .filter(|&&v| v < 64)
+            .fold(0, |m, &v| m | 1 << v);
+        let Surfaces {
+            surfaces,
+            windows,
+            owing,
+            ..
+        } = &self.surfaces;
+        owing.iter().any(|id| {
+            surfaces.get(id).is_some_and(|s| {
+                s.frame_requested
+                    && s.window
+                        .and_then(|w| windows.get(w as usize))
+                        .is_some_and(|w| w.mapped && w.views & views != 0)
+            })
+        })
     }
 
     /// Frame `serial` completed: releases that waited for it, upload buffers it read.
@@ -2322,7 +2897,12 @@ impl<H: Host> Stage<H> {
         self.images_completed(serial);
         self.captures_completed(serial);
         self.media_completed(serial);
-        while self.surfaces.release_points.front().is_some_and(|(f, _)| *f <= serial) {
+        while self
+            .surfaces
+            .release_points
+            .front()
+            .is_some_and(|(f, _)| *f <= serial)
+        {
             if let Some((_, p)) = self.surfaces.release_points.pop_front() {
                 self.signal_release(&p);
             }
@@ -2335,14 +2915,19 @@ impl<H: Host> Stage<H> {
             self.give_back(buffer);
         }
         let mut waiting = Vec::new();
-        let Surfaces { surfaces, reading, .. } = &mut self.surfaces;
+        let Surfaces {
+            surfaces, reading, ..
+        } = &mut self.surfaces;
         reading.retain(|&id| {
             let Some(s) = surfaces.get_mut(&id) else {
                 return false;
             };
             if s.busy.as_ref().is_some_and(|(f, _)| *f <= serial) {
                 s.mem = s.busy.take().map(|(_, m)| m);
-                if s.pending.as_ref().is_some_and(|p| p.state == PendState::Queued) {
+                if s.pending
+                    .as_ref()
+                    .is_some_and(|p| p.state == PendState::Queued)
+                {
                     waiting.push(id);
                 }
                 return false;
@@ -2401,10 +2986,18 @@ impl<H: Host> Stage<H> {
                 on |= 1 << o;
                 scale = scale.max(outputs.get(o).map_or(1.0, |out| out.desc.scale));
             }
-            let scale_120 = if on == 0 { win.told.1 } else { (scale * 120.0).round().max(1.0) as u32 };
+            let scale_120 = if on == 0 {
+                win.told.1
+            } else {
+                (scale * 120.0).round().max(1.0) as u32
+            };
             if (on, scale_120) != win.told {
                 win.told = (on, scale_120);
-                self.surfaces.events.push(SurfaceEvent::WindowOutputs { window: id as u32, outputs: on, scale_120 });
+                self.surfaces.events.push(SurfaceEvent::WindowOutputs {
+                    window: id as u32,
+                    outputs: on,
+                    scale_120,
+                });
             }
         }
     }

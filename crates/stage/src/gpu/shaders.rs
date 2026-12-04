@@ -40,19 +40,29 @@ pub fn prim_source_for(spatial: bool, class: u32) -> String {
 /// gate allows it (render's DR-89); the source as it is otherwise.
 fn preview_lines(src: String) -> String {
     let src = if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_LINES) {
-        src.replacen("const PREVIEW_LINES: bool = false;", "const PREVIEW_LINES: bool = true;", 1)
+        src.replacen(
+            "const PREVIEW_LINES: bool = false;",
+            "const PREVIEW_LINES: bool = true;",
+            1,
+        )
     } else {
         src
     };
-    // Their text down to 1 px per em (`PREVIEW_TEXT`), likewise.
     let src = if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PREVIEW_TEXT) {
-        src.replacen("const PREVIEW_TEXT: bool = false;", "const PREVIEW_TEXT: bool = true;", 1)
+        src.replacen(
+            "const PREVIEW_TEXT: bool = false;",
+            "const PREVIEW_TEXT: bool = true;",
+            1,
+        )
     } else {
         src
     };
-    // A clip cut by the clips around it (`CLIP_CHAIN`), likewise.
     if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::CLIP_CHAIN) {
-        src.replacen("const CLIP_CHAIN: bool = false;", "const CLIP_CHAIN: bool = true;", 1)
+        src.replacen(
+            "const CLIP_CHAIN: bool = false;",
+            "const CLIP_CHAIN: bool = true;",
+            1,
+        )
     } else {
         src
     }
@@ -60,7 +70,6 @@ fn preview_lines(src: String) -> String {
 
 /// `prim.wgsl` as it is in the file, with its `SPATIAL` and `PRIM_CLASS` constants set.
 pub fn prim_source_for_file(spatial: bool, class: u32) -> String {
-    // The old text weight (`glyph_weight`) while its gate allows it (render's DR-89).
     let weight = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT);
     PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;\nconst GLYPH_WEIGHT: bool = {weight};"), 1)
 }
@@ -112,7 +121,8 @@ fn capabilities() -> Capabilities {
 
 /// Parses and validates WGSL. Errors carry the source excerpt.
 pub fn check(source: &str, name: &str) -> GpuResult<Checked> {
-    let module = naga::front::wgsl::parse_str(source).map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
+    let module = naga::front::wgsl::parse_str(source)
+        .map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
     let info = Validator::new(ValidationFlags::all(), capabilities())
         .validate(&module)
         .map_err(|e| GpuError::Shader(e.emit_to_string_with_path(source, name)))?;
@@ -125,8 +135,6 @@ pub fn to_spirv(checked: &Checked, stage: naga::ShaderStage, entry: &str) -> Gpu
     let mut options = spv::Options {
         lang_version: (1, 5),
         flags: spv::WriterFlags::LABEL_VARYINGS | spv::WriterFlags::CLAMP_FRAG_DEPTH,
-        // Slots are valid by the scene's invariants; clamping every table load keeps a broken
-        // invariant from reading outside a buffer (defined behaviour instead of a GPU fault).
         bounds_check_policies: naga::proc::BoundsCheckPolicies {
             index: naga::proc::BoundsCheckPolicy::Restrict,
             buffer: naga::proc::BoundsCheckPolicy::Restrict,
@@ -135,23 +143,36 @@ pub fn to_spirv(checked: &Checked, stage: naga::ShaderStage, entry: &str) -> Gpu
         },
         ..Default::default()
     };
-    options.fake_missing_bindings = true; // WGSL group/binding numbers are the Vulkan ones
-    let pipeline = spv::PipelineOptions { shader_stage: stage, entry_point: entry.to_owned() };
-    spv::write_vec(&checked.module, &checked.info, &options, Some(&pipeline)).map_err(|e| GpuError::Shader(format!("{entry}: {e}")))
+    options.fake_missing_bindings = true;
+    let pipeline = spv::PipelineOptions {
+        shader_stage: stage,
+        entry_point: entry.to_owned(),
+    };
+    spv::write_vec(&checked.module, &checked.info, &options, Some(&pipeline))
+        .map_err(|e| GpuError::Shader(format!("{entry}: {e}")))
 }
 
 fn struct_span(module: &naga::Module, name: &str) -> Option<u32> {
-    module.types.iter().find_map(|(_, ty)| match (&ty.name, &ty.inner) {
-        (Some(n), naga::TypeInner::Struct { span, .. }) if n == name => Some(*span),
-        _ => None,
-    })
+    module
+        .types
+        .iter()
+        .find_map(|(_, ty)| match (&ty.name, &ty.inner) {
+            (Some(n), naga::TypeInner::Struct { span, .. }) if n == name => Some(*span),
+            _ => None,
+        })
 }
 
 fn member_offset(module: &naga::Module, strukt: &str, member: &str) -> Option<u32> {
-    module.types.iter().find_map(|(_, ty)| match (&ty.name, &ty.inner) {
-        (Some(n), naga::TypeInner::Struct { members, .. }) if n == strukt => members.iter().find(|m| m.name.as_deref() == Some(member)).map(|m| m.offset),
-        _ => None,
-    })
+    module
+        .types
+        .iter()
+        .find_map(|(_, ty)| match (&ty.name, &ty.inner) {
+            (Some(n), naga::TypeInner::Struct { members, .. }) if n == strukt => members
+                .iter()
+                .find(|m| m.name.as_deref() == Some(member))
+                .map(|m| m.offset),
+            _ => None,
+        })
 }
 
 /// Asserts that WGSL and Rust agree on every shared layout.
@@ -170,7 +191,11 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
     for (name, want) in sizes {
         match struct_span(prim, name) {
             Some(span) if span as usize == want => {}
-            got => return Err(GpuError::Shader(format!("layout of {name}: WGSL {got:?} bytes, Rust {want}"))),
+            got => {
+                return Err(GpuError::Shader(format!(
+                    "layout of {name}: WGSL {got:?} bytes, Rust {want}"
+                )));
+            }
         }
     }
     let offsets: [(&str, &str, usize); 10] = [
@@ -188,16 +213,29 @@ pub fn check_layouts(prim: &naga::Module, grid: &naga::Module) -> GpuResult<()> 
     for (s, m, want) in offsets {
         match member_offset(prim, s, m) {
             Some(off) if off as usize == want => {}
-            got => return Err(GpuError::Shader(format!("offset of {s}.{m}: WGSL {got:?}, Rust {want}"))),
+            got => {
+                return Err(GpuError::Shader(format!(
+                    "offset of {s}.{m}: WGSL {got:?}, Rust {want}"
+                )));
+            }
         }
     }
     match struct_span(prim, "ViewGpu") {
         Some(span) if span as usize <= size_of::<t::ViewGpu>() => {}
-        got => return Err(GpuError::Shader(format!("ViewGpu: WGSL {got:?} bytes exceed the 256-byte uniform"))),
+        got => {
+            return Err(GpuError::Shader(format!(
+                "ViewGpu: WGSL {got:?} bytes exceed the 256-byte uniform"
+            )));
+        }
     }
     match struct_span(grid, "GridParams") {
         Some(span) if span as usize == size_of::<super::frame::GridParams>() => {}
-        got => return Err(GpuError::Shader(format!("GridParams: WGSL {got:?} bytes, Rust {}", size_of::<super::frame::GridParams>()))),
+        got => {
+            return Err(GpuError::Shader(format!(
+                "GridParams: WGSL {got:?} bytes, Rust {}",
+                size_of::<super::frame::GridParams>()
+            )));
+        }
     }
     Ok(())
 }
@@ -218,15 +256,23 @@ fn first_frame_key() -> u64 {
         bytes.extend_from_slice(b"clip-chain");
     }
     bytes.extend_from_slice(b"naga =30.0.2");
-    // The gradient splice makes other SPIR-V (render's DR-89): nothing added while it is off, so
-    // the key of a run without it is what it always was.
     if super::gradient::drawn() {
         bytes.extend_from_slice(b"gradient");
     }
     if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT) {
         bytes.extend_from_slice(b"glyph-weight");
     }
-    for size in [size_of::<t::Prim>(), size_of::<t::Style>(), size_of::<t::ViewGpu>(), size_of::<t::RootGpu>(), size_of::<t::InnerGpu>(), size_of::<t::ClipGpu>(), size_of::<t::GlyphInfo>(), size_of::<t::FontInstGpu>(), size_of::<t::SurfaceGpu>()] {
+    for size in [
+        size_of::<t::Prim>(),
+        size_of::<t::Style>(),
+        size_of::<t::ViewGpu>(),
+        size_of::<t::RootGpu>(),
+        size_of::<t::InnerGpu>(),
+        size_of::<t::ClipGpu>(),
+        size_of::<t::GlyphInfo>(),
+        size_of::<t::FontInstGpu>(),
+        size_of::<t::SurfaceGpu>(),
+    ] {
         bytes.extend_from_slice(&(size as u64).to_le_bytes());
     }
     super::cache_file::fnv1a(&bytes)
@@ -255,7 +301,11 @@ fn encode_spirv(key: u64, set: &ShaderSet) -> Vec<u8> {
 /// The first frame's SPIR-V of a file written for `key`, when its sum and shape hold.
 fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
     let body = file.len().checked_sub(8).map(|n| &file[..n])?;
-    if file.len() < 24 || &file[..8] != SPIRV_MAGIC || u64::from_le_bytes(file[8..16].try_into().ok()?) != key || u64::from_le_bytes(file[body.len()..].try_into().ok()?) != super::cache_file::fnv1a(body) {
+    if file.len() < 24
+        || &file[..8] != SPIRV_MAGIC
+        || u64::from_le_bytes(file[8..16].try_into().ok()?) != key
+        || u64::from_le_bytes(file[body.len()..].try_into().ok()?) != super::cache_file::fnv1a(body)
+    {
         return None;
     }
     let mut at = 16;
@@ -264,11 +314,20 @@ fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
         at += 4;
         let bytes = body.get(at..at.checked_add(n.checked_mul(4)?)?)?;
         at += n * 4;
-        // SPIR-V starts with its magic number; nothing else is a module.
-        let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+        let words: Vec<u32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
+            .collect();
         (words.first() == Some(&0x0723_0203)).then_some(words)
     };
-    let set = ShaderSet { prim_vs: next()?, prim_fs: next()?, grid_vs: next()?, grid_fs: next()? };
+    let set = ShaderSet {
+        prim_vs: next()?,
+        prim_fs: next()?,
+        grid_vs: next()?,
+        grid_fs: next()?,
+    };
     (at == body.len()).then_some(set)
 }
 
@@ -278,17 +337,37 @@ fn decode_spirv(file: &[u8], key: u64) -> Option<ShaderSet> {
 pub fn translate_first_frame() -> GpuResult<ShaderSet> {
     let t0 = std::time::Instant::now();
     let key = first_frame_key();
-    let path = std::env::var_os("LINCE_STAGE_SHADER_CACHE").filter(|v| v == "off").map_or_else(|| super::cache_file::cache_dir(None).map(|d| d.join(format!("stage-shaders-{key:016x}.bin"))), |_| None);
-    if let Some(set) = path.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|f| decode_spirv(&f, key)) {
-        super::cache::STARTUP.shaders_cached.store(1, std::sync::atomic::Ordering::Relaxed);
-        super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::var_os("LINCE_STAGE_SHADER_CACHE")
+        .filter(|v| v == "off")
+        .map_or_else(
+            || {
+                super::cache_file::cache_dir(None)
+                    .map(|d| d.join(format!("stage-shaders-{key:016x}.bin")))
+            },
+            |_| None,
+        );
+    if let Some(set) = path
+        .as_ref()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|f| decode_spirv(&f, key))
+    {
+        super::cache::STARTUP
+            .shaders_cached
+            .store(1, std::sync::atomic::Ordering::Relaxed);
+        super::cache::STARTUP.translate_ns.store(
+            t0.elapsed().as_nanos() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return Ok(set);
     }
     let set = translate_first_frame_uncached()?;
     if let Some(p) = &path {
         let _ = super::cache_file::write_atomically(p, &encode_spirv(key, &set));
     }
-    super::cache::STARTUP.translate_ns.store(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    super::cache::STARTUP.translate_ns.store(
+        t0.elapsed().as_nanos() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     Ok(set)
 }
 
@@ -317,15 +396,54 @@ pub fn translate_late() -> GpuResult<LateShaders> {
 pub fn translate_late_for(flat: bool, spatial: bool, world: bool) -> GpuResult<LateShaders> {
     let pair = |src: &str, what: &str| -> GpuResult<(Vec<u32>, Vec<u32>)> {
         let m = check(src, what)?;
-        Ok((to_spirv(&m, naga::ShaderStage::Vertex, "vs_main")?, to_spirv(&m, naga::ShaderStage::Fragment, "fs_main")?))
+        Ok((
+            to_spirv(&m, naga::ShaderStage::Vertex, "vs_main")?,
+            to_spirv(&m, naga::ShaderStage::Fragment, "fs_main")?,
+        ))
     };
     let none = || (Vec::new(), Vec::new());
-    let (edges_vs, edges_fs) = if flat { pair(&prim_source_for(false, prim_class::EDGES), "prim.wgsl (edges)")? } else { none() };
-    let (rects_vs, rects_fs) = if flat { pair(&prim_source_for(false, prim_class::RECTS), "prim.wgsl (rects)")? } else { none() };
-    let (spatial_vs, spatial_fs) = if spatial { pair(&prim_source(true), "prim.wgsl (spatial)")? } else { none() };
-    let (blit_vs, blit_fs) = if spatial { pair(BLIT_WGSL, "blit.wgsl")? } else { none() };
-    let world = if world { Some(super::world::translate_world()?) } else { None };
-    Ok(LateShaders { spatial_vs, spatial_fs, edges_vs, edges_fs, rects_vs, rects_fs, blit_vs, blit_fs, world })
+    let (edges_vs, edges_fs) = if flat {
+        pair(
+            &prim_source_for(false, prim_class::EDGES),
+            "prim.wgsl (edges)",
+        )?
+    } else {
+        none()
+    };
+    let (rects_vs, rects_fs) = if flat {
+        pair(
+            &prim_source_for(false, prim_class::RECTS),
+            "prim.wgsl (rects)",
+        )?
+    } else {
+        none()
+    };
+    let (spatial_vs, spatial_fs) = if spatial {
+        pair(&prim_source(true), "prim.wgsl (spatial)")?
+    } else {
+        none()
+    };
+    let (blit_vs, blit_fs) = if spatial {
+        pair(BLIT_WGSL, "blit.wgsl")?
+    } else {
+        none()
+    };
+    let world = if world {
+        Some(super::world::translate_world()?)
+    } else {
+        None
+    };
+    Ok(LateShaders {
+        spatial_vs,
+        spatial_fs,
+        edges_vs,
+        edges_fs,
+        rects_vs,
+        rects_fs,
+        blit_vs,
+        blit_fs,
+        world,
+    })
 }
 
 #[cfg(test)]
@@ -338,12 +456,26 @@ mod tests {
         let key = first_frame_key();
         let file = encode_spirv(key, &set);
         let back = decode_spirv(&file, key).expect("decoded");
-        assert_eq!((back.prim_vs, back.prim_fs, back.grid_vs, back.grid_fs), (set.prim_vs.clone(), set.prim_fs.clone(), set.grid_vs.clone(), set.grid_fs.clone()));
-        assert!(decode_spirv(&file, key ^ 1).is_none(), "another source's file");
+        assert_eq!(
+            (back.prim_vs, back.prim_fs, back.grid_vs, back.grid_fs),
+            (
+                set.prim_vs.clone(),
+                set.prim_fs.clone(),
+                set.grid_vs.clone(),
+                set.grid_fs.clone()
+            )
+        );
+        assert!(
+            decode_spirv(&file, key ^ 1).is_none(),
+            "another source's file"
+        );
         let mut damaged = file.clone();
         damaged[40] ^= 1;
         assert!(decode_spirv(&damaged, key).is_none(), "a damaged file");
-        assert!(decode_spirv(&file[..file.len() - 9], key).is_none(), "a truncated file");
+        assert!(
+            decode_spirv(&file[..file.len() - 9], key).is_none(),
+            "a truncated file"
+        );
         assert!(decode_spirv(&[], key).is_none());
     }
 
@@ -351,7 +483,20 @@ mod tests {
     fn shaders_translate_and_layouts_agree() {
         let set = translate_first_frame().unwrap_or_else(|e| panic!("{e}"));
         let late = translate_late().unwrap_or_else(|e| panic!("{e}"));
-        for words in [&set.prim_vs, &set.prim_fs, &late.spatial_vs, &late.spatial_fs, &set.grid_vs, &set.grid_fs, &late.blit_vs, &late.blit_fs, &late.edges_vs, &late.edges_fs, &late.rects_vs, &late.rects_fs] {
+        for words in [
+            &set.prim_vs,
+            &set.prim_fs,
+            &late.spatial_vs,
+            &late.spatial_fs,
+            &set.grid_vs,
+            &set.grid_fs,
+            &late.blit_vs,
+            &late.blit_fs,
+            &late.edges_vs,
+            &late.edges_fs,
+            &late.rects_vs,
+            &late.rects_fs,
+        ] {
             assert_eq!(words[0], 0x0723_0203, "SPIR-V magic");
             assert!(words.len() > 50);
         }
@@ -359,33 +504,64 @@ mod tests {
 
     #[test]
     fn store_miniatures_raise_a_coloured_zero_width_border_to_the_minimum() {
-        // The Square at "Sand border thickness" 0 (Lince Dark): its fill is the row's colour, so
-        // its frame shows in the store's miniature only if a border with a colour and no width
-        // is drawn at the minimum too, as the old copy drew it; never on the canvas (the view flag).
         let src = prim_source_for(false, prim_class::ALL);
-        assert!(src.contains("const PREVIEW_LINES: bool = true;"), "preview-lines is validated");
-        let rule = src.find("if PREVIEW_LINES && (view.flags & VF_PREVIEW_LINES) != 0u {").expect("the miniature's rule");
+        assert!(
+            src.contains("const PREVIEW_LINES: bool = true;"),
+            "preview-lines is validated"
+        );
+        let rule = src
+            .find("if PREVIEW_LINES && (view.flags & VF_PREVIEW_LINES) != 0u {")
+            .expect("the miniature's rule");
         let body = &src[rule..];
         let body = &body[..body.find("\n            }\n").expect("the rule's end")];
-        assert!(body.contains("all(style.border == vec4<f32>(0.0)) && (style.colour2 >> 24u) != 0u"), "a zero-width border with a colour");
-        assert!(body.contains("style.border > vec4<f32>(0.0) | vec4<bool>(bare)"), "and every border with a width, as before");
+        assert!(
+            body.contains("all(style.border == vec4<f32>(0.0)) && (style.colour2 >> 24u) != 0u"),
+            "a zero-width border with a colour"
+        );
+        assert!(
+            body.contains("style.border > vec4<f32>(0.0) | vec4<bool>(bare)"),
+            "and every border with a width, as before"
+        );
     }
 
     #[test]
     fn shader_constants_match_rust() {
-        // The WGSL constants are textual; keep them honest against the Rust side.
         let src = PRIM_WGSL;
         assert!(src.contains(&format!("binding_array<PrimBlock, {}>", t::MAX_BLOCKS)));
-        assert!(src.contains(&format!("const MAX_FONT_INST: u32 = {}u;", t::MAX_FONT_INST)));
+        assert!(src.contains(&format!(
+            "const MAX_FONT_INST: u32 = {}u;",
+            t::MAX_FONT_INST
+        )));
         assert!(src.contains(&format!("ii >> {}u", t::BLOCK_SHIFT)));
         assert!(src.contains(&format!("0x{:X}u", t::BLOCK_PRIMS - 1)));
-        assert!(src.contains(&format!("binding_array<texture_2d<f32>, {}>", super::super::textures::MAX_TEXTURES)));
-        assert!(src.contains(&format!("const SURF_SRGB: u32 = {}u;", t::surface_flags::SRGB)));
-        assert!(src.contains(&format!("const SURF_OPAQUE: u32 = {}u;", t::surface_flags::OPAQUE)));
-        assert!(src.contains(&format!("const EDGE_STRIP_FIRST: u32 = {}u;", t::EDGE_STRIP_FIRST)));
-        assert!(src.contains(&format!("const CLASS_FIRST_RECTS: u32 = {}u;", t::CLASS_FIRST_RECTS)));
-        assert!(src.contains(&format!("const RING_STRIP_FIRST: u32 = {}u;", t::RING_STRIP_FIRST)));
-        assert!(src.contains(&format!("const PREVIEW_MIN_PPEM: f32 = {:.1};", crate::text::exact::PREVIEW_MIN_PPEM)));
+        assert!(src.contains(&format!(
+            "binding_array<texture_2d<f32>, {}>",
+            super::super::textures::MAX_TEXTURES
+        )));
+        assert!(src.contains(&format!(
+            "const SURF_SRGB: u32 = {}u;",
+            t::surface_flags::SRGB
+        )));
+        assert!(src.contains(&format!(
+            "const SURF_OPAQUE: u32 = {}u;",
+            t::surface_flags::OPAQUE
+        )));
+        assert!(src.contains(&format!(
+            "const EDGE_STRIP_FIRST: u32 = {}u;",
+            t::EDGE_STRIP_FIRST
+        )));
+        assert!(src.contains(&format!(
+            "const CLASS_FIRST_RECTS: u32 = {}u;",
+            t::CLASS_FIRST_RECTS
+        )));
+        assert!(src.contains(&format!(
+            "const RING_STRIP_FIRST: u32 = {}u;",
+            t::RING_STRIP_FIRST
+        )));
+        assert!(src.contains(&format!(
+            "const PREVIEW_MIN_PPEM: f32 = {:.1};",
+            crate::text::exact::PREVIEW_MIN_PPEM
+        )));
         assert!(src.contains(&format!("const CLASS_EDGES: u32 = {}u;", prim_class::EDGES)));
         assert!(src.contains(&format!("const CLASS_RECTS: u32 = {}u;", prim_class::RECTS)));
         let kinds = [
@@ -401,7 +577,10 @@ mod tests {
             ("SCRIM", t::Kind::Scrim),
         ];
         for (name, kind) in kinds {
-            assert!(src.contains(&format!("const KIND_{name}: u32 = {}u;", kind as u32)), "KIND_{name}");
+            assert!(
+                src.contains(&format!("const KIND_{name}: u32 = {}u;", kind as u32)),
+                "KIND_{name}"
+            );
         }
         let flags = [
             ("RF_VIEW_FRACTION", t::root_flags::SPACE_VIEW_FRACTION),
@@ -424,10 +603,16 @@ mod tests {
             ("PF_ARROW_A", t::prim_flags::ARROW_A),
             ("PF_ARROW_B", t::prim_flags::ARROW_B),
             ("PF_SCREEN_SIZED", t::stage_prim_flags::SCREEN_SIZED),
-            ("PF_ROOT_SCREEN", t::prim_flags::ROOT_DIRECT | t::stage_prim_flags::SCREEN_SIZED),
+            (
+                "PF_ROOT_SCREEN",
+                t::prim_flags::ROOT_DIRECT | t::stage_prim_flags::SCREEN_SIZED,
+            ),
         ];
         for (name, value) in flags {
-            assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
+            assert!(
+                src.contains(&format!("const {name}: u32 = {value}u;")),
+                "{name}"
+            );
         }
     }
 }

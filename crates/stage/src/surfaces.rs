@@ -97,7 +97,12 @@ pub struct ShmDesc {
 
 impl std::fmt::Debug for ShmDesc {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ShmDesc").field("width", &self.width).field("height", &self.height).field("stride", &self.stride).field("fourcc", &self.fourcc).finish_non_exhaustive()
+        f.debug_struct("ShmDesc")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("stride", &self.stride)
+            .field("fourcc", &self.fourcc)
+            .finish_non_exhaustive()
     }
 }
 
@@ -174,7 +179,12 @@ impl BufferTransform {
     /// From `wl_output.transform`'s number; an unknown one is `Normal`.
     pub fn from_wl(v: u32) -> BufferTransform {
         use BufferTransform::*;
-        [Normal, R90, R180, R270, Flipped, Flipped90, Flipped180, Flipped270].get(v as usize).copied().unwrap_or(Normal)
+        [
+            Normal, R90, R180, R270, Flipped, Flipped90, Flipped180, Flipped270,
+        ]
+        .get(v as usize)
+        .copied()
+        .unwrap_or(Normal)
     }
 
     /// Where a point `(s, t)` of the surface's unit square lies in the buffer's unit square (as
@@ -205,7 +215,10 @@ impl BufferTransform {
     /// Maps a point with [`BufferTransform::affine`].
     pub fn apply(self, p: [f32; 2]) -> [f32; 2] {
         let (a, b, c) = self.affine();
-        [a[0] * p[0] + b[0] * p[1] + c[0], a[1] * p[0] + b[1] * p[1] + c[1]]
+        [
+            a[0] * p[0] + b[0] * p[1] + c[0],
+            a[1] * p[0] + b[1] * p[1] + c[1],
+        ]
     }
 }
 
@@ -246,12 +259,23 @@ impl SurfaceView {
     pub fn source_in(&self, size: [u32; 2]) -> [f32; 4] {
         let (bw, bh) = (size[0] as f32, size[1] as f32);
         match self.source {
-            Some([x, y, w, h]) if w > 0.0 && h > 0.0 && x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite() => {
+            Some([x, y, w, h])
+                if w > 0.0
+                    && h > 0.0
+                    && x.is_finite()
+                    && y.is_finite()
+                    && w.is_finite()
+                    && h.is_finite() =>
+            {
                 let x0 = x.clamp(0.0, bw);
                 let y0 = y.clamp(0.0, bh);
                 let x1 = (x + w).clamp(x0, bw);
                 let y1 = (y + h).clamp(y0, bh);
-                if x1 > x0 && y1 > y0 { [x0, y0, x1 - x0, y1 - y0] } else { [0.0, 0.0, bw, bh] }
+                if x1 > x0 && y1 > y0 {
+                    [x0, y0, x1 - x0, y1 - y0]
+                } else {
+                    [0.0, 0.0, bw, bh]
+                }
             }
             _ => [0.0, 0.0, bw, bh],
         }
@@ -264,7 +288,14 @@ impl SurfaceView {
         let [sx, sy, sw, sh] = self.source_in(size);
         let (ku, kv, ou, ov) = (sw / bw, sh / bh, sx / bw, sy / bh);
         let (a, b, c) = self.transform.affine();
-        let mut uv = [ku * a[0], kv * a[1], ku * b[0], kv * b[1], ou + ku * c[0], ov + kv * c[1]];
+        let mut uv = [
+            ku * a[0],
+            kv * a[1],
+            ku * b[0],
+            kv * b[1],
+            ou + ku * c[0],
+            ov + kv * c[1],
+        ];
         if y_inverted {
             uv[1] = -uv[1];
             uv[3] = -uv[3];
@@ -287,7 +318,12 @@ impl SurfaceView {
         let inv = self.transform.inverse();
         let p = inv.apply([u0, v0]);
         let q = inv.apply([u1, v1]);
-        Some([p[0].min(q[0]), p[1].min(q[1]), p[0].max(q[0]), p[1].max(q[1])])
+        Some([
+            p[0].min(q[0]),
+            p[1].min(q[1]),
+            p[0].max(q[0]),
+            p[1].max(q[1]),
+        ])
     }
 
     /// Whether the buffer is shown as it is: no transform, and a source of whole pixels (`size`
@@ -297,7 +333,9 @@ impl SurfaceView {
             return None;
         }
         let s = self.source_in(size);
-        s.iter().all(|v| v.fract() == 0.0).then(|| [s[0] as u32, s[1] as u32, s[2] as u32, s[3] as u32])
+        s.iter()
+            .all(|v| v.fract() == 0.0)
+            .then(|| [s[0] as u32, s[1] as u32, s[2] as u32, s[3] as u32])
     }
 }
 
@@ -323,20 +361,37 @@ pub enum SurfaceEvent {
     /// frame's target.
     FrameDone { surface: u64, time_ms: u32 },
     /// `wp_presentation_feedback.presented` for commits up to `through`.
-    Presented { surface: u64, through: u64, output: usize, time_ns: Ns, refresh_ns: u64, variable_refresh: bool, seq: u64, flags: u32 },
+    Presented {
+        surface: u64,
+        through: u64,
+        output: usize,
+        time_ns: Ns,
+        refresh_ns: u64,
+        variable_refresh: bool,
+        seq: u64,
+        flags: u32,
+    },
     /// `wp_presentation_feedback.discarded`: the commit was replaced before it was shown.
     Discarded { surface: u64, through: u64 },
     /// Surface `surface` now covers output `output` exactly (`candidate`), or no longer does: the
     /// glue tells the program, through dmabuf feedback, what that output's primary plane scans out
     /// (`SurfaceCtl::ScanoutTranche`), or withdraws it, so it can allocate buffers the plane takes
     /// (P-11).
-    Scanout { surface: u64, output: usize, candidate: bool },
+    Scanout {
+        surface: u64,
+        output: usize,
+        candidate: bool,
+    },
     /// The outputs that show window `window` changed (bit per output index), or the scale its
     /// program should draw at (`scale_120` / 120: the largest scale of those outputs, kept while
     /// it is on none): the glue sends `wl_surface.enter`/`leave` and the preferred scale
     /// (`02d` §9.2, D6; DR-48). Shown means inside a view's visible set and not hidden, covered
     /// or not.
-    WindowOutputs { window: u32, outputs: u32, scale_120: u32 },
+    WindowOutputs {
+        window: u32,
+        outputs: u32,
+        scale_120: u32,
+    },
 }
 
 /// A point on a program's DRM syncobj timeline (`linux-drm-syncobj-v1`): the timeline's file
@@ -361,7 +416,10 @@ pub struct ExplicitSync {
 pub enum CaptureTarget {
     /// The Stage's output `output` (its index), or the part `region` of it: `[x, y, w, h]` in the
     /// output's logical px. Every root without `CAPTURE_OK` is left out (R5).
-    Output { output: usize, region: Option<[i32; 4]> },
+    Output {
+        output: usize,
+        region: Option<[i32; 4]>,
+    },
     /// The program window whose root surface is `root` (the Compositor's id), alone: its root
     /// surface's rectangle with every subsurface and popup over it. Refused unless the window is
     /// allowed for capture.
@@ -379,14 +437,34 @@ pub enum CaptureDst {
     /// A client's dmabuf, imported with [`Stage::import_capture_dmabuf`].
     Dmabuf { buffer: u64 },
     /// A client's shared-memory buffer in one of the 8-bit RGB formats.
-    Shm { width: u32, height: u32, stride: u32, fourcc: u32, write: ShmWrite },
+    Shm {
+        width: u32,
+        height: u32,
+        stride: u32,
+        fourcc: u32,
+        write: ShmWrite,
+    },
 }
 
 impl std::fmt::Debug for CaptureDst {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CaptureDst::Dmabuf { buffer } => f.debug_struct("Dmabuf").field("buffer", buffer).finish(),
-            CaptureDst::Shm { width, height, stride, fourcc, .. } => f.debug_struct("Shm").field("width", width).field("height", height).field("stride", stride).field("fourcc", fourcc).finish_non_exhaustive(),
+            CaptureDst::Dmabuf { buffer } => {
+                f.debug_struct("Dmabuf").field("buffer", buffer).finish()
+            }
+            CaptureDst::Shm {
+                width,
+                height,
+                stride,
+                fourcc,
+                ..
+            } => f
+                .debug_struct("Shm")
+                .field("width", width)
+                .field("height", height)
+                .field("stride", stride)
+                .field("fourcc", fourcc)
+                .finish_non_exhaustive(),
         }
     }
 }
@@ -408,8 +486,16 @@ pub enum CaptureEvent {
     /// The frame's buffer holds the picture. `damage`: what changed since the session's previous
     /// frame, in buffer px (everything for a session's first frame); `time_ns`: when the picture
     /// was to be shown on its output; `transform`: `wl_output.transform` of the picture.
-    Done { frame: u64, damage: Vec<[i32; 4]>, time_ns: Ns, transform: u32 },
-    Failed { frame: u64, reason: CaptureFailure },
+    Done {
+        frame: u64,
+        damage: Vec<[i32; 4]>,
+        time_ns: Ns,
+        transform: u32,
+    },
+    Failed {
+        frame: u64,
+        reason: CaptureFailure,
+    },
 }
 
 /// `wp_presentation_feedback` flags.
@@ -447,7 +533,10 @@ pub enum ImportError {
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ImportError::Unsupported { fourcc, modifier } => write!(f, "unsupported format {fourcc:#010x} with modifier {modifier:#x}"),
+            ImportError::Unsupported { fourcc, modifier } => write!(
+                f,
+                "unsupported format {fourcc:#010x} with modifier {modifier:#x}"
+            ),
             ImportError::Malformed(s) => write!(f, "malformed buffer: {s}"),
             ImportError::Duplicate => f.write_str("buffer id already imported"),
             ImportError::Device(s) => write!(f, "device: {s}"),
@@ -529,7 +618,6 @@ mod view_tests {
 
     #[test]
     fn each_transform_maps_the_surface_corners_onto_the_buffer_as_weston_does() {
-        // weston_transformed_coord for a surface of 1 × 1: (s, t) → buffer.
         let cases = [
             (BufferTransform::Normal, [0.25, 0.75], [0.25, 0.75]),
             (BufferTransform::R90, [0.25, 0.75], [0.75, 0.75]),
@@ -551,27 +639,40 @@ mod view_tests {
 
     #[test]
     fn a_crop_of_a_decoder_buffer_samples_only_its_rows() {
-        // 1920 × 1088 cropped to 1080 rows: the bottom edge of the surface is row 1080's top.
-        let v = SurfaceView { source: Some([0.0, 0.0, 1920.0, 1080.0]), transform: BufferTransform::Normal };
+        let v = SurfaceView {
+            source: Some([0.0, 0.0, 1920.0, 1080.0]),
+            transform: BufferTransform::Normal,
+        };
         let uv = v.uv_xf([1920, 1088], false);
         assert_eq!(uv, [1.0, 0.0, 0.0, 1080.0 / 1088.0, 0.0, 0.0]);
         assert_eq!(v.plane_source([1920, 1088]), Some([0, 0, 1920, 1080]));
-        // Damage in the padding rows reaches nothing; damage across the crop is clipped.
         assert_eq!(v.unit_rect([1920, 1088], &[0, 1080, 1920, 8]), None);
-        assert_eq!(v.unit_rect([1920, 1088], &[0, 540, 960, 600]), Some([0.0, 0.5, 0.5, 1.0]));
-        // No view: the identity, and y inverted as before.
-        assert_eq!(SurfaceView::default().uv_xf([64, 32], false), [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-        assert_eq!(SurfaceView::default().uv_xf([64, 32], true), [1.0, 0.0, 0.0, -1.0, 0.0, 1.0]);
+        assert_eq!(
+            v.unit_rect([1920, 1088], &[0, 540, 960, 600]),
+            Some([0.0, 0.5, 0.5, 1.0])
+        );
+        assert_eq!(
+            SurfaceView::default().uv_xf([64, 32], false),
+            [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            SurfaceView::default().uv_xf([64, 32], true),
+            [1.0, 0.0, 0.0, -1.0, 0.0, 1.0]
+        );
     }
 
     #[test]
     fn a_rotated_buffer_maps_its_damage_back_onto_the_surface() {
-        // A buffer drawn rotated by 90°: its top-left quarter is the surface's top-right one.
-        let v = SurfaceView { source: None, transform: BufferTransform::R90 };
-        assert_eq!(v.unit_rect([100, 200], &[0, 0, 50, 100]), Some([0.5, 0.0, 1.0, 0.5]));
+        let v = SurfaceView {
+            source: None,
+            transform: BufferTransform::R90,
+        };
+        assert_eq!(
+            v.unit_rect([100, 200], &[0, 0, 50, 100]),
+            Some([0.5, 0.0, 1.0, 0.5])
+        );
         assert_eq!(v.plane_source([100, 200]), None);
         let uv = v.uv_xf([100, 200], false);
-        // The surface's top-left samples the buffer's bottom-left.
         assert_eq!([uv[4], uv[5]], [0.0, 1.0]);
     }
 }

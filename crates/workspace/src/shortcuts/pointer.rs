@@ -10,8 +10,8 @@
 //! chosen without being held. The candidate goes through [`super::capture`] like a key's: the
 //! same rules ([`crate::keys::check`]), the same conflicts, the same Validate.
 
-use super::{capture, EditorState};
-use crate::keys::{m, Chord, ModKey};
+use super::{EditorState, capture};
+use crate::keys::{Chord, ModKey, m};
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -30,9 +30,21 @@ pub const HELP: &str = "Choose the modifiers, then the mouse button. Holding Ctr
 
 /// The buttons a chord may name (SK44), as the file writes them and as the capture line offers
 /// them.
-pub const BUTTONS: [(&str, &str); 5] = [("MouseLeft", "Left button"), ("MouseRight", "Right button"), ("MouseMiddle", "Middle button"), ("MouseBack", "Back button"), ("MouseForward", "Forward button")];
+pub const BUTTONS: [(&str, &str); 5] = [
+    ("MouseLeft", "Left button"),
+    ("MouseRight", "Right button"),
+    ("MouseMiddle", "Middle button"),
+    ("MouseBack", "Back button"),
+    ("MouseForward", "Forward button"),
+];
 /// The modifiers offered, in the order a combination is written (SK31).
-pub const MODIFIERS: [(u8, &str); 5] = [(m::MOD, "Mod"), (m::CTRL, "Ctrl"), (m::ALT, "Alt"), (m::SHIFT, "Shift"), (m::SUPER, "Super")];
+pub const MODIFIERS: [(u8, &str); 5] = [
+    (m::MOD, "Mod"),
+    (m::CTRL, "Ctrl"),
+    (m::ALT, "Alt"),
+    (m::SHIFT, "Shift"),
+    (m::SUPER, "Super"),
+];
 
 /// What the capture line says before there is a candidate.
 pub fn prompt(mouse: bool) -> &'static str {
@@ -62,7 +74,12 @@ impl PointerCapture {
         }
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let p = w.within(scope, |w| Rc::new(PointerCapture { mods: w.signal(m::MOD), held: Cell::new(None) }));
+        let p = w.within(scope, |w| {
+            Rc::new(PointerCapture {
+                mods: w.signal(m::MOD),
+                held: Cell::new(None),
+            })
+        });
         w.set_ext(p.clone());
         p
     }
@@ -72,7 +89,12 @@ impl PointerCapture {
 /// `None` without Ctrl, Alt or Super, which is an ordinary click (SK43).
 pub fn held(mods: u32, mk: ModKey) -> Option<u8> {
     let mut bits = 0u8;
-    for (wire, bit) in [(Mods::SHIFT, m::SHIFT), (Mods::CTRL, m::CTRL), (Mods::ALT, m::ALT), (Mods::SUPER, m::SUPER)] {
+    for (wire, bit) in [
+        (Mods::SHIFT, m::SHIFT),
+        (Mods::CTRL, m::CTRL),
+        (Mods::ALT, m::ALT),
+        (Mods::SUPER, m::SUPER),
+    ] {
         if mods & wire != 0 {
             bits |= bit;
         }
@@ -102,7 +124,17 @@ pub fn choices(w: &mut World, cap: NodeIdx, st: &Rc<EditorState>, model: &Rc<Mod
         look::toggle(
             w,
             row,
-            move |w| -> Arc<str> { format!("{name}: {}", if w.get(mods) & bit != 0 { look::tr(look::Tr::On) } else { look::tr(look::Tr::Off) }).into() },
+            move |w| -> Arc<str> {
+                format!(
+                    "{name}: {}",
+                    if w.get(mods) & bit != 0 {
+                        look::tr(look::Tr::On)
+                    } else {
+                        look::tr(look::Tr::Off)
+                    }
+                )
+                .into()
+            },
             move |w| {
                 let now = w.peek(mods).unwrap_or(m::MOD);
                 w.set(mods, now ^ bit);
@@ -117,12 +149,13 @@ pub fn choices(w: &mut World, cap: NodeIdx, st: &Rc<EditorState>, model: &Rc<Mod
             let mods = s.held.take().unwrap_or(chosen);
             capture(w, &e, &md, Chord::new(mods, key));
         });
-        // A press with Ctrl, Alt or Super held: those are the chord's modifiers (SK43).
         let (s, e) = (state.clone(), st.clone());
-        w.rows.handlers.entry(b).or_default().press = Some(Rc::new(move |w: &mut World, _n: NodeIdx, _at: [f32; 2], _clicks: u8, mods: Mods| {
-            let mk = w.peek(e.draft).map(|d| d.mod_key).unwrap_or_default();
-            s.held.set(held(mods.0, mk));
-        }));
+        w.rows.handlers.entry(b).or_default().press = Some(Rc::new(
+            move |w: &mut World, _n: NodeIdx, _at: [f32; 2], _clicks: u8, mods: Mods| {
+                let mk = w.peek(e.draft).map(|d| d.mod_key).unwrap_or_default();
+                s.held.set(held(mods.0, mk));
+            },
+        ));
     }
 }
 
@@ -133,10 +166,17 @@ mod tests {
     #[test]
     fn a_press_takes_its_held_modifiers_and_a_plain_click_takes_none() {
         assert_eq!(held(0, ModKey::Super), None);
-        assert_eq!(held(Mods::SHIFT, ModKey::Super), None, "Shift alone is an ordinary click");
+        assert_eq!(
+            held(Mods::SHIFT, ModKey::Super),
+            None,
+            "Shift alone is an ordinary click"
+        );
         assert_eq!(held(Mods::SUPER, ModKey::Super), Some(m::MOD));
         assert_eq!(held(Mods::SUPER, ModKey::Alt), Some(m::SUPER));
-        assert_eq!(held(Mods::ALT | Mods::SHIFT, ModKey::Alt), Some(m::MOD | m::SHIFT));
+        assert_eq!(
+            held(Mods::ALT | Mods::SHIFT, ModKey::Alt),
+            Some(m::MOD | m::SHIFT)
+        );
         assert_eq!(held(Mods::CTRL, ModKey::Super), Some(m::CTRL));
     }
 

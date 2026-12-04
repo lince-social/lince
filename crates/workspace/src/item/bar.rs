@@ -13,13 +13,13 @@
 //! refusal comes back with its reason: the group commands' on the panel's General page and in
 //! Item controls, the others' in the notice.
 
-use super::{controls, ItemControls, Subject};
+use super::{ItemControls, Subject, controls};
 use crate::areas::Areas;
 use crate::edit::Tab;
 use lince_content::reactive::RtExt;
-use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{command, layer, ItemId, Placed, PopupSide, Pose, Visible};
+use lince_content::vocab::{ItemId, Placed, PopupSide, Pose, Visible, command, layer};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, ACCENT};
@@ -34,9 +34,17 @@ pub const SIZE: [f32; 2] = [800.0, 44.0];
 pub const GAP: f32 = 8.0;
 
 /// A button of the bar: its caption, its full name, and the Stage command it runs.
-pub const PIN: (&str, &str, u32) = ("Pin", "Pin to screen / Unpin from screen", command::PIN_TOGGLE);
-pub const ORDER: [(&str, &str, u32); 4] =
-    [("Front", "Bring to front", command::BRING_TO_FRONT), ("Forward", "Bring forward", command::BRING_FORWARD), ("Backward", "Send backward", command::SEND_BACKWARD), ("Back", "Send to back", command::SEND_TO_BACK)];
+pub const PIN: (&str, &str, u32) = (
+    "Pin",
+    "Pin to screen / Unpin from screen",
+    command::PIN_TOGGLE,
+);
+pub const ORDER: [(&str, &str, u32); 4] = [
+    ("Front", "Bring to front", command::BRING_TO_FRONT),
+    ("Forward", "Bring forward", command::BRING_FORWARD),
+    ("Backward", "Send backward", command::SEND_BACKWARD),
+    ("Back", "Send to back", command::SEND_TO_BACK),
+];
 pub const DELETE: (&str, &str, u32) = ("Delete", "Delete", command::DELETE_SELECTION);
 pub const GROUP: (&str, &str, u32) = ("Group", "Group selected Sands", command::GROUP);
 pub const UNGROUP: (&str, &str, u32) = ("Ungroup", "Ungroup Sands", command::UNGROUP);
@@ -61,7 +69,13 @@ pub struct BarState {
 
 impl BarState {
     pub fn new() -> BarState {
-        BarState { item: Cell::new(None), anchored: Cell::new(None), shown: Cell::new(false), workspace: Cell::new(0), free: Cell::new(None) }
+        BarState {
+            item: Cell::new(None),
+            anchored: Cell::new(None),
+            shown: Cell::new(false),
+            workspace: Cell::new(0),
+            free: Cell::new(None),
+        }
     }
 
     /// What the bar stands against while the Stage shows it (tests).
@@ -88,8 +102,6 @@ pub fn place(w: &mut World, t: &Rc<ItemControls>, target: Option<Placed>) {
         close(w, st);
     }
     if st.item.get().is_some() && st.anchored.get() == Some(target) {
-        // Where it is already; one the Stage hid for good (its window unmapped) stays hidden
-        // until the subject changes.
         return;
     }
     let item = match st.item.get() {
@@ -106,15 +118,16 @@ fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
     match target {
         Placed::Item(subject) => {
             let root = w.items.get(&subject).map_or(NIL, |it| it.root);
-            // Centred over its subject, as the old bar (below it when there is no room above).
-            if root != NIL && w.rows.is_live(root) && w.popup(item, root, SIZE, PopupSide::AboveCentred, layer::PANEL) {
+            if root != NIL
+                && w.rows.is_live(root)
+                && w.popup(item, root, SIZE, PopupSide::AboveCentred, layer::PANEL)
+            {
                 return true;
             }
             w.close_popup(item);
             false
         }
         Placed::Window(window) => {
-            // Shown before pinned, so a window already gone hides it.
             w.set_visible(item, Visible::Shown(true));
             w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(SIZE[1] + GAP)]);
             true
@@ -130,11 +143,23 @@ fn open(w: &mut World, t: &Rc<ItemControls>, workspace: u8) -> ItemId {
             st.free.set(None);
             id
         }
-        _ => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
+        _ => w
+            .alloc_item()
+            .unwrap_or_else(lince_controls::screen::next_item),
     };
     st.item.set(Some(item));
     st.workspace.set(workspace);
-    w.declare(item, TITLE, builder(t.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::PANEL });
+    w.declare(
+        item,
+        TITLE,
+        builder(t.clone()),
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(0.0, 0.0),
+            size: SIZE,
+            layer: layer::PANEL,
+        },
+    );
     w.build_item(item);
     item
 }
@@ -166,7 +191,13 @@ pub fn dismissed(w: &mut World, t: &Rc<ItemControls>, popup: ItemId) {
 
 /// A button of the bar: the old selection toolbar's icon button (a 20 px glyph, 6 px of padding),
 /// its full name as accessible name and tooltip.
-fn button(w: &mut World, parent: NodeIdx, glyph: Icon, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    glyph: Icon,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     icon::icon_button_sized(w, parent, glyph, name, GLYPH, GLYPH_PAD, f)
 }
 
@@ -190,10 +221,13 @@ fn command_icon(cmd: u32) -> Icon {
     }
 }
 
-fn command_button(w: &mut World, parent: NodeIdx, (_caption, name, cmd): (&str, &str, u32)) -> NodeIdx {
+fn command_button(
+    w: &mut World,
+    parent: NodeIdx,
+    (_caption, name, cmd): (&str, &str, u32),
+) -> NodeIdx {
     button(w, parent, command_icon(cmd), name, move |w| {
         w.stage_command(cmd);
-        // Grouping and ungrouping asked for are a lesson's steps (`World::report_operation`).
         match cmd {
             command::GROUP => w.report_operation(0, "compose a Castle"),
             command::UNGROUP => w.report_operation(0, "ungroup a Castle"),
@@ -206,25 +240,54 @@ fn command_button(w: &mut World, parent: NodeIdx, (_caption, name, cmd): (&str, 
 /// subject or the number selected changes.
 fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        // Only the buttons take presses: beside them the canvas shows and is pressed.
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
-        // The old selection toolbar: 4 px of padding and between its buttons, the panel
-        // background, a 1 px accent border, square corners.
-        let card = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0; 4], ..LayoutStyle::row().gap(4.0).align(Align::Start, Align::Centre) }, Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None });
-        w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
+        w.set_layout(
+            root,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .align(Align::Centre, Align::Centre),
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [4.0; 4],
+                ..LayoutStyle::row()
+                    .gap(4.0)
+                    .align(Align::Start, Align::Centre)
+            },
+            Visual {
+                fill: look::PANEL,
+                border: 1.0,
+                border_colour: ACCENT,
+                radius: 0.0,
+                shadow: None,
+            },
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Group,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         let t = t.clone();
-        // Built again only when what decides the buttons changes: the subject, whether several
-        // are selected, and of what the Stage holds, the grouping and the events boundary (not
-        // the other flags).
         let (target, count, placement) = (t.target, t.count, t.placement);
         let shape = w.memo(move |w| {
             let target = w.get(target);
             let several = w.with(count, |c| *c > 1);
-            let s = w.get(placement).filter(|s| Some(Placed::Item(s.item)) == target);
-            (target, several, s.map(|s| (s.grouped, s.one_group, s.has(Subject::EVENT_BOUNDARY))))
+            let s = w
+                .get(placement)
+                .filter(|s| Some(Placed::Item(s.item)) == target);
+            (
+                target,
+                several,
+                s.map(|s| (s.grouped, s.one_group, s.has(Subject::EVENT_BOUNDARY))),
+            )
         });
         w.effect(move |w| {
             let (target, several, s) = w.read(shape);
@@ -236,31 +299,48 @@ fn builder(t: Rc<ItemControls>) -> Builder {
 
 /// `placement`: what the Stage holds of the subject — grouped, all in one group, date events kept
 /// inside.
-fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemControls>, target: Placed, several: bool, placement: Option<(bool, bool, bool)>) {
+fn buttons(
+    w: &mut World,
+    card: NodeIdx,
+    t: &Rc<ItemControls>,
+    target: Placed,
+    several: bool,
+    placement: Option<(bool, bool, bool)>,
+) {
     let item_controls = t.clone();
-    button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &item_controls, controls::Page::Controls));
-    // An Area the user drew is configured on the edit panel's Areas tab, which follows the
-    // selection; anything else is pinned and ordered here.
+    button(w, card, Icon::Grow, LAYOUT.1, move |w| {
+        controls::open_page(w, &item_controls, controls::Page::Controls)
+    });
     let area = match target {
         Placed::Item(i) => w.ext::<Areas>().is_some_and(|a| a.entry(i).is_some()),
         Placed::Window(_) => false,
     };
     if area {
         let tab = t.panel.tab;
-        button(w, card, Icon::General, AREA.1, move |w| w.set(tab, Tab::Areas));
+        button(w, card, Icon::General, AREA.1, move |w| {
+            w.set(tab, Tab::Areas)
+        });
     }
     let item_controls = t.clone();
-    button(w, card, Icon::Info, RECORD.1, move |w| controls::open_page(w, &item_controls, controls::Page::Record));
+    button(w, card, Icon::Info, RECORD.1, move |w| {
+        controls::open_page(w, &item_controls, controls::Page::Record)
+    });
     if !area {
         command_button(w, card, PIN);
         for b in ORDER {
             command_button(w, card, b);
         }
     }
-    command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2));
+    command_button(
+        w,
+        card,
+        (
+            look::tr(look::Tr::Delete),
+            look::tr(look::Tr::Delete),
+            DELETE.2,
+        ),
+    );
     if let Placed::Item(_) = target {
-        // The old order and conditions: "Ungroup this component" and "Ungroup Sands" for a
-        // grouped selection, "Group selected Sands" for several not all in one group.
         let grouped = placement.is_some_and(|s| s.0);
         if grouped {
             command_button(w, card, DETACH);
@@ -271,11 +351,16 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemControls>, target: Placed, s
         if grouped {
             command_button(w, card, UNGROUP);
         }
-        // The last button: whether date events stay inside this group.
         if !area {
             let kept = placement.is_some_and(|s| s.2);
-            let (glyph, name) = if kept { (Icon::EventsLocal, EVENTS_KEPT) } else { (Icon::EventsShared, EVENTS_FREE) };
-            button(w, card, glyph, name, |w| w.stage_command(command::EVENT_BOUNDARY_TOGGLE));
+            let (glyph, name) = if kept {
+                (Icon::EventsLocal, EVENTS_KEPT)
+            } else {
+                (Icon::EventsShared, EVENTS_FREE)
+            };
+            button(w, card, glyph, name, |w| {
+                w.stage_command(command::EVENT_BOUNDARY_TOGGLE)
+            });
         }
     }
 }

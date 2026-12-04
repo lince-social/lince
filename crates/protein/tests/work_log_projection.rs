@@ -1,4 +1,4 @@
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "measure"))]
 #[path = "support/process_cpu.rs"]
 mod process_cpu;
 
@@ -249,16 +249,15 @@ async fn work_log_batches_follow_current_visibility_and_permission_revocation() 
     assert_eq!(LOOKUPS.load(Ordering::Relaxed), 0);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "measure"))]
 #[tokio::test]
-#[ignore = "private file-backed work-log projection benchmark; no concurrent compilation"]
+#[ignore = "private file-backed work-log projection benchmark; build with --features measure, no concurrent compilation"]
 async fn measure_work_log_projection() {
     use process_cpu::process_cpu_us;
     let _measurement = MEASUREMENT.lock().await;
     observe();
     for populated in [false, true] {
-        let directory =
-            std::path::PathBuf::from(std::env::var_os("LINCE_TEST_ARTIFACTS").unwrap());
+        let directory = std::path::PathBuf::from(std::env::var_os("LINCE_TEST_ARTIFACTS").unwrap());
         let database = directory.join(format!("work-logs-{populated}.sqlite"));
         assert!(!database.exists());
         let store = Store::open(&format!("sqlite://{}", database.display()))

@@ -14,7 +14,7 @@ use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::vocab::{ItemId, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -76,38 +76,95 @@ pub fn dropdown(
     let choices = w.memo(choices);
     let selected = w.memo(selected);
     let is_open = w.signal(false);
-    let st = Rc::new(State { toggle: Cell::new(lince_content::rows::NIL), open: Cell::new(None), is_open, choices, selected, on_choose: Rc::new(on_choose), rows: RefCell::new(Vec::new()), long: Cell::new(None), title: Arc::from(def.name) });
-    let toggle = w.node(parent, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre) }, look::control_visual());
+    let st = Rc::new(State {
+        toggle: Cell::new(lince_content::rows::NIL),
+        open: Cell::new(None),
+        is_open,
+        choices,
+        selected,
+        on_choose: Rc::new(on_choose),
+        rows: RefCell::new(Vec::new()),
+        long: Cell::new(None),
+        title: Arc::from(def.name),
+    });
+    let toggle = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [10.0, 7.0, 10.0, 7.0],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(8.0)
+                .align(Align::Start, Align::Centre)
+        },
+        look::control_visual(),
+    );
     st.toggle.set(toggle);
     let placeholder: Arc<str> = Arc::from(def.placeholder);
-    let caption = w.bound_label(toggle, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| {
-        let all = w.read(choices);
-        match w.read(selected) {
-            Some(i) if i < all.len() => all[i].clone(),
-            _ => placeholder.clone(),
-        }
-    });
-    // The caption is found by its text, and its text is its value.
-    w.semantics(caption, Semantics { role: Role::Label, ..Default::default() });
-    w.label(toggle, LayoutStyle::default(), look::text(BODY, ACCENT), MARKER);
+    let caption = w.bound_label(
+        toggle,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(BODY, INK),
+        move |w| {
+            let all = w.read(choices);
+            match w.read(selected) {
+                Some(i) if i < all.len() => all[i].clone(),
+                _ => placeholder.clone(),
+            }
+        },
+    );
+    w.semantics(
+        caption,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
+    w.label(
+        toggle,
+        LayoutStyle::default(),
+        look::text(BODY, ACCENT),
+        MARKER,
+    );
     let s1 = st.clone();
     look::make_button(w, toggle, Some(def.name.into()), move |w| {
-        if s1.open.get().is_some() { close(w, &s1) } else { open(w, &s1) }
+        if s1.open.get().is_some() {
+            close(w, &s1)
+        } else {
+            open(w, &s1)
+        }
     });
-    // A combo box that says whether its menu is open (DD2, DD4).
-    w.semantics(toggle, Semantics { role: Role::ComboBox, name: Some(def.name.into()), expanded: Some(false), ..Default::default() });
+    w.semantics(
+        toggle,
+        Semantics {
+            role: Role::ComboBox,
+            name: Some(def.name.into()),
+            expanded: Some(false),
+            ..Default::default()
+        },
+    );
     let s2 = st.clone();
     look::on_key(w, toggle, move |w, _n, ks, _repeat| match ks {
         keysym::TAB | keysym::DOWN if s2.open.get().is_some() => {
             if let Some((list, hl)) = s2.long.get() {
-                let at = if ks == keysym::DOWN { w.untrack(|w| w.read(s2.selected)).unwrap_or(0) } else { 0 };
+                let at = if ks == keysym::DOWN {
+                    w.untrack(|w| w.read(s2.selected)).unwrap_or(0)
+                } else {
+                    0
+                };
                 w.set(hl, at);
                 w.list_scroll_to(list, at as u32);
                 w.set_focus(Some(list));
                 return true;
             }
             let rows = s2.rows.borrow().clone();
-            let at = if ks == keysym::DOWN { w.untrack(|w| w.read(s2.selected)).filter(|i| *i < rows.len()).unwrap_or(0) } else { 0 };
+            let at = if ks == keysym::DOWN {
+                w.untrack(|w| w.read(s2.selected))
+                    .filter(|i| *i < rows.len())
+                    .unwrap_or(0)
+            } else {
+                0
+            };
             if let Some(&r) = rows.get(at) {
                 w.set_focus(Some(r));
             }
@@ -123,7 +180,6 @@ pub fn dropdown(
         }
         _ => false,
     });
-    // New choices while the menu is open: it closes rather than show what is gone.
     let s3 = st.clone();
     let mut first = true;
     w.effect(move |w| {
@@ -132,9 +188,6 @@ pub fn dropdown(
             w.untrack(|w| close(w, &s3));
         }
     });
-    // The keyboard leaving the dropdown for another control closes its menu (DD11). Only an open
-    // menu follows the keyboard; a keyboard that goes nowhere (out of native content) keeps it,
-    // and a press outside is the Stage's to close.
     let s5 = st.clone();
     w.effect(move |w| {
         if !w.get(s5.is_open) {
@@ -142,13 +195,14 @@ pub fn dropdown(
         }
         let Some(n) = w.focus_tracked() else { return };
         w.untrack(|w| {
-            let inside = n == s5.toggle.get() || !w.rows.is_live(n) || s5.open.get() == Some(w.rows.item[n as usize]);
+            let inside = n == s5.toggle.get()
+                || !w.rows.is_live(n)
+                || s5.open.get() == Some(w.rows.item[n as usize]);
             if !inside {
                 close(w, &s5);
             }
         });
     });
-    // The menu goes with the toggle's rows.
     let s4 = st.clone();
     w.on_cleanup(move |w| {
         if let Some(p) = s4.open.take() {
@@ -159,9 +213,25 @@ pub fn dropdown(
 }
 
 /// A dropdown over a fixed list of `options` whose chosen index is `value`.
-pub fn select(w: &mut World, parent: NodeIdx, name: &str, options: Vec<Arc<str>>, value: Signal<usize>) -> NodeIdx {
+pub fn select(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    options: Vec<Arc<str>>,
+    value: Signal<usize>,
+) -> NodeIdx {
     let opts = options.clone();
-    dropdown(w, parent, DropdownDef { name, placeholder: "" }, move |_| opts.clone(), move |w| Some(w.get(value)), move |w, i| w.set(value, i))
+    dropdown(
+        w,
+        parent,
+        DropdownDef {
+            name,
+            placeholder: "",
+        },
+        move |_| opts.clone(),
+        move |w| Some(w.get(value)),
+        move |w, i| w.set(value, i),
+    )
 }
 
 fn open(w: &mut World, st: &Rc<State>) {
@@ -183,7 +253,18 @@ fn open(w: &mut World, st: &Rc<State>) {
         w.set(s.is_open, false);
         set_expanded(w, s.toggle.get(), false);
     });
-    let p = popup::open(w, toggle, PopupDef { title: format!("{} choices", st.title), size, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    let p = popup::open(
+        w,
+        toggle,
+        PopupDef {
+            title: format!("{} choices", st.title),
+            size,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
     st.open.set(p);
     w.set(st.is_open, p.is_some());
     set_expanded(w, toggle, p.is_some());
@@ -214,13 +295,46 @@ fn choose(w: &mut World, st: &Rc<State>, i: usize) {
 fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let all = w.untrack(|w| w.read(st.choices));
     let chosen = w.untrack(|w| w.read(st.selected));
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), look::floating_visual());
+    let frame = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(4.0),
+        look::floating_visual(),
+    );
     look::block_input(w, frame);
     if all.len() > LONG_MENU {
         return long_menu(w, frame, st, all, chosen);
     }
-    let list = if all.len() > MAX_ROWS { w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(2.0).scroll_y(), Visual::NONE) } else { w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE) };
-    w.semantics(list, Semantics { role: Role::List, name: Some(format!("{} choices", st.title).into()), ..Default::default() });
+    let list = if all.len() > MAX_ROWS {
+        w.node(
+            frame,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(2.0)
+                .scroll_y(),
+            Visual::NONE,
+        )
+    } else {
+        w.node(
+            frame,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+            Visual::NONE,
+        )
+    };
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some(format!("{} choices", st.title).into()),
+            ..Default::default()
+        },
+    );
     let mut rows = Vec::with_capacity(all.len());
     if all.is_empty() {
         look::label(w, list, BODY, MUTED, NO_CHOICES);
@@ -228,8 +342,28 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     let n = all.len() as u32;
     for (i, text) in all.iter().enumerate() {
         let fill = if chosen == Some(i) { SELECTED } else { 0 };
-        let b = w.node(list, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre) }, Visual { fill, radius: crate::look::RADIUS, ..Visual::NONE });
-        w.label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), text);
+        let b = w.node(
+            list,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [10.0, 7.0, 10.0, 7.0],
+                ..LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(ROW_H))
+                    .align(Align::Start, Align::Centre)
+            },
+            Visual {
+                fill,
+                radius: crate::look::RADIUS,
+                ..Visual::NONE
+            },
+        );
+        w.label(
+            b,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            text,
+        );
         let s = st.clone();
         look::make_button(w, b, Some(text.clone()), move |w| choose(w, &s, i));
         if let Some(sem) = w.rows.semantics.get_mut(&b) {
@@ -265,7 +399,14 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
 
 /// Paints a long menu's choice row highlighted or not.
 fn paint(w: &mut World, row: NodeIdx, on: bool) {
-    w.set_visual(row, Visual { fill: if on { SELECTED } else { 0 }, radius: crate::look::RADIUS, ..Visual::NONE });
+    w.set_visual(
+        row,
+        Visual {
+            fill: if on { SELECTED } else { 0 },
+            radius: crate::look::RADIUS,
+            ..Visual::NONE
+        },
+    );
     if let Some(sem) = w.rows.semantics.get_mut(&row) {
         sem.selected = Some(on);
     }
@@ -276,47 +417,108 @@ fn paint(w: &mut World, row: NodeIdx, on: bool) {
 /// The keyboard stays on the list and moves a highlight (Up, Down, Home, End, Page Up and Page
 /// Down; Return or Space chooses it; Escape closes); a press on a row chooses it. A move restyles
 /// the two rows it concerns, when they show.
-fn long_menu(w: &mut World, frame: NodeIdx, st: &Rc<State>, all: Vec<Arc<str>>, chosen: Option<usize>) {
+fn long_menu(
+    w: &mut World,
+    frame: NodeIdx,
+    st: &Rc<State>,
+    all: Vec<Arc<str>>,
+    chosen: Option<usize>,
+) {
     let all: Rc<Vec<Arc<str>>> = Rc::new(all);
     let n = all.len();
     let hl = w.signal(chosen.filter(|i| *i < n).unwrap_or(0));
     let (a, s) = (all.clone(), st.clone());
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre) }, Visual::NONE);
-        let label = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), "");
-        w.semantics(row, Semantics { role: Role::Button, ..Default::default() });
-        // One computation per row: each time it shows another choice.
-        let a2 = a.clone();
-        w.effect(move |w| {
-            let i = w.get(index) as usize;
-            w.untrack(|w| {
-                let text = a2.get(i).cloned().unwrap_or_else(|| Arc::from(""));
-                w.set_text(label, text.clone());
-                w.semantics(row, Semantics { role: Role::Button, name: Some(text), set: Some((i as u32 + 1, a2.len() as u32)), ..Default::default() });
-                let on = w.peek(hl) == Some(i);
-                paint(w, row, on);
+    let build: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle {
+                    padding: [10.0, 7.0, 10.0, 7.0],
+                    ..LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(ROW_H))
+                        .align(Align::Start, Align::Centre)
+                },
+                Visual::NONE,
+            );
+            let label = w.label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(BODY, INK),
+                "",
+            );
+            w.semantics(
+                row,
+                Semantics {
+                    role: Role::Button,
+                    ..Default::default()
+                },
+            );
+            let a2 = a.clone();
+            w.effect(move |w| {
+                let i = w.get(index) as usize;
+                w.untrack(|w| {
+                    let text = a2.get(i).cloned().unwrap_or_else(|| Arc::from(""));
+                    w.set_text(label, text.clone());
+                    w.semantics(
+                        row,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(text),
+                            set: Some((i as u32 + 1, a2.len() as u32)),
+                            ..Default::default()
+                        },
+                    );
+                    let on = w.peek(hl) == Some(i);
+                    paint(w, row, on);
+                });
             });
+            let s2 = s.clone();
+            w.on_click(
+                row,
+                lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+                    let i = w.peek(index).unwrap_or(0) as usize;
+                    choose(w, &s2, i);
+                })),
+            );
+            row
         });
-        let s2 = s.clone();
-        w.on_click(row, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-            let i = w.peek(index).unwrap_or(0) as usize;
-            choose(w, &s2, i);
-        })));
-        row
-    });
-    let list = w.list(frame, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, lince_content::list::ListDef { count: n as u32, row_h: ROW_H, estimate: None }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some(format!("{} choices", st.title).into()), ..Default::default() });
+    let list = w.list(
+        frame,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+        lince_content::list::ListDef {
+            count: n as u32,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        build,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some(format!("{} choices", st.title).into()),
+            ..Default::default()
+        },
+    );
     st.long.set(Some((list, hl)));
     if let Some(i) = chosen.filter(|i| *i < n) {
         w.list_scroll_to(list, i as u32);
     }
-    // The highlight moves: the old and the new rows are restyled, if they show.
     let mut was: Option<usize> = None;
     w.effect(move |w| {
         let now = w.get(hl);
         w.untrack(|w| {
             for i in [was, Some(now)].into_iter().flatten() {
-                let row = w.lists.get(&list).and_then(|l| l.rows.get(&(i as u32))).map(|r| r.root);
+                let row = w
+                    .lists
+                    .get(&list)
+                    .and_then(|l| l.rows.get(&(i as u32)))
+                    .map(|r| r.root);
                 if let Some(row) = row {
                     paint(w, row, i == now);
                 }
@@ -327,32 +529,34 @@ fn long_menu(w: &mut World, frame: NodeIdx, st: &Rc<State>, all: Vec<Arc<str>>, 
     let s = st.clone();
     let h = w.rows.handlers.entry(list).or_default();
     h.focusable = true;
-    h.key = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, repeat: bool| {
-        let at = w.peek(hl).unwrap_or(0);
-        let last = n.saturating_sub(1);
-        let to = match ks {
-            keysym::DOWN => (at + 1).min(last),
-            keysym::UP => at.saturating_sub(1),
-            keysym::HOME => 0,
-            keysym::END => last,
-            keysym::PAGE_DOWN => (at + MAX_ROWS).min(last),
-            keysym::PAGE_UP => at.saturating_sub(MAX_ROWS),
-            keysym::RETURN | keysym::SPACE => {
-                if !repeat {
-                    choose(w, &s, at);
+    h.key = Some(Rc::new(
+        move |w: &mut World, _n: NodeIdx, ks: u32, repeat: bool| {
+            let at = w.peek(hl).unwrap_or(0);
+            let last = n.saturating_sub(1);
+            let to = match ks {
+                keysym::DOWN => (at + 1).min(last),
+                keysym::UP => at.saturating_sub(1),
+                keysym::HOME => 0,
+                keysym::END => last,
+                keysym::PAGE_DOWN => (at + MAX_ROWS).min(last),
+                keysym::PAGE_UP => at.saturating_sub(MAX_ROWS),
+                keysym::RETURN | keysym::SPACE => {
+                    if !repeat {
+                        choose(w, &s, at);
+                    }
+                    return true;
                 }
-                return true;
-            }
-            keysym::ESCAPE => {
-                close(w, &s);
-                let t = s.toggle.get();
-                w.set_focus(Some(t));
-                return true;
-            }
-            _ => return false,
-        };
-        w.set(hl, to);
-        w.list_scroll_to(list, to as u32);
-        true
-    }));
+                keysym::ESCAPE => {
+                    close(w, &s);
+                    let t = s.toggle.get();
+                    w.set_focus(Some(t));
+                    return true;
+                }
+                _ => return false,
+            };
+            w.set(hl, to);
+            w.list_scroll_to(list, to as u32);
+            true
+        },
+    ));
 }

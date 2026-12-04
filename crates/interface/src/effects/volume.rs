@@ -60,14 +60,23 @@ pub fn steps_of(program: &str) -> Option<u32> {
 /// calls `volume_sample` and multiplies the density it returns by `density`.
 pub fn program(text: &str, inputs: Inputs, density: f32) -> String {
     if !text.contains("fn volume_sample(") {
-        // The Stage's own form: with its readings where its `shade` takes them.
-        return if super::takes_readings(text) { super::with_readings(text.to_string(), inputs.readings()) } else { text.to_string() };
+        return if super::takes_readings(text) {
+            super::with_readings(text.to_string(), inputs.readings())
+        } else {
+            text.to_string()
+        };
     }
-    // The numeric readings as data where the Stage takes them (stage DR-113; gated), as the
-    // surface form's (`super::program`); elsewhere zero vectors, as before.
     let readings = inputs.readings();
-    let (params, args) = if readings.is_some() { (super::READINGS_PARAMS, super::READINGS_ARGS) } else { ("", super::NO_READINGS) };
-    let density = if density.is_finite() { density.clamp(0.0, DENSITY_MAX) } else { 0.0 };
+    let (params, args) = if readings.is_some() {
+        (super::READINGS_PARAMS, super::READINGS_ARGS)
+    } else {
+        ("", super::NO_READINGS)
+    };
+    let density = if density.is_finite() {
+        density.clamp(0.0, DENSITY_MAX)
+    } else {
+        0.0
+    };
     let mut out = String::with_capacity(text.len() + 760);
     out.push_str(text);
     out.push('\n');
@@ -88,20 +97,40 @@ pub fn program(text: &str, inputs: Inputs, density: f32) -> String {
 
 /// A volume effect as the Stage shows it: on the item, its program marked with the steps of its
 /// quality. `None` where volume effects are not shown.
-pub(super) fn chosen(name: &str, text: Arc<str>, settings: &VolumeSettings, inputs: Inputs) -> Option<Chosen> {
+pub(super) fn chosen(
+    name: &str,
+    text: Arc<str>,
+    settings: &VolumeSettings,
+    inputs: Inputs,
+) -> Option<Chosen> {
     if !shown() {
         return None;
     }
-    let program = marked(&program(&text, inputs, settings.density), settings.quality.steps());
-    Some(Chosen { name: Arc::from(name), program: Arc::from(program), text, placing: Placing::Item })
+    let program = marked(
+        &program(&text, inputs, settings.density),
+        settings.quality.steps(),
+    );
+    Some(Chosen {
+        name: Arc::from(name),
+        program: Arc::from(program),
+        text,
+        placing: Placing::Item,
+    })
 }
 
 /// The program the Stage checks for `text` typed in an editor in place of a program of
 /// `effect`: a volume effect's with its mark (where volume effects are shown), else the surface
 /// form (`super::program`).
-pub(super) fn edited(effect: &nucleus::shader_effect::Effect, text: &str, inputs: Inputs) -> String {
+pub(super) fn edited(
+    effect: &nucleus::shader_effect::Effect,
+    text: &str,
+    inputs: Inputs,
+) -> String {
     match &effect.mode {
-        nucleus::shader_effect::spatial::Mode::Volume(settings) if shown() => marked(&program(text, inputs, settings.density), settings.quality.steps()),
+        nucleus::shader_effect::spatial::Mode::Volume(settings) if shown() => marked(
+            &program(text, inputs, settings.density),
+            settings.quality.steps(),
+        ),
         _ => super::program(text, inputs),
     }
 }
@@ -117,7 +146,13 @@ mod tests {
         assert!(m.starts_with(text) && m.lines().count() == text.lines().count() + 1);
         assert_eq!(steps_of(&m), Some(32));
         assert_eq!(steps_of(text), None);
-        for bad in ["x\n// lince:volume steps=", "x\n// lince:volume steps=0", "x\n// lince:volume steps=65", "x\n// lince:volume steps=3x", "x\n// lince:volume steps=32\nfn f() {}"] {
+        for bad in [
+            "x\n// lince:volume steps=",
+            "x\n// lince:volume steps=0",
+            "x\n// lince:volume steps=65",
+            "x\n// lince:volume steps=3x",
+            "x\n// lince:volume steps=32\nfn f() {}",
+        ] {
             assert_eq!(steps_of(bad), None, "{bad}");
         }
     }
@@ -127,12 +162,13 @@ mod tests {
         let text = nucleus::shader_effect::spatial::VOLUME_CLOUD;
         let p = program(text, Inputs::new([240.0, 160.0], Some(3.0)), 4.0);
         assert!(p.starts_with(text));
-        assert!(p.contains("struct ShaderInputs") && p.contains("fn shade(p: vec3<f32>, t: f32) -> vec4<f32>"));
+        assert!(
+            p.contains("struct ShaderInputs")
+                && p.contains("fn shade(p: vec3<f32>, t: f32) -> vec4<f32>")
+        );
         assert!(p.contains("vec2<f32>(240.0, 160.0)") && p.contains("* 4.0); }"));
-        // A density that is no number, or out of range, is brought in.
         assert!(program(text, Inputs::default(), f32::NAN).contains("* 0.0); }"));
         assert!(program(text, Inputs::default(), 1.0e9).contains("* 64.0); }"));
-        // The Stage's own form goes as it is.
         let own = "fn shade(p: vec3<f32>, t: f32) -> vec4<f32> { return vec4<f32>(p, 1.0); }";
         assert_eq!(program(own, Inputs::default(), 4.0), own);
     }

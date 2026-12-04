@@ -31,7 +31,13 @@ pub const ROWS: u16 = 30;
 pub const SIZE: [f32; 2] = [820.0, 540.0];
 
 /// The store's entry.
-pub const ENTRY: crate::store::Entry = crate::store::Entry { kind: KIND, name: "Terminal", description: "Open shell: your shell in a terminal on the canvas.", size: SIZE, group: lince_workspace::model::StoreGroup::Sands };
+pub const ENTRY: crate::store::Entry = crate::store::Entry {
+    kind: KIND,
+    name: "Terminal",
+    description: "Open shell: your shell in a terminal on the canvas.",
+    size: SIZE,
+    group: lince_workspace::model::StoreGroup::Sands,
+};
 
 thread_local! {
     /// The session of each Terminal declared on this (the Content) thread, by its item.
@@ -45,8 +51,13 @@ pub fn open(item: ItemId) -> TerminalDef {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let session: Arc<str> = Arc::from(format!("terminal-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
     OPENED.with(|o| o.borrow_mut().insert(item, session.clone()));
-    // The old Terminal's glyphs: the monospace face at 15 px.
-    TerminalDef { session, cols: COLS, rows: ROWS, face: crate::window::MONO_FACE, size: 15.0 }
+    TerminalDef {
+        session,
+        cols: COLS,
+        rows: ROWS,
+        face: crate::window::MONO_FACE,
+        size: 15.0,
+    }
 }
 
 /// What session `key` runs: the user's shell itself for a Terminal from the store (`None`), the
@@ -59,7 +70,10 @@ pub fn command(key: &str, measured: &str) -> Option<String> {
 pub fn close_removed(sessions: &SessionStore, items: &[ItemId]) {
     let closed: Vec<Arc<str>> = OPENED.with(|o| {
         let mut opened = o.borrow_mut();
-        items.iter().filter_map(|item| opened.remove(item)).collect()
+        items
+            .iter()
+            .filter_map(|item| opened.remove(item))
+            .collect()
     });
     for key in closed {
         sessions.close(&key);

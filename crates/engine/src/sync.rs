@@ -1,34 +1,4 @@
 // non-lean-yet
-// Scope: struct WireOp, struct OpBatch, fn outgoing_pages, struct Introduction.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 43, 156, 191,
-//   471, 605, 606, 626, 733, 767, 847, 884, 910, 985, 986, 989, 994, 997, 1025, 1125, 1128, 1213,
-//   1237, 1252, 1297, 1305, 1316, 1401, 1404, 1405, 1408, 1490, 1504, 1511, 1521, 1544, 1549, 1596,
-//   1716.
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   prune_op_log:dry_run (1379).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   1125, 1127, 1128.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 1321.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 67, 68, 72,
-//   184, 315, 327, 329, 375, 382, 571, 657.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 1104.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 79, 1125, 1127, 1128.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on an `Option` value.
-//   Sites 109.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 1480,
-//   1481.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 58, 100, 116, 154, 175, 266, 1057, 1071, 1111, 1379, 1383, 1415, 1465.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 1451, 1459.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 23, 24, 25, 58, 100, 116, 154, 175, 266, 1048, 1049,
-//   1050, 1051, 1052, 1053, 1057, 1071, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1104, 1105,
-//   1106, 1107, 1111, 1379, 1383, 1415, 1451, 1452, 1453, 1454, 1455, 1459, 1460, 1461, 1465.
 
 use nucleus::{Cause, CauseKind, Fact, NewFact};
 use serde::{Deserialize, Serialize};
@@ -1148,7 +1118,10 @@ pub(crate) struct OutboxSchedule {
 pub(crate) enum OutboxScope<'a> {
     All,
     Scheduled(&'a mut OutboxSchedule),
-    Live { records: &'a [String], contacts: &'a [String] },
+    Live {
+        records: &'a [String],
+        contacts: &'a [String],
+    },
 }
 
 impl Engine {
@@ -1160,7 +1133,11 @@ impl Engine {
         self.drain_outbox_window(OutboxScope::All, send).await
     }
 
-    pub(crate) async fn drain_outbox_window<F, Fut>(&self, scope: OutboxScope<'_>, mut send: F) -> Result<usize, EngineError>
+    pub(crate) async fn drain_outbox_window<F, Fut>(
+        &self,
+        scope: OutboxScope<'_>,
+        mut send: F,
+    ) -> Result<usize, EngineError>
     where
         F: FnMut(store::organs::Contact, Option<String>, OpBatch) -> Fut,
         Fut: std::future::Future<Output = Delivery>,
@@ -1170,7 +1147,9 @@ impl Engine {
             return Ok(0);
         };
         let live = matches!(&scope, OutboxScope::Live { .. });
-        if !live { crate::share::reconcile_all(self).await?; }
+        if !live {
+            crate::share::reconcile_all(self).await?;
+        }
         let mut schedule = None;
         let due = match scope {
             OutboxScope::All => sync_ops::outbox_due(pool).await?,
@@ -1210,13 +1189,21 @@ impl Engine {
             }
             if let Some(state) = schedule.as_deref_mut() {
                 let interval = contact.catchup_interval_secs.clamp(5, 300) as u64;
-                if state.last_push.get(&contact_uid).is_some_and(|last| last.elapsed().as_secs() < interval) {
+                if state
+                    .last_push
+                    .get(&contact_uid)
+                    .is_some_and(|last| last.elapsed().as_secs() < interval)
+                {
                     continue;
                 }
-                state.last_push.insert(contact_uid.clone(), tokio::time::Instant::now());
+                state
+                    .last_push
+                    .insert(contact_uid.clone(), tokio::time::Instant::now());
             }
             if live {
-                if contact.delivery() == store::organs::Delivery::Mailbox { continue; }
+                if contact.delivery() == store::organs::Delivery::Mailbox {
+                    continue;
+                }
                 crate::share::reconcile_contact(self, &contact).await?;
             }
             let feed = crate::share::open_feed(self, &contact).await?;
@@ -1226,15 +1213,24 @@ impl Engine {
             let sequences: Vec<_> = rows.iter().map(|row| row.seq).collect();
             let mut operations = std::collections::HashMap::new();
             for page in sequences.chunks(128) {
-                let ops: Vec<sync_ops::OpRow> = store::sqlx::query_as("SELECT * FROM sync_op WHERE seq IN (SELECT value FROM json_each(?))")
-                    .bind(serde_json::to_string(page)?).fetch_all(pool).await?;
+                let ops: Vec<sync_ops::OpRow> = store::sqlx::query_as(
+                    "SELECT * FROM sync_op WHERE seq IN (SELECT value FROM json_each(?))",
+                )
+                .bind(serde_json::to_string(page)?)
+                .fetch_all(pool)
+                .await?;
                 operations.extend(ops.into_iter().map(|op| (op.seq, op)));
             }
             for row in rows {
                 match operations.remove(&row.seq) {
                     Some(op)
-                        if !feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref())
-                            && store::visibility::op_hidden_from(
+                        if !feed.held_deletion(
+                            &op.tbl,
+                            &op.uid,
+                            &op.field,
+                            &op.kind,
+                            op.value.as_deref(),
+                        ) && store::visibility::op_hidden_from(
                             pool,
                             &feed.hidden,
                             &op.tbl,
@@ -1369,8 +1365,16 @@ impl Engine {
                     };
                     let hidden = self.outgoing_hidden_from_organ(&contact_uid).await?;
                     for op in &batch.ops {
-                        if !(op.fact.is_none() && feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref()))
-                            && store::visibility::op_hidden_from(pool, &hidden, &op.tbl, &op.uid).await?
+                        if !(op.fact.is_none()
+                            && feed.held_deletion(
+                                &op.tbl,
+                                &op.uid,
+                                &op.field,
+                                &op.kind,
+                                op.value.as_deref(),
+                            ))
+                            && store::visibility::op_hidden_from(pool, &hidden, &op.tbl, &op.uid)
+                                .await?
                         {
                             outcome = Delivery::Failed(
                                 "Record permissions changed before delivery".into(),
@@ -1443,8 +1447,6 @@ impl Engine {
                             .bind(uid).bind(&contact_uid).bind(crate::collab::encode_version(&acknowledged)).execute(&mut *tx).await?;
                         tx.commit().await?;
                     }
-                    // A live edit can pass an older queued delivery. General catch-up
-                    // advances the contiguous acknowledgement when that delivery lands.
                     if !live && let Some(high) = kept.iter().map(|row| row.seq).max() {
                         store::organs::advance_peer_acked_seq(pool, &contact_uid, high).await?;
                     }

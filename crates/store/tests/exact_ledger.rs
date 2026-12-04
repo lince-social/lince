@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn append, fn float_drift_does_not_survive_the_ledger, fn
-//   a_thousand_cent_additions_reach_exactly_ten.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::redundant_clone] Move or borrow at the marked sites and check later uses.
-//   Sites 192.
 
 use chrono::{TimeDelta, Utc};
 use nucleus::{Cause, DecimalValue, NewFact};

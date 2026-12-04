@@ -23,7 +23,8 @@ pub const SLIDE_ITERATIONS: usize = 3;
 /// Candidate positions tried when a camera cannot be pushed out (C9.6).
 pub const CLEAR_CANDIDATES: usize = 32;
 /// The notice when no clear position exists (the product's text, `05g` §15).
-pub const NO_CLEAR_POSITION: &str = "No clear flight position. Move out of the object before leaving edit mode.";
+pub const NO_CLEAR_POSITION: &str =
+    "No clear flight position. Move out of the object before leaving edit mode.";
 
 /// An oriented box.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,10 +111,17 @@ struct BoxNode {
 fn obb_bounds(b: &Obb) -> ([f64; 3], [f64; 3]) {
     let [c0, c1, c2] = b.rot.to_basis();
     let (hx, hy, hz) = (b.half.x.abs(), b.half.y.abs(), b.half.z.abs());
-    let e = [c0.x.abs() * hx + c1.x.abs() * hy + c2.x.abs() * hz, c0.y.abs() * hx + c1.y.abs() * hy + c2.y.abs() * hz, c0.z.abs() * hx + c1.z.abs() * hy + c2.z.abs() * hz];
+    let e = [
+        c0.x.abs() * hx + c1.x.abs() * hy + c2.x.abs() * hz,
+        c0.y.abs() * hx + c1.y.abs() * hy + c2.y.abs() * hz,
+        c0.z.abs() * hx + c1.z.abs() * hy + c2.z.abs() * hz,
+    ];
     let c = [b.centre.x, b.centre.y, b.centre.z];
     let m = |i: usize| e[i] as f64 * (1.0 + 1e-5) + 1e-3;
-    ([c[0] - m(0), c[1] - m(1), c[2] - m(2)], [c[0] + m(0), c[1] + m(1), c[2] + m(2)])
+    (
+        [c[0] - m(0), c[1] - m(1), c[2] - m(2)],
+        [c[0] + m(0), c[1] + m(1), c[2] + m(2)],
+    )
 }
 
 impl BoxTree {
@@ -140,9 +148,13 @@ impl BoxTree {
                 (nodes[n].first, nodes[n].count) = (s as u32, (e - s) as u32);
                 continue;
             }
-            let axis = (0..3).max_by(|&a, &b| (chi[a] - clo[a]).total_cmp(&(chi[b] - clo[b]))).unwrap_or(0);
+            let axis = (0..3)
+                .max_by(|&a, &b| (chi[a] - clo[a]).total_cmp(&(chi[b] - clo[b])))
+                .unwrap_or(0);
             let mid = (s + e) / 2;
-            order[s..e].select_nth_unstable_by(mid - s, |&a, &b| centre(a, axis).total_cmp(&centre(b, axis)));
+            order[s..e].select_nth_unstable_by(mid - s, |&a, &b| {
+                centre(a, axis).total_cmp(&centre(b, axis))
+            });
             let left = nodes.len();
             nodes.push(BoxNode::default());
             nodes.push(BoxNode::default());
@@ -150,7 +162,11 @@ impl BoxTree {
             stack.push((left, s, mid));
             stack.push((left + 1, mid, e));
         }
-        BoxTree { nodes, order, boxes: boxes.len() }
+        BoxTree {
+            nodes,
+            order,
+            boxes: boxes.len(),
+        }
     }
 
     /// Calls `f` with each box whose leaf's bounds `overlaps` accepts (every inner node on the way
@@ -173,7 +189,6 @@ impl BoxTree {
                 stack[top + 1] = n.first + 1;
                 top += 2;
             } else {
-                // Deeper than the stack (never with median splits): every box below, unfiltered.
                 for &i in &self.order {
                     f(i as usize);
                 }
@@ -187,11 +202,20 @@ impl Colliders {
     /// The boxes of a world's slabs and room proxies (unit boxes under their poses), and the
     /// ground.
     pub fn from_world(world: &World, meshes: &Meshes, ground: Option<Field>) -> Colliders {
-        let mut c = Colliders { ground, ..Colliders::default() };
+        let mut c = Colliders {
+            ground,
+            ..Colliders::default()
+        };
         for (_, o) in world.objects() {
             if matches!(o.kind, ObjectKind::Slab | ObjectKind::RoomProxy) && !o.hidden {
-                let b = meshes.get(o.mesh).map_or(crate::mesh::Sphere::default(), |m| m.bounds);
-                c.boxes.push(Obb { centre: o.pose.apply(b.centre), rot: o.pose.rot, half: o.pose.scale.abs() * 0.5 });
+                let b = meshes
+                    .get(o.mesh)
+                    .map_or(crate::mesh::Sphere::default(), |m| m.bounds);
+                c.boxes.push(Obb {
+                    centre: o.pose.apply(b.centre),
+                    rot: o.pose.rot,
+                    half: o.pose.scale.abs() * 0.5,
+                });
             }
         }
         c
@@ -210,16 +234,29 @@ impl Colliders {
         let (centre, radius) = match bvh.bounds() {
             Some((lo, hi)) => {
                 let s = pose.scale.abs().max_element() as f64;
-                (pose.apply((lo + hi) * 0.5), ((hi - lo).length() * 0.5) as f64 * s)
+                (
+                    pose.apply((lo + hi) * 0.5),
+                    ((hi - lo).length() * 0.5) as f64 * s,
+                )
             }
             None => (pose.pos, 0.0),
         };
-        self.meshes.push(MeshCollider { bvh, pose, tag, centre, radius });
+        self.meshes.push(MeshCollider {
+            bvh,
+            pose,
+            tag,
+            centre,
+            radius,
+        });
     }
 
     /// Calls `f` with the index of each box a query may touch: every box of a small snapshot; in a
     /// large one those whose bounds `overlaps` accepts, through the tree (W-73).
-    fn boxes_where(&self, overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool, mut f: impl FnMut(usize)) {
+    fn boxes_where(
+        &self,
+        overlaps: impl Fn(&[f64; 3], &[f64; 3]) -> bool,
+        mut f: impl FnMut(usize),
+    ) {
         if self.boxes.len() >= TREE_MIN {
             let tree = self.tree.0.get_or_init(|| BoxTree::build(&self.boxes));
             if tree.boxes == self.boxes.len() {
@@ -240,7 +277,15 @@ impl Colliders {
         };
         let rr = r as f64;
         let near = |lo: &[f64; 3], hi: &[f64; 3]| {
-            let d = |a: usize, v: f64| if v < lo[a] { lo[a] - v } else if v > hi[a] { v - hi[a] } else { 0.0 };
+            let d = |a: usize, v: f64| {
+                if v < lo[a] {
+                    lo[a] - v
+                } else if v > hi[a] {
+                    v - hi[a]
+                } else {
+                    0.0
+                }
+            };
             let (dx, dy, dz) = (d(0, p.x), d(1, p.y), d(2, p.z));
             dx * dx + dy * dy + dz * dz <= rr * rr
         };
@@ -256,26 +301,40 @@ impl Colliders {
             }
             let s = m.pose.scale.abs().max_element().max(1e-6);
             let local = m.pose.rot.conjugate().rotate((p - m.pose.pos).as_vec3()) * (1.0 / s);
-            // Inside the model's box the nearest surface may be farther than the radius: a camera
-            // deep inside a closed model must still be found (behind the nearest face).
-            let inside_box = m.bvh.bounds().is_some_and(|(lo, hi)| local.x >= lo.x && local.y >= lo.y && local.z >= lo.z && local.x <= hi.x && local.y <= hi.y && local.z <= hi.z);
+            let inside_box = m.bvh.bounds().is_some_and(|(lo, hi)| {
+                local.x >= lo.x
+                    && local.y >= lo.y
+                    && local.z >= lo.z
+                    && local.x <= hi.x
+                    && local.y <= hi.y
+                    && local.z <= hi.z
+            });
             let limit = if inside_box { f32::MAX } else { r / s };
             if let Some(hit) = m.bvh.nearest(local, limit)
                 && (!inside_box || hit.distance <= r / s || (local - hit.point).dot(hit.face) < 0.0)
             {
                 let face = hit.face;
                 let behind = (local - hit.point).dot(face) < 0.0;
-                let (depth, n) = if behind { (r / s + hit.distance, face) } else { (r / s - hit.distance, hit.normal) };
-                take(Contact { depth: (depth * s) as f64, normal: m.pose.rot.rotate(n) });
+                let (depth, n) = if behind {
+                    (r / s + hit.distance, face)
+                } else {
+                    (r / s - hit.distance, hit.normal)
+                };
+                take(Contact {
+                    depth: (depth * s) as f64,
+                    normal: m.pose.rot.rotate(n),
+                });
             }
         }
         if let Some(g) = &self.ground {
             let h = g.height(p.x, p.y);
             let n = g.normal(p.x, p.y, 2.0);
-            // Distance to the ground's tangent plane at (x, y).
             let d = (p.z - h) * n.z as f64;
             if d < r as f64 {
-                take(Contact { depth: r as f64 - d, normal: n });
+                take(Contact {
+                    depth: r as f64 - d,
+                    normal: n,
+                });
             }
         }
         best
@@ -337,7 +396,9 @@ impl Colliders {
         let back = (-forward).normalize_or_zero().as_dvec3();
         let up = DVec3::Z;
         let step = 2.0 * r as f64;
-        (1..=CLEAR_CANDIDATES / 2).flat_map(|k| [p + back * (k as f64 * step), p + up * (k as f64 * step)]).find(|c| self.is_clear(*c, r))
+        (1..=CLEAR_CANDIDATES / 2)
+            .flat_map(|k| [p + back * (k as f64 * step), p + up * (k as f64 * step)])
+            .find(|c| self.is_clear(*c, r))
     }
 
     /// The first static geometry along a ray (`dir` unit length) within `t_max`: picking rejects
@@ -354,7 +415,8 @@ impl Colliders {
         let mut tag = None;
         let inv_d = [1.0 / dir.x as f64, 1.0 / dir.y as f64, 1.0 / dir.z as f64];
         let o = [origin.x, origin.y, origin.z];
-        let along = |lo: &[f64; 3], hi: &[f64; 3]| aabb_entry(o, inv_d, lo, hi).is_some_and(|t| t <= t_max);
+        let along =
+            |lo: &[f64; 3], hi: &[f64; 3]| aabb_entry(o, inv_d, lo, hi).is_some_and(|t| t <= t_max);
         self.boxes_where(along, |i| {
             if let Some(t) = box_ray(&self.boxes[i], origin, dir)
                 && t < best
@@ -378,7 +440,6 @@ impl Colliders {
             }
         }
         if let Some(g) = &self.ground {
-            // March, then bisect, against the ground's height.
             let above = |t: f64| {
                 let q = origin + dir.as_dvec3() * t;
                 q.z - g.height(q.x, q.y)
@@ -422,11 +483,19 @@ fn box_contact(b: &Obb, p: DVec3, r: f32) -> Option<Contact> {
     let q = l.max(-b.half).min(b.half);
     let d = (l - q).length();
     if d > 0.0 {
-        return (d < r).then(|| Contact { depth: (r - d) as f64, normal: b.rot.rotate((l - q) * (1.0 / d)) });
+        return (d < r).then(|| Contact {
+            depth: (r - d) as f64,
+            normal: b.rot.rotate((l - q) * (1.0 / d)),
+        });
     }
-    // Inside: leave by the nearest face.
-    let gaps = [b.half.x - l.x.abs(), b.half.y - l.y.abs(), b.half.z - l.z.abs()];
-    let a = (0..3).min_by(|&i, &j| gaps[i].total_cmp(&gaps[j])).unwrap_or(0);
+    let gaps = [
+        b.half.x - l.x.abs(),
+        b.half.y - l.y.abs(),
+        b.half.z - l.z.abs(),
+    ];
+    let a = (0..3)
+        .min_by(|&i, &j| gaps[i].total_cmp(&gaps[j]))
+        .unwrap_or(0);
     let mut n = Vec3::ZERO;
     let sign = if l[a] >= 0.0 { 1.0 } else { -1.0 };
     match a {
@@ -434,7 +503,10 @@ fn box_contact(b: &Obb, p: DVec3, r: f32) -> Option<Contact> {
         1 => n.y = sign,
         _ => n.z = sign,
     }
-    Some(Contact { depth: (gaps[a] + r) as f64, normal: b.rot.rotate(n) })
+    Some(Contact {
+        depth: (gaps[a] + r) as f64,
+        normal: b.rot.rotate(n),
+    })
 }
 
 /// Where a ray (`dir` unit length) enters a box, if it does.
@@ -500,8 +572,11 @@ mod tests {
 
     fn room() -> Colliders {
         let mut c = Colliders::default();
-        // A wall: x from −10 to 10, y from 95 to 105, z from 0 to 300.
-        c.add_box(Obb { centre: DVec3::new(0.0, 100.0, 150.0), rot: Quat::IDENTITY, half: Vec3::new(10.0, 5.0, 150.0) });
+        c.add_box(Obb {
+            centre: DVec3::new(0.0, 100.0, 150.0),
+            rot: Quat::IDENTITY,
+            half: Vec3::new(10.0, 5.0, 150.0),
+        });
         c.ground = Some(Field::default());
         c
     }
@@ -513,39 +588,90 @@ mod tests {
         let mut rng = crate::math::Rng::new(73);
         let mut c = Colliders::default();
         for _ in 0..2_000 {
-            let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
-            let centre = DVec3::new(rng.range(-3000.0, 3000.0) as f64, rng.range(-3000.0, 3000.0) as f64, rng.range(0.0, 600.0) as f64);
-            c.add_box(Obb { centre, rot: Quat::from_axis_angle(axis, rng.range(0.0, 3.0)), half: Vec3::new(rng.range(5.0, 120.0), rng.range(5.0, 80.0), rng.range(2.0, 40.0)) });
+            let axis = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            let centre = DVec3::new(
+                rng.range(-3000.0, 3000.0) as f64,
+                rng.range(-3000.0, 3000.0) as f64,
+                rng.range(0.0, 600.0) as f64,
+            );
+            c.add_box(Obb {
+                centre,
+                rot: Quat::from_axis_angle(axis, rng.range(0.0, 3.0)),
+                half: Vec3::new(
+                    rng.range(5.0, 120.0),
+                    rng.range(5.0, 80.0),
+                    rng.range(2.0, 40.0),
+                ),
+            });
         }
-        let scan_contact = |p: DVec3, r: f32| c.boxes.iter().filter_map(|b| box_contact(b, p, r)).filter(|k| k.depth > 0.0).max_by(|a, b| a.depth.total_cmp(&b.depth));
-        let scan_ray = |o: DVec3, d: Vec3| c.boxes.iter().filter_map(|b| box_ray(b, o, d)).min_by(f64::total_cmp);
+        let scan_contact = |p: DVec3, r: f32| {
+            c.boxes
+                .iter()
+                .filter_map(|b| box_contact(b, p, r))
+                .filter(|k| k.depth > 0.0)
+                .max_by(|a, b| a.depth.total_cmp(&b.depth))
+        };
+        let scan_ray = |o: DVec3, d: Vec3| {
+            c.boxes
+                .iter()
+                .filter_map(|b| box_ray(b, o, d))
+                .min_by(f64::total_cmp)
+        };
         let (mut contacts, mut hits) = (0, 0);
         for _ in 0..3_000 {
-            let p = DVec3::new(rng.range(-3100.0, 3100.0) as f64, rng.range(-3100.0, 3100.0) as f64, rng.range(-50.0, 650.0) as f64);
+            let p = DVec3::new(
+                rng.range(-3100.0, 3100.0) as f64,
+                rng.range(-3100.0, 3100.0) as f64,
+                rng.range(-50.0, 650.0) as f64,
+            );
             let r = rng.range(1.0, 60.0);
             let (a, b) = (c.contact(p, r), scan_contact(p, r));
-            assert_eq!(a.map(|k| k.depth), b.map(|k| k.depth), "contact at {p:?} r {r}");
+            assert_eq!(
+                a.map(|k| k.depth),
+                b.map(|k| k.depth),
+                "contact at {p:?} r {r}"
+            );
             contacts += a.is_some() as usize;
-            let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-0.5, 0.5)).normalize_or_zero();
+            let d = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-0.5, 0.5),
+            )
+            .normalize_or_zero();
             let (a, b) = (c.ray(p, d, 1e9), scan_ray(p, d));
             assert_eq!(a, b, "ray from {p:?} along {d:?}");
             hits += a.is_some() as usize;
         }
-        assert!(contacts > 100 && hits > 100, "the cases meet boxes: {contacts} contacts, {hits} hits");
+        assert!(
+            contacts > 100 && hits > 100,
+            "the cases meet boxes: {contacts} contacts, {hits} hits"
+        );
     }
 
     #[test]
     fn the_camera_slides_along_a_wall_and_stays_above_the_ground() {
         let c = room();
         let start = DVec3::new(-30.0, 50.0, 100.0);
-        // Fly diagonally into the wall: the y motion is stopped, the x motion kept.
         let end = c.slide(start, DVec3::new(60.0, 100.0, 0.0), CAMERA_RADIUS);
-        assert!(end.y <= 95.0 - CAMERA_RADIUS as f64 + 0.01, "stopped by the wall: {end:?}");
+        assert!(
+            end.y <= 95.0 - CAMERA_RADIUS as f64 + 0.01,
+            "stopped by the wall: {end:?}"
+        );
         assert!(end.x > 20.0, "slid along it: {end:?}");
         assert!(c.is_clear(end, CAMERA_RADIUS));
-        // Diving into the ground stops at the radius above it.
-        let low = c.slide(DVec3::new(0.0, 0.0, 50.0), DVec3::new(10.0, 0.0, -200.0), CAMERA_RADIUS);
-        assert!((low.z - CAMERA_RADIUS as f64).abs() < 0.05 && low.x > 9.0, "{low:?}");
+        let low = c.slide(
+            DVec3::new(0.0, 0.0, 50.0),
+            DVec3::new(10.0, 0.0, -200.0),
+            CAMERA_RADIUS,
+        );
+        assert!(
+            (low.z - CAMERA_RADIUS as f64).abs() < 0.05 && low.x > 9.0,
+            "{low:?}"
+        );
     }
 
     #[test]
@@ -555,8 +681,13 @@ mod tests {
         assert!(!c.is_clear(inside, CAMERA_RADIUS));
         let out = c.push_out(inside, CAMERA_RADIUS).unwrap();
         assert!(c.is_clear(out, CAMERA_RADIUS));
-        assert!((out.y - 99.0).abs() > 4.0, "left by the nearest face (y): {out:?}");
-        let spot = c.clear_spot(inside, Vec3::new(0.0, 1.0, 0.0), CAMERA_RADIUS).unwrap();
+        assert!(
+            (out.y - 99.0).abs() > 4.0,
+            "left by the nearest face (y): {out:?}"
+        );
+        let spot = c
+            .clear_spot(inside, Vec3::new(0.0, 1.0, 0.0), CAMERA_RADIUS)
+            .unwrap();
         assert!(c.is_clear(spot, CAMERA_RADIUS));
         assert!(NO_CLEAR_POSITION.starts_with("No clear flight position."));
     }
@@ -565,34 +696,95 @@ mod tests {
     fn models_terrain_and_rays() {
         let mut c = room();
         let (p, idx) = crate::simplify::tests::sphere(16, 32, 1.0);
-        let tris: Vec<[Vec3; 3]> = idx.as_chunks::<3>().0.iter().map(|t| [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]]).collect();
-        c.add_mesh(Arc::new(TriBvh::build(tris)), Pose { pos: DVec3::new(300.0, 0.0, 100.0), rot: Quat::IDENTITY, scale: Vec3::splat(50.0) });
-        // Touching the ball from outside, and from inside: both push outward.
-        let near = c.contact(DVec3::new(355.0, 0.0, 100.0), CAMERA_RADIUS).unwrap();
-        assert!(near.normal.x > 0.9 && near.depth > 2.0 && near.depth < 4.0, "{near:?}");
-        let inside = c.contact(DVec3::new(340.0, 0.0, 100.0), CAMERA_RADIUS).unwrap();
-        assert!(inside.normal.x > 0.9, "out of the ball, not into it: {inside:?}");
-        // Rays: the wall, the ball, the ground.
-        let t = c.ray(DVec3::new(0.0, 0.0, 150.0), Vec3::new(0.0, 1.0, 0.0), 1e9).unwrap();
+        let tris: Vec<[Vec3; 3]> = idx
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]])
+            .collect();
+        c.add_mesh(
+            Arc::new(TriBvh::build(tris)),
+            Pose {
+                pos: DVec3::new(300.0, 0.0, 100.0),
+                rot: Quat::IDENTITY,
+                scale: Vec3::splat(50.0),
+            },
+        );
+        let near = c
+            .contact(DVec3::new(355.0, 0.0, 100.0), CAMERA_RADIUS)
+            .unwrap();
+        assert!(
+            near.normal.x > 0.9 && near.depth > 2.0 && near.depth < 4.0,
+            "{near:?}"
+        );
+        let inside = c
+            .contact(DVec3::new(340.0, 0.0, 100.0), CAMERA_RADIUS)
+            .unwrap();
+        assert!(
+            inside.normal.x > 0.9,
+            "out of the ball, not into it: {inside:?}"
+        );
+        let t = c
+            .ray(DVec3::new(0.0, 0.0, 150.0), Vec3::new(0.0, 1.0, 0.0), 1e9)
+            .unwrap();
         assert!((t - 95.0).abs() < 1e-3);
-        let t = c.ray(DVec3::new(200.0, 0.0, 100.0), Vec3::new(1.0, 0.0, 0.0), 1e9).unwrap();
+        let t = c
+            .ray(DVec3::new(200.0, 0.0, 100.0), Vec3::new(1.0, 0.0, 0.0), 1e9)
+            .unwrap();
         assert!((t - 50.0).abs() < 1.0, "{t}");
-        let t = c.ray(DVec3::new(0.0, -500.0, 100.0), Vec3::new(0.0, 0.6, -0.8), 1e9).unwrap();
+        let t = c
+            .ray(
+                DVec3::new(0.0, -500.0, 100.0),
+                Vec3::new(0.0, 0.6, -0.8),
+                1e9,
+            )
+            .unwrap();
         assert!((t - 125.0).abs() < 0.01, "{t}");
-        // A tagged model says whose it is; the wall in front of it hides it.
         let mut tagged = room();
         tagged.ground = None;
         let (p, idx) = crate::simplify::tests::sphere(16, 32, 1.0);
-        let tris: Vec<[Vec3; 3]> = idx.as_chunks::<3>().0.iter().map(|t| [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]]).collect();
-        tagged.add_mesh_tagged(Arc::new(TriBvh::build(tris)), Pose { pos: DVec3::new(0.0, 300.0, 150.0), rot: Quat::IDENTITY, scale: Vec3::splat(50.0) }, Some(7));
-        let h = tagged.ray_hit(DVec3::new(0.0, 500.0, 150.0), Vec3::new(0.0, -1.0, 0.0), 1e9).unwrap();
+        let tris: Vec<[Vec3; 3]> = idx
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]])
+            .collect();
+        tagged.add_mesh_tagged(
+            Arc::new(TriBvh::build(tris)),
+            Pose {
+                pos: DVec3::new(0.0, 300.0, 150.0),
+                rot: Quat::IDENTITY,
+                scale: Vec3::splat(50.0),
+            },
+            Some(7),
+        );
+        let h = tagged
+            .ray_hit(
+                DVec3::new(0.0, 500.0, 150.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                1e9,
+            )
+            .unwrap();
         assert!(h.tag == Some(7) && (h.t - 150.0).abs() < 1.0, "{h:?}");
-        let h = tagged.ray_hit(DVec3::new(0.0, 0.0, 150.0), Vec3::new(0.0, 1.0, 0.0), 1e9).unwrap();
-        assert!(h.tag.is_none() && (h.t - 95.0).abs() < 1e-3, "the wall first: {h:?}");
-        // A hill lifts the ground.
-        c.ground = Some(Field { effects: vec![Effect::preset(Preset::Hill, [0.0, 0.0], 100.0, [1000.0, 1000.0])] });
+        let h = tagged
+            .ray_hit(DVec3::new(0.0, 0.0, 150.0), Vec3::new(0.0, 1.0, 0.0), 1e9)
+            .unwrap();
+        assert!(
+            h.tag.is_none() && (h.t - 95.0).abs() < 1e-3,
+            "the wall first: {h:?}"
+        );
+        c.ground = Some(Field {
+            effects: vec![Effect::preset(
+                Preset::Hill,
+                [0.0, 0.0],
+                100.0,
+                [1000.0, 1000.0],
+            )],
+        });
         assert!(!c.is_clear(DVec3::new(0.0, -100.0, 90.0), CAMERA_RADIUS));
-        let up = c.push_out(DVec3::new(0.0, -100.0, 90.0), CAMERA_RADIUS).unwrap();
+        let up = c
+            .push_out(DVec3::new(0.0, -100.0, 90.0), CAMERA_RADIUS)
+            .unwrap();
         assert!(up.z > 97.0, "{up:?}");
     }
 }

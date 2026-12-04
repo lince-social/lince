@@ -59,7 +59,15 @@ pub(super) struct Kept {
 
 impl Kept {
     pub(super) fn new(w: &mut World) -> Kept {
-        Kept { open: w.signal(false), sub: w.own_sub(), editing: w.signal(false), target: Cell::new(None), texts: Texts::new(w, &["", "", "", "[]", ""]), mode: w.signal(0), limit: w.signal(0) }
+        Kept {
+            open: w.signal(false),
+            sub: w.own_sub(),
+            editing: w.signal(false),
+            target: Cell::new(None),
+            texts: Texts::new(w, &["", "", "", "[]", ""]),
+            mode: w.signal(0),
+            limit: w.signal(0),
+        }
     }
 
     /// Opens the editor on a new command (K101).
@@ -74,9 +82,22 @@ impl Kept {
     /// Fills the editor from a command (K102).
     fn edit(&self, w: &mut World, r: &form::Row) {
         let shell = form::jbool(&r.data, "shell");
-        let arguments = r.data.get("arguments").filter(|a| a.is_array()).map_or_else(|| "[]".to_string(), J::to_string);
+        let arguments = r
+            .data
+            .get("arguments")
+            .filter(|a| a.is_array())
+            .map_or_else(|| "[]".to_string(), J::to_string);
         self.target.set(Some((r.id, r.revision)));
-        self.texts.set_all(w, &[&r.slug, &r.head, form::jstr(&r.data, if shell { "script" } else { "program" }), &arguments, form::jstr(&r.data, "host")]);
+        self.texts.set_all(
+            w,
+            &[
+                &r.slug,
+                &r.head,
+                form::jstr(&r.data, if shell { "script" } else { "program" }),
+                &arguments,
+                form::jstr(&r.data, "host"),
+            ],
+        );
         w.set(self.mode, usize::from(!shell));
         w.set(self.limit, usize::from(form::jbool(&r.data, "unlimited")));
         w.set(self.editing, true);
@@ -85,14 +106,34 @@ impl Kept {
 
 /// A command's line (K100): "@{slug} · saved value {sample}"; its id without a slug.
 pub fn command_line(r: &form::Row) -> String {
-    let name = if r.slug.is_empty() { form::jstr(&r.data, "uid") } else { &r.slug };
-    format!("@{name} · saved value {}", r.data.get("sample").and_then(J::as_str).unwrap_or("unavailable"))
+    let name = if r.slug.is_empty() {
+        form::jstr(&r.data, "uid")
+    } else {
+        &r.slug
+    };
+    format!(
+        "@{name} · saved value {}",
+        r.data
+            .get("sample")
+            .and_then(J::as_str)
+            .unwrap_or("unavailable")
+    )
 }
 
 /// A run's line (K100): "{at} · {status} · {error, value or output}" with " · {stderr}".
 pub fn run_line(run: &J) -> String {
     let stderr = form::jstr(run, "stderr");
-    format!("{} · {} · {}{}", form::jstr(run, "at"), form::jstr(run, "status"), form::jstr(run, "text"), if stderr.is_empty() { String::new() } else { format!(" · {stderr}") })
+    format!(
+        "{} · {} · {}{}",
+        form::jstr(run, "at"),
+        form::jstr(run, "status"),
+        form::jstr(run, "text"),
+        if stderr.is_empty() {
+            String::new()
+        } else {
+            format!(" · {stderr}")
+        }
+    )
 }
 
 /// Sends a command's change: its refusal shows in the status, its acceptance says so (K105 changed).
@@ -109,8 +150,14 @@ fn send(w: &mut World, k: &Rc<Castle>, record: Option<RecordId>, action: LifeAct
                     w.set(k.commands.editing, false);
                 }
                 say(w, &k, "Command accepted");
-                // The tutorial's names (`World::report_operation`): a command saved, or run.
-                w.report_operation(k.item.get(), if close { "save a Command" } else { "run a Command" });
+                w.report_operation(
+                    k.item.get(),
+                    if close {
+                        "save a Command"
+                    } else {
+                        "run a Command"
+                    },
+                );
             }
             Err(reason) => say(w, &k, plain(&reason)),
         }
@@ -123,24 +170,48 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let (sub, item) = (k.commands.sub, cx.item);
     form::open_rows(w, item, sub, COMMANDS, "");
     w.on_cleanup(move |w| form::close_rows(w, sub));
-    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), super::PANEL_FRAME);
-    // The old header: the title on its own line, the buttons under it, then the note.
+    let frame = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        super::PANEL_FRAME,
+    );
     crate::form::title(w, frame, "Commands and numeric samples");
     let row = look::row(w, frame, 8.0);
     let k1 = k.clone();
     look::button(w, row, "New command", move |w| k1.commands.new_command(w));
-    // The list is asked for again: for a run whose end the Cell did not announce.
     look::button(w, row, "Refresh results", move |w| {
         form::close_rows(w, sub);
         form::open_rows(w, item, sub, COMMANDS, "");
     });
     form::note(w, frame, NOTE);
     let k2 = k.clone();
-    look::status(w, frame, "Commands status", move |w| form::rows_refusal(w, k2.commands.sub).map_or_else(|| Arc::from(""), |why| format!("Could not read commands: {}", plain(&why)).into()));
+    look::status(w, frame, "Commands status", move |w| {
+        form::rows_refusal(w, k2.commands.sub).map_or_else(
+            || Arc::from(""),
+            |why| format!("Could not read commands: {}", plain(&why)).into(),
+        )
+    });
     let k3 = k.clone();
-    form::part(w, frame, 4.0, { let k = k.clone(); move |w| w.get(k.commands.editing).then_some(()) }, move |w, slot, ()| editor(w, slot, &k3));
+    form::part(
+        w,
+        frame,
+        4.0,
+        {
+            let k = k.clone();
+            move |w| w.get(k.commands.editing).then_some(())
+        },
+        move |w, slot, ()| editor(w, slot, &k3),
+    );
     let list = look::column(w, frame, 4.0);
-    w.semantics(list, Semantics { role: Role::List, name: Some("commands".into()), ..Default::default() });
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("commands".into()),
+            ..Default::default()
+        },
+    );
     let k4 = k.clone();
     let rows = w.memo(move |w| Rc::new(form::rows(w, k4.commands.sub)));
     let k5 = k.clone();
@@ -158,15 +229,37 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
 /// One command with its last runs (K100).
 fn command(w: &mut World, list: NodeIdx, k: &Rc<Castle>, r: &form::Row) {
     let col = look::column(w, list, 2.0);
-    w.semantics(col, Semantics { role: Role::ListItem, ..Default::default() });
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::ListItem,
+            ..Default::default()
+        },
+    );
     let row = look::row(w, col, 8.0);
     look::label(w, row, look::BODY, INK, &command_line(r));
     let (k1, r1) = (k.clone(), r.clone());
     look::button(w, row, "Edit command", move |w| k1.commands.edit(w, &r1));
-    // K104: a limited command's run is a numeric test; an unlimited one runs without a limit.
     let unlimited = form::jbool(&r.data, "unlimited");
     let (k2, id) = (k.clone(), r.id);
-    look::button(w, row, if unlimited { "Run command" } else { "Run numeric test" }, move |w| send(w, &k2, Some(id), LifeAction::change(RUN, json!({ "numeric": !unlimited })), false));
+    look::button(
+        w,
+        row,
+        if unlimited {
+            "Run command"
+        } else {
+            "Run numeric test"
+        },
+        move |w| {
+            send(
+                w,
+                &k2,
+                Some(id),
+                LifeAction::change(RUN, json!({ "numeric": !unlimited })),
+                false,
+            )
+        },
+    );
     for run in form::jlist(&r.data, "history").iter().take(RUNS_SHOWN) {
         look::paragraph(w, col, look::SMALL, MUTED, &run_line(run));
     }
@@ -182,18 +275,54 @@ fn editor(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
         let b = look::button(w, modes, label, move |w| w.set(mode, m));
         w.effect(move |w| {
             let on = w.get(mode) == m;
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), selected: Some(on), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(label.into()),
+                    selected: Some(on),
+                    ..Default::default()
+                },
+            );
         });
     }
     c.texts.input(w, col, SLUG, "Slug", 256);
     c.texts.input(w, col, NAME, "Name", 256);
-    // The script's field is named by the mode.
     let k1 = k.clone();
-    form::part(w, col, 4.0, move |w| Some(w.get(mode)), move |w, slot, mode| {
-        k1.commands.texts.area(w, slot, SCRIPT, if mode == 0 { "Fixed shell script" } else { "Executable" }, 16_384, 70.0);
-    });
-    c.texts.input(w, col, ARGUMENTS, "Literal arguments as JSON (executable mode)", 16_384);
-    c.texts.input(w, col, HOST, "Execution Cell UID (empty selects this Cell)", 256);
+    form::part(
+        w,
+        col,
+        4.0,
+        move |w| Some(w.get(mode)),
+        move |w, slot, mode| {
+            k1.commands.texts.area(
+                w,
+                slot,
+                SCRIPT,
+                if mode == 0 {
+                    "Fixed shell script"
+                } else {
+                    "Executable"
+                },
+                16_384,
+                70.0,
+            );
+        },
+    );
+    c.texts.input(
+        w,
+        col,
+        ARGUMENTS,
+        "Literal arguments as JSON (executable mode)",
+        16_384,
+    );
+    c.texts.input(
+        w,
+        col,
+        HOST,
+        "Execution Cell UID (empty selects this Cell)",
+        256,
+    );
     let row = look::row(w, col, 8.0);
     form::cycle(w, row, c.limit, &LIMITS, |_| {});
     let k2 = k.clone();
@@ -210,10 +339,18 @@ fn editor(w: &mut World, parent: NodeIdx, k: &Rc<Castle>) {
             "host": &*c.texts.get(HOST),
             "unlimited": w.peek(c.limit).unwrap_or(0) == 1,
         });
-        send(w, &k2, target.map(|t| t.0), LifeAction::change(SAVE, form), true);
+        send(
+            w,
+            &k2,
+            target.map(|t| t.0),
+            LifeAction::change(SAVE, form),
+            true,
+        );
     });
     let k3 = k.clone();
-    look::button(w, row, "Close editor", move |w| w.set(k3.commands.editing, false));
+    look::button(w, row, "Close editor", move |w| {
+        w.set(k3.commands.editing, false)
+    });
 }
 
 #[cfg(test)]
@@ -222,10 +359,36 @@ mod tests {
 
     #[test]
     fn commands_and_runs_read_as_the_product_writes_them() {
-        let row = |slug: &str, data: J| form::Row { id: 7, name: "".into(), slug: slug.into(), head: "A fixed practice number".into(), revision: 2, data: Rc::new(data) };
-        assert_eq!(command_line(&row("practice-number", json!({"uid": "r_c", "sample": "7"}))), "@practice-number · saved value 7");
-        assert_eq!(command_line(&row("", json!({"uid": "r_c"}))), "@r_c · saved value unavailable");
-        assert_eq!(run_line(&json!({"at": "2030-01-01T00:00:00Z", "status": "completed", "text": "7", "stderr": ""})), "2030-01-01T00:00:00Z · completed · 7");
-        assert_eq!(run_line(&json!({"at": "2030-01-01T00:00:00Z", "status": "failed", "text": "Command exceeded 30000 ms", "stderr": "slow"})), "2030-01-01T00:00:00Z · failed · Command exceeded 30000 ms · slow");
+        let row = |slug: &str, data: J| form::Row {
+            id: 7,
+            name: "".into(),
+            slug: slug.into(),
+            head: "A fixed practice number".into(),
+            revision: 2,
+            data: Rc::new(data),
+        };
+        assert_eq!(
+            command_line(&row(
+                "practice-number",
+                json!({"uid": "r_c", "sample": "7"})
+            )),
+            "@practice-number · saved value 7"
+        );
+        assert_eq!(
+            command_line(&row("", json!({"uid": "r_c"}))),
+            "@r_c · saved value unavailable"
+        );
+        assert_eq!(
+            run_line(
+                &json!({"at": "2030-01-01T00:00:00Z", "status": "completed", "text": "7", "stderr": ""})
+            ),
+            "2030-01-01T00:00:00Z · completed · 7"
+        );
+        assert_eq!(
+            run_line(
+                &json!({"at": "2030-01-01T00:00:00Z", "status": "failed", "text": "Command exceeded 30000 ms", "stderr": "slow"})
+            ),
+            "2030-01-01T00:00:00Z · failed · Command exceeded 30000 ms · slow"
+        );
     }
 }

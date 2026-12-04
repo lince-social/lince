@@ -40,13 +40,31 @@ pub struct Region {
 
 impl Default for Region {
     fn default() -> Self {
-        Region { rects: [DamageRect::default(); MAX_DAMAGE_RECTS], n: 0, full: false, area: 0 }
+        Region {
+            rects: [DamageRect::default(); MAX_DAMAGE_RECTS],
+            n: 0,
+            full: false,
+            area: 0,
+        }
     }
 }
 
 impl Region {
     pub const fn empty() -> Region {
-        Region { rects: [DamageRect { rect: IRect { x0: 0, y0: 0, x1: 0, y1: 0 }, rank: 0 }; MAX_DAMAGE_RECTS], n: 0, full: false, area: 0 }
+        Region {
+            rects: [DamageRect {
+                rect: IRect {
+                    x0: 0,
+                    y0: 0,
+                    x1: 0,
+                    y1: 0,
+                },
+                rank: 0,
+            }; MAX_DAMAGE_RECTS],
+            n: 0,
+            full: false,
+            area: 0,
+        }
     }
 
     #[inline]
@@ -86,7 +104,6 @@ impl Region {
         if r.is_empty() {
             return false;
         }
-        // Containment either way keeps the count down for repeated damage of one item.
         for d in &mut self.rects[..self.n] {
             if d.rect.contains_rect(&r) {
                 d.rank = d.rank.min(rank);
@@ -146,7 +163,9 @@ impl Region {
         if self.full {
             return output;
         }
-        self.rects().iter().fold(IRect::default(), |acc, d| acc.union(&d.rect))
+        self.rects()
+            .iter()
+            .fold(IRect::default(), |acc, d| acc.union(&d.rect))
     }
 
     /// Scissor rectangles for recording: the damage itself when it is at most four rectangles,
@@ -202,7 +221,12 @@ pub struct OutputDamage {
 
 impl OutputDamage {
     pub fn new(width: u32, height: u32) -> Self {
-        let mut d = OutputDamage { current: Region::default(), history: [Region::default(); DAMAGE_HISTORY], bounds: IRect::from_size(width, height), frames: 0 };
+        let mut d = OutputDamage {
+            current: Region::default(),
+            history: [Region::default(); DAMAGE_HISTORY],
+            bounds: IRect::from_size(width, height),
+            frames: 0,
+        };
         d.reset();
         d
     }
@@ -287,7 +311,12 @@ impl OutputDamage {
 mod tests {
     use super::*;
 
-    const OUT: IRect = IRect { x0: 0, y0: 0, x1: 1920, y1: 1080 };
+    const OUT: IRect = IRect {
+        x0: 0,
+        y0: 0,
+        x1: 1920,
+        y1: 1080,
+    };
 
     #[test]
     fn a_frame_scanned_out_leaves_nothing_pending_and_every_older_target_redrawn() {
@@ -298,10 +327,12 @@ mod tests {
         d.add(IRect::new(30, 30, 40, 40), 0);
         d.frame_scanned_out();
         assert!(d.current.is_empty(), "nothing pending");
-        // A target that held the frame before: it missed the scanned-out one.
         assert!(d.for_age(2).is_full());
         d.add(IRect::new(50, 50, 60, 60), 0);
-        assert!(!d.for_age(1).is_full(), "the target of the frame just before is still current");
+        assert!(
+            !d.for_age(1).is_full(),
+            "the target of the frame just before is still current"
+        );
     }
 
     #[test]
@@ -309,12 +340,18 @@ mod tests {
         let mut r = Region::default();
         assert!(r.is_empty());
         assert!(!r.add(IRect::new(10, 10, 60, 30), 7, OUT));
-        assert!(!r.add(IRect::new(20, 15, 40, 25), 3, OUT)); // contained: only the rank changes
+        assert!(!r.add(IRect::new(20, 15, 40, 25), 3, OUT));
         assert_eq!(r.rects().len(), 1);
         assert_eq!(r.rects()[0].rank, 3);
-        assert!(!r.add(IRect::new(0, 0, 100, 100), 9, OUT)); // contains the first: replaces it
+        assert!(!r.add(IRect::new(0, 0, 100, 100), 9, OUT));
         assert_eq!(r.rects().len(), 1);
-        assert_eq!(r.rects()[0], DamageRect { rect: IRect::new(0, 0, 100, 100), rank: 3 });
+        assert_eq!(
+            r.rects()[0],
+            DamageRect {
+                rect: IRect::new(0, 0, 100, 100),
+                rank: 3
+            }
+        );
     }
 
     #[test]
@@ -331,20 +368,39 @@ mod tests {
     fn seventeenth_rectangle_makes_it_full_and_later_adds_are_free() {
         let mut r = Region::default();
         for k in 0..16 {
-            assert!(!r.add(IRect::new(k * 40, 0, k * 40 + 10, 10), k as u32, OUT), "rect {k}");
+            assert!(
+                !r.add(IRect::new(k * 40, 0, k * 40 + 10, 10), k as u32, OUT),
+                "rect {k}"
+            );
         }
         assert_eq!(r.rects().len(), 16);
-        assert!(r.add(IRect::new(900, 500, 910, 510), 0, OUT), "the 17th makes it full");
+        assert!(
+            r.add(IRect::new(900, 500, 910, 510), 0, OUT),
+            "the 17th makes it full"
+        );
         assert!(r.is_full());
-        assert!(r.add(IRect::new(0, 0, 1, 1), 0, OUT), "early exit stays full");
-        assert_eq!(r.scissors(OUT), ({ let mut a = [IRect::default(); 4]; a[0] = OUT; a }, 1));
+        assert!(
+            r.add(IRect::new(0, 0, 1, 1), 0, OUT),
+            "early exit stays full"
+        );
+        assert_eq!(
+            r.scissors(OUT),
+            (
+                {
+                    let mut a = [IRect::default(); 4];
+                    a[0] = OUT;
+                    a
+                },
+                1
+            )
+        );
     }
 
     #[test]
     fn sixty_percent_of_the_output_makes_it_full() {
         let mut r = Region::default();
-        assert!(!r.add(IRect::new(0, 0, 1920, 600), 0, OUT)); // 55.6 %
-        assert!(r.add(IRect::new(0, 600, 1920, 700), 0, OUT)); // 64.8 %
+        assert!(!r.add(IRect::new(0, 0, 1920, 600), 0, OUT));
+        assert!(r.add(IRect::new(0, 600, 1920, 700), 0, OUT));
         assert!(r.is_full());
     }
 
@@ -352,7 +408,11 @@ mod tests {
     fn scissors_are_the_rects_up_to_four_then_the_bounding_box() {
         let mut r = Region::default();
         for k in 0..4 {
-            r.add(IRect::new(k * 100, k * 100, k * 100 + 20, k * 100 + 20), 0, OUT);
+            r.add(
+                IRect::new(k * 100, k * 100, k * 100 + 20, k * 100 + 20),
+                0,
+                OUT,
+            );
         }
         let (s, n) = r.scissors(OUT);
         assert_eq!(n, 4);
@@ -369,20 +429,21 @@ mod tests {
         for k in 0..3 {
             r.add(IRect::new(k * 100, 0, k * 100 + 10, 10), k as u32 + 5, OUT);
         }
-        // Up to four rectangles: drawn as they are.
         assert_eq!(r.for_drawing(OUT).rects(), r.rects());
         r.add(IRect::new(600, 300, 610, 310), 2, OUT);
         r.add(IRect::new(50, 500, 60, 510), 9, OUT);
-        // Five: the bounding box, as one rectangle, with the lowest rank. A rectangle that
-        // lies between the originals is inside the drawn region although no original
-        // rectangle touches it.
         let d = r.for_drawing(OUT);
-        assert_eq!(d.rects(), &[DamageRect { rect: IRect::new(0, 0, 610, 510), rank: 2 }]);
+        assert_eq!(
+            d.rects(),
+            &[DamageRect {
+                rect: IRect::new(0, 0, 610, 510),
+                rank: 2
+            }]
+        );
         let between = IRect::new(300, 200, 320, 220);
         assert!(!r.intersects(&between) && d.intersects(&between));
         let (s, n) = d.scissors(OUT);
         assert_eq!((n, s[0]), (1, IRect::new(0, 0, 610, 510)));
-        // A bounding box past 60 % of the output is a full redraw.
         r.add(IRect::new(1900, 1000, 1910, 1010), 0, OUT);
         assert!(r.for_drawing(OUT).is_full());
     }
@@ -390,45 +451,43 @@ mod tests {
     #[test]
     fn buffer_age_unions_the_missed_frames() {
         let mut d = OutputDamage::new(1920, 1080);
-        // The first frame is always full, whatever the age.
         assert!(d.for_age(1).is_full());
         d.frame_composed();
-        // Frame 2 damages A; frame 3 damages B.
         let a = IRect::new(0, 0, 10, 10);
         let b = IRect::new(100, 100, 110, 110);
         d.add(a, 0);
         assert_eq!(d.for_age(1).rects().len(), 1);
-        assert!(d.for_age(2).is_full(), "a buffer two frames old missed the full first frame");
+        assert!(
+            d.for_age(2).is_full(),
+            "a buffer two frames old missed the full first frame"
+        );
         d.frame_composed();
         d.add(b, 0);
-        // A buffer that held frame 2 (age 1) needs only B.
         let r1 = d.for_age(1);
         assert_eq!(r1.rects().len(), 1);
         assert_eq!(r1.rects()[0].rect, b);
-        // A buffer that held frame 1 (age 2) needs A and B.
         let r2 = d.for_age(2);
         assert_eq!(r2.rects().len(), 2);
         assert!(r2.intersects(&a) && r2.intersects(&b));
-        // Age 0: contents undefined.
         assert!(d.for_age(0).is_full());
-        // Age 3 reaches back to the full first frame.
         assert!(d.for_age(3).is_full());
     }
 
     #[test]
     fn a_target_as_old_as_the_history_reaches_is_partial_and_an_older_one_is_full() {
         let mut d = OutputDamage::new(1920, 1080);
-        d.frame_composed(); // the full first frame
+        d.frame_composed();
         for _ in 0..DAMAGE_HISTORY + 1 {
             d.add(IRect::new(40, 40, 60, 50), 0);
             d.frame_composed();
         }
         d.add(IRect::new(40, 40, 60, 50), 0);
-        // Every frame the history still holds damaged the same small rectangle.
         let oldest = d.for_age(DAMAGE_HISTORY as u8 + 1);
         assert!(!oldest.is_full());
-        assert_eq!(oldest.bounding_box(IRect::from_size(1920, 1080)), IRect::new(40, 40, 60, 50));
-        // One frame further back is beyond what is remembered.
+        assert_eq!(
+            oldest.bounding_box(IRect::from_size(1920, 1080)),
+            IRect::new(40, 40, 60, 50)
+        );
         assert!(d.for_age(DAMAGE_HISTORY as u8 + 2).is_full());
     }
 

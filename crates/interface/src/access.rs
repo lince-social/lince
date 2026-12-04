@@ -15,7 +15,10 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use accesskit::{ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId, Tree, TreeId, TreeUpdate};
+use accesskit::{
+    ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId, Tree,
+    TreeId, TreeUpdate,
+};
 
 /// The whole tree as the updates so far make it.
 #[derive(Debug, Default)]
@@ -51,20 +54,36 @@ impl TreeMirror {
             if !reached.insert(id) {
                 continue;
             }
-            let Some(node) = self.nodes.get(&id) else { continue };
+            let Some(node) = self.nodes.get(&id) else {
+                continue;
+            };
             let children = node.children();
             if children.iter().all(|c| self.nodes.contains_key(c)) {
                 nodes.push((id, node.clone()));
             } else {
                 let mut n = node.clone();
-                n.set_children(children.iter().copied().filter(|c| self.nodes.contains_key(c)).collect::<Vec<_>>());
+                n.set_children(
+                    children
+                        .iter()
+                        .copied()
+                        .filter(|c| self.nodes.contains_key(c))
+                        .collect::<Vec<_>>(),
+                );
                 nodes.push((id, n));
             }
             stack.extend(children.iter().rev().copied());
         }
         self.nodes.retain(|id, _| reached.contains(id));
-        let focus = self.focus.filter(|f| self.nodes.contains_key(f)).unwrap_or(tree.root);
-        Some(TreeUpdate { nodes, tree: Some(tree), tree_id: TreeId::ROOT, focus })
+        let focus = self
+            .focus
+            .filter(|f| self.nodes.contains_key(f))
+            .unwrap_or(tree.root);
+        Some(TreeUpdate {
+            nodes,
+            tree: Some(tree),
+            tree_id: TreeId::ROOT,
+            focus,
+        })
     }
 }
 
@@ -146,49 +165,66 @@ impl Access {
     /// Starts the thread. With `platform`, AccessKit's Unix adapter runs on it (it needs a D-Bus
     /// session bus); without, the thread only keeps the tree (headless runs, tests). Actions go
     /// into `actions`, Content's ring.
-    pub fn start(platform: bool, actions: Option<lince_wire::Sender<ActionRequest>>) -> io::Result<Access> {
+    pub fn start(
+        platform: bool,
+        actions: Option<lince_wire::Sender<ActionRequest>>,
+    ) -> io::Result<Access> {
         let (tx, rx) = mpsc::channel::<Msg>();
         let stats = Arc::new(AccessStats::default());
         let s = Arc::clone(&stats);
-        let join = thread::Builder::new().name("access".into()).spawn(move || {
-            let mirror = Arc::new(Mutex::new(TreeMirror::default()));
-            let mut adapter = platform.then(|| {
-                let mut a = accesskit_unix::Adapter::new(
-                    Activation { mirror: Arc::clone(&mirror), stats: Arc::clone(&s) },
-                    Actions { tx: actions, stats: Arc::clone(&s) },
-                    Deactivation { stats: Arc::clone(&s) },
-                );
-                // The window is the program's own; its focus is the host compositor's to tell.
-                a.update_window_focus_state(true);
-                a
-            });
-            while let Ok(msg) = rx.recv() {
-                match msg {
-                    Msg::Update(update) => {
-                        s.updates.fetch_add(1, Ordering::Relaxed);
-                        s.nodes.fetch_add(update.nodes.len() as u64, Ordering::Relaxed);
-                        let full = {
-                            let mut m = lock(&mirror);
-                            m.apply(&update);
-                            if m.pending_full {
-                                m.pending_full = false;
-                                m.full()
-                            } else {
-                                None
+        let join = thread::Builder::new()
+            .name("access".into())
+            .spawn(move || {
+                let mirror = Arc::new(Mutex::new(TreeMirror::default()));
+                let mut adapter = platform.then(|| {
+                    let mut a = accesskit_unix::Adapter::new(
+                        Activation {
+                            mirror: Arc::clone(&mirror),
+                            stats: Arc::clone(&s),
+                        },
+                        Actions {
+                            tx: actions,
+                            stats: Arc::clone(&s),
+                        },
+                        Deactivation {
+                            stats: Arc::clone(&s),
+                        },
+                    );
+                    a.update_window_focus_state(true);
+                    a
+                });
+                while let Ok(msg) = rx.recv() {
+                    match msg {
+                        Msg::Update(update) => {
+                            s.updates.fetch_add(1, Ordering::Relaxed);
+                            s.nodes
+                                .fetch_add(update.nodes.len() as u64, Ordering::Relaxed);
+                            let full = {
+                                let mut m = lock(&mirror);
+                                m.apply(&update);
+                                if m.pending_full {
+                                    m.pending_full = false;
+                                    m.full()
+                                } else {
+                                    None
+                                }
+                            };
+                            if let Some(a) = &mut adapter {
+                                let update = full.unwrap_or(update);
+                                a.update_if_active(move || update);
                             }
-                        };
-                        if let Some(a) = &mut adapter {
-                            let update = full.unwrap_or(update);
-                            a.update_if_active(move || update);
                         }
+                        Msg::Stop => break,
                     }
-                    Msg::Stop => break,
                 }
-            }
-            let nodes = lock(&mirror).full().map_or(0, |u| u.nodes.len());
-            s.tree_nodes.store(nodes as u64, Ordering::Relaxed);
-        })?;
-        Ok(Access { tx, join: Some(join), stats })
+                let nodes = lock(&mirror).full().map_or(0, |u| u.nodes.len());
+                s.tree_nodes.store(nodes as u64, Ordering::Relaxed);
+            })?;
+        Ok(Access {
+            tx,
+            join: Some(join),
+            stats,
+        })
     }
 
     /// Content's sink (`BusEnds::access`): never blocks.
@@ -230,18 +266,51 @@ mod tests {
     fn the_mirror_answers_with_the_whole_tree_after_partial_updates() {
         let mut m = TreeMirror::default();
         assert!(m.full().is_none(), "nothing before the first update");
-        m.apply(&TreeUpdate { nodes: vec![(NodeId(1), node(Role::Window, &[2, 3])), (NodeId(2), node(Role::Group, &[4])), (NodeId(3), node(Role::Group, &[])), (NodeId(4), node(Role::Button, &[]))], tree: Some(Tree::new(NodeId(1))), tree_id: TreeId::ROOT, focus: NodeId(4) });
-        // A later turn: node 2 loses its button and gains a label.
-        m.apply(&TreeUpdate { nodes: vec![(NodeId(2), node(Role::Group, &[5])), (NodeId(5), node(Role::Label, &[]))], tree: None, tree_id: TreeId::ROOT, focus: NodeId(4) });
+        m.apply(&TreeUpdate {
+            nodes: vec![
+                (NodeId(1), node(Role::Window, &[2, 3])),
+                (NodeId(2), node(Role::Group, &[4])),
+                (NodeId(3), node(Role::Group, &[])),
+                (NodeId(4), node(Role::Button, &[])),
+            ],
+            tree: Some(Tree::new(NodeId(1))),
+            tree_id: TreeId::ROOT,
+            focus: NodeId(4),
+        });
+        m.apply(&TreeUpdate {
+            nodes: vec![
+                (NodeId(2), node(Role::Group, &[5])),
+                (NodeId(5), node(Role::Label, &[])),
+            ],
+            tree: None,
+            tree_id: TreeId::ROOT,
+            focus: NodeId(4),
+        });
         let full = m.full().expect("a tree");
-        assert_eq!(ids(&full), [1, 2, 3, 5], "the button is no longer reachable");
-        assert_eq!(full.focus, NodeId(1), "focus on a node that is gone falls back to the root");
+        assert_eq!(
+            ids(&full),
+            [1, 2, 3, 5],
+            "the button is no longer reachable"
+        );
+        assert_eq!(
+            full.focus,
+            NodeId(1),
+            "focus on a node that is gone falls back to the root"
+        );
         assert_eq!(full.tree.map(|t| t.root), Some(NodeId(1)));
-        // A child that was never sent is left out of its parent.
-        m.apply(&TreeUpdate { nodes: vec![(NodeId(3), node(Role::Group, &[9]))], tree: None, tree_id: TreeId::ROOT, focus: NodeId(5) });
+        m.apply(&TreeUpdate {
+            nodes: vec![(NodeId(3), node(Role::Group, &[9]))],
+            tree: None,
+            tree_id: TreeId::ROOT,
+            focus: NodeId(5),
+        });
         let full = m.full().expect("a tree");
         assert_eq!(ids(&full), [1, 2, 3, 5]);
-        let three = full.nodes.iter().find(|(id, _)| id.0 == 3).map(|(_, n)| n.children().to_vec());
+        let three = full
+            .nodes
+            .iter()
+            .find(|(id, _)| id.0 == 3)
+            .map(|(_, n)| n.children().to_vec());
         assert_eq!(three, Some(Vec::new()));
         assert_eq!(full.focus, NodeId(5));
     }
@@ -250,8 +319,21 @@ mod tests {
     fn without_the_platform_the_thread_keeps_the_tree() {
         let access = Access::start(false, None).expect("the thread starts");
         let mut sink = access.sink();
-        sink(TreeUpdate { nodes: vec![(NodeId(1), node(Role::Window, &[2])), (NodeId(2), node(Role::Label, &[]))], tree: Some(Tree::new(NodeId(1))), tree_id: TreeId::ROOT, focus: NodeId(1) });
-        sink(TreeUpdate { nodes: vec![(NodeId(2), node(Role::Label, &[]))], tree: None, tree_id: TreeId::ROOT, focus: NodeId(2) });
+        sink(TreeUpdate {
+            nodes: vec![
+                (NodeId(1), node(Role::Window, &[2])),
+                (NodeId(2), node(Role::Label, &[])),
+            ],
+            tree: Some(Tree::new(NodeId(1))),
+            tree_id: TreeId::ROOT,
+            focus: NodeId(1),
+        });
+        sink(TreeUpdate {
+            nodes: vec![(NodeId(2), node(Role::Label, &[]))],
+            tree: None,
+            tree_id: TreeId::ROOT,
+            focus: NodeId(2),
+        });
         let stats = access.stop();
         assert_eq!(stats.updates.load(Ordering::Relaxed), 2);
         assert_eq!(stats.nodes.load(Ordering::Relaxed), 3);

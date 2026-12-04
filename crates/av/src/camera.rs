@@ -48,7 +48,12 @@ pub trait CameraBackend: Send + 'static {
     fn list(&mut self) -> Result<Vec<CameraInfo>, String>;
     /// Opens camera `index` as near `size` at `rate` frames a second as it offers. Called on
     /// the acquisition's thread, where the device then stays.
-    fn open(&mut self, index: u32, size: [u32; 2], rate: u32) -> Result<Box<dyn CameraDevice>, String>;
+    fn open(
+        &mut self,
+        index: u32,
+        size: [u32; 2],
+        rate: u32,
+    ) -> Result<Box<dyn CameraDevice>, String>;
 }
 
 /// An open camera. Dropped, it is released.
@@ -64,7 +69,11 @@ pub trait CameraDevice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CameraEvent {
     /// The camera opened and frames flow.
-    Opened { index: u32, name: String, size: [u32; 2] },
+    Opened {
+        index: u32,
+        name: String,
+        size: [u32; 2],
+    },
     /// It was released: nothing needs its frames.
     Released { index: u32 },
     /// It could not open, or stopped: the text for the user. It is tried again when a consumer
@@ -80,7 +89,9 @@ pub enum CameraState {
     /// Released: nothing needs its frames.
     Off,
     Opening,
-    Live { size: [u32; 2] },
+    Live {
+        size: [u32; 2],
+    },
     Failed(String),
 }
 
@@ -118,7 +129,9 @@ pub struct Frames {
 
 impl std::fmt::Debug for Frames {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Frames").field("size", &self.tap.size).finish_non_exhaustive()
+        f.debug_struct("Frames")
+            .field("size", &self.tap.size)
+            .finish_non_exhaustive()
     }
 }
 
@@ -190,7 +203,10 @@ pub struct Camera {
 
 impl std::fmt::Debug for Camera {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Camera").field("index", &self.shared.index).field("state", &self.state()).finish()
+        f.debug_struct("Camera")
+            .field("index", &self.shared.index)
+            .field("state", &self.state())
+            .finish()
     }
 }
 
@@ -200,7 +216,10 @@ impl Camera {
     }
 
     pub fn state(&self) -> CameraState {
-        self.shared.state.lock().map_or(CameraState::Off, |s| s.clone())
+        self.shared
+            .state
+            .lock()
+            .map_or(CameraState::Off, |s| s.clone())
     }
 
     /// Frames captured since the acquisition's thread started. For tests and measurements.
@@ -218,12 +237,13 @@ impl Camera {
             return Ok(());
         }
         let shared = self.shared.clone();
-        // A test's virtual clock follows onto the threads it starts.
         let clock = lince_wire::time::test_clock::current();
-        let spawned = std::thread::Builder::new().name("av-camera".into()).spawn(move || {
-            lince_wire::time::test_clock::install(clock);
-            run(&shared);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("av-camera".into())
+            .spawn(move || {
+                lince_wire::time::test_clock::install(clock);
+                run(&shared);
+            });
         if let Err(e) = spawned {
             self.shared.running.store(false, Ordering::Release);
             return Err(e);
@@ -242,9 +262,17 @@ impl Camera {
 
     /// A recogniser's copies, scaled to `size`. `wake` fires when a frame is there to take.
     pub fn frames(&self, size: [u32; 2], wake: Option<Arc<Wake>>) -> std::io::Result<Frames> {
-        let tap = Arc::new(Tap { size: size.map(|v| v.clamp(1, 8192)), slot: Mutex::default(), closed: AtomicBool::new(false), wake });
+        let tap = Arc::new(Tap {
+            size: size.map(|v| v.clamp(1, 8192)),
+            slot: Mutex::default(),
+            closed: AtomicBool::new(false),
+            wake,
+        });
         self.add(Consumer::Tap(tap.clone()))?;
-        Ok(Frames { tap, wake: self.shared.wake.clone() })
+        Ok(Frames {
+            tap,
+            wake: self.shared.wake.clone(),
+        })
     }
 
     /// Tries a camera that failed again, if a consumer still needs it.
@@ -270,19 +298,33 @@ impl std::fmt::Debug for Cameras {
 impl Cameras {
     /// `events` is called on the acquisitions' threads.
     pub fn new(backend: Box<dyn CameraBackend>, events: CameraEvents) -> Cameras {
-        Cameras { backend: Arc::new(Mutex::new(backend)), events: Arc::new(Mutex::new(events)), open: Mutex::default() }
+        Cameras {
+            backend: Arc::new(Mutex::new(backend)),
+            events: Arc::new(Mutex::new(events)),
+            open: Mutex::default(),
+        }
     }
 
     /// The cameras there are. It asks the system: not for the Stage's or Content's thread.
     pub fn list(&self) -> Result<Vec<CameraInfo>, String> {
-        self.backend.lock().map_err(|_| "The cameras are unavailable".to_owned())?.list()
+        self.backend
+            .lock()
+            .map_err(|_| "The cameras are unavailable".to_owned())?
+            .list()
     }
 
     /// The acquisition of camera `index`. Nothing is opened until it has a consumer.
     pub fn camera(&self, index: u32) -> std::io::Result<Camera> {
-        let mut open = self.open.lock().map_err(|_| std::io::Error::other("the cameras are unavailable"))?;
+        let mut open = self
+            .open
+            .lock()
+            .map_err(|_| std::io::Error::other("the cameras are unavailable"))?;
         open.retain(|(_, c)| c.strong_count() > 0);
-        if let Some(shared) = open.iter().find(|(i, _)| *i == index).and_then(|(_, c)| c.upgrade()) {
+        if let Some(shared) = open
+            .iter()
+            .find(|(i, _)| *i == index)
+            .and_then(|(_, c)| c.upgrade())
+        {
             return Ok(Camera { shared });
         }
         let shared = Arc::new(Shared {
@@ -305,7 +347,12 @@ impl Cameras {
 /// Copies an RGBx frame of `from` into `rgb` (three bytes a pixel) at `to`, by the nearest
 /// pixel.
 fn scale_rgb(rgbx: &[u8], from: [u32; 2], rgb: &mut Vec<u8>, to: [u32; 2]) {
-    let (fw, fh, tw, th) = (from[0] as usize, from[1] as usize, to[0] as usize, to[1] as usize);
+    let (fw, fh, tw, th) = (
+        from[0] as usize,
+        from[1] as usize,
+        to[0] as usize,
+        to[1] as usize,
+    );
     rgb.clear();
     rgb.reserve(tw * th * 3);
     if fw == 0 || fh == 0 || rgbx.len() < fw * fh * 4 {
@@ -337,8 +384,11 @@ fn run(shared: &Arc<Shared>) {
     let mut failed = false;
     let mut index = 0u64;
     loop {
-        // Consumers that came, and those that went.
-        let added = shared.added.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+        let added = shared
+            .added
+            .lock()
+            .map(|mut a| std::mem::take(&mut *a))
+            .unwrap_or_default();
         failed &= added.is_empty() && !shared.retry.swap(false, Ordering::AcqRel);
         for consumer in added {
             match consumer {
@@ -356,12 +406,12 @@ fn run(shared: &Arc<Shared>) {
         let release = |device: &mut Option<Box<dyn CameraDevice>>| {
             if device.take().is_some() {
                 shared.set_state(CameraState::Off);
-                shared.tell(CameraEvent::Released { index: shared.index });
+                shared.tell(CameraEvent::Released {
+                    index: shared.index,
+                });
             }
         };
         if viewers.is_empty() && taps.is_empty() {
-            // Nobody is left: the camera is released and the thread ends, unless a consumer
-            // came meanwhile and no other thread was started for it.
             release(&mut device);
             shared.running.store(false, Ordering::Release);
             if !shared.has_added() || shared.running.swap(true, Ordering::AcqRel) {
@@ -376,13 +426,13 @@ fn run(shared: &Arc<Shared>) {
         }
         let live = !failed && (!taps.is_empty() || viewers.iter().any(|w| !w.resting()));
         if !live {
-            // Every viewer is at rest and nothing recognises (or the camera failed): it is
-            // released, and the thread sleeps until a consumer comes, goes or is shown again.
             release(&mut device);
             shared.wake.arm();
             let changed = shared.has_added()
                 || shared.retry.load(Ordering::Acquire)
-                || viewers.iter().any(|w| w.consumer_gone() || (!failed && !w.resting()))
+                || viewers
+                    .iter()
+                    .any(|w| w.consumer_gone() || (!failed && !w.resting()))
                 || taps.iter().any(|t| t.closed.load(Ordering::Acquire));
             if !changed && let Some(fd) = shared.wake.fd() {
                 let _ = poll(&mut [PollFd::new(&fd, PollFlags::IN)], None);
@@ -402,7 +452,9 @@ fn run(shared: &Arc<Shared>) {
                 if u64::from(w) * u64::from(h) > MAX_PIXELS {
                     return Err("Camera resolution is too large".to_owned());
                 }
-                Layout::new(w, h, PixelFormat::Rgbx8).map(|l| (d, l)).ok_or_else(|| "Camera resolution is too large".to_owned())
+                Layout::new(w, h, PixelFormat::Rgbx8)
+                    .map(|l| (d, l))
+                    .ok_or_else(|| "Camera resolution is too large".to_owned())
             });
             match opened {
                 Ok((d, l)) => {
@@ -414,17 +466,23 @@ fn run(shared: &Arc<Shared>) {
                             writer.configure(l);
                         }
                     }
-                    // The camera's clock is the time since it first opened.
                     let now = now_ns();
                     shared.clock.play(now, shared.clock.at(now));
                     shared.set_state(CameraState::Live { size: d.size() });
-                    shared.tell(CameraEvent::Opened { index: shared.index, name: d.name().to_owned(), size: d.size() });
+                    shared.tell(CameraEvent::Opened {
+                        index: shared.index,
+                        name: d.name().to_owned(),
+                        size: d.size(),
+                    });
                     device = Some(d);
                 }
                 Err(why) => {
                     failed = true;
                     shared.set_state(CameraState::Failed(why.clone()));
-                    shared.tell(CameraEvent::Failed { index: shared.index, why });
+                    shared.tell(CameraEvent::Failed {
+                        index: shared.index,
+                        why,
+                    });
                     continue;
                 }
             }
@@ -437,8 +495,6 @@ fn run(shared: &Arc<Shared>) {
                 let now = now_ns();
                 let pts = shared.clock.at(now);
                 for writer in &mut viewers {
-                    // The newest frame for a viewer that is shown and has a memory at home;
-                    // the others miss this one, never wait for it.
                     if writer.shown()
                         && let Some(mut mem) = writer.take()
                     {
@@ -452,10 +508,20 @@ fn run(shared: &Arc<Shared>) {
                     }
                 }
                 for tap in &taps {
-                    let mut rgb = tap.slot.lock().ok().and_then(|mut s| s.spare.take().or_else(|| s.fresh.take().map(|f| f.rgb))).unwrap_or_default();
+                    let mut rgb = tap
+                        .slot
+                        .lock()
+                        .ok()
+                        .and_then(|mut s| s.spare.take().or_else(|| s.fresh.take().map(|f| f.rgb)))
+                        .unwrap_or_default();
                     scale_rgb(&rgbx, l.size(), &mut rgb, tap.size);
                     if let Ok(mut slot) = tap.slot.lock() {
-                        slot.fresh = Some(Frame { size: tap.size, rgb, at: now, index });
+                        slot.fresh = Some(Frame {
+                            size: tap.size,
+                            rgb,
+                            at: now,
+                            index,
+                        });
                     }
                     if let Some(wake) = &tap.wake {
                         wake.notify();
@@ -469,7 +535,10 @@ fn run(shared: &Arc<Shared>) {
                 device = None;
                 failed = true;
                 shared.set_state(CameraState::Failed(why.clone()));
-                shared.tell(CameraEvent::Failed { index: shared.index, why });
+                shared.tell(CameraEvent::Failed {
+                    index: shared.index,
+                    why,
+                });
             }
         }
     }
@@ -477,7 +546,12 @@ fn run(shared: &Arc<Shared>) {
 
 /// The colour every pixel of generated frame `n` has: a frame names itself.
 pub fn pattern(n: u32) -> [u8; 4] {
-    [(n * 37 % 256) as u8, (n * 91 % 256) as u8, (255 - n * 11 % 256) as u8, 255]
+    [
+        (n * 37 % 256) as u8,
+        (n * 91 % 256) as u8,
+        (255 - n * 11 % 256) as u8,
+        255,
+    ]
 }
 
 /// Which generated frame a texel of that colour is, among the first `frames`.
@@ -496,7 +570,10 @@ pub struct NullCameras {
 
 impl std::fmt::Debug for NullCameras {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NullCameras").field("size", &self.size).field("manual", &self.pump.is_some()).finish()
+        f.debug_struct("NullCameras")
+            .field("size", &self.size)
+            .field("manual", &self.pump.is_some())
+            .finish()
     }
 }
 
@@ -519,19 +596,27 @@ pub struct CameraPump {
 
 impl std::fmt::Debug for CameraPump {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CameraPump").field("open", &self.open()).finish()
+        f.debug_struct("CameraPump")
+            .field("open", &self.open())
+            .finish()
     }
 }
 
 impl CameraPump {
     /// The open camera captures frame `n`. `false`: no camera is open.
     pub fn frame(&self, n: u32) -> bool {
-        self.shared.feed.lock().is_ok_and(|f| f.as_ref().is_some_and(|f| f.send(Ok(n)).is_ok()))
+        self.shared
+            .feed
+            .lock()
+            .is_ok_and(|f| f.as_ref().is_some_and(|f| f.send(Ok(n)).is_ok()))
     }
 
     /// The open camera stops by itself.
     pub fn fail(&self, why: &str) -> bool {
-        self.shared.feed.lock().is_ok_and(|f| f.as_ref().is_some_and(|f| f.send(Err(why.to_owned())).is_ok()))
+        self.shared.feed.lock().is_ok_and(|f| {
+            f.as_ref()
+                .is_some_and(|f| f.send(Err(why.to_owned())).is_ok())
+        })
     }
 
     /// Cameras open now.
@@ -551,8 +636,18 @@ impl NullCameras {
     }
 
     pub fn manual(size: [u32; 2]) -> (NullCameras, CameraPump) {
-        let shared = Arc::new(PumpShared { feed: Mutex::new(None), opened: AtomicU32::new(0), open: AtomicU32::new(0) });
-        (NullCameras { size, pump: Some(shared.clone()) }, CameraPump { shared })
+        let shared = Arc::new(PumpShared {
+            feed: Mutex::new(None),
+            opened: AtomicU32::new(0),
+            open: AtomicU32::new(0),
+        });
+        (
+            NullCameras {
+                size,
+                pump: Some(shared.clone()),
+            },
+            CameraPump { shared },
+        )
     }
 }
 
@@ -578,7 +673,9 @@ impl CameraDevice for NullCamera {
             Some((feed, _)) => match feed.recv_timeout(Duration::from_millis(20)) {
                 Ok(n) => n?,
                 Err(mpsc::RecvTimeoutError::Timeout) => return Ok(false),
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err("The camera is gone".into()),
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("The camera is gone".into());
+                }
             },
             None => {
                 if let Some(wait) = self.next.checked_duration_since(std::time::Instant::now()) {
@@ -610,21 +707,38 @@ impl Drop for NullCamera {
 
 impl CameraBackend for NullCameras {
     fn list(&mut self) -> Result<Vec<CameraInfo>, String> {
-        Ok(vec![CameraInfo { index: 0, name: "Null camera".into() }])
+        Ok(vec![CameraInfo {
+            index: 0,
+            name: "Null camera".into(),
+        }])
     }
 
-    fn open(&mut self, _index: u32, _size: [u32; 2], rate: u32) -> Result<Box<dyn CameraDevice>, String> {
+    fn open(
+        &mut self,
+        _index: u32,
+        _size: [u32; 2],
+        rate: u32,
+    ) -> Result<Box<dyn CameraDevice>, String> {
         let feed = match &self.pump {
             Some(shared) => {
                 let (tx, rx) = mpsc::channel();
-                *shared.feed.lock().map_err(|_| "The camera is unavailable".to_owned())? = Some(tx);
+                *shared
+                    .feed
+                    .lock()
+                    .map_err(|_| "The camera is unavailable".to_owned())? = Some(tx);
                 shared.opened.fetch_add(1, Ordering::AcqRel);
                 shared.open.fetch_add(1, Ordering::AcqRel);
                 Some((rx, shared.clone()))
             }
             None => None,
         };
-        Ok(Box::new(NullCamera { size: self.size, rate, n: 0, next: std::time::Instant::now(), feed }))
+        Ok(Box::new(NullCamera {
+            size: self.size,
+            rate,
+            n: 0,
+            next: std::time::Instant::now(),
+            feed,
+        }))
     }
 }
 
@@ -633,7 +747,10 @@ impl CameraBackend for NullCameras {
 pub mod system {
     use super::{CameraBackend, CameraDevice, CameraInfo};
     use nokhwa::pixel_format::RgbAFormat;
-    use nokhwa::utils::{ApiBackend, CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType, Resolution};
+    use nokhwa::utils::{
+        ApiBackend, CameraFormat, CameraIndex, FrameFormat, RequestedFormat, RequestedFormatType,
+        Resolution,
+    };
 
     /// The system's cameras.
     #[derive(Clone, Copy, Debug, Default)]
@@ -656,7 +773,9 @@ pub mod system {
 
         fn frame(&mut self, out: &mut [u8]) -> Result<bool, String> {
             let frame = self.camera.frame().map_err(|e| e.to_string())?;
-            frame.decode_image_to_buffer::<RgbAFormat>(out).map_err(|e| e.to_string())?;
+            frame
+                .decode_image_to_buffer::<RgbAFormat>(out)
+                .map_err(|e| e.to_string())?;
             Ok(true)
         }
     }
@@ -673,16 +792,27 @@ pub mod system {
             Ok(found
                 .iter()
                 .filter_map(|c| match c.index() {
-                    CameraIndex::Index(index) => Some(CameraInfo { index: *index, name: c.human_name() }),
+                    CameraIndex::Index(index) => Some(CameraInfo {
+                        index: *index,
+                        name: c.human_name(),
+                    }),
                     CameraIndex::String(_) => None,
                 })
                 .take(32)
                 .collect())
         }
 
-        fn open(&mut self, index: u32, size: [u32; 2], rate: u32) -> Result<Box<dyn CameraDevice>, String> {
-            let format = RequestedFormat::new::<RgbAFormat>(RequestedFormatType::Closest(CameraFormat::new(Resolution::new(size[0], size[1]), FrameFormat::YUYV, rate)));
-            let mut camera = nokhwa::Camera::new(CameraIndex::Index(index), format).map_err(|e| e.to_string())?;
+        fn open(
+            &mut self,
+            index: u32,
+            size: [u32; 2],
+            rate: u32,
+        ) -> Result<Box<dyn CameraDevice>, String> {
+            let format = RequestedFormat::new::<RgbAFormat>(RequestedFormatType::Closest(
+                CameraFormat::new(Resolution::new(size[0], size[1]), FrameFormat::YUYV, rate),
+            ));
+            let mut camera = nokhwa::Camera::new(CameraIndex::Index(index), format)
+                .map_err(|e| e.to_string())?;
             camera.open_stream().map_err(|e| e.to_string())?;
             let name = camera.info().human_name();
             Ok(Box::new(Open { camera, name }))
@@ -701,7 +831,10 @@ mod tests {
     fn until(what: &str, mut done: impl FnMut() -> bool) {
         let deadline = std::time::Instant::now() + WAIT;
         while !done() {
-            assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -710,13 +843,21 @@ mod tests {
         let (null, pump) = NullCameras::manual(size);
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
-        (Cameras::new(Box::new(null), Box::new(move |e| sink.lock().expect("events").push(e))), pump, events)
+        (
+            Cameras::new(
+                Box::new(null),
+                Box::new(move |e| sink.lock().expect("events").push(e)),
+            ),
+            pump,
+            events,
+        )
     }
 
     #[test]
     fn frames_are_scaled_by_the_nearest_pixel() {
-        // 2 × 2: red, green / blue, white.
-        let rgbx = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+        let rgbx = [
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ];
         let mut rgb = Vec::new();
         scale_rgb(&rgbx, [2, 2], &mut rgb, [2, 2]);
         assert_eq!(rgb, vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]);
@@ -724,7 +865,6 @@ mod tests {
         assert_eq!(rgb, vec![255, 0, 0]);
         scale_rgb(&rgbx, [2, 2], &mut rgb, [4, 2]);
         assert_eq!(&rgb[..12], &[255, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255, 0]);
-        // A frame shorter than its size says is black, never read past its end.
         scale_rgb(&rgbx[..8], [2, 2], &mut rgb, [1, 1]);
         assert_eq!(rgb, vec![0, 0, 0]);
     }
@@ -732,19 +872,38 @@ mod tests {
     #[test]
     fn one_acquisition_serves_a_preview_and_a_recogniser_and_ends_with_the_last() {
         let (cameras, pump, events) = cameras([8, 6]);
-        assert_eq!(cameras.list().expect("the list"), vec![CameraInfo { index: 0, name: "Null camera".into() }]);
+        assert_eq!(
+            cameras.list().expect("the list"),
+            vec![CameraInfo {
+                index: 0,
+                name: "Null camera".into()
+            }]
+        );
         let camera = cameras.camera(0).expect("a camera");
-        assert_eq!((camera.state(), pump.opened()), (CameraState::Off, 0), "nothing opens without a consumer");
-        // The same index is the same acquisition.
+        assert_eq!(
+            (camera.state(), pump.opened()),
+            (CameraState::Off, 0),
+            "nothing opens without a consumer"
+        );
         let again = cameras.camera(0).expect("a camera");
         let wake = Wake::eventfd().expect("eventfd");
-        let recogniser = again.frames([4, 3], Some(wake.clone())).expect("a recogniser");
+        let recogniser = again
+            .frames([4, 3], Some(wake.clone()))
+            .expect("a recogniser");
         let mut screen = Screen::new(camera.preview().expect("a preview")).expect("a screen");
         screen.show(true, None);
-        until("the camera to open", || camera.state() == CameraState::Live { size: [8, 6] });
+        until("the camera to open", || {
+            camera.state() == CameraState::Live { size: [8, 6] }
+        });
         assert_eq!((pump.opened(), pump.open()), (1, 1), "one device for both");
-        assert_eq!(events.lock().expect("events").first(), Some(&CameraEvent::Opened { index: 0, name: "Null camera".into(), size: [8, 6] }));
-        // The screen sees the layout and grants memory; then each frame captured reaches both.
+        assert_eq!(
+            events.lock().expect("events").first(),
+            Some(&CameraEvent::Opened {
+                index: 0,
+                name: "Null camera".into(),
+                size: [8, 6]
+            })
+        );
         until("the layout", || {
             screen.frame(now_ns());
             screen.source.layout().is_some()
@@ -754,25 +913,32 @@ mod tests {
         until("the recogniser's copy", || wake.wakes_sent() >= 1);
         let copy = recogniser.take().expect("a copy");
         assert_eq!((copy.size, copy.rgb.len(), copy.index), ([4, 3], 36, 0));
-        assert_eq!(frame_of([copy.rgb[0], copy.rgb[1], copy.rgb[2], 255], 8), Some(3));
+        assert_eq!(
+            frame_of([copy.rgb[0], copy.rgb[1], copy.rgb[2], 255], 8),
+            Some(3)
+        );
         recogniser.give_back(copy);
-        until("the frame on the screen", || screen.frame(now_ns()).is_some());
+        until("the frame on the screen", || {
+            screen.frame(now_ns()).is_some()
+        });
         assert_eq!(frame_of(screen.texel(7, 5), 8), Some(3));
-        // A frame the recogniser does not take is replaced by the next.
         assert!(pump.frame(4));
         assert!(pump.frame(5));
         until("both frames", || camera.captured() >= 3);
         assert_eq!(recogniser.take().map(|f| f.index), Some(2));
         assert_eq!(recogniser.take(), None);
-        // The preview goes: the recogniser keeps the camera. It goes too: the camera is released.
         drop(screen);
         assert!(pump.frame(6));
-        until("the frame after the preview went", || recogniser.take().is_some());
+        until("the frame after the preview went", || {
+            recogniser.take().is_some()
+        });
         assert_eq!(pump.open(), 1);
         drop(recogniser);
         until("the camera to be released", || pump.open() == 0);
-        assert_eq!(events.lock().expect("events").last(), Some(&CameraEvent::Released { index: 0 }));
-        // A new consumer starts it again.
+        assert_eq!(
+            events.lock().expect("events").last(),
+            Some(&CameraEvent::Released { index: 0 })
+        );
         let _recogniser = camera.frames([8, 6], None).expect("a recogniser");
         until("the camera to open again", || pump.opened() == 2);
     }
@@ -784,13 +950,25 @@ mod tests {
         let recogniser = camera.frames([8, 6], None).expect("a recogniser");
         until("the camera to open", || pump.open() == 1);
         assert!(pump.fail("unplugged"));
-        until("the failure", || camera.state() == CameraState::Failed("unplugged".into()));
-        assert_eq!((pump.open(), events.lock().expect("events").last().cloned()), (0, Some(CameraEvent::Failed { index: 0, why: "unplugged".into() })));
-        // It is not opened again by itself.
+        until("the failure", || {
+            camera.state() == CameraState::Failed("unplugged".into())
+        });
+        assert_eq!(
+            (pump.open(), events.lock().expect("events").last().cloned()),
+            (
+                0,
+                Some(CameraEvent::Failed {
+                    index: 0,
+                    why: "unplugged".into()
+                })
+            )
+        );
         std::thread::sleep(Duration::from_millis(60));
         assert_eq!(pump.opened(), 1);
         camera.retry();
-        until("the camera to open again", || pump.opened() == 2 && pump.open() == 1);
+        until("the camera to open again", || {
+            pump.opened() == 2 && pump.open() == 1
+        });
         drop(recogniser);
     }
 }

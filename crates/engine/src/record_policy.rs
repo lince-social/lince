@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: mod edits, const LOCAL_AUTOMATION_RECORD_QUERY, struct Checkpoint, enum ScalarChange.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 35, 71, 72, 132,
-//   134, 160, 170, 226, 311, 474, 511, 512, 546, 548, 610, 648, 843, 856, 859, 878, 899, 906, 907,
-//   909, 910.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 795, 796.
 
 use crate::{Engine, EngineError, actions::Action};
 use protein::authority::{
@@ -57,19 +51,38 @@ impl Checkpoint {
             .map_err(denied)?;
         for uid in &self.targets {
             let automated: bool = store::sqlx::query_scalar(LOCAL_AUTOMATION_RECORD_QUERY)
-                .bind(uid).bind(uid).fetch_one(&mut **tx).await?;
-            if automated { return Err(denied("Fiote configuration and data require the local interface session")); }
+                .bind(uid)
+                .bind(uid)
+                .fetch_one(&mut **tx)
+                .await?;
+            if automated {
+                return Err(denied(
+                    "Fiote configuration and data require the local interface session",
+                ));
+            }
         }
-        let previous_assertions: std::collections::BTreeMap<_, _> = self.before.assertions.iter().map(|assertion| (assertion.uid.as_str(), assertion)).collect();
-        let assignments = store::vocabulary::feature_binding_on(tx,"assignment").await?.concept_uids;
+        let previous_assertions: std::collections::BTreeMap<_, _> = self
+            .before
+            .assertions
+            .iter()
+            .map(|assertion| (assertion.uid.as_str(), assertion))
+            .collect();
+        let assignments = store::vocabulary::feature_binding_on(tx, "assignment")
+            .await?
+            .concept_uids;
         for assertion in &after.assertions {
-            if self.targets.contains(&assertion.subject_uid) && previous_assertions.get(assertion.uid.as_str()).copied() != Some(assertion)
+            if self.targets.contains(&assertion.subject_uid)
+                && previous_assertions.get(assertion.uid.as_str()).copied() != Some(assertion)
                 && assignments.contains(&assertion.predicate_uid)
                 && let Some(object) = &assertion.object_uid
             {
                 let automated: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record_extension WHERE record_uid=? AND namespace='lince.fiote')")
                     .bind(object).fetch_one(&mut **tx).await?;
-                if automated { return Err(denied("Fiote assignments require the local interface session")); }
+                if automated {
+                    return Err(denied(
+                        "Fiote assignments require the local interface session",
+                    ));
+                }
             }
         }
         let targets = self
@@ -285,7 +298,9 @@ pub(crate) async fn check_workspace_dependencies_on(
     Ok(())
 }
 
-async fn workspace_selectors_on(tx: &mut Transaction<'_, Sqlite>) -> Result<Vec<protein::Predicate>, EngineError> {
+async fn workspace_selectors_on(
+    tx: &mut Transaction<'_, Sqlite>,
+) -> Result<Vec<protein::Predicate>, EngineError> {
     let mut selectors = Vec::new();
     let policies: Vec<String> =
         store::sqlx::query_scalar("SELECT policy FROM shared_workspace LIMIT 257")
@@ -470,7 +485,11 @@ impl Engine {
             .contains(&record);
         let permissions = store::person_roles::permissions_on(&mut tx, &person).await?;
         let mut properties = BTreeSet::new();
-        let local_automation: bool = store::sqlx::query_scalar(LOCAL_AUTOMATION_RECORD_QUERY).bind(&record).bind(&record).fetch_one(&mut *tx).await?;
+        let local_automation: bool = store::sqlx::query_scalar(LOCAL_AUTOMATION_RECORD_QUERY)
+            .bind(&record)
+            .bind(&record)
+            .fetch_one(&mut *tx)
+            .await?;
         if readable && !local_automation && permissions.iter().any(|key| key == "record:update") {
             let policy =
                 protein::role_authority::policy_for_on(&mut tx, &person, Some(Operation::Update))
@@ -638,8 +657,15 @@ impl Engine {
             .await?;
         for uid in &targets {
             let automated: bool = store::sqlx::query_scalar(LOCAL_AUTOMATION_RECORD_QUERY)
-                .bind(uid).bind(uid).fetch_one(&mut **tx).await?;
-            if automated { return Err(denied("Fiote configuration and assigned task data require the local interface session")); }
+                .bind(uid)
+                .bind(uid)
+                .fetch_one(&mut **tx)
+                .await?;
+            if automated {
+                return Err(denied(
+                    "Fiote configuration and assigned task data require the local interface session",
+                ));
+            }
         }
         let [mut policy, read] =
             protein::role_authority::policies_for_on(tx, actor, [Some(operation), None]).await?;
@@ -704,7 +730,9 @@ impl Engine {
             return Ok(());
         };
         if matches!(action, Action::GrantVisibility { .. }) {
-            return self.require_permission(Some(actor), "permission:assign").await;
+            return self
+                .require_permission(Some(actor), "permission:assign")
+                .await;
         }
         let operation = if matches!(
             action,
@@ -821,7 +849,9 @@ impl Engine {
             | Action::PreviewAreaTransition { .. }
             | Action::ApplyAreaTransition { .. }
             | Action::TransitionRecord { .. }
-            | Action::Workspace { .. } | Action::TransferReceipt { .. } | Action::TrustAnalysis { .. } => return Ok(()),
+            | Action::Workspace { .. }
+            | Action::TransferReceipt { .. }
+            | Action::TrustAnalysis { .. } => return Ok(()),
             _ => {
                 if matches!(
                     Self::generic_write_permission(action),

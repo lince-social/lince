@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn publishing, fn request, fn act, fn draft.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use super::*;
 use nucleus::trust_analysis::claims::{
@@ -667,10 +665,29 @@ fn organ_recipe_uses_its_scoped_operational_permit_after_the_owner_key_goes_offl
                 .contains(&person.uid)
         );
         std::fs::write(&path, root.secret_bytes()).unwrap();
-        let profile = node.act(Action::Social { request:nucleus::social::Command::SaveProfile {
-            fields:nucleus::social::ProfileFields { name:"Generated contribution summary".into(), claims:vec![saved.document.clone()], ..Default::default() }, parents:vec![], destinations:vec![],
-        } }, Some(person.uid.clone())).await.unwrap().data.unwrap();
-        assert_eq!(profile["profile"]["fields"]["claims"], json!([saved.document]));
+        let profile = node
+            .act(
+                Action::Social {
+                    request: nucleus::social::Command::SaveProfile {
+                        fields: nucleus::social::ProfileFields {
+                            name: "Generated contribution summary".into(),
+                            claims: vec![saved.document.clone()],
+                            ..Default::default()
+                        },
+                        parents: vec![],
+                        destinations: vec![],
+                    },
+                },
+                Some(person.uid.clone()),
+            )
+            .await
+            .unwrap()
+            .data
+            .unwrap();
+        assert_eq!(
+            profile["profile"]["fields"]["claims"],
+            json!([saved.document])
+        );
     });
 }
 

@@ -10,10 +10,10 @@
 
 use lince_content::code::{CodeDef, CodeMarks, LineFn};
 use lince_content::reactive::{Host, RtExt};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::text::{mono_byte, mono_col, Spans};
+use lince_content::text::{Spans, mono_byte, mono_col};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
 use ropey::Rope;
@@ -43,7 +43,9 @@ impl Syntax {
     pub fn for_name(name: &str) -> Syntax {
         match name.rsplit_once('.').map(|(_, e)| e) {
             Some("rs") => Syntax::Rust,
-            Some("c" | "h" | "cpp" | "hpp" | "cc" | "js" | "jsx" | "mjs" | "ts" | "tsx" | "json") => Syntax::C,
+            Some(
+                "c" | "h" | "cpp" | "hpp" | "cc" | "js" | "jsx" | "mjs" | "ts" | "tsx" | "json",
+            ) => Syntax::C,
             Some("nix" | "sh" | "bash" | "py" | "toml") => Syntax::Hash,
             _ => Syntax::Plain,
         }
@@ -92,18 +94,29 @@ pub enum LineState {
 }
 
 const KEYWORDS: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while",
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
+    "unsafe", "use", "where", "while",
 ];
 
 /// The keywords of the other languages, as one list (the product's: a word that is a keyword in
 /// any of them is coloured in all).
 const OTHER_KEYWORDS: &[&str] = &[
-    "assert", "async", "await", "break", "case", "catch", "class", "const", "continue", "def", "do", "done", "elif", "else", "enum", "export", "false", "fi", "for", "from", "function", "if", "import", "in", "inherit", "let", "new", "None", "null", "rec", "return", "static", "struct", "switch", "then", "true", "try", "var", "while", "with",
+    "assert", "async", "await", "break", "case", "catch", "class", "const", "continue", "def",
+    "do", "done", "elif", "else", "enum", "export", "false", "fi", "for", "from", "function", "if",
+    "import", "in", "inherit", "let", "new", "None", "null", "rec", "return", "static", "struct",
+    "switch", "then", "true", "try", "var", "while", "with",
 ];
 
 /// Lexes one line from `state`: its tokens (byte ranges of the line) into `out`, and the state
 /// the next line starts in.
-pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<(Range<usize>, Token)>) -> LineState {
+pub fn lex_line(
+    syntax: Syntax,
+    line: &str,
+    mut state: LineState,
+    out: &mut Vec<(Range<usize>, Token)>,
+) -> LineState {
     out.clear();
     if syntax == Syntax::Plain {
         return LineState::Code;
@@ -127,7 +140,11 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                     }
                 }
                 out.push((start..i, Token::Comment));
-                state = if d == 0 { LineState::Code } else { LineState::Comment(d) };
+                state = if d == 0 {
+                    LineState::Code
+                } else {
+                    LineState::Comment(d)
+                };
             }
             LineState::Str => {
                 let start = i;
@@ -146,7 +163,11 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                 let i2 = i.min(b.len());
                 out.push((start..i2, Token::Str));
                 i = i2;
-                state = if closed { LineState::Code } else { LineState::Str };
+                state = if closed {
+                    LineState::Code
+                } else {
+                    LineState::Str
+                };
             }
             LineState::Code => {
                 let c = b[i];
@@ -154,7 +175,6 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                     out.push((i..b.len(), Token::Comment));
                     i = b.len();
                 } else if syntax != Syntax::Rust && matches!(c, b'"' | b'\'' | b'`') {
-                    // A string of the other languages ends at its quote or with the line.
                     let start = i;
                     i += 1;
                     while i < b.len() {
@@ -176,7 +196,6 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                     i = b.len();
                 } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
                     state = LineState::Comment(1);
-                    // The opening is part of the comment.
                     let start = i;
                     i += 2;
                     let before = out.len();
@@ -205,10 +224,18 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                         state = LineState::Str;
                     }
                 } else if c == b'\'' {
-                    // A character ('a', '\n') or a lifetime ('a): a character closes soon.
-                    let close = b[i + 1..].iter().take(4).position(|&x| x == b'\'').map(|p| i + 1 + p);
+                    let close = b[i + 1..]
+                        .iter()
+                        .take(4)
+                        .position(|&x| x == b'\'')
+                        .map(|p| i + 1 + p);
                     match close {
-                        Some(e) if e > i + 1 && (e == i + 2 || b[i + 1] == b'\\' || !line.is_char_boundary(i + 2)) => {
+                        Some(e)
+                            if e > i + 1
+                                && (e == i + 2
+                                    || b[i + 1] == b'\\'
+                                    || !line.is_char_boundary(i + 2)) =>
+                        {
                             out.push((i..e + 1, Token::Str));
                             i = e + 1;
                         }
@@ -216,7 +243,9 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                     }
                 } else if c.is_ascii_digit() {
                     let start = i;
-                    while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.') {
+                    while i < b.len()
+                        && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.')
+                    {
                         if b[i] == b'.' && !b.get(i + 1).is_some_and(u8::is_ascii_digit) {
                             break;
                         }
@@ -228,12 +257,15 @@ pub fn lex_line(syntax: Syntax, line: &str, mut state: LineState, out: &mut Vec<
                     while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                         i += 1;
                     }
-                    let words = if syntax == Syntax::Rust { KEYWORDS } else { OTHER_KEYWORDS };
+                    let words = if syntax == Syntax::Rust {
+                        KEYWORDS
+                    } else {
+                        OTHER_KEYWORDS
+                    };
                     if words.contains(&&line[start..i]) {
                         out.push((start..i, Token::Keyword));
                     }
                 } else {
-                    // One character (UTF-8 continuation bytes are skipped with it).
                     i += 1;
                     while i < b.len() && (b[i] & 0xC0) == 0x80 {
                         i += 1;
@@ -260,7 +292,11 @@ fn lex_comment_rest(b: &[u8], i: &mut usize, state: LineState) -> LineState {
             *i += 1;
         }
     }
-    if d == 0 { LineState::Code } else { LineState::Comment(d) }
+    if d == 0 {
+        LineState::Code
+    } else {
+        LineState::Comment(d)
+    }
 }
 
 /// Line `i` of a rope without its line break.
@@ -294,7 +330,12 @@ pub struct LexCache {
 
 impl LexCache {
     pub fn new(syntax: Syntax) -> LexCache {
-        LexCache { syntax, states: vec![LineState::Code], light: false, lexed: 0 }
+        LexCache {
+            syntax,
+            states: vec![LineState::Code],
+            light: false,
+            lexed: 0,
+        }
     }
 
     /// Lines `first..first + removed` became `inserted` lines: the states after them move, and
@@ -306,7 +347,10 @@ impl LexCache {
         }
         let lo = (first + 1).min(n);
         let hi = (first + removed.max(1)).min(n);
-        self.states.splice(lo..hi, std::iter::repeat_n(LineState::Code, inserted.saturating_sub(1)));
+        self.states.splice(
+            lo..hi,
+            std::iter::repeat_n(LineState::Code, inserted.saturating_sub(1)),
+        );
         let changed_end = first + inserted.max(1);
         let mut tmp = Vec::new();
         let mut k = first;
@@ -340,9 +384,20 @@ impl LexCache {
         let mut out = Vec::with_capacity(lines.len());
         let mut tokens = Vec::new();
         for i in lines {
-            lex_line(self.syntax, &line_text(rope, i), self.states[i], &mut tokens);
+            lex_line(
+                self.syntax,
+                &line_text(rope, i),
+                self.states[i],
+                &mut tokens,
+            );
             self.lexed += 1;
-            let spans: Option<Spans> = (!tokens.is_empty()).then(|| tokens.iter().map(|(r, t)| (r.clone(), t.colour(self.light))).collect::<Vec<_>>().into());
+            let spans: Option<Spans> = (!tokens.is_empty()).then(|| {
+                tokens
+                    .iter()
+                    .map(|(r, t)| (r.clone(), t.colour(self.light)))
+                    .collect::<Vec<_>>()
+                    .into()
+            });
             out.push((i as u32, spans));
         }
         out
@@ -605,7 +660,10 @@ impl Doc {
         let start = self.rope.line_to_char(line);
         let ls = self.rope.line(line);
         let b = ls.char_to_byte(at - start);
-        (line as u32, mono_col(&line_text(&self.rope, line), b, self.tab))
+        (
+            line as u32,
+            mono_col(&line_text(&self.rope, line), b, self.tab),
+        )
     }
 
     /// The char at column `col` of line `line` (the nearest boundary).
@@ -652,7 +710,9 @@ pub fn is_file_source(doc: &str) -> bool {
 
 impl std::fmt::Debug for DocStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DocStore").field("docs", &self.docs.borrow().len()).finish()
+        f.debug_struct("DocStore")
+            .field("docs", &self.docs.borrow().len())
+            .finish()
     }
 }
 
@@ -708,7 +768,6 @@ impl DocStore {
         let id = w.fetch(&file, MAX_FILE);
         let d2 = doc.clone();
         let root = w.rt().root();
-        // Once: the answer is kept, and other fetches landing run this again.
         let done = Rc::new(std::cell::Cell::new(false));
         w.within(root, |w| {
             w.effect(move |w| {
@@ -726,11 +785,13 @@ impl DocStore {
                         Ok(text) => {
                             let text = text.to_string();
                             w.untrack(|w| load(w, &d2, &text));
-                            // The stamp the next save is guarded by: on a worker for a large file.
                             if bytes.len() > 1 << 20 {
                                 let d3 = d2.clone();
                                 let b = bytes.clone();
-                                w.job(move || lince_content::bus::file_stamp(&b), move |_w: &mut World, h: u64| d3.borrow_mut().disk = Some(h));
+                                w.job(
+                                    move || lince_content::bus::file_stamp(&b),
+                                    move |_w: &mut World, h: u64| d3.borrow_mut().disk = Some(h),
+                                );
                             } else {
                                 d2.borrow_mut().disk = Some(lince_content::bus::file_stamp(&bytes));
                             }
@@ -743,7 +804,6 @@ impl DocStore {
                 if let Some(s) = status {
                     w.set(s, message);
                 }
-                // Whoever follows the document hears that the read ended, however it ended.
                 beat(w, &d2);
             });
         });
@@ -842,14 +902,17 @@ pub struct Disk {
 /// Reads the file of `doc` again and hands what it holds to `then`, in a later turn (a file that
 /// is gone, not text or too large comes as why). Nothing changes in the document: [`use_disk`] or
 /// [`keep_local`] decide.
-pub fn read_disk(w: &mut World, doc: &Rc<RefCell<Doc>>, then: impl FnOnce(&mut World, Result<Disk, Arc<str>>) + 'static) {
+pub fn read_disk(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    then: impl FnOnce(&mut World, Result<Disk, Arc<str>>) + 'static,
+) {
     let Some(file) = doc.borrow().file.clone() else {
         then(w, Err(Arc::from("This document has no file")));
         return;
     };
     let id = w.fetch(&file, MAX_FILE);
     let root = w.rt().root();
-    // Once: the answer is kept, and other fetches landing run this again.
     let then = RefCell::new(Some(then));
     w.within(root, |w| {
         w.effect(move |w| {
@@ -863,7 +926,10 @@ pub fn read_disk(w: &mut World, doc: &Rc<RefCell<Doc>>, then: impl FnOnce(&mut W
                 return;
             };
             let disk = got.and_then(|bytes| match std::str::from_utf8(&bytes) {
-                Ok(text) => Ok(Disk { text: text.to_string(), stamp: lince_content::bus::file_stamp(&bytes) }),
+                Ok(text) => Ok(Disk {
+                    text: text.to_string(),
+                    stamp: lince_content::bus::file_stamp(&bytes),
+                }),
                 Err(_) => Err(Arc::from("This file is not UTF-8 text")),
             });
             w.untrack(|w| then(w, disk));
@@ -909,10 +975,19 @@ pub fn keep_local(w: &mut World, doc: &Rc<RefCell<Doc>>, disk: &Disk) {
 /// The document is written to `source` (a grant made to create one file, `FileMode::Create`) and
 /// becomes that file's: later saves go there, and the store finds it by `source`. `then` hears
 /// whether it was written; on a refusal the document stays as it was.
-pub fn save_as(w: &mut World, docs: &Rc<DocStore>, doc: &Rc<RefCell<Doc>>, source: Arc<str>, then: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static) {
+pub fn save_as(
+    w: &mut World,
+    docs: &Rc<DocStore>,
+    doc: &Rc<RefCell<Doc>>,
+    source: Arc<str>,
+    then: impl FnOnce(&mut World, Result<(), Arc<str>>) + 'static,
+) {
     let (bytes, revision) = {
         let d = doc.borrow();
-        (Arc::<[u8]>::from(d.rope.to_string().into_bytes()), d.revision)
+        (
+            Arc::<[u8]>::from(d.rope.to_string().into_bytes()),
+            d.revision,
+        )
     };
     if bytes.len() as u64 > MAX_FILE {
         then(w, Err(Arc::from("The file is larger than 64 MiB")));
@@ -920,36 +995,41 @@ pub fn save_as(w: &mut World, docs: &Rc<DocStore>, doc: &Rc<RefCell<Doc>>, sourc
     }
     let id = w.save_file(&source, bytes, None);
     let (docs, doc) = (docs.clone(), doc.clone());
-    w.on_saved(id, move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
-        use lince_content::bus::SaveOutcome;
-        match outcome {
-            SaveOutcome::Accepted { hash } => {
-                let old = {
-                    let mut d = doc.borrow_mut();
-                    d.file = Some(source.clone());
-                    d.disk = Some(hash);
-                    d.saved = revision;
-                    d.conflict = false;
-                    d.saves += 1;
-                    d.key.replace(source.clone())
-                };
-                if doc.borrow().status.is_none() {
-                    let root = w.rt().root();
-                    let s = w.within(root, |w| w.signal(None));
-                    doc.borrow_mut().status = Some(s);
+    w.on_saved(
+        id,
+        move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
+            use lince_content::bus::SaveOutcome;
+            match outcome {
+                SaveOutcome::Accepted { hash } => {
+                    let old = {
+                        let mut d = doc.borrow_mut();
+                        d.file = Some(source.clone());
+                        d.disk = Some(hash);
+                        d.saved = revision;
+                        d.conflict = false;
+                        d.saves += 1;
+                        d.key.replace(source.clone())
+                    };
+                    if doc.borrow().status.is_none() {
+                        let root = w.rt().root();
+                        let s = w.within(root, |w| w.signal(None));
+                        doc.borrow_mut().status = Some(s);
+                    }
+                    let mut map = docs.docs.borrow_mut();
+                    if let Some(old) = old {
+                        map.remove(&old);
+                    }
+                    map.insert(source.clone(), doc.clone());
+                    drop(map);
+                    beat(w, &doc);
+                    then(w, Ok(()));
                 }
-                let mut map = docs.docs.borrow_mut();
-                if let Some(old) = old {
-                    map.remove(&old);
-                }
-                map.insert(source.clone(), doc.clone());
-                drop(map);
-                beat(w, &doc);
-                then(w, Ok(()));
+                SaveOutcome::Changed(why)
+                | SaveOutcome::Refused(why)
+                | SaveOutcome::Failed(why) => then(w, Err(why)),
             }
-            SaveOutcome::Changed(why) | SaveOutcome::Refused(why) | SaveOutcome::Failed(why) => then(w, Err(why)),
-        }
-    });
+        },
+    );
 }
 
 /// Writes the document back to its file (Ctrl+S), guarded by the stamp of what is on disk: a
@@ -958,8 +1038,6 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let (file, bytes, expect, status) = {
         let d = doc.borrow();
         let Some(file) = d.file.clone() else {
-            // A document of its own: its owner saves it (`SAVE_DOCUMENT`, delivered after this
-            // turn).
             let Some(key) = d.key.clone() else {
                 return;
             };
@@ -985,34 +1063,38 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
         w.set(s, Some(Arc::from(crate::look::tr(crate::look::Tr::Saving))));
     }
     let d2 = doc.clone();
-    w.on_saved(id, move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
-        use lince_content::bus::SaveOutcome;
-        let mut d = d2.borrow_mut();
-        if d.saving.is_some_and(|(i, _)| i == id) {
-            d.saving = None;
-        }
-        let message: Arc<str> = match outcome {
-            SaveOutcome::Accepted { hash } => {
-                d.disk = Some(hash);
-                d.saved = revision;
-                d.conflict = false;
-                d.saves += 1;
-                Arc::from("Saved")
+    w.on_saved(
+        id,
+        move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
+            use lince_content::bus::SaveOutcome;
+            let mut d = d2.borrow_mut();
+            if d.saving.is_some_and(|(i, _)| i == id) {
+                d.saving = None;
             }
-            // The file changed on disk: the editor keeps the text for the user to review.
-            SaveOutcome::Changed(why) => {
-                d.conflict = true;
-                Arc::from(format!("Not saved: {why}"))
+            let message: Arc<str> = match outcome {
+                SaveOutcome::Accepted { hash } => {
+                    d.disk = Some(hash);
+                    d.saved = revision;
+                    d.conflict = false;
+                    d.saves += 1;
+                    Arc::from("Saved")
+                }
+                SaveOutcome::Changed(why) => {
+                    d.conflict = true;
+                    Arc::from(format!("Not saved: {why}"))
+                }
+                SaveOutcome::Refused(why) | SaveOutcome::Failed(why) => {
+                    Arc::from(format!("Not saved: {why}"))
+                }
+            };
+            let status = d.status;
+            drop(d);
+            if let Some(s) = status {
+                w.set(s, Some(message));
             }
-            SaveOutcome::Refused(why) | SaveOutcome::Failed(why) => Arc::from(format!("Not saved: {why}")),
-        };
-        let status = d.status;
-        drop(d);
-        if let Some(s) = status {
-            w.set(s, Some(message));
-        }
-        beat(w, &d2);
-    });
+            beat(w, &d2);
+        },
+    );
 }
 
 /// The builder of an editor over `doc`, in `face` (monospace) at `size`.
@@ -1024,8 +1106,6 @@ pub fn editor(doc: Rc<RefCell<Doc>>, face: u16, size: f32) -> Builder {
 /// picks in the interface's picker (`05u` #40, C-99): the item then shows that file's document,
 /// read through its grant and saved back with Ctrl+S.
 pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
-    // An editor saved while it showed a picked file (C-108): its document is read through the
-    // grant again when the item is built.
     if def.text.is_empty() && is_file_source(&def.doc) && docs.doc(&def.doc).is_none() {
         return Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
             let doc = docs.open_file(w, &def, def.doc.clone());
@@ -1040,20 +1120,40 @@ pub fn editor_in(def: EditorDef, docs: Rc<DocStore>) -> Builder {
 }
 
 /// The editor item shows the file the user picked: its document opened through the grant.
-fn open_picked(w: &mut World, item: ItemId, def: &EditorDef, docs: &Rc<DocStore>, grant: &lince_content::vocab::FileGrant) {
+fn open_picked(
+    w: &mut World,
+    item: ItemId,
+    def: &EditorDef,
+    docs: &Rc<DocStore>,
+    grant: &lince_content::vocab::FileGrant,
+) {
     let source: Arc<str> = Arc::from(&*grant.source);
-    let def = EditorDef { doc: source.clone(), text: Arc::from(""), syntax: Syntax::for_name(&grant.name), ..def.clone() };
+    let def = EditorDef {
+        doc: source.clone(),
+        text: Arc::from(""),
+        syntax: Syntax::for_name(&grant.name),
+        ..def.clone()
+    };
     docs.open_file(w, &def, source);
-    // Saved as the item's settings: the file opens there again after a restart (C-108).
     docs.picked.borrow_mut().insert(item, def.clone());
     w.set_builder(item, editor_in(def, docs.clone()));
 }
 
-fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(EditorDef, Rc<DocStore>)>) -> Builder {
+fn editor_with(
+    doc: Rc<RefCell<Doc>>,
+    face: u16,
+    size: f32,
+    files: Option<(EditorDef, Rc<DocStore>)>,
+) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let files = files.clone();
         let doc = doc.clone();
-        let style = TextStyle { face, size, line_height: 1.4, colour: crate::look::INK };
+        let style = TextStyle {
+            face,
+            size,
+            line_height: 1.4,
+            colour: crate::look::INK,
+        };
         let d2 = doc.clone();
         let line: LineFn = Rc::new(move |w: &mut World, i: u32| {
             let (text, spans, want) = {
@@ -1067,7 +1167,6 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
             if want {
                 want_colours(w, &d2, i as usize);
             }
-            // A line the effect's check found something on, in the error colour (stage DS-83).
             if d2.borrow().findings.iter().any(|f| f.0 == i) {
                 let all: Spans = Arc::from(vec![(0..text.len(), FINDING)]);
                 return (text, Some(all));
@@ -1083,16 +1182,48 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
             count,
             style,
             tab,
-            on_press: Some(Rc::new(move |w: &mut World, view, line, col, clicks, mods| {
-                w.set_focus(Some(view));
-                press(w, &d3, item, line, col, clicks, mods.has(lince_content::vocab::Mods::SHIFT));
-            })),
+            on_press: Some(Rc::new(
+                move |w: &mut World, view, line, col, clicks, mods| {
+                    w.set_focus(Some(view));
+                    press(
+                        w,
+                        &d3,
+                        item,
+                        line,
+                        col,
+                        clicks,
+                        mods.has(lince_content::vocab::Mods::SHIFT),
+                    );
+                },
+            )),
         };
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
-        let bar = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
-        let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: crate::look::FIELD, ..Visual::NONE }, def, line);
-        // The colours follow the theme: on a light background the light set, as the old IDE's;
-        // a theme switch colours again the lines already coloured.
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
+        let bar = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row().w(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
+        let view = w.code_view(
+            col,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(4.0),
+            Visual {
+                fill: crate::look::FIELD,
+                ..Visual::NONE
+            },
+            def,
+            line,
+        );
         let dl = doc.clone();
         w.effect(move |w| {
             let light = light_background(w.theme_colour(crate::look::INK));
@@ -1123,40 +1254,66 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         });
         let find = Finder::new(w);
         find_bar(w, &doc, item, view, bar, find);
-        // An effect's source says what its check found on that line (stage DS-83).
         let effect = files.as_ref().and_then(|(def, _)| effect_of(&def.doc));
         if effect.is_some() && doc.borrow().status.is_none() {
-            // In the runtime's root scope, as a file's: the document outlives its editors.
             let scope = w.rt().root();
             let s = w.within(scope, |w| w.signal(None));
             doc.borrow_mut().status = Some(s);
         }
-        // Where the file stands (opening, saving, saved, or why not): a line under the text while
-        // there is something to say, so the text never moves for it.
         let status = doc.borrow().status;
         if let Some(status) = status {
-            let foot = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+            let foot = w.node(
+                col,
+                NodeKind::Box,
+                LayoutStyle::row().w(Sizing::Fill(1.0)),
+                Visual::NONE,
+            );
             w.effect(move |w| {
                 let Some(m) = w.get(status).filter(|m| !m.is_empty()) else {
                     return;
                 };
-                let t = w.label(foot, LayoutStyle::default().pad(4.0), TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: crate::look::MUTED }, &m);
-                w.semantics(t, Semantics { role: Role::Label, name: Some("file status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+                let t = w.label(
+                    foot,
+                    LayoutStyle::default().pad(4.0),
+                    TextStyle {
+                        face: 0,
+                        size: 12.0,
+                        line_height: 1.3,
+                        colour: crate::look::MUTED,
+                    },
+                    &m,
+                );
+                w.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("file status".into()),
+                        live: Some(lince_content::rows::Live::Polite),
+                        ..Default::default()
+                    },
+                );
             });
         }
         {
             let mut d = doc.borrow_mut();
             let caret = d.view(item).map(|v| v.caret).unwrap_or_default();
             d.views.retain(|v| v.item != item);
-            d.views.push(View { item, node: view, caret, find: Some(find) });
+            d.views.push(View {
+                item,
+                node: view,
+                caret,
+                find: Some(find),
+            });
         }
         show_marks(w, &doc, item);
-        // The check of the effect whose source this is: its findings marked while the text is
-        // the one checked; a report for an older text is dropped (stage DS-83).
         if let Some(effect) = effect {
             let dc = doc.clone();
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-                if let ShellEvent::EffectChecked { effect: e, revision, diagnostics } = ev
+                if let ShellEvent::EffectChecked {
+                    effect: e,
+                    revision,
+                    diagnostics,
+                } = ev
                     && *e == effect
                     && lince_content::vocab::source_revision(&dc.borrow().text()) == *revision
                 {
@@ -1168,8 +1325,6 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         h.focusable = true;
         let dk = doc.clone();
         let opens = files.is_some();
-        // The file the user picks for this item (Ctrl+O): shown here; a refusal said under the
-        // text, or as a notice when the document has no file line.
         if let Some((def, docs)) = files {
             let ds = doc.clone();
             w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
@@ -1178,7 +1333,9 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
                         open_picked(w, item, &def, &docs, g);
                     }
                 }
-                ShellEvent::FileRefused { item: i, reason } if *i == item && &**reason != lince_content::files::CANCELLED => {
+                ShellEvent::FileRefused { item: i, reason }
+                    if *i == item && &**reason != lince_content::files::CANCELLED =>
+                {
                     let status = ds.borrow().status;
                     match status {
                         Some(s) => w.set(s, Some(Arc::from(&**reason))),
@@ -1191,19 +1348,22 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         let h = w.rows.handlers.entry(view).or_default();
         h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
             use lince_content::vocab::Mods;
-            // Ctrl+O asks the user for a file to open here (the interface's picker).
             if opens && mods.has(Mods::CTRL) && (ks == 0x6f || ks == 0x4f) {
-                // Kept across restarts where the Program keeps grants (a pinned editor): the
-                // editor saves the file it shows (C-108).
-                w.pick_file(item, lince_content::vocab::FileMode::ReadWrite, lince_content::vocab::FileScope::File, true);
+                w.pick_file(
+                    item,
+                    lince_content::vocab::FileMode::ReadWrite,
+                    lince_content::vocab::FileScope::File,
+                    true,
+                );
                 return true;
             }
-            // Ctrl+F finds; F3 and Shift+F3 go to the next and previous match.
-            if mods.has(Mods::CTRL) && (ks == keysym::LOWER_F || ks == 0x46) && !mods.has(Mods::SHIFT) {
+            if mods.has(Mods::CTRL)
+                && (ks == keysym::LOWER_F || ks == 0x46)
+                && !mods.has(Mods::SHIFT)
+            {
                 find.open(w, &dk, item, FindFocus::Find);
                 return true;
             }
-            // Ctrl+H replaces; Ctrl+G goes to a line: the same bar, another field focused.
             if mods.has(Mods::CTRL) && (ks == 0x68 || ks == 0x48) {
                 find.open(w, &dk, item, FindFocus::Replace);
                 return true;
@@ -1216,9 +1376,11 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
                 find.step(w, &dk, item, !mods.has(Mods::SHIFT));
                 return true;
             }
-            // Ctrl+S writes a document opened from a file back to it, and asks a document's
-            // owner to save it (`SAVE_DOCUMENT`).
-            if mods.has(Mods::CTRL) && !mods.has(Mods::SHIFT) && (ks == keysym::LOWER_S || ks == 0x53) && (dk.borrow().file.is_some() || dk.borrow().key.is_some()) {
+            if mods.has(Mods::CTRL)
+                && !mods.has(Mods::SHIFT)
+                && (ks == keysym::LOWER_S || ks == 0x53)
+                && (dk.borrow().file.is_some() || dk.borrow().key.is_some())
+            {
                 save(w, &dk);
                 return true;
             }
@@ -1251,7 +1413,10 @@ pub struct SearchOptions {
 
 impl Default for SearchOptions {
     fn default() -> Self {
-        SearchOptions { case: true, word: false }
+        SearchOptions {
+            case: true,
+            word: false,
+        }
     }
 }
 
@@ -1269,7 +1434,11 @@ pub fn search_with(rope: &Rope, needle: &str, options: SearchOptions) -> Vec<usi
     }
     let text = rope.to_string();
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let whole = |b: usize, e: usize| !options.word || (!text[..b].chars().next_back().is_some_and(is_word) && !text[e..].chars().next().is_some_and(is_word));
+    let whole = |b: usize, e: usize| {
+        !options.word
+            || (!text[..b].chars().next_back().is_some_and(is_word)
+                && !text[e..].chars().next().is_some_and(is_word))
+    };
     let mut out = Vec::new();
     if options.case {
         for (b, m) in text.match_indices(needle) {
@@ -1345,7 +1514,10 @@ impl Finder {
     fn open(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocus) {
         let picked: Option<String> = {
             let d = doc.borrow();
-            d.view(item).and_then(|v| v.caret.selection()).map(|r| d.rope.slice(r).to_string()).filter(|t| !t.contains('\n') && !t.is_empty())
+            d.view(item)
+                .and_then(|v| v.caret.selection())
+                .map(|r| d.rope.slice(r).to_string())
+                .filter(|t| !t.contains('\n') && !t.is_empty())
         };
         w.set(self.focus, focus);
         w.set(self.open, true);
@@ -1361,14 +1533,15 @@ impl Finder {
             };
             w.set_focus(Some(target));
         } else if let Some(t) = picked {
-            // The bar is made in the next turn: the needle waits for it.
             w.set(self.found, (Arc::from(t), Arc::from([])));
         }
     }
 
     /// The next match after the caret (or the previous one before it), selected and shown.
     fn step(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, forward: bool) {
-        let (needle, matches) = w.peek(self.found).unwrap_or_else(|| (Arc::from(""), Arc::from([])));
+        let (needle, matches) = w
+            .peek(self.found)
+            .unwrap_or_else(|| (Arc::from(""), Arc::from([])));
         if matches.is_empty() {
             return;
         }
@@ -1377,7 +1550,8 @@ impl Finder {
         };
         let (start, end) = c.selection().map_or((c.at, c.at), |r| (r.start, r.end));
         let k = if forward {
-            let i = matches.partition_point(|&m| m < end.max(start + usize::from(c.selection().is_some())));
+            let i = matches
+                .partition_point(|&m| m < end.max(start + usize::from(c.selection().is_some())));
             if i < matches.len() { i } else { 0 }
         } else {
             let i = matches.partition_point(|&m| m < start);
@@ -1392,15 +1566,29 @@ impl Finder {
     /// Replaces the selected match by `with` and goes to the next one; with no match selected,
     /// goes to the next one.
     fn replace(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, with: &str) {
-        let (needle, matches) = w.peek(self.found).unwrap_or_else(|| (Arc::from(""), Arc::from([])));
+        let (needle, matches) = w
+            .peek(self.found)
+            .unwrap_or_else(|| (Arc::from(""), Arc::from([])));
         let len = needle.chars().count();
-        let selected = doc.borrow().selection(item).filter(|r| r.len() == len && matches.binary_search(&r.start).is_ok());
+        let selected = doc
+            .borrow()
+            .selection(item)
+            .filter(|r| r.len() == len && matches.binary_search(&r.start).is_ok());
         if let Some(r) = selected {
             let at = r.start;
             edit(w, doc, item, r, with, true);
-            // The matches after it moved; the search that follows the edit confirms them.
             let delta = with.chars().count() as isize - len as isize;
-            let moved: Vec<usize> = matches.iter().filter(|m| **m != at).map(|m| if *m > at { (*m as isize + delta).max(0) as usize } else { *m }).collect();
+            let moved: Vec<usize> = matches
+                .iter()
+                .filter(|m| **m != at)
+                .map(|m| {
+                    if *m > at {
+                        (*m as isize + delta).max(0) as usize
+                    } else {
+                        *m
+                    }
+                })
+                .collect();
             w.set(self.found, (needle, Arc::from(moved)));
         }
         self.step(w, doc, item, true);
@@ -1408,12 +1596,17 @@ impl Finder {
 
     /// Replaces every match by `with`, as one undo step.
     fn replace_all(&self, w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, with: &str) {
-        let (needle, matches) = w.peek(self.found).unwrap_or_else(|| (Arc::from(""), Arc::from([])));
+        let (needle, matches) = w
+            .peek(self.found)
+            .unwrap_or_else(|| (Arc::from(""), Arc::from([])));
         if matches.is_empty() {
             return;
         }
         let len = needle.chars().count();
-        let edits: Vec<(Range<usize>, String)> = matches.iter().map(|m| (*m..*m + len, with.to_string())).collect();
+        let edits: Vec<(Range<usize>, String)> = matches
+            .iter()
+            .map(|m| (*m..*m + len, with.to_string()))
+            .collect();
         w.set(self.found, (needle, Arc::from([])));
         apply_edits(w, doc, item, &edits);
     }
@@ -1433,9 +1626,21 @@ pub fn find(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocu
 /// whole words count, a line to go to; under it the replacement, "Replace" and "Replace all".
 /// Enter goes to the next match, Shift+Enter to the previous, Escape closes the bar and gives the
 /// keyboard back to the text.
-fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, bar: NodeIdx, find: Finder) {
+fn find_bar(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    view: NodeIdx,
+    bar: NodeIdx,
+    find: Finder,
+) {
     let doc = doc.clone();
-    let ink = TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: crate::look::INK };
+    let ink = TextStyle {
+        face: 0,
+        size: 13.0,
+        line_height: 1.3,
+        colour: crate::look::INK,
+    };
     w.effect(move |w| {
         if !w.get(find.open) {
             w.set(find.field, NIL);
@@ -1444,13 +1649,49 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
             return;
         }
         let white = crate::look::field_visual();
-        let muted = TextStyle { colour: crate::look::MUTED, ..ink };
-        let link = TextStyle { colour: crate::look::ACCENT, ..ink };
-        let panel = w.node(bar, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0), Visual { fill: crate::look::RAISED, ..Visual::NONE });
-        let frame = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let field = w.field(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), white, ink, FieldBinding::Local, false);
-        w.semantics(field, Semantics { role: Role::TextInput, name: Some("Find".into()), ..Default::default() });
-        let waiting = w.untrack(|w| w.peek(find.found)).map(|f| f.0).unwrap_or_else(|| Arc::from(""));
+        let muted = TextStyle {
+            colour: crate::look::MUTED,
+            ..ink
+        };
+        let link = TextStyle {
+            colour: crate::look::ACCENT,
+            ..ink
+        };
+        let panel = w.node(
+            bar,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0),
+            Visual {
+                fill: crate::look::RAISED,
+                ..Visual::NONE
+            },
+        );
+        let frame = w.node(
+            panel,
+            NodeKind::Box,
+            LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0),
+            Visual::NONE,
+        );
+        let field = w.field(
+            frame,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+            white,
+            ink,
+            FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            field,
+            Semantics {
+                role: Role::TextInput,
+                name: Some("Find".into()),
+                ..Default::default()
+            },
+        );
+        let waiting = w
+            .untrack(|w| w.peek(find.found))
+            .map(|f| f.0)
+            .unwrap_or_else(|| Arc::from(""));
         if !waiting.is_empty() {
             w.set_field_text(field, &waiting);
         }
@@ -1465,8 +1706,14 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
                 (false, n) => format!("{n} matches"),
             })
         });
-        w.semantics(count, Semantics { role: Role::Label, live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-        // Whether case and whole words count: each a button that says its state.
+        w.semantics(
+            count,
+            Semantics {
+                role: Role::Label,
+                live: Some(lince_content::rows::Live::Polite),
+                ..Default::default()
+            },
+        );
         for word in [false, true] {
             let b = w.bound_label(frame, LayoutStyle::default(), link, move |w| {
                 let o = w.get(find.options);
@@ -1490,14 +1737,54 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
                 })),
             );
             w.rows.handlers.entry(b).or_default().focusable = true;
-            w.semantics(b, Semantics { role: Role::Button, name: Some(if word { "Whole word" } else { "Match case" }.into()), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(if word { "Whole word" } else { "Match case" }.into()),
+                    ..Default::default()
+                },
+            );
         }
-        let line = w.field(frame, LayoutStyle::default().w(Sizing::Fixed(64.0)).pad(4.0), white, ink, FieldBinding::Local, false);
-        w.semantics(line, Semantics { role: Role::TextInput, name: Some("Line".into()), ..Default::default() });
+        let line = w.field(
+            frame,
+            LayoutStyle::default().w(Sizing::Fixed(64.0)).pad(4.0),
+            white,
+            ink,
+            FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            line,
+            Semantics {
+                role: Role::TextInput,
+                name: Some("Line".into()),
+                ..Default::default()
+            },
+        );
         w.set(find.line, line);
-        let second = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let replacement = w.field(second, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), white, ink, FieldBinding::Local, false);
-        w.semantics(replacement, Semantics { role: Role::TextInput, name: Some("Replace".into()), ..Default::default() });
+        let second = w.node(
+            panel,
+            NodeKind::Box,
+            LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0),
+            Visual::NONE,
+        );
+        let replacement = w.field(
+            second,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+            white,
+            ink,
+            FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            replacement,
+            Semantics {
+                role: Role::TextInput,
+                name: Some("Replace".into()),
+                ..Default::default()
+            },
+        );
         w.set(find.replacement, replacement);
         for all in [false, true] {
             let name = if all { "Replace all" } else { "Replace" };
@@ -1515,7 +1802,14 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
                 })),
             );
             w.rows.handlers.entry(b).or_default().focusable = true;
-            w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(name.into()),
+                    ..Default::default()
+                },
+            );
         }
         let focused = match w.untrack(|w| w.peek(find.focus)).unwrap_or(FindFocus::Find) {
             FindFocus::Find => field,
@@ -1523,8 +1817,6 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
             FindFocus::Line => line,
         };
         w.set_focus(Some(focused));
-        // A search per needle typed, per option and per change of the text, on a worker over a
-        // snapshot; the newest wins.
         let job: Rc<std::cell::Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
         let d = doc.clone();
         let changed = w.untrack(|w| pulse(w, &d));
@@ -1540,15 +1832,20 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
             let rope = d.borrow().rope.clone();
             let n2 = needle.clone();
             let j2 = job.clone();
-            let id = w.job(move || search_with(&rope, &n2, options), move |w: &mut World, m: Vec<usize>| {
-                j2.set(None);
-                w.set(find.found, (needle, Arc::from(m)));
-            });
+            let id = w.job(
+                move || search_with(&rope, &n2, options),
+                move |w: &mut World, m: Vec<usize>| {
+                    j2.set(None);
+                    w.set(find.found, (needle, Arc::from(m)));
+                },
+            );
             job.set(Some(id));
         });
         let d1 = doc.clone();
         if let Some(f) = w.fields.get_mut(&field) {
-            f.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| find.step(w, &d1, item, true))));
+            f.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| {
+                find.step(w, &d1, item, true)
+            })));
         }
         let d1 = doc.clone();
         if let Some(f) = w.fields.get_mut(&replacement) {
@@ -1557,11 +1854,14 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
                 find.replace(w, &d1, item, &with);
             })));
         }
-        // Enter in the line field goes to that line (from 1) and gives the keyboard to the text.
         let d1 = doc.clone();
         if let Some(f) = w.fields.get_mut(&line) {
             f.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| {
-                if let Some(n) = w.field_text(line).and_then(|t| t.trim().parse::<usize>().ok()).filter(|n| *n > 0) {
+                if let Some(n) = w
+                    .field_text(line)
+                    .and_then(|t| t.trim().parse::<usize>().ok())
+                    .filter(|n| *n > 0)
+                {
                     go_to_line(w, &d1, item, n - 1);
                     w.set_focus(Some(view));
                 }
@@ -1618,7 +1918,14 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             return;
         };
         d.lexing = true;
-        (d.rope.clone(), std::mem::take(&mut d.edits), wanted, d.lexer.clone(), d.revision, d.light)
+        (
+            d.rope.clone(),
+            std::mem::take(&mut d.edits),
+            wanted,
+            d.lexer.clone(),
+            d.revision,
+            d.light,
+        )
     };
     let doc = doc.clone();
     w.job(
@@ -1636,8 +1943,6 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             let (views, count) = {
                 let mut d = doc.borrow_mut();
                 d.lexing = false;
-                // Colours worked out for an older text are still right for lines no edit
-                // touched since; those an edit touched are asked for again when they show.
                 let stale = d.revision != revision || d.light != light;
                 let mut changed = Vec::new();
                 for (i, s) in spans {
@@ -1649,8 +1954,19 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
                         changed.push(i);
                     }
                 }
-                let views: Vec<NodeIdx> = d.views.iter().map(|v| v.node).filter(|n| *n != NIL).collect();
-                (views.into_iter().map(|v| (v, changed.clone())).collect::<Vec<_>>(), d.rope.len_lines() as u32)
+                let views: Vec<NodeIdx> = d
+                    .views
+                    .iter()
+                    .map(|v| v.node)
+                    .filter(|n| *n != NIL)
+                    .collect();
+                (
+                    views
+                        .into_iter()
+                        .map(|v| (v, changed.clone()))
+                        .collect::<Vec<_>>(),
+                    d.rope.len_lines() as u32,
+                )
             };
             for (v, changed) in views {
                 for r in runs(&changed) {
@@ -1678,7 +1994,14 @@ fn runs(v: &[u32]) -> Vec<Range<u32>> {
 
 /// Replaces chars `range` by `text` in the document, as one undo step (typing joins the step
 /// before it), tells every view which lines changed and moves the carets after the edit.
-fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>, text: &str, record: bool) {
+fn edit(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    range: Range<usize>,
+    text: &str,
+    record: bool,
+) {
     let (first, removed, inserted, count, views) = {
         let mut d = doc.borrow_mut();
         let len = d.rope.len_chars();
@@ -1696,8 +2019,13 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
         if record {
             d.redo.clear();
             let joined = match d.undo.last_mut() {
-                // Typing: a run of inserts without a line break is one step.
-                Some(s) if removed.is_empty() && !text.contains('\n') && s.removed.is_empty() && !s.inserted.contains('\n') && s.at + s.inserted.chars().count() == range.start => {
+                Some(s)
+                    if removed.is_empty()
+                        && !text.contains('\n')
+                        && s.removed.is_empty()
+                        && !s.inserted.contains('\n')
+                        && s.at + s.inserted.chars().count() == range.start =>
+                {
                     s.inserted.push_str(text);
                     s.caret_after = caret_after;
                     true
@@ -1705,17 +2033,26 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
                 _ => false,
             };
             if !joined {
-                d.undo.push(Step { at: range.start, removed: removed.clone(), inserted: text.to_string(), caret_before, caret_after });
+                d.undo.push(Step {
+                    at: range.start,
+                    removed: removed.clone(),
+                    inserted: text.to_string(),
+                    caret_before,
+                    caret_after,
+                });
                 if d.undo.len() > MAX_UNDO {
                     d.undo.remove(0);
                 }
             }
         }
-        // Every caret after the edit moves with the text; this view's goes after the insert.
         let delta = inserted_chars as isize - (range.end - range.start) as isize;
         for v in d.views.iter_mut() {
             if v.item == item {
-                v.caret = Caret { at: caret_after, anchor: None, goal: None };
+                v.caret = Caret {
+                    at: caret_after,
+                    anchor: None,
+                    goal: None,
+                };
             } else if v.caret.at >= range.end {
                 v.caret.at = (v.caret.at as isize + delta).max(0) as usize;
                 v.caret.anchor = None;
@@ -1724,7 +2061,6 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
                 v.caret.anchor = None;
             }
         }
-        // The colours of the lines from the edit on move with them; the edited lines lose theirs.
         let mut moved: FxHashMap<u32, Option<Spans>> = FxHashMap::default();
         let shift = inserted_lines as i64 - removed_lines as i64;
         for (k, s) in d.colours.drain() {
@@ -1737,8 +2073,19 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
         }
         d.colours = moved;
         d.edits.push((first, removed_lines, inserted_lines));
-        let views: Vec<(ItemId, NodeIdx)> = d.views.iter().filter(|v| v.node != NIL).map(|v| (v.item, v.node)).collect();
-        (first as u32, removed_lines as u32, inserted_lines as u32, d.rope.len_lines() as u32, views)
+        let views: Vec<(ItemId, NodeIdx)> = d
+            .views
+            .iter()
+            .filter(|v| v.node != NIL)
+            .map(|v| (v.item, v.node))
+            .collect();
+        (
+            first as u32,
+            removed_lines as u32,
+            inserted_lines as u32,
+            d.rope.len_lines() as u32,
+            views,
+        )
     };
     for (it, v) in views {
         w.code_edit(v, first, removed, inserted, count);
@@ -1751,14 +2098,25 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
 
 /// Replaces chars `range` of the document by `text`, as one undo step, from the editor item
 /// `item` shows it in (a host's command: a completion, a replacement).
-pub fn replace(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>, text: &str) {
+pub fn replace(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    range: Range<usize>,
+    text: &str,
+) {
     edit(w, doc, item, range, text, true);
 }
 
 /// Applies `edits` (char ranges of the text as it is, none overlapping, in any order) as one undo
 /// step: a formatter's result, "Replace all". The text between the first and the last edit is
 /// replaced whole, so undo restores it in one step.
-pub fn apply_edits(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, edits: &[(Range<usize>, String)]) {
+pub fn apply_edits(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    edits: &[(Range<usize>, String)],
+) {
     let mut sorted: Vec<&(Range<usize>, String)> = edits.iter().collect();
     sorted.sort_by_key(|e| (e.0.start, e.0.end));
     let (Some(first), Some(last)) = (sorted.first(), sorted.last()) else {
@@ -1772,7 +2130,6 @@ pub fn apply_edits(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, edits: &
         let mut at = span.start;
         for (r, t) in sorted.iter().map(|e| (&e.0, &e.1)) {
             let (a, b) = (r.start.min(len), r.end.min(len));
-            // An edit that overlaps the one before it is left out.
             if a < at || b < a {
                 continue;
             }
@@ -1798,7 +2155,8 @@ pub fn select(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<
 pub fn go_to_line(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, line: usize) {
     let at = {
         let d = doc.borrow();
-        d.rope.line_to_char(line.min(d.rope.len_lines().saturating_sub(1)))
+        d.rope
+            .line_to_char(line.min(d.rope.len_lines().saturating_sub(1)))
     };
     set_caret(w, doc, item, at, false, None);
 }
@@ -1810,12 +2168,20 @@ pub fn mark_lines(w: &mut World, doc: &Rc<RefCell<Doc>>, marks: Vec<(u32, Arc<st
         let mut d = doc.borrow_mut();
         let old: Vec<u32> = d.findings.iter().map(|f| f.0).collect();
         d.findings = marks;
-        let mut lines: Vec<u32> = old.into_iter().chain(d.findings.iter().map(|f| f.0)).collect();
+        let mut lines: Vec<u32> = old
+            .into_iter()
+            .chain(d.findings.iter().map(|f| f.0))
+            .collect();
         lines.sort_unstable();
         lines.dedup();
         let count = d.rope.len_lines() as u32;
         lines.retain(|l| *l < count);
-        let views: Vec<NodeIdx> = d.views.iter().map(|v| v.node).filter(|n| *n != NIL).collect();
+        let views: Vec<NodeIdx> = d
+            .views
+            .iter()
+            .map(|v| v.node)
+            .filter(|n| *n != NIL)
+            .collect();
         (views, count, lines)
     };
     for v in views {
@@ -1835,7 +2201,6 @@ pub fn indent(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, outdent: bool
         };
         let r = c.selection().unwrap_or(c.at..c.at);
         let first = d.rope.char_to_line(r.start);
-        // A selection that ends at the start of a line does not touch that line.
         let mut last = d.rope.char_to_line(r.end);
         if last > first && d.rope.line_to_char(last) == r.end {
             last -= 1;
@@ -1845,7 +2210,14 @@ pub fn indent(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, outdent: bool
             let start = d.rope.line_to_char(l);
             let text = line_text(&d.rope, l);
             if outdent {
-                let n = if text.starts_with('\t') { 1 } else { text.chars().take(usize::from(d.tab)).take_while(|c| *c == ' ').count() };
+                let n = if text.starts_with('\t') {
+                    1
+                } else {
+                    text.chars()
+                        .take(usize::from(d.tab))
+                        .take_while(|c| *c == ' ')
+                        .count()
+                };
                 if n > 0 {
                     edits.push((start..start + n, String::new()));
                 }
@@ -1869,15 +2241,29 @@ pub fn indent(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, outdent: bool
 /// Marks the lines the check of an effect's program found something on (stage DS-83): those lines
 /// and the ones marked before are drawn again, and the line under the text says the first finding
 /// (and how many more), or nothing when it passed.
-fn mark_findings(w: &mut World, doc: &Rc<RefCell<Doc>>, found: &[lince_content::vocab::EffectDiagnostic]) {
-    let marks: Vec<(u32, Arc<str>)> = found.iter().filter_map(|f| f.line.map(|l| (l.saturating_sub(1), Arc::from(&*f.message)))).collect();
+fn mark_findings(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    found: &[lince_content::vocab::EffectDiagnostic],
+) {
+    let marks: Vec<(u32, Arc<str>)> = found
+        .iter()
+        .filter_map(|f| {
+            f.line
+                .map(|l| (l.saturating_sub(1), Arc::from(&*f.message)))
+        })
+        .collect();
     let said: Option<Arc<str>> = found.first().map(|f| {
         let at = match (f.line, f.column) {
             (Some(l), Some(c)) => format!("Line {l}, column {c}: "),
             (Some(l), None) => format!("Line {l}: "),
             _ => String::new(),
         };
-        let more = if found.len() > 1 { format!(" ({} more)", found.len() - 1) } else { String::new() };
+        let more = if found.len() > 1 {
+            format!(" ({} more)", found.len() - 1)
+        } else {
+            String::new()
+        };
         Arc::from(format!("{at}{}{more}", f.message))
     });
     mark_lines(w, doc, marks);
@@ -1898,7 +2284,13 @@ fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
             return;
         }
         let caret = d.line_col(v.caret.at);
-        (v.node, CodeMarks { caret: Some(caret), anchor: v.caret.anchor.map(|a| d.line_col(a)) })
+        (
+            v.node,
+            CodeMarks {
+                caret: Some(caret),
+                anchor: v.caret.anchor.map(|a| d.line_col(a)),
+            },
+        )
     };
     w.code_set_marks(marks.0, marks.1);
 }
@@ -1923,24 +2315,46 @@ fn reveal(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     }
 }
 
-fn set_caret(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, at: usize, extend: bool, goal: Option<u32>) {
+fn set_caret(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    at: usize,
+    extend: bool,
+    goal: Option<u32>,
+) {
     {
         let mut d = doc.borrow_mut();
         let len = d.rope.len_chars();
         let Some(v) = d.view_mut(item) else {
             return;
         };
-        let anchor = if extend { v.caret.anchor.or(Some(v.caret.at)) } else { None };
-        v.caret = Caret { at: at.min(len), anchor, goal };
+        let anchor = if extend {
+            v.caret.anchor.or(Some(v.caret.at))
+        } else {
+            None
+        };
+        v.caret = Caret {
+            at: at.min(len),
+            anchor,
+            goal,
+        };
     }
     show_marks(w, doc, item);
     reveal(w, doc, item);
 }
 
-fn press(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, line: u32, col: u32, clicks: u8, shift: bool) {
+fn press(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    line: u32,
+    col: u32,
+    clicks: u8,
+    shift: bool,
+) {
     let at = doc.borrow().char_at(line, col);
     if clicks >= 2 {
-        // A word: the run of word characters around the press.
         let (a, b) = {
             let d = doc.borrow();
             let is_word = |c: char| c.is_alphanumeric() || c == '_';
@@ -1995,7 +2409,13 @@ pub fn undo(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, redo: bool) {
 }
 
 /// The editor's keys (text comes through the text handler).
-fn key(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, ks: u32, mods: lince_content::vocab::Mods) -> bool {
+fn key(
+    w: &mut World,
+    doc: &Rc<RefCell<Doc>>,
+    item: ItemId,
+    ks: u32,
+    mods: lince_content::vocab::Mods,
+) -> bool {
     use lince_content::vocab::Mods;
     let shift = mods.has(Mods::SHIFT);
     let ctrl = mods.has(Mods::CTRL);
@@ -2007,18 +2427,44 @@ fn key(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, ks: u32, mods: lince
         let d = doc.borrow();
         let node = d.view(item).map_or(NIL, |v| v.node);
         let h = w.code_views.get(&node).map_or(20.0, |v| v.line_h);
-        let vh = if node == NIL { 600.0 } else { w.rows.lbox[node as usize].h };
+        let vh = if node == NIL {
+            600.0
+        } else {
+            w.rows.lbox[node as usize].h
+        };
         ((vh / h) as u32).saturating_sub(1).max(1)
     };
     match ks {
-        keysym::LEFT if !shift && c.selection().is_some() => set_caret(w, doc, item, c.selection().map_or(c.at, |r| r.start), false, None),
-        keysym::RIGHT if !shift && c.selection().is_some() => set_caret(w, doc, item, c.selection().map_or(c.at, |r| r.end), false, None),
+        keysym::LEFT if !shift && c.selection().is_some() => set_caret(
+            w,
+            doc,
+            item,
+            c.selection().map_or(c.at, |r| r.start),
+            false,
+            None,
+        ),
+        keysym::RIGHT if !shift && c.selection().is_some() => set_caret(
+            w,
+            doc,
+            item,
+            c.selection().map_or(c.at, |r| r.end),
+            false,
+            None,
+        ),
         keysym::LEFT => {
-            let at = if ctrl { word_left(&doc.borrow().rope, c.at) } else { c.at.saturating_sub(1) };
+            let at = if ctrl {
+                word_left(&doc.borrow().rope, c.at)
+            } else {
+                c.at.saturating_sub(1)
+            };
             set_caret(w, doc, item, at, shift, None);
         }
         keysym::RIGHT => {
-            let at = if ctrl { word_right(&doc.borrow().rope, c.at) } else { c.at + 1 };
+            let at = if ctrl {
+                word_right(&doc.borrow().rope, c.at)
+            } else {
+                c.at + 1
+            };
             set_caret(w, doc, item, at, shift, None);
         }
         keysym::UP | keysym::DOWN | keysym::PAGE_UP | keysym::PAGE_DOWN => {
@@ -2041,21 +2487,32 @@ fn key(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, ks: u32, mods: lince
             let at = if ctrl {
                 0
             } else {
-                // The first non-blank character, or the start if the caret is there already.
                 let d = doc.borrow();
                 let start = d.rope.line_to_char(line as usize);
                 let text = line_text(&d.rope, line as usize);
                 let indent = text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
-                if c.at == start + indent { start } else { start + indent }
+                if c.at == start + indent {
+                    start
+                } else {
+                    start + indent
+                }
             };
             set_caret(w, doc, item, at, shift, None);
         }
         keysym::END => {
-            let at = if ctrl { doc.borrow().rope.len_chars() } else { doc.borrow().line_end(line as usize) };
+            let at = if ctrl {
+                doc.borrow().rope.len_chars()
+            } else {
+                doc.borrow().line_end(line as usize)
+            };
             set_caret(w, doc, item, at, shift, None);
         }
         keysym::BACKSPACE => {
-            let range = c.selection().unwrap_or(if ctrl { word_left(&doc.borrow().rope, c.at)..c.at } else { c.at.saturating_sub(1)..c.at });
+            let range = c.selection().unwrap_or(if ctrl {
+                word_left(&doc.borrow().rope, c.at)..c.at
+            } else {
+                c.at.saturating_sub(1)..c.at
+            });
             if !range.is_empty() {
                 edit(w, doc, item, range, "", true);
             }
@@ -2068,11 +2525,12 @@ fn key(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, ks: u32, mods: lince
             }
         }
         keysym::RETURN => {
-            // A line break keeps the line's indentation.
-            let indent: String = line_text(&doc.borrow().rope, line as usize).chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let indent: String = line_text(&doc.borrow().rope, line as usize)
+                .chars()
+                .take_while(|c| *c == ' ' || *c == '\t')
+                .collect();
             insert(w, doc, item, &format!("\n{indent}"));
         }
-        // Tab indents the lines a selection of several lines touches; Shift+Tab outdents.
         keysym::TAB | ISO_LEFT_TAB if !ctrl => {
             let lines = c.selection().is_some_and(|r| {
                 let d = doc.borrow();
@@ -2151,7 +2609,15 @@ mod tests {
     fn the_lexer_finds_the_four_classes_and_carries_comments_and_strings_over_lines() {
         let (t, s) = tokens("fn main() { let x = 42; // done", LineState::Code);
         assert_eq!(s, LineState::Code);
-        assert_eq!(t, vec![(0..2, Token::Keyword), (12..15, Token::Keyword), (20..22, Token::Number), (24..31, Token::Comment)]);
+        assert_eq!(
+            t,
+            vec![
+                (0..2, Token::Keyword),
+                (12..15, Token::Keyword),
+                (20..22, Token::Number),
+                (24..31, Token::Comment)
+            ]
+        );
         let (t, s) = tokens("let s = \"open /* not a comment", LineState::Code);
         assert_eq!(s, LineState::Str);
         assert_eq!(t.last().unwrap().1, Token::Str);
@@ -2160,10 +2626,15 @@ mod tests {
         assert_eq!(t[0], (0..6, Token::Str));
         let (_, s) = tokens("ends */ fn", LineState::Comment(1));
         assert_eq!(s, LineState::Code);
-        // A lifetime is not a character.
         let (t, _) = tokens("fn f<'a>(c: char) { 'x' }", LineState::Code);
-        assert!(t.iter().any(|(r, k)| *k == Token::Str && *r == (20..23)), "{t:?}");
-        assert!(!t.iter().any(|(r, k)| *k == Token::Str && r.start == 5), "{t:?}");
+        assert!(
+            t.iter().any(|(r, k)| *k == Token::Str && *r == (20..23)),
+            "{t:?}"
+        );
+        assert!(
+            !t.iter().any(|(r, k)| *k == Token::Str && r.start == 5),
+            "{t:?}"
+        );
     }
 
     #[test]
@@ -2176,19 +2647,24 @@ mod tests {
         let mut lx = LexCache::new(Syntax::Rust);
         let _ = lx.spans(&rope, 990..1000);
         let lexed = lx.lexed;
-        // A keystroke inside line 10 lexes about one line.
         let at = rope.line_to_char(10) + 4;
         rope.insert(at, "x");
         lx.edit(&rope, 10, 1, 1);
-        assert!(lx.lexed - lexed <= 2, "{} lines lexed for one keystroke", lx.lexed - lexed);
-        // Opening a block comment at line 10 changes every state after it.
+        assert!(
+            lx.lexed - lexed <= 2,
+            "{} lines lexed for one keystroke",
+            lx.lexed - lexed
+        );
         let at = rope.line_to_char(10);
         rope.insert(at, "/*");
         let lexed = lx.lexed;
         lx.edit(&rope, 10, 1, 1);
         assert!(lx.lexed - lexed >= 980);
         let s = lx.spans(&rope, 500..501);
-        assert_eq!(s[0].1.as_ref().map(|v| v[0].1), Some(Token::Comment.colour(false)));
+        assert_eq!(
+            s[0].1.as_ref().map(|v| v[0].1),
+            Some(Token::Comment.colour(false))
+        );
     }
 
     #[test]
@@ -2198,12 +2674,27 @@ mod tests {
         assert_eq!(Syntax::for_name("lib.rs"), Syntax::Rust);
         assert_eq!(Syntax::for_name("notes.txt"), Syntax::Plain);
         let mut out = Vec::new();
-        // A `#` comment; a URL's `//` is not one in these languages.
-        let s = lex_line(Syntax::Hash, "let u = 'https://x' # note", LineState::Code, &mut out);
+        let s = lex_line(
+            Syntax::Hash,
+            "let u = 'https://x' # note",
+            LineState::Code,
+            &mut out,
+        );
         assert_eq!(s, LineState::Code);
-        assert_eq!(out, vec![(0..3, Token::Keyword), (8..19, Token::Str), (20..26, Token::Comment)]);
-        // A string of the C family ends with its line, whatever its quote.
-        let s = lex_line(Syntax::C, "const s = `open // not a comment", LineState::Code, &mut out);
+        assert_eq!(
+            out,
+            vec![
+                (0..3, Token::Keyword),
+                (8..19, Token::Str),
+                (20..26, Token::Comment)
+            ]
+        );
+        let s = lex_line(
+            Syntax::C,
+            "const s = `open // not a comment",
+            LineState::Code,
+            &mut out,
+        );
         assert_eq!(s, LineState::Code);
         assert_eq!(out, vec![(0..5, Token::Keyword), (10..32, Token::Str)]);
         let s = lex_line(Syntax::C, "return 1; /* open", LineState::Code, &mut out);
@@ -2214,11 +2705,27 @@ mod tests {
     fn a_search_follows_case_and_whole_words() {
         let rope = Rope::from_str("Cat cat catalogue\nCAT concat éCat");
         assert_eq!(search(&rope, "cat"), vec![4, 8, 25]);
-        let any = SearchOptions { case: false, word: false };
+        let any = SearchOptions {
+            case: false,
+            word: false,
+        };
         assert_eq!(search_with(&rope, "cat", any), vec![0, 4, 8, 18, 25, 30]);
-        let words = SearchOptions { case: false, word: true };
+        let words = SearchOptions {
+            case: false,
+            word: true,
+        };
         assert_eq!(search_with(&rope, "cat", words), vec![0, 4, 18]);
-        assert_eq!(search_with(&rope, "CAT", SearchOptions { case: true, word: true }), vec![18]);
+        assert_eq!(
+            search_with(
+                &rope,
+                "CAT",
+                SearchOptions {
+                    case: true,
+                    word: true
+                }
+            ),
+            vec![18]
+        );
         assert!(search_with(&rope, "", any).is_empty());
     }
 }

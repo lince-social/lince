@@ -48,7 +48,11 @@ pub const I915_4_TILED: u64 = intel(9);
 pub fn fourcc_name(code: u32) -> String {
     let b = code.to_le_bytes();
     if b.iter().all(|c| c.is_ascii_graphic() || *c == b' ') {
-        b.iter().map(|&c| c as char).collect::<String>().trim_end().to_string()
+        b.iter()
+            .map(|&c| c as char)
+            .collect::<String>()
+            .trim_end()
+            .to_string()
     } else {
         format!("{code:#010x}")
     }
@@ -82,7 +86,10 @@ pub fn modifier_name(m: u64) -> String {
             let vendor = m >> 56;
             let value = m & 0x00ff_ffff_ffff_ffff;
             match vendor {
-                VENDOR_INTEL => intel_names.iter().find(|(v, _)| *v == value).map_or_else(|| format!("I915_{value:#x}"), |(_, n)| format!("I915_{n}")),
+                VENDOR_INTEL => intel_names
+                    .iter()
+                    .find(|(v, _)| *v == value)
+                    .map_or_else(|| format!("I915_{value:#x}"), |(_, n)| format!("I915_{n}")),
                 VENDOR_AMD => format!("AMD_{value:#x}"),
                 VENDOR_NVIDIA => format!("NVIDIA_{value:#x}"),
                 VENDOR_ARM => format!("ARM_{value:#x}"),
@@ -110,11 +117,13 @@ impl std::fmt::Display for FormatsError {
 }
 
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4).map(|s| u32::from_ne_bytes([s[0], s[1], s[2], s[3]]))
+    b.get(at..at + 4)
+        .map(|s| u32::from_ne_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 fn u64_at(b: &[u8], at: usize) -> Option<u64> {
-    b.get(at..at + 8).map(|s| u64::from_ne_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
+    b.get(at..at + 8)
+        .map(|s| u64::from_ne_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
 
 /// Parses `struct drm_format_modifier_blob` (version 1): a header of six `u32` (version, flags,
@@ -130,16 +139,22 @@ pub fn parse_in_formats(blob: &[u8]) -> Result<Vec<FormatModifiers>, FormatsErro
     let count_formats = u32_at(blob, 8).ok_or(FormatsError("shorter than its header"))? as usize;
     let formats_offset = u32_at(blob, 12).ok_or(FormatsError("shorter than its header"))? as usize;
     let count_modifiers = u32_at(blob, 16).ok_or(FormatsError("shorter than its header"))? as usize;
-    let modifiers_offset = u32_at(blob, 20).ok_or(FormatsError("shorter than its header"))? as usize;
+    let modifiers_offset =
+        u32_at(blob, 20).ok_or(FormatsError("shorter than its header"))? as usize;
     let mut out: Vec<FormatModifiers> = Vec::with_capacity(count_formats);
     for k in 0..count_formats {
-        let code = u32_at(blob, formats_offset + 4 * k).ok_or(FormatsError("formats run past the end"))?;
-        out.push(FormatModifiers { fourcc: code, modifiers: Vec::new() });
+        let code =
+            u32_at(blob, formats_offset + 4 * k).ok_or(FormatsError("formats run past the end"))?;
+        out.push(FormatModifiers {
+            fourcc: code,
+            modifiers: Vec::new(),
+        });
     }
     for k in 0..count_modifiers {
         let at = modifiers_offset + 24 * k;
         let mask = u64_at(blob, at).ok_or(FormatsError("modifiers run past the end"))?;
-        let offset = u32_at(blob, at + 8).ok_or(FormatsError("modifiers run past the end"))? as usize;
+        let offset =
+            u32_at(blob, at + 8).ok_or(FormatsError("modifiers run past the end"))? as usize;
         let modifier = u64_at(blob, at + 16).ok_or(FormatsError("modifiers run past the end"))?;
         for bit in 0..64 {
             if mask & (1u64 << bit) == 0 {
@@ -168,7 +183,6 @@ pub fn encode_in_formats(formats: &[FormatModifiers]) -> Vec<u8> {
     }
     let formats_offset = 24usize;
     let modifiers_offset = formats_offset + 4 * formats.len();
-    // Entries per modifier and per 64-format window that has a member.
     let mut entries: Vec<(u64, u32, u64)> = Vec::new();
     for &m in &mods {
         for window in 0..formats.len().div_ceil(64) {
@@ -184,7 +198,14 @@ pub fn encode_in_formats(formats: &[FormatModifiers]) -> Vec<u8> {
         }
     }
     let mut b = Vec::with_capacity(modifiers_offset + 24 * entries.len());
-    for v in [1u32, 0, formats.len() as u32, formats_offset as u32, entries.len() as u32, modifiers_offset as u32] {
+    for v in [
+        1u32,
+        0,
+        formats.len() as u32,
+        formats_offset as u32,
+        entries.len() as u32,
+        modifiers_offset as u32,
+    ] {
         b.extend_from_slice(&v.to_ne_bytes());
     }
     for f in formats {
@@ -214,7 +235,10 @@ mod tests {
     #[test]
     fn modifiers_have_readable_names() {
         assert_eq!(modifier_name(MOD_LINEAR), "LINEAR");
-        assert_eq!(modifier_name(I915_Y_TILED_GEN12_RC_CCS), "I915_Y_TILED_GEN12_RC_CCS");
+        assert_eq!(
+            modifier_name(I915_Y_TILED_GEN12_RC_CCS),
+            "I915_Y_TILED_GEN12_RC_CCS"
+        );
         assert_eq!(modifier_name(MOD_INVALID), "INVALID");
         assert_eq!(modifier_name(0x0200_0000_0000_0042), "AMD_0x42");
     }
@@ -222,9 +246,18 @@ mod tests {
     #[test]
     fn a_blob_round_trips_with_formats_and_modifier_order_kept() {
         let formats = vec![
-            FormatModifiers { fourcc: XRGB8888, modifiers: vec![I915_X_TILED, I915_Y_TILED, MOD_LINEAR] },
-            FormatModifiers { fourcc: ARGB8888, modifiers: vec![I915_X_TILED, MOD_LINEAR] },
-            FormatModifiers { fourcc: RGB565, modifiers: vec![MOD_LINEAR] },
+            FormatModifiers {
+                fourcc: XRGB8888,
+                modifiers: vec![I915_X_TILED, I915_Y_TILED, MOD_LINEAR],
+            },
+            FormatModifiers {
+                fourcc: ARGB8888,
+                modifiers: vec![I915_X_TILED, MOD_LINEAR],
+            },
+            FormatModifiers {
+                fourcc: RGB565,
+                modifiers: vec![MOD_LINEAR],
+            },
         ];
         let blob = encode_in_formats(&formats);
         assert_eq!(parse_in_formats(&blob), Ok(formats));
@@ -232,7 +265,16 @@ mod tests {
 
     #[test]
     fn formats_beyond_64_use_a_second_window() {
-        let formats: Vec<FormatModifiers> = (0..70u32).map(|i| FormatModifiers { fourcc: 0x1000 + i, modifiers: if i % 7 == 0 { vec![MOD_LINEAR, I915_X_TILED] } else { vec![MOD_LINEAR] } }).collect();
+        let formats: Vec<FormatModifiers> = (0..70u32)
+            .map(|i| FormatModifiers {
+                fourcc: 0x1000 + i,
+                modifiers: if i % 7 == 0 {
+                    vec![MOD_LINEAR, I915_X_TILED]
+                } else {
+                    vec![MOD_LINEAR]
+                },
+            })
+            .collect();
         let parsed = parse_in_formats(&encode_in_formats(&formats)).expect("parses");
         assert_eq!(parsed, formats);
     }
@@ -240,7 +282,10 @@ mod tests {
     #[test]
     fn malformed_blobs_are_refused_not_read_past_their_end() {
         assert!(parse_in_formats(&[]).is_err());
-        let mut blob = encode_in_formats(&[FormatModifiers { fourcc: XRGB8888, modifiers: vec![MOD_LINEAR] }]);
+        let mut blob = encode_in_formats(&[FormatModifiers {
+            fourcc: XRGB8888,
+            modifiers: vec![MOD_LINEAR],
+        }]);
         blob.truncate(blob.len() - 4);
         assert!(parse_in_formats(&blob).is_err());
         let mut v2 = encode_in_formats(&[]);

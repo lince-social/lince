@@ -146,7 +146,6 @@ pub fn project_transfer(row: &mut Value, viewer: Option<&str>, privileged: bool)
     if summary_only {
         project_history(row, &access_by_promise, &visible_people, !access.parties);
     }
-    // The summary's field list already drops Journey, capacity, source, and balance data.
     if !summary_only && !privileged {
         if !participant {
             hide(row, &["journey", "transport_capacity"]);

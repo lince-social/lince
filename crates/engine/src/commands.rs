@@ -1,21 +1,4 @@
 // non-lean-yet
-// Scope: mod runner, struct QueryContext, fn invalid, fn command_runs_without_timeout.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 186, 224, 226,
-//   250, 260, 269, 620, 670, 696, 709, 792.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 117, 372,
-//   457, 474.
-// - [Clippy probe: clippy::if_not_else] unnecessary boolean `not` operation. Sites 666.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 133, 137, 141, 142, 239.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 117, 372, 457, 474.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 10, 99, 445.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 33.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   10, 99, 445.
 
 use nucleus::command::{Command, CommandResponse};
 use serde::{Deserialize, Serialize};
@@ -31,9 +14,12 @@ impl Engine {
     pub fn set_command_directory(&self, directory: &std::path::Path) -> Result<(), EngineError> {
         let metadata = std::fs::symlink_metadata(directory).map_err(invalid)?;
         if !metadata.is_dir() || metadata.file_type().is_symlink() {
-            return Err(invalid("The command directory must be an ordinary directory"));
+            return Err(invalid(
+                "The command directory must be an ordinary directory",
+            ));
         }
-        *self.command_directory.lock().map_err(invalid)? = Some(directory.canonicalize().map_err(invalid)?);
+        *self.command_directory.lock().map_err(invalid)? =
+            Some(directory.canonicalize().map_err(invalid)?);
         Ok(())
     }
 }
@@ -511,7 +497,10 @@ impl Engine {
     ) -> Result<nucleus::DecimalValue, EngineError> {
         let uid = self.resolve(name).await?;
         let mut connection = self.store.pool.acquire().await?;
-        if store::signal_streams::get_on(&mut connection, &uid).await?.is_some() {
+        if store::signal_streams::get_on(&mut connection, &uid)
+            .await?
+            .is_some()
+        {
             drop(connection);
             return self.signal_streams.scalar(&uid);
         }
@@ -639,9 +628,8 @@ impl Engine {
             })?
         } else {
             let directory = self.command_directory.lock().map_err(invalid)?.clone();
-            let configuration = serde_json::from_str::<Command>(
-                &row.get::<String, _>("configuration"),
-            )?;
+            let configuration =
+                serde_json::from_str::<Command>(&row.get::<String, _>("configuration"))?;
             runner::run(&configuration, directory.as_deref(), unlimited).await
         };
         self.access_scope(true, async {
@@ -698,8 +686,14 @@ impl Engine {
             let value = parsed.and_then(Result::ok);
             let now = nucleus::execution::now();
             let mut tx = store::write_tx(&self.store.pool).await?;
-            if let Some(signal) = command && store::signal_streams::get_on(&mut tx, signal).await?.is_some() {
-                return Err(invalid("Memory-only Signals use their live source instead of durable command sampling"));
+            if let Some(signal) = command
+                && store::signal_streams::get_on(&mut tx, signal)
+                    .await?
+                    .is_some()
+            {
+                return Err(invalid(
+                    "Memory-only Signals use their live source instead of durable command sampling",
+                ));
             }
             store::sqlx::query("UPDATE karma_command_invocation SET status = ?, stdout = ?, stderr = ?, value = ?, error = ?, finished_at = ? WHERE uid = ? AND status IN ('queued', 'running')")
             .bind(if error.is_some() { "failed" } else { "completed" }).bind(&response.stdout).bind(&response.stderr).bind(value.map(|value| value.to_string())).bind(&error).bind(now.to_rfc3339()).bind(request).execute(&mut *tx).await?;

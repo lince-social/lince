@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: Exercise scanner positions, attribution exceptions, and stripping behavior.
-// BeautifulRust (baseline lines):
-// - [manual: §6 Idioms] Sites 1, 10, 20, 26, 53. Group the imports and use array
-//   expectations or is_empty for simple line comparisons.
-// - [manual: §11 Tests] Sites 24–43, 109–137. Add fixtures for token separation around
-//   removed block comments, raw-string trailing whitespace when another comment is removed,
-//   and line accounting across escaped newlines. Keep the exact byte assertions.
 
 use sensei::rules::no_comments::findings_in;
 
@@ -161,6 +154,17 @@ fn ordinary_comment_removal_preserves_literal_bytes_and_token_separation() {
     let source = "//! API docs\n// non-lean-yet\nlet/* space */name = r#\"a  \nb\"#; // drop\n";
     assert_eq!(
         strip_ordinary(source),
-        "//! API docs\n// non-lean-yet\nlet name = r#\"a  \nb\"#; \n"
+        "//! API docs\n// non-lean-yet\nlet name = r#\"a  \nb\"#;\n"
+    );
+}
+
+#[test]
+fn ordinary_comment_alone_on_its_line_leaves_no_line_behind() {
+    use sensei::rules::no_comments::strip_ordinary;
+
+    let source = "match x {\n    1 => a,\n    // note\n    2 => b, /* why */\n    /* one\n       two */\n}\n";
+    assert_eq!(
+        strip_ordinary(source),
+        "match x {\n    1 => a,\n    2 => b,\n}\n"
     );
 }

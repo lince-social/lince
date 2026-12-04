@@ -9,7 +9,6 @@ use crate::{
     write_tx,
 };
 
-// Each column is a fixed SQL literal. Incoming field names select a statement in Rust.
 macro_rules! record_field {
     ($field:literal) => {
         stamped!(

@@ -59,19 +59,32 @@ pub struct AppearanceSettings {
 impl Default for AppearanceSettings {
     /// The product's defaults: a 12 px shadow, no blur, no fade.
     fn default() -> Self {
-        AppearanceSettings { shadow_radius: 12.0, blur_radius: 0.0, fade_ms: 0, motion: true }
+        AppearanceSettings {
+            shadow_radius: 12.0,
+            blur_radius: 0.0,
+            fade_ms: 0,
+            motion: true,
+        }
     }
 }
 
 impl AppearanceSettings {
     /// Whether every value is inside its range.
     pub fn valid(&self) -> bool {
-        self.shadow_radius.is_finite() && (0.0..=SHADOW_RADIUS_MAX).contains(&self.shadow_radius) && self.blur_radius.is_finite() && (0.0..=BLUR_RADIUS_MAX).contains(&self.blur_radius) && self.fade_ms <= FADE_MS_MAX
+        self.shadow_radius.is_finite()
+            && (0.0..=SHADOW_RADIUS_MAX).contains(&self.shadow_radius)
+            && self.blur_radius.is_finite()
+            && (0.0..=BLUR_RADIUS_MAX).contains(&self.blur_radius)
+            && self.fade_ms <= FADE_MS_MAX
     }
 
     /// The fade's time in ns, 0 when nothing fades.
     fn fade_ns(&self) -> Ns {
-        if self.motion && self.fade_ms > 0 { Ns::from(self.fade_ms.min(FADE_MS_MAX)) * 1_000_000 } else { 0 }
+        if self.motion && self.fade_ms > 0 {
+            Ns::from(self.fade_ms.min(FADE_MS_MAX)) * 1_000_000
+        } else {
+            0
+        }
     }
 }
 
@@ -94,7 +107,11 @@ fn opacity_at(from: f32, started: Ns, now: Ns, duration: Ns) -> Option<f32> {
     if elapsed >= duration {
         return None;
     }
-    let from = if from.is_finite() { from.clamp(0.0, 1.0) } else { 0.0 };
+    let from = if from.is_finite() {
+        from.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let fraction = (elapsed as f64 / duration as f64) as f32;
     Some((from + (1.0 - from) * fraction).clamp(0.0, 1.0))
 }
@@ -116,7 +133,8 @@ impl Appearance {
     /// Whether placements fade in this run: a fade is set, motion is allowed and the gate of
     /// unvalidated GPU paths is open.
     fn fading(&self) -> bool {
-        self.settings.fade_ns() > 0 && lince_wire::unvalidated::allows(lince_wire::unvalidated::path::APPEARANCE_FADE)
+        self.settings.fade_ns() > 0
+            && lince_wire::unvalidated::allows(lince_wire::unvalidated::path::APPEARANCE_FADE)
     }
 }
 
@@ -126,18 +144,17 @@ impl<H: Host> Stage<H> {
     /// under way: every placement is opaque at once.
     pub fn set_appearance(&mut self, settings: AppearanceSettings) -> Result<(), String> {
         if !settings.valid() {
-            return Err(format!("Appearance out of range: shadow {} (0–{SHADOW_RADIUS_MAX}), blur {} (0–{BLUR_RADIUS_MAX}), fade {} ms (0–{FADE_MS_MAX}).", settings.shadow_radius, settings.blur_radius, settings.fade_ms));
+            return Err(format!(
+                "Appearance out of range: shadow {} (0–{SHADOW_RADIUS_MAX}), blur {} (0–{BLUR_RADIUS_MAX}), fade {} ms (0–{FADE_MS_MAX}).",
+                settings.shadow_radius, settings.blur_radius, settings.fade_ms
+            ));
         }
         let blur_changed = self.appearance.settings.blur_radius != settings.blur_radius;
         self.appearance.settings = settings;
         if !self.appearance.fading() {
             self.end_fades();
         }
-        // The shadows follow the radius (render's DR-103: `stage::overlay`; nothing while their
-        // gate is closed).
         self.shadows_changed();
-        // The backdrop blur follows its radius (render's DR-112: `stage::compose`'s `backdrop`;
-        // nothing while its gate is closed).
         if blur_changed {
             self.blur_changed();
         }
@@ -162,7 +179,11 @@ impl<H: Host> Stage<H> {
         }
         let now = now_ns();
         self.appearance.fades.retain(|f| f.row != row);
-        self.appearance.fades.push(Fade { row, started: now, from: 0.0 });
+        self.appearance.fades.push(Fade {
+            row,
+            started: now,
+            from: 0.0,
+        });
         self.write_row_opacity(row, 0.0);
         self.appearance.next = Some(now);
     }
@@ -177,7 +198,6 @@ impl<H: Host> Stage<H> {
         }
         let now = now_ns();
         let duration = self.appearance.settings.fade_ns();
-        // The focus moved to another placement: it fades from 0.85, unless it is still appearing.
         let focused = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
             Target::Program(window) => self.window_row(window),
@@ -189,14 +209,17 @@ impl<H: Host> Stage<H> {
                 && !self.appearance.fades.iter().any(|f| f.row == row)
                 && self.appearance.fades.len() < MOST_FADES
             {
-                self.appearance.fades.push(Fade { row, started: now, from: FOCUS_FROM });
+                self.appearance.fades.push(Fade {
+                    row,
+                    started: now,
+                    from: FOCUS_FROM,
+                });
             }
         }
         if self.appearance.fades.is_empty() {
             self.appearance.next = None;
             return false;
         }
-        // No more often than the step: a turn woken by something else waits for the deadline.
         if self.appearance.next.is_some_and(|at| at > now) {
             return false;
         }
@@ -204,8 +227,16 @@ impl<H: Host> Stage<H> {
         let mut k = 0;
         while k < self.appearance.fades.len() {
             let fade = self.appearance.fades[k];
-            // The row went (removed, or another placement's now: a reused row starts opaque).
-            let live = self.shell.placements.flags.get(fade.row as usize).is_some_and(|f| f & pl_flags::REMOVED == 0) && !matches!(self.shell.placements.content.get(fade.row as usize), None | Some(ContentRef::None));
+            let live = self
+                .shell
+                .placements
+                .flags
+                .get(fade.row as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+                && !matches!(
+                    self.shell.placements.content.get(fade.row as usize),
+                    None | Some(ContentRef::None)
+                );
             if !live {
                 self.appearance.fades.swap_remove(k);
                 continue;
@@ -221,7 +252,11 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        self.appearance.next = if self.appearance.fades.is_empty() { None } else { Some(now.saturating_add(STEP_NS)) };
+        self.appearance.next = if self.appearance.fades.is_empty() {
+            None
+        } else {
+            Some(now.saturating_add(STEP_NS))
+        };
         wrote
     }
 
@@ -229,7 +264,13 @@ impl<H: Host> Stage<H> {
     fn end_fades(&mut self) {
         let fades = std::mem::take(&mut self.appearance.fades);
         for fade in fades {
-            if self.shell.placements.flags.get(fade.row as usize).is_some_and(|f| f & pl_flags::REMOVED == 0) {
+            if self
+                .shell
+                .placements
+                .flags
+                .get(fade.row as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            {
                 self.write_row_opacity(fade.row, 1.0);
             }
         }
@@ -245,9 +286,11 @@ impl<H: Host> Stage<H> {
             return false;
         }
         *o = opacity;
-        self.tables.roots.write(row, self.shell.placements.root(row));
-        // What a translucent placement no longer hides is drawn again (the views' occlusion).
-        self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
+        self.shell
+            .mark_placements_changed(self.shell.placements.workspace[row as usize]);
         let bounds = self.row_text_bounds(row);
         self.damage_row(row, &bounds);
         self.appearance.writes += 1;
@@ -266,10 +309,8 @@ mod tests {
         assert_eq!(opacity_at(0.0, 1_000, 1_000 + d / 2, d), Some(0.5));
         assert_eq!(opacity_at(0.0, 1_000, 1_000 + d, d), None);
         assert_eq!(opacity_at(0.0, 1_000, u64::MAX, d), None);
-        // A focus fade starts at 0.85.
         let half = opacity_at(FOCUS_FROM, 0, d / 2, d).unwrap();
         assert!((half - 0.925).abs() < 1e-6, "{half}");
-        // A clock read before the start counts as the start; no time is no fade.
         assert_eq!(opacity_at(0.25, 5_000, 4_000, d), Some(0.25));
         assert_eq!(opacity_at(0.0, 0, 0, 0), None);
         assert_eq!(opacity_at(f32::NAN, 0, 0, d), Some(0.0));
@@ -277,12 +318,38 @@ mod tests {
 
     #[test]
     fn settings_outside_their_ranges_are_not_valid_and_motion_off_means_no_fade() {
-        let ok = AppearanceSettings { shadow_radius: 32.0, blur_radius: 24.0, fade_ms: 200, motion: true };
+        let ok = AppearanceSettings {
+            shadow_radius: 32.0,
+            blur_radius: 24.0,
+            fade_ms: 200,
+            motion: true,
+        };
         assert!(ok.valid() && AppearanceSettings::default().valid());
         assert_eq!(ok.fade_ns(), 200_000_000);
-        assert_eq!(AppearanceSettings { motion: false, ..ok }.fade_ns(), 0);
+        assert_eq!(
+            AppearanceSettings {
+                motion: false,
+                ..ok
+            }
+            .fade_ns(),
+            0
+        );
         assert_eq!(AppearanceSettings::default().fade_ns(), 0);
-        for bad in [AppearanceSettings { shadow_radius: 32.5, ..ok }, AppearanceSettings { shadow_radius: f32::NAN, ..ok }, AppearanceSettings { blur_radius: -1.0, ..ok }, AppearanceSettings { fade_ms: 201, ..ok }] {
+        for bad in [
+            AppearanceSettings {
+                shadow_radius: 32.5,
+                ..ok
+            },
+            AppearanceSettings {
+                shadow_radius: f32::NAN,
+                ..ok
+            },
+            AppearanceSettings {
+                blur_radius: -1.0,
+                ..ok
+            },
+            AppearanceSettings { fade_ms: 201, ..ok },
+        ] {
             assert!(!bad.valid(), "{bad:?}");
         }
     }

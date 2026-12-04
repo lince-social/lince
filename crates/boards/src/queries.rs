@@ -4,7 +4,7 @@
 
 use crate::date::{iso, parse_iso};
 use lince_content::bus::RecordId;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// What an inspection of the ontology reads (O27–O36, O54, O58, O63, O64, O70): a query whose rows
@@ -35,7 +35,12 @@ pub enum Inspect {
     Feature { feature: Arc<str> },
     /// A reviewed change of a feature's meaning (O64): a `preview` row (`amount` the existing
     /// assertions, `concept_count` the incompatible ones, `permanent` true when it can apply).
-    FeaturePreview { feature: Arc<str>, concept: RecordId, enabled: bool, write: bool },
+    FeaturePreview {
+        feature: Arc<str>,
+        concept: RecordId,
+        enabled: bool,
+        write: bool,
+    },
     /// A knowledge source's item (O70): an `item` row (`name` its title, `source`, `revision`,
     /// `visibility` its availability, `body` its content, `message` its license), then a `claim`
     /// row per claim (`head`).
@@ -55,8 +60,17 @@ impl Inspect {
             Inspect::Meaning { concept } => json!({ "meaning": concept }),
             Inspect::Terminology => json!({ "terminology": true }),
             Inspect::Feature { feature } => json!({ "feature": &**feature }),
-            Inspect::FeaturePreview { feature, concept, enabled, write } => json!({ "feature_preview": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
-            Inspect::KnowledgeItem { source, item } => json!({ "knowledge_item": { "source": &**source, "item": &**item } }),
+            Inspect::FeaturePreview {
+                feature,
+                concept,
+                enabled,
+                write,
+            } => {
+                json!({ "feature_preview": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } })
+            }
+            Inspect::KnowledgeItem { source, item } => {
+                json!({ "knowledge_item": { "source": &**source, "item": &**item } })
+            }
             Inspect::Knowledge { read } => json!({ "knowledge": &**read }),
         }
     }
@@ -66,15 +80,29 @@ impl Inspect {
         let (k, a) = o.iter().next()?;
         let text = |v: &Value| v.as_str().map(Arc::from);
         Some(match k.as_str() {
-            "publication" => Inspect::Publication { publication: a.as_u64()? },
+            "publication" => Inspect::Publication {
+                publication: a.as_u64()?,
+            },
             "package" => Inspect::Package { package: text(a)? },
-            "export" => Inspect::Export { lingua: a.as_u64()? },
+            "export" => Inspect::Export {
+                lingua: a.as_u64()?,
+            },
             "translations" => Inspect::Translations { package: text(a)? },
-            "meaning" => Inspect::Meaning { concept: a.as_u64()? },
+            "meaning" => Inspect::Meaning {
+                concept: a.as_u64()?,
+            },
             "terminology" => Inspect::Terminology,
             "feature" => Inspect::Feature { feature: text(a)? },
-            "feature_preview" => Inspect::FeaturePreview { feature: text(a.get("feature")?)?, concept: a.get("concept")?.as_u64()?, enabled: a.get("enabled")?.as_bool()?, write: a.get("write")?.as_bool()? },
-            "knowledge_item" => Inspect::KnowledgeItem { source: text(a.get("source")?)?, item: text(a.get("item")?)? },
+            "feature_preview" => Inspect::FeaturePreview {
+                feature: text(a.get("feature")?)?,
+                concept: a.get("concept")?.as_u64()?,
+                enabled: a.get("enabled")?.as_bool()?,
+                write: a.get("write")?.as_bool()?,
+            },
+            "knowledge_item" => Inspect::KnowledgeItem {
+                source: text(a.get("source")?)?,
+                item: text(a.get("item")?)?,
+            },
             "knowledge" => Inspect::Knowledge { read: text(a)? },
             _ => return None,
         })
@@ -105,7 +133,12 @@ pub enum BoardQuery {
     /// A Protein Area's Records restricted to the days `from` (inclusive) to `until` (exclusive)
     /// in `zone`, with projections (C13): `head`, `start_date`, `due_date` as local days,
     /// `origin`, `amount`, `source_record`. Days are days since 1970-01-01.
-    Calendar { from: i32, until: i32, zone: Arc<str>, area: Arc<str> },
+    Calendar {
+        from: i32,
+        until: i32,
+        zone: Arc<str>,
+        area: Arc<str>,
+    },
     /// A Record's threads, oldest first (T6): `head`.
     Threads { record: RecordId },
     /// A thread's messages, newest first, windowed (T7): `body`, `author_name`, `message_state`.
@@ -141,7 +174,10 @@ pub enum BoardQuery {
     /// A search of the chosen knowledge sources (O69): a `source` row per source (`name`, `permanent`
     /// true when its results are complete), then a `result` row per result (`name` its title,
     /// `source`, `concept_id` the item's id at its source).
-    KnowledgeSearch { text: Arc<str>, sources: Vec<Arc<str>> },
+    KnowledgeSearch {
+        text: Arc<str>,
+        sources: Vec<Arc<str>>,
+    },
     /// A thread's calls (M5–M7): a `live` row per participant of its live call (`name`, `source` the
     /// Organ), then a `finished` row per finished call, newest first (`name` who started it,
     /// `created_at` when, `amount` its duration in seconds). Presence arrives as row changes.
@@ -205,8 +241,16 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     }
     if let Some(j) = q.strip_prefix("knowledge search ") {
         let v: Value = serde_json::from_str(j).ok()?;
-        let sources = v.get("sources")?.as_array()?.iter().map(|s| s.as_str().map(Arc::from)).collect::<Option<Vec<_>>>()?;
-        return Some(BoardQuery::KnowledgeSearch { text: Arc::from(v.get("text")?.as_str()?), sources });
+        let sources = v
+            .get("sources")?
+            .as_array()?
+            .iter()
+            .map(|s| s.as_str().map(Arc::from))
+            .collect::<Option<Vec<_>>>()?;
+        return Some(BoardQuery::KnowledgeSearch {
+            text: Arc::from(v.get("text")?.as_str()?),
+            sources,
+        });
     }
     if let Some(t) = q.strip_prefix("records with head: ") {
         return Some(BoardQuery::HeadSearch { text: t.into() });
@@ -231,16 +275,25 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
         return Some(BoardQuery::History { record });
     }
     if let Some(r) = q.strip_prefix("assertions of record ") {
-        return r.parse().ok().map(|record| BoardQuery::Assertions { record });
+        return r
+            .parse()
+            .ok()
+            .map(|record| BoardQuery::Assertions { record });
     }
     if let Some(t) = q.strip_prefix("complete concepts: ") {
-        return Some(BoardQuery::Complete { kind: Complete::Concepts, text: t.into() });
+        return Some(BoardQuery::Complete {
+            kind: Complete::Concepts,
+            text: t.into(),
+        });
     }
     if let Some(t) = q.strip_prefix("mention records: ") {
         return Some(BoardQuery::Mentions { text: t.into() });
     }
     if let Some(t) = q.strip_prefix("complete records: ") {
-        return Some(BoardQuery::Complete { kind: Complete::Records, text: t.into() });
+        return Some(BoardQuery::Complete {
+            kind: Complete::Records,
+            text: t.into(),
+        });
     }
     if let Some(r) = q.strip_prefix("threads of record ") {
         return r.parse().ok().map(|record| BoardQuery::Threads { record });
@@ -252,7 +305,12 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     let (from, rest) = rest.split_once(" until ")?;
     let (until, rest) = rest.split_once(" in ")?;
     let (zone, area) = rest.split_once(": ")?;
-    Some(BoardQuery::Calendar { from: parse_iso(from)?, until: parse_iso(until)?, zone: zone.into(), area: area.into() })
+    Some(BoardQuery::Calendar {
+        from: parse_iso(from)?,
+        until: parse_iso(until)?,
+        zone: zone.into(),
+        area: area.into(),
+    })
 }
 
 #[cfg(test)]
@@ -264,9 +322,20 @@ mod tests {
         let all = [
             BoardQuery::Notices,
             BoardQuery::Assertions { record: 7 },
-            BoardQuery::Complete { kind: Complete::Concepts, text: "dep".into() },
-            BoardQuery::Complete { kind: Complete::Records, text: "".into() },
-            BoardQuery::Calendar { from: crate::date::days_from_civil(2026, 11, 1), until: crate::date::days_from_civil(2026, 12, 1), zone: "America/Sao_Paulo".into(), area: r#"{"source":"record","where":[{"kind_eq":"task"}]}"#.into() },
+            BoardQuery::Complete {
+                kind: Complete::Concepts,
+                text: "dep".into(),
+            },
+            BoardQuery::Complete {
+                kind: Complete::Records,
+                text: "".into(),
+            },
+            BoardQuery::Calendar {
+                from: crate::date::days_from_civil(2026, 11, 1),
+                until: crate::date::days_from_civil(2026, 12, 1),
+                zone: "America/Sao_Paulo".into(),
+                area: r#"{"source":"record","where":[{"kind_eq":"task"}]}"#.into(),
+            },
             BoardQuery::Threads { record: 7 },
             BoardQuery::Messages { thread: 201 },
             BoardQuery::Linguas,
@@ -282,23 +351,45 @@ mod tests {
             BoardQuery::Calls { thread: 201 },
             BoardQuery::CallMembership { thread: 201 },
             BoardQuery::Inspect(Inspect::Publication { publication: 30 }),
-            BoardQuery::Inspect(Inspect::Package { package: "{\"format\":1}\n spaced".into() }),
+            BoardQuery::Inspect(Inspect::Package {
+                package: "{\"format\":1}\n spaced".into(),
+            }),
             BoardQuery::Inspect(Inspect::Export { lingua: 3 }),
-            BoardQuery::Inspect(Inspect::Translations { package: "{}".into() }),
+            BoardQuery::Inspect(Inspect::Translations {
+                package: "{}".into(),
+            }),
             BoardQuery::Inspect(Inspect::Meaning { concept: 5 }),
             BoardQuery::Inspect(Inspect::Terminology),
-            BoardQuery::Inspect(Inspect::Feature { feature: "assignment".into() }),
-            BoardQuery::Inspect(Inspect::FeaturePreview { feature: "thread".into(), concept: 5, enabled: true, write: false }),
-            BoardQuery::Inspect(Inspect::KnowledgeItem { source: "wikidata-en".into(), item: "Q42".into() }),
-            BoardQuery::Inspect(Inspect::Knowledge { read: r#"{"export":{"record":7}}"#.into() }),
+            BoardQuery::Inspect(Inspect::Feature {
+                feature: "assignment".into(),
+            }),
+            BoardQuery::Inspect(Inspect::FeaturePreview {
+                feature: "thread".into(),
+                concept: 5,
+                enabled: true,
+                write: false,
+            }),
+            BoardQuery::Inspect(Inspect::KnowledgeItem {
+                source: "wikidata-en".into(),
+                item: "Q42".into(),
+            }),
+            BoardQuery::Inspect(Inspect::Knowledge {
+                read: r#"{"export":{"record":7}}"#.into(),
+            }),
             BoardQuery::HeadSearch { text: "kit".into() },
             BoardQuery::KnowledgeSources,
-            BoardQuery::KnowledgeSearch { text: "Douglas Adams".into(), sources: vec!["example".into(), "wikidata-en".into()] },
+            BoardQuery::KnowledgeSearch {
+                text: "Douglas Adams".into(),
+                sources: vec!["example".into(), "wikidata-en".into()],
+            },
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
         }
-        assert_eq!(&*BoardQuery::Assertions { record: 7 }.to_query(), "assertions of record 7");
+        assert_eq!(
+            &*BoardQuery::Assertions { record: 7 }.to_query(),
+            "assertions of record 7"
+        );
         assert_eq!(parse("tasks"), None, "a Protein is not a board query");
     }
 }

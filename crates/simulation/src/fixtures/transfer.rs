@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: mod reservations, mod recovery, mod volume, mod trade.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 230.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 116.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 54, 66.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   31, 50.
 
 use engine::actions::{
     Action, TransferOccurrenceClaimRole, TransferPromiseInput, TransferReservePoint,
@@ -21,14 +12,16 @@ use crate::scenario::{Cell, Check, Event, Input, Invocation, Scenario};
 mod reservations;
 pub use reservations::competing_reservations;
 mod recovery;
-pub use recovery::{declined_invitation, grouped_correction_after_restart, private_correction_after_restart};
+pub use recovery::{
+    declined_invitation, grouped_correction_after_restart, private_correction_after_restart,
+};
 mod volume;
 pub use volume::volume;
 mod trade;
-pub use trade::{trade, counteroffer, open_offer, private_trade};
-mod parents;
-mod needs;
+pub use trade::{counteroffer, open_offer, private_trade, trade};
 mod loans;
+mod needs;
+mod parents;
 pub use loans::{extended_loan, temporary_loan};
 pub use needs::grouped_needs;
 pub use parents::nested_parents;
@@ -37,7 +30,10 @@ pub use dependencies::observer_outcomes;
 mod routes;
 pub use routes::three_parties;
 mod donation;
-pub use donation::{donation_with_lost_acknowledgements, donation_without_private_source, independent_donation, partial_cancellation};
+pub use donation::{
+    donation_with_lost_acknowledgements, donation_without_private_source, independent_donation,
+    partial_cancellation,
+};
 
 pub fn visibility() -> Scenario {
     let mut case = sale();

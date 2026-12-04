@@ -113,19 +113,37 @@ pub struct TextArea {
 impl TextArea {
     /// A new area that fills the Sand.
     pub fn new(editable: bool, text: &str) -> TextArea {
-        TextArea { editable, rect: None, wrap: true, overflow: TextOverflow::Scroll, text_size: None, text: cut(text) }
+        TextArea {
+            editable,
+            rect: None,
+            wrap: true,
+            overflow: TextOverflow::Scroll,
+            text_size: None,
+            text: cut(text),
+        }
     }
 
     /// A new area the text page adds at its starting place (S24).
     pub fn placed(editable: bool) -> TextArea {
-        TextArea { rect: Some([16.0, 16.0, 216.0, 152.0]), ..TextArea::new(editable, "") }
+        TextArea {
+            rect: Some([16.0, 16.0, 216.0, 152.0]),
+            ..TextArea::new(editable, "")
+        }
     }
 
     /// Whether it can be kept: its place finite and inside 100,000 px, its size at least 1 px,
     /// its text within [`MAX_CHARS`].
     pub fn valid(&self) -> bool {
-        self.rect.is_none_or(|[x, y, w, h]| [x, y].iter().all(|v| v.is_finite() && (0.0..=100_000.0).contains(v)) && [w, h].iter().all(|v| v.is_finite() && (1.0..=100_000.0).contains(v)))
-            && self.text_size.is_none_or(|s| (TEXT_SIZE_RANGE).contains(&s))
+        self.rect.is_none_or(|[x, y, w, h]| {
+            [x, y]
+                .iter()
+                .all(|v| v.is_finite() && (0.0..=100_000.0).contains(v))
+                && [w, h]
+                    .iter()
+                    .all(|v| v.is_finite() && (1.0..=100_000.0).contains(v))
+        }) && self
+            .text_size
+            .is_none_or(|s| (TEXT_SIZE_RANGE).contains(&s))
             && !(self.text.len() > MAX_CHARS && self.text.chars().count() > MAX_CHARS)
             && !self.text.contains('\0')
     }
@@ -143,7 +161,11 @@ pub fn cut(text: &str) -> Arc<str> {
 /// characters; anything else is no name.
 pub fn name(text: &str) -> Arc<str> {
     let t = text.trim();
-    if t.len() > MAX_NAME_BYTES || t.chars().any(char::is_control) { Arc::from("") } else { Arc::from(t) }
+    if t.len() > MAX_NAME_BYTES || t.chars().any(char::is_control) {
+        Arc::from("")
+    } else {
+        Arc::from(t)
+    }
 }
 
 /// A Sand's settings.
@@ -169,12 +191,18 @@ impl SandDef {
 
     /// The store's Plain text Sand (S20).
     pub fn plain_text() -> SandDef {
-        SandDef { areas: vec![TextArea::new(false, PLAIN_TEXT)], ..SandDef::default() }
+        SandDef {
+            areas: vec![TextArea::new(false, PLAIN_TEXT)],
+            ..SandDef::default()
+        }
     }
 
     /// The store's Editable text Sand, holding `text` (S21).
     pub fn editable_text(text: &str) -> SandDef {
-        SandDef { areas: vec![TextArea::new(true, text)], ..SandDef::default() }
+        SandDef {
+            areas: vec![TextArea::new(true, text)],
+            ..SandDef::default()
+        }
     }
 
     /// Whether a click does anything: it is a button then.
@@ -219,7 +247,9 @@ pub fn areas_json(areas: &[TextArea]) -> String {
 /// The areas of a saved JSON array: one that does not read, or cannot be kept, is left out; at
 /// most [`MAX_AREAS`] come back.
 pub fn areas_from_json(json: &str) -> Vec<TextArea> {
-    let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
     list.iter()
         .filter_map(|v| {
             let rect = match v.get("rect") {
@@ -231,12 +261,29 @@ pub fn areas_from_json(json: &str) -> Vec<TextArea> {
                 }
             };
             let area = TextArea {
-                editable: v.get("editable").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                editable: v
+                    .get("editable")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false),
                 rect,
-                wrap: v.get("wrap").and_then(serde_json::Value::as_bool).unwrap_or(true),
-                overflow: if v.get("overflow").and_then(serde_json::Value::as_str) == Some("grow") { TextOverflow::Grow } else { TextOverflow::Scroll },
-                text_size: v.get("size").and_then(serde_json::Value::as_f64).map(|s| s as f32),
-                text: Arc::from(v.get("text").and_then(serde_json::Value::as_str).unwrap_or("")),
+                wrap: v
+                    .get("wrap")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true),
+                overflow: if v.get("overflow").and_then(serde_json::Value::as_str) == Some("grow") {
+                    TextOverflow::Grow
+                } else {
+                    TextOverflow::Scroll
+                },
+                text_size: v
+                    .get("size")
+                    .and_then(serde_json::Value::as_f64)
+                    .map(|s| s as f32),
+                text: Arc::from(
+                    v.get("text")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(""),
+                ),
             };
             area.valid().then_some(area)
         })
@@ -287,7 +334,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("sand::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("sand::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
@@ -302,24 +351,39 @@ impl Store {
     fn keep(&self, w: &mut World, item: ItemId, def: &SandDef) -> Rc<Kept> {
         self.kept.get_or_make(w, item, |w| {
             let start = def.clone().cleaned();
-            let (kept, shown) = (Rc::new(RefCell::new(start.clone())), Rc::new(Cell::new(true)));
+            let (kept, shown) = (
+                Rc::new(RefCell::new(start.clone())),
+                Rc::new(Cell::new(true)),
+            );
             let (d, s) = (kept.clone(), shown.clone());
             let toggle = w.rt.event_name(TOGGLE_SQUARE);
             w.listen(toggle, move |w, msg| {
-                let Some(target) = msg.payload.downcast_ref::<Arc<str>>() else { return };
+                let Some(target) = msg.payload.downcast_ref::<Arc<str>>() else {
+                    return;
+                };
                 if target.is_empty() || **target != *d.borrow().name {
                     return;
                 }
                 let showing = !s.get();
                 s.set(showing);
                 w.set_visible(item, Visible::Shown(showing));
-                // A hidden Square gives the keyboard up.
                 if !showing && w.focus.is_some_and(|(focused, _)| focused == item) {
                     w.set_focus(None);
                 }
-                send(w, if showing { SQUARE_SHOWN } else { SQUARE_HIDDEN }, target);
+                send(
+                    w,
+                    if showing { SQUARE_SHOWN } else { SQUARE_HIDDEN },
+                    target,
+                );
             });
-            Kept { def: kept, start, version: Cell::new(0), shape: w.signal(0), shown, edit: self.edit.get() }
+            Kept {
+                def: kept,
+                start,
+                version: Cell::new(0),
+                shape: w.signal(0),
+                shown,
+                edit: self.edit.get(),
+            }
         })
     }
 
@@ -366,7 +430,9 @@ impl Store {
     /// gets them, what it leaves is cleaned and kept, and the rows are built again. False for an
     /// item that is no Sand.
     pub fn change(&self, w: &mut World, item: ItemId, change: impl FnOnce(&mut SandDef)) -> bool {
-        let Some(k) = self.kept.get(w, item) else { return false };
+        let Some(k) = self.kept.get(w, item) else {
+            return false;
+        };
         let mut next = k.def.borrow().clone();
         change(&mut next);
         let next = next.cleaned();
@@ -382,7 +448,9 @@ impl Store {
 
     /// "Reset": the settings `item` was declared with, its text as it is (S28).
     pub fn reset(&self, w: &mut World, item: ItemId) -> bool {
-        let Some(k) = self.kept.get(w, item) else { return false };
+        let Some(k) = self.kept.get(w, item) else {
+            return false;
+        };
         let start = k.start.clone();
         self.change(w, item, move |d| {
             let texts: Vec<Arc<str>> = d.areas.iter().map(|a| a.text.clone()).collect();
@@ -407,12 +475,24 @@ pub fn square_visual() -> Visual {
 
 /// A text area's mark in edit mode: a line of one px in the accent colour around it (the old
 /// `sand_text::boundaries` outline).
-const AREA_MARK: Visual = Visual { fill: 0, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None };
+const AREA_MARK: Visual = Visual {
+    fill: 0,
+    border: 1.0,
+    border_colour: look::ACCENT,
+    radius: 0.0,
+    shadow: None,
+};
 
 /// An editable text area's field: the accent border at the control border thickness, its text
 /// against the border's inner edge, as the old `text_editor` drew it (its 6 px of padding never
 /// showed in release rolling-271-1).
-const FIELD_VISUAL: Visual = Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None };
+const FIELD_VISUAL: Visual = Visual {
+    fill: 0,
+    border: look::EDGE,
+    border_colour: look::ACCENT,
+    radius: 0.0,
+    shadow: None,
+};
 const FIELD_PAD: f32 = 0.0;
 
 /// How far outside a Square its focus ring is drawn: the old `Outline::offset` of 4 px.
@@ -422,7 +502,6 @@ const SQUARE_RING_OFFSET: f32 = 4.0;
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep(w, item, &def);
-        // Everything is built from the kept settings, again when one of them changes.
         w.effect(move |w| {
             let _ = w.get(k.shape);
             let k = k.clone();
@@ -434,13 +513,29 @@ pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
 /// The Sand's rows from its kept settings: the Square, then each text area.
 fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
     let d = k.def.borrow().clone();
-    // A Sand with an area that grows is as tall as its text: the Stage follows its height.
     let grows = d.areas.iter().any(|a| a.overflow == TextOverflow::Grow);
-    let height = if grows { Sizing::Fit } else { Sizing::Fill(1.0) };
+    let height = if grows {
+        Sizing::Fit
+    } else {
+        Sizing::Fill(1.0)
+    };
     w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(height));
-    let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, min: [0.0, if grows { MIN_HEIGHT } else { 0.0 }], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(height) }, square_visual());
+    let frame = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            min: [0.0, if grows { MIN_HEIGHT } else { 0.0 }],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(height)
+        },
+        square_visual(),
+    );
     let button = d.is_button();
-    let label: Arc<str> = if d.name.is_empty() { Arc::from(SQUARE) } else { d.name.clone() };
+    let label: Arc<str> = if d.name.is_empty() {
+        Arc::from(SQUARE)
+    } else {
+        d.name.clone()
+    };
     if button {
         let (name, event, toggles) = (d.name.clone(), d.event.clone(), d.toggles.clone());
         look::make_button(w, frame, Some(label), move |w| {
@@ -451,16 +546,23 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
                 send(w, TOGGLE_SQUARE, &toggles);
             }
         });
-        // The old Square's focus outline stood 4 px clear of it (a control's, 2 px).
         w.rows.handlers.entry(frame).or_default().ring_offset = Some(SQUARE_RING_OFFSET);
     } else {
-        // Empty space is still the element's body: a press selects and moves it in edit mode.
         look::block_input(w, frame);
-        w.semantics(frame, Semantics { role: Role::Group, name: Some(label), ..Default::default() });
+        w.semantics(
+            frame,
+            Semantics {
+                role: Role::Group,
+                name: Some(label),
+                ..Default::default()
+            },
+        );
     }
     if d.hover {
         let name = d.name.clone();
-        w.on_hover(frame, move |w, _n, on| send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name));
+        w.on_hover(frame, move |w, _n, on| {
+            send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name)
+        });
     }
     let edit = k.edit;
     for (index, a) in d.areas.iter().enumerate() {
@@ -472,36 +574,69 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
 /// One text area under the Square: a scroll container at its place, its text inside. An editable
 /// area is the old text editor: the accent border and 6 px of padding. In edit mode every area
 /// shows its bounds (`edit`, the mode the Stage confirmed).
-fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea, edit: Option<Signal<bool>>) {
+fn area(
+    w: &mut World,
+    frame: NodeIdx,
+    k: &Rc<Kept>,
+    index: usize,
+    a: &TextArea,
+    edit: Option<Signal<bool>>,
+) {
     let grow = a.overflow == TextOverflow::Grow;
     let (at, size, inset) = match a.rect {
         Some([x, y, width, height]) => ([x, y], [Sizing::Fixed(width), Sizing::Fixed(height)], 0.0),
         None => ([0.0, 0.0], [Sizing::Fill(1.0), Sizing::Fill(1.0)], INSET),
     };
-    // Its height is the text's when it grows (never less than its own), else its own, scrolled.
     let least = match (grow, a.rect) {
         (true, Some([.., height])) => height,
         _ => 0.0,
     };
     let h = if grow { Sizing::Fit } else { size[1] };
-    // The area's place: at its rect, or filling the Sand [`INSET`] from its edges.
-    let place = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Column, free_pos: at, size: [size[0], h], min: [0.0, least], padding: [inset; 4], ..LayoutStyle::default() }, Visual::NONE);
-    let rest = if a.editable { FIELD_VISUAL } else { Visual::NONE };
+    let place = w.node(
+        frame,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Column,
+            free_pos: at,
+            size: [size[0], h],
+            min: [0.0, least],
+            padding: [inset; 4],
+            ..LayoutStyle::default()
+        },
+        Visual::NONE,
+    );
+    let rest = if a.editable {
+        FIELD_VISUAL
+    } else {
+        Visual::NONE
+    };
     let host = w.node(
         place,
         NodeKind::Scroll,
         LayoutStyle {
             dir: Dir::Column,
-            size: [Sizing::Fill(1.0), if grow { Sizing::Fit } else { Sizing::Fill(1.0) }],
+            size: [
+                Sizing::Fill(1.0),
+                if grow { Sizing::Fit } else { Sizing::Fill(1.0) },
+            ],
             min: [0.0, (least - 2.0 * inset).max(0.0)],
             padding: [if a.editable { FIELD_PAD } else { 0.0 }; 4],
-            // Unwrapped lines scroll sideways; text taller than a fixed area scrolls.
-            overflow: [if a.wrap { Overflow::Clip } else { Overflow::Scroll }, if grow { Overflow::Clip } else { Overflow::Scroll }],
+            overflow: [
+                if a.wrap {
+                    Overflow::Clip
+                } else {
+                    Overflow::Scroll
+                },
+                if grow {
+                    Overflow::Clip
+                } else {
+                    Overflow::Scroll
+                },
+            ],
             ..LayoutStyle::default()
         },
         rest,
     );
-    // Its bounds in edit mode: one tracked read of the mode, rerun only when it changes.
     if let Some(edit) = edit
         && !a.editable
     {
@@ -512,29 +647,57 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea,
     }
     let line = LayoutStyle::default().w(Sizing::Fill(1.0));
     if a.editable {
-        let field = w.field(host, line, Visual::NONE, look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK), FieldBinding::Local, true);
-        w.semantics(field, Semantics { role: Role::TextInput, name: Some(EDITABLE_TEXT.into()), ..Default::default() });
+        let field = w.field(
+            host,
+            line,
+            Visual::NONE,
+            look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK),
+            FieldBinding::Local,
+            true,
+        );
+        w.semantics(
+            field,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(EDITABLE_TEXT.into()),
+                ..Default::default()
+            },
+        );
         if let Some(fs) = w.fields.get_mut(&field) {
             fs.field.max_chars = MAX_CHARS;
         }
         if !a.text.is_empty() {
             w.set_field_text(field, &a.text);
         }
-        // What is typed is kept at once: it is what the Sand saves, and what it is built from
-        // when it comes back into view.
         let k = k.clone();
         w.effect(move |w| {
             if let Some((text, _)) = w.field_value(field) {
-                // The tutorial's name for typing into a text Sand (`World::report_operation`).
-                if k.def.borrow().areas.get(index).is_some_and(|a| a.text != text) {
+                if k.def
+                    .borrow()
+                    .areas
+                    .get(index)
+                    .is_some_and(|a| a.text != text)
+                {
                     w.report_operation(w.rows.item[field as usize], "edit a text Sand");
                 }
                 k.typed(index, &text);
             }
         });
     } else {
-        let text = w.label(host, line, look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK), &a.text);
-        w.semantics(text, Semantics { role: Role::Label, name: Some(STATIC_TEXT.into()), ..Default::default() });
+        let text = w.label(
+            host,
+            line,
+            look::text(a.text_size.unwrap_or(TEXT_SIZE), SAND_INK),
+            &a.text,
+        );
+        w.semantics(
+            text,
+            Semantics {
+                role: Role::Label,
+                name: Some(STATIC_TEXT.into()),
+                ..Default::default()
+            },
+        );
     }
 }
 
@@ -546,18 +709,33 @@ mod tests {
     fn areas_round_trip_and_bad_ones_are_left_out() {
         let areas = vec![
             TextArea::new(false, "Plain \"text\"\nline two"),
-            TextArea { wrap: false, overflow: TextOverflow::Grow, ..TextArea::placed(true) },
-            TextArea { text_size: Some(14.0), rect: Some([0.0, 0.0, 400.0, 40.0]), ..TextArea::new(false, "A caption") },
+            TextArea {
+                wrap: false,
+                overflow: TextOverflow::Grow,
+                ..TextArea::placed(true)
+            },
+            TextArea {
+                text_size: Some(14.0),
+                rect: Some([0.0, 0.0, 400.0, 40.0]),
+                ..TextArea::new(false, "A caption")
+            },
         ];
         assert_eq!(areas_from_json(&areas_json(&areas)), areas, "S26");
-        // A text size out of its range is left out with its area.
         assert!(areas_from_json(r#"[{"text":"a","size":1000}]"#).is_empty());
         assert!(areas_from_json("not json").is_empty() && areas_from_json("{}").is_empty());
-        // A place outside the bounds, a size under 1 px and a rect of three numbers are left out.
         let bad = r#"[{"rect":[-1,0,10,10],"text":"a"},{"rect":[0,0,0.5,10],"text":"b"},{"rect":[0,0,10],"text":"c"},{"text":"kept"}]"#;
         let got = areas_from_json(bad);
         assert_eq!(got.len(), 1);
-        assert_eq!((&*got[0].text, got[0].editable, got[0].wrap, got[0].overflow, got[0].rect), ("kept", false, true, TextOverflow::Scroll, None));
+        assert_eq!(
+            (
+                &*got[0].text,
+                got[0].editable,
+                got[0].wrap,
+                got[0].overflow,
+                got[0].rect
+            ),
+            ("kept", false, true, TextOverflow::Scroll, None)
+        );
         let many = format!("[{}]", vec![r#"{"text":"x"}"#; MAX_AREAS + 8].join(","));
         assert_eq!(areas_from_json(&many).len(), MAX_AREAS, "S22");
     }
@@ -566,14 +744,42 @@ mod tests {
     fn text_and_names_keep_their_limits() {
         let long = "é".repeat(MAX_CHARS + 10);
         assert_eq!(cut(&long).chars().count(), MAX_CHARS);
-        assert!(TextArea::new(true, &long).valid(), "a new area takes the first 4,096 characters");
-        assert!(!TextArea { text: Arc::from(long.as_str()), ..TextArea::new(true, "") }.valid());
+        assert!(
+            TextArea::new(true, &long).valid(),
+            "a new area takes the first 4,096 characters"
+        );
+        assert!(
+            !TextArea {
+                text: Arc::from(long.as_str()),
+                ..TextArea::new(true, "")
+            }
+            .valid()
+        );
         assert_eq!(&*name("  reply  "), "reply");
         assert_eq!(&*name(&"n".repeat(MAX_NAME_BYTES + 1)), "");
         assert_eq!(&*name("a\nb"), "");
-        let def = SandDef { name: " a ".into(), event: "x\0".into(), toggles: "b".into(), hover: false, areas: vec![TextArea { rect: Some([f32::NAN, 0.0, 1.0, 1.0]), ..TextArea::new(false, "") }] }.cleaned();
-        assert_eq!((&*def.name, &*def.event, &*def.toggles, def.areas.len()), ("a", "", "b", 0));
+        let def = SandDef {
+            name: " a ".into(),
+            event: "x\0".into(),
+            toggles: "b".into(),
+            hover: false,
+            areas: vec![TextArea {
+                rect: Some([f32::NAN, 0.0, 1.0, 1.0]),
+                ..TextArea::new(false, "")
+            }],
+        }
+        .cleaned();
+        assert_eq!(
+            (&*def.name, &*def.event, &*def.toggles, def.areas.len()),
+            ("a", "", "b", 0)
+        );
         assert!(def.is_button() && !SandDef::square().is_button());
-        assert_eq!((SandDef::plain_text().areas.len(), SandDef::editable_text("hi").areas[0].editable), (1, true));
+        assert_eq!(
+            (
+                SandDef::plain_text().areas.len(),
+                SandDef::editable_text("hi").areas[0].editable
+            ),
+            (1, true)
+        );
     }
 }

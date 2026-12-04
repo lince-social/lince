@@ -22,7 +22,10 @@ pub const ZOOM_MAX: f64 = 3.0;
 pub fn wheel_zoom(centre: [f64; 2], zoom: f64, p: [f64; 2], steps: f64) -> ([f64; 2], f64) {
     let z = (zoom * WHEEL_STEP.powf(steps)).clamp(ZOOM_MIN, ZOOM_MAX);
     let k = zoom / z;
-    ([p[0] - (p[0] - centre[0]) * k, p[1] - (p[1] - centre[1]) * k], z)
+    (
+        [p[0] - (p[0] - centre[0]) * k, p[1] - (p[1] - centre[1]) * k],
+        z,
+    )
 }
 
 /// A critically damped spring in closed form (`02f` §13.2 with ζ = 1).
@@ -59,7 +62,13 @@ impl Spring {
     /// The same motion towards a new target, continuous in value and velocity.
     pub fn retarget(&self, t: Ns, to: f64) -> Spring {
         let (x, v) = self.at(t);
-        Spring { x0: x, v0: v, to, omega: self.omega, t0: t }
+        Spring {
+            x0: x,
+            v0: v,
+            to,
+            omega: self.omega,
+            t0: t,
+        }
     }
 }
 
@@ -72,7 +81,22 @@ pub struct Slide {
 
 impl Slide {
     pub fn new(from: [f64; 2], to: [f64; 2], t: Ns) -> Slide {
-        Slide { x: Spring { x0: from[0], v0: 0.0, to: to[0], omega: SLIDE_OMEGA, t0: t }, y: Spring { x0: from[1], v0: 0.0, to: to[1], omega: SLIDE_OMEGA, t0: t } }
+        Slide {
+            x: Spring {
+                x0: from[0],
+                v0: 0.0,
+                to: to[0],
+                omega: SLIDE_OMEGA,
+                t0: t,
+            },
+            y: Spring {
+                x0: from[1],
+                v0: 0.0,
+                to: to[1],
+                omega: SLIDE_OMEGA,
+                t0: t,
+            },
+        }
     }
 
     pub fn at(&self, t: Ns) -> [f64; 2] {
@@ -117,17 +141,14 @@ mod tests {
         let p = [160.0, 20.0];
         let (c2, z2) = wheel_zoom(c, z, p, 1.0);
         assert!((z2 - 1.2).abs() < 1e-12);
-        // Screen offset of p from the centre, in logical px, before and after.
         let before = [(p[0] - c[0]) * z, (p[1] - c[1]) * z];
         let after = [(p[0] - c2[0]) * z2, (p[1] - c2[1]) * z2];
         assert!((before[0] - after[0]).abs() < 1e-9 && (before[1] - after[1]).abs() < 1e-9);
-        // Fine steps are proportional: ten tenths make one step.
         let mut cam = (c, z);
         for _ in 0..10 {
             cam = wheel_zoom(cam.0, cam.1, p, 0.1);
         }
         assert!((cam.1 - 1.2).abs() < 1e-9 && (cam.0[0] - c2[0]).abs() < 1e-9);
-        // Clamped at the limits.
         assert_eq!(wheel_zoom(c, 2.9, p, 3.0).1, ZOOM_MAX);
     }
 
@@ -138,10 +159,8 @@ mod tests {
         assert!(s.arrived(500_000_000, 1.0), "within half a pixel by 0.5 s");
         let x200 = s.at(200_000_000)[0];
         assert!(x200 > 0.85 * 300.0, "most of the way at 200 ms: {x200}");
-        // A function of time: sampling at 60 Hz or 144 Hz gives the same point at the same time.
         let t = 125_000_000;
         assert_eq!(s.at(t), s.at(t));
-        // Monotone, no overshoot (critically damped).
         let mut last = 0.0;
         for k in 0..100 {
             let x = s.at(k * 5_000_000)[0];
@@ -152,7 +171,13 @@ mod tests {
 
     #[test]
     fn retargeting_keeps_value_and_velocity_continuous() {
-        let s = Spring { x0: 0.0, v0: 0.0, to: 100.0, omega: SLIDE_OMEGA, t0: 0 };
+        let s = Spring {
+            x0: 0.0,
+            v0: 0.0,
+            to: 100.0,
+            omega: SLIDE_OMEGA,
+            t0: 0,
+        };
         let t = 50_000_000;
         let r = s.retarget(t, 200.0);
         let (a, va) = s.at(t);
@@ -163,12 +188,10 @@ mod tests {
     #[test]
     fn a_slide_lands_only_when_a_frame_rests_it_and_moves_again_with_its_item() {
         let s = Slide::new([0.0, 0.0], [600.0, 300.0], 0);
-        // Arrived long ago by the clock, but no frame showed it: it has not landed.
         assert!(s.arrived(10_000_000_000, 1.0) && !s.landed());
         let mut rested = Slide::rest([600.0, 300.0], 10_000_000_000);
         assert!(rested.landed() && rested.arrived(10_000_000_000, 1.0));
         assert_eq!(rested.at(20_000_000_000), [600.0, 300.0]);
-        // The item moves: a slide again, from where it rests.
         rested.track(11_000_000_000, [650.0, 300.0]);
         assert!(!rested.landed());
         assert_eq!(rested.at(11_000_000_000), [600.0, 300.0]);

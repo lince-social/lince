@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: struct ExchangeRoute, fn validate_exchanges.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::collapsible_if] this `if` statement can be collapsed. Sites 81.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 17, 40.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 10, 11,
-//   12, 13, 17, 27, 31, 40.
 
 use std::collections::{BTreeMap, BTreeSet};
 

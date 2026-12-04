@@ -34,8 +34,6 @@ pub const MAX_HOPS: u8 = 16;
 /// (DECISIONS.md C-05).
 pub const MAX_EVENTS_PER_FLUSH: u32 = 4096;
 
-// ── handles ──────────────────────────────────────────────────────────────────────────────────
-
 macro_rules! id_type {
     ($(#[$m:meta])* $name:ident) => {
         $(#[$m])*
@@ -80,7 +78,10 @@ impl<T> Signal<T> {
     /// The typed handle of a signal kept by id (a template instance's locals): reading it with
     /// another type than it was made with panics, as any mistyped read does.
     pub(crate) fn from_id(id: SignalId) -> Self {
-        Signal { id, _t: PhantomData }
+        Signal {
+            id,
+            _t: PhantomData,
+        }
     }
 }
 
@@ -134,7 +135,11 @@ pub struct EventMsg {
 
 impl std::fmt::Debug for EventMsg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EventMsg").field("name", &self.name).field("origin", &self.origin).field("hop", &self.hop).finish_non_exhaustive()
+        f.debug_struct("EventMsg")
+            .field("name", &self.name)
+            .field("origin", &self.origin)
+            .field("hop", &self.hop)
+            .finish_non_exhaustive()
     }
 }
 
@@ -162,8 +167,6 @@ pub trait Host: Sized + 'static {
     fn release_node(&mut self, _node: u32) {}
 }
 
-// ── slab with generations ────────────────────────────────────────────────────────────────────
-
 struct Slab<T> {
     slots: Vec<(u32, Option<T>)>,
     free: Vec<u32>,
@@ -172,7 +175,11 @@ struct Slab<T> {
 
 impl<T> Slab<T> {
     fn new() -> Self {
-        Slab { slots: Vec::new(), free: Vec::new(), live: 0 }
+        Slab {
+            slots: Vec::new(),
+            free: Vec::new(),
+            live: 0,
+        }
     }
 
     fn insert(&mut self, v: T) -> (u32, u32) {
@@ -215,8 +222,6 @@ impl<T> Slab<T> {
     }
 }
 
-// ── slots ────────────────────────────────────────────────────────────────────────────────────
-
 /// A source a computation read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Src {
@@ -245,7 +250,12 @@ pub type BindFn<W> = fn(&mut W, [u32; 4]);
 enum Body<W> {
     Effect(Option<EffectFn<W>>),
     Bind(BindFn<W>, [u32; 4]),
-    Memo { f: Option<MemoFn<W>>, value: Option<Box<dyn Any>>, version: u64, subs: SmallVec<[CompId; 2]> },
+    Memo {
+        f: Option<MemoFn<W>>,
+        value: Option<Box<dyn Any>>,
+        version: u64,
+        subs: SmallVec<[CompId; 2]>,
+    },
 }
 
 struct CompSlot<W> {
@@ -416,16 +426,23 @@ impl<W: Host> Rt<W> {
 
     /// Live slots of every kind.
     pub fn live(&self) -> LiveCounts {
-        LiveCounts { signals: self.signals.live, comps: self.comps.live, scopes: self.scopes.live, listeners: self.listeners.live }
+        LiveCounts {
+            signals: self.signals.live,
+            comps: self.comps.live,
+            scopes: self.scopes.live,
+            listeners: self.listeners.live,
+        }
     }
 
     /// Scope that owns the executing callback. Reading it never creates a child scope.
     pub(crate) fn executing_scope(&self) -> ScopeId {
-        self.owner_comp.and_then(|c|self.comps.get(c.idx,c.ver)).map_or(self.owner,|c|c.scope)
+        self.owner_comp
+            .and_then(|c| self.comps.get(c.idx, c.ver))
+            .map_or(self.owner, |c| c.scope)
     }
 
-    pub(crate) fn parent_scope(&self, scope:ScopeId)->Option<ScopeId>{
-        self.scopes.get(scope.idx,scope.ver)?.parent
+    pub(crate) fn parent_scope(&self, scope: ScopeId) -> Option<ScopeId> {
+        self.scopes.get(scope.idx, scope.ver)?.parent
     }
 
     pub fn scope_alive(&self, s: ScopeId) -> bool {
@@ -480,7 +497,10 @@ impl<W: Host> Rt<W> {
     }
 
     fn new_scope(&mut self, parent: ScopeId) -> ScopeId {
-        let depth = self.scopes.get(parent.idx, parent.ver).map_or(0, |p| p.depth + 1);
+        let depth = self
+            .scopes
+            .get(parent.idx, parent.ver)
+            .map_or(0, |p| p.depth + 1);
         let (idx, ver) = self.scopes.insert(ScopeSlot {
             parent: Some(parent),
             event_parent: None,
@@ -565,7 +585,12 @@ impl<W: Host> Rt<W> {
     }
 
     /// Applies one write now. Returns whether the value changed.
-    fn apply_write(&mut self, s: SignalId, v: Box<dyn Any>, eq: fn(&dyn Any, &dyn Any) -> bool) -> bool {
+    fn apply_write(
+        &mut self,
+        s: SignalId,
+        v: Box<dyn Any>,
+        eq: fn(&dyn Any, &dyn Any) -> bool,
+    ) -> bool {
         let Some(slot) = self.signals.get_mut(s.idx, s.ver) else {
             return false;
         };
@@ -593,7 +618,10 @@ impl<W: Host> Rt<W> {
         match src {
             Src::Signal(s) => self.signals.get_mut(s.idx, s.ver).map(|sl| &mut sl.subs),
             Src::Memo(c) => match self.comps.get_mut(c.idx, c.ver) {
-                Some(CompSlot { body: Body::Memo { subs, .. }, .. }) => Some(subs),
+                Some(CompSlot {
+                    body: Body::Memo { subs, .. },
+                    ..
+                }) => Some(subs),
                 _ => None,
             },
         }
@@ -627,8 +655,6 @@ impl<W: Host> Rt<W> {
     }
 }
 
-// ── the operations, on the host ──────────────────────────────────────────────────────────────
-
 fn eq_as<T: PartialEq + 'static>(a: &dyn Any, b: &dyn Any) -> bool {
     match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
         (Some(a), Some(b)) => a == b,
@@ -646,12 +672,19 @@ pub trait RtExt: Host {
     fn signal<T: 'static>(&mut self, v: T) -> Signal<T> {
         let rt = self.rt();
         let scope = rt.current_scope();
-        let (idx, ver) = rt.signals.insert(SignalSlot { value: Box::new(v), version: 0, subs: SmallVec::new() });
+        let (idx, ver) = rt.signals.insert(SignalSlot {
+            value: Box::new(v),
+            version: 0,
+            subs: SmallVec::new(),
+        });
         let id = SignalId { idx, ver };
         if let Some(s) = rt.scopes.get_mut(scope.idx, scope.ver) {
             s.signals.push(id);
         }
-        Signal { id, _t: PhantomData }
+        Signal {
+            id,
+            _t: PhantomData,
+        }
     }
 
     /// Reads a signal, tracking it when a computation is running.
@@ -663,13 +696,22 @@ pub trait RtExt: Host {
     fn with<T: 'static, R>(&mut self, s: Signal<T>, f: impl FnOnce(&T) -> R) -> R {
         let rt = self.rt();
         rt.track(Src::Signal(s.id));
-        let slot = rt.signals.get(s.id.idx, s.id.ver).unwrap_or_else(|| panic!("read of a disposed signal {s:?}"));
-        f(slot.value.downcast_ref::<T>().expect("signal read with the wrong type"))
+        let slot = rt
+            .signals
+            .get(s.id.idx, s.id.ver)
+            .unwrap_or_else(|| panic!("read of a disposed signal {s:?}"));
+        f(slot
+            .value
+            .downcast_ref::<T>()
+            .expect("signal read with the wrong type"))
     }
 
     /// Reads a signal without tracking it.
     fn peek<T: Clone + 'static>(&self, s: Signal<T>) -> Option<T> {
-        self.rt_ref().signals.get(s.id.idx, s.id.ver).and_then(|sl| sl.value.downcast_ref::<T>().cloned())
+        self.rt_ref()
+            .signals
+            .get(s.id.idx, s.id.ver)
+            .and_then(|sl| sl.value.downcast_ref::<T>().cloned())
     }
 
     /// Writes a signal. An equal value changes nothing. During propagation the write is
@@ -677,7 +719,8 @@ pub trait RtExt: Host {
     fn set<T: PartialEq + 'static>(&mut self, s: Signal<T>, v: T) {
         let rt = self.rt();
         if rt.propagating {
-            rt.deferred.push(Deferred::Write(s.id, Box::new(v), eq_as::<T>));
+            rt.deferred
+                .push(Deferred::Write(s.id, Box::new(v), eq_as::<T>));
         } else {
             rt.apply_write(s.id, Box::new(v), eq_as::<T>);
         }
@@ -687,7 +730,8 @@ pub trait RtExt: Host {
     fn set_always<T: 'static>(&mut self, s: Signal<T>, v: T) {
         let rt = self.rt();
         if rt.propagating {
-            rt.deferred.push(Deferred::Write(s.id, Box::new(v), never_eq));
+            rt.deferred
+                .push(Deferred::Write(s.id, Box::new(v), never_eq));
         } else {
             rt.apply_write(s.id, Box::new(v), never_eq);
         }
@@ -718,31 +762,46 @@ pub trait RtExt: Host {
 
     /// A derived value: pulled when read, recomputed at most once per turn, and its readers
     /// are not marked when the new value equals the old one.
-    fn memo<T: PartialEq + 'static>(&mut self, mut f: impl FnMut(&mut Self) -> T + 'static) -> Memo<T> {
-        let body: MemoFn<Self> = Box::new(move |w: &mut Self, slot: &mut Option<Box<dyn Any>>| -> bool {
-            let new = f(w);
-            match slot {
-                Some(old) => {
-                    let old = old.downcast_mut::<T>().expect("memo type");
-                    if *old == new {
-                        false
-                    } else {
-                        *old = new;
+    fn memo<T: PartialEq + 'static>(
+        &mut self,
+        mut f: impl FnMut(&mut Self) -> T + 'static,
+    ) -> Memo<T> {
+        let body: MemoFn<Self> = Box::new(
+            move |w: &mut Self, slot: &mut Option<Box<dyn Any>>| -> bool {
+                let new = f(w);
+                match slot {
+                    Some(old) => {
+                        let old = old.downcast_mut::<T>().expect("memo type");
+                        if *old == new {
+                            false
+                        } else {
+                            *old = new;
+                            true
+                        }
+                    }
+                    None => {
+                        *slot = Some(Box::new(new));
                         true
                     }
                 }
-                None => {
-                    *slot = Some(Box::new(new));
-                    true
-                }
-            }
-        });
-        let id = create_comp(self, Body::Memo { f: Some(body), value: None, version: 0, subs: SmallVec::new() });
-        // A memo is computed lazily, on its first read.
+            },
+        );
+        let id = create_comp(
+            self,
+            Body::Memo {
+                f: Some(body),
+                value: None,
+                version: 0,
+                subs: SmallVec::new(),
+            },
+        );
         if let Some(slot) = self.rt().comps.get_mut(id.idx, id.ver) {
             slot.state = State::Dirty;
         }
-        Memo { id, _t: PhantomData }
+        Memo {
+            id,
+            _t: PhantomData,
+        }
     }
 
     /// Reads a memo, bringing it up to date first, and tracks it.
@@ -751,7 +810,13 @@ pub trait RtExt: Host {
         let rt = self.rt();
         rt.track(Src::Memo(m.id));
         match rt.comps.get(m.id.idx, m.id.ver) {
-            Some(CompSlot { body: Body::Memo { value: Some(v), .. }, .. }) => v.downcast_ref::<T>().expect("memo read with the wrong type").clone(),
+            Some(CompSlot {
+                body: Body::Memo { value: Some(v), .. },
+                ..
+            }) => v
+                .downcast_ref::<T>()
+                .expect("memo read with the wrong type")
+                .clone(),
             _ => panic!("read of a disposed memo {m:?}"),
         }
     }
@@ -861,12 +926,21 @@ pub trait RtExt: Host {
 
     /// Listens for `name` in the event boundary of the current scope; removed when the current
     /// scope is disposed.
-    fn listen(&mut self, name: EventName, action: impl FnMut(&mut Self, &EventMsg) + 'static) -> ListenerId {
+    fn listen(
+        &mut self,
+        name: EventName,
+        action: impl FnMut(&mut Self, &EventMsg) + 'static,
+    ) -> ListenerId {
         add_listener(self, name, Listen::Fn(Some(Box::new(action))))
     }
 
     /// Like [`RtExt::listen`], as a function pointer with four integers (no allocation).
-    fn listen_bind(&mut self, name: EventName, f: ListenBindFn<Self>, args: [u32; 4]) -> ListenerId {
+    fn listen_bind(
+        &mut self,
+        name: EventName,
+        f: ListenBindFn<Self>,
+        args: [u32; 4],
+    ) -> ListenerId {
         add_listener(self, name, Listen::Bind(f, args))
     }
 
@@ -881,7 +955,15 @@ pub trait RtExt: Host {
         }
         rt.emitted += 1;
         let boundary = find_boundary(rt, from, name);
-        rt.events.push((boundary, EventMsg { name, payload, origin: from, hop }));
+        rt.events.push((
+            boundary,
+            EventMsg {
+                name,
+                payload,
+                origin: from,
+                hop,
+            },
+        ));
     }
 
     /// Runs reactive turns until nothing is pending (`02b` §4.2 `flush`). Each turn: apply the
@@ -910,10 +992,13 @@ pub trait RtExt: Host {
             round += 1;
             rt.turn += 1;
             rt.stats.turns += 1;
-            // Propagate.
             rt.propagating = true;
             let mut q = std::mem::take(&mut rt.queue);
-            q.sort_by_key(|c| rt.comps.get(c.idx, c.ver).map_or((u32::MAX, u64::MAX), |s| (s.depth, s.order)));
+            q.sort_by_key(|c| {
+                rt.comps
+                    .get(c.idx, c.ver)
+                    .map_or((u32::MAX, u64::MAX), |s| (s.depth, s.order))
+            });
             for &c in &q {
                 if let Some(slot) = self.rt().comps.get_mut(c.idx, c.ver) {
                     slot.queued = false;
@@ -924,7 +1009,6 @@ pub trait RtExt: Host {
             }
             let rt = self.rt();
             rt.propagating = false;
-            // Deliver events queued so far; events they emit wait for the next round.
             let events = std::mem::take(&mut rt.events);
             for (b, msg) in events {
                 deliver(self, b, &msg);
@@ -943,7 +1027,11 @@ fn add_listener<W: Host>(w: &mut W, name: EventName, action: Listen<W>) -> Liste
     let rt = w.rt();
     let owner = rt.current_scope();
     let boundary = find_boundary(rt, owner, name);
-    let (idx, ver) = rt.listeners.insert(ListenerSlot { name, boundary, action });
+    let (idx, ver) = rt.listeners.insert(ListenerSlot {
+        name,
+        boundary,
+        action,
+    });
     let id = ListenerId { idx, ver };
     rt.index.entry((boundary, name)).or_default().push(id);
     if let Some(sl) = rt.scopes.get_mut(owner.idx, owner.ver) {
@@ -1010,7 +1098,18 @@ fn create_comp<W: Host>(w: &mut W, body: Body<W>) -> CompId {
     let depth = rt.scopes.get(scope.idx, scope.ver).map_or(0, |s| s.depth);
     rt.order += 1;
     let order = rt.order;
-    let (idx, ver) = rt.comps.insert(CompSlot { body, state: State::Clean, deps: SmallVec::new(), scope, owned: None, depth, order, ran_turn: u64::MAX, queued: false, running: false });
+    let (idx, ver) = rt.comps.insert(CompSlot {
+        body,
+        state: State::Clean,
+        deps: SmallVec::new(),
+        scope,
+        owned: None,
+        depth,
+        order,
+        ran_turn: u64::MAX,
+        queued: false,
+        running: false,
+    });
     let id = CompId { idx, ver };
     if let Some(s) = rt.scopes.get_mut(scope.idx, scope.ver) {
         s.comps.push(id);
@@ -1065,7 +1164,6 @@ fn run_comp<W: Host>(w: &mut W, c: CompId) {
     slot.state = State::Clean;
     slot.running = true;
     let owned = slot.owned.take();
-    // What the computation created in its previous run goes first.
     if let Some(s) = owned {
         dispose_scope(w, s, true);
     }
@@ -1091,7 +1189,10 @@ fn run_comp<W: Host>(w: &mut W, c: CompId) {
     if let Some(cb) = &mut rt.on_run {
         cb(c, turn);
     }
-    let saved_tracking = rt.tracking.replace(Tracking { comp: c, deps: SmallVec::new() });
+    let saved_tracking = rt.tracking.replace(Tracking {
+        comp: c,
+        deps: SmallVec::new(),
+    });
     let saved_owner = rt.owner_comp.replace(c);
     let mut changed = false;
     let taken = match taken {
@@ -1115,14 +1216,21 @@ fn run_comp<W: Host>(w: &mut W, c: CompId) {
     debug_assert!(tracking.as_ref().is_none_or(|t| t.comp == c));
     let deps = tracking.map(|t| t.deps).unwrap_or_default();
     let Some(slot) = rt.comps.get_mut(c.idx, c.ver) else {
-        // Disposed while running: the closure is dropped here.
         return;
     };
     slot.running = false;
     let mut memo_subs = None;
     match (&mut slot.body, taken) {
         (Body::Effect(f), Taken::Effect(g)) => *f = Some(g),
-        (Body::Memo { f, value, version, subs }, Taken::Memo(g, v)) => {
+        (
+            Body::Memo {
+                f,
+                value,
+                version,
+                subs,
+            },
+            Taken::Memo(g, v),
+        ) => {
             *f = Some(g);
             *value = v;
             if changed {
@@ -1134,8 +1242,6 @@ fn run_comp<W: Host>(w: &mut W, c: CompId) {
     }
     rt.set_deps(c, deps);
     if let Some(subs) = memo_subs {
-        // The value moved: readers that were only checking must run. A reader that is running
-        // right now is reading the new value already.
         for s in subs {
             if let Some(sl) = rt.comps.get_mut(s.idx, s.ver)
                 && sl.state != State::Dirty
@@ -1182,7 +1288,6 @@ fn dispose_scope<W: Host>(w: &mut W, s: ScopeId, remove: bool) {
     for sig in signals {
         rt.signals.remove(sig.idx, sig.ver);
     }
-    // Rows and clean-ups last, in reverse order of registration.
     for o in owned.into_iter().rev() {
         match o {
             Owned::Node(n) => w.release_node(n),
@@ -1248,7 +1353,11 @@ mod tests {
     }
 
     fn world() -> W {
-        W { rt: Rt::new(), log: Rc::default(), released: Vec::new() }
+        W {
+            rt: Rt::new(),
+            log: Rc::default(),
+            released: Vec::new(),
+        }
     }
 
     #[test]
@@ -1265,7 +1374,11 @@ mod tests {
         w.set(a, 10);
         w.set(b, 20);
         w.flush();
-        assert_eq!(*w.log.borrow(), vec!["sum 3", "sum 30"], "two writes, one run");
+        assert_eq!(
+            *w.log.borrow(),
+            vec!["sum 3", "sum 30"],
+            "two writes, one run"
+        );
         w.set(a, 10);
         w.flush();
         assert_eq!(w.log.borrow().len(), 2, "an equal value changes nothing");
@@ -1283,7 +1396,11 @@ mod tests {
         });
         w.set(a, 5);
         w.flush();
-        assert_eq!(*w.log.borrow(), vec!["p1"], "parity unchanged: the effect does not run");
+        assert_eq!(
+            *w.log.borrow(),
+            vec!["p1"],
+            "parity unchanged: the effect does not run"
+        );
         w.set(a, 6);
         w.flush();
         assert_eq!(*w.log.borrow(), vec!["p1", "p0"]);
@@ -1345,8 +1462,20 @@ mod tests {
         });
         assert_eq!(w.rt.readers(src.id).len(), 1);
         w.dispose(s);
-        assert_eq!(w.rt.live(), LiveCounts { signals: 1, comps: 0, scopes: 1, listeners: 0 });
-        assert_eq!(w.rt.readers(src.id).len(), 0, "the effect no longer reads src");
+        assert_eq!(
+            w.rt.live(),
+            LiveCounts {
+                signals: 1,
+                comps: 0,
+                scopes: 1,
+                listeners: 0
+            }
+        );
+        assert_eq!(
+            w.rt.readers(src.id).len(),
+            0,
+            "the effect no longer reads src"
+        );
         assert_eq!(w.released, vec![42]);
         assert_eq!(*w.log.borrow(), vec!["cleanup"]);
     }
@@ -1377,19 +1506,22 @@ mod tests {
         w.set_boundary(item_b, Some(Boundary::Names(smallvec::smallvec![ping])));
         let log = w.log.clone();
         w.within(item_a, |w| {
-            w.listen(ping, move |_, m| log.borrow_mut().push(format!("a hears {}", m.payload.downcast_ref::<i32>().unwrap())));
+            w.listen(ping, move |_, m| {
+                log.borrow_mut().push(format!(
+                    "a hears {}",
+                    m.payload.downcast_ref::<i32>().unwrap()
+                ))
+            });
         });
         let log = w.log.clone();
         let inner_b = w.new_scope_in(item_b);
         w.within(inner_b, |w| {
             w.listen(ping, move |_, _| log.borrow_mut().push("b hears".into()));
         });
-        // From the canvas: only listeners whose boundary is the canvas hear it.
         w.emit(item_a, ping, Rc::new(1));
         assert!(w.log.borrow().is_empty(), "queued, not delivered at once");
         w.flush();
         assert_eq!(*w.log.borrow(), vec!["a hears 1"]);
-        // From inside b's boundary: only b.
         w.emit(inner_b, ping, Rc::new(2));
         w.flush();
         assert_eq!(*w.log.borrow(), vec!["a hears 1", "b hears"]);
@@ -1427,7 +1559,11 @@ mod tests {
         }
         w.emit(root, ping, Rc::new(()));
         w.flush();
-        assert!(*count.borrow() <= 4 * MAX_EVENTS_PER_FLUSH, "{}", count.borrow());
+        assert!(
+            *count.borrow() <= 4 * MAX_EVENTS_PER_FLUSH,
+            "{}",
+            count.borrow()
+        );
         assert!(w.rt.stats.events_dropped > 0);
         assert!(!w.rt.pending());
     }
@@ -1435,7 +1571,13 @@ mod tests {
     #[test]
     fn bindings_run_without_closures() {
         fn bump(w: &mut W, a: [u32; 4]) {
-            let s: Signal<u32> = Signal { id: SignalId { idx: a[0], ver: a[1] }, _t: PhantomData };
+            let s: Signal<u32> = Signal {
+                id: SignalId {
+                    idx: a[0],
+                    ver: a[1],
+                },
+                _t: PhantomData,
+            };
             let v = w.get(s);
             w.log.borrow_mut().push(format!("bind {v} {}", a[2]));
         }

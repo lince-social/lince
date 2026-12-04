@@ -18,9 +18,9 @@
 use super::ItemControls;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual, rgba};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{layer, CoverRect, ItemId, Placed, Pose, Visible};
+use lince_content::vocab::{CoverRect, ItemId, Placed, Pose, Visible, layer};
 use lince_content::world::{Builder, DeclareAt, World};
 use lince_controls::look::{self, BODY, INK, MUTED};
 use std::cell::{Cell, RefCell};
@@ -71,7 +71,11 @@ impl Ask {
     }
 
     fn explain(self) -> &'static str {
-        if self == Ask::Scratch { SCRATCH_EXPLAIN } else { COMPACT_EXPLAIN }
+        if self == Ask::Scratch {
+            SCRATCH_EXPLAIN
+        } else {
+            COMPACT_EXPLAIN
+        }
     }
 
     fn confirm(self) -> &'static str {
@@ -83,7 +87,11 @@ impl Ask {
     }
 
     fn cancel(self) -> &'static str {
-        if self == Ask::Scratch { SCRATCH_CANCEL } else { COMPACT_CANCEL }
+        if self == Ask::Scratch {
+            SCRATCH_CANCEL
+        } else {
+            COMPACT_CANCEL
+        }
     }
 }
 
@@ -107,7 +115,14 @@ pub struct ChooserState {
 
 impl ChooserState {
     pub fn new(w: &mut World) -> ChooserState {
-        ChooserState { item: Cell::new(None), workspace: Cell::new(0), free: Cell::new(None), asked: RefCell::new(None), chosen: w.signal(Vec::new()), status: w.signal(Arc::from("")) }
+        ChooserState {
+            item: Cell::new(None),
+            workspace: Cell::new(0),
+            free: Cell::new(None),
+            asked: RefCell::new(None),
+            chosen: w.signal(Vec::new()),
+            status: w.signal(Arc::from("")),
+        }
     }
 
     /// What the open dialog asks (tests).
@@ -118,7 +133,12 @@ impl ChooserState {
 
 /// Every member of a compact group, as the tab strips know them (untracked).
 fn grouped(w: &World, t: &ItemControls) -> Vec<Placed> {
-    t.tabs.strips().into_iter().filter_map(|(group, _, _)| t.tabs.state_of(group)).flat_map(|s| w.peek(s.members).unwrap_or_default()).collect()
+    t.tabs
+        .strips()
+        .into_iter()
+        .filter_map(|(group, _, _)| t.tabs.state_of(group))
+        .flat_map(|s| w.peek(s.members).unwrap_or_default())
+        .collect()
 }
 
 /// What can join `into`'s tile (CG13): the workspace's other elements and program windows that
@@ -174,7 +194,9 @@ pub fn open_scratch(w: &mut World, t: &Rc<ItemControls>) {
 fn still_there(w: &World, t: &ItemControls, target: Placed) -> bool {
     match target {
         Placed::Item(item) => w.items.contains_key(&item),
-        Placed::Window(window) => w.peek(t.model.windows).is_some_and(|ws| ws.iter().any(|(id, _)| *id == window)),
+        Placed::Window(window) => w
+            .peek(t.model.windows)
+            .is_some_and(|ws| ws.iter().any(|(id, _)| *id == window)),
     }
 }
 
@@ -187,7 +209,9 @@ fn open(w: &mut World, t: &Rc<ItemControls>, ask: Ask, candidates: Candidates) {
             st.free.set(None);
             id
         }
-        _ => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
+        _ => w
+            .alloc_item()
+            .unwrap_or_else(lince_controls::screen::next_item),
     };
     st.item.set(Some(item));
     st.workspace.set(workspace);
@@ -195,7 +219,17 @@ fn open(w: &mut World, t: &Rc<ItemControls>, ask: Ask, candidates: Candidates) {
     w.set(st.chosen, Vec::new());
     w.set(st.status, Arc::from(""));
     w.set(t.controls.status, Arc::from(""));
-    w.declare(item, ask.heading(), dialog(t.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: NATURAL, layer: layer::TUTORIAL });
+    w.declare(
+        item,
+        ask.heading(),
+        dialog(t.clone()),
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(0.0, 0.0),
+            size: NATURAL,
+            layer: layer::TUTORIAL,
+        },
+    );
     w.fill(item, Some(CoverRect::Output));
     w.set_visible(item, Visible::Shown(true));
     w.modal(item, true);
@@ -216,18 +250,34 @@ pub fn close(w: &mut World, t: &ItemControls) {
 /// Carries out the open chooser's choice, or says why not and stays open (CG14, CG16, CG17).
 fn confirm(w: &mut World, t: &Rc<ItemControls>) {
     let st = &t.chooser;
-    let Some((ask, candidates)) = st.asked.borrow().clone() else { return };
+    let Some((ask, candidates)) = st.asked.borrow().clone() else {
+        return;
+    };
     let chosen = w.peek(st.chosen).unwrap_or_default();
     if chosen.is_empty() {
-        w.set(st.status, Arc::from(if ask == Ask::Scratch { NO_SCRATCH_CHOSEN } else { NONE_CHOSEN }));
+        w.set(
+            st.status,
+            Arc::from(if ask == Ask::Scratch {
+                NO_SCRATCH_CHOSEN
+            } else {
+                NONE_CHOSEN
+            }),
+        );
         return;
     }
     match ask {
         Ask::Compact { into, .. } => {
-            // In the order listed (CG16); a choice that changed meanwhile keeps the dialog open.
             let grouped = grouped(w, t);
-            let members: Vec<Placed> = candidates.iter().map(|c| c.0).filter(|p| chosen.contains(p)).collect();
-            if !still_there(w, t, into) || members.iter().any(|p| !still_there(w, t, *p) || grouped.contains(p)) {
+            let members: Vec<Placed> = candidates
+                .iter()
+                .map(|c| c.0)
+                .filter(|p| chosen.contains(p))
+                .collect();
+            if !still_there(w, t, into)
+                || members
+                    .iter()
+                    .any(|p| !still_there(w, t, *p) || grouped.contains(p))
+            {
                 w.set(st.status, Arc::from(CHANGED));
                 return;
             }
@@ -250,28 +300,88 @@ fn confirm(w: &mut World, t: &Rc<ItemControls>) {
 fn dialog(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         let st = &t.chooser;
-        let Some((ask, candidates)) = st.asked.borrow().clone() else { return };
-        // The screen behind is dimmed; a press on it does nothing (the dialog is modal).
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
-        w.set_visual(root, Visual { fill: DIM, ..Visual::NONE });
-        let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [12.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.96)).gap(8.0) }, Visual { fill: look::SURFACE, radius: 8.0, ..Visual::NONE });
-        w.semantics(card, Semantics { role: Role::Dialog, name: Some(ask.heading().into()), modal: true, ..Default::default() });
+        let Some((ask, candidates)) = st.asked.borrow().clone() else {
+            return;
+        };
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .align(Align::Centre, Align::Centre),
+        );
+        w.set_visual(
+            root,
+            Visual {
+                fill: DIM,
+                ..Visual::NONE
+            },
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                max: [WIDTH, f32::INFINITY],
+                padding: [12.0; 4],
+                ..LayoutStyle::column().w(Sizing::Fill(0.96)).gap(8.0)
+            },
+            Visual {
+                fill: look::SURFACE,
+                radius: 8.0,
+                ..Visual::NONE
+            },
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Dialog,
+                name: Some(ask.heading().into()),
+                modal: true,
+                ..Default::default()
+            },
+        );
         look::block_input(w, card);
-        w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), ask.heading());
+        w.label(
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(22.0, INK),
+            ask.heading(),
+        );
         look::paragraph(w, card, BODY, MUTED, ask.explain());
-        // The candidates, in a list that scrolls: a check box each; a scratch item is one choice.
-        let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).scroll_y();
+        let mut sl = LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fit)
+            .scroll_y();
         sl.max[1] = LIST_MAX;
         let scroll = w.node(card, NodeKind::Scroll, sl, Visual::NONE);
-        let list = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(6.0), Visual::NONE);
-        w.semantics(list, Semantics { role: Role::List, name: Some("Existing items".into()), ..Default::default() });
+        let list = w.node(
+            scroll,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fit)
+                .gap(6.0),
+            Visual::NONE,
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some("Existing items".into()),
+                ..Default::default()
+            },
+        );
         let chosen: Signal<Vec<Placed>> = st.chosen;
         let single = ask == Ask::Scratch;
         let mut controls: Vec<NodeIdx> = Vec::new();
         for (k, (target, name)) in candidates.into_iter().enumerate() {
-            let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0), look::control_visual());
+            let row = w.node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0),
+                look::control_visual(),
+            );
             let shown = name.clone();
-            // A button first: the computation below then says it is a check box, and its state.
             look::make_button(w, row, Some(name), move |w| {
                 let mut c = w.peek(chosen).unwrap_or_default();
                 match c.iter().position(|p| *p == target) {
@@ -283,24 +393,63 @@ fn dialog(t: Rc<ItemControls>) -> Builder {
                 }
                 w.set(chosen, c);
             });
-            w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| {
-                let on = w.with(chosen, |c| c.contains(&target));
-                // The row says its state to assistive technology with the same computation.
-                w.semantics(row, Semantics { role: Role::CheckBox, name: Some(shown.clone()), checked: Some(on), ..Default::default() });
-                format!("{} {} · {}", if on { "✓" } else { "□" }, k + 1, shown).into()
-            });
+            w.bound_label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(BODY, INK),
+                move |w| {
+                    let on = w.with(chosen, |c| c.contains(&target));
+                    w.semantics(
+                        row,
+                        Semantics {
+                            role: Role::CheckBox,
+                            name: Some(shown.clone()),
+                            checked: Some(on),
+                            ..Default::default()
+                        },
+                    );
+                    format!("{} {} · {}", if on { "✓" } else { "□" }, k + 1, shown).into()
+                },
+            );
             controls.push(row);
         }
         let status = st.status;
-        let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, MUTED), move |w| w.get(status));
-        w.semantics(line, Semantics { role: Role::Label, name: Some("Chooser status".into()), live: Some(Live::Polite), ..Default::default() });
-        let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)) }, s, f);
+        let line = w.bound_label(
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, MUTED),
+            move |w| w.get(status),
+        );
+        w.semantics(
+            line,
+            Semantics {
+                role: Role::Label,
+                name: Some("Chooser status".into()),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
+        let button = |w: &mut World, s: &str, f: Box<dyn Fn(&mut World)>| {
+            look::boxed_button(
+                w,
+                card,
+                LayoutStyle {
+                    min: [0.0, 40.0],
+                    ..LayoutStyle::row().w(Sizing::Fill(1.0))
+                },
+                s,
+                f,
+            )
+        };
         let item_controls = t.clone();
-        let confirm_button = button(w, ask.confirm(), Box::new(move |w| confirm(w, &item_controls)));
+        let confirm_button = button(
+            w,
+            ask.confirm(),
+            Box::new(move |w| confirm(w, &item_controls)),
+        );
         let item_controls = t.clone();
         let cancel = button(w, ask.cancel(), Box::new(move |w| close(w, &item_controls)));
         controls.extend([confirm_button, cancel]);
-        // Escape cancels from any control (CG15).
         for b in controls {
             let item_controls = t.clone();
             look::on_key(w, b, move |w, _n, ks, _repeat| {
@@ -311,7 +460,6 @@ fn dialog(t: Rc<ItemControls>) -> Builder {
                 false
             });
         }
-        // The keyboard starts on Cancel (CG15).
         w.set_focus(Some(cancel));
     })
 }

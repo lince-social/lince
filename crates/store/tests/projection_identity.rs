@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn identity, fn projection_cache_requires_matching_explicit_identity_on_every_path, fn
-//   reopening_storage_does_not_implicitly_trust_a_persisted_projection.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 19.
 
 #![cfg(test)]
 

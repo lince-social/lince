@@ -1,5 +1,6 @@
+use std::collections::HashSet;
+#[cfg(feature = "measure")]
 use std::{
-    collections::HashSet,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -8,11 +9,13 @@ use std::{
 };
 
 use nucleus::sync::{Direction, Instance, Outcome, Update};
+#[cfg(feature = "measure")]
 use sqlx::Executor;
 
 use super::*;
 use crate::{Store, write_tx};
 
+#[cfg(feature = "measure")]
 const LEGACY_QUERY: &str = "DELETE FROM sync_activity WHERE at <= ? - (SELECT seconds FROM sync_history_policy WHERE id = 1) OR seq NOT IN (SELECT seq FROM sync_activity ORDER BY seq DESC LIMIT (SELECT max_entries FROM sync_history_policy WHERE id = 1))";
 
 type Entry = (i64, i64, String, String);
@@ -163,8 +166,9 @@ async fn retention_preserves_newest_entries_and_exact_age_boundary_with_sequence
     }
 }
 
+#[cfg(feature = "measure")]
 #[tokio::test]
-#[ignore = "private file-backed history retention comparison"]
+#[ignore = "private file-backed history retention comparison: a measurement, build with --features measure"]
 async fn file_backed_retention_query_probe() {
     let directory = tempfile::tempdir().unwrap();
     let url = format!(

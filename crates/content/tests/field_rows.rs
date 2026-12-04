@@ -5,9 +5,9 @@
 //! field as before.
 
 use lince_content::bus::{FieldCatalogue, Patch, Value};
-use lince_content::harness::{headless_content, StageDouble};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::text::face_from_bytes;
 use lince_content::text::keys::keysym;
 use lince_content::world::{FieldBinding, World};
@@ -16,7 +16,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 fn double() -> StageDouble {
     let mut db = FontDb::default();
@@ -28,11 +31,18 @@ fn double() -> StageDouble {
 }
 
 fn ink(size: f32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour: rgba(20, 22, 28, 255) }
+    TextStyle {
+        face: 0,
+        size,
+        line_height: 1.3,
+        colour: rgba(20, 22, 28, 255),
+    }
 }
 
 fn body(paragraphs: usize) -> String {
-    (0..paragraphs).map(|k| format!("Paragraph {k}, some text.\n")).collect()
+    (0..paragraphs)
+        .map(|k| format!("Paragraph {k}, some text.\n"))
+        .collect()
 }
 
 /// An editor as a Record view's description has it: a scroll container 280 px tall holding a
@@ -40,18 +50,47 @@ fn body(paragraphs: usize) -> String {
 fn editor(d: &mut StageDouble, text: &str, binding: FieldBinding) -> NodeIdx {
     let field = Rc::new(Cell::new(0));
     let (f2, text) = (field.clone(), text.to_string());
-    d.w().add_item(1, "Editor", Rc::new(move |w: &mut World, _, root| {
-        let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(280.0)).scroll_y(), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
-        let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, ink(14.0), binding, true);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Body".into()), ..Default::default() });
-        if let Some(fs) = w.fields.get_mut(&f) {
-            fs.field.max_chars = 100_000;
-        }
-        if binding == FieldBinding::Local {
-            w.set_field_text(f, &text);
-        }
-        f2.set(f);
-    }));
+    d.w().add_item(
+        1,
+        "Editor",
+        Rc::new(move |w: &mut World, _, root| {
+            let scroll = w.node(
+                root,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(280.0))
+                    .scroll_y(),
+                Visual {
+                    fill: rgba(255, 255, 255, 255),
+                    ..Visual::NONE
+                },
+            );
+            let f = w.field(
+                scroll,
+                LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+                Visual::NONE,
+                ink(14.0),
+                binding,
+                true,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some("Body".into()),
+                    ..Default::default()
+                },
+            );
+            if let Some(fs) = w.fields.get_mut(&f) {
+                fs.field.max_chars = 100_000;
+            }
+            if binding == FieldBinding::Local {
+                w.set_field_text(f, &text);
+            }
+            f2.set(f);
+        }),
+    );
     d.place(1, [0.0, 0.0], [520.0, 400.0], Lod::Live);
     d.pump();
     field.get()
@@ -59,7 +98,11 @@ fn editor(d: &mut StageDouble, text: &str, binding: FieldBinding) -> NodeIdx {
 
 /// The paragraphs that have rows.
 fn rows(d: &StageDouble, f: NodeIdx) -> (u32, u32) {
-    d.c.w.fields[&f].rows.as_ref().expect("a multi-line field has rows").range()
+    d.c.w.fields[&f]
+        .rows
+        .as_ref()
+        .expect("a multi-line field has rows")
+        .range()
 }
 
 fn focus(d: &mut StageDouble, f: NodeIdx) {
@@ -83,44 +126,78 @@ fn a_key_lays_out_and_draws_the_paragraph_it_is_in() {
     let f = editor(&mut d, &text, FieldBinding::Local);
     let (first, last) = rows(&d, f);
     assert_eq!(first, 0);
-    assert!((15..80).contains(&last), "the paragraphs in view and a margin have rows, of 2,000: {last}");
+    assert!(
+        (15..80).contains(&last),
+        "the paragraphs in view and a margin have rows, of 2,000: {last}"
+    );
     let laid = d.c.w.text.stats.paragraphs;
     assert!(laid < 120, "only those were laid out: {laid}");
-    // The field is as tall as its text: laid-out paragraphs at their height, the rest estimated.
     let h = d.c.w.rows.lbox[f as usize].h;
-    assert!((h - 2_001.0 * 18.2 - 12.0).abs() < 40.0, "the field's height: {h}");
-    // A press on the third paragraph puts the caret there.
+    assert!(
+        (h - 2_001.0 * 18.2 - 12.0).abs() < 40.0,
+        "the field's height: {h}"
+    );
     let r = d.node_rect(f).unwrap();
     d.click_at([r[0] + 60.0, r[1] + 6.0 + 2.0 * 18.2 + 9.0]);
     d.pump();
     let caret = d.c.w.fields[&f].field.selection_bytes().0;
     let third = text.find("Paragraph 2,").unwrap();
-    assert!(caret > third && caret < third + 24, "the caret in the third paragraph: {caret} (it starts at {third})");
-    // A key: one paragraph laid out; its row and the field's own chunk (the selection) drawn.
-    let (laid, chunks, prims, built) = (d.c.w.text.stats.paragraphs, d.c.w.stats.chunks_encoded, d.c.w.stats.prims_encoded, d.c.w.stats.nodes_built);
+    assert!(
+        caret > third && caret < third + 24,
+        "the caret in the third paragraph: {caret} (it starts at {third})"
+    );
+    let (laid, chunks, prims, built) = (
+        d.c.w.text.stats.paragraphs,
+        d.c.w.stats.chunks_encoded,
+        d.c.w.stats.prims_encoded,
+        d.c.w.stats.nodes_built,
+    );
     d.type_keys("x");
     d.pump();
-    assert_eq!(d.c.w.text.stats.paragraphs - laid, 1, "one paragraph laid out for a key");
-    assert!(d.c.w.stats.chunks_encoded - chunks <= 2, "its row and the field's chunk: {}", d.c.w.stats.chunks_encoded - chunks);
-    assert!(d.c.w.stats.prims_encoded - prims < 40, "a paragraph's glyphs, not the text's: {}", d.c.w.stats.prims_encoded - prims);
+    assert_eq!(
+        d.c.w.text.stats.paragraphs - laid,
+        1,
+        "one paragraph laid out for a key"
+    );
+    assert!(
+        d.c.w.stats.chunks_encoded - chunks <= 2,
+        "its row and the field's chunk: {}",
+        d.c.w.stats.chunks_encoded - chunks
+    );
+    assert!(
+        d.c.w.stats.prims_encoded - prims < 40,
+        "a paragraph's glyphs, not the text's: {}",
+        d.c.w.stats.prims_encoded - prims
+    );
     assert_eq!(d.c.w.stats.nodes_built, built, "no row made");
     assert_eq!(d.c.w.field_text(f).map(str::len), Some(text.len() + 1));
-    // An arrow key: nothing laid out; the caret is moved, no text drawn.
     let (laid, prims) = (d.c.w.text.stats.paragraphs, d.c.w.stats.prims_encoded);
     key(&mut d, keysym::RIGHT, 0);
     key(&mut d, keysym::DOWN, 0);
-    assert_eq!(d.c.w.text.stats.paragraphs, laid, "a caret that moves lays nothing out");
-    assert!(d.c.w.stats.prims_encoded - prims <= 4, "and draws no text: {}", d.c.w.stats.prims_encoded - prims);
-    // A line break: two paragraphs of one; the rows below move and are not drawn again.
+    assert_eq!(
+        d.c.w.text.stats.paragraphs, laid,
+        "a caret that moves lays nothing out"
+    );
+    assert!(
+        d.c.w.stats.prims_encoded - prims <= 4,
+        "and draws no text: {}",
+        d.c.w.stats.prims_encoded - prims
+    );
     let (chunks, prims) = (d.c.w.stats.chunks_encoded, d.c.w.stats.prims_encoded);
     key(&mut d, keysym::RETURN, 0);
     assert_eq!(d.c.w.fields[&f].field.area().para_count(), 2_002);
-    assert!(d.c.w.stats.chunks_encoded - chunks <= 4, "the two paragraphs, the field's chunk: {}", d.c.w.stats.chunks_encoded - chunks);
-    assert!(d.c.w.stats.prims_encoded - prims < 60, "{}", d.c.w.stats.prims_encoded - prims);
-    // Backspace joins them again.
+    assert!(
+        d.c.w.stats.chunks_encoded - chunks <= 4,
+        "the two paragraphs, the field's chunk: {}",
+        d.c.w.stats.chunks_encoded - chunks
+    );
+    assert!(
+        d.c.w.stats.prims_encoded - prims < 60,
+        "{}",
+        d.c.w.stats.prims_encoded - prims
+    );
     key(&mut d, keysym::BACKSPACE, 0);
     assert_eq!(d.c.w.fields[&f].field.area().para_count(), 2_001);
-    // What is drawn is the text: every row's glyphs are there.
     assert!(d.glyph_count(1) > 300, "{}", d.glyph_count(1));
 }
 
@@ -132,39 +209,53 @@ fn rows_follow_the_scroll_container_and_the_caret_is_brought_into_view() {
     let text = body(2_000);
     let f = editor(&mut d, &text, FieldBinding::Local);
     let r = d.node_rect(f).unwrap();
-    // The wheel, 60 lines down.
     for _ in 0..10 {
-        assert!(d.wheel([r[0] + 40.0, r[1] + 100.0], 6.0 * 18.2), "the scroll container takes the wheel");
+        assert!(
+            d.wheel([r[0] + 40.0, r[1] + 100.0], 6.0 * 18.2),
+            "the scroll container takes the wheel"
+        );
         d.pump();
     }
     let (first, last) = rows(&d, f);
-    assert!(first > 30 && first < 60 && last > 75, "the rows are where the viewport is: {first}..={last}");
+    assert!(
+        first > 30 && first < 60 && last > 75,
+        "the rows are where the viewport is: {first}..={last}"
+    );
     let live = d.c.w.rows.len();
-    // The caret to the text's end: the container is asked to show it, and the rows are there.
     focus(&mut d, f);
     key(&mut d, keysym::END, Mods::CTRL);
     d.pump();
     let (first, last) = rows(&d, f);
     assert_eq!(last, 2_000, "the last paragraph has a row");
     assert!(first > 1_950, "{first}");
-    assert!(d.c.w.rows.len() <= live + 40, "rows are reused, not kept: {} from {live}", d.c.w.rows.len());
-    // The caret's node is inside the viewport.
+    assert!(
+        d.c.w.rows.len() <= live + 40,
+        "rows are reused, not kept: {} from {live}",
+        d.c.w.rows.len()
+    );
     let caret = d.c.w.fields[&f].rows.as_ref().unwrap().caret;
-    assert!(d.visible(caret) || d.node_rect(caret).is_some_and(|c| c[1] >= r[1] - 1.0), "the caret is shown");
+    assert!(
+        d.visible(caret) || d.node_rect(caret).is_some_and(|c| c[1] >= r[1] - 1.0),
+        "the caret is shown"
+    );
     let c = d.node_rect(caret).unwrap();
     let scroll_box = d.node_rect(d.c.w.rows.parent[f as usize]).unwrap();
-    assert!(c[1] >= scroll_box[1] - 0.5 && c[1] + c[3] <= scroll_box[1] + scroll_box[3] + 0.5, "the caret {c:?} inside the viewport {scroll_box:?}");
-    // Typing there changes the end of the text.
+    assert!(
+        c[1] >= scroll_box[1] - 0.5 && c[1] + c[3] <= scroll_box[1] + scroll_box[3] + 0.5,
+        "the caret {c:?} inside the viewport {scroll_box:?}"
+    );
     d.type_keys("z");
     d.pump();
     assert!(d.c.w.field_text(f).unwrap().ends_with("\nz"));
-    // Select all, then a key: one paragraph, one row.
     key(&mut d, keysym::LOWER_A, Mods::CTRL);
     d.type_keys("y");
     d.pump();
     assert_eq!(d.c.w.field_text(f), Some("y"));
     assert_eq!(rows(&d, f), (0, 0));
-    assert!(d.c.w.rows.lbox[f as usize].h < 40.0, "the field is one line tall again");
+    assert!(
+        d.c.w.rows.lbox[f as usize].h < 40.0,
+        "the field is one line tall again"
+    );
 }
 
 /// A field on a text session: its edits are the session's operations, another replica's edit
@@ -173,8 +264,20 @@ fn rows_follow_the_scroll_container_and_the_caret_is_brought_into_view() {
 fn a_session_field_edits_undoes_and_takes_remote_operations_by_paragraph() {
     let mut d = double();
     let text = body(300);
-    d.w().store_patch(&Patch { record: 7, rev: 1, field: 2, value: Value::Text(text.clone().into()) });
-    let f = editor(&mut d, &text, FieldBinding::Cell { record: 7, field: 2 });
+    d.w().store_patch(&Patch {
+        record: 7,
+        rev: 1,
+        field: 2,
+        value: Value::Text(text.clone().into()),
+    });
+    let f = editor(
+        &mut d,
+        &text,
+        FieldBinding::Cell {
+            record: 7,
+            field: 2,
+        },
+    );
     assert_eq!(d.c.w.field_text(f), Some(text.as_str()));
     focus(&mut d, f);
     key(&mut d, keysym::HOME, Mods::CTRL);
@@ -185,23 +288,45 @@ fn a_session_field_edits_undoes_and_takes_remote_operations_by_paragraph() {
     d.pump();
     let now = d.c.w.field_text(f).unwrap().to_string();
     assert!(now.starts_with("ab\ncParagraph 0,"), "{:?}", &now[..24]);
-    assert_eq!(&*d.c.w.cell(7, 2).display(), now.as_str(), "the cell shows the session's text");
-    // Another view's edit of the same text (a remote operation), far below: one paragraph.
+    assert_eq!(
+        &*d.c.w.cell(7, 2).display(),
+        now.as_str(),
+        "the cell shows the session's text"
+    );
     let at = now.find("Paragraph 200,").unwrap();
     let laid = d.c.w.text.stats.paragraphs;
     d.w().edit_text(7, 2, at, 9, "Section");
     d.pump();
-    assert!(d.c.w.field_text(f).unwrap().contains("\nSection 200, some text.\n"));
-    assert!(d.c.w.text.stats.paragraphs - laid <= 1, "a paragraph out of view is not laid out: {}", d.c.w.text.stats.paragraphs - laid);
-    assert_eq!(d.c.w.fields[&f].field.selection_bytes().0, 4, "the caret keeps its place");
-    // Undo, step by step: the other view's edit, "c", the break, "ab".
+    assert!(
+        d.c.w
+            .field_text(f)
+            .unwrap()
+            .contains("\nSection 200, some text.\n")
+    );
+    assert!(
+        d.c.w.text.stats.paragraphs - laid <= 1,
+        "a paragraph out of view is not laid out: {}",
+        d.c.w.text.stats.paragraphs - laid
+    );
+    assert_eq!(
+        d.c.w.fields[&f].field.selection_bytes().0,
+        4,
+        "the caret keeps its place"
+    );
     for _ in 0..4 {
         key(&mut d, keysym::LOWER_Z, Mods::CTRL);
     }
-    assert_eq!(d.c.w.field_text(f), Some(text.as_str()), "undone to the text it began with");
+    assert_eq!(
+        d.c.w.field_text(f),
+        Some(text.as_str()),
+        "undone to the text it began with"
+    );
     assert_eq!(d.c.w.fields[&f].field.area().para_count(), 301);
     key(&mut d, keysym::LOWER_Z, Mods::CTRL | Mods::SHIFT);
-    assert!(d.c.w.field_text(f).unwrap().starts_with("abParagraph 0,"), "redone");
+    assert!(
+        d.c.w.field_text(f).unwrap().starts_with("abParagraph 0,"),
+        "redone"
+    );
 }
 
 /// The input method composes inside a paragraph: the preedit is shown underlined in that
@@ -215,21 +340,45 @@ fn the_input_method_composes_in_a_paragraph() {
     key(&mut d, keysym::HOME, Mods::CTRL);
     key(&mut d, keysym::DOWN, 0);
     let glyphs = d.glyph_count(1);
-    d.ime(ImeEvent::Preedit { text: "nih".into(), cursor: Some((3, 3)) });
+    d.ime(ImeEvent::Preedit {
+        text: "nih".into(),
+        cursor: Some((3, 3)),
+    });
     d.pump();
-    assert_eq!(d.c.w.field_text(f), Some(text.as_str()), "a preedit is not text");
+    assert_eq!(
+        d.c.w.field_text(f),
+        Some(text.as_str()),
+        "a preedit is not text"
+    );
     assert!(d.c.w.fields[&f].field.is_composing());
-    assert_eq!(d.glyph_count(1), glyphs + 3, "the preedit is drawn in its paragraph");
+    assert_eq!(
+        d.glyph_count(1),
+        glyphs + 3,
+        "the preedit is drawn in its paragraph"
+    );
     let ime = d.ime.clone().expect("the input method's state");
-    assert!(ime.caret[1] > 18.0 && ime.caret[1] < 40.0, "its popup avoids the second line: {:?}", ime.caret);
-    d.ime(ImeEvent::Commit { text: "日本".into() });
+    assert!(
+        ime.caret[1] > 18.0 && ime.caret[1] < 40.0,
+        "its popup avoids the second line: {:?}",
+        ime.caret
+    );
+    d.ime(ImeEvent::Commit {
+        text: "日本".into(),
+    });
     d.pump();
     assert!(d.c.w.field_text(f).unwrap().contains("\n日本Paragraph 1,"));
     assert!(!d.c.w.fields[&f].field.is_composing());
-    // What surrounds the caret is given whole for a short text.
-    let (around, head, _) = d.ime.clone().unwrap().surrounding.expect("the surrounding text");
+    let (around, head, _) = d
+        .ime
+        .clone()
+        .unwrap()
+        .surrounding
+        .expect("the surrounding text");
     assert_eq!(&*around, d.c.w.field_text(f).unwrap());
-    assert_eq!(head as usize, text.find("Paragraph 1,").unwrap() + "日本".len());
+    assert_eq!(
+        head as usize,
+        text.find("Paragraph 1,").unwrap() + "日本".len()
+    );
 }
 
 /// Assistive technology gets the runs of the paragraphs that have rows, the caret among them; a
@@ -244,31 +393,87 @@ fn a_screen_reader_reads_the_rows_and_follows_the_caret() {
     d.attach_reader();
     d.pump();
     let updates = d.c.take_access_updates();
-    let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();
-    let (input, node) = nodes.iter().rev().find(|(_, n)| n.role() == accesskit::Role::MultilineTextInput).copied().expect("the field, a multi-line text input");
-    assert!(node.value().is_none(), "its text is its runs, not a copy of the whole");
-    let runs: Vec<&accesskit::Node> = node.children().iter().filter_map(|c| nodes.iter().rev().find(|(id, _)| id == c).map(|(_, n)| *n)).collect();
+    let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates
+        .iter()
+        .flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n)))
+        .collect();
+    let (input, node) = nodes
+        .iter()
+        .rev()
+        .find(|(_, n)| n.role() == accesskit::Role::MultilineTextInput)
+        .copied()
+        .expect("the field, a multi-line text input");
+    assert!(
+        node.value().is_none(),
+        "its text is its runs, not a copy of the whole"
+    );
+    let runs: Vec<&accesskit::Node> = node
+        .children()
+        .iter()
+        .filter_map(|c| nodes.iter().rev().find(|(id, _)| id == c).map(|(_, n)| *n))
+        .collect();
     assert!(runs.len() >= 16 && runs.iter().all(|r| r.role() == accesskit::Role::TextRun));
     let read: String = runs.iter().filter_map(|r| r.value()).collect();
     let (first, last) = rows(&d, f);
-    let shown: String = (first..=last).map(|k| format!("Paragraph {k}, some text.\n")).collect();
-    assert_eq!(read, shown, "the runs are the text of the paragraphs that have rows, breaks included");
-    assert!(runs.iter().all(|r| !r.value().unwrap_or("").is_empty()), "no run for the empty line Parley lays after a break");
+    let shown: String = (first..=last)
+        .map(|k| format!("Paragraph {k}, some text.\n"))
+        .collect();
+    assert_eq!(
+        read, shown,
+        "the runs are the text of the paragraphs that have rows, breaks included"
+    );
+    assert!(
+        runs.iter().all(|r| !r.value().unwrap_or("").is_empty()),
+        "no run for the empty line Parley lays after a break"
+    );
     let sel = node.text_selection().expect("the caret");
-    assert_eq!((sel.focus.node, sel.focus.character_index), (node.children()[0], 0), "at the text's start");
-    // A key in the first paragraph: its runs again, the others named only.
+    assert_eq!(
+        (sel.focus.node, sel.focus.character_index),
+        (node.children()[0], 0),
+        "at the text's start"
+    );
     d.type_keys("x");
     d.pump();
     let updates = d.c.take_access_updates();
-    let sent: Vec<&accesskit::Node> = updates.iter().flat_map(|u| u.nodes.iter()).filter(|(_, n)| n.role() == accesskit::Role::TextRun).map(|(_, n)| n).collect();
+    let sent: Vec<&accesskit::Node> = updates
+        .iter()
+        .flat_map(|u| u.nodes.iter())
+        .filter(|(_, n)| n.role() == accesskit::Role::TextRun)
+        .map(|(_, n)| n)
+        .collect();
     assert_eq!(sent.len(), 1, "one paragraph's run sent again");
     assert_eq!(sent[0].value(), Some("xParagraph 0, some text.\n"));
-    let field_now = updates.iter().flat_map(|u| u.nodes.iter()).rev().find(|(id, _)| *id == input).map(|(_, n)| n).expect("the field again");
-    assert_eq!(field_now.children().len(), runs.len(), "with every run named");
-    assert_eq!(field_now.text_selection().map(|s| s.focus.character_index), Some(1));
-    // The screen reader puts the caret in the third paragraph.
-    let at = accesskit::TextPosition { node: field_now.children()[2], character_index: 4 };
-    d.c.access_request(accesskit::ActionRequest { action: accesskit::Action::SetTextSelection, target_tree: accesskit::TreeId::ROOT, target_node: input, data: Some(accesskit::ActionData::SetTextSelection(accesskit::TextSelection { anchor: at, focus: at })) });
+    let field_now = updates
+        .iter()
+        .flat_map(|u| u.nodes.iter())
+        .rev()
+        .find(|(id, _)| *id == input)
+        .map(|(_, n)| n)
+        .expect("the field again");
+    assert_eq!(
+        field_now.children().len(),
+        runs.len(),
+        "with every run named"
+    );
+    assert_eq!(
+        field_now.text_selection().map(|s| s.focus.character_index),
+        Some(1)
+    );
+    let at = accesskit::TextPosition {
+        node: field_now.children()[2],
+        character_index: 4,
+    };
+    d.c.access_request(accesskit::ActionRequest {
+        action: accesskit::Action::SetTextSelection,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: input,
+        data: Some(accesskit::ActionData::SetTextSelection(
+            accesskit::TextSelection {
+                anchor: at,
+                focus: at,
+            },
+        )),
+    });
     d.pump();
     let want = d.c.w.field_text(f).unwrap().find("Paragraph 2,").unwrap() + 4;
     assert_eq!(d.c.w.fields[&f].field.selection_bytes(), (want, want));

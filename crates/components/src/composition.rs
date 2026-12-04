@@ -11,23 +11,21 @@
 
 use crate::card;
 use lince_content::bus::{RecordId, SubDemand, SubId};
+use lince_content::place::AreaDef;
 use lince_content::reactive::{EventMsg, EventName, RtExt, Signal, SignalId};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
-use lince_content::place::AreaDef;
 use lince_content::template::{TemplateDef, TemplateLogic};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{Immunity as ShieldMode, ItemId};
 use lince_content::world::{Builder, World};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
-
-// ── the document (CC1–CC8) ─────────────────────────────────────────────────────────────────────
 
 /// The document's format.
 pub const FORMAT: &str = "lince.custom_component";
@@ -169,8 +167,6 @@ pub enum Component {
     },
 }
 
-// ── expressions (CC15) ─────────────────────────────────────────────────────────────────────────
-
 /// A value an expression works with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Val {
@@ -204,7 +200,9 @@ impl Val {
     pub fn text(&self) -> Arc<str> {
         match self {
             Val::Text(t) => t.clone(),
-            Val::Num(n) if n.fract() == 0.0 && n.abs() < 1e15 => Arc::from(format!("{}", *n as i64)),
+            Val::Num(n) if n.fract() == 0.0 && n.abs() < 1e15 => {
+                Arc::from(format!("{}", *n as i64))
+            }
             Val::Num(n) => Arc::from(format!("{n}")),
             Val::Bool(b) => Arc::from(if *b { "true" } else { "false" }),
         }
@@ -339,7 +337,9 @@ impl Parser<'_> {
 
     fn emit(&mut self, op: Op) -> Result<usize, String> {
         if self.ops.len() >= MAX_OPS {
-            return Err(format!("An expression compiles to at most {MAX_OPS} operations"));
+            return Err(format!(
+                "An expression compiles to at most {MAX_OPS} operations"
+            ));
         }
         self.ops.push(op);
         Ok(self.ops.len() - 1)
@@ -492,7 +492,11 @@ impl Parser<'_> {
                     match c {
                         b'"' => break,
                         b'\\' => {
-                            let e = self.src.get(self.at).copied().ok_or("A text in an expression is not closed")?;
+                            let e = self
+                                .src
+                                .get(self.at)
+                                .copied()
+                                .ok_or("A text in an expression is not closed")?;
                             self.at += 1;
                             s.push(match e {
                                 b'n' => '\n',
@@ -501,18 +505,22 @@ impl Parser<'_> {
                             });
                         }
                         _ => {
-                            // Copy the whole UTF-8 sequence.
                             let start = self.at - 1;
                             let mut end = self.at;
                             while end < self.src.len() && (self.src[end] & 0xC0) == 0x80 {
                                 end += 1;
                             }
-                            s.push_str(std::str::from_utf8(&self.src[start..end]).map_err(|_| "Invalid text")?);
+                            s.push_str(
+                                std::str::from_utf8(&self.src[start..end])
+                                    .map_err(|_| "Invalid text")?,
+                            );
                             self.at = end;
                         }
                     }
                     if s.chars().count() > MAX_TEXT {
-                        return Err(format!("A text in an expression has at most {MAX_TEXT} characters"));
+                        return Err(format!(
+                            "A text in an expression has at most {MAX_TEXT} characters"
+                        ));
                     }
                 }
                 self.emit(Op::Push(Val::Text(Arc::from(s))))?;
@@ -520,20 +528,28 @@ impl Parser<'_> {
             }
             Some(c) if c.is_ascii_digit() || c == b'.' => {
                 let start = self.at;
-                while self.at < self.src.len() && (self.src[self.at].is_ascii_digit() || self.src[self.at] == b'.') {
+                while self.at < self.src.len()
+                    && (self.src[self.at].is_ascii_digit() || self.src[self.at] == b'.')
+                {
                     self.at += 1;
                 }
-                let s = std::str::from_utf8(&self.src[start..self.at]).map_err(|_| "Invalid number")?;
+                let s =
+                    std::str::from_utf8(&self.src[start..self.at]).map_err(|_| "Invalid number")?;
                 let n: f64 = s.parse().map_err(|_| format!("Invalid number {s}"))?;
                 self.emit(Op::Push(Val::Num(n)))?;
                 Ok(())
             }
             Some(c) if c.is_ascii_alphabetic() || c == b'_' => {
                 let start = self.at;
-                while self.at < self.src.len() && (self.src[self.at].is_ascii_alphanumeric() || matches!(self.src[self.at], b'_' | b'-' | b'.')) {
+                while self.at < self.src.len()
+                    && (self.src[self.at].is_ascii_alphanumeric()
+                        || matches!(self.src[self.at], b'_' | b'-' | b'.'))
+                {
                     self.at += 1;
                 }
-                let name = std::str::from_utf8(&self.src[start..self.at]).map_err(|_| "Invalid name")?.to_string();
+                let name = std::str::from_utf8(&self.src[start..self.at])
+                    .map_err(|_| "Invalid name")?
+                    .to_string();
                 match name.as_str() {
                     "true" => {
                         self.emit(Op::Push(Val::Bool(true)))?;
@@ -581,7 +597,6 @@ impl Parser<'_> {
                     self.emit(Op::Call(f, argc))?;
                     return Ok(());
                 }
-                // Only names the composition gives (CC15): nothing outside its inputs.
                 if !(self.known)(&name) {
                     return Err(format!("Unknown name {name} in an expression"));
                 }
@@ -595,17 +610,32 @@ impl Parser<'_> {
 }
 
 /// Compiles an expression (without its leading `=`). `known` says which names it may read.
-pub fn compile(src: &str, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> Result<Program, String> {
+pub fn compile(
+    src: &str,
+    known: &dyn Fn(&str) -> bool,
+    inputs: &mut Inputs,
+) -> Result<Program, String> {
     if src.chars().count() > MAX_TEXT {
         return Err(format!("An expression has at most {MAX_TEXT} characters"));
     }
-    let mut p = Parser { src: src.as_bytes(), at: 0, ops: Vec::new(), known, inputs, depth: 0 };
+    let mut p = Parser {
+        src: src.as_bytes(),
+        at: 0,
+        ops: Vec::new(),
+        known,
+        inputs,
+        depth: 0,
+    };
     p.expr()?;
     p.ws();
     if p.at != p.src.len() {
         return Err(format!("Unexpected text in an expression at {}", p.at));
     }
-    let mut used: Vec<u16> = p.ops.iter().filter_map(|o| if let Op::Load(i) = o { Some(*i) } else { None }).collect();
+    let mut used: Vec<u16> = p
+        .ops
+        .iter()
+        .filter_map(|o| if let Op::Load(i) = o { Some(*i) } else { None })
+        .collect();
     used.sort_unstable();
     used.dedup();
     Ok(Program { ops: p.ops, used })
@@ -618,7 +648,12 @@ impl Program {
     /// Runs the program over `inputs` (by slot). At most [`MAX_STEPS`] steps; texts of at most
     /// [`MAX_TEXT`] characters.
     pub fn run(&self, inputs: &[Val]) -> Result<Val, String> {
-        self.run_with(|i| inputs.get(i as usize).cloned().unwrap_or(Val::Text(Arc::from(""))))
+        self.run_with(|i| {
+            inputs
+                .get(i as usize)
+                .cloned()
+                .unwrap_or(Val::Text(Arc::from("")))
+        })
     }
 
     /// Runs the program, asking `load` for an input slot each time it reads one: a computation
@@ -627,7 +662,10 @@ impl Program {
         let mut stack = Stack::new();
         let mut pc = 0usize;
         let mut steps = 0usize;
-        let pop = |s: &mut Stack| s.pop().ok_or_else(|| "An expression ran out of values".to_string());
+        let pop = |s: &mut Stack| {
+            s.pop()
+                .ok_or_else(|| "An expression ran out of values".to_string())
+        };
         while pc < self.ops.len() {
             steps += 1;
             if steps > MAX_STEPS {
@@ -650,12 +688,13 @@ impl Program {
                     stack.push(match (&a, &b) {
                         (Val::Num(x), Val::Num(y)) => Val::Num(x + y),
                         _ => {
-                            // One string, written once: no text made for a number on its way.
                             let mut t = String::new();
                             a.push_text(&mut t);
                             b.push_text(&mut t);
                             if too_long(&t) {
-                                return Err(format!("An expression made a text longer than {MAX_TEXT} characters"));
+                                return Err(format!(
+                                    "An expression made a text longer than {MAX_TEXT} characters"
+                                ));
                             }
                             Val::Text(Arc::from(t))
                         }
@@ -680,14 +719,21 @@ impl Program {
                         (Val::Bool(x), Val::Bool(y)) => x == y,
                         _ => a.text() == b.text(),
                     };
-                    stack.push(Val::Bool(if matches!(self.ops[pc], Op::Eq) { eq } else { !eq }));
+                    stack.push(Val::Bool(if matches!(self.ops[pc], Op::Eq) {
+                        eq
+                    } else {
+                        !eq
+                    }));
                 }
                 Op::Lt | Op::Le | Op::Gt | Op::Ge => {
                     let b = pop(&mut stack)?;
                     let a = pop(&mut stack)?;
                     let o = match (&a, &b) {
                         (Val::Text(x), Val::Text(y)) => x.cmp(y),
-                        _ => a.num().partial_cmp(&b.num()).unwrap_or(std::cmp::Ordering::Equal),
+                        _ => a
+                            .num()
+                            .partial_cmp(&b.num())
+                            .unwrap_or(std::cmp::Ordering::Equal),
                     };
                     use std::cmp::Ordering::*;
                     stack.push(Val::Bool(match &self.ops[pc] {
@@ -738,14 +784,18 @@ impl Program {
                     if let Val::Text(t) = &v
                         && too_long(t)
                     {
-                        return Err(format!("An expression made a text longer than {MAX_TEXT} characters"));
+                        return Err(format!(
+                            "An expression made a text longer than {MAX_TEXT} characters"
+                        ));
                     }
                     stack.push(v);
                 }
             }
             pc += 1;
         }
-        stack.pop().ok_or_else(|| "An expression gave no value".into())
+        stack
+            .pop()
+            .ok_or_else(|| "An expression gave no value".into())
     }
 
     /// Operations it compiled to.
@@ -757,8 +807,6 @@ impl Program {
         self.ops.is_empty()
     }
 }
-
-// ── the compiled composition (CC14) ────────────────────────────────────────────────────────────
 
 /// A setting: a literal, or an expression over the composition's inputs.
 #[derive(Clone, Debug, PartialEq)]
@@ -773,7 +821,10 @@ pub enum Act {
     /// A composition value takes the setting's value.
     Set { value: Arc<str>, to: Setting },
     /// A named event, heard by any listener in scope, with a text payload.
-    Emit { event: Arc<str>, payload: Option<Setting> },
+    Emit {
+        event: Arc<str>,
+        payload: Option<Setting>,
+    },
     /// An ordinary Action for the backend: its JSON, with the part's Record as its argument.
     Backend { json: Arc<str>, record: Option<u64> },
 }
@@ -793,10 +844,16 @@ pub struct CPart {
 pub enum CKind {
     /// Text shown, from its `text` setting or its own text.
     Text(Setting),
-    Button { label: Setting, act: Option<Act> },
+    Button {
+        label: Setting,
+        act: Option<Act>,
+    },
     /// A Record shown by reference, a Record UID: the Record card (full), its body
     /// (description) or a call placeholder once the reference resolves to a Record of the store.
-    Record { record: Arc<str>, mode: RecordMode },
+    Record {
+        record: Arc<str>,
+        mode: RecordMode,
+    },
     /// A component this crate does not build (a calendar, Karma, an Area): its frame and name.
     Placeholder(&'static str),
     Nested(Box<Compiled>),
@@ -824,23 +881,29 @@ pub fn decode(body: &str) -> Result<Compiled, String> {
     if body.len() > MAX_BYTES {
         return Err("Composition exceeds 256 KiB".into());
     }
-    let doc: Document = serde_json::from_str(body).map_err(|e| format!("Invalid composition document: {e}"))?;
+    let doc: Document =
+        serde_json::from_str(body).map_err(|e| format!("Invalid composition document: {e}"))?;
     if doc.format != FORMAT {
         return Err("Invalid composition format".into());
     }
     let mut total = 0usize;
     check(&doc.composition, 0, &mut total)?;
-    // Names expressions may read: `event`, every value a binding sets, every literal setting.
     let mut values = BTreeSet::new();
     let mut constants = BTreeMap::new();
     collect(&doc.composition, &mut values, &mut constants);
     let values: Vec<Arc<str>> = values.into_iter().map(|v: String| Arc::from(v)).collect();
-    let constants: Vec<(Arc<str>, Val)> = constants.into_iter().map(|(k, v): (String, Val)| (Arc::from(k), v)).collect();
+    let constants: Vec<(Arc<str>, Val)> = constants
+        .into_iter()
+        .map(|(k, v): (String, Val)| (Arc::from(k), v))
+        .collect();
     let known_values = values.clone();
     let known_consts: Vec<Arc<str>> = constants.iter().map(|c| c.0.clone()).collect();
-    let known = move |n: &str| n == "event" || known_values.iter().any(|v| &**v == n) || known_consts.iter().any(|c| &**c == n);
+    let known = move |n: &str| {
+        n == "event"
+            || known_values.iter().any(|v| &**v == n)
+            || known_consts.iter().any(|c| &**c == n)
+    };
     let mut inputs = Inputs::default();
-    // `event` is slot 0, values next, constants after: the order `Instance::inputs` fills.
     inputs.slot("event");
     for v in &values {
         inputs.slot(v);
@@ -849,17 +912,36 @@ pub fn decode(body: &str) -> Result<Compiled, String> {
         inputs.slot(c);
     }
     let parts = compile_parts(&doc.composition, &known, &mut inputs)?;
-    Ok(Compiled { name: Arc::from(doc.composition.name.as_str()), parts, inputs, constants, values })
+    Ok(Compiled {
+        name: Arc::from(doc.composition.name.as_str()),
+        parts,
+        inputs,
+        constants,
+        values,
+    })
 }
 
 fn check(c: &Composition, depth: usize, total: &mut usize) -> Result<(), String> {
     if let Some(o) = &c.origin
-        && (o.agent.is_empty() || o.thread.is_empty() || o.agent.len() > 128 || o.thread.len() > 128 || bad(&o.agent) || bad(&o.thread))
+        && (o.agent.is_empty()
+            || o.thread.is_empty()
+            || o.agent.len() > 128
+            || o.thread.len() > 128
+            || bad(&o.agent)
+            || bad(&o.thread))
     {
         return Err("Composition origin requires stable Agent and conversation UIDs".into());
     }
-    if depth >= MAX_DEPTH || c.parts.is_empty() || c.name.trim().is_empty() || c.name.chars().count() > 80 || bad(&c.name) {
-        return Err("Use a name of 1–80 characters, nonempty parts and at most 8 nested compositions".into());
+    if depth >= MAX_DEPTH
+        || c.parts.is_empty()
+        || c.name.trim().is_empty()
+        || c.name.chars().count() > 80
+        || bad(&c.name)
+    {
+        return Err(
+            "Use a name of 1–80 characters, nonempty parts and at most 8 nested compositions"
+                .into(),
+        );
     }
     let mut ids = BTreeSet::new();
     for p in &c.parts {
@@ -875,35 +957,77 @@ fn check(c: &Composition, depth: usize, total: &mut usize) -> Result<(), String>
                     }
             })
         {
-            return Err("A part supports at most 32 settings with boolean, numeric or text values".into());
+            return Err(
+                "A part supports at most 32 settings with boolean, numeric or text values".into(),
+            );
         }
-        if p.events.len() > MAX_BINDINGS || p.events.iter().any(|b| b.event.trim().is_empty() || b.event.len() > 128 || bad(&b.event) || !b.action.get("action").is_some_and(Value::is_string)) {
-            return Err("A part supports at most 32 named event bindings to ordinary Actions".into());
+        if p.events.len() > MAX_BINDINGS
+            || p.events.iter().any(|b| {
+                b.event.trim().is_empty()
+                    || b.event.len() > 128
+                    || bad(&b.event)
+                    || !b.action.get("action").is_some_and(Value::is_string)
+            })
+        {
+            return Err(
+                "A part supports at most 32 named event bindings to ordinary Actions".into(),
+            );
         }
         *total += 1;
-        if *total > MAX_PARTS || p.id.is_empty() || p.id.chars().count() > 80 || bad(&p.id) || !ids.insert(&p.id) || p.position.iter().any(|v| v.unsigned_abs() > 100_000) || p.size.iter().any(|v| !(1..=10_000).contains(v)) {
+        if *total > MAX_PARTS
+            || p.id.is_empty()
+            || p.id.chars().count() > 80
+            || bad(&p.id)
+            || !ids.insert(&p.id)
+            || p.position.iter().any(|v| v.unsigned_abs() > 100_000)
+            || p.size.iter().any(|v| !(1..=10_000).contains(v))
+        {
             return Err("Invalid or duplicate part ID, bounds, or more than 256 parts".into());
         }
         match &p.component {
             Component::Composition { composition } => check(composition, depth + 1, total)?,
-            Component::Record { record, mode, start_call } => {
+            Component::Record {
+                record,
+                mode,
+                start_call,
+            } => {
                 if record.trim().is_empty() || record.len() > 256 || bad(record) {
                     return Err("Choose a Record for the component".into());
                 }
                 if let Some(s) = start_call
-                    && (*mode != RecordMode::Call || [&s.thread, &s.person].iter().any(|r| r.trim().is_empty() || r.len() > 256 || bad(r)))
+                    && (*mode != RecordMode::Call
+                        || [&s.thread, &s.person]
+                            .iter()
+                            .any(|r| r.trim().is_empty() || r.len() > 256 || bad(r)))
                 {
-                    return Err("Automatic calling requires Record mode call, a thread and a Person".into());
+                    return Err(
+                        "Automatic calling requires Record mode call, a thread and a Person".into(),
+                    );
                 }
             }
-            Component::Text { text } if text.chars().nth(MAX_TEXT).is_some() => return Err("Component text exceeds 4096 characters".into()),
-            Component::Karma { search } | Component::Frequency { search } | Component::Transfer { search } if search.len() > 256 || bad(search) => {
-                return Err("Component search exceeds 256 bytes or contains control characters".into());
+            Component::Text { text } if text.chars().nth(MAX_TEXT).is_some() => {
+                return Err("Component text exceeds 4096 characters".into());
             }
-            Component::Button { label, action } if label.trim().is_empty() || label.chars().count() > 80 || bad(label) || !action.get("action").is_some_and(Value::is_string) => {
+            Component::Karma { search }
+            | Component::Frequency { search }
+            | Component::Transfer { search }
+                if search.len() > 256 || bad(search) =>
+            {
+                return Err(
+                    "Component search exceeds 256 bytes or contains control characters".into(),
+                );
+            }
+            Component::Button { label, action }
+                if label.trim().is_empty()
+                    || label.chars().count() > 80
+                    || bad(label)
+                    || !action.get("action").is_some_and(Value::is_string) =>
+            {
                 return Err("A button needs a label and an ordinary Action".into());
             }
-            Component::Area { strength, .. } if !(0..=100_000).contains(strength) => return Err("Area strength must be between 0 and 100000".into()),
+            Component::Area { strength, .. } if !(0..=100_000).contains(strength) => {
+                return Err("Area strength must be between 0 and 100000".into());
+            }
             _ => {}
         }
     }
@@ -919,16 +1043,21 @@ fn collect(c: &Composition, values: &mut BTreeSet<String>, constants: &mut BTree
                 constants.insert(format!("{}.{k}", p.id), val);
             }
         }
-        let acts = p.events.iter().map(|b| &b.action).chain(match &p.component {
-            Component::Button { action, .. } => Some(action),
-            _ => None,
-        });
+        let acts = p
+            .events
+            .iter()
+            .map(|b| &b.action)
+            .chain(match &p.component {
+                Component::Button { action, .. } => Some(action),
+                _ => None,
+            });
         for a in acts {
             if a.get("action").and_then(Value::as_str) == Some("composition.set")
                 && let Some(n) = a.get("value").and_then(Value::as_str)
                 && !n.is_empty()
                 && n.len() <= 80
-                && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                && n.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
             {
                 values.insert(n.to_string());
             }
@@ -939,10 +1068,18 @@ fn collect(c: &Composition, values: &mut BTreeSet<String>, constants: &mut BTree
     }
 }
 
-fn setting(v: &Value, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> Result<Setting, String> {
+fn setting(
+    v: &Value,
+    known: &dyn Fn(&str) -> bool,
+    inputs: &mut Inputs,
+) -> Result<Setting, String> {
     match v {
-        Value::String(s) if s.starts_with('=') => Ok(Setting::Expr(compile(&s[1..], known, inputs)?)),
-        other => Val::from_json(other).map(Setting::Literal).ok_or_else(|| "A setting is a boolean, a number or a text".to_string()),
+        Value::String(s) if s.starts_with('=') => {
+            Ok(Setting::Expr(compile(&s[1..], known, inputs)?))
+        }
+        other => Val::from_json(other)
+            .map(Setting::Literal)
+            .ok_or_else(|| "A setting is a boolean, a number or a text".to_string()),
     }
 }
 
@@ -950,14 +1087,35 @@ fn act(a: &Value, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> Result<A
     let name = a.get("action").and_then(Value::as_str).unwrap_or_default();
     match name {
         "composition.set" => {
-            let value = a.get("value").and_then(Value::as_str).filter(|n| !n.is_empty() && n.len() <= 80).ok_or("composition.set needs a value name")?;
-            let to = setting(a.get("to").unwrap_or(&Value::String("=event".into())), known, inputs)?;
-            Ok(Act::Set { value: Arc::from(value), to })
+            let value = a
+                .get("value")
+                .and_then(Value::as_str)
+                .filter(|n| !n.is_empty() && n.len() <= 80)
+                .ok_or("composition.set needs a value name")?;
+            let to = setting(
+                a.get("to").unwrap_or(&Value::String("=event".into())),
+                known,
+                inputs,
+            )?;
+            Ok(Act::Set {
+                value: Arc::from(value),
+                to,
+            })
         }
         "composition.emit" => {
-            let event = a.get("event").and_then(Value::as_str).filter(|n| !n.trim().is_empty() && n.len() <= 128 && !bad(n)).ok_or("composition.emit needs an event name")?;
-            let payload = a.get("payload").map(|p| setting(p, known, inputs)).transpose()?;
-            Ok(Act::Emit { event: Arc::from(event), payload })
+            let event = a
+                .get("event")
+                .and_then(Value::as_str)
+                .filter(|n| !n.trim().is_empty() && n.len() <= 128 && !bad(n))
+                .ok_or("composition.emit needs an event name")?;
+            let payload = a
+                .get("payload")
+                .map(|p| setting(p, known, inputs))
+                .transpose()?;
+            Ok(Act::Emit {
+                event: Arc::from(event),
+                payload,
+            })
         }
         _ => {
             let json = serde_json::to_string(a).map_err(|e| e.to_string())?;
@@ -965,12 +1123,19 @@ fn act(a: &Value, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> Result<A
                 return Err("An action exceeds 64 KiB".into());
             }
             let record = a.get("record").and_then(Value::as_u64);
-            Ok(Act::Backend { json: Arc::from(json), record })
+            Ok(Act::Backend {
+                json: Arc::from(json),
+                record,
+            })
         }
     }
 }
 
-fn compile_parts(c: &Composition, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> Result<Vec<CPart>, String> {
+fn compile_parts(
+    c: &Composition,
+    known: &dyn Fn(&str) -> bool,
+    inputs: &mut Inputs,
+) -> Result<Vec<CPart>, String> {
     let mut out = Vec::with_capacity(c.parts.len());
     for p in &c.parts {
         let kind = match &p.component {
@@ -983,9 +1148,15 @@ fn compile_parts(c: &Composition, known: &dyn Fn(&str) -> bool, inputs: &mut Inp
                     Some(v) => setting(v, known, inputs)?,
                     None => Setting::Literal(Val::Text(Arc::from(label.as_str()))),
                 };
-                CKind::Button { label: l, act: Some(act(action, known, inputs)?) }
+                CKind::Button {
+                    label: l,
+                    act: Some(act(action, known, inputs)?),
+                }
             }
-            Component::Record { record, mode, .. } => CKind::Record { record: Arc::from(record.as_str()), mode: *mode },
+            Component::Record { record, mode, .. } => CKind::Record {
+                record: Arc::from(record.as_str()),
+                mode: *mode,
+            },
             Component::Calendar => CKind::Placeholder("Calendar"),
             Component::Karma { .. } => CKind::Placeholder("Karma"),
             Component::Frequency { .. } => CKind::Placeholder("Frequency"),
@@ -993,19 +1164,29 @@ fn compile_parts(c: &Composition, known: &dyn Fn(&str) -> bool, inputs: &mut Inp
             Component::Area { .. } => CKind::Placeholder("Area"),
             Component::Composition { composition } => {
                 let parts = compile_parts(composition, known, inputs)?;
-                CKind::Nested(Box::new(Compiled { name: Arc::from(composition.name.as_str()), parts, inputs: Inputs::default(), constants: Vec::new(), values: Vec::new() }))
+                CKind::Nested(Box::new(Compiled {
+                    name: Arc::from(composition.name.as_str()),
+                    parts,
+                    inputs: Inputs::default(),
+                    constants: Vec::new(),
+                    values: Vec::new(),
+                }))
             }
         };
         let mut bindings = Vec::with_capacity(p.events.len());
         for b in &p.events {
             bindings.push((Arc::from(b.event.as_str()), act(&b.action, known, inputs)?));
         }
-        out.push(CPart { id: Arc::from(p.id.as_str()), position: [p.position[0] as f32, p.position[1] as f32], size: [p.size[0] as f32, p.size[1] as f32], kind, bindings });
+        out.push(CPart {
+            id: Arc::from(p.id.as_str()),
+            position: [p.position[0] as f32, p.position[1] as f32],
+            size: [p.size[0] as f32, p.size[1] as f32],
+            kind,
+            bindings,
+        });
     }
     Ok(out)
 }
-
-// ── on the template path (CC9, CC10, CC14, CC16) ───────────────────────────────────────────────
 
 /// The payload of a named event as a value: a text, a number, a Record id.
 fn payload_val(p: &dyn std::any::Any) -> Val {
@@ -1027,7 +1208,12 @@ fn payload_val(p: &dyn std::any::Any) -> Val {
 }
 
 fn ink(size: f32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour: crate::look::INK }
+    TextStyle {
+        face: 0,
+        size,
+        line_height: 1.3,
+        colour: crate::look::INK,
+    }
 }
 
 fn empty() -> Val {
@@ -1040,17 +1226,28 @@ fn empty() -> Val {
 enum Do {
     /// A value (its local, if the composition has it) takes the setting's value.
     Set { local: Option<u16>, to: Setting },
-    Emit { event: EventName, payload: Option<Setting> },
+    Emit {
+        event: EventName,
+        payload: Option<Setting>,
+    },
     /// An ordinary Action; `part` is the Record part (by its place among them) whose Record is
     /// the argument when the Action names none.
-    Backend { json: Arc<str>, record: Option<u64>, part: Option<u32> },
+    Backend {
+        json: Arc<str>,
+        record: Option<u64>,
+        part: Option<u32>,
+    },
 }
 
 /// A part the logic builds when its template is instanced.
 #[derive(Clone, Debug)]
 enum Built {
     /// A Record part, by its place among the composition's Record parts (its query's key).
-    Record { uid: Arc<str>, mode: RecordMode, ordinal: u32 },
+    Record {
+        uid: Arc<str>,
+        mode: RecordMode,
+        ordinal: u32,
+    },
     /// A component of another crate, or its frame and name when nobody registered it.
     Kind(&'static str),
 }
@@ -1112,13 +1309,18 @@ impl Logic {
                 None => empty(),
             };
         }
-        self.compiled.constants.get(v - values).map_or_else(empty, |c| c.1.clone())
+        self.compiled
+            .constants
+            .get(v - values)
+            .map_or_else(empty, |c| c.1.clone())
     }
 
     fn eval(&self, w: &mut World, inst: u32, s: &Setting, payload: Option<&Val>) -> Val {
         match s {
             Setting::Literal(v) => v.clone(),
-            Setting::Expr(p) => p.run_with(|slot| self.input(w, inst, slot, payload)).unwrap_or_else(|e| Val::Text(Arc::from(format!("⚠ {e}")))),
+            Setting::Expr(p) => p
+                .run_with(|slot| self.input(w, inst, slot, payload))
+                .unwrap_or_else(|e| Val::Text(Arc::from(format!("⚠ {e}")))),
         }
     }
 
@@ -1173,8 +1375,9 @@ impl TemplateLogic for Logic {
         {
             return Some(l.clone());
         }
-        // Made for the item (they outlive its rows); another document's values start again.
-        let made: Rc<[SignalId]> = self.kept.within(w, item, |w| (0..n).map(|_| w.signal(empty()).id).collect())?;
+        let made: Rc<[SignalId]> = self
+            .kept
+            .within(w, item, |w| (0..n).map(|_| w.signal(empty()).id).collect())?;
         *st.values.borrow_mut() = Some((self.id, made.clone()));
         Some(made)
     }
@@ -1208,11 +1411,18 @@ impl TemplateLogic for Logic {
                 let views = self.kinds.views.borrow().clone();
                 record_part(w, node, item, sub, uid, *mode, views);
             }
-            // Another crate's component, built under the part's node.
             Some(Built::Kind(kind)) => match self.kinds.get(&kind.to_lowercase()) {
                 Some(b) => b(w, item, node),
                 None => {
-                    let b = w.node(node, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(6.0), crate::look::field_visual());
+                    let b = w.node(
+                        node,
+                        NodeKind::Box,
+                        LayoutStyle::default()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fill(1.0))
+                            .pad(6.0),
+                        crate::look::field_visual(),
+                    );
                     w.label(b, LayoutStyle::default(), ink(12.0), kind);
                 }
             },
@@ -1224,13 +1434,22 @@ impl TemplateLogic for Logic {
 /// Compiles a checked composition into a template of the content core (CC14): its rows once,
 /// with its logic; every instance is then made as a built-in card's is. Run once per document
 /// on the Content thread (it interns the rows' styles); `id` tells its kept values apart.
-fn compile_template(w: &mut World, compiled: &Arc<Compiled>, kinds: &Parts, kept: &Rc<Kept>, id: u64) -> u32 {
-    // The locals: the last event's payload when a computed text reads it, then the values.
+fn compile_template(
+    w: &mut World,
+    compiled: &Arc<Compiled>,
+    kinds: &Parts,
+    kept: &Rc<Kept>,
+    id: u64,
+) -> u32 {
     let reads_event = |s: &Setting| matches!(s, Setting::Expr(p) if p.used.first() == Some(&0));
     fn texts_of(parts: &[CPart], out: &mut Vec<Setting>) {
         for p in parts {
             match &p.kind {
-                CKind::Text(s @ Setting::Expr(_)) | CKind::Button { label: s @ Setting::Expr(_), .. } => out.push(s.clone()),
+                CKind::Text(s @ Setting::Expr(_))
+                | CKind::Button {
+                    label: s @ Setting::Expr(_),
+                    ..
+                } => out.push(s.clone()),
                 CKind::Nested(c) => texts_of(&c.parts, out),
                 _ => {}
             }
@@ -1240,9 +1459,29 @@ fn compile_template(w: &mut World, compiled: &Arc<Compiled>, kinds: &Parts, kept
     texts_of(&compiled.parts, &mut all);
     let event_local = all.iter().any(reads_event).then_some(0u16);
     let value_base = u16::from(event_local.is_some());
-    let mut logic = Logic { id, compiled: compiled.clone(), kinds: kinds.clone(), kept: kept.clone(), texts: Vec::new(), clicks: Vec::new(), events: Vec::new(), parts: Vec::new(), event_local, value_base };
+    let mut logic = Logic {
+        id,
+        compiled: compiled.clone(),
+        kinds: kinds.clone(),
+        kept: kept.clone(),
+        texts: Vec::new(),
+        clicks: Vec::new(),
+        events: Vec::new(),
+        parts: Vec::new(),
+        event_local,
+        value_base,
+    };
     let mut t = w.template(&compiled.name);
-    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), crate::look::panel_visual());
+    let frame = t.node(
+        None,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default()
+        }
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0)),
+        crate::look::panel_visual(),
+    );
     let mut records = 0u32;
     template_parts(&mut t, &mut logic, frame, &compiled.parts, &mut records);
     t.logic(Rc::new(logic));
@@ -1252,19 +1491,40 @@ fn compile_template(w: &mut World, compiled: &Arc<Compiled>, kinds: &Parts, kept
 /// What an action does, resolved against the composition (its values' locals, the event names).
 fn resolve(t: &mut TemplateDef<'_>, logic: &Logic, a: &Act, part: Option<u32>) -> Do {
     match a {
-        Act::Set { value, to } => Do::Set { local: logic.compiled.values.iter().position(|n| n == value).map(|i| logic.value_base + i as u16), to: to.clone() },
-        Act::Emit { event, payload } => Do::Emit { event: t.event_name(event), payload: payload.clone() },
-        Act::Backend { json, record } => Do::Backend { json: json.clone(), record: *record, part },
+        Act::Set { value, to } => Do::Set {
+            local: logic
+                .compiled
+                .values
+                .iter()
+                .position(|n| n == value)
+                .map(|i| logic.value_base + i as u16),
+            to: to.clone(),
+        },
+        Act::Emit { event, payload } => Do::Emit {
+            event: t.event_name(event),
+            payload: payload.clone(),
+        },
+        Act::Backend { json, record } => Do::Backend {
+            json: json.clone(),
+            record: *record,
+            part,
+        },
     }
 }
 
 /// The parts' rows, in order, under template row `parent` (CC5, CC8).
-fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts: &[CPart], records: &mut u32) {
+fn template_parts(
+    t: &mut TemplateDef<'_>,
+    logic: &mut Logic,
+    parent: u16,
+    parts: &[CPart],
+    records: &mut u32,
+) {
     for p in parts {
-        let mut l = LayoutStyle::default().w(Sizing::Fixed(p.size[0])).h(Sizing::Fixed(p.size[1]));
+        let mut l = LayoutStyle::default()
+            .w(Sizing::Fixed(p.size[0]))
+            .h(Sizing::Fixed(p.size[1]));
         l.free_pos = p.position;
-        // A Record part's place among the Record parts: its query's key, and its bindings'
-        // Record (CC18).
         let mut part_record = None;
         match &p.kind {
             CKind::Text(Setting::Literal(v)) => {
@@ -1279,12 +1539,16 @@ fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts
                 let row = match label {
                     Setting::Literal(v) => t.label(b, LayoutStyle::default(), ink(14.0), &v.text()),
                     Setting::Expr(_) => {
-                        let row = t.computed_text(b, LayoutStyle::default(), ink(14.0), logic.texts.len() as u16);
+                        let row = t.computed_text(
+                            b,
+                            LayoutStyle::default(),
+                            ink(14.0),
+                            logic.texts.len() as u16,
+                        );
                         logic.texts.push(label.clone());
                         row
                     }
                 };
-                // The label is the button's name, not a node of its own.
                 t.semantics(row, None);
                 let name = match label {
                     Setting::Literal(v) => Some(v.text()),
@@ -1295,15 +1559,34 @@ fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts
                     t.on_logic_click(b, logic.clicks.len() as u16, name.as_deref());
                     logic.clicks.push(what);
                 } else {
-                    t.semantics(b, Some(Semantics { role: Role::Button, name, ..Default::default() }));
+                    t.semantics(
+                        b,
+                        Some(Semantics {
+                            role: Role::Button,
+                            name,
+                            ..Default::default()
+                        }),
+                    );
                 }
             }
             CKind::Record { record, mode } => {
                 let ordinal = *records;
                 *records += 1;
                 part_record = Some(ordinal);
-                t.part(Some(parent), LayoutStyle { overflow: [Overflow::Clip; 2], ..l }, Visual::NONE, logic.parts.len() as u16);
-                logic.parts.push(Built::Record { uid: record.clone(), mode: *mode, ordinal });
+                t.part(
+                    Some(parent),
+                    LayoutStyle {
+                        overflow: [Overflow::Clip; 2],
+                        ..l
+                    },
+                    Visual::NONE,
+                    logic.parts.len() as u16,
+                );
+                logic.parts.push(Built::Record {
+                    uid: record.clone(),
+                    mode: *mode,
+                    ordinal,
+                });
             }
             CKind::Placeholder(kind) => {
                 t.part(Some(parent), l, Visual::NONE, logic.parts.len() as u16);
@@ -1316,7 +1599,6 @@ fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts
                 template_parts(t, logic, b, &c.parts, records);
             }
         }
-        // Bindings: listeners in the instance's scope, gone with it (CC9).
         for (event, a) in &p.bindings {
             let what = resolve(t, logic, a, part_record);
             t.listen(event, logic.events.len() as u16);
@@ -1360,7 +1642,9 @@ pub struct Parts {
 
 impl std::fmt::Debug for Parts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Parts").field("kinds", &self.builders.borrow().len()).finish()
+        f.debug_struct("Parts")
+            .field("kinds", &self.builders.borrow().len())
+            .finish()
     }
 }
 
@@ -1380,7 +1664,11 @@ impl Parts {
     }
 
     fn record_sub(&self, w: &mut World, item: ItemId, k: u32) -> SubId {
-        *self.record_subs.borrow_mut().entry((item, k)).or_insert_with(|| w.own_sub())
+        *self
+            .record_subs
+            .borrow_mut()
+            .entry((item, k))
+            .or_insert_with(|| w.own_sub())
     }
 
     /// Forgets an item's Record parts' queries (the item is gone).
@@ -1393,15 +1681,35 @@ impl Parts {
 /// (`uid_eq`; the backend's adapter turns the UID into the store's Record id), and the part then
 /// shows the Record card (full), its body (description) or a call placeholder under `b`; until
 /// then, the reference.
-fn record_part(w: &mut World, b: NodeIdx, item: ItemId, sub: SubId, uid: &Arc<str>, mode: RecordMode, views: Option<Rc<card::ViewStore>>) {
-    let query: Arc<str> = serde_json::json!({ "source": "record", "where": [{ "uid_eq": &**uid }], "limit": 1 }).to_string().into();
-    // Only the fields the part shows (the whole card shows them all).
+fn record_part(
+    w: &mut World,
+    b: NodeIdx,
+    item: ItemId,
+    sub: SubId,
+    uid: &Arc<str>,
+    mode: RecordMode,
+    views: Option<Rc<card::ViewStore>>,
+) {
+    let query: Arc<str> =
+        serde_json::json!({ "source": "record", "where": [{ "uid_eq": &**uid }], "limit": 1 })
+            .to_string()
+            .into();
     let fields: Arc<[lince_content::bus::FieldId]> = match mode {
         RecordMode::Full => Arc::from([]),
         RecordMode::Description => w.schema.id("body").into_iter().collect(),
         RecordMode::Call => w.schema.id("head").into_iter().collect(),
     };
-    w.open_query(item, sub, query, SubDemand { live: true, window: 0..1, fields, keys_only: false });
+    w.open_query(
+        item,
+        sub,
+        query,
+        SubDemand {
+            live: true,
+            window: 0..1,
+            fields,
+            keys_only: false,
+        },
+    );
     let uid = uid.clone();
     w.effect(move |w| {
         let keys = w.sub_keys(sub);
@@ -1410,11 +1718,24 @@ fn record_part(w: &mut World, b: NodeIdx, item: ItemId, sub: SubId, uid: &Arc<st
             (Some(r), RecordMode::Full, Some(v)) => {
                 card::record_card_body(w, b, r, v);
             }
-            (Some(r), RecordMode::Full, None) | (Some(r), RecordMode::Description, _) => card::description(w, b, r),
+            (Some(r), RecordMode::Full, None) | (Some(r), RecordMode::Description, _) => {
+                card::description(w, b, r)
+            }
             (Some(r), RecordMode::Call, _) => card::call_placeholder(w, b, r),
             (None, _, _) => {
-                let n = w.label(b, LayoutStyle::default().pad(6.0), ink(12.0), &format!("Record {uid}"));
-                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                let n = w.label(
+                    b,
+                    LayoutStyle::default().pad(6.0),
+                    ink(12.0),
+                    &format!("Record {uid}"),
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
             }
         }
     });
@@ -1457,7 +1778,9 @@ pub struct CompositionStore {
 
 impl std::fmt::Debug for CompositionStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CompositionStore").field("docs", &self.docs.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("CompositionStore")
+            .field("docs", &self.docs.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -1481,15 +1804,31 @@ impl CompositionStore {
             body.hash(&mut h);
             h.finish()
         };
-        if let Some(d) = self.docs.borrow().get(&key).and_then(|v| v.iter().find(|d| d.body == *body)) {
+        if let Some(d) = self
+            .docs
+            .borrow()
+            .get(&key)
+            .and_then(|v| v.iter().find(|d| d.body == *body))
+        {
             return d.clone();
         }
         let root = w.rt.root();
         let checked: Signal<Checked> = w.within(root, |w| w.signal(None));
         let text = body.clone();
-        w.job(move || decode(&text).map(Arc::new).map_err(Arc::<str>::from), move |w: &mut World, r: Result<Arc<Compiled>, Arc<str>>| w.set(checked, Some(r)));
-        let d = Rc::new(Doc { body: body.clone(), checked, tpl: std::cell::Cell::new(None) });
-        self.docs.borrow_mut().entry(key).or_default().push(d.clone());
+        w.job(
+            move || decode(&text).map(Arc::new).map_err(Arc::<str>::from),
+            move |w: &mut World, r: Result<Arc<Compiled>, Arc<str>>| w.set(checked, Some(r)),
+        );
+        let d = Rc::new(Doc {
+            body: body.clone(),
+            checked,
+            tpl: std::cell::Cell::new(None),
+        });
+        self.docs
+            .borrow_mut()
+            .entry(key)
+            .or_default()
+            .push(d.clone());
         d
     }
 
@@ -1511,7 +1850,15 @@ impl CompositionStore {
 fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
     let [width, height] = w.item_size(item);
     if width > 0.0 && height > 0.0 {
-        w.areas(item, vec![AreaDef { key: 0, rect: [0.0, 0.0, width, height], immunity: ShieldMode::Isolation, ..Default::default() }]);
+        w.areas(
+            item,
+            vec![AreaDef {
+                key: 0,
+                rect: [0.0, 0.0, width, height],
+                immunity: ShieldMode::Isolation,
+                ..Default::default()
+            }],
+        );
     }
 }
 
@@ -1522,7 +1869,6 @@ fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
 pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let st = store.kept.get_or_make(w, item, |w| {
-            // Its own Area (CC11), living as long as the item, built or not.
             w.bind(own_area, [item, 0, 0, 0]);
             ItemState::default()
         });
@@ -1535,7 +1881,6 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
                 d
             }
         };
-        // A document's check never changes once made: an item built after it instances at once.
         match w.peek(doc.checked).flatten() {
             Some(Ok(c)) => {
                 let t = store.template(w, &doc, &c);
@@ -1546,8 +1891,19 @@ pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Build
                 w.effect(move |w| match w.get(doc.checked) {
                     None => {}
                     Some(Err(e)) => {
-                        let n = w.label(root, LayoutStyle::default().pad(8.0), ink(13.0), &format!("This composition cannot be shown: {e}"));
-                        w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                        let n = w.label(
+                            root,
+                            LayoutStyle::default().pad(8.0),
+                            ink(13.0),
+                            &format!("This composition cannot be shown: {e}"),
+                        );
+                        w.semantics(
+                            n,
+                            Semantics {
+                                role: Role::Label,
+                                ..Default::default()
+                            },
+                        );
                     }
                     Some(Ok(c)) => {
                         let t = store.template(w, &doc, &c);
@@ -1572,22 +1928,39 @@ mod tests {
     #[test]
     fn expressions_compute_and_stay_inside_their_inputs() {
         assert_eq!(eval("1 + 2 * 3").unwrap(), Val::Num(7.0));
-        assert_eq!(eval("\"Day: \" + x").unwrap(), Val::Text(Arc::from("Day: 2")));
-        assert_eq!(eval("x > 1 ? \"big\" : \"small\"").unwrap(), Val::Text(Arc::from("big")));
-        assert_eq!(eval("x == 2 && len(\"abc\") == 3").unwrap(), Val::Bool(true));
+        assert_eq!(
+            eval("\"Day: \" + x").unwrap(),
+            Val::Text(Arc::from("Day: 2"))
+        );
+        assert_eq!(
+            eval("x > 1 ? \"big\" : \"small\"").unwrap(),
+            Val::Text(Arc::from("big"))
+        );
+        assert_eq!(
+            eval("x == 2 && len(\"abc\") == 3").unwrap(),
+            Val::Bool(true)
+        );
         assert_eq!(eval("false || max(x, 5)").unwrap(), Val::Num(5.0));
-        assert!(eval("y + 1").unwrap_err().contains("Unknown name"), "nothing outside its inputs");
-        assert!(eval("system(\"rm\")").unwrap_err().contains("Unknown function"));
-        // No loops: a program only jumps forward, so it runs at most its length.
+        assert!(
+            eval("y + 1").unwrap_err().contains("Unknown name"),
+            "nothing outside its inputs"
+        );
+        assert!(
+            eval("system(\"rm\")")
+                .unwrap_err()
+                .contains("Unknown function")
+        );
         let mut inputs = Inputs::default();
         let long = (0..400).map(|_| "1").collect::<Vec<_>>().join("+");
         let p = compile(&long, &|_| false, &mut inputs).unwrap();
         assert_eq!(p.run(&[]).unwrap(), Val::Num(400.0));
-        // A program longer than the limit is refused when it is compiled.
         let mut inputs = Inputs::default();
         let longer = (0..600).map(|_| "1").collect::<Vec<_>>().join("+");
-        assert!(compile(&longer, &|_| false, &mut inputs).unwrap_err().contains("operations"));
-        // A text cannot grow past the limit.
+        assert!(
+            compile(&longer, &|_| false, &mut inputs)
+                .unwrap_err()
+                .contains("operations")
+        );
         let mut inputs = Inputs::default();
         let p = compile("x + x", &|n| n == "x", &mut inputs).unwrap();
         let big = Val::Text(Arc::from("a".repeat(3000)));
@@ -1595,7 +1968,9 @@ mod tests {
     }
 
     fn doc(parts: &str) -> String {
-        format!(r#"{{"format":"lince.custom_component","composition":{{"name":"Habit tracker","parts":[{parts}]}}}}"#)
+        format!(
+            r#"{{"format":"lince.custom_component","composition":{{"name":"Habit tracker","parts":[{parts}]}}}}"#
+        )
     }
 
     #[test]
@@ -1610,35 +1985,75 @@ mod tests {
         assert_eq!(&*c.name, "Habit tracker");
         assert_eq!(c.values, vec![Arc::<str>::from("day")]);
         assert!(matches!(&c.parts[0].kind, CKind::Text(Setting::Expr(_))));
-        assert!(matches!(&c.parts[1].kind, CKind::Button { act: Some(Act::Backend { record: Some(7), .. }), .. }));
+        assert!(matches!(
+            &c.parts[1].kind,
+            CKind::Button {
+                act: Some(Act::Backend {
+                    record: Some(7),
+                    ..
+                }),
+                ..
+            }
+        ));
     }
 
     #[test]
     fn hostile_documents_are_rejected_with_a_reason() {
         let cases: Vec<(String, &str)> = vec![
             ("{".into(), "Invalid composition document"),
-            (r#"{"format":"other","composition":{"name":"x","parts":[]}}"#.into(), "format"),
-            (doc(r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"extra":1}"#), "Invalid composition document"),
-            (doc(r#"{"id":"a","size":[0,1],"component":{"kind":"text","text":"x"}}"#), "bounds"),
-            (doc(r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=steal()"}}"#), "Unknown function"),
-            (doc(r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=secret"}}"#), "Unknown name"),
+            (
+                r#"{"format":"other","composition":{"name":"x","parts":[]}}"#.into(),
+                "format",
+            ),
+            (
+                doc(r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"extra":1}"#),
+                "Invalid composition document",
+            ),
+            (
+                doc(r#"{"id":"a","size":[0,1],"component":{"kind":"text","text":"x"}}"#),
+                "bounds",
+            ),
+            (
+                doc(
+                    r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=steal()"}}"#,
+                ),
+                "Unknown function",
+            ),
+            (
+                doc(
+                    r#"{"id":"a","size":[1,1],"component":{"kind":"text","text":"x"},"settings":{"text":"=secret"}}"#,
+                ),
+                "Unknown name",
+            ),
             ("x".repeat(MAX_BYTES + 1), "256 KiB"),
         ];
         for (d, why) in cases {
             let e = decode(&d).expect_err("rejected");
             assert!(e.contains(why), "{why}: {e}");
         }
-        // Too many parts, and nesting too deep.
-        let many: Vec<String> = (0..257).map(|i| format!(r#"{{"id":"p{i}","size":[1,1],"component":{{"kind":"text","text":"x"}}}}"#)).collect();
-        assert!(decode(&doc(&many.join(","))).unwrap_err().contains("256 parts"));
-        let mut inner = r#"{"id":"leaf","size":[1,1],"component":{"kind":"text","text":"x"}}"#.to_string();
+        let many: Vec<String> = (0..257)
+            .map(|i| {
+                format!(r#"{{"id":"p{i}","size":[1,1],"component":{{"kind":"text","text":"x"}}}}"#)
+            })
+            .collect();
+        assert!(
+            decode(&doc(&many.join(",")))
+                .unwrap_err()
+                .contains("256 parts")
+        );
+        let mut inner =
+            r#"{"id":"leaf","size":[1,1],"component":{"kind":"text","text":"x"}}"#.to_string();
         for k in 0..9 {
-            inner = format!(r#"{{"id":"n{k}","size":[10,10],"component":{{"kind":"composition","composition":{{"name":"n","parts":[{inner}]}}}}}}"#);
+            inner = format!(
+                r#"{{"id":"n{k}","size":[10,10],"component":{{"kind":"composition","composition":{{"name":"n","parts":[{inner}]}}}}}}"#
+            );
         }
         assert!(decode(&doc(&inner)).unwrap_err().contains("8 nested"));
-        // 33 settings on one part.
         let settings: Vec<String> = (0..33).map(|i| format!(r#""s{i}":1"#)).collect();
-        let d = doc(&format!(r#"{{"id":"a","size":[1,1],"component":{{"kind":"text","text":"x"}},"settings":{{{}}}}}"#, settings.join(",")));
+        let d = doc(&format!(
+            r#"{{"id":"a","size":[1,1],"component":{{"kind":"text","text":"x"}},"settings":{{{}}}}}"#,
+            settings.join(",")
+        ));
         assert!(decode(&d).unwrap_err().contains("32 settings"));
     }
 }

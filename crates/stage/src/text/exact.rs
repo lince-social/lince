@@ -40,7 +40,9 @@ pub const PREVIEW_MIN_PPEM: f32 = 1.0;
 /// Atlas pages the exact and ladder sets may use (budget: 16 + 8 MiB).
 pub const EXACT_MAX_PAGES: u32 = 6;
 /// Device px per em of the eight ladder buckets: `64 · 2^(−(7 − j)/2)` (C6.2).
-pub const LADDER_PPEM: [f32; 8] = [5.656_854, 8.0, 11.313_708, 16.0, 22.627_417, 32.0, 45.254_834, 64.0];
+pub const LADDER_PPEM: [f32; 8] = [
+    5.656_854, 8.0, 11.313_708, 16.0, 22.627_417, 32.0, 45.254_834, 64.0,
+];
 /// Requests that carry only curves name this set.
 pub const CURVE_SET: u32 = u32::MAX - 1;
 /// Requests that carry only titles to shape (the Stage's summaries of dormant cards) name this
@@ -55,13 +57,19 @@ pub const STAGE_FACE_BASE: FaceId = 256;
 /// The face of the font database a face of the atlas names: the Stage's namespace maps back.
 #[inline]
 pub fn db_face(face: FaceId) -> FaceId {
-    if face >= STAGE_FACE_BASE { face - STAGE_FACE_BASE } else { face }
+    if face >= STAGE_FACE_BASE {
+        face - STAGE_FACE_BASE
+    } else {
+        face
+    }
 }
 
 /// The ladder bucket the shader picks for a device size: `clamp(round(2 · log2(ppem / 5.66)), 0, 7)`.
 #[inline]
 pub fn ladder_bucket(ppem: f32) -> u8 {
-    (2.0 * (ppem / LADDER_PPEM[0]).log2()).round().clamp(0.0, 7.0) as u8
+    (2.0 * (ppem / LADDER_PPEM[0]).log2())
+        .round()
+        .clamp(0.0, 7.0) as u8
 }
 /// One-off uploads per frame (02f §14.2).
 pub const UPLOAD_BUDGET_BYTES: u32 = 4 << 20;
@@ -174,7 +182,12 @@ fn pick_victim(sets: &[RasterSet], ctx_live: &[u64], tick: u64) -> Option<usize>
         if s.dead || s.bucket.is_some() || s.in_flight > 0 {
             continue;
         }
-        let last = s.users.iter().map(|&(c, _)| ctx_live.get(c as usize).copied().unwrap_or(0)).max().unwrap_or(0);
+        let last = s
+            .users
+            .iter()
+            .map(|&(c, _)| ctx_live.get(c as usize).copied().unwrap_or(0))
+            .max()
+            .unwrap_or(0);
         if last >= tick {
             continue;
         }
@@ -186,7 +199,8 @@ fn pick_victim(sets: &[RasterSet], ctx_live: &[u64], tick: u64) -> Option<usize>
 }
 
 fn bit(v: &[u64], i: u32) -> bool {
-    v.get((i >> 6) as usize).is_some_and(|w| w & (1u64 << (i & 63)) != 0)
+    v.get((i >> 6) as usize)
+        .is_some_and(|w| w & (1u64 << (i & 63)) != 0)
 }
 
 fn set_bit(v: &mut Vec<u64>, i: u32) {
@@ -204,6 +218,7 @@ pub struct ExactStats {
     pub glyphs_requested: u64,
     pub images_uploaded: u64,
     pub bytes_uploaded: u64,
+    #[cfg(feature = "measure")]
     pub worker_ns: u64,
     pub sets: u32,
     pub ladder_sets: u32,
@@ -220,9 +235,11 @@ pub struct ExactStats {
     pub standins_refused: u64,
     /// The Stage thread's time in that work (preparing stand-ins before a list is rebuilt, taking
     /// stock after it, defining a shaped title's glyphs), the list rebuilds that prepared, and the
-    /// worker's time shaping titles.
+    /// worker's time shaping titles (the times with the `measure` feature only).
+    #[cfg(feature = "measure")]
     pub standin_ns: u64,
     pub standin_passes: u64,
+    #[cfg(feature = "measure")]
     pub title_worker_ns: u64,
     /// Exact sets evicted (DR-64), glyph images not placed for want of room (none to evict), and
     /// exact contexts given a new scale.
@@ -377,8 +394,21 @@ impl ExactAtlas {
 
     /// What the atlas holds now.
     pub fn memory(&self) -> AtlasMemory {
-        let alive = |ladder: bool| self.sets.iter().filter(|s| !s.dead && s.bucket.is_some() == ladder).count() as u32;
-        AtlasMemory { pages: self.packer.pages(), used_texels: self.packer.used_texels(), entries: self.entries_next, ctxs: self.ctxs.len() as u32, exact_sets: alive(false), ladder_sets: alive(true), evictions: self.stats.evictions }
+        let alive = |ladder: bool| {
+            self.sets
+                .iter()
+                .filter(|s| !s.dead && s.bucket.is_some() == ladder)
+                .count() as u32
+        };
+        AtlasMemory {
+            pages: self.packer.pages(),
+            used_texels: self.packer.used_texels(),
+            entries: self.entries_next,
+            ctxs: self.ctxs.len() as u32,
+            exact_sets: alive(false),
+            ladder_sets: alive(true),
+            evictions: self.stats.evictions,
+        }
     }
 
     /// A region of `len` entries for a set, every entry invalid: one another set left, or new
@@ -386,7 +416,6 @@ impl ExactAtlas {
     fn take_region(&mut self, len: u32, entries: &mut Table<RasterEntry>) -> u32 {
         if let Some(i) = self.free_regions.iter().position(|&(_, l)| l == len) {
             let (base, _) = self.free_regions.swap_remove(i);
-            // Another set's entries were here: none may read as valid for this one's glyphs.
             for k in 0..len {
                 entries.write(base + k, RasterEntry::default());
             }
@@ -417,7 +446,8 @@ impl ExactAtlas {
         s.dead = true;
         let key = (s.face, s.ppem_64, false);
         self.by_key.remove(&key);
-        self.retiring.push_back((self.last_submitted, Retiring::Set(i as u32)));
+        self.retiring
+            .push_back((self.last_submitted, Retiring::Set(i as u32)));
         self.stats.evictions += 1;
     }
 
@@ -450,7 +480,10 @@ impl ExactAtlas {
         }
         if self.evict && self.ctxs.len() >= MAX_CTXS {
             let tick = self.tick;
-            if let Some(c) = (0..self.ctxs.len() as u32).filter(|&c| self.live_at(c) < tick).min_by_key(|&c| self.live_at(c)) {
+            if let Some(c) = (0..self.ctxs.len() as u32)
+                .filter(|&c| self.live_at(c) < tick)
+                .min_by_key(|&c| self.live_at(c))
+            {
                 self.ctxs[c as usize] = bits;
                 for s in &mut self.sets {
                     s.users.retain(|u| u.0 != c);
@@ -468,7 +501,9 @@ impl ExactAtlas {
     }
 
     pub fn ctx_scale(&self, ctx: u32) -> f32 {
-        self.ctxs.get(ctx as usize).map_or(1.0, |&b| f32::from_bits(b))
+        self.ctxs
+            .get(ctx as usize)
+            .map_or(1.0, |&b| f32::from_bits(b))
     }
 
     pub fn pages(&self) -> u32 {
@@ -484,20 +519,39 @@ impl ExactAtlas {
         self.pending.is_empty() && self.in_flight == 0
     }
 
-    fn set_for(&mut self, face: FaceId, ppem_64: u32, bucket: Option<u8>, min_rows: u32, entries: &mut Table<RasterEntry>) -> u32 {
+    fn set_for(
+        &mut self,
+        face: FaceId,
+        ppem_64: u32,
+        bucket: Option<u8>,
+        min_rows: u32,
+        entries: &mut Table<RasterEntry>,
+    ) -> u32 {
         if let Some(&id) = self.by_key.get(&(face, ppem_64, bucket.is_some())) {
             return id;
         }
         let bins = if bucket.is_some() { 1 } else { EXACT_BINS };
         let cap = (min_rows.max(128) * 2).next_power_of_two();
         let base = self.take_region(cap * bins, entries);
-        let set = RasterSet { face, ppem_64, bins, bucket, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: RowSet::default(), dead: false };
+        let set = RasterSet {
+            face,
+            ppem_64,
+            bins,
+            bucket,
+            base,
+            cap,
+            present: Vec::new(),
+            requested: Vec::new(),
+            users: Vec::new(),
+            in_flight: 0,
+            waiting: RowSet::default(),
+            dead: false,
+        };
         if bucket.is_some() {
             self.stats.ladder_sets += 1;
         } else {
             self.stats.sets += 1;
         }
-        // An evicted set's slot, or a new one.
         let id = match self.free_sets.pop() {
             Some(id) => {
                 self.sets[id as usize] = set;
@@ -515,13 +569,22 @@ impl ExactAtlas {
     /// Moves a set to a larger entry region so that row `g_local` fits. Existing entries are
     /// copied; every `exact_base` cell that names the set is re-pointed. The old region is not
     /// reused: entry indices are plentiful and sets grow rarely.
-    fn grow_set(&mut self, id: u32, g_local: u32, bases: &mut Table<u32>, entries: &mut Table<RasterEntry>) {
+    fn grow_set(
+        &mut self,
+        id: u32,
+        g_local: u32,
+        bases: &mut Table<u32>,
+        entries: &mut Table<RasterEntry>,
+    ) {
         let bins = self.sets[id as usize].bins;
         let new_cap = ((g_local + 1) * 2).next_power_of_two();
         let new_base = self.take_region(new_cap * bins, entries);
-        // The region it leaves is free once the frames that may read it have completed.
-        let (old_base, old_len) = (self.sets[id as usize].base, self.sets[id as usize].cap * bins);
-        self.retiring.push_back((self.last_submitted, Retiring::Region(old_base, old_len)));
+        let (old_base, old_len) = (
+            self.sets[id as usize].base,
+            self.sets[id as usize].cap * bins,
+        );
+        self.retiring
+            .push_back((self.last_submitted, Retiring::Region(old_base, old_len)));
         let set = &mut self.sets[id as usize];
         for k in 0..set.cap * bins {
             let e = entries.get(set.base + k);
@@ -544,7 +607,15 @@ impl ExactAtlas {
     /// C6.5 `ensure_text` for one chunk in one context: points `exact_base` at the sets the
     /// chunk's font instances need, and requests the glyphs those sets lack. O(unique glyphs
     /// of the chunk). `row` is the placement that waits for them.
-    pub fn ensure(&mut self, ctx: u32, uses: &GlyphUses, row: Row, exact_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
+    pub fn ensure(
+        &mut self,
+        ctx: u32,
+        uses: &GlyphUses,
+        row: Row,
+        exact_base: &mut Table<u32>,
+        entries: &mut Table<RasterEntry>,
+        out: &mut Vec<RasterRequest>,
+    ) {
         if !self.clear_ctx.is_empty() {
             self.clear_recycled(exact_base);
         }
@@ -561,7 +632,12 @@ impl ExactAtlas {
                 continue;
             }
             let ppem_64 = (ppem * 64.0).round() as u32;
-            let rows_hint = slots.iter().filter_map(|&s| self.glyphs.get(s as usize).copied().flatten()).map(|g| g.g_local + 1).max().unwrap_or(0);
+            let rows_hint = slots
+                .iter()
+                .filter_map(|&s| self.glyphs.get(s as usize).copied().flatten())
+                .map(|g| g.g_local + 1)
+                .max()
+                .unwrap_or(0);
             let id = self.set_for(font.face, ppem_64, None, rows_hint, entries);
             let cell = ctx * MAX_FONT_INST + font_inst;
             if exact_base.get(cell) != self.sets[id as usize].base {
@@ -586,13 +662,24 @@ impl ExactAtlas {
                     continue;
                 }
                 if bit(&set.requested, g.g_local) {
-                    // On its way in another request: this placement waits for the set's next
-                    // batch, which damages it.
                     set.waiting.insert(row);
                     continue;
                 }
                 set_bit(&mut set.requested, g.g_local);
-                req.get_or_insert_with(|| RasterRequest { set: id, face: db_face(font.face), ppem_64, bins: EXACT_BINS as u8, hinted: true, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
+                req.get_or_insert_with(|| RasterRequest {
+                    set: id,
+                    face: db_face(font.face),
+                    ppem_64,
+                    bins: EXACT_BINS as u8,
+                    hinted: true,
+                    rows: vec![row],
+                    ..Default::default()
+                })
+                .glyphs
+                .push(GlyphReq {
+                    gid: g.gid,
+                    g_local: g.g_local,
+                });
             }
             if let Some(r) = req {
                 self.stats.requests += 1;
@@ -607,14 +694,34 @@ impl ExactAtlas {
     /// C6.5 `ensure_text`, kind Ladder, for one chunk whose text is drawn at `scale` device px
     /// per logical px: points `ladder_base` at the bucket sets of its font instances and requests
     /// the glyphs they lack, unhinted with one bin. O(unique glyphs of the chunk).
-    pub fn ensure_ladder(&mut self, scale: f32, uses: &GlyphUses, row: Row, ladder_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
+    pub fn ensure_ladder(
+        &mut self,
+        scale: f32,
+        uses: &GlyphUses,
+        row: Row,
+        ladder_base: &mut Table<u32>,
+        entries: &mut Table<RasterEntry>,
+        out: &mut Vec<RasterRequest>,
+    ) {
         self.ensure_ladder_from(EXACT_PPEM_MIN, scale, uses, row, ladder_base, entries, out);
     }
 
     /// [`ExactAtlas::ensure_ladder`] for text down to `least` device px per em (a store
     /// miniature's, `prim.wgsl`'s `PREVIEW_TEXT`): what is under the smallest bucket takes it.
-    #[allow(clippy::too_many_arguments)]
-    pub fn ensure_ladder_from(&mut self, least: f32, scale: f32, uses: &GlyphUses, row: Row, ladder_base: &mut Table<u32>, entries: &mut Table<RasterEntry>, out: &mut Vec<RasterRequest>) {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the text's run, its sizes and the least size the ladder serves"
+    )]
+    pub fn ensure_ladder_from(
+        &mut self,
+        least: f32,
+        scale: f32,
+        uses: &GlyphUses,
+        row: Row,
+        ladder_base: &mut Table<u32>,
+        entries: &mut Table<RasterEntry>,
+        out: &mut Vec<RasterRequest>,
+    ) {
         for (font_inst, slots) in uses.iter() {
             let Some(Some(font)) = self.fonts.get(*font_inst as usize).copied() else {
                 continue;
@@ -625,7 +732,12 @@ impl ExactAtlas {
             }
             let j = ladder_bucket(ppem);
             let ppem_64 = (LADDER_PPEM[j as usize] * 64.0).round() as u32;
-            let rows_hint = slots.iter().filter_map(|&s| self.glyphs.get(s as usize).copied().flatten()).map(|g| g.g_local + 1).max().unwrap_or(0);
+            let rows_hint = slots
+                .iter()
+                .filter_map(|&s| self.glyphs.get(s as usize).copied().flatten())
+                .map(|g| g.g_local + 1)
+                .max()
+                .unwrap_or(0);
             let id = self.set_for(font.face, ppem_64, Some(j), rows_hint, entries);
             let cell = font.face as u32 * 8 + j as u32;
             if ladder_base.get(cell) != self.sets[id as usize].base {
@@ -651,7 +763,20 @@ impl ExactAtlas {
                     continue;
                 }
                 set_bit(&mut set.requested, g.g_local);
-                req.get_or_insert_with(|| RasterRequest { set: id, face: db_face(font.face), ppem_64, bins: 1, hinted: false, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
+                req.get_or_insert_with(|| RasterRequest {
+                    set: id,
+                    face: db_face(font.face),
+                    ppem_64,
+                    bins: 1,
+                    hinted: false,
+                    rows: vec![row],
+                    ..Default::default()
+                })
+                .glyphs
+                .push(GlyphReq {
+                    gid: g.gid,
+                    g_local: g.g_local,
+                });
             }
             if let Some(r) = req {
                 self.stats.requests += 1;
@@ -675,12 +800,15 @@ impl ExactAtlas {
                 continue;
             }
             set_bit(&mut self.curves_requested, slot);
-            // The worker builds from the font database's face (the Stage's namespace maps back).
             let face = db_face(g.face);
             let req = match by_face.iter_mut().position(|r| r.face == face) {
                 Some(i) => &mut by_face[i],
                 None => {
-                    by_face.push(RasterRequest { set: CURVE_SET, face, ..Default::default() });
+                    by_face.push(RasterRequest {
+                        set: CURVE_SET,
+                        face,
+                        ..Default::default()
+                    });
                     by_face.last_mut().unwrap_or_else(|| unreachable!())
                 }
             };
@@ -699,11 +827,10 @@ impl ExactAtlas {
         self.stats.title_requests += 1;
     }
 
-    /// The answer to a request of titles came back, shaped in `worker_ns`.
-    pub fn titles_done(&mut self, shaped: usize, worker_ns: u64) {
+    /// The answer to a request of titles came back.
+    pub fn titles_done(&mut self, shaped: usize) {
         self.in_flight = self.in_flight.saturating_sub(1);
         self.stats.titles_shaped += shaped as u64;
-        self.stats.title_worker_ns += worker_ns;
     }
 
     /// Whether the curves of a glyph slot are built (or it has no outline).
@@ -719,7 +846,10 @@ impl ExactAtlas {
     /// A worker finished a request.
     pub fn raster_done(&mut self, done: RasterDone) {
         self.in_flight = self.in_flight.saturating_sub(1);
-        self.stats.worker_ns += done.worker_ns;
+        #[cfg(feature = "measure")]
+        {
+            self.stats.worker_ns += done.worker_ns;
+        }
         self.pending.push_back((done, 0));
     }
 
@@ -731,9 +861,14 @@ impl ExactAtlas {
     /// Appends the copies to `uploads` and the placements to damage to `damaged`. Returns the
     /// number of atlas pages the uploads need; the caller grows the GPU atlas to that many
     /// before recording the copies.
-    pub fn take_uploads(&mut self, sink: &mut impl StagingSink, tables: TextTables<'_>, budget: u32, uploads: &mut Vec<AtlasUpload>, damaged: &mut Vec<Row>) -> GpuResult<u32> {
-        // Each placement once in `damaged`: what it holds already, then what lands now (a row set,
-        // so a thousand placements waiting on one glyph cost a thousand steps, not a million).
+    pub fn take_uploads(
+        &mut self,
+        sink: &mut impl StagingSink,
+        tables: TextTables<'_>,
+        budget: u32,
+        uploads: &mut Vec<AtlasUpload>,
+        damaged: &mut Vec<Row>,
+    ) -> GpuResult<u32> {
         for &r in damaged.iter() {
             self.damaged_seen.insert(r);
         }
@@ -743,15 +878,26 @@ impl ExactAtlas {
     }
 
     /// [`ExactAtlas::take_uploads`] once `damaged_seen` holds what `damaged` held.
-    fn take_uploads_inner(&mut self, sink: &mut impl StagingSink, tables: TextTables<'_>, budget: u32, uploads: &mut Vec<AtlasUpload>, damaged: &mut Vec<Row>) -> GpuResult<u32> {
-        let TextTables { exact_base, entries, curve_base, curves } = tables;
+    fn take_uploads_inner(
+        &mut self,
+        sink: &mut impl StagingSink,
+        tables: TextTables<'_>,
+        budget: u32,
+        uploads: &mut Vec<AtlasUpload>,
+        damaged: &mut Vec<Row>,
+    ) -> GpuResult<u32> {
+        let TextTables {
+            exact_base,
+            entries,
+            curve_base,
+            curves,
+        } = tables;
         if !self.clear_ctx.is_empty() {
             self.clear_recycled(exact_base);
         }
         let mut spent = 0u32;
         let mut victim = None;
         'batches: while let Some((done, cursor)) = self.pending.front_mut() {
-            // Curves first: staged table writes, no atlas room needed.
             for (slot, words) in done.curves.drain(..) {
                 if !words.is_empty() {
                     let at = self.curves_next;
@@ -778,57 +924,85 @@ impl ExactAtlas {
             }
             let bins = self.sets[set_id as usize].bins;
             while *cursor < done.images.len() {
-                // A glyph's bins go together, so a glyph is never half valid.
                 let group_end = (*cursor + bins as usize).min(done.images.len());
-                let group_bytes: u32 = done.images[*cursor..group_end].iter().map(|i| (i.w as u32 + 2) * (i.h as u32 + 2)).sum();
+                let group_bytes: u32 = done.images[*cursor..group_end]
+                    .iter()
+                    .map(|i| (i.w as u32 + 2) * (i.h as u32 + 2))
+                    .sum();
                 if spent > 0 && spent + group_bytes > budget {
                     break 'batches;
                 }
                 let g_local = done.images[*cursor].g_local;
                 for img in &done.images[*cursor..group_end] {
                     let (w, h) = (img.w as u32, img.h as u32);
-                    let slot = self.sets[set_id as usize].base + img.g_local * bins + img.bin as u32;
+                    let slot =
+                        self.sets[set_id as usize].base + img.g_local * bins + img.bin as u32;
                     if w == 0 || h == 0 {
-                        // No image (a space): valid and empty, so it is not requested again.
-                        entries.write(slot, RasterEntry { page_xy: 0, wh: [0, 0], bearing: [0, 0], valid: 1, _pad: 0 });
+                        entries.write(
+                            slot,
+                            RasterEntry {
+                                page_xy: 0,
+                                wh: [0, 0],
+                                bearing: [0, 0],
+                                valid: 1,
+                                _pad: 0,
+                            },
+                        );
                         continue;
                     }
-                    // The cell has a one-texel zero border on every side: bilinear sampling
-                    // never reads a neighbour, and a reused shelf holds no stale texels.
                     let (cw, ch) = (w + 2, h + 2);
                     let place = loop {
                         match self.packer.alloc(set_id, cw, ch) {
-                            Place::NeedPage if self.packer.pages() < self.max_pages => self.packer.add_page(),
+                            Place::NeedPage if self.packer.pages() < self.max_pages => {
+                                self.packer.add_page()
+                            }
                             other => break other,
                         }
                     };
                     let Place::At { page, x, y } = place else {
                         if place == Place::NeedPage && self.evict {
                             if let Some(v) = pick_victim(&self.sets, &self.ctx_live, self.tick) {
-                                // Room comes once the frames that may sample the evicted set have
-                                // completed: this glyph and the rest of the batch wait for it.
                                 victim = Some(v);
                                 break 'batches;
                             }
-                            if self.retiring.iter().any(|(_, r)| matches!(r, Retiring::Set(_))) {
-                                // An evicted set's room is on its way: wait for it.
+                            if self
+                                .retiring
+                                .iter()
+                                .any(|(_, r)| matches!(r, Retiring::Set(_)))
+                            {
                                 break 'batches;
                             }
                         }
-                        // Nothing to evict (every set is drawn now) or an image that can never
-                        // fit: the glyph stays undrawn here (the ladder or the curves draw it).
                         self.stats.atlas_refused += 1;
                         continue;
                     };
                     let (src, bytes) = sink.alloc_bytes(cw * ch, 4)?;
                     bytes.fill(0);
-                    let data = &done.data[img.offset as usize..img.offset as usize + (w * h) as usize];
+                    let data =
+                        &done.data[img.offset as usize..img.offset as usize + (w * h) as usize];
                     for r in 0..h as usize {
                         let dst = (r + 1) * cw as usize + 1;
-                        bytes[dst..dst + w as usize].copy_from_slice(&data[r * w as usize..(r + 1) * w as usize]);
+                        bytes[dst..dst + w as usize]
+                            .copy_from_slice(&data[r * w as usize..(r + 1) * w as usize]);
                     }
-                    uploads.push(AtlasUpload { src, page, x, y, w: cw, h: ch });
-                    entries.write(slot, RasterEntry { page_xy: RasterEntry::pack_page_xy(page, x + 1, y + 1), wh: [img.w, img.h], bearing: [img.left, img.top], valid: 1, _pad: 0 });
+                    uploads.push(AtlasUpload {
+                        src,
+                        page,
+                        x,
+                        y,
+                        w: cw,
+                        h: ch,
+                    });
+                    entries.write(
+                        slot,
+                        RasterEntry {
+                            page_xy: RasterEntry::pack_page_xy(page, x + 1, y + 1),
+                            wh: [img.w, img.h],
+                            bearing: [img.left, img.top],
+                            valid: 1,
+                            _pad: 0,
+                        },
+                    );
                     self.stats.images_uploaded += 1;
                     self.stats.bytes_uploaded += (cw * ch) as u64;
                 }
@@ -856,18 +1030,25 @@ impl ExactAtlas {
 
     /// The raster sets that exist: (face, device px per em × 64, glyph rows), for reports.
     pub fn sets(&self) -> Vec<(FaceId, u32, u32)> {
-        self.sets.iter().map(|s| (s.face, s.ppem_64, s.cap)).collect()
+        self.sets
+            .iter()
+            .map(|s| (s.face, s.ppem_64, s.cap))
+            .collect()
     }
 
     /// Base of the exact set of a face at a device size, for tests and reports.
     pub fn set_base(&self, face: FaceId, ppem_64: u32) -> Option<u32> {
-        self.by_key.get(&(face, ppem_64, false)).map(|&id| self.sets[id as usize].base)
+        self.by_key
+            .get(&(face, ppem_64, false))
+            .map(|&id| self.sets[id as usize].base)
     }
 
     /// Base of the ladder set of a face and bucket, for tests and reports.
     pub fn ladder_set_base(&self, face: FaceId, bucket: u8) -> Option<u32> {
         let ppem_64 = (LADDER_PPEM[bucket as usize] * 64.0).round() as u32;
-        self.by_key.get(&(face, ppem_64, true)).map(|&id| self.sets[id as usize].base)
+        self.by_key
+            .get(&(face, ppem_64, true))
+            .map(|&id| self.sets[id as usize].base)
     }
 }
 
@@ -903,22 +1084,44 @@ mod tests {
     use crate::text::raster::RasterImage;
 
     fn tables() -> (Table<u32>, Table<RasterEntry>) {
-        (Table::new(TableId::ExactBase, NONE, 0, 0), Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0))
+        (
+            Table::new(TableId::ExactBase, NONE, 0, 0),
+            Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0),
+        )
     }
 
     fn curve_tables() -> (Table<u32>, Table<u32>) {
-        (Table::new(TableId::CurveBase, NONE, 0, 0), Table::new(TableId::Curves, 0, 0, 0))
+        (
+            Table::new(TableId::CurveBase, NONE, 0, 0),
+            Table::new(TableId::Curves, 0, 0, 0),
+        )
     }
 
-    fn text_tables<'a>(eb: &'a mut Table<u32>, en: &'a mut Table<RasterEntry>, c: &'a mut (Table<u32>, Table<u32>)) -> TextTables<'a> {
-        TextTables { exact_base: eb, entries: en, curve_base: &mut c.0, curves: &mut c.1 }
+    fn text_tables<'a>(
+        eb: &'a mut Table<u32>,
+        en: &'a mut Table<RasterEntry>,
+        c: &'a mut (Table<u32>, Table<u32>),
+    ) -> TextTables<'a> {
+        TextTables {
+            exact_base: eb,
+            entries: en,
+            curve_base: &mut c.0,
+            curves: &mut c.1,
+        }
     }
 
     fn atlas_with_glyphs(n: u32) -> ExactAtlas {
         let mut a = ExactAtlas::new();
         a.define_font(3, 0, 11.0);
         for k in 0..n {
-            a.define_glyph(100 + k, GlyphMeta { face: 0, gid: (40 + k) as u16, g_local: k });
+            a.define_glyph(
+                100 + k,
+                GlyphMeta {
+                    face: 0,
+                    gid: (40 + k) as u16,
+                    g_local: k,
+                },
+            );
         }
         a
     }
@@ -928,12 +1131,25 @@ mod tests {
     }
 
     fn fake_done(req: &RasterRequest, w: u16, h: u16) -> RasterDone {
-        let mut d = RasterDone { set: req.set, rows: req.rows.clone(), ..Default::default() };
+        let mut d = RasterDone {
+            set: req.set,
+            rows: req.rows.clone(),
+            ..Default::default()
+        };
         for g in &req.glyphs {
             for bin in 0..4u8 {
                 let offset = d.data.len() as u32;
-                d.data.extend(std::iter::repeat_n(200 + bin, w as usize * h as usize));
-                d.images.push(RasterImage { g_local: g.g_local, bin, w, h, left: 1, top: 8, offset });
+                d.data
+                    .extend(std::iter::repeat_n(200 + bin, w as usize * h as usize));
+                d.images.push(RasterImage {
+                    g_local: g.g_local,
+                    bin,
+                    w,
+                    h,
+                    left: 1,
+                    top: 8,
+                    offset,
+                });
             }
         }
         d
@@ -947,18 +1163,24 @@ mod tests {
         let mut out = Vec::new();
         a.ensure(ctx, &uses(&[100, 101, 102]), 7, &mut eb, &mut en, &mut out);
         assert_eq!(out.len(), 1);
-        assert_eq!(out[0].glyphs.iter().map(|g| g.g_local).collect::<Vec<_>>(), vec![0, 1, 2]);
+        assert_eq!(
+            out[0].glyphs.iter().map(|g| g.g_local).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
         assert_eq!(out[0].ppem_64, 11 * 64);
         assert_eq!(out[0].rows, vec![7]);
-        // exact_base[ctx · MAX_FONT_INST + font_inst] points at the set.
         let base = a.set_base(0, 11 * 64).unwrap();
         assert_eq!(eb.get(ctx * MAX_FONT_INST + 3), base);
-        // Another chunk with overlapping glyphs: only the new one is requested.
         out.clear();
         a.ensure(ctx, &uses(&[101, 102, 103]), 9, &mut eb, &mut en, &mut out);
         assert_eq!(out.len(), 1);
-        assert_eq!(out[0].glyphs, vec![GlyphReq { gid: 43, g_local: 3 }]);
-        // Nothing new: no request.
+        assert_eq!(
+            out[0].glyphs,
+            vec![GlyphReq {
+                gid: 43,
+                g_local: 3
+            }]
+        );
         out.clear();
         a.ensure(ctx, &uses(&[100, 103]), 9, &mut eb, &mut en, &mut out);
         assert!(out.is_empty());
@@ -970,8 +1192,8 @@ mod tests {
         let mut a = atlas_with_glyphs(2);
         let (mut eb, mut en) = tables();
         let mut out = Vec::new();
-        let tiny = a.ctx_for_scale(0.25); // 2.75 ppem
-        let huge = a.ctx_for_scale(8.0); // 88 ppem
+        let tiny = a.ctx_for_scale(0.25);
+        let huge = a.ctx_for_scale(8.0);
         a.ensure(tiny, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
         a.ensure(huge, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
         assert!(out.is_empty());
@@ -987,11 +1209,20 @@ mod tests {
         let one = a.ctx_for_scale(1.0);
         let half = a.ctx_for_scale(0.5);
         a.ensure(one, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
-        // 22 px font at scale 0.5 is the same 11 ppem set.
         let u: GlyphUses = vec![(4u32, vec![100u32, 101].into_boxed_slice())].into_boxed_slice();
         a.ensure(half, &u, 0, &mut eb, &mut en, &mut out);
-        assert_eq!(eb.get(one * MAX_FONT_INST + 3), eb.get(half * MAX_FONT_INST + 4));
-        assert_eq!(out[1].glyphs, vec![GlyphReq { gid: 41, g_local: 1 }], "glyph 0 is already on its way");
+        assert_eq!(
+            eb.get(one * MAX_FONT_INST + 3),
+            eb.get(half * MAX_FONT_INST + 4)
+        );
+        assert_eq!(
+            out[1].glyphs,
+            vec![GlyphReq {
+                gid: 41,
+                g_local: 1
+            }],
+            "glyph 0 is already on its way"
+        );
     }
 
     #[test]
@@ -1006,7 +1237,15 @@ mod tests {
 
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        let pages = a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        let pages = a
+            .take_uploads(
+                &mut sink,
+                text_tables(&mut eb, &mut en, &mut curve_tables()),
+                UPLOAD_BUDGET_BYTES,
+                &mut uploads,
+                &mut damaged,
+            )
+            .unwrap();
         assert_eq!(pages, 1);
         assert_eq!(uploads.len(), 8, "two glyphs × four bins");
         assert_eq!(damaged, vec![7]);
@@ -1016,11 +1255,12 @@ mod tests {
             for bin in 0..4u32 {
                 let e = en.get(base + g_local * 4 + bin);
                 assert_eq!((e.valid, e.wh, e.bearing), (1, [6, 9], [1, 8]));
-                // The entry points one texel inside the uploaded cell.
                 let u = uploads[(g_local * 4 + bin) as usize];
                 assert_eq!((u.w, u.h), (8, 11));
-                assert_eq!(e.page_xy, RasterEntry::pack_page_xy(u.page, u.x + 1, u.y + 1));
-                // Border is zero, interior is the coverage.
+                assert_eq!(
+                    e.page_xy,
+                    RasterEntry::pack_page_xy(u.page, u.x + 1, u.y + 1)
+                );
                 let cell = &sink.0[u.src as usize..u.src as usize + 88];
                 assert!(cell[..8].iter().all(|&b| b == 0) && cell[80..].iter().all(|&b| b == 0));
                 assert_eq!(cell[8], 0);
@@ -1028,13 +1268,17 @@ mod tests {
                 assert_eq!(cell[15], 0);
             }
         }
-        // Cells do not overlap.
         for (i, u) in uploads.iter().enumerate() {
             for v in &uploads[i + 1..] {
-                assert!(u.page != v.page || u.x + u.w <= v.x || v.x + v.w <= u.x || u.y + u.h <= v.y || v.y + v.h <= u.y);
+                assert!(
+                    u.page != v.page
+                        || u.x + u.w <= v.x
+                        || v.x + v.w <= u.x
+                        || u.y + u.h <= v.y
+                        || v.y + v.h <= u.y
+                );
             }
         }
-        // Already present: not requested again.
         out.clear();
         a.ensure(ctx, &uses(&[100, 101]), 7, &mut eb, &mut en, &mut out);
         assert!(out.is_empty());
@@ -1046,15 +1290,39 @@ mod tests {
         let (mut eb, mut en) = tables();
         let ctx = a.ctx_for_scale(1.0);
         let mut out = Vec::new();
-        a.ensure(ctx, &uses(&[100, 101, 102, 103]), 1, &mut eb, &mut en, &mut out);
-        a.raster_done(fake_done(&out[0], 6, 9)); // 88 bytes per bin, 352 per glyph
+        a.ensure(
+            ctx,
+            &uses(&[100, 101, 102, 103]),
+            1,
+            &mut eb,
+            &mut en,
+            &mut out,
+        );
+        a.raster_done(fake_done(&out[0], 6, 9));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            800,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         assert_eq!(uploads.len(), 8, "two whole glyphs fit 800 bytes");
-        assert!(damaged.is_empty(), "the batch is not finished: no damage yet");
+        assert!(
+            damaged.is_empty(),
+            "the batch is not finished: no damage yet"
+        );
         assert!(a.has_pending());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), 800, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            800,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         assert_eq!(uploads.len(), 16);
         assert_eq!(damaged, vec![1]);
         assert!(!a.has_pending());
@@ -1070,7 +1338,14 @@ mod tests {
         a.raster_done(fake_done(&out[0], 0, 0));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            UPLOAD_BUDGET_BYTES,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         assert!(uploads.is_empty());
         let base = a.set_base(0, 11 * 64).unwrap();
         assert_eq!(en.get(base).valid, 1);
@@ -1089,8 +1364,6 @@ mod tests {
         a.ensure(ctx, &uses(&[100]), 0, &mut eb, &mut en, &mut out);
         let base = a.set_base(0, 11 * 64).unwrap();
         let cap = a.sets()[0].2;
-        // A glyph whose raster has not arrived reads an in-bounds, invalid entry: nothing is
-        // drawn, rather than a clamped read of another glyph's entry.
         assert!(en.len() >= base + cap * EXACT_BINS);
         assert_eq!(en.get(base + 2 * EXACT_BINS).valid, 0);
     }
@@ -1101,17 +1374,26 @@ mod tests {
         let (mut eb, mut en) = tables();
         let ctx = a.ctx_for_scale(1.0);
         let mut out = Vec::new();
-        // Row 7 asks for glyphs 0 and 1; row 9 then needs glyph 1, already on its way.
         a.ensure(ctx, &uses(&[100, 101]), 7, &mut eb, &mut en, &mut out);
         a.ensure(ctx, &uses(&[101]), 9, &mut eb, &mut en, &mut out);
         assert_eq!(out.len(), 1, "no second request for glyph 1");
         a.raster_done(fake_done(&out[0], 5, 7));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            UPLOAD_BUDGET_BYTES,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         damaged.sort_unstable();
-        assert_eq!(damaged, vec![7, 9], "both placements redraw once the glyph is there");
-        // Nothing waits any more.
+        assert_eq!(
+            damaged,
+            vec![7, 9],
+            "both placements redraw once the glyph is there"
+        );
         a.ensure(ctx, &uses(&[100, 101]), 11, &mut eb, &mut en, &mut out);
         assert_eq!(out.len(), 1);
     }
@@ -1119,11 +1401,14 @@ mod tests {
     #[test]
     fn ladder_buckets_follow_the_shaders_formula() {
         assert_eq!(ladder_bucket(5.0), 0);
-        assert_eq!(ladder_bucket(11.0), 2, "the 11 px label takes the 11.31 bucket");
+        assert_eq!(
+            ladder_bucket(11.0),
+            2,
+            "the 11 px label takes the 11.31 bucket"
+        );
         assert_eq!(ladder_bucket(16.0), 3);
         assert_eq!(ladder_bucket(64.0), 7);
         assert_eq!(ladder_bucket(200.0), 7);
-        // Inside a bucket the resampling stays within 0.84–1.19.
         for k in 0..400 {
             let ppem = 5.66 + k as f32 * 0.146;
             let r = ppem / LADDER_PPEM[ladder_bucket(ppem) as usize];
@@ -1137,30 +1422,46 @@ mod tests {
         let (mut eb, mut en) = tables();
         let mut lb = Table::new(TableId::LadderBase, NONE, 0, 0);
         let mut out = Vec::new();
-        // 11 px text drawn at scale 1 → bucket 2 (11.31 ppem).
         a.ensure_ladder(1.0, &uses(&[100, 101]), 4, &mut lb, &mut en, &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!((out[0].bins, out[0].hinted), (1, false));
         assert_eq!(out[0].ppem_64, (LADDER_PPEM[2] * 64.0).round() as u32);
         let base = a.ladder_set_base(0, 2).unwrap();
         assert_eq!(lb.get(2), base, "ladder_base[face · 8 + bucket]");
-        // The same bucket from another view or scale shares the set: nothing new.
         out.clear();
         a.ensure_ladder(1.02, &uses(&[100]), 5, &mut lb, &mut en, &mut out);
         assert!(out.is_empty());
-        // Uploads land one entry per glyph.
-        let mut done = RasterDone { set: 0, rows: vec![4], ..Default::default() };
+        let mut done = RasterDone {
+            set: 0,
+            rows: vec![4],
+            ..Default::default()
+        };
         a.ensure_ladder(1.0, &uses(&[102]), 6, &mut lb, &mut en, &mut out);
         let req = out.pop().unwrap();
         done.set = req.set;
         for g in &req.glyphs {
             let offset = done.data.len() as u32;
             done.data.extend(std::iter::repeat_n(9, 12));
-            done.images.push(RasterImage { g_local: g.g_local, bin: 0, w: 3, h: 4, left: 0, top: 4, offset });
+            done.images.push(RasterImage {
+                g_local: g.g_local,
+                bin: 0,
+                w: 3,
+                h: 4,
+                left: 0,
+                top: 4,
+                offset,
+            });
         }
         a.raster_done(done);
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            UPLOAD_BUDGET_BYTES,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         assert_eq!(uploads.len(), 1);
         assert_eq!(en.get(base + 2).valid, 1, "glyph 2 of the face, one bin");
         let _ = eb.get(0);
@@ -1174,67 +1475,122 @@ mod tests {
         a.ensure_curves(&[100, 101], &mut out);
         a.ensure_curves(&[100], &mut out);
         assert_eq!(out.len(), 1, "one request per face, each slot once");
-        assert_eq!(out[0].curves.iter().map(|c| c.0).collect::<Vec<_>>(), vec![100, 101]);
+        assert_eq!(
+            out[0].curves.iter().map(|c| c.0).collect::<Vec<_>>(),
+            vec![100, 101]
+        );
         assert!(!a.has_curves(100));
         a.wait_for_curves(8);
-        let done = RasterDone { set: CURVE_SET, curves: vec![(100, vec![1, 2, 3, 4]), (101, Vec::new())], ..Default::default() };
+        let done = RasterDone {
+            set: CURVE_SET,
+            curves: vec![(100, vec![1, 2, 3, 4]), (101, Vec::new())],
+            ..Default::default()
+        };
         a.raster_done(done);
-        let (mut eb, mut en, mut c) = (Table::new(TableId::ExactBase, NONE, 0, 0), Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0), curve_tables());
+        let (mut eb, mut en, mut c) = (
+            Table::new(TableId::ExactBase, NONE, 0, 0),
+            Table::new(TableId::RasterEntries, RasterEntry::default(), 0, 0),
+            curve_tables(),
+        );
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut c), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut c),
+            UPLOAD_BUDGET_BYTES,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         assert!(a.has_curves(100) && a.has_curves(101));
         assert_eq!(c.0.get(100), 0, "the glyph's first word");
         assert_eq!(c.0.get(101), NONE, "no outline: no curves");
         assert_eq!((c.1.get(0), c.1.get(3)), (1, 4));
-        assert_eq!(damaged, vec![8], "a placement waiting for curves is redrawn");
+        assert_eq!(
+            damaged,
+            vec![8],
+            "a placement waiting for curves is redrawn"
+        );
         assert!(a.is_quiet());
     }
 
     #[test]
     fn the_stages_glyphs_have_sets_of_their_own_and_ask_the_worker_for_the_database_face() {
-        // Content's glyph 0 of face 0 and the Stage's glyph 0 of face 0 (its namespace), both at
-        // 11 px: two sets, so their rows never collide; every request names face 0.
         let mut a = atlas_with_glyphs(1);
         let stage_face = STAGE_FACE_BASE;
         a.define_font(250, stage_face, 11.0);
-        a.define_glyph(16_384, GlyphMeta { face: stage_face, gid: 77, g_local: 0 });
+        a.define_glyph(
+            16_384,
+            GlyphMeta {
+                face: stage_face,
+                gid: 77,
+                g_local: 0,
+            },
+        );
         let (mut eb, mut en) = tables();
         let ctx = a.ctx_for_scale(1.0);
         let mut out = Vec::new();
         a.ensure(ctx, &uses(&[100]), 1, &mut eb, &mut en, &mut out);
-        let stage_uses: GlyphUses = vec![(250u32, vec![16_384u32].into_boxed_slice())].into_boxed_slice();
+        let stage_uses: GlyphUses =
+            vec![(250u32, vec![16_384u32].into_boxed_slice())].into_boxed_slice();
         a.ensure(ctx, &stage_uses, 2, &mut eb, &mut en, &mut out);
         assert_eq!(out.len(), 2, "one request per set");
         assert_ne!(out[0].set, out[1].set);
-        assert_eq!((out[0].face, out[1].face), (0, 0), "the worker scales the database's face");
-        assert_eq!(out[1].glyphs, vec![GlyphReq { gid: 77, g_local: 0 }]);
+        assert_eq!(
+            (out[0].face, out[1].face),
+            (0, 0),
+            "the worker scales the database's face"
+        );
+        assert_eq!(
+            out[1].glyphs,
+            vec![GlyphReq {
+                gid: 77,
+                g_local: 0
+            }]
+        );
         assert_ne!(a.set_base(0, 11 * 64), a.set_base(stage_face, 11 * 64));
-        assert_eq!(eb.get(ctx * MAX_FONT_INST + 250), a.set_base(stage_face, 11 * 64).unwrap());
-        // The ladder: a cell of the Stage's face, apart from face 0's.
+        assert_eq!(
+            eb.get(ctx * MAX_FONT_INST + 250),
+            a.set_base(stage_face, 11 * 64).unwrap()
+        );
         let mut lb = Table::new(TableId::LadderBase, NONE, 0, 0);
         out.clear();
         a.ensure_ladder(1.0, &stage_uses, 2, &mut lb, &mut en, &mut out);
         assert_eq!((out.len(), out[0].face), (1, 0));
         assert_ne!(lb.get(stage_face as u32 * 8 + 2), NONE);
         assert_eq!(lb.get(2), NONE, "face 0's cell untouched");
-        // Curves: built from face 0, per slot.
         out.clear();
         a.ensure_curves(&[100, 16_384], &mut out);
         assert_eq!(out.len(), 1, "one request for the one database face");
-        assert_eq!((out[0].face, out[0].curves.clone()), (0, vec![(100, 40), (16_384, 77)]));
+        assert_eq!(
+            (out[0].face, out[0].curves.clone()),
+            (0, vec![(100, 40), (16_384, 77)])
+        );
         assert_eq!(db_face(stage_face + 3), 3);
         assert_eq!(db_face(3), 3);
     }
 
     /// An atlas, its exact bases, entries and curve tables, and the uses of its glyphs.
-    type Rig = (ExactAtlas, Table<u32>, Table<RasterEntry>, (Table<u32>, Table<u32>), GlyphUses);
+    type Rig = (
+        ExactAtlas,
+        Table<u32>,
+        Table<RasterEntry>,
+        (Table<u32>, Table<u32>),
+        GlyphUses,
+    );
 
     /// An atlas of one page and 64 glyphs of 11 px whose four bins of 120 × 120 fill it exactly.
     fn full_page_atlas(evict: bool) -> Rig {
         let mut a = ExactAtlas::with_budget(1, evict);
         a.define_font(3, 0, 11.0);
         for k in 0..64 {
-            a.define_glyph(100 + k, GlyphMeta { face: 0, gid: k as u16 + 3, g_local: k });
+            a.define_glyph(
+                100 + k,
+                GlyphMeta {
+                    face: 0,
+                    gid: k as u16 + 3,
+                    g_local: k,
+                },
+            );
         }
         let (eb, en) = tables();
         let slots: Vec<u32> = (100..164).collect();
@@ -1242,54 +1598,86 @@ mod tests {
     }
 
     /// Ensures `u` at `ctx` and lands the request with 120 × 120 images; returns its rows damaged.
-    fn land(a: &mut ExactAtlas, ctx: u32, u: &GlyphUses, eb: &mut Table<u32>, en: &mut Table<RasterEntry>, c: &mut (Table<u32>, Table<u32>)) -> Vec<Row> {
+    fn land(
+        a: &mut ExactAtlas,
+        ctx: u32,
+        u: &GlyphUses,
+        eb: &mut Table<u32>,
+        en: &mut Table<RasterEntry>,
+        c: &mut (Table<u32>, Table<u32>),
+    ) -> Vec<Row> {
         let mut out = Vec::new();
         a.ensure(ctx, u, 7, eb, en, &mut out);
         for r in &out {
             a.raster_done(fake_done(r, 120, 120));
         }
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(eb, en, c), u32::MAX, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(eb, en, c),
+            u32::MAX,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         damaged
     }
 
-    fn uploads_now(a: &mut ExactAtlas, eb: &mut Table<u32>, en: &mut Table<RasterEntry>, c: &mut (Table<u32>, Table<u32>)) -> usize {
+    fn uploads_now(
+        a: &mut ExactAtlas,
+        eb: &mut Table<u32>,
+        en: &mut Table<RasterEntry>,
+        c: &mut (Table<u32>, Table<u32>),
+    ) -> usize {
         let (mut sink, mut uploads, mut damaged) = (VecSink::default(), Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(eb, en, c), u32::MAX, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(eb, en, c),
+            u32::MAX,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         uploads.len()
     }
 
     #[test]
     fn a_full_atlas_evicts_the_set_no_view_draws_and_frees_it_once_its_frames_are_done() {
         let (mut a, mut eb, mut en, mut c, u) = full_page_atlas(true);
-        // Frame 1: the view rests at scale 1; its 64 glyphs fill the page.
         let one = a.ctx_for_scale(1.0);
         a.begin_frame(&[one], 0, 0);
         assert_eq!(land(&mut a, one, &u, &mut eb, &mut en, &mut c), vec![7]);
         let old = a.set_base(0, 11 * 64).unwrap();
         assert_eq!((a.pages(), eb.get(one * MAX_FONT_INST + 3)), (1, old));
-        // Frame 2 (frame 1 submitted, not completed): it rests at scale 2 (22 px). No room, so
-        // scale 1's set, which no view has now, is evicted — its cells read NONE at once, so frame 2
-        // never samples it — and nothing of the new set is placed yet.
         let two = a.ctx_for_scale(2.0);
         a.begin_frame(&[two], 1, 0);
         land(&mut a, two, &u, &mut eb, &mut en, &mut c);
         assert_eq!(a.stats.evictions, 1);
-        assert_eq!(eb.get(one * MAX_FONT_INST + 3), NONE, "the evicted set is named by no cell");
+        assert_eq!(
+            eb.get(one * MAX_FONT_INST + 3),
+            NONE,
+            "the evicted set is named by no cell"
+        );
         assert_eq!(a.set_base(0, 11 * 64), None);
         assert!(a.has_pending(), "the new size waits for the room");
-        // Frame 3, frame 1 still running: the room is still its (it may sample the old set).
         a.begin_frame(&[two], 2, 0);
         assert_eq!(uploads_now(&mut a, &mut eb, &mut en, &mut c), 0);
-        // Frame 4: frame 1 completed; the page serves the new size, and no page was added.
         a.begin_frame(&[two], 3, 1);
         assert_eq!(uploads_now(&mut a, &mut eb, &mut en, &mut c), 256);
         let new = a.set_base(0, 22 * 64).unwrap();
         assert_eq!((a.pages(), eb.get(two * MAX_FONT_INST + 3)), (1, new));
-        assert_eq!(en.get(new + 63 * 4 + 3).valid, 1, "the last glyph's last bin");
+        assert_eq!(
+            en.get(new + 63 * 4 + 3).valid,
+            1,
+            "the last glyph's last bin"
+        );
         assert!(a.is_quiet());
         let m = a.memory();
-        assert_eq!((m.pages, m.exact_sets, m.evictions, m.used_texels), (1, 1, 1, 256 * 122 * 122), "cells with their one-texel border");
+        assert_eq!(
+            (m.pages, m.exact_sets, m.evictions, m.used_texels),
+            (1, 1, 1, 256 * 122 * 122),
+            "cells with their one-texel border"
+        );
     }
 
     #[test]
@@ -1298,16 +1686,19 @@ mod tests {
         let one = a.ctx_for_scale(1.0);
         a.begin_frame(&[one], 0, 0);
         land(&mut a, one, &u, &mut eb, &mut en, &mut c);
-        // Two views: one still at scale 1, the other at scale 2. Nothing may go: the new size's
-        // glyphs are not placed (they take the ladder or the curves), and scale 1 keeps its set.
         let two = a.ctx_for_scale(2.0);
         a.begin_frame(&[one, two], 1, 1);
         land(&mut a, two, &u, &mut eb, &mut en, &mut c);
         assert_eq!(a.stats.evictions, 0);
-        assert_eq!(a.stats.atlas_refused, 256, "each of the 64 glyphs' four images refused once");
-        assert_eq!(eb.get(one * MAX_FONT_INST + 3), a.set_base(0, 11 * 64).unwrap());
+        assert_eq!(
+            a.stats.atlas_refused, 256,
+            "each of the 64 glyphs' four images refused once"
+        );
+        assert_eq!(
+            eb.get(one * MAX_FONT_INST + 3),
+            a.set_base(0, 11 * 64).unwrap()
+        );
         assert!(a.is_quiet(), "a refused glyph does not keep the text busy");
-        // Off, the rule before: a full atlas refuses and never evicts.
         let (mut b, mut eb, mut en, mut c, u) = full_page_atlas(false);
         let one = b.ctx_for_scale(1.0);
         b.begin_frame(&[one], 0, 0);
@@ -1331,15 +1722,24 @@ mod tests {
         land(&mut a, two, &u, &mut eb, &mut en, &mut c);
         a.begin_frame(&[two], 2, 2);
         uploads_now(&mut a, &mut eb, &mut en, &mut c);
-        // Scale 2's set was made before the room was free: a region of its own. Scale 3 now takes
-        // scale 1's region back (the same size), its entries invalid until its rasters land.
         let three = a.ctx_for_scale(3.0);
         a.begin_frame(&[three], 3, 3);
         let mut out = Vec::new();
         a.ensure(three, &u, 7, &mut eb, &mut en, &mut out);
-        assert_eq!(a.set_base(0, 33 * 64), Some(old), "the left region taken again");
-        assert!((0..256).all(|k| en.get(old + k).valid == 0), "no entry of scale 1 reads as valid");
-        assert_eq!(a.memory().entries, entries * 2, "two regions in all, however many sizes come");
+        assert_eq!(
+            a.set_base(0, 33 * 64),
+            Some(old),
+            "the left region taken again"
+        );
+        assert!(
+            (0..256).all(|k| en.get(old + k).valid == 0),
+            "no entry of scale 1 reads as valid"
+        );
+        assert_eq!(
+            a.memory().entries,
+            entries * 2,
+            "two regions in all, however many sizes come"
+        );
     }
 
     #[test]
@@ -1357,13 +1757,14 @@ mod tests {
             }
         }
         assert_ne!(eb.get(first * MAX_FONT_INST + 3), NONE);
-        // A new scale while the last context is a view's: the first, unused longest, takes it.
         let last = a.ctx_for_scale(1.0 + (MAX_CTXS - 1) as f32 * 0.01);
         a.begin_frame(&[last], 99, 99);
         let fresh = a.ctx_for_scale(5.0);
-        assert_eq!((fresh, a.memory().ctxs, a.stats.ctxs_recycled), (first, MAX_CTXS as u32, 1));
+        assert_eq!(
+            (fresh, a.memory().ctxs, a.stats.ctxs_recycled),
+            (first, MAX_CTXS as u32, 1)
+        );
         assert_eq!(a.ctx_scale(fresh), 5.0);
-        // Its old cell reads NONE before it draws: cleared by the next ensure.
         let none: GlyphUses = Vec::new().into_boxed_slice();
         a.ensure(fresh, &none, 0, &mut eb, &mut en, &mut out);
         assert_eq!(eb.get(fresh * MAX_FONT_INST + 3), NONE);
@@ -1373,8 +1774,22 @@ mod tests {
     fn a_set_that_outgrows_its_rows_moves_and_keeps_its_entries() {
         let mut a = ExactAtlas::new();
         a.define_font(3, 0, 11.0);
-        a.define_glyph(1, GlyphMeta { face: 0, gid: 5, g_local: 0 });
-        a.define_glyph(2, GlyphMeta { face: 0, gid: 6, g_local: 5000 });
+        a.define_glyph(
+            1,
+            GlyphMeta {
+                face: 0,
+                gid: 5,
+                g_local: 0,
+            },
+        );
+        a.define_glyph(
+            2,
+            GlyphMeta {
+                face: 0,
+                gid: 6,
+                g_local: 5000,
+            },
+        );
         let (mut eb, mut en) = tables();
         let ctx = a.ctx_for_scale(1.0);
         let mut out = Vec::new();
@@ -1382,17 +1797,33 @@ mod tests {
         a.raster_done(fake_done(&out[0], 4, 4));
         let mut sink = VecSink::default();
         let (mut uploads, mut damaged) = (Vec::new(), Vec::new());
-        a.take_uploads(&mut sink, text_tables(&mut eb, &mut en, &mut curve_tables()), UPLOAD_BUDGET_BYTES, &mut uploads, &mut damaged).unwrap();
+        a.take_uploads(
+            &mut sink,
+            text_tables(&mut eb, &mut en, &mut curve_tables()),
+            UPLOAD_BUDGET_BYTES,
+            &mut uploads,
+            &mut damaged,
+        )
+        .unwrap();
         let old_base = a.set_base(0, 11 * 64).unwrap();
         let old_entry = en.get(old_base);
         assert_eq!(old_entry.valid, 1);
-        // A glyph far beyond the set's rows.
         out.clear();
         a.ensure(ctx, &uses(&[2]), 0, &mut eb, &mut en, &mut out);
         let new_base = a.set_base(0, 11 * 64).unwrap();
         assert_ne!(new_base, old_base);
-        assert_eq!(eb.get(ctx * MAX_FONT_INST + 3), new_base, "exact_base follows the set");
+        assert_eq!(
+            eb.get(ctx * MAX_FONT_INST + 3),
+            new_base,
+            "exact_base follows the set"
+        );
         assert_eq!(en.get(new_base), old_entry, "entries moved with it");
-        assert_eq!(out[0].glyphs, vec![GlyphReq { gid: 6, g_local: 5000 }]);
+        assert_eq!(
+            out[0].glyphs,
+            vec![GlyphReq {
+                gid: 6,
+                g_local: 5000
+            }]
+        );
     }
 }

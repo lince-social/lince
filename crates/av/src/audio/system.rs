@@ -64,8 +64,14 @@ fn stream_config(supported: &cpal::SupportedStreamConfig) -> cpal::StreamConfig 
 /// device's default.
 fn output_format(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, AudioError> {
     if let Ok(ranges) = device.supported_output_configs() {
-        let stereo: Vec<_> = ranges.filter(|r| usize::from(r.channels()) == CHANNELS && r.contains_rate(RATE)).collect();
-        if let Some(range) = stereo.iter().find(|r| r.sample_format() == cpal::SampleFormat::F32).or(stereo.first()) {
+        let stereo: Vec<_> = ranges
+            .filter(|r| usize::from(r.channels()) == CHANNELS && r.contains_rate(RATE))
+            .collect();
+        if let Some(range) = stereo
+            .iter()
+            .find(|r| r.sample_format() == cpal::SampleFormat::F32)
+            .or(stereo.first())
+        {
             return Ok(range.with_sample_rate(RATE));
         }
     }
@@ -90,7 +96,15 @@ struct Feed {
 
 impl Feed {
     fn new(render: RenderFn, channels: usize, rate: u32) -> Feed {
-        Feed { render, channels, rate, step: f64::from(RATE) / f64::from(rate), block: vec![0.0; (BLOCK + 1) * CHANNELS], len: 0, at: 0.0 }
+        Feed {
+            render,
+            channels,
+            rate,
+            step: f64::from(RATE) / f64::from(rate),
+            block: vec![0.0; (BLOCK + 1) * CHANNELS],
+            len: 0,
+            at: 0.0,
+        }
     }
 
     /// Fills a device buffer; `sounds_at`: when its first frame is heard.
@@ -99,14 +113,18 @@ impl Feed {
         T: cpal::SizedSample + cpal::FromSample<f32>,
     {
         let channels = self.channels;
-        let later = |frames: usize, rate: u32| sounds_at + frames as u64 * 1_000_000_000 / u64::from(rate.max(1));
+        let later = |frames: usize, rate: u32| {
+            sounds_at + frames as u64 * 1_000_000_000 / u64::from(rate.max(1))
+        };
         if self.rate == RATE {
-            // The device's rate is the mixer's: blocks straight through.
             let mut done = 0;
             for part in data.chunks_mut(BLOCK * channels) {
                 let frames = part.len() / channels;
                 (self.render)(&mut self.block[..frames * CHANNELS], later(done, self.rate));
-                for (out, mixed) in part.chunks_exact_mut(channels).zip(self.block.as_chunks::<CHANNELS>().0) {
+                for (out, mixed) in part
+                    .chunks_exact_mut(channels)
+                    .zip(self.block.as_chunks::<CHANNELS>().0)
+                {
                     put(out, mixed[0], mixed[1]);
                 }
                 done += frames;
@@ -114,13 +132,13 @@ impl Feed {
             return;
         }
         for (done, out) in data.chunks_exact_mut(channels).enumerate() {
-            // The mixed frames on both sides of the place read must be in the block.
             while self.at as usize + 1 >= self.len {
                 let last = self.len.saturating_sub(1);
                 if self.len == 0 {
                     self.block[..CHANNELS].fill(0.0);
                 } else {
-                    self.block.copy_within(last * CHANNELS..(last + 1) * CHANNELS, 0);
+                    self.block
+                        .copy_within(last * CHANNELS..(last + 1) * CHANNELS, 0);
                 }
                 (self.render)(&mut self.block[CHANNELS..], later(done, self.rate));
                 self.at -= last as f64;
@@ -128,7 +146,10 @@ impl Feed {
             }
             let i = self.at as usize;
             let f = (self.at - i as f64) as f32;
-            let (a, b) = (&self.block[i * CHANNELS..(i + 1) * CHANNELS], &self.block[(i + 1) * CHANNELS..(i + 2) * CHANNELS]);
+            let (a, b) = (
+                &self.block[i * CHANNELS..(i + 1) * CHANNELS],
+                &self.block[(i + 1) * CHANNELS..(i + 2) * CHANNELS],
+            );
             put(out, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
             self.at += self.step;
         }
@@ -152,7 +173,12 @@ where
     }
 }
 
-fn output_stream<T>(device: &cpal::Device, config: cpal::StreamConfig, mut feed: Feed, mut failed: FailFn) -> Result<cpal::Stream, AudioError>
+fn output_stream<T>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    mut feed: Feed,
+    mut failed: FailFn,
+) -> Result<cpal::Stream, AudioError>
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
 {
@@ -161,7 +187,10 @@ where
             config,
             move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
                 let stamp = info.timestamp();
-                let ahead = stamp.playback.checked_duration_since(stamp.callback).map_or(0, |d| d.as_nanos() as Ns);
+                let ahead = stamp
+                    .playback
+                    .checked_duration_since(stamp.callback)
+                    .map_or(0, |d| d.as_nanos() as Ns);
                 feed.fill(data, now_ns().saturating_add(ahead));
             },
             move |e| failed(e.to_string()),
@@ -170,7 +199,12 @@ where
         .map_err(device_error)
 }
 
-fn input_stream<T>(device: &cpal::Device, config: cpal::StreamConfig, mut capture: CaptureFn, mut failed: FailFn) -> Result<cpal::Stream, AudioError>
+fn input_stream<T>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    mut capture: CaptureFn,
+    mut failed: FailFn,
+) -> Result<cpal::Stream, AudioError>
 where
     T: cpal::SizedSample,
     f32: cpal::FromSample<T>,
@@ -184,7 +218,13 @@ where
                 for part in data.chunks(mono.len() * channels) {
                     let frames = part.len() / channels;
                     for (to, frame) in mono.iter_mut().zip(part.chunks_exact(channels)) {
-                        *to = sane(frame.iter().map(|s| <f32 as cpal::Sample>::from_sample(*s)).sum::<f32>() / channels as f32);
+                        *to = sane(
+                            frame
+                                .iter()
+                                .map(|s| <f32 as cpal::Sample>::from_sample(*s))
+                                .sum::<f32>()
+                                / channels as f32,
+                        );
                     }
                     capture(&mono[..frames]);
                 }
@@ -218,46 +258,108 @@ macro_rules! for_format {
 
 impl Backend for System {
     fn outputs(&mut self) -> Result<Vec<String>, AudioError> {
-        Ok(cpal::default_host().output_devices().map_err(device_error)?.filter_map(|d| named(&d)).take(LISTED).collect())
+        Ok(cpal::default_host()
+            .output_devices()
+            .map_err(device_error)?
+            .filter_map(|d| named(&d))
+            .take(LISTED)
+            .collect())
     }
 
     fn inputs(&mut self) -> Result<Vec<String>, AudioError> {
-        Ok(cpal::default_host().input_devices().map_err(device_error)?.filter_map(|d| named(&d)).take(LISTED).collect())
+        Ok(cpal::default_host()
+            .input_devices()
+            .map_err(device_error)?
+            .filter_map(|d| named(&d))
+            .take(LISTED)
+            .collect())
     }
 
-    fn open_output(&mut self, name: Option<&str>, render: RenderFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError> {
+    fn open_output(
+        &mut self,
+        name: Option<&str>,
+        render: RenderFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError> {
         let host = cpal::default_host();
         let device = match name {
-            Some(name) => host.output_devices().map_err(device_error)?.find(|d| named(d).as_deref() == Some(name)).ok_or_else(|| AudioError::Unavailable("The selected speaker is unavailable.".into()))?,
-            None => host.default_output_device().ok_or_else(|| AudioError::Unavailable("No sound output available".into()))?,
+            Some(name) => host
+                .output_devices()
+                .map_err(device_error)?
+                .find(|d| named(d).as_deref() == Some(name))
+                .ok_or_else(|| {
+                    AudioError::Unavailable("The selected speaker is unavailable.".into())
+                })?,
+            None => host
+                .default_output_device()
+                .ok_or_else(|| AudioError::Unavailable("No sound output available".into()))?,
         };
         let supported = output_format(&device)?;
         let config = stream_config(&supported);
         let (channels, rate) = (usize::from(config.channels), config.sample_rate);
         if channels == 0 || channels > 8 || !(8_000..=192_000).contains(&rate) {
-            return Err(AudioError::Unavailable("Choose a supported audio output".into()));
+            return Err(AudioError::Unavailable(
+                "Choose a supported audio output".into(),
+            ));
         }
         let feed = Feed::new(render, channels, rate);
-        let stream = for_format!(supported.sample_format(), output_stream, &device, config, feed, failed)?;
+        let stream = for_format!(
+            supported.sample_format(),
+            output_stream,
+            &device,
+            config,
+            feed,
+            failed
+        )?;
         stream.play().map_err(device_error)?;
-        Ok(Box::new(Open { _stream: stream, rate, name: named(&device).unwrap_or_else(|| "Audio output".into()) }))
+        Ok(Box::new(Open {
+            _stream: stream,
+            rate,
+            name: named(&device).unwrap_or_else(|| "Audio output".into()),
+        }))
     }
 
-    fn open_input(&mut self, name: Option<&str>, capture: CaptureFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError> {
+    fn open_input(
+        &mut self,
+        name: Option<&str>,
+        capture: CaptureFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError> {
         let host = cpal::default_host();
         let device = match name {
-            Some(name) => host.input_devices().map_err(device_error)?.find(|d| named(d).as_deref() == Some(name)).ok_or_else(|| AudioError::Unavailable("The selected microphone is unavailable.".into()))?,
-            None => host.default_input_device().ok_or_else(|| AudioError::Unavailable("No microphone available".into()))?,
+            Some(name) => host
+                .input_devices()
+                .map_err(device_error)?
+                .find(|d| named(d).as_deref() == Some(name))
+                .ok_or_else(|| {
+                    AudioError::Unavailable("The selected microphone is unavailable.".into())
+                })?,
+            None => host
+                .default_input_device()
+                .ok_or_else(|| AudioError::Unavailable("No microphone available".into()))?,
         };
         let supported = device.default_input_config().map_err(device_error)?;
         let config = stream_config(&supported);
         let rate = config.sample_rate;
         if config.channels == 0 || config.channels > 8 || !(8_000..=192_000).contains(&rate) {
-            return Err(AudioError::Unavailable("Unsupported microphone format".into()));
+            return Err(AudioError::Unavailable(
+                "Unsupported microphone format".into(),
+            ));
         }
-        let stream = for_format!(supported.sample_format(), input_stream, &device, config, capture, failed)?;
+        let stream = for_format!(
+            supported.sample_format(),
+            input_stream,
+            &device,
+            config,
+            capture,
+            failed
+        )?;
         stream.play().map_err(device_error)?;
-        Ok(Box::new(Open { _stream: stream, rate, name: named(&device).unwrap_or_else(|| "Microphone".into()) }))
+        Ok(Box::new(Open {
+            _stream: stream,
+            rate,
+            name: named(&device).unwrap_or_else(|| "Microphone".into()),
+        }))
     }
 }
 
@@ -288,7 +390,6 @@ mod tests {
         let mut out = vec![0.0f32; 6];
         stereo.fill(&mut out, 0);
         assert_eq!(out, vec![0.0, 0.0, 0.001, -0.001, 0.002, -0.002]);
-        // One channel takes both mixed (here they cancel); four take the first two.
         let mut one = counting(1, RATE);
         let mut out = vec![1.0f32; 3];
         one.fill(&mut out, 0);
@@ -297,7 +398,6 @@ mod tests {
         let mut out = vec![1.0f32; 8];
         four.fill(&mut out, 0);
         assert_eq!(out, vec![0.0, 0.0, 0.0, 0.0, 0.001, -0.001, 0.0, 0.0]);
-        // More frames than a block are asked for in blocks, in order.
         let mut long = counting(2, RATE);
         let mut out = vec![0.0f32; (BLOCK + 3) * 2];
         long.fill(&mut out, 0);
@@ -306,27 +406,31 @@ mod tests {
 
     #[test]
     fn at_another_rate_the_mix_is_interpolated_without_a_break_between_buffers() {
-        // A device at half the mixer's rate reads every second mixed frame. The first frame
-        // out is the silence before the mix (the interpolation's history), then frames 1, 3, ...
         let mut half = counting(2, RATE / 2);
         let mut out = vec![0.0f32; 8];
         half.fill(&mut out, 0);
         let lefts: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
         assert_eq!(lefts, vec![0.0, 0.001, 0.003, 0.005]);
-        // The next buffer goes on where this one stopped, across the callback's boundary.
         half.fill(&mut out, 0);
         assert!((out[0] - 0.007).abs() < 1e-6, "{out:?}");
-        // A device at twice the rate reads each mixed frame and the value halfway to the next.
         let mut double = counting(2, RATE * 2);
         let mut out = vec![0.0f32; 12];
         double.fill(&mut out, 0);
         let lefts: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
-        assert!(lefts.iter().zip([0.0, 0.0, 0.0, 0.0005, 0.001, 0.0015]).all(|(a, b)| (a - b).abs() < 1e-6), "{lefts:?}");
-        // Across many blocks the place read never falls outside the block.
+        assert!(
+            lefts
+                .iter()
+                .zip([0.0, 0.0, 0.0, 0.0005, 0.001, 0.0015])
+                .all(|(a, b)| (a - b).abs() < 1e-6),
+            "{lefts:?}"
+        );
         let mut odd = counting(2, 44_100);
         let mut out = vec![0.0f32; 44_100 * 2];
         odd.fill(&mut out, 0);
         let last = out[44_099 * 2];
-        assert!((last - 47.998).abs() < 0.01, "{last}: one second of a 44.1 kHz device takes 48,000 mixed frames");
+        assert!(
+            (last - 47.998).abs() < 0.01,
+            "{last}: one second of a 44.1 kHz device takes 48,000 mixed frames"
+        );
     }
 }

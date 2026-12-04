@@ -7,14 +7,16 @@
 //! fault however the client truncates its file (no SIGBUS handler is needed anywhere).
 
 use std::os::fd::{AsFd, OwnedFd};
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use smithay::reexports::wayland_server::backend::ClientId as WlClientId;
 use smithay::reexports::wayland_server::protocol::wl_buffer::{self, WlBuffer};
 use smithay::reexports::wayland_server::protocol::wl_shm::{self, WlShm};
 use smithay::reexports::wayland_server::protocol::wl_shm_pool::{self, WlShmPool};
-use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
 
 use crate::state::State;
 
@@ -77,7 +79,14 @@ pub fn bytes_per_pixel(fourcc: u32) -> Option<u32> {
 }
 
 impl GlobalDispatch<WlShm, ShmGlobalData> for State {
-    fn bind(_state: &mut Self, _dh: &DisplayHandle, _client: &Client, resource: New<WlShm>, data: &ShmGlobalData, init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _state: &mut Self,
+        _dh: &DisplayHandle,
+        _client: &Client,
+        resource: New<WlShm>,
+        data: &ShmGlobalData,
+        init: &mut DataInit<'_, Self>,
+    ) {
         let shm = init.init(resource, Arc::new(data.formats.clone()));
         for &f in &data.formats {
             if let Ok(format) = wl_shm::Format::try_from(wl_of_fourcc(f)) {
@@ -104,9 +113,15 @@ impl Dispatch<WlShm, Arc<Vec<u32>>> for State {
                     return;
                 }
                 match rustix::fs::fstat(fd.as_fd()) {
-                    Ok(st) if rustix::fs::FileType::from_raw_mode(st.st_mode) == rustix::fs::FileType::RegularFile => {
+                    Ok(st)
+                        if rustix::fs::FileType::from_raw_mode(st.st_mode)
+                            == rustix::fs::FileType::RegularFile =>
+                    {
                         if st.st_size < i64::from(size) {
-                            shm.post_error(wl_shm::Error::InvalidFd, "the file is smaller than the pool");
+                            shm.post_error(
+                                wl_shm::Error::InvalidFd,
+                                "the file is smaller than the pool",
+                            );
                             return;
                         }
                     }
@@ -115,7 +130,14 @@ impl Dispatch<WlShm, Arc<Vec<u32>>> for State {
                         return;
                     }
                 }
-                init.init(id, Pool { fd: Arc::new(fd), size: AtomicI64::new(i64::from(size)), formats: formats.clone() });
+                init.init(
+                    id,
+                    Pool {
+                        fd: Arc::new(fd),
+                        size: AtomicI64::new(i64::from(size)),
+                        formats: formats.clone(),
+                    },
+                );
             }
             wl_shm::Request::Release => {}
             _ => {}
@@ -134,18 +156,31 @@ impl Dispatch<WlShmPool, Pool> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         match request {
-            wl_shm_pool::Request::CreateBuffer { id, offset, width, height, stride, format } => {
+            wl_shm_pool::Request::CreateBuffer {
+                id,
+                offset,
+                width,
+                height,
+                stride,
+                format,
+            } => {
                 let code = match format {
                     WEnum::Value(f) => f as u32,
                     WEnum::Unknown(c) => c,
                 };
                 let fourcc = fourcc_of_wl(code);
                 if !pool.formats.contains(&fourcc) {
-                    pool_res.post_error(wl_shm::Error::InvalidFormat, format!("format {code:#x} is not offered"));
+                    pool_res.post_error(
+                        wl_shm::Error::InvalidFormat,
+                        format!("format {code:#x} is not offered"),
+                    );
                     return;
                 }
                 let Some(bpp) = bytes_per_pixel(fourcc) else {
-                    pool_res.post_error(wl_shm::Error::InvalidFormat, "format has no fixed pixel size");
+                    pool_res.post_error(
+                        wl_shm::Error::InvalidFormat,
+                        "format has no fixed pixel size",
+                    );
                     return;
                 };
                 let size = pool.size.load(Ordering::Acquire);
@@ -155,12 +190,21 @@ impl Dispatch<WlShmPool, Pool> for State {
                     && i64::from(stride) >= i64::from(width) * i64::from(bpp)
                     && i64::from(offset) + i64::from(stride) * i64::from(height) <= size;
                 if !fits {
-                    pool_res.post_error(wl_shm::Error::InvalidStride, "buffer does not fit its pool");
+                    pool_res
+                        .post_error(wl_shm::Error::InvalidStride, "buffer does not fit its pool");
                     return;
                 }
                 init.init(
                     id,
-                    ShmBufferData { pool_fd: pool.fd.clone(), pool_size: size, offset, width, height, stride, fourcc },
+                    ShmBufferData {
+                        pool_fd: pool.fd.clone(),
+                        pool_size: size,
+                        offset,
+                        width,
+                        height,
+                        stride,
+                        fourcc,
+                    },
                 );
             }
             wl_shm_pool::Request::Resize { size } => {
@@ -187,7 +231,6 @@ impl Dispatch<WlBuffer, ShmBufferData> for State {
         _dh: &DisplayHandle,
         _init: &mut DataInit<'_, Self>,
     ) {
-        // Destroy is the only request; the destructor below does the work.
     }
 
     fn destroyed(state: &mut Self, _client: WlClientId, buffer: &WlBuffer, _data: &ShmBufferData) {

@@ -49,14 +49,20 @@ pub struct Opening(pub &'static str);
 /// Whether fact `f` sets, changes or clears an extension of `namespace`, or touches one of
 /// `members`.
 fn touches(f: &nucleus::fact::Fact, namespace: &str, members: &HashSet<&str>) -> bool {
-    let names = f.payload.as_deref().and_then(|p| serde_json::from_str::<J>(p).ok()).is_some_and(|p| p.get("extension").and_then(J::as_str) == Some(namespace));
+    let names = f
+        .payload
+        .as_deref()
+        .and_then(|p| serde_json::from_str::<J>(p).ok())
+        .is_some_and(|p| p.get("extension").and_then(J::as_str) == Some(namespace));
     names || members.contains(f.record_uid.as_str())
 }
 
 impl super::computed::Query for Opening {
     fn concerns(&self, event: &super::computed::Event<'_>, rows: Option<&[J]>) -> bool {
         use transport::SyncEvent as E;
-        let super::computed::Event::Sync(event) = event else { return false };
+        let super::computed::Event::Sync(event) = event else {
+            return false;
+        };
         let members = rows.map(super::effects::members).unwrap_or_default();
         match event {
             E::Fact(f) => touches(f, self.0, &members),
@@ -73,7 +79,9 @@ impl super::computed::Query for Opening {
 
 /// The result: each live Record with the extension, by uid.
 pub async fn rows(engine: &engine::Engine, namespace: &'static str) -> Result<Vec<J>, String> {
-    let found = store::records::all_extensions(&engine.store.pool, namespace).await.map_err(|e| e.to_string())?;
+    let found = store::records::all_extensions(&engine.store.pool, namespace)
+        .await
+        .map_err(|e| e.to_string())?;
     if found.is_empty() {
         return Ok(Vec::new());
     }
@@ -95,11 +103,34 @@ pub fn rows_of(found: HashMap<String, J>, heads: &HashMap<String, J>) -> Vec<J> 
 }
 
 /// The title of each of `uids`, in one query.
-async fn heads(engine: &engine::Engine, uids: impl Iterator<Item = &str>) -> Result<HashMap<String, J>, String> {
+async fn heads(
+    engine: &engine::Engine,
+    uids: impl Iterator<Item = &str>,
+) -> Result<HashMap<String, J>, String> {
     use protein::{Include, Predicate, Protein, Source};
-    let protein = Protein { source: Source::Record, filter: vec![Predicate::Any(uids.map(|u| Predicate::UidEq(u.to_string())).collect())], fields: Some(vec!["head".into()]), include: Include::default(), aggregate: None, order: Vec::new(), limit: None };
-    let rows = protein::execute(&engine.store, &protein).await.map_err(|e| e.to_string())?;
-    Ok(rows.into_iter().filter_map(|r| Some((r.get("uid")?.as_str()?.to_string(), r.get("head").cloned().unwrap_or(J::Null)))).collect())
+    let protein = Protein {
+        source: Source::Record,
+        filter: vec![Predicate::Any(
+            uids.map(|u| Predicate::UidEq(u.to_string())).collect(),
+        )],
+        fields: Some(vec!["head".into()]),
+        include: Include::default(),
+        aggregate: None,
+        order: Vec::new(),
+        limit: None,
+    };
+    let rows = protein::execute(&engine.store, &protein)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            Some((
+                r.get("uid")?.as_str()?.to_string(),
+                r.get("head").cloned().unwrap_or(J::Null),
+            ))
+        })
+        .collect())
 }
 
 /// An opening extension to store on a Record: what `save-opening` carries.
@@ -114,12 +145,24 @@ impl super::Adapter {
     /// Stores `save` on `record` through the engine's `SetExtension`, once the product's own
     /// check accepts it; the engine's refusal (a revision that does not follow the stored one, a
     /// limit) is the receipt's reason.
-    pub(super) async fn opening_save(&mut self, record: Option<crate::bus::RecordId>, save: Save) -> Result<crate::bus::MutationOk, Arc<str>> {
-        let Some(uid) = record.and_then(|r| super::lock(&self.interner).uid(r).map(|u| u.to_string())) else {
+    pub(super) async fn opening_save(
+        &mut self,
+        record: Option<crate::bus::RecordId>,
+        save: Save,
+    ) -> Result<crate::bus::MutationOk, Arc<str>> {
+        let Some(uid) =
+            record.and_then(|r| super::lock(&self.interner).uid(r).map(|u| u.to_string()))
+        else {
             return Err(Arc::from("unknown Record"));
         };
-        nucleus::window_opening::revision(save.namespace, &save.extension).map_err(Arc::<str>::from)?;
-        self.act(engine::actions::Action::SetExtension { target: uid, namespace: save.namespace.into(), fds: save.extension }).await
+        nucleus::window_opening::revision(save.namespace, &save.extension)
+            .map_err(Arc::<str>::from)?;
+        self.act(engine::actions::Action::SetExtension {
+            target: uid,
+            namespace: save.namespace.into(),
+            fds: save.extension,
+        })
+        .await
     }
 }
 
@@ -132,16 +175,25 @@ mod tests {
         assert_eq!(parse(&query(RULE)), Some(RULE));
         assert_eq!(parse(&query(WINDOW)), Some(WINDOW));
         assert_eq!(parse(&query("lince.wgsl")), None);
-        assert_eq!(parse(r#"{"opening":"lince.park.opening-rule","more":1}"#), None);
+        assert_eq!(
+            parse(r#"{"opening":"lince.park.opening-rule","more":1}"#),
+            None
+        );
         assert_eq!(parse("not json"), None);
     }
 
     #[test]
     fn rows_carry_the_extension_as_text_and_the_title_in_uid_order() {
-        let found = HashMap::from([("r-b".to_string(), json!({ "revision": 1 })), ("r-a".to_string(), json!({ "revision": 2 }))]);
+        let found = HashMap::from([
+            ("r-b".to_string(), json!({ "revision": 1 })),
+            ("r-a".to_string(), json!({ "revision": 2 })),
+        ]);
         let heads = HashMap::from([("r-a".to_string(), json!("Terminals"))]);
         let rows = rows_of(found, &heads);
-        assert_eq!(rows[0], json!({ "uid": "r-a", "extension": "{\"revision\":2}", "head": "Terminals" }));
+        assert_eq!(
+            rows[0],
+            json!({ "uid": "r-a", "extension": "{\"revision\":2}", "head": "Terminals" })
+        );
         assert_eq!(rows[1]["head"], J::Null);
     }
 }

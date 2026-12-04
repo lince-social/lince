@@ -5,7 +5,10 @@
 //! dispatches the compositor and reads the clients until each client's `wl_display.sync` has come
 //! back. Compositor events accumulate in [`Harness::events`].
 
-#![allow(dead_code, reason = "each test file uses a different part of the shared harness")]
+#![allow(
+    dead_code,
+    reason = "each test file uses a different part of the shared harness"
+)]
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -13,60 +16,90 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
 
-use lince_compositor::{ClientCaps, ClientId, Compositor, Config, Event, OutputDesc, OutputId, SurfaceId, Transform};
+use lince_compositor::{
+    ClientCaps, ClientId, Compositor, Config, Event, OutputDesc, OutputId, SurfaceId, Transform,
+};
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source,
-    wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor,
-    wl_subsurface, wl_surface, wl_touch,
+    wl_buffer, wl_callback, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
+    wl_data_source, wl_keyboard, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm,
+    wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, wl_touch,
 };
-use wayland_protocols::wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1};
-use wayland_protocols::wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1};
-use wayland_protocols::wp::pointer_constraints::zv1::client::{
-    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+use wayland_client::{
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
 };
-use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
-use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
-use wayland_protocols::xdg::decoration::zv1::client::{zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1};
-use wayland_protocols::wp::text_input::zv3::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
-use wayland_protocols::wp::pointer_gestures::zv1::client::{
-    zwp_pointer_gesture_hold_v1, zwp_pointer_gesture_pinch_v1, zwp_pointer_gesture_swipe_v1, zwp_pointer_gestures_v1,
-};
-use wayland_protocols::wp::primary_selection::zv1::client::{
-    zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1, zwp_primary_selection_offer_v1,
-    zwp_primary_selection_source_v1,
-};
-use wayland_protocols_misc::zwp_input_method_v2::client::{
-    zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2, zwp_input_popup_surface_v2,
-};
-use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1};
-use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
-};
-use wayland_client::{event_created_child, Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
-use wayland_protocols::ext::session_lock::v1::client::{
-    ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
-};
-use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1, wp_fractional_scale_v1};
-use wayland_protocols::wp::content_type::v1::client::{wp_content_type_manager_v1, wp_content_type_v1};
-use wayland_protocols::wp::tearing_control::v1::client::{wp_tearing_control_manager_v1, wp_tearing_control_v1};
-use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1, ext_output_image_capture_source_manager_v1,
 };
 use wayland_protocols::ext::image_copy_capture::v1::client::{
-    ext_image_copy_capture_frame_v1, ext_image_copy_capture_manager_v1, ext_image_copy_capture_session_v1,
+    ext_image_copy_capture_frame_v1, ext_image_copy_capture_manager_v1,
+    ext_image_copy_capture_session_v1,
 };
-use wayland_protocols::wp::commit_timing::v1::client::{wp_commit_timer_v1, wp_commit_timing_manager_v1};
+use wayland_protocols::ext::session_lock::v1::client::{
+    ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
+};
+use wayland_protocols::wp::commit_timing::v1::client::{
+    wp_commit_timer_v1, wp_commit_timing_manager_v1,
+};
+use wayland_protocols::wp::content_type::v1::client::{
+    wp_content_type_manager_v1, wp_content_type_v1,
+};
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
+};
+use wayland_protocols::wp::fifo::v1::client::{wp_fifo_manager_v1, wp_fifo_v1};
+use wayland_protocols::wp::fractional_scale::v1::client::{
+    wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
+};
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1,
+};
+use wayland_protocols::wp::linux_dmabuf::zv1::client::{
+    zwp_linux_buffer_params_v1, zwp_linux_dmabuf_feedback_v1, zwp_linux_dmabuf_v1,
+};
+use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
+    wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1,
+    wp_linux_drm_syncobj_timeline_v1,
+};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{
+    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+};
+use wayland_protocols::wp::pointer_gestures::zv1::client::{
+    zwp_pointer_gesture_hold_v1, zwp_pointer_gesture_pinch_v1, zwp_pointer_gesture_swipe_v1,
+    zwp_pointer_gestures_v1,
+};
+use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
+    zwp_primary_selection_offer_v1, zwp_primary_selection_source_v1,
+};
+use wayland_protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
+};
 use wayland_protocols::wp::tablet::zv2::client::{
     zwp_tablet_manager_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2, zwp_tablet_v2,
 };
-use wayland_protocols::wp::fifo::v1::client::{wp_fifo_manager_v1, wp_fifo_v1};
-use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
-    wp_linux_drm_syncobj_manager_v1, wp_linux_drm_syncobj_surface_v1, wp_linux_drm_syncobj_timeline_v1,
+use wayland_protocols::wp::tearing_control::v1::client::{
+    wp_tearing_control_manager_v1, wp_tearing_control_v1,
+};
+use wayland_protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3, zwp_text_input_v3,
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
-use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::activation::v1::client::{xdg_activation_token_v1, xdg_activation_v1};
+use wayland_protocols::xdg::decoration::zv1::client::{
+    zxdg_decoration_manager_v1, zxdg_toplevel_decoration_v1,
+};
+use wayland_protocols::xdg::shell::client::{
+    xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
+};
+use wayland_protocols_misc::zwp_input_method_v2::client::{
+    zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
+    zwp_input_popup_surface_v2,
+};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
+    zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
+};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 /// Tag of a buffer, reported back on release.
@@ -82,7 +115,13 @@ pub struct SyncTag(pub u32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Feedback {
-    Presented { sec: u64, nsec: u32, refresh: u32, seq: u64, flags: u32 },
+    Presented {
+        sec: u64,
+        nsec: u32,
+        refresh: u32,
+        seq: u64,
+        flags: u32,
+    },
     Discarded,
 }
 
@@ -110,14 +149,16 @@ pub struct Globals {
     pub text_input: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     pub input_method: Option<zwp_input_method_manager_v2::ZwpInputMethodManagerV2>,
     pub virtual_keyboard: Option<zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1>,
-    pub primary: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
+    pub primary:
+        Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     pub gestures: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     pub syncobj: Option<wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1>,
     pub commit_timing: Option<wp_commit_timing_manager_v1::WpCommitTimingManagerV1>,
     pub fifo: Option<wp_fifo_manager_v1::WpFifoManagerV1>,
     pub tablet_manager: Option<zwp_tablet_manager_v2::ZwpTabletManagerV2>,
     pub copy_capture: Option<ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1>,
-    pub output_capture: Option<ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1>,
+    pub output_capture:
+        Option<ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1>,
     pub tearing: Option<wp_tearing_control_manager_v1::WpTearingControlManagerV1>,
     pub content_type: Option<wp_content_type_manager_v1::WpContentTypeManagerV1>,
     /// Interface names the registry announced.
@@ -131,21 +172,18 @@ pub struct TestState {
     pub synced: u32,
     pub sync_seq: u32,
     pub shm_formats: Vec<u32>,
-    // xdg
     pub surface_configures: Vec<u32>,
     pub toplevel_configures: Vec<(i32, i32, Vec<u32>)>,
     pub popup_configures: Vec<(i32, i32, i32, i32)>,
     pub popup_done: u32,
     pub repositioned: Vec<u32>,
     pub closed: u32,
-    // surfaces
     pub frames_done: Vec<(u32, u32)>,
     pub released: Vec<u32>,
     pub feedback: Vec<(u32, Feedback)>,
     pub preferred_scale: Vec<i32>,
     pub fractional_scale: Vec<u32>,
     pub entered_outputs: u32,
-    // seat
     pub kb_enter: Vec<ObjectId>,
     pub kb_leave: u32,
     pub keymap_size: u32,
@@ -180,7 +218,6 @@ pub struct TestState {
     pub activation_tokens: Vec<String>,
     pub decoration_modes: Vec<u32>,
     pub gesture_events: Vec<String>,
-    // dmabuf
     pub fb_main_device: Vec<u8>,
     pub fb_format_table: Option<(OwnedFd, u32)>,
     pub fb_tranches: Vec<Vec<u16>>,
@@ -192,15 +229,12 @@ pub struct TestState {
     pub pings: Vec<u32>,
     pub dmabuf_created: Vec<wl_buffer::WlBuffer>,
     pub dmabuf_failed: u32,
-    // text input (program side)
     pub ti_events: Vec<String>,
-    // input method side
     pub im_events: Vec<String>,
     pub im_dones: u32,
     pub grab_keymap: Option<(OwnedFd, u32)>,
     pub grab_keys: Vec<(u32, u32)>,
     pub popup_rects: Vec<(i32, i32, i32, i32)>,
-    // selections
     pub offers: HashMap<ObjectId, Vec<String>>,
     pub selection: Option<wl_data_offer::WlDataOffer>,
     pub source_data: Vec<u8>,
@@ -211,7 +245,6 @@ pub struct TestState {
     pub dnd_serial: u32,
     pub primary_offers: HashMap<ObjectId, Vec<String>>,
     pub primary_selection: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
-    // layer and lock
     pub layer_configures: Vec<(u32, u32, u32)>,
     pub layer_closed: u32,
     pub locked: bool,
@@ -256,7 +289,11 @@ impl Harness {
     pub fn with_config(config: Config) -> Self {
         let mut comp = Compositor::new(config).expect("compositor");
         let output = comp.add_output(output_desc());
-        let mut h = Harness { comp, events: Vec::new(), output };
+        let mut h = Harness {
+            comp,
+            events: Vec::new(),
+            output,
+        };
         h.pump();
         h
     }
@@ -271,12 +308,21 @@ impl Harness {
         let (server, client) = UnixStream::pair().expect("socketpair");
         server.set_nonblocking(true).expect("nonblocking");
         client.set_nonblocking(true).expect("nonblocking");
-        let id = self.comp.insert_client(server, caps).expect("insert client");
+        let id = self
+            .comp
+            .insert_client(server, caps)
+            .expect("insert client");
         let conn = Connection::from_socket(client).expect("connection");
         let queue = conn.new_event_queue();
         let qh = queue.handle();
         conn.display().get_registry(&qh, ());
-        let mut c = Client { conn, queue, qh, state: TestState::default(), id };
+        let mut c = Client {
+            conn,
+            queue,
+            qh,
+            state: TestState::default(),
+            id,
+        };
         self.roundtrip(&mut [&mut c]);
         self.roundtrip(&mut [&mut c]);
         c
@@ -328,15 +374,25 @@ impl Harness {
 impl Client {
     pub fn read(&mut self) {
         loop {
-            self.queue.dispatch_pending(&mut self.state).expect("dispatch pending");
-            let Some(guard) = self.queue.prepare_read() else { continue };
+            self.queue
+                .dispatch_pending(&mut self.state)
+                .expect("dispatch pending");
+            let Some(guard) = self.queue.prepare_read() else {
+                continue;
+            };
             match guard.read() {
                 Ok(_) => continue,
-                Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(wayland_client::backend::WaylandError::Io(e))
+                    if e.kind() == std::io::ErrorKind::WouldBlock =>
+                {
+                    break;
+                }
                 Err(e) => panic!("client read failed: {e}"),
             }
         }
-        self.queue.dispatch_pending(&mut self.state).expect("dispatch pending");
+        self.queue
+            .dispatch_pending(&mut self.state)
+            .expect("dispatch pending");
     }
 
     pub fn compositor(&self) -> &wl_compositor::WlCompositor {
@@ -351,7 +407,8 @@ impl Client {
     pub fn shm_buffer(&self, w: i32, h: i32, argb: u32, tag: u32) -> wl_buffer::WlBuffer {
         let stride = w * 4;
         let size = stride * h;
-        let fd = rustix::fs::memfd_create("lince-test", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+        let fd =
+            rustix::fs::memfd_create("lince-test", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
         rustix::fs::ftruncate(&fd, size as u64).expect("ftruncate");
         let file = std::fs::File::from(fd);
         let mut bytes = Vec::with_capacity(size as usize);
@@ -361,13 +418,27 @@ impl Client {
         file.write_all_at(&bytes, 0).expect("write pixels");
         let shm = self.state.g.shm.as_ref().expect("wl_shm");
         let pool = shm.create_pool(file.as_fd(), size, &self.qh, ());
-        let buffer = pool.create_buffer(0, w, h, stride, wl_shm::Format::Argb8888, &self.qh, BufTag(tag));
+        let buffer = pool.create_buffer(
+            0,
+            w,
+            h,
+            stride,
+            wl_shm::Format::Argb8888,
+            &self.qh,
+            BufTag(tag),
+        );
         pool.destroy();
         buffer
     }
 
     /// An xdg toplevel on a new surface (not yet committed).
-    pub fn toplevel(&self) -> (wl_surface::WlSurface, xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel) {
+    pub fn toplevel(
+        &self,
+    ) -> (
+        wl_surface::WlSurface,
+        xdg_surface::XdgSurface,
+        xdg_toplevel::XdgToplevel,
+    ) {
         let surface = self.surface();
         let wm = self.state.g.wm_base.as_ref().expect("xdg_wm_base");
         let xs = wm.get_xdg_surface(&surface, &self.qh, ());
@@ -376,20 +447,40 @@ impl Client {
     }
 
     pub fn keyboard(&self) -> wl_keyboard::WlKeyboard {
-        self.state.g.seat.as_ref().expect("wl_seat").get_keyboard(&self.qh, ())
+        self.state
+            .g
+            .seat
+            .as_ref()
+            .expect("wl_seat")
+            .get_keyboard(&self.qh, ())
     }
 
     pub fn pointer(&self) -> wl_pointer::WlPointer {
-        self.state.g.seat.as_ref().expect("wl_seat").get_pointer(&self.qh, ())
+        self.state
+            .g
+            .seat
+            .as_ref()
+            .expect("wl_seat")
+            .get_pointer(&self.qh, ())
     }
 
     pub fn touch(&self) -> wl_touch::WlTouch {
-        self.state.g.seat.as_ref().expect("wl_seat").get_touch(&self.qh, ())
+        self.state
+            .g
+            .seat
+            .as_ref()
+            .expect("wl_seat")
+            .get_touch(&self.qh, ())
     }
 
     pub fn data_device(&self) -> wl_data_device::WlDataDevice {
         let seat = self.state.g.seat.as_ref().expect("wl_seat");
-        self.state.g.ddm.as_ref().expect("wl_data_device_manager").get_data_device(seat, &self.qh, ())
+        self.state
+            .g
+            .ddm
+            .as_ref()
+            .expect("wl_data_device_manager")
+            .get_data_device(seat, &self.qh, ())
     }
 }
 
@@ -431,11 +522,23 @@ pub fn write_all(fd: OwnedFd, data: &[u8]) {
     f.write_all(data).expect("write pipe");
 }
 
-// ── Dispatch ─────────────────────────────────────────────────────────────────────────────────
-
 impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
-    fn event(state: &mut Self, reg: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        let wl_registry::Event::Global { name, interface, version } = event else { return };
+    fn event(
+        state: &mut Self,
+        reg: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        else {
+            return;
+        };
         state.g.names.push(interface.clone());
         let g = &mut state.g;
         match interface.as_str() {
@@ -445,7 +548,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "xdg_wm_base" => g.wm_base = Some(reg.bind(name, version.min(6), qh, ())),
             "wl_seat" => g.seat = Some(reg.bind(name, version.min(8), qh, ())),
             "wl_data_device_manager" => g.ddm = Some(reg.bind(name, version.min(3), qh, ())),
-            "wl_output" if g.output.is_none() => g.output = Some(reg.bind(name, version.min(4), qh, ())),
+            "wl_output" if g.output.is_none() => {
+                g.output = Some(reg.bind(name, version.min(4), qh, ()))
+            }
             "zwlr_layer_shell_v1" => g.layer_shell = Some(reg.bind(name, version.min(4), qh, ())),
             "ext_session_lock_manager_v1" => g.lock_manager = Some(reg.bind(name, 1, qh, ())),
             "wp_presentation" => g.presentation = Some(reg.bind(name, version.min(2), qh, ())),
@@ -460,15 +565,21 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
             "zwp_linux_dmabuf_v1" => g.dmabuf = Some(reg.bind(name, version.min(4), qh, ())),
             "zwp_text_input_manager_v3" => g.text_input = Some(reg.bind(name, 1, qh, ())),
             "zwp_input_method_manager_v2" => g.input_method = Some(reg.bind(name, 1, qh, ())),
-            "zwp_virtual_keyboard_manager_v1" => g.virtual_keyboard = Some(reg.bind(name, 1, qh, ())),
-            "zwp_primary_selection_device_manager_v1" => g.primary = Some(reg.bind(name, 1, qh, ())),
+            "zwp_virtual_keyboard_manager_v1" => {
+                g.virtual_keyboard = Some(reg.bind(name, 1, qh, ()))
+            }
+            "zwp_primary_selection_device_manager_v1" => {
+                g.primary = Some(reg.bind(name, 1, qh, ()))
+            }
             "zwp_pointer_gestures_v1" => g.gestures = Some(reg.bind(name, version.min(3), qh, ())),
             "wp_linux_drm_syncobj_manager_v1" => g.syncobj = Some(reg.bind(name, 1, qh, ())),
             "wp_commit_timing_manager_v1" => g.commit_timing = Some(reg.bind(name, 1, qh, ())),
             "wp_fifo_manager_v1" => g.fifo = Some(reg.bind(name, 1, qh, ())),
             "zwp_tablet_manager_v2" => g.tablet_manager = Some(reg.bind(name, 1, qh, ())),
             "ext_image_copy_capture_manager_v1" => g.copy_capture = Some(reg.bind(name, 1, qh, ())),
-            "ext_output_image_capture_source_manager_v1" => g.output_capture = Some(reg.bind(name, 1, qh, ())),
+            "ext_output_image_capture_source_manager_v1" => {
+                g.output_capture = Some(reg.bind(name, 1, qh, ()))
+            }
             "wp_tearing_control_manager_v1" => g.tearing = Some(reg.bind(name, 1, qh, ())),
             "wp_content_type_manager_v1" => g.content_type = Some(reg.bind(name, 1, qh, ())),
             _ => {}
@@ -477,7 +588,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for TestState {
 }
 
 impl Dispatch<wl_callback::WlCallback, SyncTag> for TestState {
-    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &SyncTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        tag: &SyncTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_callback::Event::Done { .. } = event {
             state.synced = state.synced.max(tag.0);
         }
@@ -485,7 +603,14 @@ impl Dispatch<wl_callback::WlCallback, SyncTag> for TestState {
 }
 
 impl Dispatch<wl_callback::WlCallback, FrameTag> for TestState {
-    fn event(state: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, tag: &FrameTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        tag: &FrameTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_callback::Event::Done { callback_data } = event {
             state.frames_done.push((tag.0, callback_data));
         }
@@ -493,7 +618,14 @@ impl Dispatch<wl_callback::WlCallback, FrameTag> for TestState {
 }
 
 impl Dispatch<wl_shm::WlShm, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_shm::WlShm, event: wl_shm::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_shm::WlShm,
+        event: wl_shm::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_shm::Event::Format { format } = event {
             state.shm_formats.push(match format {
                 WEnum::Value(f) => f as u32,
@@ -504,7 +636,14 @@ impl Dispatch<wl_shm::WlShm, ()> for TestState {
 }
 
 impl Dispatch<wl_buffer::WlBuffer, BufTag> for TestState {
-    fn event(state: &mut Self, _: &wl_buffer::WlBuffer, event: wl_buffer::Event, tag: &BufTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_buffer::WlBuffer,
+        event: wl_buffer::Event,
+        tag: &BufTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_buffer::Event::Release = event {
             state.released.push(tag.0);
         }
@@ -512,17 +651,33 @@ impl Dispatch<wl_buffer::WlBuffer, BufTag> for TestState {
 }
 
 impl Dispatch<wl_surface::WlSurface, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_surface::WlSurface, event: wl_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             wl_surface::Event::Enter { .. } => state.entered_outputs += 1,
-            wl_surface::Event::PreferredBufferScale { factor } => state.preferred_scale.push(factor),
+            wl_surface::Event::PreferredBufferScale { factor } => {
+                state.preferred_scale.push(factor)
+            }
             _ => {}
         }
     }
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for TestState {
-    fn event(state: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        wm: &xdg_wm_base::XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_wm_base::Event::Ping { serial } = event {
             state.pings.push(serial);
             if !state.ignore_pings {
@@ -533,7 +688,14 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for TestState {
 }
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for TestState {
-    fn event(state: &mut Self, _: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_surface::Event::Configure { serial } = event {
             state.surface_configures.push(serial);
         }
@@ -541,10 +703,26 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for TestState {
 }
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for TestState {
-    fn event(state: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        event: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            xdg_toplevel::Event::Configure { width, height, states } => {
-                let states = states.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
+            xdg_toplevel::Event::Configure {
+                width,
+                height,
+                states,
+            } => {
+                let states = states
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| u32::from_ne_bytes(*c))
+                    .collect();
                 state.toplevel_configures.push((width, height, states));
             }
             xdg_toplevel::Event::Close => state.closed += 1,
@@ -554,9 +732,21 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for TestState {
 }
 
 impl Dispatch<xdg_popup::XdgPopup, ()> for TestState {
-    fn event(state: &mut Self, _: &xdg_popup::XdgPopup, event: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &xdg_popup::XdgPopup,
+        event: xdg_popup::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            xdg_popup::Event::Configure { x, y, width, height } => state.popup_configures.push((x, y, width, height)),
+            xdg_popup::Event::Configure {
+                x,
+                y,
+                width,
+                height,
+            } => state.popup_configures.push((x, y, width, height)),
             xdg_popup::Event::PopupDone => state.popup_done += 1,
             xdg_popup::Event::Repositioned { token } => state.repositioned.push(token),
             _ => {}
@@ -565,22 +755,50 @@ impl Dispatch<xdg_popup::XdgPopup, ()> for TestState {
 }
 
 impl Dispatch<wl_seat::WlSeat, ()> for TestState {
-    fn event(_: &mut Self, _: &wl_seat::WlSeat, _: wl_seat::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_seat::WlSeat,
+        _: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             wl_keyboard::Event::Keymap { size, fd, .. } => {
                 state.keymap_size = size;
                 state.keymap_text = read_all(fd);
             }
-            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
-                state.kb_mods.push([mods_depressed, mods_latched, mods_locked, group]);
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
+                state
+                    .kb_mods
+                    .push([mods_depressed, mods_latched, mods_locked, group]);
             }
             wl_keyboard::Event::Enter { surface, .. } => state.kb_enter.push(surface.id()),
             wl_keyboard::Event::Leave { .. } => state.kb_leave += 1,
-            wl_keyboard::Event::Key { serial, key, state: s, .. } => {
+            wl_keyboard::Event::Key {
+                serial,
+                key,
+                state: s,
+                ..
+            } => {
                 let s = match s {
                     WEnum::Value(v) => v as u32,
                     WEnum::Unknown(v) => v,
@@ -593,16 +811,39 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
-    fn event(state: &mut Self, ptr: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        ptr: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wl_pointer::Event::Enter { serial, surface, surface_x, surface_y } => {
-                state.ptr_enter.push((surface.id(), surface_x, surface_y, serial));
+            wl_pointer::Event::Enter {
+                serial,
+                surface,
+                surface_x,
+                surface_y,
+            } => {
+                state
+                    .ptr_enter
+                    .push((surface.id(), surface_x, surface_y, serial));
                 state.ptr_enter_on.push(ptr.id());
             }
             wl_pointer::Event::Frame => state.ptr_frames += 1,
             wl_pointer::Event::Leave { .. } => state.ptr_leave += 1,
-            wl_pointer::Event::Motion { surface_x, surface_y, .. } => state.ptr_motion.push((surface_x, surface_y)),
-            wl_pointer::Event::Button { serial, button, state: s, .. } => {
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => state.ptr_motion.push((surface_x, surface_y)),
+            wl_pointer::Event::Button {
+                serial,
+                button,
+                state: s,
+                ..
+            } => {
                 let s = match s {
                     WEnum::Value(v) => v as u32,
                     WEnum::Unknown(v) => v,
@@ -629,9 +870,18 @@ impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
 }
 
 impl Dispatch<wl_touch::WlTouch, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_touch::WlTouch, event: wl_touch::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wl_touch::Event::Down { id, x, y, serial, .. } => {
+            wl_touch::Event::Down {
+                id, x, y, serial, ..
+            } => {
                 state.touches.push(("down", id, x, y));
                 state.touch_serials.push(serial);
             }
@@ -645,15 +895,36 @@ impl Dispatch<wl_touch::WlTouch, ()> for TestState {
 }
 
 impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, dx_unaccel, dy_unaccel, .. } = event {
+    fn event(
+        state: &mut Self,
+        _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
+        event: zwp_relative_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_relative_pointer_v1::Event::RelativeMotion {
+            dx,
+            dy,
+            dx_unaccel,
+            dy_unaccel,
+            ..
+        } = event
+        {
             state.relative.push((dx, dy, dx_unaccel, dy_unaccel));
         }
     }
 }
 
 impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, event: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_locked_pointer_v1::ZwpLockedPointerV1,
+        event: zwp_locked_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_locked_pointer_v1::Event::Locked => state.locked_events.push(true),
             zwp_locked_pointer_v1::Event::Unlocked => state.locked_events.push(false),
@@ -663,7 +934,14 @@ impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for TestState {
 }
 
 impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, event: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+        event: zwp_confined_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_confined_pointer_v1::Event::Confined => state.confined_events.push(true),
             zwp_confined_pointer_v1::Event::Unconfined => state.confined_events.push(false),
@@ -673,7 +951,14 @@ impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for TestState {
 }
 
 impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for TestState {
-    fn event(state: &mut Self, _: &xdg_activation_token_v1::XdgActivationTokenV1, event: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &xdg_activation_token_v1::XdgActivationTokenV1,
+        event: xdg_activation_token_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_activation_token_v1::Event::Done { token } = event {
             state.activation_tokens.push(token);
         }
@@ -681,7 +966,14 @@ impl Dispatch<xdg_activation_token_v1::XdgActivationTokenV1, ()> for TestState {
 }
 
 impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, event: zxdg_toplevel_decoration_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
+        event: zxdg_toplevel_decoration_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let zxdg_toplevel_decoration_v1::Event::Configure { mode } = event {
             state.decoration_modes.push(match mode {
                 WEnum::Value(m) => m as u32,
@@ -692,14 +984,26 @@ impl Dispatch<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1, ()> for Tes
 }
 
 impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, event: zwp_linux_dmabuf_feedback_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1,
+        event: zwp_linux_dmabuf_feedback_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_linux_dmabuf_feedback_v1::Event as E;
         match event {
             E::MainDevice { device } => state.fb_main_device = device,
             E::FormatTable { fd, size } => state.fb_format_table = Some((fd, size)),
-            E::TrancheFormats { indices } => {
-                state.fb_tranches.push(indices.as_chunks::<2>().0.iter().map(|c| u16::from_ne_bytes(*c)).collect())
-            }
+            E::TrancheFormats { indices } => state.fb_tranches.push(
+                indices
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_ne_bytes(*c))
+                    .collect(),
+            ),
             E::TrancheFlags { flags } => {
                 let f = match flags {
                     WEnum::Value(f) => f.bits(),
@@ -714,9 +1018,18 @@ impl Dispatch<zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1, ()> for Te
 }
 
 impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, event: zwp_linux_buffer_params_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1,
+        event: zwp_linux_buffer_params_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            zwp_linux_buffer_params_v1::Event::Created { buffer } => state.dmabuf_created.push(buffer),
+            zwp_linux_buffer_params_v1::Event::Created { buffer } => {
+                state.dmabuf_created.push(buffer)
+            }
             zwp_linux_buffer_params_v1::Event::Failed => state.dmabuf_failed += 1,
             _ => {}
         }
@@ -728,14 +1041,28 @@ impl Dispatch<zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, ()> for TestSt
 }
 
 impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_text_input_v3::ZwpTextInputV3, event: zwp_text_input_v3::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_text_input_v3::ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_text_input_v3::Event as E;
         state.ti_events.push(match event {
             E::Enter { .. } => "enter".into(),
             E::Leave { .. } => "leave".into(),
-            E::PreeditString { text, cursor_begin, cursor_end } => format!("preedit {text:?} {cursor_begin} {cursor_end}"),
+            E::PreeditString {
+                text,
+                cursor_begin,
+                cursor_end,
+            } => format!("preedit {text:?} {cursor_begin} {cursor_end}"),
             E::CommitString { text } => format!("commit {text:?}"),
-            E::DeleteSurroundingText { before_length, after_length } => format!("delete {before_length} {after_length}"),
+            E::DeleteSurroundingText {
+                before_length,
+                after_length,
+            } => format!("delete {before_length} {after_length}"),
             E::Done { serial } => format!("done {serial}"),
             _ => "other".into(),
         });
@@ -743,14 +1070,31 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for TestState {
 }
 
 impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_input_method_v2::ZwpInputMethodV2, event: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_input_method_v2::ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_input_method_v2::Event as E;
         let e = match event {
             E::Activate => "activate".to_string(),
             E::Deactivate => "deactivate".into(),
-            E::SurroundingText { text, cursor, anchor } => format!("surrounding {text:?} {cursor} {anchor}"),
+            E::SurroundingText {
+                text,
+                cursor,
+                anchor,
+            } => format!("surrounding {text:?} {cursor} {anchor}"),
             E::TextChangeCause { .. } => "cause".into(),
-            E::ContentType { purpose, .. } => format!("content {}", match purpose { WEnum::Value(p) => p as u32, WEnum::Unknown(p) => p }),
+            E::ContentType { purpose, .. } => format!(
+                "content {}",
+                match purpose {
+                    WEnum::Value(p) => p as u32,
+                    WEnum::Unknown(p) => p,
+                }
+            ),
             E::Done => {
                 state.im_dones += 1;
                 "done".into()
@@ -763,12 +1107,22 @@ impl Dispatch<zwp_input_method_v2::ZwpInputMethodV2, ()> for TestState {
 }
 
 impl Dispatch<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, event: zwp_input_method_keyboard_grab_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2,
+        event: zwp_input_method_keyboard_grab_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_input_method_keyboard_grab_v2::Event as E;
         match event {
             E::Keymap { fd, size, .. } => state.grab_keymap = Some((fd, size)),
             E::Key { key, state: s, .. } => {
-                let s = match s { WEnum::Value(v) => v as u32, WEnum::Unknown(v) => v };
+                let s = match s {
+                    WEnum::Value(v) => v as u32,
+                    WEnum::Unknown(v) => v,
+                };
                 state.grab_keys.push((key, s));
             }
             _ => {}
@@ -777,15 +1131,35 @@ impl Dispatch<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2, (
 }
 
 impl Dispatch<zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2, event: zwp_input_popup_surface_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let zwp_input_popup_surface_v2::Event::TextInputRectangle { x, y, width, height } = event {
+    fn event(
+        state: &mut Self,
+        _: &zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2,
+        event: zwp_input_popup_surface_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_input_popup_surface_v2::Event::TextInputRectangle {
+            x,
+            y,
+            width,
+            height,
+        } = event
+        {
             state.popup_rects.push((x, y, width, height));
         }
     }
 }
 
 impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, event: zwp_pointer_gesture_swipe_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1,
+        event: zwp_pointer_gesture_swipe_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_pointer_gesture_swipe_v1::Event as E;
         state.gesture_events.push(match event {
             E::Begin { fingers, .. } => format!("swipe begin {fingers}"),
@@ -797,11 +1171,24 @@ impl Dispatch<zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1, ()> for Te
 }
 
 impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, event: zwp_pointer_gesture_pinch_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1,
+        event: zwp_pointer_gesture_pinch_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_pointer_gesture_pinch_v1::Event as E;
         state.gesture_events.push(match event {
             E::Begin { fingers, .. } => format!("pinch begin {fingers}"),
-            E::Update { dx, dy, scale, rotation, .. } => format!("pinch update {dx} {dy} {scale} {rotation}"),
+            E::Update {
+                dx,
+                dy,
+                scale,
+                rotation,
+                ..
+            } => format!("pinch update {dx} {dy} {scale} {rotation}"),
             E::End { cancelled, .. } => format!("pinch end {cancelled}"),
             _ => "pinch other".into(),
         });
@@ -809,7 +1196,14 @@ impl Dispatch<zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1, ()> for Te
 }
 
 impl Dispatch<zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1, event: zwp_pointer_gesture_hold_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1,
+        event: zwp_pointer_gesture_hold_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_pointer_gesture_hold_v1::Event as E;
         state.gesture_events.push(match event {
             E::Begin { fingers, .. } => format!("hold begin {fingers}"),
@@ -820,18 +1214,29 @@ impl Dispatch<zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1, ()> for Test
 }
 
 impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        event: wl_data_device::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             wl_data_device::Event::DataOffer { id } => {
                 state.offers.insert(id.id(), Vec::new());
             }
             wl_data_device::Event::Selection { id } => state.selection = id,
-            wl_data_device::Event::Enter { serial, x, y, id, .. } => {
+            wl_data_device::Event::Enter {
+                serial, x, y, id, ..
+            } => {
                 state.dnd_serial = serial;
                 state.dnd_offer = id;
                 state.dnd_events.push(format!("enter {x} {y}"));
             }
-            wl_data_device::Event::Motion { x, y, .. } => state.dnd_events.push(format!("motion {x} {y}")),
+            wl_data_device::Event::Motion { x, y, .. } => {
+                state.dnd_events.push(format!("motion {x} {y}"))
+            }
             wl_data_device::Event::Leave => state.dnd_events.push("leave".into()),
             wl_data_device::Event::Drop => state.dnd_events.push("drop".into()),
             _ => {}
@@ -844,12 +1249,21 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for TestState {
 }
 
 impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, event: zwp_primary_selection_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
+        event: zwp_primary_selection_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_primary_selection_device_v1::Event::DataOffer { offer } => {
                 state.primary_offers.insert(offer.id(), Vec::new());
             }
-            zwp_primary_selection_device_v1::Event::Selection { id } => state.primary_selection = id,
+            zwp_primary_selection_device_v1::Event::Selection { id } => {
+                state.primary_selection = id
+            }
             _ => {}
         }
     }
@@ -860,15 +1274,33 @@ impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> 
 }
 
 impl Dispatch<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()> for TestState {
-    fn event(state: &mut Self, offer: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, event: zwp_primary_selection_offer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        offer: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1,
+        event: zwp_primary_selection_offer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
-            state.primary_offers.entry(offer.id()).or_default().push(mime_type);
+            state
+                .primary_offers
+                .entry(offer.id())
+                .or_default()
+                .push(mime_type);
         }
     }
 }
 
 impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, event: zwp_primary_selection_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1,
+        event: zwp_primary_selection_source_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let zwp_primary_selection_source_v1::Event::Send { mime_type, fd } = event {
             state.source_sends.push(mime_type);
             write_all(fd, &state.source_data);
@@ -877,7 +1309,14 @@ impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> 
 }
 
 impl Dispatch<wl_data_offer::WlDataOffer, ()> for TestState {
-    fn event(state: &mut Self, offer: &wl_data_offer::WlDataOffer, event: wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        offer: &wl_data_offer::WlDataOffer,
+        event: wl_data_offer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_data_offer::Event::Offer { mime_type } = event {
             state.offers.entry(offer.id()).or_default().push(mime_type);
         }
@@ -885,13 +1324,18 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for TestState {
 }
 
 impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_data_source::WlDataSource, event: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_data_source::WlDataSource,
+        event: wl_data_source::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use wl_data_source::Event as E;
         match event {
             E::Send { mime_type, fd } => {
                 state.source_sends.push(mime_type);
-                // More than a pipe holds is written from a thread of its own, as a program in its
-                // own process would: the reader runs on this thread.
                 if state.source_data.len() > 32 * 1024 {
                     let data = state.source_data.clone();
                     std::thread::spawn(move || write_all(fd, &data));
@@ -901,7 +1345,10 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
             }
             E::Target { mime_type } => state.source_events.push(format!("target {mime_type:?}")),
             E::Action { dnd_action } => {
-                let a = match dnd_action { WEnum::Value(a) => a.bits(), WEnum::Unknown(a) => a };
+                let a = match dnd_action {
+                    WEnum::Value(a) => a.bits(),
+                    WEnum::Unknown(a) => a,
+                };
                 state.source_events.push(format!("action {a}"));
             }
             E::DndDropPerformed => state.source_events.push("drop performed".into()),
@@ -913,9 +1360,20 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
 }
 
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for TestState {
-    fn event(state: &mut Self, _: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, event: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+        event: zwlr_layer_surface_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            zwlr_layer_surface_v1::Event::Configure { serial, width, height } => state.layer_configures.push((serial, width, height)),
+            zwlr_layer_surface_v1::Event::Configure {
+                serial,
+                width,
+                height,
+            } => state.layer_configures.push((serial, width, height)),
             zwlr_layer_surface_v1::Event::Closed => state.layer_closed += 1,
             _ => {}
         }
@@ -923,7 +1381,14 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()> for TestState {
 }
 
 impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for TestState {
-    fn event(state: &mut Self, _: &ext_session_lock_v1::ExtSessionLockV1, event: ext_session_lock_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &ext_session_lock_v1::ExtSessionLockV1,
+        event: ext_session_lock_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             ext_session_lock_v1::Event::Locked => state.locked = true,
             ext_session_lock_v1::Event::Finished => state.lock_finished = true,
@@ -933,17 +1398,44 @@ impl Dispatch<ext_session_lock_v1::ExtSessionLockV1, ()> for TestState {
 }
 
 impl Dispatch<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, ()> for TestState {
-    fn event(state: &mut Self, _: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1, event: ext_session_lock_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = event {
+    fn event(
+        state: &mut Self,
+        _: &ext_session_lock_surface_v1::ExtSessionLockSurfaceV1,
+        event: ext_session_lock_surface_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_session_lock_surface_v1::Event::Configure {
+            serial,
+            width,
+            height,
+        } = event
+        {
             state.lock_configures.push((serial, width, height));
         }
     }
 }
 
 impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FbTag> for TestState {
-    fn event(state: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, tag: &FbTag, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        tag: &FbTag,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+            wp_presentation_feedback::Event::Presented {
+                tv_sec_hi,
+                tv_sec_lo,
+                tv_nsec,
+                refresh,
+                seq_hi,
+                seq_lo,
+                flags,
+            } => {
                 let flags = match flags {
                     WEnum::Value(f) => f.bits(),
                     WEnum::Unknown(v) => v,
@@ -959,14 +1451,23 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FbTag> for TestS
                     },
                 ));
             }
-            wp_presentation_feedback::Event::Discarded => state.feedback.push((tag.0, Feedback::Discarded)),
+            wp_presentation_feedback::Event::Discarded => {
+                state.feedback.push((tag.0, Feedback::Discarded))
+            }
             _ => {}
         }
     }
 }
 
 impl Dispatch<wp_fractional_scale_v1::WpFractionalScaleV1, ()> for TestState {
-    fn event(state: &mut Self, _: &wp_fractional_scale_v1::WpFractionalScaleV1, event: wp_fractional_scale_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wp_fractional_scale_v1::WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
             state.fractional_scale.push(scale);
         }
@@ -1031,9 +1532,18 @@ no_events!(
 );
 
 impl Dispatch<ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, ()> for TestState {
-    fn event(state: &mut Self, _: &ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, event: ext_image_copy_capture_session_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
+        event: ext_image_copy_capture_session_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            ext_image_copy_capture_session_v1::Event::BufferSize { width, height } => state.capture_size = Some((width, height)),
+            ext_image_copy_capture_session_v1::Event::BufferSize { width, height } => {
+                state.capture_size = Some((width, height))
+            }
             ext_image_copy_capture_session_v1::Event::Done => state.capture_done += 1,
             _ => {}
         }
@@ -1041,7 +1551,14 @@ impl Dispatch<ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, (
 }
 
 impl Dispatch<ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, ()> for TestState {
-    fn event(state: &mut Self, _: &ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, event: ext_image_copy_capture_frame_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1,
+        event: ext_image_copy_capture_frame_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             ext_image_copy_capture_frame_v1::Event::Ready => state.capture_ready += 1,
             ext_image_copy_capture_frame_v1::Event::Failed { .. } => state.capture_failed += 1,
@@ -1051,7 +1568,14 @@ impl Dispatch<ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, ()> f
 }
 
 impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_tablet_seat_v2::ZwpTabletSeatV2, event: zwp_tablet_seat_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_tablet_seat_v2::ZwpTabletSeatV2,
+        event: zwp_tablet_seat_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_tablet_seat_v2::Event::TabletAdded { id } => state.tablets.push(id),
             zwp_tablet_seat_v2::Event::ToolAdded { id } => state.tools.push(id),
@@ -1067,10 +1591,19 @@ impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for TestState {
 }
 
 impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for TestState {
-    fn event(state: &mut Self, _: &zwp_tablet_tool_v2::ZwpTabletToolV2, event: zwp_tablet_tool_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &zwp_tablet_tool_v2::ZwpTabletToolV2,
+        event: zwp_tablet_tool_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_tablet_tool_v2::Event as E;
         let s = match event {
-            E::HardwareSerial { hardware_serial_lo, .. } => format!("serial {hardware_serial_lo}"),
+            E::HardwareSerial {
+                hardware_serial_lo, ..
+            } => format!("serial {hardware_serial_lo}"),
             E::ProximityIn { .. } => "in".into(),
             E::ProximityOut => "out".into(),
             E::Down { .. } => "down".into(),
@@ -1078,11 +1611,12 @@ impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for TestState {
             E::Motion { x, y } => format!("motion {x} {y}"),
             E::Pressure { pressure } => format!("pressure {pressure}"),
             E::Tilt { tilt_x, tilt_y } => format!("tilt {tilt_x} {tilt_y}"),
-            E::Button { button, state: s, .. } => format!("button {button} {}", u32::from(s)),
+            E::Button {
+                button, state: s, ..
+            } => format!("button {button} {}", u32::from(s)),
             E::Frame { .. } => "frame".into(),
             _ => return,
         };
         state.tool_events.push(s);
     }
 }
-

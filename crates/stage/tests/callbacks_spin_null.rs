@@ -10,7 +10,9 @@
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use lince_stage::host::{
+    AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo,
+};
 use lince_stage::scene::damage::Region;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -68,7 +70,14 @@ impl Host for AtOnce {
 const PERIOD: u64 = 16_666_667;
 
 fn shm() -> ShmDesc {
-    ShmDesc { width: 64, height: 64, stride: 256, fourcc: drm_format::ARGB8888, bytes_per_pixel: 4, copy: Arc::new(|_, _, _| true) }
+    ShmDesc {
+        width: 64,
+        height: 64,
+        stride: 256,
+        fourcc: drm_format::ARGB8888,
+        bytes_per_pixel: 4,
+        copy: Arc::new(|_, _, _| true),
+    }
 }
 
 /// What the client commits on each done.
@@ -86,8 +95,19 @@ enum Client {
 type Ctl = lince_stage::sync::Sender<StageCtl>;
 
 /// A Stage on the at-once null host with one 64 × 64 window (surface 1) and two buffers (1, 2).
-fn start() -> (Ctl, Arc<StageStatus>, std::thread::JoinHandle<lince_stage::stage::StageReport>) {
-    let output = HeadlessOutput { name: "A".into(), width: 800, height: 480, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 };
+fn start() -> (
+    Ctl,
+    Arc<StageStatus>,
+    std::thread::JoinHandle<lince_stage::stage::StageReport>,
+) {
+    let output = HeadlessOutput {
+        name: "A".into(),
+        width: 800,
+        height: 480,
+        period_ns: PERIOD,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    };
     let (stage_ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
     let status = Arc::new(StageStatus::default());
@@ -102,7 +122,14 @@ fn start() -> (Ctl, Arc<StageStatus>, std::thread::JoinHandle<lince_stage::stage
         let inner = NullHost::new(&[output]).expect("null host");
         let mut descs = inner.outputs().to_vec();
         descs[0].shows_at_once_when_idle = true;
-        let (mut s, _grants) = Stage::new_null(AtOnce { inner, descs }, links, StageConfig::default(), ThreadStats::new(), st).expect("stage");
+        let (mut s, _grants) = Stage::new_null(
+            AtOnce { inner, descs },
+            links,
+            StageConfig::default(),
+            ThreadStats::new(),
+            st,
+        )
+        .expect("stage");
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
@@ -112,24 +139,63 @@ fn start() -> (Ctl, Arc<StageStatus>, std::thread::JoinHandle<lince_stage::stage
     });
     let _ = TargetImage::null;
     let (tx, rx) = mpsc::channel();
-    ctl.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 0.0), size: [64.0, 64.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [64.0, 64.0] }], reply: tx }));
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window");
+    ctl.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 0.0),
+        size: [64.0, 64.0],
+        tree: vec![TreeSurface {
+            surface: 1,
+            offset: [0.0, 0.0],
+            size: [64.0, 64.0],
+        }],
+        reply: tx,
+    }));
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("a window");
     for b in 1..=2 {
-        ctl.send(StageCtl::Surface(SurfaceCtl::ImportShm { buffer: b, desc: shm(), reply: None }));
+        ctl.send(StageCtl::Surface(SurfaceCtl::ImportShm {
+            buffer: b,
+            desc: shm(),
+            reply: None,
+        }));
     }
     (ctl, status, join)
 }
 
 fn dones(status: &StageStatus) -> u64 {
-    status.surface_events.lock().unwrap().iter().filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: 1, .. })).count() as u64
+    status
+        .surface_events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: 1, .. }))
+        .count() as u64
 }
 
 /// Surface 1's commit `serial`: a new buffer (1 or 2 in turn) with all of it damaged, or nothing
 /// new; a frame callback either way.
 fn commit(ctl: &mut Ctl, serial: u64, buffer: bool) {
-    let attach = if buffer { Attach::Buffer(1 + serial % 2) } else { Attach::Unchanged };
-    let damage = if buffer { vec![[0, 0, 64, 64]] } else { Vec::new() };
-    ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial, attach, damage, wants_frame: true, ..Default::default() } }));
+    let attach = if buffer {
+        Attach::Buffer(1 + serial % 2)
+    } else {
+        Attach::Unchanged
+    };
+    let damage = if buffer {
+        vec![[0, 0, 64, 64]]
+    } else {
+        Vec::new()
+    };
+    ctl.send(StageCtl::Surface(SurfaceCtl::Commit {
+        surface: 1,
+        commit: Commit {
+            serial,
+            attach,
+            damage,
+            wants_frame: true,
+            ..Default::default()
+        },
+    }));
 }
 
 /// Waits until more than `seen` dones have come.
@@ -149,7 +215,6 @@ fn dones_while_spinning(client: Client, secs: f64) -> (u64, u64) {
     commit(&mut ctl, serial, true);
     wait_done(&status, 0, "the first done");
     let (d0, t0) = (dones(&status), Instant::now());
-    // The first done is answered at once, as every later one is.
     let mut seen = d0 - 1;
     while t0.elapsed().as_secs_f64() < secs {
         let d = dones(&status);
@@ -169,20 +234,29 @@ fn dones_while_spinning(client: Client, secs: f64) -> (u64, u64) {
     let got = dones(&status) - d0;
     ctl.send(StageCtl::Stop);
     join.join().expect("stage thread");
-    eprintln!("{client:?}: {got} dones over {} refreshes", elapsed_ns / PERIOD);
+    eprintln!(
+        "{client:?}: {got} dones over {} refreshes",
+        elapsed_ns / PERIOD
+    );
     (got, elapsed_ns / PERIOD)
 }
 
 #[test]
 fn a_client_that_commits_nothing_new_on_every_done_gets_one_done_per_refresh() {
     let (got, refreshes) = dones_while_spinning(Client::Callback, 0.5);
-    assert!(got >= refreshes * 2 / 3 && got <= refreshes + 2, "{got} dones over {refreshes} refreshes");
+    assert!(
+        got >= refreshes * 2 / 3 && got <= refreshes + 2,
+        "{got} dones over {refreshes} refreshes"
+    );
 }
 
 #[test]
 fn a_client_that_commits_a_new_buffer_on_every_done_is_held_to_the_refresh() {
     let (got, refreshes) = dones_while_spinning(Client::Buffer, 0.5);
-    assert!(got >= refreshes / 2 && got <= refreshes + 2, "{got} dones over {refreshes} refreshes");
+    assert!(
+        got >= refreshes / 2 && got <= refreshes + 2,
+        "{got} dones over {refreshes} refreshes"
+    );
 }
 
 /// The Firefox stall on DR-52 alone: the callback a client asks for while its last buffer's frame is
@@ -191,7 +265,10 @@ fn a_client_that_commits_a_new_buffer_on_every_done_is_held_to_the_refresh() {
 #[test]
 fn a_callback_asked_for_while_a_frame_is_in_flight_is_answered_at_the_next_refresh() {
     let (got, refreshes) = dones_while_spinning(Client::Alternate, 0.5);
-    assert!(got >= refreshes * 2 / 3 && got <= refreshes + 2, "{got} dones over {refreshes} refreshes");
+    assert!(
+        got >= refreshes * 2 / 3 && got <= refreshes + 2,
+        "{got} dones over {refreshes} refreshes"
+    );
 }
 
 #[test]
@@ -199,15 +276,20 @@ fn an_idle_output_answers_a_callback_only_commit_within_a_refresh() {
     let (mut ctl, status, join) = start();
     commit(&mut ctl, 1, true);
     wait_done(&status, 0, "the first done");
-    // Long after that frame: the output is idle.
     std::thread::sleep(Duration::from_millis(100));
     let before = dones(&status);
     let t = Instant::now();
     commit(&mut ctl, 2, false);
-    wait_done(&status, before, "the done of a callback-only commit on an idle output");
+    wait_done(
+        &status,
+        before,
+        "the done of a callback-only commit on an idle output",
+    );
     let waited = t.elapsed();
-    // At the next vblank's late latch: within one refresh, plus the loaded machine's slack.
-    assert!(waited < Duration::from_millis(60), "answered after {waited:?}");
+    assert!(
+        waited < Duration::from_millis(60),
+        "answered after {waited:?}"
+    );
     ctl.send(StageCtl::Stop);
     join.join().expect("stage thread");
 }

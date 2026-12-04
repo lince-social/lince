@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn accessor_references, fn view_references, fn index, fn global.
-// BeautifulRust (baseline lines):
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   225.
 
 use std::collections::{BTreeMap, BTreeSet};
 

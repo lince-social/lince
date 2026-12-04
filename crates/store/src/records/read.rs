@@ -143,8 +143,10 @@ pub(crate) async fn read_rows<'e>(
     }
     let mut query = QueryBuilder::<Sqlite>::new("");
     if let RecordSelection::Uids(uids) = selection {
-        query.push("WITH requested(uid) AS (SELECT DISTINCT value FROM json_each(")
-            .push_bind(selected_uids(uids)?).push(")) ");
+        query
+            .push("WITH requested(uid) AS (SELECT DISTINCT value FROM json_each(")
+            .push_bind(selected_uids(uids)?)
+            .push(")) ");
     }
     query.push("SELECT ");
     query.push(if with_body { "r.*" } else { METADATA_COLUMNS });
@@ -152,7 +154,9 @@ pub(crate) async fn read_rows<'e>(
         ", (SELECT predicate_uid FROM record_assertion a WHERE a.subject_uid = r.uid AND a.role = 'identity' AND a.retracted_at IS NULL) AS identity_predicate_uid ",
     );
     if matches!(selection, RecordSelection::Uids(_)) {
-        query.push("FROM requested CROSS JOIN record r ON r.uid=requested.uid WHERE r.deleted_at IS NULL");
+        query.push(
+            "FROM requested CROSS JOIN record r ON r.uid=requested.uid WHERE r.deleted_at IS NULL",
+        );
     } else {
         query.push("FROM record r WHERE r.deleted_at IS NULL");
     }

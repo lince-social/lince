@@ -172,7 +172,6 @@ fn draw(
                 input: target.input_sent,
                 device: device_snapshot(device.wgpu_device()),
             };
-            // Render callbacks can inspect the same scene.
             drop(scene);
             callback(rendered);
         }

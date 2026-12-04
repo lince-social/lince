@@ -209,12 +209,14 @@ fn staged(dir: &Path, bytes: &[u8]) -> io::Result<tempfile::NamedTempFile> {
 }
 
 /// Encoded bytes actually staged, including the pointer published last.
+#[cfg(feature = "measure")]
 #[derive(Debug, Default)]
 pub struct WriteMetrics {
     pub staged_bytes: usize,
     pub largest_staged_file_bytes: usize,
 }
 
+#[cfg(feature = "measure")]
 impl WriteMetrics {
     fn count(&mut self, bytes: &[u8]) {
         self.staged_bytes += bytes.len();
@@ -224,6 +226,7 @@ impl WriteMetrics {
 
 struct Writer<'a> {
     dir: &'a Path,
+    #[cfg(feature = "measure")]
     metrics: WriteMetrics,
 }
 
@@ -231,6 +234,7 @@ impl<'a> Writer<'a> {
     fn new(dir: &'a Path) -> Self {
         Self {
             dir,
+            #[cfg(feature = "measure")]
             metrics: WriteMetrics::default(),
         }
     }
@@ -253,6 +257,7 @@ impl<'a> Writer<'a> {
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 staged(&dir.join("pages"), &bytes)?.persist_noclobber(&path)?;
+                #[cfg(feature = "measure")]
                 self.metrics.count(&bytes);
             }
             Err(e) => return Err(e),
@@ -291,6 +296,7 @@ impl<'a> Writer<'a> {
         let next = staged(self.dir, &bytes)?;
         before_head()?;
         next.persist(self.dir.join("HEAD"))?;
+        #[cfg(feature = "measure")]
         self.metrics.count(&bytes);
         File::open(self.dir)?.sync_all()
     }

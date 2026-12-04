@@ -1,28 +1,10 @@
 // non-lean-yet
-// Scope: fn process, fn run_tier, fn
-//   resource_tiers_measure_many_owner_intake_control_progress_and_disk_cost, fn
-//   ordinary_identity_flood_cannot_reset_global_counters_or_spend_control_reserve.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 40, 70, 71, 74,
-//   117, 159.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   68.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (31, 34, 36, 46, 52, 76, 96, 101, 120, 121, 131, 136, 140, 145, 153, 164).
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 63.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 70.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 151, 165, 166.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on an `Option` value.
-//   Sites 20.
-// - [Clippy probe: clippy::print_stdout] Check CLI, Cargo, fixture, or library output contract
-//   before changing output. Sites 223.
 
 use super::*;
+#[cfg(feature = "measure")]
 use std::time::Instant;
 
+#[cfg(feature = "measure")]
 fn process() -> Value {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
@@ -49,6 +31,7 @@ fn process() -> Value {
     json!({"cpu_ticks":ticks,"rss":field("VmRSS:"),"peak_rss":field("VmHWM:"),"threads":field("Threads:"),"affinity":field("Cpus_allowed_list:")})
 }
 
+#[cfg(feature = "measure")]
 async fn run_tier(name: &str, owners: u32, concurrency: u32, settings: ServiceSettings) -> Value {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tier.sqlite");
@@ -190,6 +173,7 @@ async fn run_tier(name: &str, owners: u32, concurrency: u32, settings: ServiceSe
     result
 }
 
+#[cfg(feature = "measure")]
 #[tokio::test]
 async fn resource_tiers_measure_many_owner_intake_control_progress_and_disk_cost() {
     let selected = std::env::var("LINCE_SOCIAL_RESOURCE_TIER").unwrap_or_else(|_| "both".into());
@@ -429,10 +413,12 @@ async fn frame_and_traffic_limits_refuse_large_payloads_before_full_document_dec
         "social_message_event",
     ] {
         assert_eq!(
-            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
-                .fetch_one(&engine.store.pool)
-                .await
-                .unwrap(),
+            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {table}"
+            )))
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap(),
             0,
             "{table}"
         );

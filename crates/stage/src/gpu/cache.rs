@@ -21,7 +21,12 @@ const MAX_BLOB: u64 = 64 << 20;
 
 /// What a device's pipeline cache is for.
 pub fn key_of(info: &DeviceInfo) -> CacheKey {
-    CacheKey { vendor_id: info.vendor_id, device_id: info.device_id, driver_version: info.driver_version, uuid: info.pipeline_cache_uuid }
+    CacheKey {
+        vendor_id: info.vendor_id,
+        device_id: info.device_id,
+        driver_version: info.driver_version,
+        uuid: info.pipeline_cache_uuid,
+    }
 }
 
 /// The pipeline cache's file for a device, or `None` when disabled (`gpu::cache_file`).
@@ -46,7 +51,12 @@ impl PipelineCache {
         let t0 = std::time::Instant::now();
         let key = key_of(&shared.info);
         let path = cache_file::pipeline_file(None, &key);
-        let file = path.as_ref().and_then(|p| std::fs::metadata(p).ok().filter(|m| m.len() <= MAX_BLOB).and_then(|_| std::fs::read(p).ok()));
+        let file = path.as_ref().and_then(|p| {
+            std::fs::metadata(p)
+                .ok()
+                .filter(|m| m.len() <= MAX_BLOB)
+                .and_then(|_| std::fs::read(p).ok())
+        });
         let (blob, status): (&[u8], u32) = match file.as_deref() {
             None => (&[], cache_file::Rejected::Missing.code()),
             Some(bytes) => match cache_file::decode(bytes, &key) {
@@ -61,17 +71,30 @@ impl PipelineCache {
         let (handle, loaded) = match unsafe { dev.create_pipeline_cache(&info, None) } {
             Ok(h) => (h, (blob.len(), cache_file::fnv1a(blob))),
             Err(_) if !blob.is_empty() => {
-                // A blob the driver rejects outright: start empty.
                 let empty = vk::PipelineCacheCreateInfo::default();
                 // SAFETY: as above, with no initial data.
-                (unsafe { dev.create_pipeline_cache(&empty, None) }.ctx("vkCreatePipelineCache")?, (0, cache_file::fnv1a(&[])))
+                (
+                    unsafe { dev.create_pipeline_cache(&empty, None) }
+                        .ctx("vkCreatePipelineCache")?,
+                    (0, cache_file::fnv1a(&[])),
+                )
             }
             Err(e) => return Err(super::GpuError::Vk(e, "vkCreatePipelineCache")),
         };
-        STARTUP.cache_load_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
-        STARTUP.cache_bytes_loaded.store(loaded.0 as u64, Ordering::Relaxed);
+        STARTUP
+            .cache_load_ns
+            .store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        STARTUP
+            .cache_bytes_loaded
+            .store(loaded.0 as u64, Ordering::Relaxed);
         STARTUP.cache_status.store(status as u64, Ordering::Relaxed);
-        Ok(PipelineCache { shared: shared.clone(), handle, path, key, loaded })
+        Ok(PipelineCache {
+            shared: shared.clone(),
+            handle,
+            path,
+            key,
+            loaded,
+        })
     }
 
     /// Writes the cache's contents to its file when they differ from what was loaded (pipelines
@@ -89,8 +112,12 @@ impl PipelineCache {
             return;
         }
         if cache_file::write_atomically(path, &cache_file::encode(&self.key, &data)).is_ok() {
-            STARTUP.cache_save_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
-            STARTUP.cache_bytes_saved.store(data.len() as u64, Ordering::Relaxed);
+            STARTUP
+                .cache_save_ns
+                .store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            STARTUP
+                .cache_bytes_saved
+                .store(data.len() as u64, Ordering::Relaxed);
         }
     }
 }

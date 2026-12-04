@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: const MAX_LOGIN_TIMESTAMP_BYTES, struct ContactBinding, fn refusal, fn record_uid.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 73.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 144, 247, 388, 403, 418.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 7, 10,
-//   11, 12, 144, 247, 388, 403, 418.
 
 use chrono::DateTime;
 use sqlx::{Acquire, Sqlite, SqliteConnection, Transaction};

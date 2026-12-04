@@ -10,7 +10,9 @@
 //! shows, without building them again).
 
 use crate::book::{self, Book, Target};
-use crate::{OPEN_RECORD, OPEN_REFERENCE, ReaderDef, START_LESSON, Shared, StartLesson, habit, import};
+use crate::{
+    OPEN_RECORD, OPEN_REFERENCE, ReaderDef, START_LESSON, Shared, StartLesson, habit, import,
+};
 use lince_content::markdown::{self, MdLook};
 use lince_content::reactive::{Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -76,7 +78,9 @@ impl Store {
 
     pub(crate) fn settings(&self, w: &World, item: ItemId) -> Option<ReaderDef> {
         let k = self.kept.get(w, item)?;
-        Some(ReaderDef { page: w.peek(k.page)? })
+        Some(ReaderDef {
+            page: w.peek(k.page)?,
+        })
     }
 
     pub(crate) fn open(&self, w: &mut World, item: ItemId, page: Arc<str>) -> bool {
@@ -98,7 +102,12 @@ impl Store {
 fn md_look(w: &World) -> MdLook {
     MdLook {
         body: look::text(look::BODY, look::INK),
-        mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: look::INK },
+        mono: TextStyle {
+            face: w.mono_face,
+            size: 13.0,
+            line_height: 1.35,
+            colour: look::INK,
+        },
         strong: look::INK,
         emphasis: look::mixed(Token::Ink, Token::Surface, 3),
         link: look::ACCENT,
@@ -135,14 +144,32 @@ pub(crate) fn reader(shared: Rc<Shared>, def: ReaderDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = shared.readers.kept(w, item, &def);
         let scope = w.current_scope();
-        // I2: the frame, the title and the introduction.
-        // The old reader's frame: the panel's colour, square corners, no edge.
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(12.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(12.0)
+                .clip(),
+            Visual {
+                fill: look::PANEL,
+                ..Visual::NONE
+            },
+        );
         look::block_input(w, frame);
         look::label(w, frame, 18.0, look::INK, TITLE);
         look::paragraph(w, frame, 13.0, look::INK, INTRODUCTION);
-        let body = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
-        // The book arrives once per run: everything under the introduction is built for it.
+        let body = w.node(
+            frame,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(12.0),
+            Visual::NONE,
+        );
         let shared = shared.clone();
         w.effect(move |w| {
             let book = w.get(shared.book);
@@ -152,12 +179,19 @@ pub(crate) fn reader(shared: Rc<Shared>, def: ReaderDef) -> Builder {
     })
 }
 
-fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<Shared>, k: Rc<Kept>, book: Rc<Book>) {
+fn build(
+    w: &mut World,
+    body: NodeIdx,
+    item: ItemId,
+    scope: ScopeId,
+    shared: Rc<Shared>,
+    k: Rc<Kept>,
+    book: Rc<Book>,
+) {
     if !book.loaded {
         look::status(w, body, "Handbook", |_| Arc::from(READING));
         return;
     }
-    // I6: only the error.
     if let Some(error) = &book.error {
         look::label(w, body, 16.0, look::INK, NOT_LOADED);
         look::paragraph(w, body, look::BODY, look::DANGER, error);
@@ -167,18 +201,30 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
         look::paragraph(w, body, look::BODY, look::INK, NO_HANDBOOK);
     }
     search_row(w, body, &k);
-    // I7: no list, page, footer or import controls.
     if book.pages.is_empty() {
         look::label(w, body, 16.0, look::INK, NO_RECORDS);
         return;
     }
     let (b, page) = (book.clone(), k.page);
     let index = w.memo(move |w| b.open(w.get(page).as_deref()));
-    let c = Ctx { item, scope, shared, k, book, index };
-    // I4: the chapter list at the left, the page at the right.
+    let c = Ctx {
+        item,
+        scope,
+        shared,
+        k,
+        book,
+        index,
+    };
     let main = w.node(body, NodeKind::Box, main_layout(false), Visual::NONE);
     chapter_list(w, main, &c);
-    let holder = w.node(main, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(0.72)).h(Sizing::Fill(1.0)), Visual::NONE);
+    let holder = w.node(
+        main,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(0.72))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let c2 = c.clone();
     w.effect(move |w| {
         let i = w.read(c2.index);
@@ -187,8 +233,6 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
     });
     footer(w, body, &c);
     let import_col = import::controls(w, body, item, scope, c.k.import.clone());
-    // While an import preview shows it takes the body: the chapter list and the page are hidden,
-    // their rows kept, and come back as they were when it closes.
     let kept = c.k.import.clone();
     w.effect(move |w| {
         let taken = import::previewing(w, &kept);
@@ -203,16 +247,33 @@ fn build(w: &mut World, body: NodeIdx, item: ItemId, scope: ScopeId, shared: Rc<
 /// nothing of it drawn, while an import preview takes the body (`taken`).
 fn main_layout(taken: bool) -> LayoutStyle {
     let l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(16.0);
-    if taken { l.h(Sizing::Fixed(0.0)).clip() } else { l.h(Sizing::Fill(1.0)) }
+    if taken {
+        l.h(Sizing::Fixed(0.0)).clip()
+    } else {
+        l.h(Sizing::Fill(1.0))
+    }
 }
 
 /// I3, I13, I14 (changed: one line, Enter runs "Find").
 fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     let row = look::row(w, body, 8.0);
     let typed = k.typed.borrow().clone();
-    // The old reader's search: the editor's frame, no padding, the editors' large text.
-    let field = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::field_visual(), look::text(22.0, look::INK), lince_content::world::FieldBinding::Local, false);
-    w.semantics(field, Semantics { role: Role::TextInput, name: Some("Search Instinct".into()), ..Default::default() });
+    let field = w.field(
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::field_visual(),
+        look::text(22.0, look::INK),
+        lince_content::world::FieldBinding::Local,
+        false,
+    );
+    w.semantics(
+        field,
+        Semantics {
+            role: Role::TextInput,
+            name: Some("Search Instinct".into()),
+            ..Default::default()
+        },
+    );
     if let Some(fs) = w.fields.get_mut(&field) {
         fs.field.max_chars = 256;
     }
@@ -226,17 +287,29 @@ fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
     };
     look::on_submit(w, field, find.clone());
     let b = look::button(w, row, look::tr(look::Tr::Find), find);
-    w.semantics(b, Semantics { role: Role::Button, name: Some("Find a page or concept".into()), ..Default::default() });
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::Button,
+            name: Some("Find a page or concept".into()),
+            ..Default::default()
+        },
+    );
     look::tip(w, b, "Find a page or concept", false);
     let k2 = k.clone();
     let b = look::button(w, row, "All", move |w| {
         w.set_field_text(field, "");
         w.set(k2.query, Arc::from(""));
     });
-    w.semantics(b, Semantics { role: Role::Button, name: Some("Show every page".into()), ..Default::default() });
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::Button,
+            name: Some("Show every page".into()),
+            ..Default::default()
+        },
+    );
     look::tip(w, b, "Show every page", false);
-    // The text typed is kept while the reader is not built (registered after the field: it runs
-    // before the field goes).
     let k3 = k.clone();
     w.on_cleanup(move |w| {
         if let Some(t) = w.field_text(field) {
@@ -247,19 +320,52 @@ fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
 
 /// A heading of the reader (the old reader's: bold, the line's full width).
 fn heading(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(size, look::INK), s);
-    w.set_text_faces(n, Some(Arc::from([(0..s.len(), lince_content::text::face_bits::BOLD)])));
-    w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
+    let n = w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(size, look::INK),
+        s,
+    );
+    w.set_text_faces(
+        n,
+        Some(Arc::from([(
+            0..s.len(),
+            lince_content::text::face_bits::BOLD,
+        )])),
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(s.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
 /// I11–I13: a heading before each run of entries of one chapter, each entry a full-width button;
 /// the open one marked and brought into view.
 fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
-    let nav = w.node(main, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(0.28)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
-    w.semantics(nav, Semantics { role: Role::List, name: Some("Instinct Records".into()), ..Default::default() });
+    let nav = w.node(
+        main,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(0.28))
+            .h(Sizing::Fill(1.0))
+            .gap(10.0)
+            .scroll_y(),
+        Visual::NONE,
+    );
+    w.semantics(
+        nav,
+        Semantics {
+            role: Role::List,
+            name: Some("Instinct Records".into()),
+            ..Default::default()
+        },
+    );
     let c = c.clone();
-    // The filter rebuilds the list; opening an entry only moves the mark.
     w.effect(move |w| {
         let query = w.get(c.k.query);
         let c = c.clone();
@@ -281,12 +387,38 @@ fn chapter_list(w: &mut World, main: NodeIdx, c: &Ctx) {
 
 fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
     let p = &c.book.pages[i];
-    // The old reader's entry: a full-width button (the buttons' frame, at least 32 high, its title
-    // 8 from its left edge) with, on the open entry, a 3 px accent bar at its left edge, 4 from
-    // its top and its bottom (I12).
-    let b = w.node(nav, NodeKind::Box, LayoutStyle { min: [0.0, 32.0], padding: [0.0, 4.0, 8.0, 4.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Stretch) }, Visual { border: look::EDGE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
-    let bar = w.node(b, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(3.0)), Visual::NONE);
-    w.label(b, LayoutStyle { padding: [5.0, 2.0, 0.0, 2.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) }, look::text(look::BODY, look::INK), &p.title);
+    let b = w.node(
+        nav,
+        NodeKind::Box,
+        LayoutStyle {
+            min: [0.0, 32.0],
+            padding: [0.0, 4.0, 8.0, 4.0],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .align(Align::Start, Align::Stretch)
+        },
+        Visual {
+            border: look::EDGE,
+            border_colour: look::ACCENT,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
+    let bar = w.node(
+        b,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fixed(3.0)),
+        Visual::NONE,
+    );
+    w.label(
+        b,
+        LayoutStyle {
+            padding: [5.0, 2.0, 0.0, 2.0],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0))
+        },
+        look::text(look::BODY, look::INK),
+        &p.title,
+    );
     let c1 = c.clone();
     look::make_button(w, b, Some(p.title.clone()), move |w| c1.open(w, i));
     look::tip(w, b, &p.title, false);
@@ -295,14 +427,30 @@ fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
     w.effect(move |w| {
         let open = w.read(index) == i;
         w.untrack(|w| {
-            w.set_visual(bar, if open { Visual { fill: look::ACCENT, ..Visual::NONE } } else { Visual::NONE });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(title.clone()), selected: Some(open), ..Default::default() });
+            w.set_visual(
+                bar,
+                if open {
+                    Visual {
+                        fill: look::ACCENT,
+                        ..Visual::NONE
+                    }
+                } else {
+                    Visual::NONE
+                },
+            );
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(title.clone()),
+                    selected: Some(open),
+                    ..Default::default()
+                },
+            );
             if !open {
                 first.set(false);
                 return;
             }
-            // Brought into view: at once when the mark moves; after the first layout when the
-            // list was just built.
             if first.replace(false) {
                 w.after(1, move |w: &mut World| w.scroll_into_view(b, REVEAL));
             } else {
@@ -315,54 +463,97 @@ fn entry(w: &mut World, nav: NodeIdx, c: &Ctx, i: usize) {
 /// I15–I19: one entry's page, shown from its top.
 fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
     let Some(p) = c.book.pages.get(i) else { return };
-    // The old article: its parts stretched across it (its buttons as wide as the page).
-    let pane = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).align(Align::Stretch, Align::Start).scroll_y(), Visual::NONE);
-    w.semantics(pane, Semantics { role: Role::Group, name: Some(p.title.clone()), ..Default::default() });
+    let pane = w.node(
+        holder,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(10.0)
+            .align(Align::Stretch, Align::Start)
+            .scroll_y(),
+        Visual::NONE,
+    );
+    w.semantics(
+        pane,
+        Semantics {
+            role: Role::Group,
+            name: Some(p.title.clone()),
+            ..Default::default()
+        },
+    );
     heading(w, pane, &p.title, 26.0);
     if p.lesson {
-        // I15 (changed): the progress follows the lesson engine, from the first frame.
-        let slot = w.node(pane, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        let slot = w.node(
+            pane,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
         let (progress, id) = (c.shared.progress, p.id.clone());
         w.effect(move |w| {
             let state = w.get(progress).get(&id).cloned();
             if let Some(state) = state {
-                w.untrack(|w| look::label(w, slot, 13.0, look::INK, &format!("Learning progress: {state}")));
+                w.untrack(|w| {
+                    look::label(
+                        w,
+                        slot,
+                        13.0,
+                        look::INK,
+                        &format!("Learning progress: {state}"),
+                    )
+                });
             }
         });
-        // "Free" and "Assisted" one under the other, as the old page.
         let start = w.rt.event_name(START_LESSON);
         for (name, assisted) in [("Free", false), ("Assisted", true)] {
             let (scope, page) = (c.scope, p.id.clone());
-            look::button(w, pane, name, move |w| w.emit(scope, start, Rc::new(StartLesson { page: page.clone(), assisted })));
+            look::button(w, pane, name, move |w| {
+                w.emit(
+                    scope,
+                    start,
+                    Rc::new(StartLesson {
+                        page: page.clone(),
+                        assisted,
+                    }),
+                )
+            });
         }
     }
-    // I16: the page's text.
-    let text = w.node(pane, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let text = w.node(
+        pane,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let look = md_look(w);
     if p.body.len() <= INLINE_BYTES {
         show_text(w, text, &markdown::parse(&p.body), &look);
     } else {
-        // The blocks land in a later turn: only if this page is still the one shown, and under
-        // its scope, so they go with it.
         let (body, scope, shown) = (p.body.clone(), w.current_scope(), Rc::new(Cell::new(true)));
         let gone = shown.clone();
         w.on_cleanup(move |_| gone.set(false));
-        w.job(move || markdown::parse(&body), move |w: &mut World, blocks| {
-            if shown.get() {
-                w.within(scope, |w| show_text(w, text, &blocks, &look));
-            }
-        });
+        w.job(
+            move || markdown::parse(&body),
+            move |w: &mut World, blocks| {
+                if shown.get() {
+                    w.within(scope, |w| show_text(w, text, &blocks, &look));
+                }
+            },
+        );
     }
-    // I17: the earlier ideas this page builds on, and its reference page.
     for f in &p.foundations {
         if let Some(j) = c.book.pages.iter().position(|e| e.id == *f) {
             jump(w, pane, c, "Earlier idea", j);
         }
     }
-    if let Some(j) = p.reference.as_ref().and_then(|r| c.book.pages.iter().position(|e| e.id == *r)) {
+    if let Some(j) = p
+        .reference
+        .as_ref()
+        .and_then(|r| c.book.pages.iter().position(|e| e.id == *r))
+    {
         jump(w, pane, c, "Related reference", j);
     }
-    // I18 (changed): the text's links, one control each under the text.
     let links = book::links(&p.body);
     if !links.is_empty() {
         let row = look::column(w, pane, 2.0);
@@ -370,7 +561,6 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
             link(w, row, c, &words, &destination);
         }
     }
-    // I19: the daily habit helper follows the "Karma" page's text.
     if p.habit {
         habit::panel(w, pane, c.item, c.scope, c.k.habit.clone());
     }
@@ -380,10 +570,25 @@ fn page_pane(w: &mut World, holder: NodeIdx, c: &Ctx, i: usize) {
 /// The page's text as rows: a column of blocks, or a virtual list for a long page.
 fn show_text(w: &mut World, parent: NodeIdx, blocks: &[markdown::Block], look: &MdLook) {
     if blocks.len() <= SHORT_BLOCKS {
-        w.markdown(parent, LayoutStyle::column().w(Sizing::Fill(1.0)), blocks, look, None);
+        w.markdown(
+            parent,
+            LayoutStyle::column().w(Sizing::Fill(1.0)),
+            blocks,
+            look,
+            None,
+        );
     } else {
         let blocks = w.signal(Arc::<[markdown::Block]>::from(blocks));
-        w.markdown_list(parent, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LONG_HEIGHT)), Visual::NONE, blocks, *look, None);
+        w.markdown_list(
+            parent,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(LONG_HEIGHT)),
+            Visual::NONE,
+            blocks,
+            *look,
+            None,
+        );
     }
 }
 
@@ -392,7 +597,14 @@ fn jump(w: &mut World, pane: NodeIdx, c: &Ctx, words: &str, j: usize) {
     let title = c.book.pages[j].title.clone();
     let c1 = c.clone();
     let b = look::button(w, pane, words, move |w| c1.open(w, j));
-    w.semantics(b, Semantics { role: Role::Button, name: Some(title.clone()), ..Default::default() });
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::Button,
+            name: Some(title.clone()),
+            ..Default::default()
+        },
+    );
     look::tip(w, b, &title, false);
 }
 
@@ -408,13 +620,17 @@ fn link(w: &mut World, parent: NodeIdx, c: &Ctx, words: &str, destination: &str)
         }
         Target::Record(reference) => {
             let (scope, name) = (c.scope, w.rt.event_name(OPEN_RECORD));
-            let b = look::button(w, parent, &format!("→ {shown}"), move |w| w.emit(scope, name, Rc::new(reference.clone())));
+            let b = look::button(w, parent, &format!("→ {shown}"), move |w| {
+                w.emit(scope, name, Rc::new(reference.clone()))
+            });
             look::tip(w, b, "Open this Record", false);
         }
         Target::Source(address) => {
             let (scope, name) = (c.scope, w.rt.event_name(OPEN_REFERENCE));
             let tip = address.clone();
-            let b = look::button(w, parent, &format!("→ {shown}"), move |w| w.emit(scope, name, Rc::new(address.clone())));
+            let b = look::button(w, parent, &format!("→ {shown}"), move |w| {
+                w.emit(scope, name, Rc::new(address.clone()))
+            });
             look::tip(w, b, &tip, false);
         }
     }
@@ -435,7 +651,6 @@ fn scroll_keys(w: &mut World, pane: NodeIdx, text: NodeIdx) {
             keysym::END => isize::MAX,
             _ => return false,
         };
-        // The parts: the pane's children, the text's blocks in place of the text.
         let mut stops: Vec<NodeIdx> = Vec::new();
         for n in w.rows.children(pane) {
             if n != text {
@@ -467,31 +682,67 @@ fn scroll_keys(w: &mut World, pane: NodeIdx, text: NodeIdx) {
 
 /// I5, I20: "‹", "{n} / {N}" and "›" over the whole book, whatever the filter.
 fn footer(w: &mut World, body: NodeIdx, c: &Ctx) {
-    let row = w.node(body, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Centre, Align::Centre), Visual::NONE);
+    let row = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(8.0)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
     let total = c.book.pages.len();
-    let step = |w: &mut World, row: NodeIdx, words: &'static str, name: &'static str, forward: bool| {
-        let c1 = c.clone();
-        let b = look::button(w, row, words, move |w| {
-            let i = w.untrack(|w| w.read(c1.index));
-            let to = if forward { i + 1 } else { i.wrapping_sub(1) };
-            if to < c1.book.pages.len() {
-                c1.open(w, to);
-            }
-        });
-        look::tip(w, b, name, false);
-        let index = c.index;
-        w.effect(move |w| {
-            let i = w.read(index);
-            let disabled = if forward { i + 1 >= total } else { i == 0 };
-            w.untrack(|w| w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), disabled, ..Default::default() }));
-        });
-    };
-    // The old footer: "‹" at the left end, the position in the middle, "›" at the right end.
+    let step =
+        |w: &mut World, row: NodeIdx, words: &'static str, name: &'static str, forward: bool| {
+            let c1 = c.clone();
+            let b = look::button(w, row, words, move |w| {
+                let i = w.untrack(|w| w.read(c1.index));
+                let to = if forward { i + 1 } else { i.wrapping_sub(1) };
+                if to < c1.book.pages.len() {
+                    c1.open(w, to);
+                }
+            });
+            look::tip(w, b, name, false);
+            let index = c.index;
+            w.effect(move |w| {
+                let i = w.read(index);
+                let disabled = if forward { i + 1 >= total } else { i == 0 };
+                w.untrack(|w| {
+                    w.semantics(
+                        b,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(name.into()),
+                            disabled,
+                            ..Default::default()
+                        },
+                    )
+                });
+            });
+        };
     step(w, row, "‹", "Previous chapter", false);
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let index = c.index;
-    look::value_label(w, row, LayoutStyle::default(), look::BODY, look::INK, "Position", move |w| Arc::from(format!("{} / {total}", w.read(index) + 1)));
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
+    look::value_label(
+        w,
+        row,
+        LayoutStyle::default(),
+        look::BODY,
+        look::INK,
+        "Position",
+        move |w| Arc::from(format!("{} / {total}", w.read(index) + 1)),
+    );
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     step(w, row, "›", "Next chapter", true);
 }
 
@@ -504,8 +755,20 @@ mod tests {
         let open = main_layout(false);
         assert_eq!(open.size[1], Sizing::Fill(1.0));
         let taken = main_layout(true);
-        assert_eq!(taken.size[1], Sizing::Fixed(0.0), "no height while a preview takes the body");
-        assert_eq!(taken.overflow, [lince_content::style::Overflow::Clip; 2], "nothing of it drawn");
-        assert_eq!((taken.dir, taken.gap), (open.dir, open.gap), "it comes back as it was");
+        assert_eq!(
+            taken.size[1],
+            Sizing::Fixed(0.0),
+            "no height while a preview takes the body"
+        );
+        assert_eq!(
+            taken.overflow,
+            [lince_content::style::Overflow::Clip; 2],
+            "nothing of it drawn"
+        );
+        assert_eq!(
+            (taken.dir, taken.gap),
+            (open.dir, open.gap),
+            "it comes back as it was"
+        );
     }
 }

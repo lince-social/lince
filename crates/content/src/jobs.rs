@@ -10,7 +10,7 @@ use rustc_hash::FxHashMap;
 use std::any::Any;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 /// A job's id: cancel it with [`World::cancel_job`].
 pub type JobId = u64;
@@ -22,7 +22,10 @@ type Done = Box<dyn FnOnce(&mut World, Output)>;
 enum Runner {
     /// Run when started; results land in the next turn (the stage double, tests).
     Inline { done: VecDeque<(JobId, Output)> },
-    Workers { work: mpsc::Sender<(JobId, Work)>, done: Vec<lince_wire::Receiver<(JobId, Output)>> },
+    Workers {
+        work: mpsc::Sender<(JobId, Work)>,
+        done: Vec<lince_wire::Receiver<(JobId, Output)>>,
+    },
 }
 
 /// Counters.
@@ -88,13 +91,25 @@ pub struct Jobs {
 
 impl Default for Jobs {
     fn default() -> Self {
-        Jobs { next: 1, pending: FxHashMap::default(), runner: Runner::Inline { done: VecDeque::new() }, left: VecDeque::new(), posts: Arc::default(), stats: JobStats::default() }
+        Jobs {
+            next: 1,
+            pending: FxHashMap::default(),
+            runner: Runner::Inline {
+                done: VecDeque::new(),
+            },
+            left: VecDeque::new(),
+            posts: Arc::default(),
+            stats: JobStats::default(),
+        }
     }
 }
 
 impl std::fmt::Debug for Jobs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Jobs").field("pending", &self.pending.len()).field("stats", &self.stats).finish_non_exhaustive()
+        f.debug_struct("Jobs")
+            .field("pending", &self.pending.len())
+            .field("stats", &self.stats)
+            .finish_non_exhaustive()
     }
 }
 
@@ -111,17 +126,22 @@ impl Jobs {
         for k in 0..2 {
             let (mut tx, drx) = lince_wire::mailbox::<(JobId, Output)>(64, Some(wake.clone()));
             let rx = rx.clone();
-            let _ = std::thread::Builder::new().name(format!("content-job-{k}")).spawn(move || {
-                loop {
-                    let Ok(next) = next_work(&rx, &mut tx) else { return };
-                    let Some((id, f)) = next else { continue };
-                    tx.send((id, f()));
-                }
-            });
+            let _ = std::thread::Builder::new()
+                .name(format!("content-job-{k}"))
+                .spawn(move || {
+                    loop {
+                        let Ok(next) = next_work(&rx, &mut tx) else {
+                            return;
+                        };
+                        let Some((id, f)) = next else { continue };
+                        tx.send((id, f()));
+                    }
+                });
             done.push(drx);
         }
-        // Results of jobs run inline before the switch are kept.
-        if let Runner::Inline { done: old } = std::mem::replace(&mut self.runner, Runner::Workers { work, done }) {
+        if let Runner::Inline { done: old } =
+            std::mem::replace(&mut self.runner, Runner::Workers { work, done })
+        {
             self.left.extend(old);
         }
     }
@@ -162,7 +182,11 @@ impl World {
     /// Runs `work` on a worker and then `done` with its result on the Content thread, in a later
     /// turn. `work` gets only what it captures (a snapshot, bytes): never the World. Returns the
     /// job, which [`World::cancel_job`] cancels (its result is then dropped when it comes).
-    pub fn job<T: Send + 'static>(&mut self, work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(&mut World, T) + 'static) -> JobId {
+    pub fn job<T: Send + 'static>(
+        &mut self,
+        work: impl FnOnce() -> T + Send + 'static,
+        done: impl FnOnce(&mut World, T) + 'static,
+    ) -> JobId {
         let id = self.jobs.next;
         self.jobs.next += 1;
         self.jobs.stats.started += 1;
@@ -201,7 +225,13 @@ impl World {
             }
         }
         if self.jobs.posts.any.swap(false, Ordering::AcqRel) {
-            let posted: Vec<Posted> = self.jobs.posts.queue.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+            let posted: Vec<Posted> = self
+                .jobs
+                .posts
+                .queue
+                .lock()
+                .map(|mut q| std::mem::take(&mut *q))
+                .unwrap_or_default();
             for f in posted {
                 self.jobs.stats.posted += 1;
                 f(self);
@@ -219,7 +249,10 @@ impl World {
 /// to Content (Content was slow to take them), it waits at most 2 ms and retries them, so the
 /// last results never stay behind; otherwise it sleeps until work comes. `Err` once the queue is
 /// gone.
-pub(crate) fn next_work<J, R>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<J>>, tx: &mut lince_wire::Sender<R>) -> Result<Option<J>, ()> {
+pub(crate) fn next_work<J, R>(
+    rx: &std::sync::Mutex<std::sync::mpsc::Receiver<J>>,
+    tx: &mut lince_wire::Sender<R>,
+) -> Result<Option<J>, ()> {
     tx.flush();
     let r = rx.lock().map_err(|_| ())?;
     if tx.spilled() > 0 {
@@ -244,14 +277,29 @@ mod tests {
     fn a_result_lands_in_a_later_turn_and_a_cancelled_one_never() {
         let mut w = crate::world::tests::world();
         let got = w.signal(0u64);
-        w.job(|| (1..=100u64).sum::<u64>(), move |w: &mut World, s: u64| w.set(got, s));
+        w.job(
+            || (1..=100u64).sum::<u64>(),
+            move |w: &mut World, s: u64| w.set(got, s),
+        );
         let gone = w.job(|| 7u64, move |w: &mut World, s: u64| w.set(got, s));
         w.cancel_job(gone);
-        assert_eq!(w.peek(got), Some(0), "nothing lands while the turn that started it runs");
+        assert_eq!(
+            w.peek(got),
+            Some(0),
+            "nothing lands while the turn that started it runs"
+        );
         assert!(w.jobs.has_done());
         w.jobs_landed();
         assert_eq!(w.peek(got), Some(5050));
-        assert_eq!(w.jobs.stats, JobStats { started: 2, finished: 1, cancelled: 1, posted: 0 });
+        assert_eq!(
+            w.jobs.stats,
+            JobStats {
+                started: 2,
+                finished: 1,
+                cancelled: 1,
+                posted: 0
+            }
+        );
         assert_eq!(w.jobs.in_flight(), 0);
     }
 
@@ -278,4 +326,3 @@ mod tests {
         assert_eq!(w.jobs.stats.posted, 3);
     }
 }
-

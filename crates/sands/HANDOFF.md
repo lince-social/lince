@@ -76,11 +76,10 @@ Ask `main` for the wire type and the Stage part first; this crate's part is smal
 ## Build
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-sands CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh elements check -p lince-sands --tests
+nix develop .#interface -c cargo check -p lince-sands --tests
 ```
 
-and, with `RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, the same with `-p lince-interface --bins --tests` (it builds into `target/next-backend`, 07 §3).
+and the same with `-p lince-interface --bins --tests`.
 
 ## The settings panel and the text page (28 November, by Elements; written, never compiled)
 

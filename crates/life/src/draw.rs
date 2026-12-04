@@ -20,22 +20,37 @@ pub fn polyline(points: &[[f32; 2]], width: f32, colour: u32, out: &mut Vec<Stro
     let dir = |a: [f32; 2], b: [f32; 2]| {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let l = (dx * dx + dy * dy).sqrt();
-        if l > 0.0 { Some([dx / l, dy / l]) } else { None }
+        if l > 0.0 {
+            Some([dx / l, dy / l])
+        } else {
+            None
+        }
     };
-    // How far to lengthen a segment at the joint between directions `u` and `v`.
     let miter = |u: [f32; 2], v: [f32; 2]| {
         let cos = (u[0] * v[0] + u[1] * v[1]).clamp(-1.0, 1.0);
         let half = cos.acos() * 0.5;
-        // Never more than the width: a sharp turn would throw the miter far out.
         (width * 0.5 * half.tan()).min(width)
     };
     let n = points.len();
     for i in 0..n - 1 {
         let (a, b) = (points[i], points[i + 1]);
         let Some(d) = dir(a, b) else { continue };
-        let before = if i > 0 { dir(points[i - 1], a).map_or(0.0, |p| miter(p, d)) } else { 0.0 };
-        let after = if i + 2 < n { dir(b, points[i + 2]).map_or(0.0, |q| miter(d, q)) } else { 0.0 };
-        out.push(Stroke { a: [a[0] - d[0] * before, a[1] - d[1] * before], b: [b[0] + d[0] * after, b[1] + d[1] * after], width, colour });
+        let before = if i > 0 {
+            dir(points[i - 1], a).map_or(0.0, |p| miter(p, d))
+        } else {
+            0.0
+        };
+        let after = if i + 2 < n {
+            dir(b, points[i + 2]).map_or(0.0, |q| miter(d, q))
+        } else {
+            0.0
+        };
+        out.push(Stroke {
+            a: [a[0] - d[0] * before, a[1] - d[1] * before],
+            b: [b[0] + d[0] * after, b[1] + d[1] * after],
+            width,
+            colour,
+        });
     }
 }
 
@@ -50,7 +65,6 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!((out[0].a, out[0].b), ([0.0, 0.0], [10.0, 0.0]));
         assert_eq!((out[1].a, out[1].b), ([10.0, 0.0], [20.0, 0.0]));
-        // A right angle: each segment reaches half the width past the corner (tan 45° = 1).
         out.clear();
         polyline(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], 4.0, 1, &mut out);
         assert!((out[0].b[0] - 12.0).abs() < 1e-4, "{:?}", out[0]);

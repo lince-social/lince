@@ -92,7 +92,10 @@ impl Geometry {
             Mode::Coiled => self.polar(self.angle(at), self.radius() + offset),
             Mode::Straight => {
                 let (a, b) = self.track();
-                [a[0] + (b[0] - a[0]) * self.fraction(at) as f32, a[1] + offset]
+                [
+                    a[0] + (b[0] - a[0]) * self.fraction(at) as f32,
+                    a[1] + offset,
+                ]
             }
         }
     }
@@ -181,7 +184,13 @@ mod tests {
     use crate::civil::{HOUR, MINUTE};
 
     fn geo(mode: Mode, cursor: Cursor, now: i64) -> Geometry {
-        Geometry { mode, size: [500.0, 500.0], now_ms: now, aperture_ms: HOUR, phase: phase(cursor, now, 0, HOUR) }
+        Geometry {
+            mode,
+            size: [500.0, 500.0],
+            now_ms: now,
+            aperture_ms: HOUR,
+            phase: phase(cursor, now, 0, HOUR),
+        }
     }
 
     fn close(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -190,18 +199,34 @@ mod tests {
 
     #[test]
     fn the_moving_cursor_sits_where_the_local_time_falls_in_the_aperture() {
-        // 10:15 with a one-hour aperture: a quarter turn, at three o'clock on the track.
         let now = 1_795_773_600_000 + 15 * MINUTE;
         let g = geo(Mode::Coiled, Cursor::Moving, now);
-        assert!(close(g.point(now, 0.0), [250.0 + 200.0, 250.0]), "{:?}", g.point(now, 0.0));
-        // Half an hour later, 10 px out: at nine o'clock.
-        assert!(close(g.point(now + 30 * MINUTE, 10.0), [250.0 - 210.0, 250.0]));
-        // An instant keeps its angle as time passes.
+        assert!(
+            close(g.point(now, 0.0), [250.0 + 200.0, 250.0]),
+            "{:?}",
+            g.point(now, 0.0)
+        );
+        assert!(close(
+            g.point(now + 30 * MINUTE, 10.0),
+            [250.0 - 210.0, 250.0]
+        ));
         let g2 = geo(Mode::Coiled, Cursor::Moving, now + MINUTE);
-        assert!((g2.angle(now + 30 * MINUTE).rem_euclid(TAU) - g.angle(now + 30 * MINUTE).rem_euclid(TAU)).abs() < 1e-9);
-        assert_eq!(g.face_every_ms(), i64::MAX, "a moving cursor's dial stands still");
-        assert!((1_400..=1_450).contains(&g.seam_every_ms()), "a 200 px hand moves half a pixel in about 1.43 s: {}", g.seam_every_ms());
-        // The dial's own space is the screen: an instant sits at its local time.
+        assert!(
+            (g2.angle(now + 30 * MINUTE).rem_euclid(TAU)
+                - g.angle(now + 30 * MINUTE).rem_euclid(TAU))
+            .abs()
+                < 1e-9
+        );
+        assert_eq!(
+            g.face_every_ms(),
+            i64::MAX,
+            "a moving cursor's dial stands still"
+        );
+        assert!(
+            (1_400..=1_450).contains(&g.seam_every_ms()),
+            "a 200 px hand moves half a pixel in about 1.43 s: {}",
+            g.seam_every_ms()
+        );
         assert!((g.dial_angle(Cursor::Moving, now + 30 * MINUTE, 0) - 0.75 * TAU).abs() < 1e-9);
     }
 
@@ -210,14 +235,13 @@ mod tests {
         let now = 1_795_773_600_000 + 15 * MINUTE;
         let g = geo(Mode::Coiled, Cursor::Fixed, now);
         assert!(close(g.point(now, 0.0), [250.0, 50.0]));
-        // The Stage turns the dial, one turn back an hour: it is never redrawn for the time alone,
-        // and only its seam is, when the rim has moved half a pixel under the hand.
         assert_eq!(g.face_every_ms(), i64::MAX);
         assert!((g.turn() + TAU / 3600.0).abs() < 1e-12, "{}", g.turn());
         let every = g.seam_every_ms();
-        assert!((1_400..=1_450).contains(&every), "the rim moves half a pixel in about 1.43 s: {every}");
-        // An instant keeps the place it was drawn at; one a quarter of an hour past the aperture
-        // is a turn and a quarter round.
+        assert!(
+            (1_400..=1_450).contains(&every),
+            "the rim moves half a pixel in about 1.43 s: {every}"
+        );
         assert!((g.dial_angle(Cursor::Fixed, now + 15 * MINUTE, 0) - 0.25 * TAU).abs() < 1e-9);
         assert!((g.dial_angle(Cursor::Fixed, now + 75 * MINUTE, 0) - 1.25 * TAU).abs() < 1e-9);
     }
@@ -226,12 +250,22 @@ mod tests {
     fn a_timeline_runs_across_ninety_percent_of_the_width_through_the_middle() {
         let now = 1_795_773_600_000;
         let g = geo(Mode::Straight, Cursor::Moving, now);
-        assert_eq!((g.seam_every_ms(), g.face_every_ms()), (i64::MAX, 4_000), "450 px an hour: half a pixel in 4 s");
+        assert_eq!(
+            (g.seam_every_ms(), g.face_every_ms()),
+            (i64::MAX, 4_000),
+            "450 px an hour: half a pixel in 4 s"
+        );
         assert!(close(g.point(now, 0.0), [25.0, 250.0]));
         assert!(close(g.point(now + HOUR, 0.0), [475.0, 250.0]));
         assert!(close(g.point(now + HOUR / 2, 10.0), [250.0, 260.0]));
-        assert!(close(g.point(now - HOUR, 0.0), [25.0, 250.0]), "before now: at now");
-        assert!(close(g.point(now + 2 * HOUR, 0.0), [475.0, 250.0]), "after the aperture: at its end");
+        assert!(
+            close(g.point(now - HOUR, 0.0), [25.0, 250.0]),
+            "before now: at now"
+        );
+        assert!(
+            close(g.point(now + 2 * HOUR, 0.0), [475.0, 250.0]),
+            "after the aperture: at its end"
+        );
     }
 
     #[test]

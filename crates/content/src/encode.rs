@@ -10,13 +10,15 @@
 //! last frame that drew them (G5).
 
 use crate::layout::text_layout;
-use crate::rows::{NodeIdx, NodeKind, NIL};
+use crate::rows::{NIL, NodeIdx, NodeKind};
 use crate::style::{Overflow, Visual};
 use crate::world::{Owner, World};
 use lince_wire::gpu::{BLOCK_PRIMS, NONE};
 use lince_wire::hit::NO_PARENT;
 use lince_wire::{
-    chunk_flags, hit_flags, inner_flags, slots, ArenaRange, ArenaWriter, BlockGrant, ChunkPatch, CursorShape, GlyphUses, HitMap, HitRegion, HitShape, ItemId, ItemUpdate, Kind, NodeRef, PlainBlock, Prim, PropPatch, Rect, ShellRequest, StyleId, Txn,
+    ArenaRange, ArenaWriter, BlockGrant, ChunkPatch, CursorShape, GlyphUses, HitMap, HitRegion,
+    HitShape, ItemId, ItemUpdate, Kind, NodeRef, PlainBlock, Prim, PropPatch, Rect, ShellRequest,
+    StyleId, Txn, chunk_flags, hit_flags, inner_flags, slots,
 };
 use rustc_hash::FxHashMap;
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,20 +107,31 @@ impl RangeAlloc {
         let size = class_size(c);
         if let Some((block, first)) = self.classes[c].pop() {
             self.free_prims -= size as u64;
-            return Some(ArenaRange { block, first, count });
+            return Some(ArenaRange {
+                block,
+                first,
+                count,
+            });
         }
-        // A slab of slots, or one slot when the map is short of room.
         let slots = (SLAB_PRIMS / size).max(1);
-        let slab = self.alloc_exact(size * slots).map(|r| (r, slots)).or_else(|| self.alloc_exact(size).map(|r| (r, 1))).or_else(|| {
-            self.reclaim();
-            self.alloc_exact(size).map(|r| (r, 1))
-        })?;
+        let slab = self
+            .alloc_exact(size * slots)
+            .map(|r| (r, slots))
+            .or_else(|| self.alloc_exact(size).map(|r| (r, 1)))
+            .or_else(|| {
+                self.reclaim();
+                self.alloc_exact(size).map(|r| (r, 1))
+            })?;
         let (r, n) = slab;
         for k in (1..n).rev() {
             self.classes[c].push((r.block, r.first + k * size));
             self.free_prims += size as u64;
         }
-        Some(ArenaRange { block: r.block, first: r.first, count })
+        Some(ArenaRange {
+            block: r.block,
+            first: r.first,
+            count,
+        })
     }
 
     /// Best fit from the map, exactly `count` prims.
@@ -128,7 +141,11 @@ impl RangeAlloc {
         if len > count {
             self.insert(block, first + count, len - count);
         }
-        Some(ArenaRange { block, first, count })
+        Some(ArenaRange {
+            block,
+            first,
+            count,
+        })
     }
 
     /// Every free slot goes back into the map, merged with its neighbours.
@@ -137,7 +154,11 @@ impl RangeAlloc {
             let size = class_size(c);
             for (block, first) in std::mem::take(&mut self.classes[c]) {
                 self.free_prims -= size as u64;
-                self.free_exact(ArenaRange { block, first, count: size });
+                self.free_exact(ArenaRange {
+                    block,
+                    first,
+                    count: size,
+                });
             }
         }
     }
@@ -324,7 +345,12 @@ fn glyph_uses_unique(uses: &[(u32, u32)]) -> Option<GlyphUses> {
             fonts.push(u.0);
         }
     }
-    Some(fonts.into_iter().map(|f| (f, uses.iter().filter(|u| u.0 == f).map(|u| u.1).collect())).collect())
+    Some(
+        fonts
+            .into_iter()
+            .map(|f| (f, uses.iter().filter(|u| u.0 == f).map(|u| u.1).collect()))
+            .collect(),
+    )
 }
 
 fn glyph_uses_sorted(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
@@ -334,7 +360,10 @@ fn glyph_uses_sorted(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
     let mut i = 0;
     while i < uses.len() {
         let fi = uses[i].0;
-        let j = uses[i..].iter().position(|u| u.0 != fi).map_or(uses.len(), |k| i + k);
+        let j = uses[i..]
+            .iter()
+            .position(|u| u.0 != fi)
+            .map_or(uses.len(), |k| i + k);
         out.push((fi, uses[i..j].iter().map(|u| u.1).collect()));
         i = j;
     }
@@ -381,98 +410,213 @@ impl Emit {
 }
 
 /// Prims of one node at `pos` in the space of inner node `slot`, clipped by `clip`.
-fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own_box: bool, out: &mut Emit) {
+fn emit_node(
+    w: &mut World,
+    n: NodeIdx,
+    pos: [f32; 2],
+    slot: u32,
+    clip: u32,
+    own_box: bool,
+    out: &mut Emit,
+) {
     let i = n as usize;
-    // Its box with its edges on whole device px; text keeps the width it was laid out at.
     let laid = w.rows.lbox[i];
     let (pos, sw, sh) = snap_box(pos, laid.w, laid.h, out.snap);
-    let b = crate::rows::LayoutBox { w: sw, h: sh, ..laid };
+    let b = crate::rows::LayoutBox {
+        w: sw,
+        h: sh,
+        ..laid
+    };
     let base = w.rows.vstyle[i];
-    let style = if w.rows.kind[i] == NodeKind::Editable { w.field_visual(n, base) } else { base };
+    let style = if w.rows.kind[i] == NodeKind::Editable {
+        w.field_visual(n, base)
+    } else {
+        base
+    };
     let v = *w.styles.v(style);
     let (rect_style, shadow_style) = w.styles.visual_gpu[style.0 as usize];
     let r = Rect::from_xywh(pos[0], pos[1], b.w, b.h);
     if own_box && v.draws() {
         if let Some((p, _)) = v.shadow {
             let grow = p[0].abs().max(p[1].abs()) + 3.0 * p[2] + p[3];
-            out.push(Prim::rect(Kind::Shadow, [pos[0], pos[1], b.w, b.h], 0, 0, shadow_style, slot, clip), Rect::from_xywh(pos[0] - grow, pos[1] - grow, b.w + 2.0 * grow, b.h + 2.0 * grow));
+            out.push(
+                Prim::rect(
+                    Kind::Shadow,
+                    [pos[0], pos[1], b.w, b.h],
+                    0,
+                    0,
+                    shadow_style,
+                    slot,
+                    clip,
+                ),
+                Rect::from_xywh(
+                    pos[0] - grow,
+                    pos[1] - grow,
+                    b.w + 2.0 * grow,
+                    b.h + 2.0 * grow,
+                ),
+            );
         }
         match w.paints.get(&n).copied() {
-            // The colour picker's square and strip, drawn by the Stage's shader.
-            Some(crate::world::Paint::PickerHsv { hue }) => out.push(Prim::rect(Kind::PickerHsv, [pos[0], pos[1], b.w, b.h], picker_word(Some(hue)), 0, rect_style, slot, clip), r),
-            Some(crate::world::Paint::PickerHue) => out.push(Prim::rect(Kind::PickerHue, [pos[0], pos[1], b.w, b.h], picker_word(None), 0, rect_style, slot, clip), r),
-            // A gradient is two prims (render's DR-89): one end as a solid box, the other over it
-            // fading out along the angle, so the colours stay in the prims and the fade's style
-            // is one per corner radius and angle. The end drawn solid is the one the other may
-            // cover exactly: `to` under an opaque `from`, else `from` under `to` fading the other
-            // way. Without the Stage's gate the fade is not encoded and the box shows `to`.
+            Some(crate::world::Paint::PickerHsv { hue }) => out.push(
+                Prim::rect(
+                    Kind::PickerHsv,
+                    [pos[0], pos[1], b.w, b.h],
+                    picker_word(Some(hue)),
+                    0,
+                    rect_style,
+                    slot,
+                    clip,
+                ),
+                r,
+            ),
+            Some(crate::world::Paint::PickerHue) => out.push(
+                Prim::rect(
+                    Kind::PickerHue,
+                    [pos[0], pos[1], b.w, b.h],
+                    picker_word(None),
+                    0,
+                    rect_style,
+                    slot,
+                    clip,
+                ),
+                r,
+            ),
             Some(crate::world::Paint::Gradient { from, to, angle }) => {
                 let xywh = [pos[0], pos[1], b.w, b.h];
-                if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT) || !angle.is_finite() {
+                if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT)
+                    || !angle.is_finite()
+                {
                     if to >> 24 != 0 {
-                        out.push(Prim::rect(Kind::Rect, xywh, to, 0, rect_style, slot, clip), r);
+                        out.push(
+                            Prim::rect(Kind::Rect, xywh, to, 0, rect_style, slot, clip),
+                            r,
+                        );
                     }
                 } else {
-                    let (under, over, along) = if from >> 24 == 255 || to >> 24 == 0 { (to, from, angle) } else { (from, to, angle + std::f32::consts::PI) };
+                    let (under, over, along) = if from >> 24 == 255 || to >> 24 == 0 {
+                        (to, from, angle)
+                    } else {
+                        (from, to, angle + std::f32::consts::PI)
+                    };
                     if under >> 24 != 0 {
-                        out.push(Prim::rect(Kind::Rect, xywh, under, 0, rect_style, slot, clip), r);
+                        out.push(
+                            Prim::rect(Kind::Rect, xywh, under, 0, rect_style, slot, clip),
+                            r,
+                        );
                     }
                     if over >> 24 != 0 {
-                        let fade = w.styles.gpu_style(lince_wire::Style { radii: [v.radius; 4], params: [along, 0.0], ..Default::default() });
-                        out.push(Prim::rect(Kind::Gradient, xywh, over, 0, fade, slot, clip), r);
+                        let fade = w.styles.gpu_style(lince_wire::Style {
+                            radii: [v.radius; 4],
+                            params: [along, 0.0],
+                            ..Default::default()
+                        });
+                        out.push(
+                            Prim::rect(Kind::Gradient, xywh, over, 0, fade, slot, clip),
+                            r,
+                        );
                     }
                 }
             }
             _ => {
-                // The root of an item that shows over its effect paints no backdrop (`over_effect`).
                 if (v.fill >> 24 != 0 || v.border > 0.0) && !crate::over_effect::drops_fill(w, n) {
-                    let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };
-                    out.push(Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], v.fill, flags, rect_style, slot, clip), r);
+                    let flags = if v.opaque() {
+                        lince_wire::prim_flags::OPAQUE
+                    } else {
+                        0
+                    };
+                    out.push(
+                        Prim::rect(
+                            Kind::Rect,
+                            [pos[0], pos[1], b.w, b.h],
+                            v.fill,
+                            flags,
+                            rect_style,
+                            slot,
+                            clip,
+                        ),
+                        r,
+                    );
                 }
             }
         }
     }
-    // A picture over the box: its placeholder, then the picture fitted in (`image`).
     if own_box && w.images.nodes.contains_key(&n) {
         let l = w.layout_of(n);
         let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
-        let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
+        let size = [
+            (b.w - l.padding[0] - l.padding[2]).max(0.0),
+            (b.h - l.padding[1] - l.padding[3]).max(0.0),
+        ];
         for p in w.image_prims(n, inner, size, slot, clip) {
             out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
         }
     }
-    // A stream over the box: its backdrop, then the picture the Stage latches (`media`).
     if own_box && !w.media.nodes.is_empty() && w.media.nodes.contains_key(&n) {
         let l = w.layout_of(n);
         let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
-        let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
+        let size = [
+            (b.w - l.padding[0] - l.padding[2]).max(0.0),
+            (b.h - l.padding[1] - l.padding[3]).max(0.0),
+        ];
         for p in w.media_prims(n, inner, size, slot, clip) {
             out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
         }
     }
-    // Strokes over the box (`World::set_strokes`): one `Line` prim each, its width in the style.
     if own_box && let Some(strokes) = w.strokes.get(&n).cloned() {
         for s in strokes.iter() {
-            let style = w.styles.gpu_style(lince_wire::Style { params: [s.width, 0.0], ..Default::default() });
-            let (a, b) = ([pos[0] + s.a[0], pos[1] + s.a[1]], [pos[0] + s.b[0], pos[1] + s.b[1]]);
+            let style = w.styles.gpu_style(lince_wire::Style {
+                params: [s.width, 0.0],
+                ..Default::default()
+            });
+            let (a, b) = (
+                [pos[0] + s.a[0], pos[1] + s.a[1]],
+                [pos[0] + s.b[0], pos[1] + s.b[1]],
+            );
             let g = s.width * 0.5 + 1.0;
-            let r = Rect::from_xywh(a[0].min(b[0]) - g, a[1].min(b[1]) - g, (a[0] - b[0]).abs() + 2.0 * g, (a[1] - b[1]).abs() + 2.0 * g);
-            out.push(Prim::line(a, b, w.styles.colour(s.colour), 0, style, slot, clip), r);
+            let r = Rect::from_xywh(
+                a[0].min(b[0]) - g,
+                a[1].min(b[1]) - g,
+                (a[0] - b[0]).abs() + 2.0 * g,
+                (a[1] - b[1]).abs() + 2.0 * g,
+            );
+            out.push(
+                Prim::line(a, b, w.styles.colour(s.colour), 0, style, slot, clip),
+                r,
+            );
         }
     }
-    // The focus ring around a control the keyboard focused (`05d` §14), outside its box; around
-    // one that asks for it, however it was focused (`Handlers::focus_ring`). As the old outline:
-    // its offset clear of the box, then its width; its corners the box's grown by both, square
-    // on a square box.
-    if own_box && let Some((item, _)) = w.focus.filter(|f| f.1 == n) && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring)) {
-        let offset = w.rows.handlers.get(&n).and_then(|h| h.ring_offset).unwrap_or(w.focus_ring_offset);
+    if own_box
+        && let Some((item, _)) = w.focus.filter(|f| f.1 == n)
+        && (w.focus_by_keyboard || w.rows.handlers.get(&n).is_some_and(|h| h.focus_ring))
+    {
+        let offset = w
+            .rows
+            .handlers
+            .get(&n)
+            .and_then(|h| h.ring_offset)
+            .unwrap_or(w.focus_ring_offset);
         let g = w.focus_ring.border + offset;
         let radius = w.styles.theme(w.styles.scope_of(item)).length(v.radius);
-        let ring = Visual { radius: if radius > 0.0 { radius + g } else { 0.0 }, ..w.focus_ring };
+        let ring = Visual {
+            radius: if radius > 0.0 { radius + g } else { 0.0 },
+            ..w.focus_ring
+        };
         let id = w.styles.intern_visual(ring);
         let (ring_style, _) = w.styles.visual_gpu[id.0 as usize];
         let rr = Rect::from_xywh(pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g);
-        out.push(Prim::rect(Kind::Rect, [pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g], 0, 0, ring_style, slot, clip), rr);
+        out.push(
+            Prim::rect(
+                Kind::Rect,
+                [pos[0] - g, pos[1] - g, b.w + 2.0 * g, b.h + 2.0 * g],
+                0,
+                0,
+                ring_style,
+                slot,
+                clip,
+            ),
+            rr,
+        );
     }
     let l = w.layout_of(n);
     match w.rows.kind[i] {
@@ -481,34 +625,57 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 return;
             };
             let st = *w.styles.t(ts);
-            // Over its item's effect the text gets a scrim under its glyphs (`over_effect`).
-            if let Some((p, r)) = crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip) {
+            if let Some((p, r)) =
+                crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip)
+            {
                 out.push(p, r);
             }
             let inner_w = (laid.w - l.padding[0] - l.padding[2]).max(0.0);
             let tl = text_layout(w, n, inner_w);
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
-            // A monospace line's selection (under its glyphs) and caret (over them), by column.
-            let marks = w.line_marks.get(&n).copied().zip(w.rows.text.get(&n).and_then(|t| t.mono));
-            let cw = if marks.is_some() { w.text.cell_width(st.face, st.size) } else { 0.0 };
-            let line_h = tl.lines.first().map_or(st.size * st.line_height, |l| l.height);
+            let marks = w
+                .line_marks
+                .get(&n)
+                .copied()
+                .zip(w.rows.text.get(&n).and_then(|t| t.mono));
+            let cw = if marks.is_some() {
+                w.text.cell_width(st.face, st.size)
+            } else {
+                0.0
+            };
+            let line_h = tl
+                .lines
+                .first()
+                .map_or(st.size * st.line_height, |l| l.height);
             if let Some((m, mono)) = marks
                 && let Some((from, to)) = m.selection
             {
                 let x0 = from.saturating_sub(mono.window.0) as f32 * cw;
-                let x1 = if to == u32::MAX { tl.width + cw } else { to.saturating_sub(mono.window.0) as f32 * cw };
+                let x1 = if to == u32::MAX {
+                    tl.width + cw
+                } else {
+                    to.saturating_sub(mono.window.0) as f32 * cw
+                };
                 if x1 > x0 {
                     let r = [o[0] + x0, o[1], x1 - x0, line_h];
-                    out.push(Prim::rect(Kind::Rect, r, w.styles.colour(SELECTION), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                    out.push(
+                        Prim::rect(
+                            Kind::Rect,
+                            r,
+                            w.styles.colour(SELECTION),
+                            0,
+                            StyleId(0),
+                            slot,
+                            clip,
+                        ),
+                        Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                    );
                 }
             }
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
-                // A span's colour may be a reference to the theme.
                 let colour = w.styles.colour(runs.at(k as u32));
-                // No ink (premultiplied zero): the text takes its room and draws nothing — a
-                // layout twin, as Overview's backdrop lays out the titles drawn above it (C-113).
                 if colour == 0 {
                     continue;
                 }
@@ -520,7 +687,10 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     continue;
                 }
                 let gp = [o[0] + g.x, snap(o[1] + g.y, out.snap)];
-                out.push(Prim::glyph(gp, gs, fi, colour, slot, clip), Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.push(
+                    Prim::glyph(gp, gs, fi, colour, slot, clip),
+                    Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3),
+                );
                 out.uses.push((fi, gs));
             }
             out.has_text |= !tl.glyphs.is_empty();
@@ -528,37 +698,73 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 && let Some(c) = m.caret
                 && c >= mono.window.0
             {
-                let r = [o[0] + (c - mono.window.0) as f32 * cw - 0.75, o[1], 1.5, line_h];
-                out.push(Prim::rect(Kind::Rect, r, w.styles.colour(CARET), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                let r = [
+                    o[0] + (c - mono.window.0) as f32 * cw - 0.75,
+                    o[1],
+                    1.5,
+                    line_h,
+                ];
+                out.push(
+                    Prim::rect(
+                        Kind::Rect,
+                        r,
+                        w.styles.colour(CARET),
+                        0,
+                        StyleId(0),
+                        slot,
+                        clip,
+                    ),
+                    Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                );
             }
         }
         NodeKind::Editable => {
             let (selection, caret) = (w.styles.colour(SELECTION), w.styles.colour(CARET));
-            let World { fields, text, remote_cursors, styles, .. } = &mut *w;
+            let World {
+                fields,
+                text,
+                remote_cursors,
+                styles,
+                ..
+            } = &mut *w;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
-            // Other editors' marks in the text it shows (`remote_cursors`): under the glyphs, in
-            // each session's colour, whether or not this field has the keyboard.
             let remote: &[crate::remote_cursors::RemoteCursor] = match fs.binding {
-                crate::world::FieldBinding::Cell { record, field } => remote_cursors.of(record, field),
+                crate::world::FieldBinding::Cell { record, field } => {
+                    remote_cursors.of(record, field)
+                }
                 crate::world::FieldBinding::Local => &[],
             };
             if let Some(view) = &fs.rows {
-                // A multi-line field (C-131): its paragraphs are rows of their own and its caret
-                // a node above them; its own chunk holds the selection, under the rows.
                 let (first, last) = view.range();
                 if fs.field.focused && first <= last {
                     for s in fs.field.area_mut().selection_drawn(first, last) {
                         let r = [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]];
-                        out.push(Prim::rect(Kind::Rect, r, selection, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                        out.push(
+                            Prim::rect(Kind::Rect, r, selection, 0, StyleId(0), slot, clip),
+                            Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                        );
                     }
                 }
                 if !remote.is_empty() && first <= last {
-                    for (s, colour) in crate::remote_cursors::drawn(remote, fs.field.area_mut(), first, last) {
+                    for (s, colour) in
+                        crate::remote_cursors::drawn(remote, fs.field.area_mut(), first, last)
+                    {
                         let r = [o[0] + s[0], o[1] + s[1], s[2], s[3]];
-                        out.push(Prim::rect(Kind::Rect, r, styles.colour(colour), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                        out.push(
+                            Prim::rect(
+                                Kind::Rect,
+                                r,
+                                styles.colour(colour),
+                                0,
+                                StyleId(0),
+                                slot,
+                                clip,
+                            ),
+                            Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                        );
                     }
                 }
                 return;
@@ -567,14 +773,38 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let st = fs.field.style;
             if fs.field.focused {
                 for s in fs.field.selection(text) {
-                    out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], selection, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
+                    out.push(
+                        Prim::rect(
+                            Kind::Rect,
+                            [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]],
+                            selection,
+                            0,
+                            StyleId(0),
+                            slot,
+                            clip,
+                        ),
+                        Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]),
+                    );
                 }
             }
             if !remote.is_empty() {
                 let last = fs.field.area().para_count().saturating_sub(1);
-                for (s, colour) in crate::remote_cursors::drawn(remote, fs.field.area_mut(), 0, last) {
+                for (s, colour) in
+                    crate::remote_cursors::drawn(remote, fs.field.area_mut(), 0, last)
+                {
                     let r = [o[0] + s[0], o[1] + s[1], s[2], s[3]];
-                    out.push(Prim::rect(Kind::Rect, r, styles.colour(colour), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                    out.push(
+                        Prim::rect(
+                            Kind::Rect,
+                            r,
+                            styles.colour(colour),
+                            0,
+                            StyleId(0),
+                            slot,
+                            clip,
+                        ),
+                        Rect::from_xywh(r[0], r[1], r[2], r[3]),
+                    );
                 }
             }
             let mut inst = FontInsts::new(st.size);
@@ -587,28 +817,47 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     continue;
                 }
                 let gp = [o[0] + g.x, snap(o[1] + g.y, out.snap)];
-                out.prims.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
-                out.bounds = out.bounds.union(&Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.prims
+                    .push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(
+                    gp[0],
+                    gp[1] - st.size,
+                    st.size,
+                    st.size * 1.3,
+                ));
                 out.uses.push((fi, gs));
             }
             out.has_text |= !tl.glyphs.is_empty();
-            // The preedit is underlined, not yet part of the field (`02c` §7.2).
             for r in fs.field.preedit(text) {
                 let u = [o[0] + r[0], o[1] + r[3] - 1.5, r[2] - r[0], 1.5];
-                out.prims.push(Prim::rect(Kind::Rect, u, st.colour, 0, StyleId(0), slot, clip));
+                out.prims.push(Prim::rect(
+                    Kind::Rect,
+                    u,
+                    st.colour,
+                    0,
+                    StyleId(0),
+                    slot,
+                    clip,
+                ));
                 out.bounds = out.bounds.union(&Rect::from_xywh(u[0], u[1], u[2], u[3]));
             }
             if fs.field.focused
                 && let Some(c) = fs.field.caret(text)
             {
-                let cr = [o[0] + c[0], o[1] + c[1], (c[2] - c[0]).max(1.5), c[3] - c[1]];
-                out.prims.push(Prim::rect(Kind::Rect, cr, caret, 0, StyleId(0), slot, clip));
-                out.bounds = out.bounds.union(&Rect::from_xywh(cr[0], cr[1], cr[2], cr[3]));
+                let cr = [
+                    o[0] + c[0],
+                    o[1] + c[1],
+                    (c[2] - c[0]).max(1.5),
+                    c[3] - c[1],
+                ];
+                out.prims
+                    .push(Prim::rect(Kind::Rect, cr, caret, 0, StyleId(0), slot, clip));
+                out.bounds = out
+                    .bounds
+                    .union(&Rect::from_xywh(cr[0], cr[1], cr[2], cr[3]));
             }
         }
         NodeKind::Para => {
-            // A paragraph of a multi-line field (C-131): its glyphs from the field's layout of
-            // it, and the input method's preedit underlined.
             let field = w.rows.parent[i];
             let World { fields, text, .. } = &mut *w;
             let Some(fs) = fields.get_mut(&field) else {
@@ -622,7 +871,8 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             if !a.laid(k) {
                 return;
             }
-            let mut glyphs: smallvec::SmallVec<[(lince_wire::FaceId, u16, f32, f32); 96]> = smallvec::SmallVec::new();
+            let mut glyphs: smallvec::SmallVec<[(lince_wire::FaceId, u16, f32, f32); 96]> =
+                smallvec::SmallVec::new();
             a.glyphs(text, k, |face, gid, x, y| glyphs.push((face, gid, x, y)));
             let mut inst = FontInsts::new(st.size);
             for &(face, gid, x, y) in &glyphs {
@@ -634,8 +884,14 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                     continue;
                 }
                 let gp = [pos[0] + x, pos[1] + y];
-                out.prims.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
-                out.bounds = out.bounds.union(&Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.prims
+                    .push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(
+                    gp[0],
+                    gp[1] - st.size,
+                    st.size,
+                    st.size * 1.3,
+                ));
                 out.uses.push((fi, gs));
             }
             out.has_text |= !glyphs.is_empty();
@@ -643,7 +899,15 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             a.preedit_in_para(k, &mut under);
             for r in under {
                 let u = [pos[0] + r[0], pos[1] + r[3] - 1.5, r[2] - r[0], 1.5];
-                out.prims.push(Prim::rect(Kind::Rect, u, st.colour, 0, StyleId(0), slot, clip));
+                out.prims.push(Prim::rect(
+                    Kind::Rect,
+                    u,
+                    st.colour,
+                    0,
+                    StyleId(0),
+                    slot,
+                    clip,
+                ));
                 out.bounds = out.bounds.union(&Rect::from_xywh(u[0], u[1], u[2], u[3]));
             }
         }
@@ -654,7 +918,14 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
 /// The clip slot a node with `overflow: Clip` applies to its descendants (its box, in its owner's
 /// space, cut by `parent`, the clip around the node), made or moved as needed; a new clip around
 /// it only re-parents the record.
-fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId, parent: u32) -> u32 {
+fn node_clip(
+    w: &mut World,
+    n: NodeIdx,
+    pos: [f32; 2],
+    slot: u32,
+    item: ItemId,
+    parent: u32,
+) -> u32 {
     let b = w.rows.lbox[n as usize];
     let (pos, bw, bh) = snap_box(pos, b.w, b.h, snap_of(w, item));
     let rect = [pos[0], pos[1], bw, bh];
@@ -668,10 +939,24 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId, 
                 if let Some(o) = old.filter(|_| same.is_none()) {
                     it.props.push(PropPatch::RemoveClip { slot: o.slot });
                 }
-                it.props.push(PropPatch::AddClip { slot: s, node: slot, rect, radii: [radius; 4], parent });
+                it.props.push(PropPatch::AddClip {
+                    slot: s,
+                    node: slot,
+                    rect,
+                    radii: [radius; 4],
+                    parent,
+                });
                 w.items_dirty.insert(item);
             }
-            w.enc.clips.insert(n, ClipRec { slot: s, node: slot, rect, parent });
+            w.enc.clips.insert(
+                n,
+                ClipRec {
+                    slot: s,
+                    node: slot,
+                    rect,
+                    parent,
+                },
+            );
             s
         }
     }
@@ -681,18 +966,27 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId, 
 /// the chunk around it) and its descendants, stopping at nested owners.
 fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     let item = w.rows.item[owner as usize];
-    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false, no_images: false, snap: snap_of(w, item) };
+    let mut out = Emit {
+        prims: std::mem::take(&mut w.enc.scratch),
+        uses: std::mem::take(&mut w.enc.uses),
+        uses_unique: false,
+        bounds: Rect::EMPTY,
+        has_text: false,
+        no_images: false,
+        snap: snap_of(w, item),
+    };
     out.prims.clear();
     out.uses.clear();
     let slot = w.rows.inner[owner as usize];
-    let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
+    let scroll = matches!(
+        w.rows.kind[owner as usize],
+        NodeKind::Scroll | NodeKind::List
+    );
     let base_clip = w.owners.get(&owner).map_or(0, |o| o.clip);
-    // A terminal row: its prims come straight from its cells (`02c` §7.2).
     if let Some(&row) = w.term_rows.get(&owner) {
         let r = crate::term::emit_row(w, row, slot, base_clip, &mut out.prims, &mut out.uses);
         out.bounds = r.bounds;
         out.has_text = r.glyphs;
-        // The holder comes after the rows: it lists the new glyph in this transaction (C-95).
         if let Some(h) = r.relist {
             w.paint_dirty.insert(h);
         }
@@ -705,8 +999,12 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
     if !scroll {
         emit_node(w, owner, [0.0, 0.0], slot, base_clip, true, &mut out);
     }
-    let own_clip = if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip { node_clip(w, owner, [0.0, 0.0], slot, item, base_clip) } else { base_clip };
-    // Depth-first over the owner's subtree; nested owners are drawn by their own chunk.
+    let own_clip =
+        if !scroll && w.styles.l(w.rows.lstyle[owner as usize]).overflow[0] == Overflow::Clip {
+            node_clip(w, owner, [0.0, 0.0], slot, item, base_clip)
+        } else {
+            base_clip
+        };
     let mut stack: Vec<(NodeIdx, [f32; 2], u32)> = Vec::with_capacity(32);
     let at = stack.len();
     stack.extend(w.rows.children(owner).map(|c| {
@@ -724,7 +1022,11 @@ fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
         if is_scroll {
             continue;
         }
-        let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip { node_clip(w, n, pos, slot, item, clip) } else { clip };
+        let clip = if w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip {
+            node_clip(w, n, pos, slot, item, clip)
+        } else {
+            clip
+        };
         let at = stack.len();
         stack.extend(w.rows.children(n).map(|c| {
             let b = w.rows.lbox[c as usize];
@@ -745,7 +1047,6 @@ fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
         if w.owners.contains_key(&n) {
             out.push(n);
         }
-        // Children in reverse, so the first is visited first (no list per node).
         let at = stack.len();
         stack.extend(w.rows.children(n));
         stack[at..].reverse();
@@ -757,18 +1058,37 @@ fn owner_order(w: &World, root: NodeIdx) -> Vec<NodeIdx> {
 /// a scroll container its Stage-owned scroll node and viewport clip.
 fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<PropPatch>) {
     let root = w.items.get(&item).map_or(NIL, |i| i.root);
-    let space = if owner == root { NIL } else { w.space_of(owner) };
-    let parent_slot = if space == NIL { NONE } else { w.rows.inner[space as usize] };
-    let pos = if space == NIL { [0.0, 0.0] } else { w.pos_in(owner, space) };
+    let space = if owner == root {
+        NIL
+    } else {
+        w.space_of(owner)
+    };
+    let parent_slot = if space == NIL {
+        NONE
+    } else {
+        w.rows.inner[space as usize]
+    };
+    let pos = if space == NIL {
+        [0.0, 0.0]
+    } else {
+        w.pos_in(owner, space)
+    };
     let b = w.rows.lbox[owner as usize];
-    // On whole device px, as the boxes drawn in it (`snap_box`); a node the Stage turns or eases
-    // stays exactly where the component put it, with its pivot, so what goes round a point goes round
-    // that point.
     let exact = pos;
-    let moving = w.owners.get(&owner).is_some_and(|o| o.spin.is_some() || o.ease.is_some());
-    let (pos, bw, bh) = if moving { (pos, b.w, b.h) } else { snap_box(pos, b.w, b.h, snap_of(w, item)) };
+    let moving = w
+        .owners
+        .get(&owner)
+        .is_some_and(|o| o.spin.is_some() || o.ease.is_some());
+    let (pos, bw, bh) = if moving {
+        (pos, b.w, b.h)
+    } else {
+        snap_box(pos, b.w, b.h, snap_of(w, item))
+    };
     let b = crate::rows::LayoutBox { w: bw, h: bh, ..b };
-    let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
+    let scroll = matches!(
+        w.rows.kind[owner as usize],
+        NodeKind::Scroll | NodeKind::List
+    );
     let Some(o) = w.owners.get(&owner).cloned() else {
         return;
     };
@@ -776,16 +1096,28 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     let mut o2: Owner = o.clone();
     let moved = o.xf != pos || o.parent_slot != parent_slot;
     if !o.added {
-        props.push(PropPatch::Add { slot: o.slot, parent: parent_slot, xf, flags: 0, opacity: 1.0 });
+        props.push(PropPatch::Add {
+            slot: o.slot,
+            parent: parent_slot,
+            xf,
+            flags: 0,
+            opacity: 1.0,
+        });
         o2.added = true;
     } else if moved && o.spin.is_none() {
         props.push(PropPatch::SetLocal { slot: o.slot, xf });
     }
-    // A node the Stage turns (`World::spin`): told when the turn or the node's place changes;
-    // when the turn ends, the node rests at its own transform again.
     match o.spin {
         Some(s) if !o.added || moved || o.spin_sent != Some(s) => {
-            props.push(PropPatch::Spin { slot: o.slot, xf, pivot: [exact[0] + s.pivot[0], exact[1] + s.pivot[1]], rate: s.rate, epoch: s.epoch, radius: s.radius, upright: s.upright });
+            props.push(PropPatch::Spin {
+                slot: o.slot,
+                xf,
+                pivot: [exact[0] + s.pivot[0], exact[1] + s.pivot[1]],
+                rate: s.rate,
+                epoch: s.epoch,
+                radius: s.radius,
+                upright: s.upright,
+            });
             o2.spin_sent = Some(s);
         }
         None if o.spin_sent.is_some() => {
@@ -796,20 +1128,28 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
         }
         _ => {}
     }
-    // A node the Stage eases (`World::ease`): told when the move or the node's place changes — a
-    // move told again goes on from the clock, and one that is over puts the node at its end.
-    // When it is taken away, the node rests at its own transform again, opaque.
     match o.ease.filter(|_| o.spin.is_none()) {
         Some(e) if !o.added || moved || o.ease_sent != Some(e) => {
             let at = |a: [f32; 6]| [a[0], a[1], a[2], a[3], a[4] + pos[0], a[5] + pos[1]];
-            props.push(PropPatch::Ease { slot: o.slot, from: at(e.from), to: at(e.to), opacity: e.opacity, omega: e.omega, epoch: e.epoch, reach: e.reach });
+            props.push(PropPatch::Ease {
+                slot: o.slot,
+                from: at(e.from),
+                to: at(e.to),
+                opacity: e.opacity,
+                omega: e.omega,
+                epoch: e.epoch,
+                reach: e.reach,
+            });
             o2.ease_sent = Some(e);
         }
         None if o.ease_sent.is_some() => {
             if o.spin.is_none() {
                 props.push(PropPatch::SetLocal { slot: o.slot, xf });
             }
-            props.push(PropPatch::SetOpacity { slot: o.slot, opacity: 1.0 });
+            props.push(PropPatch::SetOpacity {
+                slot: o.slot,
+                opacity: 1.0,
+            });
             o2.ease_sent = None;
         }
         _ => {}
@@ -817,16 +1157,17 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     o2.xf = pos;
     o2.parent_slot = parent_slot;
     if scroll {
-        // The viewport, in the parent node's space; content prims are clipped by it.
         let viewport = [pos[0], pos[1], b.w, b.h];
-        // Measured again only when a direct child's box or the area's width changed (a list
-        // knows its total at once).
         let content = match o.scroll {
             Some((_, c)) if !w.lists.contains_key(&owner) && !w.scroll_extents.remove(&owner) => c,
             _ => crate::list::content_size(w, owner),
         };
         if o.scroll != Some((viewport, content)) {
-            props.push(PropPatch::Scroll { slot: o.slot, viewport, content });
+            props.push(PropPatch::Scroll {
+                slot: o.slot,
+                viewport,
+                content,
+            });
             o2.scroll = Some((viewport, content));
         }
         if o.clip == 0 || o.clip_rect != viewport {
@@ -834,12 +1175,15 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
                 props.push(PropPatch::RemoveClip { slot: o.clip });
             }
             let c = w.enc.alloc_clip();
-            // Under the clip around the area as last known (`publish_item` re-parents it once the
-            // chunks around it are encoded).
-            props.push(PropPatch::AddClip { slot: c, node: if parent_slot == NONE { 0 } else { parent_slot }, rect: viewport, radii: [0.0; 4], parent: o.clip_parent });
+            props.push(PropPatch::AddClip {
+                slot: c,
+                node: if parent_slot == NONE { 0 } else { parent_slot },
+                rect: viewport,
+                radii: [0.0; 4],
+                parent: o.clip_parent,
+            });
             o2.clip = c;
             o2.clip_rect = viewport;
-            // Everything drawn inside must name the new clip.
             w.paint_dirty.insert(owner);
             for c in crate::list::row_roots(w, owner) {
                 w.paint_dirty.insert(c);
@@ -862,7 +1206,6 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
         } else if let Some(c) = w.enc.clips.get(&n)
             && w.styles.l(w.rows.lstyle[n as usize]).overflow[0] == Overflow::Clip
         {
-            // (Only while it clips: a box shown by dropping its `clip()` keeps its old record.)
             return c.slot;
         }
         n = w.rows.parent[n as usize];
@@ -875,26 +1218,40 @@ fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
 fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
     let mut regions: Vec<HitRegion> = Vec::new();
     let mut values: Vec<lince_wire::ValueTrack> = Vec::new();
-    // The body first, so every control drawn on it is above it (`05d` §2: "body ... drag ... the
-    // card itself"). Without a region the Stage lets a press fall through.
     let b = w.rows.lbox[root as usize];
-    let body = |rect: [f32; 4]| HitRegion { rect, node: 0, clip: 0, target: NodeRef(root), bind_gen: w.rows.ver[root as usize], parent: NO_PARENT, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::DRAG };
-    match w.items.get(&item).map_or(crate::world::BodyHit::Whole, |i| i.body) {
+    let body = |rect: [f32; 4]| HitRegion {
+        rect,
+        node: 0,
+        clip: 0,
+        target: NodeRef(root),
+        bind_gen: w.rows.ver[root as usize],
+        parent: NO_PARENT,
+        shape: HitShape::Rect,
+        cursor: CursorShape::Default,
+        flags: hit_flags::DRAG,
+    };
+    match w
+        .items
+        .get(&item)
+        .map_or(crate::world::BodyHit::Whole, |i| i.body)
+    {
         crate::world::BodyHit::Whole => regions.push(body([0.0, 0.0, b.w, b.h])),
         crate::world::BodyHit::Band(t) => {
             let t = t.min(b.w * 0.5).min(b.h * 0.5);
-            for r in [[0.0, 0.0, b.w, t], [0.0, b.h - t, b.w, t], [0.0, t, t, b.h - 2.0 * t], [b.w - t, t, t, b.h - 2.0 * t]] {
+            for r in [
+                [0.0, 0.0, b.w, t],
+                [0.0, b.h - t, b.w, t],
+                [0.0, t, t, b.h - 2.0 * t],
+                [b.w - t, t, t, b.h - 2.0 * t],
+            ] {
                 regions.push(body(r));
             }
         }
         crate::world::BodyHit::None => {}
     }
-    // (node, region index of the enclosing scroll viewport)
     let mut stack: Vec<(NodeIdx, u16)> = vec![(root, NO_PARENT)];
     while let Some((n, parent)) = stack.pop() {
-        // A root whose handlers take no pointer (only keys) has no region of its own either.
         if n == root && !w.rows.handlers.get(&n).is_some_and(takes_pointer) {
-            // The root's region is the body above.
             let kids: Vec<NodeIdx> = w.rows.children(n).collect();
             for c in kids.into_iter().rev() {
                 stack.push((c, parent));
@@ -906,24 +1263,49 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         let kind = w.rows.kind[i];
         let owner = w.rows.boundary[i];
         let space = if n == root { root } else { w.space_of(n) };
-        let node_slot = if n == root || space == root { 0 } else { w.rows.inner[space as usize] };
-        let pos = if n == root { [0.0, 0.0] } else { w.pos_in(n, space) };
+        let node_slot = if n == root || space == root {
+            0
+        } else {
+            w.rows.inner[space as usize]
+        };
+        let pos = if n == root {
+            [0.0, 0.0]
+        } else {
+            w.pos_in(n, space)
+        };
         let b = w.rows.lbox[i];
-        let clip = if owner == root { 0 } else { w.owners.get(&owner).map_or(0, |o| o.clip) };
+        let clip = if owner == root {
+            0
+        } else {
+            w.owners.get(&owner).map_or(0, |o| o.clip)
+        };
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let idx = regions.len().min(u16::MAX as usize - 1) as u16;
             if w.scroll_groups.follows(n) {
-                // It follows a scroll group and takes no wheel: no region (C-113).
             } else if w.scroll_groups.group_of(n).is_some() {
-                // A container sharing its offset (C-113): its viewport asks for the wheel, which
-                // Content gives the whole group; a region of the node's own space, like a
-                // control's.
-                regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::WHEEL });
+                regions.push(HitRegion {
+                    rect: [pos[0], pos[1], b.w, b.h],
+                    node: node_slot,
+                    clip,
+                    target: NodeRef(n),
+                    bind_gen: w.rows.ver[i],
+                    parent,
+                    shape: HitShape::Rect,
+                    cursor: CursorShape::Default,
+                    flags: hit_flags::WHEEL,
+                });
             } else {
-                // The wheel's region (C-41): it names the scroller node and covers the viewport
-                // in the scroller's unscrolled space (its parent's, where `pos` is). It catches
-                // the wheel only; presses and hover pass through it to the regions below.
-                regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: w.rows.inner[i], clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape: HitShape::Rect, cursor: CursorShape::Default, flags: hit_flags::SCROLL_Y });
+                regions.push(HitRegion {
+                    rect: [pos[0], pos[1], b.w, b.h],
+                    node: w.rows.inner[i],
+                    clip,
+                    target: NodeRef(n),
+                    bind_gen: w.rows.ver[i],
+                    parent,
+                    shape: HitShape::Rect,
+                    cursor: CursorShape::Default,
+                    flags: hit_flags::SCROLL_Y,
+                });
             }
             if !w.scroll_groups.follows(n) {
                 child_parent = idx;
@@ -931,44 +1313,33 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
         if let Some(h) = w.rows.handlers.get(&n) {
             let mut flags = 0;
-            // A control that hears its held press takes the press like one that hears it begin:
-            // in edit mode it keeps it, and a touch presses it (stage DS-29).
             if h.click.is_some() || h.press.is_some() || h.held.is_some() {
                 flags |= hit_flags::CLICK;
             }
             if h.focusable {
                 flags |= hit_flags::FOCUSABLE;
             }
-            // It can be dragged: Content asks for the drag after 5 px (a drag out, DS-43; onto a
-            // live preview, DS-81).
             if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() || h.held.is_some() {
                 flags |= hit_flags::DRAG;
             }
-            // The element's body in edit mode only: the Stage selects and moves it there.
             if h.edit_body {
                 flags |= hit_flags::EDIT_BODY;
             }
-            // A picker's confirm control, only while its session is open (stage DS-42).
             if h.pick && w.files.is_open_picker(item) {
                 flags |= hit_flags::PICK;
             }
-            // It only navigates: usable on any element while the tutorial's gate holds (DS-52).
             if h.navigates {
                 flags |= hit_flags::NAVIGATE;
             }
-            // The wheel over it goes to its handler, not to a scroller or the camera.
             if h.wheel.is_some() {
                 flags |= hit_flags::WHEEL;
             }
-            // The Stage tells Content when its tooltip should show (`ShellEvent::Tooltip`).
             if h.tooltip.is_some() {
                 flags |= hit_flags::TOOLTIP;
             }
-            // The Stage tells Content when the pointer enters and leaves it (`UiEvent::Hover`).
             if h.hover.is_some() {
                 flags |= hit_flags::HOVER;
             }
-            // A value control: the Stage drags it and moves its thumb (`ValueTrack`).
             if let Some((spec, _)) = &h.value {
                 flags |= hit_flags::VALUE;
                 values.push(value_track(w, n, spec));
@@ -977,8 +1348,22 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
                 flags |= hit_flags::TEXT;
             }
             let radius = w.styles.v(w.rows.vstyle[i]).radius;
-            let shape = if radius > 0.0 { HitShape::RRect(radius) } else { HitShape::Rect };
-            regions.push(HitRegion { rect: [pos[0], pos[1], b.w, b.h], node: node_slot, clip, target: NodeRef(n), bind_gen: w.rows.ver[i], parent, shape, cursor: h.cursor, flags });
+            let shape = if radius > 0.0 {
+                HitShape::RRect(radius)
+            } else {
+                HitShape::Rect
+            };
+            regions.push(HitRegion {
+                rect: [pos[0], pos[1], b.w, b.h],
+                node: node_slot,
+                clip,
+                target: NodeRef(n),
+                bind_gen: w.rows.ver[i],
+                parent,
+                shape,
+                cursor: h.cursor,
+                flags,
+            });
         }
         let kids: Vec<NodeIdx> = w.rows.children(n).collect();
         for c in kids.into_iter().rev() {
@@ -994,7 +1379,16 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
 /// Whether a node's handlers make its region take the pointer (a root with key handlers only
 /// keeps the body's region, C-42).
 fn takes_pointer(h: &crate::rows::Handlers) -> bool {
-    h.click.is_some() || h.press.is_some() || h.focusable || h.drag || h.wheel.is_some() || h.tooltip.is_some() || h.value.is_some() || h.edit_body || h.pick || h.drag_out.is_some()
+    h.click.is_some()
+        || h.press.is_some()
+        || h.focusable
+        || h.drag
+        || h.wheel.is_some()
+        || h.tooltip.is_some()
+        || h.value.is_some()
+        || h.edit_body
+        || h.pick
+        || h.drag_out.is_some()
 }
 
 /// The colour word of a picker prim (Stage 198a621a): opaque alpha in bits 24–31 and, for the
@@ -1021,7 +1415,10 @@ const SUMMARY_RADIUS: f32 = crate::theme::length(crate::theme::slot::ROUNDNESS);
 /// The band behind a picture card's summary title: its height on the screen (the title's line
 /// and padding, in logical px), and its colour: the Sand background, two thirds opaque.
 const SUMMARY_BAND_H: f32 = 17.0;
-const SUMMARY_BAND: u32 = crate::theme::faded(crate::theme::colour(crate::theme::slot::SAND_BACKGROUND), 170);
+const SUMMARY_BAND: u32 = crate::theme::faded(
+    crate::theme::colour(crate::theme::slot::SAND_BACKGROUND),
+    170,
+);
 /// A summary card's frame, border and title: the old canvas item's ("Sand background", "Sand
 /// border", "Sand text").
 const SUMMARY_FILL: u32 = crate::theme::colour(crate::theme::slot::SAND_BACKGROUND);
@@ -1039,57 +1436,136 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         return;
     };
     let (title, size, clip_for) = (it.title.clone(), it.size, it.summary_clip);
-    let pic = w.images.summaries.get(&item).and_then(|&(k, fit)| w.images.entries.get(&k).map(|e| (e.slot.or(e.thumb.map(|t| t.0)), e.average, e.natural, fit)));
+    let pic = w.images.summaries.get(&item).and_then(|&(k, fit)| {
+        w.images
+            .entries
+            .get(&k)
+            .map(|e| (e.slot.or(e.thumb.map(|t| t.0)), e.average, e.natural, fit))
+    });
     let first = it.summary_slots.is_none();
     let (id_slot, label_slot, old_clip) = match it.summary_slots {
         Some(s) => s,
         None => (w.enc.alloc_inner(), w.enc.alloc_inner(), NONE),
     };
     if first {
-        up.props.push(PropPatch::Add { slot: id_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 });
-        up.props.push(PropPatch::Add { slot: label_slot, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 4.0, 2.0], flags: inner_flags::SCREEN_SIZED, opacity: 1.0 });
+        up.props.push(PropPatch::Add {
+            slot: id_slot,
+            parent: NONE,
+            xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            flags: 0,
+            opacity: 1.0,
+        });
+        up.props.push(PropPatch::Add {
+            slot: label_slot,
+            parent: NONE,
+            xf: [1.0, 0.0, 0.0, 1.0, 4.0, 2.0],
+            flags: inner_flags::SCREEN_SIZED,
+            opacity: 1.0,
+        });
     }
-    // The clip follows the box (a resized item) and is rounded while a picture fills the frame.
     let rounded = pic.is_some();
     let clip = if clip_for == Some((size, rounded)) && old_clip != NONE {
         old_clip
     } else {
         let c = w.enc.alloc_clip();
-        let radius = w.styles.theme(w.styles.scope_of(item)).length(SUMMARY_RADIUS);
+        let radius = w
+            .styles
+            .theme(w.styles.scope_of(item))
+            .length(SUMMARY_RADIUS);
         let radii = if rounded { [radius; 4] } else { [0.0; 4] };
-        up.props.push(PropPatch::AddClip { slot: c, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii, parent: 0 });
+        up.props.push(PropPatch::AddClip {
+            slot: c,
+            node: id_slot,
+            rect: [0.0, 0.0, size[0], size[1]],
+            radii,
+            parent: 0,
+        });
         if old_clip != NONE {
             up.props.push(PropPatch::RemoveClip { slot: old_clip });
         }
         c
     };
     let scope = w.styles.scope_of(item);
-    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: w.styles.theme(scope).colour(SUMMARY_INK) };
-    let frame = w.styles.intern_visual_in(scope, crate::style::Visual { fill: SUMMARY_FILL, border_colour: SUMMARY_EDGE, border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
+    let st = crate::style::TextStyle {
+        face: 0,
+        size: 11.0,
+        line_height: 1.2,
+        colour: w.styles.theme(scope).colour(SUMMARY_INK),
+    };
+    let frame = w.styles.intern_visual_in(
+        scope,
+        crate::style::Visual {
+            fill: SUMMARY_FILL,
+            border_colour: SUMMARY_EDGE,
+            border: SUMMARY_BORDER,
+            radius: SUMMARY_RADIUS,
+            shadow: None,
+        },
+    );
     let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
     let layout = w.text.label(&title, &st, f32::INFINITY);
     let mut inst = FontInsts::new(st.size);
-    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], w.styles.v(frame).fill, 0, frame_style, id_slot, 0)];
+    let mut prims = vec![Prim::rect(
+        Kind::Rect,
+        [0.0, 0.0, size[0], size[1]],
+        w.styles.v(frame).fill,
+        0,
+        frame_style,
+        id_slot,
+        0,
+    )];
     if let Some((slot, average, natural, fit)) = pic {
         let b = SUMMARY_BORDER;
-        let inner = [b, b, (size[0] - 2.0 * b).max(1.0), (size[1] - 2.0 * b).max(1.0)];
+        let inner = [
+            b,
+            b,
+            (size[0] - 2.0 * b).max(1.0),
+            (size[1] - 2.0 * b).max(1.0),
+        ];
         let rect = match (fit, natural) {
             (crate::image::ImageFit::Contain, Some(nat)) => {
                 let k = (inner[2] / nat[0].max(1) as f32).min(inner[3] / nat[1].max(1) as f32);
                 let (pw, ph) = (nat[0] as f32 * k, nat[1] as f32 * k);
-                [inner[0] + (inner[2] - pw) * 0.5, inner[1] + (inner[3] - ph) * 0.5, pw, ph]
+                [
+                    inner[0] + (inner[2] - pw) * 0.5,
+                    inner[1] + (inner[3] - ph) * 0.5,
+                    pw,
+                    ph,
+                ]
             }
             _ => inner,
         };
         if average >> 24 != 0 {
-            prims.push(Prim::rect(Kind::Rect, rect, average, 0, lince_wire::StyleId(0), id_slot, clip));
+            prims.push(Prim::rect(
+                Kind::Rect,
+                rect,
+                average,
+                0,
+                lince_wire::StyleId(0),
+                id_slot,
+                clip,
+            ));
         }
         if let Some(slot) = slot {
-            prims.push(Prim::surface(Kind::Image, rect, slot, 0xFFFF_FFFF, 0, id_slot, clip));
+            prims.push(Prim::surface(
+                Kind::Image,
+                rect,
+                slot,
+                0xFFFF_FFFF,
+                0,
+                id_slot,
+                clip,
+            ));
         }
-        // The band: in the label's screen-sized space from the box's top-left corner, as wide as
-        // anything and cut to the box by the clip.
-        prims.push(Prim::rect(Kind::Rect, [-4.0, -2.0, 1.0e5, SUMMARY_BAND_H], w.styles.theme(scope).colour(SUMMARY_BAND), 0, lince_wire::StyleId(0), label_slot, clip));
+        prims.push(Prim::rect(
+            Kind::Rect,
+            [-4.0, -2.0, 1.0e5, SUMMARY_BAND_H],
+            w.styles.theme(scope).colour(SUMMARY_BAND),
+            0,
+            lince_wire::StyleId(0),
+            label_slot,
+            clip,
+        ));
     }
     let mut uses = Vec::new();
     for g in &layout.glyphs {
@@ -1107,7 +1583,12 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         return;
     };
     let gu = glyph_uses(&mut uses);
-    up.chunks.push(ChunkPatch::Summary { range, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), flags: flags_of(&prims, gu.is_some()), glyph_uses: gu });
+    up.chunks.push(ChunkPatch::Summary {
+        range,
+        bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]),
+        flags: flags_of(&prims, gu.is_some()),
+        glyph_uses: gu,
+    });
     if let Some(it) = w.items.get_mut(&item) {
         it.summary = Some(range);
         it.summary_slots = Some((id_slot, label_slot, clip));
@@ -1119,8 +1600,18 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
 /// A value control's track: the thumb travels the control's padding box; its translations at
 /// fraction 0 and 1 are in the thumb's parent's space, as its transform node holds them.
 fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wire::ValueTrack {
-    let mut t = lince_wire::ValueTrack { target: NodeRef(n), axes: spec.axes, thumb: 0, at0: [0.0; 2], at1: [0.0; 2], steps: spec.steps };
-    if let Some(th) = spec.thumb.filter(|th| w.rows.is_live(*th) && w.owners.contains_key(th)) {
+    let mut t = lince_wire::ValueTrack {
+        target: NodeRef(n),
+        axes: spec.axes,
+        thumb: 0,
+        at0: [0.0; 2],
+        at1: [0.0; 2],
+        steps: spec.steps,
+    };
+    if let Some(th) = spec
+        .thumb
+        .filter(|th| w.rows.is_live(*th) && w.owners.contains_key(th))
+    {
         let space = w.space_of(th);
         let track = w.pos_in(n, space);
         let l = w.layout_of(n);
@@ -1129,7 +1620,11 @@ fn value_track(w: &World, n: NodeIdx, spec: &crate::rows::ValueSpec) -> lince_wi
         t.thumb = w.rows.inner[th as usize];
         for k in 0..2 {
             let start = track[k] + l.padding[k];
-            let len = if k == 0 { b.w - l.padding[0] - l.padding[2] - tb.w } else { b.h - l.padding[1] - l.padding[3] - tb.h };
+            let len = if k == 0 {
+                b.w - l.padding[0] - l.padding[2] - tb.w
+            } else {
+                b.h - l.padding[1] - l.padding[3] - tb.h
+            };
             if spec.axes[k] {
                 t.at0[k] = start;
                 t.at1[k] = start + len.max(0.0);
@@ -1193,11 +1688,7 @@ impl<'a> ColourRuns<'a> {
 /// Publishes everything that changed into `txn`: per item, chunk swaps, props, the hit map, the
 /// size serial and the natural size (`05e` §1 steps 6–7).
 pub fn publish(w: &mut World, txn: &mut Txn) {
-    // Items removed this turn: what the Stage holds of them first, before an id declared again
-    // sends its new chunks.
     txn.items.append(&mut w.gone);
-    // Gathered with repeats, then sorted and made unique (a turn that builds a thousand items
-    // must not compare each with every other).
     let mut items: Vec<ItemId> = Vec::new();
     let add = |items: &mut Vec<ItemId>, i: ItemId| items.push(i);
     for &o in &w.paint_dirty {
@@ -1213,19 +1704,28 @@ pub fn publish(w: &mut World, txn: &mut Txn) {
     for &i in &w.hit_dirty {
         add(&mut items, i);
     }
-    // Items with a serial, props or a summary to send (only those: a turn costs what changed).
     let marked: Vec<ItemId> = w.items_dirty.drain().collect();
     for i in marked {
-        if w.items.get(&i).is_some_and(|it| it.serial_dirty || !it.props.is_empty() || it.summary_dirty) {
+        if w.items
+            .get(&i)
+            .is_some_and(|it| it.serial_dirty || !it.props.is_empty() || it.summary_dirty)
+        {
             add(&mut items, i);
         }
     }
     items.sort_unstable();
     items.dedup();
     for item in items {
-        let mut up = ItemUpdate { item, ..Default::default() };
+        let mut up = ItemUpdate {
+            item,
+            ..Default::default()
+        };
         publish_item(w, item, &mut up);
-        let empty = up.chunks.is_empty() && up.props.is_empty() && up.hit.is_none() && up.natural.is_none() && up.opaque.is_none();
+        let empty = up.chunks.is_empty()
+            && up.props.is_empty()
+            && up.hit.is_none()
+            && up.natural.is_none()
+            && up.opaque.is_none();
         if let Some(it) = w.items.get_mut(&item)
             && it.natural != it.natural_sent
         {
@@ -1252,7 +1752,8 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     };
     up.props.append(&mut it.props);
     let root = it.root;
-    let wants_summary = it.summary_dirty || (it.summary.is_none() && it.demand >= lince_wire::Lod::Summary && it.size[0] > 0.0);
+    let wants_summary = it.summary_dirty
+        || (it.summary.is_none() && it.demand >= lince_wire::Lod::Summary && it.size[0] > 0.0);
     if wants_summary {
         encode_summary(w, item, up);
     }
@@ -1261,7 +1762,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     };
     let old_order = it.chunks.clone();
     if root == NIL {
-        // Released: every Live chunk goes.
         for slot in (0..old_order.len()).rev() {
             up.chunks.push(ChunkPatch::Remove { slot: slot as u32 });
         }
@@ -1274,7 +1774,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         return;
     }
     let order = owner_order(w, root);
-    // Inner nodes first, parents before children (pre-order).
     for &o in &order {
         let o_rec = w.owners.get(&o).cloned().unwrap_or_default();
         let scroll = matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List);
@@ -1282,19 +1781,33 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             owner_props(w, o, item, &mut up.props);
         }
         if scroll {
-            // After the `Scroll` patch with the new content size: adjustments, intents, and
-            // the painted range (C-03).
             let slot = w.rows.inner[o as usize];
             crate::list::take_scroll_props(w, o, slot, &mut up.props);
         }
     }
-    // Chunks: removals (descending), insertions (ascending, at final positions), replacements.
-    // The same owners in the same order (most turns): only replacements, no sets to build.
     let same = order == old_order;
-    let (new_set, old_set): (rustc_hash::FxHashSet<NodeIdx>, rustc_hash::FxHashSet<NodeIdx>) = if same { Default::default() } else { (order.iter().copied().collect(), old_order.iter().copied().collect()) };
+    let (new_set, old_set): (
+        rustc_hash::FxHashSet<NodeIdx>,
+        rustc_hash::FxHashSet<NodeIdx>,
+    ) = if same {
+        Default::default()
+    } else {
+        (
+            order.iter().copied().collect(),
+            old_order.iter().copied().collect(),
+        )
+    };
     let reordered = !same && {
-        let kept: Vec<NodeIdx> = old_order.iter().copied().filter(|o| new_set.contains(o)).collect();
-        let new_kept: Vec<NodeIdx> = order.iter().copied().filter(|o| old_set.contains(o)).collect();
+        let kept: Vec<NodeIdx> = old_order
+            .iter()
+            .copied()
+            .filter(|o| new_set.contains(o))
+            .collect();
+        let new_kept: Vec<NodeIdx> = order
+            .iter()
+            .copied()
+            .filter(|o| old_set.contains(o))
+            .collect();
         kept != new_kept
     };
     let mut chunks = Vec::new();
@@ -1311,8 +1824,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let mut replaces = Vec::new();
     for (at, &o) in order.iter().enumerate() {
-        // The clip it inherits, once the chunks around it are encoded (a clipping box's clip is
-        // made or moved there): a new one draws it again.
         if !matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) {
             let c = inherited_clip(w, o);
             if let Some(rec) = w.owners.get_mut(&o)
@@ -1323,16 +1834,24 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
                 w.hit_dirty.insert(item);
             }
         } else {
-            // A scroll area's viewport is cut by the clip around the area: the same record under
-            // a new parent, nothing drawn again.
             let c = inherited_clip(w, o);
             if let Some(rec) = w.owners.get_mut(&o)
                 && rec.clip != 0
                 && rec.clip_parent != c
             {
                 rec.clip_parent = c;
-                let node = if rec.parent_slot == NONE { 0 } else { rec.parent_slot };
-                let up = PropPatch::AddClip { slot: rec.clip, node, rect: rec.clip_rect, radii: [0.0; 4], parent: c };
+                let node = if rec.parent_slot == NONE {
+                    0
+                } else {
+                    rec.parent_slot
+                };
+                let up = PropPatch::AddClip {
+                    slot: rec.clip,
+                    node,
+                    rect: rec.clip_rect,
+                    radii: [0.0; 4],
+                    parent: c,
+                };
                 if let Some(it) = w.items.get_mut(&item) {
                     it.props.push(up);
                 }
@@ -1344,9 +1863,17 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             continue;
         }
         let e = encode_owner(w, o);
-        let flags = (if e.no_images { if e.has_text { chunk_flags::HAS_TEXT } else { 0 } } else { flags_of(&e.prims, e.has_text) }) | crate::over_effect::chunk_flag(w, item);
+        let flags = (if e.no_images {
+            if e.has_text { chunk_flags::HAS_TEXT } else { 0 }
+        } else {
+            flags_of(&e.prims, e.has_text)
+        }) | crate::over_effect::chunk_flag(w, item);
         let mut uses = e.uses;
-        let gu = if e.uses_unique { glyph_uses_unique(&uses) } else { glyph_uses(&mut uses) };
+        let gu = if e.uses_unique {
+            glyph_uses_unique(&uses)
+        } else {
+            glyph_uses(&mut uses)
+        };
         let range = {
             let World { enc, shell, .. } = &mut *w;
             enc.write(shell, &e.prims)
@@ -1354,31 +1881,43 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         w.enc.scratch = e.prims;
         w.enc.uses = uses;
         let Some(range) = range else {
-            // No room: try again next turn, once the Stage granted a block. The old chunk still
-            // draws, so no witness taken so far holds.
             w.styles.gpu_defer();
             w.paint_dirty.insert(o);
             continue;
         };
-        let bounds = if e.bounds.is_empty() { Rect::from_xywh(0.0, 0.0, 0.0, 0.0) } else { e.bounds };
-        let old = w.owners.get_mut(&o).and_then(|rec| rec.chunk.replace(range));
-        // GPU styles a theme change let go: the chunk replaced now witnesses that nothing encoded
-        // after this draws them (`Styles::gpu_witness`).
+        let bounds = if e.bounds.is_empty() {
+            Rect::from_xywh(0.0, 0.0, 0.0, 0.0)
+        } else {
+            e.bounds
+        };
+        let old = w
+            .owners
+            .get_mut(&o)
+            .and_then(|rec| rec.chunk.replace(range));
         if let Some(old) = old.filter(|_| !is_new && w.styles.gpu_retiring()) {
             w.styles.gpu_witness(old);
         }
         if is_new {
-            chunks.push(ChunkPatch::Insert { at: at as u32, range, bounds, flags, glyph_uses: gu });
+            chunks.push(ChunkPatch::Insert {
+                at: at as u32,
+                range,
+                bounds,
+                flags,
+                glyph_uses: gu,
+            });
         } else {
-            replaces.push(ChunkPatch::Replace { slot: at as u32, range, bounds, flags, glyph_uses: gu });
+            replaces.push(ChunkPatch::Replace {
+                slot: at as u32,
+                range,
+                bounds,
+                flags,
+                glyph_uses: gu,
+            });
         }
         w.paint_dirty.remove(&o);
     }
     chunks.extend(replaces);
     up.chunks.extend(chunks);
-    // Props the encoding made (a clipping box's new clip, the one it replaced) go with the chunks
-    // that name them: a clip sent a turn later leaves the Stage drawing those prims against a
-    // slot it does not hold yet — nothing, or an old clip's rectangle.
     if let Some(it) = w.items.get_mut(&item) {
         up.props.append(&mut it.props);
     }
@@ -1408,7 +1947,9 @@ mod tests {
             s ^= s << 17;
             if !s.is_multiple_of(3) || live.is_empty() {
                 if let Some(r) = a.alloc(1 + (s % 200) as u32) {
-                    assert!(live.iter().all(|o| o.block != r.block || o.first + o.count <= r.first || r.first + r.count <= o.first));
+                    assert!(live.iter().all(|o| o.block != r.block
+                        || o.first + o.count <= r.first
+                        || r.first + r.count <= o.first));
                     live.push(r);
                 }
             } else {
@@ -1418,7 +1959,6 @@ mod tests {
         }
         let used: u64 = live.iter().map(|r| RangeAlloc::held(r.count) as u64).sum();
         assert_eq!(a.free_prims() + used, 8192);
-        // Everything given back: the map holds the blocks whole again once the slots go back.
         for r in live.drain(..) {
             a.free(r);
         }
@@ -1437,15 +1977,17 @@ mod tests {
         assert_eq!(RangeAlloc::held(70), 128);
         a.free(r);
         let r2 = a.alloc(100).unwrap();
-        assert_eq!((r2.block, r2.first, r2.count), (r.block, r.first, 100), "the same slot");
-        // A class carves a slab once; its slots never overlap.
+        assert_eq!(
+            (r2.block, r2.first, r2.count),
+            (r.block, r.first, 100),
+            "the same slot"
+        );
         let rs: Vec<ArenaRange> = (0..200).map(|_| a.alloc(128).unwrap()).collect();
         for (i, x) in rs.iter().enumerate() {
             for y in &rs[i + 1..] {
                 assert!(x.first + 128 <= y.first || y.first + 128 <= x.first);
             }
         }
-        // A range above the classes is exact.
         let big = a.alloc(10_000).unwrap();
         assert_eq!(big.count, 10_000);
         assert_eq!(RangeAlloc::held(10_000), 10_000);

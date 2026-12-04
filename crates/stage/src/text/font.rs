@@ -11,16 +11,24 @@ pub use lince_wire::FaceId;
 pub use lince_wire::fonts::{Face, FontDb};
 
 /// The UI face. DECISIONS.md D-13: Lato Regular from the project's font assets.
-pub const UI_FACE_BYTES: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+pub const UI_FACE_BYTES: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 /// Reads a face from a font file: checks that it parses and takes its units per em.
 pub fn face_from_bytes(data: Arc<Vec<u8>>, index: u32) -> Result<Face, String> {
-    let font = swash::FontRef::from_index(&data, index as usize).ok_or_else(|| "not a font file".to_string())?;
+    let font = swash::FontRef::from_index(&data, index as usize)
+        .ok_or_else(|| "not a font file".to_string())?;
     let units_per_em = font.metrics(&[]).units_per_em;
     if units_per_em == 0 {
         return Err("font without units per em".into());
     }
-    Ok(Face { data, index, units_per_em })
+    Ok(Face {
+        data,
+        index,
+        units_per_em,
+    })
 }
 
 /// The database with the UI face only (face 0): what the Summary labels need.

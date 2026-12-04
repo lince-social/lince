@@ -23,7 +23,9 @@
 //! submitted, so its pages are not being given while that frame's submission names it.
 
 use crate::gpu::memory::Buffer;
-use crate::gpu::world::{LayerMemory, ShadowImage, SplatBuffers, WorldMemory, grow_arrays, order_buffer};
+use crate::gpu::world::{
+    LayerMemory, ShadowImage, SplatBuffers, WorldMemory, grow_arrays, order_buffer,
+};
 use crate::gpu::{Gpu, GpuResult};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
@@ -108,7 +110,10 @@ pub(crate) fn make(gpu: &Gpu, job: Job) -> GpuResult<Made> {
         Job::Grow { have, capacity } => Made::Grow(grow_arrays(gpu, have, capacity)?),
         Job::Shadows(layers) => Made::Shadows(ShadowImage::new(gpu, layers)?),
         Job::Layer([w, h]) => Made::Layer(LayerMemory::new(gpu, w.max(1), h.max(1))?),
-        Job::Cloud { records, sh_records } => Made::Cloud(SplatBuffers::new(gpu, records, sh_records)?),
+        Job::Cloud {
+            records,
+            sh_records,
+        } => Made::Cloud(SplatBuffers::new(gpu, records, sh_records)?),
         Job::Order(capacity) => Made::Order(order_buffer(gpu, capacity)?),
     })
 }
@@ -137,7 +142,6 @@ struct Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Closing the job channel ends the worker's loop.
         drop(self.tx.take());
         if let Some(j) = self.join.take() {
             let _ = j.join();
@@ -149,9 +153,13 @@ fn worker_main(gpu: Gpu, rx: mpsc::Receiver<Ask>, mut tx: Sender<Done>) {
     while let Ok(Ask { ticket, job }) = rx.recv() {
         let t0 = now_ns();
         let made = make(&gpu, job);
-        tx.send(Done { ticket, job, made, ns: now_ns().saturating_sub(t0) });
+        tx.send(Done {
+            ticket,
+            job,
+            made,
+            ns: now_ns().saturating_sub(t0),
+        });
         tx.flush();
-        // The Stage drains its ring every turn; while it is behind, keep what did not fit.
         while tx.spilled() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
             tx.flush();
@@ -197,8 +205,15 @@ impl Memory {
     pub(crate) fn ask(&mut self, job: Job, now: Ns) -> Wait {
         self.want_ring();
         self.next += 1;
-        self.queue.push(Ask { ticket: self.next, job });
-        Wait { ticket: self.next, job, since: now }
+        self.queue.push(Ask {
+            ticket: self.next,
+            job,
+        });
+        Wait {
+            ticket: self.next,
+            job,
+            since: now,
+        }
     }
 
     /// Queues the ring's job unless it was (a flat splat layer asks it before it asks for any
@@ -207,13 +222,15 @@ impl Memory {
         if !self.ring_asked && worker_on() {
             self.ring_asked = true;
             self.next += 1;
-            self.queue.push(Ask { ticket: self.next, job: Job::Ring(crate::stage::compose::WORLD_STAGING_BYTES) });
+            self.queue.push(Ask {
+                ticket: self.next,
+                job: Job::Ring(crate::stage::compose::WORLD_STAGING_BYTES),
+            });
         }
     }
 
     /// Sends the queued jobs, starting the worker at first use; its results wake the Stage.
     pub(crate) fn flush(&mut self, gpu: &Gpu, wake: &Arc<Wake>) {
-        // With the worker switched off the queue waits for the frame that makes it.
         if self.queue.is_empty() || !worker_on() {
             return;
         }
@@ -221,8 +238,15 @@ impl Memory {
             let (job_tx, job_rx) = mpsc::channel::<Ask>();
             let (done_tx, done_rx) = mailbox::<Done>(16, Some(wake.clone()));
             let gpu = gpu.clone();
-            if let Ok(join) = std::thread::Builder::new().name("world-memory".into()).spawn(move || worker_main(gpu, job_rx, done_tx)) {
-                self.worker = Some(Worker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
+            if let Ok(join) = std::thread::Builder::new()
+                .name("world-memory".into())
+                .spawn(move || worker_main(gpu, job_rx, done_tx))
+            {
+                self.worker = Some(Worker {
+                    tx: Some(job_tx),
+                    rx: done_rx,
+                    join: Some(join),
+                });
             }
         }
         let Some(tx) = self.worker.as_ref().and_then(|w| w.tx.as_ref()) else {

@@ -18,16 +18,25 @@ use std::io::Write;
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
-use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
+use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 use smithay::reexports::wayland_server::backend::ClientId as WlClientId;
-use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+};
 
 use crate::event::Event;
-use crate::state::{caps_of, State};
+use crate::state::{State, caps_of};
 use crate::types::{Automation, AutomationRequest, AutomationStatus};
 
 /// Server bindings of `lince_park_control_v1`.
-#[allow(missing_docs, non_upper_case_globals, non_snake_case, unused_imports, clippy::all, reason = "generated from the protocol's XML")]
+#[allow(
+    missing_docs,
+    non_upper_case_globals,
+    non_snake_case,
+    unused_imports,
+    clippy::all,
+    reason = "generated from the protocol's XML"
+)]
 pub(crate) mod protocol {
     use smithay::reexports::wayland_server;
 
@@ -58,14 +67,23 @@ const MAX_IN_FLIGHT: usize = 128;
 /// A request not answered for this long is cancelled.
 const DEADLINE: Duration = Duration::from_secs(10);
 
-const RESPONSE_SEALS: SealFlags = SealFlags::SEAL.union(SealFlags::SHRINK).union(SealFlags::GROW).union(SealFlags::WRITE);
+const RESPONSE_SEALS: SealFlags = SealFlags::SEAL
+    .union(SealFlags::SHRINK)
+    .union(SealFlags::GROW)
+    .union(SealFlags::WRITE);
 
 /// A reply as a sealed regular file read from offset zero.
 fn response_file(bytes: &[u8]) -> std::io::Result<std::fs::File> {
     if bytes.len() > RESPONSE_LIMIT {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "the response exceeds its size bound"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "the response exceeds its size bound",
+        ));
     }
-    let mut file = std::fs::File::from(memfd_create(c"lince-control-response", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)?);
+    let mut file = std::fs::File::from(memfd_create(
+        c"lince-control-response",
+        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+    )?);
     file.write_all(bytes)?;
     fcntl_add_seals(&file, RESPONSE_SEALS)?;
     Ok(file)
@@ -93,7 +111,9 @@ pub fn failed_json(code: &str, message: &str) -> String {
 
 /// A decimal `u64` as the protocol's strings carry it.
 fn integer(value: &str) -> Option<u64> {
-    (!value.is_empty() && value.len() <= 20 && value.bytes().all(|b| b.is_ascii_digit())).then(|| value.parse().ok()).flatten()
+    (!value.is_empty() && value.len() <= 20 && value.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| value.parse().ok())
+        .flatten()
 }
 
 /// The request rate of one binding: a bucket of [`REQUEST_BURST`] refilled at
@@ -105,12 +125,21 @@ struct Rate {
 
 impl Rate {
     fn new(now: Instant) -> Rate {
-        Rate { credits: u128::from(REQUEST_BURST) * 1_000_000_000, last: now }
+        Rate {
+            credits: u128::from(REQUEST_BURST) * 1_000_000_000,
+            last: now,
+        }
     }
 
     fn take(&mut self, now: Instant) -> bool {
-        let added = now.saturating_duration_since(self.last).as_nanos().saturating_mul(u128::from(REQUESTS_PER_SECOND));
-        self.credits = self.credits.saturating_add(added).min(u128::from(REQUEST_BURST) * 1_000_000_000);
+        let added = now
+            .saturating_duration_since(self.last)
+            .as_nanos()
+            .saturating_mul(u128::from(REQUESTS_PER_SECOND));
+        self.credits = self
+            .credits
+            .saturating_add(added)
+            .min(u128::from(REQUEST_BURST) * 1_000_000_000);
         self.last = now;
         if self.credits < 1_000_000_000 {
             return false;
@@ -143,7 +172,10 @@ impl Flow {
             _ => return Err("The management flow token could not be initialized"),
         }
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        self.serial = self.serial.checked_add(1).ok_or("Management event identifiers are exhausted")?;
+        self.serial = self
+            .serial
+            .checked_add(1)
+            .ok_or("Management event identifiers are exhausted")?;
         self.pending.push_back((self.serial, token.clone()));
         Ok((self.serial, token))
     }
@@ -152,11 +184,20 @@ impl Flow {
         if serial <= self.acknowledged {
             return true;
         }
-        if token.len() != 32 || !self.pending.iter().any(|(sent, expected)| *sent == serial && expected == token) {
+        if token.len() != 32
+            || !self
+                .pending
+                .iter()
+                .any(|(sent, expected)| *sent == serial && expected == token)
+        {
             return false;
         }
         self.acknowledged = serial;
-        while self.pending.front().is_some_and(|(sent, _)| *sent <= serial) {
+        while self
+            .pending
+            .front()
+            .is_some_and(|(sent, _)| *sent <= serial)
+        {
             self.pending.pop_front();
         }
         true
@@ -194,7 +235,9 @@ impl Binding {
             Err(_) => return self.fatal("The bounded management response could not be stored"),
         };
         match self.flow.issue(self.pending.len()) {
-            Ok((serial, token)) => self.manager.reply(id, file.as_fd(), serial.to_string(), token),
+            Ok((serial, token)) => self
+                .manager
+                .reply(id, file.as_fd(), serial.to_string(), token),
             Err(reason) => self.fatal(reason),
         }
     }
@@ -207,7 +250,11 @@ impl Binding {
     /// with room for its reply.
     fn admission(&mut self, id: u32, now: Instant) -> bool {
         if id == 0 {
-            self.failed(id, "invalid-arguments", "Request identifiers must be nonzero.");
+            self.failed(
+                id,
+                "invalid-arguments",
+                "Request identifiers must be nonzero.",
+            );
             return false;
         }
         if self.pending.contains_key(&id) {
@@ -215,7 +262,11 @@ impl Binding {
             return false;
         }
         if !self.rate.take(now) {
-            self.failed(id, "rate-limited", "Management requests exceeded the connection rate limit.");
+            self.failed(
+                id,
+                "rate-limited",
+                "Management requests exceeded the connection rate limit.",
+            );
             return false;
         }
         if !self.flow.room(self.pending.len()) {
@@ -227,13 +278,22 @@ impl Binding {
 
     /// Tells a subscriber what changed, once it acknowledged the change told before.
     fn changed(&mut self, revision: u64) {
-        if !self.subscribed || self.dirty == 0 || !self.flow.room(self.pending.len()) || self.last_change.is_some_and(|s| s > self.flow.acknowledged) {
+        if !self.subscribed
+            || self.dirty == 0
+            || !self.flow.room(self.pending.len())
+            || self.last_change.is_some_and(|s| s > self.flow.acknowledged)
+        {
             return;
         }
-        let scope = if self.changes > EVENT_LIMIT { CHANGE_RESYNC } else { self.dirty };
+        let scope = if self.changes > EVENT_LIMIT {
+            CHANGE_RESYNC
+        } else {
+            self.dirty
+        };
         match self.flow.issue(self.pending.len()) {
             Ok((serial, token)) => {
-                self.manager.changed(revision.to_string(), scope, serial.to_string(), token);
+                self.manager
+                    .changed(revision.to_string(), scope, serial.to_string(), token);
                 self.last_change = Some(serial);
                 self.dirty = 0;
                 self.changes = 0;
@@ -255,12 +315,21 @@ pub(crate) struct Control {
 impl Control {
     pub(crate) fn new(dh: &DisplayHandle) -> Control {
         dh.create_global::<State, Manager, _>(1, ());
-        Control { bindings: Vec::new(), next_ticket: 0, revision: 1, reported: AutomationStatus::default() }
+        Control {
+            bindings: Vec::new(),
+            next_ticket: 0,
+            revision: 1,
+            reported: AutomationStatus::default(),
+        }
     }
 
     fn status(&self) -> AutomationStatus {
         let mut s = AutomationStatus::default();
-        for b in self.bindings.iter().filter(|b| b.alive && b.manager.is_alive()) {
+        for b in self
+            .bindings
+            .iter()
+            .filter(|b| b.alive && b.manager.is_alive())
+        {
             s.readers += u16::from(b.grants.contains(Automation::WINDOW_LIST));
             s.controllers += u16::from(b.grants.contains(Automation::DESKTOP_CONTROL));
             s.pending = s.pending.saturating_add(b.pending.len() as u16);
@@ -275,19 +344,44 @@ fn permitted(client: &Client) -> bool {
 }
 
 impl GlobalDispatch<Manager, ()> for State {
-    fn bind(state: &mut Self, _dh: &DisplayHandle, client: &Client, resource: New<Manager>, _data: &(), init: &mut DataInit<'_, Self>) {
+    fn bind(
+        state: &mut Self,
+        _dh: &DisplayHandle,
+        client: &Client,
+        resource: New<Manager>,
+        _data: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
         let manager = init.init(resource, ());
         if !permitted(client) {
             manager.post_error(0u32, "The management connection is not authorized");
             return;
         }
-        let owned = state.control.bindings.iter().any(|b| b.alive && b.manager.is_alive() && b.manager.client().is_some_and(|c| c.id() == client.id()));
+        let owned = state.control.bindings.iter().any(|b| {
+            b.alive
+                && b.manager.is_alive()
+                && b.manager.client().is_some_and(|c| c.id() == client.id())
+        });
         if owned || state.control.bindings.len() >= MAX_BINDINGS {
-            manager.post_error(0u32, "Only one management binding per authorized connection is supported");
+            manager.post_error(
+                0u32,
+                "Only one management binding per authorized connection is supported",
+            );
             return;
         }
         let grants = caps_of(client).automation;
-        state.control.bindings.push(Binding { manager, grants, alive: true, pending: BTreeMap::new(), rate: Rate::new(Instant::now()), flow: Flow::default(), subscribed: false, dirty: 0, changes: 0, last_change: None });
+        state.control.bindings.push(Binding {
+            manager,
+            grants,
+            alive: true,
+            pending: BTreeMap::new(),
+            rate: Rate::new(Instant::now()),
+            flow: Flow::default(),
+            subscribed: false,
+            dirty: 0,
+            changes: 0,
+            last_change: None,
+        });
         state.automation_refresh();
     }
 
@@ -297,8 +391,21 @@ impl GlobalDispatch<Manager, ()> for State {
 }
 
 impl Dispatch<Manager, ()> for State {
-    fn request(state: &mut Self, _client: &Client, resource: &Manager, request: Request, _data: &(), _dh: &DisplayHandle, _init: &mut DataInit<'_, Self>) {
-        let Some(index) = state.control.bindings.iter().position(|b| &b.manager == resource && b.alive) else {
+    fn request(
+        state: &mut Self,
+        _client: &Client,
+        resource: &Manager,
+        request: Request,
+        _data: &(),
+        _dh: &DisplayHandle,
+        _init: &mut DataInit<'_, Self>,
+    ) {
+        let Some(index) = state
+            .control
+            .bindings
+            .iter()
+            .position(|b| &b.manager == resource && b.alive)
+        else {
             return;
         };
         let now = Instant::now();
@@ -310,28 +417,55 @@ impl Dispatch<Manager, ()> for State {
             Request::Destroy => binding.alive = false,
             Request::Acknowledge { serial, token } => {
                 if !integer(&serial).is_some_and(|s| binding.flow.acknowledge(s, &token)) {
-                    binding.fatal("The acknowledgement does not match a delivered management event");
+                    binding
+                        .fatal("The acknowledgement does not match a delivered management event");
                 }
             }
             Request::Subscribe { enabled } => {
                 if !binding.rate.take(now) {
-                    binding.failed(0, "rate-limited", "Management requests exceeded the connection rate limit.");
+                    binding.failed(
+                        0,
+                        "rate-limited",
+                        "Management requests exceeded the connection rate limit.",
+                    );
                 } else if enabled > 1 || !binding.grants.contains(Automation::WINDOW_LIST) {
-                    binding.failed(0, "denied", "Observing desktop state requires WindowList permission.");
+                    binding.failed(
+                        0,
+                        "denied",
+                        "Observing desktop state requires WindowList permission.",
+                    );
                 } else {
                     binding.subscribed = enabled == 1;
-                    (binding.dirty, binding.changes) = if binding.subscribed { (CHANGE_RESYNC, 1) } else { (0, 0) };
+                    (binding.dirty, binding.changes) = if binding.subscribed {
+                        (CHANGE_RESYNC, 1)
+                    } else {
+                        (0, 0)
+                    };
                 }
             }
-            Request::Snapshot { id, revision, cursor } => {
+            Request::Snapshot {
+                id,
+                revision,
+                cursor,
+            } => {
                 if !binding.admission(id, now) {
                 } else if !binding.grants.contains(Automation::WINDOW_LIST) {
-                    binding.failed(id, "denied", "Reading desktop state requires WindowList permission.");
+                    binding.failed(
+                        id,
+                        "denied",
+                        "Reading desktop state requires WindowList permission.",
+                    );
                 } else if let Some(revision) = integer(&revision) {
                     state.control.next_ticket += 1;
                     let request = AutomationRequest(state.control.next_ticket);
-                    state.control.bindings[index].pending.insert(id, (request, now));
-                    state.emit(Event::AutomationSnapshot { request, revision, cursor });
+                    state.control.bindings[index]
+                        .pending
+                        .insert(id, (request, now));
+                    state.emit(Event::AutomationSnapshot {
+                        request,
+                        revision,
+                        cursor,
+                    });
                 } else {
                     binding.failed(id, "invalid-arguments", "Use a decimal snapshot revision.");
                 }
@@ -339,21 +473,43 @@ impl Dispatch<Manager, ()> for State {
             Request::Invoke { id, body } => {
                 if !binding.admission(id, now) {
                 } else if !binding.grants.contains(Automation::DESKTOP_CONTROL) {
-                    binding.failed(id, "denied", "Invoking desktop commands requires DesktopControl permission.");
+                    binding.failed(
+                        id,
+                        "denied",
+                        "Invoking desktop commands requires DesktopControl permission.",
+                    );
                 } else if locked {
-                    binding.failed(id, "locked", "Desktop commands are unavailable while the session is locked.");
+                    binding.failed(
+                        id,
+                        "locked",
+                        "Desktop commands are unavailable while the session is locked.",
+                    );
                 } else if input_owned {
                     binding.failed(id, "unavailable", "Finish the current application popup or input-method interaction before using desktop automation.");
                 } else if body.len() > ARGUMENT_LIMIT {
-                    binding.failed(id, "invalid-arguments", "The management invocation exceeds 16 KiB.");
+                    binding.failed(
+                        id,
+                        "invalid-arguments",
+                        "The management invocation exceeds 16 KiB.",
+                    );
                 } else if binding.pending.len() >= IN_FLIGHT_LIMIT || total >= MAX_IN_FLIGHT {
-                    binding.failed(id, "busy", "The bounded management queue is busy. Retry after a terminal reply.");
+                    binding.failed(
+                        id,
+                        "busy",
+                        "The bounded management queue is busy. Retry after a terminal reply.",
+                    );
                 } else {
                     let grants = binding.grants;
                     state.control.next_ticket += 1;
                     let request = AutomationRequest(state.control.next_ticket);
-                    state.control.bindings[index].pending.insert(id, (request, now));
-                    state.emit(Event::AutomationInvoke { request, grants, body });
+                    state.control.bindings[index]
+                        .pending
+                        .insert(id, (request, now));
+                    state.emit(Event::AutomationInvoke {
+                        request,
+                        grants,
+                        body,
+                    });
                 }
             }
         }
@@ -361,7 +517,12 @@ impl Dispatch<Manager, ()> for State {
     }
 
     fn destroyed(state: &mut Self, _client: WlClientId, resource: &Manager, _data: &()) {
-        if let Some(b) = state.control.bindings.iter_mut().find(|b| &b.manager == resource) {
+        if let Some(b) = state
+            .control
+            .bindings
+            .iter_mut()
+            .find(|b| &b.manager == resource)
+        {
             b.alive = false;
         }
         state.automation_refresh();
@@ -387,14 +548,21 @@ impl State {
                 if !b.alive || !b.manager.is_alive() {
                     continue;
                 }
-                let late: Vec<u32> = b.pending.iter().filter(|(_, (_, at))| now.saturating_duration_since(*at) >= DEADLINE).map(|(id, _)| *id).collect();
+                let late: Vec<u32> = b
+                    .pending
+                    .iter()
+                    .filter(|(_, (_, at))| now.saturating_duration_since(*at) >= DEADLINE)
+                    .map(|(id, _)| *id)
+                    .collect();
                 for id in late {
                     b.pending.remove(&id);
                     b.failed(id, "cancelled", "The command deadline elapsed. Refresh state before retrying; do not assume that no change occurred.");
                 }
                 b.changed(revision);
             }
-            self.control.bindings.retain(|b| b.alive && b.manager.is_alive());
+            self.control
+                .bindings
+                .retain(|b| b.alive && b.manager.is_alive());
         }
         let status = self.control.status();
         if status != self.control.reported {
@@ -408,7 +576,12 @@ impl State {
     /// is dropped — a helper whose reply cannot be given is told it failed.
     pub(crate) fn automation_reply(&mut self, request: AutomationRequest, json: &str) {
         for b in &mut self.control.bindings {
-            let Some(id) = b.pending.iter().find(|(_, (r, _))| *r == request).map(|(id, _)| *id) else {
+            let Some(id) = b
+                .pending
+                .iter()
+                .find(|(_, (r, _))| *r == request)
+                .map(|(id, _)| *id)
+            else {
                 continue;
             };
             b.pending.remove(&id);
@@ -416,7 +589,11 @@ impl State {
                 break;
             }
             if json.len() > RESPONSE_LIMIT {
-                b.failed(id, "unavailable", "This reply exceeds the bounded response size.");
+                b.failed(
+                    id,
+                    "unavailable",
+                    "This reply exceeds the bounded response size.",
+                );
             } else {
                 b.reply(id, json);
             }
@@ -464,8 +641,12 @@ mod tests {
             assert!(rate.take(start));
         }
         assert!(!rate.take(start));
-        assert!(rate.take(start + Duration::from_millis(1000 / u64::from(REQUESTS_PER_SECOND) + 1)));
-        assert!(!rate.take(start + Duration::from_millis(1000 / u64::from(REQUESTS_PER_SECOND) + 1)));
+        assert!(
+            rate.take(start + Duration::from_millis(1000 / u64::from(REQUESTS_PER_SECOND) + 1))
+        );
+        assert!(
+            !rate.take(start + Duration::from_millis(1000 / u64::from(REQUESTS_PER_SECOND) + 1))
+        );
     }
 
     #[test]
@@ -475,7 +656,6 @@ mod tests {
         assert!(!flow.acknowledge(serial, "00000000000000000000000000000000"));
         assert!(!flow.acknowledge(serial + 1, &token));
         assert!(flow.acknowledge(serial, &token));
-        // An old serial acknowledged again is no error.
         assert!(flow.acknowledge(serial, "anything"));
         for _ in 0..EVENT_LIMIT - 1 {
             flow.issue(0).unwrap();
@@ -486,7 +666,10 @@ mod tests {
 
     #[test]
     fn a_failure_is_the_contracts_json_with_its_text_escaped() {
-        assert_eq!(failed_json("denied", "a \"b\" \\ c\n"), r#"{"kind":"failed","failure":{"code":"denied","message":"a \"b\" \\ c\n"}}"#);
+        assert_eq!(
+            failed_json("denied", "a \"b\" \\ c\n"),
+            r#"{"kind":"failed","failure":{"code":"denied","message":"a \"b\" \\ c\n"}}"#
+        );
     }
 
     #[test]

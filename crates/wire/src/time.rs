@@ -63,7 +63,9 @@ pub mod test_clock {
     impl VirtualClock {
         /// A clock standing at the real time now.
         pub fn new() -> Arc<VirtualClock> {
-            Arc::new(VirtualClock { now: AtomicU64::new(super::real_ns()) })
+            Arc::new(VirtualClock {
+                now: AtomicU64::new(super::real_ns()),
+            })
         }
 
         pub fn now(&self) -> Ns {
@@ -132,11 +134,12 @@ mod tests {
         assert_eq!(now_ns(), start, "frozen");
         clock.advance(16_666_667);
         assert_eq!(now_ns(), start + 16_666_667);
-        // A deadline 4 ms ahead of the virtual clock is a timer 4 ms ahead of the real one.
         let real = real_ns();
         let t = timer_ns(now_ns() + 4_000_000);
-        assert!(t >= real + 4_000_000 && t < real_ns() + 4_000_001, "{t} vs {real}");
-        // Never backwards; another thread reads the real clock unless the clock is installed there.
+        assert!(
+            t >= real + 4_000_000 && t < real_ns() + 4_000_001,
+            "{t} vs {real}"
+        );
         clock.set(start);
         assert_eq!(now_ns(), start + 16_666_667);
         let other = std::thread::spawn(now_ns).join().expect("thread");

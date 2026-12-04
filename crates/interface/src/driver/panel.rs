@@ -38,8 +38,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use lince_content::bus::MutationId;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::runs::RunState;
 use lince_content::rows::{NodeKind, Role, Semantics};
+use lince_content::runs::RunState;
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
@@ -49,7 +49,7 @@ use lince_workspace::model::StoreGroup;
 use serde_json::json;
 
 use super::resources::{self, Snapshot, Sort};
-use crate::store::{Entry, ComponentKinds};
+use crate::store::{ComponentKinds, Entry};
 
 /// The saved scene's native kind.
 pub const KIND: &str = "laboratory.panel";
@@ -62,10 +62,24 @@ pub const STATUS: &str = "Laboratory status";
 pub const REMOVE: &str = "Remove this Castle from the workspace";
 
 /// The store's entry.
-pub const ENTRY: Entry = Entry { kind: KIND, name: TITLE, description: "Performance & Behavior: run the interface cases and the stress run on a temporary Cell, and read what each element here holds.", size: SIZE, group: StoreGroup::Castles };
+pub const ENTRY: Entry = Entry {
+    kind: KIND,
+    name: TITLE,
+    description: "Performance & Behavior: run the interface cases and the stress run on a temporary Cell, and read what each element here holds.",
+    size: SIZE,
+    group: StoreGroup::Castles,
+};
 
 /// The Laboratory on the component seam.
-pub const COMPONENTS: ComponentKinds = ComponentKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
+pub const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind,
+    is_default,
+    declare,
+    forget,
+    starting: starting_settings,
+    seeded: SEEDED,
+    seed_ops,
+};
 
 const READY: &str = "Ready";
 const NOTE: &str = "Runs use a temporary Cell and workspace in a process of their own: this workspace and your data are not touched and stay usable.";
@@ -153,19 +167,35 @@ impl Selection {
     }
 }
 
-const SELECTIONS: [Selection; 9] = [Selection::All, Selection::Interface, Selection::Protein, Selection::Edit, Selection::Input, Selection::Lifecycle, Selection::Components, Selection::Fiote, Selection::Stress];
+const SELECTIONS: [Selection; 9] = [
+    Selection::All,
+    Selection::Interface,
+    Selection::Protein,
+    Selection::Edit,
+    Selection::Input,
+    Selection::Lifecycle,
+    Selection::Components,
+    Selection::Fiote,
+    Selection::Stress,
+];
 
 /// The stress case for a frame budget (ms) and a limit of Sands: the bundled one with the panel's
 /// two values.
 pub fn stress_case(budget_ms: u32, limit: u32) -> String {
-    format!("# The Laboratory's stress run: Squares added until a whole redraw takes longer than the budget.\ncase stress_squares\ntags stress\ntimeout 60\n\nwait rest\nstress \"Square\" budget {budget_ms} limit {limit}\n")
+    format!(
+        "# The Laboratory's stress run: Squares added until a whole redraw takes longer than the budget.\ncase stress_squares\ntags stress\ntimeout 60\n\nwait rest\nstress \"Square\" budget {budget_ms} limit {limit}\n"
+    )
 }
 
 /// A line the `drive` process writes while it runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// "lince-interface: case 2 of 6: edit_panel_usable_bounds".
-    Case { index: u32, total: u32, name: String },
+    Case {
+        index: u32,
+        total: u32,
+        name: String,
+    },
     /// "lince-interface: NAME failed: FILE:LINE: REASON".
     Failed { name: String, reason: String },
 }
@@ -176,10 +206,17 @@ impl Progress {
         if let Some(rest) = rest.strip_prefix("case ") {
             let (index, rest) = rest.split_once(" of ")?;
             let (total, name) = rest.split_once(": ")?;
-            return Some(Progress::Case { index: index.parse().ok()?, total: total.parse().ok()?, name: name.to_string() });
+            return Some(Progress::Case {
+                index: index.parse().ok()?,
+                total: total.parse().ok()?,
+                name: name.to_string(),
+            });
         }
         let (name, reason) = rest.split_once(" failed: ")?;
-        Some(Progress::Failed { name: name.to_string(), reason: reason.to_string() })
+        Some(Progress::Failed {
+            name: name.to_string(),
+            reason: reason.to_string(),
+        })
     }
 }
 
@@ -200,7 +237,9 @@ impl Seen {
                 self.total = total;
                 self.current = name;
             }
-            Progress::Failed { name, reason } => self.failures.push(format!("Failed: {name}: {reason}")),
+            Progress::Failed { name, reason } => {
+                self.failures.push(format!("Failed: {name}: {reason}"))
+            }
         }
     }
 
@@ -208,7 +247,12 @@ impl Seen {
     fn lines(&self) -> Vec<Arc<str>> {
         let mut out: Vec<Arc<str>> = Vec::new();
         if self.total > 0 {
-            out.push(Arc::from(format!("Case {} of {} · {} failed", self.index, self.total, self.failures.len())));
+            out.push(Arc::from(format!(
+                "Case {} of {} · {} failed",
+                self.index,
+                self.total,
+                self.failures.len()
+            )));
             out.push(Arc::from(self.current.replace('_', " ")));
         }
         out.extend(self.failures.iter().take(3).map(|f| Arc::from(f.as_str())));
@@ -220,29 +264,111 @@ impl Seen {
 /// their file, line, reason and requirements (the first three), what a stress step measured, and
 /// where the run's directories were kept.
 pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<String>) {
-    let count = |key: &str| report.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let count = |key: &str| {
+        report
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+    };
     let (passed, failed) = (count("passed"), count("failed"));
-    let total = report.get("total").and_then(serde_json::Value::as_u64).unwrap_or(passed + failed);
-    let stopped = report.get("stopped").and_then(serde_json::Value::as_bool).unwrap_or(false);
-    let status = format!("{title}: {} / {total} · {failed} failed{}", passed + failed, if stopped { " · stopped" } else { "" });
+    let total = report
+        .get("total")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(passed + failed);
+    let stopped = report
+        .get("stopped")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let status = format!(
+        "{title}: {} / {total} · {failed} failed{}",
+        passed + failed,
+        if stopped { " · stopped" } else { "" }
+    );
     let empty = Vec::new();
-    let cases = report.get("cases").and_then(serde_json::Value::as_array).unwrap_or(&empty);
+    let cases = report
+        .get("cases")
+        .and_then(serde_json::Value::as_array)
+        .unwrap_or(&empty);
     let mut lines = Vec::new();
-    for case in cases.iter().filter(|c| c.get("passed").and_then(serde_json::Value::as_bool) != Some(true)).take(3) {
-        let text = |pointer: &str| case.pointer(pointer).and_then(serde_json::Value::as_str).unwrap_or("");
-        let line = case.pointer("/failure/line").and_then(serde_json::Value::as_u64).map(|l| format!(":{l}")).unwrap_or_default();
-        lines.push(format!("Failed: {}: {}{line}: {}", text("/case"), text("/failure/file"), text("/failure/reason")));
-        for rule in case.get("rules").and_then(serde_json::Value::as_array).unwrap_or(&empty) {
-            let word = |key: &str| rule.get(key).and_then(serde_json::Value::as_str).unwrap_or("");
-            lines.push(format!("[{}] {}:{}", word("id"), word("source"), rule.get("line").and_then(serde_json::Value::as_u64).unwrap_or(0)));
+    for case in cases
+        .iter()
+        .filter(|c| c.get("passed").and_then(serde_json::Value::as_bool) != Some(true))
+        .take(3)
+    {
+        let text = |pointer: &str| {
+            case.pointer(pointer)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+        };
+        let line = case
+            .pointer("/failure/line")
+            .and_then(serde_json::Value::as_u64)
+            .map(|l| format!(":{l}"))
+            .unwrap_or_default();
+        lines.push(format!(
+            "Failed: {}: {}{line}: {}",
+            text("/case"),
+            text("/failure/file"),
+            text("/failure/reason")
+        ));
+        for rule in case
+            .get("rules")
+            .and_then(serde_json::Value::as_array)
+            .unwrap_or(&empty)
+        {
+            let word = |key: &str| {
+                rule.get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+            };
+            lines.push(format!(
+                "[{}] {}:{}",
+                word("id"),
+                word("source"),
+                rule.get("line")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0)
+            ));
         }
     }
-    for step in cases.iter().filter_map(|c| c.get("steps").and_then(serde_json::Value::as_array)).flatten() {
-        let Some(detail) = step.get("detail").filter(|d| d.get("items_within_budget").is_some()) else { continue };
-        let number = |v: &serde_json::Value, key: &str| v.get(key).and_then(serde_json::Value::as_f64).unwrap_or(0.0);
-        lines.push(format!("{} · {:.0} placed · {:.0} within {:.0} ms · an empty frame {:.2} ms", detail.get("kind").and_then(serde_json::Value::as_str).unwrap_or("Sands"), number(detail, "items_placed"), number(detail, "items_within_budget"), number(detail, "budget_ms"), number(detail, "empty_frame_ms")));
-        if let Some(last) = detail.get("measurements").and_then(serde_json::Value::as_array).and_then(|m| m.last()) {
-            lines.push(format!("{:.0} Sands · mean {:.2} ms · worst {:.2} ms", number(last, "items"), number(last, "frame_ms"), number(last, "worst_ms")));
+    for step in cases
+        .iter()
+        .filter_map(|c| c.get("steps").and_then(serde_json::Value::as_array))
+        .flatten()
+    {
+        let Some(detail) = step
+            .get("detail")
+            .filter(|d| d.get("items_within_budget").is_some())
+        else {
+            continue;
+        };
+        let number = |v: &serde_json::Value, key: &str| {
+            v.get(key)
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0)
+        };
+        lines.push(format!(
+            "{} · {:.0} placed · {:.0} within {:.0} ms · an empty frame {:.2} ms",
+            detail
+                .get("kind")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Sands"),
+            number(detail, "items_placed"),
+            number(detail, "items_within_budget"),
+            number(detail, "budget_ms"),
+            number(detail, "empty_frame_ms")
+        ));
+        if let Some(last) = detail
+            .get("measurements")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|m| m.last())
+        {
+            lines.push(format!(
+                "{:.0} Sands · mean {:.2} ms · worst {:.2} ms",
+                number(last, "items"),
+                number(last, "frame_ms"),
+                number(last, "worst_ms")
+            ));
         }
     }
     if let Some(kept) = report.get("kept").and_then(serde_json::Value::as_str) {
@@ -298,11 +424,42 @@ const GREETING_NOTE: &str = "“Test real Fiote conversation” sends one greeti
 /// The status and the lines a greeting's report reads as.
 pub fn greeting_lines(report: &serde_json::Value) -> (String, Vec<Arc<str>>) {
     let text = |key: &str| report[key].as_str().unwrap_or("");
-    let status = format!("Fiote conversation: {} · {}", text("outcome"), text("detail"));
+    let status = format!(
+        "Fiote conversation: {} · {}",
+        text("outcome"),
+        text("detail")
+    );
     let mut lines: Vec<Arc<str>> = vec![
-        format!("Connection: {} · {}{}", text("provider"), text("model"), report["reasoning"].as_str().map(|r| format!(" · reasoning {r}")).unwrap_or_default()).into(),
-        format!("Stage: {} · {} ms", text("stage"), report["elapsed_ms"].as_u64().unwrap_or(0)).into(),
-        format!("Model tools: {} · reply kept in the conversation: {}", if report["tools_enabled"] == true { "enabled" } else { "disabled" }, if report["persisted"] == true { "yes" } else { "no" }).into(),
+        format!(
+            "Connection: {} · {}{}",
+            text("provider"),
+            text("model"),
+            report["reasoning"]
+                .as_str()
+                .map(|r| format!(" · reasoning {r}"))
+                .unwrap_or_default()
+        )
+        .into(),
+        format!(
+            "Stage: {} · {} ms",
+            text("stage"),
+            report["elapsed_ms"].as_u64().unwrap_or(0)
+        )
+        .into(),
+        format!(
+            "Model tools: {} · reply kept in the conversation: {}",
+            if report["tools_enabled"] == true {
+                "enabled"
+            } else {
+                "disabled"
+            },
+            if report["persisted"] == true {
+                "yes"
+            } else {
+                "no"
+            }
+        )
+        .into(),
     ];
     if !text("reply").is_empty() {
         lines.push(format!("Reply: {}", text("reply")).into());
@@ -318,7 +475,10 @@ fn greet(w: &mut World, lab: &Rc<Lab>, item: ItemId) {
     }
     let id = w.run(Some(item), None, GREETING);
     lab.greeting.set(Some(id));
-    w.set(lab.status, Arc::from("Fiote conversation: sending one greeting through your connection…"));
+    w.set(
+        lab.status,
+        Arc::from("Fiote conversation: sending one greeting through your connection…"),
+    );
     let lab = lab.clone();
     w.on_run_end(id, move |w, state| {
         if lab.greeting.get() != Some(id) {
@@ -332,12 +492,22 @@ fn greet(w: &mut World, lab: &Rc<Lab>, item: ItemId) {
                     w.set(lab.status, Arc::from(status));
                     w.set(lab.lines, Arc::<[Arc<str>]>::from(lines));
                     w.set(lab.page, Page::Results);
-                    lab.reports.borrow_mut().push(json!({ "selection": "Fiote conversation", "report": report }));
+                    lab.reports
+                        .borrow_mut()
+                        .push(json!({ "selection": "Fiote conversation", "report": report }));
                 }
-                None => w.set(lab.status, Arc::from("Fiote conversation: the report could not be read.")),
+                None => w.set(
+                    lab.status,
+                    Arc::from("Fiote conversation: the report could not be read."),
+                ),
             },
-            RunState::Failed(why) => w.set(lab.status, Arc::from(format!("Fiote conversation: {why}"))),
-            _ => w.set(lab.status, Arc::from("Fiote conversation: stopped. The conversation is retained.")),
+            RunState::Failed(why) => {
+                w.set(lab.status, Arc::from(format!("Fiote conversation: {why}")))
+            }
+            _ => w.set(
+                lab.status,
+                Arc::from("Fiote conversation: stopped. The conversation is retained."),
+            ),
         }
         w.forget_run(id);
     });
@@ -352,7 +522,9 @@ fn stop_greeting(w: &mut World, lab: &Lab) {
 
 impl std::fmt::Debug for Lab {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Lab").field("run", &self.run.get()).finish_non_exhaustive()
+        f.debug_struct("Lab")
+            .field("run", &self.run.get())
+            .finish_non_exhaustive()
     }
 }
 
@@ -396,12 +568,21 @@ pub fn open(w: &mut World) {
         return;
     }
     if !crate::store::add_item(w, KIND) {
-        w.notices.push(Arc::from("The Laboratory could not be opened here."));
+        w.notices
+            .push(Arc::from("The Laboratory could not be opened here."));
     }
 }
 
 /// Declares item `item` as a Laboratory panel; false for another kind.
-pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, _settings: &[(Text, Value)], _pid: Pid, _ws: u8) -> bool {
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    _settings: &[(Text, Value)],
+    _pid: Pid,
+    _ws: u8,
+) -> bool {
     if kind != KIND {
         return false;
     }
@@ -436,16 +617,27 @@ fn start(w: &mut World, lab: &Rc<Lab>, selection: Selection) {
         Some(suite) => args.extend(["--suite".into(), suite.into()]),
         None => {
             let case = tmp.join(format!("lince-laboratory-{id}-stress.case"));
-            let (budget, limit) = (w.peek(lab.budget).unwrap_or(BUDGETS[0]), w.peek(lab.limit).unwrap_or(LIMITS[0]));
+            let (budget, limit) = (
+                w.peek(lab.budget).unwrap_or(BUDGETS[0]),
+                w.peek(lab.limit).unwrap_or(LIMITS[0]),
+            );
             if let Err(e) = std::fs::write(&case, stress_case(budget, limit)) {
                 RUNNING.store(false, Ordering::Release);
-                return say(w, lab, &format!("The stress case could not be written: {e}"));
+                return say(
+                    w,
+                    lab,
+                    &format!("The stress case could not be written: {e}"),
+                );
             }
-            // The largest limit takes minutes: the case's process is given half an hour.
             args.extend(["--limit".into(), "1800".into(), case.into_os_string()]);
         }
     }
-    args.extend(["--report".into(), report.clone().into_os_string(), "--stop".into(), stop.clone().into_os_string()]);
+    args.extend([
+        "--report".into(),
+        report.clone().into_os_string(),
+        "--stop".into(),
+        stop.clone().into_os_string(),
+    ]);
     *lab.stop.borrow_mut() = Some(stop.clone());
     *lab.seen.borrow_mut() = Seen::default();
     w.set(lab.page, Page::Results);
@@ -453,13 +645,17 @@ fn start(w: &mut World, lab: &Rc<Lab>, selection: Selection) {
     let title = selection.title();
     say(w, lab, &format!("Running: {title}"));
     let poster = w.poster();
-    let started = std::thread::Builder::new().name("laboratory".into()).spawn(move || {
-        let outcome = run(&args, &poster, serial);
-        let read = std::fs::read_to_string(&report).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
-        let _ = std::fs::remove_file(&stop);
-        RUNNING.store(false, Ordering::Release);
-        poster.post(move |w: &mut World| finished(w, serial, title, outcome, read, &report));
-    });
+    let started = std::thread::Builder::new()
+        .name("laboratory".into())
+        .spawn(move || {
+            let outcome = run(&args, &poster, serial);
+            let read = std::fs::read_to_string(&report)
+                .ok()
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+            let _ = std::fs::remove_file(&stop);
+            RUNNING.store(false, Ordering::Release);
+            poster.post(move |w: &mut World| finished(w, serial, title, outcome, read, &report));
+        });
     if let Err(e) = started {
         RUNNING.store(false, Ordering::Release);
         say(w, lab, &format!("The run could not be started: {e}"));
@@ -469,13 +665,17 @@ fn start(w: &mut World, lab: &Rc<Lab>, selection: Selection) {
 /// Runs `lince-interface ARGS` and waits for it, handing each line of progress to the Content thread:
 /// the last line it wrote (why it did not start, when it did not), or why it could not be run.
 fn run(args: &[OsString], poster: &Poster, serial: u64) -> Result<Option<String>, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("this program's file was not found: {e}"))?;
+    let exe =
+        std::env::current_exe().map_err(|e| format!("this program's file was not found: {e}"))?;
     let mut command = std::process::Command::new(exe);
-    command.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
-    // The cases' processes set the Stage's driver settings themselves, and start at the base
-    // priority, as every program started from here.
+    command
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
     lince_stage::gpu::driver_env::remove_from(&mut command);
-    let mut child = crate::launch::at_base(|| command.spawn()).map_err(|e| format!("the cases could not be started: {e}"))?;
+    let mut child = crate::launch::at_base(|| command.spawn())
+        .map_err(|e| format!("the cases could not be started: {e}"))?;
     let mut last = None;
     if let Some(lines) = child.stderr.take() {
         for line in std::io::BufReader::new(lines).lines().map_while(Result::ok) {
@@ -486,7 +686,10 @@ fn run(args: &[OsString], poster: &Poster, serial: u64) -> Result<Option<String>
             }
         }
     }
-    child.wait().map(|_| last).map_err(|e| format!("the cases' process could not be waited for: {e}"))
+    child
+        .wait()
+        .map(|_| last)
+        .map_err(|e| format!("the cases' process could not be waited for: {e}"))
 }
 
 /// A line of run `serial`'s progress, on the Content thread.
@@ -505,22 +708,35 @@ fn told(w: &mut World, serial: u64, progress: Progress) {
 
 /// Run `serial` ended, on the Content thread: its report in the panel's words, kept for "Export
 /// results", and said in a line for whoever closed the panel meanwhile.
-fn finished(w: &mut World, serial: u64, title: &str, outcome: Result<Option<String>, String>, report: Option<serde_json::Value>, path: &Path) {
+fn finished(
+    w: &mut World,
+    serial: u64,
+    title: &str,
+    outcome: Result<Option<String>, String>,
+    report: Option<serde_json::Value>,
+    path: &Path,
+) {
     let Some(lab) = w.ext::<Lab>() else { return };
     *lab.stop.borrow_mut() = None;
     let (status, mut lines) = match (&outcome, &report) {
         (Err(e), _) => (format!("{title}: {e}"), Vec::new()),
         (Ok(_), Some(report)) => report_lines(title, report),
-        // No report: the suite did not start (a requirement without its case, a case that does
-        // not read). Its last line says why.
-        (Ok(last), None) => (format!("{title}: the run did not start"), last.iter().cloned().collect()),
+        (Ok(last), None) => (
+            format!("{title}: the run did not start"),
+            last.iter().cloned().collect(),
+        ),
     };
     if let Some(report) = report {
         lines.push(format!("Report: {}", path.display()));
-        w.notices.push(Arc::from(super::laboratory::said(&report, &path.display().to_string()).as_str()));
-        lab.reports.borrow_mut().push(json!({ "selection": title, "report": report }));
+        w.notices.push(Arc::from(
+            super::laboratory::said(&report, &path.display().to_string()).as_str(),
+        ));
+        lab.reports
+            .borrow_mut()
+            .push(json!({ "selection": title, "report": report }));
     } else {
-        w.notices.push(Arc::from(format!("Laboratory: {status}").as_str()));
+        w.notices
+            .push(Arc::from(format!("Laboratory: {status}").as_str()));
     }
     if lab.run.get() != serial {
         return;
@@ -554,10 +770,16 @@ fn export(w: &mut World, lab: &Lab) {
         "sand_limit": w.peek(lab.limit),
         "resources": resources::exported(&table),
     });
-    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     let path = std::env::temp_dir().join(format!("laboratory-{seconds}.json"));
     w.job(
-        move || std::fs::write(&path, format!("{exported:#}")).map(|()| path).map_err(|e| e.to_string()),
+        move || {
+            std::fs::write(&path, format!("{exported:#}"))
+                .map(|()| path)
+                .map_err(|e| e.to_string())
+        },
         |w: &mut World, written: Result<PathBuf, String>| {
             let Some(lab) = w.ext::<Lab>() else { return };
             match written {
@@ -573,7 +795,12 @@ fn read_resources(w: &mut World, lab: &Lab) {
     let snapshot = resources::capture(w);
     let items: Vec<ItemId> = snapshot.elements.iter().map(|e| e.item).collect();
     w.set(lab.table, Arc::new(snapshot));
-    let Some(adder) = w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else { return };
+    let Some(adder) = w
+        .ext::<crate::store::Placing>()
+        .and_then(|p| p.adder.clone())
+    else {
+        return;
+    };
     let poster = w.poster();
     let asked = items.clone();
     adder.standing(
@@ -582,7 +809,10 @@ fn read_resources(w: &mut World, lab: &Lab) {
             poster.post(move |w: &mut World| {
                 let Some(lab) = w.ext::<Lab>() else { return };
                 let table = w.peek(lab.table).unwrap_or_default();
-                w.set(lab.table, Arc::new(resources::stand(&table, &asked, &answers)));
+                w.set(
+                    lab.table,
+                    Arc::new(resources::stand(&table, &asked, &answers)),
+                );
             });
         }),
     );
@@ -591,17 +821,50 @@ fn read_resources(w: &mut World, lab: &Lab) {
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(6.0).clip(), look::panel_visual());
-        w.semantics(frame, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(6.0)
+                .clip(),
+            look::panel_visual(),
+        );
+        w.semantics(
+            frame,
+            Semantics {
+                role: Role::Group,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         let header = look::row(w, frame, 12.0);
-        let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, look::INK), HEADING);
-        w.semantics(title, Semantics { role: Role::Label, name: Some(HEADING.into()), ..Default::default() });
+        let title = w.label(
+            header,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(22.0, look::INK),
+            HEADING,
+        );
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some(HEADING.into()),
+                ..Default::default()
+            },
+        );
         w.rows.handlers.entry(title).or_default().drag = true;
-        let remove = w.label(header, LayoutStyle::default().pad(4.0), look::text(look::BODY, look::ACCENT), "Remove");
+        let remove = w.label(
+            header,
+            LayoutStyle::default().pad(4.0),
+            look::text(look::BODY, look::ACCENT),
+            "Remove",
+        );
         look::make_button(w, remove, Some(REMOVE.into()), move |w| w.remove(&[item]));
         look::paragraph(w, frame, look::SMALL, look::MUTED, NOTE);
 
-        // The selections, four to a row.
         for group in SELECTIONS.chunks(4) {
             let line = look::row(w, frame, 6.0);
             for &selection in group {
@@ -613,37 +876,71 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, "Stop", move |w| stop(w, &l));
         let (budget, limit) = (lab.budget, lab.limit);
-        look::bound_button(w, line, "Frame budget", move |w| Arc::from(format!("Frame budget: {} ms", w.get(budget))), move |w| {
-            let next = if w.peek(budget) == Some(BUDGETS[0]) { BUDGETS[1] } else { BUDGETS[0] };
-            w.set(budget, next);
-        });
-        look::bound_button(w, line, "Sand limit", move |w| Arc::from(format!("Sand limit: {}", w.get(limit))), move |w| {
-            let next = if w.peek(limit) == Some(LIMITS[0]) { LIMITS[1] } else { LIMITS[0] };
-            w.set(limit, next);
-        });
+        look::bound_button(
+            w,
+            line,
+            "Frame budget",
+            move |w| Arc::from(format!("Frame budget: {} ms", w.get(budget))),
+            move |w| {
+                let next = if w.peek(budget) == Some(BUDGETS[0]) {
+                    BUDGETS[1]
+                } else {
+                    BUDGETS[0]
+                };
+                w.set(budget, next);
+            },
+        );
+        look::bound_button(
+            w,
+            line,
+            "Sand limit",
+            move |w| Arc::from(format!("Sand limit: {}", w.get(limit))),
+            move |w| {
+                let next = if w.peek(limit) == Some(LIMITS[0]) {
+                    LIMITS[1]
+                } else {
+                    LIMITS[0]
+                };
+                w.set(limit, next);
+            },
+        );
         let l = lab.clone();
         look::button(w, line, "Export results", move |w| export(w, &l));
 
-        // The assistant's own connection, tried with one greeting in the user's Cell.
         let line = look::row(w, frame, 6.0);
         let l = lab.clone();
-        look::button(w, line, "Test real Fiote conversation", move |w| greet(w, &l, item));
+        look::button(w, line, "Test real Fiote conversation", move |w| {
+            greet(w, &l, item)
+        });
         let l = lab.clone();
-        look::button(w, line, "Cancel conversation test", move |w| stop_greeting(w, &l));
+        look::button(w, line, "Cancel conversation test", move |w| {
+            stop_greeting(w, &l)
+        });
         look::paragraph(w, frame, look::SMALL, look::MUTED, GREETING_NOTE);
 
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
         let (page, l) = (lab.page, lab.clone());
-        look::bound_button(w, line, "Sand resources", move |w| Arc::from(if w.get(page) == Page::Resources { "Hide Sand resources" } else { "Sand resources" }), move |w| {
-            if w.peek(page) == Some(Page::Resources) {
-                w.set(page, Page::Results);
-            } else {
-                read_resources(w, &l);
-                w.set(page, Page::Resources);
-            }
-        });
-        // The table's own controls, while it shows.
+        look::bound_button(
+            w,
+            line,
+            "Sand resources",
+            move |w| {
+                Arc::from(if w.get(page) == Page::Resources {
+                    "Hide Sand resources"
+                } else {
+                    "Sand resources"
+                })
+            },
+            move |w| {
+                if w.peek(page) == Some(Page::Resources) {
+                    w.set(page, Page::Results);
+                } else {
+                    read_resources(w, &l);
+                    w.set(page, Page::Resources);
+                }
+            },
+        );
         let (sort, from, table) = (lab.sort, lab.from, lab.table);
         let controls = look::row(w, line, 6.0);
         w.effect(move |w| {
@@ -666,15 +963,26 @@ fn builder(lab: Rc<Lab>) -> Builder {
 
         let status = lab.status;
         look::status(w, frame, STATUS, move |w| w.get(status));
-        // The lines: the run's progress and results, or the resource table's page.
-        let body = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(2.0).scroll_y(), Visual::NONE);
+        let body = w.node(
+            frame,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(2.0)
+                .scroll_y(),
+            Visual::NONE,
+        );
         let lines = lab.lines;
         w.effect(move |w| {
             let shown: Vec<Arc<str>> = match w.get(page) {
                 Page::Results => w.get(lines).to_vec(),
                 Page::Resources => {
                     let (table, sort, from) = (w.get(table), w.get(sort), w.get(from));
-                    resources::lines(&table, sort, from).iter().map(|l| Arc::from(l.as_str())).collect()
+                    resources::lines(&table, sort, from)
+                        .iter()
+                        .map(|l| Arc::from(l.as_str()))
+                        .collect()
                 }
             };
             w.untrack(|w| {
@@ -692,16 +1000,45 @@ mod tests {
 
     #[test]
     fn the_runs_lines_are_read_as_progress() {
-        assert_eq!(Progress::read("lince-interface: case 2 of 6: edit_panel_usable_bounds"), Some(Progress::Case { index: 2, total: 6, name: "edit_panel_usable_bounds".into() }));
-        assert_eq!(Progress::read("lince-interface: showoff failed: /tmp/x/showoff.case:12: no button “Run”"), Some(Progress::Failed { name: "showoff".into(), reason: "/tmp/x/showoff.case:12: no button “Run”".into() }));
+        assert_eq!(
+            Progress::read("lince-interface: case 2 of 6: edit_panel_usable_bounds"),
+            Some(Progress::Case {
+                index: 2,
+                total: 6,
+                name: "edit_panel_usable_bounds".into()
+            })
+        );
+        assert_eq!(
+            Progress::read(
+                "lince-interface: showoff failed: /tmp/x/showoff.case:12: no button “Run”"
+            ),
+            Some(Progress::Failed {
+                name: "showoff".into(),
+                reason: "/tmp/x/showoff.case:12: no button “Run”".into()
+            })
+        );
         assert_eq!(Progress::read("something else"), None);
         assert_eq!(Progress::read("lince-interface: case two of 6: x"), None);
         let mut seen = Seen::default();
         assert!(seen.lines().is_empty());
-        seen.take(Progress::Case { index: 2, total: 6, name: "edit_panel_usable_bounds".into() });
-        seen.take(Progress::Failed { name: "showoff".into(), reason: "x.case:12: no button".into() });
+        seen.take(Progress::Case {
+            index: 2,
+            total: 6,
+            name: "edit_panel_usable_bounds".into(),
+        });
+        seen.take(Progress::Failed {
+            name: "showoff".into(),
+            reason: "x.case:12: no button".into(),
+        });
         let lines: Vec<String> = seen.lines().iter().map(|l| l.to_string()).collect();
-        assert_eq!(lines, ["Case 2 of 6 · 1 failed", "edit panel usable bounds", "Failed: showoff: x.case:12: no button"]);
+        assert_eq!(
+            lines,
+            [
+                "Case 2 of 6 · 1 failed",
+                "edit panel usable bounds",
+                "Failed: showoff: x.case:12: no button"
+            ]
+        );
     }
 
     #[test]
@@ -715,33 +1052,64 @@ mod tests {
         });
         let (status, lines) = report_lines("Edit checks", &report);
         assert_eq!(status, "Edit checks: 2 / 4 · 1 failed · stopped");
-        assert_eq!(lines, [
-            "Failed: b: cases/b.case:7: no button “Run”",
-            "[edit-panel-geometry] institute/trails/Lince.lingua:40",
-            "sands.square · 1024 placed · 512 within 20 ms · an empty frame 0.50 ms",
-            "1024 Sands · mean 21.25 ms · worst 30.00 ms",
-            "Kept for reading: /tmp/lince-drive-1-2",
-        ]);
-        assert_eq!(report_lines("Run", &json!({})), ("Run: 0 / 0 · 0 failed".to_string(), Vec::new()));
+        assert_eq!(
+            lines,
+            [
+                "Failed: b: cases/b.case:7: no button “Run”",
+                "[edit-panel-geometry] institute/trails/Lince.lingua:40",
+                "sands.square · 1024 placed · 512 within 20 ms · an empty frame 0.50 ms",
+                "1024 Sands · mean 21.25 ms · worst 30.00 ms",
+                "Kept for reading: /tmp/lince-drive-1-2",
+            ]
+        );
+        assert_eq!(
+            report_lines("Run", &json!({})),
+            ("Run: 0 / 0 · 0 failed".to_string(), Vec::new())
+        );
     }
 
     #[test]
     fn a_greetings_report_reads_as_a_status_and_lines() {
         let report = json!({ "outcome": "passed", "stage": "persistence", "detail": "Completed assistant reply and user message read back from storage", "provider": "local", "model": "small", "reasoning": "low", "tools_enabled": false, "elapsed_ms": 1200, "reply": "Hello!", "persisted": true });
         let (status, lines) = greeting_lines(&report);
-        assert_eq!(status, "Fiote conversation: passed · Completed assistant reply and user message read back from storage");
+        assert_eq!(
+            status,
+            "Fiote conversation: passed · Completed assistant reply and user message read back from storage"
+        );
         assert_eq!(&*lines[0], "Connection: local · small · reasoning low");
         assert_eq!(&*lines[1], "Stage: persistence · 1200 ms");
-        assert_eq!(&*lines[2], "Model tools: disabled · reply kept in the conversation: yes");
+        assert_eq!(
+            &*lines[2],
+            "Model tools: disabled · reply kept in the conversation: yes"
+        );
         assert_eq!(&*lines[3], "Reply: Hello!");
-        assert_eq!(greeting_lines(&json!({ "outcome": "failed" })).1.len(), 3, "no reply, no reply line");
+        assert_eq!(
+            greeting_lines(&json!({ "outcome": "failed" })).1.len(),
+            3,
+            "no reply, no reply line"
+        );
     }
 
     #[test]
     fn the_stress_case_reads_with_the_panels_values() {
-        let case = super::super::case::parse("stress.case", &stress_case(40, 32_768)).expect("the case reads");
-        assert_eq!(case.steps.last().map(|l| &l.step), Some(&super::super::case::Step::Stress("Square".into(), 40.0, 32_768)));
-        assert_eq!(Selection::All.suite(), Some("all,lifecycle,components,resources"));
-        assert!(SELECTIONS.iter().all(|s| s.suite().is_some() != (*s == Selection::Stress)));
+        let case = super::super::case::parse("stress.case", &stress_case(40, 32_768))
+            .expect("the case reads");
+        assert_eq!(
+            case.steps.last().map(|l| &l.step),
+            Some(&super::super::case::Step::Stress(
+                "Square".into(),
+                40.0,
+                32_768
+            ))
+        );
+        assert_eq!(
+            Selection::All.suite(),
+            Some("all,lifecycle,components,resources")
+        );
+        assert!(
+            SELECTIONS
+                .iter()
+                .all(|s| s.suite().is_some() != (*s == Selection::Stress))
+        );
     }
 }

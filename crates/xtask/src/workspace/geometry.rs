@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: struct Glb, fn local_place, fn globe, fn castle.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 186.
-// - [review: §5 Panics] Check expect invariants and diagnostic context. Sites expect (41, 45).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   37, 45, 95, 101, 142, 186.
 
 use std::borrow::Cow;
 

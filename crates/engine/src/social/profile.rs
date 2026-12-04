@@ -1,32 +1,4 @@
 // non-lean-yet
-// Scope: fn validate_delegation, fn validate_ending_delegation, fn validate_delegation_for, fn
-//   validate_profile.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 102, 196, 199,
-//   204, 206, 238, 252, 282, 325, 345, 448, 543, 578, 628, 692, 737, 762, 808, 868, 882, 908, 940,
-//   943, 970, 987, 997.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 573, 695,
-//   697, 725, 801, 918.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   29, 246, 247, 252, 965, 994, 1024.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 150.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 29, 188, 246, 252, 339, 345, 347, 348, 404, 405, 424, 440, 450, 506, 510, 517,
-//   518, 569, 609, 643, 644, 645, 686, 721, 726, 764, 837, 838, 842, 860, 861, 882, 924, 965, 994,
-//   995, 996, 1024, 1025, 1026.
-// - [Clippy probe: clippy::manual_is_variant_and] called `.ok().is_some_and(..)` on a `Result`
-//   value. Sites 881.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 573, 695, 697, 725, 801, 918.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option`
-//   value. Sites 184.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 312.
-// - [Clippy probe: clippy::nonminimal_bool] this boolean expression can be simplified. Sites 56.
-// - [Clippy probe: clippy::unnecessary_sort_by] consider using `sort_by_key`. Sites 183.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   312.
-// - [rustc probe: unreachable_pub] unreachable `pub` item. Sites 3, 72.
 
 use super::*;
 
@@ -129,10 +101,13 @@ pub fn validate_profile(doc: &Profile, now: i64) -> Result<(), EngineError> {
     }
     validate_fields(&doc.fields)?;
     for claim in &doc.fields.claims {
-        if claim.statement.descriptor.subject != nucleus::trust_analysis::Identity::Organ(doc.authority.organ.clone())
+        if claim.statement.descriptor.subject
+            != nucleus::trust_analysis::Identity::Organ(doc.authority.organ.clone())
             || claim.statement.issued_at > doc.issued_at
         {
-            return Err(invalid("A profile claim must describe this Organ and exist at the profile's issue time"));
+            return Err(invalid(
+                "A profile claim must describe this Organ and exist at the profile's issue time",
+            ));
         }
     }
     if nucleus::json::encoded_len(doc)? > MAX_PROFILE_BYTES
@@ -161,7 +136,9 @@ fn validate_fields(fields: &ProfileFields) -> Result<(), EngineError> {
     Ok(())
 }
 
-fn validate_claims(claims: &[nucleus::trust_analysis::claims::Document]) -> Result<(), EngineError> {
+fn validate_claims(
+    claims: &[nucleus::trust_analysis::claims::Document],
+) -> Result<(), EngineError> {
     use nucleus::trust_analysis::{claims::Authorship, contacts::Audience};
     if claims.len() > 4 || nucleus::json::encoded_len(claims)? > 10240 {
         return Err(invalid(
@@ -173,13 +150,25 @@ fn validate_claims(claims: &[nucleus::trust_analysis::claims::Document]) -> Resu
         claim.validate().map_err(invalid)?;
         if !matches!(claim.statement.audience, Audience::Public)
             || !series.insert(claim.statement.series().map_err(invalid)?)
-            || !crate::trust::verify_bytes_strict(&claim.public_key, &claim.signing_bytes().map_err(invalid)?, &claim.signature)
+            || !crate::trust::verify_bytes_strict(
+                &claim.public_key,
+                &claim.signing_bytes().map_err(invalid)?,
+                &claim.signature,
+            )
         {
-            return Err(invalid("Use distinct, validly signed public claims; selected-audience claims cannot be included in a public profile"));
+            return Err(invalid(
+                "Use distinct, validly signed public claims; selected-audience claims cannot be included in a public profile",
+            ));
         }
         if let Authorship::Generated { permit, .. } = &claim.statement.authorship {
-            if !crate::trust::verify_bytes_strict(&permit.public_key, &permit.signing_bytes().map_err(invalid)?, &permit.signature) {
-                return Err(invalid("The generated claim's original publication permit is invalid"));
+            if !crate::trust::verify_bytes_strict(
+                &permit.public_key,
+                &permit.signing_bytes().map_err(invalid)?,
+                &permit.signature,
+            ) {
+                return Err(invalid(
+                    "The generated claim's original publication permit is invalid",
+                ));
             }
         }
     }
@@ -270,7 +259,15 @@ pub(super) fn profile_editor(state: &Value) -> Value {
         })
         .map(|(_, doc)| &doc["fields"]);
     let mut conflicts = Vec::new();
-    for key in ["name", "description", "area", "contact", "avatar", "banner", "claims"] {
+    for key in [
+        "name",
+        "description",
+        "area",
+        "contact",
+        "avatar",
+        "banner",
+        "claims",
+    ] {
         let mut changed = Vec::new();
         for (_, doc) in &heads {
             let value = &doc["fields"][key];
@@ -835,8 +832,14 @@ impl Engine {
             let organ = store::organs::local(&self.store.pool)
                 .await?
                 .ok_or_else(|| invalid("No local Organ"))?;
-            if fields.claims.iter().any(|claim| claim.statement.descriptor.subject != nucleus::trust_analysis::Identity::Organ(organ.uid.clone()) || claim.statement.issued_at > now.timestamp()) {
-                return Err(invalid("Select already-issued claims describing this Organ; member history is separate"));
+            if fields.claims.iter().any(|claim| {
+                claim.statement.descriptor.subject
+                    != nucleus::trust_analysis::Identity::Organ(organ.uid.clone())
+                    || claim.statement.issued_at > now.timestamp()
+            }) {
+                return Err(invalid(
+                    "Select already-issued claims describing this Organ; member history is separate",
+                ));
             }
             let mut state =
                 store::records::get_extension(&self.store.pool, &organ.uid, PROFILE_NAMESPACE)

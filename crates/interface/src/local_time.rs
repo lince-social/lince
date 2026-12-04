@@ -14,12 +14,18 @@ const CHECK_NS: u64 = 60_000_000_000;
 /// system's zone (`chrono::Local`: `TZ`, else `/etc/localtime`); 0 for an instant out of range.
 pub fn offset_at(ms: i64) -> i32 {
     use chrono::TimeZone;
-    chrono::Local.timestamp_millis_opt(ms).single().map_or(0, |t| t.offset().local_minus_utc())
+    chrono::Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map_or(0, |t| t.offset().local_minus_utc())
 }
 
 /// What tells a change of zone: the device's zone and its offset now.
 fn mark() -> (Option<String>, i32) {
-    (crate::life::device_zone(), offset_at(chrono::Utc::now().timestamp_millis()))
+    (
+        crate::life::device_zone(),
+        offset_at(chrono::Utc::now().timestamp_millis()),
+    )
 }
 
 /// Gives Content the local zone and keeps it current.

@@ -209,7 +209,6 @@ impl FrequencyCompileError {
     ) -> Self {
         Self {
             kind,
-            // Paths are static pointers or end in an ASCII LocalId.
             path: FailurePath::new(path).expect("internal Frequency paths are valid JSON pointers"),
             message: message.into(),
         }

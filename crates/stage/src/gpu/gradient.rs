@@ -33,30 +33,31 @@ const RECT_BRANCH: &str = "} else if kind == KIND_RECT || kind == KIND_SHADOW ||
 const PICKER_VARYINGS: &str = "        if kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {\n            picker_varyings(&out, prim, opacity);\n        }";
 
 const SPLICES: &[Splice] = &[
-    // The kind's and the mode's numbers.
-    Splice { find: "const KIND_SCRIM: u32 = 10u;", times: 1, with: "const KIND_SCRIM: u32 = 10u;\nconst KIND_GRADIENT: u32 = 7u;" },
-    Splice { find: "const MODE_PICKER: u32 = 6u;", times: 1, with: "const MODE_GRADIENT: u32 = 7u;\nconst MODE_PICKER: u32 = 6u;" },
-    // Both vertex paths (spatial and flat) take a gradient through the rectangle's branch.
+    Splice {
+        find: "const KIND_SCRIM: u32 = 10u;",
+        times: 1,
+        with: "const KIND_SCRIM: u32 = 10u;\nconst KIND_GRADIENT: u32 = 7u;",
+    },
+    Splice {
+        find: "const MODE_PICKER: u32 = 6u;",
+        times: 1,
+        with: "const MODE_GRADIENT: u32 = 7u;\nconst MODE_PICKER: u32 = 6u;",
+    },
     Splice {
         find: RECT_BRANCH,
         times: 2,
         with: "} else if kind == KIND_RECT || kind == KIND_SHADOW || kind == KIND_SCRIM || kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE || kind == KIND_GRADIENT {",
     },
-    // … and there, after the rectangle's varyings, the gradient's own.
     Splice {
         find: PICKER_VARYINGS,
         times: 2,
         with: "        if kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {\n            picker_varyings(&out, prim, opacity);\n        }\n        if kind == KIND_GRADIENT {\n            gradient_varyings(&out, style);\n        }",
     },
-    // The varyings: the direction in `border` (a gradient draws no border), the mode. An angle
-    // that is not a finite, moderate number is 0 (NaN fails the comparison).
     Splice {
         find: "fn hsv_to_rgb(h: f32, s: f32, v: f32) -> vec3<f32> {",
         times: 1,
         with: "fn gradient_varyings(out: ptr<function, VsOut>, style: Style) {\n    let a = select(0.0, style.params.x, abs(style.params.x) < 1.0e6);\n    (*out).border = vec4<f32>(cos(a), sin(a), 0.0, 0.0);\n    (*out).info.y = MODE_GRADIENT;\n}\n\nfn hsv_to_rgb(h: f32, s: f32, v: f32) -> vec3<f32> {",
     },
-    // The fragment mode: the rectangle's coverage; the colour by how far along the direction the
-    // fragment lies between the box's two extreme corners.
     Splice {
         find: "    } else if mode == MODE_TEXTURE {",
         times: 1,
@@ -79,7 +80,8 @@ pub fn spliced(source: &str) -> Option<String> {
 
 /// Whether gradients are drawn in this run: the gate is open and the splice fits the shader.
 pub fn drawn() -> bool {
-    lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT) && spliced(super::shaders::PRIM_WGSL).is_some()
+    lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT)
+        && spliced(super::shaders::PRIM_WGSL).is_some()
 }
 
 /// `source` as this run translates it: with the gradient when [`drawn`], else unchanged.
@@ -98,14 +100,25 @@ mod tests {
     fn the_splice_fits_the_shader_and_leaves_the_rest_as_it_is() {
         let src = super::super::shaders::PRIM_WGSL;
         let out = spliced(src).expect("every splice finds its line in prim.wgsl");
-        assert!(out.contains("const KIND_GRADIENT: u32 = 7u;") && out.contains("const MODE_GRADIENT: u32 = 7u;"));
-        assert_eq!(out.matches("kind == KIND_GRADIENT").count(), 4, "two branches, two varyings");
+        assert!(
+            out.contains("const KIND_GRADIENT: u32 = 7u;")
+                && out.contains("const MODE_GRADIENT: u32 = 7u;")
+        );
+        assert_eq!(
+            out.matches("kind == KIND_GRADIENT").count(),
+            4,
+            "two branches, two varyings"
+        );
         assert_eq!(out.matches("fn gradient_varyings(").count(), 1);
         assert_eq!(out.matches("mode == MODE_GRADIENT").count(), 1);
-        // Nothing of the file is lost: every line of it is still there, in order.
         let mut rest = out.as_str();
-        for line in src.lines().filter(|l| !l.trim().is_empty() && !l.contains("KIND_PICKER_HUE {")) {
-            let at = rest.find(line).unwrap_or_else(|| panic!("the splice lost `{line}`"));
+        for line in src
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.contains("KIND_PICKER_HUE {"))
+        {
+            let at = rest
+                .find(line)
+                .unwrap_or_else(|| panic!("the splice lost `{line}`"));
             rest = &rest[at + line.len()..];
         }
         assert_eq!(lince_wire::Kind::Gradient as u32, KIND_GRADIENT);
@@ -113,7 +126,17 @@ mod tests {
 
     #[test]
     fn a_shader_the_splice_does_not_fit_is_left_alone() {
-        let src = super::super::shaders::PRIM_WGSL.replacen("const KIND_SCRIM: u32 = 10u;", "const KIND_SCRIM: u32 = 10u; ", 1).replacen("} else if mode == MODE_TEXTURE {", "} else if mode == MODE_TEXTURE  {", 1);
+        let src = super::super::shaders::PRIM_WGSL
+            .replacen(
+                "const KIND_SCRIM: u32 = 10u;",
+                "const KIND_SCRIM: u32 = 10u; ",
+                1,
+            )
+            .replacen(
+                "} else if mode == MODE_TEXTURE {",
+                "} else if mode == MODE_TEXTURE  {",
+                1,
+            );
         assert!(spliced(&src).is_none());
     }
 
@@ -121,10 +144,17 @@ mod tests {
     #[test]
     fn the_spliced_shader_translates() {
         for spatial in [false, true] {
-            let src = spliced(&super::super::shaders::prim_source_for_file(spatial, super::super::shaders::prim_class::ALL)).expect("fits");
-            let checked = super::super::shaders::check(&src, "prim.wgsl (gradient)").expect("valid WGSL");
-            super::super::shaders::to_spirv(&checked, naga::ShaderStage::Vertex, "vs_main").expect("vertex");
-            super::super::shaders::to_spirv(&checked, naga::ShaderStage::Fragment, "fs_main").expect("fragment");
+            let src = spliced(&super::super::shaders::prim_source_for_file(
+                spatial,
+                super::super::shaders::prim_class::ALL,
+            ))
+            .expect("fits");
+            let checked =
+                super::super::shaders::check(&src, "prim.wgsl (gradient)").expect("valid WGSL");
+            super::super::shaders::to_spirv(&checked, naga::ShaderStage::Vertex, "vs_main")
+                .expect("vertex");
+            super::super::shaders::to_spirv(&checked, naga::ShaderStage::Fragment, "fs_main")
+                .expect("fragment");
         }
     }
 }

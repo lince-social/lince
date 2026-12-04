@@ -9,6 +9,8 @@ Use native multi-selection to apply a visual or shape edit to the captured occur
 
 - [ ] In B40 edit two of three copies and reopen. The unselected copy keeps its original shape and appearance.
 
+**Laboratory showcase.** Use [Place this definition](005-reuse-a-definition-from-another-document.lingua) to put three copies of one lamp housing side by side. Select two. Before applying a shape edit, use the scope control to see which housings **Selected objects** and **Edit shared definition** would affect. Apply to the selected pair. One undo restores their original shared geometry and preserves all three placements. Redo and reopen for the B40 check.
+
 ## Implementation references
 
 [Native mesh and room authoring](../features/Geometry.lingua) · [07.T07](../features/Geometry.lingua#task-07t07)

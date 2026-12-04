@@ -342,7 +342,7 @@ its hand-off is a section of `crates/interface/HANDOFF.md`.
    The ontology's queries are closed with "not answered yet".
 
 6. **Measured: typing through the adapter** (`adapter::live_tests::keystroke_cost_through_document_updates`,
-   debug build, under the measuring lock after a quiet wait, 24 November 21:58–21:59; 120
+   debug build, after a quiet wait, 24 November 21:58–21:59; 120
    keystrokes per round, one character each into the middle of a 100 KB body; three rounds):
 
    | Per keystroke | Round 1 | Round 2 | Round 3 (disturbed) |
@@ -408,7 +408,7 @@ S9 (keys reach the program by a non-blocking write).
    that cannot start (its shell missing, its directory missing) says why in the terminal and
    ends with 127 (not found) or 126.
 
-5. **Measured** (25 November 20:16–20:18, under the measuring lock after a 30 s quiet wait;
+5. **Measured** (25 November 20:16–20:18, after a 30 s quiet wait;
    lince-interface's test build with the Program's frame-path overrides (components and content at
    opt-level 3), transport at opt-level 0; load average 5.3–6.6 with the owner's Lince using about
    2.6 cores at nice 0, package 90–92 °C, 2.6–3.3 GHz; `target/next-backend/measure/terminal-1`):
@@ -505,7 +505,7 @@ pickup, gossip, saved searches, transfers, blob copies, plugin sync).
    whatever gives it peers announces a change (a contact added, a device paired, a message
    received). With peers its interval and passes are as before. The hourly roster renewal still
    runs, within 5 minutes of due.
-6. **Measured** (`crates/cell/scripts/measure-idle.sh`, under the lock after a 341 s quiet
+6. **Measured** (`tests/idle.rs` of lince-cell, after a 341 s quiet
    wait, 26 November 01:55–02:02; ambient: load 4.2 → 0.5, GPU busy 12 % → 4 %, mean 2.5 → 1.5
    GHz, package 51–57 °C; a copy of the development Cell, `LINCE_DISCOVERY_INTERNET=0`, 15 s
    settle, 20 s window, round robin, three runs each; `target/next-backend/measure/backend-idle-r4`):
@@ -669,7 +669,7 @@ run it. Where each change stands, what was compiled, what to run first and what 
   member's summary fields, and the Record `links` include gives the links; "full rows for the Live
   members, by key" needs a key list in `Demand` beside the window.
 - **Signed journaled edits** for authenticated remote sessions, and lanes (D2) as separate queues.
-- **D8, remeasurement** in an optimised build under the measuring lock.
+- **D8, remeasurement** in an optimised build on a quiet machine.
 
 ## Failures found that predate package D (left for the owner)
 

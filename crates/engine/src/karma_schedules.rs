@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: fn invalid, fn fingerprint, fn request, fn sqlx_update_group.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 63, 64, 285, 287,
-//   316, 336, 347, 426, 427, 429, 432, 497.
-// - [review: §3 Ownership] Check that these inputs can be borrowed without changing ownership
-//   semantics. Sites cancel_karma_schedule:request_id → &str (511), cancel_karma_schedule:uid →
-//   &str (509), retry_karma_schedule:request_id → &str (562), retry_karma_schedule:uid → &str
-//   (559), save_karma_schedule_with_stage:inputs → &[T] (201),
-//   save_karma_schedule_with_stage:request_id → &str (202).
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 233, 342.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 15.
 
 use chrono::{DateTime, Utc};
 use nucleus::karma::rule_field::{RuleConsequence, RuleFieldKind, RuleIdentity};
@@ -100,7 +87,11 @@ impl Engine {
             let rule = store::recurrence::get(&self.store.pool, &boundary.rule)
                 .await?
                 .ok_or_else(|| invalid("Schedule Rule is missing"))?;
-            self.refuse_unreadable_karma_inputs(actor, &[crate::karma_transfer_effects::target(&rule).into()]).await?;
+            self.refuse_unreadable_karma_inputs(
+                actor,
+                &[crate::karma_transfer_effects::target(&rule).into()],
+            )
+            .await?;
         }
         Ok(())
     }
@@ -205,7 +196,10 @@ impl Engine {
         actor: Option<&str>,
         now: DateTime<Utc>,
     ) -> Result<ActionOutcome, EngineError> {
-        Box::pin(self.save_karma_schedule_with_stage(uid, expected, name, inputs, request_id, actor, now, None)).await
+        Box::pin(self.save_karma_schedule_with_stage(
+            uid, expected, name, inputs, request_id, actor, now, None,
+        ))
+        .await
     }
 
     pub(crate) async fn save_karma_schedule_with_stage(
@@ -333,15 +327,27 @@ impl Engine {
             let target = match self.transfer_rule_anchor(&consequences, actor).await? {
                 Some(anchor) => {
                     let logical = self.resolve_karma_transfer(&input.target).await?;
-                    if consequences.iter().any(|effect| effect.transfer_target() != Some(logical.as_str())) {
-                        return Err(invalid("Scheduled Transfer consequences must name the selected target"));
+                    if consequences
+                        .iter()
+                        .any(|effect| effect.transfer_target() != Some(logical.as_str()))
+                    {
+                        return Err(invalid(
+                            "Scheduled Transfer consequences must name the selected target",
+                        ));
                     }
                     anchor
                 }
                 None => {
-                    let target = if let Some(previous) = previous.filter(|previous| previous.input.target == input.target) {
-                        store::recurrence::get(&self.store.pool, &previous.rule).await?.ok_or_else(|| invalid("Schedule Rule is missing"))?.record_uid
-                    } else { self.resolve(&input.target).await? };
+                    let target = if let Some(previous) =
+                        previous.filter(|previous| previous.input.target == input.target)
+                    {
+                        store::recurrence::get(&self.store.pool, &previous.rule)
+                            .await?
+                            .ok_or_else(|| invalid("Schedule Rule is missing"))?
+                            .record_uid
+                    } else {
+                        self.resolve(&input.target).await?
+                    };
                     self.authorize_rule_target(&target, actor).await?;
                     target
                 }
@@ -466,7 +472,11 @@ impl Engine {
                 source,
                 Gate::NonZero.as_text(),
                 RuleConsequence {
-                    target: consequences.iter().find_map(nucleus::karma::Consequence::transfer_target).unwrap_or(&target).into(),
+                    target: consequences
+                        .iter()
+                        .find_map(nucleus::karma::Consequence::transfer_target)
+                        .unwrap_or(&target)
+                        .into(),
                     consequences: consequences.as_slice().to_vec(),
                 }
                 .as_text(),
@@ -498,7 +508,9 @@ impl Engine {
             .await?;
             store::sqlx::query("INSERT INTO karma_schedule_boundary(uid, schedule_uid, revision, purpose, input, intended_at_ms, frequency_uid, rule_uid, current, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending')")
                 .bind(&boundary).bind(&uid).bind(revision).bind(input.purpose.as_str()).bind(serde_json::to_string(&input).map_err(EngineError::Json)?).bind(ms).bind(frequency_uid).bind(rule.uid).execute(&mut *tx).await?;
-            if let Some(stage) = stage { store::karma_stages::save_tx(&mut tx, &boundary, stage).await?; }
+            if let Some(stage) = stage {
+                store::karma_stages::save_tx(&mut tx, &boundary, stage).await?;
+            }
         }
         let data = serde_json::to_value(
             schedules::get_tx(&mut tx, &uid)

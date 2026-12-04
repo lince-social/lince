@@ -22,13 +22,13 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
+use lince_content::text::session::SaveStatus;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_scene::{Content, Pid, SceneOp, Text, Value};
-use lince_content::text::session::SaveStatus;
 use lince_insight::information;
 use lince_insight::source::{self, SourceDef};
 use lince_insight::{Insight, Kind};
+use lince_scene::{Content, Pid, SceneOp, Text, Value};
 
 use crate::adapter::rows::Interner;
 use crate::adding::NewItem;
@@ -55,7 +55,11 @@ pub fn is_default(_kind: &str) -> bool {
 
 /// Insight has no default elements: the marker alone.
 pub fn seed_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
-    vec![SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) }]
+    vec![SceneOp::Setting {
+        pid: workspace,
+        key: Text::from(SEEDED),
+        value: Some(Value::Bool(true)),
+    }]
 }
 
 pub fn starting_settings(_kind: &str) -> Settings {
@@ -81,20 +85,41 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     let insight = Insight::install(w);
     insight.set_park_session(w, session);
     let (information, inspection, influence) = (insight.clone(), insight.clone(), insight.clone());
-    w.set_ext(Rc::new(lince_component_hosts::InformationPage(Rc::new(move |w: &mut World, page: NodeIdx| information.information_page(w, page)))));
-    w.set_ext(Rc::new(lince_component_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
-    w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
-    // Parts other components host: a Record's source card (the Record card and the full view look it
-    // up) and, for the Sync Castle, its "Sources" section (SV5: previews, importing, the folder
-    // actions) after its folder syncs, as the old one, and "Sync activity" at its end.
-    let (card, sync, sources, hand) = (insight.clone(), insight.clone(), insight.clone(), insight.clone());
-    w.set_ext(Rc::new(lince_component_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
-    w.set_ext(Rc::new(lince_component_hosts::SyncSources(Rc::new(move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent)))));
-    w.set_ext(Rc::new(lince_component_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
-    // A media reference's preview, for the components that name one (a video's poster, an embedded card).
-    w.set_ext(Rc::new(lince_component_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
-        lince_insight::preview::resource_preview(w, parent, resource);
-    }))));
+    w.set_ext(Rc::new(lince_component_hosts::InformationPage(Rc::new(
+        move |w: &mut World, page: NodeIdx| information.information_page(w, page),
+    ))));
+    w.set_ext(Rc::new(lince_component_hosts::InspectionToggles(Rc::new(
+        move |w: &mut World, row: NodeIdx, workspace: u8| {
+            inspection.inspection_toggles(w, row, workspace)
+        },
+    ))));
+    w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(
+        move |w: &mut World, section: NodeIdx, workspace: u8| {
+            influence.influence_report(w, section, workspace)
+        },
+    ))));
+    let (card, sync, sources, hand) = (
+        insight.clone(),
+        insight.clone(),
+        insight.clone(),
+        insight.clone(),
+    );
+    w.set_ext(Rc::new(lince_component_hosts::RecordSourceCard(Rc::new(
+        move |w: &mut World, parent: NodeIdx, record: u64| {
+            card.record_source_card(w, parent, record)
+        },
+    ))));
+    w.set_ext(Rc::new(lince_component_hosts::SyncSources(Rc::new(
+        move |w: &mut World, parent: NodeIdx| sources.sources_section(w, parent),
+    ))));
+    w.set_ext(Rc::new(lince_component_hosts::SyncActivity(Rc::new(
+        move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent),
+    ))));
+    w.set_ext(Rc::new(lince_component_hosts::SourcePreview(Rc::new(
+        |w: &mut World, parent: NodeIdx, resource: &str| {
+            lince_insight::preview::resource_preview(w, parent, resource);
+        },
+    ))));
     let installed = Rc::new(Installed { insight });
     w.set_ext(installed.clone());
     let root = w.rt.root();
@@ -106,39 +131,44 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     let open_laboratory = w.rt.event_name(information::OPEN_LABORATORY);
     let import_through_sync = w.rt.event_name(lince_insight::sources::IMPORT_THROUGH_SYNC);
     w.within(root, |w| {
-        // "Import through Sync" on a browsed source (SV52): a new Sync Castle, whose Sources
-        // section opens the address the Source view last opened.
         w.listen(import_through_sync, move |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
                 hand.hand_source(address.clone());
                 let castle = crate::sync::SYNC;
-                let placement = crate::adding::new_placement(Content::Native { kind: Text::from(castle.kind) }, [0.0, 0.0], castle.size, castle.name);
-                crate::store::add(w, vec![NewItem { placement, area: None, settings: Vec::new() }]);
+                let placement = crate::adding::new_placement(
+                    Content::Native {
+                        kind: Text::from(castle.kind),
+                    },
+                    [0.0, 0.0],
+                    castle.size,
+                    castle.name,
+                );
+                crate::store::add(
+                    w,
+                    vec![NewItem {
+                        placement,
+                        area: None,
+                        settings: Vec::new(),
+                    }],
+                );
             }
         });
-        // A web page a source names (SV12): what a link dropped on the canvas becomes — the file
-        // components' chooser, which says what can show it.
         w.listen(open_link, |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
                 crate::files::canvas_drop(w, "text/uri-list", address.as_bytes());
             }
         });
-        // A media file a source names (SV56–SV58).
         w.listen(open_resource, |w, msg| {
             if let Some(resource) = msg.payload.downcast_ref::<Arc<str>>() {
                 open_resource_in(w, resource);
             }
         });
-        // The Laboratory (IF4): the driver's interface suite, apart from the user's data.
         w.listen(open_laboratory, |w, _| crate::driver::laboratory::open(w));
-        // Another source, in a view of its own that opens it (SV29, SV75).
         w.listen(open_source, |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
                 add_source(w, address);
             }
         });
-        // A Record of this Cell, by its uid (SV10, SV34): its id in this run, then the Record
-        // components' own event.
         w.listen(open_uid, move |w, msg| {
             if let Some(uid) = msg.payload.downcast_ref::<Arc<str>>() {
                 let id = uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid);
@@ -159,9 +189,26 @@ fn place_source(w: &mut World, address: &str, open: bool) {
     if address.len() > source::MAX_SAVED_BYTES {
         return;
     }
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(SOURCE) }, [0.0, 0.0], source::SIZE, "Source");
-    let settings = vec![(Text::from(ADDRESS), Value::Text(Text::from(address))), (Text::from(OPEN), Value::Bool(open))];
-    crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+    let placement = crate::adding::new_placement(
+        Content::Native {
+            kind: Text::from(SOURCE),
+        },
+        [0.0, 0.0],
+        source::SIZE,
+        "Source",
+    );
+    let settings = vec![
+        (Text::from(ADDRESS), Value::Text(Text::from(address))),
+        (Text::from(OPEN), Value::Bool(open)),
+    ];
+    crate::store::add(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings,
+        }],
+    );
 }
 
 pub const NO_RESOURCE: &str = "This reference names no address to open.";
@@ -178,10 +225,21 @@ enum Opens {
 }
 
 fn opens(media_type: &str) -> Opens {
-    let t = media_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let t = media_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     match &*t {
         "text/x-lingua" => Opens::Source,
-        _ if t.starts_with("audio/") || t.starts_with("video/") || t.starts_with("image/") || t.starts_with("model/") => Opens::Media,
+        _ if t.starts_with("audio/")
+            || t.starts_with("video/")
+            || t.starts_with("image/")
+            || t.starts_with("model/") =>
+        {
+            Opens::Media
+        }
         _ => Opens::Document,
     }
 }
@@ -190,17 +248,40 @@ fn opens(media_type: &str) -> Opens {
 /// its `uri` and `media_type` — at the centre of the view, as one user action.
 fn open_resource_in(w: &mut World, resource: &str) {
     let data: serde_json::Value = serde_json::from_str(resource).unwrap_or_default();
-    let (Some(uri), media_type) = (data["uri"].as_str().filter(|u| !u.is_empty()), data["media_type"].as_str().unwrap_or("")) else {
+    let (Some(uri), media_type) = (
+        data["uri"].as_str().filter(|u| !u.is_empty()),
+        data["media_type"].as_str().unwrap_or(""),
+    ) else {
         return w.notices.push(Arc::from(NO_RESOURCE));
     };
     match opens(media_type) {
         Opens::Source => place_source(w, uri, false),
-        Opens::Media => crate::media::embedded::place(w,resource),
+        Opens::Media => crate::media::embedded::place(w, resource),
         Opens::Document => {
             use lince_files::document;
-            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::DOCUMENT) }, [0.0, 0.0], document::SIZE, data["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Document"));
-            let settings = vec![(Text::from(crate::files::key::DOC_SOURCE), Value::Text(Text::from(uri)))];
-            crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+            let placement = crate::adding::new_placement(
+                Content::Native {
+                    kind: Text::from(crate::files::DOCUMENT),
+                },
+                [0.0, 0.0],
+                document::SIZE,
+                data["title"]
+                    .as_str()
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or("Document"),
+            );
+            let settings = vec![(
+                Text::from(crate::files::key::DOC_SOURCE),
+                Value::Text(Text::from(uri)),
+            )];
+            crate::store::add(
+                w,
+                vec![NewItem {
+                    placement,
+                    area: None,
+                    settings,
+                }],
+            );
         }
     }
 }
@@ -217,7 +298,10 @@ pub struct Restart {
 
 impl Restart {
     pub fn new(end: mpsc::Sender<()>) -> Restart {
-        Restart { wanted: Arc::default(), end }
+        Restart {
+            wanted: Arc::default(),
+            end,
+        }
     }
 
     /// The restart was asked for: after its normal exit the program starts its new file.
@@ -239,7 +323,12 @@ pub const RESTART_WAITS: &str = "The restart is still waiting for text to be sav
 /// The user's work is saved (IF19): no text field is composing, no change waits for the backend's
 /// answer, and every Record text is on disk (saved, or saved here and still syncing).
 pub(crate) fn work_saved(w: &World) -> bool {
-    w.fields.values().all(|f| !f.field.is_composing()) && w.store.pending_mutations() == 0 && w.store.sessions.values().all(|s| matches!(s.status, SaveStatus::Clean | SaveStatus::Journaled))
+    w.fields.values().all(|f| !f.field.is_composing())
+        && w.store.pending_mutations() == 0
+        && w.store
+            .sessions
+            .values()
+            .all(|s| matches!(s.status, SaveStatus::Clean | SaveStatus::Journaled))
 }
 
 /// Hears "Save and restart" (IF18): once the user's work is saved the run ends and the main
@@ -252,7 +341,6 @@ pub fn hear_restart(w: &mut World, session: bool, restart: Restart) {
     let waiting = Rc::new(Cell::new(false));
     w.within(root, |w| {
         w.listen(name, move |w, _| {
-            // One wait at a time; once asked, the program is on its way out.
             if session || restart.wanted() || waiting.replace(true) {
                 return;
             }
@@ -270,7 +358,9 @@ fn restart_when_saved(w: &mut World, restart: Restart, waiting: Rc<Cell<bool>>, 
         waiting.set(false);
         return w.notices.push(Arc::from(RESTART_WAITS));
     }
-    w.after(RESTART_RETRY_NS, move |w| restart_when_saved(w, restart, waiting, tries - 1));
+    w.after(RESTART_RETRY_NS, move |w| {
+        restart_when_saved(w, restart, waiting, tries - 1)
+    });
 }
 
 /// Starts the program again from `program` with this run's arguments, in this process's place
@@ -278,42 +368,79 @@ fn restart_when_saved(w: &mut World, restart: Restart, waiting: Rc<Cell<bool>>, 
 /// the new file could not be started, with why.
 pub fn start_again(program: &Path) -> std::io::Error {
     use std::os::unix::process::CommandExt;
-    std::process::Command::new(program).args(std::env::args_os().skip(1)).exec()
+    std::process::Command::new(program)
+        .args(std::env::args_os().skip(1))
+        .exec()
 }
 
 /// A Source view's settings as the saved scene holds them: a view that was saved never opens by
 /// itself again.
 pub fn source_settings(d: &SourceDef) -> Settings {
-    vec![(Text::from(ADDRESS), Value::Text(Text::from(&*d.address))), (Text::from(OPEN), Value::Bool(false))]
+    vec![
+        (Text::from(ADDRESS), Value::Text(Text::from(&*d.address))),
+        (Text::from(OPEN), Value::Bool(false)),
+    ]
 }
 
 /// A Source view from its saved settings: an address over its limit comes back empty (SV81).
 pub fn source_def(settings: &[(Text, Value)]) -> SourceDef {
     let find = |key: &str| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v);
     let address = match find(ADDRESS) {
-        Some(Value::Text(t)) if t.len() <= source::MAX_SAVED_BYTES && !t.contains('\0') => Arc::<str>::from(&**t),
+        Some(Value::Text(t)) if t.len() <= source::MAX_SAVED_BYTES && !t.contains('\0') => {
+            Arc::<str>::from(&**t)
+        }
         _ => Arc::from(""),
     };
-    SourceDef { address, open: matches!(find(OPEN), Some(Value::Bool(true))) }
+    SourceDef {
+        address,
+        open: matches!(find(OPEN), Some(Value::Bool(true))),
+    }
 }
 
 /// Declares item `item` of an Insight kind, the placement `pid` with `settings`: its builder from
 /// its settings, its settings watched for saving; false for another kind (or before Insight is
 /// installed).
-pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _ws: u8,
+) -> bool {
     if kind != SOURCE {
         return false;
     }
-    let Some(i) = w.ext::<Installed>() else { return false };
+    let Some(i) = w.ext::<Installed>() else {
+        return false;
+    };
     let insight = i.insight.clone();
-    w.add_item(item, title, i.insight.builder(Kind::Source(source_def(settings))));
-    crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| insight.source_settings(w, item).map(|d| source_settings(&d)).unwrap_or_default()));
+    w.add_item(
+        item,
+        title,
+        i.insight.builder(Kind::Source(source_def(settings))),
+    );
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |w: &mut World, item| {
+            insight
+                .source_settings(w, item)
+                .map(|d| source_settings(&d))
+                .unwrap_or_default()
+        }),
+    );
     true
 }
 
 /// Items removed: what Insight kept for them goes (SV85).
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     for &item in items {
         i.insight.close(w, item);
     }
@@ -325,12 +452,26 @@ mod tests {
 
     #[test]
     fn a_source_views_settings_round_trip_and_a_saved_view_does_not_open() {
-        let placed = vec![(Text::from(ADDRESS), Value::Text(Text::from("file:///trails/Lince.lingua#intro"))), (Text::from(OPEN), Value::Bool(true))];
+        let placed = vec![
+            (
+                Text::from(ADDRESS),
+                Value::Text(Text::from("file:///trails/Lince.lingua#intro")),
+            ),
+            (Text::from(OPEN), Value::Bool(true)),
+        ];
         let def = source_def(&placed);
-        assert!(def.open && &*def.address == "file:///trails/Lince.lingua#intro", "SV75");
+        assert!(
+            def.open && &*def.address == "file:///trails/Lince.lingua#intro",
+            "SV75"
+        );
         assert!(!source_def(&source_settings(&def)).open, "SV83");
         let long = "x".repeat(source::MAX_SAVED_BYTES + 1);
-        assert!(source_def(&[(Text::from(ADDRESS), Value::Text(Text::from(long.as_str())))]).address.is_empty(), "SV81");
+        assert!(
+            source_def(&[(Text::from(ADDRESS), Value::Text(Text::from(long.as_str())))])
+                .address
+                .is_empty(),
+            "SV81"
+        );
     }
 
     #[test]
@@ -340,7 +481,12 @@ mod tests {
         for media in ["audio/mpeg", "video/webm", "image/png", "model/gltf-binary"] {
             assert_eq!(opens(media), Opens::Media, "SV56, SV57: {media}");
         }
-        for other in ["application/pdf", "application/epub+zip", "application/zip", ""] {
+        for other in [
+            "application/pdf",
+            "application/epub+zip",
+            "application/zip",
+            "",
+        ] {
             assert_eq!(opens(other), Opens::Document, "SV58: {other}");
         }
     }

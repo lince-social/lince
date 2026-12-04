@@ -1,24 +1,4 @@
 // non-lean-yet
-// Scope: struct Scenario, struct Limits, fn default_rule_evaluations, struct Cell.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 199, 278, 288.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 424.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 98.
-// - [Clippy probe: clippy::manual_range_contains] manual `!RangeInclusive::contains`
-//   implementation. Sites 329.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 506, 539,
-//   559.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 198, 206, 488.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 27, 28, 30, 32, 33, 34, 55, 56, 58, 60, 61, 66,
-//   67, 68, 69, 74, 75, 76, 81, 82, 83, 84, 89, 90, 91, 92, 93, 98, 99, 100, 101, 103, 104, 106,
-//   107, 109, 110, 112, 113, 115, 116, 118, 119, 120, 122, 124, 125, 126, 128, 130, 131, 132, 134,
-//   135, 136, 137, 138, 139, 141, 142, 144, 145, 146, 147, 149, 150, 151, 152, 153, 155, 156, 158,
-//   159, 160, 161, 163, 164, 166, 167, 168, 169, 171, 172, 174, 175, 176, 178, 179, 180, 182, 183,
-//   198, 206, 488.
 
 use std::collections::BTreeSet;
 
@@ -118,7 +98,9 @@ pub struct Input {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Event {
-    CommandResponse { response: nucleus::command::CommandResponse },
+    CommandResponse {
+        response: nucleus::command::CommandResponse,
+    },
     AssumeLoan {
         timing: crate::loans::Timing,
     },
@@ -246,7 +228,10 @@ impl Scenario {
             || self.limits.pending_messages > 100_000
             || self.limits.rule_evaluations == 0
             || self.limits.rule_evaluations > 10_000_000
-            || self.limits.wall_time_ms.is_some_and(|millis| millis == 0 || millis > 43_200_000)
+            || self
+                .limits
+                .wall_time_ms
+                .is_some_and(|millis| millis == 0 || millis > 43_200_000)
         {
             return Err(invalid("limits"));
         }
@@ -330,8 +315,12 @@ impl Scenario {
                     }
                     validate_action(&invocation.action)?;
                 }
-                Event::AcceptInvitation { peer: Some(peer), .. }
-                | Event::RejectInvitation { peer: Some(peer), .. } => {
+                Event::AcceptInvitation {
+                    peer: Some(peer), ..
+                }
+                | Event::RejectInvitation {
+                    peer: Some(peer), ..
+                } => {
                     if peer == &input.cell || !cells.contains(peer) {
                         return Err(invalid("invitation peer"));
                     }
@@ -354,7 +343,12 @@ impl Scenario {
                     }
                 }
                 Event::CommandResponse { response } => {
-                    if response.command.len() > 256 || response.stdout.len() > 65_536 || response.stderr.len() > 65_536 { return Err("Command response exceeds input limits".into()); }
+                    if response.command.len() > 256
+                        || response.stdout.len() > 65_536
+                        || response.stderr.len() > 65_536
+                    {
+                        return Err("Command response exceeds input limits".into());
+                    }
                 }
                 Event::Restart {}
                 | Event::Online { .. }
@@ -365,10 +359,19 @@ impl Scenario {
                 | Event::ApplyReceivedTransfer { .. }
                 | Event::SettleReviewed { .. } => {}
                 Event::AssumeTransfer { assumption } => {
-                    if assumption.key.is_empty() || assumption.key.len() > 256
-                        || assumption.title.len() > 2_000 || !assumption.quantity.is_positive()
-                        || assumption.person.is_empty() || assumption.record.is_empty()
-                        || assumption.source.as_ref().is_some_and(|source| source.revision == 0 || source.transfer.is_empty() || source.promise.is_empty() || source.exchange.is_empty()) {
+                    if assumption.key.is_empty()
+                        || assumption.key.len() > 256
+                        || assumption.title.len() > 2_000
+                        || !assumption.quantity.is_positive()
+                        || assumption.person.is_empty()
+                        || assumption.record.is_empty()
+                        || assumption.source.as_ref().is_some_and(|source| {
+                            source.revision == 0
+                                || source.transfer.is_empty()
+                                || source.promise.is_empty()
+                                || source.exchange.is_empty()
+                        })
+                    {
                         return Err(invalid("Transfer assumption"));
                     }
                 }
@@ -512,7 +515,8 @@ pub fn validate_action(action: &Action) -> crate::Result<()> {
         Action::ChangeRecord { request } => crate::proposal::validate_mutation(&request.mutation),
         Action::EditRecordText { head, body, .. } => {
             if head.as_ref().is_some_and(|value| value.len() > 65_536)
-                || body.as_ref().is_some_and(|value| value.len() > 262_144) {
+                || body.as_ref().is_some_and(|value| value.len() > 262_144)
+            {
                 Err("Proposed text change exceeds its size limit".into())
             } else {
                 Ok(())

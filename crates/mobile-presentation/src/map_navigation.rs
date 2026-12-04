@@ -71,7 +71,6 @@ impl Panel {
         &self,
         world: &World,
     ) -> Result<[String; CONFIGURATION_FIELDS], String> {
-        // A composing editor blocks settings actions, including edits to the search query.
         value(world, self.query)?;
         let mut values = [const { String::new() }; CONFIGURATION_FIELDS];
         for (text, entity) in values.iter_mut().zip(self.configuration_fields) {

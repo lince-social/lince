@@ -4,17 +4,16 @@ The protocol side of Lince's interface core: other programs' windows (Wayland, a
 through Xwayland), on Smithay 0.7, driven from the Stage thread. Read with
 [`DECISIONS.md`](DECISIONS.md) (every gap, deviation and reading, numbered); this file says where
 the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 6
-from 26 November evening (rounds 1–5 before). Shared rules:
-`.agents/reports/interface-architecture/07-workstreams.md`. The glue in
+from 26 November evening (rounds 1–5 before). The glue in
 `crates/interface/src/programs.rs` is this workstream's too, by `main`'s standing permission (the
-Program edits that file as well: exact edits only, commits through 07 §5's guarded form).
+Program edits that file as well: exact edits only).
 
 ## 1. What it is and where it sits
 
 - **Design:** `04c-rendering-core.md` C7 (application windows), C10 (presentation) and C12
   (input targets); `02d-paint-compositing.md` Part 9; `02e-input-spatial.md` Part 10; examples
   `05c` (compositing), `05d` (input), `05m` (desktop). Park mode's rule (the owner, 25 November,
-  `05-staged-plan.md` "Programs' windows keep their native performance"): a program inside Lince
+  "Programs' windows keep their native performance"): a program inside Lince
   runs as well as under a good compositor, whatever the canvas does.
 - **Shape (P-01, P-02):** a library, not a loop. `Compositor::poll_fd()` goes into the Stage's
   epoll; the Stage calls `dispatch()`, takes `Event`s with `take_events`, answers with calls
@@ -45,7 +44,7 @@ Globals offered (all on the Stage thread):
 | Scale | `wp_fractional_scale_manager_v1` (X-05) | `set_surface_scale` per tree |
 | Capture | `ext_image_capture_source_v1` (output, toplevel), `ext_image_copy_capture_v1`, `zwlr_screencopy_v1` v3, `ext_foreign_toplevel_list_v1` (C-01..C-03) | private by default; capability-gated (X-04) |
 
-Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in use, package
+Hot-path costs measured in round 2 (`fast` profile, desktop in use, package
 90–94 °C; `target/next-compositor/measure/`): a commit 7.6 µs, a commit among 30 windows
 11.2 µs, a key with the Stage's masks 1.7 µs, idle dispatch 0.6 µs.
 
@@ -84,16 +83,12 @@ Niri). Recorded in §7 "Round 3".
 
 ## 4. Build, test, measure
 
-All cargo runs go through the shared guard, two jobs, this workstream's own target directory
-(07 §3–4). The crate does not depend on the engine, so no compiler wrapper is needed.
+The crate does not depend on the engine, so no compiler wrapper is needed.
 
 ```sh
-G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-compositor \
-  CARGO_BUILD_JOBS=2 $G/cargo-guarded.sh compositor test -p lince-compositor
+nix develop .#interface -c cargo test -p lince-compositor
 # clippy, warnings are errors in the workspace
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-compositor \
-  CARGO_BUILD_JOBS=2 $G/cargo-guarded.sh compositor clippy -p lince-compositor --all-targets
+nix develop .#interface -c cargo clippy -p lince-compositor --all-targets
 ```
 
 - Tests use real `wayland-client` connections over socket pairs on the test thread (T-01,
@@ -102,28 +97,25 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   patience of a drop that never finishes. `tests/late.rs` covers objects programs make late.
   `tests/capture.rs`'s grim test needs `grim` and skips without it. The harness's data source
   writes more than 32 KiB from a thread of its own (the reader runs on the test thread).
-- **Benchmarks** (`tests/bench.rs`, ignored by default) time the compositor's side only. Run
-  under the measuring lock (07 §4), `fast` profile, launched directly:
+- **Benchmarks** (`tests/bench.rs`, compiled only with `--features measure` and ignored even
+  then) time the compositor's side only. `fast` profile, launched directly:
 
   ```sh
-  nix develop .#interface -c env CARGO_TARGET_DIR=…/target/next-compositor CARGO_BUILD_JOBS=2 \
-    $G/cargo-guarded.sh compositor test --profile fast -p lince-compositor --test bench --no-run
-  # then, holding the lock, run the printed test binary directly:
+  nix develop .#interface -c cargo test --profile fast -p lince-compositor --features measure --test bench --no-run
+  # then run the printed test binary directly:
   <binary> --ignored --nocapture --test-threads 1
   ```
 - **Demo** (`--features demo`): `compositor-demo [--no-window] [--] PROGRAM [ARGS…]` hosts one
   program on its own socket and shows its shm frames in a Niri window (T-02). Also
-  `pacing-probe` (§7, round 3), `lock-probe` (takes the pointer as a game does and reports what
+  `pacing-probe` (§7, round 3) and `lock-probe` (built only with `--features demo,measure`; takes the pointer as a game does and reports what
   it got) and `virtual-pointer` (moves a *nested* compositor's pointer through
   `zwlr_virtual_pointer_v1`; never point it at the desktop's).
 - **The glue's tests** live in lince-interface (`crates/interface/src/programs.rs`, module `tests`, the
   `end_to_end` ones run the real Stage on its null host with the Compositor in its loop and a
-  real Wayland program). lince-interface is built in `target/next-backend` with
-  `crates/interface/scripts/build-measure.sh`'s settings, as this workstream:
-  `nix develop .#interface -c crates/compositor/scripts/interface-build.sh test --bin lince-interface --
-  programs::` (or `build`; a backend rebuild there takes ~20 min when the engine changed).
-- **Game input, nested** (`scripts/lock-check.sh <out> <lince-interface | --direct> [--confine |
-  --mid-batch]`, run through `run-guarded.sh compositor hang-watch.sh`, ~45 s): a Niri of its own opens as a window of the
+  real Wayland program):
+  `nix develop .#interface -c cargo test -p lince-interface --bin lince-interface -- programs::`
+  (a rebuild takes ~20 min when the engine changed).
+- **Game input, nested** (variants `--direct`, `--confine`, `--mid-batch`, ~45 s): a Niri of its own opens as a window of the
   desktop's (focused through Niri's IPC so frames flow), lince-interface runs inside it with
   `lock-probe` as its program, and `virtual-pointer` drives the inner Niri's pointer: onto the
   probe, a click, 200 relative motions of (3, 1) at 500 Hz; the probe releases its lock after
@@ -223,7 +215,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   are lince-interface's frame reaching Niri, not the parent's vblank) — render's.
 - The pan misses (render's): the classified hold (23:26–23:31, probe nested, 3 × 8 s idle and
   3 × 8 s panning, frozen 22:51 lince-interface; `target/next-compositor/measure/
-  2026-11-25-round3-classified/`, `scripts/summarize-harness.py --classify`) found 2/1/1 misses
+  2026-11-25-round3-classified/`, classified by render's DR-37 rule) found 2/1/1 misses
   idle and 1/1/1 panning, every one "in time, shown late": the callback came 0.2–2.5 ms after the
   previous presentation and the commit ~0.1 ms later, ~14 ms before the next vblank, and the
   frame was still shown a refresh late. The Stage skipped the refresh or did not latch the ready
@@ -269,10 +261,9 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
 
 1. ~~**The field's move, end to end**~~ (done in shell's round 10: the test's program had no data
    device; it passes now, not ignored).
-2. **Recheck game input nested after changes**: `crates/compositor/scripts/interface-build.sh build`,
-   freeze the binary with its tree, then `nix develop .#interface -c
-   crates/compositor/scripts/lock-check-all.sh <out> <lince-interface>` (every variant through
-   `run-guarded.sh` and `hang-watch.sh`). Expect under the lock: `motions_held` 0, `buttons_held`
+2. **Recheck game input nested after changes**: build lince-interface, freeze the binary with
+   its tree, then run the nested check (§4) in every variant. Expect under the lock:
+   `motions_held` 0, `buttons_held`
    5 (6 with `--mid-batch`'s own press), `axes_held` 5, `relative_held` 100 with exact sums,
    `leaves_held` 0; confinements: `held_outside` 0. A Steam game only with the owner's go-ahead.
 3. **XDND against real programs, nested**: the tests use x11rb clients; next, a real X11
@@ -394,7 +385,7 @@ host. The tests written beside the code state what is expected.
   motions outside its region (`held_outside`). Tests:
   `a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside`,
   `an_inactive_lock_hears_nothing_when_the_pointer_leaves`, the clamp's cases against the Stage's.
-- **The nested check, round 6** (26 Nov 23:09–23:20, `scripts/lock-check-all.sh`; lince-interface
+- **The nested check, round 6** (26 Nov 23:09–23:20, every variant; lince-interface
   built from the shared tree at 954d15d4, which contains 75ae0d6e, 96c6dad5 and 9f26ce8d, frozen
   as `target/next-compositor/bench/lince-interface-r6`, tree recorded beside it; builds running (load 12–20),
   desktop in use; `target/next-compositor/measure/2026-11-26-round6-lock/`). Under the
@@ -464,7 +455,7 @@ host. The tests written beside the code state what is expected.
   `a_click_where_the_pointer_is_sends_no_motion` (both lock tests fail with the check disabled);
   the glue's `a_game_locks_the_pointer…` now clicks and scrolls three times under the lock with
   the host's pointer a pixel off, and asserts no motion.
-- **The nested lock check, round 5** (26 Nov 16:20–16:25, `scripts/lock-check-all.sh`;
+- **The nested lock check, round 5** (26 Nov 16:20–16:25, every variant;
   lince-interface built from the shared tree at af2b0eb6, which contains ab24c6cf, frozen as
   `target/next-compositor/bench/lince-interface-r5`, tree recorded beside it; load 5.6–6.4, builds
   running, desktop in use; `target/next-compositor/measure/2026-11-26-round5-lock/`). Under the
@@ -537,7 +528,7 @@ host. The tests written beside the code state what is expected.
   events are handled after input in the same turn. Tests: 4 new in `tests/seat.rs`; in the glue
   `a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves` and
   `a_confined_pointer_stays_in_its_region` (the real Stage on its null host, a real program),
-  `a_confinement_is_given_in_the_windows_space`. Nested check: `scripts/lock-check.sh` with
+  `a_confinement_is_given_in_the_windows_space`. Nested check: with
   `lock-probe` and `virtual-pointer` (demo bins): a Niri of its own as a window of the desktop's,
   driven through `zwlr_virtual_pointer_v1`, never the desktop's pointer.
 - **Program drags in the glue** (found while wiring input): drags never reached another
@@ -551,7 +542,7 @@ host. The tests written beside the code state what is expected.
   `a_program_hears_the_pointer_leave_for_the_canvas`.
 - **The classified rerun** after render's DR-37..DR-41: §6 (mpv 75 → 2 late intervals per 8 s,
   the round-3 GPU-late misses gone as a class).
-- **Game input, nested** (26 Nov 02:03–02:13, `scripts/lock-check.sh`, lince-interface built after
+- **Game input, nested** (26 Nov 02:03–02:13, lince-interface built after
   shell's ad884747 with the glue, frozen as `target/next-compositor/bench/lince-interface-r4-leave`;
   `target/next-compositor/measure/2026-11-26-round4-lock/`). Direct baseline (the probe in the inner
   Niri): lock 0.2 ms after the click, 201 relative motions (100 while locked) with exact sums, 0
@@ -610,32 +601,25 @@ host. The tests written beside the code state what is expected.
 - **Xwayland without fork** (X-07): `posix_spawn` with `adddup2(fd, fd)` in vendored Smithay;
   strace shows `clone3(CLONE_VM|CLONE_VFORK|CLONE_CLEAR_SIGHAND)` and the X11 test passes.
 - **Harness:** `src/bin/pacing-probe.rs` (feature `demo`: shm, frame-callback driven, feedback
-  for every commit; prints intervals, missed refreshes, commit-to-presented latency),
-  `scripts/programs-harness.py` (probe, vkcube, mpv on a local 1080p60 test pattern; under Niri,
-  and inside lince-interface nested with the canvas idle or panning; WAYLAND_DEBUG commit intervals
-  for vkcube and mpv; compositor CPU per program frame over a baseline without the program),
-  `scripts/measure-harness.sh` (the lock, quiet, ambient, the run). Build the probe with
-  `cargo-guarded.sh compositor build --profile fast -p lince-compositor --features demo --bin
-  pacing-probe`; generate the video with ffmpeg's `testsrc2=size=1920x1080:rate=60` into
-  `/tmp/lince-compositor-harness/testsrc-1080p60.mp4`; make the data directory with
-  `lince-interface --data /tmp/lince-compositor-harness/next-data fixtures`; then
-  `nix develop .#interface -c crates/compositor/scripts/measure-harness.sh <out> <lince-interface>
-  --runs 3 --seconds 8 [--scope]` (`--scope`: lince-interface in the high-weight systemd scope `main`
-  asks for measured runs, round 4). `summarize-harness.py --classify <out>` judges a callback
-  late by render's DR-37 rule (after the presentation of the frame it belongs to);
-  `--callbacks-after` for runs before DR-37.
+  for every commit; prints intervals, missed refreshes, commit-to-presented latency). The runs
+  measured the probe, vkcube and mpv on a local 1080p60 test pattern (ffmpeg's
+  `testsrc2=size=1920x1080:rate=60`), under Niri and inside lince-interface nested with the canvas
+  idle or panning: WAYLAND_DEBUG commit intervals for vkcube and mpv, compositor CPU per program
+  frame over a baseline without the program, 3 runs of 8 s; a callback counts as late by render's
+  DR-37 rule (after the presentation of the frame it belongs to). Build the probe with
+  `cargo build --profile fast -p lince-compositor --features demo,measure --bin pacing-probe`.
 
 - **The glue's program-side fixes** (one-off, `main`'s permission, 25 Nov): in
   `crates/interface/src/programs.rs` routed input finds its window through a map from the Stage's
   window id (no search, no allocation per event); no implicit read fence is exported when the
   commit carries an explicit acquire point; new windows are told the first output's scale
-  (`Config::default_scale`). `crates/interface/scripts/build-measure.sh` optimises
-  `lince-compositor`, Smithay, wayland-server and wayland-backend in the measured build. Still to
+  (`Config::default_scale`). The measured build optimises
+  `lince-compositor`, Smithay, wayland-server and wayland-backend. Still to
   forward there as the Stage's side lands: `PointerConstraintChanged` (shell holds the cursor),
   the relative motion (shell's `ProgramEv::RelativeMotion`), the hints and the source rectangle
   (render), per-output `set_surface_scale`.
 
-- **Locked figures** (25 Nov 21:20–21:30, `fast`, under the lock but not quiet: other
+- **Bench figures** (25 Nov 21:20–21:30, `fast`, not quiet: other
   workstreams' compiles at 6 cores' worth, load 8.6–8.9, 2.9–3.3 GHz; medians of three
   round-robin runs; `target/next-compositor/measure/2026-11-25-round3-benches/summary.txt`).
   One program's commit at 1 / 10 / 50 programs (each with a window and an open menu): before
@@ -649,11 +633,11 @@ host. The tests written beside the code state what is expected.
   alone (14.7 vs 10.8 µs; before 15.5 vs 11.6) while `bench_scaling` is flat at 50; its 30 other
   clients never read their sockets — find what is sent to them.
 
-- **The programs' harness, first locked figures** (25 Nov 22:08–22:22; three runs of 8 s each;
+- **The programs' harness, first figures** (25 Nov 22:08–22:22; three runs of 8 s each;
   normal priority; the dev lince-interface of 22:02 with the frame path and the Compositor at
   opt-level 3, backend unoptimised — not yet the `fast` build; machine quiet of compiles, load
   3.3–3.5, but a Firefox playing video kept the GPU 50–54 % busy, package 79–83 °C;
-  `target/next-compositor/measure/2026-11-25-round3-harness/`, `summarize-harness.py`).
+  `target/next-compositor/measure/2026-11-25-round3-harness/`).
   Program fps, median [range]; late intervals (> 1.5 periods) per 8 s:
 
   | program | under Niri | lince-interface, canvas idle | lince-interface, canvas panning |
@@ -691,5 +675,4 @@ host. The tests written beside the code state what is expected.
 - Program (`crates/interface/src/programs.rs`): `program_input` searches every window and allocates
   per input event; `commit` exports the implicit read fence even under explicit sync;
   `PointerConstraintChanged`, the relative motion, `set_surface_scale` and the new hints are not
-  forwarded yet. `scripts/build-measure.sh` leaves `lince-compositor` and Smithay unoptimised in
-  the measured build.
+  forwarded yet. The measured build leaves `lince-compositor` and Smithay unoptimised.

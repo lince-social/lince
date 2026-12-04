@@ -335,7 +335,6 @@ struct Details<'a> {
     promises: Vec<Promise<'a>>,
     people: Vec<&'a str>,
     invitations: Vec<&'a TransferInvitationRow>,
-    // The outer option tracks whether this window has been parsed.
     windows: Vec<Option<Option<DateTime<FixedOffset>>>>,
 }
 

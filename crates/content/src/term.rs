@@ -41,7 +41,7 @@
 //! view shapes each cluster once, cached by its text ([`crate::text::CellTable::cluster`]).
 
 use crate::reactive::{RtExt, ScopeId};
-use crate::rows::{dirty, NodeIdx, NodeKind};
+use crate::rows::{NodeIdx, NodeKind, dirty};
 use crate::style::{Dir, LayoutStyle, LayoutStyleId, Sizing, TextStyle, TextStyleId, Visual};
 use crate::world::World;
 use lince_wire::geom::Rect;
@@ -94,13 +94,20 @@ pub struct Cell {
 
 impl Cell {
     pub const fn blank(fg: u32, bg: u32) -> Cell {
-        Cell { ch: ' ', fg, bg, flags: 0 }
+        Cell {
+            ch: ' ',
+            fg,
+            bg,
+            flags: 0,
+        }
     }
 
     /// Whether the cell draws anything over the default background `bg`.
     #[inline]
     fn draws(&self, bg: u32) -> bool {
-        self.bg != bg || self.ch > ' ' || self.flags & (cell_flags::UNDERLINE | cell_flags::CLUSTER) != 0
+        self.bg != bg
+            || self.ch > ' '
+            || self.flags & (cell_flags::UNDERLINE | cell_flags::CLUSTER) != 0
     }
 }
 
@@ -130,7 +137,11 @@ impl RowMeta {
     /// Measures `cells` over the default background `bg`.
     fn of(cells: &[Cell], bg: u32) -> RowMeta {
         let ext = cells.iter().rposition(|c| c.draws(bg)).map_or(0, |i| i + 1);
-        let mut m = RowMeta { ext: ext as u16, bg: false, ul: false };
+        let mut m = RowMeta {
+            ext: ext as u16,
+            bg: false,
+            ul: false,
+        };
         for c in &cells[..ext] {
             m.bg |= c.bg != bg;
             m.ul |= c.flags & cell_flags::UNDERLINE != 0;
@@ -294,7 +305,10 @@ impl Grid {
     /// `row` cut after its last cell that draws something, as a line of history.
     fn line_of(&self, row: u16) -> Line {
         let cells = self.row(row);
-        let end = cells.iter().rposition(|c| c.draws(self.blank.bg)).map_or(0, |i| i + 1);
+        let end = cells
+            .iter()
+            .rposition(|c| c.draws(self.blank.bg))
+            .map_or(0, |i| i + 1);
         Arc::from(&cells[..end])
     }
 
@@ -398,7 +412,10 @@ impl Grid {
             let n = cols.min(self.cols) as usize;
             g.row_mut(r)[..n].copy_from_slice(&src[..n]);
         }
-        g.cursor = ((self.cursor.0 - shift).min(rows - 1), self.cursor.1.min(cols - 1));
+        g.cursor = (
+            (self.cursor.0 - shift).min(rows - 1),
+            self.cursor.1.min(cols - 1),
+        );
         g.cursor_visible = self.cursor_visible;
         g.history = std::mem::take(&mut self.history);
         g.history_lost = self.history_lost;
@@ -413,7 +430,9 @@ impl Grid {
     /// The screen's cells, row by row from the top (to keep the primary screen while the
     /// alternate one shows).
     pub fn snapshot(&self) -> Vec<Cell> {
-        (0..self.rows).flat_map(|r| self.row(r).iter().copied()).collect()
+        (0..self.rows)
+            .flat_map(|r| self.row(r).iter().copied())
+            .collect()
     }
 
     /// Writes back cells a [`Grid::snapshot`] of `cols` columns took, as much as fits.
@@ -459,7 +478,9 @@ impl Grid {
 
     /// The text a cluster cell's character names.
     pub fn cluster_text(&self, ch: char) -> Option<&str> {
-        cluster_index(ch).and_then(|i| self.clusters.get(i)).map(|t| &**t)
+        cluster_index(ch)
+            .and_then(|i| self.clusters.get(i))
+            .map(|t| &**t)
     }
 
     /// Lines in the history that this screen has not published yet.
@@ -519,10 +540,12 @@ impl Grid {
             self.resized = true;
         } else {
             if src.scrolled > 0 {
-                // A screen that scrolled by more than its height came in whole (every row is
-                // marked); the ring still turns by what scrolled.
                 let rows = self.rows as u32;
-                let n = if src.scrolled >= rows { rows + src.scrolled % rows } else { src.scrolled };
+                let n = if src.scrolled >= rows {
+                    rows + src.scrolled % rows
+                } else {
+                    src.scrolled
+                };
                 self.turn(n as u16);
             }
             let cols = self.cols as usize;
@@ -542,8 +565,11 @@ impl Grid {
         self.cursor = src.cursor;
         self.cursor_visible = src.cursor_visible;
         if self.blank != src.blank {
-            // Rows measured over another default background: every cell may draw.
-            let all = RowMeta { ext: self.cols, bg: true, ul: true };
+            let all = RowMeta {
+                ext: self.cols,
+                bg: true,
+                ul: true,
+            };
             self.meta.iter_mut().for_each(|m| *m = all);
         }
         self.blank = src.blank;
@@ -601,7 +627,12 @@ impl Published {
 /// Moves the lines `g` sent into the history since its last publication into `history`, at most
 /// [`HISTORY_LINES`] kept; the lines that fall out are pushed on `dropped`, to be freed after the
 /// lock is let go.
-fn absorb_history(history: &mut VecDeque<Line>, hist_end: &mut u64, g: &mut Grid, dropped: &mut Vec<Line>) {
+fn absorb_history(
+    history: &mut VecDeque<Line>,
+    hist_end: &mut u64,
+    g: &mut Grid,
+    dropped: &mut Vec<Line>,
+) {
     if g.history_cleared {
         g.history_cleared = false;
         dropped.extend(history.drain(..));
@@ -666,13 +697,25 @@ impl TermShared {
         let rows = grid.rows as usize;
         let (mut history, mut hist_end, mut dropped) = (VecDeque::new(), 0, Vec::new());
         absorb_history(&mut history, &mut hist_end, &mut grid, &mut dropped);
-        let mut p = Published { grid, seqs: vec![1; rows], seq: 1, size_seq: 1, history, hist_end };
+        let mut p = Published {
+            grid,
+            seqs: vec![1; rows],
+            seq: 1,
+            size_seq: 1,
+            history,
+            hist_end,
+        };
         p.grid.dirty.fill(false);
         p.grid.scrolled = 0;
         p.grid.resized = false;
         p.grid.touched = false;
         p.grid.sent_cursor = (p.grid.cursor, p.grid.cursor_visible);
-        Arc::new(TermShared { screen: Mutex::new(p), seq: AtomicU64::new(1), fresh: AtomicBool::new(false), wake: OnceLock::new() })
+        Arc::new(TermShared {
+            screen: Mutex::new(p),
+            seq: AtomicU64::new(1),
+            fresh: AtomicBool::new(false),
+            wake: OnceLock::new(),
+        })
     }
 
     /// Publishes what `grid`, the emulator's own screen, changed since its last publication (the
@@ -688,7 +731,9 @@ impl TermShared {
         let was_fresh = {
             let mut p = locked(&self.screen);
             p.grid.take_changes_from(grid);
-            let Published { history, hist_end, .. } = &mut *p;
+            let Published {
+                history, hist_end, ..
+            } = &mut *p;
             absorb_history(history, hist_end, grid, &mut dropped);
             match p.stamp() {
                 Some(seq) => {
@@ -724,7 +769,12 @@ impl TermShared {
             let mut p = locked(&self.screen);
             let r = f(&mut p.grid);
             p.grid.measure_dirty();
-            let Published { grid, history, hist_end, .. } = &mut *p;
+            let Published {
+                grid,
+                history,
+                hist_end,
+                ..
+            } = &mut *p;
             absorb_history(history, hist_end, grid, &mut dropped);
             let was_fresh = match p.stamp() {
                 Some(seq) => {
@@ -766,7 +816,12 @@ impl TermShared {
     /// on `changed`), the ring's top, the cursor, the history's extent, new clusters; the whole
     /// screen when the size changed; and the history lines of `want` (shared, not copied). Never
     /// waits: while the emulator holds the lock for a publication, it takes nothing (`Busy`).
-    fn take(&self, m: &mut Mirror, changed: &mut Vec<u16>, want: Option<&Range<u64>>) -> Result<Took, NoTake> {
+    fn take(
+        &self,
+        m: &mut Mirror,
+        changed: &mut Vec<u16>,
+        want: Option<&Range<u64>>,
+    ) -> Result<Took, NoTake> {
         changed.clear();
         let p = match self.screen.try_lock() {
             Ok(p) => p,
@@ -774,7 +829,14 @@ impl TermShared {
             Err(TryLockError::Poisoned(p)) => p.into_inner(),
         };
         self.fresh.store(false, Ordering::Release);
-        let mut took = Took { fresh: false, whole: false, old_top: m.top, old_cursor: m.cursor, old_hist: (m.hist_end, m.hist_len), hist: false };
+        let mut took = Took {
+            fresh: false,
+            whole: false,
+            old_top: m.top,
+            old_cursor: m.cursor,
+            old_hist: (m.hist_end, m.hist_len),
+            hist: false,
+        };
         if let Some(r) = want {
             let len = p.history.len() as u64;
             let base = p.hist_end - len;
@@ -782,12 +844,20 @@ impl TermShared {
             m.hist.clear();
             m.hist_lo = lo;
             if lo < hi {
-                m.hist.extend(p.history.range((lo - base) as usize..(hi - base) as usize).cloned());
+                m.hist.extend(
+                    p.history
+                        .range((lo - base) as usize..(hi - base) as usize)
+                        .cloned(),
+                );
             }
             took.hist = true;
         }
         if p.seq <= m.seq {
-            return if took.hist { Ok(took) } else { Err(NoTake::Nothing) };
+            return if took.hist {
+                Ok(took)
+            } else {
+                Err(NoTake::Nothing)
+            };
         }
         took.fresh = true;
         let g = &p.grid;
@@ -803,11 +873,10 @@ impl TermShared {
         } else {
             for (s, &seq) in p.seqs.iter().enumerate() {
                 if seq > m.seq {
-                    // The cells that draw, in the row as it is now or as the copy had it: past
-                    // both, the copy's cells draw nothing either way.
                     let new = g.meta[s];
                     let n = (new.ext.max(m.meta[s].ext) as usize).min(cols);
-                    m.cells[s * cols..s * cols + n].copy_from_slice(&g.cells[s * cols..s * cols + n]);
+                    m.cells[s * cols..s * cols + n]
+                        .copy_from_slice(&g.cells[s * cols..s * cols + n]);
                     m.meta[s] = new;
                     changed.push(s as u16);
                 }
@@ -872,7 +941,8 @@ impl Mirror {
 
     /// History line `n`, if held.
     fn hist_line(&self, n: u64) -> Option<&Line> {
-        n.checked_sub(self.hist_lo).and_then(|i| self.hist.get(i as usize))
+        n.checked_sub(self.hist_lo)
+            .and_then(|i| self.hist.get(i as usize))
     }
 }
 
@@ -998,7 +1068,8 @@ fn fade(c: u32, a: u32) -> u32 {
 /// Whether view `t` has something to take (something new, or history lines it wants) and its
 /// item is shown at Live.
 fn wants_frame(items: &FxHashMap<ItemId, crate::world::Item>, t: &TermView) -> bool {
-    (t.shared.generation() > t.mirror.seq || t.hist_want.is_some()) && items.get(&t.item).is_some_and(|i| i.demand == Lod::Live)
+    (t.shared.generation() > t.mirror.seq || t.hist_want.is_some())
+        && items.get(&t.item).is_some_and(|i| i.demand == Lod::Live)
 }
 
 impl World {
@@ -1007,20 +1078,27 @@ impl World {
     /// frame's (padding, background); inside it, the returned node is the view: a scroll
     /// container the Stage owns, its content the history above the screen. One row node per grid
     /// row, made at the first take; the emulator's publications wake Content.
-    pub fn terminal(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, shared: Arc<TermShared>, style: TextStyle) -> NodeIdx {
+    pub fn terminal(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        v: Visual,
+        shared: Arc<TermShared>,
+        style: TextStyle,
+    ) -> NodeIdx {
         let frame = self.node(parent, NodeKind::Box, l, v);
-        let fill = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
-        // The Stage scrolls it; rows stand where `term::place` puts them, so a scroll of the
-        // screen or a longer history moves them without a new order.
+        let fill = LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default()
+        }
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0));
         let view = self.node(frame, NodeKind::Scroll, fill, Visual::NONE);
-        // A paint boundary with nothing of its own: moving it below a longer history is one
-        // transform.
         let screen = self.owner_node(view, NodeKind::Box, fill, Visual::NONE);
         if let Some(w) = &self.wake {
             let _ = shared.wake.set(w.clone());
         }
         let line_h = (style.size * style.line_height).round().max(1.0);
-        // At its authored size whatever the theme's text size: the cells are sized from it.
         let ts = self.styles.intern_text_fixed(style);
         let cw = self.text.cell_width(style.face, style.size);
         if !self.term_tables.contains_key(&ts) {
@@ -1031,7 +1109,9 @@ impl World {
         let scope = self.new_scope_in(here);
         let hist_scope = self.new_scope_in(here);
         let item = self.rows.item[view as usize];
-        let row_style = self.styles.intern_layout(LayoutStyle::row().fixed(cw, line_h));
+        let row_style = self
+            .styles
+            .intern_layout(LayoutStyle::row().fixed(cw, line_h));
         self.term_screens.insert(screen, view);
         self.terms.insert(
             view,
@@ -1061,7 +1141,6 @@ impl World {
                 on_size: None,
             },
         );
-        // At the end while the history grows (the Stage's).
         self.scroll_stick_end(view, true);
         view
     }
@@ -1102,7 +1181,16 @@ impl World {
         };
         let b = self.rows.lbox[view as usize];
         let lh = t.line_h;
-        let rect = if lines < 0 { [0.0, (t.offset + lines as f32 * lh).max(0.0), b.w, lh] } else { [0.0, t.offset + b.h + (lines.max(1) - 1) as f32 * lh, b.w, lh] };
+        let rect = if lines < 0 {
+            [0.0, (t.offset + lines as f32 * lh).max(0.0), b.w, lh]
+        } else {
+            [
+                0.0,
+                t.offset + b.h + (lines.max(1) - 1) as f32 * lh,
+                b.w,
+                lh,
+            ]
+        };
         self.scroll_tos.insert(view, rect);
         self.moved_owners.insert(view);
     }
@@ -1114,26 +1202,45 @@ impl World {
         let Some(t) = self.terms.get(&view) else {
             return;
         };
-        let (scope, hist_scope, screen, line_h, cw) = (t.scope, t.hist_scope, t.screen, t.line_h, t.cw);
+        let (scope, hist_scope, screen, line_h, cw) =
+            (t.scope, t.hist_scope, t.screen, t.line_h, t.cw);
         let (cols, rows) = (t.mirror.cols, t.mirror.rows);
         if !self.rt.scope_alive(scope) {
             return;
         }
         self.clear_scope(scope);
         self.clear_scope(hist_scope);
-        let row_style = self.styles.intern_layout(LayoutStyle::row().fixed((cols as f32 * cw).max(1.0), line_h));
+        let row_style = self
+            .styles
+            .intern_layout(LayoutStyle::row().fixed((cols as f32 * cw).max(1.0), line_h));
         let style = *self.styles.l(row_style);
         let (nodes, holder): (Vec<NodeIdx>, NodeIdx) = self.within(scope, |w| {
             let nodes = (0..rows)
                 .map(|s| {
                     let n = w.owner_node(screen, NodeKind::Box, style, Visual::NONE);
-                    w.term_rows.insert(n, TermRow { view, src: RowSrc::Screen(s) });
+                    w.term_rows.insert(
+                        n,
+                        TermRow {
+                            view,
+                            src: RowSrc::Screen(s),
+                        },
+                    );
                     n
                 })
                 .collect();
-            // Last, so it is encoded after the rows (C-95).
-            let holder = w.owner_node(screen, NodeKind::Box, LayoutStyle::default().fixed(0.0, 0.0), Visual::NONE);
-            w.term_rows.insert(holder, TermRow { view, src: RowSrc::Glyphs });
+            let holder = w.owner_node(
+                screen,
+                NodeKind::Box,
+                LayoutStyle::default().fixed(0.0, 0.0),
+                Visual::NONE,
+            );
+            w.term_rows.insert(
+                holder,
+                TermRow {
+                    view,
+                    src: RowSrc::Glyphs,
+                },
+            );
             (nodes, holder)
         });
         if let Some(t) = self.terms.get_mut(&view) {
@@ -1154,7 +1261,9 @@ impl World {
     /// that has not asked for one yet. (A publication's wake can land while Content is busy and
     /// is then not delivered: the loop's check before parking must see it.)
     pub(crate) fn terms_due(&self) -> bool {
-        self.terms.values().any(|t| (t.frame || !t.asked) && wants_frame(&self.items, t))
+        self.terms
+            .values()
+            .any(|t| (t.frame || !t.asked) && wants_frame(&self.items, t))
     }
 
     /// The Stage presented a frame of an output that shows `item`: its views take in this turn.
@@ -1197,7 +1306,8 @@ impl World {
         ask.sort_unstable();
         ask.dedup();
         for item in ask {
-            self.shell.push(lince_wire::ShellRequest::FrameRequest { item });
+            self.shell
+                .push(lince_wire::ShellRequest::FrameRequest { item });
         }
         due.sort_unstable();
         for view in due {
@@ -1216,7 +1326,6 @@ impl World {
             Ok(took) => took,
             Err(no) => {
                 if let NoTake::Busy = no {
-                    // Asked for again: the next frame takes it.
                     t.asked = false;
                     self.term_stats.busy += 1;
                 }
@@ -1239,12 +1348,10 @@ impl World {
         let longer = hist_len != took.old_hist.1;
         let item = t.item;
         if longer {
-            // The screen stands below a history of another length.
             self.rows.mark(view, dirty::CHILD);
             self.layout_dirty.insert(item);
         }
         if grew && !self.terms[&view].at_end {
-            // New lines while scrolled back: back to the end.
             self.term_follow(view);
         }
         if took.whole {
@@ -1257,9 +1364,8 @@ impl World {
         let rows = m.rows;
         if m.top != took.old_top {
             if changed.len() == rows as usize {
-                // Every row came in (a flood): no row moves; each stays where it is and draws the
-                // ring row now there, since all are drawn again anyway.
-                let delta = ((m.top as u32 + rows as u32 - took.old_top as u32) % rows.max(1) as u32) as usize;
+                let delta = ((m.top as u32 + rows as u32 - took.old_top as u32)
+                    % rows.max(1) as u32) as usize;
                 if let Some(t) = self.terms.get_mut(&view) {
                     t.rows.rotate_right(delta);
                     for (s, n) in t.rows.iter().enumerate() {
@@ -1269,8 +1375,6 @@ impl World {
                     }
                 }
             } else {
-                // The ring turned: every row goes to its new screen row (a new transform, no
-                // encoding), placed by `term::place`.
                 let screen = t.screen;
                 self.rows.mark(screen, dirty::CHILD);
                 self.layout_dirty.insert(item);
@@ -1282,10 +1386,10 @@ impl World {
         for &s in &changed {
             self.paint_dirty.insert(t.rows[s as usize]);
         }
-        // The cursor's block is drawn by the row it is on: the row it left and the row it came to
-        // are drawn again (the ring turning under a cursor that stays moves it too).
         let new_cursor = m.cursor.map(|(r, _)| m.slot(r));
-        let old_cursor = took.old_cursor.map(|(r, _)| ((took.old_top as u32 + r as u32) % rows.max(1) as u32) as u16);
+        let old_cursor = took
+            .old_cursor
+            .map(|(r, _)| ((took.old_top as u32 + r as u32) % rows.max(1) as u32) as u16);
         if took.old_cursor != m.cursor || new_cursor != old_cursor {
             for s in [old_cursor, new_cursor].into_iter().flatten() {
                 if let Some(&n) = t.rows.get(s as usize) {
@@ -1302,13 +1406,16 @@ impl World {
     /// The Stage scrolled the scroller of content slot `slot` to `y`: if it is a terminal's view,
     /// its history rows follow. Returns whether it was one.
     pub(crate) fn term_scrolled(&mut self, slot: u32, y: f32) -> bool {
-        let Some(view) = self.terms.keys().copied().find(|v| self.rows.inner[*v as usize] == slot) else {
+        let Some(view) = self
+            .terms
+            .keys()
+            .copied()
+            .find(|v| self.rows.inner[*v as usize] == slot)
+        else {
             return false;
         };
         let t = self.terms.get_mut(&view).expect("found above");
         t.offset = y;
-        // The content is the history above the screen's box, which is as tall as the viewport:
-        // the end is the history's height.
         let end = t.mirror.hist_len as f32 * t.line_h;
         t.at_end = y >= end - 0.5;
         self.term_hist(view);
@@ -1331,12 +1438,21 @@ impl World {
         let lh = t.line_h;
         let base = m.hist_base();
         let line = |y: f32| base + (y.max(0.0) / lh) as u64;
-        // What shows, with half a viewport to spare before rows are made again.
-        let (see_lo, see_hi) = (line(t.offset - vh * 0.5), line(t.offset + vh * 1.5).min(m.hist_end));
-        if t.hist_span.start <= see_lo && see_hi <= t.hist_span.end && t.hist_want.is_none() && (!t.hist_rows.is_empty() || see_lo >= see_hi) {
+        let (see_lo, see_hi) = (
+            line(t.offset - vh * 0.5),
+            line(t.offset + vh * 1.5).min(m.hist_end),
+        );
+        if t.hist_span.start <= see_lo
+            && see_hi <= t.hist_span.end
+            && t.hist_want.is_none()
+            && (!t.hist_rows.is_empty() || see_lo >= see_hi)
+        {
             return;
         }
-        let (lo, hi) = (line(t.offset - vh), (line(t.offset + 2.0 * vh) + 1).min(m.hist_end));
+        let (lo, hi) = (
+            line(t.offset - vh),
+            (line(t.offset + 2.0 * vh) + 1).min(m.hist_end),
+        );
         if lo >= hi {
             self.term_pool_all(view);
             return;
@@ -1348,7 +1464,6 @@ impl World {
             }
             return;
         }
-        // Rows outside go to the pool; lines without a row get one.
         let item = t.item;
         let hist_scope = t.hist_scope;
         let row_style = *self.styles.l(t.row_style);
@@ -1374,9 +1489,17 @@ impl World {
         for n in missing {
             let node = match pool.pop() {
                 Some(node) => node,
-                None => self.within(hist_scope, |w| w.owner_node(view, NodeKind::Box, row_style, Visual::NONE)),
+                None => self.within(hist_scope, |w| {
+                    w.owner_node(view, NodeKind::Box, row_style, Visual::NONE)
+                }),
             };
-            self.term_rows.insert(node, TermRow { view, src: RowSrc::History(n) });
+            self.term_rows.insert(
+                node,
+                TermRow {
+                    view,
+                    src: RowSrc::History(n),
+                },
+            );
             self.paint_dirty.insert(node);
             kept.push((n, node));
             self.term_stats.hist_rows_filled += 1;
@@ -1414,7 +1537,12 @@ impl World {
     /// After a layout of `item`: each of its terminal views whose box fits another grid size
     /// reports it (once per size).
     pub(crate) fn terms_sized(&mut self, item: ItemId) {
-        let World { terms, rows, term_stats, .. } = self;
+        let World {
+            terms,
+            rows,
+            term_stats,
+            ..
+        } = self;
         let mut calls: Vec<(TermSizeFn, u16, u16)> = Vec::new();
         for (&view, t) in terms.iter_mut() {
             if t.item != item {
@@ -1446,19 +1574,29 @@ impl World {
             return None;
         }
         let s = m.slot(row) as usize * m.cols as usize;
-        Some(Arc::from(cells_text(&m.cells[s..s + m.cols as usize], &m.clusters)))
+        Some(Arc::from(cells_text(
+            &m.cells[s..s + m.cols as usize],
+            &m.clusters,
+        )))
     }
 
     /// The text of the history line a history row shows, by its number (tests).
     pub fn term_history_row_text(&self, view: NodeIdx, n: u64) -> Option<Arc<str>> {
         let t = self.terms.get(&view)?;
         t.hist_rows.iter().find(|r| r.0 == n)?;
-        Some(Arc::from(cells_text(t.mirror.hist_line(n)?, &t.mirror.clusters)))
+        Some(Arc::from(cells_text(
+            t.mirror.hist_line(n)?,
+            &t.mirror.clusters,
+        )))
     }
 
     /// The numbers of the history lines that history rows show, in order (tests).
     pub fn term_history_rows(&self, view: NodeIdx) -> Vec<u64> {
-        let mut v: Vec<u64> = self.terms.get(&view).map(|t| t.hist_rows.iter().map(|r| r.0).collect()).unwrap_or_default();
+        let mut v: Vec<u64> = self
+            .terms
+            .get(&view)
+            .map(|t| t.hist_rows.iter().map(|r| r.0).collect())
+            .unwrap_or_default();
         v.sort_unstable();
         v
     }
@@ -1489,13 +1627,26 @@ pub(crate) fn place(w: &mut World, n: NodeIdx) -> bool {
     };
     let lh = t.line_h;
     let m = &t.mirror;
-    let mut at: Vec<(NodeIdx, f32)> = Vec::with_capacity(if is_view { 1 + t.hist_rows.len() } else { t.rows.len() });
+    let mut at: Vec<(NodeIdx, f32)> = Vec::with_capacity(if is_view {
+        1 + t.hist_rows.len()
+    } else {
+        t.rows.len()
+    });
     if is_view {
         let base = m.hist_base();
         at.push((t.screen, m.hist_len as f32 * lh));
-        at.extend(t.hist_rows.iter().map(|&(line, node)| (node, line.saturating_sub(base) as f32 * lh)));
+        at.extend(
+            t.hist_rows
+                .iter()
+                .map(|&(line, node)| (node, line.saturating_sub(base) as f32 * lh)),
+        );
     } else {
-        at.extend(t.rows.iter().enumerate().map(|(s, &node)| (node, m.screen_row(s as u16) as f32 * lh)));
+        at.extend(
+            t.rows
+                .iter()
+                .enumerate()
+                .map(|(s, &node)| (node, m.screen_row(s as u16) as f32 * lh)),
+        );
     }
     for (c, y) in at {
         if w.rows.is_live(c) {
@@ -1519,7 +1670,11 @@ pub(crate) struct RowOut {
 }
 
 impl RowOut {
-    const EMPTY: RowOut = RowOut { bounds: Rect::EMPTY, glyphs: false, relist: None };
+    const EMPTY: RowOut = RowOut {
+        bounds: Rect::EMPTY,
+        glyphs: false,
+        relist: None,
+    };
 }
 
 /// The prims of a terminal row, straight from its cells (`02c` §7.2): one rectangle per run of a
@@ -1528,8 +1683,21 @@ impl RowOut {
 /// In the row's own space. A screen row looks at the cells its [`RowMeta`] says draw and skips
 /// the background and underline passes when it has none; its glyphs are listed by the view's
 /// holder (C-95), a history row lists its own on `uses`.
-pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims: &mut Vec<Prim>, uses: &mut Vec<(u32, u32)>) -> RowOut {
-    let World { terms, term_tables, text, styles, .. } = w;
+pub(crate) fn emit_row(
+    w: &mut World,
+    row: TermRow,
+    node: u32,
+    clip: u32,
+    prims: &mut Vec<Prim>,
+    uses: &mut Vec<(u32, u32)>,
+) -> RowOut {
+    let World {
+        terms,
+        term_tables,
+        text,
+        styles,
+        ..
+    } = w;
     let Some(t) = terms.get_mut(&row.view) else {
         return RowOut::EMPTY;
     };
@@ -1544,14 +1712,34 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
                 return RowOut::EMPTY;
             }
             let s = slot as usize * cols;
-            let cursor = m.cursor.filter(|&(r, _)| m.slot(r) == slot).map(|(_, c)| (c as usize).min(cols.saturating_sub(1)));
-            (&m.cells[s..s + cols], cursor, m.meta.get(slot as usize).copied().unwrap_or(RowMeta { ext: m.cols, bg: true, ul: true }), false)
+            let cursor = m
+                .cursor
+                .filter(|&(r, _)| m.slot(r) == slot)
+                .map(|(_, c)| (c as usize).min(cols.saturating_sub(1)));
+            (
+                &m.cells[s..s + cols],
+                cursor,
+                m.meta.get(slot as usize).copied().unwrap_or(RowMeta {
+                    ext: m.cols,
+                    bg: true,
+                    ul: true,
+                }),
+                false,
+            )
         }
         RowSrc::History(n) => match m.hist_line(n) {
-            // Cut after its last cell that draws when it went into the history.
             Some(line) => {
                 let cells = &line[..line.len().min(cols.max(1))];
-                (cells, None, RowMeta { ext: cells.len() as u16, bg: true, ul: true }, true)
+                (
+                    cells,
+                    None,
+                    RowMeta {
+                        ext: cells.len() as u16,
+                        bg: true,
+                        ul: true,
+                    },
+                    true,
+                )
             }
             None => return RowOut::EMPTY,
         },
@@ -1566,14 +1754,20 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
     let (cw, lh, base) = (t.cw, t.line_h, table.baseline);
     let blank = m.blank;
     let rect = |prims: &mut Vec<Prim>, a: usize, b: usize, y: f32, h: f32, colour: u32| {
-        prims.push(Prim::rect(Kind::Rect, [a as f32 * cw, y, (b - a) as f32 * cw, h], colour, 0, StyleId(0), node, clip));
+        prims.push(Prim::rect(
+            Kind::Rect,
+            [a as f32 * cw, y, (b - a) as f32 * cw, h],
+            colour,
+            0,
+            StyleId(0),
+            node,
+            clip,
+        ));
     };
     let all = cells;
-    // Past the last cell that draws something, nothing is drawn (most rows are short).
     let end = (meta.ext as usize).min(cells.len());
     let cells = &cells[..end];
     prims.reserve(end + 2);
-    // Backgrounds, under everything else: one rectangle per run of a colour.
     if meta.bg {
         let mut run: Option<(usize, u32)> = None;
         for (c, cell) in cells.iter().enumerate() {
@@ -1592,7 +1786,6 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             rect(prims, a, end, 0.0, lh, rc);
         }
     }
-    // One glyph per cell; a cluster's glyphs, shaped once.
     let stamp = if listing { table.begin_uses() } else { 0 };
     let first = prims.len();
     let glyph_style = Prim::pack_style(Kind::Glyph, 0, 0);
@@ -1601,19 +1794,24 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             continue;
         }
         let x0 = c as f32 * cw;
-        // The common cell of a screen row: plain ASCII, no attributes, its prim's first four
-        // words from the table, its pen moved to the cell.
         if !listing && cell.flags == 0 && (cell.ch as u32) < 128 {
             if let Some(mut a) = table.plain_prim(text, cell.ch) {
                 a[0] += x0;
-                prims.push(Prim { a, colour: cell.fg, style: glyph_style, node, clip });
+                prims.push(Prim {
+                    a,
+                    colour: cell.fg,
+                    style: glyph_style,
+                    node,
+                    clip,
+                });
             }
             continue;
         }
         if cell.flags & cell_flags::SPACER != 0 {
             continue;
         }
-        let style = (cell.flags & cell_flags::BOLD != 0) as u8 | (((cell.flags & cell_flags::ITALIC != 0) as u8) << 1);
+        let style = (cell.flags & cell_flags::BOLD != 0) as u8
+            | (((cell.flags & cell_flags::ITALIC != 0) as u8) << 1);
         if cell.flags & cell_flags::CLUSTER != 0 {
             let Some(cluster) = cluster_index(cell.ch).and_then(|i| m.clusters.get(i)) else {
                 continue;
@@ -1621,7 +1819,14 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             let wide = cell.flags & cell_flags::WIDE != 0;
             for i in table.cluster(text, cluster, style, if wide { 2 } else { 1 }) {
                 let g = table.cluster_glyph(i);
-                prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
+                prims.push(Prim::glyph(
+                    [x0 + g.x, g.y],
+                    g.slot,
+                    g.font,
+                    cell.fg,
+                    node,
+                    clip,
+                ));
                 if listing && table.first_use(g.id, stamp) {
                     uses.push((g.font, g.slot));
                 }
@@ -1631,13 +1836,19 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
         let Some(g) = table.get(text, cell.ch, style) else {
             continue;
         };
-        prims.push(Prim::glyph([x0 + g.x, g.y], g.slot, g.font, cell.fg, node, clip));
+        prims.push(Prim::glyph(
+            [x0 + g.x, g.y],
+            g.slot,
+            g.font,
+            cell.fg,
+            node,
+            clip,
+        ));
         if listing && table.first_use(g.id, stamp) {
             uses.push((g.font, g.slot));
         }
     }
     let glyphs = prims.len() > first;
-    // Underlines, over the glyphs.
     if meta.ul {
         let th = (st.size * 0.07).max(1.0);
         let mut run: Option<(usize, u32)> = None;
@@ -1657,14 +1868,23 @@ pub(crate) fn emit_row(w: &mut World, row: TermRow, node: u32, clip: u32, prims:
             rect(prims, a, end, base + th, th, rc);
         }
     }
-    // The cursor: a block of the foreground at half strength over its cell.
     if let Some(c) = cursor {
         let wide = all.get(c).is_some_and(|x| x.flags & cell_flags::WIDE != 0);
-        rect(prims, c, c + if wide { 2 } else { 1 }, 0.0, lh, fade(blank.fg, 128));
+        rect(
+            prims,
+            c,
+            c + if wide { 2 } else { 1 },
+            0.0,
+            lh,
+            fade(blank.fg, 128),
+        );
     }
     let top = (base - st.size).min(0.0);
     let bottom = lh.max(base + st.size * 0.3);
-    // A screen row met a glyph its view's holder does not list yet (the table only grows).
     let relist = (!listing && table.glyph_count() > t.listed).then_some(t.holder);
-    RowOut { bounds: Rect::from_xywh(0.0, top, cols as f32 * cw + cw, bottom - top), glyphs, relist }
+    RowOut {
+        bounds: Rect::from_xywh(0.0, top, cols as f32 * cw + cw, bottom - top),
+        glyphs,
+        relist,
+    }
 }

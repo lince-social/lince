@@ -54,8 +54,14 @@ impl Plan {
     /// Finds out whether raising is granted: the calling thread asks for the Stage's nice value
     /// and goes back to its own.
     pub fn probe() -> Plan {
-        let base = threads().into_iter().find(|(tid, ..)| *tid == rustix::thread::gettid().as_raw_nonzero().get()).map_or(0, |(_, _, nice)| nice);
-        let plan = Plan { raised: false, base };
+        let base = threads()
+            .into_iter()
+            .find(|(tid, ..)| *tid == rustix::thread::gettid().as_raw_nonzero().get())
+            .map_or(0, |(_, _, nice)| nice);
+        let plan = Plan {
+            raised: false,
+            base,
+        };
         let raised = setpriority_process(None, plan.nice_of(Class::Stage)).is_ok();
         if raised {
             let _ = setpriority_process(None, base);
@@ -89,7 +95,6 @@ impl Plan {
         let nice = self.nice(wanted);
         setpriority_process(None, nice).map_err(|e| format!("nice {nice}: {e}"))?;
         if nice < self.base {
-            // Never refused to a thread at SCHED_OTHER; were it, the thread would still be raised.
             let _ = reset_on_fork();
         }
         Ok(nice)
@@ -99,20 +104,31 @@ impl Plan {
     /// library started, which runs no code of ours first); how many.
     pub fn apply_named(self, name: &str, wanted: Class) -> usize {
         let nice = self.nice(wanted);
-        threads().into_iter().filter(|(_, n, _)| n == name).filter(|(tid, ..)| Pid::from_raw(*tid).is_some_and(|p| setpriority_process(Some(p), nice).is_ok())).count()
+        threads()
+            .into_iter()
+            .filter(|(_, n, _)| n == name)
+            .filter(|(tid, ..)| {
+                Pid::from_raw(*tid).is_some_and(|p| setpriority_process(Some(p), nice).is_ok())
+            })
+            .count()
     }
 }
 
 /// Marks the calling thread `SCHED_RESET_ON_FORK`: a thread or process it starts begins at nice 0
 /// when its own nice value is below 0 (and, were it real-time, at `SCHED_OTHER`). Its own policy
 /// stays `SCHED_OTHER` and its nice value its own. Needs no grant.
-#[allow(unsafe_code, reason = "sched_setscheduler, an FFI call rustix does not wrap (07 §3: FFI)")]
+#[allow(
+    unsafe_code,
+    reason = "sched_setscheduler, an FFI call rustix does not wrap (07 §3: FFI)"
+)]
 pub fn reset_on_fork() -> std::io::Result<()> {
     let param = libc::sched_param { sched_priority: 0 };
     // SAFETY: `param` is a valid `sched_param` that outlives the call; pid 0 names the calling
     // thread; `SCHED_OTHER` at priority 0 is the policy the thread has, the kernel keeps its nice
     // value, and the flag only marks what the thread starts later.
-    match unsafe { libc::sched_setscheduler(0, libc::SCHED_OTHER | libc::SCHED_RESET_ON_FORK, &param) } {
+    match unsafe {
+        libc::sched_setscheduler(0, libc::SCHED_OTHER | libc::SCHED_RESET_ON_FORK, &param)
+    } {
         0 => Ok(()),
         _ => Err(std::io::Error::last_os_error()),
     }
@@ -120,7 +136,10 @@ pub fn reset_on_fork() -> std::io::Result<()> {
 
 /// Whether the calling thread is marked `SCHED_RESET_ON_FORK` (a new thread never is).
 #[cfg(test)]
-#[allow(unsafe_code, reason = "sched_getscheduler, an FFI call rustix does not wrap (07 §3: FFI)")]
+#[allow(
+    unsafe_code,
+    reason = "sched_getscheduler, an FFI call rustix does not wrap (07 §3: FFI)"
+)]
 pub fn resets_on_fork() -> bool {
     // SAFETY: a plain query of the calling thread (pid 0); no memory is passed.
     let policy = unsafe { libc::sched_getscheduler(0) };
@@ -129,15 +148,28 @@ pub fn resets_on_fork() -> bool {
 
 /// Every thread of this process: id, name, nice value.
 pub fn threads() -> Vec<(i32, String, i32)> {
-    let Ok(dir) = std::fs::read_dir("/proc/self/task") else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir("/proc/self/task") else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for entry in dir.flatten() {
-        let Some(tid) = entry.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else { continue };
+        let Some(tid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<i32>().ok())
+        else {
+            continue;
+        };
         let stat = std::fs::read_to_string(entry.path().join("stat")).unwrap_or_default();
-        // `pid (comm) state …`: the name may hold spaces and parentheses; the fields after the
-        // last ')' are separated by spaces, nice the 17th of them (field 19 of the line).
-        let name = stat.find('(').zip(stat.rfind(')')).map_or_else(String::new, |(a, b)| stat[a + 1..b].to_string());
-        let nice = stat.rfind(')').and_then(|b| stat[b + 1..].split_whitespace().nth(16)).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let name = stat
+            .find('(')
+            .zip(stat.rfind(')'))
+            .map_or_else(String::new, |(a, b)| stat[a + 1..b].to_string());
+        let nice = stat
+            .rfind(')')
+            .and_then(|b| stat[b + 1..].split_whitespace().nth(16))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
         out.push((tid, name, nice));
     }
     out.sort_unstable();
@@ -150,28 +182,64 @@ pub fn record() -> serde_json::Value {
     for (_, name, nice) in threads() {
         *by.entry(name).or_default().entry(nice).or_default() += 1;
     }
-    serde_json::to_value(by.into_iter().map(|(n, m)| (n, m.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<BTreeMap<_, _>>())).collect::<BTreeMap<_, _>>()).unwrap_or_default()
+    serde_json::to_value(
+        by.into_iter()
+            .map(|(n, m)| {
+                (
+                    n,
+                    m.into_iter()
+                        .map(|(k, v)| (k.to_string(), v))
+                        .collect::<BTreeMap<_, _>>(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>(),
+    )
+    .unwrap_or_default()
 }
 
-// The imports sit in each test: `tests/children.rs` builds this file without libtest, where the
-// tests are left out but the module is not.
 #[cfg(test)]
 mod tests {
     #[test]
     fn without_a_grant_the_backend_is_lowered_and_the_frontend_stays_normal() {
         use super::{Class, Plan};
-        let refused = Plan { raised: false, base: 5 };
+        let refused = Plan {
+            raised: false,
+            base: 5,
+        };
         assert_eq!(refused.class(Class::Stage), Class::Normal);
         assert_eq!(refused.class(Class::Raised), Class::Normal);
         assert_eq!(refused.class(Class::Lowered), Class::Lowered);
-        // Counted from the process's own nice value, within the system's range.
-        assert_eq!((refused.nice(Class::Stage), refused.nice(Class::Lowered)), (5, 15));
-        assert_eq!(Plan { raised: false, base: 12 }.nice(Class::Lowered), 19);
-        let granted = Plan { raised: true, base: 0 };
+        assert_eq!(
+            (refused.nice(Class::Stage), refused.nice(Class::Lowered)),
+            (5, 15)
+        );
+        assert_eq!(
+            Plan {
+                raised: false,
+                base: 12
+            }
+            .nice(Class::Lowered),
+            19
+        );
+        let granted = Plan {
+            raised: true,
+            base: 0,
+        };
         assert_eq!(granted.class(Class::Stage), Class::Stage);
         assert_eq!(granted.class(Class::Raised), Class::Raised);
-        assert_eq!(granted.class(Class::Lowered), Class::Normal, "the design keeps the backend normal");
-        assert_eq!((granted.nice(Class::Stage), granted.nice(Class::Raised), granted.nice(Class::Lowered)), (-10, -5, 0));
+        assert_eq!(
+            granted.class(Class::Lowered),
+            Class::Normal,
+            "the design keeps the backend normal"
+        );
+        assert_eq!(
+            (
+                granted.nice(Class::Stage),
+                granted.nice(Class::Raised),
+                granted.nice(Class::Lowered)
+            ),
+            (-10, -5, 0)
+        );
     }
 
     #[test]
@@ -181,9 +249,11 @@ mod tests {
         let h = std::thread::Builder::new()
             .name(name.into())
             .spawn(|| {
-                // Lowering to the lowest is always allowed, whatever the test runs at.
                 setpriority_process(None, 19).expect("lower");
-                threads().into_iter().find(|(tid, ..)| *tid == rustix::thread::gettid().as_raw_nonzero().get()).map(|(_, n, nice)| (n, nice))
+                threads()
+                    .into_iter()
+                    .find(|(tid, ..)| *tid == rustix::thread::gettid().as_raw_nonzero().get())
+                    .map(|(_, n, nice)| (n, nice))
             })
             .expect("spawn");
         assert_eq!(h.join().expect("join"), Some((name.to_string(), 19)));
@@ -197,9 +267,15 @@ mod tests {
             assert!(!resets_on_fork(), "a new thread is not marked");
             reset_on_fork().expect("needs no grant");
             let after = rustix::process::getpriority_process(None).expect("nice");
-            let inner = std::thread::spawn(resets_on_fork).join().expect("a thread it starts");
+            let inner = std::thread::spawn(resets_on_fork)
+                .join()
+                .expect("a thread it starts");
             (before == after, resets_on_fork(), inner)
         });
-        assert_eq!(h.join().expect("join"), (true, true, false), "same nice value, marked, its thread not marked");
+        assert_eq!(
+            h.join().expect("join"),
+            (true, true, false),
+            "same nice value, marked, its thread not marked"
+        );
     }
 }

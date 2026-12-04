@@ -33,21 +33,52 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub use lince_presentation_models::tokens::document::ThemeDocument;
-pub use lince_presentation_models::tokens::{ColorScheme, SandStyleKind, ThemeSettings, Token, TokenDefinition, TokenOverrides, TokenValue, TOKENS};
+pub use lince_presentation_models::tokens::{
+    ColorScheme, SandStyleKind, TOKENS, ThemeSettings, Token, TokenDefinition, TokenOverrides,
+    TokenValue,
+};
 
-// Content's own defaults name these slots; a token's slot is its place in the token list.
 const _: () = {
     use lince_content::theme::slot;
-    assert!(Token::Surface as u8 == slot::SURFACE && Token::Ink as u8 == slot::INK && Token::Accent as u8 == slot::ACCENT);
+    assert!(
+        Token::Surface as u8 == slot::SURFACE
+            && Token::Ink as u8 == slot::INK
+            && Token::Accent as u8 == slot::ACCENT
+    );
     assert!(Token::Warning as u8 == slot::WARNING && Token::Error as u8 == slot::ERROR);
-    assert!(Token::SandBackground as u8 == slot::SAND_BACKGROUND && Token::SandBorder as u8 == slot::SAND_BORDER && Token::SandInk as u8 == slot::SAND_INK);
-    assert!(Token::Spacing as u8 == slot::SPACING && Token::Padding as u8 == slot::PADDING && Token::FontSize as u8 == slot::FONT_SIZE);
-    assert!(Token::CanvasBackground as u8 == slot::CANVAS_BACKGROUND && Token::CanvasGrid as u8 == slot::CANVAS_GRID && Token::TableGrid as u8 == slot::TABLE_GRID);
-    assert!(Token::Connections as u8 == slot::CONNECTIONS && Token::ConnectionFill as u8 == slot::CONNECTION_FILL);
-    assert!(Token::Roundness as u8 == slot::ROUNDNESS && Token::BorderWidth as u8 == slot::BORDER_WIDTH);
-    assert!(Token::IconSize as u8 == slot::ICON_SIZE && Token::IconPadding as u8 == slot::ICON_PADDING);
-    assert!(Token::ControlRoundness as u8 == slot::CONTROL_ROUNDNESS && Token::ControlBorder as u8 == slot::CONTROL_BORDER);
-    assert!(Token::TooltipWidth as u8 == slot::TOOLTIP_WIDTH && Token::TooltipRoundness as u8 == slot::TOOLTIP_ROUNDNESS);
+    assert!(
+        Token::SandBackground as u8 == slot::SAND_BACKGROUND
+            && Token::SandBorder as u8 == slot::SAND_BORDER
+            && Token::SandInk as u8 == slot::SAND_INK
+    );
+    assert!(
+        Token::Spacing as u8 == slot::SPACING
+            && Token::Padding as u8 == slot::PADDING
+            && Token::FontSize as u8 == slot::FONT_SIZE
+    );
+    assert!(
+        Token::CanvasBackground as u8 == slot::CANVAS_BACKGROUND
+            && Token::CanvasGrid as u8 == slot::CANVAS_GRID
+            && Token::TableGrid as u8 == slot::TABLE_GRID
+    );
+    assert!(
+        Token::Connections as u8 == slot::CONNECTIONS
+            && Token::ConnectionFill as u8 == slot::CONNECTION_FILL
+    );
+    assert!(
+        Token::Roundness as u8 == slot::ROUNDNESS && Token::BorderWidth as u8 == slot::BORDER_WIDTH
+    );
+    assert!(
+        Token::IconSize as u8 == slot::ICON_SIZE && Token::IconPadding as u8 == slot::ICON_PADDING
+    );
+    assert!(
+        Token::ControlRoundness as u8 == slot::CONTROL_ROUNDNESS
+            && Token::ControlBorder as u8 == slot::CONTROL_BORDER
+    );
+    assert!(
+        Token::TooltipWidth as u8 == slot::TOOLTIP_WIDTH
+            && Token::TooltipRoundness as u8 == slot::TOOLTIP_ROUNDNESS
+    );
     assert!(Token::GridThickness as usize + 1 < lince_content::theme::SLOTS);
 };
 
@@ -103,7 +134,10 @@ pub fn literal(w: &mut World, c: u32) -> u32 {
 /// Sand text (`token_style::presentation::text_token`), so text written in [`crate::look::INK`]
 /// takes it there and the interface's own text elsewhere.
 pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenOverrides) -> Theme {
-    let mut t = Theme { colours: [0; lince_content::theme::SLOTS], numbers: [0.0; lince_content::theme::SLOTS] };
+    let mut t = Theme {
+        colours: [0; lince_content::theme::SLOTS],
+        numbers: [0.0; lince_content::theme::SLOTS],
+    };
     for d in TOKENS {
         let slot = d.token as usize;
         match settings.resolve(d.token, kind, own).0 {
@@ -131,24 +165,42 @@ pub struct SyntaxColours {
 
 /// The old IDE's set for a dark background (sRGB 0.55/0.72/1.0, 0.62/0.82/0.55, 0.93/0.70/0.49,
 /// 0.57/0.64/0.57).
-pub const SYNTAX_DARK: SyntaxColours = SyntaxColours { keyword: rgba(140, 184, 255, 255), string: rgba(158, 209, 140, 255), number: rgba(237, 179, 125, 255), comment: rgba(145, 163, 145, 255) };
+pub const SYNTAX_DARK: SyntaxColours = SyntaxColours {
+    keyword: rgba(140, 184, 255, 255),
+    string: rgba(158, 209, 140, 255),
+    number: rgba(237, 179, 125, 255),
+    comment: rgba(145, 163, 145, 255),
+};
 /// The old IDE's set for a light background (0.18/0.25/0.67, 0.20/0.42/0.20, 0.57/0.25/0.10,
 /// 0.40/0.45/0.40).
-pub const SYNTAX_LIGHT: SyntaxColours = SyntaxColours { keyword: rgba(46, 64, 171, 255), string: rgba(51, 107, 51, 255), number: rgba(145, 64, 26, 255), comment: rgba(102, 115, 102, 255) };
+pub const SYNTAX_LIGHT: SyntaxColours = SyntaxColours {
+    keyword: rgba(46, 64, 171, 255),
+    string: rgba(51, 107, 51, 255),
+    number: rgba(145, 64, 26, 255),
+    comment: rgba(102, 115, 102, 255),
+};
 
 /// Whether text in `ink` (a literal colour, sRGB in its low three bytes, as [`literal`] gives the
 /// Ink) sits on a light background, as the old IDE decided: its linear r + g + b is below 1.
 pub fn light_background(ink: u32) -> bool {
     let linear = |c: u32| {
         let s = f32::from((c & 0xff) as u8) / 255.0;
-        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
     };
     linear(ink) + linear(ink >> 8) + linear(ink >> 16) < 1.0
 }
 
 /// The syntax colours for text in `ink` (a literal colour): the light set on a light background.
 pub fn syntax(ink: u32) -> &'static SyntaxColours {
-    if light_background(ink) { &SYNTAX_LIGHT } else { &SYNTAX_DARK }
+    if light_background(ink) {
+        &SYNTAX_LIGHT
+    } else {
+        &SYNTAX_DARK
+    }
 }
 
 /// An item's part in the inheritance: its type and its own values.
@@ -174,7 +226,10 @@ pub struct Themes {
 
 impl std::fmt::Debug for Themes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Themes").field("scheme", &self.settings.borrow().scheme).field("items", &self.items.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Themes")
+            .field("scheme", &self.settings.borrow().scheme)
+            .field("items", &self.items.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -192,7 +247,14 @@ pub fn themes(w: &mut World) -> Rc<Themes> {
     }
     let root = w.rt.root();
     let changed = w.within(root, |w| w.signal(0u32));
-    let t = Rc::new(Themes { settings: RefCell::new(ThemeSettings::default()), items: RefCell::new(FxHashMap::default()), changed, classes: RefCell::new(Vec::new()), unsaved_theme: Cell::new(false), unsaved_items: RefCell::new(Vec::new()) });
+    let t = Rc::new(Themes {
+        settings: RefCell::new(ThemeSettings::default()),
+        items: RefCell::new(FxHashMap::default()),
+        changed,
+        classes: RefCell::new(Vec::new()),
+        unsaved_theme: Cell::new(false),
+        unsaved_items: RefCell::new(Vec::new()),
+    });
     w.set_ext(t.clone());
     t
 }
@@ -233,8 +295,6 @@ impl Themes {
             return true;
         }
         *self.settings.borrow_mut() = settings;
-        // One table per class of items, not per item: a heavy scene switches as fast as a light
-        // one.
         self.apply(w);
         self.unsaved_theme.set(self.unsaved_theme.get() || unsaved);
         self.mark(w);
@@ -289,7 +349,12 @@ impl Themes {
 
     /// The styled items: those with a type or values of their own.
     pub fn styled(&self) -> Vec<(ItemId, ItemStyle)> {
-        let mut v: Vec<(ItemId, ItemStyle)> = self.items.borrow().iter().map(|(i, s)| (*i, s.clone())).collect();
+        let mut v: Vec<(ItemId, ItemStyle)> = self
+            .items
+            .borrow()
+            .iter()
+            .map(|(i, s)| (*i, s.clone()))
+            .collect();
         v.sort_unstable_by_key(|(i, _)| *i);
         v
     }
@@ -297,7 +362,9 @@ impl Themes {
     /// Items removed: their parts go.
     pub fn forget(&self, items: &[ItemId]) {
         self.items.borrow_mut().retain(|i, _| !items.contains(i));
-        self.unsaved_items.borrow_mut().retain(|i| !items.contains(i));
+        self.unsaved_items
+            .borrow_mut()
+            .retain(|i| !items.contains(i));
     }
 
     /// Token `t` as item `item` takes it, and the level that gave it ("This Sand", "Sand type",
@@ -309,7 +376,10 @@ impl Themes {
 
     /// What changed since the last call, for the Program to save.
     pub fn take_unsaved(&self) -> Unsaved {
-        Unsaved { theme: self.unsaved_theme.replace(false), items: std::mem::take(&mut *self.unsaved_items.borrow_mut()) }
+        Unsaved {
+            theme: self.unsaved_theme.replace(false),
+            items: std::mem::take(&mut *self.unsaved_items.borrow_mut()),
+        }
     }
 
     fn mark(&self, w: &mut World) {
@@ -324,8 +394,6 @@ impl Themes {
         if let Some(i) = classes.iter().position(|c| c == style) {
             return i as u64 + 1;
         }
-        // A class no item is in any more is reused, so the list stays as long as the classes in
-        // use (a Sand's own colour changed many times leaves none behind).
         let used: Vec<u64> = w.theme_classes().into_iter().map(|(c, _)| c).collect();
         if let Some(i) = (0..classes.len()).find(|i| !used.contains(&(*i as u64 + 1))) {
             classes[i] = style.clone();
@@ -340,7 +408,15 @@ impl Themes {
         let (shared, classes) = {
             let s = self.settings.borrow();
             let known = self.classes.borrow();
-            let classes: Vec<(u64, Theme)> = w.theme_classes().into_iter().filter_map(|(c, _)| known.get(c as usize - 1).map(|st| (c, table(&s, st.kind, &st.own)))).collect();
+            let classes: Vec<(u64, Theme)> = w
+                .theme_classes()
+                .into_iter()
+                .filter_map(|(c, _)| {
+                    known
+                        .get(c as usize - 1)
+                        .map(|st| (c, table(&s, st.kind, &st.own)))
+                })
+                .collect();
             (table(&s, None, &TokenOverrides::default()), classes)
         };
         w.set_themes(shared, &classes);
@@ -364,13 +440,23 @@ mod tests {
 
     #[test]
     fn contents_default_theme_is_the_products_dark_theme() {
-        assert_eq!(table(&ThemeSettings::default(), None, &TokenOverrides::default()), Theme::default());
+        assert_eq!(
+            table(&ThemeSettings::default(), None, &TokenOverrides::default()),
+            Theme::default()
+        );
     }
 
     #[test]
     fn every_scheme_gives_every_token_a_value() {
         for scheme in ColorScheme::ALL {
-            let t = table(&ThemeSettings { scheme, ..Default::default() }, None, &TokenOverrides::default());
+            let t = table(
+                &ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                },
+                None,
+                &TokenOverrides::default(),
+            );
             assert_ne!(t.colours[Token::Ink as usize], 0, "{scheme:?}");
             assert!(t.numbers[Token::FontSize as usize] >= 8.0, "{scheme:?}");
         }
@@ -379,23 +465,55 @@ mod tests {
     #[test]
     fn the_inheritance_reaches_an_items_table() {
         let mut s = ThemeSettings::default();
-        s.global.set(Token::Accent, TokenValue::Color([1, 2, 3, 255]));
-        s.kinds.entry(SandStyleKind::Square).or_default().set(Token::Accent, TokenValue::Color([4, 5, 6, 255]));
+        s.global
+            .set(Token::Accent, TokenValue::Color([1, 2, 3, 255]));
+        s.kinds
+            .entry(SandStyleKind::Square)
+            .or_default()
+            .set(Token::Accent, TokenValue::Color([4, 5, 6, 255]));
         let mut own = TokenOverrides::default();
-        assert_eq!(table(&s, None, &own).colours[Token::Accent as usize], rgba(1, 2, 3, 255));
-        assert_eq!(table(&s, Some(SandStyleKind::Square), &own).colours[Token::Accent as usize], rgba(4, 5, 6, 255));
+        assert_eq!(
+            table(&s, None, &own).colours[Token::Accent as usize],
+            rgba(1, 2, 3, 255)
+        );
+        assert_eq!(
+            table(&s, Some(SandStyleKind::Square), &own).colours[Token::Accent as usize],
+            rgba(4, 5, 6, 255)
+        );
         own.set(Token::Accent, TokenValue::Color([7, 8, 9, 255]));
-        assert_eq!(table(&s, Some(SandStyleKind::Square), &own).colours[Token::Accent as usize], rgba(7, 8, 9, 255));
-        // A plain text Sand has no background of its own.
-        assert_eq!(table(&ThemeSettings::default(), Some(SandStyleKind::Text), &TokenOverrides::default()).colours[Token::SandBackground as usize], 0);
+        assert_eq!(
+            table(&s, Some(SandStyleKind::Square), &own).colours[Token::Accent as usize],
+            rgba(7, 8, 9, 255)
+        );
+        assert_eq!(
+            table(
+                &ThemeSettings::default(),
+                Some(SandStyleKind::Text),
+                &TokenOverrides::default()
+            )
+            .colours[Token::SandBackground as usize],
+            0
+        );
     }
 
     #[test]
     fn the_syntax_set_follows_the_inks_brightness() {
-        let ink = |scheme| table(&ThemeSettings { scheme, ..Default::default() }, None, &TokenOverrides::default()).colours[Token::Ink as usize];
+        let ink = |scheme| {
+            table(
+                &ThemeSettings {
+                    scheme,
+                    ..Default::default()
+                },
+                None,
+                &TokenOverrides::default(),
+            )
+            .colours[Token::Ink as usize]
+        };
         assert_eq!(syntax(ink(ColorScheme::Dark)), &SYNTAX_DARK);
         assert_eq!(syntax(ink(ColorScheme::Light)), &SYNTAX_LIGHT);
-        // Linear r + g + b below 1 is light: mid grey (sRGB 128, linear 0.216 each) is, 190 is not.
-        assert!(light_background(rgba(128, 128, 128, 255)) && !light_background(rgba(190, 190, 190, 255)));
+        assert!(
+            light_background(rgba(128, 128, 128, 255))
+                && !light_background(rgba(190, 190, 190, 255))
+        );
     }
 }

@@ -20,13 +20,17 @@
 //! prim, rebuilds a list that is not dirty, or scans what a dirty flag covers. The frame path
 //! allocates nothing in steady state (scratch buffers are reused) and holds no lock across work.
 
-use super::{MAX_OUTPUTS, OutputState, Stage};
-use crate::geom::IRect;
 use super::gfx::{Gfx, VulkanGfx};
 use super::windows::OnOverlay;
+use super::{MAX_OUTPUTS, OutputState, Stage};
+use crate::geom::IRect;
 use crate::gpu::frame::FastFrame;
-use crate::gpu::{AcquireWait, FrameEncoder, FrameFence, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
+use crate::gpu::{
+    AcquireWait, FrameEncoder, FrameFence, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted,
+    TargetImage,
+};
 use crate::host::{Host, PresentInfo};
+#[cfg(feature = "measure")]
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
 use crate::present::sampling::{Blend, TICK_NS, blend_for, render_delay, sample_pose};
@@ -41,7 +45,9 @@ use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
 use crate::text::exact::{TextTables, UPLOAD_BUDGET_BYTES};
-use crate::time::{NS_PER_SEC, Ns, now_ns, thread_cpu_ns};
+#[cfg(feature = "measure")]
+use crate::time::thread_cpu_ns;
+use crate::time::{NS_PER_SEC, Ns, now_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
@@ -56,7 +62,8 @@ mod backdrop;
 const BASE_VIEWS_PER_OUTPUT: usize = 4 + crate::shell::previews::MAX_SHOWN;
 /// The same with the workspace holes below its canvas (render's DR-110): each hole is one more
 /// view, and an output without holes draws as many views as before.
-const MAX_VIEWS_PER_OUTPUT: usize = BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;
+const MAX_VIEWS_PER_OUTPUT: usize =
+    BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;
 /// Windows offered for one output's overlay planes (P-11): display engines have a few.
 const MAX_OVERLAYS: usize = 4;
 /// The staging ring of a session with a 3D world (render's DR-70): D-05's 16 MiB, kept once the
@@ -76,14 +83,60 @@ pub(super) struct ViewFrame {
 struct Recorded {
     submitted: Submitted,
     region: Region,
+    #[cfg(feature = "measure")]
     commands: u32,
+    #[cfg(feature = "measure")]
     prims: u64,
     /// When recording ended and the submit call began.
+    #[cfg(feature = "measure")]
     t_recorded: Ns,
 }
 
+/// Without the `measure` feature a frame's work counters are not kept.
+#[cfg(not(feature = "measure"))]
+struct FrameCounts;
+
+/// A frame's work counters, empty.
+#[cfg(feature = "measure")]
+fn frame_counts() -> FrameCounts {
+    FrameCounts::default()
+}
+
+/// A frame's work counters: none kept.
+#[cfg(not(feature = "measure"))]
+#[inline(always)]
+fn frame_counts() -> FrameCounts {
+    FrameCounts
+}
+
+/// The Stage thread's CPU clock when a frame began, for its record's `cpu_ns` (`measure`
+/// feature; nothing is read without it).
+#[derive(Clone, Copy)]
+struct CpuMark(#[cfg(feature = "measure")] Ns);
+
+impl CpuMark {
+    #[inline(always)]
+    fn now() -> CpuMark {
+        CpuMark(
+            #[cfg(feature = "measure")]
+            thread_cpu_ns(),
+        )
+    }
+
+    /// CPU time since the mark.
+    #[cfg(feature = "measure")]
+    fn since(self) -> u32 {
+        (thread_cpu_ns() - self.0).min(u32::MAX as u64) as u32
+    }
+}
+
 /// Damages the box of `row`, grown to its chunk bounds, on every output that shows it.
-pub(super) fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row, bounds: &crate::geom::Rect) {
+pub(super) fn damage_row_in(
+    shell: &Shell,
+    outputs: &mut [OutputState],
+    row: Row,
+    bounds: &crate::geom::Rect,
+) {
     let pl = &shell.placements;
     let world = owner_world_rect(pl, row, bounds);
     let rank = pl.z_rank[row as usize];
@@ -93,9 +146,10 @@ pub(super) fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row
     for &v in &ws.shown_by {
         let view = &shell.views[v as usize];
         let out = &mut outputs[view.output as usize];
-        // Grown by the row's shadow, when the workspace draws shadows (render's DR-103; 0 else).
-        let pad = 2 + crate::scene::overlay::shadow_pad_px(ws.overlay.shadow_extent, view.px_per_unit());
-        out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
+        let pad =
+            2 + crate::scene::overlay::shadow_pad_px(ws.overlay.shadow_extent, view.px_per_unit());
+        out.damage
+            .add(view.device_rect(&world, pad).intersect(&view.target), rank);
         out.dirty = true;
     }
 }
@@ -104,7 +158,12 @@ pub(super) fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row
 /// the two end centres (the arrow lies on the line between them), padded for its width and
 /// head. Called before and after a placement moves while the damage is still partial; `Edge`
 /// prims need no other CPU work when an end moves.
-pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: Row, edge_width: f32) {
+pub(super) fn damage_edges_in(
+    shell: &Shell,
+    outputs: &mut [OutputState],
+    row: Row,
+    edge_width: f32,
+) {
     let pl = &shell.placements;
     let Some(ws) = shell.workspaces.get(pl.workspace[row as usize] as usize) else {
         return;
@@ -117,7 +176,6 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
     for &v in &ws.shown_by {
         let view = &shell.views[v as usize];
         let out = &mut outputs[view.output as usize];
-        // Half the widest the arrow gets: its head, plus the anti-aliasing fringe.
         let width_px = (edge_width * view.px_per_unit() as f32).max(1.0);
         let pad = (0.45 * (4.0 * width_px).max(7.0) + 3.0).ceil() as i32;
         for &(_, other) in incident {
@@ -125,8 +183,14 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
                 break;
             }
             let b = pl.resolved[other as usize].pos;
-            let world = crate::geom::DRect { x0: a[0].min(b[0]), y0: a[1].min(b[1]), x1: a[0].max(b[0]), y1: a[1].max(b[1]) };
-            out.damage.add(view.device_rect(&world, pad).intersect(&view.target), 0);
+            let world = crate::geom::DRect {
+                x0: a[0].min(b[0]),
+                y0: a[1].min(b[1]),
+                x1: a[0].max(b[0]),
+                y1: a[1].max(b[1]),
+            };
+            out.damage
+                .add(view.device_rect(&world, pad).intersect(&view.target), 0);
         }
         out.dirty = true;
     }
@@ -150,7 +214,11 @@ const CLOCK_STEP_AGAIN: u8 = 4;
 /// stand-in for its sync file.
 fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
     use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
-    let fd = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).ok()?;
+    let fd = timerfd_create(
+        TimerfdClockId::Monotonic,
+        TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+    )
+    .ok()?;
     arm_simulated_fence(&fd, at).then_some(fd)
 }
 
@@ -158,51 +226,91 @@ fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
 /// test's virtual clock as far ahead of the real one (shell's DS-79). Whether it took.
 fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
     use rustix::time::{Itimerspec, TimerfdTimerFlags, Timespec, timerfd_settime};
-    // An absolute time of zero disarms a timerfd.
     let at = crate::time::timer_ns(at).max(1);
-    let value = Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 };
-    timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value }).is_ok()
+    let value = Timespec {
+        tv_sec: (at / NS_PER_SEC) as i64,
+        tv_nsec: (at % NS_PER_SEC) as i64,
+    };
+    timerfd_settime(
+        fd,
+        TimerfdTimerFlags::ABSTIME,
+        &Itimerspec {
+            it_interval: Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            it_value: value,
+        },
+    )
+    .is_ok()
 }
 
 /// Whether one-surface frames go through recorded command buffers (render's DR-58).
 /// `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs, tests).
 fn fast_path() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FAST_PATH").map(|v| v != "off" && v != "0").unwrap_or(true))
+    *ON.get_or_init(|| {
+        std::env::var("LINCE_STAGE_FAST_PATH")
+            .map(|v| v != "off" && v != "0")
+            .unwrap_or(true)
+    })
 }
 
 /// With no GPU: stages a table's dirty ranges into memory that is dropped, so the table's
 /// bookkeeping (dirty ranges, counters) is the same as with one.
-fn flush_table_null<T: Pod>(sink: &mut crate::scene::table::VecSink, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
+fn flush_table_null<T: Pod>(
+    sink: &mut crate::scene::table::VecSink,
+    table: &mut Table<T>,
+    n: &mut FrameCounts,
+) -> GpuResult<()> {
     if table.dirty().is_empty() {
         return Ok(());
     }
-    n.nodes_written += table.dirty().slots();
+    #[cfg(feature = "measure")]
+    {
+        n.nodes_written += table.dirty().slots();
+    }
     let regions = table.flush(sink)?;
-    n.table_regions += regions.as_slice().len() as u32;
+    #[cfg(feature = "measure")]
+    {
+        n.table_regions += regions.as_slice().len() as u32;
+    }
+    #[cfg(not(feature = "measure"))]
+    let _ = (n, regions);
     Ok(())
 }
 
 /// Stages a table's dirty ranges and records its copy (C2.3 `flush` and `record`); or, while no
 /// submitted frame can read its mapped buffer, writes them straight into it (render's DR-57: on an
 /// integrated GPU a small `vkCmdCopyBuffer` is a 3D blit with its state).
-fn flush_table<T: Pod>(enc: &mut FrameEncoder<'_>, table: &mut Table<T>, n: &mut FrameCounts) -> GpuResult<()> {
+fn flush_table<T: Pod>(
+    enc: &mut FrameEncoder<'_>,
+    table: &mut Table<T>,
+    n: &mut FrameCounts,
+) -> GpuResult<()> {
     if table.dirty().is_empty() {
         return Ok(());
     }
     let fresh = enc.ensure_table_bytes(table.id(), table.required_bytes())?;
     if fresh {
-        // New, larger buffer: one full copy from the shadow.
         table.mark_all_dirty();
     }
-    n.nodes_written += table.dirty().slots();
+    #[cfg(feature = "measure")]
+    {
+        n.nodes_written += table.dirty().slots();
+    }
+    #[cfg(not(feature = "measure"))]
+    let _ = n;
     if let Some(dst) = enc.table_mapping(table.id(), fresh)
         && table.flush_into(dst).is_some()
     {
         return Ok(());
     }
     let regions = table.flush(&mut enc.staging())?;
-    n.table_regions += regions.as_slice().len() as u32;
+    #[cfg(feature = "measure")]
+    {
+        n.table_regions += regions.as_slice().len() as u32;
+    }
     enc.copy_table(table.id(), regions.as_slice())
 }
 
@@ -246,7 +354,13 @@ pub(super) fn painted_box(view: &crate::shell::view::View, r: &crate::geom::DRec
 /// fractional position holds the damage of its own pixels exactly. The occlusion pass's rule
 /// (DR-32): a window's root surface while shown and opaque (`occluder`), its placement unrotated,
 /// fully opaque and not hidden, in an unrotated view. Returns how many.
-fn opaque_holes(view: &crate::shell::view::View, bit: u64, windows: &[super::windows::WindowContent], pl: &crate::shell::placements::Placements, out: &mut [(IRect, Row); MAX_HOLES]) -> usize {
+fn opaque_holes(
+    view: &crate::shell::view::View,
+    bit: u64,
+    windows: &[super::windows::WindowContent],
+    pl: &crate::shell::placements::Placements,
+    out: &mut [(IRect, Row); MAX_HOLES],
+) -> usize {
     if view.camera.rot != 0.0 {
         return 0;
     }
@@ -259,17 +373,34 @@ fn opaque_holes(view: &crate::shell::view::View, bit: u64, windows: &[super::win
         let Some(pose) = pl.resolved.get(i) else {
             continue;
         };
-        if pose.is_rotated() || pl.opacity.get(i).is_none_or(|&a| a < 1.0) || pl.flags.get(i).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+        if pose.is_rotated()
+            || pl.opacity.get(i).is_none_or(|&a| a < 1.0)
+            || pl
+                .flags
+                .get(i)
+                .is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0)
+        {
             continue;
         }
         let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[i]);
-        let (x0, y0) = (origin[0] + (m0[0] * r[0]) as f64, origin[1] + (m1[1] * r[1]) as f64);
+        let (x0, y0) = (
+            origin[0] + (m0[0] * r[0]) as f64,
+            origin[1] + (m1[1] * r[1]) as f64,
+        );
         let (x1, y1) = (x0 + (m0[0] * r[2]) as f64, y0 + (m1[1] * r[3]) as f64);
-        let hole = painted_box(view, &crate::geom::DRect { x0: x0.min(x1), y0: y0.min(y1), x1: x0.max(x1), y1: y0.max(y1) }).intersect(&view.target);
+        let hole = painted_box(
+            view,
+            &crate::geom::DRect {
+                x0: x0.min(x1),
+                y0: y0.min(y1),
+                x1: x0.max(x1),
+                y1: y0.max(y1),
+            },
+        )
+        .intersect(&view.target);
         if hole.width() <= 0 || hole.height() <= 0 {
             continue;
         }
-        // Insertion by area, the largest first; the smallest falls off a full list.
         let mut k = n.min(MAX_HOLES - 1);
         if n == MAX_HOLES && out[k].0.area() >= hole.area() {
             continue;
@@ -292,7 +423,32 @@ fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
     }
     let mut n = 0;
     let (my0, my1) = (s.y0.max(h.y0), s.y1.min(h.y1));
-    for r in [IRect { x0: s.x0, y0: s.y0, x1: s.x1, y1: h.y0 }, IRect { x0: s.x0, y0: h.y1, x1: s.x1, y1: s.y1 }, IRect { x0: s.x0, y0: my0, x1: h.x0, y1: my1 }, IRect { x0: h.x1, y0: my0, x1: s.x1, y1: my1 }] {
+    for r in [
+        IRect {
+            x0: s.x0,
+            y0: s.y0,
+            x1: s.x1,
+            y1: h.y0,
+        },
+        IRect {
+            x0: s.x0,
+            y0: h.y1,
+            x1: s.x1,
+            y1: s.y1,
+        },
+        IRect {
+            x0: s.x0,
+            y0: my0,
+            x1: h.x0,
+            y1: my1,
+        },
+        IRect {
+            x0: h.x1,
+            y0: my0,
+            x1: s.x1,
+            y1: my1,
+        },
+    ] {
         let r = r.intersect(&s);
         if r.width() > 0 && r.height() > 0 {
             out[n] = r;
@@ -306,9 +462,20 @@ fn subtract(s: IRect, h: IRect, out: &mut [IRect]) -> usize {
 /// first command when the scissor lies wholly inside the px it paints, nothing below it showing
 /// (DR-40 for whole frames: a fullscreen program on a host that cannot scan it out draws its quad
 /// alone, render's DR-58); else at the first.
-fn covered_from(list: &crate::scene::drawlist::DrawList, cover: Option<(IRect, Row)>, clip: IRect) -> usize {
+fn covered_from(
+    list: &crate::scene::drawlist::DrawList,
+    cover: Option<(IRect, Row)>,
+    clip: IRect,
+) -> usize {
     match cover {
-        Some((hole, row)) if clip.x0 >= hole.x0 && clip.y0 >= hole.y0 && clip.x1 <= hole.x1 && clip.y1 <= hole.y1 => list.owner.iter().position(|&o| o == row).unwrap_or(0),
+        Some((hole, row))
+            if clip.x0 >= hole.x0
+                && clip.y0 >= hole.y0
+                && clip.x1 <= hole.x1
+                && clip.y1 <= hole.y1 =>
+        {
+            list.owner.iter().position(|&o| o == row).unwrap_or(0)
+        }
         _ => 0,
     }
 }
@@ -356,23 +523,25 @@ fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIEC
 impl<H: Host> Stage<H> {
     /// Composes output `o` for the vblank its clock is armed for.
     pub(crate) fn compose(&mut self, o: usize) {
-        let cpu0 = thread_cpu_ns();
+        let cpu0 = CpuMark::now();
         let t_latch = now_ns();
-        self.heartbeat.begin(self.hb.compose, t_latch);
+        beat!(self, compose, t_latch);
         self.ensure_stage_arena();
-        let ClockState::Armed { target: target_vblank, .. } = self.outputs[o].clock.state else {
+        let ClockState::Armed {
+            target: target_vblank,
+            ..
+        } = self.outputs[o].clock.state
+        else {
             return;
         };
         let t_present = target_vblank + self.outputs[o].desc.present_latency_ns;
-        let mut n = FrameCounts::default();
+        let mut n = frame_counts();
 
-        // The World's pipelines are made on first use (render's DR-82): a spatial view, a flat
-        // splat layer or a World's GPU state asks for them. An output with a spatial view waits for
-        // them (DR-24) and for its Worlds' GPU memory, made on the 3D worker (DW-26): it looks again
-        // a period later, and nothing else is changed. What a step made is taken over here for every
-        // output, flat ones among them (DR-30), so the steps are polled first.
         let spatial_out = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
-        if spatial_out || !self.spatial.flat.is_empty() || self.spatial.worlds.iter().any(|w| w.gpu.is_some()) {
+        if spatial_out
+            || !self.spatial.flat.is_empty()
+            || self.spatial.worlds.iter().any(|w| w.gpu.is_some())
+        {
             self.gfx.want_world_pipelines();
         }
         let _ = self.gfx.late_pipelines_ready();
@@ -383,91 +552,102 @@ impl<H: Host> Stage<H> {
             return;
         }
 
-        // The 3D world's descriptor sets name the staging ring's buffer: before a spatial view or
-        // a flat splat layer makes them, the ring takes the size it always had and keeps it
-        // (render's DR-70).
-        let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]) || !self.spatial.flat.is_empty() || self.spatial.worlds.iter().any(|w| w.gpu.is_some());
+        let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o])
+            || !self.spatial.flat.is_empty()
+            || self.spatial.worlds.iter().any(|w| w.gpu.is_some());
         if worlds && let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
             let vk = &mut **vk;
             let _ = vk.frames.pin_staging(WORLD_STAGING_BYTES, &mut vk.bindings);
         }
 
-        // 1. Apply every complete transaction (and whatever else arrived).
         self.on_mail();
-        n.txns_applied = std::mem::take(&mut self.txns_since_frame);
+        #[cfg(feature = "measure")]
+        {
+            n.txns_applied = std::mem::take(&mut self.txns_since_frame);
+        }
 
-        // 2. Sample dynamics at t_present − D.
-        n.poses_sampled = self.sample_dynamics(o, t_present, t_latch);
+        let _poses_sampled = self.sample_dynamics(o, t_present, t_latch);
+        #[cfg(feature = "measure")]
+        {
+            n.poses_sampled = _poses_sampled;
+        }
         if !self.gliding.is_empty() && t_latch >= self.next_glide_scan {
             self.settle(t_latch);
         }
 
-        // 4. Program buffers whose fence has signalled (or whose rows were copied) are latched.
         self.latch_surfaces(t_present);
 
-        // The text atlas learns which contexts the views draw with now (their sets are not
-        // evicted), and frees what was evicted before the newest completed frame (DR-64).
         self.atlas_begin_frame();
 
-        // 3 + 5. Cameras, visibility and level of detail, view uniforms.
         let tier = self.outputs[o].governor.settings();
         let text_mode = self.config().text_mode as u32;
         let mut views: [Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
-        let view_count = self.outputs[o].views.len().min(BASE_VIEWS_PER_OUTPUT + self.holes_on(o)).min(MAX_VIEWS_PER_OUTPUT);
-        // A workspace hole is aimed and classified after the canvas view above it took its camera
-        // for this frame (render's DR-110): holes come last in this order. Their place in
-        // `views` — the drawing order — is the output's list, as for every view.
+        let view_count = self.outputs[o]
+            .views
+            .len()
+            .min(BASE_VIEWS_PER_OUTPUT + self.holes_on(o))
+            .min(MAX_VIEWS_PER_OUTPUT);
         let order = holes_last(&self.outputs[o].views[..view_count], &self.shell.views);
         for &k in &order[..view_count] {
             let vi = self.outputs[o].views[k];
             if self.shell.views[vi as usize].is_hole() && !self.aim_hole(vi) {
-                // Nothing of it shows in this frame: left out of it.
                 continue;
             }
             if self.is_spatial(vi) {
-                // A spatial view (C9.2): its camera, world list, tier, faces and uniform.
                 if let Some((gpu, target)) = self.spatial_frame(o, vi, t_present, t_latch) {
-                    views[k] = Some(ViewFrame { id: vi, gpu, grid: GridParams::default(), target });
+                    views[k] = Some(ViewFrame {
+                        id: vi,
+                        gpu,
+                        grid: GridParams::default(),
+                        target,
+                    });
                 }
                 continue;
             }
             let sweep_x = self.sweep_centre(vi, t_present);
-            // A focus slide moves the camera to the followed item, then tracks it (`05u` #35).
             let slide = self.slide_centre(vi, t_present);
             let view = &mut self.shell.views[vi as usize];
             if let Some(c) = slide {
-                let steady = t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
+                let steady =
+                    t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
                 view.set_centre(c, t_latch, steady);
             }
             let (prev_cam, prev_flags): (FlatCamera, u32) = (view.camera, view.gpu_flags);
             if let Some(x) = sweep_x {
-                let steady = t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
+                let steady =
+                    t_present.saturating_sub(view.last_scale_change_ns) >= thresholds::SETTLE_NS;
                 let y = view.camera.centre[1];
                 view.set_centre([x, y], t_latch, steady);
             }
-            // Drawn Areas bound to the camera take their place from it before the view is
-            // classified (`shell::placing`).
             self.follow_camera(vi);
             let view = &mut self.shell.views[vi as usize];
             if view.live_bias != tier.live_bias {
                 view.live_bias = tier.live_bias;
                 view.placements_changed = true;
             }
-            let extra = if tier.no_shadows { view_flags::NO_SHADOW } else { 0 };
+            let extra = if tier.no_shadows {
+                view_flags::NO_SHADOW
+            } else {
+                0
+            };
             let mut gpu = view.view_gpu(t_present, extra);
             gpu.text_mode = text_mode;
-            // A camera change moves every pixel; a flag that changes what is drawn (scaling
-            // begins or settles, shadows switch) redraws the output once.
             let mut redraw_flags = view_flags::SCALING | view_flags::NO_SHADOW;
             if view.camera.rot != 0.0 {
                 redraw_flags |= view_flags::MOVING;
             }
-            if view.camera != prev_cam || view.drawn_camera != Some(view.camera) || (gpu.flags ^ prev_flags) & redraw_flags != 0 {
+            if view.camera != prev_cam
+                || view.drawn_camera != Some(view.camera)
+                || (gpu.flags ^ prev_flags) & redraw_flags != 0
+            {
                 self.outputs[o].damage.add_full();
             }
             self.demand_scratch.clear();
             if view.needs_update() || view.settled_off_scale() {
-                n.view_updates += 1;
+                #[cfg(feature = "measure")]
+                {
+                    n.view_updates += 1;
+                }
                 self.counters.view_updates += 1;
                 let wsi = view.workspace as usize;
                 let ws = &self.shell.workspaces[wsi];
@@ -475,44 +655,73 @@ impl<H: Host> Stage<H> {
                 let pl = &self.shell.placements;
                 let surfaces = &self.surfaces;
                 let opaque = |row: Row| match pl.content[row as usize] {
-                    ContentRef::Native(i) => items.get(i as usize).and_then(|it| it.opaque).map(|r| owner_world_rect(pl, row, &r)),
-                    // A window hides what lies below its root surface when that is opaque (by its
-                    // format or its opaque region), exactly over that surface; not when rotated,
-                    // translucent or hidden.
-                    ContentRef::Window(w) => surfaces.windows.get(w as usize).and_then(|win| win.occluder).and_then(|r| {
-                        let i = row as usize;
-                        let pose = &pl.resolved[i];
-                        if pose.is_rotated() || pl.opacity.get(i).is_none_or(|&a| a < 1.0) || pl.flags.get(i).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
-                            return None;
-                        }
-                        let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[row as usize]);
-                        let (x0, y0) = (origin[0] + (m0[0] * r[0]) as f64, origin[1] + (m1[1] * r[1]) as f64);
-                        Some(crate::geom::DRect { x0, y0, x1: x0 + (m0[0] * r[2]) as f64, y1: y0 + (m1[1] * r[3]) as f64 })
-                    }),
+                    ContentRef::Native(i) => items
+                        .get(i as usize)
+                        .and_then(|it| it.opaque)
+                        .map(|r| owner_world_rect(pl, row, &r)),
+                    ContentRef::Window(w) => surfaces
+                        .windows
+                        .get(w as usize)
+                        .and_then(|win| win.occluder)
+                        .and_then(|r| {
+                            let i = row as usize;
+                            let pose = &pl.resolved[i];
+                            if pose.is_rotated()
+                                || pl.opacity.get(i).is_none_or(|&a| a < 1.0)
+                                || pl.flags.get(i).is_some_and(|f| {
+                                    f & crate::shell::placements::pl_flags::HIDDEN != 0
+                                })
+                            {
+                                return None;
+                            }
+                            let (origin, m0, m1) =
+                                crate::shell::placements::frame_of(pose, pl.half_ext[row as usize]);
+                            let (x0, y0) = (
+                                origin[0] + (m0[0] * r[0]) as f64,
+                                origin[1] + (m1[1] * r[1]) as f64,
+                            );
+                            Some(crate::geom::DRect {
+                                x0,
+                                y0,
+                                x1: x0 + (m0[0] * r[2]) as f64,
+                                y1: y0 + (m1[1] * r[3]) as f64,
+                            })
+                        }),
                     ContentRef::None => None,
                 };
-                view.update(pl, &ws.members, &ws.z_list, opaque, &mut self.demand_scratch);
+                view.update(
+                    pl,
+                    &ws.members,
+                    &ws.z_list,
+                    opaque,
+                    &mut self.demand_scratch,
+                );
             } else {
-                // The camera moved inside the fat bounds: rows held outside the core that it now
-                // meets are asked for at Live (O(rows held), nothing while none is).
                 view.promote_core(&self.shell.placements, &mut self.demand_scratch);
             }
             if !self.demand_scratch.is_empty() {
-                // One coalesced Demand per content whose level over all views changed (W4: a
-                // view owns no content; closing or zooming one view only lowers the demand
-                // when no other view still asks for more).
                 for d in &self.demand_scratch {
-                    let ContentRef::Native(item) = self.shell.placements.content[d.row as usize] else {
+                    let ContentRef::Native(item) = self.shell.placements.content[d.row as usize]
+                    else {
                         continue;
                     };
-                    let ws = &self.shell.workspaces[self.shell.placements.workspace[d.row as usize] as usize];
-                    let level = ws.shown_by.iter().map(|&v| self.shell.views[v as usize].demand_of(d.row)).max().unwrap_or(d.level);
+                    let ws = &self.shell.workspaces
+                        [self.shell.placements.workspace[d.row as usize] as usize];
+                    let level = ws
+                        .shown_by
+                        .iter()
+                        .map(|&v| self.shell.views[v as usize].demand_of(d.row))
+                        .max()
+                        .unwrap_or(d.level);
                     let slot = d.row as usize;
                     if self.row_demand.len() <= slot {
                         self.row_demand.resize(slot + 1, 0);
                     }
                     if self.row_demand[slot] != level as u8 || d.rescale {
-                        let (was, now) = (self.row_demand[slot] >= Lod::Summary as u8, level >= Lod::Summary);
+                        let (was, now) = (
+                            self.row_demand[slot] >= Lod::Summary as u8,
+                            level >= Lod::Summary,
+                        );
                         if was != now {
                             if now {
                                 self.status.demanded.fetch_add(1, Ordering::Relaxed);
@@ -521,7 +730,12 @@ impl<H: Host> Stage<H> {
                             }
                         }
                         self.row_demand[slot] = level as u8;
-                        self.links.ui_tx.send(UiEvent::Demand { item, level, scale: d.scale, moving: d.moving });
+                        self.links.ui_tx.send(UiEvent::Demand {
+                            item,
+                            level,
+                            scale: d.scale,
+                            moving: d.moving,
+                        });
                         self.counters.demand_events += 1;
                     }
                 }
@@ -529,32 +743,37 @@ impl<H: Host> Stage<H> {
             let view = &self.shell.views[vi as usize];
             let bg = &self.shell.workspaces[view.workspace as usize].background;
             let ppu = view.px_per_unit();
-            // The old canvas's steps: the theme's spacing doubled until a cell is 16 logical px
-            // or more on the screen, so zooming out never packs the pattern tighter.
             let step = grid_step(bg.spacing, view.camera.zoom);
             let spacing_px = (step * ppu) as f32;
             let grid = GridParams {
                 bg: bg.bg,
                 line: bg.line,
-                centre: [view.target.x0 as f32 + view.target.width() as f32 * 0.5, view.target.y0 as f32 + view.target.height() as f32 * 0.5],
-                phase: [(view.camera.centre[0] / step).rem_euclid(1.0) as f32, (view.camera.centre[1] / step).rem_euclid(1.0) as f32],
+                centre: [
+                    view.target.x0 as f32 + view.target.width() as f32 * 0.5,
+                    view.target.y0 as f32 + view.target.height() as f32 * 0.5,
+                ],
+                phase: [
+                    (view.camera.centre[0] / step).rem_euclid(1.0) as f32,
+                    (view.camera.centre[1] / step).rem_euclid(1.0) as f32,
+                ],
                 spacing_px,
-                // The old line: logical px at every zoom, never under one device px.
                 thickness_px: (bg.thickness * view.px_per_logical).max(1.0),
-                // Fade out when the spacing falls under 4 device px; a pattern of 0 shows no grid.
-                strength: if bg.strength > 0.0 && spacing_px.is_finite() { ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0) } else { 0.0 },
-                // The pattern (0 to 1) is how much of each cell's edge shows around a crossing:
-                // 1 the full lines, 0.25 the Comfy Pink crosses.
+                strength: if bg.strength > 0.0 && spacing_px.is_finite() {
+                    ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                },
                 reach: bg.strength.clamp(0.0, 1.0) * 0.5,
             };
-            views[k] = Some(ViewFrame { id: vi, gpu, grid, target: view.target });
+            views[k] = Some(ViewFrame {
+                id: vi,
+                gpu,
+                grid,
+                target: view.target,
+            });
             if gpu.flags & view_flags::SCALING != 0 {
-                // Text that scales with the view takes the ladder while the zoom moves (C6.5).
                 self.ensure_view_ladder(vi);
             } else if gpu.flags & view_flags::AXIS_ALIGNED != 0 {
-                // At a steady scale the view's resting Live text is exact (C6.2, C6.5): its
-                // context is the one for this device scale, and the visible Live text is ensured
-                // once when that context changes (DR-50).
                 let ctx = self.text.ctx_for_scale(gpu.px_per_unit);
                 if ctx != self.shell.views[vi as usize].exact_ctx {
                     self.shell.views[vi as usize].exact_ctx = ctx;
@@ -564,45 +783,39 @@ impl<H: Host> Stage<H> {
                     self.ensure_view_exact(vi);
                 }
             }
-            // Splat clouds shown in this flat view: their cached images (C9.5, DW-3).
             self.flat_splats_frame(vi, t_latch);
         }
-        // The overlays of the workspaces shown here (render's DR-101): a label follows the items
-        // it hangs on, damaging what it leaves and reaches, before the frame is judged quiet. One
-        // branch per view while no overlay holds anything (always, with the gate closed).
         for vf in views.iter().flatten() {
             let wsi = self.shell.views[vf.id as usize].workspace as usize;
             self.overlay_tick(wsi);
         }
-        let t_built_views = now_ns();
-        let _ = t_built_views;
+        #[cfg(feature = "measure")]
+        let _t_built_views = now_ns();
 
-        // Media streams (`stage::media`), judged with this frame's views: what shows each on this
-        // output, and the frames due when this frame is presented.
         self.media_frame(o, t_present);
 
-        // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
-        let quiet = |s: &Self| s.outputs[o].damage.current.is_empty() && !s.text.has_pending() && !s.surfaces.images.wants_frame(o) && !s.surfaces.captures.wants_frame(o);
-        // Only windows on overlay planes changed: their buffers go to the display alone, nothing is
-        // composed (P-11). If the host cannot take that, their rectangles were damaged: composed.
-        if self.surfaces.planes.overlay_due(o) && quiet(self) && self.overlay_step(o, target_vblank, t_latch, cpu0, &views, continuous) {
+        let quiet = |s: &Self| {
+            s.outputs[o].damage.current.is_empty()
+                && !s.text.has_pending()
+                && !s.surfaces.images.wants_frame(o)
+                && !s.surfaces.captures.wants_frame(o)
+        };
+        if self.surfaces.planes.overlay_due(o)
+            && quiet(self)
+            && self.overlay_step(o, target_vblank, t_latch, cpu0, &views, continuous)
+        {
             return;
         }
         if quiet(self) {
-            // The cursor moved only: commit the cursor plane, render nothing (C4 step 7, C7
-            // point 2, P-6). The commit flips like a frame, so there is at most one per refresh.
             if self.cursor_wants_commit(o) {
                 let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
                 let cursor = self.take_cursor_update(o);
                 let serial = self.serial + 1;
-                let took = cursor != crate::host::CursorUpdate::Unchanged && self.host.present_cursor(o, serial, target_vblank, cursor);
-                if !took {
-                    // The host could not take it now (its display busy): the plane was told
-                    // nothing, so the change goes with a later commit.
-                    if let Some(s) = self.seat.cursor_sent.get_mut(o) {
-                        *s = told;
-                    }
+                let took = cursor != crate::host::CursorUpdate::Unchanged
+                    && self.host.present_cursor(o, serial, target_vblank, cursor);
+                if !took && let Some(s) = self.seat.cursor_sent.get_mut(o) {
+                    *s = told;
                 }
                 if took {
                     self.serial = serial;
@@ -610,64 +823,71 @@ impl<H: Host> Stage<H> {
                     let action = self.outputs[o].clock.frame_submitted(continuous);
                     self.apply_timer(o, action);
                     self.status.idle[o].store(false, Ordering::Relaxed);
-                    // Frame callbacks owed to surfaces shown here go out with the commit (DR-37).
                     self.surfaces_frame_done(o, target_vblank);
                     return;
                 }
             }
             let action = if continuous {
-                // A continuous source is visible but changed nothing this period: look again
-                // at the next vblank.
                 let ctx = self.arm_ctx(o, t_latch);
                 self.outputs[o].clock.compose_deferred(&ctx)
             } else {
                 self.outputs[o].governor.on_idle();
                 self.outputs[o].clock.compose_idle()
             };
-            // Frame callbacks owed to surfaces shown here, and the feedback of commits latched with
-            // no pixels changed: this vblank is their frame.
             self.surfaces_frame_done(o, target_vblank);
-            self.surfaces_shown(o, self.serial, target_vblank + self.outputs[o].desc.present_latency_ns, false, None);
+            self.surfaces_shown(
+                o,
+                self.serial,
+                target_vblank + self.outputs[o].desc.present_latency_ns,
+                false,
+                None,
+            );
             self.apply_timer(o, action);
-            // And to Content's items shown here (DS-34, after the timer: it may arm the clock).
             self.frames_presented(o, target_vblank);
-            self.status.idle[o].store(self.outputs[o].clock.state == ClockState::Idle, Ordering::Relaxed);
+            self.status.idle[o].store(
+                self.outputs[o].clock.state == ClockState::Idle,
+                Ordering::Relaxed,
+            );
             return;
         }
 
-        // The plane step (P-11): a fullscreen program's buffer goes to the display as it is, and
-        // nothing is composed.
         if self.plane_step(o, target_vblank, t_latch, cpu0, &views, continuous) {
             return;
         }
 
-        // The target image, with its age.
         let Some(acquired) = self.host.acquire(o) else {
             self.defer(o, t_latch);
             return;
         };
 
-        // Streams the Stage encodes itself, and the draw lists, only where dirty.
         for vf in views.iter().flatten() {
             let wsi = self.shell.views[vf.id as usize].workspace as usize;
             self.encode_streams(wsi);
             if self.shell.views[vf.id as usize].list_dirty {
                 self.rebuild_list(vf.id);
-                n.list_rebuilds += 1;
+                #[cfg(feature = "measure")]
+                {
+                    n.list_rebuilds += 1;
+                }
             }
         }
         self.send_raster_requests();
+        #[cfg(feature = "measure")]
         let t_built = now_ns();
 
-        // 9–11. Stage, record, submit. Window captures this frame carries get their pass first.
         self.prepare_window_captures(o);
         let serial = self.serial + 1;
-        let recorded = match self.record(o, serial, acquired.image, acquired.wait, &views, t_present, &mut n) {
+        let recorded = match self.record(
+            o,
+            serial,
+            acquired.image,
+            acquired.wait,
+            &views,
+            t_present,
+            &mut n,
+        ) {
             Ok(r) => r,
             Err(_) => {
-                // Staging or a frame slot ran out before anything was changed, or the device
-                // failed. Table contents that were staged for the abandoned frame are staged
-                // again next time, and so are its program-surface copies.
                 self.mark_tables_dirty();
                 self.surfaces.requeue_uploads(serial);
                 self.images_rolled_back();
@@ -686,63 +906,113 @@ impl<H: Host> Stage<H> {
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
 
         let spatial = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
-        let spatial_tier = views.iter().flatten().find_map(|vf| self.spatial.view(vf.id).map(|sv| sv.tier as u8));
-        let class = if spatial { FrameClass::Spatial } else if recorded.region.is_full() { FrameClass::FullFlat } else { FrameClass::Partial };
+        #[cfg(feature = "measure")]
+        let spatial_tier = views
+            .iter()
+            .flatten()
+            .find_map(|vf| self.spatial.view(vf.id).map(|sv| sv.tier as u8));
+        let class = if spatial {
+            FrameClass::Spatial
+        } else if recorded.region.is_full() {
+            FrameClass::FullFlat
+        } else {
+            FrameClass::Partial
+        };
         for vf in views.iter().flatten() {
-            let super::spatial::Spatial { worlds, views: spatial_views, .. } = &mut self.spatial;
+            let super::spatial::Spatial {
+                worlds,
+                views: spatial_views,
+                ..
+            } = &mut self.spatial;
             if let Some(sv) = spatial_views.iter_mut().find(|s| s.view == vf.id) {
                 sv.governor.submitted(serial, sv.predicted);
                 if sv.redraw_layer {
-                    sv.layer_shows = Some((sv.camera, sv.tier, worlds.get(sv.world).map(|w| w.world.serials).unwrap_or_default(), sv.culled_uploads));
+                    sv.layer_shows = Some((
+                        sv.camera,
+                        sv.tier,
+                        worlds
+                            .get(sv.world)
+                            .map(|w| w.world.serials)
+                            .unwrap_or_default(),
+                        sv.culled_uploads,
+                    ));
                     sv.redraw_layer = false;
                 }
             }
         }
-        let bounds = self.outputs[o].damage.bounds();
-        n.commands = recorded.commands;
-        n.prims_drawn = recorded.prims.min(u32::MAX as u64) as u32;
-        n.damage_px = if recorded.region.is_full() { bounds.area() as u32 } else { recorded.region.rects().iter().map(|d| d.rect.area()).sum::<i64>() as u32 };
-        n.passes = 1;
-        n.upload_bytes += recorded.submitted.staging_bytes as u32;
+        #[cfg(feature = "measure")]
+        {
+            let bounds = self.outputs[o].damage.bounds();
+            n.commands = recorded.commands;
+            n.prims_drawn = recorded.prims.min(u32::MAX as u64) as u32;
+            n.damage_px = if recorded.region.is_full() {
+                bounds.area() as u32
+            } else {
+                recorded
+                    .region
+                    .rects()
+                    .iter()
+                    .map(|d| d.rect.area())
+                    .sum::<i64>() as u32
+            };
+            n.passes = 1;
+            n.upload_bytes += recorded.submitted.staging_bytes as u32;
+        }
 
-        // Hand the frame to the host.
         self.outputs[o].damage.frame_composed();
         for vf in views.iter().flatten() {
             let view = &mut self.shell.views[vf.id as usize];
             view.drawn_camera = Some(view.camera);
         }
-        // The frame is needed by its vblank: a deadline on its fence lets the driver raise the GPU's
-        // clock when it would finish late (DR-25; `LINCE_STAGE_FENCE_DEADLINE=on|off`, by default
-        // not on drivers that ignore it, DR-60).
-        self.gfx.fence_deadline(&recorded.submitted.fence, serial, target_vblank);
+        self.gfx
+            .fence_deadline(&recorded.submitted.fence, serial, target_vblank);
         if let FrameFence::SyncFile(fd) = &recorded.submitted.fence {
-            self.host.render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
+            self.host
+                .render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
         }
-        // The cursor plane's change rides with the frame's commit (P-6) on a host with a cursor
-        // plane. Any other host leaves it pending: whoever shows that host's cursor (the Program,
-        // through `Stage::take_cursor_update`) still gets it.
-        let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
-        self.host.present(o, PresentInfo { serial, target_vblank, target: acquired.image, present_wait: recorded.submitted.present_wait }, &recorded.region, cursor);
-        // The windows on its overlay planes ride with it (P-11).
+        let cursor = if self.host.has_cursor_plane(o) {
+            self.take_cursor_update(o)
+        } else {
+            crate::host::CursorUpdate::Unchanged
+        };
+        self.host.present(
+            o,
+            PresentInfo {
+                serial,
+                target_vblank,
+                target: acquired.image,
+                present_wait: recorded.submitted.present_wait,
+            },
+            &recorded.region,
+            cursor,
+        );
         self.overlays_presented(o, serial);
-        // The frame is on its way: programs shown here may draw their next one now, a whole
-        // refresh before the latch that takes it (DR-37).
         self.surfaces_frame_done(o, target_vblank);
         let t_committed = now_ns();
 
-        // 12. The GPU queue model, the clock, the record.
         let out = &mut self.outputs[o];
         let predicted = out.clock.lead.gpu_estimate(class, 0);
         self.gpu_queue.submitted(t_committed, predicted);
-        // The class the frame turned out to have decides which estimate it feeds.
         if let ClockState::Armed { latch, target, .. } = out.clock.state {
-            out.clock.state = ClockState::Armed { latch, target, class };
+            out.clock.state = ClockState::Armed {
+                latch,
+                target,
+                class,
+            };
         }
         out.last_class = class;
         let action = out.clock.frame_submitted(continuous);
         set_timer(&out.timer, action);
-        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
-        out.clock.lead.record_cpu(class, (t_committed - t_latch).min(u32::MAX as u64) as u32);
+        out.clock
+            .lead
+            .record_cpu(class, (t_committed - t_latch).min(u32::MAX as u64) as u32);
+        out.recent.push(super::Composed {
+            serial,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            t_submitted,
+        });
+        #[cfg(feature = "measure")]
         out.recs.push(FrameRec {
             output: o as u8,
             serial,
@@ -766,7 +1036,7 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns,
+            cpu_ns: cpu0.since(),
             n,
             late: false,
             why: MissReason::None,
@@ -784,25 +1054,20 @@ impl<H: Host> Stage<H> {
             FrameFence::Done => self.frame_completed(serial, slot, o, class, predicted),
         }
 
-        // F5: at most one effect slice, its own submission right after the frame's (`04c` C8
-        // step 11; the 3D workstream's scheduler, which never delays a frame).
         self.effect_slice_after_frame(o, t_committed);
 
-        // Follow-ups that need another frame or a wake.
         if self.text.has_pending() {
             self.outputs[o].dirty = true;
         }
         if super::spatial::wants_frame(&self.spatial, &self.outputs[o]) {
-            // World data still on its way, or a layer drawn without the last of it.
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
         }
-        // Backdrop blur's follow-up (DR-112; one branch at rest): a blit pipeline still being
-        // made, or a backdrop shown once more by the governor's reuse tier.
         self.backdrop_follow_up(o, &recorded.region);
-        self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
+        self.status
+            .text_quiet
+            .store(self.text.is_quiet(), Ordering::Relaxed);
         for vf in views.iter().flatten() {
-            // Scaling settles 150 ms after the last change: one settle frame follows (C6.4).
             if vf.gpu.flags & view_flags::SCALING != 0
                 && let Some(at) = self.shell.views[vf.id as usize].settle_at()
             {
@@ -826,30 +1091,72 @@ impl<H: Host> Stage<H> {
     /// output `o` shows is one program window whose one surface is an opaque dmabuf covering the
     /// output 1:1, so the primary plane shows the program's own buffer and the Stage composes
     /// nothing. O(views of the output) per frame. Returns whether the frame went out that way.
-    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
-    fn plane_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the frame's own values, passed down from compose"
+    )]
+    fn plane_step(
+        &mut self,
+        o: usize,
+        target_vblank: Ns,
+        t_latch: Ns,
+        cpu0: CpuMark,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        continuous: bool,
+    ) -> bool {
         self.scanout_hint(o, views);
         if let Some((buffer, src, tearing)) = self.direct_candidate(o, views)
-            && self.direct_step(o, buffer, src, tearing, target_vblank, t_latch, cpu0, views, continuous)
+            && self.direct_step(
+                o,
+                buffer,
+                src,
+                tearing,
+                target_vblank,
+                t_latch,
+                cpu0,
+                views,
+                continuous,
+            )
         {
             return true;
         }
-        // Composed: Video and Game windows the host takes on overlay planes are left out of it.
         self.plan_overlays(o, views);
         false
     }
 
     /// Direct scan-out of `buffer` (see `plane_step`); `false`, with the plan cleared, when the
     /// host does not take it now.
-    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
-    fn direct_step(&mut self, o: usize, buffer: u64, src: [u32; 4], tearing: bool, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the frame's own values, passed down from compose"
+    )]
+    fn direct_step(
+        &mut self,
+        o: usize,
+        buffer: u64,
+        src: [u32; 4],
+        tearing: bool,
+        target_vblank: Ns,
+        t_latch: Ns,
+        cpu0: CpuMark,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        continuous: bool,
+    ) -> bool {
+        #[cfg(not(feature = "measure"))]
+        let _ = (t_latch, cpu0);
         let plan = {
             let crate::stage::Stage { host, surfaces, .. } = self;
             let Some(desc) = surfaces.dmabuf_desc(buffer) else {
                 return false;
             };
-            // The program's crop of its buffer (a decoder's padding rows left out), 1:1 on the output.
-            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src, dst: [0, 0, src[2] as i32, src[3] as i32], opaque: true, tearing };
+            let c = crate::host::PlaneCandidate {
+                buffer,
+                dmabuf: desc,
+                src,
+                dst: [0, 0, src[2] as i32, src[3] as i32],
+                opaque: true,
+                tearing,
+            };
             host.plan_planes(o, std::slice::from_ref(&c))
         };
         self.set_planned(o, true);
@@ -860,9 +1167,12 @@ impl<H: Host> Stage<H> {
         }
         let serial = self.serial + 1;
         let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
-        let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
+        let cursor = if self.host.has_cursor_plane(o) {
+            self.take_cursor_update(o)
+        } else {
+            crate::host::CursorUpdate::Unchanged
+        };
         if !self.host.present_direct(o, serial, target_vblank, cursor) {
-            // The display could not take it now: compose the frame instead.
             if let Some(s) = self.seat.cursor_sent.get_mut(o) {
                 *s = told;
             }
@@ -872,18 +1182,14 @@ impl<H: Host> Stage<H> {
         }
         let t_committed = now_ns();
         self.serial = serial;
-        // The program's next frame may be drawn now (DR-37).
         self.surfaces_frame_done(o, target_vblank);
-        // The host's plan holds until the next call: a composed frame clears it first.
         self.plane_holds(o, buffer);
-        // The direct commit turned any overlay plane off; the next composed frame redraws all.
         if let Some(v) = self.surfaces.planes.overlays.get_mut(o) {
             v.clear();
         }
         self.surfaces.planes.set_overlay_due(o, false);
         self.counters.direct_frames += 1;
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
-        // Composed targets missed this frame: the next composed frame redraws all.
         self.outputs[o].damage.frame_scanned_out();
         for vf in views.iter().flatten() {
             let view = &mut self.shell.views[vf.id as usize];
@@ -891,14 +1197,24 @@ impl<H: Host> Stage<H> {
         }
         let out = &mut self.outputs[o];
         if let ClockState::Armed { latch, target, .. } = out.clock.state {
-            out.clock.state = ClockState::Armed { latch, target, class: FrameClass::Partial };
+            out.clock.state = ClockState::Armed {
+                latch,
+                target,
+                class: FrameClass::Partial,
+            };
         }
         out.last_class = FrameClass::Partial;
         let action = out.clock.frame_submitted(continuous);
         set_timer(&out.timer, action);
         self.status.idle[o].store(false, Ordering::Relaxed);
-        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
         let out = &mut self.outputs[o];
+        out.recent.push(super::Composed {
+            serial,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            t_submitted: t_committed,
+        });
+        #[cfg(feature = "measure")]
         out.recs.push(FrameRec {
             output: o as u8,
             serial,
@@ -913,7 +1229,6 @@ impl<H: Host> Stage<H> {
             t_recorded: t_committed,
             t_submitted: t_committed,
             t_committed,
-            // Nothing for the GPU: the program's buffer was complete when it was latched (K2).
             t_gpu_done: t_committed,
             t_flip: 0,
             t_presented: 0,
@@ -923,8 +1238,11 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns,
-            n: FrameCounts { passes: 0, ..FrameCounts::default() },
+            cpu_ns: cpu0.since(),
+            n: FrameCounts {
+                passes: 0,
+                ..FrameCounts::default()
+            },
             late: false,
             why: MissReason::None,
         });
@@ -937,8 +1255,15 @@ impl<H: Host> Stage<H> {
     /// format without alpha, or its opaque region over all of it), not y-inverted, fully opaque in
     /// its placement, whose rectangle on the output is the whole output at one buffer pixel per
     /// device pixel. No capture, picture band or glyph upload may be due.
-    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 4], bool)> {
-        if self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
+    fn direct_candidate(
+        &self,
+        o: usize,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+    ) -> Option<(u64, [u32; 4], bool)> {
+        if self.surfaces.captures.wants_frame(o)
+            || self.surfaces.images.wants_frame(o)
+            || self.text.has_pending()
+        {
             return None;
         }
         let ts = self.covering_surface(o, views).ok()??;
@@ -955,7 +1280,11 @@ impl<H: Host> Stage<H> {
     /// fully opaque in its placement and shown, and lands on the output's pixels. What may be
     /// scanned out directly when its buffer allows (P-11). `Err` while a list is about to be rebuilt
     /// (it says nothing yet of what the frame shows).
-    fn covering_surface(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Result<Option<crate::surfaces::TreeSurface>, ()> {
+    fn covering_surface(
+        &self,
+        o: usize,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+    ) -> Result<Option<crate::surfaces::TreeSurface>, ()> {
         if self.surfaces.windows.is_empty() {
             return Ok(None);
         }
@@ -971,10 +1300,17 @@ impl<H: Host> Stage<H> {
             }
             let list = &self.lists[vf.id as usize];
             if k == 0 {
-                let Some(row) = list.cmds.len().checked_sub(1).and_then(|last| list.owner.get(last).copied()) else {
+                let Some(row) = list
+                    .cmds
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|last| list.owner.get(last).copied())
+                else {
                     return Ok(None);
                 };
-                let Some(ContentRef::Window(win)) = self.shell.placements.content.get(row as usize).copied() else {
+                let Some(ContentRef::Window(win)) =
+                    self.shell.placements.content.get(row as usize).copied()
+                else {
                     return Ok(None);
                 };
                 window = Some((vf.id, row, win));
@@ -986,17 +1322,24 @@ impl<H: Host> Stage<H> {
             return Ok(None);
         };
         Ok((|| {
-            let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped)?;
-            // One surface shows something: the root (empty subsurfaces draw nothing, DR-86).
+            let wc = self
+                .surfaces
+                .windows
+                .get(win as usize)
+                .filter(|wc| wc.mapped)?;
             let ts = self.surfaces.single_shown(wc)?;
-            // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
             let pl = &self.shell.placements;
             let r = row as usize;
             let pose = pl.resolved.get(r)?;
-            if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+            if pose.is_rotated()
+                || pl.opacity.get(r).is_none_or(|&a| a < 1.0)
+                || pl
+                    .flags
+                    .get(r)
+                    .is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0)
+            {
                 return None;
             }
-            // Its surface's rectangle on the output, device px.
             let view = &self.shell.views[vi as usize];
             if view.camera.rot != 0.0 || view.target != IRect::from_size(w, h) {
                 return None;
@@ -1005,13 +1348,17 @@ impl<H: Host> Stage<H> {
             let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
             let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
             let ppu = view.px_per_unit();
-            let (cx, cy) = (view.target.width() as f64 * 0.5, view.target.height() as f64 * 0.5);
+            let (cx, cy) = (
+                view.target.width() as f64 * 0.5,
+                view.target.height() as f64 * 0.5,
+            );
             let dx0 = (x0 - view.camera.centre[0]) * ppu + cx;
             let dy0 = (y0 - view.camera.centre[1]) * ppu + cy;
             let dw = ts.size[0] as f64 * m0[0] as f64 * ppu;
             let dh = ts.size[1] as f64 * m1[1] as f64 * ppu;
             let close = |a: f64, b: f64| (a - b).abs() < 0.5;
-            (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some(ts)
+            (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64))
+                .then_some(ts)
         })())
     }
 
@@ -1020,7 +1367,10 @@ impl<H: Host> Stage<H> {
     /// buffers the plane takes; and told again when it stops covering it. Only on a host with
     /// display planes. O(views) per frame; events only on a change.
     fn scanout_hint(&mut self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) {
-        let Ok(now) = self.covering_surface(o, views).map(|t| t.map(|t| t.surface)) else {
+        let Ok(now) = self
+            .covering_surface(o, views)
+            .map(|t| t.map(|t| t.surface))
+        else {
             return;
         };
         let hints = &mut self.surfaces.planes.scanout_hint;
@@ -1033,10 +1383,22 @@ impl<H: Host> Stage<H> {
         }
         self.surfaces.planes.scanout_hint[o] = now;
         if let Some(surface) = was {
-            self.surfaces.events.push(crate::surfaces::SurfaceEvent::Scanout { surface, output: o, candidate: false });
+            self.surfaces
+                .events
+                .push(crate::surfaces::SurfaceEvent::Scanout {
+                    surface,
+                    output: o,
+                    candidate: false,
+                });
         }
         if let Some(surface) = now {
-            self.surfaces.events.push(crate::surfaces::SurfaceEvent::Scanout { surface, output: o, candidate: true });
+            self.surfaces
+                .events
+                .push(crate::surfaces::SurfaceEvent::Scanout {
+                    surface,
+                    output: o,
+                    candidate: true,
+                });
         }
     }
 
@@ -1068,9 +1430,17 @@ impl<H: Host> Stage<H> {
     /// show above the composed frame). None while a list is about to be rebuilt, or while a capture
     /// of the output runs or is carried by its frames (they read the composed image). O(windows +
     /// the commands above each candidate).
-    fn overlay_candidates(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], out: &mut Vec<(OnOverlay, [u32; 4])>) {
+    fn overlay_candidates(
+        &self,
+        o: usize,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        out: &mut Vec<(OnOverlay, [u32; 4])>,
+    ) {
         out.clear();
-        if self.surfaces.windows.is_empty() || self.surfaces.captures.wants_frame(o) || self.surfaces.captures.captures_output(o) {
+        if self.surfaces.windows.is_empty()
+            || self.surfaces.captures.wants_frame(o)
+            || self.surfaces.captures.captures_output(o)
+        {
             return;
         }
         let mut bottom = None;
@@ -1078,7 +1448,9 @@ impl<H: Host> Stage<H> {
             let Some(vf) = vf else {
                 continue;
             };
-            if vf.gpu.flags & view_flags::SPATIAL != 0 || self.shell.views[vf.id as usize].list_dirty {
+            if vf.gpu.flags & view_flags::SPATIAL != 0
+                || self.shell.views[vf.id as usize].list_dirty
+            {
                 return;
             }
             if k == 0 {
@@ -1092,18 +1464,36 @@ impl<H: Host> Stage<H> {
         if view.camera.rot != 0.0 || view.is_overlay() {
             return;
         }
-        let (w, h) = (self.outputs[o].desc.width as f64, self.outputs[o].desc.height as f64);
+        let (w, h) = (
+            self.outputs[o].desc.width as f64,
+            self.outputs[o].desc.height as f64,
+        );
         let list = &self.lists[vi as usize];
         let pl = &self.shell.placements;
         let ppu = view.px_per_unit();
-        let (cx, cy) = (view.target.x0 as f64 + view.target.width() as f64 * 0.5, view.target.y0 as f64 + view.target.height() as f64 * 0.5);
-        // What a command of a list covers on the output, as the damage filter sees it.
-        let meets = |l: &crate::scene::drawlist::DrawList, v: &crate::shell::view::View, j: usize, dst: &IRect| {
+        let (cx, cy) = (
+            view.target.x0 as f64 + view.target.width() as f64 * 0.5,
+            view.target.y0 as f64 + view.target.height() as f64 * 0.5,
+        );
+        let meets = |l: &crate::scene::drawlist::DrawList,
+                     v: &crate::shell::view::View,
+                     j: usize,
+                     dst: &IRect| {
             let owner = l.owner[j];
-            owner == crate::scene::drawlist::OWNER_MANY || v.device_rect(&owner_world_rect(pl, owner, &l.bounds[j]), 2).intersects(dst)
+            owner == crate::scene::drawlist::OWNER_MANY
+                || v.device_rect(&owner_world_rect(pl, owner, &l.bounds[j]), 2)
+                    .intersects(dst)
         };
-        // (position of its command in the list, the window).
-        let mut found: [(usize, OnOverlay, [u32; 4]); MAX_OVERLAYS] = [(0, OnOverlay { window: 0, row: 0, buffer: 0, dst: IRect::default() }, [0; 4]); MAX_OVERLAYS];
+        let mut found: [(usize, OnOverlay, [u32; 4]); MAX_OVERLAYS] = [(
+            0,
+            OnOverlay {
+                window: 0,
+                row: 0,
+                buffer: 0,
+                dst: IRect::default(),
+            },
+            [0; 4],
+        ); MAX_OVERLAYS];
         let mut n = 0;
         let now = now_ns();
         for (wi, win) in self.surfaces.windows.iter().enumerate() {
@@ -1113,24 +1503,29 @@ impl<H: Host> Stage<H> {
             if !win.mapped || win.views & (1 << vi) == 0 {
                 continue;
             }
-            // One surface shows something: the root (empty subsurfaces draw nothing, DR-86).
             let Some(ts) = self.surfaces.single_shown(win) else {
                 continue;
             };
             let staying = self.surfaces.planes.on_overlay(o, win.row);
-            let Some((buffer, src)) = self.surfaces.overlay_buffer(ts.surface, ts.size, now, staying) else {
+            let Some((buffer, src)) = self
+                .surfaces
+                .overlay_buffer(ts.surface, ts.size, now, staying)
+            else {
                 continue;
             };
             let r = win.row as usize;
             let Some(pose) = pl.resolved.get(r) else {
                 continue;
             };
-            if pose.is_rotated() || pl.opacity.get(r).is_none_or(|&a| a < 1.0) || pl.flags.get(r).is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0) {
+            if pose.is_rotated()
+                || pl.opacity.get(r).is_none_or(|&a| a < 1.0)
+                || pl
+                    .flags
+                    .get(r)
+                    .is_some_and(|f| f & crate::shell::placements::pl_flags::HIDDEN != 0)
+            {
                 continue;
             }
-            // Its surface's rectangle on the output, device px, snapped to whole pixels (at most
-            // half a pixel: what lies under the snapped edge is the plane's, the hole cut for the
-            // window below it lies inside it).
             let (origin, m0, m1) = crate::shell::placements::frame_of(pose, pl.half_ext[r]);
             let x0 = origin[0] + (m0[0] * ts.offset[0] + m1[0] * ts.offset[1]) as f64;
             let y0 = origin[1] + (m0[1] * ts.offset[0] + m1[1] * ts.offset[1]) as f64;
@@ -1139,12 +1534,21 @@ impl<H: Host> Stage<H> {
             let dw = (ts.size[0] as f64 * m0[0] as f64 * ppu).round();
             let dh = (ts.size[1] as f64 * m1[1] as f64 * ppu).round();
             let t = view.target;
-            let inside = dw >= 1.0 && dh >= 1.0 && dx0 >= (t.x0 as f64).max(0.0) && dy0 >= (t.y0 as f64).max(0.0) && dx0 + dw <= (t.x1 as f64).min(w) && dy0 + dh <= (t.y1 as f64).min(h);
+            let inside = dw >= 1.0
+                && dh >= 1.0
+                && dx0 >= (t.x0 as f64).max(0.0)
+                && dy0 >= (t.y0 as f64).max(0.0)
+                && dx0 + dw <= (t.x1 as f64).min(w)
+                && dy0 + dh <= (t.y1 as f64).min(h);
             if !inside {
-                // Also false for anything not finite.
                 continue;
             }
-            let dst = IRect { x0: dx0 as i32, y0: dy0 as i32, x1: (dx0 + dw) as i32, y1: (dy0 + dh) as i32 };
+            let dst = IRect {
+                x0: dx0 as i32,
+                y0: dy0 as i32,
+                x1: (dx0 + dw) as i32,
+                y1: (dy0 + dh) as i32,
+            };
             let Some(at) = list.owner.iter().rposition(|&ow| ow == win.row) else {
                 continue;
             };
@@ -1159,7 +1563,16 @@ impl<H: Host> Stage<H> {
             if layered {
                 continue;
             }
-            found[n] = (at, OnOverlay { window: wi as u32, row: win.row, buffer, dst }, src);
+            found[n] = (
+                at,
+                OnOverlay {
+                    window: wi as u32,
+                    row: win.row,
+                    buffer,
+                    dst,
+                },
+                src,
+            );
             n += 1;
         }
         found[..n].sort_unstable_by_key(|f| f.0);
@@ -1169,14 +1582,26 @@ impl<H: Host> Stage<H> {
     /// Asks the host which of `cands` its overlay planes take for output `o`'s next commit. `None`,
     /// with the plan cleared, when it would scan one out directly instead (a window that covers
     /// the output belongs to `direct_step`) or no candidate can be offered.
-    fn plan_overlay_candidates(&mut self, o: usize, cands: &[(OnOverlay, [u32; 4])]) -> Option<crate::host::PlanePlan> {
+    fn plan_overlay_candidates(
+        &mut self,
+        o: usize,
+        cands: &[(OnOverlay, [u32; 4])],
+    ) -> Option<crate::host::PlanePlan> {
         let plan = {
             let Stage { host, surfaces, .. } = self;
             let mut each = cands.iter().filter_map(|(c, src)| {
-                surfaces.dmabuf_desc(c.buffer).map(|dmabuf| crate::host::PlaneCandidate { buffer: c.buffer, dmabuf, src: *src, dst: [c.dst.x0, c.dst.y0, c.dst.width(), c.dst.height()], opaque: true, tearing: false })
+                surfaces
+                    .dmabuf_desc(c.buffer)
+                    .map(|dmabuf| crate::host::PlaneCandidate {
+                        buffer: c.buffer,
+                        dmabuf,
+                        src: *src,
+                        dst: [c.dst.x0, c.dst.y0, c.dst.width(), c.dst.height()],
+                        opaque: true,
+                        tearing: false,
+                    })
             });
             each.next().map(|first| {
-                // No allocation per frame: the candidates in a fixed array.
                 let mut list = [first; MAX_OVERLAYS];
                 let mut n = 1;
                 for c in each.take(MAX_OVERLAYS - 1) {
@@ -1214,26 +1639,47 @@ impl<H: Host> Stage<H> {
         let mut now = std::mem::take(&mut self.surfaces.planes.overlays_spare);
         now.clear();
         if cands.is_empty() {
-            if self.surfaces.planes.planned.get(o).copied().unwrap_or(false) {
-                // Whatever the host planned for the last frame does not hold any more.
+            if self
+                .surfaces
+                .planes
+                .planned
+                .get(o)
+                .copied()
+                .unwrap_or(false)
+            {
                 self.host.plan_planes(o, &[]);
                 self.set_planned(o, false);
             }
         } else if let Some(plan) = self.plan_overlay_candidates(o, &cands) {
-            now.extend(cands.iter().map(|c| c.0).filter(|c| plan.overlays.iter().any(|&(b, _)| b == c.buffer)));
+            now.extend(
+                cands
+                    .iter()
+                    .map(|c| c.0)
+                    .filter(|c| plan.overlays.iter().any(|&(b, _)| b == c.buffer)),
+            );
         }
         for u in &was {
             if !now.iter().any(|n| n.window == u.window && n.dst == u.dst) {
-                let rank = self.shell.placements.z_rank.get(u.row as usize).copied().unwrap_or(0);
+                let rank = self
+                    .shell
+                    .placements
+                    .z_rank
+                    .get(u.row as usize)
+                    .copied()
+                    .unwrap_or(0);
                 self.outputs[o].damage.add(u.dst, rank);
             }
         }
         was.clear();
-        // A window on a plane only for its rate is looked at again once it may have gone quiet
-        // (DR-86, `overlays_quiet`); a wake already asked for that is earlier stands.
         let quiet_at = now
             .iter()
-            .filter_map(|u| self.surfaces.windows.get(u.window as usize).and_then(|w| w.tree.first()).and_then(|t| self.surfaces.rate_only(t.surface)))
+            .filter_map(|u| {
+                self.surfaces
+                    .windows
+                    .get(u.window as usize)
+                    .and_then(|w| w.tree.first())
+                    .and_then(|t| self.surfaces.rate_only(t.surface))
+            })
             .min()
             .map(|last| last.saturating_add(crate::stage::windows::QUIET_NS));
         let planes = &mut self.surfaces.planes;
@@ -1254,13 +1700,25 @@ impl<H: Host> Stage<H> {
     /// still drawing is looked at again `QUIET_NS` after its last latch. Nothing for an output
     /// without such a window, so nothing at rest.
     pub(crate) fn overlays_quiet(&mut self, o: usize, now: Ns) {
-        let Some(v) = self.surfaces.planes.overlays.get(o).filter(|v| !v.is_empty()) else {
+        let Some(v) = self
+            .surfaces
+            .planes
+            .overlays
+            .get(o)
+            .filter(|v| !v.is_empty())
+        else {
             return;
         };
         let mut quiet = [None; MAX_OVERLAYS];
         let mut next: Option<Ns> = None;
         for (q, u) in quiet.iter_mut().zip(v.iter()) {
-            let Some(last) = self.surfaces.windows.get(u.window as usize).and_then(|w| w.tree.first()).and_then(|t| self.surfaces.rate_only(t.surface)) else {
+            let Some(last) = self
+                .surfaces
+                .windows
+                .get(u.window as usize)
+                .and_then(|w| w.tree.first())
+                .and_then(|t| self.surfaces.rate_only(t.surface))
+            else {
                 continue;
             };
             let due = last.saturating_add(crate::stage::windows::QUIET_NS);
@@ -1271,7 +1729,13 @@ impl<H: Host> Stage<H> {
             }
         }
         for (dst, row) in quiet.into_iter().flatten() {
-            let rank = self.shell.placements.z_rank.get(row as usize).copied().unwrap_or(0);
+            let rank = self
+                .shell
+                .placements
+                .z_rank
+                .get(row as usize)
+                .copied()
+                .unwrap_or(0);
             self.outputs[o].damage.add(dst, rank);
             self.outputs[o].dirty = true;
         }
@@ -1288,28 +1752,65 @@ impl<H: Host> Stage<H> {
     /// untouched: nothing is composed and the GPU does nothing. Otherwise their rectangles are
     /// damaged and the frame is composed, which plans the overlays again. Returns whether the
     /// frame went out.
-    #[allow(clippy::too_many_arguments, reason = "the frame's own values, passed down from compose")]
-    fn overlay_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the frame's own values, passed down from compose"
+    )]
+    fn overlay_step(
+        &mut self,
+        o: usize,
+        target_vblank: Ns,
+        t_latch: Ns,
+        cpu0: CpuMark,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        continuous: bool,
+    ) -> bool {
+        #[cfg(not(feature = "measure"))]
+        let _ = (t_latch, cpu0);
         self.surfaces.planes.set_overlay_due(o, false);
         let mut cands = std::mem::take(&mut self.surfaces.planes.candidates);
         self.overlay_candidates(o, views, &mut cands);
-        let was = self.surfaces.planes.overlays.get(o).map_or(&[][..], |v| v.as_slice());
-        let same = !was.is_empty() && cands.len() == was.len() && cands.iter().zip(was).all(|((c, _), u)| c.window == u.window && c.dst == u.dst);
-        let taken = same && self.plan_overlay_candidates(o, &cands).is_some_and(|plan| cands.iter().all(|(c, _)| plan.overlays.iter().any(|&(b, _)| b == c.buffer)));
+        let was = self
+            .surfaces
+            .planes
+            .overlays
+            .get(o)
+            .map_or(&[][..], |v| v.as_slice());
+        let same = !was.is_empty()
+            && cands.len() == was.len()
+            && cands
+                .iter()
+                .zip(was)
+                .all(|((c, _), u)| c.window == u.window && c.dst == u.dst);
+        let taken = same
+            && self.plan_overlay_candidates(o, &cands).is_some_and(|plan| {
+                cands
+                    .iter()
+                    .all(|(c, _)| plan.overlays.iter().any(|&(b, _)| b == c.buffer))
+            });
         let serial = self.serial + 1;
         let told = self.seat.cursor_sent.get(o).copied().unwrap_or_default();
         let went = taken && {
-            let cursor = if self.host.has_cursor_plane(o) { self.take_cursor_update(o) } else { crate::host::CursorUpdate::Unchanged };
+            let cursor = if self.host.has_cursor_plane(o) {
+                self.take_cursor_update(o)
+            } else {
+                crate::host::CursorUpdate::Unchanged
+            };
             self.host.present_overlays(o, serial, target_vblank, cursor)
         };
         if !went {
             if taken && let Some(s) = self.seat.cursor_sent.get_mut(o) {
                 *s = told;
             }
-            // Composed instead: the windows' new pixels are drawn (or planned again) there.
             if let Some(v) = self.surfaces.planes.overlays.get(o) {
                 for u in v {
-                    let rank = self.shell.placements.z_rank.get(u.row as usize).copied().unwrap_or(0);
+                    let rank = self
+                        .shell
+                        .placements
+                        .z_rank
+                        .get(u.row as usize)
+                        .copied()
+                        .unwrap_or(0);
                     self.outputs[o].damage.add(u.dst, rank);
                 }
             }
@@ -1318,7 +1819,6 @@ impl<H: Host> Stage<H> {
         }
         let t_committed = now_ns();
         self.serial = serial;
-        // The programs' next frames may be drawn now (DR-37).
         self.surfaces_frame_done(o, target_vblank);
         for (c, _) in &cands {
             self.plane_holds(o, c.buffer);
@@ -1333,14 +1833,24 @@ impl<H: Host> Stage<H> {
         self.status.frames[o].fetch_add(1, Ordering::Relaxed);
         let out = &mut self.outputs[o];
         if let ClockState::Armed { latch, target, .. } = out.clock.state {
-            out.clock.state = ClockState::Armed { latch, target, class: FrameClass::Partial };
+            out.clock.state = ClockState::Armed {
+                latch,
+                target,
+                class: FrameClass::Partial,
+            };
         }
         out.last_class = FrameClass::Partial;
         let action = out.clock.frame_submitted(continuous);
         set_timer(&out.timer, action);
         self.status.idle[o].store(false, Ordering::Relaxed);
-        let cpu_ns = (thread_cpu_ns() - cpu0).min(u32::MAX as u64) as u32;
         let out = &mut self.outputs[o];
+        out.recent.push(super::Composed {
+            serial,
+            covers_turn: self.covers_turn,
+            target_vblank,
+            t_submitted: t_committed,
+        });
+        #[cfg(feature = "measure")]
         out.recs.push(FrameRec {
             output: o as u8,
             serial,
@@ -1355,7 +1865,6 @@ impl<H: Host> Stage<H> {
             t_recorded: t_committed,
             t_submitted: t_committed,
             t_committed,
-            // Nothing for the GPU: the buffers were complete when they were latched (K2).
             t_gpu_done: t_committed,
             t_flip: 0,
             t_presented: 0,
@@ -1365,8 +1874,11 @@ impl<H: Host> Stage<H> {
             gpu_req_mhz: 0,
             gpu_act_mhz: 0,
             gpu_throttled: false,
-            cpu_ns,
-            n: FrameCounts { passes: 0, ..FrameCounts::default() },
+            cpu_ns: cpu0.since(),
+            n: FrameCounts {
+                passes: 0,
+                ..FrameCounts::default()
+            },
             late: false,
             why: MissReason::None,
         });
@@ -1377,7 +1889,13 @@ impl<H: Host> Stage<H> {
     /// their buffers are held from now until the host gives them up. Those no earlier commit put on
     /// a plane are remembered with the frame: if it is discarded, nothing showed them.
     fn overlays_presented(&mut self, o: usize, serial: u64) {
-        let Some(v) = self.surfaces.planes.overlays.get(o).filter(|v| !v.is_empty()) else {
+        let Some(v) = self
+            .surfaces
+            .planes
+            .overlays
+            .get(o)
+            .filter(|v| !v.is_empty())
+        else {
             return;
         };
         let bit = 1u32.checked_shl(o as u32).unwrap_or(0);
@@ -1387,7 +1905,13 @@ impl<H: Host> Stage<H> {
             *b = u.buffer;
         }
         for &b in &buffers[..n] {
-            if self.surfaces.planes.held.get(&b).is_none_or(|m| m & bit == 0) {
+            if self
+                .surfaces
+                .planes
+                .held
+                .get(&b)
+                .is_none_or(|m| m & bit == 0)
+            {
                 self.surfaces.planes.overlay_flight.push((o, serial, b));
             }
             self.plane_holds(o, b);
@@ -1442,11 +1966,8 @@ impl<H: Host> Stage<H> {
     /// sampled pose changed, and damages old ∪ new. O(moving). Returns the number of poses
     /// written.
     fn sample_dynamics(&mut self, o: usize, t_present: Ns, now: Ns) -> u32 {
-        // Keep the two newest snapshots; the older one goes back to its producer. The slot holds
-        // only the newest; snapshots this Stage skipped are merged into it by Dynamics.
         let mut fresh = false;
         if let Some(s) = self.links.snapshots.take() {
-            // The watched drawn Area's forces, for its arrows (`area_watch`).
             self.area_watch_snapshot(&s.forces);
             if let Some(old) = self.snaps[0].take() {
                 self.links.snapshots.give_back(old);
@@ -1472,17 +1993,19 @@ impl<H: Host> Stage<H> {
         };
         let t_r = t_present.saturating_sub(render_delay(lead));
         let blend = blend_for(t_r, s0.as_ref().map(|s| s.t_ns), s1.t_ns, s1.settled);
-        // Once the final pose of these snapshots is on screen, there is nothing more to
-        // sample until a new snapshot arrives.
         let last = match blend {
             Blend::Hold => true,
             Blend::Extrapolate { .. } => t_r >= s1.t_ns + TICK_NS,
             Blend::Hermite { .. } => false,
         };
 
-        // Workspaces shown on this output, with their view.
         let mut shown: [(u8, u32); MAX_VIEWS_PER_OUTPUT] = [(u8::MAX, 0); MAX_VIEWS_PER_OUTPUT];
-        for (k, &vi) in self.outputs[o].views.iter().take(MAX_VIEWS_PER_OUTPUT).enumerate() {
+        for (k, &vi) in self.outputs[o]
+            .views
+            .iter()
+            .take(MAX_VIEWS_PER_OUTPUT)
+            .enumerate()
+        {
             shown[k] = (self.shell.views[vi as usize].workspace, vi);
         }
         let glide = self.config().glide == GlidePolicy::Glide;
@@ -1498,17 +2021,18 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let i = row as usize;
-            // A held card is drawn at the pointer by the Stage itself (`05g` §2); Dynamics moves its
-            // kinematic body only to push its neighbours (`05d` §4).
             if self.shell.placements.authority[i] == Authority::Held {
                 continue;
             }
             let wsi = self.shell.placements.workspace[i];
             let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
-                // A workspace no view shows keeps up with Dynamics, unblended and with no damage,
-                // so its moving bodies are where Dynamics left them when it is shown again (shell's
-                // workspace switching, DS-54). One shown elsewhere is that output's to sample.
-                if self.shell.workspaces.get(wsi as usize).is_some_and(|w| w.shown_by.is_empty()) && self.shell.placements.resolved[i] != b.1 {
+                if self
+                    .shell
+                    .workspaces
+                    .get(wsi as usize)
+                    .is_some_and(|w| w.shown_by.is_empty())
+                    && self.shell.placements.resolved[i] != b.1
+                {
                     let pl = &mut self.shell.placements;
                     pl.resolved[i] = b.1;
                     pl.refresh_bounds(row);
@@ -1516,9 +2040,14 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             };
-            // Snapshots list their bodies in ascending rows: usually at the same index, else found
-            // by a binary search.
-            let a = s0.as_ref().and_then(|s| s.poses.get(k).filter(|a| a.0 == row).or_else(|| s.poses.binary_search_by_key(&row, |e| e.0).ok().map(|i| &s.poses[i])));
+            let a = s0.as_ref().and_then(|s| {
+                s.poses.get(k).filter(|a| a.0 == row).or_else(|| {
+                    s.poses
+                        .binary_search_by_key(&row, |e| e.0)
+                        .ok()
+                        .map(|i| &s.poses[i])
+                })
+            });
             let pose = sample_pose(a, b, blend);
             let pl = &mut self.shell.placements;
             if pose == pl.resolved[i] {
@@ -1526,20 +2055,30 @@ impl<H: Host> Stage<H> {
             }
             let out = &mut self.outputs[o];
             let view = &self.shell.views[vi as usize];
-            // Old ∪ new of the box and of its arrows, until the damage is full anyway.
             let rank = pl.z_rank[i];
-            // The box's damage reaches as far as its shadow, when the workspace draws shadows
-            // (render's DR-103; 2 px else).
-            let box_pad = 2 + crate::scene::overlay::shadow_pad_px(self.shell.workspaces.get(wsi as usize).map_or(0.0, |w| w.overlay.shadow_extent), view.px_per_unit());
+            let box_pad = 2 + crate::scene::overlay::shadow_pad_px(
+                self.shell
+                    .workspaces
+                    .get(wsi as usize)
+                    .map_or(0.0, |w| w.overlay.shadow_extent),
+                view.px_per_unit(),
+            );
             if !out.damage.current.is_full() {
-                out.damage.add(view.device_rect(&pl.bounds(row), box_pad).intersect(&view.target), rank);
+                out.damage.add(
+                    view.device_rect(&pl.bounds(row), box_pad)
+                        .intersect(&view.target),
+                    rank,
+                );
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             let pl = &mut self.shell.placements;
             pl.resolved[i] = pose;
             pl.refresh_bounds(row);
             pl.last_move_ns[i] = now;
-            if glide && matches!(pl.authority[i], Authority::Physics | Authority::Spring) && pl.motion_flags[i] & root_flags::GLIDE == 0 {
+            if glide
+                && matches!(pl.authority[i], Authority::Physics | Authority::Spring)
+                && pl.motion_flags[i] & root_flags::GLIDE == 0
+            {
                 pl.motion_flags[i] |= root_flags::GLIDE;
                 self.gliding.push(row);
                 started_gliding.push(row);
@@ -1548,7 +2087,11 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             if !out.damage.current.is_full() {
                 let view = &self.shell.views[vi as usize];
-                out.damage.add(view.device_rect(&self.shell.placements.bounds(row), box_pad).intersect(&view.target), rank);
+                out.damage.add(
+                    view.device_rect(&self.shell.placements.bounds(row), box_pad)
+                        .intersect(&view.target),
+                    rank,
+                );
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             moved += 1;
@@ -1562,7 +2105,6 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 self.shell.mark_placements_changed(wsi as u8);
-                // Another output that shows the same workspace sees the move too.
                 for k in 0..self.shell.workspaces[wsi].shown_by.len() {
                     let v = self.shell.workspaces[wsi].shown_by[k];
                     let po = self.shell.views[v as usize].output as usize;
@@ -1573,7 +2115,6 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        // Text that starts gliding takes the ladder (C6.4): its sets are filled once.
         for &row in &started_gliding {
             if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
                 self.ensure_item_text(item);
@@ -1584,7 +2125,6 @@ impl<H: Host> Stage<H> {
         if last {
             self.snap_fresh[o] = false;
             if s1.settled {
-                // The world is at rest: stop asking for frames on its account.
                 for ws in &mut self.shell.workspaces {
                     if ws.dynamics == DynState::Awake {
                         ws.dynamics = DynState::Settled;
@@ -1604,8 +2144,6 @@ impl<H: Host> Stage<H> {
             let ws = &self.shell.workspaces[wsi];
             (ws.proxies.dirty, ws.edge_stream.dirty, ws.marks.dirty)
         };
-        // The shadows under the rows (render's DR-103; gated): encoded again with the proxies and
-        // when the user's radius changes. False while the radius is 0 or the gate is closed.
         let shadows_dirty = self.shadows_stale(wsi, proxies_dirty);
         if !proxies_dirty && !edges_dirty && !marks_dirty && !shadows_dirty {
             return;
@@ -1615,7 +2153,12 @@ impl<H: Host> Stage<H> {
         }
         if proxies_dirty {
             let ws = &self.shell.workspaces[wsi];
-            encode_proxies(&self.shell.placements, &ws.z_list, StyleId(0), &mut self.scratch_prims);
+            encode_proxies(
+                &self.shell.placements,
+                &ws.z_list,
+                StyleId(0),
+                &mut self.scratch_prims,
+            );
             if let Some(stream) = self.publish_stream(ws.proxies) {
                 self.shell.workspaces[wsi].proxies = stream;
             }
@@ -1628,19 +2171,24 @@ impl<H: Host> Stage<H> {
             }
         }
         if marks_dirty {
-            // The selection's outlines and the live rectangle (DS-49, DR-56): the rectangle's root
-            // is placed at its corner; the outlines follow their rows' roots.
             let rect_root = crate::scene::streams::RECT_ROOT_BASE + wsi as u32;
             if let Some([x0, y0, x1, y1]) = self.shell.workspaces[wsi].marks_src.rect {
-                self.tables.roots.write(rect_root, crate::scene::streams::mark_root(x0.min(x1), y0.min(y1)));
+                self.tables.roots.write(
+                    rect_root,
+                    crate::scene::streams::mark_root(x0.min(x1), y0.min(y1)),
+                );
             }
             let ws = &self.shell.workspaces[wsi];
-            crate::scene::streams::encode_marks(&self.shell.placements, &ws.marks_src, rect_root, &mut self.scratch_prims);
+            crate::scene::streams::encode_marks(
+                &self.shell.placements,
+                &ws.marks_src,
+                rect_root,
+                &mut self.scratch_prims,
+            );
             if let Some(stream) = self.publish_stream(ws.marks) {
                 self.shell.workspaces[wsi].marks = stream;
             }
         }
-        // The lists name the stream ranges.
         for k in 0..self.shell.workspaces[wsi].shown_by.len() {
             let v = self.shell.workspaces[wsi].shown_by[k];
             self.shell.views[v as usize].list_dirty = true;
@@ -1652,7 +2200,12 @@ impl<H: Host> Stage<H> {
     pub(super) fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
         let count = self.scratch_prims.len() as u32;
         let range = self.arena_alloc.alloc(count)?;
-        if count > 0 && self.arena.write(range.block, range.first, &self.scratch_prims).is_err() {
+        if count > 0
+            && self
+                .arena
+                .write(range.block, range.first, &self.scratch_prims)
+                .is_err()
+        {
             self.arena_alloc.free(range);
             return None;
         }
@@ -1666,7 +2219,10 @@ impl<H: Host> Stage<H> {
         }
         self.counters.stream_encodes += 1;
         self.counters.arena_bytes += count as u64 * size_of::<crate::scene::types::Prim>() as u64;
-        Some(Stream { range, dirty: false })
+        Some(Stream {
+            range,
+            dirty: false,
+        })
     }
 
     /// Before a frame: the exact contexts of every view of every output are the atlas's live ones
@@ -1683,28 +2239,40 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        self.text.begin_frame(&live[..n], self.gfx.last_submitted(), self.last_completed);
+        self.text
+            .begin_frame(&live[..n], self.gfx.last_submitted(), self.last_completed);
     }
 
     /// The atlas's live counters, in the shared status (measurements, DR-64).
     fn publish_atlas_stats(&self) {
         let m = self.text.memory();
-        self.status.atlas_pages.store(u64::from(m.pages), Ordering::Relaxed);
-        self.status.atlas_entries.store(u64::from(m.entries), Ordering::Relaxed);
-        self.status.atlas_ctxs.store(u64::from(m.ctxs), Ordering::Relaxed);
-        self.status.atlas_evictions.store(m.evictions, Ordering::Relaxed);
+        self.status
+            .atlas_pages
+            .store(u64::from(m.pages), Ordering::Relaxed);
+        self.status
+            .atlas_entries
+            .store(u64::from(m.entries), Ordering::Relaxed);
+        self.status
+            .atlas_ctxs
+            .store(u64::from(m.ctxs), Ordering::Relaxed);
+        self.status
+            .atlas_evictions
+            .store(m.evictions, Ordering::Relaxed);
     }
 
     /// Rebuilds the draw list of a view (only when its `list_dirty` flag is set) and asks for
     /// the rasters its text chunks lack.
     fn rebuild_list(&mut self, vi: u32) {
-        // The Stage's stand-in summaries of rows Content has built nothing for (DR-63): made or
-        // refreshed first, so the list draws them.
         self.prepare_standins(vi);
         let view = &self.shell.views[vi as usize];
         let ws = &self.shell.workspaces[view.workspace as usize];
         let windows = &self.surfaces.windows;
-        let window = |w: u32| windows.get(w as usize).filter(|w| w.mapped).map(|w| (w.chunk, w.bounds));
+        let window = |w: u32| {
+            windows
+                .get(w as usize)
+                .filter(|w| w.mapped)
+                .map(|w| (w.chunk, w.bounds))
+        };
         self.lists[vi as usize].contiguous_runs = self.spatial.view(vi).is_some();
         let spatial = &self.spatial;
         let stage_row = |row: Row| super::spatial::flat_prims(spatial, vi, row);
@@ -1716,14 +2284,22 @@ impl<H: Host> Stage<H> {
                 drawn.push(row);
                 Some(s)
             };
-            self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window, &stage_row, &mut standin);
+            self.lists[vi as usize].build(
+                vi,
+                &view.visible,
+                &self.shell.placements,
+                ws,
+                &mut self.items,
+                &window,
+                &stage_row,
+                &mut standin,
+            );
         }
         self.counters.list_rebuilds += 1;
         self.standins_drawn(vi, drawn);
         let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
         self.note_window_visibility(vi, &visible);
         self.shell.views[vi as usize].visible = visible;
-        // C6.5 ensure_text for the view's visible text chunks: O(visible text chunks).
         for k in 0..self.shell.views[vi as usize].visible.len() {
             let v = self.shell.views[vi as usize].visible[k];
             if v.occluded {
@@ -1746,7 +2322,14 @@ impl<H: Host> Stage<H> {
     fn pack_summaries(&mut self, vi: u32) {
         use crate::scene::drawlist::OWNER_MANY;
         use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Prim};
-        let Stage { lists, items, shell, gfx, scratch_prims, .. } = self;
+        let Stage {
+            lists,
+            items,
+            shell,
+            gfx,
+            scratch_prims,
+            ..
+        } = self;
         let list = &mut lists[vi as usize];
         let pl = &shell.placements;
         let is_summary = |list: &crate::scene::drawlist::DrawList, i: usize| -> bool {
@@ -1755,13 +2338,14 @@ impl<H: Host> Stage<H> {
                 return false;
             }
             match pl.content[owner as usize] {
-                ContentRef::Native(item) => items[item as usize].span_for(vi).is_some_and(|s| s.level == crate::shell::view::Lod::Summary && s.first as usize == i),
+                ContentRef::Native(item) => items[item as usize].span_for(vi).is_some_and(|s| {
+                    s.level == crate::shell::view::Lod::Summary && s.first as usize == i
+                }),
                 ContentRef::Window(_) | ContentRef::None => false,
             }
         };
-        // Gather the prims of every Summary command, in list order.
         scratch_prims.clear();
-        let mut runs: Vec<(usize, usize, u32, u32)> = Vec::new(); // (first cmd, cmd count, first prim, prim count)
+        let mut runs: Vec<(usize, usize, u32, u32)> = Vec::new();
         let mut i = 0;
         while i < list.cmds.len() {
             if !is_summary(list, i) {
@@ -1772,33 +2356,63 @@ impl<H: Host> Stage<H> {
             let first_prim = scratch_prims.len() as u32;
             while i < list.cmds.len() && is_summary(list, i) {
                 let cmd = list.cmds[i];
-                let (block, first, count) = ((cmd.first_instance >> BLOCK_SHIFT) as u16, cmd.first_instance & (BLOCK_PRIMS - 1), cmd.instance_count as usize);
+                let (block, first, count) = (
+                    (cmd.first_instance >> BLOCK_SHIFT) as u16,
+                    cmd.first_instance & (BLOCK_PRIMS - 1),
+                    cmd.instance_count as usize,
+                );
                 let at = scratch_prims.len();
-                scratch_prims.resize(at + count, Prim::rect(crate::scene::types::Kind::Rect, [0.0; 4], 0, 0, StyleId(0), 0, 0));
+                scratch_prims.resize(
+                    at + count,
+                    Prim::rect(
+                        crate::scene::types::Kind::Rect,
+                        [0.0; 4],
+                        0,
+                        0,
+                        StyleId(0),
+                        0,
+                        0,
+                    ),
+                );
                 if !gfx.read_prims(block, first, &mut scratch_prims[at..]) {
-                    return; // leave the list unpacked
+                    return;
                 }
                 i += 1;
             }
-            runs.push((start, i - start, first_prim, scratch_prims.len() as u32 - first_prim));
+            runs.push((
+                start,
+                i - start,
+                first_prim,
+                scratch_prims.len() as u32 - first_prim,
+            ));
         }
         if runs.is_empty() {
             return;
         }
-        let old = Stream { range: self.packs[vi as usize], dirty: false };
+        let old = Stream {
+            range: self.packs[vi as usize],
+            dirty: false,
+        };
         let Some(stream) = self.publish_stream(old) else {
             return;
         };
         self.packs[vi as usize] = stream.range;
-        // Rewrite the list: each run becomes one command over the packed range.
         let list = &mut self.lists[vi as usize];
-        let (mut cmds, mut bounds, mut owner) = (Vec::with_capacity(list.cmds.len()), Vec::with_capacity(list.cmds.len()), Vec::with_capacity(list.cmds.len()));
+        let (mut cmds, mut bounds, mut owner) = (
+            Vec::with_capacity(list.cmds.len()),
+            Vec::with_capacity(list.cmds.len()),
+            Vec::with_capacity(list.cmds.len()),
+        );
         let mut next = 0;
         for &(start, count, first_prim, prim_count) in &runs {
             cmds.extend_from_slice(&list.cmds[next..start]);
             bounds.extend_from_slice(&list.bounds[next..start]);
             owner.extend_from_slice(&list.owner[next..start]);
-            cmds.push(DrawCmd::quads(stream.range.block, stream.range.first + first_prim, prim_count));
+            cmds.push(DrawCmd::quads(
+                stream.range.block,
+                stream.range.first + first_prim,
+                prim_count,
+            ));
             bounds.push(crate::geom::Rect::EMPTY);
             owner.push(OWNER_MANY);
             next = start + count;
@@ -1810,8 +2424,10 @@ impl<H: Host> Stage<H> {
         list.bounds = bounds;
         list.owner = owner;
         list.segments.clear();
-        list.segments.push(crate::scene::drawlist::Segment::Prims { first: 0, count: list.cmds.len() as u32 });
-        // Spans no longer address single commands.
+        list.segments.push(crate::scene::drawlist::Segment::Prims {
+            first: 0,
+            count: list.cmds.len() as u32,
+        });
         for item in self.items.iter_mut() {
             item.clear_span(vi);
         }
@@ -1820,29 +2436,88 @@ impl<H: Host> Stage<H> {
     /// Steps 9–11 with no GPU (the null host): the same staging, region and command filtering,
     /// into memory that is dropped at the next frame. The frame completes as it is "submitted".
     #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
-    fn record_null(&mut self, o: usize, serial: u64, target: TargetImage, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], t_present: Ns, n: &mut FrameCounts) -> GpuResult<Recorded> {
+    fn record_null(
+        &mut self,
+        o: usize,
+        serial: u64,
+        target: TargetImage,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        t_present: Ns,
+        n: &mut FrameCounts,
+    ) -> GpuResult<Recorded> {
+        #[cfg(feature = "measure")]
         let filter_below = self.config().filter_below;
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, .. } = self;
+        #[cfg(not(feature = "measure"))]
+        let _ = views;
+        let Stage {
+            gfx,
+            tables,
+            text,
+            shell,
+            #[cfg(feature = "measure")]
+            lists,
+            outputs,
+            upload_scratch,
+            rows_scratch,
+            #[cfg(feature = "measure")]
+            cmd_scratch,
+            surfaces,
+            items,
+            ..
+        } = self;
         let Gfx::Null(null) = gfx else {
             return Err(crate::gpu::GpuError::Missing("the null backend".into()));
         };
         null.sink.0.clear();
         upload_scratch.clear();
         rows_scratch.clear();
-        text.take_uploads(&mut null.sink, TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, UPLOAD_BUDGET_BYTES, upload_scratch, rows_scratch)?;
+        text.take_uploads(
+            &mut null.sink,
+            TextTables {
+                exact_base: &mut tables.exact_base,
+                entries: &mut tables.raster_entries,
+                curve_base: &mut tables.curve_base,
+                curves: &mut tables.curves,
+            },
+            UPLOAD_BUDGET_BYTES,
+            upload_scratch,
+            rows_scratch,
+        )?;
         for &row in rows_scratch.iter() {
             let h = shell.placements.half_ext[row as usize];
-            damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+            damage_row_in(
+                shell,
+                outputs,
+                row,
+                &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+            );
         }
-        // An overlay's labels whose rasters landed (DR-101): their workspace is drawn again.
         super::overlay::text_landed(shell, outputs, rows_scratch);
-        // Pictures: the same bands as on a device, copied nowhere.
-        n.image_bytes = super::images::frame_step(&mut surfaces.images, tables, items, shell, outputs, &mut |_, _, _, _, _| Ok(()))? as u32;
+        let _image_bytes = super::images::frame_step(
+            &mut surfaces.images,
+            tables,
+            items,
+            shell,
+            outputs,
+            &mut |_, _, _, _, _| Ok(()),
+        )? as u32;
+        #[cfg(feature = "measure")]
+        {
+            n.image_bytes = _image_bytes;
+        }
+        #[cfg(not(feature = "measure"))]
+        let _ = n;
         let out = &mut outputs[o];
         let bounds = out.damage.bounds();
         let region = out.damage.for_age(target.age).for_drawing(bounds);
         let current = out.damage.current;
-        super::capture::record_captures_null(&mut surfaces.captures, outputs, o, &current, t_present);
+        super::capture::record_captures_null(
+            &mut surfaces.captures,
+            outputs,
+            o,
+            &current,
+            t_present,
+        );
         flush_table_null(&mut null.sink, &mut tables.roots, n)?;
         flush_table_null(&mut null.sink, &mut tables.inners, n)?;
         flush_table_null(&mut null.sink, &mut tables.clips, n)?;
@@ -1852,14 +2527,25 @@ impl<H: Host> Stage<H> {
         flush_table_null(&mut null.sink, &mut tables.raster_entries, n)?;
         flush_table_null(&mut null.sink, &mut tables.curve_base, n)?;
         flush_table_null(&mut null.sink, &mut tables.curves, n)?;
+        #[cfg(feature = "measure")]
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
+        #[cfg(feature = "measure")]
         let (mut total_cmds, mut total_prims) = (0u32, 0u64);
+        #[cfg(feature = "measure")]
         for vf in views.iter().flatten() {
             let list = &lists[vf.id as usize];
             if partial {
                 cmd_scratch.resize(list.cmds.len(), DrawCmd::default());
-                let kept = list.filter_into(&region, &shell.views[vf.id as usize], &shell.placements, cmd_scratch);
-                total_prims += cmd_scratch[..kept].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                let kept = list.filter_into(
+                    &region,
+                    &shell.views[vf.id as usize],
+                    &shell.placements,
+                    cmd_scratch,
+                );
+                total_prims += cmd_scratch[..kept]
+                    .iter()
+                    .map(|c| c.instance_count as u64)
+                    .sum::<u64>();
                 total_cmds += kept as u32;
             } else {
                 total_prims += list.prims;
@@ -1868,9 +2554,6 @@ impl<H: Host> Stage<H> {
         }
         null.last_submitted = serial;
         let staging_bytes = null.sink.0.len() as u64;
-        // A simulated GPU time (tests): the frame completes when the thread's clock reaches its
-        // time (`simulated_fences`), in a slot of its own while others are in flight; a timer then
-        // makes it readable, as a sync file would become (render's DR-77).
         let (slot, fence) = match null.gpu.next() {
             0 => (0, FrameFence::Done),
             ns => {
@@ -1885,7 +2568,22 @@ impl<H: Host> Stage<H> {
                 }
             }
         };
-        Ok(Recorded { submitted: Submitted { serial, slot, fence, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
+        Ok(Recorded {
+            submitted: Submitted {
+                serial,
+                slot,
+                fence,
+                present_wait: None,
+                staging_bytes,
+            },
+            region,
+            #[cfg(feature = "measure")]
+            commands: total_cmds,
+            #[cfg(feature = "measure")]
+            prims: total_prims,
+            #[cfg(feature = "measure")]
+            t_recorded: now_ns(),
+        })
     }
 
     /// The Stage's next serial, for a submission of its own outside a frame: an effect slice
@@ -1901,7 +2599,11 @@ impl<H: Host> Stage<H> {
     /// a slow or late GPU; ignored with a device.
     pub fn simulate_gpu_ns(&mut self, script: &[u64], steady: u64) {
         if let Gfx::Null(null) = &mut self.gfx {
-            null.gpu = super::gfx::NullGpu { script: script.iter().copied().collect(), steady, done_at: null.gpu.done_at };
+            null.gpu = super::gfx::NullGpu {
+                script: script.iter().copied().collect(),
+                steady,
+                done_at: null.gpu.done_at,
+            };
         }
     }
 
@@ -1918,7 +2620,8 @@ impl<H: Host> Stage<H> {
         }
         let now = now_ns();
         for (o, out) in self.outputs.iter().enumerate() {
-            let latch_due = matches!(out.clock.state, ClockState::Armed { latch, .. } if latch <= now);
+            let latch_due =
+                matches!(out.clock.state, ClockState::Armed { latch, .. } if latch <= now);
             if latch_due || out.clock.wake_at.is_some_and(|w| w <= now) {
                 timers |= 1 << o;
             }
@@ -1932,7 +2635,11 @@ impl<H: Host> Stage<H> {
         if let Some(old) = self.clock_step.take() {
             let _ = old.reply.send(());
         }
-        self.clock_step = Some(ClockStep { until: now_ns().saturating_add(ns), reply, again: 0 });
+        self.clock_step = Some(ClockStep {
+            until: now_ns().saturating_add(ns),
+            reply,
+            again: 0,
+        });
     }
 
     /// The end of a turn with a clock step under way (render's DR-78): the test's virtual clock
@@ -1947,7 +2654,11 @@ impl<H: Host> Stage<H> {
             return;
         };
         let now = now_ns();
-        let again = self.clock_step.as_ref().is_some_and(|s| s.again < CLOCK_STEP_AGAIN) && self.due_now(now);
+        let again = self
+            .clock_step
+            .as_ref()
+            .is_some_and(|s| s.again < CLOCK_STEP_AGAIN)
+            && self.due_now(now);
         match lince_wire::time::test_clock::current() {
             Some(_) if again => {
                 if let Some(s) = self.clock_step.as_mut() {
@@ -1955,7 +2666,7 @@ impl<H: Host> Stage<H> {
                 }
             }
             Some(clock) if now < until => {
-                // The turn's units have ended: the watchdog never sees one span a step.
+                #[cfg(feature = "measure")]
                 self.heartbeat.end();
                 clock.set(self.next_due(now).min(until));
                 if let Some(s) = self.clock_step.as_mut() {
@@ -1977,7 +2688,12 @@ impl<H: Host> Stage<H> {
             Gfx::Null(null) => null.gpu.done_at.iter().any(|&at| at != 0 && at <= now),
             Gfx::Vulkan(_) => false,
         };
-        fence || self.host.wants_poll() || self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now) || o.clock.wake_at.is_some_and(|w| w <= now))
+        fence
+            || self.host.wants_poll()
+            || self.outputs.iter().any(|o| {
+                matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now)
+                    || o.clock.wake_at.is_some_and(|w| w <= now)
+            })
     }
 
     /// The first time after `now` at which something of the Stage's is due: a frame clock's latch
@@ -2002,7 +2718,12 @@ impl<H: Host> Stage<H> {
             }
         }
         if let Gfx::Null(null) = &self.gfx {
-            null.gpu.done_at.iter().copied().filter(|&at| at != 0).for_each(&mut take);
+            null.gpu
+                .done_at
+                .iter()
+                .copied()
+                .filter(|&at| at != 0)
+                .for_each(&mut take);
         }
         if let Some(d) = self.input_deadline() {
             take(d);
@@ -2027,7 +2748,6 @@ impl<H: Host> Stage<H> {
             }
             let fd = self.in_flight[slot].as_ref().and_then(|f| f.fd.as_ref());
             if *at <= now || fd.is_none() {
-                // Done; or its frame is no longer watched (completed another way).
                 if fd.is_some() {
                     fences |= 1 << slot;
                 }
@@ -2060,7 +2780,16 @@ impl<H: Host> Stage<H> {
 
     /// Steps 9–11: stage, record, submit.
     #[allow(clippy::too_many_arguments, reason = "the parts of one frame")]
-    fn record(&mut self, o: usize, serial: u64, target: TargetImage, wait: Option<AcquireWait>, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], t_present: Ns, n: &mut FrameCounts) -> GpuResult<Recorded> {
+    fn record(
+        &mut self,
+        o: usize,
+        serial: u64,
+        target: TargetImage,
+        wait: Option<AcquireWait>,
+        views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT],
+        t_present: Ns,
+        n: &mut FrameCounts,
+    ) -> GpuResult<Recorded> {
         if self.gfx.is_null() {
             let r = self.record_null(o, serial, target, views, t_present, n);
             if r.is_ok() {
@@ -2069,24 +2798,54 @@ impl<H: Host> Stage<H> {
             return r;
         }
         let filter_below = self.config().filter_below;
-        // The user's blur radius (render's DR-112): zero while the gate of unvalidated GPU paths is
-        // closed, and then nothing of the backdrop blur runs.
-        let blur_radius = if backdrop::enabled() { self.appearance().blur_radius } else { 0.0 };
-        let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, spatial, .. } = self;
+        let blur_radius = if backdrop::enabled() {
+            self.appearance().blur_radius
+        } else {
+            0.0
+        };
+        let Stage {
+            gfx,
+            tables,
+            text,
+            shell,
+            lists,
+            outputs,
+            upload_scratch,
+            rows_scratch,
+            cmd_scratch,
+            surfaces,
+            items,
+            spatial,
+            ..
+        } = self;
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
-        let VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
-        // The frame's blurred rows and their backdrop (DR-111, DR-112), decided before the encoder
-        // takes the scene set, which names the backdrop's image: one comparison while the radius
-        // is zero and the output holds nothing of a blur.
+        let VulkanGfx {
+            frames,
+            bindings,
+            pipelines,
+            gpu,
+        } = &mut **vk;
         let mut blur = if blur_radius > 0.0 || bindings.backdrops.holds(o) {
             let last_submitted = frames.last_submitted();
-            backdrop::plan(gpu, bindings, pipelines, last_submitted, o, blur_radius, &mut outputs[o], &target, views, shell, items, &surfaces.windows)
+            backdrop::plan(
+                gpu,
+                bindings,
+                pipelines,
+                last_submitted,
+                o,
+                blur_radius,
+                &mut outputs[o],
+                &target,
+                views,
+                shell,
+                items,
+                &surfaces.windows,
+            )
         } else {
             None
         };
-        // The GPU objects of spatial views, made on first use (before the encoder borrows them).
         let mut world_bytes = 0u64;
         for vf in views.iter().flatten() {
             let Some(sv) = spatial.views.iter_mut().find(|s| s.view == vf.id) else {
@@ -2096,21 +2855,52 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             if scene.gpu.is_none() || sv.layer.is_none() {
-                // `spatial_frame` makes them; it could not (a device error): no world this frame.
                 continue;
             }
-            world_bytes += super::spatial::WORLD_UPLOAD_BYTES + scene.world.objects.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 72).sum::<u64>() + scene.world.materials.dirty().ranges().iter().map(|r| (r.end - r.start) as u64 * 64).sum::<u64>() + 64 * 1024;
+            world_bytes += super::spatial::WORLD_UPLOAD_BYTES
+                + scene
+                    .world
+                    .objects
+                    .dirty()
+                    .ranges()
+                    .iter()
+                    .map(|r| (r.end - r.start) as u64 * 72)
+                    .sum::<u64>()
+                + scene
+                    .world
+                    .materials
+                    .dirty()
+                    .ranges()
+                    .iter()
+                    .map(|r| (r.end - r.start) as u64 * 64)
+                    .sum::<u64>()
+                + 64 * 1024;
         }
 
-        // Before anything is changed: is there room for this frame's transient data? Glyph images
-        // take at most a quarter of the ring's free part (render's DR-70: a burst lands over a few
-        // more frames rather than growing the ring), their curves and entries as much again.
-        let text_budget = if text.has_pending() { (frames.staging_free() / 4).clamp(256 << 10, UPLOAD_BUDGET_BYTES as u64) } else { 0 };
-        let commands: u64 = views.iter().flatten().map(|v| lists[v.id as usize].cmds.len() as u64).sum();
-        let need = [tables.roots.dirty().slots() as u64 * 80, tables.inners.dirty().slots() as u64 * 40, tables.clips.dirty().slots() as u64 * 48, tables.raster_entries.dirty().slots() as u64 * 16]
+        let text_budget = if text.has_pending() {
+            (frames.staging_free() / 4).clamp(256 << 10, UPLOAD_BUDGET_BYTES as u64)
+        } else {
+            0
+        };
+        let commands: u64 = views
             .iter()
-            .sum::<u64>()
-            + (tables.exact_base.dirty().slots() + tables.ladder_base.dirty().slots() + tables.surfaces.dirty().slots() * 8 + tables.curve_base.dirty().slots() + tables.curves.dirty().slots()) as u64 * 4
+            .flatten()
+            .map(|v| lists[v.id as usize].cmds.len() as u64)
+            .sum();
+        let need = [
+            tables.roots.dirty().slots() as u64 * 80,
+            tables.inners.dirty().slots() as u64 * 40,
+            tables.clips.dirty().slots() as u64 * 48,
+            tables.raster_entries.dirty().slots() as u64 * 16,
+        ]
+        .iter()
+        .sum::<u64>()
+            + (tables.exact_base.dirty().slots()
+                + tables.ladder_base.dirty().slots()
+                + tables.surfaces.dirty().slots() * 8
+                + tables.curve_base.dirty().slots()
+                + tables.curves.dirty().slots()) as u64
+                * 4
             + commands * size_of::<DrawCmd>() as u64
             + 1024 * MAX_VIEWS_PER_OUTPUT as u64
             + 2 * text_budget
@@ -2120,42 +2910,68 @@ impl<H: Host> Stage<H> {
 
         let mut enc = frames.begin(serial, bindings, pipelines)?;
 
-        // Finished glyph rasters: atlas copies and entry writes travel in the same frame.
         upload_scratch.clear();
         rows_scratch.clear();
-        let pages = text.take_uploads(&mut enc.staging(), TextTables { exact_base: &mut tables.exact_base, entries: &mut tables.raster_entries, curve_base: &mut tables.curve_base, curves: &mut tables.curves }, text_budget as u32, upload_scratch, rows_scratch)?;
+        let pages = text.take_uploads(
+            &mut enc.staging(),
+            TextTables {
+                exact_base: &mut tables.exact_base,
+                entries: &mut tables.raster_entries,
+                curve_base: &mut tables.curve_base,
+                curves: &mut tables.curves,
+            },
+            text_budget as u32,
+            upload_scratch,
+            rows_scratch,
+        )?;
         if pages > enc.atlas_layers() {
             enc.grow_atlas(pages)?;
         }
         enc.upload_atlas(upload_scratch)?;
         for &row in rows_scratch.iter() {
             let h = shell.placements.half_ext[row as usize];
-            damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+            damage_row_in(
+                shell,
+                outputs,
+                row,
+                &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+            );
         }
-        // An overlay's labels whose rasters landed (DR-101): their workspace is drawn again.
         super::overlay::text_landed(shell, outputs, rows_scratch);
 
-        // Pictures: this frame's bands (C7 point 3). One that lands switches its record and
-        // damages its chunks here, before the region is taken, so this frame shows it.
-        n.image_bytes = super::images::frame_step(&mut surfaces.images, tables, items, shell, outputs, &mut |tex, mem, bands, first, last| match mem {
-            super::windows::UploadMem::Gpu(b) => enc.upload_image(tex, b, bands, first, last),
-            super::windows::UploadMem::Plain(_) => Ok(()),
-        })? as u32;
+        let _image_bytes = super::images::frame_step(
+            &mut surfaces.images,
+            tables,
+            items,
+            shell,
+            outputs,
+            &mut |tex, mem, bands, first, last| match mem {
+                super::windows::UploadMem::Gpu(b) => enc.upload_image(tex, b, bands, first, last),
+                super::windows::UploadMem::Plain(_) => Ok(()),
+            },
+        )? as u32;
+        #[cfg(feature = "measure")]
+        {
+            n.image_bytes = _image_bytes;
+        }
+        #[cfg(not(feature = "measure"))]
+        let _ = n;
 
-        // The region this target needs: what changed since it last held a frame.
         let out = &mut outputs[o];
         let bounds = out.damage.bounds();
-        // More than four rectangles collapse to their bounding box; the filter below and the
-        // scissors must see the same region. A frame that draws the backdrop of its blurred rows
-        // redraws what both images need, on whole texels of the backdrop (DR-112).
         let region = match blur.as_ref().filter(|b| b.draw) {
-            Some(b) => backdrop::shared_region(&out.damage, target.age, b.target.age, b.target.step, bounds),
+            Some(b) => backdrop::shared_region(
+                &out.damage,
+                target.age,
+                b.target.age,
+                b.target.step,
+                bounds,
+            ),
             None => out.damage.for_age(target.age).for_drawing(bounds),
         };
         let current = out.damage.current;
         let present_wait = out.desc.needs_present_wait;
 
-        // 9. Flush the tables: one copy command per table (G3).
         flush_table(&mut enc, &mut tables.roots, n)?;
         flush_table(&mut enc, &mut tables.inners, n)?;
         flush_table(&mut enc, &mut tables.clips, n)?;
@@ -2166,19 +2982,16 @@ impl<H: Host> Stage<H> {
         flush_table(&mut enc, &mut tables.curve_base, n)?;
         flush_table(&mut enc, &mut tables.curves, n)?;
 
-        // World layers of spatial views (C9.2): the world's copies, then each stale layer's pass.
         for vf in views.iter().flatten() {
             super::spatial::record_world(&mut enc, spatial, vf.id, vf.target)?;
         }
 
-        // View uniforms and commands into staging.
         let partial = !region.is_full() && region.coverage(bounds) < filter_below;
-        // Opaque windows hide what lies below them (DR-40): per flat view, the px each covers
-        // fully. The background is not drawn there; in a damage-filtered frame, what lies below
-        // the window that covers most of the damage is drawn only outside it, so a frame that
-        // changed only that window draws its quad and the ring of damage around it.
         let (scissors, scissor_count) = region.scissors(bounds);
-        let damage_box = scissors[..scissor_count].iter().skip(1).fold(scissors[0], |a, s| a.union(s));
+        let damage_box = scissors[..scissor_count]
+            .iter()
+            .skip(1)
+            .fold(scissors[0], |a, s| a.union(s));
         let mut holes = [[(IRect::default(), 0 as Row); MAX_HOLES]; MAX_VIEWS_PER_OUTPUT];
         let mut hole_count = [0usize; MAX_VIEWS_PER_OUTPUT];
         let mut cover: [Option<(IRect, Row)>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
@@ -2190,29 +3003,40 @@ impl<H: Host> Stage<H> {
             if vf.id >= 64 || vf.gpu.flags & view_flags::SPATIAL != 0 || view.is_overlay() {
                 continue;
             }
-            hole_count[k] = opaque_holes(view, 1 << vf.id, &surfaces.windows, &shell.placements, &mut holes[k]);
-            cover[k] = holes[k][..hole_count[k]].iter().copied().filter(|(h, _)| h.intersects(&damage_box)).max_by_key(|(h, _)| h.intersect(&damage_box).area());
+            hole_count[k] = opaque_holes(
+                view,
+                1 << vf.id,
+                &surfaces.windows,
+                &shell.placements,
+                &mut holes[k],
+            );
+            cover[k] = holes[k][..hole_count[k]]
+                .iter()
+                .copied()
+                .filter(|(h, _)| h.intersects(&damage_box))
+                .max_by_key(|(h, _)| h.intersect(&damage_box).area());
         }
-        // Windows on overlay planes (P-11): the display shows their buffers above this frame, so
-        // their commands draw nothing (no instances) and their buffers are not taken from their
-        // programs. Only the bottom view draws them (`overlay_candidates`).
         let mut skip_rows = [Row::MAX; MAX_OVERLAYS];
         let mut skip_count = 0;
-        for (r, u) in skip_rows.iter_mut().zip(surfaces.planes.overlays.get(o).map_or(&[][..], |v| v.as_slice())) {
+        for (r, u) in skip_rows.iter_mut().zip(
+            surfaces
+                .planes
+                .overlays
+                .get(o)
+                .map_or(&[][..], |v| v.as_slice()),
+        ) {
             *r = u.row;
             skip_count += 1;
         }
         let skip_rows = &skip_rows[..skip_count];
-        // Where the covering window's commands begin in each view's damage-filtered subset, and
-        // whether a stream (arrows, proxies: many items in one command) lies below it.
         let mut split: [Option<usize>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
         let mut stream_below = [false; MAX_VIEWS_PER_OUTPUT];
         let mut staged: [(u32, u32, u32); MAX_VIEWS_PER_OUTPUT] = [(0, 0, 0); MAX_VIEWS_PER_OUTPUT];
-        // Which views drew the damage-filtered subset: its commands are in `cmd_scratch` from
-        // `filtered_at[k]` on (the class of each command picks its pipeline, DR-30).
         let mut filtered_at: [Option<usize>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
         cmd_scratch.clear();
+        #[cfg(feature = "measure")]
         let mut total_cmds = 0u32;
+        #[cfg(feature = "measure")]
         let mut total_prims = 0u64;
         for (k, vf) in views.iter().enumerate() {
             let Some(vf) = vf else {
@@ -2224,51 +3048,72 @@ impl<H: Host> Stage<H> {
             let (cmd_off, count) = if list.cmds.is_empty() {
                 (0, 0)
             } else if partial && !spatial_view {
-                // The damage-filtered subset: only the commands that touch the damage are
-                // written.
                 let at = cmd_scratch.len();
-                // Room for the streams' runs (`filter_culled`).
-                cmd_scratch.resize(at + list.cmds.len() + 2 * crate::scene::drawlist::MAX_STREAM_RUNS, DrawCmd::default());
+                cmd_scratch.resize(
+                    at + list.cmds.len() + 2 * crate::scene::drawlist::MAX_STREAM_RUNS,
+                    DrawCmd::default(),
+                );
                 let cover_row = cover[k].map(|(_, row)| row);
                 let (first, streams) = (&mut split[k], &mut stream_below[k]);
                 let mut skipped = [usize::MAX; MAX_OVERLAYS];
                 let mut skip_n = 0;
-                // The edge and proxy streams culled to the damage too: only the instances whose
-                // boxes meet it.
                 let ws = &shell.workspaces[shell.views[vf.id as usize].workspace as usize];
-                // The damage wholly inside the covering window's painted px: nothing below it
-                // shows, so the filter starts at the window's first command (nothing below is
-                // copied or culled). Only when the window has a command in this list.
                 let from = cover[k]
-                    .filter(|(hole, _)| scissors[..scissor_count].iter().map(|s| s.intersect(&vf.target)).all(|c| c.is_empty() || (c.x0 >= hole.x0 && c.y0 >= hole.y0 && c.x1 <= hole.x1 && c.y1 <= hole.y1)))
+                    .filter(|(hole, _)| {
+                        scissors[..scissor_count]
+                            .iter()
+                            .map(|s| s.intersect(&vf.target))
+                            .all(|c| {
+                                c.is_empty()
+                                    || (c.x0 >= hole.x0
+                                        && c.y0 >= hole.y0
+                                        && c.x1 <= hole.x1
+                                        && c.y1 <= hole.y1)
+                            })
+                    })
                     .map(|(_, row)| row)
                     .filter(|row| list.owner.contains(row));
-                let kept = list.filter_culled(&region, &shell.views[vf.id as usize], &shell.placements, ws, from, &mut cmd_scratch[at..], |i, owner| {
-                    if first.is_none() {
-                        if Some(owner) == cover_row {
-                            *first = Some(i);
-                        } else if owner == crate::scene::drawlist::OWNER_MANY {
-                            *streams = true;
+                let kept = list.filter_culled(
+                    &region,
+                    &shell.views[vf.id as usize],
+                    &shell.placements,
+                    ws,
+                    from,
+                    &mut cmd_scratch[at..],
+                    |i, owner| {
+                        if first.is_none() {
+                            if Some(owner) == cover_row {
+                                *first = Some(i);
+                            } else if owner == crate::scene::drawlist::OWNER_MANY {
+                                *streams = true;
+                            }
                         }
-                    }
-                    if skip_n < MAX_OVERLAYS && skip_rows.contains(&owner) {
-                        skipped[skip_n] = i;
-                        skip_n += 1;
-                    }
-                    // A blurred row's first command: where its backdrop goes (DR-111).
-                    if let Some(b) = blur.as_mut() {
-                        b.kept(k, i, owner);
-                    }
-                });
+                        if skip_n < MAX_OVERLAYS && skip_rows.contains(&owner) {
+                            skipped[skip_n] = i;
+                            skip_n += 1;
+                        }
+                        if let Some(b) = blur.as_mut() {
+                            b.kept(k, i, owner);
+                        }
+                    },
+                );
                 cmd_scratch.truncate(at + kept);
                 for &i in &skipped[..skip_n] {
                     cmd_scratch[at + i].instance_count = 0;
                 }
                 filtered_at[k] = Some(at);
-                total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
+                #[cfg(feature = "measure")]
+                {
+                    total_prims += cmd_scratch[at..]
+                        .iter()
+                        .map(|c| c.instance_count as u64)
+                        .sum::<u64>();
+                }
                 (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
-            } else if !skip_rows.is_empty() && !spatial_view && list.owner.iter().any(|ow| skip_rows.contains(ow)) {
-                // The whole list but the windows on overlay planes.
+            } else if !skip_rows.is_empty()
+                && !spatial_view
+                && list.owner.iter().any(|ow| skip_rows.contains(ow))
+            {
                 let at = cmd_scratch.len();
                 cmd_scratch.extend_from_slice(&list.cmds);
                 for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
@@ -2277,39 +3122,71 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 filtered_at[k] = Some(at);
-                total_prims += cmd_scratch[at..].iter().map(|c| c.instance_count as u64).sum::<u64>();
-                (enc.staging().push_pod(&cmd_scratch[at..], 16)?, list.cmds.len() as u32)
+                #[cfg(feature = "measure")]
+                {
+                    total_prims += cmd_scratch[at..]
+                        .iter()
+                        .map(|c| c.instance_count as u64)
+                        .sum::<u64>();
+                }
+                (
+                    enc.staging().push_pod(&cmd_scratch[at..], 16)?,
+                    list.cmds.len() as u32,
+                )
             } else {
-                total_prims += list.prims;
-                (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32)
+                #[cfg(feature = "measure")]
+                {
+                    total_prims += list.prims;
+                }
+                (
+                    enc.staging().push_pod(&list.cmds, 16)?,
+                    list.cmds.len() as u32,
+                )
             };
-            // A view that stages its whole list: its blurred rows' first commands are the list's.
             if let Some(b) = blur.as_mut()
                 && !(partial && !spatial_view)
             {
                 b.listed(k, &list.owner);
             }
             staged[k] = (view_off, cmd_off, count);
-            total_cmds += count;
+            #[cfg(feature = "measure")]
+            {
+                total_cmds += count;
+            }
         }
 
-        // Program surfaces: shared-memory rows into their textures; the dmabufs this frame samples
-        // taken from their producers (DR-39): those of the windows its views draw, and in a
-        // damage-filtered frame only the windows that meet the damage.
-        let view_bits = views.iter().flatten().filter(|vf| vf.id < 64).fold(0u64, |m, vf| m | 1 << vf.id);
-        let all = surfaces.captures.wants_frame(o) || views.iter().flatten().any(|vf| vf.gpu.flags & view_flags::SPATIAL != 0);
+        let view_bits = views
+            .iter()
+            .flatten()
+            .filter(|vf| vf.id < 64)
+            .fold(0u64, |m, vf| m | 1 << vf.id);
+        let all = surfaces.captures.wants_frame(o)
+            || views
+                .iter()
+                .flatten()
+                .any(|vf| vf.gpu.flags & view_flags::SPATIAL != 0);
         let mut foreign = std::mem::take(&mut surfaces.frame_foreign);
         {
             let (pl, shell_views) = (&shell.placements, &shell.views);
             surfaces.frame_foreign_into(&mut foreign, all, view_bits, |win| {
-                !skip_rows.contains(&win.row) && (!partial || views.iter().flatten().any(|vf| vf.id < 64 && win.views & (1 << vf.id) != 0 && region.intersects(&shell_views[vf.id as usize].device_rect(&owner_world_rect(pl, win.row, &win.bounds), 2))))
+                !skip_rows.contains(&win.row)
+                    && (!partial
+                        || views.iter().flatten().any(|vf| {
+                            vf.id < 64
+                                && win.views & (1 << vf.id) != 0
+                                && region.intersects(
+                                    &shell_views[vf.id as usize].device_rect(
+                                        &owner_world_rect(pl, win.row, &win.bounds),
+                                        2,
+                                    ),
+                                )
+                        }))
             });
         }
-        // The one-surface fast path (render's DR-58): a frame that changed one program window and
-        // draws it alone — one flat view, one scissor wholly inside opaque windows (no background)
-        // with nothing below drawn, no copies, uploads, captures or world passes — is submitted
-        // through a command buffer recorded for an equal frame before.
-        let mut views_drawn = views.iter().enumerate().filter_map(|(k, v)| v.as_ref().map(|v| (k, v)));
+        let mut views_drawn = views
+            .iter()
+            .enumerate()
+            .filter_map(|(k, v)| v.as_ref().map(|v| (k, v)));
         if let (Some((k, vf)), None) = (views_drawn.next(), views_drawn.next())
             && fast_path()
             && scissor_count == 1
@@ -2317,8 +3194,6 @@ impl<H: Host> Stage<H> {
             && !surfaces.has_copies()
             && surfaces.captures.idle_for(o)
             && !shell.views[vf.id as usize].is_overlay()
-            // Never with a blurred row in the frame (DR-112): its backdrop pass is not the fast
-            // path's one pass.
             && blur.is_none()
         {
             let clip = scissors[0].intersect(&vf.target);
@@ -2327,28 +3202,54 @@ impl<H: Host> Stage<H> {
                 Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
                 None => &lists[vf.id as usize].cmds[..],
             };
-            // What the pass below would draw: the commands from the covering window up, when what
-            // lies below it is drawn nowhere.
             let draws = match (split[k], cover[k]) {
                 (Some(at), Some((hole, _))) if filtered_at[k].is_some() => {
                     let mut four = [IRect::default(); 4];
                     (at == 0 || subtract(clip, hole, &mut four) == 0).then(|| &all[at..])
                 }
-                _ if filtered_at[k].is_none() => Some(&all[covered_from(&lists[vf.id as usize], cover[k], clip)..]),
+                _ if filtered_at[k].is_none() => {
+                    Some(&all[covered_from(&lists[vf.id as usize], cover[k], clip)..])
+                }
                 _ => Some(all),
             };
             if let Some(cmds) = draws
                 && !clip.is_empty()
                 && pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces) == 0
             {
-                let frame = FastFrame { target: &target, load: if region.is_full() { LoadKind::Discard } else { LoadKind::Load }, textures: &foreign, scissor: clip, viewport: vf.target, view: &vf.gpu, cmds };
+                let frame = FastFrame {
+                    target: &target,
+                    load: if region.is_full() {
+                        LoadKind::Discard
+                    } else {
+                        LoadKind::Load
+                    },
+                    textures: &foreign,
+                    scissor: clip,
+                    viewport: vf.target,
+                    view: &vf.gpu,
+                    cmds,
+                };
                 let took = enc.fast(&frame);
                 if !matches!(took, Ok(false)) {
                     surfaces.frame_foreign = foreign;
                     took?;
+                    #[cfg(feature = "measure")]
                     let t_recorded = now_ns();
-                    let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait, sync_file: target.foreign })?;
-                    return Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded });
+                    let submitted = enc.submit(SubmitInfo {
+                        signal_present: present_wait,
+                        wait_acquire: wait,
+                        sync_file: target.foreign,
+                    })?;
+                    return Ok(Recorded {
+                        submitted,
+                        region,
+                        #[cfg(feature = "measure")]
+                        commands: total_cmds,
+                        #[cfg(feature = "measure")]
+                        prims: total_prims,
+                        #[cfg(feature = "measure")]
+                        t_recorded,
+                    });
                 }
             }
         }
@@ -2357,18 +3258,32 @@ impl<H: Host> Stage<H> {
             return Err(e);
         }
 
-        // The backdrop of the frame's blurred rows (DR-111, DR-112; gated): the canvas views drawn
-        // small, with this frame's uniforms and commands, before the output pass that shows it.
         if let Some(b) = blur.as_mut() {
-            b.record(&mut enc, !region.is_full(), &scissors[..scissor_count], views, &shell.views, &staged, &filtered_at, cmd_scratch, lists, &cover);
+            b.record(
+                &mut enc,
+                !region.is_full(),
+                &scissors[..scissor_count],
+                views,
+                &shell.views,
+                &staged,
+                &filtered_at,
+                cmd_scratch,
+                lists,
+                &cover,
+            );
         }
 
-        // 10. The output pass, under the damage scissor.
-        enc.begin_pass(&target, if region.is_full() { LoadKind::Discard } else { LoadKind::Load })?;
+        enc.begin_pass(
+            &target,
+            if region.is_full() {
+                LoadKind::Discard
+            } else {
+                LoadKind::Load
+            },
+        )?;
         let mut pieces = [IRect::default(); MAX_PIECES];
-        // The rectangles of the workspace holes this frame draws (DR-110): each drew its own
-        // background there, so the canvas views do not.
-        let mut hole_views = [(IRect::default(), 0 as Row); crate::shell::holes::MAX_HOLES_PER_OUTPUT];
+        let mut hole_views =
+            [(IRect::default(), 0 as Row); crate::shell::holes::MAX_HOLES_PER_OUTPUT];
         let mut hole_view_count = 0;
         for vf in views.iter().flatten() {
             if hole_view_count < hole_views.len() && shell.views[vf.id as usize].is_hole() {
@@ -2388,32 +3303,30 @@ impl<H: Host> Stage<H> {
                 enc.set_scissor(clip);
                 enc.set_view(staged[k].0, vf.target);
                 if vf.gpu.flags & view_flags::SPATIAL != 0 {
-                    // WorldBlit, then the faces in 3D, each tested against the layer's depth.
                     if let Some((tex, s)) = super::spatial::layer_blit(spatial, vf.id) {
                         enc.blit(tex, vf.target, [s, s]);
                     }
                     enc.draw_prims_spatial(staged[k].1, staged[k].2);
-                    // OverBlit: the splats' `over` layer, premultiplied over the faces (C9.2).
                     if let Some((tex, uv)) = super::spatial::over_blit(spatial, vf.id) {
                         enc.blit(tex, vf.target, uv);
                     }
                 } else {
-                    // An overlay draws no background: it composes over the view below, inside the
-                    // same scissor (DR-16). Nor is it drawn under an opaque window (DR-40).
                     if shell.views[vf.id as usize].is_hole() {
-                        // A workspace hole draws its workspace's background over its whole
-                        // rectangle (DR-110); the scissor is the clip set above.
                         enc.draw_grid(&vf.grid);
                     } else if !shell.views[vf.id as usize].is_overlay() {
-                        // A canvas leaves its background out of the holes below it (DR-110), which
-                        // drew theirs; those are cut first, so one is never left in.
                         let n = if hole_view_count == 0 {
                             pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces)
                         } else {
-                            let mut cut = [(IRect::default(), 0 as Row); MAX_HOLES + crate::shell::holes::MAX_HOLES_PER_OUTPUT];
+                            let mut cut = [(IRect::default(), 0 as Row);
+                                MAX_HOLES + crate::shell::holes::MAX_HOLES_PER_OUTPUT];
                             cut[..hole_view_count].copy_from_slice(&hole_views[..hole_view_count]);
-                            cut[hole_view_count..hole_view_count + hole_count[k]].copy_from_slice(&holes[k][..hole_count[k]]);
-                            pieces_around(clip, &cut[..hole_view_count + hole_count[k]], &mut pieces)
+                            cut[hole_view_count..hole_view_count + hole_count[k]]
+                                .copy_from_slice(&holes[k][..hole_count[k]]);
+                            pieces_around(
+                                clip,
+                                &cut[..hole_view_count + hole_count[k]],
+                                &mut pieces,
+                            )
                         };
                         for p in &pieces[..n] {
                             enc.set_scissor(*p);
@@ -2424,24 +3337,17 @@ impl<H: Host> Stage<H> {
                         Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
                         None => &lists[vf.id as usize].cmds[..],
                     };
-                    // A screen layer with blurred rows (DR-111; gated): its commands with the
-                    // backdrop under each of those rows. No opaque window covers a screen layer's
-                    // damage (`cover` is the canvas views'), so its commands are drawn whole.
                     if let Some(b) = blur.as_ref().filter(|b| b.blits(k)) {
                         b.draw_layer(&mut enc, k, clip, staged[k].1, cmds);
                         continue;
                     }
                     match (split[k], cover[k]) {
-                        // What lies below the covering window only around it; the window and
-                        // what lies above it over the whole scissor.
                         (Some(at), Some((hole, _))) if filtered_at[k].is_some() => {
                             let (below, rest) = cmds.split_at(at);
                             let mut four = [IRect::default(); 4];
                             let n = subtract(clip, hole, &mut four);
                             if !below.is_empty() && n > 0 {
                                 if stream_below[k] {
-                                    // A stream's vertices cost the same in every piece: once, over
-                                    // the scissor, as before.
                                     enc.set_scissor(clip);
                                     enc.draw_prims_classed(staged[k].1, below);
                                 } else {
@@ -2452,31 +3358,64 @@ impl<H: Host> Stage<H> {
                                 }
                             }
                             enc.set_scissor(clip);
-                            enc.draw_prims_classed(staged[k].1 + (at * size_of::<DrawCmd>()) as u32, rest);
+                            enc.draw_prims_classed(
+                                staged[k].1 + (at * size_of::<DrawCmd>()) as u32,
+                                rest,
+                            );
                         }
                         _ => {
-                            let at = if filtered_at[k].is_none() { covered_from(&lists[vf.id as usize], cover[k], clip) } else { 0 };
+                            let at = if filtered_at[k].is_none() {
+                                covered_from(&lists[vf.id as usize], cover[k], clip)
+                            } else {
+                                0
+                            };
                             enc.set_scissor(clip);
-                            enc.draw_prims_classed(staged[k].1 + (at * size_of::<DrawCmd>()) as u32, &cmds[at..]);
+                            enc.draw_prims_classed(
+                                staged[k].1 + (at * size_of::<DrawCmd>()) as u32,
+                                &cmds[at..],
+                            );
                         }
                     }
                 }
             }
         }
         enc.end_pass();
-        // Capture passes this frame carries (C4 step 10, C7 point 5), while the program buffers
-        // they sample are still this frame's.
-        let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay()));
-        let captured = super::capture::record_captures(&mut enc, &mut surfaces.captures, outputs, o, &current, views, &overlays, lists, t_present);
+        let overlays: [bool; MAX_VIEWS_PER_OUTPUT] = std::array::from_fn(|k| {
+            views[k].is_some_and(|vf| shell.views[vf.id as usize].is_overlay())
+        });
+        let captured = super::capture::record_captures(
+            &mut enc,
+            &mut surfaces.captures,
+            outputs,
+            o,
+            &current,
+            views,
+            &overlays,
+            lists,
+            t_present,
+        );
         let released = enc.release_foreign(&foreign);
         surfaces.frame_foreign = foreign;
         captured?;
         released?;
 
-        // 11. Submit.
+        #[cfg(feature = "measure")]
         let t_recorded = now_ns();
-        let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait, sync_file: target.foreign })?;
-        Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded })
+        let submitted = enc.submit(SubmitInfo {
+            signal_present: present_wait,
+            wait_acquire: wait,
+            sync_file: target.foreign,
+        })?;
+        Ok(Recorded {
+            submitted,
+            region,
+            #[cfg(feature = "measure")]
+            commands: total_cmds,
+            #[cfg(feature = "measure")]
+            prims: total_prims,
+            #[cfg(feature = "measure")]
+            t_recorded,
+        })
     }
 }
 
@@ -2495,18 +3434,25 @@ mod tests {
     #[test]
     fn a_rectangle_without_a_hole_is_the_ring_around_it_and_nothing_overlaps() {
         let mut out = [IRect::default(); 4];
-        // A window's damage (its box grown by 2 px) without the window: four thin pieces.
         let n = subtract(r(98, 98, 1002, 702), r(100, 100, 1000, 700), &mut out);
         assert_eq!(n, 4);
         assert_eq!(area(&out[..n]), 904 * 604 - 900 * 600);
         for (i, a) in out[..n].iter().enumerate() {
-            assert!(!a.intersects(&r(100, 100, 1000, 700)), "piece {i} enters the hole: {a:?}");
+            assert!(
+                !a.intersects(&r(100, 100, 1000, 700)),
+                "piece {i} enters the hole: {a:?}"
+            );
             for b in &out[i + 1..n] {
                 assert!(!a.intersects(b), "{a:?} overlaps {b:?}");
             }
         }
-        // A hole that misses the rectangle leaves it whole; one that covers it leaves nothing.
-        assert_eq!((subtract(r(0, 0, 10, 10), r(20, 20, 30, 30), &mut out), out[0]), (1, r(0, 0, 10, 10)));
+        assert_eq!(
+            (
+                subtract(r(0, 0, 10, 10), r(20, 20, 30, 30), &mut out),
+                out[0]
+            ),
+            (1, r(0, 0, 10, 10))
+        );
         assert_eq!(subtract(r(10, 10, 20, 20), r(0, 0, 30, 30), &mut out), 0);
     }
 
@@ -2516,31 +3462,46 @@ mod tests {
         let clip = r(0, 0, 1920, 1080);
         let holes = [(r(100, 100, 900, 700), 1), (r(1000, 100, 1800, 700), 2)];
         let n = pieces_around(clip, &holes, &mut pieces);
-        assert_eq!(area(&pieces[..n]), clip.area() - holes.iter().map(|(h, _)| h.area()).sum::<i64>());
-        assert!(pieces[..n].iter().all(|p| holes.iter().all(|(h, _)| !p.intersects(h))));
-        // Holes that would cut the scissor into more than MAX_PIECES pieces stop the cutting where
-        // it was: the background is drawn under the rest, as before DR-40.
-        let many: Vec<(IRect, Row)> = (0..8).map(|i| (r(10 + 200 * i, 10, 100 + 200 * i, 50), i as Row)).collect();
+        assert_eq!(
+            area(&pieces[..n]),
+            clip.area() - holes.iter().map(|(h, _)| h.area()).sum::<i64>()
+        );
+        assert!(
+            pieces[..n]
+                .iter()
+                .all(|p| holes.iter().all(|(h, _)| !p.intersects(h)))
+        );
+        let many: Vec<(IRect, Row)> = (0..8)
+            .map(|i| (r(10 + 200 * i, 10, 100 + 200 * i, 50), i as Row))
+            .collect();
         let n = pieces_around(clip, &many, &mut pieces);
         assert!(n <= MAX_PIECES);
-        assert!(area(&pieces[..n]) >= clip.area() - many.iter().map(|(h, _)| h.area()).sum::<i64>());
+        assert!(
+            area(&pieces[..n]) >= clip.area() - many.iter().map(|(h, _)| h.area()).sum::<i64>()
+        );
     }
 
     #[test]
     fn a_surface_paints_the_pixels_whose_centres_it_covers() {
         let mut view = crate::shell::view::View::new(0, 0, IRect::from_size(800, 600), 1.0);
-        // Device (0, 0) is world (0, 0).
         view.camera.centre = [400.0, 300.0];
         let rect = |x0: f64, y0: f64, x1: f64, y1: f64| crate::geom::DRect { x0, y0, x1, y1 };
-        // On whole pixels: exactly them.
-        assert_eq!(painted_box(&view, &rect(10.0, 20.0, 110.0, 70.0)), r(10, 20, 110, 70));
-        // Fractional: a pixel is the surface's when its centre is inside (the left and top edges
-        // included, as the rasteriser's rule), so the box is never smaller than the one rounded
-        // inwards and never larger than the one rounded outwards.
-        assert_eq!(painted_box(&view, &rect(10.3, 20.5, 110.6, 70.4)), r(10, 20, 111, 70));
-        assert_eq!(painted_box(&view, &rect(10.6, 20.49, 110.5, 70.51)), r(11, 20, 110, 71));
-        // Through the camera: zoomed in twice about the centre (device 400 … 420.5 across).
+        assert_eq!(
+            painted_box(&view, &rect(10.0, 20.0, 110.0, 70.0)),
+            r(10, 20, 110, 70)
+        );
+        assert_eq!(
+            painted_box(&view, &rect(10.3, 20.5, 110.6, 70.4)),
+            r(10, 20, 111, 70)
+        );
+        assert_eq!(
+            painted_box(&view, &rect(10.6, 20.49, 110.5, 70.51)),
+            r(11, 20, 110, 71)
+        );
         view.camera.zoom = 2.0;
-        assert_eq!(painted_box(&view, &rect(400.0, 300.0, 410.25, 305.0)), r(400, 300, 420, 310));
+        assert_eq!(
+            painted_box(&view, &rect(400.0, 300.0, 410.25, 305.0)),
+            r(400, 300, 420, 310)
+        );
     }
 }

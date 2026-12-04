@@ -53,7 +53,10 @@ impl Sands {
     pub fn install(w: &mut World) -> Sands {
         let sands: Rc<sand::Store> = Rc::default();
         sands.follow_mode(w);
-        Sands { sands, media: Rc::default() }
+        Sands {
+            sands,
+            media: Rc::default(),
+        }
     }
 
     /// Declares `item` as a Sand of `kind`: what it keeps is made now, and its builder given.
@@ -68,13 +71,19 @@ impl Sands {
 
     /// What item `item` saves with the workspace, when it is a Sand with kept state.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
-        self.sands.settings(w, item).map(Kind::Sand).or_else(|| self.media.image_settings(w, item).map(Kind::Image)).or_else(|| self.media.link_settings(w, item).map(Kind::Link))
+        self.sands
+            .settings(w, item)
+            .map(Kind::Sand)
+            .or_else(|| self.media.image_settings(w, item).map(Kind::Image))
+            .or_else(|| self.media.link_settings(w, item).map(Kind::Link))
     }
 
     /// How many times what `item` saves has changed: the Program reads [`Sands::settings`] again
     /// only when this moved.
     pub fn version(&self, w: &World, item: ItemId) -> Option<u64> {
-        self.sands.version(w, item).or_else(|| self.media.version(w, item))
+        self.sands
+            .version(w, item)
+            .or_else(|| self.media.version(w, item))
     }
 
     /// The Squares' kept settings, for the Sand's settings panel and the text page: read with

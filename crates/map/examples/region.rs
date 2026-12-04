@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 16, 17, 18.
 
 use std::{
     path::PathBuf,

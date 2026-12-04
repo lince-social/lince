@@ -138,7 +138,9 @@ pub fn decode(bytes: &[u8]) -> Option<Loaded> {
         match step {
             Step::Frame { at, payload } => {
                 if complete {
-                    notices.push(format!("bytes after the end of snapshot {seq} were ignored"));
+                    notices.push(format!(
+                        "bytes after the end of snapshot {seq} were ignored"
+                    ));
                     break;
                 }
                 match read_item(&mut scene, payload) {
@@ -146,13 +148,19 @@ pub fn decode(bytes: &[u8]) -> Option<Loaded> {
                     Ok(None) => {
                         complete = true;
                         if Reader::new(&payload[1..]).var() != Ok(items) || read != items {
-                            notices.push(format!("snapshot {seq} holds {read} readable records of {items}"));
+                            notices.push(format!(
+                                "snapshot {seq} holds {read} readable records of {items}"
+                            ));
                         }
                     }
-                    Err(e) => notices.push(format!("a record at byte {at} of snapshot {seq} could not be read ({e})")),
+                    Err(e) => notices.push(format!(
+                        "a record at byte {at} of snapshot {seq} could not be read ({e})"
+                    )),
                 }
             }
-            Step::Skipped { from, to } => notices.push(format!("bytes {from}–{to} of snapshot {seq} were damaged and skipped")),
+            Step::Skipped { from, to } => notices.push(format!(
+                "bytes {from}–{to} of snapshot {seq} were damaged and skipped"
+            )),
             Step::Torn { at } => {
                 notices.push(format!("snapshot {seq} ends early at byte {at}"));
                 break;
@@ -160,7 +168,13 @@ pub fn decode(bytes: &[u8]) -> Option<Loaded> {
         }
     }
     notices.extend(repair(&mut scene));
-    Some(Loaded { scene, seq, time_ms, complete, notices })
+    Some(Loaded {
+        scene,
+        seq,
+        time_ms,
+        complete,
+        notices,
+    })
 }
 
 /// Reads one record into `scene`; `Ok(None)` for the closing frame.
@@ -228,7 +242,12 @@ fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
             scene.lighting.insert(pid, l);
         }
         END => return Ok(None),
-        tag => return Err(crate::codec::DecodeError::Tag { what: "snapshot record", tag }),
+        tag => {
+            return Err(crate::codec::DecodeError::Tag {
+                what: "snapshot record",
+                tag,
+            });
+        }
     }
     Ok(Some(()))
 }
@@ -237,7 +256,6 @@ fn read_item(scene: &mut Scene, payload: &[u8]) -> Decoded<Option<()>> {
 /// read whole needs nothing and gets nothing.
 pub fn repair(scene: &mut Scene) -> Vec<String> {
     let mut notices = Vec::new();
-    // A lost workspace record must not take its items with it: they get a workspace again.
     let lost: std::collections::BTreeSet<Pid> = scene
         .placements
         .values()
@@ -246,9 +264,18 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
         .filter(|w| !scene.workspaces.contains_key(w))
         .collect();
     for pid in lost {
-        let order = scene.workspaces.values().map(|w| w.order).max().map_or(0, |o| o.saturating_add(1));
-        scene.workspaces.insert(pid, Workspace::new(pid, "Recovered", order));
-        notices.push(format!("workspace {pid} was lost; its items were kept on a recovered workspace"));
+        let order = scene
+            .workspaces
+            .values()
+            .map(|w| w.order)
+            .max()
+            .map_or(0, |o| o.saturating_add(1));
+        scene
+            .workspaces
+            .insert(pid, Workspace::new(pid, "Recovered", order));
+        notices.push(format!(
+            "workspace {pid} was lost; its items were kept on a recovered workspace"
+        ));
     }
     let room_ids: Vec<Pid> = scene.rooms.keys().copied().collect();
     for pid in room_ids {
@@ -270,13 +297,18 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
             notices.push(format!("group {pid} lost its parent"));
         }
     }
-    let (groups, rooms) = (scene.groups.keys().copied().collect::<Vec<_>>(), scene.rooms.keys().copied().collect::<Vec<_>>());
+    let (groups, rooms) = (
+        scene.groups.keys().copied().collect::<Vec<_>>(),
+        scene.rooms.keys().copied().collect::<Vec<_>>(),
+    );
     for p in scene.placements.values_mut() {
         if p.group.is_some_and(|g| groups.binary_search(&g).is_err()) {
             p.group = None;
             notices.push(format!("placement {} lost its group", p.pid));
         }
-        if p.room.is_some_and(|r| rooms.binary_search(&r.room).is_err()) {
+        if p.room
+            .is_some_and(|r| rooms.binary_search(&r.room).is_err())
+        {
             p.room = None;
             notices.push(format!("placement {} lost its room", p.pid));
         }
@@ -285,16 +317,28 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
             notices.push(format!("Area {} lost its settings and was reset", p.pid));
         }
     }
-    // 3D records (J-24): of a lost workspace or placement, or that no longer fit it, go; past a
-    // workspace's limits, the last ones go (a shadow beyond the second is turned off).
-    let before = (scene.materials.len(), scene.spatial.len(), scene.lighting.len());
+    let before = (
+        scene.materials.len(),
+        scene.spatial.len(),
+        scene.lighting.len(),
+    );
     let workspaces: std::collections::BTreeSet<Pid> = scene.workspaces.keys().copied().collect();
-    scene.materials.retain(|_, m| workspaces.contains(&m.workspace));
+    scene
+        .materials
+        .retain(|_, m| workspaces.contains(&m.workspace));
     scene.lighting.retain(|ws, _| workspaces.contains(ws));
     let placements = &scene.placements;
-    scene.spatial.retain(|pid, s| placements.get(pid).is_some_and(|p| s.fits(&p.content)));
+    scene
+        .spatial
+        .retain(|pid, s| placements.get(pid).is_some_and(|p| s.fits(&p.content)));
     for ws in &workspaces {
-        let extra: Vec<Pid> = scene.materials.values().filter(|m| m.workspace == *ws).map(|m| m.pid).skip(lince_scene::spatial::MAX_MATERIALS).collect();
+        let extra: Vec<Pid> = scene
+            .materials
+            .values()
+            .filter(|m| m.workspace == *ws)
+            .map(|m| m.pid)
+            .skip(lince_scene::spatial::MAX_MATERIALS)
+            .collect();
         for pid in extra {
             scene.materials.remove(&pid);
         }
@@ -314,24 +358,46 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
             }
         }
     }
-    if before != (scene.materials.len(), scene.spatial.len(), scene.lighting.len()) {
-        notices.push("3D records of lost workspaces or placements, or past their limits, were dropped".to_string());
+    if before
+        != (
+            scene.materials.len(),
+            scene.spatial.len(),
+            scene.lighting.len(),
+        )
+    {
+        notices.push(
+            "3D records of lost workspaces or placements, or past their limits, were dropped"
+                .to_string(),
+        );
     }
-    let stray_areas: Vec<Pid> =
-        scene.areas.keys().copied().filter(|pid| scene.placements.get(pid).is_none_or(|p| p.content != Content::Area)).collect();
+    let stray_areas: Vec<Pid> = scene
+        .areas
+        .keys()
+        .copied()
+        .filter(|pid| {
+            scene
+                .placements
+                .get(pid)
+                .is_none_or(|p| p.content != Content::Area)
+        })
+        .collect();
     for pid in stray_areas {
         scene.areas.remove(&pid);
-        notices.push(format!("Area record {pid} without its placement was dropped"));
+        notices.push(format!(
+            "Area record {pid} without its placement was dropped"
+        ));
     }
-    // An override of a derived card whose owner was lost, or a second one of the same row, goes
-    // (J-22); until nothing changes, in case an owner was itself one of them.
     loop {
         let mut rows = std::collections::BTreeSet::new();
         let dropped: Vec<Pid> = scene
             .placements
             .values()
             .filter_map(|p| match &p.content {
-                Content::Member { owner, key, .. } if !scene.placements.contains_key(owner) || !rows.insert((*owner, *key)) => Some(p.pid),
+                Content::Member { owner, key, .. }
+                    if !scene.placements.contains_key(owner) || !rows.insert((*owner, *key)) =>
+                {
+                    Some(p.pid)
+                }
                 _ => None,
             })
             .collect();
@@ -341,25 +407,39 @@ pub fn repair(scene: &mut Scene) -> Vec<String> {
         for pid in dropped {
             scene.placements.remove(&pid);
             scene.settings.retain(|(owner, _), _| *owner != pid);
-            notices.push(format!("the override {pid} of a card of a lost Area was dropped"));
+            notices.push(format!(
+                "the override {pid} of a card of a lost Area was dropped"
+            ));
         }
     }
-    // A placement revealed by a lost placement (or by itself) is shown always.
     let pids: std::collections::BTreeSet<Pid> = scene.placements.keys().copied().collect();
     for p in scene.placements.values_mut() {
         if let Visibility::Reveal { trigger, .. } = p.visibility
             && (trigger == p.pid || !pids.contains(&trigger))
         {
             p.visibility = Visibility::Always;
-            notices.push(format!("placement {} lost the placement that revealed it and is shown always", p.pid));
+            notices.push(format!(
+                "placement {} lost the placement that revealed it and is shown always",
+                p.pid
+            ));
         }
     }
     let mut stacked = std::collections::BTreeSet::new();
     for ws in scene.workspaces.values_mut() {
         let before = ws.z_order.len();
-        ws.z_order.retain(|m| scene.placements.get(m).is_some_and(|p| p.workspace == ws.pid) && stacked.insert(*m));
+        ws.z_order.retain(|m| {
+            scene
+                .placements
+                .get(m)
+                .is_some_and(|p| p.workspace == ws.pid)
+                && stacked.insert(*m)
+        });
         if ws.z_order.len() != before {
-            notices.push(format!("workspace {} lost {} stacked members", ws.pid, before - ws.z_order.len()));
+            notices.push(format!(
+                "workspace {} lost {} stacked members",
+                ws.pid,
+                before - ws.z_order.len()
+            ));
         }
     }
     for p in scene.placements.values() {
@@ -402,9 +482,18 @@ mod tests {
             let at = HEADER_LEN + rng.below((damaged.len() - HEADER_LEN) as u64) as usize;
             damaged[at] ^= 1 << rng.below(8);
             let loaded = decode(&damaged).expect("the header is intact");
-            loaded.scene.check().unwrap_or_else(|e| panic!("trial {trial}: {e}"));
-            assert!(!loaded.notices.is_empty(), "trial {trial}: damage at {at} went unreported");
-            assert!(loaded.scene.placements.len() + 2 >= scene.placements.len(), "trial {trial}: lost more than one record's worth");
+            loaded
+                .scene
+                .check()
+                .unwrap_or_else(|e| panic!("trial {trial}: {e}"));
+            assert!(
+                !loaded.notices.is_empty(),
+                "trial {trial}: damage at {at} went unreported"
+            );
+            assert!(
+                loaded.scene.placements.len() + 2 >= scene.placements.len(),
+                "trial {trial}: lost more than one record's worth"
+            );
         }
         let mut header = bytes.clone();
         header[13] ^= 1;

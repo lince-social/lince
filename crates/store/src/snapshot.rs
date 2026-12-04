@@ -147,7 +147,6 @@ async fn table_rows(
     connection: &mut SqliteConnection,
     name: &str,
 ) -> Result<Vec<SqliteRow>, StoreError> {
-    // SQLite identifiers require doubled embedded quotes and cannot be bound.
     let quoted = name.replace('"', "\"\"");
     query(AssertSqlSafe(format!("SELECT * FROM \"{quoted}\"")))
         .fetch_all(connection)

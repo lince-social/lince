@@ -18,7 +18,9 @@
 //! keeps the keyboard); a number that does not read keeps the previous value and the status says
 //! why. What changes the list of areas builds the rows again.
 
-use crate::sand::{self, SandDef, Store, TextArea, TextOverflow, MAX_AREAS, MAX_CHARS, MAX_NAME_BYTES};
+use crate::sand::{
+    self, MAX_AREAS, MAX_CHARS, MAX_NAME_BYTES, SandDef, Store, TextArea, TextOverflow,
+};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
@@ -34,7 +36,8 @@ pub const NAME: &str = "Square name";
 pub const EVENT: &str = "Event sent on click";
 pub const TOGGLES: &str = "Shows or hides Squares named";
 pub const TEXT_TITLE: &str = "Text inside this Sand";
-pub const TEXT_NOTE: &str = "Place text from the Sand’s top left corner. The text area has no visible border during use.";
+pub const TEXT_NOTE: &str =
+    "Place text from the Sand’s top left corner. The text area has no visible border during use.";
 pub const ADD_STATIC: &str = "Add static text";
 pub const ADD_EDITABLE: &str = "Add editable text";
 pub const FULL: &str = "This Sand already has 128 text areas.";
@@ -50,7 +53,11 @@ pub const STEP: f32 = 32.0;
 /// "Static text {n}: …" or "Editable text {n}: …" with the area's first 32 characters (EM74).
 pub fn area_line(k: usize, area: &TextArea) -> String {
     let first: String = area.text.chars().take(32).collect();
-    format!("{} text {}: {first}", if area.editable { "Editable" } else { "Static" }, k + 1)
+    format!(
+        "{} text {}: {first}",
+        if area.editable { "Editable" } else { "Static" },
+        k + 1
+    )
 }
 
 /// A position and size as typed, or why it cannot be kept (EM76).
@@ -60,9 +67,15 @@ pub fn rect_of(texts: &[Arc<str>]) -> Result<[f32; 4], &'static str> {
         return Err(NUMBERS);
     }
     for (slot, t) in r.iter_mut().zip(texts) {
-        *slot = t.trim().parse::<f32>().ok().filter(|v| v.is_finite()).ok_or(NUMBERS)?;
+        *slot = t
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or(NUMBERS)?;
     }
-    let ok = r[..2].iter().all(|v| (0.0..=100_000.0).contains(v)) && r[2..].iter().all(|v| (1.0..=100_000.0).contains(v));
+    let ok = r[..2].iter().all(|v| (0.0..=100_000.0).contains(v))
+        && r[2..].iter().all(|v| (1.0..=100_000.0).contains(v));
     if ok { Ok(r) } else { Err(RANGE) }
 }
 
@@ -109,7 +122,9 @@ pub fn text_page(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId
         w.with(rev, |_| ());
         w.untrack(|w| {
             if let Some(def) = store.settings(w, item) {
-                text_areas(w, holder, &store, item, &def, rev, status, selected, PAGE_TITLE);
+                text_areas(
+                    w, holder, &store, item, &def, rev, status, selected, PAGE_TITLE,
+                );
             }
         });
     });
@@ -125,13 +140,34 @@ pub const PAGE_GAP: f32 = 10.0;
 pub const SELECTED: &str = "Selected · ";
 
 /// A text field whose content is applied to the Sand as it is typed.
-#[allow(clippy::too_many_arguments, reason = "one field: where it goes, what it edits, how it starts")]
-fn typed(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, name: &str, start: &str, max: usize, set: impl Fn(&mut SandDef, &str) + 'static) {
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one field: where it goes, what it edits, how it starts"
+)]
+fn typed(
+    w: &mut World,
+    parent: NodeIdx,
+    store: &Rc<Store>,
+    item: ItemId,
+    name: &str,
+    start: &str,
+    max: usize,
+    set: impl Fn(&mut SandDef, &str) + 'static,
+) {
     look::label(w, parent, SMALL, MUTED, name);
-    let field = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), name, start, max);
+    let field = look::input(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        name,
+        start,
+        max,
+    );
     let store = store.clone();
     w.effect(move |w| {
-        let Some((text, _)) = w.field_value(field) else { return };
+        let Some((text, _)) = w.field_value(field) else {
+            return;
+        };
         w.untrack(|w| {
             store.change(w, item, |d| set(d, &text));
         });
@@ -139,7 +175,15 @@ fn typed(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, name: 
 }
 
 /// A button that changes the Sand's settings and builds these rows again.
-fn changing(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, rev: Signal<u32>, label: &str, change: impl Fn(&mut SandDef) + 'static) -> NodeIdx {
+fn changing(
+    w: &mut World,
+    parent: NodeIdx,
+    store: &Rc<Store>,
+    item: ItemId,
+    rev: Signal<u32>,
+    label: &str,
+    change: impl Fn(&mut SandDef) + 'static,
+) -> NodeIdx {
     let store = store.clone();
     look::button(w, parent, label, move |w| {
         store.change(w, item, &change);
@@ -147,16 +191,64 @@ fn changing(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, rev
     })
 }
 
-#[allow(clippy::too_many_arguments, reason = "the Sand's rows: where they go, what they edit, the panel's signals")]
-fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &SandDef, rev: Signal<u32>, status: Signal<Arc<str>>, selected: Signal<usize>) {
-    // A Square's name and events.
-    typed(w, holder, store, item, NAME, &def.name, MAX_NAME_BYTES, |d, t| d.name = sand::name(t));
-    typed(w, holder, store, item, EVENT, &def.event, MAX_NAME_BYTES, |d, t| d.event = sand::name(t));
-    typed(w, holder, store, item, TOGGLES, &def.toggles, MAX_NAME_BYTES, |d, t| d.toggles = sand::name(t));
-    changing(w, holder, store, item, rev, if def.hover { "Hover events: on" } else { "Hover events: off" }, |d| d.hover = !d.hover);
-    // Its text areas.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the Sand's rows: where they go, what they edit, the panel's signals"
+)]
+fn build(
+    w: &mut World,
+    holder: NodeIdx,
+    store: &Rc<Store>,
+    item: ItemId,
+    def: &SandDef,
+    rev: Signal<u32>,
+    status: Signal<Arc<str>>,
+    selected: Signal<usize>,
+) {
+    typed(
+        w,
+        holder,
+        store,
+        item,
+        NAME,
+        &def.name,
+        MAX_NAME_BYTES,
+        |d, t| d.name = sand::name(t),
+    );
+    typed(
+        w,
+        holder,
+        store,
+        item,
+        EVENT,
+        &def.event,
+        MAX_NAME_BYTES,
+        |d, t| d.event = sand::name(t),
+    );
+    typed(
+        w,
+        holder,
+        store,
+        item,
+        TOGGLES,
+        &def.toggles,
+        MAX_NAME_BYTES,
+        |d, t| d.toggles = sand::name(t),
+    );
+    changing(
+        w,
+        holder,
+        store,
+        item,
+        rev,
+        if def.hover {
+            "Hover events: on"
+        } else {
+            "Hover events: off"
+        },
+        |d| d.hover = !d.hover,
+    );
     text_areas(w, holder, store, item, def, rev, status, selected, BODY);
-    // "Reset": the settings the Sand was declared with, its text as it is (S28).
     let s = store.clone();
     look::button(w, holder, look::tr_text(RESET), move |w| {
         s.reset(w, item);
@@ -169,22 +261,38 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
 /// button that chooses it ("Selected · Static text 1: …" for the chosen one), then the chosen
 /// area's settings — its text, wrapping and overflow, its place and size — and "Remove text
 /// area". The first area is chosen at first; a new one is chosen as it is added.
-#[allow(clippy::too_many_arguments, reason = "the text page's rows: where they go, what they edit, the panel's signals")]
-fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &SandDef, rev: Signal<u32>, status: Signal<Arc<str>>, selected: Signal<usize>, title: f32) {
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the text page's rows: where they go, what they edit, the panel's signals"
+)]
+fn text_areas(
+    w: &mut World,
+    holder: NodeIdx,
+    store: &Rc<Store>,
+    item: ItemId,
+    def: &SandDef,
+    rev: Signal<u32>,
+    status: Signal<Arc<str>>,
+    selected: Signal<usize>,
+    title: f32,
+) {
     look::label(w, holder, title, INK, TEXT_TITLE);
     look::paragraph(w, holder, SMALL, MUTED, TEXT_NOTE);
     let add = look::row(w, holder, 8.0);
-    // The old text page's icon buttons: Text and Editable text.
-    for (label, editable, glyph) in [(ADD_STATIC, false, Icon::Text), (ADD_EDITABLE, true, Icon::EditableText)] {
+    for (label, editable, glyph) in [
+        (ADD_STATIC, false, Icon::Text),
+        (ADD_EDITABLE, true, Icon::EditableText),
+    ] {
         let store = store.clone();
         icon::icon_button(w, add, glyph, label, move |w| {
-            let full = store.settings(w, item).is_none_or(|d| d.areas.len() >= MAX_AREAS);
+            let full = store
+                .settings(w, item)
+                .is_none_or(|d| d.areas.len() >= MAX_AREAS);
             if full {
                 w.set(status, Arc::from(FULL));
                 return;
             }
             store.change(w, item, |d| {
-                // Each new one starts 32 px below the last placed one.
                 let placed = d.areas.iter().filter(|a| a.rect.is_some()).count() as f32;
                 let mut area = TextArea::placed(editable);
                 if let Some(r) = area.rect.as_mut() {
@@ -192,17 +300,24 @@ fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, d
                 }
                 d.areas.push(area);
             });
-            // The new area is the chosen one.
-            let last = store.settings(w, item).map_or(0, |d| d.areas.len().saturating_sub(1));
+            let last = store
+                .settings(w, item)
+                .map_or(0, |d| d.areas.len().saturating_sub(1));
             w.set(selected, last);
             w.set(status, Arc::from(""));
             mark(w, rev);
         });
     }
-    // Each area, as a button that chooses it.
-    let chosen = w.peek(selected).unwrap_or(0).min(def.areas.len().saturating_sub(1));
+    let chosen = w
+        .peek(selected)
+        .unwrap_or(0)
+        .min(def.areas.len().saturating_sub(1));
     for (k, area) in def.areas.iter().enumerate() {
-        let line = format!("{}{}", if k == chosen { SELECTED } else { "" }, area_line(k, area).replace('\n', " "));
+        let line = format!(
+            "{}{}",
+            if k == chosen { SELECTED } else { "" },
+            area_line(k, area).replace('\n', " ")
+        );
         look::button(w, holder, &line, move |w| {
             if w.peek(selected) != Some(k) {
                 w.set(selected, k);
@@ -210,38 +325,83 @@ fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, d
             }
         });
     }
-    // The chosen area's settings.
     if let Some((k, area)) = def.areas.iter().enumerate().nth(chosen) {
         let section = look::column(w, holder, 4.0);
         let toggles = look::row(w, section, 8.0);
-        changing(w, toggles, store, item, rev, if area.wrap { "Wrap text: on" } else { "Wrap text: off" }, move |d| {
-            if let Some(a) = d.areas.get_mut(k) {
-                a.wrap = !a.wrap;
-            }
-        });
-        changing(w, toggles, store, item, rev, if area.overflow == TextOverflow::Scroll { "Overflow: Scroll" } else { "Overflow: Grow" }, move |d| {
-            if let Some(a) = d.areas.get_mut(k) {
-                a.overflow = if a.overflow == TextOverflow::Scroll { TextOverflow::Grow } else { TextOverflow::Scroll };
-            }
-        });
-        if !area.editable {
-            typed(w, section, store, item, "Text", &area.text, MAX_CHARS, move |d, t| {
+        changing(
+            w,
+            toggles,
+            store,
+            item,
+            rev,
+            if area.wrap {
+                "Wrap text: on"
+            } else {
+                "Wrap text: off"
+            },
+            move |d| {
                 if let Some(a) = d.areas.get_mut(k) {
-                    a.text = sand::cut(t);
+                    a.wrap = !a.wrap;
                 }
-            });
+            },
+        );
+        changing(
+            w,
+            toggles,
+            store,
+            item,
+            rev,
+            if area.overflow == TextOverflow::Scroll {
+                "Overflow: Scroll"
+            } else {
+                "Overflow: Grow"
+            },
+            move |d| {
+                if let Some(a) = d.areas.get_mut(k) {
+                    a.overflow = if a.overflow == TextOverflow::Scroll {
+                        TextOverflow::Grow
+                    } else {
+                        TextOverflow::Scroll
+                    };
+                }
+            },
+        );
+        if !area.editable {
+            typed(
+                w,
+                section,
+                store,
+                item,
+                "Text",
+                &area.text,
+                MAX_CHARS,
+                move |d, t| {
+                    if let Some(a) = d.areas.get_mut(k) {
+                        a.text = sand::cut(t);
+                    }
+                },
+            );
         }
         match area.rect {
             Some(rect) => {
-                // Position and size, applied as typed while all four read.
                 let mut fields: Vec<NodeIdx> = Vec::with_capacity(4);
                 for (name, v) in RECT_FIELDS.iter().zip(rect) {
                     look::label(w, section, SMALL, MUTED, name);
-                    fields.push(look::input(w, section, LayoutStyle::default().w(Sizing::Fill(1.0)), name, &format!("{v}"), 16));
+                    fields.push(look::input(
+                        w,
+                        section,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        name,
+                        &format!("{v}"),
+                        16,
+                    ));
                 }
                 let s = store.clone();
                 w.effect(move |w| {
-                    let texts: Vec<Arc<str>> = fields.iter().filter_map(|f| w.field_value(*f).map(|v| v.0)).collect();
+                    let texts: Vec<Arc<str>> = fields
+                        .iter()
+                        .filter_map(|f| w.field_value(*f).map(|v| v.0))
+                        .collect();
                     w.untrack(|w| match rect_of(&texts) {
                         Ok(r) => {
                             s.change(w, item, |d| {
@@ -269,7 +429,6 @@ fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, d
                 });
             }
         }
-        // "Remove text area": the old Close icon button.
         let s = store.clone();
         icon::icon_button(w, section, Icon::Close, REMOVE, move |w| {
             s.change(w, item, |d| {
@@ -277,7 +436,6 @@ fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, d
                     d.areas.remove(k);
                 }
             });
-            // The first area is the chosen one again, as the old page chose it.
             w.set(selected, 0);
             mark(w, rev);
         });
@@ -291,7 +449,10 @@ mod tests {
     #[test]
     fn a_position_reads_only_as_four_numbers_in_range() {
         let t = |s: [&str; 4]| s.iter().map(|s| Arc::<str>::from(*s)).collect::<Vec<_>>();
-        assert_eq!(rect_of(&t(["16", " 16 ", "216", "152"])), Ok([16.0, 16.0, 216.0, 152.0]));
+        assert_eq!(
+            rect_of(&t(["16", " 16 ", "216", "152"])),
+            Ok([16.0, 16.0, 216.0, 152.0])
+        );
         assert_eq!(rect_of(&t(["16", "x", "216", "152"])), Err(NUMBERS));
         assert_eq!(rect_of(&t(["16", "16", "0", "152"])), Err(RANGE));
         assert_eq!(rect_of(&t(["-1", "16", "10", "152"])), Err(RANGE));
@@ -299,7 +460,10 @@ mod tests {
 
     #[test]
     fn an_area_is_named_by_its_kind_number_and_first_characters() {
-        assert_eq!(area_line(0, &TextArea::new(false, "Hello")), "Static text 1: Hello");
+        assert_eq!(
+            area_line(0, &TextArea::new(false, "Hello")),
+            "Static text 1: Hello"
+        );
         assert_eq!(area_line(2, &TextArea::new(true, "")), "Editable text 3: ");
     }
 }

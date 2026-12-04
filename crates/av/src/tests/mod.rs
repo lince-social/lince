@@ -37,7 +37,6 @@ impl Scratch {
         std::fs::write(&path, bytes).expect("a test file");
         path
     }
-
 }
 
 impl Drop for Scratch {
@@ -60,8 +59,18 @@ impl Rig {
         test_clock::install(Some(clock.clone()));
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
-        let (player, source) = Player::open(media, options, Box::new(move |e| sink.lock().expect("the events").push(e))).expect("a media thread");
-        Rig { player, screen: Screen::new(source).expect("a screen"), clock, events }
+        let (player, source) = Player::open(
+            media,
+            options,
+            Box::new(move |e| sink.lock().expect("the events").push(e)),
+        )
+        .expect("a media thread");
+        Rig {
+            player,
+            screen: Screen::new(source).expect("a screen"),
+            clock,
+            events,
+        }
     }
 
     pub fn now(&self) -> Ns {
@@ -78,7 +87,10 @@ impl Rig {
 
     /// Lets the media thread finish what it has to do.
     pub fn settle(&mut self) {
-        assert!(self.player.settle(Duration::from_secs(60)), "the media thread settles");
+        assert!(
+            self.player.settle(Duration::from_secs(60)),
+            "the media thread settles"
+        );
     }
 
     /// A frame is presented now; then the media thread does what follows from it.

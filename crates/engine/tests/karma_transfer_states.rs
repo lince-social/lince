@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn run, fn fixture, fn publish.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -93,8 +91,12 @@ async fn agree(engine: &Engine, transfer: &TransferFixture, person: &Person) {
 fn publication_preserves_terms_and_repetition_adds_no_revision() {
     run(async {
         let (engine, a, _, mut transfer) = fixture().await;
-        let revisions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transfer_revision WHERE transfer_uid = ?")
-            .bind(&transfer.transfer).fetch_one(&engine.store.pool).await.unwrap();
+        let revisions: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM transfer_revision WHERE transfer_uid = ?")
+                .bind(&transfer.transfer)
+                .fetch_one(&engine.store.pool)
+                .await
+                .unwrap();
         let promises = sqlx::query("SELECT uid, record_uid, concept_uid, party_uid, delta, item_json FROM promise WHERE transfer_uid = ? ORDER BY uid")
             .bind(&transfer.transfer).fetch_all(&engine.store.pool).await.unwrap();
         let before: Vec<_> = promises
@@ -205,8 +207,17 @@ fn fulfillment_keys_keep_one_activation_and_current_readiness_is_required() {
                 .is_err()
         );
         let after = engine.store.logical_snapshot().await.unwrap();
-        let changes: Vec<_> = snapshot.iter().zip(&after).filter(|(before, after)| before != after).map(|(before, after)| (&before.name, &before.rows, &after.rows)).collect();
-        assert_eq!(engine.store.state_hash().await.unwrap(), before, "{changes:?}");
+        let changes: Vec<_> = snapshot
+            .iter()
+            .zip(&after)
+            .filter(|(before, after)| before != after)
+            .map(|(before, after)| (&before.name, &before.rows, &after.rows))
+            .collect();
+        assert_eq!(
+            engine.store.state_hash().await.unwrap(),
+            before,
+            "{changes:?}"
+        );
     });
 }
 

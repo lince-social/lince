@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod attachments, mod resend_races, mod discard_recovery, mod pending_keys.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 88, 99.
 
 use super::*;
 use nucleus::social::requests::PrivateDelivery;
@@ -37,10 +33,10 @@ mod consent_races;
 #[path = "late_delivery/transport_faults.rs"]
 mod transport_faults;
 
-#[path = "late_delivery/preparation_faults.rs"]
-mod preparation_faults;
 #[path = "late_delivery/location.rs"]
 mod location;
+#[path = "late_delivery/preparation_faults.rs"]
+mod preparation_faults;
 
 struct Accepted {
     sender: Arc<Engine>,
@@ -188,11 +184,12 @@ async fn accepted_with_storage(disk: bool) -> Accepted {
             "social_private_destination",
             "social_pickup_work",
         ] {
-            let errors: Vec<Option<String>> =
-                store::sqlx::query_scalar(store::sqlx::AssertSqlSafe(format!("SELECT error FROM {table} LIMIT 8")))
-                    .fetch_all(&engine.store.pool)
-                    .await
-                    .unwrap();
+            let errors: Vec<Option<String>> = store::sqlx::query_scalar(
+                store::sqlx::AssertSqlSafe(format!("SELECT error FROM {table} LIMIT 8")),
+            )
+            .fetch_all(&engine.store.pool)
+            .await
+            .unwrap();
             diagnostics.push((table, errors));
         }
     }

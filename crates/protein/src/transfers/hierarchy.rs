@@ -161,7 +161,6 @@ fn subtree_rollup<'a>(
 }
 
 pub(super) fn attach_hierarchy_projection(rows: &mut [TransferOutput]) {
-    // Build summaries from the original visible rows, then publish them together.
     let summaries = hierarchy_summaries(rows);
     for (row, [hierarchy, phase6, first_completes]) in rows.iter_mut().zip(summaries) {
         if let Some(object) = row.value.as_object_mut() {
@@ -251,7 +250,6 @@ fn hierarchy_summaries(rows: &[TransferOutput]) -> Vec<[Value; 3]> {
     while let Some(uid) = ready.pop_first() {
         dependency_order.insert(uid, dependency_ordered_uids.len());
         dependency_ordered_uids.push(uid);
-        // The ready set orders every newly available Transfer before the next selection.
         for &downstream in outgoing.get(uid).into_iter().flatten() {
             if let Some(degree) = indegree.get_mut(downstream) {
                 *degree = degree.saturating_sub(1);

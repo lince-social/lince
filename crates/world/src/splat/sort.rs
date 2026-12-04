@@ -35,17 +35,29 @@ pub struct SortStats {
 }
 
 /// Orders the splats of `chunks` far to near for `cam`. `slot_of` maps a chunk to its GPU slot.
-pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u32) -> u32, cam: &Camera, out: &mut Vec<u32>, scratch: &mut SortScratch) -> SortStats {
+pub fn sort(
+    cloud: &SplatCloud,
+    pose: &Pose,
+    chunks: &[u32],
+    slot_of: impl Fn(u32) -> u32,
+    cam: &Camera,
+    out: &mut Vec<u32>,
+    scratch: &mut SortScratch,
+) -> SortStats {
     let fwd = cam.forward();
-    // depth(p) = fwd · (A p + t), A = R · S of the cloud's pose, t = pose − camera.
     let [c0, c1, c2] = pose.rot.to_basis();
     let (c0, c1, c2) = (c0 * pose.scale.x, c1 * pose.scale.y, c2 * pose.scale.z);
-    let af = Vec3::new(c0.dot(fwd), c1.dot(fwd), c2.dot(fwd)); // Aᵀ · fwd
+    let af = Vec3::new(c0.dot(fwd), c1.dot(fwd), c2.dot(fwd));
     let ft = (pose.pos - cam.pos).as_vec3().dot(fwd);
     let near_bits = cam.near.to_bits();
     let s = scratch;
     s.a.clear();
-    s.a.reserve(chunks.iter().map(|&c| cloud.chunk(c).n_splats as usize).sum());
+    s.a.reserve(
+        chunks
+            .iter()
+            .map(|&c| cloud.chunk(c).n_splats as usize)
+            .sum(),
+    );
     let mut stats = SortStats::default();
     for &chunk in chunks {
         let c = cloud.chunk(chunk);
@@ -53,7 +65,9 @@ pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u3
         let body = &records[c.n_blocks as usize * BLOCK_HEADER_RECORDS..];
         let slot = slot_of(chunk) << 16;
         for b in 0..c.n_blocks as usize {
-            let h = super::format::BlockHeader::from_records(&records[b * BLOCK_HEADER_RECORDS..(b + 1) * BLOCK_HEADER_RECORDS]);
+            let h = super::format::BlockHeader::from_records(
+                &records[b * BLOCK_HEADER_RECORDS..(b + 1) * BLOCK_HEADER_RECORDS],
+            );
             let a = Vec3::new(af.x * h.step[0], af.y * h.step[1], af.z * h.step[2]);
             let base = af.dot(Vec3::from_array(h.lo)) + ft;
             let start = b * SPLAT_BLOCK;
@@ -66,7 +80,6 @@ pub fn sort(cloud: &SplatCloud, pose: &Pose, chunks: &[u32], slot_of: impl Fn(u3
                     continue;
                 }
                 let key = ((depth.to_bits() - near_bits) >> (31 - KEY_BITS - 2)).min(KEY_MAX);
-                // Far to near: the largest depth first.
                 s.a.push(((KEY_MAX - key) as u64) << 32 | (slot | (start + i) as u32) as u64);
             }
         }
@@ -108,17 +121,54 @@ mod tests {
 
     #[test]
     fn the_order_is_far_to_near_and_complete() {
-        let cloud = SplatCloud::from_bytes(&build(random_cloud(40_000, 3), &BuildOptions { leaf_max: 1024, max_depth: 21 })).unwrap();
-        let pose = Pose { pos: DVec3::new(1.0e6, -2.0e6, 50.0), rot: Quat::from_axis_angle(Vec3::Z, 0.3), scale: Vec3::splat(1.5) };
-        let cam = Camera::from_yaw_pitch(DVec3::new(1.0e6 + 100.0, -2.0e6 + 3500.0, 600.0), 0.2, -0.2, 1.0, 0.5, 1.6);
-        let k = cut(&cloud, &pose, &CutParams::new(cam, 1080.0, 30_000, 0), |_| true);
+        let cloud = SplatCloud::from_bytes(&build(
+            random_cloud(40_000, 3),
+            &BuildOptions {
+                leaf_max: 1024,
+                max_depth: 21,
+            },
+        ))
+        .unwrap();
+        let pose = Pose {
+            pos: DVec3::new(1.0e6, -2.0e6, 50.0),
+            rot: Quat::from_axis_angle(Vec3::Z, 0.3),
+            scale: Vec3::splat(1.5),
+        };
+        let cam = Camera::from_yaw_pitch(
+            DVec3::new(1.0e6 + 100.0, -2.0e6 + 3500.0, 600.0),
+            0.2,
+            -0.2,
+            1.0,
+            0.5,
+            1.6,
+        );
+        let k = cut(
+            &cloud,
+            &pose,
+            &CutParams::new(cam, 1080.0, 30_000, 0),
+            |_| true,
+        );
         assert!(k.n > 1000);
-        let slots: std::collections::HashMap<u32, u32> = k.chunks.iter().enumerate().map(|(s, &c)| (c, s as u32)).collect();
+        let slots: std::collections::HashMap<u32, u32> = k
+            .chunks
+            .iter()
+            .enumerate()
+            .map(|(s, &c)| (c, s as u32))
+            .collect();
         let mut order = Vec::new();
-        let stats = sort(&cloud, &pose, &k.chunks, |c| slots[&c], &cam, &mut order, &mut SortScratch::default());
+        let stats = sort(
+            &cloud,
+            &pose,
+            &k.chunks,
+            |c| slots[&c],
+            &cam,
+            &mut order,
+            &mut SortScratch::default(),
+        );
         assert_eq!(stats.n + stats.behind, k.n);
         assert_eq!(order.len() as u32, stats.n);
-        let back: std::collections::HashMap<u32, u32> = slots.iter().map(|(&c, &s)| (s, c)).collect();
+        let back: std::collections::HashMap<u32, u32> =
+            slots.iter().map(|(&c, &s)| (s, c)).collect();
         let depth = |key: u32| {
             let g = cloud.decode(back[&(key >> 16)], key & 0xFFFF);
             (pose.apply(g.pos) - cam.pos).as_vec3().dot(cam.forward())
@@ -126,11 +176,9 @@ mod tests {
         let mut worst = 0.0f32;
         for w in order.windows(2) {
             let (a, b) = (depth(w[0]), depth(w[1]));
-            // Ties within the key's precision may come in either order.
             worst = worst.max((b - a) / a);
         }
         assert!(worst < 1e-4, "out of order by {worst}");
-        // Every splat once.
         let mut seen = order.clone();
         seen.sort_unstable();
         seen.dedup();

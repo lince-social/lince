@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: const RECORD, const OTHER, fn
-//   a_locked_description_round_trips_and_never_looks_like_its_plaintext, fn
-//   every_lock_draws_a_fresh_salt_and_nonce.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 25, 46, 48, 49.
 
 use utils::vault::{self, VaultError};
 

@@ -16,14 +16,14 @@
 
 use crate::actions::RecordAction;
 use crate::kit;
-use crate::queries::{RecordQuery, PEOPLE};
+use crate::queries::{PEOPLE, RecordQuery};
 use lince_content::bus::{FieldId, RecordId, SubDemand, Value};
 use lince_content::list::ListDef;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{layer, ItemId, Mods, PopupSide};
+use lince_content::vocab::{ItemId, Mods, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
 use rustc_hash::FxHashMap;
@@ -51,12 +51,19 @@ pub struct Assignee {
 /// adds each person's Record id); a person without a title is "Unnamed person" (RV41).
 pub fn assigned(v: &Value) -> Vec<Assignee> {
     let Value::Text(t) = v else { return Vec::new() };
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else { return Vec::new() };
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else {
+        return Vec::new();
+    };
     items
         .iter()
         .map(|a| Assignee {
             id: a.get("id").and_then(serde_json::Value::as_u64),
-            name: a.get("head").and_then(|h| h.as_str()).filter(|h| !h.trim().is_empty()).unwrap_or("Unnamed person").to_string(),
+            name: a
+                .get("head")
+                .and_then(|h| h.as_str())
+                .filter(|h| !h.trim().is_empty())
+                .unwrap_or("Unnamed person")
+                .to_string(),
         })
         .collect()
 }
@@ -93,12 +100,16 @@ impl Picker {
         if let Some(on) = w.get(self.pending).get(&person) {
             return *on;
         }
-        assigned(&w.cell(self.record, self.field)).iter().any(|a| a.id == Some(person))
+        assigned(&w.cell(self.record, self.field))
+            .iter()
+            .any(|a| a.id == Some(person))
     }
 
     /// Assigns or unassigns `person` at once; one change per person at a time.
     fn toggle(self: &Rc<Self>, w: &mut World, person: RecordId) {
-        if w.peek(self.pending).is_some_and(|p| p.contains_key(&person)) {
+        if w.peek(self.pending)
+            .is_some_and(|p| p.contains_key(&person))
+        {
             return;
         }
         let on = !w.untrack(|w| self.shows(w, person));
@@ -114,10 +125,17 @@ impl Picker {
         p.insert(person, on);
         w.set_always(self.pending, p);
         w.set(self.message, None);
-        let id = w.action(Some(self.record), &RecordAction::Assign { record: self.record, person, on }.json());
+        let id = w.action(
+            Some(self.record),
+            &RecordAction::Assign {
+                record: self.record,
+                person,
+                on,
+            }
+            .json(),
+        );
         let me = self.clone();
         w.on_receipt(id, move |w, result| {
-            // An undo gave the person the opposite of its step's state.
             let step = (person, if origin == Origin::Undo { !on } else { on });
             match (result, origin) {
                 (Ok(()), Origin::Press) => {
@@ -157,8 +175,14 @@ impl Picker {
         if w.peek(self.pending).is_some_and(|p| !p.is_empty()) {
             return true;
         }
-        let step = if redo { self.undone.borrow_mut().pop() } else { self.done.borrow_mut().pop() };
-        let Some((person, on)) = step else { return false };
+        let step = if redo {
+            self.undone.borrow_mut().pop()
+        } else {
+            self.done.borrow_mut().pop()
+        };
+        let Some((person, on)) = step else {
+            return false;
+        };
         if redo {
             self.change(w, person, on, Origin::Redo);
         } else {
@@ -180,8 +204,17 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
     let Some(field) = w.schema.id("assignees") else {
         return parent;
     };
-    let st = Rc::new(Picker { record, field, button: Cell::new(parent), open: Cell::new(None), shown, pending: w.signal(FxHashMap::default()), message: w.signal(None), done: RefCell::default(), undone: RefCell::default() });
-    // Changes the Record now shows are no longer pending.
+    let st = Rc::new(Picker {
+        record,
+        field,
+        button: Cell::new(parent),
+        open: Cell::new(None),
+        shown,
+        pending: w.signal(FxHashMap::default()),
+        message: w.signal(None),
+        done: RefCell::default(),
+        undone: RefCell::default(),
+    });
     let s2 = st.clone();
     w.effect(move |w| {
         let shown = assigned(&w.cell(record, field));
@@ -196,39 +229,75 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
     });
     let s3 = st.clone();
     let label = move |w: &mut World| -> Arc<str> {
-        let names: Vec<String> = assigned(&w.cell(record, field)).into_iter().map(|a| a.name).collect();
+        let names: Vec<String> = assigned(&w.cell(record, field))
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
         let _ = &s3;
-        Arc::from(if names.is_empty() { "Assignees ▾".to_string() } else { format!("{} ▾", names.join(", ")) })
+        Arc::from(if names.is_empty() {
+            "Assignees ▾".to_string()
+        } else {
+            format!("{} ▾", names.join(", "))
+        })
     };
     let s4 = st.clone();
-    // The old card's button: the full width, at least 32 px tall, the buttons' frame, its 14 px
-    // label in the card's text colour (RV39).
-    let b = kit::text_button(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(32.0).pad(4.0), kit::text(14.0, kit::SAND_INK), label, move |w| {
-        if s4.open.get().is_some_and(popup::is_open) {
-            s4.close(w);
-        } else {
-            open(w, &s4);
-        }
-    });
+    let b = kit::text_button(
+        w,
+        parent,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .min_h(32.0)
+            .pad(4.0),
+        kit::text(14.0, kit::SAND_INK),
+        label,
+        move |w| {
+            if s4.open.get().is_some_and(popup::is_open) {
+                s4.close(w);
+            } else {
+                open(w, &s4);
+            }
+        },
+    );
     w.set_visual(b, kit::button_visual(0));
     st.button.set(b);
-    w.semantics(b, Semantics { role: Role::ComboBox, name: Some("Assignees".into()), expanded: Some(false), ..Default::default() });
-    // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the button: the assignees' own history (RV56).
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::ComboBox,
+            name: Some("Assignees".into()),
+            expanded: Some(false),
+            ..Default::default()
+        },
+    );
     let s6 = st.clone();
-    w.rows.handlers.entry(b).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods: Mods, _repeat| {
-        if !mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) {
-            return false;
-        }
-        match ks {
-            keysym::LOWER_Z | keysym::UPPER_Z => s6.history(w, mods.has(Mods::SHIFT)),
-            keysym::LOWER_Y | UPPER_Y => s6.history(w, true),
-            _ => false,
-        }
-    }));
-    // A refusal while the picker is closed (an undo's) shows under the button; the line takes no
-    // room while it says nothing (the old card had no line there).
+    w.rows.handlers.entry(b).or_default().key_mods = Some(Rc::new(
+        move |w: &mut World, _n, ks, mods: Mods, _repeat| {
+            if !mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) {
+                return false;
+            }
+            match ks {
+                keysym::LOWER_Z | keysym::UPPER_Z => s6.history(w, mods.has(Mods::SHIFT)),
+                keysym::LOWER_Y | UPPER_Y => s6.history(w, true),
+                _ => false,
+            }
+        },
+    ));
     let (message, shown) = (st.message, st.shown);
-    kit::line_when_said(w, parent, 12.0, kit::DANGER, "Assignment message", true, move |w| if w.get(shown) { Arc::from("") } else { w.get(message).unwrap_or_else(|| Arc::from("")) });
+    kit::line_when_said(
+        w,
+        parent,
+        12.0,
+        kit::DANGER,
+        "Assignment message",
+        true,
+        move |w| {
+            if w.get(shown) {
+                Arc::from("")
+            } else {
+                w.get(message).unwrap_or_else(|| Arc::from(""))
+            }
+        },
+    );
     let s5 = st.clone();
     w.on_cleanup(move |w| s5.close(w));
     b
@@ -238,7 +307,15 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
 const UPPER_Y: u32 = 0x59;
 
 fn set_expanded(w: &mut World, button: NodeIdx, open: bool) {
-    w.semantics(button, Semantics { role: Role::ComboBox, name: Some("Assignees".into()), expanded: Some(open), ..Default::default() });
+    w.semantics(
+        button,
+        Semantics {
+            role: Role::ComboBox,
+            name: Some("Assignees".into()),
+            expanded: Some(open),
+            ..Default::default()
+        },
+    );
 }
 
 fn open(w: &mut World, st: &Rc<Picker>) {
@@ -252,11 +329,21 @@ fn open(w: &mut World, st: &Rc<Picker>) {
         let b = s.button.get();
         if w.rows.is_live(b) {
             set_expanded(w, b, false);
-            // The keyboard goes back to the button (RV43).
             w.set_focus(Some(b));
         }
     });
-    let p = popup::open(w, button, PopupDef { title: "Assignees".into(), size: SIZE, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    let p = popup::open(
+        w,
+        button,
+        PopupDef {
+            title: "Assignees".into(),
+            size: SIZE,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
     st.open.set(p);
     w.set(st.shown, p.is_some());
     set_expanded(w, button, p.is_some());
@@ -264,69 +351,161 @@ fn open(w: &mut World, st: &Rc<Picker>) {
 
 /// The picker's rows (RV40–RV42).
 fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(8.0)
+            .gap(6.0)
+            .clip(),
+        kit::popup_visual(),
+    );
     let filter = kit::input(w, col, "Filter people", 256);
-    w.rows.handlers.entry(filter).or_default().tooltip = Some("Filter people; Enter selects, Escape closes".into());
-    // The people, a windowed query owned by the picker, re-issued as the filter changes; the
-    // people shown stay until the newer answer lands (Content's C-124).
+    w.rows.handlers.entry(filter).or_default().tooltip =
+        Some("Filter people; Enter selects, Escape closes".into());
     let sub = w.own_sub();
     w.keep_rows_on_reissue(sub);
-    let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
-    let demand = SubDemand { live: true, window: 0..PEOPLE, fields, keys_only: false };
+    let fields: Arc<[FieldId]> = ["head", "slug"]
+        .iter()
+        .filter_map(|n| w.schema.id(n))
+        .collect();
+    let demand = SubDemand {
+        live: true,
+        window: 0..PEOPLE,
+        fields,
+        keys_only: false,
+    };
     w.effect(move |w| {
-        let text = w.field_value(filter).map(|(t, _)| t.trim().to_string()).unwrap_or_default();
+        let text = w
+            .field_value(filter)
+            .map(|(t, _)| t.trim().to_string())
+            .unwrap_or_default();
         let q = RecordQuery::People { text: text.into() }.to_query();
         let d = demand.clone();
         w.untrack(|w| w.open_query(item, sub, q, d));
     });
     let head = w.schema.id("head");
     let s2 = st.clone();
-    let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let s = s2.clone();
-        let person = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.sub_keys(sub).get(i).map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+    let rows: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let s = s2.clone();
+            let person = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.sub_keys(sub)
+                    .get(i)
+                    .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+            });
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(ROW_H))
+                    .pad(4.0),
+                Visual::NONE,
+            );
+            let s3 = s.clone();
+            let label = move |w: &mut World| -> Arc<str> {
+                let Some(p) = w.read(person) else {
+                    return Arc::from("");
+                };
+                let name = head
+                    .map(|f| w.cell(p, f).display())
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| Arc::from("Unnamed person"));
+                Arc::from(format!(
+                    "{} {name}",
+                    if s3.shows(w, p) { "[x]" } else { "[ ]" }
+                ))
+            };
+            let s4 = s.clone();
+            kit::text_button(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(14.0, kit::INK),
+                label,
+                move |w| {
+                    if let Some(p) = w.untrack(|w| w.read(person)) {
+                        s4.toggle(w, p);
+                    }
+                },
+            );
+            row
         });
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(4.0), Visual::NONE);
-        let s3 = s.clone();
-        let label = move |w: &mut World| -> Arc<str> {
-            let Some(p) = w.read(person) else { return Arc::from("") };
-            let name = head.map(|f| w.cell(p, f).display()).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| Arc::from("Unnamed person"));
-            Arc::from(format!("{} {name}", if s3.shows(w, p) { "[x]" } else { "[ ]" }))
-        };
-        let s4 = s.clone();
-        kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), label, move |w| {
-            if let Some(p) = w.untrack(|w| w.read(person)) {
-                s4.toggle(w, p);
-            }
-        });
-        row
-    });
-    // The list takes what is left, at most 280 px (RV40); the status and a refusal under it.
-    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    let mut ll = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0));
     ll.max[1] = LIST_HEIGHT;
-    let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, rows);
-    w.semantics(list, Semantics { role: Role::List, name: Some("People".into()), ..Default::default() });
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| {
-        let n = w.sub_keys(sub).len();
-        match w.store.subs.get(&sub) {
-            Some(s) if s.rev == 0 => Arc::from("Loading people…"),
-            Some(_) if n == 0 => Arc::from("No matching people"),
-            _ => Arc::from(""),
-        }
-    });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("People status".into()), live: Some(Live::Polite), ..Default::default() });
+    let list = w.list(
+        col,
+        ll,
+        Visual::NONE,
+        ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        rows,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("People".into()),
+            ..Default::default()
+        },
+    );
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::MUTED),
+        move |w| {
+            let n = w.sub_keys(sub).len();
+            match w.store.subs.get(&sub) {
+                Some(s) if s.rev == 0 => Arc::from("Loading people…"),
+                Some(_) if n == 0 => Arc::from("No matching people"),
+                _ => Arc::from(""),
+            }
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("People status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     let message = st.message;
-    let m = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| w.get(message).unwrap_or_else(|| Arc::from("")));
-    w.semantics(m, Semantics { role: Role::Label, name: Some("Assignees message".into()), live: Some(Live::Polite), ..Default::default() });
+    let m = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::DANGER),
+        move |w| w.get(message).unwrap_or_else(|| Arc::from("")),
+    );
+    w.semantics(
+        m,
+        Semantics {
+            role: Role::Label,
+            name: Some("Assignees message".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
         let n = w.sub_keys(sub).len() as u32;
         w.untrack(|w| w.set_list_count(list, n));
     });
-    // Enter takes the first person; the filter empties and keeps the keyboard (RV42).
     let s5 = st.clone();
     kit::on_submit(w, filter, move |w| {
-        let first = w.sub_keys(sub).first().map(|k| w.sub_record(sub, *k).unwrap_or(*k));
+        let first = w
+            .sub_keys(sub)
+            .first()
+            .map(|k| w.sub_record(sub, *k).unwrap_or(*k));
         if let Some(p) = first {
             s5.toggle(w, p);
             w.set_field_text(filter, "");

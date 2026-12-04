@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::expect_used] Check the stated invariant and handle reachable failures. Sites
-//   5, 6, 9, 11, 13, 15, 24, 38.
 
 use std::{env::args, path::Path, time::Instant};
 

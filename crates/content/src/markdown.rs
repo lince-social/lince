@@ -39,19 +39,31 @@ pub enum BlockKind {
     /// A heading of level 1–6.
     Heading(u8),
     /// A code block, with its info string's first word.
-    Code { lang: Option<Arc<str>> },
+    Code {
+        lang: Option<Arc<str>>,
+    },
     /// The first paragraph of a list item: its number when the list is ordered, and for a task
     /// item its state (where the source holds it is [`Block::task_at`]).
-    Item { number: Option<u64>, task: Option<bool> },
+    Item {
+        number: Option<u64>,
+        task: Option<bool>,
+    },
     /// A thematic break.
     Rule,
     /// A row of a table: its cells as byte ranges of the block's text (`head` for the header).
-    TableRow { head: bool, cells: Arc<[Range<u32>]> },
+    TableRow {
+        head: bool,
+        cells: Arc<[Range<u32>]>,
+    },
     /// A paragraph that is only a picture: its source and its alternative text (the block's).
-    Image { source: Arc<str> },
+    Image {
+        source: Arc<str>,
+    },
     /// A paragraph that is only a transclusion, `![[target]]` (the block's text is the target):
     /// built by the host ([`BlockHook`]); without one it shows as its source.
-    Embed { target: Arc<str> },
+    Embed {
+        target: Arc<str>,
+    },
     /// Raw HTML, shown as text.
     Html,
 }
@@ -80,7 +92,13 @@ pub struct Block {
 
 impl PartialEq for Block {
     fn eq(&self, o: &Block) -> bool {
-        self.id == o.id && self.kind == o.kind && self.indent == o.indent && self.quote == o.quote && self.text == o.text && self.spans == o.spans && self.links == o.links
+        self.id == o.id
+            && self.kind == o.kind
+            && self.indent == o.indent
+            && self.quote == o.quote
+            && self.text == o.text
+            && self.spans == o.spans
+            && self.links == o.links
     }
 }
 
@@ -115,7 +133,19 @@ struct Leaf {
 
 impl Leaf {
     fn new(kind: BlockKind, start: u32) -> Leaf {
-        Leaf { kind, task_at: None, text: String::new(), spans: Vec::new(), links: Vec::new(), link: None, embed: false, open: Vec::new(), start, image: None, other: false }
+        Leaf {
+            kind,
+            task_at: None,
+            text: String::new(),
+            spans: Vec::new(),
+            links: Vec::new(),
+            link: None,
+            embed: false,
+            open: Vec::new(),
+            start,
+            image: None,
+            other: false,
+        }
     }
 
     fn push(&mut self, s: &str) {
@@ -136,8 +166,15 @@ impl Leaf {
         let word = |c: char| c.is_alphanumeric() || c == '_';
         let mut rest = s;
         while let Some(at) = rest.find('@') {
-            let before = rest[..at].chars().next_back().or_else(|| self.text.chars().next_back());
-            let slug: usize = rest[at + 1..].chars().take_while(|c| word(*c) || *c == '-').map(char::len_utf8).sum();
+            let before = rest[..at]
+                .chars()
+                .next_back()
+                .or_else(|| self.text.chars().next_back());
+            let slug: usize = rest[at + 1..]
+                .chars()
+                .take_while(|c| word(*c) || *c == '-')
+                .map(char::len_utf8)
+                .sum();
             self.push(&rest[..at]);
             if slug == 0 || before.is_some_and(word) {
                 self.push("@");
@@ -148,7 +185,8 @@ impl Leaf {
             self.push(&rest[at..at + 1 + slug]);
             let b = self.text.len() as u32;
             self.spans.push((a..b, Inline::Link));
-            self.links.push((a..b, Arc::from(&rest[at + 1..at + 1 + slug])));
+            self.links
+                .push((a..b, Arc::from(&rest[at + 1..at + 1 + slug])));
             rest = &rest[at + 1 + slug..];
         }
         self.push(rest);
@@ -157,7 +195,9 @@ impl Leaf {
     /// A link ends: its text is what was pushed since it opened. A wiki link written
     /// `[[Title|target]]` shows its Title and leads to its target.
     fn close_link(&mut self) {
-        let Some((a, dest, swapped)) = self.link.take() else { return };
+        let Some((a, dest, swapped)) = self.link.take() else {
+            return;
+        };
         let a = (a as usize).min(self.text.len());
         let target: Arc<str> = if swapped {
             let target: Arc<str> = Arc::from(self.text[a..].trim());
@@ -189,25 +229,35 @@ pub fn parse(src: &str) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     let mut seen: FxHashMap<u64, u32> = FxHashMap::default();
     let mut leaf: Option<Leaf> = None;
-    // Containers: list numbering per level (None: unordered), quote depth, the item whose first
-    // leaf has not been made yet (its number and task state).
     let mut lists: Vec<Option<u64>> = Vec::new();
     let mut quote = 0u8;
     let mut item: Option<OpenItem> = None;
     let mut table_head = false;
     let mut cells: Vec<Range<u32>> = Vec::new();
     let mut cell_start: Option<u32> = None;
-    let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_WIKILINKS;
+    let opts = Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_WIKILINKS;
     let indent = |lists: &Vec<Option<u64>>| lists.len().min(255) as u8;
 
-    let finish = |leaf: Leaf, end: u32, indent: u8, quote: u8, out: &mut Vec<Block>, seen: &mut FxHashMap<u64, u32>| {
+    let finish = |leaf: Leaf,
+                  end: u32,
+                  indent: u8,
+                  quote: u8,
+                  out: &mut Vec<Block>,
+                  seen: &mut FxHashMap<u64, u32>| {
         let mut l = leaf;
         while let Some((style, _)) = l.open.last().copied() {
             l.close(style);
         }
         let kind = match (&l.kind, &l.image) {
-            (BlockKind::Paragraph, Some(src)) if !l.other && l.embed => BlockKind::Embed { target: src.clone() },
-            (BlockKind::Paragraph, Some(src)) if !l.other => BlockKind::Image { source: src.clone() },
+            (BlockKind::Paragraph, Some(src)) if !l.other && l.embed => BlockKind::Embed {
+                target: src.clone(),
+            },
+            (BlockKind::Paragraph, Some(src)) if !l.other => BlockKind::Image {
+                source: src.clone(),
+            },
             _ => l.kind.clone(),
         };
         if matches!(kind, BlockKind::Code { .. }) && l.text.ends_with('\n') {
@@ -225,7 +275,6 @@ pub fn parse(src: &str) -> Vec<Block> {
         let n = seen.entry(base).or_insert(0);
         let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         *n += 1;
-        // Link targets are part of what a block is: a link that leads elsewhere is another block.
         let id = if l.links.is_empty() {
             id
         } else {
@@ -234,23 +283,40 @@ pub fn parse(src: &str) -> Vec<Block> {
             l.links.hash(&mut h);
             h.finish()
         };
-        out.push(Block { id, kind, indent, quote, text: Arc::from(l.text), spans: Arc::from(l.spans), links: Arc::from(l.links), source: l.start..end, task_at: l.task_at });
+        out.push(Block {
+            id,
+            kind,
+            indent,
+            quote,
+            text: Arc::from(l.text),
+            spans: Arc::from(l.spans),
+            links: Arc::from(l.links),
+            source: l.start..end,
+            task_at: l.task_at,
+        });
     };
 
     for (ev, range) in Parser::new_ext(src, opts).into_offset_iter() {
         let (a, b) = (range.start as u32, range.end as u32);
         if out.len() >= MAX_BLOCKS {
-            // The rest as one paragraph of its source text.
             let rest = &src[a as usize..];
             let mut l = Leaf::new(BlockKind::Paragraph, a);
             l.push(rest);
             finish(l, src.len() as u32, 0, 0, &mut out, &mut seen);
             break;
         }
-        // A block that starts ends the leaf still open (a tight list item's text before its
-        // nested list).
         if let Event::Start(tag) = &ev
-            && matches!(tag, Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::HtmlBlock | Tag::BlockQuote(_) | Tag::List(_) | Tag::Item | Tag::Table(_))
+            && matches!(
+                tag,
+                Tag::Paragraph
+                    | Tag::Heading { .. }
+                    | Tag::CodeBlock(_)
+                    | Tag::HtmlBlock
+                    | Tag::BlockQuote(_)
+                    | Tag::List(_)
+                    | Tag::Item
+                    | Tag::Table(_)
+            )
             && let Some(l) = leaf.take()
         {
             finish(l, a, indent(&lists), quote, &mut out, &mut seen);
@@ -274,7 +340,11 @@ pub fn parse(src: &str) -> Vec<Block> {
                 }
                 Tag::CodeBlock(kind) => {
                     let lang = match kind {
-                        CodeBlockKind::Fenced(info) => info.split_whitespace().next().filter(|s| !s.is_empty()).map(Arc::from),
+                        CodeBlockKind::Fenced(info) => info
+                            .split_whitespace()
+                            .next()
+                            .filter(|s| !s.is_empty())
+                            .map(Arc::from),
                         CodeBlockKind::Indented => None,
                     };
                     item = None;
@@ -284,7 +354,6 @@ pub fn parse(src: &str) -> Vec<Block> {
                 Tag::BlockQuote(_) => quote = quote.saturating_add(1),
                 Tag::List(start) => lists.push(start),
                 Tag::Item => {
-                    // The number of this item; the list's next number goes up by one.
                     let number = lists.last_mut().and_then(|n| {
                         let v = *n;
                         if let Some(k) = n {
@@ -328,7 +397,11 @@ pub fn parse(src: &str) -> Vec<Block> {
                         l.open(Inline::Strike);
                     }
                 }
-                Tag::Link { link_type, dest_url, .. } => {
+                Tag::Link {
+                    link_type,
+                    dest_url,
+                    ..
+                } => {
                     if let Some(l) = leaf.as_mut() {
                         l.open(Inline::Link);
                         l.other = true;
@@ -336,10 +409,13 @@ pub fn parse(src: &str) -> Vec<Block> {
                         l.link = Some((l.text.len() as u32, Arc::from(&*dest_url), swapped));
                     }
                 }
-                Tag::Image { link_type, dest_url, .. } => {
+                Tag::Image {
+                    link_type,
+                    dest_url,
+                    ..
+                } => {
                     if let Some(l) = leaf.as_mut() {
                         if l.image.is_none() && l.text.trim().is_empty() {
-                            // `![[target]]`, or `![[Title|target]]` (the Title is not shown).
                             let wiki = matches!(link_type, LinkType::WikiLink { .. });
                             l.embed = wiki;
                             l.image = Some(Arc::from(&*dest_url));
@@ -361,7 +437,6 @@ pub fn parse(src: &str) -> Vec<Block> {
                     }
                 }
                 TagEnd::Item => {
-                    // A tight item's text came without a paragraph.
                     if let Some(l) = leaf.take() {
                         finish(l, b, indent(&lists), quote, &mut out, &mut seen);
                     }
@@ -381,7 +456,10 @@ pub fn parse(src: &str) -> Vec<Block> {
                 }
                 TagEnd::TableHead | TagEnd::TableRow => {
                     if let Some(mut l) = leaf.take() {
-                        l.kind = BlockKind::TableRow { head: table_head, cells: Arc::from(std::mem::take(&mut cells)) };
+                        l.kind = BlockKind::TableRow {
+                            head: table_head,
+                            cells: Arc::from(std::mem::take(&mut cells)),
+                        };
                         finish(l, b, indent(&lists), quote, &mut out, &mut seen);
                     }
                     table_head = false;
@@ -408,7 +486,6 @@ pub fn parse(src: &str) -> Vec<Block> {
                     }
                 }
                 TagEnd::Image => {
-                    // `![[Title|target]]`: what the picture's text holds is the target.
                     if let Some(l) = leaf.as_mut()
                         && let Some((a, _, true)) = l.link.take()
                     {
@@ -421,10 +498,8 @@ pub fn parse(src: &str) -> Vec<Block> {
                 _ => {}
             },
             Event::Text(t) => {
-                // Text with no paragraph: a tight list item's.
                 let l = leaf.get_or_insert_with(|| item_leaf(item.take(), a));
                 if (l.image.is_some() || l.embed) && !matches!(l.kind, BlockKind::Code { .. }) {
-                    // The picture's alternative text.
                     l.push(&t);
                 } else {
                     if !t.trim().is_empty() {
@@ -466,10 +541,19 @@ pub fn parse(src: &str) -> Vec<Block> {
                 let n = seen.entry(base).or_insert(0);
                 let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 *n += 1;
-                out.push(Block { id, kind: BlockKind::Rule, indent: indent(&lists), quote, text: Arc::from(""), spans: Arc::from([]), links: Arc::from([]), source: a..b, task_at: None });
+                out.push(Block {
+                    id,
+                    kind: BlockKind::Rule,
+                    indent: indent(&lists),
+                    quote,
+                    text: Arc::from(""),
+                    spans: Arc::from([]),
+                    links: Arc::from([]),
+                    source: a..b,
+                    task_at: None,
+                });
             }
             Event::TaskListMarker(done) => {
-                // `[ ]` or `[x]`: the state's byte is the one after the bracket.
                 let state = Some((done, a + 1));
                 match (&mut item, leaf.as_mut()) {
                     (Some((_, task)), _) => *task = state,
@@ -505,11 +589,14 @@ pub fn recut(old_src: &str, old: &[Block], new_src: &str) -> Vec<Block> {
 
 /// [`recut`], and whether it cut only a window (false: the whole text).
 fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bool) {
-    if old.is_empty() || old.len() + 64 >= MAX_BLOCKS || has_link_definitions(old_src) || has_link_definitions(new_src) {
+    if old.is_empty()
+        || old.len() + 64 >= MAX_BLOCKS
+        || has_link_definitions(old_src)
+        || has_link_definitions(new_src)
+    {
         return (parse(new_src), false);
     }
     let (a, b) = (old_src.as_bytes(), new_src.as_bytes());
-    // The change: old[p..old_end] became new[p..new_end].
     let mut p = common_prefix(a, b);
     while !old_src.is_char_boundary(p) || !new_src.is_char_boundary(p) {
         p -= 1;
@@ -523,11 +610,12 @@ fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bo
         return (old.to_vec(), true);
     }
     let delta = new_end as i64 - old_end as i64;
-    // The restart: the last block starting at the top level after a blank line, at or before the
-    // first block the change reaches (a change in the gap after a block reaches it: it may join it
-    // to the next).
-    let touched = old.partition_point(|x| (x.source.end as usize) < p).min(old.len() - 1);
-    let restart = (0..=touched).rev().find(|&k| old[k].source.start as usize <= p && top_level_start(old_src, &old[k]).is_some());
+    let touched = old
+        .partition_point(|x| (x.source.end as usize) < p)
+        .min(old.len() - 1);
+    let restart = (0..=touched).rev().find(|&k| {
+        old[k].source.start as usize <= p && top_level_start(old_src, &old[k]).is_some()
+    });
     let (r, start) = restart.map_or((0, 0), |k| (k, old[k].source.start as usize));
     let shift = |x: &Block| -> Block {
         let mut y = x.clone();
@@ -536,8 +624,6 @@ fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bo
         y.task_at = y.task_at.map(m);
         y
     };
-    // The sync: a block after the change, starting at the top level after a blank line that is
-    // after the change too, which the window's cut ends with unchanged.
     let mut tries = 0;
     let mut j = touched + 1;
     while j < old.len() && tries < 4 {
@@ -559,21 +645,38 @@ fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bo
             w.task_at = w.task_at.map(m);
         }
         let want = shift(x);
-        if window.last().is_some_and(|w| same_block(w, &want) && w.source == want.source && w.task_at == want.task_at) {
+        if window.last().is_some_and(|w| {
+            same_block(w, &want) && w.source == want.source && w.task_at == want.task_at
+        }) {
             window.pop();
-            return (assemble(old, r, j, window, p, new_end, delta, new_src.len(), shift), true);
+            return (
+                assemble(old, r, j, window, p, new_end, delta, new_src.len(), shift),
+                true,
+            );
         }
         j += 1;
     }
     if j >= old.len() {
-        // No block after the change to meet again: the window runs to the end.
         let mut window = parse(&new_src[start..]);
         for w in &mut window {
             let m = |v: u32| v + start as u32;
             w.source = m(w.source.start)..m(w.source.end);
             w.task_at = w.task_at.map(m);
         }
-        return (assemble(old, r, old.len(), window, p, new_end, delta, new_src.len(), shift), true);
+        return (
+            assemble(
+                old,
+                r,
+                old.len(),
+                window,
+                p,
+                new_end,
+                delta,
+                new_src.len(),
+                shift,
+            ),
+            true,
+        );
     }
     (parse(new_src), false)
 }
@@ -582,15 +685,27 @@ fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bo
 /// change keeps its old id (one before the change at its old place, one after it at its old place
 /// moved by `delta`); a changed one gets an id made from the edit, unique in the document.
 #[expect(clippy::too_many_arguments, reason = "the parts of one splice")]
-fn assemble(old: &[Block], r: usize, j: usize, mut window: Vec<Block>, p: usize, new_end: usize, delta: i64, len: usize, shift: impl Fn(&Block) -> Block) -> Vec<Block> {
+fn assemble(
+    old: &[Block],
+    r: usize,
+    j: usize,
+    mut window: Vec<Block>,
+    p: usize,
+    new_end: usize,
+    delta: i64,
+    len: usize,
+    shift: impl Fn(&Block) -> Block,
+) -> Vec<Block> {
     let mid = &old[r..j];
     for (k, w) in window.iter_mut().enumerate() {
         let (ws, we) = (w.source.start as usize, w.source.end as usize);
         let was = if we <= p {
-            mid.iter().find(|o| o.source == w.source && same_block(o, w))
+            mid.iter()
+                .find(|o| o.source == w.source && same_block(o, w))
         } else if ws >= new_end {
             let at = (ws as i64 - delta) as u32;
-            mid.iter().find(|o| o.source.start == at && same_block(o, w))
+            mid.iter()
+                .find(|o| o.source.start == at && same_block(o, w))
         } else {
             None
         };
@@ -614,7 +729,11 @@ fn assemble(old: &[Block], r: usize, j: usize, mut window: Vec<Block>, p: usize,
 
 /// Two blocks show the same thing (their ids and places aside).
 fn same_block(a: &Block, b: &Block) -> bool {
-    a.kind == b.kind && a.indent == b.indent && a.quote == b.quote && a.text == b.text && a.spans == b.spans
+    a.kind == b.kind
+        && a.indent == b.indent
+        && a.quote == b.quote
+        && a.text == b.text
+        && a.spans == b.spans
 }
 
 /// Where the blank line before block `b` begins, when `b` starts at the top level (not in a list or
@@ -633,8 +752,14 @@ fn top_level_start(src: &str, b: &Block) -> Option<usize> {
     if !before[nl + 1..].iter().all(|c| *c == b' ' || *c == b'\t') {
         return None;
     }
-    let line = before[..nl].iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1);
-    before[line..nl].iter().all(|c| matches!(c, b' ' | b'\t' | b'\r')).then_some(line)
+    let line = before[..nl]
+        .iter()
+        .rposition(|&c| c == b'\n')
+        .map_or(0, |i| i + 1);
+    before[line..nl]
+        .iter()
+        .all(|c| matches!(c, b' ' | b'\t' | b'\r'))
+        .then_some(line)
 }
 
 /// Whether a text holds a link reference definition (`[label]: destination` at a line's start).
@@ -678,7 +803,13 @@ fn common_suffix(a: &[u8], b: &[u8], max: usize) -> usize {
 fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
     match item {
         Some((number, task)) => {
-            let mut l = Leaf::new(BlockKind::Item { number, task: task.map(|t| t.0) }, at);
+            let mut l = Leaf::new(
+                BlockKind::Item {
+                    number,
+                    task: task.map(|t| t.0),
+                },
+                at,
+            );
             l.task_at = task.map(|t| t.1);
             l
         }
@@ -691,10 +822,12 @@ fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
 /// the state becomes `x` or a space. `None` when the block is not a task item or is no longer in
 /// the text.
 pub fn toggle_task(src: &str, block: &Block) -> Option<(Range<usize>, &'static str)> {
-    let BlockKind::Item { task: Some(done), .. } = block.kind else {
+    let BlockKind::Item {
+        task: Some(done), ..
+    } = block.kind
+    else {
         return None;
     };
-    // Where the marker is now (a toggle is rare: the text is cut again to find it exactly).
     let now = parse(src).into_iter().find(|b| b.id == block.id)?;
     let at = now.task_at? as usize;
     let c = src.as_bytes().get(at)?;
@@ -703,8 +836,6 @@ pub fn toggle_task(src: &str, block: &Block) -> Option<(Range<usize>, &'static s
     }
     Some((at..at + 1, if done { " " } else { "x" }))
 }
-
-// ── shown as rows ───────────────────────────────────────────────────────────────────────────
 
 /// How Markdown blocks look: the body's and code's text styles and the colours of the parts.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -731,12 +862,14 @@ pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 /// opens it (the character under the point: `World::label_byte_at`), and a block with links
 /// shows a control per link under its text — the keyboard's way: one Tab stop each; Enter, Space
 /// or a press opens it. With none, links are colour only.
+#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
 pub struct OpenLink(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
 
 /// Blocks a host builds itself, found in the World (`World::set_ext`): `(world, row, block,
 /// look)` is asked for every transclusion, picture and code block before Content builds it, with
 /// the block's row (quote bars already in it); `true` when the host built the block's content
 /// under `row` (an embedded Record, a stored picture, a diagram), `false` to leave it to Content.
+#[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
 pub struct BlockHook(pub Rc<dyn Fn(&mut World, NodeIdx, &Block, &MdLook) -> bool>);
 
 /// The colour spans of a block's inline styles.
@@ -793,7 +926,14 @@ fn heading_scale(n: u8) -> f32 {
 
 impl World {
     /// A label with fixed text and colour spans.
-    pub fn rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: Arc<str>, spans: Option<crate::text::Spans>) -> NodeIdx {
+    pub fn rich_label(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        style: TextStyle,
+        text: Arc<str>,
+        spans: Option<crate::text::Spans>,
+    ) -> NodeIdx {
         let n = self.label(parent, l, style, "");
         self.set_rich_text(n, text, spans);
         n
@@ -801,7 +941,13 @@ impl World {
 
     /// A line of monospace text on a grid of cells (a code block's line): tabs to the next stop,
     /// never wrapped.
-    pub fn mono_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
+    pub fn mono_label(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        style: TextStyle,
+        text: &str,
+    ) -> NodeIdx {
         let n = self.label(parent, l, style, text);
         if let Some(td) = self.rows.text.get_mut(&n) {
             td.mono = Some(crate::text::Mono::default());
@@ -810,8 +956,24 @@ impl World {
     }
 
     /// A body's blocks under `parent`, as a column of block rows (a short body in a card).
-    pub fn markdown(&mut self, parent: NodeIdx, l: LayoutStyle, blocks: &[Block], look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
-        let col = self.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Column, gap: [0.0, look.body.size * 0.45], ..l }, Visual::NONE);
+    pub fn markdown(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        blocks: &[Block],
+        look: &MdLook,
+        on_task: Option<TaskFn>,
+    ) -> NodeIdx {
+        let col = self.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: Dir::Column,
+                gap: [0.0, look.body.size * 0.45],
+                ..l
+            },
+            Visual::NONE,
+        );
         for b in blocks {
             self.md_block(col, b, look, on_task.clone());
         }
@@ -821,13 +983,25 @@ impl World {
     /// The rows of one block under `parent` (a column): text with colour spans, a code block's
     /// monospace lines on its background, a list marker or a task's checkbox before an item's
     /// text, a rule, a table row's cells, a picture shown by demand. Lists and quotes indent.
-    pub fn md_block(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+    pub fn md_block(
+        &mut self,
+        parent: NodeIdx,
+        b: &Block,
+        look: &MdLook,
+        on_task: Option<TaskFn>,
+    ) -> NodeIdx {
         self.md_block_in(parent, b, look, on_task, false)
     }
 
     /// [`World::md_block`] with its row as a chunk owner: a change of it re-encodes it alone, not
     /// what holds it (a streamed reply's growing last block in a message, C-128).
-    pub fn md_block_owned(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+    pub fn md_block_owned(
+        &mut self,
+        parent: NodeIdx,
+        b: &Block,
+        look: &MdLook,
+        on_task: Option<TaskFn>,
+    ) -> NodeIdx {
         self.md_block_in(parent, b, look, on_task, true)
     }
 
@@ -836,28 +1010,60 @@ impl World {
     /// the same number and task state, or raw HTML), list and quote nesting: its label takes the
     /// new text, colours, faces and name, and nothing is made again (a streamed reply's growing
     /// block, `05aa`). `false` when the block must be made again (C-128).
-    pub fn md_block_update(&mut self, row: NodeIdx, was: &Block, now: &Block, look: &MdLook) -> bool {
+    pub fn md_block_update(
+        &mut self,
+        row: NodeIdx,
+        was: &Block,
+        now: &Block,
+        look: &MdLook,
+    ) -> bool {
         let same_shape = was.kind == now.kind && was.indent == now.indent && was.quote == now.quote;
-        // A block with links has their controls under its text: made again.
         if !was.links.is_empty() || !now.links.is_empty() {
             return false;
         }
-        if !same_shape || !matches!(now.kind, BlockKind::Paragraph | BlockKind::Html | BlockKind::Heading(_) | BlockKind::Item { .. }) || !self.rows.is_live(row) {
+        if !same_shape
+            || !matches!(
+                now.kind,
+                BlockKind::Paragraph
+                    | BlockKind::Html
+                    | BlockKind::Heading(_)
+                    | BlockKind::Item { .. }
+            )
+            || !self.rows.is_live(row)
+        {
             return false;
         }
-        // The label is the row's last child; an item's marker comes before it.
         let kids: Vec<NodeIdx> = self.rows.children(row).collect();
-        let Some(&label) = kids.last() else { return false };
+        let Some(&label) = kids.last() else {
+            return false;
+        };
         if !self.rows.text.contains_key(&label) {
             return false;
         }
         self.set_rich_text(label, now.text.clone(), colours(now, look));
         self.set_text_faces(label, faces(now, matches!(now.kind, BlockKind::Heading(_))));
         match &now.kind {
-            BlockKind::Heading(_) => self.semantics(label, Semantics { role: Role::Label, name: Some(now.text.clone()), ..Default::default() }),
-            BlockKind::Item { task: Some(done), .. } => {
+            BlockKind::Heading(_) => self.semantics(
+                label,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(now.text.clone()),
+                    ..Default::default()
+                },
+            ),
+            BlockKind::Item {
+                task: Some(done), ..
+            } => {
                 if let Some(&mark) = kids.get(kids.len().wrapping_sub(2)) {
-                    self.semantics(mark, Semantics { role: Role::CheckBox, name: Some(now.text.clone()), checked: Some(*done), ..Default::default() });
+                    self.semantics(
+                        mark,
+                        Semantics {
+                            role: Role::CheckBox,
+                            name: Some(now.text.clone()),
+                            checked: Some(*done),
+                            ..Default::default()
+                        },
+                    );
                 }
             }
             _ => {}
@@ -869,52 +1075,136 @@ impl World {
     /// links: `t` shows `b`'s text from byte `offset` on. Only the links that reach into the
     /// text are kept; a text with none takes no press.
     fn md_link_press(&mut self, t: NodeIdx, b: &Block, offset: u32) {
-        let Some(open) = self.ext::<OpenLink>() else { return };
+        let Some(open) = self.ext::<OpenLink>() else {
+            return;
+        };
         let end = offset + self.rows.text.get(&t).map_or(0, |td| td.text.len() as u32);
-        let links: Vec<(Range<u32>, Arc<str>)> = b.links.iter().filter(|(r, _)| r.start < end && r.end > offset).cloned().collect();
+        let links: Vec<(Range<u32>, Arc<str>)> = b
+            .links
+            .iter()
+            .filter(|(r, _)| r.start < end && r.end > offset)
+            .cloned()
+            .collect();
         if links.is_empty() {
             return;
         }
         let h = self.rows.handlers.entry(t).or_default();
-        h.press = Some(Rc::new(move |w: &mut World, n: NodeIdx, point: [f32; 2], _clicks: u8, _mods: lince_wire::Mods| {
-            let Some(byte) = w.label_byte_at(n, point) else { return };
-            let byte = byte as u32 + offset;
-            if let Some((_, target)) = links.iter().find(|(r, _)| r.contains(&byte)) {
-                (open.0)(w, n, target);
-            }
-        }));
+        h.press = Some(Rc::new(
+            move |w: &mut World,
+                  n: NodeIdx,
+                  point: [f32; 2],
+                  _clicks: u8,
+                  _mods: lince_wire::Mods| {
+                let Some(byte) = w.label_byte_at(n, point) else {
+                    return;
+                };
+                let byte = byte as u32 + offset;
+                if let Some((_, target)) = links.iter().find(|(r, _)| r.contains(&byte)) {
+                    (open.0)(w, n, target);
+                }
+            },
+        ));
         let item = self.rows.item[t as usize];
         self.hit_dirty.insert(item);
     }
 
-    fn md_block_in(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>, owned: bool) -> NodeIdx {
+    fn md_block_in(
+        &mut self,
+        parent: NodeIdx,
+        b: &Block,
+        look: &MdLook,
+        on_task: Option<TaskFn>,
+        owned: bool,
+    ) -> NodeIdx {
         let indent = b.indent.saturating_sub(1) as f32 * look.body.size * 1.2;
-        let mut row_l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4);
+        let mut row_l = LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(look.body.size * 0.4);
         row_l.padding[0] = indent;
-        let row = if owned { self.owner_node(parent, NodeKind::Box, row_l, Visual::NONE) } else { self.node(parent, NodeKind::Box, row_l, Visual::NONE) };
+        let row = if owned {
+            self.owner_node(parent, NodeKind::Box, row_l, Visual::NONE)
+        } else {
+            self.node(parent, NodeKind::Box, row_l, Visual::NONE)
+        };
         for _ in 0..b.quote.min(4) {
-            self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, ..Visual::NONE });
+            self.node(
+                row,
+                NodeKind::Box,
+                LayoutStyle::default()
+                    .w(Sizing::Fixed(3.0))
+                    .h(Sizing::Fill(1.0)),
+                Visual {
+                    fill: look.rule,
+                    ..Visual::NONE
+                },
+            );
         }
         let fill = LayoutStyle::default().w(Sizing::Fill(1.0));
-        if matches!(b.kind, BlockKind::Embed { .. } | BlockKind::Image { .. } | BlockKind::Code { .. })
-            && let Some(hook) = self.ext::<BlockHook>()
+        if matches!(
+            b.kind,
+            BlockKind::Embed { .. } | BlockKind::Image { .. } | BlockKind::Code { .. }
+        ) && let Some(hook) = self.ext::<BlockHook>()
             && (hook.0)(self, row, b, look)
         {
             return row;
         }
-        // A block with links, where a host opens them: its text over a control per link.
         let (outer, row) = match self.ext::<OpenLink>().filter(|_| !b.links.is_empty()) {
             Some(open) => {
-                let col = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-                let text = self.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4), Visual::NONE);
-                let links = self.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(1.0), Visual::NONE);
+                let col = self.node(
+                    row,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+                    Visual::NONE,
+                );
+                let text = self.node(
+                    col,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .gap(look.body.size * 0.4),
+                    Visual::NONE,
+                );
+                let links = self.node(
+                    col,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)).gap(1.0),
+                    Visual::NONE,
+                );
                 for (range, target) in b.links.iter() {
-                    let shown = b.text.get(range.start as usize..range.end as usize).unwrap_or_default();
-                    let caption = if shown == &**target { format!("\u{2197} {target}") } else { format!("\u{2197} {shown} \u{00B7} {target}") };
-                    let n = self.label(links, LayoutStyle::default(), TextStyle { size: (look.body.size * 0.85).round(), colour: look.link, ..look.body }, &caption);
-                    self.semantics(n, Semantics { role: Role::Button, name: Some(Arc::from(format!("Open {target}"))), ..Default::default() });
+                    let shown = b
+                        .text
+                        .get(range.start as usize..range.end as usize)
+                        .unwrap_or_default();
+                    let caption = if shown == &**target {
+                        format!("\u{2197} {target}")
+                    } else {
+                        format!("\u{2197} {shown} \u{00B7} {target}")
+                    };
+                    let n = self.label(
+                        links,
+                        LayoutStyle::default(),
+                        TextStyle {
+                            size: (look.body.size * 0.85).round(),
+                            colour: look.link,
+                            ..look.body
+                        },
+                        &caption,
+                    );
+                    self.semantics(
+                        n,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(Arc::from(format!("Open {target}"))),
+                            ..Default::default()
+                        },
+                    );
                     let (open, target) = (open.clone(), target.clone());
-                    self.on_click(n, crate::rows::Action::Fn(Rc::new(move |w: &mut World, n| (open.0)(w, n, &target))));
+                    self.on_click(
+                        n,
+                        crate::rows::Action::Fn(Rc::new(move |w: &mut World, n| {
+                            (open.0)(w, n, &target)
+                        })),
+                    );
                     let h = self.rows.handlers.entry(n).or_default();
                     h.focusable = true;
                     h.cursor = lince_wire::CursorShape::Pointer;
@@ -927,32 +1217,86 @@ impl World {
             BlockKind::Paragraph | BlockKind::Html => {
                 let t = self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, false));
-                // Read by a screen reader as text, by character and word (C-110).
-                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                self.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
                 self.md_link_press(t, b, 0);
             }
             BlockKind::Heading(n) => {
-                let style = TextStyle { size: (look.body.size * heading_scale(*n)).round(), colour: look.strong, ..look.body };
+                let style = TextStyle {
+                    size: (look.body.size * heading_scale(*n)).round(),
+                    colour: look.strong,
+                    ..look.body
+                };
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, true));
-                self.semantics(t, Semantics { role: Role::Label, name: Some(b.text.clone()), ..Default::default() });
+                self.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some(b.text.clone()),
+                        ..Default::default()
+                    },
+                );
                 self.md_link_press(t, b, 0);
             }
             BlockKind::Code { .. } => {
-                let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, ..Visual::NONE });
+                let frame = self.node(
+                    row,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .pad(look.body.size * 0.5)
+                        .clip(),
+                    Visual {
+                        fill: look.code_fill,
+                        ..Visual::NONE
+                    },
+                );
                 for line in b.text.split('\n') {
                     let t = self.mono_label(frame, LayoutStyle::default(), look.mono, line);
-                    self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                    self.semantics(
+                        t,
+                        Semantics {
+                            role: Role::Label,
+                            ..Default::default()
+                        },
+                    );
                 }
             }
             BlockKind::Item { number, task } => {
                 match task {
                     Some(done) => {
-                        let mark = self.label(row, LayoutStyle::default(), TextStyle { colour: if *done { look.link } else { look.muted }, ..look.body }, if *done { "\u{2611}" } else { "\u{2610}" });
-                        self.semantics(mark, Semantics { role: Role::CheckBox, name: Some(b.text.clone()), checked: Some(*done), ..Default::default() });
+                        let mark = self.label(
+                            row,
+                            LayoutStyle::default(),
+                            TextStyle {
+                                colour: if *done { look.link } else { look.muted },
+                                ..look.body
+                            },
+                            if *done { "\u{2611}" } else { "\u{2610}" },
+                        );
+                        self.semantics(
+                            mark,
+                            Semantics {
+                                role: Role::CheckBox,
+                                name: Some(b.text.clone()),
+                                checked: Some(*done),
+                                ..Default::default()
+                            },
+                        );
                         if let Some(f) = on_task {
                             let block = b.clone();
-                            self.on_click(mark, crate::rows::Action::Fn(Rc::new(move |w: &mut World, _| f(w, &block))));
+                            self.on_click(
+                                mark,
+                                crate::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
+                                    f(w, &block)
+                                })),
+                            );
                         }
                     }
                     None => {
@@ -960,42 +1304,112 @@ impl World {
                             Some(k) => Arc::from(format!("{k}.")),
                             None => Arc::from("\u{2022}"),
                         };
-                        self.label(row, LayoutStyle::default(), TextStyle { colour: look.muted, ..look.body }, &marker);
+                        self.label(
+                            row,
+                            LayoutStyle::default(),
+                            TextStyle {
+                                colour: look.muted,
+                                ..look.body
+                            },
+                            &marker,
+                        );
                     }
                 }
                 let style = match task {
-                    Some(true) => TextStyle { colour: look.muted, ..look.body },
+                    Some(true) => TextStyle {
+                        colour: look.muted,
+                        ..look.body
+                    },
                     _ => look.body,
                 };
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, false));
-                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                self.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
                 self.md_link_press(t, b, 0);
             }
             BlockKind::Rule => {
-                self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: look.rule, ..Visual::NONE });
+                self.node(
+                    row,
+                    NodeKind::Box,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(1.0)),
+                    Visual {
+                        fill: look.rule,
+                        ..Visual::NONE
+                    },
+                );
             }
             BlockKind::TableRow { head, cells } => {
-                let style = if *head { TextStyle { colour: look.strong, ..look.body } } else { look.body };
+                let style = if *head {
+                    TextStyle {
+                        colour: look.strong,
+                        ..look.body
+                    }
+                } else {
+                    look.body
+                };
                 for r in cells.iter() {
-                    let t: Arc<str> = Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
+                    let t: Arc<str> =
+                        Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
                     let n = self.label(row, fill, style, &t);
-                    self.semantics(n, Semantics { role: Role::Label, ..Default::default() });
-                    // A cell shows a piece of the block's text: its links are that far in.
+                    self.semantics(
+                        n,
+                        Semantics {
+                            role: Role::Label,
+                            ..Default::default()
+                        },
+                    );
                     self.md_link_press(n, b, r.start);
                     if *head && !t.is_empty() {
-                        self.set_text_faces(n, Some(Arc::from([(0..t.len(), crate::text::face_bits::BOLD)])));
+                        self.set_text_faces(
+                            n,
+                            Some(Arc::from([(0..t.len(), crate::text::face_bits::BOLD)])),
+                        );
                     }
                 }
             }
             BlockKind::Image { source } => {
-                let n = self.image_source(row, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, source, 16 << 20, crate::image::ImageFit::Contain);
-                self.semantics(n, Semantics { role: Role::Image, name: Some(b.text.clone()), ..Default::default() });
+                let n = self.image_source(
+                    row,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+                    Visual::NONE,
+                    source,
+                    16 << 20,
+                    crate::image::ImageFit::Contain,
+                );
+                self.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some(b.text.clone()),
+                        ..Default::default()
+                    },
+                );
             }
             BlockKind::Embed { target } => {
-                // No host builds transclusions here: its source, as text.
-                let t = self.label(row, fill, TextStyle { colour: look.muted, ..look.body }, &format!("![[{target}]]"));
-                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                let t = self.label(
+                    row,
+                    fill,
+                    TextStyle {
+                        colour: look.muted,
+                        ..look.body
+                    },
+                    &format!("![[{target}]]"),
+                );
+                self.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        ..Default::default()
+                    },
+                );
             }
         }
         outer
@@ -1007,7 +1421,15 @@ impl World {
     /// the blocks near the viewport have rows; a row is made again only when the block at its
     /// index changes (its id), so an edit rebuilds the blocks it changed. Heights are estimated
     /// from a block's length until it is laid out, corrections anchored.
-    pub fn markdown_list(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, blocks: crate::reactive::Signal<Arc<[Block]>>, look: MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+    pub fn markdown_list(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        v: Visual,
+        blocks: crate::reactive::Signal<Arc<[Block]>>,
+        look: MdLook,
+        on_task: Option<TaskFn>,
+    ) -> NodeIdx {
         use crate::reactive::RtExt;
         let line = (look.body.size * look.body.line_height).ceil();
         let est = estimate(line);
@@ -1015,7 +1437,15 @@ impl World {
         let first = now.clone();
         let est_now = move |i: u32| first.get(i as usize).map_or(line, &est);
         let build: crate::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(look.body.size * 0.2), Visual::NONE);
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fit)
+                    .pad(look.body.size * 0.2),
+                Visual::NONE,
+            );
             let block = w.memo(move |w| {
                 let i = w.get(index) as usize;
                 w.get(blocks).get(i).cloned()
@@ -1028,9 +1458,17 @@ impl World {
             });
             row
         });
-        let list = self.list(parent, l, v, crate::list::ListDef { count: now.len() as u32, row_h: line * 2.0, estimate: Some(&est_now) }, build);
-        // The count, and the estimates of blocks not laid out yet, follow the blocks (not the
-        // blocks the list was made with: their estimates are in, C-123).
+        let list = self.list(
+            parent,
+            l,
+            v,
+            crate::list::ListDef {
+                count: now.len() as u32,
+                row_h: line * 2.0,
+                estimate: Some(&est_now),
+            },
+            build,
+        );
         let made = std::cell::Cell::new(Some(now));
         self.effect(move |w| {
             let b = w.get(blocks);
@@ -1040,7 +1478,10 @@ impl World {
             w.set_list_count(list, b.len() as u32);
             let est = estimate(line);
             let b2 = b.clone();
-            w.set_list_estimate(list, Rc::new(move |i: u32| b2.get(i as usize).map_or(line, &est)));
+            w.set_list_estimate(
+                list,
+                Rc::new(move |i: u32| b2.get(i as usize).map_or(line, &est)),
+            );
         });
         list
     }
@@ -1064,17 +1505,41 @@ mod tests {
     use super::*;
 
     fn links(b: &Block) -> Vec<(String, String)> {
-        b.links.iter().map(|(r, t)| (b.text[r.start as usize..r.end as usize].to_string(), t.to_string())).collect()
+        b.links
+            .iter()
+            .map(|(r, t)| {
+                (
+                    b.text[r.start as usize..r.end as usize].to_string(),
+                    t.to_string(),
+                )
+            })
+            .collect()
     }
 
     #[test]
     fn links_carry_their_targets_in_every_form() {
-        let blocks = parse("See [the plan](r_1), <https://example.org/a>, [[notes]], [[The title|r_2]] and @ana-b, not name@example.com or `@code`.");
+        let blocks = parse(
+            "See [the plan](r_1), <https://example.org/a>, [[notes]], [[The title|r_2]] and @ana-b, not name@example.com or `@code`.",
+        );
         assert_eq!(blocks.len(), 1);
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
-        assert_eq!(links(&blocks[0]), vec![pair("the plan", "r_1"), pair("https://example.org/a", "https://example.org/a"), pair("notes", "notes"), pair("The title", "r_2"), pair("@ana-b", "ana-b")]);
-        assert!(blocks[0].text.contains("The title and @ana-b, not name@example.com"), "{}", blocks[0].text);
-        // A link that leads elsewhere is another block.
+        assert_eq!(
+            links(&blocks[0]),
+            vec![
+                pair("the plan", "r_1"),
+                pair("https://example.org/a", "https://example.org/a"),
+                pair("notes", "notes"),
+                pair("The title", "r_2"),
+                pair("@ana-b", "ana-b")
+            ]
+        );
+        assert!(
+            blocks[0]
+                .text
+                .contains("The title and @ana-b, not name@example.com"),
+            "{}",
+            blocks[0].text
+        );
         assert_ne!(parse("[a](x)")[0].id, parse("[a](y)")[0].id);
         assert!(parse("plain text")[0].links.is_empty());
     }
@@ -1092,10 +1557,16 @@ mod tests {
             .map(|b| match &b.kind {
                 BlockKind::Paragraph => format!("p:{}", b.text),
                 BlockKind::Heading(n) => format!("h{n}:{}", b.text),
-                BlockKind::Code { lang } => format!("code({}):{}", lang.as_deref().unwrap_or(""), b.text),
-                BlockKind::Item { number, task } => format!("item({number:?},{task:?},{}):{}", b.indent, b.text),
+                BlockKind::Code { lang } => {
+                    format!("code({}):{}", lang.as_deref().unwrap_or(""), b.text)
+                }
+                BlockKind::Item { number, task } => {
+                    format!("item({number:?},{task:?},{}):{}", b.indent, b.text)
+                }
                 BlockKind::Rule => "rule".into(),
-                BlockKind::TableRow { head, cells } => format!("row({head},{}):{}", cells.len(), b.text),
+                BlockKind::TableRow { head, cells } => {
+                    format!("row({head},{}):{}", cells.len(), b.text)
+                }
                 BlockKind::Image { source } => format!("img({source}):{}", b.text),
                 BlockKind::Embed { target } => format!("embed({target})"),
                 BlockKind::Html => format!("html:{}", b.text),
@@ -1125,10 +1596,24 @@ mod tests {
             ]
         );
         let p = &blocks[1];
-        let styled: Vec<(&str, Inline)> = p.spans.iter().map(|(r, s)| (&p.text[r.start as usize..r.end as usize], *s)).collect();
-        assert_eq!(styled, vec![("soft", Inline::Emphasis), ("strong", Inline::Strong), ("code", Inline::Code), ("link", Inline::Link)]);
-        // Every block knows where it is in the source.
-        assert!(src[blocks[7].source.start as usize..blocks[7].source.end as usize].starts_with("```rust"));
+        let styled: Vec<(&str, Inline)> = p
+            .spans
+            .iter()
+            .map(|(r, s)| (&p.text[r.start as usize..r.end as usize], *s))
+            .collect();
+        assert_eq!(
+            styled,
+            vec![
+                ("soft", Inline::Emphasis),
+                ("strong", Inline::Strong),
+                ("code", Inline::Code),
+                ("link", Inline::Link)
+            ]
+        );
+        assert!(
+            src[blocks[7].source.start as usize..blocks[7].source.end as usize]
+                .starts_with("```rust")
+        );
     }
 
     /// An edit gives a new id only to the block it changed; equal blocks get different ids.
@@ -1180,7 +1665,10 @@ mod tests {
                 _ => "Plain words again.\n\n",
             });
         }
-        let snippets = ["x", " ", "\n", "\n\n", "```", "- ", "# ", "> ", "|", "*", "1. ", "---\n", "[ ] ", "é", "===\n", "    "];
+        let snippets = [
+            "x", " ", "\n", "\n\n", "```", "- ", "# ", "> ", "|", "*", "1. ", "---\n", "[ ] ", "é",
+            "===\n", "    ",
+        ];
         let mut seed = 0x2545_F491_4F6C_DD1Du64;
         let mut next = move |n: usize| {
             seed ^= seed << 13;
@@ -1208,22 +1696,38 @@ mod tests {
             let (got, w) = recut_counted(&text, &blocks, &new);
             windowed += w as u32;
             let want = parse(&new);
-            assert_eq!(got.len(), want.len(), "step {step}: block count after editing at {at}");
+            assert_eq!(
+                got.len(),
+                want.len(),
+                "step {step}: block count after editing at {at}"
+            );
             for (g, w) in got.iter().zip(&want) {
-                assert!(same_block(g, w) && g.source == w.source && g.task_at == w.task_at, "step {step}: {g:?} != {w:?}");
+                assert!(
+                    same_block(g, w) && g.source == w.source && g.task_at == w.task_at,
+                    "step {step}: {g:?} != {w:?}"
+                );
             }
             let ids: std::collections::HashSet<u64> = got.iter().map(|b| b.id).collect();
             assert_eq!(ids.len(), got.len(), "step {step}: ids stay unique");
-            // Blocks well before the change are the same blocks, with their ids.
             if w {
-                for (g, o) in got.iter().zip(&blocks).take_while(|(_, o)| (o.source.end as usize) + 2 < at) {
-                    assert!(g.id == o.id || !same_block(g, o), "step {step}: an unchanged block before the change kept its id");
+                for (g, o) in got
+                    .iter()
+                    .zip(&blocks)
+                    .take_while(|(_, o)| (o.source.end as usize) + 2 < at)
+                {
+                    assert!(
+                        g.id == o.id || !same_block(g, o),
+                        "step {step}: an unchanged block before the change kept its id"
+                    );
                 }
             }
             text = new;
             blocks = got;
         }
-        assert!(windowed > 200, "most edits re-cut only around the change: {windowed}");
+        assert!(
+            windowed > 200,
+            "most edits re-cut only around the change: {windowed}"
+        );
     }
 
     /// Nested lists indent; quotes count their depth.

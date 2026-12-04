@@ -2,57 +2,205 @@
 use super::*;
 use serde_json::json;
 #[derive(Clone)]
-pub enum Command{
-    Place{record:String,lat:f64,lon:f64},Live(Value),FollowController{record:String,person:String},Saved(Value),Resolve{reference:String,person:String},Reference{reference:String,person:String},
-    Authenticate{node:String,record:String,person:String,expected:Option<String>,username:String,password:String},
-    Publish{person:String,record:String,session:String,sequence:u64,lat:f64,lon:f64},
+pub enum Command {
+    Place {
+        record: String,
+        lat: f64,
+        lon: f64,
+    },
+    Live(Value),
+    FollowController {
+        record: String,
+        person: String,
+    },
+    Saved(Value),
+    Resolve {
+        reference: String,
+        person: String,
+    },
+    Reference {
+        reference: String,
+        person: String,
+    },
+    Authenticate {
+        node: String,
+        record: String,
+        person: String,
+        expected: Option<String>,
+        username: String,
+        password: String,
+    },
+    Publish {
+        person: String,
+        record: String,
+        session: String,
+        sequence: u64,
+        lat: f64,
+        lon: f64,
+    },
 }
-pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
-    record_panel(panel,w,root,"","","");
+pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
+    record_panel(panel, w, root, "", "", "");
 }
-pub fn record_panel(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,initial_person:&str,initial_transfer:&str){
-    controls(panel,w,root,initial_record,initial_person,initial_transfer,"");
+pub fn record_panel(
+    panel: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    initial_record: &str,
+    initial_person: &str,
+    initial_transfer: &str,
+) {
+    controls(
+        panel,
+        w,
+        root,
+        initial_record,
+        initial_person,
+        initial_transfer,
+        "",
+    );
 }
 
-pub fn received(panel:&Rc<Panel>,w:&mut W,root:Node,reference:&str){
-    controls(panel,w,root,"","","",reference);
+pub fn received(panel: &Rc<Panel>, w: &mut W, root: Node, reference: &str) {
+    controls(panel, w, root, "", "", "", reference);
 }
 
-fn controls(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,initial_person:&str,initial_transfer:&str,reference:&str){
-    title(w,root,"Record location");let initial_transfer=initial_transfer.to_owned();
-    let uid=field(w,root,"Record",initial_record,128);let who=field(w,root,"Acting Person",initial_person,128);
-    let context=w.signal(Value::Null);let place=w.signal(Value::Null);let observed=w.signal(Value::Null);
-    let target=w.signal(Value::Null);let ref_input=secret(w,root,"Private location reference");w.set_field_text(ref_input,reference);let p=panel.clone();
-    button(w,root,"Open location reference",move|w|{
-        let reference=value(w,ref_input);let person=value(w,who);w.set_field_text(ref_input,"");w.set(context,Value::Null);w.set(place,Value::Null);w.set(observed,Value::Null);
-        w.set(target,Value::Null);p.call(w,Request::Location(Command::Resolve{reference,person}),move|w,v|w.set(target,v.clone()));
+fn controls(
+    panel: &Rc<Panel>,
+    w: &mut W,
+    root: Node,
+    initial_record: &str,
+    initial_person: &str,
+    initial_transfer: &str,
+    reference: &str,
+) {
+    title(w, root, "Record location");
+    let initial_transfer = initial_transfer.to_owned();
+    let uid = field(w, root, "Record", initial_record, 128);
+    let who = field(w, root, "Acting Person", initial_person, 128);
+    let context = w.signal(Value::Null);
+    let place = w.signal(Value::Null);
+    let observed = w.signal(Value::Null);
+    let target = w.signal(Value::Null);
+    let ref_input = secret(w, root, "Private location reference");
+    w.set_field_text(ref_input, reference);
+    let p = panel.clone();
+    button(w, root, "Open location reference", move |w| {
+        let reference = value(w, ref_input);
+        let person = value(w, who);
+        w.set_field_text(ref_input, "");
+        w.set(context, Value::Null);
+        w.set(place, Value::Null);
+        w.set(observed, Value::Null);
+        w.set(target, Value::Null);
+        p.call(
+            w,
+            Request::Location(Command::Resolve { reference, person }),
+            move |w, v| w.set(target, v.clone()),
+        );
     });
-    let p=panel.clone();w.effect(move|w|{
-        let t=w.get(target);if t.is_null(){return;}
-        let record=string(&t,"record").to_owned();let authority=string(&t,"authority").to_owned();
-        let person=string(&t,"person").to_owned();let reference=string(&t,"reference").to_owned();
-        let retry=w.signal(0_u32);let user=field(w,root,"Observer username","",256);let pass=secret(w,root,"Observer password");
-        let p2=p.clone();let expected=t["recipient"].as_str().map(str::to_owned);let node=authority.clone();let rec=record.clone();let who=person.clone();
-        button(w,root,"Authenticate observer",move|w|{
-            let username=value(w,user);let password=value(w,pass);w.set_field_text(pass,"");
-            p2.call(w,Request::Location(Command::Authenticate{node:node.clone(),record:rec.clone(),person:who.clone(),expected:expected.clone(),username,password}),move|w,_|{let generation=w.get(retry);w.set(retry,generation.wrapping_add(1));});
+    let p = panel.clone();
+    w.effect(move |w| {
+        let t = w.get(target);
+        if t.is_null() {
+            return;
+        }
+        let record = string(&t, "record").to_owned();
+        let authority = string(&t, "authority").to_owned();
+        let person = string(&t, "person").to_owned();
+        let reference = string(&t, "reference").to_owned();
+        let retry = w.signal(0_u32);
+        let user = field(w, root, "Observer username", "", 256);
+        let pass = secret(w, root, "Observer password");
+        let p2 = p.clone();
+        let expected = t["recipient"].as_str().map(str::to_owned);
+        let node = authority.clone();
+        let rec = record.clone();
+        let who = person.clone();
+        button(w, root, "Authenticate observer", move |w| {
+            let username = value(w, user);
+            let password = value(w, pass);
+            w.set_field_text(pass, "");
+            p2.call(
+                w,
+                Request::Location(Command::Authenticate {
+                    node: node.clone(),
+                    record: rec.clone(),
+                    person: who.clone(),
+                    expected: expected.clone(),
+                    username,
+                    password,
+                }),
+                move |w, _| {
+                    let generation = w.get(retry);
+                    w.set(retry, generation.wrapping_add(1));
+                },
+            );
         });
-        let watcher=p.clone();let who=person.clone();let raw=reference.clone();w.effect(move|w|{
-            w.get(retry);w.set(observed,Value::Null);
-            watcher.follow(w,Request::Location(Command::Reference{reference:raw.clone(),person:who.clone()}),move|w,v|w.set(observed,v.clone()));
+        let watcher = p.clone();
+        let who = person.clone();
+        let raw = reference.clone();
+        w.effect(move |w| {
+            w.get(retry);
+            w.set(observed, Value::Null);
+            watcher.follow(
+                w,
+                Request::Location(Command::Reference {
+                    reference: raw.clone(),
+                    person: who.clone(),
+                }),
+                move |w, v| w.set(observed, v.clone()),
+            );
         });
-        let invitation=t["recipient"].as_str().map(|_|reference);
-        button(w,root,"View location on map",move|w|if let Some(h)=w.ext::<lince_component_hosts::OpenMap>(){(h.0)(w,lince_component_hosts::MapTarget{records:vec![record.clone()],person:person.clone(),authority:Some(authority.clone()),invitation:invitation.clone()});});
+        let invitation = t["recipient"].as_str().map(|_| reference);
+        button(w, root, "View location on map", move |w| {
+            if let Some(h) = w.ext::<lince_component_hosts::OpenMap>() {
+                (h.0)(
+                    w,
+                    lince_component_hosts::MapTarget {
+                        records: vec![record.clone()],
+                        person: person.clone(),
+                        authority: Some(authority.clone()),
+                        invitation: invitation.clone(),
+                    },
+                );
+            }
+        });
     });
-    w.effect(move|w|{let v=w.get(observed);if !v.is_null(){info(w,root,&v);}});
-    let p=panel.clone();button(w,root,"Load location controls",move|w|{
-        let record=value(w,uid);let person=value(w,who);w.set(target,Value::Null);w.set(context,Value::Null);w.set(observed,Value::Null);w.set(place,Value::Null);
-        p.call(w,Request::Location(Command::Live(json!({"operation":"context","record_uid":record,"person":person}))),move|w,v|w.set(context,v.clone()));
+    w.effect(move |w| {
+        let v = w.get(observed);
+        if !v.is_null() {
+            info(w, root, &v);
+        }
     });
-    let p=panel.clone();button(w,root,"Load saved place",move|w|{
-        let record=value(w,uid);w.set(place,Value::Null);p.call(w,Request::Location(Command::Saved(json!({"command":"inspect","record":record}))),move|w,v|w.set(place,v.clone()));
+    let p = panel.clone();
+    button(w, root, "Load location controls", move |w| {
+        let record = value(w, uid);
+        let person = value(w, who);
+        w.set(target, Value::Null);
+        w.set(context, Value::Null);
+        w.set(observed, Value::Null);
+        w.set(place, Value::Null);
+        p.call(
+            w,
+            Request::Location(Command::Live(
+                json!({"operation":"context","record_uid":record,"person":person}),
+            )),
+            move |w, v| w.set(context, v.clone()),
+        );
     });
-    let p=panel.clone();w.effect(move|w|{let v=w.get(place);if v.is_null(){return;}
+    let p = panel.clone();
+    button(w, root, "Load saved place", move |w| {
+        let record = value(w, uid);
+        w.set(place, Value::Null);
+        p.call(
+            w,
+            Request::Location(Command::Saved(json!({"command":"inspect","record":record}))),
+            move |w, v| w.set(place, v.clone()),
+        );
+    });
+    let p = panel.clone();
+    w.effect(move|w|{let v=w.get(place);if v.is_null(){return;}
         let l=v.get("location").unwrap_or(&v);let record=string(l,"record_uid").to_owned();let revision=l["revision"].as_i64().unwrap_or(0);
         info(w,root,&l["selected"]);
         let lat=field(w,root,"Saved latitude",&l["selected"]["latitude"].as_f64().map(|v|v.to_string()).unwrap_or_default(),32);
@@ -68,7 +216,8 @@ fn controls(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,initial_pers
             let assertion=a["assertion_uid"].clone();let id=record.clone();let p=p.clone();button(w,root,a["head"].as_str().unwrap_or("Clear explicit place"),move|w|p.call(w,Request::Location(Command::Saved(json!({"command":"select","record":id,"assertion":assertion,"expected_revision":revision}))),move|w,v|w.set(place,v.clone())));
         }
     });
-    let p=panel.clone();w.effect(move|w|{let ctx=w.get(context);if ctx.is_null(){return;}let view=&ctx["view"];let settings=&ctx["settings"];
+    let p = panel.clone();
+    w.effect(move|w|{let ctx=w.get(context);if ctx.is_null(){return;}let view=&ctx["view"];let settings=&ctx["settings"];
         let record=string(view,"record_uid").to_owned();let actor=if value(w,who).is_empty(){settings["controller_uid"].as_str().or_else(||rows(&ctx,"people").first().and_then(|p|p["uid"].as_str())).unwrap_or("").to_owned()}else{value(w,who)};
         let live=w.signal(Value::Null);p.follow(w,Request::Location(Command::FollowController{record:record.clone(),person:actor.clone()}),move|w,v|w.set(live,v.clone()));
         w.effect(move|w|{let report=w.get(live);info(w,root,&report);});let session=string(view,"session_uid").to_owned();let source=w.signal(settings["source_node_id"].as_str().unwrap_or(string(&ctx,"current_node_id")).to_owned());

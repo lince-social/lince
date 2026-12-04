@@ -1,16 +1,4 @@
 // non-lean-yet
-// Scope: fn invalid, fn index_on, fn checked, struct Candidate.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and
-//   framework contracts. Sites 8.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 27, 38.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 12, 32, 78.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 72.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 12, 32,
-//   72, 73, 74, 75, 78.
 
 use nucleus::transfer::{
     receipt::Document,

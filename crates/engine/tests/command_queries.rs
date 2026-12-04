@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn command, fn rule, fn value.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 98, 353, 561, 600, 638.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 120.
 
 #![cfg(test)]
 
@@ -91,7 +86,8 @@ async fn unlimited_commands_leave_numeric_execution_available() {
                         printf 'released'
                     else
                         printf '7'
-                    fi"#.into(),
+                    fi"#
+                    .into(),
                 },
                 host: None,
                 unlimited: true,
@@ -143,9 +139,15 @@ async fn unlimited_commands_leave_numeric_execution_available() {
             wait_for(request, "running").await;
         }
     }
-    assert_eq!(wait_for("numeric-run", "completed").await.as_deref(), Some("7"));
+    assert_eq!(
+        wait_for("numeric-run", "completed").await.as_deref(),
+        Some("7")
+    );
     std::fs::write(directory.path().join("release"), "").unwrap();
-    assert_eq!(wait_for("unlimited-run", "completed").await.as_deref(), Some("released"));
+    assert_eq!(
+        wait_for("unlimited-run", "completed").await.as_deref(),
+        Some("released")
+    );
     worker.abort();
 }
 

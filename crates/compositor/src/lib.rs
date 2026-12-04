@@ -45,12 +45,16 @@ use std::sync::Arc;
 use rustix::event::epoll;
 use smithay::reexports::wayland_server::{Display, ListeningSocket};
 
-pub use buffer::{fourcc_name, Buffer, BufferContent, DmabufDesc, DmabufPlane, ShmAccessError, ShmDesc};
-pub use shm::bytes_per_pixel;
-pub use event::{BufferUpdate, CaptureFrame, Commit, Event, SurfaceCommit, TreeEntry, WindowSurface};
+pub use buffer::{
+    Buffer, BufferContent, DmabufDesc, DmabufPlane, ShmAccessError, ShmDesc, fourcc_name,
+};
+pub use event::{
+    BufferUpdate, CaptureFrame, Commit, Event, SurfaceCommit, TreeEntry, WindowSurface,
+};
 pub use geom::ContentGeometry;
-pub use layer::{arrange as arrange_layers, LayerWish};
+pub use layer::{LayerWish, arrange as arrange_layers};
 pub use selection::SelectionError;
+pub use shm::bytes_per_pixel;
 pub use types::*;
 
 use state::State;
@@ -86,32 +90,78 @@ impl Compositor {
     /// Creates the display and every global. With [`SocketConfig::Auto`] or
     /// [`SocketConfig::Named`] it also listens for clients.
     pub fn new(config: Config) -> Result<Self, Error> {
-        let display = Display::<State>::new().map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
+        let display =
+            Display::<State>::new().map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
         let socket = match &config.socket {
             SocketConfig::None => None,
-            SocketConfig::Auto => Some(ListeningSocket::bind_auto("wayland", 1..33).map_err(|e| Error::Socket(e.to_string()))?),
-            SocketConfig::Named(name) => Some(ListeningSocket::bind(name).map_err(|e| Error::Socket(e.to_string()))?),
+            SocketConfig::Auto => Some(
+                ListeningSocket::bind_auto("wayland", 1..33)
+                    .map_err(|e| Error::Socket(e.to_string()))?,
+            ),
+            SocketConfig::Named(name) => {
+                Some(ListeningSocket::bind(name).map_err(|e| Error::Socket(e.to_string()))?)
+            }
         };
-        let event_loop = smithay::reexports::calloop::EventLoop::try_new().map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
+        let event_loop = smithay::reexports::calloop::EventLoop::try_new()
+            .map_err(|e| Error::Io(io::Error::other(e.to_string())))?;
         let state = State::new(display.handle(), config, event_loop.handle())?;
         let epoll_fd = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(io::Error::from)?;
         let mut display = display;
-        epoll::add(&epoll_fd, display.backend().poll_fd(), epoll::EventData::new_u64(EPOLL_DISPLAY), epoll::EventFlags::IN)
-            .map_err(io::Error::from)?;
+        epoll::add(
+            &epoll_fd,
+            display.backend().poll_fd(),
+            epoll::EventData::new_u64(EPOLL_DISPLAY),
+            epoll::EventFlags::IN,
+        )
+        .map_err(io::Error::from)?;
         if let Some(s) = &socket {
-            epoll::add(&epoll_fd, s, epoll::EventData::new_u64(EPOLL_SOCKET), epoll::EventFlags::IN).map_err(io::Error::from)?;
-        }
-        epoll::add(&epoll_fd, event_loop.as_fd(), epoll::EventData::new_u64(EPOLL_LOOP), epoll::EventFlags::IN)
+            epoll::add(
+                &epoll_fd,
+                s,
+                epoll::EventData::new_u64(EPOLL_SOCKET),
+                epoll::EventFlags::IN,
+            )
             .map_err(io::Error::from)?;
+        }
+        epoll::add(
+            &epoll_fd,
+            event_loop.as_fd(),
+            epoll::EventData::new_u64(EPOLL_LOOP),
+            epoll::EventFlags::IN,
+        )
+        .map_err(io::Error::from)?;
         use rustix::time::{TimerfdClockId, TimerfdFlags};
-        let ping_timer = rustix::time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK).map_err(io::Error::from)?;
-        epoll::add(&epoll_fd, &ping_timer, epoll::EventData::new_u64(EPOLL_PINGS), epoll::EventFlags::IN).map_err(io::Error::from)?;
-        Ok(Compositor { display, state, socket, epoll: epoll_fd, event_loop, xwayland: None, xwayland_starting: false, ping_timer, ping_armed: false })
+        let ping_timer = rustix::time::timerfd_create(
+            TimerfdClockId::Monotonic,
+            TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK,
+        )
+        .map_err(io::Error::from)?;
+        epoll::add(
+            &epoll_fd,
+            &ping_timer,
+            epoll::EventData::new_u64(EPOLL_PINGS),
+            epoll::EventFlags::IN,
+        )
+        .map_err(io::Error::from)?;
+        Ok(Compositor {
+            display,
+            state,
+            socket,
+            epoll: epoll_fd,
+            event_loop,
+            xwayland: None,
+            xwayland_starting: false,
+            ping_timer,
+            ping_armed: false,
+        })
     }
 
     /// Name of the listening socket in `XDG_RUNTIME_DIR` (the value for `WAYLAND_DISPLAY`).
     pub fn socket_name(&self) -> Option<String> {
-        self.socket.as_ref().and_then(|s| s.socket_name()).map(|n| n.to_string_lossy().into_owned())
+        self.socket
+            .as_ref()
+            .and_then(|s| s.socket_name())
+            .map(|n| n.to_string_lossy().into_owned())
     }
 
     /// A file descriptor that becomes readable when [`Compositor::dispatch`] has work: a client
@@ -123,13 +173,17 @@ impl Compositor {
     /// Accepts new clients, handles every pending request, and sends what that produced.
     /// Never blocks.
     pub fn dispatch(&mut self) -> Result<(), Error> {
-        // One look at the compositor's own epoll set says which sources have work: the socket
-        // is accepted on, the clients read and the X11 loop run only when ready, so a turn costs
-        // one system call plus the work itself (a turn for one client's commit makes no `accept`
-        // and no wait on the X11 loop).
         let mut ready = [MaybeUninit::<epoll::Event>::uninit(); 8];
-        let (mut socket_ready, mut display_ready, mut loop_ready, mut pings_due) = (false, false, false, false);
-        match epoll::wait(&self.epoll, &mut ready, Some(&rustix::event::Timespec { tv_sec: 0, tv_nsec: 0 })) {
+        let (mut socket_ready, mut display_ready, mut loop_ready, mut pings_due) =
+            (false, false, false, false);
+        match epoll::wait(
+            &self.epoll,
+            &mut ready,
+            Some(&rustix::event::Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            }),
+        ) {
             Ok((events, _)) => {
                 for e in events.iter() {
                     match e.data.u64() {
@@ -151,7 +205,6 @@ impl Compositor {
             let caps = self.state.config.socket_caps;
             for stream in accepted {
                 self.insert_client(stream, caps)?;
-                // A new client may already have sent its first requests.
                 display_ready = true;
             }
         }
@@ -160,9 +213,10 @@ impl Compositor {
         }
         self.poll_xwayland();
         if loop_ready {
-            let _ = self.event_loop.dispatch(Some(std::time::Duration::ZERO), &mut self.state);
+            let _ = self
+                .event_loop
+                .dispatch(Some(std::time::Duration::ZERO), &mut self.state);
         }
-        // After the clients' requests, so an answer that came with the deadline counts.
         if pings_due {
             let mut tick = [0u8; 8];
             let _ = rustix::io::read(&self.ping_timer, &mut tick);
@@ -180,15 +234,33 @@ impl Compositor {
     /// Arms the ping timer for the earliest ping not yet reported, unless it is armed (pings go
     /// out in time order, so an armed timer is never later than a new deadline).
     fn arm_ping_timer(&mut self) {
-        let Some(timeout) = self.state.ping_timeout else { return };
+        let Some(timeout) = self.state.ping_timeout else {
+            return;
+        };
         if self.ping_armed {
             return;
         }
-        let Some(due) = self.state.next_ping_due(timeout) else { return };
+        let Some(due) = self.state.next_ping_due(timeout) else {
+            return;
+        };
         let wait = due.saturating_duration_since(std::time::Instant::now()) + PING_MARGIN;
-        let value = rustix::time::Timespec { tv_sec: wait.as_secs() as i64, tv_nsec: i64::from(wait.subsec_nanos()) };
-        let spec = rustix::time::Itimerspec { it_interval: rustix::time::Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value };
-        self.ping_armed = rustix::time::timerfd_settime(&self.ping_timer, rustix::time::TimerfdTimerFlags::empty(), &spec).is_ok();
+        let value = rustix::time::Timespec {
+            tv_sec: wait.as_secs() as i64,
+            tv_nsec: i64::from(wait.subsec_nanos()),
+        };
+        let spec = rustix::time::Itimerspec {
+            it_interval: rustix::time::Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            it_value: value,
+        };
+        self.ping_armed = rustix::time::timerfd_settime(
+            &self.ping_timer,
+            rustix::time::TimerfdTimerFlags::empty(),
+            &spec,
+        )
+        .is_ok();
     }
 
     /// Starts Xwayland for X11 programs (`Xwayland` is looked up in `xwayland_dir` first, then
@@ -216,8 +288,13 @@ impl Compositor {
         self.state.xwayland_client = Some((client.clone(), id));
         self.state.clients.insert(id, client);
         self.state.emit(Event::ClientConnected { client: id });
-        epoll::add(&self.epoll, xw.poll_fd(), epoll::EventData::new_u64(EPOLL_XWAYLAND), epoll::EventFlags::IN)
-            .map_err(io::Error::from)?;
+        epoll::add(
+            &self.epoll,
+            xw.poll_fd(),
+            epoll::EventData::new_u64(EPOLL_XWAYLAND),
+            epoll::EventFlags::IN,
+        )
+        .map_err(io::Error::from)?;
         let display = xw.display_number();
         self.xwayland = Some(xw);
         self.xwayland_starting = true;
@@ -239,7 +316,9 @@ impl Compositor {
         if !self.xwayland_starting {
             return;
         }
-        let Some(xw) = self.xwayland.as_mut() else { return };
+        let Some(xw) = self.xwayland.as_mut() else {
+            return;
+        };
         let ready = match xw.take_socket() {
             Ok(None) => return,
             Ok(Some(socket)) => Some(socket),
@@ -250,17 +329,19 @@ impl Compositor {
         let display = xw.display_number();
         let client = self.state.xwayland_client.as_ref().map(|(c, _)| c.clone());
         match (ready, client) {
-            (Some(socket), Some(client)) => match smithay::xwayland::X11Wm::start_wm(self.event_loop.handle(), socket, client) {
-                Ok(wm) => {
-                    self.state.xwm = Some(wm);
-                    self.state.xdnd_start();
-                    self.state.emit(Event::XwaylandReady { display });
+            (Some(socket), Some(client)) => {
+                match smithay::xwayland::X11Wm::start_wm(self.event_loop.handle(), socket, client) {
+                    Ok(wm) => {
+                        self.state.xwm = Some(wm);
+                        self.state.xdnd_start();
+                        self.state.emit(Event::XwaylandReady { display });
+                    }
+                    Err(e) => {
+                        tracing_free_log(&format!("X11 window manager failed to start: {e}"));
+                        self.state.emit(Event::XwaylandExited);
+                    }
                 }
-                Err(e) => {
-                    tracing_free_log(&format!("X11 window manager failed to start: {e}"));
-                    self.state.emit(Event::XwaylandExited);
-                }
-            },
+            }
             _ => self.state.emit(Event::XwaylandExited),
         }
     }
@@ -268,8 +349,6 @@ impl Compositor {
     /// Sends buffered events to clients. Call once at the end of each turn in which calls were
     /// made outside [`Compositor::dispatch`].
     pub fn flush(&mut self) {
-        // A client whose socket is full keeps its data for the next flush; a broken one is dropped
-        // by the backend.
         let _ = self.display.flush_clients();
     }
 
@@ -280,10 +359,17 @@ impl Compositor {
 
     /// Adds a client connected through an already-open socket: a helper started by the Program
     /// (`WAYLAND_SOCKET`), or a test client. `caps` decides which privileged globals it sees.
-    pub fn insert_client(&mut self, stream: UnixStream, caps: ClientCaps) -> Result<ClientId, Error> {
+    pub fn insert_client(
+        &mut self,
+        stream: UnixStream,
+        caps: ClientCaps,
+    ) -> Result<ClientId, Error> {
         let data = self.state.new_client_state(caps);
         let id = data.id;
-        let client = self.display.handle().insert_client(stream, Arc::new(data))?;
+        let client = self
+            .display
+            .handle()
+            .insert_client(stream, Arc::new(data))?;
         self.state.clients.insert(id, client);
         self.state.emit(Event::ClientConnected { client: id });
         Ok(id)
@@ -295,8 +381,6 @@ impl Compositor {
         let cred = c.get_credentials(&self.state.dh).ok()?;
         Some((cred.pid, cred.uid, cred.gid))
     }
-
-    // ── tablets (R13: each tool is its own pointer, with its own cursor) ──────────────────────
 
     /// Announces a tablet to programs.
     pub fn add_tablet(&mut self, desc: &TabletDesc) -> TabletId {
@@ -318,8 +402,16 @@ impl Compositor {
 
     /// The tool moved over a program surface (surface-local position) or over nothing, with the
     /// axes that changed. Proximity in and out follow from the target.
-    pub fn tablet_tool_motion(&mut self, tool: TabletToolId, tablet: TabletId, target: Option<(SurfaceId, [f64; 2])>, axes: &ToolAxes, time_ms: u32) {
-        self.state.tablet_tool_motion(tool, tablet, target, axes, time_ms);
+    pub fn tablet_tool_motion(
+        &mut self,
+        tool: TabletToolId,
+        tablet: TabletId,
+        target: Option<(SurfaceId, [f64; 2])>,
+        axes: &ToolAxes,
+        time_ms: u32,
+    ) {
+        self.state
+            .tablet_tool_motion(tool, tablet, target, axes, time_ms);
     }
 
     /// The tip touched the tablet, or left it.
@@ -328,8 +420,15 @@ impl Compositor {
     }
 
     /// A button on the tool (evdev code: `BTN_STYLUS`, `BTN_STYLUS2`, …).
-    pub fn tablet_tool_button(&mut self, tool: TabletToolId, button: u32, pressed: bool, time_ms: u32) {
-        self.state.tablet_tool_button(tool, button, pressed, time_ms);
+    pub fn tablet_tool_button(
+        &mut self,
+        tool: TabletToolId,
+        button: u32,
+        pressed: bool,
+        time_ms: u32,
+    ) {
+        self.state
+            .tablet_tool_button(tool, button, pressed, time_ms);
     }
 
     /// The tool left the tablet's range.
@@ -378,17 +477,24 @@ impl Compositor {
     /// Returns whether anything was ended.
     pub fn end_program(&mut self, window: SurfaceId) -> bool {
         let own = std::process::id();
-        let xwayland = self.xwayland_client().and_then(|c| self.client_credentials(c)).map(|(pid, ..)| pid as u32);
+        let xwayland = self
+            .xwayland_client()
+            .and_then(|c| self.client_credentials(c))
+            .map(|(pid, ..)| pid as u32);
         let kill = |pid: u32| {
             pid > 1
                 && pid != own
                 && Some(pid) != xwayland
-                && rustix::process::Pid::from_raw(pid as i32).is_some_and(|p| rustix::process::kill_process(p, rustix::process::Signal::KILL).is_ok())
+                && rustix::process::Pid::from_raw(pid as i32).is_some_and(|p| {
+                    rustix::process::kill_process(p, rustix::process::Signal::KILL).is_ok()
+                })
         };
         if self.state.is_x11_surface(window) {
             return self.state.x11_client_pid(window).is_some_and(kill);
         }
-        let Some(client) = self.state.client_of_surface(window) else { return false };
+        let Some(client) = self.state.client_of_surface(window) else {
+            return false;
+        };
         if let Some((pid, ..)) = self.client_credentials(client) {
             kill(pid as u32);
         }
@@ -398,18 +504,23 @@ impl Compositor {
 
     /// Disconnects a client.
     pub fn kill_client(&mut self, client: ClientId) {
-        let Some(c) = self.state.clients.get(&client) else { return };
+        let Some(c) = self.state.clients.get(&client) else {
+            return;
+        };
         let backend_id = c.id();
-        c.kill(&self.state.dh, smithay::reexports::wayland_server::backend::protocol::ProtocolError {
-            code: 0,
-            object_id: 1,
-            object_interface: "wl_display".into(),
-            message: "killed by the compositor".into(),
-        });
-        // wayland-backend closes a killed client's connection and destroys its objects only in a
-        // dispatch that found input from some client: at once (one client's dispatch always
-        // cleans up), so its windows go now and its socket is closed.
-        let _ = self.display.backend().dispatch_single_client(&mut self.state, backend_id);
+        c.kill(
+            &self.state.dh,
+            smithay::reexports::wayland_server::backend::protocol::ProtocolError {
+                code: 0,
+                object_id: 1,
+                object_interface: "wl_display".into(),
+                message: "killed by the compositor".into(),
+            },
+        );
+        let _ = self
+            .display
+            .backend()
+            .dispatch_single_client(&mut self.state, backend_id);
         self.after_dispatch();
     }
 
@@ -420,9 +531,13 @@ impl Compositor {
         };
         for c in gone {
             self.state.clients.remove(&c);
-            // A program that went cannot answer: its ping is not a hang.
             self.state.pings.remove(&c);
-            if self.state.popup_grab.as_ref().is_some_and(|g| g.client == c) {
+            if self
+                .state
+                .popup_grab
+                .as_ref()
+                .is_some_and(|g| g.client == c)
+            {
                 self.state.popup_grab = None;
             }
             self.state.emit(Event::ClientDisconnected { client: c });
@@ -437,11 +552,8 @@ impl Compositor {
             self.state.arrange_output(o);
         }
         self.state.refresh_windows();
-        // Constraints the requests ended (destroyed, their surface gone, the pointer taken).
         self.state.refresh_constraints();
     }
-
-    // ── outputs ──────────────────────────────────────────────────────────────────────────────
 
     /// Announces an output (`wl_output` and `xdg_output`).
     pub fn add_output(&mut self, desc: OutputDesc) -> OutputId {
@@ -470,14 +582,15 @@ impl Compositor {
         self.state.outputs.get(&output).map(|o| o.usable)
     }
 
-    // ── windows and popups ───────────────────────────────────────────────────────────────────
-
     /// Configures a window: size, states, bounds, decoration. Returns the serial the window will
     /// ack (see [`SurfaceCommit::acked_configure`]), or `None` when nothing changed or the window
     /// has not made its initial commit yet (the configure is then sent at that commit).
-    pub fn configure_toplevel(&mut self, surface: SurfaceId, configure: &ToplevelConfigure) -> Option<ConfigureSerial> {
+    pub fn configure_toplevel(
+        &mut self,
+        surface: SurfaceId,
+        configure: &ToplevelConfigure,
+    ) -> Option<ConfigureSerial> {
         if self.state.configure_x11(surface, configure) {
-            // X11 windows have no configure serial; their next commit shows the new size.
             return None;
         }
         self.state.configure_toplevel(surface, configure)
@@ -522,24 +635,25 @@ impl Compositor {
         }
     }
 
-    // ── surfaces ─────────────────────────────────────────────────────────────────────────────
-
     /// The preferred scale of a window (`02d` D6, X-05): fractional where the program supports
     /// it, the integer above otherwise; to its subsurfaces and its open popups with theirs (new
     /// ones inherit it).
     pub fn set_surface_scale(&mut self, root: SurfaceId, scale: f64) {
         self.state.send_scale(root, scale);
-        // A menu open while the window changes output or zoom bucket is drawn at the new scale.
-        let popups = self.state.window_popups.get(&root).cloned().unwrap_or_default();
+        let popups = self
+            .state
+            .window_popups
+            .get(&root)
+            .cloned()
+            .unwrap_or_default();
         for p in popups {
             self.state.send_scale(p, scale);
         }
         if self.state.capture.active() {
-            self.state.capture_source_changed(CaptureSource::Window(root));
+            self.state
+                .capture_source_changed(CaptureSource::Window(root));
         }
     }
-
-    // ── drops onto the native canvas (`05d` §11) ────────────────────────────────────────────────
 
     /// During a drag, what the native canvas accepts: one of the MIME types the drag offers and
     /// an action, or `None` to refuse (the default). The dragging program sees the choice while
@@ -559,8 +673,14 @@ impl Compositor {
     /// and ends with [`Event::CanvasDragFinished`]. A release anywhere else ends the drag
     /// unvalidated, and the native drop is the Stage's. Returns false, starting nothing, while a
     /// drag runs, while locked, or when nothing is offered.
-    pub fn start_canvas_drag(&mut self, mime_types: Vec<String>, actions: &[DropAction], touch_slot: Option<u32>) -> bool {
-        self.state.start_canvas_drag(mime_types, actions, touch_slot)
+    pub fn start_canvas_drag(
+        &mut self,
+        mime_types: Vec<String>,
+        actions: &[DropAction],
+        touch_slot: Option<u32>,
+    ) -> bool {
+        self.state
+            .start_canvas_drag(mime_types, actions, touch_slot)
     }
 
     /// Whether a drag runs: pointer and touch targets then name drop targets.
@@ -570,7 +690,11 @@ impl Compositor {
 
     /// Reads the data of a drop on the canvas: the dragging program writes `mime_type` into `fd`
     /// (a pipe's write end; a worker reads the other end). More than one type may be read.
-    pub fn read_canvas_drop(&mut self, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+    pub fn read_canvas_drop(
+        &mut self,
+        mime_type: String,
+        fd: OwnedFd,
+    ) -> Result<(), SelectionError> {
         self.state.canvas_drop_receive(mime_type, fd)
     }
 
@@ -584,8 +708,6 @@ impl Compositor {
     pub fn cancel_drag(&mut self) {
         self.state.drag_cancel();
     }
-
-    // ── desktop automation (`lince_park_control_v1`, X-11) ──────────────────────────────────────
 
     /// Answers a helper's request ([`Event::AutomationSnapshot`], [`Event::AutomationInvoke`])
     /// with the reply's JSON, at most [`control::RESPONSE_LIMIT`] bytes. A request that no longer
@@ -610,8 +732,6 @@ impl Compositor {
         self.state.automation_status()
     }
 
-    // ── capture (`05u` #14: nothing is captured until allowed) ──────────────────────────────────
-
     /// Allows or forbids capturing a window. Allowed windows are listed for capture clients;
     /// forbidding one unlists it and stops its sessions. Whole outputs need no permission: the
     /// Stage leaves out of them everything not allowed.
@@ -626,7 +746,13 @@ impl Compositor {
     /// The Stage filled a frame. `damage` is what changed since the session's previous frame, in
     /// buffer coordinates (the first frame is always reported whole); `time` is when the content
     /// was presented (CLOCK_MONOTONIC); `transform` is how the picture lies in the buffer.
-    pub fn capture_done(&mut self, frame: CaptureFrameId, damage: &[[i32; 4]], time: std::time::Duration, transform: Transform) {
+    pub fn capture_done(
+        &mut self,
+        frame: CaptureFrameId,
+        damage: &[[i32; 4]],
+        time: std::time::Duration,
+        transform: Transform,
+    ) {
         self.state.capture_done(frame, damage, time, transform);
     }
 
@@ -672,7 +798,11 @@ impl Compositor {
     /// Offset of a surface inside its window (from the root surface's origin), for turning
     /// window-local coordinates into the surface's own during an implicit grab.
     pub fn surface_offset(&self, root: SurfaceId, surface: SurfaceId) -> Option<[i32; 2]> {
-        self.state.window_entries(root).iter().find(|e| e.surface == surface).map(|e| e.offset)
+        self.state
+            .window_entries(root)
+            .iter()
+            .find(|e| e.surface == surface)
+            .map(|e| e.offset)
     }
 
     /// The flattened subsurface tree of a root, as last reported.
@@ -696,8 +826,6 @@ impl Compositor {
     pub fn surface_under(&self, root: SurfaceId, point: [f64; 2]) -> Option<(SurfaceId, [f64; 2])> {
         self.state.surface_under(root, point)
     }
-
-    // ── input ────────────────────────────────────────────────────────────────────────────────
 
     /// Gives the keyboard to a surface, or to nobody. While locked only lock surfaces can have
     /// it; while a popup grab is active its newest popup does. Pointer constraints follow it: the
@@ -785,8 +913,14 @@ impl Compositor {
     /// Relative motion (logical px, accelerated and not; the device time in µs) for the surface
     /// under the pointer, whose program reads it through `zwp_relative_pointer_v1` — with a lock
     /// it is all the program gets. Nothing during a drag.
-    pub fn pointer_relative_motion(&mut self, delta: [f64; 2], unaccelerated: [f64; 2], time_us: u64) {
-        self.state.pointer_relative_motion(delta, unaccelerated, time_us);
+    pub fn pointer_relative_motion(
+        &mut self,
+        delta: [f64; 2],
+        unaccelerated: [f64; 2],
+        time_us: u64,
+    ) {
+        self.state
+            .pointer_relative_motion(delta, unaccelerated, time_us);
     }
 
     /// A button (evdev code, e.g. `BTN_LEFT` = 0x110) changed on the surface under the pointer.
@@ -832,8 +966,6 @@ impl Compositor {
         self.state.touch_cancel();
     }
 
-    // ── presentation and buffers ─────────────────────────────────────────────────────────────
-
     /// Sends every waiting frame callback of a surface (`wl_callback.done`). For surfaces shown
     /// nowhere, at the reduced rate the Stage chooses (`02d` D14); visible ones use
     /// [`Compositor::presented`].
@@ -875,11 +1007,13 @@ impl Compositor {
     /// Per-surface dmabuf feedback for direct scan-out: `tranches` (a plane's formats, flagged
     /// scan-out, on the scan-out device) are preferred before the default ones while the Stage
     /// could put the surface on a plane; `None` returns it to the default feedback.
-    pub fn set_surface_dmabuf_feedback(&mut self, surface: SurfaceId, tranches: Option<Vec<DmabufTranche>>) -> Result<(), Error> {
+    pub fn set_surface_dmabuf_feedback(
+        &mut self,
+        surface: SurfaceId,
+        tranches: Option<Vec<DmabufTranche>>,
+    ) -> Result<(), Error> {
         self.state.set_surface_dmabuf_feedback(surface, tranches)
     }
-
-    // ── selections ───────────────────────────────────────────────────────────────────────────
 
     /// Makes the caller (a native editor) the owner of a selection, offering these types.
     pub fn set_selection(&mut self, kind: SelectionKind, mime_types: Vec<String>) {
@@ -893,11 +1027,14 @@ impl Compositor {
 
     /// Asks the program that owns a selection to write it as `mime_type` into `fd` (the write end
     /// of a pipe whose read end a worker reads).
-    pub fn request_selection(&mut self, kind: SelectionKind, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+    pub fn request_selection(
+        &mut self,
+        kind: SelectionKind,
+        mime_type: String,
+        fd: OwnedFd,
+    ) -> Result<(), SelectionError> {
         self.state.request_selection(kind, mime_type, fd)
     }
-
-    // ── session ──────────────────────────────────────────────────────────────────────────────
 
     /// Tells the locker the session is locked: call once every presentable output has shown a
     /// locked frame (`01b` R2).

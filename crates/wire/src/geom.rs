@@ -11,11 +11,21 @@ pub struct Rect {
 
 impl Rect {
     /// The empty rectangle: the identity of [`Rect::union`].
-    pub const EMPTY: Rect = Rect { x0: f32::MAX, y0: f32::MAX, x1: f32::MIN, y1: f32::MIN };
+    pub const EMPTY: Rect = Rect {
+        x0: f32::MAX,
+        y0: f32::MAX,
+        x1: f32::MIN,
+        y1: f32::MIN,
+    };
 
     #[inline]
     pub fn from_xywh(x: f32, y: f32, w: f32, h: f32) -> Self {
-        Rect { x0: x, y0: y, x1: x + w, y1: y + h }
+        Rect {
+            x0: x,
+            y0: y,
+            x1: x + w,
+            y1: y + h,
+        }
     }
 
     #[inline]
@@ -31,7 +41,12 @@ impl Rect {
         if o.is_empty() {
             return *self;
         }
-        Rect { x0: self.x0.min(o.x0), y0: self.y0.min(o.y0), x1: self.x1.max(o.x1), y1: self.y1.max(o.y1) }
+        Rect {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
     }
 
     #[inline]
@@ -64,7 +79,15 @@ mod tests {
     fn union_and_containment() {
         let a = Rect::from_xywh(0.0, 0.0, 10.0, 10.0);
         let b = Rect::from_xywh(5.0, 5.0, 10.0, 10.0);
-        assert_eq!(a.union(&b), Rect { x0: 0.0, y0: 0.0, x1: 15.0, y1: 15.0 });
+        assert_eq!(
+            a.union(&b),
+            Rect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 15.0,
+                y1: 15.0
+            }
+        );
         assert_eq!(Rect::EMPTY.union(&a), a);
         assert!(a.contains([0.0, 9.9]) && !a.contains([10.0, 5.0]));
         assert!(a.intersects(&b) && !a.intersects(&Rect::from_xywh(10.0, 0.0, 1.0, 1.0)));

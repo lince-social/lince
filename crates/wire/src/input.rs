@@ -19,7 +19,11 @@ pub struct FocusPolicy {
 
 impl Default for FocusPolicy {
     fn default() -> Self {
-        Self { click: true, pointer_follow: false, warp: false }
+        Self {
+            click: true,
+            pointer_follow: false,
+            warp: false,
+        }
     }
 }
 
@@ -36,7 +40,13 @@ pub struct KeyboardSettings {
 
 impl Default for KeyboardSettings {
     fn default() -> Self {
-        Self { layout: String::new(), variant: String::new(), options: String::new(), repeat_rate: 25, repeat_delay_ms: 500 }
+        Self {
+            layout: String::new(),
+            variant: String::new(),
+            options: String::new(),
+            repeat_rate: 25,
+            repeat_delay_ms: 500,
+        }
     }
 }
 
@@ -48,7 +58,14 @@ impl KeyboardSettings {
         if self.repeat_rate > 100 || self.repeat_delay_ms > 5000 {
             return Err("Keyboard repeat needs a rate of 0–100 and a delay of 0–5000 ms.".into());
         }
-        let valid_names = |value: &str, limit: usize, options: bool| value.len() <= limit && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b',') || options && matches!(byte, b':' | b'+'));
+        let valid_names = |value: &str, limit: usize, options: bool| {
+            value.len() <= limit
+                && value.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric()
+                        || matches!(byte, b'_' | b'-' | b',')
+                        || options && matches!(byte, b':' | b'+')
+                })
+        };
         if !valid_names(&self.layout, 128, false)
             || !valid_names(&self.variant, 128, false)
             || self.layout.split(',').count() > 4
@@ -79,17 +96,30 @@ pub struct AbsolutePreference {
 
 impl AbsolutePreference {
     pub fn validate(&self) -> Result<(), String> {
-        if self.output.as_ref().is_some_and(|name| name.is_empty() || name.len() > 256 || name.chars().any(char::is_control)) {
+        if self.output.as_ref().is_some_and(|name| {
+            name.is_empty() || name.len() > 256 || name.chars().any(char::is_control)
+        }) {
             return Err("Choose an output name of at most 256 characters.".into());
         }
         if let Some([a, b, c, d, e, f]) = self.calibration {
             let determinant = f64::from(a) * f64::from(e) - f64::from(b) * f64::from(d);
-            if [a, b, c, d, e, f].iter().any(|value| !value.is_finite() || value.abs() > 16.0) || !determinant.is_finite() || determinant.abs() < 1e-8 {
+            if [a, b, c, d, e, f]
+                .iter()
+                .any(|value| !value.is_finite() || value.abs() > 16.0)
+                || !determinant.is_finite()
+                || determinant.abs() < 1e-8
+            {
                 return Err("Calibration needs six finite values between -16 and 16 with an invertible linear transform.".into());
             }
         }
-        if self.buttons.len() > 16 || self.buttons.iter().any(|(source, target)| !(0x100..=0x15f).contains(source) || !(0x100..=0x15f).contains(target)) {
-            return Err("Map at most 16 supported tool buttons using Linux button codes 256–351.".into());
+        if self.buttons.len() > 16
+            || self.buttons.iter().any(|(source, target)| {
+                !(0x100..=0x15f).contains(source) || !(0x100..=0x15f).contains(target)
+            })
+        {
+            return Err(
+                "Map at most 16 supported tool buttons using Linux button codes 256–351.".into(),
+            );
         }
         Ok(())
     }
@@ -118,7 +148,11 @@ pub type AbsolutePreferences = BTreeMap<String, AbsolutePreference>;
 /// At most 128 identities, each a name of at most 1,024 characters with no control character, and
 /// every preference valid.
 pub fn validate_absolute(settings: &AbsolutePreferences) -> Result<(), String> {
-    if settings.len() > 128 || settings.keys().any(|key| key.is_empty() || key.len() > 1024 || key.chars().any(char::is_control)) {
+    if settings.len() > 128
+        || settings
+            .keys()
+            .any(|key| key.is_empty() || key.len() > 1024 || key.chars().any(char::is_control))
+    {
         return Err("Absolute input settings accept at most 128 stable device identities.".into());
     }
     for preference in settings.values() {
@@ -133,7 +167,13 @@ mod tests {
 
     #[test]
     fn keyboard_settings_bound_names_and_rates_without_accepting_paths_or_control_characters() {
-        let mut settings = KeyboardSettings { layout: "us,br".into(), variant: ",abnt2".into(), options: "grp:alt_shift_toggle,caps:escape".into(), repeat_rate: 35, repeat_delay_ms: 300 };
+        let mut settings = KeyboardSettings {
+            layout: "us,br".into(),
+            variant: ",abnt2".into(),
+            options: "grp:alt_shift_toggle,caps:escape".into(),
+            repeat_rate: 35,
+            repeat_delay_ms: 300,
+        };
         settings.validate().expect("valid");
         for layout in ["../br", "us\0", "us,,br", "us,br,us,br,us", " br"] {
             let mut candidate = settings.clone();
@@ -156,9 +196,17 @@ mod tests {
 
     #[test]
     fn calibration_and_button_limits_reject_nonfinite_singular_and_key_injection() {
-        let mut value = AbsolutePreference { calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]), ..Default::default() };
+        let mut value = AbsolutePreference {
+            calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            ..Default::default()
+        };
         assert!(value.validate().is_ok());
-        for matrix in [[0.0; 6], [f32::NAN; 6], [f32::INFINITY; 6], [17.0, 0.0, 0.0, 0.0, 1.0, 0.0]] {
+        for matrix in [
+            [0.0; 6],
+            [f32::NAN; 6],
+            [f32::INFINITY; 6],
+            [17.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        ] {
             value.calibration = Some(matrix);
             assert!(value.validate().is_err());
         }
@@ -177,16 +225,31 @@ mod tests {
 
     #[test]
     fn a_calibration_maps_the_devices_point_and_stays_on_the_surface() {
-        // A panel mounted upside down: both axes flipped.
-        let flipped = AbsolutePreference { calibration: Some([-1.0, 0.0, 1.0, 0.0, -1.0, 1.0]), ..Default::default() };
+        let flipped = AbsolutePreference {
+            calibration: Some([-1.0, 0.0, 1.0, 0.0, -1.0, 1.0]),
+            ..Default::default()
+        };
         assert_eq!(flipped.calibrated([0.25, 0.75]), [0.75, 0.25]);
-        let shifted = AbsolutePreference { calibration: Some([1.0, 0.0, 0.5, 0.0, 1.0, 0.0]), ..Default::default() };
+        let shifted = AbsolutePreference {
+            calibration: Some([1.0, 0.0, 0.5, 0.0, 1.0, 0.0]),
+            ..Default::default()
+        };
         assert_eq!(shifted.calibrated([0.75, 0.5]), [1.0, 0.5], "kept inside");
-        assert_eq!(AbsolutePreference::default().calibrated([0.3, 0.4]), [0.3, 0.4]);
+        assert_eq!(
+            AbsolutePreference::default().calibrated([0.3, 0.4]),
+            [0.3, 0.4]
+        );
     }
 
     #[test]
     fn the_default_policy_is_click_to_focus() {
-        assert_eq!(FocusPolicy::default(), FocusPolicy { click: true, pointer_follow: false, warp: false });
+        assert_eq!(
+            FocusPolicy::default(),
+            FocusPolicy {
+                click: true,
+                pointer_follow: false,
+                warp: false
+            }
+        );
     }
 }

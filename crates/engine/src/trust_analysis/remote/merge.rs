@@ -1,18 +1,4 @@
 // non-lean-yet
-// Scope: mod loading, mod analysis, mod tests, struct Original.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 118, 146, 147,
-//   170, 178, 193, 220, 229, 230, 234, 251, 256, 290, 303, 304, 332.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 89, 95,
-//   440.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 146.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 264, 319,
-//   326, 398.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 89, 95, 440.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use nucleus::{
@@ -23,8 +9,8 @@ use nucleus::{
         evidence, paths,
     },
 };
-mod loading;
 mod analysis;
+mod loading;
 #[cfg(test)]
 mod tests;
 
@@ -44,7 +30,7 @@ struct Originals {
     local_complete: bool,
     excluded: BTreeSet<Identity>,
     withheld_sources: BTreeSet<(String, CanonicalHash)>,
-    custody_records:BTreeSet<String>,
+    custody_records: BTreeSet<String>,
 }
 
 impl Originals {
@@ -191,7 +177,10 @@ impl Engine {
             .collect::<Vec<_>>();
         let mut groups = evidence::receipts(&receipts, now.timestamp()).map_err(invalid)?;
         for group in &mut groups {
-            group.partial |= !originals.local_complete || originals.withheld_sources.contains(&(group.origin.clone(), group.occurrence.clone()));
+            group.partial |= !originals.local_complete
+                || originals
+                    .withheld_sources
+                    .contains(&(group.origin.clone(), group.occurrence.clone()));
         }
         let claims = originals
             .items
@@ -370,19 +359,36 @@ impl Engine {
                 input.provenance.is_some() && input.signature != Verification::Accepted
             });
         let mut analysis = nucleus::trust_analysis::query::analyze(
-            groups.iter().map(evidence::ReceiptGroup::source_evidence).collect(),
+            groups
+                .iter()
+                .map(evidence::ReceiptGroup::source_evidence)
+                .collect(),
             &contexts,
             review.draft.query.contacts.as_ref().map(|_| &paths),
             &review.draft.query,
-        ).map_err(invalid)?;
+        )
+        .map_err(invalid)?;
         analysis.partial |= partial;
-        let claim_checks = analysis::claim_checks(review, &originals, &groups, &contexts, &paths, &heads, partial, now.timestamp())?;
+        let claim_checks = analysis::claim_checks(
+            review,
+            &originals,
+            &groups,
+            &contexts,
+            &paths,
+            &heads,
+            partial,
+            now.timestamp(),
+        )?;
         drop(tx);
         #[cfg(feature = "trust-test-hooks")]
         {
             let checkpoint = {
                 let mut held = self.trust_remote.verification_checkpoint.lock().await;
-                if held.as_ref().is_some_and(|(job, _)| job == id) { held.take().map(|(_, checkpoint)| checkpoint) } else { None }
+                if held.as_ref().is_some_and(|(job, _)| job == id) {
+                    held.take().map(|(_, checkpoint)| checkpoint)
+                } else {
+                    None
+                }
             };
             if let Some(checkpoint) = checkpoint {
                 checkpoint.entered.notify_one();
@@ -410,7 +416,15 @@ impl Engine {
                 if let Provenance::Record { record, .. } = provenance {
                     self.contact_record_readable_on(&mut tx, record, actor)
                         .await?;
-                    if originals.custody_records.contains(record) {self.validate_local_custody_on(&mut tx,record,actor,finished_at.timestamp()).await?;}
+                    if originals.custody_records.contains(record) {
+                        self.validate_local_custody_on(
+                            &mut tx,
+                            record,
+                            actor,
+                            finished_at.timestamp(),
+                        )
+                        .await?;
+                    }
                 } else if let Provenance::Artifact { hash } = provenance {
                     if found
                         .get(hash)

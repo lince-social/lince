@@ -18,10 +18,16 @@
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
-use wayland_client::protocol::{wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface};
+use wayland_client::protocol::{
+    wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
-use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
-use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{
+    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+};
+use wayland_protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
+};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 const BTN_LEFT: u32 = 0x110;
@@ -81,19 +87,34 @@ struct Stats {
 
 impl Probe {
     fn ms(&self) -> f64 {
-        self.started.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3)
+        self.started
+            .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3)
     }
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(p: &mut Self, reg: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, version } = event {
+    fn event(
+        p: &mut Self,
+        reg: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        {
             match interface.as_str() {
                 "wl_compositor" => p.compositor = Some(reg.bind(name, version.min(4), qh, ())),
                 "wl_shm" => p.shm = Some(reg.bind(name, 1, qh, ())),
                 "xdg_wm_base" => p.wm = Some(reg.bind(name, 1, qh, ())),
                 "wl_seat" => p.seat = Some(reg.bind(name, version.min(5), qh, ())),
-                "zwp_relative_pointer_manager_v1" => p.relative_manager = Some(reg.bind(name, 1, qh, ())),
+                "zwp_relative_pointer_manager_v1" => {
+                    p.relative_manager = Some(reg.bind(name, 1, qh, ()))
+                }
                 "zwp_pointer_constraints_v1" => p.constraints = Some(reg.bind(name, 1, qh, ())),
                 _ => {}
             }
@@ -102,7 +123,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        _: &mut Self,
+        wm: &xdg_wm_base::XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_wm_base::Event::Ping { serial } = event {
             wm.pong(serial);
         }
@@ -110,7 +138,14 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
 }
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
-    fn event(p: &mut Self, _: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_surface::Event::Configure { serial } = event {
             let (w, h) = p.configured.map(|(_, w, h)| (w, h)).unwrap_or((0, 0));
             p.configured = Some((serial, w, h));
@@ -119,7 +154,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
 }
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Probe {
-    fn event(p: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        event: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             xdg_toplevel::Event::Configure { width, height, .. } => {
                 let serial = p.configured.map(|(s, ..)| s).unwrap_or(0);
@@ -132,10 +174,22 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Probe {
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
-    fn event(p: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         let t = p.ms();
         match event {
-            wl_pointer::Event::Enter { serial, surface_x, surface_y, .. } => {
+            wl_pointer::Event::Enter {
+                serial,
+                surface_x,
+                surface_y,
+                ..
+            } => {
                 p.enter_serial = serial;
                 p.stats.enters += 1;
                 println!("{{\"ms\":{t:.3},\"event\":\"enter\",\"at\":[{surface_x},{surface_y}]}}");
@@ -147,7 +201,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
                 }
                 println!("{{\"ms\":{t:.3},\"event\":\"leave\"}}");
             }
-            wl_pointer::Event::Motion { surface_x, surface_y, .. } => {
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => {
                 p.stats.motions += 1;
                 if p.held {
                     p.stats.motions_held += 1;
@@ -159,17 +217,26 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
                     *lo = [lo[0].min(surface_x), lo[1].min(surface_y)];
                     *hi = [hi[0].max(surface_x), hi[1].max(surface_y)];
                     if let Some(r) = p.region
-                        && !(surface_x >= r[0] && surface_x < r[2] && surface_y >= r[1] && surface_y < r[3])
+                        && !(surface_x >= r[0]
+                            && surface_x < r[2]
+                            && surface_y >= r[1]
+                            && surface_y < r[3])
                     {
                         p.stats.held_outside += 1;
-                        println!("{{\"ms\":{t:.3},\"event\":\"outside\",\"at\":[{surface_x},{surface_y}]}}");
+                        println!(
+                            "{{\"ms\":{t:.3},\"event\":\"outside\",\"at\":[{surface_x},{surface_y}]}}"
+                        );
                     }
                 }
                 if p.stats.released {
                     p.stats.motions_after_release += 1;
                 }
             }
-            wl_pointer::Event::Button { button, state: WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => {
+            wl_pointer::Event::Button {
+                button,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => {
                 p.stats.buttons += 1;
                 if p.held {
                     p.stats.buttons_held += 1;
@@ -191,8 +258,22 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
 }
 
 impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for Probe {
-    fn event(p: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, dx_unaccel, dy_unaccel, .. } = event {
+    fn event(
+        p: &mut Self,
+        _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
+        event: zwp_relative_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_relative_pointer_v1::Event::RelativeMotion {
+            dx,
+            dy,
+            dx_unaccel,
+            dy_unaccel,
+            ..
+        } = event
+        {
             p.stats.relative += 1;
             if p.held {
                 p.stats.relative_held += 1;
@@ -212,7 +293,6 @@ fn activated(p: &mut Probe, on: bool, what: &str) {
         && p.hide_cursor
         && let Some(ptr) = &p.pointer
     {
-        // A game hides the cursor while it holds the pointer.
         ptr.set_cursor(p.enter_serial, None, 0, 0);
         println!("{{\"ms\":{t:.3},\"event\":\"cursor hidden\"}}");
     }
@@ -226,7 +306,14 @@ fn activated(p: &mut Probe, on: bool, what: &str) {
 }
 
 impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for Probe {
-    fn event(p: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, event: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &zwp_locked_pointer_v1::ZwpLockedPointerV1,
+        event: zwp_locked_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_locked_pointer_v1::Event::Locked => activated(p, true, "locked"),
             zwp_locked_pointer_v1::Event::Unlocked => activated(p, false, "unlocked"),
@@ -236,7 +323,14 @@ impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for Probe {
 }
 
 impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for Probe {
-    fn event(p: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, event: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+        event: zwp_confined_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             zwp_confined_pointer_v1::Event::Confined => activated(p, true, "confined"),
             zwp_confined_pointer_v1::Event::Unconfined => activated(p, false, "unconfined"),
@@ -289,13 +383,24 @@ fn main() {
     let mut queue = conn.new_event_queue();
     let qh = queue.handle();
     conn.display().get_registry(&qh, ());
-    let mut p = Probe { started: Some(Instant::now()), hide_cursor, ..Probe::default() };
+    let mut p = Probe {
+        started: Some(Instant::now()),
+        hide_cursor,
+        ..Probe::default()
+    };
     queue.roundtrip(&mut p).expect("registry");
     queue.roundtrip(&mut p).expect("globals");
-    let (Some(compositor), Some(shm), Some(wm), Some(seat), Some(relative), Some(constraints)) =
-        (p.compositor.clone(), p.shm.clone(), p.wm.clone(), p.seat.clone(), p.relative_manager.clone(), p.constraints.clone())
-    else {
-        eprintln!("lock-probe: wl_compositor, wl_shm, xdg_wm_base, wl_seat, zwp_relative_pointer_manager_v1 and zwp_pointer_constraints_v1 are needed");
+    let (Some(compositor), Some(shm), Some(wm), Some(seat), Some(relative), Some(constraints)) = (
+        p.compositor.clone(),
+        p.shm.clone(),
+        p.wm.clone(),
+        p.seat.clone(),
+        p.relative_manager.clone(),
+        p.constraints.clone(),
+    ) else {
+        eprintln!(
+            "lock-probe: wl_compositor, wl_shm, xdg_wm_base, wl_seat, zwp_relative_pointer_manager_v1 and zwp_pointer_constraints_v1 are needed"
+        );
         std::process::exit(2);
     };
     let pointer = seat.get_pointer(&qh, ());
@@ -307,7 +412,6 @@ fn main() {
     toplevel.set_title("lock-probe".into());
     toplevel.set_app_id("lock-probe".into());
     if fullscreen {
-        // A game's usual way: the whole output, above everything else on it.
         toplevel.set_fullscreen(None);
     }
     surface.commit();
@@ -315,15 +419,14 @@ fn main() {
         queue.blocking_dispatch(&mut p).expect("configure");
     }
     let (serial, cw, ch) = p.configured.unwrap_or((0, 0, 0));
-    // The compositor's size unless one was given.
     if cw > 0 && ch > 0 && !fixed {
         (w, h) = (cw, ch);
     }
     xdg.ack_configure(serial);
-    // One buffer, drawn once: what is measured is input, not frames.
     let stride = w * 4;
     let size = (stride * h) as usize;
-    let fd = rustix::fs::memfd_create("lock-probe", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+    let fd =
+        rustix::fs::memfd_create("lock-probe", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
     rustix::fs::ftruncate(&fd, size as u64).expect("pool size");
     let file = std::fs::File::from(fd);
     std::os::unix::fs::FileExt::write_all_at(&file, &vec![0x50u8; size], 0).expect("fill");
@@ -339,16 +442,45 @@ fn main() {
         if p.want && held.is_none() && !p.stats.released {
             p.want = false;
             held = Some(if confine {
-                // The middle half of the surface: the pointer must stay inside it.
                 let region = compositor.create_region(&qh, ());
                 region.add(w / 4, h / 4, w / 2, h / 2);
-                p.region = Some([f64::from(w / 4), f64::from(h / 4), f64::from(w / 4 + w / 2), f64::from(h / 4 + h / 2)]);
-                println!("{{\"ms\":{:.3},\"event\":\"confine region\",\"rect\":[{},{},{},{}]}}", p.ms(), w / 4, h / 4, w / 2, h / 2);
-                Held::Confine(constraints.confine_pointer(&surface, &pointer, Some(&region), zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
+                p.region = Some([
+                    f64::from(w / 4),
+                    f64::from(h / 4),
+                    f64::from(w / 4 + w / 2),
+                    f64::from(h / 4 + h / 2),
+                ]);
+                println!(
+                    "{{\"ms\":{:.3},\"event\":\"confine region\",\"rect\":[{},{},{},{}]}}",
+                    p.ms(),
+                    w / 4,
+                    h / 4,
+                    w / 2,
+                    h / 2
+                );
+                Held::Confine(constraints.confine_pointer(
+                    &surface,
+                    &pointer,
+                    Some(&region),
+                    zwp_pointer_constraints_v1::Lifetime::Persistent,
+                    &qh,
+                    (),
+                ))
             } else {
-                Held::Lock(constraints.lock_pointer(&surface, &pointer, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
+                Held::Lock(constraints.lock_pointer(
+                    &surface,
+                    &pointer,
+                    None,
+                    zwp_pointer_constraints_v1::Lifetime::Persistent,
+                    &qh,
+                    (),
+                ))
             });
-            println!("{{\"ms\":{:.3},\"event\":\"asked\",\"kind\":\"{}\"}}", p.ms(), if confine { "confine" } else { "lock" });
+            println!(
+                "{{\"ms\":{:.3},\"event\":\"asked\",\"kind\":\"{}\"}}",
+                p.ms(),
+                if confine { "confine" } else { "lock" }
+            );
         }
         if release_after.is_some_and(|n| p.stats.relative_held >= n)
             && let Some(c) = held.take()
@@ -362,11 +494,20 @@ fn main() {
             println!("{{\"ms\":{:.3},\"event\":\"released\"}}", p.ms());
         }
         conn.flush().expect("flush");
-        // Wake at least every 50 ms to keep the deadline.
         if let Some(guard) = queue.prepare_read() {
             let fd = guard.connection_fd();
-            let mut pfd = [rustix::event::PollFd::new(&fd, rustix::event::PollFlags::IN)];
-            let ready = rustix::event::poll(&mut pfd, Some(&rustix::time::Timespec { tv_sec: 0, tv_nsec: 50_000_000 })).unwrap_or(0);
+            let mut pfd = [rustix::event::PollFd::new(
+                &fd,
+                rustix::event::PollFlags::IN,
+            )];
+            let ready = rustix::event::poll(
+                &mut pfd,
+                Some(&rustix::time::Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 50_000_000,
+                }),
+            )
+            .unwrap_or(0);
             if ready > 0 {
                 let _ = guard.read();
             }
@@ -395,7 +536,8 @@ fn main() {
         s.axes_held,
         s.activations,
         s.ends,
-        s.first_activation_ms.map_or("null".to_string(), |t| format!("{t:.3}")),
+        s.first_activation_ms
+            .map_or("null".to_string(), |t| format!("{t:.3}")),
         s.relative,
         s.relative_held,
         s.sum[0],

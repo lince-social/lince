@@ -50,7 +50,12 @@ pub struct ShelfPacker {
 
 impl ShelfPacker {
     pub fn new(size: u32, pages: u32) -> Self {
-        ShelfPacker { size, page_fill: vec![0; pages as usize], shelves: Vec::new(), used_texels: 0 }
+        ShelfPacker {
+            size,
+            page_fill: vec![0; pages as usize],
+            shelves: Vec::new(),
+            used_texels: 0,
+        }
     }
 
     pub fn pages(&self) -> u32 {
@@ -70,47 +75,104 @@ impl ShelfPacker {
     /// texels a new set could take without an eviction are the free shelves' and the unfilled
     /// rows'.
     pub fn free_texels(&self) -> u64 {
-        let unfilled: u64 = self.page_fill.iter().map(|&f| u64::from(self.size - f) * u64::from(self.size)).sum();
-        let free_shelves: u64 = self.shelves.iter().filter(|s| !s.live).map(|s| u64::from(s.height) * u64::from(self.size)).sum();
+        let unfilled: u64 = self
+            .page_fill
+            .iter()
+            .map(|&f| u64::from(self.size - f) * u64::from(self.size))
+            .sum();
+        let free_shelves: u64 = self
+            .shelves
+            .iter()
+            .filter(|s| !s.live)
+            .map(|s| u64::from(s.height) * u64::from(self.size))
+            .sum();
         unfilled + free_shelves
     }
 
     /// Reserves a `w × h` cell for raster set `owner`.
     pub fn alloc(&mut self, owner: u32, w: u32, h: u32) -> Place {
         if w == 0 || h == 0 {
-            return Place::At { page: 0, x: 0, y: 0 };
+            return Place::At {
+                page: 0,
+                x: 0,
+                y: 0,
+            };
         }
         if w > self.size || h > self.size {
             return Place::TooLarge;
         }
         let height = h.div_ceil(4) * 4;
         let texels = w * h;
-        // A shelf of this set with the right height and room left.
-        if let Some(s) = self.shelves.iter_mut().find(|s| s.live && s.owner == owner && s.height == height && s.x + w <= self.size) {
-            let at = Place::At { page: s.page, x: s.x, y: s.y };
+        if let Some(s) = self
+            .shelves
+            .iter_mut()
+            .find(|s| s.live && s.owner == owner && s.height == height && s.x + w <= self.size)
+        {
+            let at = Place::At {
+                page: s.page,
+                x: s.x,
+                y: s.y,
+            };
             s.x += w;
             s.used += texels;
             self.used_texels += u64::from(texels);
             return at;
         }
-        // The smallest free shelf the cell fits: taken at the height asked, the rest stays free.
-        if let Some(i) = self.shelves.iter().enumerate().filter(|(_, s)| !s.live && s.height >= height).min_by_key(|(_, s)| s.height).map(|(i, _)| i) {
+        if let Some(i) = self
+            .shelves
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.live && s.height >= height)
+            .min_by_key(|(_, s)| s.height)
+            .map(|(i, _)| i)
+        {
             let s = self.shelves[i];
             if s.height > height {
-                self.shelves.push(Shelf { page: s.page, y: s.y + height, height: s.height - height, x: 0, owner: 0, live: false, used: 0 });
+                self.shelves.push(Shelf {
+                    page: s.page,
+                    y: s.y + height,
+                    height: s.height - height,
+                    x: 0,
+                    owner: 0,
+                    live: false,
+                    used: 0,
+                });
             }
-            self.shelves[i] = Shelf { page: s.page, y: s.y, height, x: w, owner, live: true, used: texels };
+            self.shelves[i] = Shelf {
+                page: s.page,
+                y: s.y,
+                height,
+                x: w,
+                owner,
+                live: true,
+                used: texels,
+            };
             self.used_texels += u64::from(texels);
-            return Place::At { page: s.page, x: 0, y: s.y };
+            return Place::At {
+                page: s.page,
+                x: 0,
+                y: s.y,
+            };
         }
-        // A new shelf on the first page with vertical room.
         for (page, fill) in self.page_fill.iter_mut().enumerate() {
             if *fill + height <= self.size {
                 let y = *fill;
                 *fill += height;
-                self.shelves.push(Shelf { page: page as u32, y, height, x: w, owner, live: true, used: texels });
+                self.shelves.push(Shelf {
+                    page: page as u32,
+                    y,
+                    height,
+                    x: w,
+                    owner,
+                    live: true,
+                    used: texels,
+                });
                 self.used_texels += u64::from(texels);
-                return Place::At { page: page as u32, x: 0, y };
+                return Place::At {
+                    page: page as u32,
+                    x: 0,
+                    y,
+                };
             }
         }
         Place::NeedPage
@@ -151,7 +213,6 @@ impl ShelfPacker {
             }
             out.push(s);
         }
-        // Sorted by y within a page: walking back meets each page's topmost shelf first.
         let mut i = out.len();
         while i > 0 {
             i -= 1;
@@ -182,7 +243,9 @@ mod tests {
         let mut cells: Vec<(u32, u32, u32, u32, u32)> = Vec::new();
         let mut state = 12345u64;
         let mut next = || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (state >> 33) as u32
         };
         loop {
@@ -191,7 +254,11 @@ mod tests {
                 Place::At { page, x, y } => {
                     assert!(x + w <= 256 && y + h <= 256);
                     for &(pg, cx, cy, cw, ch) in &cells {
-                        let apart = pg != page || cx + cw <= x || x + w <= cx || cy + ch <= y || y + h <= cy;
+                        let apart = pg != page
+                            || cx + cw <= x
+                            || x + w <= cx
+                            || cy + ch <= y
+                            || y + h <= cy;
                         assert!(apart, "({x},{y},{w},{h}) overlaps ({cx},{cy},{cw},{ch})");
                     }
                     cells.push((page, x, y, w, h));
@@ -200,16 +267,20 @@ mod tests {
                 Place::TooLarge => unreachable!(),
             }
         }
-        assert!(cells.len() > 100, "a 256² page holds a few hundred small glyphs: {}", cells.len());
+        assert!(
+            cells.len() > 100,
+            "a 256² page holds a few hundred small glyphs: {}",
+            cells.len()
+        );
     }
 
     #[test]
     fn shelves_are_per_set_and_per_height() {
         let mut p = ShelfPacker::new(128, 1);
-        assert_eq!(at(p.alloc(0, 10, 10)), (0, 0, 0)); // shelf of height 12 for set 0
-        assert_eq!(at(p.alloc(0, 10, 11)), (0, 10, 0)); // same height bucket: same shelf
-        assert_eq!(at(p.alloc(1, 10, 10)), (0, 0, 12)); // another set: its own shelf
-        assert_eq!(at(p.alloc(0, 10, 20)), (0, 0, 24)); // another height: a new shelf
+        assert_eq!(at(p.alloc(0, 10, 10)), (0, 0, 0));
+        assert_eq!(at(p.alloc(0, 10, 11)), (0, 10, 0));
+        assert_eq!(at(p.alloc(1, 10, 10)), (0, 0, 12));
+        assert_eq!(at(p.alloc(0, 10, 20)), (0, 0, 24));
         assert_eq!(at(p.alloc(0, 10, 12)), (0, 20, 0));
     }
 
@@ -221,7 +292,6 @@ mod tests {
         assert_eq!(p.alloc(0, 8, 16), Place::NeedPage);
         p.add_page();
         assert_eq!(at(p.alloc(0, 8, 16)), (1, 0, 0));
-        // Set 0 is dropped: set 7 takes over one of its shelves.
         p.free_owner(0);
         assert_eq!(at(p.alloc(7, 8, 16)), (0, 0, 0));
         assert_eq!(p.alloc(0, 64, 4), Place::TooLarge);
@@ -230,10 +300,9 @@ mod tests {
     #[test]
     fn a_freed_shelf_serves_a_shorter_height_and_keeps_the_rest_free() {
         let mut p = ShelfPacker::new(64, 1);
-        assert_eq!(at(p.alloc(0, 10, 32)), (0, 0, 0)); // set 0: a 32-row shelf
-        assert_eq!(at(p.alloc(1, 10, 8)), (0, 0, 32)); // set 1 below it
+        assert_eq!(at(p.alloc(0, 10, 32)), (0, 0, 0));
+        assert_eq!(at(p.alloc(1, 10, 8)), (0, 0, 32));
         p.free_owner(0);
-        // A set of 12-row glyphs takes the top 12 rows of the freed 32; the 20 below stay free.
         assert_eq!(at(p.alloc(2, 10, 12)), (0, 0, 0));
         assert_eq!(at(p.alloc(3, 10, 20)), (0, 0, 12));
         assert_eq!(p.used_texels(), (10 * 8 + 10 * 12 + 10 * 20) as u64);
@@ -242,14 +311,12 @@ mod tests {
     #[test]
     fn freed_neighbours_merge_and_the_top_returns_to_the_page() {
         let mut p = ShelfPacker::new(64, 1);
-        at(p.alloc(0, 10, 16)); // rows 0–16
-        at(p.alloc(1, 10, 16)); // 16–32
-        at(p.alloc(2, 10, 16)); // 32–48
+        at(p.alloc(0, 10, 16));
+        at(p.alloc(1, 10, 16));
+        at(p.alloc(2, 10, 16));
         p.free_owner(0);
         p.free_owner(1);
-        // Rows 0–32 are one free shelf now: a 28-row glyph fits it.
         assert_eq!(at(p.alloc(3, 10, 28)), (0, 0, 0));
-        // Set 2 was the top: freed, its rows go back to the page, and a 40-row shelf needs them.
         p.free_owner(2);
         assert_eq!(at(p.alloc(4, 10, 32)), (0, 0, 28));
         assert_eq!(p.free_texels(), 4 * 64, "the 4 rows past 60, nothing else");
@@ -258,7 +325,6 @@ mod tests {
 
     #[test]
     fn evicting_and_refilling_many_times_never_loses_room() {
-        // Sets of varied heights come and go; with each one freed in turn, a page never runs out.
         let mut p = ShelfPacker::new(256, 1);
         let mut live: Vec<u32> = Vec::new();
         for owner in 0..400u32 {
@@ -276,6 +342,10 @@ mod tests {
             live.push(owner);
         }
         assert_eq!(p.pages(), 1);
-        assert!(live.len() >= 4, "several sets share the page: {}", live.len());
+        assert!(
+            live.len() >= 4,
+            "several sets share the page: {}",
+            live.len()
+        );
     }
 }

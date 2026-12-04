@@ -43,7 +43,13 @@ impl FlatGovernor {
     /// `share` is 1 when the other outputs are idle; outputs that both need heavy frames split
     /// the target.
     pub fn new(period_ns: u64, share: f64) -> Self {
-        FlatGovernor { target_ns: (TARGET_FRACTION * period_ns as f64 * share) as u32, tier: 0, over: 0, under: 0, changes: 0 }
+        FlatGovernor {
+            target_ns: (TARGET_FRACTION * period_ns as f64 * share) as u32,
+            tier: 0,
+            over: 0,
+            under: 0,
+            changes: 0,
+        }
     }
 
     pub fn set_share(&mut self, period_ns: u64, share: f64) {
@@ -91,7 +97,12 @@ impl FlatGovernor {
     }
 
     pub fn settings(&self) -> FlatTier {
-        FlatTier { reuse_blur: self.tier >= 1, shadows_largest_only: self.tier == 2, no_shadows: self.tier >= 3, live_bias: if self.tier >= 4 { 1.25 } else { 1.0 } }
+        FlatTier {
+            reuse_blur: self.tier >= 1,
+            shadows_largest_only: self.tier == 2,
+            no_shadows: self.tier >= 3,
+            live_bias: if self.tier >= 4 { 1.25 } else { 1.0 },
+        }
     }
 }
 
@@ -113,7 +124,6 @@ mod tests {
         assert!(!g.observe(11_000_000), "one frame over is not enough");
         assert!(g.observe(11_000_000));
         assert_eq!(g.tier, 1);
-        // A frame under target in between resets the count.
         assert!(!g.observe(11_000_000));
         assert!(!g.observe(9_000_000));
         assert!(!g.observe(11_000_000));
@@ -129,7 +139,6 @@ mod tests {
         }
         assert!(g.observe(6_000_000));
         assert_eq!(g.tier, 2);
-        // Between 70 % and 100 % of the target: hold.
         for _ in 0..200 {
             assert!(!g.observe(8_000_000));
         }

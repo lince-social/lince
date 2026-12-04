@@ -105,9 +105,15 @@ impl Engine {
                     };
                     if let Some(seconds) = interval_secs {
                         config["interval_secs"] = seconds.into();
-                    } else if enabled && let Some(previous) = store::records::get_extension(
-                        &self.store.pool, &organ.uid, "lince.file_sync",
-                    ).await?.and_then(|cfg| cfg.get("interval_secs").cloned()) {
+                    } else if enabled
+                        && let Some(previous) = store::records::get_extension(
+                            &self.store.pool,
+                            &organ.uid,
+                            "lince.file_sync",
+                        )
+                        .await?
+                        .and_then(|cfg| cfg.get("interval_secs").cloned())
+                    {
                         config["interval_secs"] = previous;
                     }
                     self.check_legacy_sync_path(&config).await?;

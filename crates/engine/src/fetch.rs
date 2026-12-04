@@ -90,7 +90,9 @@ impl Engine {
         expect: Option<u64>,
     ) -> SaveOutcome {
         if actor.is_some() {
-            return SaveOutcome::Refused("Local files are written for the local interface only".into());
+            return SaveOutcome::Refused(
+                "Local files are written for the local interface only".into(),
+            );
         }
         if !file_grants::is_file_source(target) {
             return SaveOutcome::Refused("This is not a file".into());
@@ -105,7 +107,8 @@ impl Engine {
 
 /// A web resource, read as it arrives and abandoned once it passes `limit`.
 async fn remote(url: &str, limit: u64) -> Result<Arc<[u8]>, EngineError> {
-    let failed = |error: reqwest::Error| refused(format!("The resource could not be fetched: {error}"));
+    let failed =
+        |error: reqwest::Error| refused(format!("The resource could not be fetched: {error}"));
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::limited(5))
         .connect_timeout(Duration::from_secs(5))
@@ -119,7 +122,10 @@ async fn remote(url: &str, limit: u64) -> Result<Arc<[u8]>, EngineError> {
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(failed)?;
-    if response.content_length().is_some_and(|length| length > limit) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit)
+    {
         return Err(too_large(limit));
     }
     let mut bytes = Vec::new();

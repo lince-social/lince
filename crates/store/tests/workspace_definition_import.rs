@@ -1,8 +1,10 @@
 //! The B39 fixture uses two grades of Steel and two revisions of one Bracket identity.
 use nucleus::{
     canvas::scene::{DefinitionKind, DocumentId, Part, Pin, RootId, Scene, Slot},
-    karma::{DecimalValue, canonical_json_bytes},
+    karma::DecimalValue,
 };
+#[cfg(feature = "measure")]
+use nucleus::karma::canonical_json_bytes;
 use serde::Deserialize;
 use std::{
     fs,
@@ -74,7 +76,6 @@ fn bounded_import_preserves_versions_rights_and_existing_occurrences() {
         .pin(&source.document)
         .unwrap();
     fs::remove_file(body(&src, &spare)).unwrap();
-    // The catalogue can import the intended roots even when unrelated data cannot be opened.
     assert!(storage::open(&src).is_err());
     let catalog = Catalog::open(&src).unwrap();
     assert_eq!(catalog.available().count(), 7);
@@ -206,8 +207,10 @@ fn ordinary_legacy_documents_keep_distinct_lineage_and_local_revision_edits_only
     let original = dest.clone();
     let review = library.preview(&pin, &dest).unwrap();
     library.import(&pin, &mut dest, &review).unwrap();
-    let mut unrelated = Scene::default();
-    unrelated.parts = established.scene.parts.clone();
+    let unrelated = Scene {
+        parts: established.scene.parts.clone(),
+        ..Scene::default()
+    };
     let another = tempfile::tempdir().unwrap();
     storage::save(another.path(), &unrelated, None).unwrap();
     let catalog = Catalog::open(another.path()).unwrap();
@@ -219,7 +222,7 @@ fn ordinary_legacy_documents_keep_distinct_lineage_and_local_revision_edits_only
     assert_ne!(pin.document, alternate.document);
     let r = catalog.preview(&alternate, &dest).unwrap();
     assert_eq!(r.items[0].status, Status::BringIn);
-    assert_eq!(r.items[0].conflicts, [pin.clone()]);
+    assert_eq!(r.items[0].conflicts, std::slice::from_ref(&pin));
     catalog.import(&alternate, &mut dest, &r).unwrap();
     let selected = dest.handle(&dest.slots[1]);
     dest.require_definition(&selected, &alternate).unwrap();
@@ -269,8 +272,7 @@ fn dependency_depth_and_destination_capacity_fail_atomically() {
     assert_eq!(dest, before);
 }
 
-// This integration-test executable meters the peak live Rust allocation above each phase's
-// entry value. Run the one ignored benchmark on its own thread after building the test.
+#[cfg(feature = "measure")]
 mod heap {
     use std::{
         alloc::{GlobalAlloc, Layout, System},
@@ -287,6 +289,7 @@ mod heap {
     // The bookkeeping uses only atomics and never allocates or re-enters the allocator.
     unsafe impl GlobalAlloc for Meter {
         unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            // SAFETY: the caller's layout contract is forwarded to System unchanged.
             let p = unsafe { System.alloc(l) };
             if !p.is_null() {
                 add(l.size());
@@ -294,6 +297,7 @@ mod heap {
             p
         }
         unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+            // SAFETY: the caller's layout contract is forwarded to System unchanged.
             let p = unsafe { System.alloc_zeroed(l) };
             if !p.is_null() {
                 add(l.size());
@@ -302,9 +306,11 @@ mod heap {
         }
         unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
             LIVE.fetch_sub(l.size(), Relaxed);
+            // SAFETY: `p` came from System with layout `l`, as the caller guarantees.
             unsafe { System.dealloc(p, l) }
         }
         unsafe fn realloc(&self, p: *mut u8, l: Layout, size: usize) -> *mut u8 {
+            // SAFETY: `p` came from System with layout `l`, as the caller guarantees.
             let next = unsafe { System.realloc(p, l, size) };
             if !next.is_null() {
                 if size >= l.size() {
@@ -328,11 +334,13 @@ mod heap {
         )
     }
 }
+#[cfg(feature = "measure")]
 #[global_allocator]
 static HEAP: heap::Meter = heap::Meter;
 
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "run the prebuilt test alone during the local storage timing window"]
+#[ignore = "a measurement: build with --features measure and run it alone"]
 fn measure_verified_b39_import_save_and_reopen() {
     let temp = tempfile::tempdir().unwrap();
     let src = temp.path().join("source");

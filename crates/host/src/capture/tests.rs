@@ -7,7 +7,10 @@ fn unresolved_retained_images_require_filtering_without_stopping_public_output_s
     let gate = PolicyGate::default();
     gate.publish(Policy::default());
     let public_revision = gate.read().unwrap().revision();
-    gate.publish(Policy { unresolved_images: true, ..Default::default() });
+    gate.publish(Policy {
+        unresolved_images: true,
+        ..Default::default()
+    });
     let unresolved = gate.read().unwrap();
     assert!(unresolved.requires_filter());
     assert!(unresolved.permits(Target::Output(OutputId(1))));
@@ -25,12 +28,26 @@ fn publishing_unchanged_content_keeps_in_flight_privacy_revisions_valid() {
     let gate = PolicyGate::default();
     gate.invalidate();
     assert!(!gate.read().unwrap().permits(Target::Output(OutputId(1))));
-    let policy = Policy { windows: BTreeMap::from([(SurfaceId(7), false)]), excluded: BTreeSet::new(), ..Default::default() };
+    let policy = Policy {
+        windows: BTreeMap::from([(SurfaceId(7), false)]),
+        excluded: BTreeSet::new(),
+        ..Default::default()
+    };
     gate.publish(policy.clone());
     let revision = gate.read().unwrap().revision();
-    for _ in 0..120 { gate.publish(policy.clone()); }
-    assert!(gate.read().unwrap().matches(Target::Window(SurfaceId(7)), revision));
-    assert!(gate.read().unwrap().matches(Target::Output(OutputId(1)), revision));
+    for _ in 0..120 {
+        gate.publish(policy.clone());
+    }
+    assert!(
+        gate.read()
+            .unwrap()
+            .matches(Target::Window(SurfaceId(7)), revision)
+    );
+    assert!(
+        gate.read()
+            .unwrap()
+            .matches(Target::Output(OutputId(1)), revision)
+    );
     assert!(!gate.read().unwrap().permits(Target::Window(SurfaceId(8))));
     assert!(!gate.read().unwrap().knows(SurfaceId(8)));
 }
@@ -38,9 +55,17 @@ fn publishing_unchanged_content_keeps_in_flight_privacy_revisions_valid() {
 #[test]
 fn policy_changes_retire_old_jobs_and_unknown_or_private_sources_fail_closed() {
     let gate = PolicyGate::default();
-    gate.publish(Policy { windows: BTreeMap::from([(SurfaceId(7), false), (SurfaceId(8), false)]), excluded: BTreeSet::new(), ..Default::default() });
+    gate.publish(Policy {
+        windows: BTreeMap::from([(SurfaceId(7), false), (SurfaceId(8), false)]),
+        excluded: BTreeSet::new(),
+        ..Default::default()
+    });
     let revision = gate.read().unwrap().revision();
-    gate.publish(Policy { windows: BTreeMap::from([(SurfaceId(7), true), (SurfaceId(8), false)]), excluded: BTreeSet::from([[5; 16]]), ..Default::default() });
+    gate.publish(Policy {
+        windows: BTreeMap::from([(SurfaceId(7), true), (SurfaceId(8), false)]),
+        excluded: BTreeSet::from([[5; 16]]),
+        ..Default::default()
+    });
     let policy = gate.read().unwrap();
     assert!(!policy.matches(Target::Window(SurfaceId(8)), revision));
     assert!(!policy.permits(Target::Window(SurfaceId(7))));
@@ -66,23 +91,35 @@ fn final_capture_copy_orders_security_publication_after_its_guard() {
         writer.invalidate();
         finished.send(()).unwrap();
     });
-    ready.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+    ready
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
     assert_eq!(done.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty));
     assert!(read.matches(Target::Output(OutputId(1)), revision));
     drop(read);
-    done.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+    done.recv_timeout(std::time::Duration::from_secs(3))
+        .unwrap();
     task.join().unwrap();
-    assert!(!gate.read().unwrap().matches(Target::Output(OutputId(1)), revision));
+    assert!(
+        !gate
+            .read()
+            .unwrap()
+            .matches(Target::Output(OutputId(1)), revision)
+    );
 }
 
 #[test]
 fn poisoned_policy_publication_cannot_reopen_capture() {
     let gate = PolicyGate::default();
     let writer = gate.clone();
-    assert!(std::thread::spawn(move || {
-        let _guard = writer.0.write().unwrap();
-        panic!("interrupted policy publication");
-    }).join().is_err());
+    assert!(
+        std::thread::spawn(move || {
+            let _guard = writer.0.write().unwrap();
+            panic!("interrupted policy publication");
+        })
+        .join()
+        .is_err()
+    );
     gate.publish(Policy::default());
     assert!(gate.read().is_none());
 }
@@ -90,9 +127,20 @@ fn poisoned_policy_publication_cannot_reopen_capture() {
 #[test]
 fn private_contributors_without_saved_layouts_still_require_filtering_and_retire_old_images() {
     let gate = PolicyGate::default();
-    gate.publish(Policy { private_entities: BTreeSet::from([41]), ..Default::default() });
+    gate.publish(Policy {
+        private_entities: BTreeSet::from([41]),
+        ..Default::default()
+    });
     let revision = gate.read().unwrap().revision();
     assert!(gate.read().unwrap().requires_filter());
-    gate.publish(Policy { private_entities: BTreeSet::from([79]), ..Default::default() });
-    assert!(!gate.read().unwrap().matches(Target::Output(OutputId(1)), revision));
+    gate.publish(Policy {
+        private_entities: BTreeSet::from([79]),
+        ..Default::default()
+    });
+    assert!(
+        !gate
+            .read()
+            .unwrap()
+            .matches(Target::Output(OutputId(1)), revision)
+    );
 }

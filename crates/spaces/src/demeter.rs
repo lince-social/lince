@@ -3,21 +3,29 @@
 //! The Castle as it was: its title, a row of the four pages, the page (scrolling), a row of the
 //! plan's actions (Save, Save and solve, Refresh, the sources, the licences), the licences when
 //! open and the status line.
+use crate::parts;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
     style::{LayoutStyle, Sizing, Visual},
     world::World,
 };
-use crate::parts;
 use lince_controls::look;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 #[derive(Clone, PartialEq)]
 pub enum Control<A> {
     Label(String),
-    Button { text: String, op: A, selected: bool },
-    Field { key: String, caption: String, value: String },
+    Button {
+        text: String,
+        op: A,
+        selected: bool,
+    },
+    Field {
+        key: String,
+        caption: String,
+        value: String,
+    },
     /// Controls side by side.
     Row(Vec<Control<A>>),
 }
@@ -68,22 +76,36 @@ fn caption(w: &mut World, parent: NodeIdx, text: &str) -> NodeIdx {
 
 /// A caption over a one-line input.
 fn field(w: &mut World, parent: NodeIdx, name: &str, value: &str) -> (NodeIdx, NodeIdx) {
-    let column = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.), Visual::NONE);
+    let column = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).gap(8.),
+        Visual::NONE,
+    );
     let input = parts::field(w, column, name, value, 4096);
     (column, input)
 }
 
 fn control<A: Clone + PartialEq + 'static>(
-    w: &mut World, parent: NodeIdx, control: &Control<A>, fields: &Fields, press: &Buttons<A>, edited: &Edited,
+    w: &mut World,
+    parent: NodeIdx,
+    control: &Control<A>,
+    fields: &Fields,
+    press: &Buttons<A>,
+    edited: &Edited,
 ) -> NodeIdx {
     match control {
         Control::Label(text) => caption(w, parent, text),
         Control::Button { text, op, selected } => {
             let press = press.clone();
             let op = op.clone();
-            // Every button of the Castle sits in a row, at its own width.
-            let column = w.styles.l_src(w.rows.lstyle[parent as usize]).dir == lince_content::style::Dir::Column;
-            let row = if column { parts::row(w, parent) } else { parent };
+            let column = w.styles.l_src(w.rows.lstyle[parent as usize]).dir
+                == lince_content::style::Dir::Column;
+            let row = if column {
+                parts::row(w, parent)
+            } else {
+                parent
+            };
             let b = parts::button(w, row, text, *selected, move |w| press(w, op.clone()));
             if column { row } else { b }
         }
@@ -94,10 +116,17 @@ fn control<A: Clone + PartialEq + 'static>(
             }
             r
         }
-        Control::Field { key, caption, value } => {
+        Control::Field {
+            key,
+            caption,
+            value,
+        } => {
             let (column, node) = field(w, parent, caption, value);
             let key = key.clone();
-            fields.0.borrow_mut().insert(key.clone(), (node, value.clone()));
+            fields
+                .0
+                .borrow_mut()
+                .insert(key.clone(), (node, value.clone()));
             let active = fields.clone();
             w.on_cleanup(move |_| {
                 let mut entries = active.0.borrow_mut();
@@ -108,7 +137,9 @@ fn control<A: Clone + PartialEq + 'static>(
             let mut last: Arc<str> = value.as_str().into();
             let edited = edited.clone();
             w.effect(move |w| {
-                if let Some((value, _)) = w.field_value(node) && value != last {
+                if let Some((value, _)) = w.field_value(node)
+                    && value != last
+                {
                     last = value;
                     w.untrack(|w| edited(w));
                 }
@@ -119,42 +150,85 @@ fn control<A: Clone + PartialEq + 'static>(
 }
 
 fn section<A: Clone + PartialEq + 'static>(
-    w: &mut World, parent: NodeIdx, contents: Controls<A>, fields: Fields,
-    press: Buttons<A>, edited: Edited,
+    w: &mut World,
+    parent: NodeIdx,
+    contents: Controls<A>,
+    fields: Fields,
+    press: Buttons<A>,
+    edited: Edited,
 ) {
-    // A control is known by what it is (and which of its equals it is), so a control that comes
-    // or goes does not rebuild the ones after it.
-    look::keyed(w, parent, move |w| {
-        let controls = contents(w);
-        let mut keyed: Vec<(usize, Control<A>)> = Vec::with_capacity(controls.len());
-        for c in controls {
-            let n = keyed.iter().filter(|(_, k)| *k == c).count();
-            keyed.push((n, c));
-        }
-        keyed
-    }, move |w, parent, (_, c)| control(w, parent, c, &fields, &press, &edited));
+    look::keyed(
+        w,
+        parent,
+        move |w| {
+            let controls = contents(w);
+            let mut keyed: Vec<(usize, Control<A>)> = Vec::with_capacity(controls.len());
+            for c in controls {
+                let n = keyed.iter().filter(|(_, k)| *k == c).count();
+                keyed.push((n, c));
+            }
+            keyed
+        },
+        move |w, parent, (_, c)| control(w, parent, c, &fields, &press, &edited),
+    );
 }
 
 pub fn panel<A: Clone + PartialEq + 'static>(
-    w: &mut World, root: NodeIdx, note: Signal<Arc<str>>, fields: Fields, parts: Parts<A>,
-    press: Buttons<A>, edited: Edited,
+    w: &mut World,
+    root: NodeIdx,
+    note: Signal<Arc<str>>,
+    fields: Fields,
+    parts: Parts<A>,
+    press: Buttons<A>,
+    edited: Edited,
 ) {
     let frame = look::frame(w, root, "Demeter — meal preparation");
     let pages = parts::row(w, frame);
-    section(w, pages, parts.pages, fields.clone(), press.clone(), edited.clone());
-    let body = w.node(frame, NodeKind::Scroll,
-        LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().gap(8.), Visual::NONE);
-    section(w, body, parts.body, fields.clone(), press.clone(), edited.clone());
-    // The actions and, while open, the licences under them: closed, they take no room.
+    section(
+        w,
+        pages,
+        parts.pages,
+        fields.clone(),
+        press.clone(),
+        edited.clone(),
+    );
+    let body = w.node(
+        frame,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .scroll_y()
+            .gap(8.),
+        Visual::NONE,
+    );
+    section(
+        w,
+        body,
+        parts.body,
+        fields.clone(),
+        press.clone(),
+        edited.clone(),
+    );
     let foot = look::column(w, frame, 0.);
     let actions = parts::row(w, foot);
     for c in &parts.actions {
         control(w, actions, c, &fields, &press, &edited);
     }
     crate::parts::credits(w, actions, foot, parts.credits);
-    let status = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(parts::CAPTION, look::INK), move |w| w.get(note));
-    w.semantics(status, lince_content::rows::Semantics {
-        role: lince_content::rows::Role::Label, name: Some("Demeter status".into()),
-        live: Some(lince_content::rows::Live::Polite), ..Default::default()
-    });
+    let status = w.bound_label(
+        frame,
+        LayoutStyle::default().w(Sizing::Fill(1.)),
+        look::text(parts::CAPTION, look::INK),
+        move |w| w.get(note),
+    );
+    w.semantics(
+        status,
+        lince_content::rows::Semantics {
+            role: lince_content::rows::Role::Label,
+            name: Some("Demeter status".into()),
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
 }

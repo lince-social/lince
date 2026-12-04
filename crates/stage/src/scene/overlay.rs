@@ -45,7 +45,11 @@ pub const MAX_VOLUMES: usize = 64;
 /// centred label's top lies above its point (half of it).
 pub const LABEL_LINE_PX: f32 = 15.0;
 
-const _: () = assert!(OVERLAY_ROOT_BASE.checked_add(OVERLAY_ROOTS).is_some() && MAX_STREAM_PRIMS as u32 <= lince_wire::gpu::BLOCK_PRIMS, "the overlay's roots and its streams fit their tables");
+const _: () = assert!(
+    OVERLAY_ROOT_BASE.checked_add(OVERLAY_ROOTS).is_some()
+        && MAX_STREAM_PRIMS as u32 <= lince_wire::gpu::BLOCK_PRIMS,
+    "the overlay's roots and its streams fit their tables"
+);
 
 /// A line the overlay draws, in the workspace's world units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,13 +66,19 @@ pub struct Segment {
 /// [`FORCE_PX`] logical px wide, as the old arrows were, whatever the zoom (its width in world
 /// units is written again when the zoom changes). Past the shadows', before the outlines'.
 pub const FORCE_STYLE: StyleId = StyleId(super::streams::OUTLINE_STYLE.0 - 1);
-const _: () = assert!(FORCE_STYLE.0 > SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX, "the force arrows' style lies between the shadows' and the outlines'");
+const _: () = assert!(
+    FORCE_STYLE.0 > SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX,
+    "the force arrows' style lies between the shadows' and the outlines'"
+);
 /// A force arrow's width, logical px of the view that shows it (the old arrows' 2 px).
 pub const FORCE_PX: f64 = 2.0;
 
 /// [`FORCE_STYLE`]'s record for a line `width` world units wide.
 pub fn force_style(width: f32) -> Style {
-    Style { params: [width, 0.0], ..Default::default() }
+    Style {
+        params: [width, 0.0],
+        ..Default::default()
+    }
 }
 
 /// A label the overlay draws: where its point is now and what it shows.
@@ -168,7 +178,12 @@ impl Overlay {
     /// Whether nothing is kept: the per-frame pass is one branch.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.sets.is_empty() && self.forces.is_empty() && self.labels.is_empty() && self.volumes.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
+        self.sets.is_empty()
+            && self.forces.is_empty()
+            && self.labels.is_empty()
+            && self.volumes.is_empty()
+            && self.under.range.is_empty()
+            && self.over.range.is_empty()
     }
 
     /// Replaces `owner`'s shapes (at most [`MAX_SHAPES`]); an empty list removes its entry.
@@ -228,8 +243,6 @@ impl RootPool {
     }
 }
 
-// ── shadows (DR-103) ─────────────────────────────────────────────────────────────────────────
-
 /// The largest whole shadow radius (the edit panel's range, `stage::appearance`).
 pub const SHADOW_RADIUS_MAX: u32 = 32;
 /// The Stage's styles of the shadows: style `SHADOW_STYLE_BASE + r` for the whole radius `r`
@@ -240,14 +253,23 @@ pub const SHADOW_COLOUR: u32 = 0x5900_0000;
 /// The corner radius a shadow is drawn with, units: the Stage does not know an item's own.
 pub const SHADOW_CORNER: f32 = 4.0;
 
-const _: () = assert!(SHADOW_STYLE_BASE > 1 && SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX < super::streams::OUTLINE_STYLE.0, "the shadows' styles are the Stage's, between the arrows' and the outlines'");
+const _: () = assert!(
+    SHADOW_STYLE_BASE > 1
+        && SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX < super::streams::OUTLINE_STYLE.0,
+    "the shadows' styles are the Stage's, between the arrows' and the outlines'"
+);
 
 /// The style of the shadow of whole radius `radius`: a third of the radius as the Gaussian's
 /// sigma (so the shadow has faded out one radius from the box), a quarter of it as the offset
 /// downwards, no spread.
 pub fn shadow_style(radius: u32) -> Style {
     let r = radius.min(SHADOW_RADIUS_MAX) as f32;
-    Style { radii: [SHADOW_CORNER; 4], border: [0.0, 0.25 * r, r / 3.0, 0.0], colour2: SHADOW_COLOUR, ..Default::default() }
+    Style {
+        radii: [SHADOW_CORNER; 4],
+        border: [0.0, 0.25 * r, r / 3.0, 0.0],
+        colour2: SHADOW_COLOUR,
+        ..Default::default()
+    }
 }
 
 /// The style id of the shadow of whole radius `radius` (1 to [`SHADOW_RADIUS_MAX`]).
@@ -266,7 +288,11 @@ pub fn shadow_extent(radius: u32) -> f32 {
 /// shadows.
 #[inline]
 pub fn shadow_pad_px(extent: f32, ppu: f64) -> i32 {
-    if extent > 0.0 && ppu.is_finite() { (extent as f64 * ppu).ceil().clamp(0.0, 4096.0) as i32 } else { 0 }
+    if extent > 0.0 && ppu.is_finite() {
+        (extent as f64 * ppu).ceil().clamp(0.0, 4096.0) as i32
+    } else {
+        0
+    }
 }
 
 /// One `Shadow` prim per placement, in stacking order: stream index = stacking rank, as the proxy
@@ -277,7 +303,15 @@ pub fn encode_shadows(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut
     out.reserve(z_list.len());
     for &r in z_list {
         let h = pl.half_ext[r as usize];
-        out.push(Prim::rect(Kind::Shadow, [0.0, 0.0, 2.0 * h[0], 2.0 * h[1]], 0, prim_flags::ROOT_DIRECT, style, r, 0));
+        out.push(Prim::rect(
+            Kind::Shadow,
+            [0.0, 0.0, 2.0 * h[0], 2.0 * h[1]],
+            0,
+            prim_flags::ROOT_DIRECT,
+            style,
+            r,
+            0,
+        ));
     }
 }
 
@@ -290,7 +324,10 @@ pub fn point(pl: &Placements, row: Row, at: Option<[f32; 2]>) -> [f64; 2] {
         None => [p.pos[0], p.pos[1]],
         Some([x, y]) => {
             let (o, m0, m1) = frame_of(p, pl.half_ext[i]);
-            [o[0] + (m0[0] * x + m1[0] * y) as f64, o[1] + (m0[1] * x + m1[1] * y) as f64]
+            [
+                o[0] + (m0[0] * x + m1[0] * y) as f64,
+                o[1] + (m0[1] * x + m1[1] * y) as f64,
+            ]
         }
     }
 }
@@ -308,7 +345,13 @@ fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
         if out.len() >= MAX_SEGMENTS {
             return;
         }
-        out.push(Segment { a: c[k], b: c[(k + 1) % 4], colour, arrow: false, force: false });
+        out.push(Segment {
+            a: c[k],
+            b: c[(k + 1) % 4],
+            colour,
+            arrow: false,
+            force: false,
+        });
     }
 }
 
@@ -316,18 +359,34 @@ fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
 /// labels into `labels` (both cleared first). `row_of` gives the row of an item of this workspace,
 /// `None` for any other item, whose shapes are left out; `z_list` is the workspace's stacking
 /// order (for [`OverlayShape::Outlines`]). O(shapes).
-pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShape>)], row_of: &dyn Fn(ItemId) -> Option<Row>, segments: &mut Vec<Segment>, labels: &mut Vec<LabelAt>) {
+pub fn resolve(
+    pl: &Placements,
+    z_list: &[Row],
+    sets: &[(ItemId, Vec<OverlayShape>)],
+    row_of: &dyn Fn(ItemId) -> Option<Row>,
+    segments: &mut Vec<Segment>,
+    labels: &mut Vec<LabelAt>,
+) {
     segments.clear();
     labels.clear();
     for (_, shapes) in sets {
         for shape in shapes {
             match shape {
                 OverlayShape::EdgeLabel { a, b, text, colour } => {
-                    let (Some(ra), Some(rb)) = (row_of(*a), row_of(*b)) else { continue };
+                    let (Some(ra), Some(rb)) = (row_of(*a), row_of(*b)) else {
+                        continue;
+                    };
                     let (pa, pb) = (point(pl, ra, None), point(pl, rb, None));
                     let at = [(pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5];
                     if finite(at) && !text.is_empty() {
-                        labels.push(LabelAt { at, text: text.clone(), colour: *colour, offset: None, under: true, row: ra });
+                        labels.push(LabelAt {
+                            at,
+                            text: text.clone(),
+                            colour: *colour,
+                            offset: None,
+                            under: true,
+                            row: ra,
+                        });
                     }
                 }
                 OverlayShape::Outline { item, rect, colour } => {
@@ -335,59 +394,117 @@ pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShap
                     let i = row as usize;
                     let h = pl.half_ext[i];
                     let [x, y, w, hgt] = rect.unwrap_or([0.0, 0.0, 2.0 * h[0], 2.0 * h[1]]);
-                    let c = [point(pl, row, Some([x, y])), point(pl, row, Some([x + w, y])), point(pl, row, Some([x + w, y + hgt])), point(pl, row, Some([x, y + hgt]))];
+                    let c = [
+                        point(pl, row, Some([x, y])),
+                        point(pl, row, Some([x + w, y])),
+                        point(pl, row, Some([x + w, y + hgt])),
+                        point(pl, row, Some([x, y + hgt])),
+                    ];
                     outline(c, *colour, segments);
                 }
                 OverlayShape::Outlines { colour, hidden } => {
                     for &row in z_list {
                         let i = row as usize;
-                        // The rows that show, or only the hidden ones (minimised, or not the
-                        // active member of a compact group): where they would be.
-                        if pl.flags.get(i).is_none_or(|f| (f & pl_flags::HIDDEN != 0) != *hidden) || i >= pl.resolved.len() || i >= pl.half_ext.len() {
+                        if pl
+                            .flags
+                            .get(i)
+                            .is_none_or(|f| (f & pl_flags::HIDDEN != 0) != *hidden)
+                            || i >= pl.resolved.len()
+                            || i >= pl.half_ext.len()
+                        {
                             continue;
                         }
                         let h = pl.half_ext[i];
                         let (w, hgt) = (2.0 * h[0], 2.0 * h[1]);
-                        let c = [point(pl, row, Some([0.0, 0.0])), point(pl, row, Some([w, 0.0])), point(pl, row, Some([w, hgt])), point(pl, row, Some([0.0, hgt]))];
+                        let c = [
+                            point(pl, row, Some([0.0, 0.0])),
+                            point(pl, row, Some([w, 0.0])),
+                            point(pl, row, Some([w, hgt])),
+                            point(pl, row, Some([0.0, hgt])),
+                        ];
                         outline(c, *colour, segments);
                     }
                 }
-                OverlayShape::Line { a, b, colour, arrow } => {
-                    let (Some(ra), Some(rb)) = (row_of(a.item), row_of(b.item)) else { continue };
+                OverlayShape::Line {
+                    a,
+                    b,
+                    colour,
+                    arrow,
+                } => {
+                    let (Some(ra), Some(rb)) = (row_of(a.item), row_of(b.item)) else {
+                        continue;
+                    };
                     let (pa, pb) = (point(pl, ra, a.at), point(pl, rb, b.at));
                     if finite(pa) && finite(pb) && segments.len() < MAX_SEGMENTS {
-                        segments.push(Segment { a: pa, b: pb, colour: *colour, arrow: *arrow, force: false });
+                        segments.push(Segment {
+                            a: pa,
+                            b: pb,
+                            colour: *colour,
+                            arrow: *arrow,
+                            force: false,
+                        });
                     }
                 }
-                OverlayShape::Label { at, offset, text, colour } => {
+                OverlayShape::Label {
+                    at,
+                    offset,
+                    text,
+                    colour,
+                } => {
                     let Some(row) = row_of(at.item) else { continue };
                     let p = point(pl, row, at.at);
                     if finite(p) && !text.is_empty() && offset.iter().all(|o| o.is_finite()) {
-                        labels.push(LabelAt { at: p, text: text.clone(), colour: *colour, offset: Some(*offset), under: false, row });
+                        labels.push(LabelAt {
+                            at: p,
+                            text: text.clone(),
+                            colour: *colour,
+                            offset: Some(*offset),
+                            under: false,
+                            row,
+                        });
                     }
                 }
-                // Drawn in 3D views only, from the placement's own root (`resolve_volumes`).
                 OverlayShape::Volume { .. } => {}
             }
         }
     }
-    // A label needs a root of its own, and the roots are shared by every workspace.
     labels.truncate(OVERLAY_ROOTS as usize / 2);
 }
 
 /// The volumes of the shapes (cleared first), for a workspace shown in 3D: each
 /// [`OverlayShape::Volume`] whose item is a placement of the workspace, with a finite positive
 /// depth and size. At most [`MAX_VOLUMES`].
-pub fn resolve_volumes(pl: &Placements, sets: &[(ItemId, Vec<OverlayShape>)], row_of: &dyn Fn(ItemId) -> Option<Row>, volumes: &mut Vec<VolumeAt>) {
+pub fn resolve_volumes(
+    pl: &Placements,
+    sets: &[(ItemId, Vec<OverlayShape>)],
+    row_of: &dyn Fn(ItemId) -> Option<Row>,
+    volumes: &mut Vec<VolumeAt>,
+) {
     volumes.clear();
     for (_, shapes) in sets {
         for shape in shapes {
-            let OverlayShape::Volume { item, depth, colour } = shape else { continue };
+            let OverlayShape::Volume {
+                item,
+                depth,
+                colour,
+            } = shape
+            else {
+                continue;
+            };
             let Some(row) = row_of(*item) else { continue };
             let h = pl.half_ext[row as usize];
             let size = [2.0 * h[0], 2.0 * h[1]];
-            if volumes.len() < MAX_VOLUMES && depth.is_finite() && *depth > 0.0 && size.iter().all(|s| s.is_finite() && *s > 0.0) {
-                volumes.push(VolumeAt { row, size, depth: *depth, colour: *colour });
+            if volumes.len() < MAX_VOLUMES
+                && depth.is_finite()
+                && *depth > 0.0
+                && size.iter().all(|s| s.is_finite() && *s > 0.0)
+            {
+                volumes.push(VolumeAt {
+                    row,
+                    size,
+                    depth: *depth,
+                    colour: *colour,
+                });
             }
         }
     }
@@ -399,18 +516,40 @@ pub fn volumes_fingerprint(volumes: &[VolumeAt]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     volumes.len().hash(&mut h);
     for v in volumes {
-        (v.row, v.size[0].to_bits(), v.size[1].to_bits(), v.depth.to_bits(), v.colour).hash(&mut h);
+        (
+            v.row,
+            v.size[0].to_bits(),
+            v.size[1].to_bits(),
+            v.depth.to_bits(),
+            v.colour,
+        )
+            .hash(&mut h);
     }
     h.finish()
 }
 
 /// A root at world point `origin` with the given axes (each scaled as a placement's are) and
 /// scale: the origin split into cell and offset on all three axes.
-fn root_at(origin: [f64; 3], flags: u32, m0: [f32; 3], m1: [f32; 3], m2: [f32; 3], scale: f32) -> RootGpu {
+fn root_at(
+    origin: [f64; 3],
+    flags: u32,
+    m0: [f32; 3],
+    m1: [f32; 3],
+    m2: [f32; 3],
+    scale: f32,
+) -> RootGpu {
     let (cx, fx) = crate::geom::split_cell(origin[0]);
     let (cy, fy) = crate::geom::split_cell(origin[1]);
     let (cz, fz) = crate::geom::split_cell(origin[2]);
-    RootGpu { cell: [cx, cy, cz], flags, off: [fx, fy, fz], opacity: 1.0, m0: [m0[0], m0[1], m0[2], 0.0], m1: [m1[0], m1[1], m1[2], scale], m2: [m2[0], m2[1], m2[2], 0.0] }
+    RootGpu {
+        cell: [cx, cy, cz],
+        flags,
+        off: [fx, fy, fz],
+        opacity: 1.0,
+        m0: [m0[0], m0[1], m0[2], 0.0],
+        m1: [m1[0], m1[1], m1[2], scale],
+        m2: [m2[0], m2[1], m2[2], 0.0],
+    }
 }
 
 /// The three roots of a volume below the face whose root is `base` (a placement's, in a 3D
@@ -424,18 +563,43 @@ fn root_at(origin: [f64; 3], flags: u32, m0: [f32; 3], m1: [f32; 3], m2: [f32; 3
 /// `None` when the root is not finite. A hidden placement hides its volume; the roots are not
 /// marked for captures, glide or scaling (their lines are drawn where they are written).
 pub fn volume_roots(base: &RootGpu, height: f32, depth: f32) -> Option<[RootGpu; 3]> {
-    let (x, y, n) = ([base.m0[0], base.m0[1], base.m0[2]], [base.m1[0], base.m1[1], base.m1[2]], [base.m2[0], base.m2[1], base.m2[2]]);
+    let (x, y, n) = (
+        [base.m0[0], base.m0[1], base.m0[2]],
+        [base.m1[0], base.m1[1], base.m1[2]],
+        [base.m2[0], base.m2[1], base.m2[2]],
+    );
     let scale = base.m1[3];
     let all = [x, y, n];
-    if !all.iter().flatten().all(|c| c.is_finite()) || !base.off.iter().all(|c| c.is_finite()) || !scale.is_finite() || !height.is_finite() || !depth.is_finite() {
+    if !all.iter().flatten().all(|c| c.is_finite())
+        || !base.off.iter().all(|c| c.is_finite())
+        || !scale.is_finite()
+        || !height.is_finite()
+        || !depth.is_finite()
+    {
         return None;
     }
     let cell = crate::geom::CELL;
-    let origin = [base.cell[0] as f64 * cell + base.off[0] as f64, base.cell[1] as f64 * cell + base.off[1] as f64, base.cell[2] as f64 * cell + base.off[2] as f64];
-    let along = |v: [f32; 3], d: f32| [origin[0] + (v[0] * d) as f64, origin[1] + (v[1] * d) as f64, origin[2] + (v[2] * d) as f64];
-    let flags = (base.flags & root_flags::HIDDEN) | root_flags::ROTATED | if scale != 1.0 { root_flags::SCALED } else { 0 };
+    let origin = [
+        base.cell[0] as f64 * cell + base.off[0] as f64,
+        base.cell[1] as f64 * cell + base.off[1] as f64,
+        base.cell[2] as f64 * cell + base.off[2] as f64,
+    ];
+    let along = |v: [f32; 3], d: f32| {
+        [
+            origin[0] + (v[0] * d) as f64,
+            origin[1] + (v[1] * d) as f64,
+            origin[2] + (v[2] * d) as f64,
+        ]
+    };
+    let flags = (base.flags & root_flags::HIDDEN)
+        | root_flags::ROTATED
+        | if scale != 1.0 { root_flags::SCALED } else { 0 };
     let down = [-n[0], -n[1], -n[2]];
-    Some([root_at(along(n, -depth), flags, x, y, n, scale), root_at(origin, flags, x, down, y, scale), root_at(along(y, height), flags, x, down, y, scale)])
+    Some([
+        root_at(along(n, -depth), flags, x, y, n, scale),
+        root_at(origin, flags, x, down, y, scale),
+        root_at(along(y, height), flags, x, down, y, scale),
+    ])
 }
 
 /// A volume's lines on its three roots (`volume_roots`): the bottom's outline, then the two
@@ -444,7 +608,9 @@ pub fn volume_roots(base: &RootGpu, height: f32, depth: f32) -> Option<[RootGpu;
 pub fn encode_volume(v: &VolumeAt, roots: [u32; 3], out: &mut Vec<Prim>) {
     let [w, h] = v.size;
     let d = v.depth;
-    let line = |a: [f32; 2], b: [f32; 2], root: u32| Prim::line(a, b, v.colour, prim_flags::ROOT_DIRECT, StyleId(0), root, 0);
+    let line = |a: [f32; 2], b: [f32; 2], root: u32| {
+        Prim::line(a, b, v.colour, prim_flags::ROOT_DIRECT, StyleId(0), root, 0)
+    };
     let prims = [
         line([0.0, 0.0], [w, 0.0], roots[0]),
         line([w, 0.0], [w, h], roots[0]),
@@ -466,14 +632,27 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     segments.len().hash(&mut h);
     for s in segments {
-        (s.a[0].to_bits(), s.a[1].to_bits(), s.b[0].to_bits(), s.b[1].to_bits(), s.colour, s.arrow, s.force).hash(&mut h);
+        (
+            s.a[0].to_bits(),
+            s.a[1].to_bits(),
+            s.b[0].to_bits(),
+            s.b[1].to_bits(),
+            s.colour,
+            s.arrow,
+            s.force,
+        )
+            .hash(&mut h);
     }
     labels.len().hash(&mut h);
     for l in labels {
         l.text.hash(&mut h);
-        (l.colour, l.offset.map(|o| [o[0].to_bits(), o[1].to_bits()]), l.under).hash(&mut h);
+        (
+            l.colour,
+            l.offset.map(|o| [o[0].to_bits(), o[1].to_bits()]),
+            l.under,
+        )
+            .hash(&mut h);
     }
-    // Never 0: a fresh overlay's `encoded` is 0 and must differ from any geometry.
     h.finish() | 1
 }
 
@@ -483,7 +662,15 @@ pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
 pub fn overlay_root(x: f64, y: f64) -> RootGpu {
     let (cx, fx) = crate::geom::split_cell(x);
     let (cy, fy) = crate::geom::split_cell(y);
-    RootGpu { cell: [cx, cy, 0], flags: 0, off: [fx, fy, 0.0], opacity: 1.0, m0: [1.0, 0.0, 0.0, 0.0], m1: [0.0, 1.0, 0.0, 1.0], m2: [0.0, 0.0, 1.0, 0.0] }
+    RootGpu {
+        cell: [cx, cy, 0],
+        flags: 0,
+        off: [fx, fy, 0.0],
+        opacity: 1.0,
+        m0: [1.0, 0.0, 0.0, 0.0],
+        m1: [0.0, 1.0, 0.0, 1.0],
+        m2: [0.0, 0.0, 1.0, 0.0],
+    }
 }
 
 /// The lines as `Line` prims of style 0 (one device px wide), a force arrow's of [`FORCE_STYLE`], on `root`, whose origin is `origin`:
@@ -499,14 +686,24 @@ pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &
             continue;
         }
         let flags = prim_flags::ROOT_DIRECT | if s.arrow { prim_flags::ARROW_B } else { 0 };
-        out.push(Prim::line(a, b, s.colour, flags, if s.force { FORCE_STYLE } else { StyleId(0) }, root, 0));
+        out.push(Prim::line(
+            a,
+            b,
+            s.colour,
+            flags,
+            if s.force { FORCE_STYLE } else { StyleId(0) },
+            root,
+            0,
+        ));
     }
 }
 
 /// The lines' origin: their first point, on a whole unit, so the prims' coordinates stay small
 /// and exact far from the world's origin.
 pub fn origin_of(segments: &[Segment]) -> [f64; 2] {
-    segments.first().map_or([0.0, 0.0], |s| [s.a[0].floor(), s.a[1].floor()])
+    segments
+        .first()
+        .map_or([0.0, 0.0], |s| [s.a[0].floor(), s.a[1].floor()])
 }
 
 #[cfg(test)]
@@ -517,15 +714,47 @@ mod tests {
 
     fn table() -> (Placements, Row, Row) {
         let mut pl = Placements::default();
-        let a = pl.push(0, Pose::flat(100.0, 100.0), [10.0, 5.0, 0.0], 0x11, Authority::Authored).unwrap();
-        let b = pl.push(0, Pose::flat(300.0, 200.0), [20.0, 8.0, 0.0], 0x22, Authority::Authored).unwrap();
+        let a = pl
+            .push(
+                0,
+                Pose::flat(100.0, 100.0),
+                [10.0, 5.0, 0.0],
+                0x11,
+                Authority::Authored,
+            )
+            .unwrap();
+        let b = pl
+            .push(
+                0,
+                Pose::flat(300.0, 200.0),
+                [20.0, 8.0, 0.0],
+                0x22,
+                Authority::Authored,
+            )
+            .unwrap();
         (pl, a, b)
     }
 
     #[test]
     fn an_arrows_label_hangs_on_the_middle_between_its_ends() {
         let (pl, a, b) = table();
-        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::EdgeLabel { a: 1, b: 77, text: Arc::from("gone"), colour: 7 }])];
+        let sets = vec![(
+            9,
+            vec![
+                OverlayShape::EdgeLabel {
+                    a: 1,
+                    b: 2,
+                    text: Arc::from("supplies"),
+                    colour: 7,
+                },
+                OverlayShape::EdgeLabel {
+                    a: 1,
+                    b: 77,
+                    text: Arc::from("gone"),
+                    colour: 7,
+                },
+            ],
+        )];
         let row_of = |item: ItemId| match item {
             1 => Some(a),
             2 => Some(b),
@@ -534,39 +763,99 @@ mod tests {
         let (mut segs, mut labels) = (Vec::new(), Vec::new());
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
         assert!(segs.is_empty());
-        assert_eq!(labels.len(), 1, "a label whose end is no item of the workspace is left out");
-        assert_eq!((labels[0].at, labels[0].under, labels[0].offset, labels[0].row), ([200.0, 150.0], true, None, a));
+        assert_eq!(
+            labels.len(),
+            1,
+            "a label whose end is no item of the workspace is left out"
+        );
+        assert_eq!(
+            (
+                labels[0].at,
+                labels[0].under,
+                labels[0].offset,
+                labels[0].row
+            ),
+            ([200.0, 150.0], true, None, a)
+        );
     }
 
     #[test]
     fn an_outline_is_four_lines_around_the_box_and_a_line_joins_two_points() {
         let (pl, a, b) = table();
-        let sets = vec![(9, vec![OverlayShape::Outline { item: 1, rect: None, colour: 3 }, OverlayShape::Line { a: OverlayAt::centre(1), b: OverlayAt::point(2, [0.0, 0.0]), colour: 4, arrow: true }])];
+        let sets = vec![(
+            9,
+            vec![
+                OverlayShape::Outline {
+                    item: 1,
+                    rect: None,
+                    colour: 3,
+                },
+                OverlayShape::Line {
+                    a: OverlayAt::centre(1),
+                    b: OverlayAt::point(2, [0.0, 0.0]),
+                    colour: 4,
+                    arrow: true,
+                },
+            ],
+        )];
         let row_of = |item: ItemId| if item == 1 { Some(a) } else { Some(b) };
         let (mut segs, mut labels) = (Vec::new(), Vec::new());
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
         assert_eq!(segs.len(), 5);
-        assert_eq!((segs[0].a, segs[0].b), ([90.0, 95.0], [110.0, 95.0]), "the top side first");
-        assert_eq!((segs[4].a, segs[4].b, segs[4].arrow), ([100.0, 100.0], [280.0, 192.0], true));
+        assert_eq!(
+            (segs[0].a, segs[0].b),
+            ([90.0, 95.0], [110.0, 95.0]),
+            "the top side first"
+        );
+        assert_eq!(
+            (segs[4].a, segs[4].b, segs[4].arrow),
+            ([100.0, 100.0], [280.0, 192.0], true)
+        );
         let origin = origin_of(&segs);
         let mut prims = Vec::new();
         encode_segments(&segs, origin, OVERLAY_ROOT_BASE, &mut prims);
         assert_eq!(prims.len(), 5);
         assert_eq!(prims[0].kind_bits(), Kind::Line as u32);
-        assert_eq!(prims[0].flags() & prim_flags::ROOT_DIRECT, prim_flags::ROOT_DIRECT);
+        assert_eq!(
+            prims[0].flags() & prim_flags::ROOT_DIRECT,
+            prim_flags::ROOT_DIRECT
+        );
         assert_eq!(prims[4].flags() & prim_flags::ARROW_B, prim_flags::ARROW_B);
-        assert_eq!((prims[0].a, prims[0].node), ([0.0, 0.0, 20.0, 0.0], OVERLAY_ROOT_BASE));
+        assert_eq!(
+            (prims[0].a, prims[0].node),
+            ([0.0, 0.0, 20.0, 0.0], OVERLAY_ROOT_BASE)
+        );
     }
 
     #[test]
     fn the_fingerprint_follows_the_lines_and_the_texts_but_not_a_labels_point() {
         let (mut pl, a, b) = table();
-        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::Outlines { colour: 1, hidden: false }])];
+        let sets = vec![(
+            9,
+            vec![
+                OverlayShape::EdgeLabel {
+                    a: 1,
+                    b: 2,
+                    text: Arc::from("supplies"),
+                    colour: 7,
+                },
+                OverlayShape::Outlines {
+                    colour: 1,
+                    hidden: false,
+                },
+            ],
+        )];
         let row_of = |item: ItemId| if item == 1 { Some(a) } else { Some(b) };
         let (mut segs, mut labels) = (Vec::new(), Vec::new());
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
         assert_eq!(segs.len(), 8, "every item of the workspace outlined");
-        let hidden = vec![(9, vec![OverlayShape::Outlines { colour: 1, hidden: true }])];
+        let hidden = vec![(
+            9,
+            vec![OverlayShape::Outlines {
+                colour: 1,
+                hidden: true,
+            }],
+        )];
         let (mut none, mut no_labels) = (Vec::new(), Vec::new());
         resolve(&pl, &[a, b], &hidden, &row_of, &mut none, &mut no_labels);
         assert!(none.is_empty(), "no row is hidden");
@@ -575,32 +864,80 @@ mod tests {
         let only_labels = fingerprint(&[], &labels);
         pl.resolved[b as usize].pos[0] += 10.0;
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
-        assert_ne!(fingerprint(&segs, &labels), before, "an outlined item moved");
-        assert_eq!(fingerprint(&[], &labels), only_labels, "a label that moved keeps its prims");
+        assert_ne!(
+            fingerprint(&segs, &labels),
+            before,
+            "an outlined item moved"
+        );
+        assert_eq!(
+            fingerprint(&[], &labels),
+            only_labels,
+            "a label that moved keeps its prims"
+        );
     }
 
     #[test]
     fn a_volume_hangs_below_its_face_on_three_roots() {
         let (pl, a, _) = table();
-        let sets = vec![(9, vec![OverlayShape::Volume { item: 1, depth: 30.0, colour: 5 }, OverlayShape::Volume { item: 1, depth: f32::NAN, colour: 5 }])];
+        let sets = vec![(
+            9,
+            vec![
+                OverlayShape::Volume {
+                    item: 1,
+                    depth: 30.0,
+                    colour: 5,
+                },
+                OverlayShape::Volume {
+                    item: 1,
+                    depth: f32::NAN,
+                    colour: 5,
+                },
+            ],
+        )];
         let row_of = |item: ItemId| (item == 1).then_some(a);
         let mut volumes = Vec::new();
         resolve_volumes(&pl, &sets, &row_of, &mut volumes);
-        assert_eq!(volumes, vec![VolumeAt { row: a, size: [20.0, 10.0], depth: 30.0, colour: 5 }], "a depth that is no number is left out");
-        // The face lies flat at z = 0 with its top-left corner at (90, 95): the bottom is 30 below.
+        assert_eq!(
+            volumes,
+            vec![VolumeAt {
+                row: a,
+                size: [20.0, 10.0],
+                depth: 30.0,
+                colour: 5
+            }],
+            "a depth that is no number is left out"
+        );
         let base = pl.root(a);
         let roots = volume_roots(&base, 10.0, 30.0).expect("a finite root");
         let z = |r: &RootGpu| r.cell[2] as f64 * crate::geom::CELL + r.off[2] as f64;
-        let xy = |r: &RootGpu| [r.cell[0] as f64 * crate::geom::CELL + r.off[0] as f64, r.cell[1] as f64 * crate::geom::CELL + r.off[1] as f64];
+        let xy = |r: &RootGpu| {
+            [
+                r.cell[0] as f64 * crate::geom::CELL + r.off[0] as f64,
+                r.cell[1] as f64 * crate::geom::CELL + r.off[1] as f64,
+            ]
+        };
         assert_eq!((xy(&roots[0]), z(&roots[0])), ([90.0, 95.0], -30.0));
         assert_eq!((xy(&roots[1]), z(&roots[1])), ([90.0, 95.0], 0.0));
         assert_eq!((xy(&roots[2]), z(&roots[2])), ([90.0, 105.0], 0.0));
-        // The upright faces' y runs down into the depth.
-        assert_eq!([roots[1].m1[0], roots[1].m1[1], roots[1].m1[2]], [0.0, 0.0, -1.0]);
+        assert_eq!(
+            [roots[1].m1[0], roots[1].m1[1], roots[1].m1[2]],
+            [0.0, 0.0, -1.0]
+        );
         let mut prims = Vec::new();
-        encode_volume(&volumes[0], [OVERLAY_ROOT_BASE, OVERLAY_ROOT_BASE + 1, OVERLAY_ROOT_BASE + 2], &mut prims);
+        encode_volume(
+            &volumes[0],
+            [
+                OVERLAY_ROOT_BASE,
+                OVERLAY_ROOT_BASE + 1,
+                OVERLAY_ROOT_BASE + 2,
+            ],
+            &mut prims,
+        );
         assert_eq!(prims.len(), 8);
-        assert_eq!((prims[4].a, prims[4].node), ([0.0, 0.0, 0.0, 30.0], OVERLAY_ROOT_BASE + 1));
+        assert_eq!(
+            (prims[4].a, prims[4].node),
+            ([0.0, 0.0, 0.0, 30.0], OVERLAY_ROOT_BASE + 1)
+        );
         assert_ne!(volumes_fingerprint(&volumes), volumes_fingerprint(&[]));
     }
 
@@ -610,14 +947,29 @@ mod tests {
         let mut out = Vec::new();
         encode_shadows(&pl, &[b, a], shadow_style_id(12), &mut out);
         assert_eq!(out.len(), 2);
-        assert_eq!((out[0].node, out[0].a, out[0].kind_bits()), (b, [0.0, 0.0, 40.0, 16.0], Kind::Shadow as u32));
+        assert_eq!(
+            (out[0].node, out[0].a, out[0].kind_bits()),
+            (b, [0.0, 0.0, 40.0, 16.0], Kind::Shadow as u32)
+        );
         assert_eq!(out[1].style_id(), StyleId(SHADOW_STYLE_BASE + 12));
         let st = shadow_style(12);
-        assert_eq!((st.border, st.colour2), ([0.0, 3.0, 4.0, 0.0], SHADOW_COLOUR));
-        // What the shader grows the quad by: |offset| + 3 sigma.
+        assert_eq!(
+            (st.border, st.colour2),
+            ([0.0, 3.0, 4.0, 0.0], SHADOW_COLOUR)
+        );
         assert_eq!(shadow_extent(12), 3.0 + 3.0 * 4.0);
-        assert_eq!((shadow_extent(0), shadow_pad_px(0.0, 2.0), shadow_pad_px(15.0, 2.0)), (0.0, 0, 30));
-        assert_eq!(shadow_style_id(99), StyleId(SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX));
+        assert_eq!(
+            (
+                shadow_extent(0),
+                shadow_pad_px(0.0, 2.0),
+                shadow_pad_px(15.0, 2.0)
+            ),
+            (0.0, 0, 30)
+        );
+        assert_eq!(
+            shadow_style_id(99),
+            StyleId(SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX)
+        );
     }
 
     #[test]
@@ -629,7 +981,11 @@ mod tests {
         pool.give(a);
         pool.give(7);
         assert_eq!(pool.take(), Some(a));
-        assert_eq!(pool.take(), Some(OVERLAY_ROOT_BASE + 2), "a slot given back twice is free once");
+        assert_eq!(
+            pool.take(),
+            Some(OVERLAY_ROOT_BASE + 2),
+            "a slot given back twice is free once"
+        );
         let mut n = 3;
         while pool.take().is_some() {
             n += 1;
@@ -641,7 +997,13 @@ mod tests {
     fn an_owners_shapes_are_replaced_whole_and_an_empty_list_removes_them() {
         let mut o = Overlay::default();
         assert!(o.is_empty());
-        o.set(4, vec![OverlayShape::Outlines { colour: 1, hidden: false }]);
+        o.set(
+            4,
+            vec![OverlayShape::Outlines {
+                colour: 1,
+                hidden: false,
+            }],
+        );
         assert!(o.has(4) && o.dirty && !o.is_empty());
         o.dirty = false;
         o.set(5, Vec::new());

@@ -91,11 +91,22 @@ impl World {
     /// opener that returns `None`, or a requester Content does not know, the request is refused at
     /// once (heard in the next turn, never inside this call). `keep` asks that a requester pinned
     /// to the screen keep the grant across restarts. Returns the picker.
-    pub fn pick_file(&mut self, requester: ItemId, mode: FileMode, scope: FileScope, keep: bool) -> Option<ItemId> {
+    pub fn pick_file(
+        &mut self,
+        requester: ItemId,
+        mode: FileMode,
+        scope: FileScope,
+        keep: bool,
+    ) -> Option<ItemId> {
         let name = self.items.get(&requester).map(|i| i.title.clone());
         let opened = match (name, self.files.opener.clone()) {
             (Some(name), Some(open)) => {
-                let ask = PickerAsk { requester, name, mode, scope };
+                let ask = PickerAsk {
+                    requester,
+                    name,
+                    mode,
+                    scope,
+                };
                 open(self, &ask).map(|p| (p, ask.name))
             }
             _ => None,
@@ -104,12 +115,23 @@ impl World {
             self.refuse_file(requester, NO_PICKER);
             return None;
         };
-        // A picker reopened for another request: the earlier one is cancelled.
         self.picker_gone(picker);
-        self.files.sessions.insert(picker, Session { requester, picked: false });
-        // Its confirm controls carry `PICK` from now on.
+        self.files.sessions.insert(
+            picker,
+            Session {
+                requester,
+                picked: false,
+            },
+        );
         self.hit_dirty.insert(picker);
-        self.shell.push(ShellRequest::FilePicker { picker, requester, name: name.as_ref().into(), mode, scope, keep });
+        self.shell.push(ShellRequest::FilePicker {
+            picker,
+            requester,
+            name: name.as_ref().into(),
+            mode,
+            scope,
+            keep,
+        });
         Some(picker)
     }
 
@@ -117,7 +139,12 @@ impl World {
     /// saw on it), with the key [`World::set_file_picker`] gave: the Stage lets it through to the
     /// Program, which answers the requester. Without the installed opener's key, or for an item
     /// that is not an open picker, nothing is sent; returns whether it was.
-    pub fn file_picked_with(&mut self, key: &PickerKey, picker: ItemId, paths: Vec<PathBuf>) -> bool {
+    pub fn file_picked_with(
+        &mut self,
+        key: &PickerKey,
+        picker: ItemId,
+        paths: Vec<PathBuf>,
+    ) -> bool {
         if key.id == 0 || key.id != self.files.key {
             return false;
         }
@@ -151,7 +178,8 @@ impl World {
     /// is never called back inside it.
     fn refuse_file(&mut self, item: ItemId, reason: &str) {
         let reason: Box<str> = reason.into();
-        self.poster().post(move |w| w.shell_event(&ShellEvent::FileRefused { item, reason }));
+        self.poster()
+            .post(move |w| w.shell_event(&ShellEvent::FileRefused { item, reason }));
     }
 
     /// The Program's answer, through the Stage (`UiEvent::FileGranted`).

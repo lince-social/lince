@@ -356,9 +356,8 @@ workstream's part lands; **reading**: a choice between possible readings.
 
 ### Slice 1 — what a source costs while it plays (28 November, 00:20–00:27)
 
-`crates/av/scripts/measure.sh`: the `measure` example (`--profile fast`, built from the shared
-tree at `1a9e3c2d` with `crates/av` and `crates/wire` clean), under the measuring lock, quiet by
-`wait-quiet.sh` (other workstreams' compilers capped to one core at idle priority; the owner's
+The `measure` example (`--profile fast`, built from the shared
+tree at `1a9e3c2d` with `crates/av` and `crates/wire` clean), quiet (other workstreams' compilers capped to one core at idle priority; the owner's
 desktop in use: a browser at 20–40 % of a core, load average 8–12, package 75 °C, CPUs at
 2.0–2.8 GHz). The Stage's side is `exchange::double::Screen` presenting at 60 Hz in real time,
 each frame one period after its latch. Three runs; median [range]. Results:
@@ -399,13 +398,12 @@ each frame one period after its latch. Three runs; median [range]. Results:
 
 ### Slice 2 — what a playing source costs the Stage (28 November, 01:31–01:37)
 
-`crates/av/scripts/measure.sh stage`: the `measure_stage` example (`--profile fast`, built from
+The `measure_stage` example (`--profile fast`, built from
 the shared tree at `ad463e54` with `crates/wire` and `crates/stage/src/stage/media.rs` as
 committed; other workstreams' uncommitted work in the tree is listed in the run's `tree.txt`).
 The real Stage on the headless host of the GPU, one output of 1920 × 1080 at 60 Hz, one item
 that shows the stream a texel a pixel; real sources (a GIF, H.264 through the dev shell's
-`ffmpeg`). Under the measuring lock, quiet by `wait-quiet.sh`, every run under
-`tools/hang-watch.sh` (no hang); the owner's desktop in use, load average 2–3.7, package
+`ffmpeg`). Quiet, the kernel log watched for GPU hangs in every run (no hang); the owner's desktop in use, load average 2–3.7, package
 67–80 °C. Windows of 6 s; three runs; median [the three runs where they differ]. First on
 lavapipe with validation and GPU-assisted validation: all nine scenarios, no error but naga's
 10684. Results: `target/next-media/measure/20261128-013146-stage/`.
@@ -442,10 +440,10 @@ lavapipe with validation and GPU-assisted validation: all nine scenarios, no err
 ### Slice 2 — H1 before and after the hooks (28 November, 01:26–01:30)
 
 Main's condition for the hooks in the Stage's frame path: with no stream attached a frame pays
-branches only. `crates/av/scripts/h1-before-after.sh`: `stage-proof` at `--profile fast` built
+branches only. `stage-proof` at `--profile fast` built
 from clean snapshots of `bf1f089c` (before) and `23e2e2f5` (after), kept with their `.tree`
 files in `target/next-media/bins/`; `h1-synthetic --seconds 10 --one-output` paced at 60 Hz
-and back to back, three runs each, interleaved, under the lock (quiet) and the hang watcher,
+and back to back, three runs each, interleaved, quiet, the kernel log watched for GPU hangs,
 in a scope builds cannot starve; load average 5.5 falling to 2, package 97 °C at the start.
 Median [the three runs]. Results: `target/next-media/measure/20261128-012603-h1/`.
 
@@ -465,9 +463,9 @@ The difference between the medians (2 % paced, −0.6 % back to back) is inside 
 either side's three runs (5–7 %).
 
 **The paced pair again** (main's ruling: the third "after" run above had 5 late frames, more
-than any "before" run). `h1-before-after.sh paced`, 01:40–01:43: five runs each, interleaved,
-every frame's record kept, the package at 69–76 °C at each run's start, quiet, under the lock
-and the hang watcher. `scripts/h1-late.py` lists each late frame. Results:
+than any "before" run). Paced only, 01:40–01:43: five runs each, interleaved,
+every frame's record kept, the package at 69–76 °C at each run's start, quiet, the kernel log
+watched for GPU hangs; each late frame listed. Results:
 `target/next-media/measure/20261128-014005-h1/`.
 
 | | Before | After |

@@ -16,12 +16,16 @@
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use lince_stage::host::{
+    AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo,
+};
 use lince_stage::scene::damage::Region;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
 use lince_stage::stage::{Stage, StageConfig, StageLinks, StageStatus};
-use lince_stage::surfaces::{Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format};
+use lince_stage::surfaces::{
+    Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format,
+};
 use lince_stage::sync::{ThreadStats, mailbox};
 use lince_stage::time::Ns;
 use std::os::fd::BorrowedFd;
@@ -77,13 +81,31 @@ impl Host for AtOnce {
 type Ctl = lince_stage::sync::Sender<StageCtl>;
 
 fn eventfd() -> std::os::fd::OwnedFd {
-    rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd")
+    rustix::event::eventfd(
+        0,
+        rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+    )
+    .expect("eventfd")
 }
 
 /// A Stage on the at-once null host whose frames take `gpu_script` then `gpu_steady` ns on the
 /// simulated GPU, with one full-screen window (surface 1) and two buffers (1, 2).
-fn start(gpu_script: &[u64], gpu_steady: u64) -> (Ctl, Arc<StageStatus>, std::thread::JoinHandle<lince_stage::stage::StageReport>) {
-    let output = HeadlessOutput { name: "P".into(), width: W, height: H, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 };
+fn start(
+    gpu_script: &[u64],
+    gpu_steady: u64,
+) -> (
+    Ctl,
+    Arc<StageStatus>,
+    std::thread::JoinHandle<lince_stage::stage::StageReport>,
+) {
+    let output = HeadlessOutput {
+        name: "P".into(),
+        width: W,
+        height: H,
+        period_ns: PERIOD,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    };
     let (stage_ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
     let status = Arc::new(StageStatus::default());
@@ -99,7 +121,14 @@ fn start(gpu_script: &[u64], gpu_steady: u64) -> (Ctl, Arc<StageStatus>, std::th
         let inner = NullHost::new(&[output]).expect("null host");
         let mut descs = inner.outputs().to_vec();
         descs[0].shows_at_once_when_idle = true;
-        let (mut s, _grants) = Stage::new_null(AtOnce { inner, descs }, links, StageConfig::default(), ThreadStats::new(), st).expect("stage");
+        let (mut s, _grants) = Stage::new_null(
+            AtOnce { inner, descs },
+            links,
+            StageConfig::default(),
+            ThreadStats::new(),
+            st,
+        )
+        .expect("stage");
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
@@ -111,13 +140,42 @@ fn start(gpu_script: &[u64], gpu_steady: u64) -> (Ctl, Arc<StageStatus>, std::th
     let _ = TargetImage::null;
     let (tx, rx) = mpsc::channel();
     let size = [W as f32, H as f32];
-    ctl.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 0.0), size, tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size }], reply: tx }));
-    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window");
+    ctl.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 0.0),
+        size,
+        tree: vec![TreeSurface {
+            surface: 1,
+            offset: [0.0, 0.0],
+            size,
+        }],
+        reply: tx,
+    }));
+    rx.recv_timeout(Duration::from_secs(30))
+        .expect("reply")
+        .expect("a window");
     for buffer in 1..=2 {
         let (tx, rx) = mpsc::channel();
-        let desc = DmabufDesc { fourcc: drm_format::ARGB8888, width: W, height: H, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: W * 4 }] };
-        ctl.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer, desc, reply: Some(tx) }));
-        rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("imported");
+        let desc = DmabufDesc {
+            fourcc: drm_format::ARGB8888,
+            width: W,
+            height: H,
+            modifier: drm_format::MOD_LINEAR,
+            y_inverted: false,
+            planes: vec![DmabufPlane {
+                fd: eventfd(),
+                offset: 0,
+                stride: W * 4,
+            }],
+        };
+        ctl.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf {
+            buffer,
+            desc,
+            reply: Some(tx),
+        }));
+        rx.recv_timeout(Duration::from_secs(30))
+            .expect("reply")
+            .expect("imported");
     }
     (ctl, status, join)
 }
@@ -142,9 +200,14 @@ struct Run {
 
 /// Runs the client for `secs`. Each buffer is ready `ready_after` after its commit (its fence is
 /// signalled then, as a program's GPU work would; zero: no fence).
-fn run(client: Client, gpu_script: &[u64], gpu_steady: u64, ready_after: Duration, secs: f64) -> Run {
+fn run(
+    client: Client,
+    gpu_script: &[u64],
+    gpu_steady: u64,
+    ready_after: Duration,
+    secs: f64,
+) -> Run {
     let (mut ctl, status, join) = start(gpu_script, gpu_steady);
-    // Fences signalled at their time, as the client's GPU work would.
     let (fence_tx, fence_rx) = mpsc::channel::<(std::os::fd::OwnedFd, Instant)>();
     let signaller = std::thread::spawn(move || {
         while let Ok((fd, at)) = fence_rx.recv() {
@@ -167,10 +230,25 @@ fn run(client: Client, gpu_script: &[u64], gpu_steady: u64, ready_after: Duratio
             let _ = fence_tx.send((fd.try_clone().expect("dup"), Instant::now() + ready_after));
             fd
         });
-        let commit = Commit { serial: *serial, attach: Attach::Buffer(*buffer), damage: vec![[0, 0, W as i32, H as i32]], ready, wants_feedback: true, ..Default::default() };
+        let commit = Commit {
+            serial: *serial,
+            attach: Attach::Buffer(*buffer),
+            damage: vec![[0, 0, W as i32, H as i32]],
+            ready,
+            wants_feedback: true,
+            ..Default::default()
+        };
         ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit }));
         *serial += 1;
-        ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial: *serial, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } }));
+        ctl.send(StageCtl::Surface(SurfaceCtl::Commit {
+            surface: 1,
+            commit: Commit {
+                serial: *serial,
+                attach: Attach::Unchanged,
+                wants_frame: true,
+                ..Default::default()
+            },
+        }));
         *buffer = 3 - *buffer;
     };
     draw(&mut ctl, &mut serial, &mut buffer);
@@ -196,17 +274,27 @@ fn run(client: Client, gpu_script: &[u64], gpu_steady: u64, ready_after: Duratio
                     let draws_now = !skip_one
                         && match client {
                             Client::SkipOne => true,
-                            Client::NotTooSoon => last_draw.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(10)),
+                            Client::NotTooSoon => last_draw
+                                .is_none_or(|t| now.duration_since(t) >= Duration::from_millis(10)),
                         };
                     if draws_now {
-                        // About 1.6 ms of drawing, then the buffer and the callback-only commit.
-                        std::thread::sleep(Duration::from_micros(1600).saturating_sub(now.elapsed()));
+                        std::thread::sleep(
+                            Duration::from_micros(1600).saturating_sub(now.elapsed()),
+                        );
                         draw(&mut ctl, &mut serial, &mut buffer);
                         last_draw = Some(Instant::now());
                         draws.push(Instant::now());
                     } else {
                         serial += 1;
-                        ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 1, commit: Commit { serial, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } }));
+                        ctl.send(StageCtl::Surface(SurfaceCtl::Commit {
+                            surface: 1,
+                            commit: Commit {
+                                serial,
+                                attach: Attach::Unchanged,
+                                wants_frame: true,
+                                ..Default::default()
+                            },
+                        }));
                     }
                 }
                 _ => {}
@@ -219,31 +307,79 @@ fn run(client: Client, gpu_script: &[u64], gpu_steady: u64, ready_after: Duratio
     drop(fence_tx);
     signaller.join().expect("signaller");
     let end = Instant::now();
-    let rate = presented.iter().filter(|&&t| end.duration_since(t) <= Duration::from_secs(1)).count() as f64;
-    // From 50 ms before the skipped callback to 250 ms after it, and the last 300 ms: callbacks,
-    // draws and frames, ms from the skip (or before the end).
+    let rate = presented
+        .iter()
+        .filter(|&&t| end.duration_since(t) <= Duration::from_secs(1))
+        .count() as f64;
+    #[cfg(feature = "measure")]
     let now_ns = lince_stage::time::now_ns();
+    #[cfg(feature = "measure")]
     let frames = report.frames.first().cloned().unwrap_or_default();
+    #[cfg(not(feature = "measure"))]
+    let _ = report;
     let mut trace = String::new();
     let mut window = |name: &str, base: Instant, from: f64, to: f64, sign: f64| {
-        let rel = |t: Instant| sign * (if t >= base { t.duration_since(base).as_secs_f64() } else { -base.duration_since(t).as_secs_f64() }) * 1e3;
-        let pick = |ts: &[Instant]| ts.iter().map(|&t| rel(t)).filter(|&x| x >= from && x <= to).map(|x| format!("{x:.1}")).collect::<Vec<_>>().join(" ");
-        trace.push_str(&format!("{name}\ncallbacks: {}\ndraws: {}\npresented: {}\n", pick(&dones), pick(&draws), pick(&presented)));
-        // Frame times in ms on the same axis: the base instant is `now_ns` minus its age.
-        let base_ns = now_ns.saturating_sub(Instant::now().duration_since(base).as_nanos() as u64) as f64;
+        let rel = |t: Instant| {
+            sign * (if t >= base {
+                t.duration_since(base).as_secs_f64()
+            } else {
+                -base.duration_since(t).as_secs_f64()
+            }) * 1e3
+        };
+        let pick = |ts: &[Instant]| {
+            ts.iter()
+                .map(|&t| rel(t))
+                .filter(|&x| x >= from && x <= to)
+                .map(|x| format!("{x:.1}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        trace.push_str(&format!(
+            "{name}\ncallbacks: {}\ndraws: {}\npresented: {}\n",
+            pick(&dones),
+            pick(&draws),
+            pick(&presented)
+        ));
+        #[cfg(feature = "measure")]
+        let base_ns =
+            now_ns.saturating_sub(Instant::now().duration_since(base).as_nanos() as u64) as f64;
+        #[cfg(feature = "measure")]
         for f in &frames {
-            let at = |t: Ns| if t == 0 { f64::NAN } else { sign * (t as f64 - base_ns) / 1e6 };
+            let at = |t: Ns| {
+                if t == 0 {
+                    f64::NAN
+                } else {
+                    sign * (t as f64 - base_ns) / 1e6
+                }
+            };
             let l = at(f.t_latch);
             if l >= from && l <= to {
-                trace.push_str(&format!("frame {}: latch {:.1}, target {:.1}, class {}, flip {:.1}, late {}\n", f.serial, l, at(f.target_vblank), f.class, at(f.t_flip), f.late));
+                trace.push_str(&format!(
+                    "frame {}: latch {:.1}, target {:.1}, class {}, flip {:.1}, late {}\n",
+                    f.serial,
+                    l,
+                    at(f.target_vblank),
+                    f.class,
+                    at(f.t_flip),
+                    f.late
+                ));
             }
         }
     };
     if let Some(s) = skip_at {
-        window("around the skipped callback (ms from it)", s, -50.0, 250.0, 1.0);
+        window(
+            "around the skipped callback (ms from it)",
+            s,
+            -50.0,
+            250.0,
+            1.0,
+        );
     }
     window("the last 300 ms (ms before the end)", end, 0.0, 300.0, -1.0);
-    eprintln!("{client:?} (ready after {ready_after:?}): {rate} buffers presented in the last second ({} in all over {secs} s)", presented.len());
+    eprintln!(
+        "{client:?} (ready after {ready_after:?}): {rate} buffers presented in the last second ({} in all over {secs} s)",
+        presented.len()
+    );
     Run { rate, trace }
 }
 
@@ -261,8 +397,14 @@ fn assert_display_rate(f: impl Fn() -> Run) {
         seen.push(r);
     }
     let rates: Vec<f64> = seen.iter().map(|r| r.rate).collect();
-    let best = seen.iter().max_by(|a, b| a.rate.total_cmp(&b.rate)).expect("three runs");
-    panic!("{rates:?} buffers a second in three runs: locked below the display's 60\n{}", best.trace);
+    let best = seen
+        .iter()
+        .max_by(|a, b| a.rate.total_cmp(&b.rate))
+        .expect("three runs");
+    panic!(
+        "{rates:?} buffers a second in three runs: locked below the display's 60\n{}",
+        best.trace
+    );
 }
 
 const READY_AFTER: Duration = Duration::from_micros(1500);
@@ -279,7 +421,6 @@ fn a_firefox_like_client_that_skipped_one_callback_returns_to_the_display_rate()
 
 #[test]
 fn two_late_frames_at_the_start_do_not_lock_a_firefox_like_client_at_half_rate() {
-    // The first frames on time, two late ones (25 ms on the GPU), then 7.5 ms each.
     let mut script = vec![15 * MS / 2; 20];
     script.extend([25 * MS, 25 * MS]);
     assert_display_rate(|| run(Client::NotTooSoon, &script, 15 * MS / 2, READY_AFTER, 4.0));

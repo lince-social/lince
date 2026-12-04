@@ -81,11 +81,19 @@ impl std::fmt::Debug for Trust {
 impl Trust {
     /// Installs the component into Content's state.
     pub fn install(_w: &mut World) -> Trust {
-        Trust { shared: Rc::new(Shared { kept: PerItem::default(), openings: RefCell::default() }) }
+        Trust {
+            shared: Rc::new(Shared {
+                kept: PerItem::default(),
+                openings: RefCell::default(),
+            }),
+        }
     }
 
     fn state(&self, w: &mut World, item: ItemId) -> Rc<state::State> {
-        let st = self.shared.kept.get_or_make(w, item, |w| state::State::new(w, item));
+        let st = self
+            .shared
+            .kept
+            .get_or_make(w, item, |w| state::State::new(w, item));
         let wired = st.clone();
         self.shared.kept.within(w, item, move |w| wired.wire(w));
         st

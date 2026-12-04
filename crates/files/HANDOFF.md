@@ -85,9 +85,7 @@ The file components on the content core (the Files workstream, round 1, 28 Novem
 ## Build
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-files CARGO_BUILD_JOBS=2 \
-  RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh files check -p lince-files --tests
+nix develop .#interface -c cargo check -p lince-files --tests
 ```
 
-and the same with `-p lince-interface` (it builds into `target/next-backend`, 07 §3).
+and the same with `-p lince-interface`.

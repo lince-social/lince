@@ -13,7 +13,10 @@ use crate::gpu::target::{SDR_TARGET, TargetFormat};
 use crate::gpu::{Gpu, GpuResult, OffscreenTarget};
 use crate::scene::damage::Region;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
-use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use rustix::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 /// Configuration of one headless output.
@@ -31,13 +34,27 @@ pub struct HeadlessOutput {
 impl HeadlessOutput {
     /// The external output of the reference setup: 1920×1080 at 60 Hz, scale 1.
     pub fn reference_e() -> Self {
-        HeadlessOutput { name: "E".into(), width: 1920, height: 1080, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }
+        HeadlessOutput {
+            name: "E".into(),
+            width: 1920,
+            height: 1080,
+            period_ns: 16_666_667,
+            scale: 1.0,
+            phase_offset_ns: 0,
+        }
     }
 
     /// The laptop panel of the reference setup: 1366×768 at 60 Hz, scale 1; its vblank is 6 ms
     /// after E's.
     pub fn reference_l() -> Self {
-        HeadlessOutput { name: "L".into(), width: 1366, height: 768, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 6_000_000 }
+        HeadlessOutput {
+            name: "L".into(),
+            width: 1366,
+            height: 768,
+            period_ns: 16_666_667,
+            scale: 1.0,
+            phase_offset_ns: 6_000_000,
+        }
     }
 }
 
@@ -66,14 +83,22 @@ pub struct HeadlessHost {
 
 impl std::fmt::Debug for HeadlessHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HeadlessHost").field("outputs", &self.descs).finish()
+        f.debug_struct("HeadlessHost")
+            .field("outputs", &self.descs)
+            .finish()
     }
 }
 
 fn arm_timer(fd: &OwnedFd, at: Ns) {
     let spec = Itimerspec {
-        it_interval: Timespec { tv_sec: 0, tv_nsec: 0 },
-        it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC).max(1) as i64 },
+        it_interval: Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        it_value: Timespec {
+            tv_sec: (at / NS_PER_SEC) as i64,
+            tv_nsec: (at % NS_PER_SEC).max(1) as i64,
+        },
     };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
@@ -85,8 +110,11 @@ impl HeadlessHost {
         let mut outs = Vec::new();
         for o in outputs {
             let target = OffscreenTarget::new(gpu, o.width, o.height)?;
-            let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)
-                .map_err(|e| crate::gpu::GpuError::Platform(format!("timerfd: {e}")))?;
+            let timer = timerfd_create(
+                TimerfdClockId::Monotonic,
+                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+            )
+            .map_err(|e| crate::gpu::GpuError::Platform(format!("timerfd: {e}")))?;
             descs.push(OutputDesc {
                 name: o.name.clone(),
                 width: o.width,
@@ -99,7 +127,13 @@ impl HeadlessHost {
                 reports_presentation: false,
                 shows_at_once_when_idle: false,
             });
-            outs.push(Out { target, rendered: false, pending: None, timer, period_ns: o.period_ns });
+            outs.push(Out {
+                target,
+                rendered: false,
+                pending: None,
+                timer,
+                period_ns: o.period_ns,
+            });
         }
         Ok(HeadlessHost { descs, outs })
     }
@@ -132,19 +166,31 @@ impl Host for HeadlessHost {
 
     fn acquire(&mut self, o: OutputId) -> Option<AcquiredTarget> {
         let out = self.outs.get(o)?;
-        // One image per output: while a frame is pending it is still "on screen".
         if out.pending.is_some() {
             return None;
         }
-        Some(AcquiredTarget { image: out.target.target(u8::from(out.rendered)), wait: None })
+        Some(AcquiredTarget {
+            image: out.target.target(u8::from(out.rendered)),
+            wait: None,
+        })
     }
 
-    fn present(&mut self, o: OutputId, frame: PresentInfo, _damage: &Region, _cursor: CursorUpdate) {
+    fn present(
+        &mut self,
+        o: OutputId,
+        frame: PresentInfo,
+        _damage: &Region,
+        _cursor: CursorUpdate,
+    ) {
         let Some(out) = self.outs.get_mut(o) else {
             return;
         };
         out.rendered = true;
-        out.pending = Some(Pending { serial: frame.serial, check_at: frame.target_vblank, gpu_done: None });
+        out.pending = Some(Pending {
+            serial: frame.serial,
+            check_at: frame.target_vblank,
+            gpu_done: None,
+        });
         arm_timer(&out.timer, frame.target_vblank);
     }
 
@@ -171,17 +217,18 @@ impl Host for HeadlessHost {
             if now < p.check_at {
                 continue;
             }
-            // Clear the timer's expiration count.
             let mut buf = [0u8; 8];
             let _ = rustix::io::read(&out.timer, &mut buf);
             match p.gpu_done {
-                // Complete before this vblank: it flips here.
                 Some(done) if done <= p.check_at => {
-                    events.push(HostEvent::Flip { output: o, serial: p.serial, ts: p.check_at });
+                    events.push(HostEvent::Flip {
+                        output: o,
+                        serial: p.serial,
+                        ts: p.check_at,
+                    });
                     out.pending = None;
                     events.push(HostEvent::TargetReady { output: o });
                 }
-                // Not complete yet: the old image stays for another period.
                 _ => {
                     p.check_at += out.period_ns;
                     arm_timer(&out.timer, p.check_at);

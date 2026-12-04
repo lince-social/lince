@@ -10,6 +10,7 @@ description = "The Lince mobile app's presentation: Bevy UI primitives, theme an
 
 # The features the mobile app (`crates/mobile`) uses. The desktop interface is `lince-interface`.
 [features]
+measure = ["lince-host/measure", "nucleus?/measure"]
 default = ["ui"]
 ui = ["lince-host/ui", "lince-presentation-models/tokens-ui", "dep:bevy", "dep:fontique", "dep:tokio", "dep:nucleus", "dep:chrono", "dep:accesskit", "dep:parley", "bevy/bevy_picking"]
 models = ["lince-presentation-models/models"]

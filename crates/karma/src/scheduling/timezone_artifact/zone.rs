@@ -120,7 +120,6 @@ impl TimeZoneDefinition {
                 events.push((end.as_millis() + offset, -1));
             }
         }
-        // End events precede starts at equal times for half-open intervals.
         events.sort_unstable();
         let mut active = 1;
         for (_, delta) in events {
@@ -139,7 +138,6 @@ impl TimeZoneDefinition {
         local: CivilDateTime,
     ) -> Result<LocalTimeResolution, KarmaBoundaryError> {
         let local = local.as_naive().and_utc().timestamp_millis();
-        // A candidate can be at most 24 hours away, and UTC segments are disjoint and ordered.
         let start = self.segments.partition_point(|segment| {
             segment
                 .utc_end
@@ -191,7 +189,6 @@ impl TimeZoneDefinition {
                 "timezone artifact local gap does not have one UTC transition boundary",
             ));
         }
-        // Canonical UTC timestamps are strictly above i64::MIN.
         let before = TimestampMs::from_millis(transition.as_millis() - 1)?;
         Ok(LocalTimeResolution::Gap {
             before,

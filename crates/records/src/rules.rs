@@ -26,20 +26,23 @@
 
 use crate::kit;
 use crate::protein;
-use crate::relation::{self, Colour, Colours, Comparison, Condition, Direction, Mode, Operator, Rule, Side, Target, Unit};
+use crate::relation::{
+    self, Colour, Colours, Comparison, Condition, Direction, Mode, Operator, Rule, Side, Target,
+    Unit,
+};
 use crate::runs::{RecordsRun, RelationRows};
 use lince_content::bus::{MutationId, RecordId, Reply};
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
-use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing, Visual, rgba};
 use lince_content::template::InstanceTint;
 use lince_content::tint::{AreaTints, Tints};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_controls::dropdown::{dropdown, DropdownDef};
+use lince_controls::dropdown::{DropdownDef, dropdown};
 use rustc_hash::FxHashMap;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -71,7 +74,8 @@ pub const AREA_SETTINGS: &str = "Area settings…";
 pub const APPLY: &str = "Apply color rules";
 pub const DISCARD: &str = "Discard changes";
 pub const ALWAYS: &str = "This rule always matches.";
-pub const NO_AREA: &str = "Choose \"Configure color rules\" on a relation Area to edit its rules here.";
+pub const NO_AREA: &str =
+    "Choose \"Configure color rules\" on a relation Area to edit its rules here.";
 /// What the status says while the colours' inputs cannot be read.
 pub const NO_QUERY: &str = "Colors need the Area's Protein as a Record query.";
 
@@ -109,7 +113,10 @@ const TOKEN_RGBA: [[u8; 4]; 19] = [
 /// A rule's colour as the literal Content draws.
 pub fn literal(c: Colour) -> u32 {
     let [r, g, b, a] = match c {
-        Colour::Token(t) => TOKEN_RGBA.get(t as usize).copied().unwrap_or([0, 0, 0, 255]),
+        Colour::Token(t) => TOKEN_RGBA
+            .get(t as usize)
+            .copied()
+            .unwrap_or([0, 0, 0, 255]),
         Colour::Specific(c) => c,
     };
     rgba(r, g, b, a)
@@ -226,7 +233,10 @@ impl RelationStore {
 
     /// Whether `item` is a rules window, for the Program's settings.
     pub fn settings(&self, item: ItemId) -> Option<RulesDef> {
-        self.windows.borrow().get(&item).map(|owner| RulesDef { owner: *owner })
+        self.windows
+            .borrow()
+            .get(&item)
+            .map(|owner| RulesDef { owner: *owner })
     }
 
     /// An item went: an Area's rules, run and colours, or a window. An Area whose window is
@@ -235,7 +245,11 @@ impl RelationStore {
         let window = self.windows.borrow_mut().remove(&item);
         if let Some(Some(owner)) = window {
             let last = !self.windows.borrow().values().any(|o| *o == Some(owner));
-            let orphan = self.areas.borrow().get(&owner).is_some_and(|st| st.orphan.get());
+            let orphan = self
+                .areas
+                .borrow()
+                .get(&owner)
+                .is_some_and(|st| st.orphan.get());
             if last && orphan {
                 self.drop_state(w, owner);
             }
@@ -275,11 +289,19 @@ fn end_run(w: &mut World, st: &RuleState) {
 pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
     let mut q = query.clone();
     let o = q.as_object_mut()?;
-    if o.get("source").and_then(Value::as_str).is_some_and(|s| s != "record") || o.contains_key("aggregate") {
+    if o.get("source")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s != "record")
+        || o.contains_key("aggregate")
+    {
         return None;
     }
     o.remove("arrange");
-    let mut fields: Vec<Value> = o.get("fields").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut fields: Vec<Value> = o
+        .get("fields")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     for f in ["uid", "links", "quantity", "unit", "relation_context"] {
         if !fields.iter().any(|v| v.as_str() == Some(f)) {
             fields.push(json!(f));
@@ -305,12 +327,20 @@ fn colour(w: &mut World, st: &RuleState, area: ItemId) {
     end_run(w, st);
     let rules = st.saved.borrow().clone();
     let any = rules.iter().any(|r| r.enabled);
-    let Some(query) = protein::owner_query(w, area).and_then(|(_, q, _)| colour_query(&q, &rules)) else {
+    let Some(query) = protein::owner_query(w, area).and_then(|(_, q, _)| colour_query(&q, &rules))
+    else {
         w.set(st.notice, Arc::from(if any { NO_QUERY } else { "" }));
         return Tints::set(w, area, AreaTints::default());
     };
     w.set(st.notice, Arc::from(""));
-    let id = w.run(Some(area), None, &RecordsRun::Relation { query: query.to_string().into() }.spec());
+    let id = w.run(
+        Some(area),
+        None,
+        &RecordsRun::Relation {
+            query: query.to_string().into(),
+        }
+        .spec(),
+    );
     w.set(st.run, Some(id));
 }
 
@@ -347,23 +377,42 @@ fn follow(w: &mut World, area: ItemId, st: Rc<RuleState>) {
 pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     let mut out = AreaTints::default();
     let ids: FxHashMap<&str, RecordId> = rows.ids.iter().map(|(uid, id)| (&**uid, *id)).collect();
-    let by_uid: FxHashMap<&str, &Value> = rows.rows.iter().filter_map(|row| Some((row["uid"].as_str()?, row))).collect();
+    let by_uid: FxHashMap<&str, &Value> = rows
+        .rows
+        .iter()
+        .filter_map(|row| Some((row["uid"].as_str()?, row)))
+        .collect();
     let null = Value::Null;
     for row in rows.rows.iter() {
-        let Some(id) = row["uid"].as_str().and_then(|uid| ids.get(uid)) else { continue };
+        let Some(id) = row["uid"].as_str().and_then(|uid| ids.get(uid)) else {
+            continue;
+        };
         let c = relation::evaluate(rules, Target::Card, row, &null, &null, &null);
         if c.background.is_some() || c.text.is_some() || c.border.is_some() {
-            out.cards.insert(*id, InstanceTint { background: c.background.map(literal), text: c.text.map(literal), border: c.border.map(literal) });
+            out.cards.insert(
+                *id,
+                InstanceTint {
+                    background: c.background.map(literal),
+                    text: c.text.map(literal),
+                    border: c.border.map(literal),
+                },
+            );
         }
     }
-    // The relation's name of every link whose two ends are members, in the link's own direction,
-    // each link once (a Record lists its links of both directions): written on its arrow whatever
-    // the rules are.
     let mut named: rustc_hash::FxHashSet<&str> = Default::default();
     for row in rows.rows.iter() {
         for link in row["links"].as_array().into_iter().flatten() {
-            let (Some(uid), Some(from), Some(to), Some(kind)) = (link["uid"].as_str(), link["from"].as_str(), link["to"].as_str(), link["kind"].as_str()) else { continue };
-            let (Some(a), Some(b)) = (ids.get(from), ids.get(to)) else { continue };
+            let (Some(uid), Some(from), Some(to), Some(kind)) = (
+                link["uid"].as_str(),
+                link["from"].as_str(),
+                link["to"].as_str(),
+                link["kind"].as_str(),
+            ) else {
+                continue;
+            };
+            let (Some(a), Some(b)) = (ids.get(from), ids.get(to)) else {
+                continue;
+            };
             if from == to || kind.is_empty() || !named.insert(uid) {
                 continue;
             }
@@ -382,18 +431,40 @@ pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     if !rules.iter().any(|r| r.enabled && r.target == Target::Link) {
         return out;
     }
-    let assertions: FxHashMap<&str, &Value> = rows.rows.iter().flat_map(|row| row["relation_context"]["assertions"].as_array().into_iter().flatten()).filter_map(|a| Some((a["uid"].as_str()?, a))).collect();
+    let assertions: FxHashMap<&str, &Value> = rows
+        .rows
+        .iter()
+        .flat_map(|row| {
+            row["relation_context"]["assertions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .filter_map(|a| Some((a["uid"].as_str()?, a)))
+        .collect();
     for row in rows.rows.iter() {
         for link in row["links"].as_array().into_iter().flatten() {
-            let (Some(uid), Some(from), Some(to)) = (link["uid"].as_str(), link["from"].as_str(), link["to"].as_str()) else { continue };
-            // Only links whose two ends are members (RL15), each once (RL17).
-            let (Some(a), Some(b)) = (ids.get(from), ids.get(to)) else { continue };
+            let (Some(uid), Some(from), Some(to)) = (
+                link["uid"].as_str(),
+                link["from"].as_str(),
+                link["to"].as_str(),
+            ) else {
+                continue;
+            };
+            let (Some(a), Some(b)) = (ids.get(from), ids.get(to)) else {
+                continue;
+            };
             if from == to || out.links.contains_key(&(*a, *b)) {
                 continue;
             }
-            let (source, destination) = (by_uid.get(from).copied().unwrap_or(&null), by_uid.get(to).copied().unwrap_or(&null));
+            let (source, destination) = (
+                by_uid.get(from).copied().unwrap_or(&null),
+                by_uid.get(to).copied().unwrap_or(&null),
+            );
             let assertion = assertions.get(uid).copied().unwrap_or(&null);
-            if let Some(c) = relation::evaluate(rules, Target::Link, &null, source, destination, assertion).link {
+            if let Some(c) =
+                relation::evaluate(rules, Target::Link, &null, source, destination, assertion).link
+            {
                 out.links.insert((*a, *b), literal(c));
                 out.links.entry((*b, *a)).or_insert(literal(c));
             }
@@ -401,8 +472,6 @@ pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
     }
     out
 }
-
-// ---- the editor ----------------------------------------------------------------------------
 
 /// What the builders of one rule share.
 struct Cx {
@@ -413,7 +482,9 @@ struct Cx {
 
 impl Cx {
     fn note(&self, cond: usize, name: &'static str, n: NodeIdx) {
-        self.controls.borrow_mut().insert((self.rule, cond, name), n);
+        self.controls
+            .borrow_mut()
+            .insert((self.rule, cond, name), n);
     }
 }
 
@@ -451,7 +522,11 @@ fn status(w: &mut World, st: &RuleState) -> Arc<str> {
     if w.get(st.refused) {
         return relation::REFUSED.into();
     }
-    if relation::valid(&st.draft.borrow()) { relation::READY.into() } else { relation::INCOMPLETE.into() }
+    if relation::valid(&st.draft.borrow()) {
+        relation::READY.into()
+    } else {
+        relation::INCOMPLETE.into()
+    }
 }
 
 /// "Apply color rules" (RL64): a draft that may not be applied is refused; else the rules are
@@ -466,7 +541,14 @@ fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
     bump(w, st.list);
     colour(w, st, owner);
     let (name, root) = (w.rt.event_name(RULES_APPLIED), w.rt.root());
-    w.emit(root, name, Rc::new(RulesApplied { owner, rules: st.rules_json().into() }));
+    w.emit(
+        root,
+        name,
+        Rc::new(RulesApplied {
+            owner,
+            rules: st.rules_json().into(),
+        }),
+    );
 }
 
 /// A 13 px label in the text colour (the old editor's labels).
@@ -476,13 +558,29 @@ fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
 
 /// A rule's or a condition's group: a plain column, 8 px between its parts (`sand_panel::column`).
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    )
 }
 
 /// A row of the editor's buttons: wrapping, 8 px apart on a line, lines 6 px apart
 /// (`sand_panel::row`).
 fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(8.0, 6.0)
+            .align(
+                lince_content::style::Align::Start,
+                lince_content::style::Align::Centre,
+            ),
+        Visual::NONE,
+    )
 }
 
 /// The rules' editor of Area `owner` under `parent` (RL55–RL69): the heading, the order's note,
@@ -490,23 +588,71 @@ fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
 pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner: ItemId) {
     let st = store.state(w, owner);
     let col = kit::column(w, parent, 6.0);
-    w.semantics(col, Semantics { role: Role::Group, name: Some(HEADING.into()), ..Default::default() });
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some(HEADING.into()),
+            ..Default::default()
+        },
+    );
     kit::label(w, col, 18.0, kit::INK, HEADING);
-    let note = w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::SAND_INK), relation::ORDER_NOTE);
-    w.semantics(note, Semantics { role: Role::Label, ..Default::default() });
+    let note = w.label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(13.0, kit::SAND_INK),
+        relation::ORDER_NOTE,
+    );
+    w.semantics(
+        note,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
     let s = st.clone();
-    kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::WARN, "colors", move |w| w.get(s.notice));
+    kit::value_label(
+        w,
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        12.0,
+        kit::WARN,
+        "colors",
+        move |w| w.get(s.notice),
+    );
     let body = kit::column(w, col, 6.0);
     w.effect(move |w| {
         let (open, _) = (w.get(st.open), w.get(st.list));
-        w.untrack(|w| if open { editor(w, body, &st, owner) } else { closed(w, body, &st) });
+        w.untrack(|w| {
+            if open {
+                editor(w, body, &st, owner)
+            } else {
+                closed(w, body, &st)
+            }
+        });
     });
 }
 
 /// Closed (RL56): one line per saved rule and "Configure color rules", which opens the editor
 /// on a copy.
 fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
-    let lines: Vec<String> = st.saved.borrow().iter().map(|r| format!("{} · {} · {}", r.name, if r.target == Target::Card { "Card" } else { "Link" }, if r.enabled { "on" } else { "off" })).collect();
+    let lines: Vec<String> = st
+        .saved
+        .borrow()
+        .iter()
+        .map(|r| {
+            format!(
+                "{} · {} · {}",
+                r.name,
+                if r.target == Target::Card {
+                    "Card"
+                } else {
+                    "Link"
+                },
+                if r.enabled { "on" } else { "off" }
+            )
+        })
+        .collect();
     for line in lines {
         kit::label(w, parent, 13.0, kit::INK, &line);
     }
@@ -524,12 +670,20 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
 /// Open (RL57): the two "Add" buttons, the rules, the status line, Apply and Discard.
 fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
     let adds = button_row(w, parent);
-    for (name, target) in [("Add card rule", Target::Card), ("Add link rule", Target::Link)] {
+    for (name, target) in [
+        ("Add card rule", Target::Card),
+        ("Add link rule", Target::Link),
+    ] {
         let s = st.clone();
         kit::boxed_button(w, adds, name, move |w| {
-            // No more than 128 rules (RL65).
             if s.draft.borrow().len() < relation::RULES_MAX {
-                edit_list(w, &s, |rules| rules.push(if target == Target::Card { Rule::card() } else { Rule::link() }));
+                edit_list(w, &s, |rules| {
+                    rules.push(if target == Target::Card {
+                        Rule::card()
+                    } else {
+                        Rule::link()
+                    })
+                });
             }
         });
     }
@@ -540,10 +694,17 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
         w.effect(move |w| {
             let _ = w.get(shape);
             w.untrack(|w| {
-                let cx = Cx { st: s.clone(), rule: i, controls: RefCell::default() };
+                let cx = Cx {
+                    st: s.clone(),
+                    rule: i,
+                    controls: RefCell::default(),
+                };
                 rule_rows(w, holder, &cx);
                 let wanted = *s.refocus.borrow();
-                if let Some(n) = wanted.filter(|k| k.0 == i).and_then(|k| cx.controls.borrow().get(&k).copied()) {
+                if let Some(n) = wanted
+                    .filter(|k| k.0 == i)
+                    .and_then(|k| cx.controls.borrow().get(&k).copied())
+                {
                     *s.refocus.borrow_mut() = None;
                     w.set_focus(Some(n));
                 }
@@ -565,20 +726,46 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
 }
 
 /// A button of rule `cx.rule` whose press edits the rule; the keyboard stays on it.
-fn press(w: &mut World, parent: NodeIdx, cx: &Cx, cond: usize, name: &'static str, label: &str, f: impl Fn(&mut Rule) + 'static) -> NodeIdx {
+fn press(
+    w: &mut World,
+    parent: NodeIdx,
+    cx: &Cx,
+    cond: usize,
+    name: &'static str,
+    label: &str,
+    f: impl Fn(&mut Rule) + 'static,
+) -> NodeIdx {
     let (st, i) = (cx.st.clone(), cx.rule);
-    let n = kit::boxed_button(w, parent, label, move |w| edit(w, &st, i, Some((i, cond, name)), &f));
+    let n = kit::boxed_button(w, parent, label, move |w| {
+        edit(w, &st, i, Some((i, cond, name)), &f)
+    });
     cx.note(cond, name, n);
     n
 }
 
 /// A dropdown of rule `cx.rule` named `name` showing `selected`; choosing entry `k` edits the
 /// rule (RL69: the shared dropdown).
-fn choose(w: &mut World, parent: NodeIdx, cx: &Cx, cond: usize, name: &'static str, options: &[&str], selected: usize, f: impl Fn(&mut Rule, usize) + 'static) -> NodeIdx {
+fn choose(
+    w: &mut World,
+    parent: NodeIdx,
+    cx: &Cx,
+    cond: usize,
+    name: &'static str,
+    options: &[&str],
+    selected: usize,
+    f: impl Fn(&mut Rule, usize) + 'static,
+) -> NodeIdx {
     let labels: Vec<Arc<str>> = options.iter().map(|o| Arc::from(*o)).collect();
     let (st, i) = (cx.st.clone(), cx.rule);
     let placeholder = options.get(selected).copied().unwrap_or_default();
-    let toggle = dropdown(w, parent, DropdownDef { name, placeholder }, move |_| labels.clone(), move |_| Some(selected), move |w, k| edit(w, &st, i, Some((i, cond, name)), |rule| f(rule, k)));
+    let toggle = dropdown(
+        w,
+        parent,
+        DropdownDef { name, placeholder },
+        move |_| labels.clone(),
+        move |_| Some(selected),
+        move |w, k| edit(w, &st, i, Some((i, cond, name)), |rule| f(rule, k)),
+    );
     kit::tip(w, toggle, name);
     cx.note(cond, name, toggle);
     toggle
@@ -586,14 +773,35 @@ fn choose(w: &mut World, parent: NodeIdx, cx: &Cx, cond: usize, name: &'static s
 
 /// A captioned one-line field of at most 128 characters, named by its caption (RL62): typing
 /// changes the draft and the status, nothing else.
-fn typed(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, value: &str, f: impl Fn(&mut Rule, &str) + 'static) -> NodeIdx {
-    // Its caption, then the old editor: 6 px inside, the editors' border, at least 30 px. Its
-    // text was 22 px, which the parity plan puts up for review; it takes the one-line editor's
-    // 16 px.
+fn typed(
+    w: &mut World,
+    parent: NodeIdx,
+    cx: &Cx,
+    name: &'static str,
+    value: &str,
+    f: impl Fn(&mut Rule, &str) + 'static,
+) -> NodeIdx {
     let col = kit::column(w, parent, 8.0);
     caption(w, col, name);
-    let field = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).min_h(30.0), kit::editor_visual(), kit::text(16.0, kit::SAND_INK), lince_content::world::FieldBinding::Local, false);
-    w.semantics(field, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    let field = w.field(
+        col,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .pad(6.0)
+            .min_h(30.0),
+        kit::editor_visual(),
+        kit::text(16.0, kit::SAND_INK),
+        lince_content::world::FieldBinding::Local,
+        false,
+    );
+    w.semantics(
+        field,
+        Semantics {
+            role: Role::TextInput,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     if let Some(fs) = w.fields.get_mut(&field) {
         fs.field.max_chars = relation::TEXT_MAX;
     }
@@ -603,7 +811,9 @@ fn typed(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, value: &st
     let previous = RefCell::new(value.to_string());
     let (st, i) = (cx.st.clone(), cx.rule);
     w.effect(move |w| {
-        let Some((text, _)) = w.field_value(field) else { return };
+        let Some((text, _)) = w.field_value(field) else {
+            return;
+        };
         if *text == **previous.borrow() {
             return;
         }
@@ -621,14 +831,39 @@ fn typed(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, value: &st
 /// One rule (RL57): its heading, name, switches, conditions and colours.
 fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     let i = cx.rule;
-    let Some(rule) = cx.st.draft.borrow().get(i).cloned() else { return };
+    let Some(rule) = cx.st.draft.borrow().get(i).cloned() else {
+        return;
+    };
     let target = rule.target;
-    kit::label(w, parent, 16.0, kit::SAND_INK, &format!("{} · {}", i + 1, if target == Target::Card { "Card" } else { "Link" }));
-    typed(w, parent, cx, "Rule name", &rule.name, |r, text| r.name = text.to_string());
+    kit::label(
+        w,
+        parent,
+        16.0,
+        kit::SAND_INK,
+        &format!(
+            "{} · {}",
+            i + 1,
+            if target == Target::Card {
+                "Card"
+            } else {
+                "Link"
+            }
+        ),
+    );
+    typed(w, parent, cx, "Rule name", &rule.name, |r, text| {
+        r.name = text.to_string()
+    });
     let actions = button_row(w, parent);
     const TOP: usize = usize::MAX;
-    press(w, actions, cx, TOP, "Enabled", if rule.enabled { "Enabled" } else { "Disabled" }, |r| r.enabled = !r.enabled);
-    // Moving and deleting change the list (RL65: they stop at the ends, ask nothing).
+    press(
+        w,
+        actions,
+        cx,
+        TOP,
+        "Enabled",
+        if rule.enabled { "Enabled" } else { "Disabled" },
+        |r| r.enabled = !r.enabled,
+    );
     for (name, by) in [("Move up", -1isize), ("Move down", 1)] {
         let st = cx.st.clone();
         kit::boxed_button(w, actions, name, move |w| {
@@ -646,7 +881,25 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
             }
         })
     });
-    press(w, parent, cx, TOP, "Match all conditions", if rule.mode == Mode::All { "Match all conditions" } else { "Match any condition" }, |r| r.mode = if r.mode == Mode::All { Mode::Any } else { Mode::All });
+    press(
+        w,
+        parent,
+        cx,
+        TOP,
+        "Match all conditions",
+        if rule.mode == Mode::All {
+            "Match all conditions"
+        } else {
+            "Match any condition"
+        },
+        |r| {
+            r.mode = if r.mode == Mode::All {
+                Mode::Any
+            } else {
+                Mode::All
+            }
+        },
+    );
     if rule.conditions.is_empty() {
         kit::label(w, parent, 13.0, kit::SAND_INK, ALWAYS);
     }
@@ -654,28 +907,65 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
         let group = boxed(w, parent);
         condition_rows(w, group, cx, c, target, condition);
     }
-    press(w, parent, cx, TOP, "Add condition", "Add condition", move |r| {
-        // No more than 32 conditions (RL65).
-        if r.conditions.len() < relation::CONDITIONS_MAX {
-            r.conditions.push(Condition::new(target));
-        }
-    });
+    press(
+        w,
+        parent,
+        cx,
+        TOP,
+        "Add condition",
+        "Add condition",
+        move |r| {
+            if r.conditions.len() < relation::CONDITIONS_MAX {
+                r.conditions.push(Condition::new(target));
+            }
+        },
+    );
     match target {
         Target::Card => {
-            colour_rows(w, parent, cx, "Card background", rule.colours.background, |c| &mut c.background);
-            colour_rows(w, parent, cx, "Card text", rule.colours.text, |c| &mut c.text);
-            colour_rows(w, parent, cx, "Card border", rule.colours.border, |c| &mut c.border);
+            colour_rows(
+                w,
+                parent,
+                cx,
+                "Card background",
+                rule.colours.background,
+                |c| &mut c.background,
+            );
+            colour_rows(w, parent, cx, "Card text", rule.colours.text, |c| {
+                &mut c.text
+            });
+            colour_rows(w, parent, cx, "Card border", rule.colours.border, |c| {
+                &mut c.border
+            });
         }
-        Target::Link => colour_rows(w, parent, cx, "Link and label", rule.colours.link, |c| &mut c.link),
+        Target::Link => colour_rows(w, parent, cx, "Link and label", rule.colours.link, |c| {
+            &mut c.link
+        }),
     }
 }
 
 /// What a condition is when its kind is chosen (RL59: a change resets it).
 fn reset(kind: usize, record: Side, target: Target) -> Condition {
     match kind {
-        0 => Condition::Quantity { record, comparison: Comparison::default(), unit: Unit::Any },
-        1 => Condition::Assertion { record, predicate: "*".into(), family: false, direction: Direction::Either, present: true, quantity: None, unit: Unit::Any },
-        _ if target == Target::Link => Condition::Link { predicate: "*".into(), family: false, quantity: None, unit: Unit::Any },
+        0 => Condition::Quantity {
+            record,
+            comparison: Comparison::default(),
+            unit: Unit::Any,
+        },
+        1 => Condition::Assertion {
+            record,
+            predicate: "*".into(),
+            family: false,
+            direction: Direction::Either,
+            present: true,
+            quantity: None,
+            unit: Unit::Any,
+        },
+        _ if target == Target::Link => Condition::Link {
+            predicate: "*".into(),
+            family: false,
+            quantity: None,
+            unit: Unit::Any,
+        },
         _ => Condition::new(target),
     }
 }
@@ -683,104 +973,276 @@ fn reset(kind: usize, record: Side, target: Target) -> Condition {
 fn comparison_mut(c: &mut Condition) -> Option<&mut Comparison> {
     match c {
         Condition::Quantity { comparison, .. } => Some(comparison),
-        Condition::Assertion { quantity, .. } | Condition::Link { quantity, .. } => quantity.as_mut(),
+        Condition::Assertion { quantity, .. } | Condition::Link { quantity, .. } => {
+            quantity.as_mut()
+        }
     }
 }
 
 fn unit_mut(c: &mut Condition) -> &mut Unit {
     match c {
-        Condition::Quantity { unit, .. } | Condition::Assertion { unit, .. } | Condition::Link { unit, .. } => unit,
+        Condition::Quantity { unit, .. }
+        | Condition::Assertion { unit, .. }
+        | Condition::Link { unit, .. } => unit,
     }
 }
 
 /// One condition (RL59).
-fn condition_rows(w: &mut World, parent: NodeIdx, cx: &Cx, c: usize, target: Target, condition: &Condition) {
+fn condition_rows(
+    w: &mut World,
+    parent: NodeIdx,
+    cx: &Cx,
+    c: usize,
+    target: Target,
+    condition: &Condition,
+) {
     let (kind, side, predicate, family, comparison, unit) = match condition {
-        Condition::Quantity { record, comparison, unit } => (0, Some(*record), None, false, Some(comparison), unit),
-        Condition::Assertion { record, predicate, family, quantity, unit, .. } => (1, Some(*record), Some(predicate), *family, quantity.as_ref(), unit),
-        Condition::Link { predicate, family, quantity, unit } => (2, None, Some(predicate), *family, quantity.as_ref(), unit),
+        Condition::Quantity {
+            record,
+            comparison,
+            unit,
+        } => (0, Some(*record), None, false, Some(comparison), unit),
+        Condition::Assertion {
+            record,
+            predicate,
+            family,
+            quantity,
+            unit,
+            ..
+        } => (
+            1,
+            Some(*record),
+            Some(predicate),
+            *family,
+            quantity.as_ref(),
+            unit,
+        ),
+        Condition::Link {
+            predicate,
+            family,
+            quantity,
+            unit,
+        } => (2, None, Some(predicate), *family, quantity.as_ref(), unit),
     };
-    let kinds: &[&str] = if target == Target::Link { &["Record quantity", "Record assertion or link", "This link's assertion"] } else { &["Record quantity", "Record assertion or link"] };
-    let start = side.unwrap_or(if target == Target::Card { Side::Record } else { Side::Source });
+    let kinds: &[&str] = if target == Target::Link {
+        &[
+            "Record quantity",
+            "Record assertion or link",
+            "This link's assertion",
+        ]
+    } else {
+        &["Record quantity", "Record assertion or link"]
+    };
+    let start = side.unwrap_or(if target == Target::Card {
+        Side::Record
+    } else {
+        Side::Source
+    });
     choose(w, parent, cx, c, "Condition", kinds, kind, move |r, k| {
         if let Some(slot) = r.conditions.get_mut(c) {
             *slot = reset(k, start, target);
         }
     });
     if let (Target::Link, Some(side)) = (target, side) {
-        choose(w, parent, cx, c, "Endpoint", &["Source Record", "Destination Record"], usize::from(side == Side::Destination), move |r, k| {
-            if let Some(Condition::Quantity { record, .. } | Condition::Assertion { record, .. }) = r.conditions.get_mut(c) {
-                *record = if k == 0 { Side::Source } else { Side::Destination };
-            }
-        });
+        choose(
+            w,
+            parent,
+            cx,
+            c,
+            "Endpoint",
+            &["Source Record", "Destination Record"],
+            usize::from(side == Side::Destination),
+            move |r, k| {
+                if let Some(
+                    Condition::Quantity { record, .. } | Condition::Assertion { record, .. },
+                ) = r.conditions.get_mut(c)
+                {
+                    *record = if k == 0 {
+                        Side::Source
+                    } else {
+                        Side::Destination
+                    };
+                }
+            },
+        );
     }
     if let Some(predicate) = predicate {
-        typed(w, parent, cx, "Concept name or UID (* matches any)", predicate, move |r, text| {
-            if let Some(Condition::Assertion { predicate, .. } | Condition::Link { predicate, .. }) = r.conditions.get_mut(c) {
-                *predicate = text.to_string();
-            }
-        });
-        press(w, parent, cx, c, "Exact concept", if family { "Concept family and counts-as" } else { "Exact concept" }, move |r| {
-            if let Some(Condition::Assertion { family, .. } | Condition::Link { family, .. }) = r.conditions.get_mut(c) {
-                *family = !*family;
-            }
-        });
+        typed(
+            w,
+            parent,
+            cx,
+            "Concept name or UID (* matches any)",
+            predicate,
+            move |r, text| {
+                if let Some(
+                    Condition::Assertion { predicate, .. } | Condition::Link { predicate, .. },
+                ) = r.conditions.get_mut(c)
+                {
+                    *predicate = text.to_string();
+                }
+            },
+        );
+        press(
+            w,
+            parent,
+            cx,
+            c,
+            "Exact concept",
+            if family {
+                "Concept family and counts-as"
+            } else {
+                "Exact concept"
+            },
+            move |r| {
+                if let Some(Condition::Assertion { family, .. } | Condition::Link { family, .. }) =
+                    r.conditions.get_mut(c)
+                {
+                    *family = !*family;
+                }
+            },
+        );
     }
-    if let Condition::Assertion { direction, present, .. } = condition {
+    if let Condition::Assertion {
+        direction, present, ..
+    } = condition
+    {
         let at = match direction {
             Direction::Outgoing => 0,
             Direction::Incoming => 1,
             Direction::Either => 2,
         };
-        choose(w, parent, cx, c, "Assertion direction", &["Outgoing", "Incoming", "Either direction"], at, move |r, k| {
-            if let Some(Condition::Assertion { direction, .. }) = r.conditions.get_mut(c) {
-                *direction = [Direction::Outgoing, Direction::Incoming, Direction::Either][k.min(2)];
-            }
-        });
-        press(w, parent, cx, c, "Has a matching assertion", if *present { "Has a matching assertion" } else { "Has no matching assertion" }, move |r| {
-            if let Some(Condition::Assertion { present, .. }) = r.conditions.get_mut(c) {
-                *present = !*present;
-            }
-        });
+        choose(
+            w,
+            parent,
+            cx,
+            c,
+            "Assertion direction",
+            &["Outgoing", "Incoming", "Either direction"],
+            at,
+            move |r, k| {
+                if let Some(Condition::Assertion { direction, .. }) = r.conditions.get_mut(c) {
+                    *direction =
+                        [Direction::Outgoing, Direction::Incoming, Direction::Either][k.min(2)];
+                }
+            },
+        );
+        press(
+            w,
+            parent,
+            cx,
+            c,
+            "Has a matching assertion",
+            if *present {
+                "Has a matching assertion"
+            } else {
+                "Has no matching assertion"
+            },
+            move |r| {
+                if let Some(Condition::Assertion { present, .. }) = r.conditions.get_mut(c) {
+                    *present = !*present;
+                }
+            },
+        );
     }
     if kind != 0 {
-        // Turning it on starts at "At least" 0 (RL60).
-        press(w, parent, cx, c, "Quantity comparison: on", if comparison.is_some() { "Quantity comparison: on" } else { "Quantity comparison: off" }, move |r| {
-            if let Some(Condition::Assertion { quantity, .. } | Condition::Link { quantity, .. }) = r.conditions.get_mut(c) {
-                *quantity = if quantity.is_some() { None } else { Some(Comparison::default()) };
-            }
-        });
+        press(
+            w,
+            parent,
+            cx,
+            c,
+            "Quantity comparison: on",
+            if comparison.is_some() {
+                "Quantity comparison: on"
+            } else {
+                "Quantity comparison: off"
+            },
+            move |r| {
+                if let Some(
+                    Condition::Assertion { quantity, .. } | Condition::Link { quantity, .. },
+                ) = r.conditions.get_mut(c)
+                {
+                    *quantity = if quantity.is_some() {
+                        None
+                    } else {
+                        Some(Comparison::default())
+                    };
+                }
+            },
+        );
     }
     if let Some(comparison) = comparison {
         let labels: Vec<&str> = Operator::ALL.iter().map(|o| o.label()).collect();
-        let at = Operator::ALL.iter().position(|o| *o == comparison.operator).unwrap_or(0);
-        choose(w, parent, cx, c, "Quantity comparison", &labels, at, move |r, k| {
-            if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
-                comparison.operator = Operator::ALL[k.min(Operator::ALL.len() - 1)];
-            }
-        });
+        let at = Operator::ALL
+            .iter()
+            .position(|o| *o == comparison.operator)
+            .unwrap_or(0);
+        choose(
+            w,
+            parent,
+            cx,
+            c,
+            "Quantity comparison",
+            &labels,
+            at,
+            move |r, k| {
+                if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
+                    comparison.operator = Operator::ALL[k.min(Operator::ALL.len() - 1)];
+                }
+            },
+        );
         let between = comparison.operator == Operator::Between;
-        typed(w, parent, cx, if between { "From" } else { "Quantity" }, &comparison.value, move |r, text| {
-            if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
-                comparison.value = text.to_string();
-            }
-        });
+        typed(
+            w,
+            parent,
+            cx,
+            if between { "From" } else { "Quantity" },
+            &comparison.value,
+            move |r, text| {
+                if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
+                    comparison.value = text.to_string();
+                }
+            },
+        );
         if between {
             typed(w, parent, cx, "To", &comparison.upper, move |r, text| {
                 if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
                     comparison.upper = text.to_string();
                 }
             });
-            press(w, parent, cx, c, "Include lower endpoint", if comparison.include_lower { "Include lower endpoint" } else { "Exclude lower endpoint" }, move |r| {
-                if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
-                    comparison.include_lower = !comparison.include_lower;
-                }
-            });
-            press(w, parent, cx, c, "Include upper endpoint", if comparison.include_upper { "Include upper endpoint" } else { "Exclude upper endpoint" }, move |r| {
-                if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
-                    comparison.include_upper = !comparison.include_upper;
-                }
-            });
+            press(
+                w,
+                parent,
+                cx,
+                c,
+                "Include lower endpoint",
+                if comparison.include_lower {
+                    "Include lower endpoint"
+                } else {
+                    "Exclude lower endpoint"
+                },
+                move |r| {
+                    if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
+                        comparison.include_lower = !comparison.include_lower;
+                    }
+                },
+            );
+            press(
+                w,
+                parent,
+                cx,
+                c,
+                "Include upper endpoint",
+                if comparison.include_upper {
+                    "Include upper endpoint"
+                } else {
+                    "Exclude upper endpoint"
+                },
+                move |r| {
+                    if let Some(comparison) = r.conditions.get_mut(c).and_then(comparison_mut) {
+                        comparison.include_upper = !comparison.include_upper;
+                    }
+                },
+            );
         }
     }
     let at = match unit {
@@ -788,34 +1250,65 @@ fn condition_rows(w: &mut World, parent: NodeIdx, cx: &Cx, c: usize, target: Tar
         Unit::Unitless => 1,
         Unit::Exact(_) => 2,
     };
-    choose(w, parent, cx, c, "Unit filter", &["Any unit", "Unitless only", "Specific unit"], at, move |r, k| {
-        if let Some(condition) = r.conditions.get_mut(c) {
-            let unit = unit_mut(condition);
-            *unit = match k {
-                0 => Unit::Any,
-                1 => Unit::Unitless,
-                _ if matches!(unit, Unit::Exact(_)) => unit.clone(),
-                _ => Unit::Exact(String::new()),
-            };
-        }
-    });
-    if let Unit::Exact(name) = unit {
-        typed(w, parent, cx, "Unit name or UID (no conversion)", name, move |r, text| {
+    choose(
+        w,
+        parent,
+        cx,
+        c,
+        "Unit filter",
+        &["Any unit", "Unitless only", "Specific unit"],
+        at,
+        move |r, k| {
             if let Some(condition) = r.conditions.get_mut(c) {
-                *unit_mut(condition) = Unit::Exact(text.to_string());
+                let unit = unit_mut(condition);
+                *unit = match k {
+                    0 => Unit::Any,
+                    1 => Unit::Unitless,
+                    _ if matches!(unit, Unit::Exact(_)) => unit.clone(),
+                    _ => Unit::Exact(String::new()),
+                };
             }
-        });
+        },
+    );
+    if let Unit::Exact(name) = unit {
+        typed(
+            w,
+            parent,
+            cx,
+            "Unit name or UID (no conversion)",
+            name,
+            move |r, text| {
+                if let Some(condition) = r.conditions.get_mut(c) {
+                    *unit_mut(condition) = Unit::Exact(text.to_string());
+                }
+            },
+        );
     }
-    press(w, parent, cx, c, "Remove condition", "Remove condition", move |r| {
-        if c < r.conditions.len() {
-            r.conditions.remove(c);
-        }
-    });
+    press(
+        w,
+        parent,
+        cx,
+        c,
+        "Remove condition",
+        "Remove condition",
+        move |r| {
+            if c < r.conditions.len() {
+                r.conditions.remove(c);
+            }
+        },
+    );
 }
 
 /// A colour of a rule (RL37, RL61): "Unchanged", "Specific color" with its picker, or a theme
 /// colour.
-fn colour_rows(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, colour: Option<Colour>, slot: fn(&mut Colours) -> &mut Option<Colour>) {
+fn colour_rows(
+    w: &mut World,
+    parent: NodeIdx,
+    cx: &Cx,
+    name: &'static str,
+    colour: Option<Colour>,
+    slot: fn(&mut Colours) -> &mut Option<Colour>,
+) {
     caption(w, parent, name);
     let mut options = vec!["Unchanged", "Specific color"];
     options.extend(relation::TOKENS);
@@ -824,15 +1317,23 @@ fn colour_rows(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, colo
         Some(Colour::Specific(_)) => 1,
         Some(Colour::Token(t)) => 2 + t as usize,
     };
-    choose(w, parent, cx, usize::MAX, name, &options, at, move |r, k| {
-        *slot(&mut r.colours) = match k {
-            0 => None,
-            1 => Some(relation::SPECIFIC_START),
-            k => Some(Colour::Token((k - 2).min(relation::TOKENS.len() - 1) as u8)),
-        };
-    });
+    choose(
+        w,
+        parent,
+        cx,
+        usize::MAX,
+        name,
+        &options,
+        at,
+        move |r, k| {
+            *slot(&mut r.colours) = match k {
+                0 => None,
+                1 => Some(relation::SPECIFIC_START),
+                k => Some(Colour::Token((k - 2).min(relation::TOKENS.len() - 1) as u8)),
+            };
+        },
+    );
     if let Some(Colour::Specific(start)) = colour {
-        // The picker sets the draft as the colour is picked; nothing is built again.
         let value = w.signal(start);
         lince_controls::colour::colour_picker(w, parent, name, value, true);
         let (st, i) = (cx.st.clone(), cx.rule);
@@ -853,28 +1354,68 @@ fn colour_rows(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, colo
     }
 }
 
-// ---- the window and the hosted parts ---------------------------------------------------------
-
 /// The rules' window (`Kind::Rules`): the editor of its Area's rules, scrolling, with "Remove".
 pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         store.windows.borrow_mut().insert(item, def.owner);
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), kit::castle_visual());
-        w.semantics(frame, Semantics { role: Role::Group, name: Some("Relation Castle".into()), ..Default::default() });
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(8.0)
+                .clip(),
+            kit::castle_visual(),
+        );
+        w.semantics(
+            frame,
+            Semantics {
+                role: Role::Group,
+                name: Some("Relation Castle".into()),
+                ..Default::default()
+            },
+        );
         let header = kit::row(w, frame, 12.0);
-        let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Relation Castle");
-        w.semantics(title, Semantics { role: Role::Label, name: Some("Relation Castle".into()), ..Default::default() });
+        let title = w.label(
+            header,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            kit::text(22.0, kit::INK),
+            "Relation Castle",
+        );
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some("Relation Castle".into()),
+                ..Default::default()
+            },
+        );
         w.rows.handlers.entry(title).or_default().drag = true;
-        kit::named_button(w, header, kit::tr(kit::Tr::Remove), "Remove this Castle from the workspace", move |w| w.remove(&[item]));
-        let body = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+        kit::named_button(
+            w,
+            header,
+            kit::tr(kit::Tr::Remove),
+            "Remove this Castle from the workspace",
+            move |w| w.remove(&[item]),
+        );
+        let body = w.node(
+            frame,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(8.0)
+                .scroll_y(),
+            Visual::NONE,
+        );
         match def.owner.filter(|o| w.items.contains_key(o)) {
             Some(owner) => {
                 kit::named_button(w, header, "Protein", CONFIGURE_PROTEIN, move |w| {
                     let (name, scope) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
                     w.emit(scope, name, Rc::new(owner));
                 });
-                // The Area's own Protein controls (its status, "Stop Protein", the row template,
-                // "Change presentation"), built by the component that owns them.
                 if let Some(controls) = w.ext::<lince_component_hosts::ProteinControls>() {
                     let part = kit::column(w, body, 4.0);
                     (controls.0)(w, part, owner);
@@ -892,7 +1433,12 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
 /// Protein" opens the query editor on it (PC72, EM28); with arrows, "Configure color rules"
 /// opens the rules' window (RL56).
 pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool) {
-    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().gap(12.0), Visual::NONE);
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row().gap(12.0),
+        Visual::NONE,
+    );
     kit::boxed_button(w, row, CONFIGURE_PROTEIN, move |w| {
         let (name, scope) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
         w.emit(scope, name, Rc::new(area));
@@ -903,9 +1449,7 @@ pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool)
             w.emit(scope, name, Rc::new(area));
         });
     }
-    // Its cards' extension columns (RX3).
     crate::columns::add_button(w, row, area);
-    // Its own settings (the Protein Area's controls and these rules), in the same window.
     kit::boxed_button(w, row, AREA_SETTINGS, move |w| {
         let (name, scope) = (w.rt.event_name(EDIT_RULES), w.rt.root());
         w.emit(scope, name, Rc::new(area));
@@ -918,21 +1462,56 @@ mod tests {
 
     fn rows(rows: Value) -> RelationRows {
         let rows: Vec<Value> = rows.as_array().cloned().unwrap_or_default();
-        let ids = rows.iter().enumerate().filter_map(|(i, r)| Some((Arc::from(r["uid"].as_str()?), i as u64 + 1))).collect();
-        RelationRows { rows: Arc::new(rows), ids: Arc::new(ids) }
+        let ids = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| Some((Arc::from(r["uid"].as_str()?), i as u64 + 1)))
+            .collect();
+        RelationRows {
+            rows: Arc::new(rows),
+            ids: Arc::new(ids),
+        }
     }
 
     #[test]
     fn the_colour_query_adds_what_the_rules_read() {
         let mut family = Rule::link();
-        family.conditions = vec![Condition::Link { predicate: " supplies ".into(), family: true, quantity: None, unit: Unit::Any }];
-        let q = colour_query(&json!({ "source": "record", "fields": ["head"], "arrange": { "x": 1 }, "limit": 100 }), &[family]).expect("a Record query");
-        assert_eq!(q["fields"], json!(["head", "uid", "links", "quantity", "unit", "relation_context"]));
-        assert_eq!(q["include"]["relation_context"]["families"], json!(["supplies"]));
+        family.conditions = vec![Condition::Link {
+            predicate: " supplies ".into(),
+            family: true,
+            quantity: None,
+            unit: Unit::Any,
+        }];
+        let q = colour_query(
+            &json!({ "source": "record", "fields": ["head"], "arrange": { "x": 1 }, "limit": 100 }),
+            &[family],
+        )
+        .expect("a Record query");
+        assert_eq!(
+            q["fields"],
+            json!([
+                "head",
+                "uid",
+                "links",
+                "quantity",
+                "unit",
+                "relation_context"
+            ])
+        );
+        assert_eq!(
+            q["include"]["relation_context"]["families"],
+            json!(["supplies"])
+        );
         assert_eq!(q["include"]["links"]["direction"], json!("both"));
         assert!(q.get("arrange").is_none() && q["limit"] == json!(100));
-        assert!(colour_query(&json!({ "source": "assertion" }), &[]).is_none(), "only Record queries");
-        assert!(colour_query(&json!("kind_eq: task"), &[]).is_none(), "a query that is not a Protein");
+        assert!(
+            colour_query(&json!({ "source": "assertion" }), &[]).is_none(),
+            "only Record queries"
+        );
+        assert!(
+            colour_query(&json!("kind_eq: task"), &[]).is_none(),
+            "a query that is not a Protein"
+        );
     }
 
     #[test]
@@ -942,25 +1521,46 @@ mod tests {
             { "uid": "b", "quantity": "3", "links": [{ "uid": "l1", "from": "a", "to": "b", "kind": "supplies" }, { "uid": "l2", "from": "b", "to": "gone", "kind": "x" }], "relation_context": { "assertions": [] } },
         ]));
         let mut card = Rule::card();
-        card.conditions = vec![Condition::Quantity { record: Side::Record, comparison: Comparison { operator: Operator::AtLeast, value: "10".into(), ..Comparison::default() }, unit: Unit::Any }];
-        card.colours = Colours { background: Some(Colour::Specific([255, 0, 0, 255])), border: Some(Colour::Token(4)), ..Colours::default() };
+        card.conditions = vec![Condition::Quantity {
+            record: Side::Record,
+            comparison: Comparison {
+                operator: Operator::AtLeast,
+                value: "10".into(),
+                ..Comparison::default()
+            },
+            unit: Unit::Any,
+        }];
+        card.colours = Colours {
+            background: Some(Colour::Specific([255, 0, 0, 255])),
+            border: Some(Colour::Token(4)),
+            ..Colours::default()
+        };
         let tints = tints(&[card, Rule::link()], &data);
         assert_eq!(tints.cards.len(), 1, "only the Record that matches");
         let a = tints.cards[&1];
-        assert_eq!((a.background, a.text, a.border), (Some(rgba(255, 0, 0, 255)), None, Some(rgba(185, 28, 28, 255))));
-        // The link among members, under both orders of its ends; the one to a Record that is not
-        // a member is left out.
+        assert_eq!(
+            (a.background, a.text, a.border),
+            (
+                Some(rgba(255, 0, 0, 255)),
+                None,
+                Some(rgba(185, 28, 28, 255))
+            )
+        );
         let accent = literal(Colour::Token(2));
         assert_eq!(tints.links.len(), 2);
-        assert_eq!((tints.links[&(1, 2)], tints.links[&(2, 1)]), (accent, accent));
-        // Its name, once, in its own direction (the label on its arrow).
+        assert_eq!(
+            (tints.links[&(1, 2)], tints.links[&(2, 1)]),
+            (accent, accent)
+        );
         assert_eq!(tints.names.len(), 1);
         assert_eq!(&*tints.names[&(1, 2)], "supplies");
     }
 
     #[test]
     fn rules_that_are_off_colour_nothing() {
-        let data = rows(json!([{ "uid": "a", "quantity": "1", "links": [], "relation_context": { "assertions": [] } }]));
+        let data = rows(
+            json!([{ "uid": "a", "quantity": "1", "links": [], "relation_context": { "assertions": [] } }]),
+        );
         let mut off = Rule::card();
         off.enabled = false;
         assert_eq!(tints(&[off], &data), AreaTints::default());

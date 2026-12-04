@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn dependency, fn revision, fn conditional.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -45,7 +43,7 @@ fn revision(
         expected_revision: fixture.revision,
         request_id: request.into(),
         draft: TransferDraftRevisionInput {
-                        public_history: None,
+            public_history: None,
             creator: owner.uid.clone(),
             slug: None,
             head: request.into(),

@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn number, fn now, fn level.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 248, 278.
 
 #![cfg(test)]
 
@@ -493,7 +489,11 @@ async fn frequency_permission_alone_cannot_author_commands() {
     let role = store::auth::ensure_role(&engine.store.pool, "rule-author")
         .await
         .unwrap();
-    for (subject, action) in [("frequency", "create"), ("record", "update"), ("record", "read")] {
+    for (subject, action) in [
+        ("frequency", "create"),
+        ("record", "update"),
+        ("record", "read"),
+    ] {
         let permission = store::auth::ensure_permission(&engine.store.pool, subject, action)
             .await
             .unwrap();

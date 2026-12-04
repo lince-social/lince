@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: const NAMESPACE, const DOMAIN, struct SourceRequest, struct RecordedClock.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 44.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 9, 10,
-//   14, 15, 16, 17, 18, 19, 24, 25, 26, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites source_key:
-//   String (44).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

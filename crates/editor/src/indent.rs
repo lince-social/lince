@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn changes, mod tests.
-// BeautifulRust (baseline lines):
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   changes:outdent (4).
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 4.
 
 use ropey::Rope;
 

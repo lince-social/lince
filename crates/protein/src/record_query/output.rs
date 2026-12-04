@@ -55,7 +55,6 @@ pub(super) fn counts(
             for row in selected {
                 budget.step()?;
                 let concept = prepared.identity_concepts.get(row.uid.as_str()).copied();
-                // Named concepts sort by UID, with the ungrouped count last.
                 increment(groups.entry((concept.is_none(), concept)).or_default())?;
             }
             groups
@@ -102,7 +101,6 @@ pub(super) fn order_records(
         .and_then(|value| value.checked_mul(order.len().max(1)))
         .ok_or(QueryError::LimitExceeded)?;
     budget.steps(comparisons)?;
-    // The caller selects rows from a UID-keyed BTreeMap.
     if !order.is_empty() {
         rows.sort_unstable_by(|left, right| {
             for &key in order {

@@ -136,8 +136,6 @@ pub fn search(
     let mut frontier = 0..1;
     for depth in 0..=policy.max_depth {
         let next = trails.len();
-        // The frontier holds the appended range from the preceding level.
-        // Ordered parent routes and ordered neighbors produce ordered children.
         for parent in frontier {
             let step = trails[parent];
             let last = step.identity;
@@ -203,7 +201,6 @@ impl Step<'_> {
             unilateral: self.unilateral,
         };
         path.identities.push(self.identity.clone());
-        // Every parent index was assigned before its child was appended.
         while let Some((parent, edge)) = self.incoming {
             self = trail[parent];
             path.identities.push(self.identity.clone());

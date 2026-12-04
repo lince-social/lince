@@ -1,19 +1,4 @@
 // non-lean-yet
-// Scope: fn read, fn write, fn uri, fn position.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 144, 162.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 101.
-// - [Clippy: clippy::collapsible_if] this `if` statement can be collapsed. Sites 28.
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   27, 37, 62, 69.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 66, 83, 113, 122.
-// - [Clippy: clippy::redundant_clone] Move or borrow at the marked sites and check later uses.
-//   Sites 162.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 66, 72,
-//   83, 113, 122.
 
 use std::{ops::Range, path::Path};
 

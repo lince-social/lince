@@ -1,30 +1,78 @@
 //! Converts permitted Transfer projections into private simulation drafts.
+use ::simulation::assumptions::TransferSource;
 use lince_component_hosts::TransferSimulationRequest as Request;
 use lince_spaces::simulation::Draft;
 use serde_json::Value;
-use ::simulation::assumptions::TransferSource;
 
 #[derive(serde::Serialize)]
 struct Terms {
-    loan: Option<::simulation::loans::Timing>, title: String, person: String,
-    record: String, amount: String, hours: String, unit: String, incoming: bool, source: Option<TransferSource>,
+    loan: Option<::simulation::loans::Timing>,
+    title: String,
+    person: String,
+    record: String,
+    amount: String,
+    hours: String,
+    unit: String,
+    incoming: bool,
+    source: Option<TransferSource>,
 }
 pub(super) fn draft(request: Request) -> ::simulation::Result<Draft> {
-    let now=nucleus::execution::now().timestamp_millis();
+    let now = nucleus::execution::now().timestamp_millis();
     match request {
-        Request::Balance(balance)=>prepare_balance(&balance,now),
-        Request::Group{rows,root,person}=>prepare_balance(&group_balance(&rows,&root,&person)?,now),
-        Request::Promise{transfer,promise_uid,person,shared,assumption,loan}=>{
-            let promises=transfer["promises"].as_array().ok_or("Transfer items unavailable")?;
-            let promise=promises.iter().find(|p|p["uid"]==promise_uid).ok_or("The selected item is no longer available")?;
-            let shared=shared.map(|s|nucleus::simulation::sharing::Shared::parse(&s).ok_or("Invalid shared simulation")).transpose()?;
-            if shared.as_ref().is_some_and(|s|assumption>=s.assumptions.len()){return Err("Choose a shared assumption".into());}
-            let mut draft=prepare(&transfer,promise,&person,shared.as_ref().map(|s|(s,assumption)),loan)?;
-            if let Some(shared)=shared{
-                for (i,a) in shared.assumptions.iter().enumerate().filter(|(i,_)|*i!=assumption) {
-                    let other=promises.iter().find(|p|p["uid"]==a.source.promise).ok_or("Shared Transfer item unavailable")?;
-                    if other["giver"]==person || other["receiver"]==person {
-                        draft.assumptions.extend(prepare(&transfer,other,&person,Some((&shared,i)),false)?.assumptions);
+        Request::Balance(balance) => prepare_balance(&balance, now),
+        Request::Group { rows, root, person } => {
+            prepare_balance(&group_balance(&rows, &root, &person)?, now)
+        }
+        Request::Promise {
+            transfer,
+            promise_uid,
+            person,
+            shared,
+            assumption,
+            loan,
+        } => {
+            let promises = transfer["promises"]
+                .as_array()
+                .ok_or("Transfer items unavailable")?;
+            let promise = promises
+                .iter()
+                .find(|p| p["uid"] == promise_uid)
+                .ok_or("The selected item is no longer available")?;
+            let shared = shared
+                .map(|s| {
+                    nucleus::simulation::sharing::Shared::parse(&s)
+                        .ok_or("Invalid shared simulation")
+                })
+                .transpose()?;
+            if shared
+                .as_ref()
+                .is_some_and(|s| assumption >= s.assumptions.len())
+            {
+                return Err("Choose a shared assumption".into());
+            }
+            let mut draft = prepare(
+                &transfer,
+                promise,
+                &person,
+                shared.as_ref().map(|s| (s, assumption)),
+                loan,
+            )?;
+            if let Some(shared) = shared {
+                for (i, a) in shared
+                    .assumptions
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != assumption)
+                {
+                    let other = promises
+                        .iter()
+                        .find(|p| p["uid"] == a.source.promise)
+                        .ok_or("Shared Transfer item unavailable")?;
+                    if other["giver"] == person || other["receiver"] == person {
+                        draft.assumptions.extend(
+                            prepare(&transfer, other, &person, Some((&shared, i)), false)?
+                                .assumptions,
+                        );
                     }
                 }
             }
@@ -348,4 +396,3 @@ fn prepare_balance(balance: &Value, now: i64) -> simulation::Result<Draft> {
         ..Default::default()
     })
 }
-

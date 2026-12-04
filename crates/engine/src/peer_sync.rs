@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: struct Page.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 127.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 123.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 123.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 10, 31, 139.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 4.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   4, 5, 6, 10, 31, 139.
 
 use crate::sync::OpBatch;
 use crate::{Engine, EngineError};
@@ -24,23 +11,57 @@ pub struct Page {
 impl Engine {
     pub async fn export_conversation_page(
         &self,
-        authenticated:&str,
-        root:&str,
-        vector:&[store::sync_ops::VectorEntry],
-        limit:i64,
-    )->Result<Page,EngineError> {
-        if vector.len()>4096 || vector.iter().any(|entry|entry.actor_cell.len()>200) {return Err(EngineError::Consequence("The conversation vector exceeds its bounds".into()));}
-        if !store::replica::is_accepted(&self.store.pool,root,authenticated).await? {return Err(EngineError::Forbidden("No accepted conversation grant".into()));}
-        let local=store::organs::local(&self.store.pool).await?.ok_or_else(||EngineError::Consequence("No local Organ".into()))?.uid;
-        let rows=store::sync_ops::ops_missing_from_vector_in_root(&self.store.pool,root,vector,limit.clamp(1,2000)).await?;
-        let head=rows.last().map_or(0,|row|row.seq);
-        let mut permitted=Vec::new();
-        let hidden=self.outgoing_hidden_from_organ(authenticated).await?;
+        authenticated: &str,
+        root: &str,
+        vector: &[store::sync_ops::VectorEntry],
+        limit: i64,
+    ) -> Result<Page, EngineError> {
+        if vector.len() > 4096 || vector.iter().any(|entry| entry.actor_cell.len() > 200) {
+            return Err(EngineError::Consequence(
+                "The conversation vector exceeds its bounds".into(),
+            ));
+        }
+        if !store::replica::is_accepted(&self.store.pool, root, authenticated).await? {
+            return Err(EngineError::Forbidden(
+                "No accepted conversation grant".into(),
+            ));
+        }
+        let local = store::organs::local(&self.store.pool)
+            .await?
+            .ok_or_else(|| EngineError::Consequence("No local Organ".into()))?
+            .uid;
+        let rows = store::sync_ops::ops_missing_from_vector_in_root(
+            &self.store.pool,
+            root,
+            vector,
+            limit.clamp(1, 2000),
+        )
+        .await?;
+        let head = rows.last().map_or(0, |row| row.seq);
+        let mut permitted = Vec::new();
+        let hidden = self.outgoing_hidden_from_organ(authenticated).await?;
         for row in rows {
-            if authenticated!=local && (nucleus::social::private_sync_field(&row.tbl,&row.field) || store::visibility::op_hidden_from(&self.store.pool,&hidden,&row.tbl,&row.uid).await?) {continue;}
+            if authenticated != local
+                && (nucleus::social::private_sync_field(&row.tbl, &row.field)
+                    || store::visibility::op_hidden_from(
+                        &self.store.pool,
+                        &hidden,
+                        &row.tbl,
+                        &row.uid,
+                    )
+                    .await?)
+            {
+                continue;
+            }
             permitted.push(row);
         }
-        Ok(Page {batch:OpBatch {from_organ:local,ops:self.hydrate_ops(permitted).await?},head})
+        Ok(Page {
+            batch: OpBatch {
+                from_organ: local,
+                ops: self.hydrate_ops(permitted).await?,
+            },
+            head,
+        })
     }
 
     pub async fn export_sync_page(
@@ -49,8 +70,10 @@ impl Engine {
         vector: &[store::sync_ops::VectorEntry],
         limit: i64,
     ) -> Result<Page, EngineError> {
-        if vector.len() > 4096 || vector.iter().any(|entry|entry.actor_cell.len() > 200) {
-            return Err(EngineError::Consequence("The sync version vector exceeds its bounds".into()));
+        if vector.len() > 4096 || vector.iter().any(|entry| entry.actor_cell.len() > 200) {
+            return Err(EngineError::Consequence(
+                "The sync version vector exceeds its bounds".into(),
+            ));
         }
         let local = store::organs::local(&self.store.pool)
             .await?
@@ -98,7 +121,7 @@ impl Engine {
                 limit.clamp(1, 2000),
             )
             .await?
-        } else if contact.as_ref().is_some_and(|contact|contact.sync_out) {
+        } else if contact.as_ref().is_some_and(|contact| contact.sync_out) {
             store::sync_ops::ops_missing_from_vector(
                 &self.store.pool,
                 &local,
@@ -115,12 +138,21 @@ impl Engine {
         let rows = store::sync_ops::narrow_ops_to_scope(rows, scope.as_deref(), &links);
         let hidden = self.outgoing_hidden_from_organ(authenticated).await?;
         let moved = store::record_move::to_contact(&self.store.pool, authenticated).await?;
-        let waiting = store::record_move::waiting_for_contact(&self.store.pool, authenticated).await?;
+        let waiting =
+            store::record_move::waiting_for_contact(&self.store.pool, authenticated).await?;
         let mut visible = Vec::new();
         for row in rows {
-            let records = store::visibility::records_of_op(&self.store.pool, &row.tbl, &row.uid).await?;
-            if records.iter().any(|r|waiting.contains(r)) { continue; }
-            if row.tbl == "record" && row.kind == store::sync_ops::OpKind::Tombstone.as_str() && moved.contains(&row.uid) { continue; }
+            let records =
+                store::visibility::records_of_op(&self.store.pool, &row.tbl, &row.uid).await?;
+            if records.iter().any(|r| waiting.contains(r)) {
+                continue;
+            }
+            if row.tbl == "record"
+                && row.kind == store::sync_ops::OpKind::Tombstone.as_str()
+                && moved.contains(&row.uid)
+            {
+                continue;
+            }
             if local != authenticated && nucleus::social::private_sync_field(&row.tbl, &row.field) {
                 continue;
             }
@@ -139,14 +171,26 @@ impl Engine {
                     .await?,
             );
         }
-        let mut batch = OpBatch { from_organ: local.clone(), ops };
+        let mut batch = OpBatch {
+            from_organ: local.clone(),
+            ops,
+        };
         if crate::social::history::bound_sync_page(&mut batch, 15 * 1024 * 1024)?
             && batch.ops.len() < general_count
         {
             head = if let Some(last) = batch.ops.last() {
-                store::sqlx::query_scalar::<_, Option<i64>>("SELECT MAX(seq) FROM sync_op WHERE organ_uid=? AND actor_cell=? AND hlc=?")
-                    .bind(&local).bind(&last.actor_cell).bind(last.hlc).fetch_one(&self.store.pool).await?.unwrap_or(0)
-            } else { 0 };
+                store::sqlx::query_scalar::<_, Option<i64>>(
+                    "SELECT MAX(seq) FROM sync_op WHERE organ_uid=? AND actor_cell=? AND hlc=?",
+                )
+                .bind(&local)
+                .bind(&last.actor_cell)
+                .bind(last.hlc)
+                .fetch_one(&self.store.pool)
+                .await?
+                .unwrap_or(0)
+            } else {
+                0
+            };
         }
         Ok(Page { batch, head })
     }
@@ -165,17 +209,21 @@ impl Engine {
         let ours = store::organs::local(&self.store.pool)
             .await?
             .is_some_and(|organ| organ.uid == authenticated);
-        let contact=store::organs::contact(&self.store.pool,authenticated).await?;
+        let contact = store::organs::contact(&self.store.pool, authenticated).await?;
         if !ours
-            && contact.as_ref().is_none_or(|contact| contact.trust != "known")
+            && contact
+                .as_ref()
+                .is_none_or(|contact| contact.trust != "known")
         {
             return Err(EngineError::Conflict {
                 code: "not_known",
                 message: "sync requires a known, unblocked Organ".into(),
             });
         }
-        if !ours && contact.as_ref().is_some_and(|contact|!contact.sync_in) {
-            Err(EngineError::Forbidden("General replication from this contact is disabled".into()))
+        if !ours && contact.as_ref().is_some_and(|contact| !contact.sync_in) {
+            Err(EngineError::Forbidden(
+                "General replication from this contact is disabled".into(),
+            ))
         } else {
             self.import_op_batch(batch).await
         }

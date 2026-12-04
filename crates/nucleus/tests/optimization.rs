@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn variable, fn constraint, fn solve, fn minimizes_cost_and_rechecks_the_known_optimum.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 52, 53, 121, 130.
 
 #![cfg(test)]
 

@@ -98,7 +98,15 @@ impl Txn {
 
     /// Whether the transaction changes nothing (it may still acknowledge input).
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none() && self.access.is_empty() && self.tab_out.is_none()
+        self.items.is_empty()
+            && self.shell.is_empty()
+            && self.font_defs.is_empty()
+            && self.glyph_defs.is_empty()
+            && self.focused.is_none()
+            && self.focus_change.is_none()
+            && self.ime.is_none()
+            && self.access.is_empty()
+            && self.tab_out.is_none()
     }
 }
 
@@ -145,11 +153,28 @@ pub struct ItemUpdate {
 #[derive(Debug)]
 pub enum ChunkPatch {
     /// Sets or replaces the summary chunk (frame plus title, C3).
-    Summary { range: ArenaRange, bounds: Rect, flags: u32, glyph_uses: Option<GlyphUses> },
+    Summary {
+        range: ArenaRange,
+        bounds: Rect,
+        flags: u32,
+        glyph_uses: Option<GlyphUses>,
+    },
     /// Replaces Live chunk `slot`; the chunk count is unchanged (the Stage patches one command).
-    Replace { slot: u32, range: ArenaRange, bounds: Rect, flags: u32, glyph_uses: Option<GlyphUses> },
+    Replace {
+        slot: u32,
+        range: ArenaRange,
+        bounds: Rect,
+        flags: u32,
+        glyph_uses: Option<GlyphUses>,
+    },
     /// Inserts a Live chunk at `at`.
-    Insert { at: u32, range: ArenaRange, bounds: Rect, flags: u32, glyph_uses: Option<GlyphUses> },
+    Insert {
+        at: u32,
+        range: ArenaRange,
+        bounds: Rect,
+        flags: u32,
+        glyph_uses: Option<GlyphUses>,
+    },
     /// Removes Live chunk `slot`.
     Remove { slot: u32 },
 }
@@ -164,9 +189,18 @@ pub enum PropPatch {
     /// for the item's own space): `xf` is the 2×3 affine node-local → parent-local, column major
     /// `[c0.x, c0.y, c1.x, c1.y, t.x, t.y]`; `flags` from [`crate::gpu::inner_flags`]. A parent is
     /// added before its children (in the same or an earlier transaction).
-    Add { slot: u32, parent: u32, xf: [f32; 6], flags: u32, opacity: f32 },
+    Add {
+        slot: u32,
+        parent: u32,
+        xf: [f32; 6],
+        flags: u32,
+        opacity: f32,
+    },
     /// New local transform of an existing node.
-    SetLocal { slot: u32, xf: [f32; 6] },
+    SetLocal {
+        slot: u32,
+        xf: [f32; 6],
+    },
     /// The Stage turns node `slot` at a constant rate (stage DS-94): at time `t` its local
     /// transform is `xf` — the transform at `epoch`, as [`PropPatch::SetLocal`]'s — turned by
     /// `rate` × (`t` − `epoch`) radians about `pivot` (in the parent node's space; a positive
@@ -184,7 +218,15 @@ pub enum PropPatch {
     /// and radius are written in the dial's turn and are always exactly upright).
     /// A `rate` of 0 (or one that is no number) leaves the node at `xf`. A later `SetLocal`,
     /// `Spin` or `Remove` of the slot replaces it.
-    Spin { slot: u32, xf: [f32; 6], pivot: [f32; 2], rate: f64, epoch: Ns, radius: f32, upright: bool },
+    Spin {
+        slot: u32,
+        xf: [f32; 6],
+        pivot: [f32; 2],
+        rate: f64,
+        epoch: Ns,
+        radius: f32,
+        upright: bool,
+    },
     /// The Stage eases node `slot` to its place (stage DS-131): its local transform goes from
     /// `from` to `to` (each as [`PropPatch::SetLocal`]'s) and its opacity from `opacity[0]` to
     /// `opacity[1]`, on a critically damped spring of frequency `omega` (per second, 1–120) that
@@ -197,33 +239,71 @@ pub enum PropPatch {
     /// from the clock each time; nothing is encoded again, nothing runs once it has arrived,
     /// and a node nobody can see takes its end at once. A later `SetLocal`, `Spin`, `Ease` or
     /// `Remove` of the slot replaces it; the node keeps `opacity[1]` afterwards.
-    Ease { slot: u32, from: [f32; 6], to: [f32; 6], opacity: [f32; 2], omega: f32, epoch: Ns, reach: f32 },
+    Ease {
+        slot: u32,
+        from: [f32; 6],
+        to: [f32; 6],
+        opacity: [f32; 2],
+        omega: f32,
+        epoch: Ns,
+        reach: f32,
+    },
     /// New opacity of an existing node.
-    SetOpacity { slot: u32, opacity: f32 },
-    Remove { slot: u32 },
+    SetOpacity {
+        slot: u32,
+        opacity: f32,
+    },
+    Remove {
+        slot: u32,
+    },
     /// An item-level clip: a rectangle (x, y, w, h) in the space of inner node `node`, with
     /// corner radii (top-left, top-right, bottom-right, bottom-left). `parent`: the clip around
     /// it (0: none) — a box that clips inside a scroll area names the area's viewport — so what
     /// it cuts is also cut by every clip further out. Sent again for the same slot to give it
     /// another parent.
-    AddClip { slot: u32, node: u32, rect: [f32; 4], radii: [f32; 4], parent: u32 },
-    RemoveClip { slot: u32 },
+    AddClip {
+        slot: u32,
+        node: u32,
+        rect: [f32; 4],
+        radii: [f32; 4],
+        parent: u32,
+    },
+    RemoveClip {
+        slot: u32,
+    },
     /// Makes node `slot` the content of a Stage-owned scroller (02c §6.2, L4): its translation is
     /// its local one minus the scroll offset, which the Stage owns, clamps to
     /// `[0, content − viewport size]`, quantises to device pixels and changes for the wheel over
     /// `viewport` (x, y, w, h in the parent node's space). `content` is the scrollable size.
     /// Sent again to change the viewport or the content size.
-    Scroll { slot: u32, viewport: [f32; 4], content: [f32; 2] },
+    Scroll {
+        slot: u32,
+        viewport: [f32; 4],
+        content: [f32; 2],
+    },
     /// Where content chunks of the scroller exist (x, y, w, h in content space). Outside it the
     /// Stage shows the item's background while scrolling and never waits for Content.
-    ScrollPainted { slot: u32, rect: [f32; 4] },
+    ScrollPainted {
+        slot: u32,
+        rect: [f32; 4],
+    },
     /// The content grew by `delta` at content y `at` (rows inserted above or below): if `at` is
     /// above the offset, the offset moves by `delta`, so what is on screen stays put (anchoring).
-    ScrollAdjust { slot: u32, at: f32, delta: f32 },
+    ScrollAdjust {
+        slot: u32,
+        at: f32,
+        delta: f32,
+    },
     /// Keep the scroller at the end of its content as the content grows (a log, a chat).
-    ScrollStickEnd { slot: u32, on: bool },
+    ScrollStickEnd {
+        slot: u32,
+        on: bool,
+    },
     /// Bring this content rectangle into view with the smallest move.
-    ScrollTo { slot: u32, rect: [f32; 4] },
+    ScrollTo {
+        slot: u32,
+        rect: [f32; 4],
+    },
 }
 
 /// A relation arrow of a data-bound view: one `Edge` prim between the boxes of two items.
@@ -244,25 +324,42 @@ pub struct EdgeSpec {
 pub enum ShellRequest {
     /// Replaces the edge set owned by item `owner` (a relation view). The edges are drawn in
     /// the owner's workspace, under the items.
-    SetEdges { owner: ItemId, edges: Vec<EdgeSpec> },
+    SetEdges {
+        owner: ItemId,
+        edges: Vec<EdgeSpec>,
+    },
     /// Replaces the overlay shapes owned by item `owner` (render's DR-101: a relation's names on
     /// its arrows, Inspection's marks), drawn in workspace `workspace` — `None`: the workspace of
     /// the first item the shapes name, else the owner's. An empty list takes them away.
-    SetOverlay { owner: ItemId, workspace: Option<u8>, shapes: Vec<crate::overlay::OverlayShape> },
+    SetOverlay {
+        owner: ItemId,
+        workspace: Option<u8>,
+        shapes: Vec<crate::overlay::OverlayShape>,
+    },
     /// Content's arena is full: answered by [`crate::UiEvent::Block`].
     NeedBlock,
     /// A picture for image slot `slot` (at or above `slots::SURFACE`): premultiplied RGBA8,
     /// sRGB-encoded, rows of `width × 4` bytes, `height` rows. `Image` prims that name the slot
     /// draw nothing until the texture is ready, then the Stage damages them.
-    Image { slot: u32, width: u32, height: u32, pixels: Arc<[u8]> },
+    Image {
+        slot: u32,
+        width: u32,
+        height: u32,
+        pixels: Arc<[u8]>,
+    },
     /// The image of `slot` is no longer used; the slot comes back as [`crate::FreeMsg::Surface`].
-    DropImage { slot: u32 },
+    DropImage {
+        slot: u32,
+    },
     /// The frames of a media stream are shown in image slot `slot` from now on (a slot Content
     /// allocated, at or above `slots::SURFACE`, named by `Image` prims as a picture's is): the
     /// Stage takes the frame to show from `source` at each latch, by the source's clock, and
     /// tells the producer whether anything shows the slot. `DropImage` ends it; a second
     /// `Stream` for the slot replaces the first.
-    Stream { slot: u32, source: crate::media::StreamSource },
+    Stream {
+        slot: u32,
+        source: crate::media::StreamSource,
+    },
     /// Image slot `slot` shows the images of a shader effect from now on (render's DR-94: a live
     /// preview inside an item, where `Image` prims name the slot): `source` is the program the
     /// Stage checks (`fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`, or for a volume
@@ -272,20 +369,37 @@ pub enum ShellRequest {
     /// the slot; with `report`, Content hears the check's findings (`UiEvent::EffectChecked`).
     /// `DropImage` ends it; a second request for the slot changes its program. Taken only behind
     /// the Stage's gate of unvalidated GPU paths (`crate::unvalidated`, `embedded-effect`).
-    EffectPreview { slot: u32, item: ItemId, source: Box<str>, steps: u32, size: [f32; 2], frozen: bool, report: Option<(u64, u64)> },
+    EffectPreview {
+        slot: u32,
+        item: ItemId,
+        source: Box<str>,
+        steps: u32,
+        size: [f32; 2],
+        frozen: bool,
+        report: Option<(u64, u64)>,
+    },
     /// Content decided that a press on `node` became a drag (5 px of travel): the item follows
     /// the pointer until the release (`Grab::ContentDrag`).
-    StartDrag { item: ItemId },
+    StartDrag {
+        item: ItemId,
+    },
     /// A native copy or cut: native content holds the clipboard as Content's `id`, offering it
     /// as `mimes` to programs and to native elements alike. Whoever pastes it asks for the data
     /// with `UiEvent::SelectionRequest { id, mime }` (stage DS-90).
-    SetSelection { id: u32, mimes: Vec<Box<str>> },
+    SetSelection {
+        id: u32,
+        mimes: Vec<Box<str>>,
+    },
     /// The data of selection `id` as `mime`, answering one `SelectionRequest` (the one that has
     /// waited longest for that id and type): a worker writes it to the pipe of the program that
     /// pasted, or it comes back as the `UiEvent::Paste` of the native element that did. A request
     /// not answered within 2 s is given up (the program reads an empty pipe, the element an empty
     /// paste).
-    SelectionData { id: u32, mime: Box<str>, data: Arc<[u8]> },
+    SelectionData {
+        id: u32,
+        mime: Box<str>,
+        data: Arc<[u8]>,
+    },
     /// Paste into native item `item` for input `seq` (Ctrl+V in a field, a "Paste image"
     /// button): the clipboard as the first of `mimes` — in the order preferred, compared without
     /// case — that its owner offers; no type named means text (`text/plain;charset=utf-8`,
@@ -295,44 +409,104 @@ pub enum ShellRequest {
     /// not answer in time, or the data passes 64 MiB. A program's data is read through a pipe on a
     /// worker, never on the Stage thread; native content's comes from Content itself, with no pipe
     /// (stage DS-90).
-    Paste { item: ItemId, seq: InputSeq, mimes: Vec<Box<str>> },
+    Paste {
+        item: ItemId,
+        seq: InputSeq,
+        mimes: Vec<Box<str>>,
+    },
     /// Cards for result rows of `owner` (`crate::cards`): a placement per row, answered by
     /// `UiEvent::Spawned` with the new items, then `Configure` and `Demand` per item.
-    Spawn { owner: ItemId, batch: u32, rows: Vec<SpawnRow>, mode: SpawnMode },
+    Spawn {
+        owner: ItemId,
+        batch: u32,
+        rows: Vec<SpawnRow>,
+        mode: SpawnMode,
+    },
     /// Rows that left the result: their cards go.
-    Despawn { owner: ItemId, keys: Vec<u64> },
+    Despawn {
+        owner: ItemId,
+        keys: Vec<u64>,
+    },
     /// New order and groups of rows already spawned: `(key, order, group)`.
-    Reorder { owner: ItemId, rows: Vec<(u64, u32, [u32; 2])> },
+    Reorder {
+        owner: ItemId,
+        rows: Vec<(u64, u32, [u32; 2])>,
+    },
     /// How the owner's cards are laid out from now on.
-    Arrange { owner: ItemId, arrangement: Arrangement },
+    Arrange {
+        owner: ItemId,
+        arrangement: Arrangement,
+    },
     /// A dormant card's stored summary changed (`05f` §11).
-    SetSummary { item: ItemId, title: Arc<str>, colour: u32 },
+    SetSummary {
+        item: ItemId,
+        title: Arc<str>,
+        colour: u32,
+    },
     /// The Areas inside `owner`, replaced whole; each is answered by `UiEvent::AreaOf`.
-    Areas { owner: ItemId, areas: Vec<AreaDef> },
+    Areas {
+        owner: ItemId,
+        areas: Vec<AreaDef>,
+    },
     /// A drawn Kanban column whose materialized cards inhabit its oriented face.
-    KanbanArea { owner: ItemId, area: Box<AreaDef>, exclude_right_edge: bool, oriented: bool },
+    KanbanArea {
+        owner: ItemId,
+        area: Box<AreaDef>,
+        exclude_right_edge: bool,
+        oriented: bool,
+    },
     /// Shorthand of `Pin` (when the element is not pinned yet), `Fill { Some(rect) }` and
     /// `Layer`; `output` is not used: an element fills the screen of the output that shows its
     /// workspace. Kept until Content's callers move to the three requests.
-    Cover { item: ItemId, output: u8, rect: crate::screen::CoverRect, layer: u8 },
+    Cover {
+        item: ItemId,
+        output: u8,
+        rect: crate::screen::CoverRect,
+        layer: u8,
+    },
     /// When an element is shown (any element, `05u` #38).
-    Visible { item: ItemId, visible: crate::screen::Visible },
+    Visible {
+        item: ItemId,
+        visible: crate::screen::Visible,
+    },
     /// Shown while the pointer is over `trigger` or the item's regions, hidden `hide_ms` after it
     /// leaves both; kept while edit mode is on or keyboard focus is on the item or the trigger
     /// (the corner toolbar). Replaces the item's `Visible` rule, and a `Visible` replaces it.
-    Reveal { item: ItemId, trigger: ItemId, hide_ms: u32 },
+    Reveal {
+        item: ItemId,
+        trigger: ItemId,
+        hide_ms: u32,
+    },
     /// Places item `popup` against a control of `anchor` (inner slot `slot`, `rect` in its space,
     /// as the control's hit region names it), following it while it moves.
-    Popup { popup: ItemId, anchor: ItemId, slot: u32, rect: [f32; 4], size: [f32; 2], side: crate::screen::PopupSide, layer: u8 },
-    ClosePopup { popup: ItemId },
+    Popup {
+        popup: ItemId,
+        anchor: ItemId,
+        slot: u32,
+        rect: [f32; 4],
+        size: [f32; 2],
+        side: crate::screen::PopupSide,
+        layer: u8,
+    },
+    ClosePopup {
+        popup: ItemId,
+    },
     /// Edit mode on or off; answered with `UiEvent::Mode` (also when the Stage changes it).
     SetEditMode(bool),
     /// Hides a shown item and gives keyboard focus back to what had it before.
-    Dismiss { item: ItemId },
+    Dismiss {
+        item: ItemId,
+    },
     /// A modal item (dialog, Overview) takes the keys (`05d` §6 step 5) while `on`.
-    Modal { item: ItemId, on: bool },
+    Modal {
+        item: ItemId,
+        on: bool,
+    },
     /// The item takes every key first (`05d` §6 step 1, the shortcut editor) while `on`.
-    CaptureKeys { item: ItemId, on: bool },
+    CaptureKeys {
+        item: ItemId,
+        on: bool,
+    },
     /// Places an element Content declares itself, with no round trip: `item` is an id of a
     /// [`crate::UiEvent::ItemBlock`] grant; its placement is made in `workspace`, centred at
     /// `pose`, `size` logical px (its size serial is 1: Content lays it out for `size` and states
@@ -342,30 +516,58 @@ pub enum ShellRequest {
     /// Declaring an id again places the same element anew (pose, size, workspace, layer) and
     /// shows it: keep the ids of closed popups for the next ones rather than taking fresh ones.
     /// An id that was never granted is ignored.
-    Declare { item: ItemId, workspace: u8, pose: crate::dynamics::Pose, size: [f32; 2], layer: u8 },
+    Declare {
+        item: ItemId,
+        workspace: u8,
+        pose: crate::dynamics::Pose,
+        size: [f32; 2],
+        layer: u8,
+    },
     /// [`ShellRequest::Declare`] in the workspace element `beside` is in (a question over the
     /// output that shows the element it is about); `workspace` when `beside` has no placement.
-    DeclareBeside { item: ItemId, beside: ItemId, workspace: u8, pose: crate::dynamics::Pose, size: [f32; 2], layer: u8 },
+    DeclareBeside {
+        item: ItemId,
+        beside: ItemId,
+        workspace: u8,
+        pose: crate::dynamics::Pose,
+        size: [f32; 2],
+        layer: u8,
+    },
     /// Pins an element to the screen (`Some`: drawn in the screen layer of the output that shows
     /// its workspace, placed by the pin, not scaled by the canvas) or lets it go back to the canvas
     /// (`None`: at the world point under where it shows). Applied, not saved: the element's UI
     /// saves the scene's `Pin` itself; the Stage saves only its own gestures (`05u` #38).
-    Pin { item: ItemId, pin: Option<crate::screen::ScreenPin> },
+    Pin {
+        item: ItemId,
+        pin: Option<crate::screen::ScreenPin>,
+    },
     /// The element's box fills the usable rectangle or the whole output of its screen, with a
     /// `Configure` on every change (`Some` pins it first if it is not pinned); `None` lets its
     /// box be its own again.
-    Fill { item: ItemId, fill: Option<crate::screen::CoverRect> },
+    Fill {
+        item: ItemId,
+        fill: Option<crate::screen::CoverRect>,
+    },
     /// The element's stacking layer ([`crate::screen::layer`]): above every element of a lower
     /// layer in its workspace (or in its screen), below every element of a higher one.
-    Layer { item: ItemId, layer: u8 },
+    Layer {
+        item: ItemId,
+        layer: u8,
+    },
     /// A camera action on the canvas that shows element `item`: the canvas of its workspace, or,
     /// for an element pinned to the screen, the canvas under that screen (`05u` #38: an element
     /// does not know its output; the Stage finds it).
-    Camera { item: ItemId, op: crate::screen::CameraOp },
+    Camera {
+        item: ItemId,
+        op: crate::screen::CameraOp,
+    },
     /// The influence report of element `item` (`05z` §3): the Stage asks Dynamics for the body at
     /// the item's placement ([`crate::DynCmd::Explain`]), which answers Content with
     /// [`crate::DynContentEvent::Influence`] naming `query`; no lines for an item that is no body.
-    Explain { item: ItemId, query: u32 },
+    Explain {
+        item: ItemId,
+        query: u32,
+    },
     /// Shows element `item` as the tooltip of control `node` of `anchor` (`slot` and `rect` as
     /// its hit region names it): in the screen layer of the output that shows the control,
     /// centred above it by [`crate::screen::place_tooltip`] and following it, in the tooltip
@@ -373,7 +575,15 @@ pub enum ShellRequest {
     /// on any press, when the pointer leaves the control, when the control's element hides, and
     /// [`crate::screen::TOOLTIP_NS`] after it was shown unless `anchored`; a new request for the
     /// same tooltip starts the time again. It never takes the pointer: give it no regions.
-    Tooltip { item: ItemId, anchor: ItemId, node: crate::hit::NodeRef, slot: u32, rect: [f32; 4], size: [f32; 2], anchored: bool },
+    Tooltip {
+        item: ItemId,
+        anchor: ItemId,
+        node: crate::hit::NodeRef,
+        slot: u32,
+        rect: [f32; 4],
+        size: [f32; 2],
+        anchored: bool,
+    },
     /// Wake Content once, with `UiEvent::Frame`, when an output that shows `item` at Live has
     /// presented a frame: the moment to take what changed outside a turn (a terminal's emulator
     /// wrote) and draw it, at the display's rate and no faster. Held while no output shows the item
@@ -383,18 +593,24 @@ pub enum ShellRequest {
     /// The Stage answers at once when the output has not answered the item for its newest vblank
     /// yet (an idle output: Content draws in time for the next one), else at the output's next
     /// presented vblank; at most once per vblank (stage DS-34).
-    FrameRequest { item: ItemId },
+    FrameRequest {
+        item: ItemId,
+    },
     /// The user removed these elements (the delete dialog's Delete, an element's own close). The
     /// Stage hides their placements for good: out of drawing, hit testing, keyboard focus,
     /// reveals, popups, tooltips, the selection, frame callbacks and Dynamics; a removed owner's
     /// cards go with it. It saves one batch with `RemovePlacement` for each saved placement, as one
     /// undo group (J-21). Content frees its own rows. An id with no placement, or one removed
     /// already, is ignored (stage DS-36).
-    Remove { items: Vec<ItemId> },
+    Remove {
+        items: Vec<ItemId>,
+    },
     /// Runs a Stage command ([`crate::screen::command`]) as its key binding would, for a button or
     /// the palette: `DELETE_SELECTION` gathers the selection and answers
     /// `UiEvent::DeleteRequest`. A command the Stage does not run is ignored (stage DS-35).
-    Command { command: u32 },
+    Command {
+        command: u32,
+    },
     /// The tutorial's cut-out (`05ac` §8): the output that shows control `rect` of inner slot
     /// `slot` of item `anchor` (as its hit region names it) is dimmed except over what shows of the
     /// control — cut by its clip, its view and the output — following it every turn (pans, drags,
@@ -402,7 +618,9 @@ pub enum ShellRequest {
     /// the tutorial's own elements and the call UI. The dim takes no input. While nothing of the
     /// control shows there is no dim. `None` takes it away; a new target replaces the old
     /// (stage DS-41).
-    Highlight { target: Option<(ItemId, u32, [f32; 4])> },
+    Highlight {
+        target: Option<(ItemId, u32, [f32; 4])>,
+    },
     /// Hides every tooltip shown (`Tooltip`), as a press does: the one of the control under the
     /// pointer comes back only once the pointer has left the control and returned. Content asked,
     /// so no `UiEvent::Tooltip { on: false }` comes back (stage DS-41).
@@ -414,32 +632,53 @@ pub enum ShellRequest {
     /// Stage keeps the picker in the screen layer of the output that shows the requester (pinned
     /// at its centre unless pinned already), above every other element but the call UI, opaque to
     /// the pointer over its whole box, and taking the keys (stage DS-42).
-    FilePicker { picker: ItemId, requester: ItemId, name: Box<str>, mode: crate::files::FileMode, scope: crate::files::FileScope, keep: bool },
+    FilePicker {
+        picker: ItemId,
+        requester: ItemId,
+        name: Box<str>,
+        mode: crate::files::FileMode,
+        scope: crate::files::FileScope,
+        keep: bool,
+    },
     /// What the user chose in picker `picker`. Honoured only within
     /// [`crate::files::PICK_WINDOW_NS`] of a confirm gesture the Stage saw on that picker — a
     /// click on one of its [`crate::hit_flags::PICK`] regions, or `Return` while it takes the keys
     /// — and once per gesture; the Program then mints the grants and the requester hears
     /// `UiEvent::FileGranted` or `FileRefused`. The requester never sees the paths.
-    FilePicked { picker: ItemId, paths: Vec<std::path::PathBuf> },
+    FilePicked {
+        picker: ItemId,
+        paths: Vec<std::path::PathBuf>,
+    },
     /// Picker `picker` closed (done or cancelled): its session ends.
-    FilePickerClosed { picker: ItemId },
+    FilePickerClosed {
+        picker: ItemId,
+    },
     /// Content's press on control `node` of `item` became a drag of content that may leave the
     /// canvas (Content's 5 px rule): programs the drag passes over are offered `offer`. Honoured
     /// only while the Stage still holds that press's implicit grab — a drag the user is really
     /// doing; the press then ends for Content as a `Cancel`, and the pointer drives the drag as it
     /// drives a program's (stage DS-14, DS-43). Content hears `UiEvent::DragOutEnded` at its end.
-    DragOut { item: ItemId, node: crate::hit::NodeRef, offer: Vec<crate::drag::DragData>, actions: crate::drag::DragActions },
+    DragOut {
+        item: ItemId,
+        node: crate::hit::NodeRef,
+        offer: Vec<crate::drag::DragData>,
+        actions: crate::drag::DragActions,
+    },
     /// The user confirmed closing these program windows (the delete dialog's Delete for the
     /// windows of `UiEvent::DeleteRequest`): each program is asked to close; it may ask to save
     /// first, and its window goes when it unmaps. An unmapped window is ignored (stage DS-48).
-    CloseWindows { windows: Vec<WindowId> },
+    CloseWindows {
+        windows: Vec<WindowId>,
+    },
     /// The tutorial's Assisted gating (TU26–TU28; stage DS-52). While `Some`, only these elements
     /// take presses — a listed element with a node only on that node — and anywhere a region
     /// flagged [`crate::hit_flags::NAVIGATE`], a scroller, a pan of the canvas, a zoom and program
     /// windows; everything else is swallowed whole (no press, no gesture, no selection). Keyboard
     /// focus on an unlisted element is cleared, and the selection keeps only listed elements.
     /// `None` lifts it.
-    Gate { allow: Option<Vec<(ItemId, Option<crate::hit::NodeRef>)>> },
+    Gate {
+        allow: Option<Vec<(ItemId, Option<crate::hit::NodeRef>)>>,
+    },
     /// Places element `item` against program window `window` (any element, `05u` #38): the point
     /// at fraction `anchor` of the element's box sits at fraction `anchor` of the window's box as
     /// the window shows on its output, plus `offset` logical px (as
@@ -455,7 +694,12 @@ pub enum ShellRequest {
     /// lets it go back to the canvas); a drag of it in edit mode moves it against the window. Not
     /// saved: the scene keeps no pin to a window. Nothing runs for a pin while its window and the
     /// views that show it stay still (stage DS-74).
-    PinToWindow { item: ItemId, window: WindowId, anchor: [f32; 2], offset: [f32; 2] },
+    PinToWindow {
+        item: ItemId,
+        window: WindowId,
+        anchor: [f32; 2],
+        offset: [f32; 2],
+    },
     /// A live preview of canvas workspace `workspace` in the rectangle `rect` of inner slot `slot`
     /// of element `item` (as a hit region names them), cut by clip slot `clip` (0: none):
     /// Overview's card (`05ac` §3, `05t` §8). The Stage shows it with a view of the workspace
@@ -468,13 +712,24 @@ pub enum ShellRequest {
     /// `key` tells an element's previews apart; `workspace: None` takes that preview away; a
     /// removed element's previews go. Refused for a workspace the Stage does not have or a screen
     /// workspace (stage DS-76).
-    Preview { item: ItemId, key: u32, slot: u32, rect: [f32; 4], clip: u32, workspace: Option<u8> },
+    Preview {
+        item: ItemId,
+        key: u32,
+        slot: u32,
+        rect: [f32; 4],
+        clip: u32,
+        workspace: Option<u8>,
+    },
     /// Preview `key` of element `item` (`Preview`, sent before it) shows only `part` of its
     /// workspace (x, y, w, h in world units): fitted to it with no margin and never enlarged past
     /// zoom 1, and the rows it shows are built (asked of Content Live, whatever their scale), so
     /// it draws them as a canvas would (the store's miniatures of a gallery workspace's items).
     /// Ignored for a preview not asked for. Kept until the preview goes.
-    PreviewPart { item: ItemId, key: u32, part: [f32; 4] },
+    PreviewPart {
+        item: ItemId,
+        key: u32,
+        part: [f32; 4],
+    },
     /// A workspace hole (render's DR-110; the old `topology/holes.rs`): the part `part` of
     /// element `item`'s box (x, y, w, h as fractions of the box, each 0 to 1) shows canvas
     /// workspace `workspace` behind the workspace the element is on — its background and its
@@ -485,7 +740,11 @@ pub enum ShellRequest {
     /// (`Demand`). `workspace: None` closes it; a removed element's hole goes. Refused for a
     /// workspace the Stage does not have, a screen workspace and the element's own workspace;
     /// not shown while the element is hidden or rotated, or its canvas is rotated or shown in 3D.
-    Hole { item: ItemId, workspace: Option<u8>, part: [f32; 4] },
+    Hole {
+        item: ItemId,
+        workspace: Option<u8>,
+        part: [f32; 4],
+    },
     /// Content's press on control `node` of `item` became a drag that moves element `carry` to
     /// the workspace of the live preview (`Preview`) it is released over: Overview's item button
     /// (`05ac` §3, OV24–OV32). Honoured only while the Stage holds that press's implicit grab —
@@ -500,7 +759,12 @@ pub enum ShellRequest {
     /// `UiEvent::CommandRefused` with it). Every request ends with exactly one
     /// [`crate::UiEvent::PreviewDragEnded`] — at once when it is not honoured — and the follower
     /// is hidden then (stage DS-81).
-    PreviewDrag { item: ItemId, node: crate::hit::NodeRef, carry: ItemId, follower: Option<ItemId> },
+    PreviewDrag {
+        item: ItemId,
+        node: crate::hit::NodeRef,
+        carry: ItemId,
+        follower: Option<ItemId>,
+    },
     /// Element `item` is the tab strip of compact group `group` (`UiEvent::TileGroup`; any
     /// element, `05u` #38): the Stage keeps it in a band `height` logical px tall (at most half the
     /// tile) at the top of the group's tile, as wide as the tile, in the group's workspace, the
@@ -509,43 +773,69 @@ pub enum ShellRequest {
     /// is hidden for good and Content hears `UiEvent::PopupDismissed` for it. One strip per
     /// group: a new request replaces the old one's. A group the Stage does not have: ignored
     /// (stage DS-87).
-    TabStrip { item: ItemId, group: u32, height: f32 },
+    TabStrip {
+        item: ItemId,
+        group: u32,
+        height: f32,
+    },
     /// Joins tiles into one compact group (stage DS-87): each of `members` that is a tiled member
     /// of `into`'s workspace leaves its tile and joins `into`'s after the members it has, in the
     /// order given; that tile keeps showing the member it shows. One saved action. What is
     /// listed and is no tile of that workspace (floating, minimised, elsewhere, `into` itself) is
     /// skipped; a request that moves nothing saves nothing.
-    JoinTile { members: Vec<crate::event::Placed>, into: crate::event::Placed },
+    JoinTile {
+        members: Vec<crate::event::Placed>,
+        into: crate::event::Placed,
+    },
     /// Shows this element or program window and gives it the keyboard, as choosing it in the
     /// most-recently-used switcher does: a minimised one is shown again, a parked scratch item
     /// called, a compact group's member made the shown one, its workspace shown on the output with
     /// the pointer, its column scrolled into view, the camera following. For a tab, a switcher
     /// row, a dock or a window list (stage DS-89). An open switcher session ends with it.
-    Activate { target: crate::event::Placed },
+    Activate {
+        target: crate::event::Placed,
+    },
     /// What is selected now in native content is the primary selection, as Content's `id` (of the
     /// same ids as `SetSelection`) offering `mimes`: a middle click in a program pastes it, the
     /// data asked for with `UiEvent::SelectionRequest`. No types: nothing is selected any more
     /// (stage DS-90).
-    SetPrimary { id: u32, mimes: Vec<Box<str>> },
+    SetPrimary {
+        id: u32,
+        mimes: Vec<Box<str>>,
+    },
     /// As `Paste`, from the primary selection: a middle click in a field.
-    PastePrimary { item: ItemId, seq: InputSeq, mimes: Vec<Box<str>> },
+    PastePrimary {
+        item: ItemId,
+        seq: InputSeq,
+        mimes: Vec<Box<str>>,
+    },
     /// The points of `owner`'s anchored cards (`Arrangement::Anchored`), replaced whole: each
     /// spawned card rests beside its point; a card with none is hidden, a point with no card waits
     /// for it. Sent again when points move in their node's space, not when the node itself moves
     /// (stage DS-93).
-    CardAnchors { owner: ItemId, points: Vec<crate::cards::CardPoint> },
+    CardAnchors {
+        owner: ItemId,
+        points: Vec<crate::cards::CardPoint>,
+    },
     /// The Record element `item` shows (`None`: none any more): what a drawn Area's filter is
     /// asked about before its forces move the element (R44; stage DS-130). A card's Record comes
     /// with its `Spawn` row; this is for an element the user placed himself, such as a Record
     /// view. Kept by the Stage until the element is removed.
-    ItemRecord { item: ItemId, record: Option<crate::dynamics::RecordKey> },
+    ItemRecord {
+        item: ItemId,
+        record: Option<crate::dynamics::RecordKey>,
+    },
     /// The selection becomes these elements (an element a component just made, as the old "Add square"
     /// selected its Area); ids with no placement are skipped.
-    Select { items: Vec<ItemId> },
+    Select {
+        items: Vec<ItemId>,
+    },
     /// The element whose placement Content follows (Item controls, the item action bar), or none:
     /// the Stage answers with `UiEvent::Subject` at once and again whenever its flags or its group
     /// change, by any path.
-    Subject { item: Option<ItemId> },
+    Subject {
+        item: Option<ItemId>,
+    },
 }
 
 /// A font instance the Stage must learn about.

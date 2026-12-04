@@ -1,30 +1,4 @@
 // non-lean-yet
-// Scope: type Point, type Model, const FACE_INPUT_SIZE, struct HandObservation.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 110, 111, 112, 137, 140, 150, 152, 154, 155, 171, 174, 178, 182, 185, 213, 217, 218, 222,
-//   224, 225, 291, 292, 332, 348, 349, 353, 354, 378, 379.
-// - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and
-//   framework contracts. Sites 246.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 104, 105, 134, 135, 190, 191, 224, 225, 270, 271, 312, 313, 316, 317, 329, 330, 443, 449,
-//   482.
-// - [Clippy: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion. Sites
-//   104, 105, 316, 317, 443, 449, 482.
-// - [Clippy: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 330.
-// - [Clippy: clippy::exhaustive_enums] Review whether public API evolution requires non_exhaustive.
-//   Sites 17.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 88, 96, 122, 126, 130.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 26, 81, 398, 454.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 1, 5,
-//   10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 26, 34, 39, 47, 81, 88, 96, 122, 126, 130, 398, 403,
-//   407, 454, 459, 463.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites head: String
-//   (96), load: String (88), observe_hands: String (130), open_hand: String (122), open_hands:
-//   String (126).
 
 use std::path::Path;
 

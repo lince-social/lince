@@ -48,7 +48,9 @@ pub fn small_size(output: [u32; 2], step: u32) -> Option<[u32; 2]> {
     if step == 0 || output[0] == 0 || output[1] == 0 {
         return None;
     }
-    let axis = |px: u32| -> Option<u32> { Some(px.checked_add(step - 1)?.checked_div(step)?.clamp(1, px)) };
+    let axis = |px: u32| -> Option<u32> {
+        Some(px.checked_add(step - 1)?.checked_div(step)?.clamp(1, px))
+    };
     Some([axis(output[0])?, axis(output[1])?])
 }
 
@@ -112,15 +114,26 @@ pub struct Backdrops {
 
 impl std::fmt::Debug for Backdrops {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Backdrops").field("live", &self.live()).field("retired", &self.retired.len()).field("made", &self.made).finish()
+        f.debug_struct("Backdrops")
+            .field("live", &self.live())
+            .field("retired", &self.retired.len())
+            .field("made", &self.made)
+            .finish()
     }
 }
 
 /// Whether `format` can be drawn into, blended into and read back through a linear sampler.
 fn format_fits(gpu: &Gpu, format: vk::Format) -> bool {
-    let need = vk::FormatFeatureFlags::COLOR_ATTACHMENT | vk::FormatFeatureFlags::COLOR_ATTACHMENT_BLEND | vk::FormatFeatureFlags::SAMPLED_IMAGE | vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR;
+    let need = vk::FormatFeatureFlags::COLOR_ATTACHMENT
+        | vk::FormatFeatureFlags::COLOR_ATTACHMENT_BLEND
+        | vk::FormatFeatureFlags::SAMPLED_IMAGE
+        | vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR;
     // SAFETY: a plain query of the live instance for the device's own physical device.
-    let props = unsafe { gpu.shared.instance.get_physical_device_format_properties(gpu.shared.pdev, format) };
+    let props = unsafe {
+        gpu.shared
+            .instance
+            .get_physical_device_format_properties(gpu.shared.pdev, format)
+    };
     props.optimal_tiling_features.contains(need)
 }
 
@@ -132,9 +145,21 @@ impl Backdrops {
     /// [`MAX_BACKDROPS`], a format the device cannot draw into and sample, a size that cannot be
     /// made, and when the texture array is full; an output refused keeps no image.
     #[allow(clippy::too_many_arguments, reason = "what one backdrop is made for")]
-    pub fn ensure(&mut self, gpu: &Gpu, textures: &mut TextureSet, o: usize, output: [u32; 2], format: vk::Format, step: u32, composed: u64, last_submitted: u64) -> GpuResult<BackdropTarget> {
+    pub fn ensure(
+        &mut self,
+        gpu: &Gpu,
+        textures: &mut TextureSet,
+        o: usize,
+        output: [u32; 2],
+        format: vk::Format,
+        step: u32,
+        composed: u64,
+        last_submitted: u64,
+    ) -> GpuResult<BackdropTarget> {
         if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::BACKDROP_BLUR) {
-            return Err(GpuError::Missing("backdrop images (gated: never validated)".into()));
+            return Err(GpuError::Missing(
+                "backdrop images (gated: never validated)".into(),
+            ));
         }
         if o >= MAX_BACKDROPS {
             return Err(GpuError::Exhausted("backdrops"));
@@ -142,30 +167,66 @@ impl Backdrops {
         if self.slots.len() <= o {
             self.slots.resize_with(o + 1, Slot::default);
         }
-        let fits = self.slots[o].backdrop.as_ref().is_some_and(|b| b.output == output && b.step == step && b.image.format == format);
+        let fits = self.slots[o]
+            .backdrop
+            .as_ref()
+            .is_some_and(|b| b.output == output && b.step == step && b.image.format == format);
         if !fits {
             self.retire(textures, o, last_submitted);
             if self.slots[o].refused == Some(format) {
-                return Err(GpuError::Missing("a backdrop in the output's format".into()));
+                return Err(GpuError::Missing(
+                    "a backdrop in the output's format".into(),
+                ));
             }
             let Some([w, h]) = small_size(output, step) else {
                 return Err(GpuError::Exhausted("backdrop size"));
             };
             if !format_fits(gpu, format) {
                 self.slots[o].refused = Some(format);
-                return Err(GpuError::Missing("a backdrop in the output's format".into()));
+                return Err(GpuError::Missing(
+                    "a backdrop in the output's format".into(),
+                ));
             }
-            let image = Image::new(gpu, w, h, 1, false, format, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED, Owner::Capture)?;
-            // Never drawn into, the image is dropped at once when the array has no element for it.
-            let tex = textures.place_external(image.view, [w, h]).ok_or(GpuError::Exhausted("texture slots"))?;
-            self.slots[o].backdrop = Some(Backdrop { image, tex, step, output, drawn_at: None });
+            let image = Image::new(
+                gpu,
+                w,
+                h,
+                1,
+                false,
+                format,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                Owner::Capture,
+            )?;
+            let tex = textures
+                .place_external(image.view, [w, h])
+                .ok_or(GpuError::Exhausted("texture slots"))?;
+            self.slots[o].backdrop = Some(Backdrop {
+                image,
+                tex,
+                step,
+                output,
+                drawn_at: None,
+            });
             self.made += 1;
         }
         let Some(b) = self.slots[o].backdrop.as_ref() else {
             return Err(GpuError::Exhausted("backdrops"));
         };
-        let age = b.drawn_at.and_then(|at| composed.checked_sub(at)).map_or(0, |frames| frames.min(u64::from(u8::MAX)) as u8);
-        Ok(BackdropTarget { image: b.image.handle, view: b.image.view, format: b.image.format, size: [b.image.width, b.image.height], step: b.step, tex: b.tex, age, output: o, composed })
+        let age = b
+            .drawn_at
+            .and_then(|at| composed.checked_sub(at))
+            .map_or(0, |frames| frames.min(u64::from(u8::MAX)) as u8);
+        Ok(BackdropTarget {
+            image: b.image.handle,
+            view: b.image.view,
+            format: b.image.format,
+            size: [b.image.width, b.image.height],
+            step: b.step,
+            tex: b.tex,
+            age,
+            output: o,
+            composed,
+        })
     }
 
     /// Takes the image of output `o` out of the texture array and keeps it until frame
@@ -190,14 +251,19 @@ impl Backdrops {
     /// Whether anything is kept for output `o`: an image, or the rows of its last frame. False for
     /// every output while no blurred row was ever shown.
     pub fn holds(&self, o: usize) -> bool {
-        self.slots.get(o).is_some_and(|s| s.backdrop.is_some() || !s.rows.is_empty() || s.waiting || s.reused)
+        self.slots
+            .get(o)
+            .is_some_and(|s| s.backdrop.is_some() || !s.rows.is_empty() || s.waiting || s.reused)
     }
 
     /// The pass that draws into `t` was recorded (or nothing changed since the last one): a frame
     /// composed after this one finds the image one frame old. When the frame is abandoned the
     /// output's count stays where it is, and the image reads as never drawn.
     pub(crate) fn drawn(&mut self, t: &BackdropTarget) {
-        if let Some(b) = self.slots.get_mut(t.output).and_then(|s| s.backdrop.as_mut())
+        if let Some(b) = self
+            .slots
+            .get_mut(t.output)
+            .and_then(|s| s.backdrop.as_mut())
             && b.image.handle == t.image
         {
             b.drawn_at = Some(t.composed);
@@ -219,7 +285,9 @@ impl Backdrops {
 
     /// (waiting, reused) of output `o` ([`Backdrops::set_follow_up`]).
     pub fn follow_up(&self, o: usize) -> (bool, bool) {
-        self.slots.get(o).map_or((false, false), |s| (s.waiting, s.reused))
+        self.slots
+            .get(o)
+            .map_or((false, false), |s| (s.waiting, s.reused))
     }
 
     /// The blurred rows of the last frame recorded for output `o`: (placement row, the device px
@@ -304,7 +372,10 @@ mod tests {
             for px in [1u32, 5, 63, 64, 65, 4096, 7680] {
                 let [w, h] = small_size([px, px], step).expect("a size");
                 assert!(w >= 1 && w <= px && h == w, "{px} px at {step}");
-                assert!(w as u64 * step as u64 >= px as u64, "the texels cover the output: {px} px at {step}");
+                assert!(
+                    w as u64 * step as u64 >= px as u64,
+                    "the texels cover the output: {px} px at {step}"
+                );
             }
         }
     }
@@ -329,7 +400,10 @@ mod tests {
         b.forget_rows(1);
         assert!(!b.holds(1) && b.rows(1).is_empty());
         b.set_rows(MAX_BACKDROPS, [(1, [0, 0, 1, 1])].into_iter());
-        assert!(b.rows(MAX_BACKDROPS).is_empty(), "an output past the cap keeps nothing");
+        assert!(
+            b.rows(MAX_BACKDROPS).is_empty(),
+            "an output past the cap keeps nothing"
+        );
         b.reclaim(100);
     }
 }

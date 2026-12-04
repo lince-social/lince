@@ -1,29 +1,4 @@
 // non-lean-yet
-// Scope: enum ModelId, trait Model, struct Moonshine, struct Recognizer.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 150.
-// - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and
-//   framework contracts. Sites 333.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 112, 150, 271,
-//   320, 339.
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites
-//   182, 183, 318, 337, 343.
-// - [Clippy: clippy::exhaustive_enums] Review whether public API evolution requires non_exhaustive.
-//   Sites 16.
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   203, 299, 305, 322, 341.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 103, 235, 295, 312, 331.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 227.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 16, 18,
-//   19, 20, 24, 26, 34, 91, 92, 93, 94, 95, 96, 97, 103, 227, 235, 273, 276, 279, 282, 285, 288,
-//   295, 309, 312, 331.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites acquire: String
-//   (312), select: String (295), selected: String (235), submit: String (331).
-// - [review: §5 Panics] Verify panic isolation boundary and preserve the failure contract. Sites
-//   366.
 
 use std::{
     path::PathBuf,
@@ -371,9 +346,6 @@ impl Recognizer {
         let threads = self.threads.clone();
         Ok(tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            // Built here when there are none, on a blocking thread and never on an async one.
-            // The lease ends before the permit is given back, so a recognizer that is not busy
-            // has no work on its threads.
             let pool = threads.lease()?;
             pool.install(|| Self::recognize(model.as_ref(), &samples, &cancelled))
         }))

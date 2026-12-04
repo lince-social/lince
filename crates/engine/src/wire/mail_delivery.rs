@@ -1,24 +1,4 @@
 // non-lean-yet
-// Scope: impl Wire.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 20, 23, 136, 137,
-//   143, 160, 175, 177, 178, 179, 194, 195.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 33.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 132, 139, 153, 182, 197.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 132, 139, 153, 182, 197.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 132, 139, 153, 182, 197.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 12.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 33.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 47.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   47.
 
 use super::*;
 
@@ -104,8 +84,20 @@ impl Wire {
                     .into(),
             ));
         }
-        let stored_policy: Option<String> = store::sqlx::query_scalar("SELECT policy_hash FROM mailbox_outbox_authority WHERE uid = ?").bind(&queued.uid).fetch_optional(&self.engine.store.pool).await?;
-        if stored_policy.as_deref() != Some(self.engine.queued_mail_policy_hash(&queued.uid,&queued.to_organ).await?.as_str()) {
+        let stored_policy: Option<String> = store::sqlx::query_scalar(
+            "SELECT policy_hash FROM mailbox_outbox_authority WHERE uid = ?",
+        )
+        .bind(&queued.uid)
+        .fetch_optional(&self.engine.store.pool)
+        .await?;
+        if stored_policy.as_deref()
+            != Some(
+                self.engine
+                    .queued_mail_policy_hash(&queued.uid, &queued.to_organ)
+                    .await?
+                    .as_str(),
+            )
+        {
             return Err(EngineError::Forbidden("Saved mail is held because current sharing permissions differ. Review the content and resend it with current permissions.".into()));
         }
         let Some(roster) = self.engine.roster_of(&queued.to_organ).await? else {
@@ -169,7 +161,17 @@ impl Wire {
         let mut refusals = Vec::new();
         for point in roster.roster.pickup.iter().take(8) {
             let current = self.engine.roster_of(&queued.to_organ).await?;
-            if current.as_ref().is_none_or(|r|r.roster.version != roster.roster.version || !crate::roster::roster_signature_is_valid(r)) || stored_policy.as_deref() != Some(self.engine.queued_mail_policy_hash(&queued.uid,&queued.to_organ).await?.as_str()) {
+            if current.as_ref().is_none_or(|r| {
+                r.roster.version != roster.roster.version
+                    || !crate::roster::roster_signature_is_valid(r)
+            }) || stored_policy.as_deref()
+                != Some(
+                    self.engine
+                        .queued_mail_policy_hash(&queued.uid, &queued.to_organ)
+                        .await?
+                        .as_str(),
+                )
+            {
                 return Err(EngineError::Forbidden("Saved mail is held because device or sharing permissions changed during delivery".into()));
             }
             if receipts.len() >= queued.requested_copies as usize {

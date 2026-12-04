@@ -54,7 +54,10 @@ pub(crate) struct NodeEase {
 /// The transform and the opacity of an ease with `left` of its way to go.
 pub fn eased(from: &[f32; 6], to: &[f32; 6], opacity: [f32; 2], left: f64) -> ([f32; 6], f32) {
     let l = left.clamp(0.0, 1.0) as f32;
-    (std::array::from_fn(|k| to[k] + (from[k] - to[k]) * l), (opacity[1] + (opacity[0] - opacity[1]) * l).clamp(0.0, 1.0))
+    (
+        std::array::from_fn(|k| to[k] + (from[k] - to[k]) * l),
+        (opacity[1] + (opacity[0] - opacity[1]) * l).clamp(0.0, 1.0),
+    )
 }
 
 /// The nodes the Stage eases.
@@ -81,23 +84,65 @@ impl<H: Host> Stage<H> {
     /// from there on. Numbers that are none, or an item nobody can see, put it at its end at
     /// once.
     #[allow(clippy::too_many_arguments, reason = "an ease is these numbers")]
-    pub(crate) fn set_ease(&mut self, item: ItemId, slot: u32, from: [f32; 6], to: [f32; 6], opacity: [f32; 2], omega: f32, epoch: Ns, reach: f32) {
+    pub(crate) fn set_ease(
+        &mut self,
+        item: ItemId,
+        slot: u32,
+        from: [f32; 6],
+        to: [f32; 6],
+        opacity: [f32; 2],
+        omega: f32,
+        epoch: Ns,
+        reach: f32,
+    ) {
         self.shell.eases.forget(slot);
         self.shell.spins.forget(slot);
-        let finite = from.iter().chain(&to).chain(&opacity).all(|v| v.is_finite()) && omega.is_finite();
-        let omega = f64::from(if finite { omega.clamp(OMEGA[0], OMEGA[1]) } else { OMEGA[1] });
-        let reach = if reach.is_finite() { reach.max(0.0) } else { 0.0 };
-        let ease = NodeEase { item, slot, from: if finite { from } else { to }, to, opacity: if finite { opacity } else { [opacity[1]; 2] }, left: Spring { x0: 1.0, v0: 0.0, to: 0.0, omega, t0: epoch }, reach, written_at: 0 };
+        let finite = from
+            .iter()
+            .chain(&to)
+            .chain(&opacity)
+            .all(|v| v.is_finite())
+            && omega.is_finite();
+        let omega = f64::from(if finite {
+            omega.clamp(OMEGA[0], OMEGA[1])
+        } else {
+            OMEGA[1]
+        });
+        let reach = if reach.is_finite() {
+            reach.max(0.0)
+        } else {
+            0.0
+        };
+        let ease = NodeEase {
+            item,
+            slot,
+            from: if finite { from } else { to },
+            to,
+            opacity: if finite { opacity } else { [opacity[1]; 2] },
+            left: Spring {
+                x0: 1.0,
+                v0: 0.0,
+                to: 0.0,
+                omega,
+                t0: epoch,
+            },
+            reach,
+            written_at: 0,
+        };
         let now = now_ns();
         let left = ease.left.at(now).0;
-        let seen = self.item_row(item).is_some_and(|row| self.row_slide_period(row).is_some());
+        let seen = self
+            .item_row(item)
+            .is_some_and(|row| self.row_slide_period(row).is_some());
         if !finite || !seen || left < SETTLED {
             self.write_ease(&ease, 0.0);
             return;
         }
         self.write_ease(&ease, left);
-        self.shell.eases.list.push(NodeEase { written_at: now, ..ease });
-        // The look at the end of this `on_mail` works out when its next step is due.
+        self.shell.eases.list.push(NodeEase {
+            written_at: now,
+            ..ease
+        });
         self.shell.eases.next = Some(now);
     }
 
@@ -114,7 +159,10 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.item_row(ease.item) {
             let h = self.shell.placements.half_ext[row as usize];
             let r = ease.reach;
-            self.damage_row(row, &Rect::from_xywh(-r, -r, 2.0 * (h[0] + r), 2.0 * (h[1] + r)));
+            self.damage_row(
+                row,
+                &Rect::from_xywh(-r, -r, 2.0 * (h[0] + r), 2.0 * (h[1] + r)),
+            );
         }
     }
 
@@ -133,16 +181,16 @@ impl<H: Host> Stage<H> {
         let mut k = 0;
         while k < self.shell.eases.list.len() {
             let e = self.shell.eases.list[k];
-            // Its node went with its item, or is another item's now.
             if self.nodes.item_of(e.slot) != Some(e.item) {
                 self.shell.eases.list.swap_remove(k);
                 self.shell.eases.counts[1] += 1;
                 continue;
             }
-            let period = self.item_row(e.item).and_then(|row| self.row_slide_period(row));
+            let period = self
+                .item_row(e.item)
+                .and_then(|row| self.row_slide_period(row));
             let left = e.left.at(now).0;
             let (Some(period), true) = (period, left >= SETTLED) else {
-                // There, or not to be seen: its end, exactly.
                 self.shell.eases.list.swap_remove(k);
                 self.shell.eases.counts[1] += 1;
                 self.write_ease(&e, 0.0);
@@ -181,32 +229,67 @@ mod tests {
     fn an_ease_starts_at_its_start_and_ends_at_its_end_exactly() {
         assert_eq!(eased(&THERE, &HERE, [0.0, 1.0], 1.0), (THERE, 0.0));
         assert_eq!(eased(&THERE, &HERE, [0.0, 1.0], 0.0), (HERE, 1.0));
-        // Half the way left: half-way between, entry by entry.
         let (xf, o) = eased(&THERE, &HERE, [0.0, 1.0], 0.5);
         assert_eq!(xf, [1.5, 0.0, 0.0, 1.5, 60.0, -5.0]);
         assert_eq!(o, 0.5);
-        // What is left never leaves 0..1, and an opacity never leaves it either.
         assert_eq!(eased(&THERE, &HERE, [0.0, 1.0], 7.0), (THERE, 0.0));
         assert_eq!(eased(&THERE, &HERE, [-1.0, 3.0], -2.0), (HERE, 1.0));
     }
 
     #[test]
     fn the_spring_is_at_its_start_until_the_epoch_and_done_within_a_second_at_twelve() {
-        let left = Spring { x0: 1.0, v0: 0.0, to: 0.0, omega: 12.0, t0: 1_000_000_000 };
+        let left = Spring {
+            x0: 1.0,
+            v0: 0.0,
+            to: 0.0,
+            omega: 12.0,
+            t0: 1_000_000_000,
+        };
         assert_eq!(left.at(500_000_000).0, 1.0);
         assert_eq!(left.at(1_000_000_000).0, 1.0);
         assert!(left.at(1_100_000_000).0 < 1.0);
-        assert!(left.at(1_700_000_000).0 < 0.0025, "{}", left.at(1_700_000_000).0);
+        assert!(
+            left.at(1_700_000_000).0 < 0.0025,
+            "{}",
+            left.at(1_700_000_000).0
+        );
         assert!(left.at(2_000_000_000).0 < SETTLED);
     }
 
     #[test]
     fn a_forgotten_slot_eases_no_more() {
         let mut eases = Eases::default();
-        let left = Spring { x0: 1.0, v0: 0.0, to: 0.0, omega: 12.0, t0: 0 };
-        eases.list.push(NodeEase { item: 1, slot: 7, from: THERE, to: HERE, opacity: [0.0, 1.0], left, reach: 0.0, written_at: 0 });
-        eases.list.push(NodeEase { item: 1, slot: 8, from: THERE, to: HERE, opacity: [0.0, 1.0], left, reach: 0.0, written_at: 0 });
+        let left = Spring {
+            x0: 1.0,
+            v0: 0.0,
+            to: 0.0,
+            omega: 12.0,
+            t0: 0,
+        };
+        eases.list.push(NodeEase {
+            item: 1,
+            slot: 7,
+            from: THERE,
+            to: HERE,
+            opacity: [0.0, 1.0],
+            left,
+            reach: 0.0,
+            written_at: 0,
+        });
+        eases.list.push(NodeEase {
+            item: 1,
+            slot: 8,
+            from: THERE,
+            to: HERE,
+            opacity: [0.0, 1.0],
+            left,
+            reach: 0.0,
+            written_at: 0,
+        });
         eases.forget(7);
-        assert_eq!(eases.list.iter().map(|e| e.slot).collect::<Vec<_>>(), vec![8]);
+        assert_eq!(
+            eases.list.iter().map(|e| e.slot).collect::<Vec<_>>(),
+            vec![8]
+        );
     }
 }

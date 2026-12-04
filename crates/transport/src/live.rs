@@ -114,7 +114,6 @@ async fn authenticate(
     send: &mut SendStream,
     recv: &mut RecvStream,
 ) -> Result<LoginSession, String> {
-    // Keep JSON, password, and login-provider details out of connection diagnostics.
     let result = async {
         let bytes = read_frame_with_limit(recv, MAX_LOGIN_BYTES)
             .await?
@@ -247,7 +246,6 @@ async fn drive(
     write_frame(&mut send, &challenge).await?;
 
     let mut sync_events = SyncEvents::new(&engine).with_presence(session.presence_changes());
-    // Keep partial frames alive while other connection events are handled.
     let mut next_frame = pin!(read_frame(recv));
     let mut rate_window = Instant::now();
     let mut message_count = 0;

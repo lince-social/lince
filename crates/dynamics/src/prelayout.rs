@@ -123,13 +123,42 @@ impl Prelayout {
     /// sorted, each once), and the layout's clearance. `fine_cap`: level 0's iterations at most; `coarse_work`: what each
     /// coarser level may run, in force passes over level 0 ([`COARSE_WORK`]); 0: no coarser
     /// level (level 0 alone, D-45's scheme).
-    #[expect(clippy::too_many_arguments, reason = "the members, their links, and the three settings of the hierarchy")]
-    pub fn new(rows: Vec<Row>, pos: Vec<V2>, half: Vec<V2>, movable: Vec<bool>, links: Vec<(u32, u32)>, clearance: f64, fine_cap: u32, coarse_work: f64) -> Prelayout {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the members, their links, and the three settings of the hierarchy"
+    )]
+    pub fn new(
+        rows: Vec<Row>,
+        pos: Vec<V2>,
+        half: Vec<V2>,
+        movable: Vec<bool>,
+        links: Vec<(u32, u32)>,
+        clearance: f64,
+        fine_cap: u32,
+        coarse_work: f64,
+    ) -> Prelayout {
         let n = pos.len();
-        let mut l0 = Level { weight: vec![1.0; n], link_weight: vec![1.0; links.len()], pos, half, movable, links, ..Level::default() };
+        let mut l0 = Level {
+            weight: vec![1.0; n],
+            link_weight: vec![1.0; links.len()],
+            pos,
+            half,
+            movable,
+            links,
+            ..Level::default()
+        };
         l0.largest = largest(&l0.half);
         let mut levels = vec![l0];
-        while coarse_work > 0.0 && levels.last().expect("level 0").movable.iter().filter(|&&m| m).count() > MIN_NODES {
+        while coarse_work > 0.0
+            && levels
+                .last()
+                .expect("level 0")
+                .movable
+                .iter()
+                .filter(|&&m| m)
+                .count()
+                > MIN_NODES
+        {
             match coarsen(levels.last().expect("level 0"), clearance) {
                 Some(c) => levels.push(c),
                 None => break,
@@ -138,13 +167,31 @@ impl Prelayout {
         let coarsest = levels.len() - 1;
         for (k, lv) in levels.iter_mut().enumerate() {
             let m = lv.pos.len();
-            lv.cap = if k == 0 { fine_cap.max(1) } else { ((coarse_work * n as f64 / m.max(1) as f64) as u32).clamp(COARSE_MIN, COARSE_MAX) };
-            let first = if k == coarsest { FIRST_STEP } else { PROLONGED_STEP };
+            lv.cap = if k == 0 {
+                fine_cap.max(1)
+            } else {
+                ((coarse_work * n as f64 / m.max(1) as f64) as u32).clamp(COARSE_MIN, COARSE_MAX)
+            };
+            let first = if k == coarsest {
+                FIRST_STEP
+            } else {
+                PROLONGED_STEP
+            };
             lv.step = vec![first * lv.largest; m];
             lv.dir = vec![[0.0; 2]; m];
         }
         let ran = vec![0; levels.len()];
-        Prelayout { rows, levels, at: coarsest, iters: 0, done: false, heat: Vec::new(), acc: Vec::new(), ran, projected: (0, 0.0) }
+        Prelayout {
+            rows,
+            levels,
+            at: coarsest,
+            iters: 0,
+            done: false,
+            heat: Vec::new(),
+            acc: Vec::new(),
+            ran,
+            projected: (0, 0.0),
+        }
     }
 
     /// The members' rows, as given.
@@ -172,7 +219,9 @@ impl Prelayout {
     /// its boxes, which level 0's iterations and the projection correct. Returns whether the
     /// row is a member.
     pub fn resize(&mut self, row: Row, half: V2) -> bool {
-        let Some(k) = self.rows.iter().position(|&r| r == row) else { return false };
+        let Some(k) = self.rows.iter().position(|&r| r == row) else {
+            return false;
+        };
         self.levels[0].half[k] = half;
         self.levels[0].largest = largest(&self.levels[0].half);
         true
@@ -195,12 +244,36 @@ impl Prelayout {
         self.heat.clear();
         self.heat.resize(lv.pos.len(), heat);
         if at == 0 {
-            layout_acc(s, &self.heat, &lv.pos, &lv.half, &lv.links, &mut self.acc, scr, &mut lv.near);
+            layout_acc(
+                s,
+                &self.heat,
+                &lv.pos,
+                &lv.half,
+                &lv.links,
+                &mut self.acc,
+                scr,
+                &mut lv.near,
+            );
         } else {
-            weighted_layout_acc(s, &self.heat, &lv.pos, &lv.half, &lv.weight, &lv.links, &lv.link_weight, &mut self.acc, scr, &mut lv.near);
+            weighted_layout_acc(
+                s,
+                &self.heat,
+                &lv.pos,
+                &lv.half,
+                &lv.weight,
+                &lv.links,
+                &lv.link_weight,
+                &mut self.acc,
+                scr,
+                &mut lv.near,
+            );
         }
         lv.contacts(&mut self.acc, at > 0);
-        let small = if at == 0 { DONE } else { COARSE_DONE * lv.largest };
+        let small = if at == 0 {
+            DONE
+        } else {
+            COARSE_DONE * lv.largest
+        };
         let moving = lv.advance(&self.acc, small);
         self.iters += 1;
         self.ran[at] += 1;
@@ -227,15 +300,29 @@ impl Level {
     /// has just brought up to date.
     fn contacts(&self, acc: &mut [V2], weighted: bool) {
         for (i, j) in self.near.pairs() {
-            let d = [self.pos[j][0] - self.pos[i][0], self.pos[j][1] - self.pos[i][1]];
-            let o = [self.half[i][0] + self.half[j][0] - d[0].abs(), self.half[i][1] + self.half[j][1] - d[1].abs()];
+            let d = [
+                self.pos[j][0] - self.pos[i][0],
+                self.pos[j][1] - self.pos[i][1],
+            ];
+            let o = [
+                self.half[i][0] + self.half[j][0] - d[0].abs(),
+                self.half[i][1] + self.half[j][1] - d[1].abs(),
+            ];
             if o[0] <= 0.0 || o[1] <= 0.0 {
                 continue;
             }
             let k = usize::from(o[1] < o[0]);
-            let sign = if d[k] > 0.0 || (d[k] == 0.0 && i < j) { 1.0 } else { -1.0 };
+            let sign = if d[k] > 0.0 || (d[k] == 0.0 && i < j) {
+                1.0
+            } else {
+                -1.0
+            };
             let push = CONTACT_STIFFNESS * o[k] * sign;
-            let (wi, wj) = if weighted { (self.weight[i], self.weight[j]) } else { (1.0, 1.0) };
+            let (wi, wj) = if weighted {
+                (self.weight[i], self.weight[j])
+            } else {
+                (1.0, 1.0)
+            };
             acc[i][k] -= push * wj;
             acc[j][k] += push * wi;
         }
@@ -260,9 +347,6 @@ impl Level {
             }
             let u = [a[0] / m, a[1] / m];
             let last = self.dir[k];
-            // Back: halve. Wandering by more than 60°: shrink a little (D-45's rule kept such
-            // steps as they were, so near the balance they hovered around a unit and no level
-            // ever converged). Holding within about 25°: grow by a fifth.
             let turn = u[0] * last[0] + u[1] * last[1];
             if turn < 0.0 {
                 step *= 0.5;
@@ -280,8 +364,6 @@ impl Level {
             self.pos[k][0] += u[0] * step;
             self.pos[k][1] += u[1] * step;
         }
-        // Converged once the mean step is small: near the balance the steps hover around a
-        // small size as the directions jitter, so waiting for every node is waiting for ever.
         total >= small * movable.max(1) as f64
     }
 
@@ -290,8 +372,15 @@ impl Level {
     /// all of it for the one that moves — in the list's order. Returns the deepest approach
     /// within the gap it met.
     fn project_pass(&mut self, clearance: f64, scr: &mut LayoutScratch) -> f64 {
-        self.near.ensure(&self.pos, &self.half, clearance, &mut scr.keyed);
-        let Level { near, pos, half, movable, .. } = self;
+        self.near
+            .ensure(&self.pos, &self.half, clearance, &mut scr.keyed);
+        let Level {
+            near,
+            pos,
+            half,
+            movable,
+            ..
+        } = self;
         let mut deepest = 0.0f64;
         for (i, j) in near.pairs() {
             let (mi, mj) = (movable[i], movable[j]);
@@ -299,13 +388,20 @@ impl Level {
                 continue;
             }
             let d = [pos[j][0] - pos[i][0], pos[j][1] - pos[i][1]];
-            let o = [half[i][0] + half[j][0] + PROJECTION_GAP - d[0].abs(), half[i][1] + half[j][1] + PROJECTION_GAP - d[1].abs()];
+            let o = [
+                half[i][0] + half[j][0] + PROJECTION_GAP - d[0].abs(),
+                half[i][1] + half[j][1] + PROJECTION_GAP - d[1].abs(),
+            ];
             if o[0] <= 0.0 || o[1] <= 0.0 {
                 continue;
             }
             let k = usize::from(o[1] < o[0]);
             deepest = deepest.max(o[k]);
-            let sign = if d[k] > 0.0 || (d[k] == 0.0 && i < j) { 1.0 } else { -1.0 };
+            let sign = if d[k] > 0.0 || (d[k] == 0.0 && i < j) {
+                1.0
+            } else {
+                -1.0
+            };
             let (si, sj) = match (mi, mj) {
                 (true, true) => (0.5, 0.5),
                 (true, false) => (1.0, 0.0),
@@ -321,7 +417,6 @@ impl Level {
 /// The next coarser level, or `None` when it would not shrink enough.
 fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
     let n = fine.pos.len();
-    // Each node's links, both ways, in link order.
     let mut first = vec![0u32; n + 1];
     for &(a, b) in &fine.links {
         first[a as usize + 1] += 1;
@@ -339,8 +434,6 @@ fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
         adj[fill[b as usize] as usize] = (a, w);
         fill[b as usize] += 1;
     }
-    // Pairs: each node in index order with its unmerged movable neighbour of the strongest
-    // links for their weights (ties: the lower index).
     let mut mate = vec![NONE; n];
     for u in 0..n {
         if mate[u] != NONE || !fine.movable[u] {
@@ -382,20 +475,22 @@ fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
         }
         let vu = v as usize;
         parent[vu] = id;
-        // The two boxes the clearance apart, stacked or side by side, whichever box is squarer;
-        // each child on the side its place was on.
         let (hu, hv, c2) = (fine.half[u], fine.half[vu], 0.5 * clearance);
         let stacked = [hu[0].max(hv[0]), hu[1] + hv[1] + c2];
         let beside = [hu[0] + hv[0] + c2, hu[1].max(hv[1])];
         let ratio = |h: V2| (h[0] / h[1].max(1e-9)).max(h[1] / h[0].max(1e-9));
         let k = usize::from(ratio(stacked) <= ratio(beside));
         let half = if k == 1 { stacked } else { beside };
-        let first = fine.pos[u][k] > fine.pos[vu][k] || (fine.pos[u][k] == fine.pos[vu][k] && fallback_dir(u, vu)[k] >= 0.0);
+        let first = fine.pos[u][k] > fine.pos[vu][k]
+            || (fine.pos[u][k] == fine.pos[vu][k] && fallback_dir(u, vu)[k] >= 0.0);
         let side = if first { 1.0 } else { -1.0 };
         let (mut ou, mut ov) = ([0.0; 2], [0.0; 2]);
         ou[k] = side * (half[k] - hu[k]);
         ov[k] = -side * (half[k] - hv[k]);
-        c.pos.push([0.5 * (fine.pos[u][0] - ou[0] + fine.pos[vu][0] - ov[0]), 0.5 * (fine.pos[u][1] - ou[1] + fine.pos[vu][1] - ov[1])]);
+        c.pos.push([
+            0.5 * (fine.pos[u][0] - ou[0] + fine.pos[vu][0] - ov[0]),
+            0.5 * (fine.pos[u][1] - ou[1] + fine.pos[vu][1] - ov[1]),
+        ]);
         c.half.push(half);
         c.weight.push(fine.weight[u] + fine.weight[vu]);
         c.movable.push(true);
@@ -405,7 +500,6 @@ fn coarsen(fine: &Level, clearance: f64) -> Option<Level> {
     if c.pos.len() as f64 > MIN_SHRINK * n as f64 {
         return None;
     }
-    // Links between the merged nodes, added up (a stable sort: the same sums on every run).
     let mut cl: Vec<((u32, u32), f64)> = fine
         .links
         .iter()
@@ -471,12 +565,23 @@ mod tests {
     /// links between clusters.
     fn graph(n: usize, seed: u64) -> (Vec<V2>, Vec<V2>, Vec<(u32, u32)>) {
         let mut s = seed;
-        let pos: Vec<V2> = (0..n).map(|_| [rnd(&mut s) * 8_000.0 - 4_000.0, rnd(&mut s) * 5_000.0 - 2_500.0]).collect();
+        let pos: Vec<V2> = (0..n)
+            .map(|_| {
+                [
+                    rnd(&mut s) * 8_000.0 - 4_000.0,
+                    rnd(&mut s) * 5_000.0 - 2_500.0,
+                ]
+            })
+            .collect();
         let half = vec![[140.0, 56.0]; n];
         let mut links = Vec::new();
         while links.len() < 2 * n {
             let a = (rnd(&mut s) * n as f64) as u32 % n as u32;
-            let b = if links.len() < 8 * n / 5 { (a / 20) * 20 + (rnd(&mut s) * 20.0) as u32 % 20 } else { (rnd(&mut s) * n as f64) as u32 % n as u32 };
+            let b = if links.len() < 8 * n / 5 {
+                (a / 20) * 20 + (rnd(&mut s) * 20.0) as u32 % 20
+            } else {
+                (rnd(&mut s) * n as f64) as u32 % n as u32
+            };
             let b = b.min(n as u32 - 1);
             if a != b {
                 links.push((a.min(b), a.max(b)));
@@ -494,8 +599,28 @@ mod tests {
         let heat = vec![0.15; pos.len()];
         let (mut a, mut b) = (Vec::new(), Vec::new());
         let mut scr = LayoutScratch::default();
-        layout_acc(&s, &heat, &pos, &half, &links, &mut a, &mut scr, &mut Neighbours::default());
-        weighted_layout_acc(&s, &heat, &pos, &half, &vec![1.0; pos.len()], &links, &vec![1.0; links.len()], &mut b, &mut scr, &mut Neighbours::default());
+        layout_acc(
+            &s,
+            &heat,
+            &pos,
+            &half,
+            &links,
+            &mut a,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
+        weighted_layout_acc(
+            &s,
+            &heat,
+            &pos,
+            &half,
+            &vec![1.0; pos.len()],
+            &links,
+            &vec![1.0; links.len()],
+            &mut b,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
         for (x, y) in a.iter().zip(&b) {
             assert_eq!(x.map(f64::to_bits), y.map(f64::to_bits));
         }
@@ -503,20 +628,77 @@ mod tests {
 
     #[test]
     fn a_weight_scales_what_a_node_gives_and_a_link_is_shared_by_its_ends_cards() {
-        // Two nodes: one of 3 cards, one of 1; no centre pull.
-        let s = GraphLayout { centre_pull: 0.0, ..GraphLayout::default() };
+        let s = GraphLayout {
+            centre_pull: 0.0,
+            ..GraphLayout::default()
+        };
         let pos = [[0.0, 0.0], [500.0, 0.0]];
         let half = [[140.0, 56.0]; 2];
         let mut scr = LayoutScratch::default();
         let (mut one, mut w) = (Vec::new(), Vec::new());
-        layout_acc(&s, &[1.0; 2], &pos, &half, &[], &mut one, &mut scr, &mut Neighbours::default());
-        weighted_layout_acc(&s, &[1.0; 2], &pos, &half, &[3.0, 1.0], &[], &[], &mut w, &mut scr, &mut Neighbours::default());
-        assert!((w[0][0] - one[0][0]).abs() < 1e-9, "the light node pushes the heavy one as one card: {} {}", w[0][0], one[0][0]);
-        assert!((w[1][0] - 3.0 * one[1][0]).abs() < 1e-9, "the heavy node pushes as three cards");
-        let s = GraphLayout { centre_pull: 0.0, repulsion: 0.0, ..GraphLayout::default() };
-        layout_acc(&s, &[1.0; 2], &pos, &half, &[(0, 1)], &mut one, &mut scr, &mut Neighbours::default());
-        weighted_layout_acc(&s, &[1.0; 2], &pos, &half, &[3.0, 1.0], &[(0, 1)], &[2.0], &mut w, &mut scr, &mut Neighbours::default());
-        assert!((w[0][0] - one[0][0] * 2.0 / 3.0).abs() < 1e-9 && (w[1][0] - one[1][0] * 2.0).abs() < 1e-9);
+        layout_acc(
+            &s,
+            &[1.0; 2],
+            &pos,
+            &half,
+            &[],
+            &mut one,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
+        weighted_layout_acc(
+            &s,
+            &[1.0; 2],
+            &pos,
+            &half,
+            &[3.0, 1.0],
+            &[],
+            &[],
+            &mut w,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
+        assert!(
+            (w[0][0] - one[0][0]).abs() < 1e-9,
+            "the light node pushes the heavy one as one card: {} {}",
+            w[0][0],
+            one[0][0]
+        );
+        assert!(
+            (w[1][0] - 3.0 * one[1][0]).abs() < 1e-9,
+            "the heavy node pushes as three cards"
+        );
+        let s = GraphLayout {
+            centre_pull: 0.0,
+            repulsion: 0.0,
+            ..GraphLayout::default()
+        };
+        layout_acc(
+            &s,
+            &[1.0; 2],
+            &pos,
+            &half,
+            &[(0, 1)],
+            &mut one,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
+        weighted_layout_acc(
+            &s,
+            &[1.0; 2],
+            &pos,
+            &half,
+            &[3.0, 1.0],
+            &[(0, 1)],
+            &[2.0],
+            &mut w,
+            &mut scr,
+            &mut Neighbours::default(),
+        );
+        assert!(
+            (w[0][0] - one[0][0] * 2.0 / 3.0).abs() < 1e-9
+                && (w[1][0] - one[1][0] * 2.0).abs() < 1e-9
+        );
     }
 
     #[test]
@@ -524,30 +706,67 @@ mod tests {
         let (pos, half, links) = graph(400, 0xfeed);
         let mut movable = vec![true; pos.len()];
         movable[3] = false;
-        let p = Prelayout::new((0..400).collect(), pos, half, movable, links.clone(), 24.0, 50, COARSE_WORK);
+        let p = Prelayout::new(
+            (0..400).collect(),
+            pos,
+            half,
+            movable,
+            links.clone(),
+            24.0,
+            50,
+            COARSE_WORK,
+        );
         assert!(p.levels() >= 4, "{} levels", p.levels());
         for w in p.levels.windows(2) {
             let (fine, coarse) = (&w[0], &w[1]);
-            assert!((coarse.weight.iter().sum::<f64>() - fine.weight.iter().sum::<f64>()).abs() < 1e-9, "every card counted once");
+            assert!(
+                (coarse.weight.iter().sum::<f64>() - fine.weight.iter().sum::<f64>()).abs() < 1e-9,
+                "every card counted once"
+            );
             assert!(coarse.pos.len() as f64 <= 0.8 * fine.pos.len() as f64);
-            // Links inside a merged node vanish; the rest add up.
-            let inside: f64 = fine.links.iter().zip(&fine.link_weight).filter(|(l, _)| coarse.children.iter().any(|&(a, b)| (a, b) == (l.0, l.1) || (b, a) == (l.0, l.1))).map(|(_, w)| w).sum();
-            assert!((coarse.link_weight.iter().sum::<f64>() + inside - fine.link_weight.iter().sum::<f64>()).abs() < 1e-9);
+            let inside: f64 = fine
+                .links
+                .iter()
+                .zip(&fine.link_weight)
+                .filter(|(l, _)| {
+                    coarse
+                        .children
+                        .iter()
+                        .any(|&(a, b)| (a, b) == (l.0, l.1) || (b, a) == (l.0, l.1))
+                })
+                .map(|(_, w)| w)
+                .sum();
+            assert!(
+                (coarse.link_weight.iter().sum::<f64>() + inside
+                    - fine.link_weight.iter().sum::<f64>())
+                .abs()
+                    < 1e-9
+            );
             for (k, &(a, b)) in coarse.children.iter().enumerate() {
                 if b != NONE {
-                    assert!(fine.movable[a as usize] && fine.movable[b as usize] && coarse.movable[k]);
-                    // The node's box holds both children, the clearance apart.
+                    assert!(
+                        fine.movable[a as usize] && fine.movable[b as usize] && coarse.movable[k]
+                    );
                     let (oa, ob) = coarse.offsets[k];
-                    let (ha, hb, h) = (fine.half[a as usize], fine.half[b as usize], coarse.half[k]);
+                    let (ha, hb, h) =
+                        (fine.half[a as usize], fine.half[b as usize], coarse.half[k]);
                     for (o, hc) in [(oa, ha), (ob, hb)] {
-                        assert!(o[0].abs() + hc[0] <= h[0] + 1e-9 && o[1].abs() + hc[1] <= h[1] + 1e-9, "a child outside its node's box");
+                        assert!(
+                            o[0].abs() + hc[0] <= h[0] + 1e-9 && o[1].abs() + hc[1] <= h[1] + 1e-9,
+                            "a child outside its node's box"
+                        );
                     }
-                    let gap = ((oa[0] - ob[0]).abs() - ha[0] - hb[0]).max((oa[1] - ob[1]).abs() - ha[1] - hb[1]);
+                    let gap = ((oa[0] - ob[0]).abs() - ha[0] - hb[0])
+                        .max((oa[1] - ob[1]).abs() - ha[1] - hb[1]);
                     assert!((gap - 24.0).abs() < 1e-9, "children {gap} apart");
                 }
             }
         }
-        let fixed = p.levels[1].children.iter().position(|&(a, _)| a == 3).expect("the fixed card carried over");
+        let fixed = p.levels[1]
+            .children
+            .iter()
+            .position(|&(a, _)| a == 3)
+            .expect("the fixed card carried over");
         assert_eq!(p.levels[1].children[fixed].1, NONE);
         assert!(!p.levels[1].movable[fixed]);
     }
@@ -556,10 +775,15 @@ mod tests {
     /// clearance (`graph_seeds`).
     fn spiral(n: usize) -> Vec<V2> {
         let c = (3.0 * 304.0 * 136.0 / std::f64::consts::PI).sqrt();
-        (0..n).map(|k| {
-            let (r, a) = (c * (k as f64 + 0.5).sqrt(), k as f64 * 2.399_963_229_728_653);
-            [r * a.cos(), r * a.sin()]
-        }).collect()
+        (0..n)
+            .map(|k| {
+                let (r, a) = (
+                    c * (k as f64 + 0.5).sqrt(),
+                    k as f64 * 2.399_963_229_728_653,
+                );
+                [r * a.cos(), r * a.sin()]
+            })
+            .collect()
     }
 
     fn run_to_end(p: &mut Prelayout) -> u32 {
@@ -589,13 +813,28 @@ mod tests {
     #[test]
     fn the_layout_converges_from_the_stages_seeds_and_leaves_no_overlap() {
         let (_, half, links) = graph(500, 0xabcd);
-        let mut p = Prelayout::new((0..500).collect(), spiral(500), half.clone(), vec![true; 500], links, 24.0, 100, COARSE_WORK);
+        let mut p = Prelayout::new(
+            (0..500).collect(),
+            spiral(500),
+            half.clone(),
+            vec![true; 500],
+            links,
+            24.0,
+            100,
+            COARSE_WORK,
+        );
         run_to_end(&mut p);
-        assert!(p.ran[0] <= 100 && p.levels() > 3, "level 0 within its cap, on top of coarser levels: {:?}", p.ran);
-        // What the projection leaves is a few units at most, which the batch's physical steps
-        // part (the batch tests check that its cards join without overlap).
+        assert!(
+            p.ran[0] <= 100 && p.levels() > 3,
+            "level 0 within its cap, on top of coarser levels: {:?}",
+            p.ran
+        );
         let deepest = deepest_overlap(p.positions(), &half);
-        assert!(deepest < 16.0, "deepest overlap left {deepest:.2} (projection {:?})", p.projected);
+        assert!(
+            deepest < 16.0,
+            "deepest overlap left {deepest:.2} (projection {:?})",
+            p.projected
+        );
     }
 
     #[test]
@@ -603,7 +842,16 @@ mod tests {
         let (_, half, links) = graph(300, 0x5151);
         let seeds = spiral(300);
         let movable: Vec<bool> = (0..300).map(|k| k % 30 != 7).collect();
-        let mut p = Prelayout::new((0..300).collect(), seeds.clone(), half.clone(), movable.clone(), links, 24.0, 100, COARSE_WORK);
+        let mut p = Prelayout::new(
+            (0..300).collect(),
+            seeds.clone(),
+            half.clone(),
+            movable.clone(),
+            links,
+            24.0,
+            100,
+            COARSE_WORK,
+        );
         run_to_end(&mut p);
         for k in 0..300 {
             if !movable[k] {
@@ -618,10 +866,22 @@ mod tests {
     fn the_same_inputs_give_the_same_layout() {
         let run = || {
             let (pos, half, links) = graph(300, 0x77);
-            let mut p = Prelayout::new((0..300).collect(), pos, half, vec![true; 300], links, 24.0, 100, COARSE_WORK);
+            let mut p = Prelayout::new(
+                (0..300).collect(),
+                pos,
+                half,
+                vec![true; 300],
+                links,
+                24.0,
+                100,
+                COARSE_WORK,
+            );
             let mut scr = LayoutScratch::default();
             while !p.iterate(&GraphLayout::default(), 1.0, &mut scr) {}
-            p.positions().iter().map(|q| q.map(f64::to_bits)).collect::<Vec<_>>()
+            p.positions()
+                .iter()
+                .map(|q| q.map(f64::to_bits))
+                .collect::<Vec<_>>()
         };
         assert_eq!(run(), run());
     }

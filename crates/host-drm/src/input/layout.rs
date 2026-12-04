@@ -36,25 +36,43 @@ pub fn upright(norm: [f64; 2], turn: QuarterTurn) -> [f64; 2] {
 
 impl LayoutOutput {
     fn contains(&self, p: [f64; 2]) -> bool {
-        p[0] >= self.origin[0] && p[1] >= self.origin[1] && p[0] < self.origin[0] + self.size[0] && p[1] < self.origin[1] + self.size[1]
+        p[0] >= self.origin[0]
+            && p[1] >= self.origin[1]
+            && p[0] < self.origin[0] + self.size[0]
+            && p[1] < self.origin[1] + self.size[1]
     }
 
     /// The nearest point of this output to `p` (inside, so a hair inside the far edges).
     fn clamp(&self, p: [f64; 2]) -> [f64; 2] {
-        let max = [self.origin[0] + (self.size[0] - 1e-3).max(0.0), self.origin[1] + (self.size[1] - 1e-3).max(0.0)];
-        [p[0].clamp(self.origin[0], max[0]), p[1].clamp(self.origin[1], max[1])]
+        let max = [
+            self.origin[0] + (self.size[0] - 1e-3).max(0.0),
+            self.origin[1] + (self.size[1] - 1e-3).max(0.0),
+        ];
+        [
+            p[0].clamp(self.origin[0], max[0]),
+            p[1].clamp(self.origin[1], max[1]),
+        ]
     }
 
     /// Device px of a point of this output.
     pub fn to_device(&self, p: [f64; 2]) -> [f64; 2] {
-        [(p[0] - self.origin[0]) * self.scale, (p[1] - self.origin[1]) * self.scale]
+        [
+            (p[0] - self.origin[0]) * self.scale,
+            (p[1] - self.origin[1]) * self.scale,
+        ]
     }
 
     /// The point of the plane at `norm` (0…1 on each axis) of this output's display surface:
     /// on a turned picture, the point of the picture shown there.
     pub fn at_normalized(&self, norm: [f64; 2]) -> [f64; 2] {
-        let norm = upright([norm[0].clamp(0.0, 1.0), norm[1].clamp(0.0, 1.0)], self.turn);
-        self.clamp([self.origin[0] + norm[0] * self.size[0], self.origin[1] + norm[1] * self.size[1]])
+        let norm = upright(
+            [norm[0].clamp(0.0, 1.0), norm[1].clamp(0.0, 1.0)],
+            self.turn,
+        );
+        self.clamp([
+            self.origin[0] + norm[0] * self.size[0],
+            self.origin[1] + norm[1] * self.size[1],
+        ])
     }
 }
 
@@ -80,9 +98,18 @@ impl Layout {
         let mut outputs = Vec::with_capacity(entries.len());
         let mut next_x = entries
             .iter()
-            .filter_map(|e| e.position.map(|p| f64::from(p[0]) + f64::from(e.size.0) / e.scale.max(0.1)))
+            .filter_map(|e| {
+                e.position
+                    .map(|p| f64::from(p[0]) + f64::from(e.size.0) / e.scale.max(0.1))
+            })
             .fold(0.0f64, f64::max);
-        for &Placed { id, size: (w, h), scale, position: pos } in entries {
+        for &Placed {
+            id,
+            size: (w, h),
+            scale,
+            position: pos,
+        } in entries
+        {
             let scale = scale.max(0.1);
             let size = [f64::from(w) / scale, f64::from(h) / scale];
             let origin = match pos {
@@ -93,7 +120,13 @@ impl Layout {
                     o
                 }
             };
-            outputs.push(LayoutOutput { id, origin, size, scale, turn: QuarterTurn::Normal });
+            outputs.push(LayoutOutput {
+                id,
+                origin,
+                size,
+                scale,
+                turn: QuarterTurn::Normal,
+            });
         }
         Layout { outputs }
     }
@@ -112,7 +145,10 @@ impl Layout {
 
     /// The output under `p` and the point in its device px.
     pub fn locate(&self, p: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
-        self.outputs.iter().find(|o| o.contains(p)).map(|o| (o.id, o.to_device(p)))
+        self.outputs
+            .iter()
+            .find(|o| o.contains(p))
+            .map(|o| (o.id, o.to_device(p)))
     }
 
     /// Moves from `from` by `delta`: the target when it lies on an output; else the target held to
@@ -149,7 +185,20 @@ mod tests {
 
     /// The reference setup: the panel L (1366×768) on the left, E (1920×1080) to its right.
     fn two() -> Layout {
-        Layout::arrange(&[Placed { id: 0, size: (1366, 768), scale: 1.0, position: None }, Placed { id: 1, size: (1920, 1080), scale: 1.0, position: None }])
+        Layout::arrange(&[
+            Placed {
+                id: 0,
+                size: (1366, 768),
+                scale: 1.0,
+                position: None,
+            },
+            Placed {
+                id: 1,
+                size: (1920, 1080),
+                scale: 1.0,
+                position: None,
+            },
+        ])
     }
 
     #[test]
@@ -157,11 +206,25 @@ mod tests {
         let l = two();
         assert_eq!(l.outputs[0].origin, [0.0, 0.0]);
         assert_eq!(l.outputs[1].origin, [1366.0, 0.0]);
-        // A configured position is kept; the others go after the rightmost edge.
         let l = Layout::arrange(&[
-            Placed { id: 0, size: (1366, 768), scale: 1.0, position: Some([1920, 200]) },
-            Placed { id: 1, size: (1920, 1080), scale: 1.0, position: Some([0, 0]) },
-            Placed { id: 2, size: (800, 600), scale: 2.0, position: None },
+            Placed {
+                id: 0,
+                size: (1366, 768),
+                scale: 1.0,
+                position: Some([1920, 200]),
+            },
+            Placed {
+                id: 1,
+                size: (1920, 1080),
+                scale: 1.0,
+                position: Some([0, 0]),
+            },
+            Placed {
+                id: 2,
+                size: (800, 600),
+                scale: 2.0,
+                position: None,
+            },
         ]);
         assert_eq!(l.outputs[0].origin, [1920.0, 200.0]);
         assert_eq!(l.outputs[2].origin, [3286.0, 0.0]);
@@ -171,59 +234,85 @@ mod tests {
     #[test]
     fn the_pointer_crosses_where_outputs_touch_and_slides_elsewhere() {
         let l = two();
-        // From L's right edge into E.
         let p = l.moved([1360.0, 100.0], [20.0, 0.0]);
         assert_eq!(l.locate(p).map(|(o, _)| o), Some(1));
         assert_eq!(l.locate(p).map(|(_, d)| d), Some([14.0, 100.0]));
-        // Below L's bottom (768) there is no output at x < 1366: it slides along L's bottom edge.
         let p = l.moved([100.0, 760.0], [5.0, 50.0]);
         assert_eq!(p[0], 105.0);
         assert!(p[1] < 768.0 && p[1] > 767.9);
-        // Into E below L's height, from E: allowed.
         let p = l.moved([1500.0, 900.0], [0.0, 100.0]);
         assert_eq!(l.locate(p).map(|(o, _)| o), Some(1));
-        // From E leftwards below L: held at E's left edge.
         let p = l.moved([1400.0, 900.0], [-100.0, 0.0]);
         assert_eq!(p, [1366.0, 900.0]);
     }
 
     #[test]
     fn device_px_follow_the_scale() {
-        let l = Layout::arrange(&[Placed { id: 0, size: (2880, 1800), scale: 2.0, position: None }]);
+        let l = Layout::arrange(&[Placed {
+            id: 0,
+            size: (2880, 1800),
+            scale: 2.0,
+            position: None,
+        }]);
         assert_eq!(l.locate([100.0, 50.0]), Some((0, [200.0, 100.0])));
         assert_eq!(l.outputs[0].at_normalized([0.5, 0.5]), [720.0, 450.0]);
     }
 
     #[test]
     fn a_touch_on_a_turned_picture_lands_on_what_is_shown_there() {
-        // Every corner and an inner point of a picture, shown turned, then touched where it
-        // shows: the touch is the picture's point again.
-        for turn in [QuarterTurn::Normal, QuarterTurn::Clockwise90, QuarterTurn::UpsideDown, QuarterTurn::Clockwise270] {
-            // A picture of 1080 × 1920 on a display of 1920 × 1080 for a quarter turn.
-            let picture: [u32; 2] = if turn.swaps_axes() { [1080, 1920] } else { [1920, 1080] };
-            for point in [[0.0, 0.0], [f64::from(picture[0]), 0.0], [0.0, f64::from(picture[1])], [270.0, 1440.0 / 2.0]] {
+        for turn in [
+            QuarterTurn::Normal,
+            QuarterTurn::Clockwise90,
+            QuarterTurn::UpsideDown,
+            QuarterTurn::Clockwise270,
+        ] {
+            let picture: [u32; 2] = if turn.swaps_axes() {
+                [1080, 1920]
+            } else {
+                [1920, 1080]
+            };
+            for point in [
+                [0.0, 0.0],
+                [f64::from(picture[0]), 0.0],
+                [0.0, f64::from(picture[1])],
+                [270.0, 1440.0 / 2.0],
+            ] {
                 let shown = turn.point(point, picture).expect("a point");
                 let surface = turn.source_size(picture).map(f64::from);
                 let back = upright([shown[0] / surface[0], shown[1] / surface[1]], turn);
-                assert!((back[0] * f64::from(picture[0]) - point[0]).abs() < 1e-9 && (back[1] * f64::from(picture[1]) - point[1]).abs() < 1e-9, "{turn:?} {point:?}");
+                assert!(
+                    (back[0] * f64::from(picture[0]) - point[0]).abs() < 1e-9
+                        && (back[1] * f64::from(picture[1]) - point[1]).abs() < 1e-9,
+                    "{turn:?} {point:?}"
+                );
             }
         }
-        // On the layout: a picture turned 90° clockwise shows its top-left corner at the
-        // display's top-right, so a touch there is the picture's origin.
-        let mut l = Layout::arrange(&[Placed { id: 0, size: (1080, 1920), scale: 1.0, position: None }]);
+        let mut l = Layout::arrange(&[Placed {
+            id: 0,
+            size: (1080, 1920),
+            scale: 1.0,
+            position: None,
+        }]);
         l.turn(0, QuarterTurn::Clockwise90);
         l.turn(7, QuarterTurn::UpsideDown);
         assert_eq!(l.outputs[0].at_normalized([1.0, 0.0]), [0.0, 0.0]);
         let middle = l.outputs[0].at_normalized([0.5, 0.5]);
         assert_eq!(middle, [540.0, 960.0]);
-        // Half a turn mirrors both axes.
         l.turn(0, QuarterTurn::UpsideDown);
-        assert_eq!(l.outputs[0].at_normalized([0.25, 0.0]), l.outputs[0].clamp([810.0, 1920.0]));
+        assert_eq!(
+            l.outputs[0].at_normalized([0.25, 0.0]),
+            l.outputs[0].clamp([810.0, 1920.0])
+        );
     }
 
     #[test]
     fn a_pointer_left_outside_after_a_layout_change_comes_home() {
-        let l = Layout::arrange(&[Placed { id: 0, size: (1366, 768), scale: 1.0, position: None }]);
+        let l = Layout::arrange(&[Placed {
+            id: 0,
+            size: (1366, 768),
+            scale: 1.0,
+            position: None,
+        }]);
         let p = l.moved([3000.0, 500.0], [1.0, 0.0]);
         assert_eq!(l.locate(p).map(|(o, _)| o), Some(0));
         assert!(p[0] < 1366.0 && p[0] > 1365.9);

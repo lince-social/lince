@@ -37,12 +37,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use lince_content::world::World;
-use lince_stage::host::Host;
-use lince_stage::stage::Stage;
 use lince_desktop_settings::Desktop as Component;
 use lince_desktop_settings::model::{self, Change, Section};
 use lince_desktop_settings::state::Notes;
-use lince_wire::input::{AbsolutePreference, AbsolutePreferences, KeyboardSettings, validate_absolute};
+use lince_stage::host::Host;
+use lince_stage::stage::Stage;
+use lince_wire::input::{
+    AbsolutePreference, AbsolutePreferences, KeyboardSettings, validate_absolute,
+};
 use serde_json::{Map, Value, json};
 
 use crate::adding::Adder;
@@ -74,15 +76,28 @@ pub struct Output {
 
 /// What the settings do on the Stage thread.
 pub trait StageSide {
-    fn watch_kanban_column(&mut self, owner: lince_wire::ItemId, board: lince_scene::Pid, observer: Option<lince_stage::stage::KanbanObserver>);
+    fn watch_kanban_column(
+        &mut self,
+        owner: lince_wire::ItemId,
+        board: lince_scene::Pid,
+        observer: Option<lince_stage::stage::KanbanObserver>,
+    );
     /// Gives the Stage what it keeps of the settings (the focus policy, the size step, the hover
     /// delay, the keyboard and, through it, the host's touch and tablet preferences); what was
     /// refused, in words.
     fn apply(&mut self, s: &InputSettings) -> Vec<String>;
     /// Gives the Stage an item's layout rules (`containers`; stage DS-123).
-    fn layout_rules(&mut self, item: lince_wire::ItemId, rules: Option<lince_wire::container::LayoutRules>);
+    fn layout_rules(
+        &mut self,
+        item: lince_wire::ItemId,
+        rules: Option<lince_wire::container::LayoutRules>,
+    );
     /// Puts an item inside another (`None`: takes it out); why not, when the Stage refuses.
-    fn layout_parent(&mut self, item: lince_wire::ItemId, container: Option<lince_wire::ItemId>) -> Result<(), &'static str>;
+    fn layout_parent(
+        &mut self,
+        item: lince_wire::ItemId,
+        container: Option<lince_wire::ItemId>,
+    ) -> Result<(), &'static str>;
     /// The element under `item`'s centre that it could be put inside.
     fn item_under(&self, item: lince_wire::ItemId) -> Option<lince_wire::ItemId>;
     /// An item's persistent id, when its placement is saved.
@@ -94,13 +109,22 @@ pub trait StageSide {
     fn magnify(&mut self, output: &str, factor: f32) -> Result<(), String>;
     /// One step of the desktop's magnification commands on the display the pointer is on: its
     /// name and the factor it shows now.
-    fn adjust_magnification(&mut self, adjustment: lince_wire::magnify::Adjustment) -> Result<(String, f32), String>;
+    fn adjust_magnification(
+        &mut self,
+        adjustment: lince_wire::magnify::Adjustment,
+    ) -> Result<(String, f32), String>;
     /// The modes the display named `output` offers, with the one it shows (stage DS-126); none
     /// from a host that sets no mode.
     fn modes(&self, output: &str) -> Result<Vec<lince_stage::host::OutputMode>, String>;
     /// Shows a mode of `output` for the Stage's trial time (the size, at the nearest rate or
     /// the fastest): the mode shown. The Stage puts the mode before back unless it is kept.
-    fn try_mode(&mut self, output: &str, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<lince_stage::host::OutputMode, String>;
+    fn try_mode(
+        &mut self,
+        output: &str,
+        width: u32,
+        height: u32,
+        refresh_mhz: Option<u32>,
+    ) -> Result<lince_stage::host::OutputMode, String>;
     /// Keeps the mode being tried; whether one was.
     fn keep_mode(&mut self) -> bool;
     /// Puts the mode before the trial back now; whether one was being tried.
@@ -137,7 +161,12 @@ pub trait StageSide {
 pub type StageJob = Box<dyn FnOnce(&mut dyn StageSide) + Send>;
 
 impl<H: Host> StageSide for Stage<H> {
-    fn watch_kanban_column(&mut self, owner: lince_wire::ItemId, board: lince_scene::Pid, observer: Option<lince_stage::stage::KanbanObserver>) {
+    fn watch_kanban_column(
+        &mut self,
+        owner: lince_wire::ItemId,
+        board: lince_scene::Pid,
+        observer: Option<lince_stage::stage::KanbanObserver>,
+    ) {
         Stage::watch_kanban_column(self, owner, board, observer);
     }
     fn apply(&mut self, s: &InputSettings) -> Vec<String> {
@@ -161,11 +190,19 @@ impl<H: Host> StageSide for Stage<H> {
         refused
     }
 
-    fn layout_rules(&mut self, item: lince_wire::ItemId, rules: Option<lince_wire::container::LayoutRules>) {
+    fn layout_rules(
+        &mut self,
+        item: lince_wire::ItemId,
+        rules: Option<lince_wire::container::LayoutRules>,
+    ) {
         self.set_layout_rules(item, rules);
     }
 
-    fn layout_parent(&mut self, item: lince_wire::ItemId, container: Option<lince_wire::ItemId>) -> Result<(), &'static str> {
+    fn layout_parent(
+        &mut self,
+        item: lince_wire::ItemId,
+        container: Option<lince_wire::ItemId>,
+    ) -> Result<(), &'static str> {
         self.set_layout_parent(item, container)
     }
 
@@ -188,14 +225,24 @@ impl<H: Host> StageSide for Stage<H> {
     fn outputs(&self) -> Vec<Output> {
         self.output_descs()
             .into_iter()
-            .map(|d| Output { refresh_mhz: 1_000_000_000_000u64.checked_div(d.period_ns).and_then(|mhz| u32::try_from(mhz).ok()).unwrap_or(0), name: d.name, width: d.width, height: d.height, scale: d.scale })
+            .map(|d| Output {
+                refresh_mhz: 1_000_000_000_000u64
+                    .checked_div(d.period_ns)
+                    .and_then(|mhz| u32::try_from(mhz).ok())
+                    .unwrap_or(0),
+                name: d.name,
+                width: d.width,
+                height: d.height,
+                scale: d.scale,
+            })
             .collect()
     }
 
     fn magnify(&mut self, output: &str, factor: f32) -> Result<(), String> {
         let o = self.output_descs().iter().position(|d| d.name == output);
-        // Nothing to ask for a display that is not magnified and is not to be.
-        if factor <= lince_wire::magnify::MINIMUM && o.is_none_or(|o| self.output_magnification(o) <= lince_wire::magnify::MINIMUM) {
+        if factor <= lince_wire::magnify::MINIMUM
+            && o.is_none_or(|o| self.output_magnification(o) <= lince_wire::magnify::MINIMUM)
+        {
             return Ok(());
         }
         let Some(o) = o else {
@@ -204,7 +251,10 @@ impl<H: Host> StageSide for Stage<H> {
         self.set_output_magnification(o, factor)
     }
 
-    fn adjust_magnification(&mut self, adjustment: lince_wire::magnify::Adjustment) -> Result<(String, f32), String> {
+    fn adjust_magnification(
+        &mut self,
+        adjustment: lince_wire::magnify::Adjustment,
+    ) -> Result<(String, f32), String> {
         let o = self.pointer_output();
         let Some(name) = self.output_descs().get(o).map(|d| d.name.clone()) else {
             return Err("No display has the pointer.".into());
@@ -221,7 +271,13 @@ impl<H: Host> StageSide for Stage<H> {
         Ok(self.output_modes(o))
     }
 
-    fn try_mode(&mut self, output: &str, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<lince_stage::host::OutputMode, String> {
+    fn try_mode(
+        &mut self,
+        output: &str,
+        width: u32,
+        height: u32,
+        refresh_mhz: Option<u32>,
+    ) -> Result<lince_stage::host::OutputMode, String> {
         let Some(o) = self.output_descs().iter().position(|d| d.name == output) else {
             return Err(format!("{output} is not connected."));
         };
@@ -240,12 +296,21 @@ impl<H: Host> StageSide for Stage<H> {
         self.output_descs()
             .into_iter()
             .enumerate()
-            // A display that is turned off shows no label; one that shows no workspace has
-            // nowhere to put it.
             .filter(|(o, _)| self.output_state(*o).is_none_or(|state| state.enabled))
             .filter_map(|(o, d)| {
-                let refresh_mhz = 1_000_000_000_000u64.checked_div(d.period_ns).and_then(|mhz| u32::try_from(mhz).ok()).unwrap_or(0);
-                Some(lince_desktop_settings::identify::Identified { number: o + 1, name: Arc::from(d.name.as_str()), width: d.width, height: d.height, refresh_mhz, scale: d.scale, workspace: self.shown_workspace(o)? })
+                let refresh_mhz = 1_000_000_000_000u64
+                    .checked_div(d.period_ns)
+                    .and_then(|mhz| u32::try_from(mhz).ok())
+                    .unwrap_or(0);
+                Some(lince_desktop_settings::identify::Identified {
+                    number: o + 1,
+                    name: Arc::from(d.name.as_str()),
+                    width: d.width,
+                    height: d.height,
+                    refresh_mhz,
+                    scale: d.scale,
+                    workspace: self.shown_workspace(o)?,
+                })
             })
             .collect()
     }
@@ -259,12 +324,12 @@ impl<H: Host> StageSide for Stage<H> {
             return Vec::new();
         };
         let scale = choice.scale.unwrap_or(OWN_SCALE);
-        // Not chosen: on where the display can. A display that is off takes it when it is on.
         let sync = choice.adaptive_sync.unwrap_or(true) && state.adaptive_sync_capable;
         let changes = [
             (scale != state.scale).then_some(OutputChange::Scale(scale)),
             (choice.position != state.position).then_some(OutputChange::Position(choice.position)),
-            (state.enabled && sync != state.adaptive_sync).then_some(OutputChange::AdaptiveSync(sync)),
+            (state.enabled && sync != state.adaptive_sync)
+                .then_some(OutputChange::AdaptiveSync(sync)),
         ];
         let mut refused: Vec<String> = Vec::new();
         for change in changes.into_iter().flatten() {
@@ -304,7 +369,11 @@ impl<H: Host> StageSide for Stage<H> {
                 },
             });
         }
-        if preview { self.try_arrangement(&asks) } else { self.test_arrangement(&asks) }
+        if preview {
+            self.try_arrangement(&asks)
+        } else {
+            self.test_arrangement(&asks)
+        }
     }
 
     fn keep_arrangement(&mut self) -> bool {
@@ -317,7 +386,16 @@ impl<H: Host> StageSide for Stage<H> {
 
     fn devices(&self) -> Option<Vec<model::Device>> {
         let devices = self.absolute_devices()?;
-        Some(devices.into_iter().map(|d| model::Device { identity: Arc::from(d.identity), touch: d.touch, tablet: d.tablet }).collect())
+        Some(
+            devices
+                .into_iter()
+                .map(|d| model::Device {
+                    identity: Arc::from(d.identity),
+                    touch: d.touch,
+                    tablet: d.tablet,
+                })
+                .collect(),
+        )
     }
 }
 
@@ -339,7 +417,8 @@ pub struct Installed {
 
 impl std::fmt::Debug for Installed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("desktop_settings::Installed").finish_non_exhaustive()
+        f.debug_struct("desktop_settings::Installed")
+            .finish_non_exhaustive()
     }
 }
 
@@ -383,8 +462,17 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     let component = Component::install(w, Rc::new(carry_out));
     component.set_notes(w, Notes { physical });
     let page = component.clone();
-    w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(move |w: &mut World, parent| page.page(w, parent)))));
-    let installed = Rc::new(Installed { component, adder, data: data.to_path_buf(), physical, input: RefCell::default(), previewed: RefCell::default() });
+    w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(
+        move |w: &mut World, parent| page.page(w, parent),
+    ))));
+    let installed = Rc::new(Installed {
+        component,
+        adder,
+        data: data.to_path_buf(),
+        physical,
+        input: RefCell::default(),
+        previewed: RefCell::default(),
+    });
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
     rules::refresh(w);
@@ -413,37 +501,64 @@ const NEXT_START: &str = "Saved. Applies at the next start of the desktop sessio
 const DISPLAY_SAID: &str = "Saved. Applies now on the displays themselves; in a window, from the next start of the desktop session.";
 
 /// A change to one display's choices in `park.json`, with the choices it then takes.
-fn display(name: String, choice: model::DisplayChoice, edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
+fn display(
+    name: String,
+    choice: model::DisplayChoice,
+    edit: impl FnOnce(&mut Doc) + Send + 'static,
+) -> Write {
     Write::Display(Box::new(edit), name, choice)
 }
 
 /// Saves and applies what an editor changed; a value that breaks a rule is refused in the
 /// section's status line and nothing is written.
 fn carry_out(w: &mut World, change: Change) {
-    let Some(me) = w.ext::<Installed>() else { return };
+    let Some(me) = w.ext::<Installed>() else {
+        return;
+    };
     let section = change.section();
     let (write, said) = match change {
         Change::Reload => return work(w, &me, Write::Nothing, Answer::Reloaded),
-        // The opening rules are Records and a list of the interface document (`rules`).
         Change::Opening(ask) => return rules::carry_out(w, &me, ask),
-        // A display's mode is tried, kept or put back by the Stage; nothing is written.
         Change::Mode { name, ask } => return mode_asked(w, &me, &name, ask),
-        // Identify, and an arrangement tested, previewed, kept or put back (`arrangement`).
         Change::Arrangement(action) => return arrangement::carry_out(w, &me, action),
         Change::Focus(f) => {
-            let said = if f.warp && !me.physical { "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session." } else { "Saved. Applies now." };
-            (interface(move |doc: &mut Doc| drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))), said)
+            let said = if f.warp && !me.physical {
+                "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session."
+            } else {
+                "Saved. Applies now."
+            };
+            (
+                interface(move |doc: &mut Doc| {
+                    drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))
+                }),
+                said,
+            )
         }
         Change::Keyboard(k) => {
-            let wire = KeyboardSettings { layout: k.layout, variant: k.variant, options: k.options, repeat_rate: k.repeat_rate, repeat_delay_ms: k.repeat_delay_ms };
+            let wire = KeyboardSettings {
+                layout: k.layout,
+                variant: k.variant,
+                options: k.options,
+                repeat_rate: k.repeat_rate,
+                repeat_delay_ms: k.repeat_delay_ms,
+            };
             if let Err(why) = wire.validate() {
                 return me.component.say(w, Section::Keyboard, &why);
             }
-            (interface(move |doc: &mut Doc| drop(doc.insert("keyboard".into(), keyboard_json(&wire)))), "Saved. The layout and the key repeat apply now.")
+            (
+                interface(move |doc: &mut Doc| {
+                    drop(doc.insert("keyboard".into(), keyboard_json(&wire)))
+                }),
+                "Saved. The layout and the key repeat apply now.",
+            )
         }
         Change::Overview(o) => (
             interface(move |doc: &mut Doc| {
-                let mut overview = doc.get("overview").and_then(Value::as_object).cloned().unwrap_or_default();
+                let mut overview = doc
+                    .get("overview")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
                 overview.insert("hover_delay_ms".into(), json!(o.hover_delay_ms));
                 overview.insert("edge_scroll".into(), json!(o.edge_scroll));
                 doc.insert("overview".into(), Value::Object(overview));
@@ -451,26 +566,45 @@ fn carry_out(w: &mut World, change: Change) {
             "Saved. Applies now.",
         ),
         Change::Gestures(g) => (
-            interface(move |doc: &mut Doc| drop(doc.insert("gestures".into(), json!({ "enabled": g.enabled, "sensitivity": g.sensitivity, "threshold": g.threshold })))),
+            interface(move |doc: &mut Doc| {
+                drop(doc.insert("gestures".into(), json!({ "enabled": g.enabled, "sensitivity": g.sensitivity, "threshold": g.threshold })))
+            }),
             "Saved. Applies from the next swipe.",
         ),
         Change::Tablet(t) => {
             let mut all = me.input.borrow().absolute.clone();
-            all.insert(t.device.clone(), AbsolutePreference { output: t.output.clone(), calibration: t.calibration, buttons: t.buttons.iter().copied().collect() });
+            all.insert(
+                t.device.clone(),
+                AbsolutePreference {
+                    output: t.output.clone(),
+                    calibration: t.calibration,
+                    buttons: t.buttons.iter().copied().collect(),
+                },
+            );
             if let Err(why) = validate_absolute(&all) {
                 return me.component.say(w, Section::Tablets, &why);
             }
-            (interface(move |doc: &mut Doc| put_absolute(doc, &all)), tablets_said(me.physical))
+            (
+                interface(move |doc: &mut Doc| put_absolute(doc, &all)),
+                tablets_said(me.physical),
+            )
         }
         Change::ForgetTablet(device) => {
             let mut all = me.input.borrow().absolute.clone();
             all.remove(&device);
-            (interface(move |doc: &mut Doc| put_absolute(doc, &all)), tablets_said(me.physical))
+            (
+                interface(move |doc: &mut Doc| put_absolute(doc, &all)),
+                tablets_said(me.physical),
+            )
         }
         Change::Pointer(p) => (
             park(move |doc: &mut Doc| {
                 let mut pointer = Doc::new();
-                for (key, choice) in [("tap", p.tap), ("natural_scroll", p.natural_scroll), ("left_handed", p.left_handed)] {
+                for (key, choice) in [
+                    ("tap", p.tap),
+                    ("natural_scroll", p.natural_scroll),
+                    ("left_handed", p.left_handed),
+                ] {
                     if let Some(on) = choice {
                         pointer.insert(key.into(), Value::Bool(on));
                     }
@@ -484,25 +618,46 @@ fn carry_out(w: &mut World, change: Change) {
         ),
         Change::External { id, command } => {
             let Some(action) = Action::ALL.into_iter().find(|a| action_key(*a) == *id) else {
-                return me.component.say(w, Section::External, "This command is not one of the desktop's.");
+                return me.component.say(
+                    w,
+                    Section::External,
+                    "This command is not one of the desktop's.",
+                );
             };
-            let capability = action.capability().and_then(|c| serde_json::to_value(c).ok());
+            let capability = action
+                .capability()
+                .and_then(|c| serde_json::to_value(c).ok());
             let key = id.to_string();
             (
                 park(move |doc: &mut Doc| {
-                    let mut all = doc.get("external").and_then(Value::as_object).cloned().unwrap_or_default();
+                    let mut all = doc
+                        .get("external")
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default();
                     if command.chosen() {
-                        let mut entry = all.get(&key).and_then(Value::as_object).cloned().unwrap_or_default();
-                        let mut inner = entry.get("command").and_then(Value::as_object).cloned().unwrap_or_default();
-                        // A command chosen for a screenshot or for display power gets the one
-                        // access its action may ask for; no other command gets any.
+                        let mut entry = all
+                            .get(&key)
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
+                        let mut inner = entry
+                            .get("command")
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
                         match capability {
-                            Some(capability) => drop(inner.insert("capabilities".into(), Value::Array(vec![capability]))),
+                            Some(capability) => drop(
+                                inner.insert("capabilities".into(), Value::Array(vec![capability])),
+                            ),
                             None => drop(inner.remove("capabilities")),
                         }
                         put_command(&mut inner, &command);
                         entry.insert("command".into(), Value::Object(inner));
-                        entry.insert("allow_when_locked".into(), Value::Bool(command.allow_when_locked));
+                        entry.insert(
+                            "allow_when_locked".into(),
+                            Value::Bool(command.allow_when_locked),
+                        );
                         all.insert(key, Value::Object(entry));
                     } else {
                         all.remove(&key);
@@ -514,36 +669,76 @@ fn carry_out(w: &mut World, change: Change) {
         }
         Change::Program { id, command } => {
             let Some(program) = Program::ALL.into_iter().find(|p| program_key(*p) == &*id) else {
-                return me.component.say(w, Section::Programs, "This program is not one of the session's.");
+                return me.component.say(
+                    w,
+                    Section::Programs,
+                    "This program is not one of the session's.",
+                );
             };
             let key = program_key(program);
             (
                 park(move |doc: &mut Doc| {
                     if command.chosen() {
-                        let mut entry = doc.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
+                        let mut entry = doc
+                            .get(key)
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
                         put_command(&mut entry, &command);
                         doc.insert(key.into(), Value::Object(entry));
                     } else {
                         doc.remove(key);
                     }
                 }),
-                if program == Program::Startup { "Saved. It runs when the desktop session next starts." } else { "Saved. Applies now." },
+                if program == Program::Startup {
+                    "Saved. It runs when the desktop session next starts."
+                } else {
+                    "Saved. Applies now."
+                },
             )
         }
         Change::Display { name, choice } => {
             if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
-                return me.component.say(w, Section::Displays, "This display has no name to save a choice under.");
+                return me.component.say(
+                    w,
+                    Section::Displays,
+                    "This display has no name to save a choice under.",
+                );
             }
             let name = name.to_string();
             let (shown, taken) = (name.clone(), choice.clone());
             (
                 display(shown, taken, move |doc: &mut Doc| {
-                    let mut outputs = doc.get("outputs").and_then(Value::as_object).cloned().unwrap_or_default();
-                    let mut output = outputs.get(&name).and_then(Value::as_object).cloned().unwrap_or_default();
-                    set(&mut output, "scale", choice.scale.map(|s| json!(f64::from(s))));
-                    set(&mut output, "position", choice.position.map(|[x, y]| json!([x, y])));
-                    set(&mut output, "adaptive_sync", choice.adaptive_sync.map(Value::Bool));
-                    set(&mut output, "magnification", choice.magnification.map(|m| json!(f64::from(m))));
+                    let mut outputs = doc
+                        .get("outputs")
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default();
+                    let mut output = outputs
+                        .get(&name)
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default();
+                    set(
+                        &mut output,
+                        "scale",
+                        choice.scale.map(|s| json!(f64::from(s))),
+                    );
+                    set(
+                        &mut output,
+                        "position",
+                        choice.position.map(|[x, y]| json!([x, y])),
+                    );
+                    set(
+                        &mut output,
+                        "adaptive_sync",
+                        choice.adaptive_sync.map(Value::Bool),
+                    );
+                    set(
+                        &mut output,
+                        "magnification",
+                        choice.magnification.map(|m| json!(f64::from(m))),
+                    );
                     if output.is_empty() {
                         outputs.remove(&name);
                     } else {
@@ -560,7 +755,11 @@ fn carry_out(w: &mut World, change: Change) {
 }
 
 fn tablets_said(physical: bool) -> &'static str {
-    if physical { "Saved. Applied to the devices of this session." } else { "Saved. Applies in a physical Park session: this window host reads no touch screen or tablet." }
+    if physical {
+        "Saved. Applied to the devices of this session."
+    } else {
+        "Saved. Applies in a physical Park session: this window host reads no touch screen or tablet."
+    }
 }
 
 /// Sets `key` of `doc` to `value`, or takes it away.
@@ -573,13 +772,21 @@ fn set(doc: &mut Doc, key: &str, value: Option<Value>) {
 
 /// Sets `key` of `doc` to the keys of `value`, or takes it away when there are none.
 fn put(doc: &mut Doc, key: &str, value: Doc) {
-    set(doc, key, (!value.is_empty()).then_some(Value::Object(value)));
+    set(
+        doc,
+        key,
+        (!value.is_empty()).then_some(Value::Object(value)),
+    );
 }
 
 /// The keyboard as the interface document holds it: names that are empty are left out.
 fn keyboard_json(k: &KeyboardSettings) -> Value {
     let mut keyboard = Doc::new();
-    for (key, name) in [("layout", &k.layout), ("variant", &k.variant), ("options", &k.options)] {
+    for (key, name) in [
+        ("layout", &k.layout),
+        ("variant", &k.variant),
+        ("options", &k.options),
+    ] {
         if !name.is_empty() {
             keyboard.insert(key.into(), Value::String(name.clone()));
         }
@@ -602,23 +809,45 @@ fn put_absolute(doc: &mut Doc, all: &AbsolutePreferences) {
                 entry.insert("output".into(), Value::String(output.clone()));
             }
             if let Some(c) = p.calibration {
-                entry.insert("calibration".into(), Value::String(c.iter().map(f32::to_string).collect::<Vec<_>>().join(" ")));
+                entry.insert(
+                    "calibration".into(),
+                    Value::String(c.iter().map(f32::to_string).collect::<Vec<_>>().join(" ")),
+                );
             }
             if !p.buttons.is_empty() {
-                entry.insert("buttons".into(), Value::Array(p.buttons.iter().map(|(from, to)| json!({ "from": from, "to": to })).collect()));
+                entry.insert(
+                    "buttons".into(),
+                    Value::Array(
+                        p.buttons
+                            .iter()
+                            .map(|(from, to)| json!({ "from": from, "to": to }))
+                            .collect(),
+                    ),
+                );
             }
             Value::Object(entry)
         })
         .collect();
-    set(doc, "absolute", (!list.is_empty()).then_some(Value::Array(list)));
+    set(
+        doc,
+        "absolute",
+        (!list.is_empty()).then_some(Value::Array(list)),
+    );
 }
 
 /// A command's program, literal arguments and working directory in a `desktop::Description`'s
 /// keys; its other keys stay.
 fn put_command(entry: &mut Doc, c: &model::Command) {
     entry.insert("program".into(), Value::String(c.program.clone()));
-    entry.insert("arguments".into(), Value::Array(c.arguments.iter().cloned().map(Value::String).collect()));
-    set(entry, "directory", (!c.directory.is_empty()).then(|| Value::String(c.directory.clone())));
+    entry.insert(
+        "arguments".into(),
+        Value::Array(c.arguments.iter().cloned().map(Value::String).collect()),
+    );
+    set(
+        entry,
+        "directory",
+        (!c.directory.is_empty()).then(|| Value::String(c.directory.clone())),
+    );
 }
 
 /// An action's key in the settings file ("volume-up").
@@ -640,34 +869,73 @@ fn program_key(program: Program) -> &'static str {
 }
 
 fn command_of(d: &crate::desktop::Description, allow_when_locked: bool) -> model::Command {
-    model::Command { program: d.program.clone(), arguments: d.arguments.clone(), directory: d.directory.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), allow_when_locked }
+    model::Command {
+        program: d.program.clone(),
+        arguments: d.arguments.clone(),
+        directory: d
+            .directory
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        allow_when_locked,
+    }
 }
 
 /// The displays' saved choices in a data directory's `park.json` (`outputs`, in Park's shape:
 /// `scale`, `position`, `adaptive_sync`, `magnification`; its other keys are not read). None with no file, or
 /// with one that does not read.
 pub fn display_choices(data: &Path) -> Vec<(String, model::DisplayChoice)> {
-    let Ok(doc) = crate::desktop::document(data) else { return Vec::new() };
-    let Some(outputs) = doc.get("outputs").and_then(Value::as_object) else { return Vec::new() };
+    let Ok(doc) = crate::desktop::document(data) else {
+        return Vec::new();
+    };
+    let Some(outputs) = doc.get("outputs").and_then(Value::as_object) else {
+        return Vec::new();
+    };
     outputs
         .iter()
         .filter_map(|(name, o)| {
             let o = o.as_object()?;
-            let scale = o.get("scale").and_then(Value::as_f64).map(|s| s as f32).filter(|s| (0.5..=4.0).contains(s));
-            let position = o.get("position").and_then(Value::as_array).and_then(|p| match p.as_slice() {
-                [x, y] => Some([i32::try_from(x.as_i64()?).ok()?, i32::try_from(y.as_i64()?).ok()?]),
-                _ => None,
-            });
-            let magnification = o.get("magnification").and_then(Value::as_f64).map(|m| m as f32).filter(|m| (1.0..=4.0).contains(m));
-            let choice = model::DisplayChoice { scale, position, adaptive_sync: o.get("adaptive_sync").and_then(Value::as_bool), magnification };
-            (choice != model::DisplayChoice::default() && !name.is_empty() && name.len() <= 256).then(|| (name.clone(), choice))
+            let scale = o
+                .get("scale")
+                .and_then(Value::as_f64)
+                .map(|s| s as f32)
+                .filter(|s| (0.5..=4.0).contains(s));
+            let position =
+                o.get("position")
+                    .and_then(Value::as_array)
+                    .and_then(|p| match p.as_slice() {
+                        [x, y] => Some([
+                            i32::try_from(x.as_i64()?).ok()?,
+                            i32::try_from(y.as_i64()?).ok()?,
+                        ]),
+                        _ => None,
+                    });
+            let magnification = o
+                .get("magnification")
+                .and_then(Value::as_f64)
+                .map(|m| m as f32)
+                .filter(|m| (1.0..=4.0).contains(m));
+            let choice = model::DisplayChoice {
+                scale,
+                position,
+                adaptive_sync: o.get("adaptive_sync").and_then(Value::as_bool),
+                magnification,
+            };
+            (choice != model::DisplayChoice::default() && !name.is_empty() && name.len() <= 256)
+                .then(|| (name.clone(), choice))
         })
         .collect()
 }
 
 /// A mode in words: "1920×1080 at 59.940 Hz".
 fn mode_words(m: &lince_stage::host::OutputMode) -> String {
-    format!("{}×{} at {}.{:03} Hz", m.width, m.height, m.refresh_mhz / 1000, m.refresh_mhz % 1000)
+    format!(
+        "{}×{} at {}.{:03} Hz",
+        m.width,
+        m.height,
+        m.refresh_mhz / 1000,
+        m.refresh_mhz % 1000
+    )
 }
 
 /// What the display editor asks about the mode of the display named `name` (stage DS-126):
@@ -676,8 +944,9 @@ fn mode_words(m: &lince_stage::host::OutputMode) -> String {
 /// The answer is the Displays section's status line.
 fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk) {
     const NO_HOST: &str = "A display's mode needs a running display host.";
-    let Some(adder) = me.adder.clone() else { return me.component.say(w, Section::Displays, NO_HOST) };
-    // What was typed is checked here, before the Stage thread is asked.
+    let Some(adder) = me.adder.clone() else {
+        return me.component.say(w, Section::Displays, NO_HOST);
+    };
     let wanted = match &ask {
         model::ModeAsk::Try(text) => match model::parse_mode(text) {
             Ok(mode) => Some(mode),
@@ -689,19 +958,46 @@ fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk
     let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
         let said = match (ask, wanted) {
             (model::ModeAsk::List, _) => match stage.modes(&name) {
-                Ok(modes) if modes.is_empty() => format!("{name}: this display host sets no mode. The display's size is its parent desktop's."),
+                Ok(modes) if modes.is_empty() => format!(
+                    "{name}: this display host sets no mode. The display's size is its parent desktop's."
+                ),
                 Ok(modes) => {
-                    let listed: Vec<String> = modes.iter().map(|m| format!("{}{}", mode_words(m), if m.current { " (shown)" } else if m.preferred { " (preferred)" } else { "" })).collect();
+                    let listed: Vec<String> = modes
+                        .iter()
+                        .map(|m| {
+                            format!(
+                                "{}{}",
+                                mode_words(m),
+                                if m.current {
+                                    " (shown)"
+                                } else if m.preferred {
+                                    " (preferred)"
+                                } else {
+                                    ""
+                                }
+                            )
+                        })
+                        .collect();
                     format!("{name} offers: {}.", listed.join("; "))
                 }
                 Err(why) => why,
             },
-            (model::ModeAsk::Try(_), Some((width, height, rate))) => match stage.try_mode(&name, width, height, rate) {
-                Ok(mode) => format!("{name} shows {} for {} seconds. Choose Keep to keep it; otherwise the mode before comes back by itself.", mode_words(&mode), lince_stage::stage::input::MODE_TRIAL_NS / 1_000_000_000),
-                Err(why) => format!("Not changed: {why}"),
-            },
+            (model::ModeAsk::Try(_), Some((width, height, rate))) => {
+                match stage.try_mode(&name, width, height, rate) {
+                    Ok(mode) => format!(
+                        "{name} shows {} for {} seconds. Choose Keep to keep it; otherwise the mode before comes back by itself.",
+                        mode_words(&mode),
+                        lince_stage::stage::input::MODE_TRIAL_NS / 1_000_000_000
+                    ),
+                    Err(why) => format!("Not changed: {why}"),
+                }
+            }
             (model::ModeAsk::Try(_), None) => String::new(),
-            (model::ModeAsk::Keep, _) => String::from(if stage.keep_mode() { "Kept until the session ends. A mode is not saved for the next start." } else { "No mode is being tried." }),
+            (model::ModeAsk::Keep, _) => String::from(if stage.keep_mode() {
+                "Kept until the session ends. A mode is not saved for the next start."
+            } else {
+                "No mode is being tried."
+            }),
             (model::ModeAsk::Revert, _) => match stage.revert_mode() {
                 Ok(true) => "The mode before is coming back.".into(),
                 Ok(false) => "No mode is being tried.".into(),
@@ -721,7 +1017,15 @@ fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk
 
 /// The displays with a saved magnification above 1, and the factor of each.
 pub fn magnifications(choices: &[(String, model::DisplayChoice)]) -> Vec<(String, f32)> {
-    choices.iter().filter_map(|(name, choice)| choice.magnification.filter(|m| *m > lince_wire::magnify::MINIMUM).map(|m| (name.clone(), m))).collect()
+    choices
+        .iter()
+        .filter_map(|(name, choice)| {
+            choice
+                .magnification
+                .filter(|m| *m > lince_wire::magnify::MINIMUM)
+                .map(|m| (name.clone(), m))
+        })
+        .collect()
 }
 
 /// At start, once the Stage runs: each display is shown at its saved magnification. A display
@@ -760,9 +1064,21 @@ pub fn is_magnification(id: &str) -> bool {
 /// Sets a display's magnification among its saved choices (`outputs.<name>.magnification`); 1
 /// takes the key away, and the display's entry with it when nothing else is chosen.
 fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
-    let mut outputs = doc.get("outputs").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut output = outputs.get(name).and_then(Value::as_object).cloned().unwrap_or_default();
-    set(&mut output, "magnification", (factor > lince_wire::magnify::MINIMUM).then(|| json!(f64::from(factor))));
+    let mut outputs = doc
+        .get("outputs")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut output = outputs
+        .get(name)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    set(
+        &mut output,
+        "magnification",
+        (factor > lince_wire::magnify::MINIMUM).then(|| json!(f64::from(factor))),
+    );
     if output.is_empty() {
         outputs.remove(name);
     } else {
@@ -776,17 +1092,23 @@ fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
 /// choices, off the Stage thread, and the editors show it. What stops it is said in a notice.
 /// False for any other command.
 pub fn magnification_command(w: &mut World, id: &str) -> bool {
-    let Some(step) = magnification_step(id) else { return false };
-    let Some(me) = w.ext::<Installed>() else { return true };
+    let Some(step) = magnification_step(id) else {
+        return false;
+    };
+    let Some(me) = w.ext::<Installed>() else {
+        return true;
+    };
     let Some(adder) = me.adder.clone() else {
-        w.notices.push(Arc::from("Display magnification needs a running display host."));
+        w.notices.push(Arc::from(
+            "Display magnification needs a running display host.",
+        ));
         return true;
     };
     let (poster, data) = (w.poster(), me.data.clone());
-    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| match stage.adjust_magnification(step) {
-        Ok((name, factor)) => {
-            // The file is written on a thread of its own, never on the Stage thread.
-            let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
+    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
+        match stage.adjust_magnification(step) {
+            Ok((name, factor)) => {
+                let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
                 let saved = crate::desktop::update(&data, |doc: &mut Doc| put_magnification(doc, &name, factor)).map(drop);
                 poster.post(move |w: &mut World| {
                     match saved {
@@ -798,14 +1120,19 @@ pub fn magnification_command(w: &mut World, id: &str) -> bool {
                     }
                 });
             });
-            if spawned.is_err() {
-                eprintln!("lince-interface: the magnification was not saved: no thread for the settings file");
+                if spawned.is_err() {
+                    eprintln!(
+                        "lince-interface: the magnification was not saved: no thread for the settings file"
+                    );
+                }
             }
+            Err(why) => poster.post(move |w: &mut World| w.notices.push(Arc::from(why))),
         }
-        Err(why) => poster.post(move |w: &mut World| w.notices.push(Arc::from(why))),
     });
     if !adder.desktop(job) {
-        w.notices.push(Arc::from("Display magnification needs a running display host."));
+        w.notices.push(Arc::from(
+            "Display magnification needs a running display host.",
+        ));
     }
     true
 }
@@ -813,12 +1140,16 @@ pub fn magnification_command(w: &mut World, id: &str) -> bool {
 /// Sets what the user chose for each display in the displays' configuration, at start: its
 /// scale, its place and adaptive sync. What is not chosen stays as it was (the environment's,
 /// else the host's default). Never a mode, a rotation, or a display turned off.
-pub fn apply_displays(choices: &[(String, model::DisplayChoice)], cfg: &mut lince_host_drm::DrmConfig) {
+pub fn apply_displays(
+    choices: &[(String, model::DisplayChoice)],
+    cfg: &mut lince_host_drm::DrmConfig,
+) {
     for (name, choice) in choices {
         let at = match cfg.outputs.iter().position(|o| o.name == *name) {
             Some(at) => at,
             None => {
-                cfg.outputs.push(lince_host_drm::config::OutputConfig::named(name));
+                cfg.outputs
+                    .push(lince_host_drm::config::OutputConfig::named(name));
                 cfg.outputs.len() - 1
             }
         };
@@ -837,7 +1168,11 @@ pub fn apply_displays(choices: &[(String, model::DisplayChoice)], cfg: &mut linc
 
 /// A whole number of a document's object, inside `low..=high`; else `default`.
 fn whole(o: Option<&Doc>, key: &str, low: u32, high: u32, default: u32) -> u32 {
-    o.and_then(|o| o.get(key)).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).filter(|n| (low..=high).contains(n)).unwrap_or(default)
+    o.and_then(|o| o.get(key))
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| (low..=high).contains(n))
+        .unwrap_or(default)
 }
 
 /// Both files of a data directory. A file that is missing is the defaults; one that does not
@@ -865,9 +1200,29 @@ fn read(data: &Path) -> Read {
     problems.extend(problem);
     let d = model::Gestures::default();
     let gestures = doc.get("gestures").and_then(Value::as_object);
-    let gestures = model::Gestures { enabled: gestures.and_then(|g| g.get("enabled")).and_then(Value::as_bool).unwrap_or(d.enabled), sensitivity: whole(gestures, "sensitivity", 10, 800, d.sensitivity), threshold: whole(gestures, "threshold", 16, 400, d.threshold) };
-    let edge_scroll = whole(doc.get("overview").and_then(Value::as_object), "edge_scroll", 0, 100, model::Overview::default().edge_scroll);
-    Read { input, edge_scroll, gestures, park, displays: display_choices(data), problems }
+    let gestures = model::Gestures {
+        enabled: gestures
+            .and_then(|g| g.get("enabled"))
+            .and_then(Value::as_bool)
+            .unwrap_or(d.enabled),
+        sensitivity: whole(gestures, "sensitivity", 10, 800, d.sensitivity),
+        threshold: whole(gestures, "threshold", 16, 400, d.threshold),
+    };
+    let edge_scroll = whole(
+        doc.get("overview").and_then(Value::as_object),
+        "edge_scroll",
+        0,
+        100,
+        model::Overview::default().edge_scroll,
+    );
+    Read {
+        input,
+        edge_scroll,
+        gestures,
+        park,
+        displays: display_choices(data),
+        problems,
+    }
 }
 
 /// Writes what `write` asks on a thread of its own, reads both files again, has the Stage
@@ -875,81 +1230,123 @@ fn read(data: &Path) -> Read {
 /// and shows it all in Content with `answer`.
 fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     let (data, adder, poster) = (me.data.clone(), me.adder.clone(), w.poster());
-    let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
-        // A display's choices, taken by the display once they are written.
-        let mut placed: Option<(String, model::DisplayChoice)> = None;
-        let (written, replaced, apply) = match write {
-            Write::Nothing => (Ok(()), None, false),
-            Write::Interface(edit) => (crate::commands::update_fields(&crate::commands::bindings_path(&data), edit), None, true),
-            Write::Park(edit) => match crate::desktop::update(&data, edit) {
-                Ok(settings) => (Ok(()), Some(settings), false),
-                Err(why) => (Err(why), None, false),
-            },
-            Write::Display(edit, name, choice) => match crate::desktop::update(&data, edit) {
-                Ok(settings) => {
-                    placed = Some((name, choice));
-                    (Ok(()), Some(settings), false)
-                }
-                Err(why) => (Err(why), None, false),
-            },
-        };
-        let read = read(&data);
-        let apply = apply && written.is_ok();
-        let input = read.input.clone();
-        let show = move |outputs: Vec<Output>, devices: Option<Vec<model::Device>>, refused: Vec<String>| {
-            poster.post(move |w: &mut World| shown(w, read, &outputs, devices, replaced, written, &refused, answer));
-        };
-        match adder {
-            Some(adder) => {
-                let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
-                    let mut refused = if apply { stage.apply(&input) } else { Vec::new() };
-                    if let Some((name, choice)) = placed {
-                        if let Err(why) = stage.magnify(&name, choice.magnification.unwrap_or(lince_wire::magnify::MINIMUM)) {
-                            refused.push(format!("The magnification: {why}"));
-                        }
-                        // Scale, place and adaptive sync, where the host changes its displays.
-                        refused.extend(stage.place(&name, &choice));
+    let spawned = std::thread::Builder::new()
+        .name("desktop-settings".into())
+        .stack_size(512 << 10)
+        .spawn(move || {
+            let mut placed: Option<(String, model::DisplayChoice)> = None;
+            let (written, replaced, apply) = match write {
+                Write::Nothing => (Ok(()), None, false),
+                Write::Interface(edit) => (
+                    crate::commands::update_fields(&crate::commands::bindings_path(&data), edit),
+                    None,
+                    true,
+                ),
+                Write::Park(edit) => match crate::desktop::update(&data, edit) {
+                    Ok(settings) => (Ok(()), Some(settings), false),
+                    Err(why) => (Err(why), None, false),
+                },
+                Write::Display(edit, name, choice) => match crate::desktop::update(&data, edit) {
+                    Ok(settings) => {
+                        placed = Some((name, choice));
+                        (Ok(()), Some(settings), false)
                     }
-                    show(stage.outputs(), stage.devices(), refused);
+                    Err(why) => (Err(why), None, false),
+                },
+            };
+            let read = read(&data);
+            let apply = apply && written.is_ok();
+            let input = read.input.clone();
+            let show = move |outputs: Vec<Output>,
+                             devices: Option<Vec<model::Device>>,
+                             refused: Vec<String>| {
+                poster.post(move |w: &mut World| {
+                    shown(
+                        w, read, &outputs, devices, replaced, written, &refused, answer,
+                    )
                 });
-                // A Stage that has stopped takes no job: the program is ending.
-                let _ = adder.desktop(job);
+            };
+            match adder {
+                Some(adder) => {
+                    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
+                        let mut refused = if apply {
+                            stage.apply(&input)
+                        } else {
+                            Vec::new()
+                        };
+                        if let Some((name, choice)) = placed {
+                            if let Err(why) = stage.magnify(
+                                &name,
+                                choice.magnification.unwrap_or(lince_wire::magnify::MINIMUM),
+                            ) {
+                                refused.push(format!("The magnification: {why}"));
+                            }
+                            refused.extend(stage.place(&name, &choice));
+                        }
+                        show(stage.outputs(), stage.devices(), refused);
+                    });
+                    let _ = adder.desktop(job);
+                }
+                None => show(Vec::new(), None, Vec::new()),
             }
-            None => show(Vec::new(), None, Vec::new()),
-        }
-    });
+        });
     if spawned.is_err()
         && let Answer::Saved(section, _) = answer
     {
-        me.component.say(w, section, "Not saved: the settings could not be written now.");
+        me.component.say(
+            w,
+            section,
+            "Not saved: the settings could not be written now.",
+        );
     }
 }
 
 /// On the Content thread: the editors show what the files hold, the session programs and
 /// external commands just saved are Content's, and `answer` is said.
-#[allow(clippy::too_many_arguments, reason = "what one read of the files and one turn of the Stage thread found, shown in one step")]
-fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<model::Device>>, replaced: Option<crate::desktop::Settings>, written: Result<(), String>, refused: &[String], answer: Answer) {
-    let Some(me) = w.ext::<Installed>() else { return };
+#[allow(
+    clippy::too_many_arguments,
+    reason = "what one read of the files and one turn of the Stage thread found, shown in one step"
+)]
+fn shown(
+    w: &mut World,
+    read: Read,
+    outputs: &[Output],
+    devices: Option<Vec<model::Device>>,
+    replaced: Option<crate::desktop::Settings>,
+    written: Result<(), String>,
+    refused: &[String],
+    answer: Answer,
+) {
+    let Some(me) = w.ext::<Installed>() else {
+        return;
+    };
     if let Some(settings) = replaced {
         crate::desktop::replace(w, settings);
     }
     me.show(w, &read, outputs);
-    // The touch screens and tablets connected now, and what an opening rule's editor chooses
-    // among (the outputs are the displays' rows).
     me.component.set_devices(w, devices);
     rules::choices(w, &me);
-    // Overview's lists scroll at their edges at the speed the file holds, from the next drag step.
     lince_workspace::overview::set_edge_speed(w, read.edge_scroll);
     match (answer, written) {
         (Answer::Quiet, _) => {}
         (Answer::Reloaded, _) => {
             for problem in &read.problems {
-                w.notices.push(Arc::from(format!("The desktop settings were not read: {problem}")));
+                w.notices.push(Arc::from(format!(
+                    "The desktop settings were not read: {problem}"
+                )));
             }
         }
-        (Answer::Saved(section, said), Ok(())) if refused.is_empty() => me.component.say(w, section, said),
-        (Answer::Saved(section, _), Ok(())) => me.component.say(w, section, &format!("Saved, but not applied: {}", refused.join(" "))),
-        (Answer::Saved(section, _), Err(why)) => me.component.say(w, section, &format!("Not saved: {why}")),
+        (Answer::Saved(section, said), Ok(())) if refused.is_empty() => {
+            me.component.say(w, section, said)
+        }
+        (Answer::Saved(section, _), Ok(())) => me.component.say(
+            w,
+            section,
+            &format!("Saved, but not applied: {}", refused.join(" ")),
+        ),
+        (Answer::Saved(section, _), Err(why)) => {
+            me.component.say(w, section, &format!("Not saved: {why}"))
+        }
     }
     *me.input.borrow_mut() = read.input;
 }
@@ -959,14 +1356,57 @@ impl Installed {
     fn show(&self, w: &mut World, read: &Read, outputs: &[Output]) {
         let sh = self.component.shared().clone();
         let focus = read.input.focus;
-        sh.focus.load(w, model::Focus { click: focus.click, pointer_follow: focus.pointer_follow, warp: focus.warp });
+        sh.focus.load(
+            w,
+            model::Focus {
+                click: focus.click,
+                pointer_follow: focus.pointer_follow,
+                warp: focus.warp,
+            },
+        );
         let k = read.input.keyboard.clone().unwrap_or_default();
-        sh.keyboard.load(w, model::Keyboard { layout: k.layout, variant: k.variant, options: k.options, repeat_rate: k.repeat_rate, repeat_delay_ms: k.repeat_delay_ms });
-        sh.overview.load(w, model::Overview { hover_delay_ms: read.input.hover_delay_ms.unwrap_or(model::Overview::default().hover_delay_ms), edge_scroll: read.edge_scroll });
+        sh.keyboard.load(
+            w,
+            model::Keyboard {
+                layout: k.layout,
+                variant: k.variant,
+                options: k.options,
+                repeat_rate: k.repeat_rate,
+                repeat_delay_ms: k.repeat_delay_ms,
+            },
+        );
+        sh.overview.load(
+            w,
+            model::Overview {
+                hover_delay_ms: read
+                    .input
+                    .hover_delay_ms
+                    .unwrap_or(model::Overview::default().hover_delay_ms),
+                edge_scroll: read.edge_scroll,
+            },
+        );
         sh.gestures.load(w, read.gestures);
         let p = &read.park.pointer;
-        sh.pointer.load(w, model::Pointer { tap: p.tap, natural_scroll: p.natural_scroll, left_handed: p.left_handed, acceleration: p.acceleration });
-        let tablets = read.input.absolute.iter().map(|(device, p)| model::Tablet { device: device.clone(), output: p.output.clone(), calibration: p.calibration, buttons: p.buttons.iter().map(|(from, to)| (*from, *to)).collect() }).collect();
+        sh.pointer.load(
+            w,
+            model::Pointer {
+                tap: p.tap,
+                natural_scroll: p.natural_scroll,
+                left_handed: p.left_handed,
+                acceleration: p.acceleration,
+            },
+        );
+        let tablets = read
+            .input
+            .absolute
+            .iter()
+            .map(|(device, p)| model::Tablet {
+                device: device.clone(),
+                output: p.output.clone(),
+                calibration: p.calibration,
+                buttons: p.buttons.iter().map(|(from, to)| (*from, *to)).collect(),
+            })
+            .collect();
         self.component.set_tablets(w, tablets);
         let external = Action::ALL
             .into_iter()
@@ -975,7 +1415,13 @@ impl Installed {
                 label: Arc::from(action.label()),
                 lockable: action.lockable(),
                 built_in: crate::desktop::screenshot(action, "", false).is_some(),
-                command: read.park.external.0.get(&action).map(|c| command_of(&c.command, c.allow_when_locked)).unwrap_or_default(),
+                command: read
+                    .park
+                    .external
+                    .0
+                    .get(&action)
+                    .map(|c| command_of(&c.command, c.allow_when_locked))
+                    .unwrap_or_default(),
             })
             .collect();
         self.component.set_external(w, external);
@@ -984,15 +1430,44 @@ impl Installed {
             .map(|program| model::ProgramRow {
                 id: Arc::from(program_key(program)),
                 label: Arc::from(program.label()),
-                fallback: Arc::from(if program == Program::Terminal { "none chosen: the terminal TERM names, else Ghostty" } else { "none chosen" }),
-                command: read.park.program(program).map(|d| command_of(d, false)).unwrap_or_default(),
+                fallback: Arc::from(if program == Program::Terminal {
+                    "none chosen: the terminal TERM names, else Ghostty"
+                } else {
+                    "none chosen"
+                }),
+                command: read
+                    .park
+                    .program(program)
+                    .map(|d| command_of(d, false))
+                    .unwrap_or_default(),
             })
             .collect();
         self.component.set_programs(w, programs);
-        let chosen = |name: &str| read.displays.iter().find(|(n, _)| n == name).map(|(_, c)| c.clone()).unwrap_or_default();
-        let mut displays: Vec<model::DisplayRow> = outputs.iter().map(|o| model::DisplayRow { name: Arc::from(o.name.as_str()), live: Some((o.width, o.height, o.refresh_mhz, o.scale)), choice: chosen(&o.name) }).collect();
-        // A display with a saved choice that is not connected now keeps its row.
-        displays.extend(read.displays.iter().filter(|(name, _)| !outputs.iter().any(|o| o.name == *name)).map(|(name, choice)| model::DisplayRow { name: Arc::from(name.as_str()), live: None, choice: choice.clone() }));
+        let chosen = |name: &str| {
+            read.displays
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, c)| c.clone())
+                .unwrap_or_default()
+        };
+        let mut displays: Vec<model::DisplayRow> = outputs
+            .iter()
+            .map(|o| model::DisplayRow {
+                name: Arc::from(o.name.as_str()),
+                live: Some((o.width, o.height, o.refresh_mhz, o.scale)),
+                choice: chosen(&o.name),
+            })
+            .collect();
+        displays.extend(
+            read.displays
+                .iter()
+                .filter(|(name, _)| !outputs.iter().any(|o| o.name == *name))
+                .map(|(name, choice)| model::DisplayRow {
+                    name: Arc::from(name.as_str()),
+                    live: None,
+                    choice: choice.clone(),
+                }),
+        );
         self.component.set_displays(w, displays);
     }
 }
@@ -1005,17 +1480,34 @@ mod tests {
     fn every_action_and_program_has_its_key_in_the_file() {
         assert_eq!(action_key(Action::VolumeUp), "volume-up");
         assert_eq!(action_key(Action::ScreenshotRegion), "screenshot-region");
-        let keys: std::collections::BTreeSet<String> = Action::ALL.into_iter().map(action_key).collect();
+        let keys: std::collections::BTreeSet<String> =
+            Action::ALL.into_iter().map(action_key).collect();
         assert_eq!(keys.len(), Action::ALL.len());
         assert!(!keys.contains(""));
-        assert_eq!(Program::ALL.map(program_key), ["terminal", "launcher", "lock", "ready"]);
+        assert_eq!(
+            Program::ALL.map(program_key),
+            ["terminal", "launcher", "lock", "ready"]
+        );
     }
 
     #[test]
     fn a_change_to_park_json_reads_back_through_the_products_rules() {
         let dir = tempfile::tempdir().expect("a directory");
-        std::fs::write(dir.path().join(crate::desktop::FILE), br#"{"keyboard":{"layout":"br"},"outputs":{"DP-1":{"mode":[1920,1080]}}}"#).expect("written");
-        let command = model::Command { program: "wpctl".into(), arguments: vec!["set-volume".into(), "@DEFAULT_AUDIO_SINK@".into(), "5%+".into()], directory: String::new(), allow_when_locked: true };
+        std::fs::write(
+            dir.path().join(crate::desktop::FILE),
+            br#"{"keyboard":{"layout":"br"},"outputs":{"DP-1":{"mode":[1920,1080]}}}"#,
+        )
+        .expect("written");
+        let command = model::Command {
+            program: "wpctl".into(),
+            arguments: vec![
+                "set-volume".into(),
+                "@DEFAULT_AUDIO_SINK@".into(),
+                "5%+".into(),
+            ],
+            directory: String::new(),
+            allow_when_locked: true,
+        };
         let saved = crate::desktop::update(dir.path(), |doc| {
             let mut inner = Doc::new();
             put_command(&mut inner, &command);
@@ -1025,7 +1517,10 @@ mod tests {
             let mut all = Doc::new();
             all.insert(action_key(Action::VolumeUp), Value::Object(entry));
             put(doc, "external", all);
-            let mut output = doc["outputs"]["DP-1"].as_object().cloned().unwrap_or_default();
+            let mut output = doc["outputs"]["DP-1"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
             set(&mut output, "scale", Some(json!(1.5)));
             set(&mut output, "position", Some(json!([1920, 0])));
             let mut outputs = Doc::new();
@@ -1033,33 +1528,98 @@ mod tests {
             put(doc, "outputs", outputs);
         })
         .expect("saved");
-        assert_eq!(saved.command("hardware.volume-up", true).expect("a program's command").expect("allowed").program, "wpctl");
-        assert_eq!(display_choices(dir.path()), vec![("DP-1".to_string(), model::DisplayChoice { scale: Some(1.5), position: Some([1920, 0]), adaptive_sync: None, magnification: None })]);
-        // What this module does not write stays: the keyboard of Park's file, the output's mode.
+        assert_eq!(
+            saved
+                .command("hardware.volume-up", true)
+                .expect("a program's command")
+                .expect("allowed")
+                .program,
+            "wpctl"
+        );
+        assert_eq!(
+            display_choices(dir.path()),
+            vec![(
+                "DP-1".to_string(),
+                model::DisplayChoice {
+                    scale: Some(1.5),
+                    position: Some([1920, 0]),
+                    adaptive_sync: None,
+                    magnification: None
+                }
+            )]
+        );
         let doc = crate::desktop::document(dir.path()).expect("read");
         assert_eq!(doc["keyboard"]["layout"], "br");
         assert_eq!(doc["outputs"]["DP-1"]["mode"], json!([1920, 1080]));
-        // A change that breaks a rule writes nothing.
         let before = std::fs::read(dir.path().join(crate::desktop::FILE)).expect("read");
-        assert!(crate::desktop::update(dir.path(), |doc| drop(doc.insert("lock".into(), json!({ "program": "" })))).is_err());
-        assert_eq!(std::fs::read(dir.path().join(crate::desktop::FILE)).expect("read"), before);
+        assert!(
+            crate::desktop::update(dir.path(), |doc| drop(
+                doc.insert("lock".into(), json!({ "program": "" }))
+            ))
+            .is_err()
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join(crate::desktop::FILE)).expect("read"),
+            before
+        );
     }
 
     #[test]
     fn the_displays_choices_are_set_and_no_mode_is() {
         let mut cfg = lince_host_drm::DrmConfig::default();
-        cfg.outputs.push(lince_host_drm::config::OutputConfig::named("eDP-1"));
-        let choices = vec![("eDP-1".to_string(), model::DisplayChoice { scale: Some(2.0), position: None, adaptive_sync: Some(false), magnification: Some(2.0) }), ("DP-2".to_string(), model::DisplayChoice { scale: None, position: Some([2560, 0]), adaptive_sync: None, magnification: None })];
+        cfg.outputs
+            .push(lince_host_drm::config::OutputConfig::named("eDP-1"));
+        let choices = vec![
+            (
+                "eDP-1".to_string(),
+                model::DisplayChoice {
+                    scale: Some(2.0),
+                    position: None,
+                    adaptive_sync: Some(false),
+                    magnification: Some(2.0),
+                },
+            ),
+            (
+                "DP-2".to_string(),
+                model::DisplayChoice {
+                    scale: None,
+                    position: Some([2560, 0]),
+                    adaptive_sync: None,
+                    magnification: None,
+                },
+            ),
+        ];
         apply_displays(&choices, &mut cfg);
-        assert_eq!((cfg.outputs[0].scale, cfg.outputs[0].vrr, cfg.outputs[0].position), (Some(2.0), Some(false), None));
-        assert_eq!((cfg.outputs[1].name.as_str(), cfg.outputs[1].position, cfg.outputs[1].scale), ("DP-2", Some([2560, 0]), None));
+        assert_eq!(
+            (
+                cfg.outputs[0].scale,
+                cfg.outputs[0].vrr,
+                cfg.outputs[0].position
+            ),
+            (Some(2.0), Some(false), None)
+        );
+        assert_eq!(
+            (
+                cfg.outputs[1].name.as_str(),
+                cfg.outputs[1].position,
+                cfg.outputs[1].scale
+            ),
+            ("DP-2", Some([2560, 0]), None)
+        );
         assert!(cfg.outputs.iter().all(|o| o.mode.is_none() && o.enabled));
     }
 
     #[test]
     fn touch_and_tablet_preferences_are_written_as_a_list_the_reader_takes() {
         let mut all = AbsolutePreferences::new();
-        all.insert("Wacom One 056a:037a".into(), AbsolutePreference { output: Some("DP-1".into()), calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.25]), buttons: [(331, 332)].into_iter().collect() });
+        all.insert(
+            "Wacom One 056a:037a".into(),
+            AbsolutePreference {
+                output: Some("DP-1".into()),
+                calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.25]),
+                buttons: [(331, 332)].into_iter().collect(),
+            },
+        );
         let mut doc = Doc::new();
         put_absolute(&mut doc, &all);
         assert!(doc["absolute"].is_array());

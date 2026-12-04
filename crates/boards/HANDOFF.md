@@ -77,7 +77,7 @@ archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
 - **The panel's 1.5×** of round 3 was the test protocol's screen-reader text runs (Content's C-130 fixed the
   protocol); measured beside 24 November's build, the same cost for the same work.
 - **A day for its host** (B-61): Records' creation form's date through `lince_component_hosts::DateChoice`.
-- **End to end, measured** (debug build, under the lock): DECISIONS, session 6.
+- **End to end, measured** (debug build): DECISIONS, session 6.
 
 ## Round 3 in short (27 November)
 
@@ -97,18 +97,15 @@ archives" filter (json, jsonl, xml): the Stage's picker filters nothing. Test:
 
 ## Build, test, measure
 
-- Build and test only through the guard: `crates/boards/scripts/cargo.sh test -p lince-boards`
-  (dev shell, `target/next-boards`, two jobs, the shared measuring-lock guard). Lint:
-  `scripts/cargo.sh clippy -p lince-boards --all-targets --no-deps`.
+- Build and test: `cargo test -p lince-boards` (inside the dev shell). Lint:
+  `cargo clippy -p lince-boards --all-targets --no-deps`.
 - The tests use `lince-stage` and `lince-wire` as dev-dependencies: when the Stage is mid-edit in the shared
   tree, test targets do not build; the library always does.
 - Tests: `tests/{notifications,assertions,calendar,threads,ontology,communication,date_picker}.rs` on the stage
   double (`tests/common/mod.rs`: setup, the field catalogue — it names this round's eight new fields —,
   snapshot, patch and receipt helpers); `tests/null_stage.rs` on the real Stage. 74 tests.
-- Measure: `scripts/cargo.sh build -p lince-boards --profile fast --example measure`, then
-  `scripts/measure.sh` (takes the lock with `tools/take-lock.sh`, waits for quiet, three runs with ambient
-  conditions, releases with `tools/release-lock.sh`; `MEASURE_QUIET_MAX`, `MEASURE_LABEL`). Results in
-  `target/next-boards/measure/<time>/`; figures in `DECISIONS.md`.
+- Measure: `cargo run -p lince-boards --profile fast --example measure`, three runs with the ambient
+  conditions noted; figures in `DECISIONS.md`.
 - **Disk:** the round's lince-interface check filled `target/next-boards` to 13 GB; it was deleted. Delete it again
   after any check of lince-interface.
 
@@ -172,10 +169,8 @@ write, deletion and fetch of round 3** (B-53–B-60), on the Program's `computed
 Records' branch), Delete, Action and Fetch call the methods above; its old `board_action` and
 `board_subscribe` are gone. `rows.rs` keeps repeats in a message's `mentions` (main's one-off).
 
-Tests: `crates/boards/scripts/cargo.sh` cannot run them (they are lince-interface's); use the wrapper:
-`RUSTC_WORKSPACE_WRAPPER=…/lince-rustc-wrapper.sh CARGO_INCREMENTAL=0 crates/boards/scripts/cargo.sh test -p lince-interface --bin lince-interface -- adapter::boards`
-(target `target/next-boards`; a commit's check from a clean snapshot goes to `target/next-boards-snap`
-only, 07 §4).
+Tests (they are lince-interface's):
+`cargo test -p lince-interface --bin lince-interface -- adapter::boards`.
 
 Known limits: live call presence follows general changes only (no backend signal, B-56); a thread's
 messages and the ontology's lists are computed again on every fact batch while shown (a finer rule, as
@@ -195,7 +190,7 @@ messages and the ontology's lists are computed again on every fact batch while s
 2. (Done.)
 3. End to end, measured (round 4, debug build): a send to its row 53.8 ms p50, a date write to the calendar's
    patch 27.0 ms p50 (DECISIONS, session 6). Measure the release build of the backend
-   (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, ignored, under the lock; the
+   (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, ignored; the
    test binary needs the dev shell's libraries: `nix develop .#interface -c <binary> … --ignored`).
 4. The adapter's finer rules: a thread's messages and the ontology's lists recompute on every fact batch
    while shown; a rule on the result's members (as `effects.rs`) would skip unrelated batches.

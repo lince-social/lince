@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: const REVISION, const MODELS, fn download, fn valid.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use std::{fs, path::Path, time::Duration};
 

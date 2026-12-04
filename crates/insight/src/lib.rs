@@ -80,10 +80,23 @@ impl Insight {
     pub fn install(w: &mut World) -> Insight {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let (selection, information) = w.within(scope, |w| (selection::Selection::install(w), Rc::new(information::State::new(w))));
+        let (selection, information) = w.within(scope, |w| {
+            (
+                selection::Selection::install(w),
+                Rc::new(information::State::new(w)),
+            )
+        });
         let inspection = Rc::new(inspection::State::new(scope, selection.clone()));
         let influence = Rc::new(influence::State::new(w, scope, selection));
-        Insight { shared: Rc::new(Shared { sources: Rc::default(), handed: Rc::default(), information, inspection, influence }) }
+        Insight {
+            shared: Rc::new(Shared {
+                sources: Rc::default(),
+                handed: Rc::default(),
+                information,
+                inspection,
+                influence,
+            }),
+        }
     }
 
     /// The program runs as a Park session: an installed update waits for the user to log out
@@ -137,7 +150,12 @@ impl Insight {
     }
 
     /// The source card of `record` (`lince_component_hosts::RecordSourceCard`), under `parent`.
-    pub fn record_source_card(&self, w: &mut World, parent: NodeIdx, record: lince_content::bus::RecordId) {
+    pub fn record_source_card(
+        &self,
+        w: &mut World,
+        parent: NodeIdx,
+        record: lince_content::bus::RecordId,
+    ) {
         source_card::card(w, parent, record);
     }
 

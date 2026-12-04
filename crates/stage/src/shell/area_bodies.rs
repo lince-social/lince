@@ -51,7 +51,12 @@ const MOVED: f64 = 0.01;
 
 /// The placement states that keep an element from being a body: it is not where the user put
 /// it on the canvas, or it is not to be touched.
-const NOT_ON_CANVAS: u32 = PlacementFlags::MINIMISED | PlacementFlags::MAXIMISED | PlacementFlags::FULLSCREEN | PlacementFlags::WINDOWED_FULLSCREEN | PlacementFlags::SCRATCH | PlacementFlags::NON_INTERACTIVE;
+const NOT_ON_CANVAS: u32 = PlacementFlags::MINIMISED
+    | PlacementFlags::MAXIMISED
+    | PlacementFlags::FULLSCREEN
+    | PlacementFlags::WINDOWED_FULLSCREEN
+    | PlacementFlags::SCRATCH
+    | PlacementFlags::NON_INTERACTIVE;
 
 /// One element that is a body for a drawn Area.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,16 +122,29 @@ impl AreaBodies {
 /// the owner's units (`scale` world units each); `None` for one that reaches everywhere. Never
 /// smaller than what Dynamics takes: a square reach is the larger half-side plus the radius both
 /// ways, and a drawn shape lies inside its rectangle.
-pub(crate) fn reach_box(centre: [f64; 2], half: [f64; 2], reach: Reach, scale: f64) -> Option<[f64; 4]> {
+pub(crate) fn reach_box(
+    centre: [f64; 2],
+    half: [f64; 2],
+    reach: Reach,
+    scale: f64,
+) -> Option<[f64; 4]> {
     let grown = match reach {
         Reach::Unlimited => return None,
         Reach::Square { radius } => {
             let side = half[0].max(half[1]) + (radius * scale).max(0.0);
             [side, side]
         }
-        Reach::Shape { radius } => [half[0] + (radius * scale).max(0.0), half[1] + (radius * scale).max(0.0)],
+        Reach::Shape { radius } => [
+            half[0] + (radius * scale).max(0.0),
+            half[1] + (radius * scale).max(0.0),
+        ],
     };
-    Some([centre[0] - grown[0], centre[1] - grown[1], centre[0] + grown[0], centre[1] + grown[1]])
+    Some([
+        centre[0] - grown[0],
+        centre[1] - grown[1],
+        centre[0] + grown[0],
+        centre[1] + grown[1],
+    ])
 }
 
 /// Whether boxes `a` and `b` (x0, y0, x1, y1) meet; touching counts.
@@ -163,12 +181,17 @@ impl<H: Host> Stage<H> {
     /// How many elements drawn Areas hold as bodies now, and since the start: elements made
     /// bodies, bodies let go, places saved.
     pub fn area_bodies(&self) -> (usize, [u64; 3]) {
-        (self.shell.area_bodies.rows.len(), self.shell.area_bodies.counts)
+        (
+            self.shell.area_bodies.rows.len(),
+            self.shell.area_bodies.counts,
+        )
     }
 
     /// Whether the pointer has `row`: it is dragged or resized, alone or with what it moves.
     fn area_row_in_hand(&self, row: Row) -> bool {
-        matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) || self.seat.moving.iter().any(|m| m.0 == row) || self.seat.resizing.iter().any(|m| m.0 == row)
+        matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
+            || self.seat.moving.iter().any(|m| m.0 == row)
+            || self.seat.resizing.iter().any(|m| m.0 == row)
     }
 
     /// Whether `row` may be a body for a drawn Area (the module's "Who", but for the reach).
@@ -176,20 +199,34 @@ impl<H: Host> Stage<H> {
     fn area_body_eligible(&self, row: Row, enrolled: bool) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len() || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN | pl_flags::PINNED | pl_flags::ANCHORED) != 0 {
+        if i >= pl.flags.len()
+            || pl.flags[i]
+                & (pl_flags::REMOVED | pl_flags::HIDDEN | pl_flags::PINNED | pl_flags::ANCHORED)
+                != 0
+        {
             return false;
         }
         let ContentRef::Native(item) = pl.content[i] else {
             return false;
         };
         let pose = pl.resolved[i];
-        if !enrolled && (pl.authority[i] != Authority::Authored || (pose.scale - 1.0).abs() > 1e-6 || pose.is_rotated() || pose.pos[2] != 0.0) {
+        if !enrolled
+            && (pl.authority[i] != Authority::Authored
+                || (pose.scale - 1.0).abs() > 1e-6
+                || pose.is_rotated()
+                || pose.pos[2] != 0.0)
+        {
             return false;
         }
-        if self.shell.tiling.bits(row) & NOT_ON_CANVAS != 0 || self.shell.tiling.strip_rows.contains(&row) {
+        if self.shell.tiling.bits(row) & NOT_ON_CANVAS != 0
+            || self.shell.tiling.strip_rows.contains(&row)
+        {
             return false;
         }
-        self.saved.pid(row).is_some() && self.row_layer(row) == 0 && !self.cards.is_card(item) && !self.is_owner(item)
+        self.saved.pid(row).is_some()
+            && self.row_layer(row) == 0
+            && !self.cards.is_card(item)
+            && !self.is_owner(item)
     }
 
     /// `row` becomes a body of its workspace's world, where and as large as it is.
@@ -197,18 +234,32 @@ impl<H: Host> Stage<H> {
         let i = row as usize;
         let pl = &self.shell.placements;
         let (pose, h, content) = (pl.resolved[i], pl.half_ext[i], pl.content[i]);
-        let kind = if self.shell.tiling.bits(row) & PlacementFlags::WORLD_PINNED != 0 { BodyKind::Pinned } else { BodyKind::Dynamic };
+        let kind = if self.shell.tiling.bits(row) & PlacementFlags::WORLD_PINNED != 0 {
+            BodyKind::Pinned
+        } else {
+            BodyKind::Dynamic
+        };
         let group = self.shell.groups.of(row);
         let b = &mut self.shell.area_bodies;
-        // One that was leaving is a body again: where it was last saved is kept.
-        let at = b.leaving.remove(&row).map_or([pose.pos[0], pose.pos[1]], |e| e.at);
+        let at = b
+            .leaving
+            .remove(&row)
+            .map_or([pose.pos[0], pose.pos[1]], |e| e.at);
         b.rows.insert(row, Enrolled { content, at });
         b.counts[0] += 1;
         let record = match content {
             ContentRef::Native(item) => b.records.get(&item).copied(),
             _ => None,
         };
-        let body = BodySpec { pose: Pose { scale: 1.0, ..pose }, size: [f64::from(2.0 * h[0]), f64::from(2.0 * h[1])], kind, group, record, source: None, flags: 0 };
+        let body = BodySpec {
+            pose: Pose { scale: 1.0, ..pose },
+            size: [f64::from(2.0 * h[0]), f64::from(2.0 * h[1])],
+            kind,
+            group,
+            record,
+            source: None,
+            flags: 0,
+        };
         self.body_enrolled(row, body);
     }
 
@@ -221,8 +272,6 @@ impl<H: Host> Stage<H> {
         self.shell.area_bodies.leaving.insert(row, e);
         self.shell.area_bodies.counts[1] += 1;
         self.body_dismissed(row);
-        // What the Stage holds of its last poses is dropped; what Dynamics published meanwhile
-        // is dealt with when it says the body is gone.
         for s in self.snaps.iter_mut().flatten() {
             s.poses.retain(|p| p.0 != row);
         }
@@ -250,7 +299,14 @@ impl<H: Host> Stage<H> {
             return;
         }
         let pl = &self.shell.placements;
-        let mut rows: Vec<Row> = self.shell.area_bodies.rows.keys().copied().filter(|&r| pl.workspace.get(r as usize) == Some(&ws)).collect();
+        let mut rows: Vec<Row> = self
+            .shell
+            .area_bodies
+            .rows
+            .keys()
+            .copied()
+            .filter(|&r| pl.workspace.get(r as usize) == Some(&ws))
+            .collect();
         rows.sort_unstable();
         for row in rows {
             self.area_body_leave(row);
@@ -284,8 +340,11 @@ impl<H: Host> Stage<H> {
             };
             let i = row as usize;
             let pl = &self.shell.placements;
-            // Removed since, given to something else, or a graph's card now: not this one's.
-            if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.content[i] != e.content || self.is_graph_card(row) {
+            if i >= pl.flags.len()
+                || pl.flags[i] & pl_flags::REMOVED != 0
+                || pl.content[i] != e.content
+                || self.is_graph_card(row)
+            {
                 continue;
             }
             for s in self.snaps.iter_mut().flatten() {
@@ -308,11 +367,17 @@ impl<H: Host> Stage<H> {
     fn area_body_saved(&self, row: Row, at: [f64; 2], ops: &mut Vec<SceneOp>) -> [f64; 2] {
         let i = row as usize;
         let p = self.shell.placements.resolved[i].pos;
-        if ((p[0] - at[0]).abs() < MOVED && (p[1] - at[1]).abs() < MOVED) || self.tiled_member(row) || self.is_screen_workspace(self.shell.placements.workspace[i]) {
+        if ((p[0] - at[0]).abs() < MOVED && (p[1] - at[1]).abs() < MOVED)
+            || self.tiled_member(row)
+            || self.is_screen_workspace(self.shell.placements.workspace[i])
+        {
             return at;
         }
         if let Some(pid) = self.saved.pid(row) {
-            ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pos(WorldPos::from_units([p[0], p[1], p[2]])) });
+            ops.push(SceneOp::SetPlacement {
+                pid,
+                value: PlacementValue::Pos(WorldPos::from_units([p[0], p[1], p[2]])),
+            });
         }
         [p[0], p[1]]
     }
@@ -332,8 +397,8 @@ impl<H: Host> Stage<H> {
             return;
         }
         let enrolled = self.shell.area_bodies.rows.contains_key(&row);
-        // The box first: four reads; the rest only for a row in reach.
-        let wanted = reached(reaches, &[pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]]) && self.area_body_eligible(row, enrolled);
+        let wanted = reached(reaches, &[pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]])
+            && self.area_body_eligible(row, enrolled);
         if wanted == enrolled || self.area_row_in_hand(row) {
             return;
         }
@@ -348,15 +413,28 @@ impl<H: Host> Stage<H> {
     /// bodies are let go; else every element in reach is a body and every body out of reach is
     /// let go. O(the owners + the workspace's rows), on the events the module names.
     fn area_bodies_review(&mut self, ws: u8) {
-        let tiled = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.mode != TileMode::Off);
-        let reaches = if tiled || self.is_screen_workspace(ws) { Vec::new() } else { self.drawn_reaches(ws) };
+        let tiled = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .is_some_and(|s| s.mode != TileMode::Off);
+        let reaches = if tiled || self.is_screen_workspace(ws) {
+            Vec::new()
+        } else {
+            self.drawn_reaches(ws)
+        };
         self.shell.area_bodies.on.retain(|&w| w != ws);
         if reaches.is_empty() {
             self.area_bodies_leave(ws);
             return;
         }
         self.shell.area_bodies.on.push(ws);
-        let rows: Vec<Row> = self.shell.workspaces.get(ws as usize).map_or_else(Vec::new, |w| w.z_list.clone());
+        let rows: Vec<Row> = self
+            .shell
+            .workspaces
+            .get(ws as usize)
+            .map_or_else(Vec::new, |w| w.z_list.clone());
         for row in rows {
             self.area_body_look(row, &reaches);
         }
@@ -397,7 +475,14 @@ impl<H: Host> Stage<H> {
         for ws in self.shell.area_bodies.on.clone() {
             let reaches = self.drawn_reaches(ws);
             let pl = &self.shell.placements;
-            let mut rows: Vec<Row> = self.shell.area_bodies.rows.keys().copied().filter(|&r| pl.workspace.get(r as usize) == Some(&ws)).collect();
+            let mut rows: Vec<Row> = self
+                .shell
+                .area_bodies
+                .rows
+                .keys()
+                .copied()
+                .filter(|&r| pl.workspace.get(r as usize) == Some(&ws))
+                .collect();
             rows.sort_unstable();
             for row in rows {
                 if self.area_row_in_hand(row) {
@@ -429,7 +514,12 @@ impl<H: Host> Stage<H> {
             self.area_bodies_review(ws);
             any = true;
         }
-        let awake = self.shell.area_bodies.on.iter().any(|&ws| self.shell.workspaces.get(ws as usize).is_some_and(|w| w.dynamics == DynState::Awake));
+        let awake = self.shell.area_bodies.on.iter().any(|&ws| {
+            self.shell
+                .workspaces
+                .get(ws as usize)
+                .is_some_and(|w| w.dynamics == DynState::Awake)
+        });
         let was = std::mem::replace(&mut self.shell.area_bodies.awake, awake);
         if was && !awake {
             self.area_bodies_rest();
@@ -445,15 +535,20 @@ mod tests {
 
     #[test]
     fn a_reach_is_the_rectangle_grown_by_its_radius_in_world_units() {
-        // A 200 × 100 Area at (50, 20), in an owner drawn at twice its size.
         let (c, h) = ([50.0, 20.0], [100.0, 50.0]);
         assert_eq!(reach_box(c, h, Reach::Unlimited, 2.0), None);
-        // The shape grown by 10 owner units: 20 world units each way.
-        assert_eq!(reach_box(c, h, Reach::Shape { radius: 10.0 }, 2.0), Some([-70.0, -50.0, 170.0, 90.0]));
-        // A square of the larger half-side plus the radius, both ways.
-        assert_eq!(reach_box(c, h, Reach::Square { radius: 10.0 }, 2.0), Some([-70.0, -100.0, 170.0, 140.0]));
-        // A negative radius never shrinks the rectangle.
-        assert_eq!(reach_box(c, h, Reach::Shape { radius: -5.0 }, 1.0), Some([-50.0, -30.0, 150.0, 70.0]));
+        assert_eq!(
+            reach_box(c, h, Reach::Shape { radius: 10.0 }, 2.0),
+            Some([-70.0, -50.0, 170.0, 90.0])
+        );
+        assert_eq!(
+            reach_box(c, h, Reach::Square { radius: 10.0 }, 2.0),
+            Some([-70.0, -100.0, 170.0, 140.0])
+        );
+        assert_eq!(
+            reach_box(c, h, Reach::Shape { radius: -5.0 }, 1.0),
+            Some([-50.0, -30.0, 150.0, 70.0])
+        );
     }
 
     #[test]
@@ -464,14 +559,23 @@ mod tests {
         assert!(!reached(&[], &near), "no drawn Area reaches nothing");
         assert!(reached(&[Some([100.0, 100.0, 200.0, 200.0]), None], &near));
         assert!(!reached(&[Some([100.0, 100.0, 200.0, 200.0])], &near));
-        assert!(reached(&[Some([100.0, 100.0, 200.0, 200.0]), Some([5.0, 5.0, 6.0, 6.0])], &near));
+        assert!(reached(
+            &[
+                Some([100.0, 100.0, 200.0, 200.0]),
+                Some([5.0, 5.0, 6.0, 6.0])
+            ],
+            &near
+        ));
     }
 
     #[test]
     fn a_touch_marks_only_a_workspace_with_a_drawn_area_on() {
         let mut b = AreaBodies::default();
         b.touch(3);
-        assert!(b.dirty.is_empty(), "no drawn Area anywhere: nothing is marked");
+        assert!(
+            b.dirty.is_empty(),
+            "no drawn Area anywhere: nothing is marked"
+        );
         b.mark(3);
         b.mark(3);
         assert_eq!(b.dirty, vec![3]);
@@ -486,7 +590,10 @@ mod tests {
     #[test]
     fn a_forgotten_row_keeps_nothing_and_says_whether_dynamics_holds_its_body() {
         let mut b = AreaBodies::default();
-        let e = Enrolled { content: ContentRef::Native(7), at: [1.0, 2.0] };
+        let e = Enrolled {
+            content: ContentRef::Native(7),
+            at: [1.0, 2.0],
+        };
         b.rows.insert(5, e);
         b.leaving.insert(6, e);
         b.records.insert(7, 42);

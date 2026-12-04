@@ -181,7 +181,6 @@ pub(super) fn read(path: &Path, offset: u64) -> Result<(Vec<Event>, u64), String
             return Err("Output position is not an event boundary".into());
         }
     }
-    // A new file starts at zero. Reading the boundary byte above advances to offset.
     let mut reader = BufReader::new(file);
     let mut next = offset;
     let mut events = Vec::new();

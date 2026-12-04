@@ -113,13 +113,35 @@ pub fn program(source: &str, steps: u32) -> Result<Program, Vec<Diagnostic>> {
     let checked = check(source, EffectMode::Volume { steps })?;
     let wrapped = format!("{source}\n{}", tile_wgsl(steps));
     let module = naga::front::wgsl::parse_str(&wrapped).map_err(|e| {
-        let at = e.location(&wrapped).filter(|l| l.line_number as usize <= source.lines().count());
-        vec![Diagnostic { line: at.map(|l| l.line_number), column: at.map(|l| l.line_position), message: format!("{} (names starting with `lince_` or `Lince` are the engine's)", e.message()) }]
+        let at = e
+            .location(&wrapped)
+            .filter(|l| l.line_number as usize <= source.lines().count());
+        vec![Diagnostic {
+            line: at.map(|l| l.line_number),
+            column: at.map(|l| l.line_position),
+            message: format!(
+                "{} (names starting with `lince_` or `Lince` are the engine's)",
+                e.message()
+            ),
+        }]
     })?;
-    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::IMMEDIATES)
-        .validate(&module)
-        .map_err(|e| vec![Diagnostic::plain(format!("The program with the engine's march does not validate: {}", e.as_inner()))])?;
-    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound.saturating_add(MARCH_OPS), uses_time: checked.uses_time, inputs: false })
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::IMMEDIATES,
+    )
+    .validate(&module)
+    .map_err(|e| {
+        vec![Diagnostic::plain(format!(
+            "The program with the engine's march does not validate: {}",
+            e.as_inner()
+        ))]
+    })?;
+    Ok(Program {
+        wgsl: wrapped,
+        ops_bound: checked.ops_bound.saturating_add(MARCH_OPS),
+        uses_time: checked.uses_time,
+        inputs: false,
+    })
 }
 
 #[cfg(test)]
@@ -130,14 +152,30 @@ mod tests {
 
     #[test]
     fn steps_are_the_three_qualities() {
-        assert_eq!([steps_of(0), steps_of(16), steps_of(17), steps_of(32), steps_of(33), steps_of(64), steps_of(1000)], [16, 16, 32, 32, 64, 64, 64]);
+        assert_eq!(
+            [
+                steps_of(0),
+                steps_of(16),
+                steps_of(17),
+                steps_of(32),
+                steps_of(33),
+                steps_of(64),
+                steps_of(1000)
+            ],
+            [16, 16, 32, 32, 64, 64, 64]
+        );
     }
 
     #[test]
     fn a_volume_program_is_the_users_function_and_the_engines_march() {
         for steps in STEPS {
-            let p = program(CLOUD, steps).expect("a cloud passes the check and validates with the march");
-            assert!(p.wgsl.starts_with(CLOUD) && p.wgsl.contains(&format!("const LINCE_STEPS: u32 = {steps}u;")));
+            let p = program(CLOUD, steps)
+                .expect("a cloud passes the check and validates with the march");
+            assert!(
+                p.wgsl.starts_with(CLOUD)
+                    && p.wgsl
+                        .contains(&format!("const LINCE_STEPS: u32 = {steps}u;"))
+            );
             assert!(p.wgsl.contains("fn lince_vs(") && p.wgsl.contains("fn lince_fs("));
             assert!(!p.uses_time);
             assert!(p.ops_bound > MARCH_OPS);
@@ -146,8 +184,11 @@ mod tests {
 
     #[test]
     fn a_flat_function_is_refused_as_a_volume_and_the_old_way_still_refuses_volumes() {
-        let flat = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }";
-        assert!(program(flat, 32).is_err_and(|e| e.iter().any(|d| d.message.contains("vec3<f32>"))));
+        let flat =
+            "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }";
+        assert!(
+            program(flat, 32).is_err_and(|e| e.iter().any(|d| d.message.contains("vec3<f32>")))
+        );
         assert!(super::super::program(CLOUD, EffectMode::Volume { steps: 32 }).is_err());
     }
 

@@ -27,7 +27,13 @@ const MIN_BOX: [f32; 2] = [48.0, 24.0];
 
 /// A tile's next (`step` 1) or previous height among `presets` after `now`, px, in a work height
 /// `h` with gap `g`: the presets are the column widths' list read against the height.
-pub(crate) fn next_height(presets: &[WidthSpec], now: f32, h: f32, g: f32, step: i32) -> Option<f32> {
+pub(crate) fn next_height(
+    presets: &[WidthSpec],
+    now: f32,
+    h: f32,
+    g: f32,
+    step: i32,
+) -> Option<f32> {
     next_width(presets, now, h, g, step).map(|p| column_width(p, h, g))
 }
 
@@ -87,26 +93,55 @@ impl<H: Host> Stage<H> {
             [one] => Some(*one),
             _ => None,
         });
-        row.filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0))
+        row.filter(|&r| {
+            self.shell
+                .placements
+                .flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        })
     }
 
     /// `ITEM_WIDTH_SHRINK`, `ITEM_WIDTH_GROW`, `ITEM_HEIGHT_SHRINK`, `ITEM_HEIGHT_GROW` and
     /// `ROW_HEIGHT_NEXT`.
     pub(super) fn step_command(&mut self, cmd: u32) {
-        let refuse = |s: &mut Self, reason: &str| s.send_ui(UiEvent::CommandRefused { command: cmd, reason: reason.into() });
+        let refuse = |s: &mut Self, reason: &str| {
+            s.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: reason.into(),
+            })
+        };
         let Some(row) = self.acted_row() else {
             return refuse(self, "Focus an item before changing its size.");
         };
-        if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED) != 0 {
-            return refuse(self, "Leave fullscreen or maximised before changing the size.");
+        if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED)
+            != 0
+        {
+            return refuse(
+                self,
+                "Leave fullscreen or maximised before changing the size.",
+            );
         }
         let ws = self.shell.placements.workspace[row as usize];
         if self.is_screen_workspace(ws) {
-            return refuse(self, "An element pinned to the screen keeps the size its pin gives it.");
+            return refuse(
+                self,
+                "An element pinned to the screen keeps the size its pin gives it.",
+            );
         }
         let cycle = cmd == command::ROW_HEIGHT_NEXT;
-        let axis = usize::from(matches!(cmd, command::ITEM_HEIGHT_SHRINK | command::ITEM_HEIGHT_GROW));
-        let sign = if matches!(cmd, command::ITEM_WIDTH_SHRINK | command::ITEM_HEIGHT_SHRINK) { -1.0 } else { 1.0 };
+        let axis = usize::from(matches!(
+            cmd,
+            command::ITEM_HEIGHT_SHRINK | command::ITEM_HEIGHT_GROW
+        ));
+        let sign = if matches!(
+            cmd,
+            command::ITEM_WIDTH_SHRINK | command::ITEM_HEIGHT_SHRINK
+        ) {
+            -1.0
+        } else {
+            1.0
+        };
         let step = self.shell.tiling.resize_step.unwrap_or(RESIZE_STEP);
         if !self.tiled_member(row) {
             if cycle {
@@ -118,7 +153,10 @@ impl<H: Host> Stage<H> {
             return;
         };
         if s.mode != TileMode::Columns {
-            return refuse(self, "This layout gives every item an equal slot: use scrolling columns to size one.");
+            return refuse(
+                self,
+                "This layout gives every item an equal slot: use scrolling columns to size one.",
+            );
         }
         let (Some((_, rect)), Some((c, t))) = (s.arranged_for, s.find(row)) else {
             return;
@@ -129,7 +167,10 @@ impl<H: Host> Stage<H> {
             s.columns[c].width = WidthSpec::Px((now + sign * step).clamp(MIN_BOX[0], SLOT_LIMIT));
         } else {
             if s.columns[c].tiles.len() < 2 {
-                return refuse(self, "A tile alone in its column fills its height: put another in the column first.");
+                return refuse(
+                    self,
+                    "A tile alone in its column fills its height: put another in the column first.",
+                );
             }
             let specs: Vec<HeightSpec> = s.columns[c].tiles.iter().map(|t| t.height).collect();
             let now = tile_heights(&specs, rect[3], g)[t];
@@ -158,12 +199,10 @@ impl<H: Host> Stage<H> {
         if new == size {
             return;
         }
-        // The corner stays: the centre moves by half the change, in world units.
         let s = f64::from(self.shell.placements.resolved[row as usize].scale.max(1e-6));
         let mut c = centre;
         c[axis] += f64::from(new[axis] - size[axis]) * 0.5 * s;
         self.resize_row(row, new, c);
-        // As a pointer resize ends (DS-51, DS-69, DS-91).
         self.flush_window_asks(true);
         self.window_states_changed(row);
         if self.is_graph_body(row) {
@@ -185,11 +224,20 @@ mod tests {
     /// The cycle takes the first preset taller than the tile is, and goes round to the shortest.
     #[test]
     fn tile_heights_step_round_the_presets() {
-        let presets = [WidthSpec::Third, WidthSpec::Half, WidthSpec::TwoThirds, WidthSpec::Full];
+        let presets = [
+            WidthSpec::Third,
+            WidthSpec::Half,
+            WidthSpec::TwoThirds,
+            WidthSpec::Full,
+        ];
         let (h, g) = (900.0, 0.0);
         assert_eq!(next_height(&presets, 300.0, h, g, 1), Some(450.0));
         assert_eq!(next_height(&presets, 450.0, h, g, 1), Some(600.0));
-        assert_eq!(next_height(&presets, 900.0, h, g, 1), Some(300.0), "round the list");
+        assert_eq!(
+            next_height(&presets, 900.0, h, g, 1),
+            Some(300.0),
+            "round the list"
+        );
         assert_eq!(next_height(&presets, 301.0, h, g, -1), Some(300.0));
         assert_eq!(next_height(&[], 300.0, h, g, 1), None);
     }

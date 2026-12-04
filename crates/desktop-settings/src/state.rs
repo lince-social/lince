@@ -2,7 +2,10 @@
 //! and its draft (what the user typed and switched), in signals of Content's root scope, so a
 //! page built again starts from the draft it had.
 
-use crate::model::{Command, Device, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard, Overview, Pointer, ProgramRow, Section, Setting, Tablet, Trial};
+use crate::model::{
+    Command, Device, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard,
+    Overview, Pointer, ProgramRow, Section, Setting, Tablet, Trial,
+};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
 use std::cell::RefCell;
@@ -21,7 +24,11 @@ impl Form {
     pub(crate) fn new(w: &mut World, d: &Draft) -> Form {
         let texts = d.texts.iter().map(|t| w.signal(t.clone())).collect();
         let flags = d.flags.iter().map(|f| w.signal(*f)).collect();
-        Form { texts, flags, reset: w.signal(0u32) }
+        Form {
+            texts,
+            flags,
+            reset: w.signal(0u32),
+        }
     }
 
     /// Puts `d` in the draft and tells the fields.
@@ -38,12 +45,26 @@ impl Form {
 
     /// The draft, tracked.
     pub fn read(&self, w: &mut World) -> Draft {
-        Draft { texts: self.texts.iter().map(|s| w.get(*s)).collect(), flags: self.flags.iter().map(|s| w.get(*s)).collect() }
+        Draft {
+            texts: self.texts.iter().map(|s| w.get(*s)).collect(),
+            flags: self.flags.iter().map(|s| w.get(*s)).collect(),
+        }
     }
 
     /// The draft now, for a handler.
     pub fn peek(&self, w: &World) -> Draft {
-        Draft { texts: self.texts.iter().map(|s| w.peek(*s).unwrap_or_default()).collect(), flags: self.flags.iter().map(|s| w.peek(*s).unwrap_or_default()).collect() }
+        Draft {
+            texts: self
+                .texts
+                .iter()
+                .map(|s| w.peek(*s).unwrap_or_default())
+                .collect(),
+            flags: self
+                .flags
+                .iter()
+                .map(|s| w.peek(*s).unwrap_or_default())
+                .collect(),
+        }
     }
 }
 
@@ -59,13 +80,18 @@ impl<T: Setting> Kept<T> {
         let root = w.rt.root();
         w.within(root, |w| {
             let form = Form::new(w, &v.draft());
-            Rc::new(Kept { saved: w.signal(v), form })
+            Rc::new(Kept {
+                saved: w.signal(v),
+                form,
+            })
         })
     }
 
     /// The Program's newest saved value. The draft follows it unless the user changed it.
     pub fn load(&self, w: &mut World, v: T) {
-        let untouched = w.peek(self.saved).is_none_or(|old| old.draft() == self.form.peek(w));
+        let untouched = w
+            .peek(self.saved)
+            .is_none_or(|old| old.draft() == self.form.peek(w));
         if untouched {
             self.form.load(w, &v.draft());
         }
@@ -118,7 +144,10 @@ pub struct Table<T: Setting> {
 
 impl<T: Setting> Table<T> {
     fn new(w: &mut World) -> Table<T> {
-        Table { rows: RefCell::default(), keys: w.signal(Vec::new()) }
+        Table {
+            rows: RefCell::default(),
+            keys: w.signal(Vec::new()),
+        }
     }
 
     /// The list now: a new key gets a draft, a key that stays keeps its own, one that is gone
@@ -145,12 +174,21 @@ impl<T: Setting> Table<T> {
     }
 
     pub fn get(&self, key: &str) -> Option<Rc<Kept<T>>> {
-        self.rows.borrow().iter().find(|(k, _)| &**k == key).map(|(_, kept)| kept.clone())
+        self.rows
+            .borrow()
+            .iter()
+            .find(|(k, _)| &**k == key)
+            .map(|(_, kept)| kept.clone())
     }
 
     /// Every row's draft back to what is saved.
     pub fn cancel(&self, w: &mut World) {
-        let rows: Vec<Rc<Kept<T>>> = self.rows.borrow().iter().map(|(_, kept)| kept.clone()).collect();
+        let rows: Vec<Rc<Kept<T>>> = self
+            .rows
+            .borrow()
+            .iter()
+            .map(|(_, kept)| kept.clone())
+            .collect();
         for kept in rows {
             kept.cancel(w);
         }

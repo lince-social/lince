@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: struct Wire, fn known, fn administrator, fn connect.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 384, 390, 393, 394.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 232.
 
 use super::*;
 use nucleus::{
@@ -91,10 +86,17 @@ async fn administrator(node: &Engine, person: &Person) {
         .await
         .unwrap();
     let mut tx = store::write_tx(&node.store.pool).await.unwrap();
-    let mut roles = store::person_roles::ids_on(&mut tx, &person.uid).await.unwrap();
-    let access = store::auth::person_access_on(&mut tx, &person.uid).await.unwrap().unwrap();
+    let mut roles = store::person_roles::ids_on(&mut tx, &person.uid)
+        .await
+        .unwrap();
+    let access = store::auth::person_access_on(&mut tx, &person.uid)
+        .await
+        .unwrap()
+        .unwrap();
     roles.push(role);
-    store::person_roles::replace_on(&mut tx, &person.uid, &roles, access.revision).await.unwrap();
+    store::person_roles::replace_on(&mut tx, &person.uid, &roles, access.revision)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     node.set_signer(person.signer.clone()).await.unwrap();
 }
@@ -120,7 +122,9 @@ async fn connect(node: &Engine, owner: &Person, other: &Engine, endpoint: &str) 
     store::visibility::grant(&node.store.pool, "actor", Some(&owner.uid), &organ)
         .await
         .unwrap();
-    node.adopt_roster(&other.roster_of(&organ).await.unwrap().unwrap()).await.unwrap();
+    node.adopt_roster(&other.roster_of(&organ).await.unwrap().unwrap())
+        .await
+        .unwrap();
     for command in [
         Social::ConfigureAsk { enabled: true },
         Social::SetAskContact {
@@ -486,14 +490,27 @@ pub(super) async fn forwarded_receipts(
             assert!(measured.is_empty());
         } else {
             assert_eq!(measured, vec!["4"]);
-            let hidden: String = store::sqlx::query_scalar("SELECT record_uid FROM evidence_custody_commitment ORDER BY sequence DESC LIMIT 1").fetch_one(&target.store.pool).await.unwrap();
-            target.act(Action::DeleteRecord {target:hidden.clone()},Some(target_owner.uid.clone())).await.unwrap();
+            let hidden: String = store::sqlx::query_scalar(
+                "SELECT record_uid FROM evidence_custody_commitment ORDER BY sequence DESC LIMIT 1",
+            )
+            .fetch_one(&target.store.pool)
+            .await
+            .unwrap();
+            target
+                .act(
+                    Action::DeleteRecord {
+                        target: hidden.clone(),
+                    },
+                    Some(target_owner.uid.clone()),
+                )
+                .await
+                .unwrap();
             let before: (i64,i64,i64,i64) = store::sqlx::query_as("SELECT (SELECT COUNT(*) FROM record),(SELECT COUNT(*) FROM fact),(SELECT COUNT(*) FROM identity_key),(SELECT COUNT(*) FROM transfer_occurrence)").fetch_one(&target.store.pool).await.unwrap();
-            let result = local_analysis(&target,&target_owner,&current).await;
+            let result = local_analysis(&target, &target_owner, &current).await;
             assert!(result["groups"].as_array().unwrap().is_empty());
             assert!(!serde_json::to_string(&result).unwrap().contains(&hidden));
             let after: (i64,i64,i64,i64) = store::sqlx::query_as("SELECT (SELECT COUNT(*) FROM record),(SELECT COUNT(*) FROM fact),(SELECT COUNT(*) FROM identity_key),(SELECT COUNT(*) FROM transfer_occurrence)").fetch_one(&target.store.pool).await.unwrap();
-            assert_eq!(before,after);
+            assert_eq!(before, after);
         }
         for private in [
             &f.stock,

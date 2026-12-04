@@ -138,14 +138,17 @@ pub struct DeviceShared {
 
 impl std::fmt::Debug for DeviceShared {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DeviceShared").field("name", &self.info.name).finish_non_exhaustive()
+        f.debug_struct("DeviceShared")
+            .field("name", &self.info.name)
+            .finish_non_exhaustive()
     }
 }
 
 impl DeviceShared {
     /// A render target is being destroyed: recorded command buffers that name one are stale.
     pub(crate) fn target_gone(&self) {
-        self.targets_gone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.targets_gone
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Gives an object's memory back: frees its own allocation, or returns its range to its
@@ -156,7 +159,11 @@ impl DeviceShared {
                 // SAFETY: the memory's object is destroyed and no submitted frame uses it.
                 unsafe { self.device.free_memory(memory, None) };
             }
-            super::memory::Backing::Shared(slot) => self.heaps.lock().unwrap_or_else(|p| p.into_inner()).free(&self.device, slot),
+            super::memory::Backing::Shared(slot) => self
+                .heaps
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .free(&self.device, slot),
             super::memory::Backing::None => {}
         }
     }
@@ -178,7 +185,10 @@ impl Drop for DeviceShared {
         // this value). Waiting for idle first makes destruction valid even after a failed frame.
         unsafe {
             let _ = self.device.device_wait_idle();
-            self.heaps.get_mut().unwrap_or_else(|p| p.into_inner()).destroy(&self.device);
+            self.heaps
+                .get_mut()
+                .unwrap_or_else(|p| p.into_inner())
+                .destroy(&self.device);
             self.device.destroy_device(None);
             self.instance.destroy_instance(None);
         }
@@ -192,7 +202,8 @@ pub struct Gpu {
 }
 
 fn cstr_to_string(c: Result<&CStr, core::ffi::FromBytesUntilNulError>) -> String {
-    c.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    c.map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 impl Gpu {
@@ -208,23 +219,35 @@ impl Gpu {
     /// Only the GPU's driver is loaded when it can be found (render's DR-67, `gpu::loader`); when it
     /// cannot, or it gives no device, every driver the loader finds is tried, as before.
     pub fn new_on_node(cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Gpu> {
-        // An audited session's memory report (render's DR-66), only when asked for.
+        #[cfg(feature = "measure")]
         super::ledger::report_from_env();
         // SAFETY: loading the system Vulkan loader runs its initialisers; nothing else in the
         // process has a conflicting loader instance.
-        let entry = unsafe { ash::Entry::load() }.map_err(|e| GpuError::Platform(format!("Vulkan loader: {e}")))?;
-        // Not the loader's instance extensions: listing them loads every driver, the cost this
-        // avoids. Its version says whether it has direct driver loading (1.3.235); a loader
-        // that refuses it anyway fails the instance, and every driver is tried.
+        let entry = unsafe { ash::Entry::load() }
+            .map_err(|e| GpuError::Platform(format!("Vulkan loader: {e}")))?;
         // SAFETY: a plain query on a loaded entry; the loader answers it without drivers.
-        let loader_version = unsafe { entry.try_enumerate_instance_version() }.ok().flatten().unwrap_or(vk::API_VERSION_1_0);
+        let loader_version = unsafe { entry.try_enumerate_instance_version() }
+            .ok()
+            .flatten()
+            .unwrap_or(vk::API_VERSION_1_0);
         let has_direct = loader_version >= vk::make_api_version(0, 1, 3, 235);
         match super::loader::choose(drm_node, has_direct) {
             super::loader::Choice::Direct(drivers) => {
-                let names = drivers.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
+                let names = drivers
+                    .paths
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 match Self::create(entry.clone(), cfg, drm_node, Some(drivers), String::new()) {
                     Ok(gpu) => Ok(gpu),
-                    Err(e) => Self::create(entry, cfg, drm_node, None, format!("{names} gave no device: {e}")),
+                    Err(e) => Self::create(
+                        entry,
+                        cfg,
+                        drm_node,
+                        None,
+                        format!("{names} gave no device: {e}"),
+                    ),
                 }
             }
             super::loader::Choice::Loader(why) => Self::create(entry, cfg, drm_node, None, why),
@@ -233,7 +256,13 @@ impl Gpu {
 
     /// Creates the instance and the device, the instance with only `direct`'s drivers when given
     /// (DR-67), else with every driver the loader finds (`why_loader` says why).
-    fn create(entry: ash::Entry, cfg: DeviceConfig, drm_node: Option<(i64, i64)>, direct: Option<super::loader::DirectDrivers>, why_loader: String) -> GpuResult<Gpu> {
+    fn create(
+        entry: ash::Entry,
+        cfg: DeviceConfig,
+        drm_node: Option<(i64, i64)>,
+        direct: Option<super::loader::DirectDrivers>,
+        why_loader: String,
+    ) -> GpuResult<Gpu> {
         let app = vk::ApplicationInfo::default()
             .application_name(c"lince-stage")
             .application_version(1)
@@ -250,27 +279,44 @@ impl Gpu {
         let mut validation = false;
         if cfg.validation {
             // SAFETY: plain enumeration call on a loaded entry.
-            let available = unsafe { entry.enumerate_instance_layer_properties() }.unwrap_or_default();
-            if available.iter().any(|l| l.layer_name_as_c_str().ok() == Some(validation_layer)) {
+            let available =
+                unsafe { entry.enumerate_instance_layer_properties() }.unwrap_or_default();
+            if available
+                .iter()
+                .any(|l| l.layer_name_as_c_str().ok() == Some(validation_layer))
+            {
                 layers.push(validation_layer.as_ptr());
                 validation = true;
             }
         }
-        // Only the GPU's driver (DR-67): the loader's exclusive direct driver loading.
-        let infos: Vec<vk::DirectDriverLoadingInfoLUNARG> = direct.as_ref().map_or_else(Vec::new, |d| d.entries.iter().map(|&f| vk::DirectDriverLoadingInfoLUNARG::default().pfn_get_instance_proc_addr(Some(f))).collect());
-        let mut list = vk::DirectDriverLoadingListLUNARG::default().mode(vk::DirectDriverLoadingModeLUNARG::EXCLUSIVE).drivers(&infos);
+        let infos: Vec<vk::DirectDriverLoadingInfoLUNARG> =
+            direct.as_ref().map_or_else(Vec::new, |d| {
+                d.entries
+                    .iter()
+                    .map(|&f| {
+                        vk::DirectDriverLoadingInfoLUNARG::default()
+                            .pfn_get_instance_proc_addr(Some(f))
+                    })
+                    .collect()
+            });
+        let mut list = vk::DirectDriverLoadingListLUNARG::default()
+            .mode(vk::DirectDriverLoadingModeLUNARG::EXCLUSIVE)
+            .drivers(&infos);
         if direct.is_some() {
             inst_exts.push(ash::lunarg::direct_driver_loading::NAME.as_ptr());
         }
-        let mut inst_info = vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&inst_exts).enabled_layer_names(&layers);
+        let mut inst_info = vk::InstanceCreateInfo::default()
+            .application_info(&app)
+            .enabled_extension_names(&inst_exts)
+            .enabled_layer_names(&layers);
         if direct.is_some() {
             inst_info = inst_info.push_next(&mut list);
         }
         // SAFETY: `inst_info` and everything it points to live until the call returns; the
         // direct drivers' libraries stay loaded as long as the instance (`DeviceShared`).
-        let instance = unsafe { entry.create_instance(&inst_info, None) }.ctx("vkCreateInstance")?;
+        let instance =
+            unsafe { entry.create_instance(&inst_info, None) }.ctx("vkCreateInstance")?;
 
-        // From here on, destroy the instance on every error path.
         let picked = match pick_device(&instance, cfg, drm_node) {
             Ok(p) => p,
             Err(e) => {
@@ -309,11 +355,10 @@ impl Gpu {
             .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
             .runtime_descriptor_array(picked.info.sampled_image_non_uniform)
             .timeline_semaphore(picked.info.timeline_export);
-        let f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
+        let f13 = vk::PhysicalDeviceVulkan13Features::default()
+            .dynamic_rendering(true)
+            .synchronization2(true);
         let prio = [1.0f32];
-        // The Stage's queue asks for the highest global priority it is allowed (D-83): REALTIME,
-        // then HIGH, then MEDIUM; a refusal (VK_ERROR_NOT_PERMITTED) tries the next one down, and
-        // without the extension the queue has the default priority.
         let khr = picked.info.queue_priority == "khr";
         let mut ladder: Vec<(Option<vk::QueueGlobalPriorityKHR>, &str)> = Vec::new();
         if picked.info.global_priority {
@@ -327,19 +372,37 @@ impl Gpu {
         for (p, name) in ladder {
             let mut exts = dev_exts.clone();
             if p.is_some() {
-                exts.push(if khr { ash::khr::global_priority::NAME.as_ptr() } else { ash::ext::global_priority::NAME.as_ptr() });
+                exts.push(if khr {
+                    ash::khr::global_priority::NAME.as_ptr()
+                } else {
+                    ash::ext::global_priority::NAME.as_ptr()
+                });
             }
-            let mut gp = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default().global_priority(p.unwrap_or(vk::QueueGlobalPriorityKHR::MEDIUM));
-            let base = vk::DeviceQueueCreateInfo::default().queue_family_index(picked.queue_family).queue_priorities(&prio);
-            let qci = [if p.is_some() { base.push_next(&mut gp) } else { base }];
+            let mut gp = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
+                .global_priority(p.unwrap_or(vk::QueueGlobalPriorityKHR::MEDIUM));
+            let base = vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(picked.queue_family)
+                .queue_priorities(&prio);
+            let qci = [if p.is_some() {
+                base.push_next(&mut gp)
+            } else {
+                base
+            }];
             let mut f12c = f12;
             let mut f13c = f13;
-            let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default().host_image_copy(true);
-            let mut f2c = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12c).push_next(&mut f13c);
+            let mut hic =
+                vk::PhysicalDeviceHostImageCopyFeaturesEXT::default().host_image_copy(true);
+            let mut f2c = vk::PhysicalDeviceFeatures2::default()
+                .features(f10)
+                .push_next(&mut f12c)
+                .push_next(&mut f13c);
             if picked.info.host_image_copy {
                 f2c = f2c.push_next(&mut hic);
             }
-            let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&qci).enabled_extension_names(&exts).push_next(&mut f2c);
+            let dev_info = vk::DeviceCreateInfo::default()
+                .queue_create_infos(&qci)
+                .enabled_extension_names(&exts)
+                .push_next(&mut f2c);
             // SAFETY: the create info chain lives until the call returns; `picked.pdev` came
             // from this instance.
             match unsafe { instance.create_device(picked.pdev, &dev_info, None) } {
@@ -348,7 +411,9 @@ impl Gpu {
                     created = Some(d);
                     break;
                 }
-                Err(vk::Result::ERROR_NOT_PERMITTED_KHR | vk::Result::ERROR_INITIALIZATION_FAILED) if p.is_some() => continue,
+                Err(
+                    vk::Result::ERROR_NOT_PERMITTED_KHR | vk::Result::ERROR_INITIALIZATION_FAILED,
+                ) if p.is_some() => continue,
                 Err(e) => {
                     // SAFETY: nothing else was created from the instance.
                     unsafe { instance.destroy_instance(None) };
@@ -367,8 +432,14 @@ impl Gpu {
         let mem_props = unsafe { instance.get_physical_device_memory_properties(picked.pdev) };
 
         let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
-        let semaphore_fd = picked.info.timeline_export.then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
-        let host_copy = picked.info.host_image_copy.then(|| ash::ext::host_image_copy::Device::new(&instance, &device));
+        let semaphore_fd = picked
+            .info
+            .timeline_export
+            .then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
+        let host_copy = picked
+            .info
+            .host_image_copy
+            .then(|| ash::ext::host_image_copy::Device::new(&instance, &device));
         let (surface_ext, wayland_ext, swapchain_ext) = if cfg.wsi {
             (
                 Some(ash::khr::surface::Instance::new(&entry, &instance)),
@@ -383,10 +454,19 @@ impl Gpu {
         info.validation = validation;
         info.queue_priority = granted.into();
         info.driver_loading = match &direct {
-            Some(d) => format!("direct {}", d.paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")),
+            Some(d) => format!(
+                "direct {}",
+                d.paths
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             None => format!("loader ({why_loader})"),
         };
-        info.memory_types = (0..mem_props.memory_type_count as usize).map(|i| format!("{:?}", mem_props.memory_types[i].property_flags)).collect();
+        info.memory_types = (0..mem_props.memory_type_count as usize)
+            .map(|i| format!("{:?}", mem_props.memory_types[i].property_flags))
+            .collect();
 
         Ok(Gpu {
             shared: Arc::new(DeviceShared {
@@ -432,14 +512,23 @@ struct Picked {
 
 /// Selects the first physical device that meets every requirement, preferring real GPUs over
 /// software rasterisers.
-fn pick_device(instance: &ash::Instance, cfg: DeviceConfig, drm_node: Option<(i64, i64)>) -> GpuResult<Picked> {
+fn pick_device(
+    instance: &ash::Instance,
+    cfg: DeviceConfig,
+    drm_node: Option<(i64, i64)>,
+) -> GpuResult<Picked> {
     // SAFETY: plain enumeration on a valid instance.
-    let pdevs = unsafe { instance.enumerate_physical_devices() }.ctx("vkEnumeratePhysicalDevices")?;
+    let pdevs =
+        unsafe { instance.enumerate_physical_devices() }.ctx("vkEnumeratePhysicalDevices")?;
     let mut best: Option<(u32, Picked)> = None;
     let mut reasons: Vec<String> = Vec::new();
     for pdev in pdevs {
         match check_device(instance, pdev, cfg) {
-            Ok((_, p)) if drm_node.is_some_and(|n| p.info.drm_primary != Some(n) && p.info.drm_render != Some(n)) => {
+            Ok((_, p))
+                if drm_node.is_some_and(|n| {
+                    p.info.drm_primary != Some(n) && p.info.drm_render != Some(n)
+                }) =>
+            {
                 reasons.push(format!("{}: not DRM node {:?}", p.info.name, drm_node));
             }
             Ok((rank, p)) => {
@@ -450,23 +539,43 @@ fn pick_device(instance: &ash::Instance, cfg: DeviceConfig, drm_node: Option<(i6
             Err(e) => reasons.push(e),
         }
     }
-    best.map(|(_, p)| p).ok_or_else(|| GpuError::Missing(format!("no suitable Vulkan 1.3 device ({})", reasons.join("; "))))
+    best.map(|(_, p)| p).ok_or_else(|| {
+        GpuError::Missing(format!(
+            "no suitable Vulkan 1.3 device ({})",
+            reasons.join("; ")
+        ))
+    })
 }
 
 /// Device extensions the import of program buffers needs: dmabuf with DRM format modifiers.
-const DMABUF_EXTENSIONS: [&CStr; 4] = [ash::khr::external_memory_fd::NAME, ash::ext::external_memory_dma_buf::NAME, ash::ext::image_drm_format_modifier::NAME, ash::ext::queue_family_foreign::NAME];
+const DMABUF_EXTENSIONS: [&CStr; 4] = [
+    ash::khr::external_memory_fd::NAME,
+    ash::ext::external_memory_dma_buf::NAME,
+    ash::ext::image_drm_format_modifier::NAME,
+    ash::ext::queue_family_foreign::NAME,
+];
 
-fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceConfig) -> Result<(u32, Picked), String> {
+fn check_device(
+    instance: &ash::Instance,
+    pdev: vk::PhysicalDevice,
+    cfg: DeviceConfig,
+) -> Result<(u32, Picked), String> {
     // SAFETY: all calls below are queries on a physical device handle that came from `instance`;
     // the output structures live on this stack frame.
     let props = unsafe { instance.get_physical_device_properties(pdev) };
     let name = cstr_to_string(props.device_name_as_c_str());
     if props.api_version < vk::API_VERSION_1_3 {
-        return Err(format!("{name}: Vulkan {}.{} < 1.3", vk::api_version_major(props.api_version), vk::api_version_minor(props.api_version)));
+        return Err(format!(
+            "{name}: Vulkan {}.{} < 1.3",
+            vk::api_version_major(props.api_version),
+            vk::api_version_minor(props.api_version)
+        ));
     }
     let mut f12 = vk::PhysicalDeviceVulkan12Features::default();
     let mut f13 = vk::PhysicalDeviceVulkan13Features::default();
-    let mut f2 = vk::PhysicalDeviceFeatures2::default().push_next(&mut f12).push_next(&mut f13);
+    let mut f2 = vk::PhysicalDeviceFeatures2::default()
+        .push_next(&mut f12)
+        .push_next(&mut f13);
     // SAFETY: see above.
     unsafe { instance.get_physical_device_features2(pdev, &mut f2) };
     let f10 = f2.features;
@@ -477,16 +586,32 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         }
     };
     need(f10.multi_draw_indirect, "multiDrawIndirect");
-    need(f10.draw_indirect_first_instance, "drawIndirectFirstInstance");
-    need(f10.shader_storage_buffer_array_dynamic_indexing, "shaderStorageBufferArrayDynamicIndexing");
-    need(f12.shader_storage_buffer_array_non_uniform_indexing, "shaderStorageBufferArrayNonUniformIndexing");
+    need(
+        f10.draw_indirect_first_instance,
+        "drawIndirectFirstInstance",
+    );
+    need(
+        f10.shader_storage_buffer_array_dynamic_indexing,
+        "shaderStorageBufferArrayDynamicIndexing",
+    );
+    need(
+        f12.shader_storage_buffer_array_non_uniform_indexing,
+        "shaderStorageBufferArrayNonUniformIndexing",
+    );
     need(f13.dynamic_rendering, "dynamicRendering");
     need(f13.synchronization2, "synchronization2");
-    need(props.limits.timestamp_compute_and_graphics, "timestampComputeAndGraphics");
+    need(
+        props.limits.timestamp_compute_and_graphics,
+        "timestampComputeAndGraphics",
+    );
 
     // SAFETY: see above.
-    let exts = unsafe { instance.enumerate_device_extension_properties(pdev) }.map_err(|e| format!("{name}: {e:?}"))?;
-    let has = |n: &CStr| exts.iter().any(|e| e.extension_name_as_c_str().ok() == Some(n));
+    let exts = unsafe { instance.enumerate_device_extension_properties(pdev) }
+        .map_err(|e| format!("{name}: {e:?}"))?;
+    let has = |n: &CStr| {
+        exts.iter()
+            .any(|e| e.extension_name_as_c_str().ok() == Some(n))
+    };
     if !has(ash::khr::external_fence_fd::NAME) {
         missing.push("VK_KHR_external_fence_fd");
     }
@@ -495,9 +620,9 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
     }
     let incremental_present = cfg.wsi && has(ash::khr::incremental_present::NAME);
     let dmabuf_import = DMABUF_EXTENSIONS.iter().all(|n| has(n));
-    let global_priority = has(ash::khr::global_priority::NAME) || has(ash::ext::global_priority::NAME);
+    let global_priority =
+        has(ash::khr::global_priority::NAME) || has(ash::ext::global_priority::NAME);
     let priority_ext_khr = has(ash::khr::global_priority::NAME);
-    // The DRM nodes of the device, for the dmabuf feedback of the protocol (linux-dmabuf v4).
     let (mut drm_primary, mut drm_render) = (None, None);
     if has(ash::ext::physical_device_drm::NAME) {
         let mut drm = vk::PhysicalDeviceDrmPropertiesEXT::default();
@@ -512,60 +637,88 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         }
     }
 
-    // A fence must be exportable as a sync file: that is how frame completion reaches epoll.
-    let fence_info = vk::PhysicalDeviceExternalFenceInfo::default().handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+    let fence_info = vk::PhysicalDeviceExternalFenceInfo::default()
+        .handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
     let mut fence_props = vk::ExternalFenceProperties::default();
     // SAFETY: see above.
-    unsafe { instance.get_physical_device_external_fence_properties(pdev, &fence_info, &mut fence_props) };
-    if !fence_props.external_fence_features.contains(vk::ExternalFenceFeatureFlags::EXPORTABLE) {
+    unsafe {
+        instance.get_physical_device_external_fence_properties(pdev, &fence_info, &mut fence_props)
+    };
+    if !fence_props
+        .external_fence_features
+        .contains(vk::ExternalFenceFeatureFlags::EXPORTABLE)
+    {
         missing.push("exportable SYNC_FD fences");
     }
-    // Frames signal a timeline semaphore exported once as a syncobj, whose eventfd tells the Stage
-    // a frame is done (render's DR-60); without one each frame exports its fence as a sync file.
-    let timeline_export = has(ash::khr::external_semaphore_fd::NAME) && f12.timeline_semaphore == vk::TRUE && {
-        let mut ty = vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
-        let sem_info = vk::PhysicalDeviceExternalSemaphoreInfo::default().handle_type(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD).push_next(&mut ty);
-        let mut sem_props = vk::ExternalSemaphoreProperties::default();
-        // SAFETY: see above.
-        unsafe { instance.get_physical_device_external_semaphore_properties(pdev, &sem_info, &mut sem_props) };
-        sem_props.external_semaphore_features.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE)
-    };
-
-    // Pictures written from the host (render's DR-81): the extension and its feature, the pictures'
-    // format with host transfers in optimal tiling, and the layout they are sampled in among those
-    // a host copy may write.
-    let host_image_copy = has(ash::ext::host_image_copy::NAME) && {
-        let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default();
-        let mut f = vk::PhysicalDeviceFeatures2::default().push_next(&mut hic);
-        // SAFETY: see above.
-        unsafe { instance.get_physical_device_features2(pdev, &mut f) };
-        hic.host_image_copy == vk::TRUE
-    } && {
-        let mut p3 = vk::FormatProperties3::default();
-        let mut p2 = vk::FormatProperties2::default().push_next(&mut p3);
-        // SAFETY: see above.
-        unsafe { instance.get_physical_device_format_properties2(pdev, super::textures::IMAGE_FORMAT, &mut p2) };
-        p3.optimal_tiling_features.contains(vk::FormatFeatureFlags2::HOST_IMAGE_TRANSFER_EXT | vk::FormatFeatureFlags2::SAMPLED_IMAGE)
-    } && {
-        let mut count = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default();
-        {
-            let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut count);
+    let timeline_export =
+        has(ash::khr::external_semaphore_fd::NAME) && f12.timeline_semaphore == vk::TRUE && {
+            let mut ty =
+                vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+            let sem_info = vk::PhysicalDeviceExternalSemaphoreInfo::default()
+                .handle_type(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD)
+                .push_next(&mut ty);
+            let mut sem_props = vk::ExternalSemaphoreProperties::default();
             // SAFETY: see above.
-            unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+            unsafe {
+                instance.get_physical_device_external_semaphore_properties(
+                    pdev,
+                    &sem_info,
+                    &mut sem_props,
+                )
+            };
+            sem_props
+                .external_semaphore_features
+                .contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE)
+        };
+
+    let host_image_copy = has(ash::ext::host_image_copy::NAME)
+        && {
+            let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default();
+            let mut f = vk::PhysicalDeviceFeatures2::default().push_next(&mut hic);
+            // SAFETY: see above.
+            unsafe { instance.get_physical_device_features2(pdev, &mut f) };
+            hic.host_image_copy == vk::TRUE
         }
-        let mut layouts = vec![vk::ImageLayout::UNDEFINED; count.copy_dst_layout_count as usize];
-        let mut props = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default().copy_dst_layouts(&mut layouts);
-        {
-            let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
-            // SAFETY: see above; the layouts array has the count the driver gave.
-            unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+        && {
+            let mut p3 = vk::FormatProperties3::default();
+            let mut p2 = vk::FormatProperties2::default().push_next(&mut p3);
+            // SAFETY: see above.
+            unsafe {
+                instance.get_physical_device_format_properties2(
+                    pdev,
+                    super::textures::IMAGE_FORMAT,
+                    &mut p2,
+                )
+            };
+            p3.optimal_tiling_features.contains(
+                vk::FormatFeatureFlags2::HOST_IMAGE_TRANSFER_EXT
+                    | vk::FormatFeatureFlags2::SAMPLED_IMAGE,
+            )
         }
-        layouts.contains(&vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
-    };
+        && {
+            let mut count = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default();
+            {
+                let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut count);
+                // SAFETY: see above.
+                unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+            }
+            let mut layouts =
+                vec![vk::ImageLayout::UNDEFINED; count.copy_dst_layout_count as usize];
+            let mut props = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default()
+                .copy_dst_layouts(&mut layouts);
+            {
+                let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+                // SAFETY: see above; the layouts array has the count the driver gave.
+                unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+            }
+            layouts.contains(&vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+        };
 
     // SAFETY: see above.
     let families = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
-    let family = families.iter().enumerate().find(|(_, f)| f.queue_flags.contains(vk::QueueFlags::GRAPHICS) && f.timestamp_valid_bits > 0);
+    let family = families.iter().enumerate().find(|(_, f)| {
+        f.queue_flags.contains(vk::QueueFlags::GRAPHICS) && f.timestamp_valid_bits > 0
+    });
     let Some((queue_family, fam)) = family else {
         return Err(format!("{name}: no graphics queue family with timestamps"));
     };
@@ -605,15 +758,29 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         memory_types: Vec::new(),
         pipeline_statistics: f10.pipeline_statistics_query == vk::TRUE,
         dmabuf_import,
-        sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE && f12.runtime_descriptor_array == vk::TRUE && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
+        sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE
+            && f12.runtime_descriptor_array == vk::TRUE
+            && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
         timeline_export,
         drm_primary,
         drm_render,
         global_priority,
-        queue_priority: if priority_ext_khr { "khr".into() } else { "default".into() },
+        queue_priority: if priority_ext_khr {
+            "khr".into()
+        } else {
+            "default".into()
+        },
         driver_loading: String::new(),
         pipeline_cache_uuid: props.pipeline_cache_uuid,
         host_image_copy,
     };
-    Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
+    Ok((
+        rank,
+        Picked {
+            pdev,
+            queue_family: queue_family as u32,
+            incremental_present,
+            info,
+        },
+    ))
 }

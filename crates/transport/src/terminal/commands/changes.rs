@@ -40,7 +40,6 @@ impl Source {
 
 /// A subscription to a command history or a particular run's output.
 pub struct Changes {
-    // Field order closes the receiver before registration cleanup counts subscribers.
     receiver: watch::Receiver<()>,
     registration: Registration,
 }

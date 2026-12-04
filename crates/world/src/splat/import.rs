@@ -112,7 +112,9 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
     let mut header_bytes = 0usize;
     let mut next_line = |reader: &mut dyn BufRead, line: &mut String| -> Result<(), ImportError> {
         line.clear();
-        let n = reader.read_line(line).map_err(|e| ImportError(e.to_string()))?;
+        let n = reader
+            .read_line(line)
+            .map_err(|e| ImportError(e.to_string()))?;
         header_bytes += n;
         if n == 0 || header_bytes > 64 * 1024 {
             return err("Truncated or oversized PLY header");
@@ -137,14 +139,17 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
                 })
             }
             ["element", "vertex", n] if count.is_none() => {
-                let n: usize = n.parse().map_err(|_| ImportError("Bad vertex count".into()))?;
+                let n: usize = n
+                    .parse()
+                    .map_err(|_| ImportError("Bad vertex count".into()))?;
                 if n == 0 || n > MAX_SPLATS {
                     return err("PLY must contain between 1 and 16,777,216 splats");
                 }
                 count = Some(n);
             }
             ["property", ty, name] if count.is_some() => {
-                let ty = Scalar::parse(ty).ok_or_else(|| ImportError("Unsupported PLY scalar type".into()))?;
+                let ty = Scalar::parse(ty)
+                    .ok_or_else(|| ImportError("Unsupported PLY scalar type".into()))?;
                 if props.len() >= 128 {
                     return err("Too many PLY properties");
                 }
@@ -154,23 +159,52 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
                     "z" => Field::Z,
                     "opacity" => Field::Opacity,
                     "visibility" => Field::Visibility,
-                    n if n.starts_with("rot_") => n[4..].parse().ok().filter(|&i: &usize| i < 4).map(Field::Rot).unwrap_or(Field::Other),
-                    n if n.starts_with("scale_") => n[6..].parse().ok().filter(|&i: &usize| i < 3).map(Field::Scale).unwrap_or(Field::Other),
-                    n if n.starts_with("f_dc_") => n[5..].parse().ok().filter(|&i: &usize| i < 3).map(Field::Dc).unwrap_or(Field::Other),
-                    n if n.starts_with("f_rest_") => n[7..].parse().ok().filter(|&i: &usize| i < 45).map(Field::Rest).unwrap_or(Field::Other),
+                    n if n.starts_with("rot_") => n[4..]
+                        .parse()
+                        .ok()
+                        .filter(|&i: &usize| i < 4)
+                        .map(Field::Rot)
+                        .unwrap_or(Field::Other),
+                    n if n.starts_with("scale_") => n[6..]
+                        .parse()
+                        .ok()
+                        .filter(|&i: &usize| i < 3)
+                        .map(Field::Scale)
+                        .unwrap_or(Field::Other),
+                    n if n.starts_with("f_dc_") => n[5..]
+                        .parse()
+                        .ok()
+                        .filter(|&i: &usize| i < 3)
+                        .map(Field::Dc)
+                        .unwrap_or(Field::Other),
+                    n if n.starts_with("f_rest_") => n[7..]
+                        .parse()
+                        .ok()
+                        .filter(|&i: &usize| i < 45)
+                        .map(Field::Rest)
+                        .unwrap_or(Field::Other),
                     _ => Field::Other,
                 };
                 props.push((ty, field));
             }
             ["comment" | "obj_info", ..] => {}
             ["end_header"] => break,
-            _ => return err("Expected an uncompressed Gaussian PLY with scalar vertex properties only"),
+            _ => {
+                return err(
+                    "Expected an uncompressed Gaussian PLY with scalar vertex properties only",
+                );
+            }
         }
     }
     let format = format.ok_or_else(|| ImportError("Missing PLY format".into()))?;
     let count = count.ok_or_else(|| ImportError("Missing PLY vertices".into()))?;
     let has = |f: Field| props.iter().any(|(_, g)| *g == f);
-    for (f, name) in [(Field::X, "x"), (Field::Y, "y"), (Field::Z, "z"), (Field::Opacity, "opacity")] {
+    for (f, name) in [
+        (Field::X, "x"),
+        (Field::Y, "y"),
+        (Field::Z, "z"),
+        (Field::Opacity, "opacity"),
+    ] {
         if !has(f) {
             return err(format!("Missing Gaussian PLY property: {name}"));
         }
@@ -182,11 +216,15 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
     }
     for i in 0..3 {
         if !has(Field::Scale(i)) || !has(Field::Dc(i)) {
-            return err(format!("Missing Gaussian PLY property: scale_{i} or f_dc_{i}"));
+            return err(format!(
+                "Missing Gaussian PLY property: scale_{i} or f_dc_{i}"
+            ));
         }
     }
-    // Degrees 1–3: 9, 24 or 45 `f_rest_*`, channel-major (all of red's, then green's, blue's).
-    let rest = props.iter().filter(|(_, f)| matches!(f, Field::Rest(_))).count();
+    let rest = props
+        .iter()
+        .filter(|(_, f)| matches!(f, Field::Rest(_)))
+        .count();
     let degree: u8 = match rest {
         0 => 0,
         9 => 1,
@@ -202,20 +240,34 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
     for _ in 0..count {
         if format == 0 {
             line.clear();
-            reader.read_line(&mut line).map_err(|e| ImportError(e.to_string()))?;
+            reader
+                .read_line(&mut line)
+                .map_err(|e| ImportError(e.to_string()))?;
             let mut it = line.split_whitespace();
             for v in values.iter_mut() {
-                *v = it.next().and_then(|t| t.parse().ok()).ok_or_else(|| ImportError("PLY row does not match its properties".into()))?;
+                *v = it
+                    .next()
+                    .and_then(|t| t.parse().ok())
+                    .ok_or_else(|| ImportError("PLY row does not match its properties".into()))?;
             }
         } else {
-            reader.read_exact(&mut row).map_err(|_| ImportError("Truncated PLY data".into()))?;
+            reader
+                .read_exact(&mut row)
+                .map_err(|_| ImportError("Truncated PLY data".into()))?;
             let mut at = 0;
             for (v, (t, _)) in values.iter_mut().zip(&props) {
                 *v = t.read(&row[at..at + t.size()], format == 2);
                 at += t.size();
             }
         }
-        let (mut pos, mut rot, mut scale, mut dc, mut opacity, mut visible) = ([0.0f32; 3], [0.0f32; 4], [0.0f32; 3], [0.0f32; 3], 0.0f32, true);
+        let (mut pos, mut rot, mut scale, mut dc, mut opacity, mut visible) = (
+            [0.0f32; 3],
+            [0.0f32; 4],
+            [0.0f32; 3],
+            [0.0f32; 3],
+            0.0f32,
+            true,
+        );
         let mut sh = [0.0f32; super::SH_REST];
         for (v, (_, f)) in values.iter().zip(&props) {
             if !v.is_finite() {
@@ -230,7 +282,6 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
                 Field::Opacity => opacity = 1.0 / (1.0 + (-v).exp()),
                 Field::Dc(i) => dc[*i] = *v,
                 Field::Rest(i) if per > 0 => {
-                    // Coefficient k (1-based) of channel c lands at (k − 1) · 3 + c.
                     let (channel, k) = (i / per, i % per);
                     sh[k * 3 + channel] = *v;
                 }
@@ -244,7 +295,12 @@ pub fn read_ply(reader: &mut impl BufRead) -> Result<Vec<Gaussian>, ImportError>
         }
         let g = Gaussian {
             pos: Vec3::from_array(pos),
-            rot: Quat { x: rot[1], y: rot[2], z: rot[3], w: rot[0] },
+            rot: Quat {
+                x: rot[1],
+                y: rot[2],
+                z: rot[3],
+                w: rot[0],
+            },
             scale: Vec3::from_array(scale),
             colour: dc.map(|d| (0.5 + SH_C0 * d).clamp(0.0, 1.0)),
             opacity,
@@ -263,7 +319,9 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
     let bad = |e: flexbuffers::ReaderError| ImportError(format!("Not a .gcloud: {e}"));
     let root = flexbuffers::Reader::get_root(bytes).map_err(bad)?;
     let map = root.get_map().map_err(bad)?;
-    let vector = |key: &str| -> Result<flexbuffers::VectorReader<&[u8]>, ImportError> { map.index(key).map_err(bad)?.get_vector().map_err(bad) };
+    let vector = |key: &str| -> Result<flexbuffers::VectorReader<&[u8]>, ImportError> {
+        map.index(key).map_err(bad)?.get_vector().map_err(bad)
+    };
     let pv = vector("position_visibility")?;
     let rot = vector("rotation")?;
     let so = vector("scale_opacity")?;
@@ -272,16 +330,27 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
     if n == 0 || n > MAX_SPLATS || rot.len() != n || so.len() != n || sh.len() != n {
         return err("Cloud arrays must have matching nonzero lengths");
     }
-    fn field<'a>(v: &flexbuffers::VectorReader<&'a [u8]>, i: usize, key: &str) -> Result<flexbuffers::Reader<&'a [u8]>, ImportError> {
+    fn field<'a>(
+        v: &flexbuffers::VectorReader<&'a [u8]>,
+        i: usize,
+        key: &str,
+    ) -> Result<flexbuffers::Reader<&'a [u8]>, ImportError> {
         let bad = |e: flexbuffers::ReaderError| ImportError(format!("Not a .gcloud: {e}"));
-        v.index(i).map_err(bad)?.get_map().map_err(bad)?.index(key).map_err(bad)
+        v.index(i)
+            .map_err(bad)?
+            .get_map()
+            .map_err(bad)?
+            .index(key)
+            .map_err(bad)
     }
     let floats = |r: flexbuffers::Reader<&[u8]>, k: usize| -> Result<Vec<f32>, ImportError> {
         let v = r.get_vector().map_err(bad)?;
         if v.len() < k {
             return err("Short vector in .gcloud");
         }
-        (0..k).map(|i| v.index(i).map(|x| x.as_f32()).map_err(bad)).collect()
+        (0..k)
+            .map(|i| v.index(i).map(|x| x.as_f32()).map_err(bad))
+            .collect()
     };
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
@@ -298,9 +367,18 @@ pub fn read_gcloud(bytes: &[u8]) -> Result<Vec<Gaussian>, ImportError> {
         }
         let g = Gaussian {
             pos: Vec3::new(p[0], p[1], p[2]),
-            rot: Quat { x: q[1], y: q[2], z: q[3], w: q[0] },
+            rot: Quat {
+                x: q[1],
+                y: q[2],
+                z: q[3],
+                w: q[0],
+            },
             scale: Vec3::new(s[0], s[1], s[2]),
-            colour: [(0.5 + SH_C0 * c[0]).clamp(0.0, 1.0), (0.5 + SH_C0 * c[1]).clamp(0.0, 1.0), (0.5 + SH_C0 * c[2]).clamp(0.0, 1.0)],
+            colour: [
+                (0.5 + SH_C0 * c[0]).clamp(0.0, 1.0),
+                (0.5 + SH_C0 * c[1]).clamp(0.0, 1.0),
+                (0.5 + SH_C0 * c[2]).clamp(0.0, 1.0),
+            ],
             opacity: opacity.clamp(0.0, 1.0),
             sh: super::ShCoeffs::from_f32(3, &rest),
         };
@@ -317,7 +395,11 @@ pub fn read_file(path: &std::path::Path) -> Result<Vec<Gaussian>, ImportError> {
     if meta.len() > MAX_FILE_BYTES {
         return err("Splat files are limited to 1 GiB");
     }
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     match ext.as_str() {
         "ply" => {
             let f = std::fs::File::open(path).map_err(|e| ImportError(e.to_string()))?;
@@ -338,7 +420,23 @@ mod tests {
         )
         .into_bytes();
         for i in 0..n {
-            let v = [i as f32, 2.0, 3.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.5f32.ln(), 1.0f32.ln(), 2.0f32.ln(), 1.0, 0.0, 0.0, 0.0];
+            let v = [
+                i as f32,
+                2.0,
+                3.0,
+                0.0,
+                0.0,
+                1.0,
+                -1.0,
+                0.0,
+                0.5f32.ln(),
+                1.0f32.ln(),
+                2.0f32.ln(),
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+            ];
             for x in v {
                 out.extend_from_slice(&x.to_le_bytes());
             }
@@ -352,27 +450,42 @@ mod tests {
         let g = read_ply(&mut &bytes[..]).unwrap();
         assert_eq!(g.len(), 10);
         let s = g[3];
-        // (x, y, z) = (3, 2, 3) in Y-up → (3, 3, 2) in z-up.
         assert_eq!(s.pos, Vec3::new(3.0, 3.0, 2.0));
-        assert!((s.scale.x - 0.5).abs() < 1e-6 && (s.scale.y - 2.0).abs() < 1e-5 && (s.scale.z - 1.0).abs() < 1e-6);
+        assert!(
+            (s.scale.x - 0.5).abs() < 1e-6
+                && (s.scale.y - 2.0).abs() < 1e-5
+                && (s.scale.z - 1.0).abs() < 1e-6
+        );
         assert!((s.opacity - 0.5).abs() < 1e-6);
         assert!((s.colour[0] - 0.5).abs() < 1e-6 && s.colour[1] > 0.5 && s.colour[2] < 0.5);
-        assert_eq!(s.rot, Quat { x: -0.0, y: -0.0, z: -0.0, w: 1.0 });
+        assert_eq!(
+            s.rot,
+            Quat {
+                x: -0.0,
+                y: -0.0,
+                z: -0.0,
+                w: 1.0
+            }
+        );
     }
 
     #[test]
     fn degree_one_colour_reads_from_f_rest() {
-        let mut text = String::from("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n");
+        let mut text = String::from(
+            "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n",
+        );
         for i in 0..9 {
             text.push_str(&format!("property float f_rest_{i}\n"));
         }
         text.push_str("property float opacity\nproperty float scale_0\nproperty float scale_1\nproperty float scale_2\nproperty float rot_0\nproperty float rot_1\nproperty float rot_2\nproperty float rot_3\nend_header\n");
-        // f_rest is channel-major: red's three coefficients, then green's, then blue's.
         text.push_str("0 0 0 0 0 0 0.1 0.2 0.3 0 0 0 0 0 0.6 0 0 0 0 1 0 0 0\n");
         let g = read_ply(&mut text.as_bytes()).unwrap();
         assert_eq!(g[0].sh.degree, 1);
-        // Red coefficient k=1 → index 0, k=2 → 3, k=3 → 6; blue k=3 → index 8.
-        assert!((g[0].sh.get(0) - 0.1).abs() < 0.01 && (g[0].sh.get(3) - 0.2).abs() < 0.01 && (g[0].sh.get(6) - 0.3).abs() < 0.01);
+        assert!(
+            (g[0].sh.get(0) - 0.1).abs() < 0.01
+                && (g[0].sh.get(3) - 0.2).abs() < 0.01
+                && (g[0].sh.get(6) - 0.3).abs() < 0.01
+        );
         assert!((g[0].sh.get(8) - 0.6).abs() < 0.01);
         assert_eq!(g[0].sh.get(1), 0.0);
     }
@@ -384,7 +497,12 @@ mod tests {
         assert_eq!(g[0].pos, Vec3::new(1.0, 3.0, 2.0));
         assert!(g[0].opacity > 0.98);
         let missing = text.replace("property float opacity\n", "");
-        assert!(read_ply(&mut missing.as_bytes()).unwrap_err().0.contains("opacity"));
+        assert!(
+            read_ply(&mut missing.as_bytes())
+                .unwrap_err()
+                .0
+                .contains("opacity")
+        );
         assert!(read_ply(&mut "not a ply\n".as_bytes()).is_err());
         let faces = text.replace("end_header", "element face 1\nend_header");
         assert!(read_ply(&mut faces.as_bytes()).is_err());

@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: fn audio, fn two_voice_keyword_regressions_without_asr_or_cloud.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 62, 77, 82, 96, 113, 136, 139.
-// - [Clippy: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option` value.
-//   Sites 28.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 115.
 
 #![cfg(test)]
 

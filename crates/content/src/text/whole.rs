@@ -7,7 +7,7 @@
 use super::field::{Edit, Filter, Source, Splice};
 use super::keys::keysym;
 use super::session::diff;
-use super::{extract, TextLayout, TextSys};
+use super::{TextLayout, TextSys, extract};
 use crate::style::TextStyle;
 use lince_wire::{ImeEvent, Mods};
 use parley::{FontFamily, LineHeight, PlainEditor, StyleProperty};
@@ -31,12 +31,25 @@ impl Whole {
         let mut editor = PlainEditor::new(style.size);
         let fam = sys.family(style.face).to_owned();
         let st = editor.edit_styles();
-        st.insert(StyleProperty::FontFamily(FontFamily::named(&fam).into_owned()));
-        st.insert(StyleProperty::LineHeight(LineHeight::FontSizeRelative(style.line_height)));
+        st.insert(StyleProperty::FontFamily(
+            FontFamily::named(&fam).into_owned(),
+        ));
+        st.insert(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
+            style.line_height,
+        )));
         st.insert(StyleProperty::Brush(style.colour));
         editor.set_text(text);
         editor.set_scale(1.0);
-        Whole { editor, style, multiline, secret: false, max_chars: 4096, filter: Filter::Any, committed: text.to_string(), width: None }
+        Whole {
+            editor,
+            style,
+            multiline,
+            secret: false,
+            max_chars: 4096,
+            filter: Filter::Any,
+            committed: text.to_string(),
+            width: None,
+        }
     }
 
     /// The committed text: the buffer without the input method's preedit.
@@ -50,7 +63,11 @@ impl Whole {
 
     /// Wrap width (multi-line fields) in logical px.
     pub fn set_width(&mut self, w: f32) {
-        let w = if self.multiline { Some(w.max(1.0)) } else { None };
+        let w = if self.multiline {
+            Some(w.max(1.0))
+        } else {
+            None
+        };
         if w != self.width {
             self.width = w;
             self.editor.set_width(w);
@@ -76,7 +93,9 @@ impl Whole {
 
     /// Caret rectangle (x0, y0, x1, y1) in field coordinates, when it is shown.
     pub fn caret(&self) -> Option<[f32; 4]> {
-        self.editor.cursor_geometry(1.5).map(|b| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])
+        self.editor
+            .cursor_geometry(1.5)
+            .map(|b| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])
     }
 
     /// Selection rectangles in field coordinates.
@@ -84,14 +103,20 @@ impl Whole {
         if self.is_composing() {
             return Vec::new();
         }
-        self.editor.selection_geometry().into_iter().map(|(b, _)| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]).collect()
+        self.editor
+            .selection_geometry()
+            .into_iter()
+            .map(|(b, _)| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])
+            .collect()
     }
 
     /// Rectangles of the preedit text, to underline.
     pub fn preedit(&self) -> Vec<[f32; 4]> {
         let mut out = Vec::new();
         if let Some(r) = self.editor.raw_compose().clone() {
-            self.editor.try_range_geometry_with(r, |b, _| out.push([b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]));
+            self.editor.try_range_geometry_with(r, |b, _| {
+                out.push([b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])
+            });
         }
         out
     }
@@ -129,7 +154,12 @@ impl Whole {
             return Edit::View;
         }
         let (at, delete, insert) = diff(&self.committed, &now);
-        let sp = Splice { at, delete, insert: insert.to_string(), removed: self.committed[at..at + delete].to_string() };
+        let sp = Splice {
+            at,
+            delete,
+            insert: insert.to_string(),
+            removed: self.committed[at..at + delete].to_string(),
+        };
         self.committed = now;
         Edit::Text(sp)
     }
@@ -141,15 +171,23 @@ impl Whole {
             return Edit::None;
         }
         let sel = self.editor.raw_selection().text_range();
-        let selected = self.editor.raw_text().get(sel).map_or(0, |s| s.chars().count());
-        let room = self.max_chars.saturating_sub(self.committed.chars().count() - selected.min(self.committed.chars().count()));
+        let selected = self
+            .editor
+            .raw_text()
+            .get(sel)
+            .map_or(0, |s| s.chars().count());
+        let room = self.max_chars.saturating_sub(
+            self.committed.chars().count() - selected.min(self.committed.chars().count()),
+        );
         if t.chars().count() > room {
             t = t.chars().take(room).collect();
             if t.is_empty() {
                 return Edit::None;
             }
         }
-        self.editor.driver(&mut sys.fcx, &mut sys.lcx).insert_or_replace_selection(&t);
+        self.editor
+            .driver(&mut sys.fcx, &mut sys.lcx)
+            .insert_or_replace_selection(&t);
         self.settle()
     }
 
@@ -168,7 +206,11 @@ impl Whole {
 
     /// A key press for this field (focus is resolved by the caller, C12.2).
     pub fn key(&mut self, sys: &mut TextSys, keysym: u32, mods: Mods, text: Option<&str>) -> Edit {
-        let (ctrl, alt, shift) = (mods.has(Mods::CTRL), mods.has(Mods::ALT), mods.has(Mods::SHIFT));
+        let (ctrl, alt, shift) = (
+            mods.has(Mods::CTRL),
+            mods.has(Mods::ALT),
+            mods.has(Mods::SHIFT),
+        );
         let word = ctrl;
         let mut d = self.editor.driver(&mut sys.fcx, &mut sys.lcx);
         match keysym {
@@ -240,10 +282,17 @@ impl Whole {
                 };
             }
             keysym::LOWER_X if word => {
-                let Some(t) = self.editor.selected_text().filter(|_| !self.secret).map(str::to_string) else {
+                let Some(t) = self
+                    .editor
+                    .selected_text()
+                    .filter(|_| !self.secret)
+                    .map(str::to_string)
+                else {
                     return Edit::None;
                 };
-                self.editor.driver(&mut sys.fcx, &mut sys.lcx).delete_selection();
+                self.editor
+                    .driver(&mut sys.fcx, &mut sys.lcx)
+                    .delete_selection();
                 return match self.settle() {
                     Edit::Text(sp) => Edit::Cut(t, sp),
                     e => e,
@@ -251,7 +300,6 @@ impl Whole {
             }
             keysym::LOWER_V if word => return Edit::Paste,
             keysym::LOWER_Z | keysym::UPPER_Z if word && shift => return Edit::Redo,
-            // A capital without Shift is Caps Lock's: still an undo.
             keysym::LOWER_Z | keysym::UPPER_Z if word => return Edit::Undo,
             keysym::LOWER_Y if word && !shift => return Edit::Redo,
             _ => {
@@ -276,13 +324,16 @@ impl Whole {
                     d.clear_compose();
                 } else {
                     let len = text.len();
-                    let cursor = cursor.map(|(a, b)| ((a as usize).min(len), (b as usize).min(len)));
+                    let cursor =
+                        cursor.map(|(a, b)| ((a as usize).min(len), (b as usize).min(len)));
                     d.set_compose(text, cursor);
                 }
                 self.settle()
             }
             ImeEvent::Commit { text } => {
-                self.editor.driver(&mut sys.fcx, &mut sys.lcx).clear_compose();
+                self.editor
+                    .driver(&mut sys.fcx, &mut sys.lcx)
+                    .clear_compose();
                 match self.insert_text(sys, text, Source::Ime) {
                     Edit::None => self.settle(),
                     e => e,
@@ -321,21 +372,42 @@ impl Whole {
         }
         let (caret, _) = self.selection_bytes();
         let (at, delete, insert) = diff(&self.committed, text);
-        let new_caret = if caret <= at { caret } else if caret >= at + delete { caret - delete + insert.len() } else { at + insert.len() };
+        let new_caret = if caret <= at {
+            caret
+        } else if caret >= at + delete {
+            caret - delete + insert.len()
+        } else {
+            at + insert.len()
+        };
         if self.is_composing() {
-            self.editor.driver(&mut sys.fcx, &mut sys.lcx).clear_compose();
+            self.editor
+                .driver(&mut sys.fcx, &mut sys.lcx)
+                .clear_compose();
         }
         self.editor.set_text(text);
         self.committed = text.to_string();
         let c = new_caret.min(text.len());
-        let c = (0..=c).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
-        self.editor.driver(&mut sys.fcx, &mut sys.lcx).move_to_byte(c);
+        let c = (0..=c)
+            .rev()
+            .find(|i| text.is_char_boundary(*i))
+            .unwrap_or(0);
+        self.editor
+            .driver(&mut sys.fcx, &mut sys.lcx)
+            .move_to_byte(c);
     }
 
     /// Applies an undo edit (from the session) at byte offsets of the committed text.
-    pub fn apply_splice(&mut self, sys: &mut TextSys, at: usize, delete: usize, insert: &str) -> Edit {
+    pub fn apply_splice(
+        &mut self,
+        sys: &mut TextSys,
+        at: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Edit {
         if self.is_composing() {
-            self.editor.driver(&mut sys.fcx, &mut sys.lcx).clear_compose();
+            self.editor
+                .driver(&mut sys.fcx, &mut sys.lcx)
+                .clear_compose();
         }
         let mut d = self.editor.driver(&mut sys.fcx, &mut sys.lcx);
         d.select_byte_range(at, at + delete);

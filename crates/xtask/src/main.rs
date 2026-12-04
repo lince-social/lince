@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: mod ailuros, mod android, mod android_clean, mod android_smoke.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check whether the borrowed container can expose a narrower view. Sites
-//   version:root → &Path (621).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   58, 728, 732, 734.
 
 use std::{
     env, fs,

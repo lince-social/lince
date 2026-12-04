@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: mod server, const FOCUSES, const VIEWER.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 173, 179, 195,
-//   383.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 425, 434.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   195.
 
 mod server;
 

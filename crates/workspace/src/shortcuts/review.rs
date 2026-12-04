@@ -9,7 +9,7 @@
 //! [`ReviewState`] per editor; the shortcut editor ([`bindings`]) and the window layout
 //! (`super::layout`) each describe their fields as a [`Session`].
 
-use super::{mark_affected, say, EditorState};
+use super::{EditorState, mark_affected, say};
 use crate::keys::{Bindings, Chord, ModKey};
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
@@ -28,12 +28,15 @@ pub const CANCEL: &str = "Cancel review and keep draft";
 pub const USE_MINE: &str = "Use my draft value";
 pub const USE_FILE: &str = "Use file value";
 pub const CHOOSE_ALL: &str = "Choose my draft or file value for every conflicting field.";
-pub const STALE: &str = "The editor or active values changed. Your draft is kept; Update comparison before continuing.";
+pub const STALE: &str =
+    "The editor or active values changed. Your draft is kept; Update comparison before continuing.";
 pub const UPDATED: &str = "Comparison updated. Review the new conflicts before continuing.";
 pub const INHERIT: &str = "Inherit the registered default (no override)";
 pub const BINDINGS_NAME: &str = "Review command bindings";
-pub const BINDINGS_DONE: &str = "Review applied to the draft. Resolve any conflicting combinations, then Save all changes.";
-pub const FINISH_CAPTURE: &str = "Validate or cancel the captured combination before reviewing this draft.";
+pub const BINDINGS_DONE: &str =
+    "Review applied to the draft. Resolve any conflicting combinations, then Save all changes.";
+pub const FINISH_CAPTURE: &str =
+    "Validate or cancel the captured combination before reviewing this draft.";
 /// The tallest the conflicts' list grows before it scrolls.
 pub const LIST_MAX: f32 = 280.0;
 
@@ -91,7 +94,11 @@ impl std::fmt::Debug for ReviewState {
 
 impl ReviewState {
     pub fn new(w: &mut World) -> ReviewState {
-        ReviewState { open: w.signal(None), choices: w.signal(Vec::new()), message: w.signal(Arc::from("")) }
+        ReviewState {
+            open: w.signal(None),
+            choices: w.signal(Vec::new()),
+            message: w.signal(Arc::from("")),
+        }
     }
 
     /// Whether a review is open (untracked).
@@ -121,8 +128,13 @@ fn unresolved(choices: &[Option<bool>]) -> usize {
 
 /// The review's status (SK85): the last message, then the count.
 pub fn status_text(message: &str, unresolved: usize) -> String {
-    let count = format!("{unresolved} unresolved fields. Active settings are unchanged by this review.");
-    if message.is_empty() { count } else { format!("{message} {count}") }
+    let count =
+        format!("{unresolved} unresolved fields. Active settings are unchanged by this review.");
+    if message.is_empty() {
+        count
+    } else {
+        format!("{message} {count}")
+    }
 }
 
 /// The review's rows under `parent`, built while one is open and gone when it closes.
@@ -130,24 +142,56 @@ pub fn section(w: &mut World, parent: NodeIdx, state: &Rc<ReviewState>) {
     let holder = look::column(w, parent, 0.0);
     let state = state.clone();
     w.effect(move |w| {
-        let Some(session) = w.get(state.open) else { return };
+        let Some(session) = w.get(state.open) else {
+            return;
+        };
         w.untrack(|w| build(w, holder, &state, &session));
     });
 }
 
 fn build(w: &mut World, holder: NodeIdx, state: &Rc<ReviewState>, session: &Rc<Session>) {
-    let card = w.node(holder, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), look::field_visual());
-    w.semantics(card, Semantics { role: Role::Group, name: Some(session.name.into()), ..Default::default() });
+    let card = w.node(
+        holder,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0),
+        look::field_visual(),
+    );
+    w.semantics(
+        card,
+        Semantics {
+            role: Role::Group,
+            name: Some(session.name.into()),
+            ..Default::default()
+        },
+    );
     look::label(w, card, BODY, INK, session.name);
     look::paragraph(w, card, SMALL, MUTED, INTRO);
     if session.conflicts.is_empty() {
         look::paragraph(w, card, SMALL, INK, NO_CONFLICT);
     } else {
-        let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).scroll_y();
+        let mut sl = LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fit)
+            .scroll_y();
         sl.max[1] = LIST_MAX;
         let scroll = w.node(card, NodeKind::Scroll, sl, Visual::NONE);
-        let list = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0), Visual::NONE);
-        w.semantics(list, Semantics { role: Role::List, name: Some("Conflicting fields".into()), ..Default::default() });
+        let list = w.node(
+            scroll,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fit)
+                .gap(8.0),
+            Visual::NONE,
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some("Conflicting fields".into()),
+                ..Default::default()
+            },
+        );
         for (i, c) in session.conflicts.iter().enumerate() {
             conflict(w, list, state, i, c);
         }
@@ -177,7 +221,6 @@ fn build(w: &mut World, holder: NodeIdx, state: &Rc<ReviewState>, session: &Rc<S
     });
     let st = state.clone();
     let cancel = look::button(w, row, CANCEL, move |w| st.close(w));
-    // The keyboard starts on Cancel, or on Continue after "Update comparison" (SK84, SK87).
     let updated = w.peek(state.message).is_some_and(|m| &*m == UPDATED);
     w.set_focus(Some(if updated { go } else { cancel }));
 }
@@ -185,34 +228,98 @@ fn build(w: &mut World, holder: NodeIdx, state: &Rc<ReviewState>, session: &Rc<S
 /// One conflict (SK83): its title, each side's value with the button that takes it, and which is
 /// chosen.
 fn conflict(w: &mut World, list: NodeIdx, state: &Rc<ReviewState>, i: usize, c: &Conflict) {
-    let block = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-    w.semantics(block, Semantics { role: Role::ListItem, name: Some(c.title.clone()), ..Default::default() });
-    w.label(block, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &c.title);
-    for (mine, heading, value, caption) in [(true, "My draft", &c.mine, USE_MINE), (false, "Accepted file value", &c.theirs, USE_FILE)] {
-        w.label(block, LayoutStyle::default(), look::text(SMALL, MUTED), heading);
-        let shown = w.label(block, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), value);
-        w.semantics(shown, Semantics { role: Role::Label, name: Some(format!("{heading} of {}: {value}", c.title).into()), ..Default::default() });
-        let button = w.label(block, LayoutStyle::default().pad(4.0), look::text(BODY, ACCENT), caption);
+    let block = w.node(
+        list,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        block,
+        Semantics {
+            role: Role::ListItem,
+            name: Some(c.title.clone()),
+            ..Default::default()
+        },
+    );
+    w.label(
+        block,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(BODY, INK),
+        &c.title,
+    );
+    for (mine, heading, value, caption) in [
+        (true, "My draft", &c.mine, USE_MINE),
+        (false, "Accepted file value", &c.theirs, USE_FILE),
+    ] {
+        w.label(
+            block,
+            LayoutStyle::default(),
+            look::text(SMALL, MUTED),
+            heading,
+        );
+        let shown = w.label(
+            block,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(SMALL, INK),
+            value,
+        );
+        w.semantics(
+            shown,
+            Semantics {
+                role: Role::Label,
+                name: Some(format!("{heading} of {}: {value}", c.title).into()),
+                ..Default::default()
+            },
+        );
+        let button = w.label(
+            block,
+            LayoutStyle::default().pad(4.0),
+            look::text(BODY, ACCENT),
+            caption,
+        );
         let st = state.clone();
-        look::make_button(w, button, Some(format!("{caption} for {}", c.title).into()), move |w| {
-            let mut chosen = w.peek(st.choices).unwrap_or_default();
-            if let Some(slot) = chosen.get_mut(i) {
-                *slot = Some(mine);
-            }
-            w.set(st.choices, chosen);
-            let said = if mine { format!("Field {} uses your draft.", i + 1) } else { format!("Field {} uses the accepted file value.", i + 1) };
-            w.set(st.message, Arc::from(said));
-        });
+        look::make_button(
+            w,
+            button,
+            Some(format!("{caption} for {}", c.title).into()),
+            move |w| {
+                let mut chosen = w.peek(st.choices).unwrap_or_default();
+                if let Some(slot) = chosen.get_mut(i) {
+                    *slot = Some(mine);
+                }
+                w.set(st.choices, chosen);
+                let said = if mine {
+                    format!("Field {} uses your draft.", i + 1)
+                } else {
+                    format!("Field {} uses the accepted file value.", i + 1)
+                };
+                w.set(st.message, Arc::from(said));
+            },
+        );
     }
     let choices = state.choices;
-    let chosen = w.bound_label(block, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| {
-        Arc::from(match w.with(choices, |c| c.get(i).copied().flatten()) {
-            None => "Choose a value",
-            Some(true) => "Selected: my draft value",
-            Some(false) => "Selected: accepted file value",
-        })
-    });
-    w.semantics(chosen, Semantics { role: Role::Label, name: Some(format!("Choice for {}", c.title).into()), live: Some(Live::Polite), ..Default::default() });
+    let chosen = w.bound_label(
+        block,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(SMALL, MUTED),
+        move |w| {
+            Arc::from(match w.with(choices, |c| c.get(i).copied().flatten()) {
+                None => "Choose a value",
+                Some(true) => "Selected: my draft value",
+                Some(false) => "Selected: accepted file value",
+            })
+        },
+    );
+    w.semantics(
+        chosen,
+        Semantics {
+            role: Role::Label,
+            name: Some(format!("Choice for {}", c.title).into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
 }
 
 /// A command's entry as the file writes it (SK83): no entry follows the default, an explicit
@@ -242,26 +349,49 @@ enum Field {
 /// The bindings merged from `base` (what the draft began from), `mine` (the draft) and `theirs`
 /// (the active ones): what merges by itself, and the fields that conflict with their titles
 /// (`names` gives a command's name).
-fn merge(base: &Bindings, mine: &Bindings, theirs: &Bindings, names: impl Fn(&str) -> Arc<str>) -> (Bindings, Vec<(Field, Conflict)>) {
+fn merge(
+    base: &Bindings,
+    mine: &Bindings,
+    theirs: &Bindings,
+    names: impl Fn(&str) -> Arc<str>,
+) -> (Bindings, Vec<(Field, Conflict)>) {
     let mut merged = Bindings::default();
     let mut conflicts = Vec::new();
     match three_way(&base.mod_key, &mine.mod_key, &theirs.mod_key) {
         Some(mk) => merged.mod_key = mk,
         None => {
             merged.mod_key = mine.mod_key;
-            conflicts.push((Field::Mod, Conflict { title: Arc::from("mod key"), mine: mod_written(mine.mod_key), theirs: mod_written(theirs.mod_key) }));
+            conflicts.push((
+                Field::Mod,
+                Conflict {
+                    title: Arc::from("mod key"),
+                    mine: mod_written(mine.mod_key),
+                    theirs: mod_written(theirs.mod_key),
+                },
+            ));
         }
     }
-    let ids: std::collections::BTreeSet<&Arc<str>> = base.set.keys().chain(mine.set.keys()).chain(theirs.set.keys()).collect();
+    let ids: std::collections::BTreeSet<&Arc<str>> = base
+        .set
+        .keys()
+        .chain(mine.set.keys())
+        .chain(theirs.set.keys())
+        .collect();
     for id in ids {
         let (b, m, t) = (base.set.get(id), mine.set.get(id), theirs.set.get(id));
         match three_way(&b, &m, &t) {
             Some(Some(entry)) => {
                 merged.set.insert(id.clone(), entry.clone());
             }
-            // No entry: the command follows its default.
             Some(None) => {}
-            None => conflicts.push((Field::Command(id.clone()), Conflict { title: names(&**id), mine: written(m), theirs: written(t) })),
+            None => conflicts.push((
+                Field::Command(id.clone()),
+                Conflict {
+                    title: names(id),
+                    mine: written(m),
+                    theirs: written(t),
+                },
+            )),
         }
     }
     (merged, conflicts)
@@ -269,7 +399,11 @@ fn merge(base: &Bindings, mine: &Bindings, theirs: &Bindings, names: impl Fn(&st
 
 /// The review of the shortcut editor's draft against the active bindings, or why it cannot open
 /// (SK41).
-fn bindings_session(w: &mut World, st: &Rc<EditorState>, m: &Rc<Model>) -> Result<Session, &'static str> {
+fn bindings_session(
+    w: &mut World,
+    st: &Rc<EditorState>,
+    m: &Rc<Model>,
+) -> Result<Session, &'static str> {
     if w.peek(st.capturing).flatten().is_some() {
         return Err(FINISH_CAPTURE);
     }
@@ -277,10 +411,16 @@ fn bindings_session(w: &mut World, st: &Rc<EditorState>, m: &Rc<Model>) -> Resul
     let mine = w.peek(st.draft).unwrap_or_default();
     let theirs = w.peek(m.bindings).unwrap_or_default();
     let cmds = w.peek(m.command_table).unwrap_or_default();
-    let (merged, fields) = merge(&base, &mine, &theirs, |id| cmds.iter().find(|c| &*c.id == id).map_or_else(|| Arc::from(id), |c| c.name.clone()));
+    let (merged, fields) = merge(&base, &mine, &theirs, |id| {
+        cmds.iter()
+            .find(|c| &*c.id == id)
+            .map_or_else(|| Arc::from(id), |c| c.name.clone())
+    });
     let (fields, conflicts): (Vec<Field>, Vec<Conflict>) = fields.into_iter().unzip();
     let (s, md, draft, active) = (st.clone(), m.clone(), mine.clone(), theirs.clone());
-    let fresh: Fresh = Rc::new(move |w: &mut World| w.peek(s.draft).as_ref() == Some(&draft) && w.peek(md.bindings).as_ref() == Some(&active));
+    let fresh: Fresh = Rc::new(move |w: &mut World| {
+        w.peek(s.draft).as_ref() == Some(&draft) && w.peek(md.bindings).as_ref() == Some(&active)
+    });
     let (s, md) = (st.clone(), m.clone());
     let apply: Apply = Rc::new(move |w: &mut World, chosen: &[bool]| {
         let mut result = merged.clone();
@@ -298,7 +438,6 @@ fn bindings_session(w: &mut World, st: &Rc<EditorState>, m: &Rc<Model>) -> Resul
                 },
             }
         }
-        // The draft is now based on the active bindings, so Save works again (SK86).
         w.set(s.draft, result);
         w.set(s.base, theirs.clone());
         let cmds = w.peek(md.command_table).unwrap_or_default();
@@ -307,7 +446,13 @@ fn bindings_session(w: &mut World, st: &Rc<EditorState>, m: &Rc<Model>) -> Resul
     });
     let (s, md) = (st.clone(), m.clone());
     let again: Again = Rc::new(move |w: &mut World| bindings_session(w, &s, &md));
-    Ok(Session { name: BINDINGS_NAME, conflicts, fresh, apply, again })
+    Ok(Session {
+        name: BINDINGS_NAME,
+        conflicts,
+        fresh,
+        apply,
+        again,
+    })
 }
 
 /// "Review draft against file" of the shortcut editor (SK62): opens the review, or says in the
@@ -327,7 +472,14 @@ mod tests {
     fn with(entries: &[(&str, Option<&str>)]) -> Bindings {
         let mut b = Bindings::default();
         for (id, chord) in entries {
-            b.set.insert(Arc::from(*id), chord.map(|c| crate::keys::parse(c).expect("a combination").expect("bound")));
+            b.set.insert(
+                Arc::from(*id),
+                chord.map(|c| {
+                    crate::keys::parse(c)
+                        .expect("a combination")
+                        .expect("bound")
+                }),
+            );
         }
         b
     }
@@ -348,22 +500,59 @@ mod tests {
         let theirs = with(&[("focus.left", Some("Mod+K")), ("focus.up", Some("Mod+U"))]);
         let (merged, conflicts) = merge(&base, &mine, &theirs, |id| Arc::from(id));
         assert_eq!(merged.mod_key, ModKey::Alt, "only the draft changed Mod");
-        assert_eq!(merged.set.get("focus.right"), Some(&None), "the draft's explicit Unbound is kept");
-        assert_eq!(merged.set.get("focus.up").and_then(|c| c.as_ref()).map(Chord::text).as_deref(), Some("Mod+U"), "the file's new entry is taken");
-        assert!(!merged.set.contains_key("focus.left"), "a conflict waits for its choice");
-        let [(field, conflict)] = &conflicts[..] else { panic!("one conflict: {conflicts:?}") };
+        assert_eq!(
+            merged.set.get("focus.right"),
+            Some(&None),
+            "the draft's explicit Unbound is kept"
+        );
+        assert_eq!(
+            merged
+                .set
+                .get("focus.up")
+                .and_then(|c| c.as_ref())
+                .map(Chord::text)
+                .as_deref(),
+            Some("Mod+U"),
+            "the file's new entry is taken"
+        );
+        assert!(
+            !merged.set.contains_key("focus.left"),
+            "a conflict waits for its choice"
+        );
+        let [(field, conflict)] = &conflicts[..] else {
+            panic!("one conflict: {conflicts:?}")
+        };
         assert_eq!(*field, Field::Command(Arc::from("focus.left")));
-        assert_eq!((&*conflict.mine, &*conflict.theirs), ("\"Mod+J\"", "\"Mod+K\""));
-        // Removed on one side, unbound on the other: different values.
-        let (_, conflicts) = merge(&with(&[("a", Some("Mod+A"))]), &with(&[]), &with(&[("a", None)]), |id| Arc::from(id));
-        assert_eq!((&*conflicts[0].1.mine, &*conflicts[0].1.theirs), (INHERIT, "null"));
-        assert_eq!(&*written(Some(&Some(Chord::new(bits::MOD, "F2")))), "\"Mod+F2\"");
+        assert_eq!(
+            (&*conflict.mine, &*conflict.theirs),
+            ("\"Mod+J\"", "\"Mod+K\"")
+        );
+        let (_, conflicts) = merge(
+            &with(&[("a", Some("Mod+A"))]),
+            &with(&[]),
+            &with(&[("a", None)]),
+            |id| Arc::from(id),
+        );
+        assert_eq!(
+            (&*conflicts[0].1.mine, &*conflicts[0].1.theirs),
+            (INHERIT, "null")
+        );
+        assert_eq!(
+            &*written(Some(&Some(Chord::new(bits::MOD, "F2")))),
+            "\"Mod+F2\""
+        );
     }
 
     #[test]
     fn the_status_counts_what_is_left() {
         assert_eq!(unresolved(&[None, Some(true), None]), 2);
-        assert_eq!(status_text("", 2), "2 unresolved fields. Active settings are unchanged by this review.");
-        assert!(status_text("Field 1 uses your draft.", 1).starts_with("Field 1 uses your draft. 1 unresolved"));
+        assert_eq!(
+            status_text("", 2),
+            "2 unresolved fields. Active settings are unchanged by this review."
+        );
+        assert!(
+            status_text("Field 1 uses your draft.", 1)
+                .starts_with("Field 1 uses your draft. 1 unresolved")
+        );
     }
 }

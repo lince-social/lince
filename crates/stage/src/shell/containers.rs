@@ -79,7 +79,15 @@ pub struct Node {
 
 impl Node {
     pub fn new(rules: LayoutRules, parent: Option<usize>, own: [f32; 2]) -> Node {
-        Node { rules, parent, children: Vec::new(), own, natural: own, offset: [0.0, 0.0], size: own }
+        Node {
+            rules,
+            parent,
+            children: Vec::new(),
+            own,
+            natural: own,
+            offset: [0.0, 0.0],
+            size: own,
+        }
     }
 }
 
@@ -92,7 +100,6 @@ fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
     let cols = usize::from(rules.columns.max(1));
     let mut extent = [0.0f32, 0.0];
     let mut cursor = [pad, pad];
-    // A grid's column and row starts.
     let (mut xs, mut ys) = (Vec::new(), Vec::new());
     if rules.flow == Flow::Grid && count > 0 {
         xs.resize(cols, 0.0f32);
@@ -115,7 +122,10 @@ fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
         let child = nodes[index].children[n];
         let size = nodes[child].size;
         let offset = match rules.flow {
-            Flow::Free => [nodes[child].offset[0].max(pad), nodes[child].offset[1].max(pad)],
+            Flow::Free => [
+                nodes[child].offset[0].max(pad),
+                nodes[child].offset[1].max(pad),
+            ],
             Flow::Row => {
                 let at = cursor;
                 cursor[0] += size[0] + rules.gap;
@@ -129,7 +139,10 @@ fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
             Flow::Grid => [xs[n % cols], ys[n / cols]],
         };
         nodes[child].offset = offset;
-        extent = [extent[0].max(offset[0] + size[0] + pad), extent[1].max(offset[1] + size[1] + pad)];
+        extent = [
+            extent[0].max(offset[0] + size[0] + pad),
+            extent[1].max(offset[1] + size[1] + pad),
+        ];
     }
     [extent[0].max(2.0 * pad), extent[1].max(2.0 * pad)]
 }
@@ -138,23 +151,32 @@ fn arrange(nodes: &mut [Node], index: usize) -> [f32; 2] {
 /// `order` lists the tree with each container before its members, the root first. The root's
 /// Fill is its own box (nothing contains it).
 pub fn solve(nodes: &mut [Node], order: &[usize]) {
-    // Inside out: what each node would be with nothing to fill.
     for &i in order.iter().rev() {
-        let content = if nodes[i].children.is_empty() { nodes[i].natural } else { arrange(nodes, i) };
+        let content = if nodes[i].children.is_empty() {
+            nodes[i].natural
+        } else {
+            arrange(nodes, i)
+        };
         for axis in 0..2 {
             let rule = nodes[i].rules.axes[axis];
-            let available = if nodes[i].parent.is_none() { nodes[i].own[axis] } else { rule.min };
+            let available = if nodes[i].parent.is_none() {
+                nodes[i].own[axis]
+            } else {
+                rule.min
+            };
             nodes[i].size[axis] = rule.resolve(nodes[i].own[axis], content[axis], available);
         }
     }
-    // Outside in: the room each container leaves goes to its members that fill.
     for &i in order {
         let rules = nodes[i].rules;
         let count = nodes[i].children.len();
         if count == 0 {
             continue;
         }
-        let available = [(nodes[i].size[0] - 2.0 * rules.padding).max(0.0), (nodes[i].size[1] - 2.0 * rules.padding).max(0.0)];
+        let available = [
+            (nodes[i].size[0] - 2.0 * rules.padding).max(0.0),
+            (nodes[i].size[1] - 2.0 * rules.padding).max(0.0),
+        ];
         let main = match rules.flow {
             Flow::Row => Some(0),
             Flow::Column => Some(1),
@@ -180,15 +202,20 @@ pub fn solve(nodes: &mut [Node], order: &[usize]) {
                     continue;
                 }
                 let space = if rules.axes[axis].sizing == Sizing::Fit {
-                    // A container that fits its members gives a filling one only its minimum.
                     rule.min
                 } else if main == Some(axis) {
-                    ((available[axis] - fixed - rules.gap * (count - 1) as f32) / filling as f32).max(0.0)
+                    ((available[axis] - fixed - rules.gap * (count - 1) as f32) / filling as f32)
+                        .max(0.0)
                 } else if rules.flow == Flow::Grid {
-                    let cells = if axis == 0 { cols } else { count.div_ceil(cols).max(1) };
+                    let cells = if axis == 0 {
+                        cols
+                    } else {
+                        count.div_ceil(cols).max(1)
+                    };
                     ((available[axis] - rules.gap * (cells - 1) as f32) / cells as f32).max(0.0)
                 } else if rules.flow == Flow::Free {
-                    (nodes[i].size[axis] - nodes[c].offset[axis].max(rules.padding) - rules.padding).max(0.0)
+                    (nodes[i].size[axis] - nodes[c].offset[axis].max(rules.padding) - rules.padding)
+                        .max(0.0)
                 } else {
                     available[axis]
                 };
@@ -197,7 +224,6 @@ pub fn solve(nodes: &mut [Node], order: &[usize]) {
         }
         arrange(nodes, i);
     }
-    // Inside out again: a container that fits takes its members' final extent.
     for &i in order.iter().rev() {
         if nodes[i].children.is_empty() {
             continue;
@@ -210,8 +236,6 @@ pub fn solve(nodes: &mut [Node], order: &[usize]) {
             }
         }
     }
-    // The members of a container whose size the last pass changed keep their offsets: they are
-    // measured from its top-left, which stays.
 }
 
 /// The extent `index`'s members take where they are placed now, with the padding round them
@@ -231,7 +255,13 @@ pub fn extent_of(nodes: &[Node], index: usize) -> [f32; 2] {
 /// padding round them) has past the container's own size, on the axes whose overflow is Scroll;
 /// 0 on the others.
 pub fn scroll_max(rules: &LayoutRules, size: [f32; 2], extent: [f32; 2]) -> [f32; 2] {
-    let axis = |a: usize| if rules.overflow[a] == Overflow::Scroll && extent[a].is_finite() && size[a].is_finite() { (extent[a] - size[a]).max(0.0) } else { 0.0 };
+    let axis = |a: usize| {
+        if rules.overflow[a] == Overflow::Scroll && extent[a].is_finite() && size[a].is_finite() {
+            (extent[a] - size[a]).max(0.0)
+        } else {
+            0.0
+        }
+    };
     [axis(0), axis(1)]
 }
 
@@ -239,7 +269,11 @@ pub fn scroll_max(rules: &LayoutRules, size: [f32; 2], extent: [f32; 2]) -> [f32
 pub fn scrolled(at: [f32; 2], delta: [f32; 2], max: [f32; 2]) -> [f32; 2] {
     let axis = |a: usize| {
         let to = at[a] + delta[a];
-        if to.is_finite() { to.clamp(0.0, max[a].max(0.0)) } else { at[a].clamp(0.0, max[a].max(0.0)) }
+        if to.is_finite() {
+            to.clamp(0.0, max[a].max(0.0))
+        } else {
+            at[a].clamp(0.0, max[a].max(0.0))
+        }
     };
     [axis(0), axis(1)]
 }
@@ -253,7 +287,12 @@ pub const CLIP_FREE: f64 = 1.0e6;
 /// px): `[x, y, w, h]`. `cut` is the world interval that cuts it on each axis (`None`: nothing
 /// cuts it there); `tl` is the element's top-left in the world, `size` its box, `scale` its
 /// scale. `None` when nothing cuts it on either axis, or a number is not finite: no clip.
-pub fn clip_rect(cut: [Option<[f64; 2]>; 2], tl: [f64; 2], size: [f32; 2], scale: f64) -> Option<[f32; 4]> {
+pub fn clip_rect(
+    cut: [Option<[f64; 2]>; 2],
+    tl: [f64; 2],
+    size: [f32; 2],
+    scale: f64,
+) -> Option<[f32; 4]> {
     if cut[0].is_none() && cut[1].is_none() {
         return None;
     }
@@ -269,8 +308,6 @@ pub fn clip_rect(cut: [Option<[f64; 2]>; 2], tl: [f64; 2], size: [f32; 2], scale
         if !(lo.is_finite() && hi.is_finite()) {
             return None;
         }
-        // Kept inside what `f32` holds exactly enough; an interval that ends before it starts
-        // (the boxes above do not meet) is empty: nothing of the element shows.
         let lo = lo.clamp(-CLIP_FREE, 2.0 * CLIP_FREE);
         let hi = hi.clamp(lo, 2.0 * CLIP_FREE);
         rect[axis] = lo as f32;
@@ -282,7 +319,11 @@ pub fn clip_rect(cut: [Option<[f64; 2]>; 2], tl: [f64; 2], size: [f32; 2], scale
 /// What cuts the members of a container whose box is the world interval `own` on each axis and
 /// whose rules are `rules`, itself cut by `above`: on an axis the container clips or scrolls,
 /// its own interval met with what cuts it; on the others, what cuts it.
-pub fn cut_below(above: [Option<[f64; 2]>; 2], own: [[f64; 2]; 2], rules: &LayoutRules) -> [Option<[f64; 2]>; 2] {
+pub fn cut_below(
+    above: [Option<[f64; 2]>; 2],
+    own: [[f64; 2]; 2],
+    rules: &LayoutRules,
+) -> [Option<[f64; 2]>; 2] {
     let mut cut = above;
     for axis in 0..2 {
         if rules.overflow[axis] == Overflow::Visible {
@@ -374,7 +415,13 @@ impl Layouts {
         if guard > MAX_DEPTH {
             return guard;
         }
-        self.members.get(&item).map_or(0, |m| 1 + m.iter().map(|&c| self.height(c, guard + 1)).max().unwrap_or(0))
+        self.members.get(&item).map_or(0, |m| {
+            1 + m
+                .iter()
+                .map(|&c| self.height(c, guard + 1))
+                .max()
+                .unwrap_or(0)
+        })
     }
 
     fn detach(&mut self, item: ItemId) {
@@ -383,7 +430,6 @@ impl Layouts {
                 m.retain(|&c| c != item);
                 if m.is_empty() {
                     self.members.remove(&p);
-                    // Nothing left to scroll.
                     self.scroll.remove(&p);
                     self.scroll_max.remove(&p);
                 }
@@ -400,7 +446,14 @@ impl<H: Host> Stage<H> {
         let p = self.shell.placements.resolved[row as usize];
         let h = self.shell.placements.half_ext[row as usize];
         let s = f64::from(p.scale);
-        Some(([p.pos[0] - f64::from(h[0]) * s, p.pos[1] - f64::from(h[1]) * s], [2.0 * h[0], 2.0 * h[1]], s))
+        Some((
+            [
+                p.pos[0] - f64::from(h[0]) * s,
+                p.pos[1] - f64::from(h[1]) * s,
+            ],
+            [2.0 * h[0], 2.0 * h[1]],
+            s,
+        ))
     }
 
     /// `item`'s layout rules (`None`: the default — a fixed box whose members stay where they
@@ -424,13 +477,16 @@ impl<H: Host> Stage<H> {
     /// in a free container; in a row, a column or a grid it goes last. Refused — the reason
     /// comes back — when the two are not both elements of one workspace, when it would put an
     /// element inside itself, or nest deeper than [`MAX_DEPTH`].
-    pub fn set_layout_parent(&mut self, item: ItemId, container: Option<ItemId>) -> Result<(), &'static str> {
+    pub fn set_layout_parent(
+        &mut self,
+        item: ItemId,
+        container: Option<ItemId>,
+    ) -> Result<(), &'static str> {
         let Some(container) = container else {
             let (root, _) = self.shell.layouts.root_of(item);
             self.shell.layouts.detach(item);
             if root != item {
                 self.layout_solve(root);
-                // Nothing above it cuts it or what is inside it any more.
                 self.layout_clips(item);
             }
             return Ok(());
@@ -441,15 +497,15 @@ impl<H: Host> Stage<H> {
         let (Some(row), Some(crow)) = (self.item_row(item), self.item_row(container)) else {
             return Err("This item is no longer available.");
         };
-        if self.shell.placements.workspace[row as usize] != self.shell.placements.workspace[crow as usize] {
+        if self.shell.placements.workspace[row as usize]
+            != self.shell.placements.workspace[crow as usize]
+        {
             return Err("An item goes inside a Sand of its own workspace.");
         }
         let (root, depth) = self.shell.layouts.root_of(container);
         if container == item || root == item {
             return Err("An item cannot go inside itself.");
         }
-        // `item` is not above `container` (its root is another): the whole chain is clear of it
-        // unless it lies in the middle of it.
         let mut at = container;
         while let Some(&p) = self.shell.layouts.parent.get(&at) {
             if p == item {
@@ -460,16 +516,16 @@ impl<H: Host> Stage<H> {
         if depth + 1 + self.shell.layouts.height(item, 0) > MAX_DEPTH {
             return Err("Sands nest eight deep at most.");
         }
-        // The layout places both from now on: neither is a body a drawn Area moves (DS-130).
         self.area_body_leave_item(item);
         self.area_body_leave_item(container);
         let old_root = self.shell.layouts.root_of(item).0;
         self.shell.layouts.detach(item);
-        // Where it is now, measured from the container's corner (past what the container is
-        // scrolled by: a member's place is kept unscrolled).
         let scroll = self.shell.layouts.scroll_of(container);
         let offset = match (self.layout_frame(item), self.layout_frame(container)) {
-            (Some((tl, _, _)), Some((ctl, _, s))) => [((tl[0] - ctl[0]) / s.max(1e-9)) as f32 + scroll[0], ((tl[1] - ctl[1]) / s.max(1e-9)) as f32 + scroll[1]],
+            (Some((tl, _, _)), Some((ctl, _, s))) => [
+                ((tl[0] - ctl[0]) / s.max(1e-9)) as f32 + scroll[0],
+                ((tl[1] - ctl[1]) / s.max(1e-9)) as f32 + scroll[1],
+            ],
             _ => [0.0, 0.0],
         };
         let l = &mut self.shell.layouts;
@@ -487,7 +543,11 @@ impl<H: Host> Stage<H> {
     /// flow order.
     pub fn layout_of(&self, item: ItemId) -> (Option<LayoutRules>, Option<ItemId>, Vec<ItemId>) {
         let l = &self.shell.layouts;
-        (l.rules.get(&item).copied(), l.parent.get(&item).copied(), l.members.get(&item).cloned().unwrap_or_default())
+        (
+            l.rules.get(&item).copied(),
+            l.parent.get(&item).copied(),
+            l.members.get(&item).cloned().unwrap_or_default(),
+        )
     }
 
     /// The element `item` could be put inside: the topmost other element of its workspace whose
@@ -498,16 +558,27 @@ impl<H: Host> Stage<H> {
         let row = self.item_row(item)?;
         let pl = &self.shell.placements;
         let centre = pl.resolved[row as usize].pos;
-        let ws = self.shell.workspaces.get(pl.workspace[row as usize] as usize)?;
+        let ws = self
+            .shell
+            .workspaces
+            .get(pl.workspace[row as usize] as usize)?;
         ws.z_list.iter().rev().find_map(|&r| {
             let i = r as usize;
-            if r == row || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED | pl_flags::PINNED) != 0 {
+            if r == row
+                || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED | pl_flags::PINNED) != 0
+            {
                 return None;
             }
-            let ContentRef::Native(other) = pl.content[i] else { return None };
-            let (p, h, s) = (pl.resolved[i].pos, pl.half_ext[i], f64::from(pl.resolved[i].scale));
-            let inside = (centre[0] - p[0]).abs() <= f64::from(h[0]) * s && (centre[1] - p[1]).abs() <= f64::from(h[1]) * s;
-            // Not one of `item`'s own members, however deep.
+            let ContentRef::Native(other) = pl.content[i] else {
+                return None;
+            };
+            let (p, h, s) = (
+                pl.resolved[i].pos,
+                pl.half_ext[i],
+                f64::from(pl.resolved[i].scale),
+            );
+            let inside = (centre[0] - p[0]).abs() <= f64::from(h[0]) * s
+                && (centre[1] - p[1]).abs() <= f64::from(h[1]) * s;
             let mut at = other;
             let mut mine = false;
             for _ in 0..=MAX_DEPTH {
@@ -550,7 +621,6 @@ impl<H: Host> Stage<H> {
         if root != item {
             self.layout_solve(root);
         }
-        // Its own cut goes, and nothing of it cuts what was inside it.
         self.layout_clips(item);
         for c in freed {
             self.layout_clips(c);
@@ -561,39 +631,54 @@ impl<H: Host> Stage<H> {
     /// was dropped at — its offset in a free container, its turn in a flow — and its tree is
     /// solved again.
     pub(crate) fn layout_moved(&mut self, item: ItemId) {
-        if self.shell.layouts.placing || !self.shell.layouts.concerns(item) || self.holds_kanban_layout(item) {
+        if self.shell.layouts.placing
+            || !self.shell.layouts.concerns(item)
+            || self.holds_kanban_layout(item)
+        {
             return;
         }
-        // Dropped: what is above it cuts it again (the solve below writes its cut).
         if self.shell.layouts.lifted == Some(item) {
             self.shell.layouts.lifted = None;
         }
         if let Some(&container) = self.shell.layouts.parent.get(&item)
-            && let (Some((tl, size, _)), Some((ctl, _, s))) = (self.layout_frame(item), self.layout_frame(container))
+            && let (Some((tl, size, _)), Some((ctl, _, s))) =
+                (self.layout_frame(item), self.layout_frame(container))
         {
             let s = s.max(1e-9);
-            // Its place is kept unscrolled: what the container is scrolled by is added back.
             let scroll = self.shell.layouts.scroll_of(container);
-            let local = self.plane_offset(container,item).unwrap_or([((tl[0] - ctl[0]) / s) as f32, ((tl[1] - ctl[1]) / s) as f32]);
-            let offset = [local[0]+scroll[0], local[1]+scroll[1]];
-            let flow = self.shell.layouts.rules.get(&container).map_or(Flow::Free, |r| r.flow);
+            let local = self
+                .plane_offset(container, item)
+                .unwrap_or([((tl[0] - ctl[0]) / s) as f32, ((tl[1] - ctl[1]) / s) as f32]);
+            let offset = [local[0] + scroll[0], local[1] + scroll[1]];
+            let flow = self
+                .shell
+                .layouts
+                .rules
+                .get(&container)
+                .map_or(Flow::Free, |r| r.flow);
             let centre = [offset[0] + size[0] * 0.5, offset[1] + size[1] * 0.5];
-            // Its turn: before the first other member whose centre lies past its own.
-            let others: Vec<(ItemId, [f32; 2])> = self.shell.layouts.members.get(&container).map_or(Vec::new(), |m| {
-                m.iter()
-                    .filter(|&&c| c != item)
-                    .filter_map(|&c| {
-                        let o = self.shell.layouts.offset.get(&c).copied()?;
-                        let (_, size, _) = self.layout_frame(c)?;
-                        Some((c, [o[0] + size[0] * 0.5, o[1] + size[1] * 0.5]))
-                    })
-                    .collect()
-            });
+            let others: Vec<(ItemId, [f32; 2])> = self
+                .shell
+                .layouts
+                .members
+                .get(&container)
+                .map_or(Vec::new(), |m| {
+                    m.iter()
+                        .filter(|&&c| c != item)
+                        .filter_map(|&c| {
+                            let o = self.shell.layouts.offset.get(&c).copied()?;
+                            let (_, size, _) = self.layout_frame(c)?;
+                            Some((c, [o[0] + size[0] * 0.5, o[1] + size[1] * 0.5]))
+                        })
+                        .collect()
+                });
             let past = |c: &[f32; 2]| match flow {
                 Flow::Row => c[0] > centre[0],
                 Flow::Column => c[1] > centre[1],
-                // Row by row: a member on a later row, or further along this one.
-                Flow::Grid => c[1] > centre[1] + size[1] * 0.5 || ((c[1] - centre[1]).abs() <= size[1] * 0.5 && c[0] > centre[0]),
+                Flow::Grid => {
+                    c[1] > centre[1] + size[1] * 0.5
+                        || ((c[1] - centre[1]).abs() <= size[1] * 0.5 && c[0] > centre[0])
+                }
                 Flow::Free => false,
             };
             let l = &mut self.shell.layouts;
@@ -603,7 +688,9 @@ impl<H: Host> Stage<H> {
             {
                 let before = others.iter().find(|(_, c)| past(c)).map(|(c, _)| *c);
                 m.retain(|&c| c != item);
-                let at = before.and_then(|b| m.iter().position(|&c| c == b)).unwrap_or(m.len());
+                let at = before
+                    .and_then(|b| m.iter().position(|&c| c == b))
+                    .unwrap_or(m.len());
                 m.insert(at, item);
             }
         }
@@ -616,9 +703,6 @@ impl<H: Host> Stage<H> {
         if self.shell.layouts.placing {
             return;
         }
-        // A member that is cut and moves under the pointer is lifted out of its cut until it is
-        // dropped (`layout_moved`): it shows whole wherever it is dragged (DS-134; only with the
-        // gated placement clip: no element has a clip record otherwise).
         if self.shell.layouts.clips.contains_key(&item) && self.shell.layouts.lifted != Some(item) {
             self.shell.layouts.lifted = Some(item);
             self.layout_clips(item);
@@ -635,16 +719,36 @@ impl<H: Host> Stage<H> {
         self.shell.layouts.placing = true;
         let mut stack = vec![(item, 0usize)];
         while let Some((container, depth)) = stack.pop() {
-            let Some((ctl, _, s)) = self.layout_frame(container) else { continue };
+            let Some((ctl, _, s)) = self.layout_frame(container) else {
+                continue;
+            };
             let scroll = self.shell.layouts.scroll_of(container);
-            for member in self.shell.layouts.members.get(&container).cloned().unwrap_or_default() {
-                if self.holds_kanban_layout(member) { continue; }
-                let (Some(o), Some((_, size, _))) = (self.shell.layouts.offset.get(&member).copied(), self.layout_frame(member)) else { continue };
+            for member in self
+                .shell
+                .layouts
+                .members
+                .get(&container)
+                .cloned()
+                .unwrap_or_default()
+            {
+                if self.holds_kanban_layout(member) {
+                    continue;
+                }
+                let (Some(o), Some((_, size, _))) = (
+                    self.shell.layouts.offset.get(&member).copied(),
+                    self.layout_frame(member),
+                ) else {
+                    continue;
+                };
                 let o = [o[0] - scroll[0], o[1] - scroll[1]];
-                if self.place_plane_card(container, member, o, size) { continue; }
-                let centre = [ctl[0] + (f64::from(o[0]) + f64::from(size[0]) * 0.5) * s, ctl[1] + (f64::from(o[1]) + f64::from(size[1]) * 0.5) * s];
+                if self.place_plane_card(container, member, o, size) {
+                    continue;
+                }
+                let centre = [
+                    ctl[0] + (f64::from(o[0]) + f64::from(size[0]) * 0.5) * s,
+                    ctl[1] + (f64::from(o[1]) + f64::from(size[1]) * 0.5) * s,
+                ];
                 self.move_item(member, centre[0], centre[1]);
-                // What rests beside the member's own points goes with it too (DS-93).
                 self.anchors_ride(member);
                 if depth < MAX_DEPTH && self.shell.layouts.members.contains_key(&member) {
                     stack.push((member, depth + 1));
@@ -659,7 +763,13 @@ impl<H: Host> Stage<H> {
         if self.shell.layouts.placing || !self.shell.layouts.parent.contains_key(&item) {
             return;
         }
-        if self.shell.layouts.rules.get(&item).is_some_and(|r| r.axes.iter().any(|a| a.sizing == Sizing::Fit)) {
+        if self
+            .shell
+            .layouts
+            .rules
+            .get(&item)
+            .is_some_and(|r| r.axes.iter().any(|a| a.sizing == Sizing::Fit))
+        {
             self.layout_solve(item);
         }
     }
@@ -672,12 +782,13 @@ impl<H: Host> Stage<H> {
             return;
         }
         let (root, _) = self.shell.layouts.root_of(item);
-        // The tree, containers before their members; members whose element is gone are left out.
         let mut items: Vec<ItemId> = Vec::new();
         let mut nodes: Vec<Node> = Vec::new();
         let mut corners: Vec<[f64; 2]> = Vec::new();
         let mut depths: Vec<usize> = Vec::new();
-        let Some((tl, own, s)) = self.layout_frame(root) else { return };
+        let Some((tl, own, s)) = self.layout_frame(root) else {
+            return;
+        };
         let rules_of = |l: &Layouts, i: ItemId| l.rules.get(&i).copied().unwrap_or_default();
         items.push(root);
         nodes.push(Node::new(rules_of(&self.shell.layouts, root), None, own));
@@ -686,10 +797,25 @@ impl<H: Host> Stage<H> {
         let mut k = 0;
         while k < nodes.len() {
             if depths[k] < MAX_DEPTH {
-                for member in self.shell.layouts.members.get(&items[k]).cloned().unwrap_or_default() {
-                    let Some((_, own, _)) = self.layout_frame(member) else { continue };
+                for member in self
+                    .shell
+                    .layouts
+                    .members
+                    .get(&items[k])
+                    .cloned()
+                    .unwrap_or_default()
+                {
+                    let Some((_, own, _)) = self.layout_frame(member) else {
+                        continue;
+                    };
                     let mut node = Node::new(rules_of(&self.shell.layouts, member), Some(k), own);
-                    node.offset = self.shell.layouts.offset.get(&member).copied().unwrap_or([0.0, 0.0]);
+                    node.offset = self
+                        .shell
+                        .layouts
+                        .offset
+                        .get(&member)
+                        .copied()
+                        .unwrap_or([0.0, 0.0]);
                     if let Some(n) = self.items.get(member as usize).and_then(|it| it.natural) {
                         node.natural = n;
                     }
@@ -704,7 +830,6 @@ impl<H: Host> Stage<H> {
             k += 1;
         }
         if nodes.len() == 1 {
-            // Nothing inside it any more: nothing to scroll.
             self.shell.layouts.scroll.remove(&root);
             self.shell.layouts.scroll_max.remove(&root);
             return;
@@ -712,9 +837,6 @@ impl<H: Host> Stage<H> {
         let order: Vec<usize> = (0..nodes.len()).collect();
         solve(&mut nodes, &order);
         self.shell.layouts.solved += 1;
-        // Scroll (DS-134): how far each container's members can go now, and where they are
-        // inside that. A container that no longer scrolls, or whose members now fit, is back at
-        // its start.
         let mut shift: Vec<[f32; 2]> = vec![[0.0, 0.0]; nodes.len()];
         for i in 0..nodes.len() {
             if nodes[i].children.is_empty() {
@@ -741,46 +863,58 @@ impl<H: Host> Stage<H> {
             let (size, own) = (nodes[i].size, nodes[i].own);
             let corner = match nodes[i].parent {
                 None => corners[0],
-                Some(p) => [corners[p][0] + f64::from(nodes[i].offset[0] - shift[p][0]) * s, corners[p][1] + f64::from(nodes[i].offset[1] - shift[p][1]) * s],
+                Some(p) => [
+                    corners[p][0] + f64::from(nodes[i].offset[0] - shift[p][0]) * s,
+                    corners[p][1] + f64::from(nodes[i].offset[1] - shift[p][1]) * s,
+                ],
             };
             corners[i] = corner;
             if nodes[i].parent.is_some() {
                 self.shell.layouts.offset.insert(items[i], nodes[i].offset);
             }
-            // This row still contributes its full extent to the ordinary
-            // solver. The pointer owns its visible pose until release.
-            if self.holds_kanban_layout(items[i]) { continue; }
-            let Some(row) = self.item_row(items[i]) else { continue };
+            if self.holds_kanban_layout(items[i]) {
+                continue;
+            }
+            let Some(row) = self.item_row(items[i]) else {
+                continue;
+            };
             let resized = (size[0] - own[0]).abs() > 0.01 || (size[1] - own[1]).abs() > 0.01;
-            let centre = [corner[0] + f64::from(size[0]) * 0.5 * s, corner[1] + f64::from(size[1]) * 0.5 * s];
+            let centre = [
+                corner[0] + f64::from(size[0]) * 0.5 * s,
+                corner[1] + f64::from(size[1]) * 0.5 * s,
+            ];
             let at = self.shell.placements.resolved[row as usize].pos;
             let moved = (at[0] - centre[0]).abs() > 1e-6 || (at[1] - centre[1]).abs() > 1e-6;
             if resized && size[0] > 0.0 && size[1] > 0.0 {
-                let root_plane = if nodes[i].parent.is_none() { self.resized_plane(items[i],size) } else { None };
+                let root_plane = if nodes[i].parent.is_none() {
+                    self.resized_plane(items[i], size)
+                } else {
+                    None
+                };
                 self.resize_item(items[i], size);
-                if let Some((frame,half)) = root_plane {
-                    self.place_row_box(row,frame,half);
+                if let Some((frame, half)) = root_plane {
+                    self.place_row_box(row, frame, half);
                     continue;
                 }
             }
             if let Some(p) = nodes[i].parent {
-                let offset = [nodes[i].offset[0]-shift[p][0], nodes[i].offset[1]-shift[p][1]];
-                if self.place_plane_card(items[p], items[i], offset, size) { continue; }
+                let offset = [
+                    nodes[i].offset[0] - shift[p][0],
+                    nodes[i].offset[1] - shift[p][1],
+                ];
+                if self.place_plane_card(items[p], items[i], offset, size) {
+                    continue;
+                }
             }
             if moved || resized {
                 self.stop_row_slide(row);
                 self.move_item(items[i], centre[0], centre[1]);
-                // Its own Areas and cards follow it, as after a move by the user (`placing`
-                // keeps this from solving again).
                 self.owner_moved(items[i]);
             }
         }
         self.shell.layouts.placing = false;
-        // What cuts each element of the tree, now that every box is final (the gated clip).
         self.layout_clips(root);
     }
-
-    // ── overflow: scroll (DS-134) ────────────────────────────────────────────────────────────
 
     /// Trees solved, scroll steps that moved members, and clip records written, so far.
     pub fn layout_counts(&self) -> (u64, u64, u64) {
@@ -803,7 +937,9 @@ impl<H: Host> Stage<H> {
     /// (`None`: it does not scroll).
     pub fn layout_scroll(&self, container: ItemId) -> Option<([f32; 2], [f32; 2])> {
         let l = &self.shell.layouts;
-        l.scroll_max.get(&container).map(|&max| (l.scroll_of(container), max))
+        l.scroll_max
+            .get(&container)
+            .map(|&max| (l.scroll_of(container), max))
     }
 
     /// A wheel step of `delta` px over `item`: from `item` outward, the nearest container that
@@ -834,7 +970,6 @@ impl<H: Host> Stage<H> {
                 self.layout_clips(container);
                 return true;
             }
-            // At its limit: the next one outward.
             let Some(&outer) = self.shell.layouts.parent.get(&container) else {
                 return false;
             };
@@ -847,18 +982,32 @@ impl<H: Host> Stage<H> {
     /// container's own box may let the pointer through): the topmost container there that
     /// scrolls its members and that the view draws at Live takes it. `None` when no such
     /// container is under the point (the wheel is the canvas's); `Some(moved)` otherwise.
-    pub(crate) fn layout_wheel_in(&mut self, view: u32, world: [f64; 2], delta: [f32; 2]) -> Option<bool> {
+    pub(crate) fn layout_wheel_in(
+        &mut self,
+        view: u32,
+        world: [f64; 2],
+        delta: [f32; 2],
+    ) -> Option<bool> {
         use crate::shell::placements::pl_flags;
         let v = self.shell.views.get(view as usize)?;
         let pl = &self.shell.placements;
         let mut top: Option<(u32, ItemId)> = None;
         for &container in self.shell.layouts.scroll_max.keys() {
-            let Some(row) = self.item_row(container) else { continue };
+            let Some(row) = self.item_row(container) else {
+                continue;
+            };
             let i = row as usize;
-            if pl.workspace[i] != v.workspace || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 || v.level_of(row) < lince_wire::Lod::Live {
+            if pl.workspace[i] != v.workspace
+                || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0
+                || v.level_of(row) < lince_wire::Lod::Live
+            {
                 continue;
             }
-            if world[0] < pl.bx0[i] || world[0] > pl.bx1[i] || world[1] < pl.by0[i] || world[1] > pl.by1[i] {
+            if world[0] < pl.bx0[i]
+                || world[0] > pl.bx1[i]
+                || world[1] < pl.by0[i]
+                || world[1] > pl.by1[i]
+            {
                 continue;
             }
             if top.is_none_or(|(rank, _)| pl.z_rank[i] > rank) {
@@ -869,12 +1018,16 @@ impl<H: Host> Stage<H> {
         Some(self.layout_scroll_by(container, delta))
     }
 
-    // ── overflow: clip (DS-134; the gated placement clip) ────────────────────────────────────
-
     /// Whether item-space point `local` of row `row` shows through the row's placement clip
     /// (a row with none shows everywhere): a cut member is hit only where it shows.
     pub(crate) fn layout_shows(&self, row: crate::shell::placements::Row, local: [f32; 2]) -> bool {
-        let slot = self.shell.placements.clip.get(row as usize).copied().unwrap_or(0);
+        let slot = self
+            .shell
+            .placements
+            .clip
+            .get(row as usize)
+            .copied()
+            .unwrap_or(0);
         if slot == 0 {
             return true;
         }
@@ -896,18 +1049,37 @@ impl<H: Host> Stage<H> {
             return;
         }
         let (root, _) = self.shell.layouts.root_of(item);
+        #[allow(
+            clippy::type_complexity,
+            reason = "an element, the clip above it on each axis and its depth"
+        )]
         let mut stack: Vec<(ItemId, [Option<[f64; 2]>; 2], usize)> = vec![(root, [None, None], 0)];
         while let Some((at, above, depth)) = stack.pop() {
-            let above = if self.shell.layouts.lifted == Some(at) || self.holds_kanban_layout(at) { [None, None] } else { above };
+            let above = if self.shell.layouts.lifted == Some(at) || self.holds_kanban_layout(at) {
+                [None, None]
+            } else {
+                above
+            };
             self.layout_clip_set(at, above);
             if depth >= MAX_DEPTH {
                 continue;
             }
-            let Some(members) = self.shell.layouts.members.get(&at).cloned() else { continue };
+            let Some(members) = self.shell.layouts.members.get(&at).cloned() else {
+                continue;
+            };
             let below = match self.layout_frame(at) {
                 Some((tl, size, s)) => {
-                    let rules = self.shell.layouts.rules.get(&at).copied().unwrap_or_default();
-                    let own = [[tl[0], tl[0] + f64::from(size[0]) * s], [tl[1], tl[1] + f64::from(size[1]) * s]];
+                    let rules = self
+                        .shell
+                        .layouts
+                        .rules
+                        .get(&at)
+                        .copied()
+                        .unwrap_or_default();
+                    let own = [
+                        [tl[0], tl[0] + f64::from(size[0]) * s],
+                        [tl[1], tl[1] + f64::from(size[1]) * s],
+                    ];
                     cut_below(above, own, &rules)
                 }
                 None => above,
@@ -924,7 +1096,6 @@ impl<H: Host> Stage<H> {
     fn layout_clip_set(&mut self, item: ItemId, cut: [Option<[f64; 2]>; 2]) {
         let had = self.shell.layouts.clips.get(&item).copied();
         let Some(row) = self.item_row(item) else {
-            // Its element is gone: the record goes back once no frame can read it.
             if let Some(slot) = had {
                 self.shell.layouts.clips.remove(&item);
                 let last = self.gfx.last_submitted();
@@ -933,21 +1104,42 @@ impl<H: Host> Stage<H> {
             return;
         };
         let i = row as usize;
-        let plane = self.shell.layouts.parent.get(&item).copied().filter(|_| self.plane_parent_row(item).is_some());
+        let plane = self
+            .shell
+            .layouts
+            .parent
+            .get(&item)
+            .copied()
+            .filter(|_| self.plane_parent_row(item).is_some());
         let rect = if self.shell.layouts.lifted == Some(item) || self.holds_kanban_layout(item) {
             None
         } else if let Some(parent) = plane {
             let (_, box_size, _) = self.layout_frame(parent).expect("the plane of this card");
             let (_, size, _) = self.layout_frame(item).expect("the card row");
-            let rules = self.shell.layouts.rules.get(&parent).copied().unwrap_or_default();
+            let rules = self
+                .shell
+                .layouts
+                .rules
+                .get(&parent)
+                .copied()
+                .unwrap_or_default();
             let offset = self.shell.layouts.offset[&item];
             let scroll = self.shell.layouts.scroll_of(parent);
-            let tl = [f64::from(offset[0]-scroll[0]), f64::from(offset[1]-scroll[1])];
-            let cut = cut_below([None,None], [[0.,f64::from(box_size[0])],[0.,f64::from(box_size[1])]], &rules);
+            let tl = [
+                f64::from(offset[0] - scroll[0]),
+                f64::from(offset[1] - scroll[1]),
+            ];
+            let cut = cut_below(
+                [None, None],
+                [[0., f64::from(box_size[0])], [0., f64::from(box_size[1])]],
+                &rules,
+            );
             clip_rect(cut, tl, size, 1.)
         } else {
             match self.layout_frame(item) {
-                Some((tl, size, s)) if !self.shell.placements.resolved[i].is_rotated() => clip_rect(cut, tl, size, s),
+                Some((tl, size, s)) if !self.shell.placements.resolved[i].is_rotated() => {
+                    clip_rect(cut, tl, size, s)
+                }
                 _ => None,
             }
         };
@@ -960,16 +1152,20 @@ impl<H: Host> Stage<H> {
                 0
             }
             (Some(rect), _) => {
-                let record = ClipGpu { rect, ..Default::default() };
+                let record = ClipGpu {
+                    rect,
+                    ..Default::default()
+                };
                 let slot = match had {
                     Some(slot) => {
-                        if self.tables.clips.get(slot) == record && self.shell.placements.clip[i] == slot {
+                        if self.tables.clips.get(slot) == record
+                            && self.shell.placements.clip[i] == slot
+                        {
                             return;
                         }
                         slot
                     }
                     None => {
-                        // No slot left in the Stage's part of the table: it shows whole.
                         let Some(slot) = self.tables.clips.alloc() else {
                             self.counters.requests_ignored += 1;
                             return;
@@ -983,12 +1179,14 @@ impl<H: Host> Stage<H> {
                 slot
             }
         };
-        // What it showed and what it shows now both lie inside its box.
         let h = self.shell.placements.half_ext[i];
         let bounds = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
         self.shell.placements.clip[i] = slot;
-        self.tables.roots.write(row, self.shell.placements.root(row));
-        self.shell.mark_placements_changed(self.shell.placements.workspace[i]);
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
+        self.shell
+            .mark_placements_changed(self.shell.placements.workspace[i]);
         self.damage_row(row, &bounds);
     }
 }
@@ -999,7 +1197,23 @@ mod tests {
     use lince_wire::container::AxisRule;
 
     fn rules(flow: Flow, w: Sizing, h: Sizing) -> LayoutRules {
-        LayoutRules { axes: [AxisRule { sizing: w, ..AxisRule::default() }, AxisRule { sizing: h, ..AxisRule::default() }], flow, columns: 2, padding: 10.0, gap: 5.0, ..LayoutRules::default() }
+        LayoutRules {
+            axes: [
+                AxisRule {
+                    sizing: w,
+                    ..AxisRule::default()
+                },
+                AxisRule {
+                    sizing: h,
+                    ..AxisRule::default()
+                },
+            ],
+            flow,
+            columns: 2,
+            padding: 10.0,
+            gap: 5.0,
+            ..LayoutRules::default()
+        }
     }
 
     fn tree(root: LayoutRules, own: [f32; 2], members: &[(LayoutRules, [f32; 2])]) -> Vec<Node> {
@@ -1021,10 +1235,17 @@ mod tests {
     fn a_row_puts_members_side_by_side_and_a_filling_one_takes_the_rest() {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
         let fill = rules(Flow::Free, Sizing::Fill, Sizing::Fill);
-        let n = solved(tree(rules(Flow::Row, Sizing::Fixed, Sizing::Fixed), [400.0, 100.0], &[(fixed, [100.0, 40.0]), (fill, [50.0, 50.0]), (fixed, [60.0, 30.0])]));
+        let n = solved(tree(
+            rules(Flow::Row, Sizing::Fixed, Sizing::Fixed),
+            [400.0, 100.0],
+            &[
+                (fixed, [100.0, 40.0]),
+                (fill, [50.0, 50.0]),
+                (fixed, [60.0, 30.0]),
+            ],
+        ));
         assert_eq!(n[0].size, [400.0, 100.0]);
         assert_eq!((n[1].offset, n[1].size), ([10.0, 10.0], [100.0, 40.0]));
-        // 400 − 2 × 10 padding − 160 fixed − 2 × 5 gap = 210 wide; the whole 80 across.
         assert_eq!((n[2].offset, n[2].size), ([115.0, 10.0], [210.0, 80.0]));
         assert_eq!((n[3].offset, n[3].size), ([330.0, 10.0], [60.0, 30.0]));
     }
@@ -1032,7 +1253,11 @@ mod tests {
     #[test]
     fn a_container_that_fits_is_as_large_as_its_members() {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
-        let n = solved(tree(rules(Flow::Column, Sizing::Fit, Sizing::Fit), [999.0, 999.0], &[(fixed, [100.0, 40.0]), (fixed, [60.0, 30.0])]));
+        let n = solved(tree(
+            rules(Flow::Column, Sizing::Fit, Sizing::Fit),
+            [999.0, 999.0],
+            &[(fixed, [100.0, 40.0]), (fixed, [60.0, 30.0])],
+        ));
         assert_eq!(n[0].size, [120.0, 95.0]);
         assert_eq!((n[1].offset, n[2].offset), ([10.0, 10.0], [10.0, 55.0]));
     }
@@ -1040,15 +1265,30 @@ mod tests {
     #[test]
     fn a_grid_gives_each_column_its_widest_member_and_each_row_its_tallest() {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
-        let n = solved(tree(rules(Flow::Grid, Sizing::Fit, Sizing::Fit), [1.0, 1.0], &[(fixed, [100.0, 40.0]), (fixed, [60.0, 70.0]), (fixed, [30.0, 20.0])]));
-        assert_eq!((n[1].offset, n[2].offset, n[3].offset), ([10.0, 10.0], [115.0, 10.0], [10.0, 85.0]));
+        let n = solved(tree(
+            rules(Flow::Grid, Sizing::Fit, Sizing::Fit),
+            [1.0, 1.0],
+            &[
+                (fixed, [100.0, 40.0]),
+                (fixed, [60.0, 70.0]),
+                (fixed, [30.0, 20.0]),
+            ],
+        ));
+        assert_eq!(
+            (n[1].offset, n[2].offset, n[3].offset),
+            ([10.0, 10.0], [115.0, 10.0], [10.0, 85.0])
+        );
         assert_eq!(n[0].size, [185.0, 115.0]);
     }
 
     #[test]
     fn a_free_container_keeps_members_where_they_are_past_its_padding() {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
-        let mut nodes = tree(rules(Flow::Free, Sizing::Fixed, Sizing::Fixed), [300.0, 200.0], &[(fixed, [50.0, 50.0]), (fixed, [50.0, 50.0])]);
+        let mut nodes = tree(
+            rules(Flow::Free, Sizing::Fixed, Sizing::Fixed),
+            [300.0, 200.0],
+            &[(fixed, [50.0, 50.0]), (fixed, [50.0, 50.0])],
+        );
         nodes[1].offset = [120.0, 80.0];
         nodes[2].offset = [-40.0, 3.0];
         let n = solved(nodes);
@@ -1061,20 +1301,33 @@ mod tests {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
         let mut column = rules(Flow::Column, Sizing::Fixed, Sizing::Fixed);
         column.overflow = [Overflow::Clip, Overflow::Scroll];
-        // Three members of 100 × 80 in a column 150 × 200: 10 + 3 × 80 + 2 × 5 + 10 = 270 tall.
-        let n = solved(tree(column, [150.0, 200.0], &[(fixed, [100.0, 80.0]), (fixed, [100.0, 80.0]), (fixed, [100.0, 80.0])]));
+        let n = solved(tree(
+            column,
+            [150.0, 200.0],
+            &[
+                (fixed, [100.0, 80.0]),
+                (fixed, [100.0, 80.0]),
+                (fixed, [100.0, 80.0]),
+            ],
+        ));
         let extent = extent_of(&n, 0);
         assert_eq!(extent, [120.0, 270.0]);
-        // The clipped axis does not scroll; the scrolling one by what does not fit.
         assert_eq!(scroll_max(&n[0].rules, n[0].size, extent), [0.0, 70.0]);
-        // Members that fit leave nothing to scroll, and a container with no members is its padding.
         assert_eq!(scroll_max(&n[0].rules, [150.0, 300.0], extent), [0.0, 0.0]);
         assert_eq!(extent_of(&n, 1), [20.0, 20.0]);
-        // A step stays inside what can be scrolled, on each axis.
         assert_eq!(scrolled([0.0, 0.0], [5.0, 30.0], [0.0, 70.0]), [0.0, 30.0]);
-        assert_eq!(scrolled([0.0, 30.0], [0.0, 100.0], [0.0, 70.0]), [0.0, 70.0]);
-        assert_eq!(scrolled([0.0, 30.0], [0.0, -100.0], [0.0, 70.0]), [0.0, 0.0]);
-        assert_eq!(scrolled([0.0, 30.0], [0.0, f32::NAN], [0.0, 70.0]), [0.0, 30.0]);
+        assert_eq!(
+            scrolled([0.0, 30.0], [0.0, 100.0], [0.0, 70.0]),
+            [0.0, 70.0]
+        );
+        assert_eq!(
+            scrolled([0.0, 30.0], [0.0, -100.0], [0.0, 70.0]),
+            [0.0, 0.0]
+        );
+        assert_eq!(
+            scrolled([0.0, 30.0], [0.0, f32::NAN], [0.0, 70.0]),
+            [0.0, 30.0]
+        );
     }
 
     #[test]
@@ -1083,29 +1336,31 @@ mod tests {
         clip_y.overflow = [Overflow::Visible, Overflow::Scroll];
         let mut clip_both = clip_y;
         clip_both.overflow = [Overflow::Clip, Overflow::Clip];
-        // A container at (100, 50), 200 × 300, cuts its members on y only.
         let outer = cut_below([None, None], [[100.0, 300.0], [50.0, 350.0]], &clip_y);
         assert_eq!(outer, [None, Some([50.0, 350.0])]);
-        // A member at (110, 20), 100 × 80, at scale 1: its own space starts 30 px above the cut.
         let rect = clip_rect(outer, [110.0, 20.0], [100.0, 80.0], 1.0).expect("cut on y");
         assert_eq!((rect[1], rect[3]), (30.0, 300.0));
-        assert!(rect[0] <= -1.0e5 && rect[0] + rect[2] >= 100.0 + 1.0e5, "free on x: {rect:?}");
-        // At scale 2 the same world interval is half as many of the member's px.
+        assert!(
+            rect[0] <= -1.0e5 && rect[0] + rect[2] >= 100.0 + 1.0e5,
+            "free on x: {rect:?}"
+        );
         let rect = clip_rect(outer, [110.0, 20.0], [100.0, 80.0], 2.0).expect("cut on y");
         assert_eq!((rect[1], rect[3]), (15.0, 150.0));
-        // A container inside it that clips both axes: its box met with what cuts it.
         let inner = cut_below(outer, [[120.0, 220.0], [300.0, 400.0]], &clip_both);
         assert_eq!(inner, [Some([120.0, 220.0]), Some([300.0, 350.0])]);
-        // Boxes that do not meet leave an empty interval: nothing shows.
         let none = cut_below(outer, [[0.0, 10.0], [400.0, 500.0]], &clip_both);
         assert_eq!(none[1], Some([400.0, 400.0]));
-        assert_eq!(clip_rect(none, [0.0, 400.0], [10.0, 100.0], 1.0).map(|r| r[3]), Some(0.0));
-        // Nothing cuts: no clip. A scale that is no scale: no clip.
+        assert_eq!(
+            clip_rect(none, [0.0, 400.0], [10.0, 100.0], 1.0).map(|r| r[3]),
+            Some(0.0)
+        );
         assert_eq!(clip_rect([None, None], [0.0, 0.0], [10.0, 10.0], 1.0), None);
         assert_eq!(clip_rect(outer, [0.0, 0.0], [10.0, 10.0], 0.0), None);
-        assert_eq!(clip_rect(outer, [f64::NAN, 0.0], [10.0, 10.0], 1.0).map(|r| r[1]), Some(50.0));
+        assert_eq!(
+            clip_rect(outer, [f64::NAN, 0.0], [10.0, 10.0], 1.0).map(|r| r[1]),
+            Some(50.0)
+        );
         assert_eq!(clip_rect(outer, [0.0, f64::NAN], [10.0, 10.0], 1.0), None);
-        // A container that shows its overflow adds nothing.
         let visible = rules(Flow::Row, Sizing::Fixed, Sizing::Fixed);
         assert_eq!(cut_below(outer, [[0.0, 1.0], [0.0, 1.0]], &visible), outer);
     }
@@ -1113,14 +1368,20 @@ mod tests {
     #[test]
     fn a_nested_container_is_a_member_and_lays_out_its_own() {
         let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
-        let mut nodes = tree(rules(Flow::Row, Sizing::Fit, Sizing::Fit), [1.0, 1.0], &[(rules(Flow::Column, Sizing::Fit, Sizing::Fit), [1.0, 1.0]), (fixed, [40.0, 40.0])]);
+        let mut nodes = tree(
+            rules(Flow::Row, Sizing::Fit, Sizing::Fit),
+            [1.0, 1.0],
+            &[
+                (rules(Flow::Column, Sizing::Fit, Sizing::Fit), [1.0, 1.0]),
+                (fixed, [40.0, 40.0]),
+            ],
+        );
         for own in [[30.0, 20.0], [50.0, 10.0]] {
             let at = nodes.len();
             nodes.push(Node::new(fixed, Some(1), own));
             nodes[1].children.push(at);
         }
         let n = solved(nodes);
-        // The inner column: 50 wide + padding, 20 + 5 + 10 tall + padding.
         assert_eq!(n[1].size, [70.0, 55.0]);
         assert_eq!((n[3].offset, n[4].offset), ([10.0, 10.0], [10.0, 35.0]));
         assert_eq!((n[1].offset, n[2].offset), ([10.0, 10.0], [85.0, 10.0]));

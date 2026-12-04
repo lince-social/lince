@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: struct Joining, trait CellTransport.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 100, 139, 159,
-//   176, 189, 204, 231.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 99, 130, 138, 158, 175, 188, 203, 230, 309.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 76, 83, 133, 151, 184, 199, 214, 220, 244, 266, 365.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 83, 129, 133, 151, 171, 184, 199, 266.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   25, 26, 46, 49, 55, 56, 60, 61, 62, 63, 64, 76, 83, 129, 133, 151, 171, 184, 199, 214, 220,
-//   244, 266, 365.
 
 use crate::error::EngineError;
 use crate::pairing::EnrolmentInvite;
@@ -44,7 +31,9 @@ pub trait CellTransport: Send + Sync {
         _organ: &str,
         _query: nucleus::sand_package::Query,
     ) -> Result<nucleus::sand_package::Response, EngineError> {
-        Err(EngineError::Consequence("Package exchange is unavailable on this transport".into()))
+        Err(EngineError::Consequence(
+            "Package exchange is unavailable on this transport".into(),
+        ))
     }
     async fn pairing_invite(&self) -> Result<Option<crate::pairing::PairingInvite>, EngineError> {
         Ok(None)
@@ -65,7 +54,9 @@ pub trait CellTransport: Send + Sync {
         None
     }
     async fn reconnect_contact(&self, _organ: &str) -> Result<(), EngineError> {
-        Err(EngineError::Consequence("Reconnect is unavailable on this transport".into()))
+        Err(EngineError::Consequence(
+            "Reconnect is unavailable on this transport".into(),
+        ))
     }
     async fn enrol(&self, invite: &EnrolmentInvite) -> Result<SignedRoster, EngineError>;
     async fn audit_against(
@@ -85,7 +76,9 @@ pub trait CellTransport: Send + Sync {
 
 impl crate::Engine {
     pub(crate) fn peer_network_status(&self) -> Option<serde_json::Value> {
-        self.transport_for("read network status").ok().and_then(|transport| transport.peer_network())
+        self.transport_for("read network status")
+            .ok()
+            .and_then(|transport| transport.peer_network())
     }
 
     pub async fn current_pairing_invite(
@@ -239,7 +232,10 @@ impl crate::Engine {
             .await
     }
 
-    pub(crate) fn transport_for(&self, what: &str) -> Result<std::sync::Arc<dyn CellTransport>, EngineError> {
+    pub(crate) fn transport_for(
+        &self,
+        what: &str,
+    ) -> Result<std::sync::Arc<dyn CellTransport>, EngineError> {
         self.enroller
             .lock()
             .expect("enroller")

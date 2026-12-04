@@ -43,8 +43,9 @@ use smithay::reexports::x11rb::errors::{ConnectionError, ReplyError, ReplyOrIdEr
 use smithay::reexports::x11rb::protocol::Event as XEvent;
 use smithay::reexports::x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
 use smithay::reexports::x11rb::protocol::xproto::{
-    self, Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, PropMode,
-    Property, SelectionNotifyEvent, SelectionRequestEvent, StackMode, Window, WindowClass,
+    self, Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
+    ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property, SelectionNotifyEvent,
+    SelectionRequestEvent, StackMode, Window, WindowClass,
 };
 use smithay::reexports::x11rb::rust_connection::RustConnection;
 use smithay::reexports::x11rb::wrapper::ConnectionExt as _;
@@ -190,18 +191,53 @@ impl Xdnd {
     pub(crate) fn start(conn: Arc<RustConnection>, root: Window) -> Result<Xdnd, ReplyOrIdError> {
         let atoms = Atoms::new(&*conn)?.reply()?;
         let window = conn.generate_id()?;
-        conn.create_window(0, window, root, -1, -1, 1, 1, 0, WindowClass::INPUT_ONLY, COPY_FROM_PARENT, &CreateWindowAux::new().override_redirect(1))?;
+        conn.create_window(
+            0,
+            window,
+            root,
+            -1,
+            -1,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            COPY_FROM_PARENT,
+            &CreateWindowAux::new().override_redirect(1),
+        )?;
         let proxy = conn.generate_id()?;
-        let aux = CreateWindowAux::new().override_redirect(1).event_mask(EventMask::PROPERTY_CHANGE);
-        conn.create_window(0, proxy, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, COPY_FROM_PARENT, &aux)?;
-        conn.change_property32(PropMode::REPLACE, proxy, atoms.XdndAware, AtomEnum::ATOM, &[VERSION])?;
-        // An X11 program taking `XdndSelection` is heard here (the window manager queried XFixes
-        // on this connection).
-        let changes = SelectionEventMask::SET_SELECTION_OWNER | SelectionEventMask::SELECTION_WINDOW_DESTROY | SelectionEventMask::SELECTION_CLIENT_CLOSE;
+        let aux = CreateWindowAux::new()
+            .override_redirect(1)
+            .event_mask(EventMask::PROPERTY_CHANGE);
+        conn.create_window(
+            0,
+            proxy,
+            root,
+            0,
+            0,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            COPY_FROM_PARENT,
+            &aux,
+        )?;
+        conn.change_property32(
+            PropMode::REPLACE,
+            proxy,
+            atoms.XdndAware,
+            AtomEnum::ATOM,
+            &[VERSION],
+        )?;
+        let changes = SelectionEventMask::SET_SELECTION_OWNER
+            | SelectionEventMask::SELECTION_WINDOW_DESTROY
+            | SelectionEventMask::SELECTION_CLIENT_CLOSE;
         conn.xfixes_select_selection_input(window, atoms.XdndSelection, changes)?;
         conn.flush()?;
-        let timer = rustix::time::timerfd_create(rustix::time::TimerfdClockId::Monotonic, rustix::time::TimerfdFlags::CLOEXEC | rustix::time::TimerfdFlags::NONBLOCK)
-            .map_err(|e| ReplyOrIdError::ConnectionError(ConnectionError::IoError(e.into())))?;
+        let timer = rustix::time::timerfd_create(
+            rustix::time::TimerfdClockId::Monotonic,
+            rustix::time::TimerfdFlags::CLOEXEC | rustix::time::TimerfdFlags::NONBLOCK,
+        )
+        .map_err(|e| ReplyOrIdError::ConnectionError(ConnectionError::IoError(e.into())))?;
         Ok(Xdnd {
             conn,
             atoms,
@@ -232,8 +268,15 @@ impl Xdnd {
 
     /// The MIME types and atoms of an X11 source's types, named in one round trip for those not
     /// known yet: only names that are MIME types, with plain UTF-8 text for `UTF8_STRING`.
-    fn names_of(&mut self, atoms: &[Atom]) -> Result<(Vec<String>, HashMap<String, Atom>), ReplyError> {
-        let missing: Vec<Atom> = atoms.iter().copied().filter(|a| !self.by_atom.contains_key(a)).collect();
+    fn names_of(
+        &mut self,
+        atoms: &[Atom],
+    ) -> Result<(Vec<String>, HashMap<String, Atom>), ReplyError> {
+        let missing: Vec<Atom> = atoms
+            .iter()
+            .copied()
+            .filter(|a| !self.by_atom.contains_key(a))
+            .collect();
         let mut cookies = Vec::with_capacity(missing.len());
         for a in &missing {
             cookies.push(self.conn.get_atom_name(*a)?);
@@ -271,17 +314,40 @@ impl Xdnd {
         let drop = self.out.as_ref().and_then(|o| o.deadline);
         let inc = self.inc.as_ref().and_then(|i| i.deadline);
         let fetch = self.fetches.front().map(|f| f.deadline);
-        let due = self.sends.values().map(|s| s.deadline).chain(drop).chain(inc).chain(fetch).min();
-        let wait = due.map(|d| d.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)));
-        let ts = |d: Duration| rustix::time::Timespec { tv_sec: d.as_secs() as i64, tv_nsec: i64::from(d.subsec_nanos()) };
-        let spec = rustix::time::Itimerspec { it_interval: ts(Duration::ZERO), it_value: ts(wait.unwrap_or(Duration::ZERO)) };
-        let _ = rustix::time::timerfd_settime(&*self.timer, rustix::time::TimerfdTimerFlags::empty(), &spec);
+        let due = self
+            .sends
+            .values()
+            .map(|s| s.deadline)
+            .chain(drop)
+            .chain(inc)
+            .chain(fetch)
+            .min();
+        let wait = due.map(|d| {
+            d.saturating_duration_since(Instant::now())
+                .max(Duration::from_millis(1))
+        });
+        let ts = |d: Duration| rustix::time::Timespec {
+            tv_sec: d.as_secs() as i64,
+            tv_nsec: i64::from(d.subsec_nanos()),
+        };
+        let spec = rustix::time::Itimerspec {
+            it_interval: ts(Duration::ZERO),
+            it_value: ts(wait.unwrap_or(Duration::ZERO)),
+        };
+        let _ = rustix::time::timerfd_settime(
+            &*self.timer,
+            rustix::time::TimerfdTimerFlags::empty(),
+            &spec,
+        );
     }
 
     /// The atoms of `mime_types`, interned in one round trip for those not known yet, with
     /// `UTF8_STRING` and `TEXT` added for plain text as X11 programs expect.
     fn atoms_of(&mut self, mime_types: &[String]) -> Result<Vec<Atom>, ReplyError> {
-        let missing: Vec<&String> = mime_types.iter().filter(|m| !self.by_mime.contains_key(*m)).collect();
+        let missing: Vec<&String> = mime_types
+            .iter()
+            .filter(|m| !self.by_mime.contains_key(*m))
+            .collect();
         let mut cookies = Vec::with_capacity(missing.len());
         for m in &missing {
             cookies.push(self.conn.intern_atom(false, m.as_bytes())?);
@@ -291,8 +357,14 @@ impl Xdnd {
             self.by_mime.insert(m.clone(), atom);
             self.by_atom.insert(atom, m.clone());
         }
-        let mut atoms: Vec<Atom> = mime_types.iter().filter_map(|m| self.by_mime.get(m).copied()).collect();
-        let text = |m: &String| m.eq_ignore_ascii_case("text/plain;charset=utf-8") || m.eq_ignore_ascii_case("text/plain");
+        let mut atoms: Vec<Atom> = mime_types
+            .iter()
+            .filter_map(|m| self.by_mime.get(m).copied())
+            .collect();
+        let text = |m: &String| {
+            m.eq_ignore_ascii_case("text/plain;charset=utf-8")
+                || m.eq_ignore_ascii_case("text/plain")
+        };
         if mime_types.iter().any(text) {
             atoms.extend([self.atoms.UTF8_STRING, self.atoms.TEXT]);
         }
@@ -305,9 +377,20 @@ impl Xdnd {
         if let Some(m) = self.by_atom.get(&atom).filter(|m| mime_types.contains(m)) {
             return Some(m.clone());
         }
-        if atom == self.atoms.UTF8_STRING || atom == self.atoms.TEXT || atom == u32::from(AtomEnum::STRING) {
-            let utf8 = mime_types.iter().find(|m| m.eq_ignore_ascii_case("text/plain;charset=utf-8"));
-            return utf8.or_else(|| mime_types.iter().find(|m| m.to_ascii_lowercase().starts_with("text/plain"))).cloned();
+        if atom == self.atoms.UTF8_STRING
+            || atom == self.atoms.TEXT
+            || atom == u32::from(AtomEnum::STRING)
+        {
+            let utf8 = mime_types
+                .iter()
+                .find(|m| m.eq_ignore_ascii_case("text/plain;charset=utf-8"));
+            return utf8
+                .or_else(|| {
+                    mime_types
+                        .iter()
+                        .find(|m| m.to_ascii_lowercase().starts_with("text/plain"))
+                })
+                .cloned();
         }
         None
     }
@@ -325,7 +408,9 @@ impl Xdnd {
 
     fn action_of(&self, atom: Atom) -> Option<DropAction> {
         match atom {
-            a if a == self.atoms.XdndActionCopy || a == self.atoms.XdndActionPrivate => Some(DropAction::Copy),
+            a if a == self.atoms.XdndActionCopy || a == self.atoms.XdndActionPrivate => {
+                Some(DropAction::Copy)
+            }
             a if a == self.atoms.XdndActionMove => Some(DropAction::Move),
             a if a == self.atoms.XdndActionAsk => Some(DropAction::Ask),
             _ => None,
@@ -348,17 +433,31 @@ impl Xdnd {
             target: req.target,
             property,
         };
-        self.conn.send_event(false, req.requestor, EventMask::NO_EVENT, ev)?;
+        self.conn
+            .send_event(false, req.requestor, EventMask::NO_EVENT, ev)?;
         Ok(())
     }
 
     /// The window an XDND message for `window` goes to, and the version it speaks: its
     /// `XdndAware`, through its `XdndProxy` if it names one; `None` when it takes no drops.
     fn aware(&self, window: Window) -> Result<Option<(Window, u32)>, ReplyError> {
-        let proxy = self.conn.get_property(false, window, self.atoms.XdndProxy, AtomEnum::WINDOW, 0, 1)?.reply()?;
-        let dest = proxy.value32().and_then(|mut v| v.next()).filter(|w| *w != NONE).unwrap_or(window);
-        let aware = self.conn.get_property(false, dest, self.atoms.XdndAware, AtomEnum::ATOM, 0, 1)?.reply()?;
-        Ok(aware.value32().and_then(|mut v| v.next()).map(|v| (dest, v.min(VERSION))))
+        let proxy = self
+            .conn
+            .get_property(false, window, self.atoms.XdndProxy, AtomEnum::WINDOW, 0, 1)?
+            .reply()?;
+        let dest = proxy
+            .value32()
+            .and_then(|mut v| v.next())
+            .filter(|w| *w != NONE)
+            .unwrap_or(window);
+        let aware = self
+            .conn
+            .get_property(false, dest, self.atoms.XdndAware, AtomEnum::ATOM, 0, 1)?
+            .reply()?;
+        Ok(aware
+            .value32()
+            .and_then(|mut v| v.next())
+            .map(|v| (dest, v.min(VERSION))))
     }
 }
 
@@ -377,7 +476,9 @@ impl State {
         }) else {
             return;
         };
-        let Ok(mut x) = Xdnd::start(conn, root) else { return };
+        let Ok(mut x) = Xdnd::start(conn, root) else {
+            return;
+        };
         let timer = Generic::new(Arc::clone(&x.timer), Interest::READ, Mode::Level);
         x.timer_token = self
             .loop_handle
@@ -394,7 +495,13 @@ impl State {
     pub(crate) fn xdnd_stop(&mut self) {
         let Some(x) = self.xdnd.take() else { return };
         let fetches = x.fetches.into_iter().filter_map(|f| f.token);
-        for token in x.sends.into_values().filter_map(|s| s.token).chain(fetches).chain(x.timer_token) {
+        for token in x
+            .sends
+            .into_values()
+            .filter_map(|s| s.token)
+            .chain(fetches)
+            .chain(x.timer_token)
+        {
             self.loop_handle.remove(token);
         }
     }
@@ -409,23 +516,43 @@ impl State {
     /// window begins a drag: the proxy goes over the whole X screen, above every window, so the
     /// drag's messages come here wherever the pointer is (one round trip for the screen's size).
     fn xdnd_owner_changed(&mut self, owner: Window) {
-        let pressed = self.pointer_target.filter(|id| self.is_x11_surface(*id)).filter(|_| self.seat.get_pointer().is_some_and(|p| p.is_grabbed()));
-        let at = self.seat.get_pointer().map(|p| p.current_location()).unwrap_or_default();
+        let pressed = self
+            .pointer_target
+            .filter(|id| self.is_x11_surface(*id))
+            .filter(|_| self.seat.get_pointer().is_some_and(|p| p.is_grabbed()));
+        let at = self
+            .seat
+            .get_pointer()
+            .map(|p| p.current_location())
+            .unwrap_or_default();
         let dragging = self.drag_active();
         let Some(x) = self.xdnd.as_mut() else { return };
         if owner == x.window {
             return;
         }
         if owner == NONE {
-            // The source let go: a drag it never dropped is over.
             if x.inc.is_some() && !dragging {
                 self.xdnd_in_end();
             }
             return;
         }
-        let (Some(origin), None, false) = (pressed, x.inc.as_ref(), dragging) else { return };
-        let Ok(geometry) = x.conn.get_geometry(x.root).map_err(ReplyError::from).and_then(|c| c.reply()) else { return };
-        let cover = ConfigureWindowAux::new().x(0).y(0).width(u32::from(geometry.width)).height(u32::from(geometry.height)).stack_mode(StackMode::ABOVE);
+        let (Some(origin), None, false) = (pressed, x.inc.as_ref(), dragging) else {
+            return;
+        };
+        let Ok(geometry) = x
+            .conn
+            .get_geometry(x.root)
+            .map_err(ReplyError::from)
+            .and_then(|c| c.reply())
+        else {
+            return;
+        };
+        let cover = ConfigureWindowAux::new()
+            .x(0)
+            .y(0)
+            .width(u32::from(geometry.width))
+            .height(u32::from(geometry.height))
+            .stack_mode(StackMode::ABOVE);
         let _ = x.conn.configure_window(x.proxy, &cover);
         let _ = x.conn.map_window(x.proxy);
         let _ = x.conn.flush();
@@ -453,12 +580,20 @@ impl State {
         }
         let source = d[0];
         let atoms: Vec<Atom> = if d[1] & 1 == 1 {
-            let list = x.conn.get_property(false, source, x.atoms.XdndTypeList, AtomEnum::ATOM, 0, 256).map_err(ReplyError::from).and_then(|c| c.reply());
-            list.ok().and_then(|l| l.value32().map(|v| v.collect())).unwrap_or_default()
+            let list = x
+                .conn
+                .get_property(false, source, x.atoms.XdndTypeList, AtomEnum::ATOM, 0, 256)
+                .map_err(ReplyError::from)
+                .and_then(|c| c.reply());
+            list.ok()
+                .and_then(|l| l.value32().map(|v| v.collect()))
+                .unwrap_or_default()
         } else {
             d[2..].iter().copied().filter(|a| *a != NONE).collect()
         };
-        let Ok((mime_types, by_mime)) = x.names_of(&atoms) else { return };
+        let Ok((mime_types, by_mime)) = x.names_of(&atoms) else {
+            return;
+        };
         let Some(i) = x.inc.as_mut() else { return };
         let first = i.source == NONE;
         i.source = source;
@@ -482,7 +617,9 @@ impl State {
             Some(DropAction::Ask) => DndAction::Ask,
             _ => DndAction::Copy,
         };
-        let Some(i) = x.inc.as_mut().filter(|i| i.source == d[0]) else { return };
+        let Some(i) = x.inc.as_mut().filter(|i| i.source == d[0]) else {
+            return;
+        };
         i.asked = asked;
         i.told = None;
         self.xdnd_in_status();
@@ -493,7 +630,9 @@ impl State {
     pub(crate) fn xdnd_in_status(&mut self) {
         let choice = self.drag_x11_source_choice();
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(i) = x.inc.as_mut().filter(|i| i.source != NONE) else { return };
+        let Some(i) = x.inc.as_mut().filter(|i| i.source != NONE) else {
+            return;
+        };
         let choice = choice.filter(|_| !i.refused);
         let atom = match choice {
             Some(DropAction::Copy) => x.atoms.XdndActionCopy,
@@ -523,7 +662,11 @@ impl State {
                 Some(DropAction::Copy) => x.atoms.XdndActionCopy,
                 None => NONE,
             };
-            let _ = x.message(i.source, x.atoms.XdndFinished, [x.proxy, u32::from(performed), atom, 0, 0]);
+            let _ = x.message(
+                i.source,
+                x.atoms.XdndFinished,
+                [x.proxy, u32::from(performed), atom, 0, 0],
+            );
         }
         self.xdnd_in_end();
     }
@@ -567,7 +710,11 @@ impl State {
 
     /// What the X11 window under a drag said (its last `XdndStatus`): an action when it takes it.
     pub(crate) fn xdnd_out_choice(&self) -> Option<DropAction> {
-        self.xdnd.as_ref().and_then(|x| x.out.as_ref()).filter(|o| o.accepted && !o.dropped).and_then(|o| o.action)
+        self.xdnd
+            .as_ref()
+            .and_then(|x| x.out.as_ref())
+            .filter(|o| o.accepted && !o.dropped)
+            .and_then(|o| o.action)
     }
 
     /// Keeps the X11 source asking: Xwayland's pointer, held on its window, moves a pixel and
@@ -579,10 +726,24 @@ impl State {
         }) else {
             return;
         };
-        let (Some(ptr), Some(wl)) = (self.seat.get_pointer(), self.wl(origin)) else { return };
-        let location = if nudged { at + smithay::utils::Point::from((1.0, 0.0)) } else { at };
-        let event = smithay::input::pointer::MotionEvent { location, serial: smithay::utils::SERIAL_COUNTER.next_serial(), time: 0 };
-        ptr.motion(self, Some((wl, smithay::utils::Point::from((0.0, 0.0)))), &event);
+        let (Some(ptr), Some(wl)) = (self.seat.get_pointer(), self.wl(origin)) else {
+            return;
+        };
+        let location = if nudged {
+            at + smithay::utils::Point::from((1.0, 0.0))
+        } else {
+            at
+        };
+        let event = smithay::input::pointer::MotionEvent {
+            location,
+            serial: smithay::utils::SERIAL_COUNTER.next_serial(),
+            time: 0,
+        };
+        ptr.motion(
+            self,
+            Some((wl, smithay::utils::Point::from((0.0, 0.0)))),
+            &event,
+        );
         ptr.frame(self);
     }
 
@@ -590,23 +751,42 @@ impl State {
     /// its pipe, after the conversions before it.
     pub(crate) fn xdnd_fetch(&mut self, mime_type: &str, fd: OwnedFd) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(atom) = x.inc.as_ref().and_then(|i| i.atoms.get(mime_type).copied()) else { return };
+        let Some(atom) = x.inc.as_ref().and_then(|i| i.atoms.get(mime_type).copied()) else {
+            return;
+        };
         if x.fetches.len() >= MAX_SENDS {
             return;
         }
         let _ = rustix::fs::fcntl_setfl(&fd, rustix::fs::OFlags::NONBLOCK);
-        x.fetches.push_back(Fetch { atom, fd, asked: false, incr: false, ended: false, pending: Vec::new(), deadline: Instant::now() + PATIENCE, token: None });
+        x.fetches.push_back(Fetch {
+            atom,
+            fd,
+            asked: false,
+            incr: false,
+            ended: false,
+            pending: Vec::new(),
+            deadline: Instant::now() + PATIENCE,
+            token: None,
+        });
         self.xdnd_fetch_next();
     }
 
     /// Starts the first conversion waiting.
     fn xdnd_fetch_next(&mut self) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(f) = x.fetches.front_mut().filter(|f| !f.asked) else { return };
+        let Some(f) = x.fetches.front_mut().filter(|f| !f.asked) else {
+            return;
+        };
         f.asked = true;
         f.deadline = Instant::now() + PATIENCE;
         let atom = f.atom;
-        let _ = x.conn.convert_selection(x.proxy, x.atoms.XdndSelection, atom, x.atoms._LINCE_XDND_IN, CURRENT_TIME);
+        let _ = x.conn.convert_selection(
+            x.proxy,
+            x.atoms.XdndSelection,
+            atom,
+            x.atoms._LINCE_XDND_IN,
+            CURRENT_TIME,
+        );
         let _ = x.conn.flush();
         x.arm();
     }
@@ -622,9 +802,22 @@ impl State {
             self.xdnd_fetch_done();
             return;
         }
-        let reply = x.conn.get_property(true, x.proxy, x.atoms._LINCE_XDND_IN, AtomEnum::ANY, 0, (MAX_DATA / 4) as u32).map_err(ReplyError::from).and_then(|c| c.reply());
+        let reply = x
+            .conn
+            .get_property(
+                true,
+                x.proxy,
+                x.atoms._LINCE_XDND_IN,
+                AtomEnum::ANY,
+                0,
+                (MAX_DATA / 4) as u32,
+            )
+            .map_err(ReplyError::from)
+            .and_then(|c| c.reply());
         let incr = x.atoms.INCR;
-        let Some(f) = x.fetches.front_mut() else { return };
+        let Some(f) = x.fetches.front_mut() else {
+            return;
+        };
         match reply {
             Ok(r) if r.type_ == incr => {
                 f.incr = true;
@@ -646,8 +839,21 @@ impl State {
         if x.fetches.front().is_none_or(|f| !f.incr || f.ended) {
             return;
         }
-        let reply = x.conn.get_property(true, x.proxy, x.atoms._LINCE_XDND_IN, AtomEnum::ANY, 0, (MAX_DATA / 4) as u32).map_err(ReplyError::from).and_then(|c| c.reply());
-        let Some(f) = x.fetches.front_mut() else { return };
+        let reply = x
+            .conn
+            .get_property(
+                true,
+                x.proxy,
+                x.atoms._LINCE_XDND_IN,
+                AtomEnum::ANY,
+                0,
+                (MAX_DATA / 4) as u32,
+            )
+            .map_err(ReplyError::from)
+            .and_then(|c| c.reply());
+        let Some(f) = x.fetches.front_mut() else {
+            return;
+        };
         match reply {
             Ok(r) if r.value.is_empty() => f.ended = true,
             Ok(r) if f.pending.len() + r.value.len() <= MAX_DATA => {
@@ -669,7 +875,9 @@ impl State {
     /// the conversion once everything has gone after the last piece.
     fn xdnd_fetch_write(&mut self) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(f) = x.fetches.front_mut() else { return };
+        let Some(f) = x.fetches.front_mut() else {
+            return;
+        };
         while !f.pending.is_empty() {
             match rustix::io::write(&f.fd, &f.pending) {
                 Ok(n) => {
@@ -680,7 +888,13 @@ impl State {
                     if f.token.is_none() {
                         let dup = rustix::io::dup(&f.fd).ok();
                         let source = dup.map(|fd| Generic::new(fd, Interest::WRITE, Mode::Level));
-                        let token = source.and_then(|s| self.loop_handle.insert_source(s, |_, _, state: &mut State| Ok(state.xdnd_fetch_writable())).ok());
+                        let token = source.and_then(|s| {
+                            self.loop_handle
+                                .insert_source(s, |_, _, state: &mut State| {
+                                    Ok(state.xdnd_fetch_writable())
+                                })
+                                .ok()
+                        });
                         if let Some(f) = self.xdnd.as_mut().and_then(|x| x.fetches.front_mut()) {
                             f.token = token;
                         }
@@ -700,17 +914,20 @@ impl State {
 
     /// The reader's pipe takes more.
     fn xdnd_fetch_writable(&mut self) -> PostAction {
-        let Some(f) = self.xdnd.as_mut().and_then(|x| x.fetches.front_mut()) else { return PostAction::Remove };
+        let Some(f) = self.xdnd.as_mut().and_then(|x| x.fetches.front_mut()) else {
+            return PostAction::Remove;
+        };
         f.token = None;
         self.xdnd_fetch_write();
-        // Registered again if it filled up once more (a new registration).
         PostAction::Remove
     }
 
     /// The first conversion is over: its pipe closes (the reader sees the end) and the next goes.
     fn xdnd_fetch_done(&mut self) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(f) = x.fetches.pop_front() else { return };
+        let Some(f) = x.fetches.pop_front() else {
+            return;
+        };
         x.arm();
         if let Some(token) = f.token {
             self.loop_handle.remove(token);
@@ -724,23 +941,41 @@ impl State {
     fn xdnd_expire(&mut self) {
         let now = Instant::now();
         let Some(x) = self.xdnd.as_mut() else { return };
-        let late: Vec<u64> = x.sends.iter().filter(|(_, s)| s.deadline <= now).map(|(id, _)| *id).collect();
+        let late: Vec<u64> = x
+            .sends
+            .iter()
+            .filter(|(_, s)| s.deadline <= now)
+            .map(|(id, _)| *id)
+            .collect();
         for id in late {
             self.xdnd_give_up(id);
         }
         let Some(x) = self.xdnd.as_mut() else { return };
-        if x.out.as_ref().is_some_and(|o| o.deadline.is_some_and(|d| d <= now)) {
+        if x.out
+            .as_ref()
+            .is_some_and(|o| o.deadline.is_some_and(|d| d <= now))
+        {
             x.out = None;
-            let _ = x.conn.set_selection_owner(NONE, x.atoms.XdndSelection, CURRENT_TIME);
+            let _ = x
+                .conn
+                .set_selection_owner(NONE, x.atoms.XdndSelection, CURRENT_TIME);
             let _ = x.conn.flush();
             self.drag_x11_finished(false, None);
         }
-        // A conversion the X11 source never answers: its reader sees the end.
-        if self.xdnd.as_ref().and_then(|x| x.fetches.front()).is_some_and(|f| f.deadline <= now) {
+        if self
+            .xdnd
+            .as_ref()
+            .and_then(|x| x.fetches.front())
+            .is_some_and(|f| f.deadline <= now)
+        {
             self.xdnd_fetch_done();
         }
-        // An X11 drag that never entered the proxy, or whose drop never made progress.
-        if self.xdnd.as_ref().and_then(|x| x.inc.as_ref()).is_some_and(|i| i.deadline.is_some_and(|d| d <= now)) {
+        if self
+            .xdnd
+            .as_ref()
+            .and_then(|x| x.inc.as_ref())
+            .is_some_and(|i| i.deadline.is_some_and(|d| d <= now))
+        {
             if self.drag_active() {
                 self.drag_cancel();
             }
@@ -754,10 +989,19 @@ impl State {
 
     /// A drag of `mime_types` entered X11 window `surface` at surface point `p`: the compositor
     /// takes `XdndSelection` and enters it, if it takes drops.
-    pub(crate) fn xdnd_enter(&mut self, surface: SurfaceId, p: [f64; 2], mime_types: &[String], actions: DndAction) {
-        let Some(window) = self.x11_rec_of_surface(surface).map(|r| r.window.window_id()) else { return };
-        // A drop on an X11 window still waiting for its program ends, refused, when a new drag
-        // reaches one.
+    pub(crate) fn xdnd_enter(
+        &mut self,
+        surface: SurfaceId,
+        p: [f64; 2],
+        mime_types: &[String],
+        actions: DndAction,
+    ) {
+        let Some(window) = self
+            .x11_rec_of_surface(surface)
+            .map(|r| r.window.window_id())
+        else {
+            return;
+        };
         if let Some(x) = self.xdnd.as_mut()
             && x.out.take_if(|o| o.dropped).is_some()
         {
@@ -765,29 +1009,78 @@ impl State {
             self.drag_x11_finished(false, None);
         }
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Ok(Some((dest, version))) = x.aware(window) else { return };
-        let Ok(types) = x.atoms_of(mime_types) else { return };
-        // An X11 program's drag keeps `XdndSelection`: the X11 target reads it from the source.
+        let Ok(Some((dest, version))) = x.aware(window) else {
+            return;
+        };
+        let Ok(types) = x.atoms_of(mime_types) else {
+            return;
+        };
         if x.inc.is_none() {
-            let _ = x.conn.set_selection_owner(x.window, x.atoms.XdndSelection, CURRENT_TIME);
+            let _ = x
+                .conn
+                .set_selection_owner(x.window, x.atoms.XdndSelection, CURRENT_TIME);
         }
         let many = types.len() > 3;
         if many {
-            let _ = x.conn.change_property32(PropMode::REPLACE, x.window, x.atoms.XdndTypeList, AtomEnum::ATOM, &types);
+            let _ = x.conn.change_property32(
+                PropMode::REPLACE,
+                x.window,
+                x.atoms.XdndTypeList,
+                AtomEnum::ATOM,
+                &types,
+            );
         }
-        let t = |i: usize| if many { 0 } else { types.get(i).copied().unwrap_or(0) };
-        let _ = x.message(dest, x.atoms.XdndEnter, [x.window, (version << 24) | u32::from(many), t(0), t(1), t(2)]);
-        x.out = Some(Out { window, dest, surface, version, mime_types: mime_types.to_vec(), actions, accepted: false, action: None, dropped: false, deadline: None });
+        let t = |i: usize| {
+            if many {
+                0
+            } else {
+                types.get(i).copied().unwrap_or(0)
+            }
+        };
+        let _ = x.message(
+            dest,
+            x.atoms.XdndEnter,
+            [
+                x.window,
+                (version << 24) | u32::from(many),
+                t(0),
+                t(1),
+                t(2),
+            ],
+        );
+        x.out = Some(Out {
+            window,
+            dest,
+            surface,
+            version,
+            mime_types: mime_types.to_vec(),
+            actions,
+            accepted: false,
+            action: None,
+            dropped: false,
+            deadline: None,
+        });
         self.xdnd_position(p);
     }
 
     /// The drag moved over the X11 window it is over.
     pub(crate) fn xdnd_position(&mut self, p: [f64; 2]) {
-        let origin = self.xdnd.as_ref().and_then(|x| x.out.as_ref()).and_then(|o| self.x11_rec_of_surface(o.surface)).map(|r| r.window.geometry().loc);
+        let origin = self
+            .xdnd
+            .as_ref()
+            .and_then(|x| x.out.as_ref())
+            .and_then(|o| self.x11_rec_of_surface(o.surface))
+            .map(|r| r.window.geometry().loc);
         let Some(x) = self.xdnd.as_ref() else { return };
-        let (Some(o), Some(origin)) = (x.out.as_ref(), origin) else { return };
+        let (Some(o), Some(origin)) = (x.out.as_ref(), origin) else {
+            return;
+        };
         let at = packed(origin.x + p[0] as i32, origin.y + p[1] as i32);
-        let _ = x.message(o.dest, x.atoms.XdndPosition, [x.window, 0, at, CURRENT_TIME, x.action_atom(o.actions)]);
+        let _ = x.message(
+            o.dest,
+            x.atoms.XdndPosition,
+            [x.window, 0, at, CURRENT_TIME, x.action_atom(o.actions)],
+        );
         let _ = x.conn.flush();
     }
 
@@ -803,8 +1096,12 @@ impl State {
     /// The drag was released over the X11 window: dropped there when the program accepted it
     /// (`true`; its `XdndFinished` ends it), else left.
     pub(crate) fn xdnd_drop(&mut self) -> bool {
-        let Some(x) = self.xdnd.as_mut() else { return false };
-        let Some(o) = x.out.as_mut() else { return false };
+        let Some(x) = self.xdnd.as_mut() else {
+            return false;
+        };
+        let Some(o) = x.out.as_mut() else {
+            return false;
+        };
         if !o.accepted {
             let dest = o.dest;
             x.out = None;
@@ -823,35 +1120,79 @@ impl State {
 
     /// An X11 event, before Smithay's window manager sees it: XDND's are taken here.
     pub(crate) fn xdnd_event(&mut self, event: &XEvent) -> bool {
-        let Some(x) = self.xdnd.as_ref() else { return false };
-        let (window, selection, status, finished) = (x.window, x.atoms.XdndSelection, x.atoms.XdndStatus, x.atoms.XdndFinished);
-        let (proxy, enter, position, leave, fetched) = (x.proxy, x.atoms.XdndEnter, x.atoms.XdndPosition, x.atoms.XdndLeave, x.atoms._LINCE_XDND_IN);
+        let Some(x) = self.xdnd.as_ref() else {
+            return false;
+        };
+        let (window, selection, status, finished) = (
+            x.window,
+            x.atoms.XdndSelection,
+            x.atoms.XdndStatus,
+            x.atoms.XdndFinished,
+        );
+        let (proxy, enter, position, leave, fetched) = (
+            x.proxy,
+            x.atoms.XdndEnter,
+            x.atoms.XdndPosition,
+            x.atoms.XdndLeave,
+            x.atoms._LINCE_XDND_IN,
+        );
         let drop_ = x.atoms.XdndDrop;
         match event {
-            XEvent::XfixesSelectionNotify(n) if n.selection == selection => self.xdnd_owner_changed(n.owner),
-            XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == enter => self.xdnd_in_enter(m.data.as_data32()),
-            XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == position => self.xdnd_in_position(m.data.as_data32()),
+            XEvent::XfixesSelectionNotify(n) if n.selection == selection => {
+                self.xdnd_owner_changed(n.owner)
+            }
+            XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == enter => {
+                self.xdnd_in_enter(m.data.as_data32())
+            }
+            XEvent::ClientMessage(m)
+                if m.window == proxy && m.format == 32 && m.type_ == position =>
+            {
+                self.xdnd_in_position(m.data.as_data32())
+            }
             XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == leave => {
-                // The source left or gave up before a drop: the drag ends unless it was released.
-                if self.xdnd.as_ref().and_then(|x| x.inc.as_ref()).is_some_and(|i| i.deadline.is_none()) && self.drag_active() {
+                if self
+                    .xdnd
+                    .as_ref()
+                    .and_then(|x| x.inc.as_ref())
+                    .is_some_and(|i| i.deadline.is_none())
+                    && self.drag_active()
+                {
                     self.drag_cancel();
                 }
             }
-            // The source's drop follows the release the Stage routed, which dropped already.
-            XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == drop_ => {}
-            XEvent::SelectionNotify(n) if n.requestor == proxy && n.selection == selection => self.xdnd_fetched(n.property),
+            XEvent::ClientMessage(m) if m.window == proxy && m.format == 32 && m.type_ == drop_ => {
+            }
+            XEvent::SelectionNotify(n) if n.requestor == proxy && n.selection == selection => {
+                self.xdnd_fetched(n.property)
+            }
             XEvent::PropertyNotify(n) if n.window == proxy && n.atom == fetched => {
                 if n.state == Property::NEW_VALUE {
                     self.xdnd_fetch_piece();
                 }
             }
-            XEvent::ClientMessage(m) if m.window == window && m.format == 32 && m.type_ == status => self.xdnd_status(m.data.as_data32()),
-            XEvent::ClientMessage(m) if m.window == window && m.format == 32 && m.type_ == finished => self.xdnd_finished(m.data.as_data32()),
-            XEvent::SelectionRequest(r) if r.owner == window && r.selection == selection => self.xdnd_request(*r),
+            XEvent::ClientMessage(m)
+                if m.window == window && m.format == 32 && m.type_ == status =>
+            {
+                self.xdnd_status(m.data.as_data32())
+            }
+            XEvent::ClientMessage(m)
+                if m.window == window && m.format == 32 && m.type_ == finished =>
+            {
+                self.xdnd_finished(m.data.as_data32())
+            }
+            XEvent::SelectionRequest(r) if r.owner == window && r.selection == selection => {
+                self.xdnd_request(*r)
+            }
             XEvent::SelectionClear(c) if c.owner == window && c.selection == selection => {}
             XEvent::PropertyNotify(n) if n.state == Property::DELETE => {
-                let incr = |s: &Send| s.incr.is_some() && s.request.requestor == n.window && s.request.property == n.atom;
-                let Some(id) = x.sends.iter().find(|(_, s)| incr(s)).map(|(id, _)| *id) else { return false };
+                let incr = |s: &Send| {
+                    s.incr.is_some()
+                        && s.request.requestor == n.window
+                        && s.request.property == n.atom
+                };
+                let Some(id) = x.sends.iter().find(|(_, s)| incr(s)).map(|(id, _)| *id) else {
+                    return false;
+                };
                 self.xdnd_piece(id);
             }
             _ => return false,
@@ -863,10 +1204,19 @@ impl State {
     fn xdnd_status(&mut self, d: [u32; 5]) {
         let Some(x) = self.xdnd.as_mut() else { return };
         let told = x.action_of(d[4]);
-        let Some(o) = x.out.as_mut().filter(|o| !o.dropped && (d[0] == o.window || d[0] == o.dest)) else { return };
+        let Some(o) = x
+            .out
+            .as_mut()
+            .filter(|o| !o.dropped && (d[0] == o.window || d[0] == o.dest))
+        else {
+            return;
+        };
         let accepted = d[1] & 1 == 1;
-        // Before version 2 the action is not told: a copy.
-        let action = if o.version >= 2 { told } else { Some(DropAction::Copy) };
+        let action = if o.version >= 2 {
+            told
+        } else {
+            Some(DropAction::Copy)
+        };
         let action = action.filter(|_| accepted);
         let changed = (o.accepted, o.action) != (accepted, action);
         o.accepted = accepted && action.is_some();
@@ -881,9 +1231,17 @@ impl State {
     /// The X11 program has the data of a drop: the drag's source is told.
     fn xdnd_finished(&mut self, d: [u32; 5]) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(o) = x.out.take_if(|o| o.dropped && (d[0] == o.window || d[0] == o.dest)) else { return };
-        // Before version 5 the result is not told: what the status said.
-        let (performed, action) = if o.version >= 5 { (d[1] & 1 == 1, x.action_of(d[2]).or(o.action)) } else { (true, o.action) };
+        let Some(o) = x
+            .out
+            .take_if(|o| o.dropped && (d[0] == o.window || d[0] == o.dest))
+        else {
+            return;
+        };
+        let (performed, action) = if o.version >= 5 {
+            (d[1] & 1 == 1, x.action_of(d[2]).or(o.action))
+        } else {
+            (true, o.action)
+        };
         x.arm();
         self.drag_x11_finished(performed, action.filter(|_| performed));
     }
@@ -892,20 +1250,35 @@ impl State {
     /// source into a pipe, read here without blocking and written to its property.
     fn xdnd_request(&mut self, r: SelectionRequestEvent) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        // Obsolete clients name no property: the target is the property.
-        let property = if r.property == NONE { r.target } else { r.property };
+        let property = if r.property == NONE {
+            r.target
+        } else {
+            r.property
+        };
         let r = SelectionRequestEvent { property, ..r };
         x.progress();
-        let mime_types = x.out.as_ref().map(|o| o.mime_types.clone()).unwrap_or_default();
+        let mime_types = x
+            .out
+            .as_ref()
+            .map(|o| o.mime_types.clone())
+            .unwrap_or_default();
         if r.target == x.atoms.TARGETS {
             let mut list = vec![x.atoms.TARGETS];
             list.extend(x.atoms_of(&mime_types).unwrap_or_default());
-            let _ = x.conn.change_property32(PropMode::REPLACE, r.requestor, property, AtomEnum::ATOM, &list);
+            let _ = x.conn.change_property32(
+                PropMode::REPLACE,
+                r.requestor,
+                property,
+                AtomEnum::ATOM,
+                &list,
+            );
             let _ = x.notify(&r, property);
             let _ = x.conn.flush();
             return;
         }
-        let mime = x.mime_for(r.target, &mime_types).filter(|_| x.sends.len() < MAX_SENDS);
+        let mime = x
+            .mime_for(r.target, &mime_types)
+            .filter(|_| x.sends.len() < MAX_SENDS);
         let Some(mime) = mime else {
             let _ = x.notify(&r, NONE);
             let _ = x.conn.flush();
@@ -920,14 +1293,28 @@ impl State {
         let _ = rustix::fs::fcntl_setfl(&read, rustix::fs::OFlags::NONBLOCK);
         let id = x.next_send;
         x.next_send += 1;
-        x.sends.insert(id, Send { request: r, data: Vec::new(), read: false, incr: None, deadline: Instant::now() + PATIENCE, token: None });
+        x.sends.insert(
+            id,
+            Send {
+                request: r,
+                data: Vec::new(),
+                read: false,
+                incr: None,
+                deadline: Instant::now() + PATIENCE,
+                token: None,
+            },
+        );
         x.arm();
         if !self.drag_data_to(mime, write) {
             self.xdnd_give_up(id);
             return;
         }
         let source = Generic::new(read, Interest::READ, Mode::Level);
-        match self.loop_handle.insert_source(source, move |_, fd, state: &mut State| Ok(state.xdnd_read(id, fd.as_fd()))) {
+        match self
+            .loop_handle
+            .insert_source(source, move |_, fd, state: &mut State| {
+                Ok(state.xdnd_read(id, fd.as_fd()))
+            }) {
             Ok(token) => {
                 if let Some(s) = self.xdnd.as_mut().and_then(|x| x.sends.get_mut(&id)) {
                     s.token = Some(token);
@@ -942,7 +1329,9 @@ impl State {
     fn xdnd_read(&mut self, id: u64, fd: std::os::fd::BorrowedFd<'_>) -> PostAction {
         let mut buf = [0u8; 64 * 1024];
         loop {
-            let Some(s) = self.xdnd.as_mut().and_then(|x| x.sends.get_mut(&id)) else { return PostAction::Remove };
+            let Some(s) = self.xdnd.as_mut().and_then(|x| x.sends.get_mut(&id)) else {
+                return PostAction::Remove;
+            };
             match rustix::io::read(fd, &mut buf) {
                 Ok(0) => break,
                 Ok(n) if s.data.len() + n <= MAX_DATA => {
@@ -957,7 +1346,6 @@ impl State {
                     return PostAction::Continue;
                 }
                 Err(rustix::io::Errno::INTR) => continue,
-                // Too much, or the pipe failed: this source is ending, its registration with it.
                 Ok(_) | Err(_) => {
                     s.token = None;
                     self.xdnd_give_up(id);
@@ -975,24 +1363,36 @@ impl State {
     /// Transfer `id` has all its data: one property, or the first answer of `INCR`.
     fn xdnd_deliver(&mut self, id: u64) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(s) = x.sends.get_mut(&id) else { return };
+        let Some(s) = x.sends.get_mut(&id) else {
+            return;
+        };
         s.read = true;
         let r = s.request;
         if s.data.len() <= PIECE {
             let data = std::mem::take(&mut s.data);
             x.sends.remove(&id);
-            let _ = x.conn.change_property8(PropMode::REPLACE, r.requestor, r.property, r.target, &data);
+            let _ = x.conn.change_property8(
+                PropMode::REPLACE,
+                r.requestor,
+                r.property,
+                r.target,
+                &data,
+            );
             let _ = x.notify(&r, r.property);
             let _ = x.conn.flush();
             x.progress();
             x.arm();
             return;
         }
-        // In pieces: the requestor deletes the property after each, and hears of each.
         s.incr = Some(0);
         s.deadline = Instant::now() + PATIENCE;
         let len = u32::try_from(s.data.len()).unwrap_or(u32::MAX);
-        let mask = x.conn.get_window_attributes(r.requestor).ok().and_then(|c| c.reply().ok()).map(|a| a.your_event_mask);
+        let mask = x
+            .conn
+            .get_window_attributes(r.requestor)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|a| a.your_event_mask);
         let Some(mask) = mask else {
             x.sends.remove(&id);
             let _ = x.notify(&r, NONE);
@@ -1000,8 +1400,17 @@ impl State {
             x.arm();
             return;
         };
-        let _ = x.conn.change_window_attributes(r.requestor, &ChangeWindowAttributesAux::new().event_mask(mask | EventMask::PROPERTY_CHANGE));
-        let _ = x.conn.change_property32(PropMode::REPLACE, r.requestor, r.property, x.atoms.INCR, &[len]);
+        let _ = x.conn.change_window_attributes(
+            r.requestor,
+            &ChangeWindowAttributesAux::new().event_mask(mask | EventMask::PROPERTY_CHANGE),
+        );
+        let _ = x.conn.change_property32(
+            PropMode::REPLACE,
+            r.requestor,
+            r.property,
+            x.atoms.INCR,
+            &[len],
+        );
         let _ = x.notify(&r, r.property);
         let _ = x.conn.flush();
     }
@@ -1009,8 +1418,12 @@ impl State {
     /// The requestor took the last piece of transfer `id`: the next, or the empty one that ends it.
     fn xdnd_piece(&mut self, id: u64) {
         let Some(x) = self.xdnd.as_mut() else { return };
-        let Some(s) = x.sends.get_mut(&id) else { return };
-        let (Some(at), true) = (s.incr, s.read) else { return };
+        let Some(s) = x.sends.get_mut(&id) else {
+            return;
+        };
+        let (Some(at), true) = (s.incr, s.read) else {
+            return;
+        };
         let r = s.request;
         let end = (at + PIECE).min(s.data.len());
         let piece = s.data[at..end].to_vec();
@@ -1020,7 +1433,9 @@ impl State {
             s.incr = Some(end);
             s.deadline = Instant::now() + PATIENCE;
         }
-        let _ = x.conn.change_property8(PropMode::REPLACE, r.requestor, r.property, r.target, &piece);
+        let _ =
+            x.conn
+                .change_property8(PropMode::REPLACE, r.requestor, r.property, r.target, &piece);
         let _ = x.conn.flush();
         x.progress();
         x.arm();
@@ -1041,4 +1456,3 @@ impl State {
         }
     }
 }
-

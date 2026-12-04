@@ -33,29 +33,52 @@ fn write_ppm(name: &str, bgra: &[u8]) {
     for px in bgra.as_chunks::<4>().0 {
         out.extend_from_slice(&[px[2], px[1], px[0]]);
     }
-    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name), out);
+    let _ = std::fs::write(
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name),
+        out,
+    );
 }
 
 fn frame(stage: &mut DeviceStage) -> Vec<u8> {
-    assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(20)), "the Stage settles");
+    assert!(
+        stage.settle(Duration::from_millis(60), Duration::from_secs(20)),
+        "the Stage settles"
+    );
     stage.snapshot(0).expect("an image")
 }
 
 /// Pixels of `[x0, x1) × [y0, y1)` brighter than anything but the title (any channel above 120).
 fn lit(img: &[u8], [x0, y0, x1, y1]: [u32; 4]) -> usize {
-    (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| px(img, x, y).iter().any(|&c| c > 120)).count()
+    (y0..y1)
+        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+        .filter(|&(x, y)| px(img, x, y).iter().any(|&c| c > 120))
+        .count()
 }
 
 #[test]
 fn a_dormant_cards_title_is_drawn_light_on_its_box_and_cut_at_its_edge() {
     let (stage_ends, mut content, _dynamics) = lince_wire::channels().unwrap();
-    let outputs = vec![HeadlessOutput { name: "M".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
-    // The owner fills the view: 400 × 240 from the world origin, at zoom 1 device = world.
+    let outputs = vec![HeadlessOutput {
+        name: "M".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, |s| {
         let ws = s.add_workspace();
         let view = s.add_view(0, ws);
         s.set_camera(view, [200.0, 120.0], 1.0);
-        let owner = s.add_item(ws, Pose::flat(200.0, 120.0), [200.0, 120.0, 0.0], 0xFF10_1010, Authority::Authored).unwrap();
+        let owner = s
+            .add_item(
+                ws,
+                Pose::flat(200.0, 120.0),
+                [200.0, 120.0, 0.0],
+                0xFF10_1010,
+                Authority::Authored,
+            )
+            .unwrap();
         (view, owner)
     });
     let (mut stage, _grants, (view, owner)) = match started {
@@ -66,12 +89,30 @@ fn a_dormant_cards_title_is_drawn_light_on_its_box_and_cut_at_its_edge() {
         }
         Err(e) => panic!("{e}"),
     };
-    // One card of 200 × 60 whose title is far longer than its box.
     let title = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
-    let row = SpawnRow { key: 1, record: 1, order: 0, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: title.into(), colour: 0xFF30_3030 };
-    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
-    txn.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::grid(1, 200.0, 16.0) });
-    txn.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row], mode: SpawnMode::AtSource });
+    let row = SpawnRow {
+        key: 1,
+        record: 1,
+        order: 0,
+        group: [NO_GROUP, NO_GROUP],
+        size: [200.0, 60.0],
+        title: title.into(),
+        colour: 0xFF30_3030,
+    };
+    let mut txn = Box::new(Txn {
+        turn: 1,
+        ..Default::default()
+    });
+    txn.shell.push(ShellRequest::Arrange {
+        owner,
+        arrangement: Arrangement::grid(1, 200.0, 16.0),
+    });
+    txn.shell.push(ShellRequest::Spawn {
+        owner,
+        batch: 1,
+        rows: vec![row],
+        mode: SpawnMode::AtSource,
+    });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -84,25 +125,47 @@ fn a_dormant_cards_title_is_drawn_light_on_its_box_and_cut_at_its_edge() {
         std::thread::sleep(Duration::from_millis(1));
     }
 
-    // Zoom 1: the card at the owner's inset, device 12–212 × 12–72. The label's line (11 px at
-    // 4, 2 from the corner) lies in rows 14–26.
     let img = frame(&mut stage);
     write_ppm("titles-zoom1.ppm", &img);
-    assert!(near(px(&img, 112, 66), CARD, 4), "the card's box below its title: {:?}", px(&img, 112, 66));
-    assert!(near(px(&img, 300, 120), OWNER, 4), "the owner beside it: {:?}", px(&img, 300, 120));
+    assert!(
+        near(px(&img, 112, 66), CARD, 4),
+        "the card's box below its title: {:?}",
+        px(&img, 112, 66)
+    );
+    assert!(
+        near(px(&img, 300, 120), OWNER, 4),
+        "the owner beside it: {:?}",
+        px(&img, 300, 120)
+    );
     let inside = lit(&img, [14, 13, 211, 28]);
-    assert!(inside > 300, "the title is drawn light on the box: {inside} lit px");
-    assert_eq!(lit(&img, [213, 10, 400, 30]), 0, "nothing of the title past the box's right edge");
-    assert_eq!(lit(&img, [12, 30, 212, 72]), 0, "one line, nothing below it");
+    assert!(
+        inside > 300,
+        "the title is drawn light on the box: {inside} lit px"
+    );
+    assert_eq!(
+        lit(&img, [213, 10, 400, 30]),
+        0,
+        "nothing of the title past the box's right edge"
+    );
+    assert_eq!(
+        lit(&img, [12, 30, 212, 72]),
+        0,
+        "one line, nothing below it"
+    );
 
-    // Zoom 0.3 with the world's origin at the view's corner: the box is 60 × 18 device px, the
-    // label still 11 px and cut at 60.
-    stage.send(StageCtl::Camera { view, centre: [200.0 / 0.3, 120.0 / 0.3], zoom: 0.3 });
+    stage.send(StageCtl::Camera {
+        view,
+        centre: [200.0 / 0.3, 120.0 / 0.3],
+        zoom: 0.3,
+    });
     let img = frame(&mut stage);
     write_ppm("titles-zoom03.ppm", &img);
-    // Device = world × 0.3: the card at 3.6–63.6 × 3.6–21.6.
     let inside = lit(&img, [5, 4, 63, 21]);
     assert!(inside > 60, "the title on the small box: {inside} lit px");
-    assert_eq!(lit(&img, [66, 0, 400, 40]), 0, "cut at the small box's edge");
+    assert_eq!(
+        lit(&img, [66, 0, 400, 40]),
+        0,
+        "cut at the small box's edge"
+    );
     stage.stop().unwrap();
 }

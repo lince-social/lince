@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: fn contains, fn placements, fn refuse_automation_assignment.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 21, 24, 123, 189,
-//   191, 231, 269, 356.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   7.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 7.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use crate::area_transition::{QuantityOperation, RecordChanges};
@@ -116,7 +106,7 @@ impl Engine {
             }
         }
         if !changes.assign.is_empty() || !changes.unassign.is_empty() {
-            let predicate = store::vocabulary::feature_write_on(tx,"assignment").await?;
+            let predicate = store::vocabulary::feature_write_on(tx, "assignment").await?;
             for (people, add) in [(&changes.assign, true), (&changes.unassign, false)] {
                 for person in people {
                     if !grants
@@ -314,7 +304,7 @@ impl Engine {
         )
         .await?;
         if !canonical.assign.is_empty() || !canonical.unassign.is_empty() {
-            let predicate = store::vocabulary::feature_write_on(tx,"assignment").await?;
+            let predicate = store::vocabulary::feature_write_on(tx, "assignment").await?;
             for person in &canonical.unassign {
                 let assertions: Vec<String> = store::sqlx::query_scalar("SELECT uid FROM record_assertion WHERE subject_uid=? AND predicate_uid IN (SELECT c.concept_uid FROM vocabulary_role_concept c JOIN vocabulary_feature f ON f.role_uid=c.role_uid WHERE f.feature='assignment') AND object_uid=? AND role='ordinary' AND retracted_at IS NULL LIMIT 129").bind(record).bind(person).fetch_all(&mut **tx).await?;
                 if assertions.len() > 128 {
@@ -388,9 +378,17 @@ impl Engine {
     }
 }
 
-pub(super) async fn refuse_automation_assignment(tx: &mut Transaction<'_, Sqlite>, predicate: &str, object: &str) -> Result<(), EngineError> {
+pub(super) async fn refuse_automation_assignment(
+    tx: &mut Transaction<'_, Sqlite>,
+    predicate: &str,
+    object: &str,
+) -> Result<(), EngineError> {
     let automated: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record_extension e WHERE e.record_uid=? AND e.namespace='lince.fiote' AND (?='feature:assignment' OR EXISTS(SELECT 1 FROM vocabulary_role_concept c JOIN vocabulary_feature f ON f.role_uid=c.role_uid WHERE c.concept_uid=? AND f.feature='assignment')))")
         .bind(object).bind(predicate).bind(predicate).fetch_one(&mut **tx).await?;
-    if automated { return Err(crate::record_policy::denied("Shared controls cannot delegate the host's Fiote execution authority")); }
+    if automated {
+        return Err(crate::record_policy::denied(
+            "Shared controls cannot delegate the host's Fiote execution authority",
+        ));
+    }
     Ok(())
 }

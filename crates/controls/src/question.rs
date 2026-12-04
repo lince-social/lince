@@ -15,7 +15,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::world::{FieldBinding, World};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -62,9 +62,16 @@ pub struct Schema {
 
 fn choices_of(field: &Value) -> Vec<(Arc<str>, Arc<str>)> {
     if let Some(e) = field.get("enum").and_then(Value::as_array) {
-        return e.iter().filter_map(Value::as_str).map(|v| (Arc::from(v), Arc::from(v))).collect();
+        return e
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|v| (Arc::from(v), Arc::from(v)))
+            .collect();
     }
-    let entries = field.get("oneOf").or_else(|| field.get("anyOf")).and_then(Value::as_array);
+    let entries = field
+        .get("oneOf")
+        .or_else(|| field.get("anyOf"))
+        .and_then(Value::as_array);
     entries
         .into_iter()
         .flatten()
@@ -81,7 +88,8 @@ impl Schema {
     /// 64 KiB, each a string, number, integer, yes/no or several string choices, with only the
     /// constraints the backend supports).
     pub fn parse(json: &str) -> Result<Schema, String> {
-        let raw: Value = serde_json::from_str(json).map_err(|_| "Use a flat question form smaller than 64 KiB.".to_string())?;
+        let raw: Value = serde_json::from_str(json)
+            .map_err(|_| "Use a flat question form smaller than 64 KiB.".to_string())?;
         Schema::from_value(raw)
     }
 
@@ -89,33 +97,77 @@ impl Schema {
         if raw.to_string().len() > MAX_FORM_BYTES || raw["type"] != "object" {
             return Err("Use a flat question form smaller than 64 KiB.".into());
         }
-        let props = raw["properties"].as_object().ok_or("The question has no fields.")?;
-        let root = raw.as_object().ok_or("Use a flat question form smaller than 64 KiB.")?;
-        if root.keys().any(|k| !["type", "properties", "required", "title", "description", "additionalProperties", "_meta"].contains(&k.as_str())) {
+        let props = raw["properties"]
+            .as_object()
+            .ok_or("The question has no fields.")?;
+        let root = raw
+            .as_object()
+            .ok_or("Use a flat question form smaller than 64 KiB.")?;
+        if root.keys().any(|k| {
+            ![
+                "type",
+                "properties",
+                "required",
+                "title",
+                "description",
+                "additionalProperties",
+                "_meta",
+            ]
+            .contains(&k.as_str())
+        }) {
             return Err("This question uses unsupported form constraints.".into());
         }
-        if raw.get("required").is_some_and(|v| !v.is_array()) || raw.get("additionalProperties").is_some_and(|v| !v.is_boolean()) {
+        if raw.get("required").is_some_and(|v| !v.is_array())
+            || raw
+                .get("additionalProperties")
+                .is_some_and(|v| !v.is_boolean())
+        {
             return Err("Invalid form constraints.".into());
         }
         if props.is_empty() || props.len() > MAX_FIELDS {
             return Err("Use 1–32 question fields.".into());
         }
-        let required: Vec<&str> = raw["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        if raw["required"].as_array().into_iter().flatten().any(|n| n.as_str().is_none_or(|n| !props.contains_key(n))) {
+        let required: Vec<&str> = raw["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if raw["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|n| n.as_str().is_none_or(|n| !props.contains_key(n)))
+        {
             return Err("Required fields must exist in the form.".into());
         }
         let mut fields = Vec::with_capacity(props.len());
         for (name, f) in props {
-            let obj = f.as_object().filter(|_| !name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)).ok_or("Invalid question field name.")?;
+            let obj = f
+                .as_object()
+                .filter(|_| {
+                    !name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+                })
+                .ok_or("Invalid question field name.")?;
             let ty = f["type"].as_str();
             let specific: &[&str] = match ty {
-                Some("string") => &["minLength", "maxLength", "pattern", "format", "enum", "oneOf"],
+                Some("string") => &[
+                    "minLength",
+                    "maxLength",
+                    "pattern",
+                    "format",
+                    "enum",
+                    "oneOf",
+                ],
                 Some("number" | "integer") => &["minimum", "maximum"],
                 Some("boolean") => &[],
                 Some("array") => &["items", "minItems", "maxItems"],
                 _ => return Err(format!("Unsupported question field type: {name}")),
             };
-            if obj.keys().any(|k| !["type", "title", "description", "default", "_meta"].contains(&k.as_str()) && !specific.contains(&k.as_str())) {
+            if obj.keys().any(|k| {
+                !["type", "title", "description", "default", "_meta"].contains(&k.as_str())
+                    && !specific.contains(&k.as_str())
+            }) {
                 return Err(format!("Unsupported question constraint: {name}"));
             }
             for k in ["minLength", "maxLength", "minItems", "maxItems"] {
@@ -124,7 +176,9 @@ impl Schema {
                 }
             }
             for k in ["minimum", "maximum"] {
-                if f.get(k).is_some_and(|v| v.as_f64().is_none_or(|v| !v.is_finite())) {
+                if f.get(k)
+                    .is_some_and(|v| v.as_f64().is_none_or(|v| !v.is_finite()))
+                {
                     return Err(format!("Invalid {k} for {name}"));
                 }
             }
@@ -133,7 +187,11 @@ impl Schema {
                     return Err(format!("Invalid {k} for {name}"));
                 }
             }
-            for (lo, hi) in [("minimum", "maximum"), ("minLength", "maxLength"), ("minItems", "maxItems")] {
+            for (lo, hi) in [
+                ("minimum", "maximum"),
+                ("minLength", "maxLength"),
+                ("minItems", "maxItems"),
+            ] {
                 if let (Some(lo), Some(hi)) = (f[lo].as_f64(), f[hi].as_f64())
                     && lo > hi
                 {
@@ -142,14 +200,22 @@ impl Schema {
             }
             let array = ty == Some("array");
             let cf = if array { &f["items"] } else { f };
-            if array && (cf.as_object().is_none_or(|i| i.keys().any(|k| !["type", "enum", "anyOf", "oneOf", "_meta"].contains(&k.as_str()))) || cf.get("type").is_some_and(|v| v != "string")) {
+            if array
+                && (cf.as_object().is_none_or(|i| {
+                    i.keys()
+                        .any(|k| !["type", "enum", "anyOf", "oneOf", "_meta"].contains(&k.as_str()))
+                }) || cf.get("type").is_some_and(|v| v != "string"))
+            {
                 return Err("Multiple-choice fields need string choices.".into());
             }
             let mut forms = 0;
             for k in ["enum", "oneOf", "anyOf"] {
                 if let Some(v) = cf.get(k) {
                     forms += 1;
-                    let entries = v.as_array().filter(|e| !e.is_empty() && e.len() <= MAX_CHOICES).ok_or("Use 1–64 choices per field.")?;
+                    let entries = v
+                        .as_array()
+                        .filter(|e| !e.is_empty() && e.len() <= MAX_CHOICES)
+                        .ok_or("Use 1–64 choices per field.")?;
                     let found = choices_of(cf);
                     let mut seen: Vec<&str> = found.iter().map(|c| &*c.1).collect();
                     seen.sort_unstable();
@@ -157,7 +223,16 @@ impl Schema {
                     if seen.len() != entries.len() || found.len() != entries.len() {
                         return Err("Question choices must be distinct strings.".into());
                     }
-                    if k != "enum" && entries.iter().any(|e| e.as_object().is_none_or(|e| e.keys().any(|k| !["const", "title", "description", "_meta"].contains(&k.as_str())))) {
+                    if k != "enum"
+                        && entries.iter().any(|e| {
+                            e.as_object().is_none_or(|e| {
+                                e.keys().any(|k| {
+                                    !["const", "title", "description", "_meta"]
+                                        .contains(&k.as_str())
+                                })
+                            })
+                        })
+                    {
                         return Err("Unsupported constraint on a question choice.".into());
                     }
                 }
@@ -165,7 +240,10 @@ impl Schema {
             if forms > 1 {
                 return Err("Choose one form of choices for each field.".into());
             }
-            if f["format"].as_str().is_some_and(|x| !["email", "uri", "date", "date-time"].contains(&x)) {
+            if f["format"]
+                .as_str()
+                .is_some_and(|x| !["email", "uri", "date", "date-time"].contains(&x))
+            {
                 return Err(format!("Unsupported field format: {name}"));
             }
             if array && forms == 0 {
@@ -196,7 +274,10 @@ impl Schema {
         if Value::Object(answers.clone()).to_string().len() > MAX_FORM_BYTES {
             return Err("Answers exceed 64 KiB.".into());
         }
-        if answers.keys().any(|k| !self.fields.iter().any(|f| &*f.name == k)) {
+        if answers
+            .keys()
+            .any(|k| !self.fields.iter().any(|f| &*f.name == k))
+        {
             return Err("The answer contains an unknown field.".into());
         }
         for f in self.fields.iter().filter(|f| f.required) {
@@ -205,14 +286,19 @@ impl Schema {
             }
         }
         for f in &self.fields {
-            let Some(a) = answers.get(&*f.name) else { continue };
+            let Some(a) = answers.get(&*f.name) else {
+                continue;
+            };
             let bad = || format!("Check the answer for {}.", f.name);
             let s = &f.schema;
             match &f.kind {
                 FieldKind::Text | FieldKind::OneOf(_) => {
                     let t = a.as_str().ok_or_else(bad)?;
                     let n = t.chars().count() as u64;
-                    if n > MAX_TEXT as u64 || s["minLength"].as_u64().is_some_and(|m| n < m) || s["maxLength"].as_u64().is_some_and(|m| n > m) {
+                    if n > MAX_TEXT as u64
+                        || s["minLength"].as_u64().is_some_and(|m| n < m)
+                        || s["maxLength"].as_u64().is_some_and(|m| n > m)
+                    {
                         return Err(bad());
                     }
                     if let FieldKind::OneOf(c) = &f.kind
@@ -220,13 +306,23 @@ impl Schema {
                     {
                         return Err(bad());
                     }
-                    if s["format"] == "email" && !t.split_once('@').is_some_and(|(l, h)| !l.is_empty() && h.contains('.') && !t.chars().any(char::is_whitespace) && !h.contains('@')) {
+                    if s["format"] == "email"
+                        && !t.split_once('@').is_some_and(|(l, h)| {
+                            !l.is_empty()
+                                && h.contains('.')
+                                && !t.chars().any(char::is_whitespace)
+                                && !h.contains('@')
+                        })
+                    {
                         return Err(bad());
                     }
                 }
                 FieldKind::Number | FieldKind::Integer => {
                     let x = a.as_f64().filter(|x| x.is_finite()).ok_or_else(bad)?;
-                    if (f.kind == FieldKind::Integer && x.fract() != 0.0) || s["minimum"].as_f64().is_some_and(|m| x < m) || s["maximum"].as_f64().is_some_and(|m| x > m) {
+                    if (f.kind == FieldKind::Integer && x.fract() != 0.0)
+                        || s["minimum"].as_f64().is_some_and(|m| x < m)
+                        || s["maximum"].as_f64().is_some_and(|m| x > m)
+                    {
                         return Err(bad());
                     }
                 }
@@ -236,7 +332,10 @@ impl Schema {
                     let vs = a.as_array().ok_or_else(bad)?;
                     let n = vs.len() as u64;
                     let mut seen: Vec<&str> = Vec::new();
-                    if vs.len() > MAX_CHOICES || s["minItems"].as_u64().is_some_and(|m| n < m) || s["maxItems"].as_u64().is_some_and(|m| n > m) {
+                    if vs.len() > MAX_CHOICES
+                        || s["minItems"].as_u64().is_some_and(|m| n < m)
+                        || s["maxItems"].as_u64().is_some_and(|m| n > m)
+                    {
                         return Err(bad());
                     }
                     for v in vs {
@@ -274,7 +373,9 @@ pub struct Form {
 
 impl std::fmt::Debug for Form {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Form").field("fields", &self.schema.fields.len()).finish_non_exhaustive()
+        f.debug_struct("Form")
+            .field("fields", &self.schema.fields.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -286,11 +387,19 @@ impl Form {
         for (f, input) in self.schema.fields.iter().zip(&self.inputs) {
             let v = match input {
                 Input::Text(n) => {
-                    let text = w.field_text(*n).ok_or("The question field is closed.")?.to_string();
+                    let text = w
+                        .field_text(*n)
+                        .ok_or("The question field is closed.")?
+                        .to_string();
                     if text.is_empty() && !f.required {
                         None
                     } else if matches!(f.kind, FieldKind::Number | FieldKind::Integer) {
-                        Some(serde_json::from_str::<Value>(text.trim()).ok().filter(Value::is_number).ok_or_else(|| format!("Enter a number for {}.", f.name))?)
+                        Some(
+                            serde_json::from_str::<Value>(text.trim())
+                                .ok()
+                                .filter(Value::is_number)
+                                .ok_or_else(|| format!("Enter a number for {}.", f.name))?,
+                        )
                     } else {
                         Some(Value::String(text))
                     }
@@ -307,11 +416,20 @@ impl Form {
 }
 
 fn label_of(kind: &FieldKind, v: &Value) -> String {
-    let find = |c: &[(Arc<str>, Arc<str>)], x: &str| c.iter().find(|(_, val)| &**val == x).map_or_else(|| x.to_string(), |(l, _)| l.to_string());
+    let find = |c: &[(Arc<str>, Arc<str>)], x: &str| {
+        c.iter()
+            .find(|(_, val)| &**val == x)
+            .map_or_else(|| x.to_string(), |(l, _)| l.to_string())
+    };
     match (kind, v) {
         (FieldKind::YesNo, Value::Bool(b)) => if *b { "Yes" } else { "No" }.into(),
         (FieldKind::OneOf(c), Value::String(s)) => find(c, s),
-        (FieldKind::SeveralOf(c), Value::Array(a)) => a.iter().filter_map(Value::as_str).map(|x| find(c, x)).collect::<Vec<_>>().join(", "),
+        (FieldKind::SeveralOf(c), Value::Array(a)) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|x| find(c, x))
+            .collect::<Vec<_>>()
+            .join(", "),
         _ => v.to_string(),
     }
 }
@@ -319,10 +437,20 @@ fn label_of(kind: &FieldKind, v: &Value) -> String {
 /// Builds the form of `schema` (JSON) under `parent`, filled with `initial` answers (JSON) or the
 /// fields' defaults. Returns the form, whose answers are read with [`Form::answers`], or the
 /// form's first problem as a message.
-pub fn question_form(w: &mut World, parent: NodeIdx, schema: &str, initial: Option<&str>) -> Result<Rc<Form>, String> {
+pub fn question_form(
+    w: &mut World,
+    parent: NodeIdx,
+    schema: &str,
+    initial: Option<&str>,
+) -> Result<Rc<Form>, String> {
     let schema = Schema::parse(schema)?;
     let initial: Option<Value> = initial.and_then(|t| serde_json::from_str(t).ok());
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
+        Visual::NONE,
+    );
     let mut inputs = Vec::with_capacity(schema.fields.len());
     for f in &schema.fields {
         let mark = if f.required { " *" } else { " (optional)" };
@@ -330,17 +458,55 @@ pub fn question_form(w: &mut World, parent: NodeIdx, schema: &str, initial: Opti
         if let Some(d) = &f.description {
             look::paragraph(w, col, SMALL, MUTED, d);
         }
-        let start = initial.as_ref().and_then(|v| v.get(&*f.name)).or_else(|| f.schema.get("default")).cloned();
+        let start = initial
+            .as_ref()
+            .and_then(|v| v.get(&*f.name))
+            .or_else(|| f.schema.get("default"))
+            .cloned();
         let choices: Option<Vec<(Arc<str>, Value)>> = match &f.kind {
-            FieldKind::YesNo => Some(vec![(Arc::from("Yes"), json!(true)), (Arc::from("No"), json!(false))]),
-            FieldKind::OneOf(c) | FieldKind::SeveralOf(c) => Some(c.iter().map(|(l, v)| (l.clone(), Value::String(v.to_string()))).collect()),
+            FieldKind::YesNo => Some(vec![
+                (Arc::from("Yes"), json!(true)),
+                (Arc::from("No"), json!(false)),
+            ]),
+            FieldKind::OneOf(c) | FieldKind::SeveralOf(c) => Some(
+                c.iter()
+                    .map(|(l, v)| (l.clone(), Value::String(v.to_string())))
+                    .collect(),
+            ),
             _ => None,
         };
         let Some(choices) = choices else {
-            let text = start.map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default();
-            let n = w.field(col, LayoutStyle { max: [f32::INFINITY, 120.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0) }, look::field_visual(), look::text(BODY, INK), FieldBinding::Local, true);
-            let need = if f.required { " (required)" } else { " (optional)" };
-            w.semantics(n, Semantics { role: Role::TextInput, name: Some(format!("{}{need}", f.title).into()), ..Default::default() });
+            let text = start
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .unwrap_or_default();
+            let n = w.field(
+                col,
+                LayoutStyle {
+                    max: [f32::INFINITY, 120.0],
+                    ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0)
+                },
+                look::field_visual(),
+                look::text(BODY, INK),
+                FieldBinding::Local,
+                true,
+            );
+            let need = if f.required {
+                " (required)"
+            } else {
+                " (optional)"
+            };
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some(format!("{}{need}", f.title).into()),
+                    ..Default::default()
+                },
+            );
             if let Some(fs) = w.fields.get_mut(&n) {
                 fs.field.max_chars = MAX_TEXT;
             }
@@ -351,11 +517,27 @@ pub fn question_form(w: &mut World, parent: NodeIdx, schema: &str, initial: Opti
         let several = matches!(f.kind, FieldKind::SeveralOf(_));
         let value = w.signal(start);
         let kind = f.kind.clone();
-        look::value_label(w, col, LayoutStyle::default(), SMALL, MUTED, &format!("{} selection", f.title), move |w| match w.get(value) {
-            Some(v) => format!("Selected: {}", label_of(&kind, &v)).into(),
-            None => "No selection".into(),
-        });
-        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
+        look::value_label(
+            w,
+            col,
+            LayoutStyle::default(),
+            SMALL,
+            MUTED,
+            &format!("{} selection", f.title),
+            move |w| match w.get(value) {
+                Some(v) => format!("Selected: {}", label_of(&kind, &v)).into(),
+                None => "No selection".into(),
+            },
+        );
+        let row = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(6.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
         for (label, v) in choices {
             let b = look::button(w, row, &label, {
                 let v = v.clone();
@@ -375,14 +557,20 @@ pub fn question_form(w: &mut World, parent: NodeIdx, schema: &str, initial: Opti
                     w.set(value, next);
                 }
             });
-            // A chosen entry is shown chosen.
             w.effect(move |w| {
                 let on = match w.get(value) {
                     Some(Value::Array(a)) => a.contains(&v),
                     Some(x) => x == v,
                     None => false,
                 };
-                w.set_visual(b, Visual { fill: if on { SELECTED } else { 0 }, radius: look::RADIUS, ..Visual::NONE });
+                w.set_visual(
+                    b,
+                    Visual {
+                        fill: if on { SELECTED } else { 0 },
+                        radius: look::RADIUS,
+                        ..Visual::NONE
+                    },
+                );
                 if let Some(s) = w.rows.semantics.get_mut(&b) {
                     s.checked = Some(on);
                 }
@@ -402,13 +590,30 @@ mod tests {
     #[test]
     fn the_backends_form_rules_hold() {
         assert!(Schema::parse(r#"{"type":"object","properties":{}}"#).is_err());
-        assert_eq!(Schema::parse(r#"{"type":"object","properties":{"a":{"type":"date"}}}"#).unwrap_err(), "Unsupported question field type: a");
+        assert_eq!(
+            Schema::parse(r#"{"type":"object","properties":{"a":{"type":"date"}}}"#).unwrap_err(),
+            "Unsupported question field type: a"
+        );
         assert_eq!(Schema::parse(r#"{"type":"object","properties":{"a":{"type":"string","minLength":3,"maxLength":2}}}"#).unwrap_err(), "Conflicting limits for a");
-        assert_eq!(Schema::parse(r#"{"type":"object","properties":{"a":{"type":"string","enum":["x","x"]}}}"#).unwrap_err(), "Question choices must be distinct strings.");
-        assert_eq!(Schema::parse(r#"{"type":"object","properties":{"a":{"type":"string"}},"required":["b"]}"#).unwrap_err(), "Required fields must exist in the form.");
+        assert_eq!(
+            Schema::parse(
+                r#"{"type":"object","properties":{"a":{"type":"string","enum":["x","x"]}}}"#
+            )
+            .unwrap_err(),
+            "Question choices must be distinct strings."
+        );
+        assert_eq!(
+            Schema::parse(
+                r#"{"type":"object","properties":{"a":{"type":"string"}},"required":["b"]}"#
+            )
+            .unwrap_err(),
+            "Required fields must exist in the form."
+        );
         let s = Schema::parse(r#"{"type":"object","properties":{"z":{"type":"integer","minimum":1},"a":{"type":"array","items":{"type":"string","enum":["l","r"]}}},"required":["z"]}"#).unwrap();
-        // The form's own order, not the names' order.
-        assert_eq!(s.fields.iter().map(|f| &*f.name).collect::<Vec<_>>(), ["z", "a"]);
+        assert_eq!(
+            s.fields.iter().map(|f| &*f.name).collect::<Vec<_>>(),
+            ["z", "a"]
+        );
         let mut m = Map::new();
         assert_eq!(s.check(&m).unwrap_err(), "Answer the required field z.");
         m.insert("z".into(), json!(0));

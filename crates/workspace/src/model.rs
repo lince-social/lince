@@ -96,7 +96,13 @@ pub enum Inspect {
 }
 
 impl Inspect {
-    pub const ALL: [Inspect; 5] = [Inspect::Click, Inspect::Hover, Inspect::Groups, Inspect::Events, Inspect::Hidden];
+    pub const ALL: [Inspect; 5] = [
+        Inspect::Click,
+        Inspect::Hover,
+        Inspect::Groups,
+        Inspect::Events,
+        Inspect::Hidden,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -186,12 +192,17 @@ pub enum Op {
     Set(Setting),
     ReloadWorkspaceSettings,
     CreateWorkspace,
-    RenameWorkspace { id: u32, name: Arc<str> },
+    RenameWorkspace {
+        id: u32,
+        name: Arc<str>,
+    },
     SwitchWorkspace(u32),
     TrashWorkspace(u32),
     RestoreWorkspace(u32),
     /// Add an item of the store's kind at the centre of the view, in the open workspace.
-    AddItem { kind: Arc<str> },
+    AddItem {
+        kind: Arc<str>,
+    },
     /// The store was shown for the first time: the Program makes its gallery once and sets
     /// [`Model::gallery`].
     OpenGallery,
@@ -212,16 +223,25 @@ pub enum Op {
     /// What the user chose on the tutorial's card.
     Tutorial(crate::tutorial::TutorialOp),
     /// Open a workspace on this output, focusing an item of it (Overview, OV21).
-    OpenWorkspace { workspace: u32, item: Option<ItemId> },
+    OpenWorkspace {
+        workspace: u32,
+        item: Option<ItemId>,
+    },
     /// Show Stage workspace `workspace` in 3D (`spatial`) or flat (the toolbar's View control, the
     /// General page's entry). The Program saves the workspace's mode (`Cameras::dim`), turns the
     /// Stage's view (`set_workspace_spatial`), installs the workspace's World on its first turn to
     /// 3D, and sets [`Model::spatial`] again; until then nothing changes on the screen.
-    SetSpatial { workspace: u8, spatial: bool },
+    SetSpatial {
+        workspace: u8,
+        spatial: bool,
+    },
     /// A file picker's choice was confirmed in `folder` for the requester named `requester`
     /// (`PickerAsk::name`), a folder other than the one kept for it: the Program keeps it across
     /// restarts (EL-49). The picker has already updated [`Model::last_folders`].
-    FolderChosen { requester: Arc<str>, folder: PathBuf },
+    FolderChosen {
+        requester: Arc<str>,
+        folder: PathBuf,
+    },
 }
 
 /// The workspace's state, set by the Program, and its outbox.
@@ -298,7 +318,9 @@ pub struct Model {
 
 impl std::fmt::Debug for Model {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Model").field("ops", &self.ops.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Model")
+            .field("ops", &self.ops.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -361,12 +383,16 @@ impl Model {
     /// The Stage workspace a notice is made in (untracked): the one the first output shows, 0
     /// until the Stage says (EL-50).
     pub fn notice_workspace(&self, w: &World) -> u8 {
-        w.peek(self.shown).and_then(|s| s.iter().min_by_key(|(o, _)| **o).map(|(_, ws)| *ws)).unwrap_or(0)
+        w.peek(self.shown)
+            .and_then(|s| s.iter().min_by_key(|(o, _)| **o).map(|(_, ws)| *ws))
+            .unwrap_or(0)
     }
 
     /// Whether Stage workspace `workspace` shows in 3D (tracked; absent: flat).
     pub fn is_spatial(&self, w: &mut World, workspace: u8) -> bool {
-        w.with(self.spatial, |s| s.get(&workspace).copied().unwrap_or(false))
+        w.with(self.spatial, |s| {
+            s.get(&workspace).copied().unwrap_or(false)
+        })
     }
 
     /// Whether window `window`'s program is not responding (tracked).
@@ -378,7 +404,11 @@ impl Model {
     /// program does not answer (tracked).
     pub fn window_label(&self, w: &mut World, window: WindowId) -> Arc<str> {
         let title = self.window_title(w, window);
-        if self.is_not_responding(w, window) { format!("{title} (not responding)").into() } else { title }
+        if self.is_not_responding(w, window) {
+            format!("{title} (not responding)").into()
+        } else {
+            title
+        }
     }
 
     /// What an element or a program window is called where the components list it (a tab of a compact
@@ -388,7 +418,9 @@ impl Model {
     pub fn placed_name(&self, w: &mut World, target: Placed) -> Arc<str> {
         match target {
             Placed::Item(item) => w
-                .with(self.placed, |p| p.iter().find(|p| p.item == item).map(|p| p.name.clone()))
+                .with(self.placed, |p| {
+                    p.iter().find(|p| p.item == item).map(|p| p.name.clone())
+                })
                 .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
                 .unwrap_or_else(|| format!("Item {item}").into()),
             Placed::Window(window) => self.window_title(w, window),
@@ -400,10 +432,17 @@ impl Model {
     /// show workspaces. Empty while the Program has not named the workspace and one output shows
     /// everything.
     pub fn place_text(&self, w: &World, workspace: u8) -> String {
-        let mut text = w.peek(self.workspace_names).and_then(|n| n.get(&workspace).map(|n| n.to_string())).unwrap_or_default();
+        let mut text = w
+            .peek(self.workspace_names)
+            .and_then(|n| n.get(&workspace).map(|n| n.to_string()))
+            .unwrap_or_default();
         let shown = w.peek(self.shown).unwrap_or_default();
         if shown.len() > 1
-            && let Some(output) = shown.iter().filter(|(_, ws)| **ws == workspace).map(|(o, _)| *o).min()
+            && let Some(output) = shown
+                .iter()
+                .filter(|(_, ws)| **ws == workspace)
+                .map(|(o, _)| *o)
+                .min()
         {
             if !text.is_empty() {
                 text.push_str(" · ");
@@ -415,6 +454,11 @@ impl Model {
 
     /// What a program window is called (its title; tracked), or its number when unknown.
     pub fn window_title(&self, w: &mut World, window: WindowId) -> Arc<str> {
-        w.with(self.windows, |ws| ws.iter().find(|(id, _)| *id == window).map(|(_, t)| t.clone())).unwrap_or_else(|| format!("Window {window}").into())
+        w.with(self.windows, |ws| {
+            ws.iter()
+                .find(|(id, _)| *id == window)
+                .map(|(_, t)| t.clone())
+        })
+        .unwrap_or_else(|| format!("Window {window}").into())
     }
 }

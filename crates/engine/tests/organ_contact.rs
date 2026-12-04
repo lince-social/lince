@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn organs_query, fn cell_with_contact, fn local_organ_has_no_contact_sidecar, fn
-//   organ_records_support_the_sands_register_edit_and_delete_actions.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -323,14 +320,33 @@ async fn sync_policy_sets_each_direction_independently() {
     assert_eq!(row["contact"]["sync_out"], false, "outbound stays shut");
     assert_eq!(row["contact"]["sync_in"], true, "inbound alone is openable");
     assert_eq!(row["contact"]["catchup_interval_secs"], 47);
-    e.act(Action::SetSyncPolicy {
-        target: contact.clone(), sync_out: true, sync_in: false, interval_secs: None,
-    }, None).await.unwrap();
-    let invalid = e.act(Action::SetSyncPolicy {
-        target: contact.clone(), sync_out: false, sync_in: true, interval_secs: Some(0),
-    }, None).await;
+    e.act(
+        Action::SetSyncPolicy {
+            target: contact.clone(),
+            sync_out: true,
+            sync_in: false,
+            interval_secs: None,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    let invalid = e
+        .act(
+            Action::SetSyncPolicy {
+                target: contact.clone(),
+                sync_out: false,
+                sync_in: true,
+                interval_secs: Some(0),
+            },
+            None,
+        )
+        .await;
     assert!(invalid.is_err());
-    let saved = store::organs::contact(&e.store.pool, &contact).await.unwrap().unwrap();
+    let saved = store::organs::contact(&e.store.pool, &contact)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(saved.catchup_interval_secs, 47);
     assert!(saved.sync_out && !saved.sync_in);
 }

@@ -24,7 +24,9 @@ fn main() -> ExitCode {
                 }
             },
             "-h" | "--help" => {
-                println!("drm-probe [--json FILE] [/dev/dri/cardN …]: reads KMS resources without DRM master");
+                println!(
+                    "drm-probe [--json FILE] [/dev/dri/cardN …]: reads KMS resources without DRM master"
+                );
                 return ExitCode::SUCCESS;
             }
             _ => nodes.push(PathBuf::from(a)),
@@ -48,11 +50,16 @@ fn main() -> ExitCode {
         }
     }
     if let Some(file) = json {
-        let text = serde_json::to_string_pretty(&serde_json::Value::Array(snapshots)).unwrap_or_default();
+        let text =
+            serde_json::to_string_pretty(&serde_json::Value::Array(snapshots)).unwrap_or_default();
         if let Err(e) = std::fs::write(&file, text) {
             eprintln!("drm-probe: cannot write {}: {e}", file.display());
             return ExitCode::FAILURE;
         }
     }
-    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if failed {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }

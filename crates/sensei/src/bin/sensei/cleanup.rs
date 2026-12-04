@@ -234,7 +234,6 @@ fn fix_scope(root: &Path, options: &Options) -> io::Result<BTreeSet<Problem>> {
     let mut compiler_files = 0;
     let mut shortened_files = 0;
     let mut analyzer_failures = 0;
-    // Compute proposed edits before writing any of them.
     let mut edits = Vec::new();
     for (path, source) in &sources {
         let corrected = suggestions
@@ -443,7 +442,6 @@ fn format(root: &Path, path: &Path, source: &str) -> io::Result<String> {
         .stderr(Stdio::piped())
         .spawn()?;
     let mut stdin = child.stdin.take().expect("rustfmt stdin is piped");
-    // Drain output while feeding input, including when rustfmt rejects a file early.
     let (write_result, output) = std::thread::scope(|scope| {
         let writer = scope.spawn(move || stdin.write_all(source.as_bytes()));
         let output = child.wait_with_output();

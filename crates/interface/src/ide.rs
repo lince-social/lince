@@ -24,9 +24,9 @@ use std::sync::Arc;
 use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_scene::{Pid, SceneOp, Text, Value};
 use lince_ide::runs::place;
 use lince_ide::{Ide, IdeDef, LangTools, MAX_ROOTS, MAX_TABS, Root, Tab};
+use lince_scene::{Pid, SceneOp, Text, Value};
 
 use crate::saving::Settings;
 
@@ -93,14 +93,22 @@ fn installed(w: &mut World) -> Option<Rc<Installed>> {
         return Some(i);
     }
     let docs = w.ext::<crate::store::Placing>()?.components.docs.clone();
-    let i = Rc::new(Installed { ide: Ide::install(w, docs), read: RefCell::default() });
+    let i = Rc::new(Installed {
+        ide: Ide::install(w, docs),
+        read: RefCell::default(),
+    });
     w.set_ext(i.clone());
-    // A file or a folder moved or renamed in the file explorer (`carry`, "source-moved"): the
-    // tabs that show it follow, with their unsaved edits.
-    let (root, moved, ide) = (w.rt.root(), w.rt.event_name(lince_component_hosts::SOURCE_MOVED), i.ide.clone());
+    let (root, moved, ide) = (
+        w.rt.root(),
+        w.rt.event_name(lince_component_hosts::SOURCE_MOVED),
+        i.ide.clone(),
+    );
     w.within(root, |w| {
         w.listen(moved, move |w, msg| {
-            if let Some(m) = msg.payload.downcast_ref::<lince_component_hosts::SourceMoved>() {
+            if let Some(m) = msg
+                .payload
+                .downcast_ref::<lince_component_hosts::SourceMoved>()
+            {
                 ide.moved(w, &m.from, &m.to);
             }
         });
@@ -109,7 +117,16 @@ fn installed(w: &mut World) -> Option<Rc<Installed>> {
 }
 
 fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
-    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
+    settings
+        .iter()
+        .find(|(k, _)| &**k == key)
+        .and_then(|(_, v)| {
+            if let Value::Text(t) = v {
+                Some(&**t)
+            } else {
+                None
+            }
+        })
 }
 
 /// The `{"source","name"}` pairs of JSON `text`: one that does not read as a place with a name is
@@ -120,36 +137,95 @@ fn pairs(text: Option<&str>, folder: bool) -> Vec<(Arc<str>, Arc<str>)> {
         .unwrap_or_default()
         .iter()
         .filter_map(|r| {
-            // A folder is a grant's own source; a file may lie inside a granted folder.
-            let source = r.get("source")?.as_str().filter(|s| place::is_place(s) && (!folder || place::rel_of(s).is_empty()))?;
-            let name = r.get("name")?.as_str().filter(|n| !n.is_empty() && n.len() <= MAX_NAME_BYTES)?;
+            let source = r
+                .get("source")?
+                .as_str()
+                .filter(|s| place::is_place(s) && (!folder || place::rel_of(s).is_empty()))?;
+            let name = r
+                .get("name")?
+                .as_str()
+                .filter(|n| !n.is_empty() && n.len() <= MAX_NAME_BYTES)?;
             Some((Arc::from(source), Arc::from(name)))
         })
         .collect()
 }
 
 fn command(v: Option<&serde_json::Value>) -> Vec<Arc<str>> {
-    v.and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(Arc::from)).collect()).unwrap_or_default()
+    v.and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|s| s.as_str().map(Arc::from)).collect())
+        .unwrap_or_default()
 }
 
 /// An IDE from its saved settings, its text in monospace face `face`: what does not read is left
 /// out, and the limits hold.
 pub fn ide_def(settings: &[(Text, Value)], face: u16) -> IdeDef {
-    let roots: Vec<Root> = pairs(text(settings, key::ROOTS), true).into_iter().take(MAX_ROOTS).map(|(source, name)| Root { source, name }).collect();
-    let tabs: Vec<Tab> = pairs(text(settings, key::TABS), false).into_iter().take(MAX_TABS).map(|(source, name)| Tab { source, name }).collect();
-    let active = text(settings, key::ACTIVE).filter(|a| tabs.iter().any(|t| &*t.source == *a)).map(Arc::from);
-    let autosave = settings.iter().find(|(k, _)| &**k == key::AUTOSAVE).and_then(|(_, v)| if let Value::Int(i) = v { Some(*i) } else { None }).filter(|s| matches!(s, 2 | 5)).unwrap_or(0) as u16;
+    let roots: Vec<Root> = pairs(text(settings, key::ROOTS), true)
+        .into_iter()
+        .take(MAX_ROOTS)
+        .map(|(source, name)| Root { source, name })
+        .collect();
+    let tabs: Vec<Tab> = pairs(text(settings, key::TABS), false)
+        .into_iter()
+        .take(MAX_TABS)
+        .map(|(source, name)| Tab { source, name })
+        .collect();
+    let active = text(settings, key::ACTIVE)
+        .filter(|a| tabs.iter().any(|t| &*t.source == *a))
+        .map(Arc::from);
+    let autosave = settings
+        .iter()
+        .find(|(k, _)| &**k == key::AUTOSAVE)
+        .and_then(|(_, v)| {
+            if let Value::Int(i) = v {
+                Some(*i)
+            } else {
+                None
+            }
+        })
+        .filter(|s| matches!(s, 2 | 5))
+        .unwrap_or(0) as u16;
     let tools = text(settings, key::TOOLS)
         .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default()
         .iter()
-        .map(|(language, t)| (Arc::<str>::from(language.as_str()), LangTools { server: command(t.get("server")), formatter: command(t.get("formatter")), linter: command(t.get("linter")) }))
+        .map(|(language, t)| {
+            (
+                Arc::<str>::from(language.as_str()),
+                LangTools {
+                    server: command(t.get("server")),
+                    formatter: command(t.get("formatter")),
+                    linter: command(t.get("linter")),
+                },
+            )
+        })
         .filter(|(language, t)| language.len() <= 64 && t.valid())
         .take(32)
         .collect();
-    let sidebar = settings.iter().find(|(k, _)| &**k == key::SIDEBAR).and_then(|(_, v)| if let Value::Int(i) = v { Some(*i) } else { None }).filter(|w| (180..=600).contains(w)).unwrap_or(0) as u16;
-    IdeDef { roots, tabs, active, ignored: settings.iter().any(|(k, v)| &**k == key::IGNORED && matches!(v, Value::Bool(true))), autosave, tools, face, sidebar }
+    let sidebar = settings
+        .iter()
+        .find(|(k, _)| &**k == key::SIDEBAR)
+        .and_then(|(_, v)| {
+            if let Value::Int(i) = v {
+                Some(*i)
+            } else {
+                None
+            }
+        })
+        .filter(|w| (180..=600).contains(w))
+        .unwrap_or(0) as u16;
+    IdeDef {
+        roots,
+        tabs,
+        active,
+        ignored: settings
+            .iter()
+            .any(|(k, v)| &**k == key::IGNORED && matches!(v, Value::Bool(true))),
+        autosave,
+        tools,
+        face,
+        sidebar,
+    }
 }
 
 fn json_text(v: &serde_json::Value) -> Value {
@@ -161,15 +237,33 @@ pub fn ide_settings(d: &IdeDef) -> Settings {
     let pair = |source: &str, name: &str| serde_json::json!({ "source": source, "name": name });
     let roots: Vec<serde_json::Value> = d.roots.iter().map(|r| pair(&r.source, &r.name)).collect();
     let tabs: Vec<serde_json::Value> = d.tabs.iter().map(|t| pair(&t.source, &t.name)).collect();
-    let list = |c: &[Arc<str>]| serde_json::Value::Array(c.iter().map(|a| serde_json::Value::String(a.to_string())).collect());
+    let list = |c: &[Arc<str>]| {
+        serde_json::Value::Array(
+            c.iter()
+                .map(|a| serde_json::Value::String(a.to_string()))
+                .collect(),
+        )
+    };
     let tools: serde_json::Map<String, serde_json::Value> = d.tools.iter().map(|(l, t)| (l.to_string(), serde_json::json!({ "server": list(&t.server), "formatter": list(&t.formatter), "linter": list(&t.linter) }))).collect();
-    let mut s = vec![(Text::from(key::ROOTS), json_text(&serde_json::Value::Array(roots))), (Text::from(key::TABS), json_text(&serde_json::Value::Array(tabs)))];
+    let mut s = vec![
+        (
+            Text::from(key::ROOTS),
+            json_text(&serde_json::Value::Array(roots)),
+        ),
+        (
+            Text::from(key::TABS),
+            json_text(&serde_json::Value::Array(tabs)),
+        ),
+    ];
     if let Some(a) = &d.active {
         s.push((Text::from(key::ACTIVE), Value::Text(Text::from(&**a))));
     }
     s.push((Text::from(key::IGNORED), Value::Bool(d.ignored)));
     s.push((Text::from(key::AUTOSAVE), Value::Int(i64::from(d.autosave))));
-    s.push((Text::from(key::TOOLS), json_text(&serde_json::Value::Object(tools))));
+    s.push((
+        Text::from(key::TOOLS),
+        json_text(&serde_json::Value::Object(tools)),
+    ));
     if d.sidebar != 0 {
         s.push((Text::from(key::SIDEBAR), Value::Int(i64::from(d.sidebar))));
     }
@@ -179,13 +273,20 @@ pub fn ide_settings(d: &IdeDef) -> Settings {
 /// Declares item `item` of the IDE's kind, the placement `pid` with `settings`: its builder from
 /// its settings, its state watched for saving; false for another kind (or before the Program's
 /// components are installed).
-pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _ws: u8,
+) -> bool {
     if kind != KIND {
         return false;
     }
     let Some(i) = installed(w) else { return false };
     let def = ide_def(settings, w.mono_face);
-    // What it saves follows its state once it is built, and is what was declared until then.
     let (installed, declared) = (i.clone(), ide_settings(&def));
     crate::saving::watch(
         w,
@@ -193,14 +294,22 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         pid,
         settings,
         Rc::new(move |w: &mut World, item| {
-            let Some(revision) = installed.ide.revision(w, item) else { return declared.clone() };
+            let Some(revision) = installed.ide.revision(w, item) else {
+                return declared.clone();
+            };
             if let Some((r, s)) = installed.read.borrow().get(&item)
                 && *r == revision
             {
                 return s.clone();
             }
-            let s = installed.ide.settings(w, item).map_or_else(|| declared.clone(), |d| ide_settings(&d));
-            installed.read.borrow_mut().insert(item, (revision, s.clone()));
+            let s = installed
+                .ide
+                .settings(w, item)
+                .map_or_else(|| declared.clone(), |d| ide_settings(&d));
+            installed
+                .read
+                .borrow_mut()
+                .insert(item, (revision, s.clone()));
             s
         }),
     );
@@ -210,7 +319,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
 
 /// Items removed: what the IDE kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     for &item in items {
         i.ide.close(w, item);
         i.read.borrow_mut().remove(&item);
@@ -227,28 +338,77 @@ mod tests {
     fn an_ide_comes_back_with_its_folders_tabs_and_commands() {
         let file: Arc<str> = place::join(ROOT, "src/main.rs");
         let d = IdeDef {
-            roots: vec![Root { source: ROOT.into(), name: "lince \"x\"".into() }],
-            tabs: vec![Tab { source: file.clone(), name: "main.rs".into() }, Tab { source: "file:fedcba9876543210fedcba9876543210".into(), name: "notes.txt".into() }],
+            roots: vec![Root {
+                source: ROOT.into(),
+                name: "lince \"x\"".into(),
+            }],
+            tabs: vec![
+                Tab {
+                    source: file.clone(),
+                    name: "main.rs".into(),
+                },
+                Tab {
+                    source: "file:fedcba9876543210fedcba9876543210".into(),
+                    name: "notes.txt".into(),
+                },
+            ],
             active: Some(file),
             ignored: true,
             autosave: 5,
-            tools: vec![("rust".into(), LangTools { server: vec!["rust-analyzer".into()], formatter: vec!["rustfmt".into(), "--emit".into(), "stdout".into()], linter: Vec::new() })],
+            tools: vec![(
+                "rust".into(),
+                LangTools {
+                    server: vec!["rust-analyzer".into()],
+                    formatter: vec!["rustfmt".into(), "--emit".into(), "stdout".into()],
+                    linter: Vec::new(),
+                },
+            )],
             face: 3,
             sidebar: 320,
         };
         assert_eq!(ide_def(&ide_settings(&d), 3), d);
-        // A new IDE; an autosave that is not one of the three is off.
-        assert_eq!(ide_def(&[], 3), IdeDef { face: 3, ..Default::default() });
-        assert_eq!(ide_def(&[(Text::from(key::AUTOSAVE), Value::Int(7))], 0).autosave, 0);
-        // What is no place inside a grant is left out: a path, a folder that is no grant's own
-        // source, a tab with no name; an active tab that is not among the tabs is none.
+        assert_eq!(
+            ide_def(&[], 3),
+            IdeDef {
+                face: 3,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            ide_def(&[(Text::from(key::AUTOSAVE), Value::Int(7))], 0).autosave,
+            0
+        );
         let bad = serde_json::json!([{ "source": "/etc", "name": "etc" }, { "source": format!("{ROOT}/src"), "name": "src" }, { "source": ROOT, "name": "Kept" }]).to_string();
-        let got = ide_def(&[(Text::from(key::ROOTS), Value::Text(Text::from(bad.as_str()))), (Text::from(key::TABS), Value::Text(Text::from(bad.as_str()))), (Text::from(key::ACTIVE), Value::Text(Text::from("/etc")))], 0);
-        assert_eq!(got.roots, vec![Root { source: ROOT.into(), name: "Kept".into() }]);
+        let got = ide_def(
+            &[
+                (
+                    Text::from(key::ROOTS),
+                    Value::Text(Text::from(bad.as_str())),
+                ),
+                (Text::from(key::TABS), Value::Text(Text::from(bad.as_str()))),
+                (Text::from(key::ACTIVE), Value::Text(Text::from("/etc"))),
+            ],
+            0,
+        );
+        assert_eq!(
+            got.roots,
+            vec![Root {
+                source: ROOT.into(),
+                name: "Kept".into()
+            }]
+        );
         assert_eq!(got.tabs.len(), 2);
         assert_eq!(got.active, None);
         let many: Vec<serde_json::Value> = (0..40).map(|i| serde_json::json!({ "source": format!("file:{i:032x}"), "name": format!("f{i}") })).collect();
-        let got = ide_def(&[(Text::from(key::TABS), Value::Text(Text::from(serde_json::Value::Array(many).to_string().as_str())))], 0);
+        let got = ide_def(
+            &[(
+                Text::from(key::TABS),
+                Value::Text(Text::from(
+                    serde_json::Value::Array(many).to_string().as_str(),
+                )),
+            )],
+            0,
+        );
         assert_eq!(got.tabs.len(), MAX_TABS);
         assert!(is_kind(KIND) && !is_kind("editor") && !is_default(KIND));
     }

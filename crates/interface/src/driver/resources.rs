@@ -106,16 +106,35 @@ impl Sort {
 pub fn capture(w: &World) -> Snapshot {
     let mut elements: HashMap<u32, Element> = HashMap::new();
     for it in w.items.values().filter(|it| !it.presentational) {
-        let mut e = Element { item: it.id, name: if it.title.trim().is_empty() { "Untitled".to_string() } else { it.title.to_string() }, built: it.is_live(), ..Element::default() };
+        let mut e = Element {
+            item: it.id,
+            name: if it.title.trim().is_empty() {
+                "Untitled".to_string()
+            } else {
+                it.title.to_string()
+            },
+            built: it.is_live(),
+            ..Element::default()
+        };
         if it.builder.is_none() && it.owner.is_none() {
-            e.issues.push(Issue { failed: true, reason: "Nothing builds this element: its kind is not known to this program".into() });
+            e.issues.push(Issue {
+                failed: true,
+                reason: "Nothing builds this element: its kind is not known to this program".into(),
+            });
         } else if it.demand == lince_wire::Lod::Live && !it.is_live() {
-            e.issues.push(Issue { failed: false, reason: "Shown, and not built yet".into() });
+            e.issues.push(Issue {
+                failed: false,
+                reason: "Shown, and not built yet".into(),
+            });
         }
         elements.insert(it.id, e);
     }
-    // An Area's cards are elements of their own, and counted for the Area too.
-    let owners: Vec<u32> = w.items.values().filter(|it| !it.presentational).filter_map(|it| it.owner).collect();
+    let owners: Vec<u32> = w
+        .items
+        .values()
+        .filter(|it| !it.presentational)
+        .filter_map(|it| it.owner)
+        .collect();
     for owner in owners {
         if let Some(e) = elements.get_mut(&owner) {
             e.cards += 1;
@@ -126,7 +145,9 @@ pub fn capture(w: &World) -> Snapshot {
         if !w.rows.is_live(n) {
             continue;
         }
-        let Some(e) = elements.get_mut(&w.rows.item[n as usize]) else { continue };
+        let Some(e) = elements.get_mut(&w.rows.item[n as usize]) else {
+            continue;
+        };
         rows += 1;
         e.rows += 1;
         if let Some(text) = w.rows.text.get(&n) {
@@ -139,20 +160,34 @@ pub fn capture(w: &World) -> Snapshot {
     let mut queries = 0;
     for sub in w.store.subs.values() {
         let Some(owner) = sub.owner else { continue };
-        let Some(e) = elements.get_mut(&owner) else { continue };
+        let Some(e) = elements.get_mut(&owner) else {
+            continue;
+        };
         queries += 1;
         e.queries += 1;
         e.records += sub.keys.len();
         match &sub.closed {
-            Some(reason) => e.issues.push(Issue { failed: true, reason: format!("A query of its own ended: {reason}") }),
-            None if sub.catching_up => e.issues.push(Issue { failed: false, reason: "Loading its Records".into() }),
+            Some(reason) => e.issues.push(Issue {
+                failed: true,
+                reason: format!("A query of its own ended: {reason}"),
+            }),
+            None if sub.catching_up => e.issues.push(Issue {
+                failed: false,
+                reason: "Loading its Records".into(),
+            }),
             None => {}
         }
     }
     let mut elements: Vec<Element> = elements.into_values().collect();
     elements.sort_by_key(|e| e.item);
     let built = elements.iter().filter(|e| e.built).count();
-    Snapshot { elements, built, rows, queries, save_errors: w.store.errors.len() }
+    Snapshot {
+        elements,
+        built,
+        rows,
+        queries,
+        save_errors: w.store.errors.len(),
+    }
 }
 
 /// The table with the Stage's answers: one per item of `items`, in order.
@@ -171,7 +206,12 @@ pub fn stand(snapshot: &Snapshot, items: &[u32], answers: &[Option<Standing>]) -
 fn ordered(snapshot: &Snapshot, sort: Sort) -> Vec<&Element> {
     let mut rows: Vec<&Element> = snapshot.elements.iter().collect();
     let failed = |e: &Element| e.issues.iter().any(|i| i.failed);
-    rows.sort_by(|a, b| failed(b).cmp(&failed(a)).then_with(|| sort.value(b).cmp(&sort.value(a))).then_with(|| a.item.cmp(&b.item)));
+    rows.sort_by(|a, b| {
+        failed(b)
+            .cmp(&failed(a))
+            .then_with(|| sort.value(b).cmp(&sort.value(a)))
+            .then_with(|| a.item.cmp(&b.item))
+    });
     rows
 }
 
@@ -189,18 +229,38 @@ pub fn lines(snapshot: &Snapshot, sort: Sort, page: usize) -> Vec<String> {
         "Counts of what Content keeps for each element and how the Stage holds it; time and memory per element are not measured.".to_string(),
         format!("Content: {} built · {} rows · {} queries · {} texts not saved", snapshot.built, snapshot.rows, snapshot.queries, snapshot.save_errors),
     ];
-    for e in ordered(snapshot, sort).into_iter().skip(page * PAGE).take(PAGE) {
+    for e in ordered(snapshot, sort)
+        .into_iter()
+        .skip(page * PAGE)
+        .take(PAGE)
+    {
         let standing = match e.standing {
-            Some(s) => format!("workspace {}{} · moved by {}{}", u32::from(s.workspace) + 1, if s.hidden { " · hidden" } else { "" }, s.moved_by, if s.moving { " · moving" } else { "" }),
+            Some(s) => format!(
+                "workspace {}{} · moved by {}{}",
+                u32::from(s.workspace) + 1,
+                if s.hidden { " · hidden" } else { "" },
+                s.moved_by,
+                if s.moving { " · moving" } else { "" }
+            ),
             None => "no placement of its own".to_string(),
         };
-        lines.push(format!("{} [{}] · {}{}", e.name, e.item, standing, if e.built { "" } else { " · not built" }));
+        lines.push(format!(
+            "{} [{}] · {}{}",
+            e.name,
+            e.item,
+            standing,
+            if e.built { "" } else { " · not built" }
+        ));
         lines.push(format!("{} rows · {} text bytes · {} fields · {} controls · {} lists · {} queries / {} Records held · {} cards", e.rows, e.text_bytes, e.fields, e.controls, e.lists, e.queries, e.records, e.cards));
         if e.issues.is_empty() {
             lines.push("No start-up issue recorded".to_string());
         }
         for issue in &e.issues {
-            lines.push(format!("{}: {}", if issue.failed { "Failed" } else { "Waiting" }, issue.reason));
+            lines.push(format!(
+                "{}: {}",
+                if issue.failed { "Failed" } else { "Waiting" },
+                issue.reason
+            ));
         }
     }
     lines
@@ -237,17 +297,39 @@ mod tests {
     use super::*;
 
     fn element(item: u32, rows: usize, text_bytes: usize) -> Element {
-        Element { item, name: format!("Sand {item}"), built: true, rows, text_bytes, ..Element::default() }
+        Element {
+            item,
+            name: format!("Sand {item}"),
+            built: true,
+            rows,
+            text_bytes,
+            ..Element::default()
+        }
     }
 
     #[test]
     fn a_failed_start_comes_first_then_the_largest() {
         let mut broken = element(3, 1, 0);
-        broken.issues.push(Issue { failed: true, reason: "A query of its own ended: no such source".into() });
-        let snapshot = Snapshot { elements: vec![element(1, 10, 500), element(2, 40, 20), broken], built: 3, rows: 51, queries: 0, save_errors: 0 };
-        let by_rows: Vec<u32> = ordered(&snapshot, Sort::Rows).iter().map(|e| e.item).collect();
+        broken.issues.push(Issue {
+            failed: true,
+            reason: "A query of its own ended: no such source".into(),
+        });
+        let snapshot = Snapshot {
+            elements: vec![element(1, 10, 500), element(2, 40, 20), broken],
+            built: 3,
+            rows: 51,
+            queries: 0,
+            save_errors: 0,
+        };
+        let by_rows: Vec<u32> = ordered(&snapshot, Sort::Rows)
+            .iter()
+            .map(|e| e.item)
+            .collect();
         assert_eq!(by_rows, [3, 2, 1]);
-        let by_text: Vec<u32> = ordered(&snapshot, Sort::Text).iter().map(|e| e.item).collect();
+        let by_text: Vec<u32> = ordered(&snapshot, Sort::Text)
+            .iter()
+            .map(|e| e.item)
+            .collect();
         assert_eq!(by_text, [3, 1, 2]);
         let text = lines(&snapshot, Sort::Rows, 0);
         assert_eq!(text[0], "Elements · 3 · sorted by rows · page 1 / 1");
@@ -258,16 +340,35 @@ mod tests {
 
     #[test]
     fn the_table_is_paged_by_eight_and_takes_the_stages_answers() {
-        let snapshot = Snapshot { elements: (1..=19).map(|i| element(i, i as usize, 0)).collect(), ..Snapshot::default() };
+        let snapshot = Snapshot {
+            elements: (1..=19).map(|i| element(i, i as usize, 0)).collect(),
+            ..Snapshot::default()
+        };
         assert_eq!(pages(&snapshot), 3);
-        assert_eq!(lines(&snapshot, Sort::Rows, 2)[0], "Elements · 19 · sorted by rows · page 3 / 3");
-        // A page past the last wraps to the first, as "Next Sands" does.
-        assert_eq!(lines(&snapshot, Sort::Rows, 3)[0], "Elements · 19 · sorted by rows · page 1 / 3");
+        assert_eq!(
+            lines(&snapshot, Sort::Rows, 2)[0],
+            "Elements · 19 · sorted by rows · page 3 / 3"
+        );
+        assert_eq!(
+            lines(&snapshot, Sort::Rows, 3)[0],
+            "Elements · 19 · sorted by rows · page 1 / 3"
+        );
         assert_eq!(pages(&Snapshot::default()), 1);
-        let standing = Standing { workspace: 1, hidden: true, moved_by: "physics", moving: true };
+        let standing = Standing {
+            workspace: 1,
+            hidden: true,
+            moved_by: "physics",
+            moving: true,
+        };
         let stood = stand(&snapshot, &[19, 7], &[Some(standing), None]);
-        assert_eq!(lines(&stood, Sort::Moving, 0)[3], "Sand 19 [19] · workspace 2 · hidden · moved by physics · moving");
-        assert_eq!(exported(&stood)["elements"][18]["standing"]["moved_by"], "physics");
+        assert_eq!(
+            lines(&stood, Sort::Moving, 0)[3],
+            "Sand 19 [19] · workspace 2 · hidden · moved by physics · moving"
+        );
+        assert_eq!(
+            exported(&stood)["elements"][18]["standing"]["moved_by"],
+            "physics"
+        );
         assert_eq!(Sort::Rows.next().next().next().next(), Sort::Rows);
     }
 }

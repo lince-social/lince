@@ -15,7 +15,9 @@
 
 use crate::bus::{FieldId, RecordId, Value};
 use crate::reactive::{EventMsg, EventName, RtExt, ScopeId, Signal, SignalId};
-use crate::rows::{Action, Handlers, NodeIdx, NodeKind, Role, Semantics, TextData, TextSource, NIL};
+use crate::rows::{
+    Action, Handlers, NIL, NodeIdx, NodeKind, Role, Semantics, TextData, TextSource,
+};
 use crate::style::{LayoutStyle, LayoutStyleId, TextStyle, TextStyleId, Visual, VisualId};
 use crate::world::{FieldBinding, World};
 use lince_wire::{CursorShape, ItemId};
@@ -121,7 +123,12 @@ pub struct Template {
 
 impl std::fmt::Debug for Template {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Template").field("name", &self.name).field("nodes", &self.nodes.len()).field("slots", &self.slots.len()).field("logic", &self.logic.is_some()).finish_non_exhaustive()
+        f.debug_struct("Template")
+            .field("name", &self.name)
+            .field("nodes", &self.nodes.len())
+            .field("slots", &self.slots.len())
+            .field("logic", &self.logic.is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -163,13 +170,25 @@ pub struct TemplateDef<'a> {
 impl World {
     /// Starts a template definition.
     pub fn template(&mut self, name: &str) -> TemplateDef<'_> {
-        TemplateDef { w: self, name: name.into(), nodes: Vec::new(), slots: Vec::new(), listens: Vec::new(), parts: Vec::new(), logic: None }
+        TemplateDef {
+            w: self,
+            name: name.into(),
+            nodes: Vec::new(),
+            slots: Vec::new(),
+            listens: Vec::new(),
+            parts: Vec::new(),
+            logic: None,
+        }
     }
 
     /// Instantiates template `tpl` for `record` under `parent`, in the current scope.
     pub fn instantiate(&mut self, tpl: u32, parent: NodeIdx, record: RecordId) -> u32 {
         let t = self.templates[tpl as usize].clone();
-        let item = if parent != NIL { self.rows.item[parent as usize] } else { self.building.unwrap_or(0) };
+        let item = if parent != NIL {
+            self.rows.item[parent as usize]
+        } else {
+            self.building.unwrap_or(0)
+        };
         let id = match self.instance_free.pop() {
             Some(i) => i,
             None => {
@@ -184,14 +203,30 @@ impl World {
         };
         let mut nodes: Vec<NodeIdx> = Vec::with_capacity(t.nodes.len());
         for tn in t.nodes.iter() {
-            let p = if tn.parent == u16::MAX { parent } else { nodes[tn.parent as usize] };
+            let p = if tn.parent == u16::MAX {
+                parent
+            } else {
+                nodes[tn.parent as usize]
+            };
             let n = self.node_from_ids(p, tn.kind, tn.l, tn.v, tn.owner);
             if let Some(ts) = tn.text {
                 let (text, source) = match &tn.static_text {
                     Some(s) => (s.clone(), TextSource::Static(s.clone())),
                     None => (Arc::from(""), TextSource::Bound),
                 };
-                self.rows.text.insert(n, TextData { text, style: ts, source, layout: None, version: 0, spans: None, faces: None, mono: None });
+                self.rows.text.insert(
+                    n,
+                    TextData {
+                        text,
+                        style: ts,
+                        source,
+                        layout: None,
+                        version: 0,
+                        spans: None,
+                        faces: None,
+                        mono: None,
+                    },
+                );
             }
             if let Some(s) = &tn.semantics {
                 self.rows.semantics.insert(n, s.clone());
@@ -201,11 +236,19 @@ impl World {
                     Click::Action(a) => Action::Id(a, [id, 0]),
                     Click::Logic(k) => Action::Id(self.logic_click_action(), [id, u32::from(k)]),
                 };
-                self.rows.handlers.insert(n, Handlers { click: Some(action), focusable: true, drag: false, cursor: CursorShape::Pointer, ..Default::default() });
+                self.rows.handlers.insert(
+                    n,
+                    Handlers {
+                        click: Some(action),
+                        focusable: true,
+                        drag: false,
+                        cursor: CursorShape::Pointer,
+                        ..Default::default()
+                    },
+                );
             }
             nodes.push(n);
         }
-        // Editable fields on the instance's Record.
         for (k, tn) in t.nodes.iter().enumerate() {
             if let Some((field, style, multiline)) = tn.edit {
                 let n = nodes[k];
@@ -217,7 +260,14 @@ impl World {
             self.rows.instance.insert(root, id);
         }
         let scope = self.current_scope();
-        self.instances[id as usize] = Some(Instance { tpl, record: rec, root, nodes: nodes.into_boxed_slice(), locals, scope });
+        self.instances[id as usize] = Some(Instance {
+            tpl,
+            record: rec,
+            root,
+            nodes: nodes.into_boxed_slice(),
+            locals,
+            scope,
+        });
         for (s, slot) in t.slots.iter().enumerate() {
             let n = self.instance_node(id, slot.node);
             self.bind(bind_slot, [id, s as u32, n, tpl]);
@@ -236,7 +286,9 @@ impl World {
     }
 
     fn instance_node(&self, id: u32, row: u16) -> NodeIdx {
-        self.instance(id).and_then(|i| i.nodes.get(row as usize).copied()).unwrap_or(NIL)
+        self.instance(id)
+            .and_then(|i| i.nodes.get(row as usize).copied())
+            .unwrap_or(NIL)
     }
 
     /// The action every logic click goes through, registered once.
@@ -259,7 +311,11 @@ impl World {
     /// Local `k` of template instance `inst` ([`TemplateLogic::locals`]), as the type its logic
     /// made it with (a read with another type panics, as any mistyped signal does).
     pub fn local<T>(&self, inst: u32, k: u16) -> Option<Signal<T>> {
-        self.instance(inst)?.locals.as_ref()?.get(k as usize).map(|&id| Signal::from_id(id))
+        self.instance(inst)?
+            .locals
+            .as_ref()?
+            .get(k as usize)
+            .map(|&id| Signal::from_id(id))
     }
 
     /// The item a template instance's rows belong to.
@@ -269,20 +325,47 @@ impl World {
     }
 
     /// A row from interned style ids (template instancing copies ids, it does not intern).
-    pub(crate) fn node_from_ids(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyleId, v: VisualId, owner: bool) -> NodeIdx {
-        let item = if parent != NIL { self.rows.item[parent as usize] } else { self.building.unwrap_or(0) };
-        // A template's ids are the shared theme's: an item with a theme of its own takes its own.
+    pub(crate) fn node_from_ids(
+        &mut self,
+        parent: NodeIdx,
+        kind: NodeKind,
+        l: LayoutStyleId,
+        v: VisualId,
+        owner: bool,
+    ) -> NodeIdx {
+        let item = if parent != NIL {
+            self.rows.item[parent as usize]
+        } else {
+            self.building.unwrap_or(0)
+        };
         let scope = self.styles.scope_of(item);
-        let (l, v) = if scope == 0 { (l, v) } else { (self.styles.rescope_layout(l, scope), self.styles.rescope_visual(v, scope)) };
+        let (l, v) = if scope == 0 {
+            (l, v)
+        } else {
+            (
+                self.styles.rescope_layout(l, scope),
+                self.styles.rescope_visual(v, scope),
+            )
+        };
         let n = self.rows.alloc(kind, item, l, v);
         if owner || matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let slot = self.enc.alloc_inner();
             self.rows.inner[n as usize] = slot;
-            self.owners.insert(n, crate::world::Owner { slot, parent_slot: lince_wire::gpu::NONE, ..Default::default() });
+            self.owners.insert(
+                n,
+                crate::world::Owner {
+                    slot,
+                    parent_slot: lince_wire::gpu::NONE,
+                    ..Default::default()
+                },
+            );
         }
         if parent != NIL {
             self.rows.append(parent, n);
-            self.rows.mark(parent, crate::rows::dirty::STRUCT | crate::rows::dirty::MEASURE);
+            self.rows.mark(
+                parent,
+                crate::rows::dirty::STRUCT | crate::rows::dirty::MEASURE,
+            );
         }
         self.own_node(n);
         self.layout_dirty.insert(item);
@@ -308,10 +391,14 @@ impl World {
         };
         let t = self.templates[tpl as usize].clone();
         for (k, (tn, &n)) in t.nodes.iter().zip(nodes.iter()).enumerate() {
-            if !self.rows.is_live(n) || tn.edit.is_some() || t.slots.iter().any(|s| s.node as usize == k && matches!(s.prop, SlotProp::DoneColour { .. })) {
+            if !self.rows.is_live(n)
+                || tn.edit.is_some()
+                || t.slots
+                    .iter()
+                    .any(|s| s.node as usize == k && matches!(s.prop, SlotProp::DoneColour { .. }))
+            {
                 continue;
             }
-            // From the visual as authored: what the tint leaves alone keeps following the theme.
             let drawn = self.styles.v(tn.v).fill >> 24 != 0;
             let mut v = self.styles.v_src(tn.v);
             if let Some(c) = tint.background.filter(|_| drawn || k == 0) {
@@ -403,7 +490,18 @@ impl TemplateDef<'_> {
     fn push(&mut self, parent: Option<u16>, kind: NodeKind, l: LayoutStyle, v: Visual) -> u16 {
         let l = self.w.styles.intern_layout(l);
         let v = self.w.styles.intern_visual(v);
-        self.nodes.push(TplNode { parent: parent.unwrap_or(u16::MAX), kind, l, v, text: None, static_text: None, owner: false, edit: None, click: None, semantics: None });
+        self.nodes.push(TplNode {
+            parent: parent.unwrap_or(u16::MAX),
+            kind,
+            l,
+            v,
+            text: None,
+            static_text: None,
+            owner: false,
+            edit: None,
+            click: None,
+            semantics: None,
+        });
         (self.nodes.len() - 1) as u16
     }
 
@@ -417,21 +515,52 @@ impl TemplateDef<'_> {
         let k = self.push(Some(parent), NodeKind::Text, l, Visual::NONE);
         self.nodes[k as usize].text = Some(self.w.styles.intern_text(style));
         self.nodes[k as usize].static_text = Some(text.into());
-        self.nodes[k as usize].semantics = Some(Semantics { role: Role::Label, ..Default::default() });
+        self.nodes[k as usize].semantics = Some(Semantics {
+            role: Role::Label,
+            ..Default::default()
+        });
         k
     }
 
     /// A label showing a field of the instance's Record.
-    pub fn field_text(&mut self, parent: u16, l: LayoutStyle, style: TextStyle, field: FieldId, name: &str) -> u16 {
+    pub fn field_text(
+        &mut self,
+        parent: u16,
+        l: LayoutStyle,
+        style: TextStyle,
+        field: FieldId,
+        name: &str,
+    ) -> u16 {
         let k = self.push(Some(parent), NodeKind::Text, l, Visual::NONE);
         self.nodes[k as usize].text = Some(self.w.styles.intern_text(style));
-        self.nodes[k as usize].semantics = Some(Semantics { role: Role::Label, name: if name.is_empty() { None } else { Some(name.into()) }, ..Default::default() });
-        self.slots.push(TplSlot { node: k, field, prop: SlotProp::Text, fallback: None });
+        self.nodes[k as usize].semantics = Some(Semantics {
+            role: Role::Label,
+            name: if name.is_empty() {
+                None
+            } else {
+                Some(name.into())
+            },
+            ..Default::default()
+        });
+        self.slots.push(TplSlot {
+            node: k,
+            field,
+            prop: SlotProp::Text,
+            fallback: None,
+        });
         k
     }
 
     /// A label showing a field, or `fallback` when the Record has no value for it.
-    pub fn field_text_or(&mut self, parent: u16, l: LayoutStyle, style: TextStyle, field: FieldId, name: &str, fallback: &str) -> u16 {
+    pub fn field_text_or(
+        &mut self,
+        parent: u16,
+        l: LayoutStyle,
+        style: TextStyle,
+        field: FieldId,
+        name: &str,
+        fallback: &str,
+    ) -> u16 {
         let k = self.field_text(parent, l, style, field, name);
         if let Some(s) = self.slots.last_mut() {
             s.fallback = Some(fallback.into());
@@ -443,40 +572,89 @@ impl TemplateDef<'_> {
     pub fn computed_text(&mut self, parent: u16, l: LayoutStyle, style: TextStyle, k: u16) -> u16 {
         let row = self.push(Some(parent), NodeKind::Text, l, Visual::NONE);
         self.nodes[row as usize].text = Some(self.w.styles.intern_text(style));
-        self.nodes[row as usize].semantics = Some(Semantics { role: Role::Label, ..Default::default() });
-        self.slots.push(TplSlot { node: row, field: 0, prop: SlotProp::Computed(k), fallback: None });
+        self.nodes[row as usize].semantics = Some(Semantics {
+            role: Role::Label,
+            ..Default::default()
+        });
+        self.slots.push(TplSlot {
+            node: row,
+            field: 0,
+            prop: SlotProp::Computed(k),
+            fallback: None,
+        });
         row
     }
 
     /// A box row of any kind (scroll containers for the "scroll" overflow modes).
-    pub fn kind_node(&mut self, parent: Option<u16>, kind: NodeKind, l: LayoutStyle, v: Visual) -> u16 {
+    pub fn kind_node(
+        &mut self,
+        parent: Option<u16>,
+        kind: NodeKind,
+        l: LayoutStyle,
+        v: Visual,
+    ) -> u16 {
         self.push(parent, kind, l, v)
     }
 
     /// A box whose colour follows a rule on an integer field.
-    pub fn done_box(&mut self, parent: u16, l: LayoutStyle, done: Visual, open: Visual, field: FieldId, name: &str) -> u16 {
+    pub fn done_box(
+        &mut self,
+        parent: u16,
+        l: LayoutStyle,
+        done: Visual,
+        open: Visual,
+        field: FieldId,
+        name: &str,
+    ) -> u16 {
         let k = self.push(Some(parent), NodeKind::Box, l, open);
         let done = self.w.styles.intern_visual(done);
         let open = self.w.styles.intern_visual(open);
-        self.slots.push(TplSlot { node: k, field, prop: SlotProp::DoneColour { done, open }, fallback: None });
-        self.nodes[k as usize].semantics = Some(Semantics { role: Role::CheckBox, name: Some(name.into()), ..Default::default() });
+        self.slots.push(TplSlot {
+            node: k,
+            field,
+            prop: SlotProp::DoneColour { done, open },
+            fallback: None,
+        });
+        self.nodes[k as usize].semantics = Some(Semantics {
+            role: Role::CheckBox,
+            name: Some(name.into()),
+            ..Default::default()
+        });
         k
     }
 
     /// An editable field on a field of the instance's Record.
-    #[allow(clippy::too_many_arguments, reason = "one call describes one template row, like the other builders")]
-    pub fn edit(&mut self, parent: u16, l: LayoutStyle, v: Visual, style: TextStyle, field: FieldId, multiline: bool, name: &str) -> u16 {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one call describes one template row, like the other builders"
+    )]
+    pub fn edit(
+        &mut self,
+        parent: u16,
+        l: LayoutStyle,
+        v: Visual,
+        style: TextStyle,
+        field: FieldId,
+        multiline: bool,
+        name: &str,
+    ) -> u16 {
         let k = self.push(Some(parent), NodeKind::Editable, l, v);
         self.nodes[k as usize].owner = true;
         self.nodes[k as usize].edit = Some((field, style, multiline));
-        self.nodes[k as usize].semantics = Some(Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+        self.nodes[k as usize].semantics = Some(Semantics {
+            role: Role::TextInput,
+            name: Some(name.into()),
+            ..Default::default()
+        });
         k
     }
 
     /// A click on row `k` runs action `action` with the instance id.
     pub fn on_click(&mut self, k: u16, action: u32, name: &str) {
         self.nodes[k as usize].click = Some(Click::Action(action));
-        let s = self.nodes[k as usize].semantics.get_or_insert_with(Semantics::default);
+        let s = self.nodes[k as usize]
+            .semantics
+            .get_or_insert_with(Semantics::default);
         s.role = Role::Button;
         s.name = Some(name.into());
     }
@@ -485,7 +663,9 @@ impl TemplateDef<'_> {
     /// fixed.
     pub fn on_logic_click(&mut self, row: u16, k: u16, name: Option<&str>) {
         self.nodes[row as usize].click = Some(Click::Logic(k));
-        let s = self.nodes[row as usize].semantics.get_or_insert_with(Semantics::default);
+        let s = self.nodes[row as usize]
+            .semantics
+            .get_or_insert_with(Semantics::default);
         s.role = Role::Button;
         s.name = name.map(Arc::from);
     }
@@ -522,8 +702,20 @@ impl TemplateDef<'_> {
 
     /// Compiles the definition; returns the template id.
     pub fn compile(self) -> u32 {
-        let record = self.slots.iter().any(|s| !matches!(s.prop, SlotProp::Computed(_))) || self.nodes.iter().any(|n| n.edit.is_some());
-        let t = Template { name: self.name, nodes: self.nodes.into_boxed_slice(), slots: self.slots.into_boxed_slice(), listens: self.listens.into_boxed_slice(), parts: self.parts.into_boxed_slice(), logic: self.logic, record };
+        let record = self
+            .slots
+            .iter()
+            .any(|s| !matches!(s.prop, SlotProp::Computed(_)))
+            || self.nodes.iter().any(|n| n.edit.is_some());
+        let t = Template {
+            name: self.name,
+            nodes: self.nodes.into_boxed_slice(),
+            slots: self.slots.into_boxed_slice(),
+            listens: self.listens.into_boxed_slice(),
+            parts: self.parts.into_boxed_slice(),
+            logic: self.logic,
+            record,
+        };
         self.w.templates.push(Rc::new(t));
         (self.w.templates.len() - 1) as u32
     }
@@ -531,29 +723,49 @@ impl TemplateDef<'_> {
 
 impl World {
     /// Turns an existing `Editable` row into a field (shared by `field` and templates).
-    pub(crate) fn init_field(&mut self, n: NodeIdx, style: TextStyle, binding: FieldBinding, multiline: bool) {
+    pub(crate) fn init_field(
+        &mut self,
+        n: NodeIdx,
+        style: TextStyle,
+        binding: FieldBinding,
+        multiline: bool,
+    ) {
         let text = match binding {
             FieldBinding::Local => String::new(),
-            FieldBinding::Cell { record, field } => match self.store.sessions.get(&(record, field)) {
+            FieldBinding::Cell { record, field } => match self.store.sessions.get(&(record, field))
+            {
                 Some(s) => s.text.clone(),
                 None => self.store.peek(record, field).display().to_string(),
             },
         };
-        // The field keeps its style by value: resolved against its item's theme now, and again
-        // when the theme changes (`theme::restyle_rows`, from the authored style kept here).
         self.styles.field_src.insert(n, style);
-        let style = self.styles.resolved_text(self.styles.scope_of(self.rows.item[n as usize]), style);
+        let style = self
+            .styles
+            .resolved_text(self.styles.scope_of(self.rows.item[n as usize]), style);
         let f = crate::text::field::Field::new(&self.text, &text, style, multiline);
-        // Marked when its text or caret changes: a tracked read of the field (completion lists,
-        // live search) re-runs then. Owned by the scope that builds the field.
         let changed = self.signal(()).id;
-        self.fields.insert(n, crate::world::FieldState { field: f, binding, save_border: None, on_submit: None, changed, history: Default::default(), history_held: false, before_history: None, rows: None });
-        // A multi-line field shows its paragraphs as rows of their own (C-131).
+        self.fields.insert(
+            n,
+            crate::world::FieldState {
+                field: f,
+                binding,
+                save_border: None,
+                on_submit: None,
+                changed,
+                history: Default::default(),
+                history_held: false,
+                before_history: None,
+                rows: None,
+            },
+        );
         self.init_field_rows(n);
         let h = self.rows.handlers.entry(n).or_default();
         h.focusable = true;
         h.cursor = CursorShape::Text;
-        self.rows.semantics.entry(n).or_insert(Semantics { role: Role::TextInput, ..Default::default() });
+        self.rows.semantics.entry(n).or_insert(Semantics {
+            role: Role::TextInput,
+            ..Default::default()
+        });
         if let FieldBinding::Cell { record, field } = binding {
             self.watch_field_save(n, record, field);
             if let Some(s) = self.store.sessions.get_mut(&(record, field)) {

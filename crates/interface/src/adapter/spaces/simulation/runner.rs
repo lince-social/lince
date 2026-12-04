@@ -41,7 +41,7 @@ pub(super) struct Progress {
     pub evidence: String,
     pub execution: Option<nucleus::execution::control::Control>,
     pub steps: u64,
-    pub single_steps:u64,
+    pub single_steps: u64,
     pub paused: bool,
 }
 
@@ -572,7 +572,7 @@ async fn drive_with_controls(
     controls: &mut mpsc::UnboundedReceiver<Control>,
     progress: watch::Sender<Progress>,
 ) -> Result<Session> {
-    let mut single_steps=progress.borrow().single_steps;
+    let mut single_steps = progress.borrow().single_steps;
     loop {
         if session.world.stop.is_some() {
             break;
@@ -636,10 +636,15 @@ async fn drive_with_controls(
         };
         if mode == Control::Step && session.world.steps > previous_steps {
             single_steps += 1;
-            progress.send_modify(|p| {p.single_steps=single_steps;p.steps=session.world.steps;});
+            progress.send_modify(|p| {
+                p.single_steps = single_steps;
+                p.steps = session.world.steps;
+            });
             mode = Control::Pause;
         }
-        if !advanced {break;}
+        if !advanced {
+            break;
+        }
         tokio::task::yield_now().await;
     }
     Ok(session)

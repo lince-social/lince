@@ -1,12 +1,6 @@
 use super::*;
-use model::{FieldKind,array,capability,text};
-use nucleus::transfer::outcome::{Measure,Request,Role};
-// fn action_form, fn statement_form, fn previous_versions, fn render.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 130, 147, 153,
-//   167, 237.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (239).
+use model::{FieldKind, array, capability, text};
+use nucleus::transfer::outcome::{Measure, Request, Role};
 
 fn action_form(
     transfer: &Value,
@@ -80,8 +74,8 @@ fn previous_versions<'a>(
     }
 }
 
-pub(super) fn forms(transfer:&Value,occurrence:&Value,person:&str)->Vec<Form>{
-    let mut forms=Vec::new();
+pub(super) fn forms(transfer: &Value, occurrence: &Value, person: &str) -> Vec<Form> {
+    let mut forms = Vec::new();
     let history = &occurrence["outcomes"];
     let entries = array(history, "entries");
     let can_report = capability(occurrence, "report_outcome");
@@ -94,12 +88,9 @@ pub(super) fn forms(transfer:&Value,occurrence:&Value,person:&str)->Vec<Form>{
     };
     if can_report && role == Some(Role::Receiver) {
         for option in array(occurrence, "need_outcome_options") {
-            for previous in previous_versions(
-                entries,
-                person,
-                "need_binding",
-                &option["terms"]["measure"],
-            ) {
+            for previous in
+                previous_versions(entries, person, "need_binding", &option["terms"]["measure"])
+            {
                 let request = json!({"kind":"bind_need","selection":option["terms"]["selection"],"expected_measure":option["terms"]["measure"],
                     "supersedes":previous.map(|entry| entry["evidence"]["record"].clone())});
                 let mut form = action_form(
@@ -114,7 +105,8 @@ pub(super) fn forms(transfer:&Value,occurrence:&Value,person:&str)->Vec<Form>{
                 let suffix = previous
                     .map(|entry| format!(" · correct {}", text(&entry["evidence"], "record")))
                     .unwrap_or_default();
-                form.title=format!("Bind Need · {}{suffix}",text(option,"label"));forms.push(form);
+                form.title = format!("Bind Need · {}{suffix}", text(option, "label"));
+                forms.push(form);
             }
         }
     }
@@ -145,18 +137,38 @@ pub(super) fn forms(transfer:&Value,occurrence:&Value,person:&str)->Vec<Form>{
                 let suffix = previous
                     .map(|entry| format!(" · correct {}", text(&entry["evidence"], "record")))
                     .unwrap_or_default();
-                form.title=format!("{title} · {}{suffix}",text(option,"label"));forms.push(form);
+                form.title = format!("{title} · {}{suffix}", text(option, "label"));
+                forms.push(form);
             }
         }
     }
 
-    for entry in entries{
-        let evidence=&entry["evidence"];let content=&evidence["content"];
-        if can_report&&evidence["author"]==person&&content["kind"]=="statement"&&entry["superseded"]!=true&&content["withdrawn"]!=true{
-            let mut request=content.clone();
-            if let Some(obj)=request.as_object_mut(){obj.remove("quantity");}
-            request["kind"]=json!("state");request["amount"]=json!("0");request["withdrawn"]=json!(true);request["supersedes"]=evidence["record"].clone();
-            let mut f=action_form(transfer,occurrence,person,"Withdraw this report",request);f.review["previous_version"]=entry.clone();forms.push(f);
+    for entry in entries {
+        let evidence = &entry["evidence"];
+        let content = &evidence["content"];
+        if can_report
+            && evidence["author"] == person
+            && content["kind"] == "statement"
+            && entry["superseded"] != true
+            && content["withdrawn"] != true
+        {
+            let mut request = content.clone();
+            if let Some(obj) = request.as_object_mut() {
+                obj.remove("quantity");
+            }
+            request["kind"] = json!("state");
+            request["amount"] = json!("0");
+            request["withdrawn"] = json!(true);
+            request["supersedes"] = evidence["record"].clone();
+            let mut f = action_form(
+                transfer,
+                occurrence,
+                person,
+                "Withdraw this report",
+                request,
+            );
+            f.review["previous_version"] = entry.clone();
+            forms.push(f);
         }
     }
     forms

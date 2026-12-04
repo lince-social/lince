@@ -50,21 +50,53 @@ fn dimension_of(d: page::Dimension) -> Dimension {
 
 /// What a rule asks for, as the editor holds it.
 fn preferences(p: &Properties) -> page::Preferences {
-    page::Preferences { workspace: p.workspace, output: p.output.clone(), width: p.width.map(dimension), height: p.height.map(dimension), floating: p.floating, maximized: p.maximized, focus: p.focus }
+    page::Preferences {
+        workspace: p.workspace,
+        output: p.output.clone(),
+        width: p.width.map(dimension),
+        height: p.height.map(dimension),
+        floating: p.floating,
+        maximized: p.maximized,
+        focus: p.focus,
+    }
 }
 
 fn properties(p: &page::Preferences) -> Properties {
-    Properties { workspace: p.workspace, output: p.output.clone(), width: p.width.map(dimension_of), height: p.height.map(dimension_of), floating: p.floating, maximized: p.maximized, focus: p.focus }
+    Properties {
+        workspace: p.workspace,
+        output: p.output.clone(),
+        width: p.width.map(dimension_of),
+        height: p.height.map(dimension_of),
+        floating: p.floating,
+        maximized: p.maximized,
+        focus: p.focus,
+    }
 }
 
 /// A property's place in the product's list.
 fn place(property: Property) -> u8 {
-    Property::ALL.iter().position(|p| *p == property).and_then(|at| u8::try_from(at).ok()).unwrap_or(0)
+    Property::ALL
+        .iter()
+        .position(|p| *p == property)
+        .and_then(|at| u8::try_from(at).ok())
+        .unwrap_or(0)
 }
 
 /// A rule as the list and the editor hold it.
 fn shown(rule: &Rule) -> page::Rule {
-    page::Rule { enabled: rule.enabled, match_all: rule.match_all, conditions: rule.conditions.iter().map(|c| page::Condition { property: place(c.property), value: c.value.clone() }).collect(), preferences: preferences(&rule.properties) }
+    page::Rule {
+        enabled: rule.enabled,
+        match_all: rule.match_all,
+        conditions: rule
+            .conditions
+            .iter()
+            .map(|c| page::Condition {
+                property: place(c.property),
+                value: c.value.clone(),
+            })
+            .collect(),
+        preferences: preferences(&rule.properties),
+    }
 }
 
 /// The editor's rule as the product's, at `revision`; a property the product does not list is
@@ -73,19 +105,40 @@ fn stored(rule: &page::Rule, revision: u64) -> Result<Rule, String> {
     let conditions = rule
         .conditions
         .iter()
-        .map(|c| Property::ALL.get(usize::from(c.property)).map(|property| PropertyRule { property: *property, value: c.value.clone() }).ok_or_else(|| "A condition names a property that does not exist.".to_string()))
+        .map(|c| {
+            Property::ALL
+                .get(usize::from(c.property))
+                .map(|property| PropertyRule {
+                    property: *property,
+                    value: c.value.clone(),
+                })
+                .ok_or_else(|| "A condition names a property that does not exist.".to_string())
+        })
         .collect::<Result<Vec<_>, String>>()?;
-    Ok(Rule { revision, enabled: rule.enabled, match_all: rule.match_all, conditions, properties: properties(&rule.preferences) })
+    Ok(Rule {
+        revision,
+        enabled: rule.enabled,
+        match_all: rule.match_all,
+        conditions,
+        properties: properties(&rule.preferences),
+    })
 }
 
 /// A rule Record as the list shows it.
 fn row(l: &Listed) -> page::RuleRow {
     let state = match &l.rule {
-        Ok(rule) => page::RuleState::Rule { revision: rule.revision, rule: shown(rule) },
+        Ok(rule) => page::RuleState::Rule {
+            revision: rule.revision,
+            rule: shown(rule),
+        },
         Err(why) if why == opening::NOT_LOADED => page::RuleState::Loading,
         Err(why) => page::RuleState::Invalid(Arc::from(why.as_str())),
     };
-    page::RuleRow { uid: l.uid.clone(), title: l.title.clone(), state }
+    page::RuleRow {
+        uid: l.uid.clone(),
+        title: l.title.clone(),
+        state,
+    }
 }
 
 fn say(w: &mut World, me: &Installed, text: &str) {
@@ -95,9 +148,17 @@ fn say(w: &mut World, me: &Installed, text: &str) {
 /// Gives the list the rule Records Content holds now: those of the saved order, in order, and
 /// the others.
 pub(super) fn refresh(w: &mut World) {
-    let Some(me) = w.ext::<Installed>() else { return };
+    let Some(me) = w.ext::<Installed>() else {
+        return;
+    };
     let rows = opening::rows(w);
-    me.component.set_opening_rules(w, page::Rules { listed: rows.catalog.rules.iter().map(row).collect(), unlisted: rows.unlisted.iter().map(row).collect() });
+    me.component.set_opening_rules(
+        w,
+        page::Rules {
+            listed: rows.catalog.rules.iter().map(row).collect(),
+            unlisted: rows.unlisted.iter().map(row).collect(),
+        },
+    );
 }
 
 /// Gives the editor what it chooses among: the properties a condition can name, and the saved
@@ -105,13 +166,25 @@ pub(super) fn refresh(w: &mut World) {
 /// (the product's workspaces; `Stage::workspace_of_pid`, P-90).
 pub(super) fn choices(w: &mut World, me: &Installed) {
     let properties: Vec<Arc<str>> = Property::ALL.iter().map(|p| Arc::from(p.name())).collect();
-    let workspaces: Vec<(u64, Arc<str>)> = crate::workspace::named(w).into_iter().filter_map(|(pid, name)| Some((u64::try_from(pid.0).ok().filter(|n| *n > 0)?, name))).collect();
-    me.component.set_opening_choices(w, page::Choices { properties, application: place(Property::ApplicationId), workspaces });
+    let workspaces: Vec<(u64, Arc<str>)> = crate::workspace::named(w)
+        .into_iter()
+        .filter_map(|(pid, name)| Some((u64::try_from(pid.0).ok().filter(|n| *n > 0)?, name)))
+        .collect();
+    me.component.set_opening_choices(
+        w,
+        page::Choices {
+            properties,
+            application: place(Property::ApplicationId),
+            workspaces,
+        },
+    );
 }
 
 /// The Stage thread's answer: what the rules decide now for each selected program window.
 pub(super) fn probed(w: &mut World, found: Option<Vec<opening::Probe>>) {
-    let Some(me) = w.ext::<Installed>() else { return };
+    let Some(me) = w.ext::<Installed>() else {
+        return;
+    };
     let matched = found.map(|windows| {
         windows
             .into_iter()
@@ -120,7 +193,13 @@ pub(super) fn probed(w: &mut World, found: Option<Vec<opening::Probe>>) {
                 app_id: Arc::from(p.app_id),
                 rule: p.decision.matched.map(|m| (m.uid, m.title, m.revision)),
                 requested: preferences(&p.decision.properties),
-                warning: if p.dialog { Some(Arc::from("a dialog takes no rule: it opens over its parent.")) } else { p.decision.warning.map(Arc::from) },
+                warning: if p.dialog {
+                    Some(Arc::from(
+                        "a dialog takes no rule: it opens over its parent.",
+                    ))
+                } else {
+                    p.decision.warning.map(Arc::from)
+                },
             })
             .collect()
     });
@@ -140,11 +219,19 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
         Ask::SaveOrder(uids) => order(w, me, Some(uids)),
         Ask::OpenRecord(uid) => open_record(w, &uid),
         Ask::Enable { uid, enabled } => enable(w, me, uid, enabled),
-        Ask::Save { uid, name, base, rule } => save(w, me, uid, &name, base, &rule),
+        Ask::Save {
+            uid,
+            name,
+            base,
+            rule,
+        } => save(w, me, uid, &name, base, &rule),
         Ask::Probe => {
-            // With no Stage thread to ask, no program window can be asked about.
             let poster = w.poster();
-            if !me.adder.as_ref().is_some_and(|adder| adder.opening_probe(poster)) {
+            if !me
+                .adder
+                .as_ref()
+                .is_some_and(|adder| adder.opening_probe(poster))
+            {
                 me.component.set_opening_matched(w, None);
             }
         }
@@ -159,8 +246,13 @@ pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, ask: page::Ask) {
 /// A Record's full view, by its uid: the Record components' own event ("open-record" takes Content's
 /// id of the Record).
 fn open_record(w: &mut World, uid: &str) {
-    let Some(record) = opening::record_of(w, uid) else { return };
-    let (root, name) = (w.rt.root(), w.rt.event_name(lince_records::view::OPEN_RECORD));
+    let Some(record) = opening::record_of(w, uid) else {
+        return;
+    };
+    let (root, name) = (
+        w.rt.root(),
+        w.rt.event_name(lince_records::view::OPEN_RECORD),
+    );
     w.emit(root, name, Rc::new(record));
 }
 
@@ -171,29 +263,56 @@ fn order(w: &mut World, me: &Rc<Installed>, save: Option<Vec<Arc<str>>>) {
     if let Some(uids) = &save
         && (uids.len() > opening::MAX_RULES || uids.iter().any(|uid| !nucleus::valid_uid(uid, "r")))
     {
-        return say(w, me, "The rule order names up to 256 Records by their UIDs.");
+        return say(
+            w,
+            me,
+            "The rule order names up to 256 Records by their UIDs.",
+        );
     }
-    let (path, poster, saving) = (crate::commands::bindings_path(&me.data), w.poster(), save.is_some());
-    let spawned = std::thread::Builder::new().name("opening-order".into()).stack_size(512 << 10).spawn(move || {
-        let written = match save {
-            // An empty order is no key at all: the reader takes a missing list as no rules.
-            Some(uids) if uids.is_empty() => crate::commands::update_fields(&path, |doc| drop(doc.remove("opening_rules"))),
-            Some(uids) => crate::commands::update_fields(&path, |doc| drop(doc.insert("opening_rules".into(), Value::Array(uids.iter().map(|uid| Value::String(uid.to_string())).collect())))),
-            None => Ok(()),
-        };
-        let order = opening::read_order(&path);
-        poster.post(move |w: &mut World| {
-            opening::set_order(w, order);
-            refresh(w);
-            let Some(me) = w.ext::<Installed>() else { return };
-            let said = match (saving, written) {
-                (true, Ok(())) => "Rule order saved. New windows are decided by it from now on.".to_string(),
-                (false, Ok(())) => "Active rule order loaded.".to_string(),
-                (_, Err(why)) => format!("Not saved: {why}"),
+    let (path, poster, saving) = (
+        crate::commands::bindings_path(&me.data),
+        w.poster(),
+        save.is_some(),
+    );
+    let spawned = std::thread::Builder::new()
+        .name("opening-order".into())
+        .stack_size(512 << 10)
+        .spawn(move || {
+            let written = match save {
+                Some(uids) if uids.is_empty() => {
+                    crate::commands::update_fields(&path, |doc| drop(doc.remove("opening_rules")))
+                }
+                Some(uids) => crate::commands::update_fields(&path, |doc| {
+                    drop(
+                        doc.insert(
+                            "opening_rules".into(),
+                            Value::Array(
+                                uids.iter()
+                                    .map(|uid| Value::String(uid.to_string()))
+                                    .collect(),
+                            ),
+                        ),
+                    )
+                }),
+                None => Ok(()),
             };
-            say(w, &me, &said);
+            let order = opening::read_order(&path);
+            poster.post(move |w: &mut World| {
+                opening::set_order(w, order);
+                refresh(w);
+                let Some(me) = w.ext::<Installed>() else {
+                    return;
+                };
+                let said = match (saving, written) {
+                    (true, Ok(())) => {
+                        "Rule order saved. New windows are decided by it from now on.".to_string()
+                    }
+                    (false, Ok(())) => "Active rule order loaded.".to_string(),
+                    (_, Err(why)) => format!("Not saved: {why}"),
+                };
+                say(w, &me, &said);
+            });
         });
-    });
     if spawned.is_err() {
         say(w, me, "Not saved: the settings could not be written now.");
     }
@@ -211,14 +330,20 @@ enum Then {
 fn answer(w: &mut World, me: &Installed, then: Then, result: Result<(Arc<str>, u64), String>) {
     match (then, result) {
         (Then::Editor { .. }, result) => me.component.opening_saved(w, result),
-        (Then::List, Ok(_)) => say(w, me, "Rule Record saved. New windows use the accepted preferences."),
+        (Then::List, Ok(_)) => say(
+            w,
+            me,
+            "Rule Record saved. New windows use the accepted preferences.",
+        ),
         (Then::List, Err(why)) => say(w, me, &why),
     }
 }
 
 /// Stores `rule` on the Record `uid` names and answers `then` with its receipt.
 fn store(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, rule: Rule, then: Then) {
-    let sent = opening::record_of(w, &uid).ok_or_else(|| "The opening rules are not available in this run.".to_string()).and_then(|record| opening::save(w, record, &rule));
+    let sent = opening::record_of(w, &uid)
+        .ok_or_else(|| "The opening rules are not available in this run.".to_string())
+        .and_then(|record| opening::save(w, record, &rule));
     let id = match sent {
         Ok(id) => id,
         Err(why) => return answer(w, me, then, Err(why)),
@@ -228,7 +353,9 @@ fn store(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, rule: Rule, then: The
         let result = match (result, then) {
             (Ok(()), _) => Ok((uid.clone(), revision)),
             (Err(why), Then::List) => Err(format!("{why} Record: {uid}.")),
-            (Err(why), Then::Editor { .. }) => Err(format!("{why} Record: {uid}. Your draft is kept.")),
+            (Err(why), Then::Editor { .. }) => {
+                Err(format!("{why} Record: {uid}. Your draft is kept."))
+            }
         };
         if result.is_ok() && matches!(then, Then::Editor { link: true }) {
             link(w, &me, uid.clone());
@@ -239,12 +366,21 @@ fn store(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, rule: Rule, then: The
 
 /// A rule Record just made joins the end of the saved order, unless the order is full.
 fn link(w: &mut World, me: &Rc<Installed>, uid: Arc<str>) {
-    let mut uids: Vec<Arc<str>> = opening::rows(w).catalog.rules.into_iter().map(|l| l.uid).collect();
+    let mut uids: Vec<Arc<str>> = opening::rows(w)
+        .catalog
+        .rules
+        .into_iter()
+        .map(|l| l.uid)
+        .collect();
     if uids.contains(&uid) {
         return;
     }
     if uids.len() >= opening::MAX_RULES {
-        return say(w, me, "Record saved. The rule list is full: add its UID after removing another rule from the list.");
+        return say(
+            w,
+            me,
+            "Record saved. The rule list is full: add its UID after removing another rule from the list.",
+        );
     }
     uids.push(uid);
     order(w, me, Some(uids));
@@ -253,9 +389,19 @@ fn link(w: &mut World, me: &Rc<Installed>, uid: Arc<str>) {
 /// A row's "Enable" or "Disable": the rule as it is, enabled or not, at its next revision.
 fn enable(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, enabled: bool) {
     let rows = opening::rows(w);
-    let found = rows.catalog.rules.iter().chain(&rows.unlisted).find(|l| l.uid == uid).and_then(|l| l.rule.as_ref().ok().cloned());
+    let found = rows
+        .catalog
+        .rules
+        .iter()
+        .chain(&rows.unlisted)
+        .find(|l| l.uid == uid)
+        .and_then(|l| l.rule.as_ref().ok().cloned());
     let Some(mut rule) = found else {
-        return say(w, me, "Load a valid opening rule before changing its enabled state.");
+        return say(
+            w,
+            me,
+            "Load a valid opening rule before changing its enabled state.",
+        );
     };
     let Some(revision) = rule.revision.checked_add(1) else {
         return say(w, me, "The rule revision is exhausted.");
@@ -267,14 +413,26 @@ fn enable(w: &mut World, me: &Rc<Installed>, uid: Arc<str>, enabled: bool) {
 
 /// The editor's "Save opening preferences": the rule at the revision after `base`, on the Record
 /// `uid` names, or on a new plain Record titled `name`.
-fn save(w: &mut World, me: &Rc<Installed>, uid: Option<Arc<str>>, name: &str, base: u64, rule: &page::Rule) {
-    let checked = base.checked_add(1).ok_or_else(|| "The Record revision is exhausted.".to_string()).and_then(|revision| stored(rule, revision)).and_then(|rule| rule.validate().map(|()| rule));
+fn save(
+    w: &mut World,
+    me: &Rc<Installed>,
+    uid: Option<Arc<str>>,
+    name: &str,
+    base: u64,
+    rule: &page::Rule,
+) {
+    let checked = base
+        .checked_add(1)
+        .ok_or_else(|| "The Record revision is exhausted.".to_string())
+        .and_then(|revision| stored(rule, revision))
+        .and_then(|rule| rule.validate().map(|()| rule));
     let rule = match checked {
         Ok(rule) => rule,
         Err(why) => return me.component.opening_saved(w, Err(why)),
     };
     let Some(uid) = uid else {
-        let action = serde_json::json!({ "action": "create-record", "kind": "plain", "head": name });
+        let action =
+            serde_json::json!({ "action": "create-record", "kind": "plain", "head": name });
         let id = w.action(None, &action.to_string());
         let me = me.clone();
         return w.on_receipt(id, move |w: &mut World, result: Result<(), Arc<str>>| {
@@ -301,8 +459,25 @@ mod tests {
             revision: 4,
             enabled: true,
             match_all: false,
-            conditions: vec![PropertyRule { property: Property::ApplicationId, value: "org.term".into() }, PropertyRule { property: Property::Title, value: "Notes".into() }],
-            properties: Properties { workspace: Some(2), output: Some("DP-1".into()), width: Some(Dimension::Pixels(1200)), height: Some(Dimension::Fraction([1, 2])), floating: Some(true), maximized: None, focus: Some(false) },
+            conditions: vec![
+                PropertyRule {
+                    property: Property::ApplicationId,
+                    value: "org.term".into(),
+                },
+                PropertyRule {
+                    property: Property::Title,
+                    value: "Notes".into(),
+                },
+            ],
+            properties: Properties {
+                workspace: Some(2),
+                output: Some("DP-1".into()),
+                width: Some(Dimension::Pixels(1200)),
+                height: Some(Dimension::Fraction([1, 2])),
+                floating: Some(true),
+                maximized: None,
+                focus: Some(false),
+            },
         }
     }
 
@@ -312,7 +487,6 @@ mod tests {
         let held = shown(&product);
         assert_eq!(held.conditions[0].property, place(Property::ApplicationId));
         assert_eq!(stored(&held, 4), Ok(product.clone()));
-        // The next revision is the Program's to name, and the product's check accepts the rule.
         let next = stored(&held, 5).expect("a rule");
         assert_eq!(next.revision, 5);
         assert!(next.validate().is_ok());
@@ -323,9 +497,22 @@ mod tests {
 
     #[test]
     fn a_row_says_whether_its_record_is_loaded_reads_or_is_a_rule() {
-        let listed = |rule: Result<Rule, String>| Listed { uid: Arc::from("r_a"), title: Arc::from("Terminals"), rule };
-        assert!(matches!(row(&listed(Ok(rule()))).state, page::RuleState::Rule { revision: 4, .. }));
-        assert_eq!(row(&listed(Err(opening::NOT_LOADED.into()))).state, page::RuleState::Loading);
-        assert_eq!(row(&listed(Err("it does not read".into()))).state, page::RuleState::Invalid(Arc::from("it does not read")));
+        let listed = |rule: Result<Rule, String>| Listed {
+            uid: Arc::from("r_a"),
+            title: Arc::from("Terminals"),
+            rule,
+        };
+        assert!(matches!(
+            row(&listed(Ok(rule()))).state,
+            page::RuleState::Rule { revision: 4, .. }
+        ));
+        assert_eq!(
+            row(&listed(Err(opening::NOT_LOADED.into()))).state,
+            page::RuleState::Loading
+        );
+        assert_eq!(
+            row(&listed(Err("it does not read".into()))).state,
+            page::RuleState::Invalid(Arc::from("it does not read"))
+        );
     }
 }

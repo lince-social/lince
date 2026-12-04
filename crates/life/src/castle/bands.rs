@@ -104,7 +104,10 @@ fn outside(g: &Geometry, look: &Look, lane: u16) -> [f32; 6] {
 fn in_lane(g: &Geometry, look: &Look, old: u16, new: u16) -> [f32; 6] {
     let (a, b) = (face::lane_offset(look, old), face::lane_offset(look, new));
     match g.mode {
-        Mode::Coiled => Ease::scaled((g.radius() + a).max(1.0) / (g.radius() + b).max(1.0), g.centre()),
+        Mode::Coiled => Ease::scaled(
+            (g.radius() + a).max(1.0) / (g.radius() + b).max(1.0),
+            g.centre(),
+        ),
         Mode::Straight => Ease::moved([0.0, a - b]),
     }
 }
@@ -134,13 +137,26 @@ fn reach(look: &Look, lane: u16) -> f32 {
 /// what it shows now. `shown`: its bands; `window`: every entry with a band in the window now,
 /// on either layer; `motion`: `None` with "Card physics: off" — everything happens at once.
 #[allow(clippy::too_many_arguments, reason = "a layer's look is these things")]
-pub fn sync(w: &mut World, st: &Rc<RefCell<Bands>>, layer: u8, parent: NodeIdx, host: ScopeId, shown: Vec<Shown>, window: &HashSet<RowKey>, motion: Option<Motion<'_>>) {
+pub fn sync(
+    w: &mut World,
+    st: &Rc<RefCell<Bands>>,
+    layer: u8,
+    parent: NodeIdx,
+    host: ScopeId,
+    shown: Vec<Shown>,
+    window: &HashSet<RowKey>,
+    motion: Option<Motion<'_>>,
+) {
     let l = usize::from(layer.min(1));
     let first = !std::mem::replace(&mut st.borrow_mut().drawn[l], true);
     let keys: HashSet<RowKey> = shown.iter().map(|s| s.key).collect();
-    // The bands this layer no longer shows: one that left the window falls out; one the other
-    // layer shows now, and every one without motion, goes at once.
-    let gone: Vec<RowKey> = st.borrow().nodes.keys().filter(|(l, k)| *l == layer && !keys.contains(k)).map(|(_, k)| *k).collect();
+    let gone: Vec<RowKey> = st
+        .borrow()
+        .nodes
+        .keys()
+        .filter(|(l, k)| *l == layer && !keys.contains(k))
+        .map(|(_, k)| *k)
+        .collect();
     for key in gone {
         let leaves = motion.filter(|_| !window.contains(&key));
         let Some(m) = leaves else {
@@ -166,11 +182,20 @@ pub fn sync(w: &mut World, st: &Rc<RefCell<Bands>>, layer: u8, parent: NodeIdx, 
             }
         }));
         drop(s);
-        w.ease(node, Some(Ease { from: Ease::PLACE, to: outside(m.g, m.look, lane), opacity: [1.0, 0.0], omega: OMEGA, epoch: m.epoch, reach: reach(m.look, lane) }));
+        w.ease(
+            node,
+            Some(Ease {
+                from: Ease::PLACE,
+                to: outside(m.g, m.look, lane),
+                opacity: [1.0, 0.0],
+                omega: OMEGA,
+                epoch: m.epoch,
+                reach: reach(m.look, lane),
+            }),
+        );
     }
     for s in shown {
         let had = st.borrow_mut().nodes.remove(&(layer, s.key));
-        // One that was falling out and is back is made again: it falls in from outside.
         let had = match had {
             Some(b) if b.leaving.is_some() => {
                 drop_node(w, b);
@@ -181,26 +206,64 @@ pub fn sync(w: &mut World, st: &Rc<RefCell<Bands>>, layer: u8, parent: NodeIdx, 
         let known = st.borrow().known[l].contains(&s.key);
         let band = match had {
             Some(b) => {
-                // The same band at another time, or in another lane: from its old place.
                 let from = match motion {
-                    Some(m) if s.timed && b.from_ms != s.from_ms => at_time(m.g, b.from_ms, s.from_ms),
+                    Some(m) if s.timed && b.from_ms != s.from_ms => {
+                        at_time(m.g, b.from_ms, s.from_ms)
+                    }
                     Some(m) if b.lane != s.lane => Some(in_lane(m.g, m.look, b.lane, s.lane)),
                     _ => None,
                 };
                 if let (Some(from), Some(m)) = (from, motion) {
-                    w.ease(b.node, Some(Ease { from, to: Ease::PLACE, opacity: [1.0, 1.0], omega: OMEGA, epoch: m.epoch, reach: reach(m.look, b.lane.max(s.lane)) }));
+                    w.ease(
+                        b.node,
+                        Some(Ease {
+                            from,
+                            to: Ease::PLACE,
+                            opacity: [1.0, 1.0],
+                            omega: OMEGA,
+                            epoch: m.epoch,
+                            reach: reach(m.look, b.lane.max(s.lane)),
+                        }),
+                    );
                 }
-                BandNode { lane: s.lane, from_ms: s.from_ms, ..b }
+                BandNode {
+                    lane: s.lane,
+                    from_ms: s.from_ms,
+                    ..b
+                }
             }
             None => {
                 let scope = w.new_scope_in(host);
-                let node = w.within(scope, |w| w.owner_node(parent, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE));
-                // New to the window: it falls in. One that came from the other layer, and every
-                // one at the face's first drawing, is at its place.
+                let node = w.within(scope, |w| {
+                    w.owner_node(
+                        parent,
+                        NodeKind::Box,
+                        LayoutStyle::default()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fill(1.0)),
+                        Visual::NONE,
+                    )
+                });
                 if let Some(m) = motion.filter(|_| !first && !known) {
-                    w.ease(node, Some(Ease { from: outside(m.g, m.look, s.lane), to: Ease::PLACE, opacity: [0.0, 1.0], omega: OMEGA, epoch: m.epoch, reach: reach(m.look, s.lane) }));
+                    w.ease(
+                        node,
+                        Some(Ease {
+                            from: outside(m.g, m.look, s.lane),
+                            to: Ease::PLACE,
+                            opacity: [0.0, 1.0],
+                            omega: OMEGA,
+                            epoch: m.epoch,
+                            reach: reach(m.look, s.lane),
+                        }),
+                    );
                 }
-                BandNode { scope, node, lane: s.lane, from_ms: s.from_ms, leaving: None }
+                BandNode {
+                    scope,
+                    node,
+                    lane: s.lane,
+                    from_ms: s.from_ms,
+                    leaving: None,
+                }
             }
         };
         w.set_strokes(band.node, Rc::from(s.strokes));
@@ -224,35 +287,56 @@ mod tests {
     use super::*;
 
     fn dial() -> Geometry {
-        Geometry { mode: Mode::Coiled, size: [400.0, 300.0], now_ms: 0, aperture_ms: 3_600_000, phase: 0.0 }
+        Geometry {
+            mode: Mode::Coiled,
+            size: [400.0, 300.0],
+            now_ms: 0,
+            aperture_ms: 3_600_000,
+            phase: 0.0,
+        }
     }
 
     /// Where an affine over the node's box puts a point.
     fn put(a: &[f32; 6], p: [f32; 2]) -> [f32; 2] {
-        [a[0] * p[0] + a[2] * p[1] + a[4], a[1] * p[0] + a[3] * p[1] + a[5]]
+        [
+            a[0] * p[0] + a[2] * p[1] + a[4],
+            a[1] * p[0] + a[3] * p[1] + a[5],
+        ]
     }
 
     #[test]
     fn a_time_change_turns_a_dial_band_back_about_the_centre() {
         let g = dial();
-        // A quarter of the aperture later than it was: it starts a quarter turn back.
         let a = at_time(&g, 0, 900_000).expect("within an aperture");
         let c = g.centre();
         let top = [c[0], c[1] - 100.0];
         let p = put(&a, top);
-        // A quarter turn anticlockwise from twelve o'clock is nine o'clock.
-        assert!((p[0] - (c[0] - 100.0)).abs() < 1e-3 && (p[1] - c[1]).abs() < 1e-3, "{p:?}");
+        assert!(
+            (p[0] - (c[0] - 100.0)).abs() < 1e-3 && (p[1] - c[1]).abs() < 1e-3,
+            "{p:?}"
+        );
         let q = put(&a, c);
-        assert!((q[0] - c[0]).abs() < 1e-3 && (q[1] - c[1]).abs() < 1e-3, "the centre stays: {q:?}");
-        assert!(at_time(&g, 0, 2 * 3_600_000 + 1).is_none(), "more than an aperture apart: a jump");
+        assert!(
+            (q[0] - c[0]).abs() < 1e-3 && (q[1] - c[1]).abs() < 1e-3,
+            "the centre stays: {q:?}"
+        );
+        assert!(
+            at_time(&g, 0, 2 * 3_600_000 + 1).is_none(),
+            "more than an aperture apart: a jump"
+        );
     }
 
     #[test]
     fn a_timeline_band_moves_along_the_line_and_falls_below_it() {
-        let g = Geometry { mode: Mode::Straight, ..dial() };
-        // Half the aperture earlier than it is drawn: half the line's length to the left.
+        let g = Geometry {
+            mode: Mode::Straight,
+            ..dial()
+        };
         let a = at_time(&g, 0, 1_800_000).expect("within an aperture");
-        assert!((a[4] + 180.0).abs() < 1e-2 && a[5] == 0.0 && a[..4] == Ease::PLACE[..4], "{a:?}");
+        assert!(
+            (a[4] + 180.0).abs() < 1e-2 && a[5] == 0.0 && a[..4] == Ease::PLACE[..4],
+            "{a:?}"
+        );
         let look = Look::default();
         assert_eq!(outside(&g, &look, 0), Ease::moved([0.0, FALL]));
     }
@@ -265,8 +349,10 @@ mod tests {
         let a = outside(&g, &look, 2);
         let c = g.centre();
         let p = put(&a, [c[0] + r, c[1]]);
-        assert!((p[0] - (c[0] + r + FALL)).abs() < 1e-2 && (p[1] - c[1]).abs() < 1e-3, "{p:?}");
-        // From lane 2 to lane 0: the arc of lane 0 starts at lane 2's radius.
+        assert!(
+            (p[0] - (c[0] + r + FALL)).abs() < 1e-2 && (p[1] - c[1]).abs() < 1e-3,
+            "{p:?}"
+        );
         let b = in_lane(&g, &look, 2, 0);
         let r0 = g.radius() + face::lane_offset(&look, 0);
         let q = put(&b, [c[0], c[1] - r0]);

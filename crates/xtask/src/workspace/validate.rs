@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn require, fn read, fn finite, fn rotation.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 661.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   67, 124, 198, 304, 305, 311, 758, 855, 857.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -109,7 +104,6 @@ fn contract_report(value: &Value) -> Result<Value> {
         let owner = requirement["normative_owner_stage"]
             .as_u64()
             .ok_or("Contract has no owner")?;
-        // The fixture records the original plan location. Only the stage matters here.
         require(
             (1..=21).contains(&owner)
                 && requirement["normative_document"]

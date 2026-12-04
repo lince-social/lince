@@ -1,31 +1,4 @@
 // non-lean-yet
-// Scope: struct RequestHint, struct DocumentHint, struct StateHint, struct EnvelopeHint.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 138, 457, 462,
-//   646, 767, 770, 771, 838, 859, 891, 904, 1043, 1045, 1089, 1122, 1157, 1187.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 137, 377,
-//   757.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   1187.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 614, 615, 616.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 616.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 473, 646, 781, 795, 1054, 1055, 1056, 1057, 1077, 1087, 1122, 1129, 1156, 1187.
-// - [Clippy probe: clippy::manual_let_else] this could be rewritten as `let...else`. Sites 1009.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 137, 377, 757.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on a `Result` value.
-//   Sites 206.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 48, 56,
-//   85, 93.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 123, 182, 193, 958.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   123, 182, 193, 958.
 
 use super::*;
 use n0_future::{BufferedStreamExt, StreamExt};
@@ -119,7 +92,7 @@ fn budget_class(request: &PublicRequest) -> store::social::BudgetClass {
         | PublicRequest::AcknowledgePrivate { .. }
         | PublicRequest::DiscardPrivate { .. }
         | PublicRequest::InspectPrivate { .. } => true,
-        PublicRequest::CustodyFinish {..} | PublicRequest::CustodyCancel {..} => true,
+        PublicRequest::CustodyFinish { .. } | PublicRequest::CustodyCancel { .. } => true,
         PublicRequest::DeliverPrivate { document } => {
             document.envelope.purpose == EnvelopePurpose::Control
         }
@@ -277,21 +250,43 @@ impl Engine {
                     | PublicRequest::AskContacts { .. }
                     | PublicRequest::FetchEvidence { .. }
                     | PublicRequest::DiscoverEvidence { .. }
-                    | PublicRequest::CustodyBegin {..}
-                    | PublicRequest::CustodyChunk {..}
-                    | PublicRequest::CustodyFinish {..}
-                    | PublicRequest::CustodyCancel {..}
+                    | PublicRequest::CustodyBegin { .. }
+                    | PublicRequest::CustodyChunk { .. }
+                    | PublicRequest::CustodyFinish { .. }
+                    | PublicRequest::CustodyCancel { .. }
             )
         {
             return Err(invalid("This Cell has not enabled public social services"));
         }
         let response = match request {
-            PublicRequest::CustodyBegin {offer} => self.begin_evidence_custody(source,node_id,*offer,now).await?,
-            PublicRequest::CustodyChunk {upload,offset,bytes} => self.chunk_evidence_custody(source,node_id,&upload,offset,&bytes).await?,
-            PublicRequest::CustodyFinish {upload} => self.finish_evidence_custody(source,node_id,&upload,now).await?,
-            PublicRequest::CustodyCancel {upload} => self.cancel_evidence_custody(source,node_id,&upload).await?,
-            PublicRequest::DiscoverEvidence {document} => self.discover_served_evidence(source,node_id,&document,now).await?,
-            PublicRequest::FetchEvidence {hash,offset} => self.fetch_served_evidence(source,node_id,&hash,offset,now).await?,
+            PublicRequest::CustodyBegin { offer } => {
+                self.begin_evidence_custody(source, node_id, *offer, now)
+                    .await?
+            }
+            PublicRequest::CustodyChunk {
+                upload,
+                offset,
+                bytes,
+            } => {
+                self.chunk_evidence_custody(source, node_id, &upload, offset, &bytes)
+                    .await?
+            }
+            PublicRequest::CustodyFinish { upload } => {
+                self.finish_evidence_custody(source, node_id, &upload, now)
+                    .await?
+            }
+            PublicRequest::CustodyCancel { upload } => {
+                self.cancel_evidence_custody(source, node_id, &upload)
+                    .await?
+            }
+            PublicRequest::DiscoverEvidence { document } => {
+                self.discover_served_evidence(source, node_id, &document, now)
+                    .await?
+            }
+            PublicRequest::FetchEvidence { hash, offset } => {
+                self.fetch_served_evidence(source, node_id, &hash, offset, now)
+                    .await?
+            }
             PublicRequest::DescribeService => {
                 json!({"descriptor":descriptor::describe(node_id,&settings,now)?})
             }
@@ -516,8 +511,10 @@ impl Engine {
                 })? > MAX_FRAME_BYTES - 1024
                 {
                     refresh_incomplete = true;
-                    if results.pop().is_none() && updates.pop().is_none()
-                        && authorities.pop().is_none() && posting_authorities.pop().is_none()
+                    if results.pop().is_none()
+                        && updates.pop().is_none()
+                        && authorities.pop().is_none()
+                        && posting_authorities.pop().is_none()
                     {
                         return Err(invalid("The directory reply cannot fit its frame bound"));
                     }
@@ -765,16 +762,27 @@ impl Engine {
             return Err(invalid("Search at most eight chosen services"));
         }
         let mut failures = Vec::new();
-        let configured=self.social_servers().await?;
-        let mut permitted=Vec::new();
+        let configured = self.social_servers().await?;
+        let mut permitted = Vec::new();
         for service in services {
-            if let Some(choice)=configured.iter().find(|choice|choice.endpoint==service && (choice.preset.is_some() || choice.organ.is_some())) {
-                let status=if choice.preset.is_some() && !choice.query {Err(invalid("The optional discovery helper is disabled"))}else if let Some(organ)=&choice.organ {self.require_known_server_endpoint(organ,&service).await}else{Err(invalid("The helper has no recognized Organ identity"))};
-                if let Err(error)=status {failures.push(json!({"service":service,"error":error.to_string()}));continue;}
+            if let Some(choice) = configured.iter().find(|choice| {
+                choice.endpoint == service && (choice.preset.is_some() || choice.organ.is_some())
+            }) {
+                let status = if choice.preset.is_some() && !choice.query {
+                    Err(invalid("The optional discovery helper is disabled"))
+                } else if let Some(organ) = &choice.organ {
+                    self.require_known_server_endpoint(organ, &service).await
+                } else {
+                    Err(invalid("The helper has no recognized Organ identity"))
+                };
+                if let Err(error) = status {
+                    failures.push(json!({"service":service,"error":error.to_string()}));
+                    continue;
+                }
             }
             permitted.push(service);
         }
-        services=permitted;
+        services = permitted;
         let known = if services.is_empty() {
             Vec::new()
         } else {

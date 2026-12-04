@@ -37,7 +37,10 @@ pub struct RuleEdit {
 
 impl Default for RuleEdit {
     fn default() -> Self {
-        RuleEdit { name: String::new(), rule: Rule::starting(0, "") }
+        RuleEdit {
+            name: String::new(),
+            rule: Rule::starting(0, ""),
+        }
     }
 }
 
@@ -50,7 +53,11 @@ pub fn count(d: &Draft) -> usize {
 /// False when it is the only condition, or no slot in use.
 pub fn remove_condition(d: &mut Draft, i: usize) -> bool {
     let n = count(d);
-    if n <= 1 || i >= n || d.texts.len() != VALUES + MAX_CONDITIONS || d.flags.len() != PROPERTIES + MAX_CONDITIONS {
+    if n <= 1
+        || i >= n
+        || d.texts.len() != VALUES + MAX_CONDITIONS
+        || d.flags.len() != PROPERTIES + MAX_CONDITIONS
+    {
         return false;
     }
     d.texts.remove(VALUES + i);
@@ -67,9 +74,22 @@ impl Setting for RuleEdit {
     fn draft(&self) -> Draft {
         let p = &self.rule.preferences;
         let size = |d: Option<Dimension>| d.map(Dimension::text).unwrap_or_default();
-        let mut texts = vec![self.name.clone(), size(p.width), size(p.height), p.workspace.map(|n| n.to_string()).unwrap_or_default(), p.output.clone().unwrap_or_default()];
+        let mut texts = vec![
+            self.name.clone(),
+            size(p.width),
+            size(p.height),
+            p.workspace.map(|n| n.to_string()).unwrap_or_default(),
+            p.output.clone().unwrap_or_default(),
+        ];
         let used = self.rule.conditions.len().min(MAX_CONDITIONS);
-        let mut flags = vec![u8::from(self.rule.enabled), u8::from(self.rule.match_all), tri(p.floating), tri(p.maximized), tri(p.focus), u8::try_from(used).unwrap_or(0)];
+        let mut flags = vec![
+            u8::from(self.rule.enabled),
+            u8::from(self.rule.match_all),
+            tri(p.floating),
+            tri(p.maximized),
+            tri(p.focus),
+            u8::try_from(used).unwrap_or(0),
+        ];
         for i in 0..MAX_CONDITIONS {
             let condition = self.rule.conditions.get(i);
             texts.push(condition.map(|c| c.value.clone()).unwrap_or_default());
@@ -85,16 +105,26 @@ impl Setting for RuleEdit {
         }
         let mut conditions = Vec::with_capacity(n);
         for i in 0..n {
-            // A value is matched exactly: it is taken as typed, spaces at its ends included.
             let value = d.texts.get(VALUES + i).cloned().unwrap_or_default();
             if value.trim().is_empty() || value.len() > MAX_VALUE {
-                return Err(format!("Condition {} needs a value to match, of at most {MAX_VALUE} bytes.", i + 1));
+                return Err(format!(
+                    "Condition {} needs a value to match, of at most {MAX_VALUE} bytes.",
+                    i + 1
+                ));
             }
-            conditions.push(Condition { property: d.flag(PROPERTIES + i), value });
+            conditions.push(Condition {
+                property: d.flag(PROPERTIES + i),
+                value,
+            });
         }
         let workspace = match d.text(WORKSPACE) {
             "" => None,
-            text => Some(text.parse::<u64>().ok().filter(|n| *n > 0).ok_or("Choose an existing workspace, or Inherit workspace.")?),
+            text => Some(
+                text.parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or("Choose an existing workspace, or Inherit workspace.")?,
+            ),
         };
         let preferences = Preferences {
             workspace,
@@ -106,7 +136,15 @@ impl Setting for RuleEdit {
             focus: of_tri(d.flag(FOCUS)),
         };
         preferences.check()?;
-        Ok(RuleEdit { name: d.text(NAME).to_string(), rule: Rule { enabled: d.flag(ENABLED) == 1, match_all: d.flag(MATCH_ALL) == 1, conditions, preferences } })
+        Ok(RuleEdit {
+            name: d.text(NAME).to_string(),
+            rule: Rule {
+                enabled: d.flag(ENABLED) == 1,
+                match_all: d.flag(MATCH_ALL) == 1,
+                conditions,
+                preferences,
+            },
+        })
     }
 }
 
@@ -115,8 +153,33 @@ mod tests {
     use super::*;
 
     fn edit() -> RuleEdit {
-        let preferences = Preferences { workspace: Some(3), output: Some("DP-1".into()), width: Some(Dimension::Pixels(1200)), height: Some(Dimension::Fraction([1, 2])), floating: Some(false), maximized: None, focus: Some(true) };
-        RuleEdit { name: "Terminals".into(), rule: Rule { enabled: true, match_all: false, conditions: vec![Condition { property: 5, value: "org.term".into() }, Condition { property: 0, value: " Notes ".into() }], preferences } }
+        let preferences = Preferences {
+            workspace: Some(3),
+            output: Some("DP-1".into()),
+            width: Some(Dimension::Pixels(1200)),
+            height: Some(Dimension::Fraction([1, 2])),
+            floating: Some(false),
+            maximized: None,
+            focus: Some(true),
+        };
+        RuleEdit {
+            name: "Terminals".into(),
+            rule: Rule {
+                enabled: true,
+                match_all: false,
+                conditions: vec![
+                    Condition {
+                        property: 5,
+                        value: "org.term".into(),
+                    },
+                    Condition {
+                        property: 0,
+                        value: " Notes ".into(),
+                    },
+                ],
+                preferences,
+            },
+        }
     }
 
     #[test]
@@ -124,7 +187,10 @@ mod tests {
         let e = edit();
         assert_eq!(RuleEdit::of(&e.draft()), Ok(e));
         let d = RuleEdit::default().draft();
-        assert_eq!((d.texts.len(), d.flags.len()), (VALUES + MAX_CONDITIONS, PROPERTIES + MAX_CONDITIONS));
+        assert_eq!(
+            (d.texts.len(), d.flags.len()),
+            (VALUES + MAX_CONDITIONS, PROPERTIES + MAX_CONDITIONS)
+        );
         assert!(RuleEdit::of(&d).is_err(), "a condition needs a value");
     }
 
@@ -133,7 +199,13 @@ mod tests {
         let mut d = edit().draft();
         assert!(remove_condition(&mut d, 0));
         let e = RuleEdit::of(&d).expect("a rule");
-        assert_eq!(e.rule.conditions, vec![Condition { property: 0, value: " Notes ".into() }]);
+        assert_eq!(
+            e.rule.conditions,
+            vec![Condition {
+                property: 0,
+                value: " Notes ".into()
+            }]
+        );
         assert_eq!(d, e.draft(), "an unused slot holds nothing");
         assert!(!remove_condition(&mut d, 0), "the only condition stays");
     }

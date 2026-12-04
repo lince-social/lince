@@ -31,9 +31,22 @@ fn barrier(stage: &mut StageHandle, content: &mut ContentEnds) -> Vec<UiEvent> {
     drain(content)
 }
 
-fn chord(stage: &mut StageHandle, content: &mut ContentEnds, mods: u32, keysym: u32) -> Vec<UiEvent> {
+fn chord(
+    stage: &mut StageHandle,
+    content: &mut ContentEnds,
+    mods: u32,
+    keysym: u32,
+) -> Vec<UiEvent> {
     for pressed in [true, false] {
-        stage.send(StageCtl::KeyEvent { keysym, code: 0, pressed, repeat: false, mods: Mods(mods), text: None, t_dev: lince_wire::now_ns() });
+        stage.send(StageCtl::KeyEvent {
+            keysym,
+            code: 0,
+            pressed,
+            repeat: false,
+            mods: Mods(mods),
+            text: None,
+            t_dev: lince_wire::now_ns(),
+        });
     }
     barrier(stage, content)
 }
@@ -54,39 +67,67 @@ fn ctrl_k_opens_the_operation_palette_while_a_field_holds_the_keyboard() {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let field = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 20.0, 0.0], 0xFF20_2020, Authority::Authored).expect("field");
-        // The shortcut editor's chords: Ctrl+K opens the palette (marked global), Ctrl+J runs a
-        // Program command that is not.
+        let field = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [100.0, 20.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("field");
         s.set_binding(Mods(Mods::CTRL), K, Some(command::OPEN_OPERATION));
         s.set_binding(Mods(Mods::CTRL), J, Some(command::program(3)));
         s.set_global_commands(&[command::OPEN_OPERATION]);
         field
     })
     .expect("stage");
-    // The field takes the keyboard and Content reports its input-method state: a text field.
     stage.send(StageCtl::Focus { item: field });
-    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
+    let mut txn = Box::new(Txn {
+        turn: 1,
+        ..Default::default()
+    });
     txn.focused = Some(Some(field));
-    txn.ime = Some(Some(ImeState { item: field, node: 0, caret: [0.0, 0.0, 1.0, 16.0], surrounding: Some(("".into(), 0, 0)), multiline: false, secret: false }));
+    txn.ime = Some(Some(ImeState {
+        item: field,
+        node: 0,
+        caret: [0.0, 0.0, 1.0, 16.0],
+        surrounding: Some(("".into(), 0, 0)),
+        multiline: false,
+        secret: false,
+    }));
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     let deadline = std::time::Instant::now() + PATIENCE;
     while stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) < 1 {
-        assert!(std::time::Instant::now() < deadline, "the transaction was applied");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the transaction was applied"
+        );
         std::thread::sleep(Duration::from_millis(1));
     }
     barrier(&mut stage, &mut content);
-    // A plain `k` types into the field.
     let heard = chord(&mut stage, &mut content, 0, K);
     assert!(keyed(&heard, field, K) && !commanded(&heard), "{heard:?}");
-    // `Ctrl+K` (with Caps Lock too) opens the palette; the field hears nothing of it.
     for mods in [Mods::CTRL, Mods::CTRL | Mods::CAPS_LOCK] {
-        let heard = chord(&mut stage, &mut content, mods, if mods & Mods::CAPS_LOCK != 0 { 0x4b } else { K });
+        let heard = chord(
+            &mut stage,
+            &mut content,
+            mods,
+            if mods & Mods::CAPS_LOCK != 0 { 0x4b } else { K },
+        );
         assert!(commanded(&heard), "{heard:?}");
-        assert!(!heard.iter().any(|e| matches!(e, UiEvent::Key { item, .. } if *item == field)), "{heard:?}");
+        assert!(
+            !heard
+                .iter()
+                .any(|e| matches!(e, UiEvent::Key { item, .. } if *item == field)),
+            "{heard:?}"
+        );
     }
-    // An unmarked `Ctrl+J` stays with the field.
     let heard = chord(&mut stage, &mut content, Mods::CTRL, J);
-    assert!(keyed(&heard, field, J) && !heard.iter().any(|e| matches!(e, UiEvent::Command { .. })), "{heard:?}");
+    assert!(
+        keyed(&heard, field, J) && !heard.iter().any(|e| matches!(e, UiEvent::Command { .. })),
+        "{heard:?}"
+    );
     stage.stop().expect("clean stop");
 }

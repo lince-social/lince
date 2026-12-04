@@ -27,7 +27,9 @@
 use super::Spatial;
 use crate::geom::Rect;
 use crate::gpu::frame::SliceTicket;
-use crate::gpu::world::effect::{EffectPipeline, EffectRing, EffectRingMemory, effect_begin, effect_finish, effect_tiles};
+use crate::gpu::world::effect::{
+    EffectPipeline, EffectRing, EffectRingMemory, effect_begin, effect_finish, effect_tiles,
+};
 use crate::gpu::{Gpu, GpuError, GpuResult};
 use crate::host::Host;
 use crate::present::clock::ClockState;
@@ -40,7 +42,9 @@ use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use lince_wire::ItemId;
 use lince_wire::effect_inputs::EffectInputs;
-use lince_world::effect::{Diagnostic, EffectMode, SLICE_WORST_NS, TileCost, tile_at, tile_count, tile_px, tile_side};
+use lince_world::effect::{
+    Diagnostic, EffectMode, SLICE_WORST_NS, TileCost, tile_at, tile_count, tile_px, tile_side,
+};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -96,12 +100,23 @@ fn room_rule() -> bool {
 /// conservative stand-in.
 fn device_cost(gpu: Option<&Gpu>) -> TileCost {
     if let Ok(v) = std::env::var("LINCE_STAGE_EFFECT_COST") {
-        let f: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse::<f64>().ok()).collect();
+        let f: Vec<f64> = v
+            .split(',')
+            .filter_map(|x| x.trim().parse::<f64>().ok())
+            .collect();
         if let [ns_per_op, ns_per_px, ns_per_tile, ns_per_draw, min_px] = f[..]
             && ns_per_op > 0.0
-            && [ns_per_px, ns_per_tile, ns_per_draw, min_px].iter().all(|&x| x >= 0.0)
+            && [ns_per_px, ns_per_tile, ns_per_draw, min_px]
+                .iter()
+                .all(|&x| x >= 0.0)
         {
-            return TileCost { ns_per_op, ns_per_px, ns_per_tile, ns_per_draw, min_px };
+            return TileCost {
+                ns_per_op,
+                ns_per_px,
+                ns_per_tile,
+                ns_per_draw,
+                min_px,
+            };
         }
     }
     match gpu.map(|g| g.shared.info.name.as_str()) {
@@ -199,7 +214,11 @@ struct Program {
 enum ProgramState {
     Checking,
     /// `pipe`: `None` on the null host (checked only).
-    Ready { pipe: Option<Arc<EffectPipeline>>, ops_bound: u32, uses_time: bool },
+    Ready {
+        pipe: Option<Arc<EffectPipeline>>,
+        ops_bound: u32,
+        uses_time: bool,
+    },
     /// With its findings, for an effect shown with it later (shell's DS-83).
     Failed(Vec<Diagnostic>),
 }
@@ -328,17 +347,38 @@ struct InFlight {
 
 /// What the worker is asked to make.
 enum Job {
-    Compile { program: u64, source: Arc<str>, mode: EffectMode },
-    Ring { ticket: u64, size: [u32; 2], srgb: bool, depth: bool },
+    Compile {
+        program: u64,
+        source: Arc<str>,
+        mode: EffectMode,
+    },
+    Ring {
+        ticket: u64,
+        size: [u32; 2],
+        srgb: bool,
+        depth: bool,
+    },
     /// The buffer a readback view's images of `size` are copied into (render's DR-114).
     ReadBuffer { ticket: u64, size: [u32; 2] },
 }
 
 /// What it made.
 enum Done {
-    Compiled { program: u64, result: Result<(Option<EffectPipeline>, u32, bool), Vec<Diagnostic>>, ns: u64 },
-    Ring { ticket: u64, made: GpuResult<EffectRingMemory>, ns: u64 },
-    ReadBuffer { ticket: u64, size: [u32; 2], made: GpuResult<crate::gpu::memory::Buffer> },
+    Compiled {
+        program: u64,
+        result: Result<(Option<EffectPipeline>, u32, bool), Vec<Diagnostic>>,
+        ns: u64,
+    },
+    Ring {
+        ticket: u64,
+        made: GpuResult<EffectRingMemory>,
+        ns: u64,
+    },
+    ReadBuffer {
+        ticket: u64,
+        size: [u32; 2],
+        made: GpuResult<crate::gpu::memory::Buffer>,
+    },
 }
 
 struct Worker {
@@ -362,27 +402,63 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
     while let Ok(job) = rx.recv() {
         let t0 = now_ns();
         let done = match job {
-            Job::Compile { program, source, mode: _ } if lince_world::effect::mesh::gpu::is_recipe(&source) => {
-                Done::Compiled { program, result: super::motion::picture_program(gpu.as_ref(), &source), ns: now_ns().saturating_sub(t0) }
-            }
-            Job::Compile { program, source, mode } => {
+            Job::Compile {
+                program,
+                source,
+                mode: _,
+            } if lince_world::effect::mesh::gpu::is_recipe(&source) => Done::Compiled {
+                program,
+                result: super::motion::picture_program(gpu.as_ref(), &source),
+                ns: now_ns().saturating_sub(t0),
+            },
+            Job::Compile {
+                program,
+                source,
+                mode,
+            } => {
                 let result = super::volume::tile_program(&source, mode).and_then(|p| match &gpu {
                     None => Ok((None, p.ops_bound, p.uses_time)),
-                    Some(gpu) => EffectPipeline::with_block(gpu, &p.wgsl, p.ops_bound, p.inputs).map(|pipe| (Some(pipe), p.ops_bound, p.uses_time)).map_err(|e| vec![Diagnostic { line: None, column: None, message: format!("The program could not be made on this device: {e}") }]),
+                    Some(gpu) => EffectPipeline::with_block(gpu, &p.wgsl, p.ops_bound, p.inputs)
+                        .map(|pipe| (Some(pipe), p.ops_bound, p.uses_time))
+                        .map_err(|e| {
+                            vec![Diagnostic {
+                                line: None,
+                                column: None,
+                                message: format!(
+                                    "The program could not be made on this device: {e}"
+                                ),
+                            }]
+                        }),
                 });
-                Done::Compiled { program, result, ns: now_ns().saturating_sub(t0) }
+                Done::Compiled {
+                    program,
+                    result,
+                    ns: now_ns().saturating_sub(t0),
+                }
             }
-            Job::Ring { ticket, size, srgb, depth } => {
+            Job::Ring {
+                ticket,
+                size,
+                srgb,
+                depth,
+            } => {
                 let made = match &gpu {
-                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1], srgb).and_then(|m| if depth { m.with_depth(gpu) } else { Ok(m) }),
+                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1], srgb)
+                        .and_then(|m| if depth { m.with_depth(gpu) } else { Ok(m) }),
                     None => Err(GpuError::Missing("a device for an effect's images".into())),
                 };
-                Done::Ring { ticket, made, ns: now_ns().saturating_sub(t0) }
+                Done::Ring {
+                    ticket,
+                    made,
+                    ns: now_ns().saturating_sub(t0),
+                }
             }
             Job::ReadBuffer { ticket, size } => {
                 let made = match &gpu {
                     Some(gpu) => readback::buffer(gpu, size),
-                    None => Err(GpuError::Missing("a device for an effect's read-back".into())),
+                    None => Err(GpuError::Missing(
+                        "a device for an effect's read-back".into(),
+                    )),
                 };
                 Done::ReadBuffer { ticket, size, made }
             }
@@ -411,7 +487,11 @@ impl Budget {
 
     fn refill(&mut self, now: Ns, period: u64) {
         let cap = Self::cap(period);
-        self.tokens = if self.at == 0 { cap } else { (self.tokens + now.saturating_sub(self.at) as f64 * BUDGET_SHARE).min(cap) };
+        self.tokens = if self.at == 0 {
+            cap
+        } else {
+            (self.tokens + now.saturating_sub(self.at) as f64 * BUDGET_SHARE).min(cap)
+        };
         self.at = now;
     }
 
@@ -472,7 +552,10 @@ fn pack(wants: &[Want], worst_cap: f64, est_room: f64, first_free: bool) -> Pack
             };
             let px = u64::from(tw) * u64::from(th);
             let fixed = w.tile_ns + if k == 0 { w.draw_ns } else { 0.0 };
-            let (worst, est) = (fixed + (px as f64).max(w.min_px) * w.worst_per_px, fixed + px as f64 * w.est_per_px);
+            let (worst, est) = (
+                fixed + (px as f64).max(w.min_px) * w.worst_per_px,
+                fixed + px as f64 * w.est_per_px,
+            );
             if p.worst + worst > worst_cap {
                 p.worst_full = true;
                 break;
@@ -539,8 +622,15 @@ impl Effects {
             let (job_tx, job_rx) = mpsc::channel::<Job>();
             let (done_tx, done_rx) = mailbox::<Done>(16, Some(wake.clone()));
             let gpu = gpu.cloned();
-            if let Ok(join) = std::thread::Builder::new().name("world-effects".into()).spawn(move || worker_main(gpu, job_rx, done_tx)) {
-                self.worker = Some(Worker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
+            if let Ok(join) = std::thread::Builder::new()
+                .name("world-effects".into())
+                .spawn(move || worker_main(gpu, job_rx, done_tx))
+            {
+                self.worker = Some(Worker {
+                    tx: Some(job_tx),
+                    rx: done_rx,
+                    join: Some(join),
+                });
             }
         }
         let Some(tx) = self.worker.as_ref().and_then(|w| w.tx.as_ref()) else {
@@ -562,19 +652,38 @@ impl Effects {
     /// program; none carried, or the gate closed, is every slot missing and the text whole.
     fn program_for(&mut self, source: &str) -> (u64, EffectInputs) {
         use std::hash::{Hash, Hasher};
-        let (text, inputs) = if lince_wire::effect_inputs::enabled() { lince_wire::effect_inputs::split(source) } else { (std::borrow::Cow::Borrowed(source), None) };
+        let (text, inputs) = if lince_wire::effect_inputs::enabled() {
+            lince_wire::effect_inputs::split(source)
+        } else {
+            (std::borrow::Cow::Borrowed(source), None)
+        };
         let (source, inputs): (&str, EffectInputs) = (&text, inputs.unwrap_or_default());
         let mode = self.next_mode.take().unwrap_or(EffectMode::Flat);
         let mut h = std::hash::DefaultHasher::new();
         source.hash(&mut h);
         let hash = h.finish();
-        if let Some(p) = self.programs.iter().find(|p| p.hash == hash && p.mode == mode) {
+        if let Some(p) = self
+            .programs
+            .iter()
+            .find(|p| p.hash == hash && p.mode == mode)
+        {
             return (p.id, inputs);
         }
         let id = self.id();
         let mesh = lince_world::effect::mesh::gpu::is_recipe(source);
-        self.programs.push(Program { id, hash, mode, state: ProgramState::Checking, ns_per_px: None, mesh });
-        self.queue.push(Job::Compile { program: id, source: Arc::from(source), mode });
+        self.programs.push(Program {
+            id,
+            hash,
+            mode,
+            state: ProgramState::Checking,
+            ns_per_px: None,
+            mesh,
+        });
+        self.queue.push(Job::Compile {
+            program: id,
+            source: Arc::from(source),
+            mode,
+        });
         (id, inputs)
     }
 
@@ -586,31 +695,55 @@ impl Effects {
     /// that holds them).
     fn drop_unused_programs(&mut self) {
         let views = &self.views;
-        self.programs.retain(|p| views.iter().any(|v| v.program == Some(p.id) || v.candidate == Some(p.id)));
+        self.programs.retain(|p| {
+            views
+                .iter()
+                .any(|v| v.program == Some(p.id) || v.candidate == Some(p.id))
+        });
     }
 
     /// Asks the worker for a ring of `size` for view `i`.
     fn ask_ring(&mut self, i: usize, size: [u32; 2]) {
         let ticket = self.id();
-        // A world material samples it decoded from sRGB (its lighting is linear, DW-31).
         let srgb = self.views[i].material.is_some();
-        // A mesh picture's tiles test against a depth image of the ring's size (DR-117).
-        let depth = [self.views[i].candidate, self.views[i].program].into_iter().flatten().any(|p| self.program(p).is_some_and(|p| p.mesh));
-        self.queue.push(Job::Ring { ticket, size, srgb, depth });
+        let depth = [self.views[i].candidate, self.views[i].program]
+            .into_iter()
+            .flatten()
+            .any(|p| self.program(p).is_some_and(|p| p.mesh));
+        self.queue.push(Job::Ring {
+            ticket,
+            size,
+            srgb,
+            depth,
+        });
         self.views[i].ring_wait = Some((ticket, size));
     }
 
     /// What a probe reports.
     pub(crate) fn probe(&self) -> EffectsProbe {
         let cost = self.cost.unwrap_or(TileCost::UNCALIBRATED);
-        EffectsProbe { views: self.views.len(), programs: self.programs.len(), unavailable: self.unavailable, ns_per_op: cost.ns_per_op, ns_per_px: cost.ns_per_px, ns_per_tile: cost.ns_per_tile, ns_per_draw: cost.ns_per_draw, min_px: cost.min_px, ..self.stats }
+        EffectsProbe {
+            views: self.views.len(),
+            programs: self.programs.len(),
+            unavailable: self.unavailable,
+            ns_per_op: cost.ns_per_op,
+            ns_per_px: cost.ns_per_px,
+            ns_per_tile: cost.ns_per_tile,
+            ns_per_draw: cost.ns_per_draw,
+            min_px: cost.min_px,
+            ..self.stats
+        }
     }
 }
 
 /// The Stage-encoded prim view `v` draws for placement `row` when it shows an effect there: the
 /// front image's Surface prim and its bounds in the row's frame (for the draw list, as DW-11's).
 pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
-    let e = spatial.effects.views.iter().find(|e| e.view == v && e.row == row && e.material.is_none() && e.embed.is_none())?;
+    let e = spatial
+        .effects
+        .views
+        .iter()
+        .find(|e| e.view == v && e.row == row && e.material.is_none() && e.embed.is_none())?;
     (e.front.is_some() && !e.prims.is_empty()).then_some((e.prims, e.prim_bounds))
 }
 
@@ -618,7 +751,10 @@ pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(Arena
 /// times `res`, each side within `SIDE_MIN..=side_max`, its area within [`IMAGE_PX_MAX`].
 fn image_size(half: [f32; 2], scale: f32, px_per_unit: f64, res: f32, side_max: u32) -> [u32; 2] {
     let k = f64::from(scale.max(1e-6)) * px_per_unit * f64::from(res);
-    let (mut w, mut h) = (2.0 * f64::from(half[0].max(0.0)) * k, 2.0 * f64::from(half[1].max(0.0)) * k);
+    let (mut w, mut h) = (
+        2.0 * f64::from(half[0].max(0.0)) * k,
+        2.0 * f64::from(half[1].max(0.0)) * k,
+    );
     if w * h > IMAGE_PX_MAX {
         let s = (IMAGE_PX_MAX / (w * h)).sqrt();
         w *= s;
@@ -643,10 +779,23 @@ impl<H: Host> Stage<H> {
     /// Showing it again changes its program as [`Stage::set_effect_source`] does. With `report`,
     /// the Program's (effect, revision): Content hears the check's findings for it
     /// (`UiEvent::EffectChecked`, shell's DS-83).
-    pub fn show_effect(&mut self, view: u32, item: ItemId, source: &str, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
+    pub fn show_effect(
+        &mut self,
+        view: u32,
+        item: ItemId,
+        source: &str,
+        cadence: Cadence,
+        report: Option<(u64, u64)>,
+    ) -> Option<Arc<EffectStats>> {
         let row = self.item_row(item)?;
         self.shell.views.get(view as usize)?;
-        if let Some(i) = self.spatial.effects.views.iter().position(|e| e.view == view && e.item == item && e.embed.is_none()) {
+        if let Some(i) = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|e| e.view == view && e.item == item && e.embed.is_none())
+        {
             self.spatial.effects.views[i].cadence = cadence;
             self.set_effect_source(view, item, source, report);
             return Some(self.spatial.effects.views[i].stats.clone());
@@ -655,7 +804,10 @@ impl<H: Host> Stage<H> {
         let e = &mut self.spatial.effects;
         let (program, inputs) = e.program_for(source);
         let id = e.id();
-        let stats = Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() });
+        let stats = Arc::new(EffectStats {
+            res_pct: AtomicU32::new(100),
+            ..EffectStats::default()
+        });
         let spatial = self.spatial.view(view).is_some();
         let e = &mut self.spatial.effects;
         e.views.push(EffectView {
@@ -697,10 +849,14 @@ impl<H: Host> Stage<H> {
             inputs,
             readback: None,
         });
-        // A program already checked lands now; the view's first compose asks for its ring.
         self.effect_programs_landed();
         self.effect_reports(program);
-        if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
+        if let Some(o) = self
+            .shell
+            .views
+            .get(view as usize)
+            .map(|v| v.output as usize)
+        {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
         }
@@ -711,9 +867,19 @@ impl<H: Host> Stage<H> {
     /// shown one keeps running; it replaces it once Ready, and a failed one leaves it (its
     /// diagnostics in the statistics; with `report`, Content hears them, shell's DS-83). Whether
     /// the effect exists.
-    pub fn set_effect_source(&mut self, view: u32, item: ItemId, source: &str, report: Option<(u64, u64)>) -> bool {
+    pub fn set_effect_source(
+        &mut self,
+        view: u32,
+        item: ItemId,
+        source: &str,
+        report: Option<(u64, u64)>,
+    ) -> bool {
         let e = &mut self.spatial.effects;
-        let Some(i) = e.views.iter().position(|v| v.view == view && v.item == item && v.embed.is_none()) else {
+        let Some(i) = e
+            .views
+            .iter()
+            .position(|v| v.view == view && v.item == item && v.embed.is_none())
+        else {
             return false;
         };
         let (program, inputs) = e.program_for(source);
@@ -740,7 +906,12 @@ impl<H: Host> Stage<H> {
             Some(ProgramState::Failed(d)) => d.clone(),
             _ => return,
         };
-        let due: Vec<(u64, u64)> = e.views.iter_mut().filter(|v| v.candidate.or(v.program) == Some(program)).filter_map(|v| v.report.take()).collect();
+        let due: Vec<(u64, u64)> = e
+            .views
+            .iter_mut()
+            .filter(|v| v.candidate.or(v.program) == Some(program))
+            .filter_map(|v| v.report.take())
+            .collect();
         for (effect, revision) in due {
             self.effect_checked(effect, revision, &found);
         }
@@ -749,7 +920,13 @@ impl<H: Host> Stage<H> {
     /// Removes the effect on `item` in `view`: its prim, slot and images retire past the frames and
     /// slice that may read them, and the item draws itself again. Whether it existed.
     pub fn hide_effect(&mut self, view: u32, item: ItemId) -> bool {
-        match self.spatial.effects.views.iter().position(|v| v.view == view && v.item == item && v.embed.is_none()) {
+        match self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|v| v.view == view && v.item == item && v.embed.is_none())
+        {
             Some(i) => {
                 self.remove_effect_view(i);
                 true
@@ -766,9 +943,9 @@ impl<H: Host> Stage<H> {
     fn remove_effect_view(&mut self, i: usize) {
         let mut v = self.spatial.effects.views.remove(i);
         let serial = self.serial;
-        // A readback view's buffer goes past the slice that may still copy into it.
         if let Some(rb) = v.readback.take() {
-            self.spatial.effects.readback_views = self.spatial.effects.readback_views.saturating_sub(1);
+            self.spatial.effects.readback_views =
+                self.spatial.effects.readback_views.saturating_sub(1);
             if let Some(buffer) = rb.into_buffer() {
                 self.spatial.retired.push((serial, Box::new(buffer)));
             }
@@ -781,7 +958,6 @@ impl<H: Host> Stage<H> {
             self.spatial.retired_slots.push((serial, slot));
         }
         if let (Some((k, m)), Some(_)) = (v.material, v.slots) {
-            // The material shows its own colour again; its slots name nothing.
             if let Some(scene) = self.spatial.worlds.get_mut(k) {
                 scene.world.set_material_texture(m, None);
             }
@@ -805,9 +981,22 @@ impl<H: Host> Stage<H> {
     /// `shade` is evaluated in the meshes' texture space into a ring of two 512² images (times the
     /// resolution step), which the world pass samples as the material's base colour with the
     /// engine's lighting. Its statistics; `None` for an unknown world or material.
-    pub fn show_effect_on_material(&mut self, world: usize, material: u16, source: &str, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
+    pub fn show_effect_on_material(
+        &mut self,
+        world: usize,
+        material: u16,
+        source: &str,
+        cadence: Cadence,
+        report: Option<(u64, u64)>,
+    ) -> Option<Arc<EffectStats>> {
         self.spatial.worlds.get(world)?.world.material(material)?;
-        if let Some(i) = self.spatial.effects.views.iter().position(|e| e.material == Some((world, material))) {
+        if let Some(i) = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|e| e.material == Some((world, material)))
+        {
             let e = &mut self.spatial.effects;
             e.views[i].cadence = cadence;
             let (program, inputs) = e.program_for(source);
@@ -824,7 +1013,10 @@ impl<H: Host> Stage<H> {
         let e = &mut self.spatial.effects;
         let (program, inputs) = e.program_for(source);
         let id = e.id();
-        let stats = Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() });
+        let stats = Arc::new(EffectStats {
+            res_pct: AtomicU32::new(100),
+            ..EffectStats::default()
+        });
         e.views.push(EffectView {
             id,
             view: u32::MAX,
@@ -872,7 +1064,13 @@ impl<H: Host> Stage<H> {
 
     /// Removes the effect shown as `world`'s material `material`: the material shows its own colour.
     pub fn hide_material_effect(&mut self, world: usize, material: u16) -> bool {
-        match self.spatial.effects.views.iter().position(|v| v.material == Some((world, material))) {
+        match self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|v| v.material == Some((world, material)))
+        {
             Some(i) => {
                 self.remove_effect_view(i);
                 true
@@ -883,7 +1081,12 @@ impl<H: Host> Stage<H> {
 
     /// World `k`'s texture slots `free` name nothing and `claim` (slot, view) name those views; its
     /// sets are made again if its buffers exist (the old ones retired past their frames, DW-31).
-    pub(super) fn set_world_textures(&mut self, k: usize, claim: &[(u32, ash::vk::ImageView)], free: [u32; 2]) {
+    pub(super) fn set_world_textures(
+        &mut self,
+        k: usize,
+        claim: &[(u32, ash::vk::ImageView)],
+        free: [u32; 2],
+    ) {
         let serial = self.serial;
         let Stage { gfx, spatial, .. } = self;
         let Some(scene) = spatial.worlds.get_mut(k) else {
@@ -902,11 +1105,21 @@ impl<H: Host> Stage<H> {
         let super::super::gfx::Gfx::Vulkan(vk) = gfx else {
             return;
         };
-        let super::super::gfx::VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
+        let super::super::gfx::VulkanGfx {
+            frames,
+            bindings,
+            pipelines,
+            ..
+        } = &mut **vk;
         let (Some(pipes), Some(wb)) = (pipelines.world.as_ref(), scene.gpu.as_mut()) else {
             return;
         };
-        match wb.set_textures(pipes, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), &scene.textures) {
+        match wb.set_textures(
+            pipes,
+            frames.staging_ring().buffer.handle,
+            bindings.textures.empty_view(),
+            &scene.textures,
+        ) {
             Ok(old) => spatial.retired.push((serial, Box::new(old))),
             Err(e) => eprintln!("lince-stage: a world's texture slots could not be set: {e}"),
         }
@@ -928,7 +1141,11 @@ impl<H: Host> Stage<H> {
     /// a face in 3D.
     fn damage_effect(&mut self, view: u32, row: Row, spatial: bool) {
         if spatial || (row as usize) >= self.shell.placements.half_ext.len() {
-            if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize)
+            if let Some(o) = self
+                .shell
+                .views
+                .get(view as usize)
+                .map(|v| v.output as usize)
                 && let Some(out) = self.outputs.get_mut(o)
             {
                 out.damage.add_full();
@@ -954,16 +1171,20 @@ impl<H: Host> Stage<H> {
         }
         for d in done {
             match d {
-                Done::ReadBuffer { ticket, size, made } => self.effect_readback_buffer(ticket, size, made),
-                Done::Compiled { program, result, ns } => {
+                Done::ReadBuffer { ticket, size, made } => {
+                    self.effect_readback_buffer(ticket, size, made)
+                }
+                Done::Compiled {
+                    program,
+                    result,
+                    ns,
+                } => {
                     let e = &mut self.spatial.effects;
                     e.stats.compiles += 1;
                     e.stats.compile_ns_max = e.stats.compile_ns_max.max(ns);
                     let Some(p) = e.programs.iter_mut().find(|p| p.id == program) else {
                         continue;
                     };
-                    // A program whose smallest slice could not fit 2 ms on this device is refused
-                    // (a flat program within the bound always fits on the devices known).
                     let cost = *e.cost.get_or_insert_with(|| device_cost(self.gfx.gpu()));
                     let result = result.and_then(|(pipe, ops_bound, uses_time)| {
                         if lince_world::effect::fits(ops_bound, p.mode, cost) {
@@ -973,7 +1194,13 @@ impl<H: Host> Stage<H> {
                         }
                     });
                     match result {
-                        Ok((pipe, ops_bound, uses_time)) => p.state = ProgramState::Ready { pipe: pipe.map(Arc::new), ops_bound, uses_time },
+                        Ok((pipe, ops_bound, uses_time)) => {
+                            p.state = ProgramState::Ready {
+                                pipe: pipe.map(Arc::new),
+                                ops_bound,
+                                uses_time,
+                            }
+                        }
                         Err(diagnostics) => {
                             p.state = ProgramState::Failed(diagnostics.clone());
                             for v in e.views.iter().filter(|v| v.candidate == Some(program)) {
@@ -985,16 +1212,22 @@ impl<H: Host> Stage<H> {
                                 }
                             }
                             if effect_log() {
-                                eprintln!("effects: program {program} failed its check in {} µs: {diagnostics:?}", ns / 1000);
+                                eprintln!(
+                                    "effects: program {program} failed its check in {} µs: {diagnostics:?}",
+                                    ns / 1000
+                                );
                             }
                         }
                     }
-                    // Content hears it for each effect the Program shown with it (shell's DS-83).
                     self.effect_reports(program);
                 }
                 Done::Ring { ticket, made, ns } => {
                     let e = &mut self.spatial.effects;
-                    let Some(i) = e.views.iter().position(|v| v.ring_wait.is_some_and(|w| w.0 == ticket)) else {
+                    let Some(i) = e
+                        .views
+                        .iter()
+                        .position(|v| v.ring_wait.is_some_and(|w| w.0 == ticket))
+                    else {
                         continue;
                     };
                     e.views[i].ring_wait = None;
@@ -1017,19 +1250,25 @@ impl<H: Host> Stage<H> {
                             continue;
                         }
                     };
-                    // A material's ring is named by two of its world's texture slots, the highest free.
                     if let Some((k, _)) = self.spatial.effects.views[i].material {
                         let old = self.spatial.effects.views[i].slots;
-                        let free: Vec<u32> = self.spatial.worlds.get(k).map_or(Vec::new(), |w| (0..w.textures.len() as u32).rev().filter(|&s| w.textures[s as usize] == ash::vk::ImageView::null() || old.is_some_and(|o| o.contains(&s))).take(2).collect());
+                        let free: Vec<u32> = self.spatial.worlds.get(k).map_or(Vec::new(), |w| {
+                            (0..w.textures.len() as u32)
+                                .rev()
+                                .filter(|&s| {
+                                    w.textures[s as usize] == ash::vk::ImageView::null()
+                                        || old.is_some_and(|o| o.contains(&s))
+                                })
+                                .take(2)
+                                .collect()
+                        });
                         let [Some(&a), Some(&b)] = [free.first(), free.get(1)] else {
-                            eprintln!("lince-stage: no free world texture slot for an effect's images");
+                            eprintln!(
+                                "lince-stage: no free world texture slot for an effect's images"
+                            );
                             self.retire_effect_ring(ring);
                             continue;
                         };
-                        // Reserved now (they name the empty view), each named by its image once that was
-                        // first finished: a fresh image is not shader-readable before (a set naming it
-                        // then would be bound in that layout). A new ring takes the slots of the one
-                        // it replaces (sizes change rarely; that ring's image goes at once).
                         let empty = match &self.gfx {
                             super::super::gfx::Gfx::Vulkan(vk) => vk.bindings.textures.empty_view(),
                             super::super::gfx::Gfx::Null(_) => ash::vk::ImageView::null(),
@@ -1039,7 +1278,11 @@ impl<H: Host> Stage<H> {
                         {
                             scene.world.set_material_texture(m, None);
                         }
-                        self.set_world_textures(k, &[(a, empty), (b, empty)], old.unwrap_or([u32::MAX; 2]));
+                        self.set_world_textures(
+                            k,
+                            &[(a, empty), (b, empty)],
+                            old.unwrap_or([u32::MAX; 2]),
+                        );
                         self.spatial.effects.views[i].slots = Some([a, b]);
                         if let Some(old_ring) = self.spatial.effects.views[i].ring.take() {
                             self.spatial.effects.views[i].front = None;
@@ -1048,13 +1291,14 @@ impl<H: Host> Stage<H> {
                         }
                     }
                     let v = &mut self.spatial.effects.views[i];
-                    v.stats.size.store(u64::from(ring.size[0]) | (u64::from(ring.size[1]) << 32), Ordering::Relaxed);
+                    v.stats.size.store(
+                        u64::from(ring.size[0]) | (u64::from(ring.size[1]) << 32),
+                        Ordering::Relaxed,
+                    );
                     let old_next = if v.ring.is_none() {
                         v.ring = Some(ring);
                         None
                     } else {
-                        // A new size: its first image goes into it; the image under way into the
-                        // ring it replaces is given up.
                         if v.work.as_ref().is_some_and(|w| w.next_ring) {
                             v.work = None;
                         }
@@ -1085,7 +1329,12 @@ impl<H: Host> Stage<H> {
             let Some(p) = e.programs.iter().find(|p| p.id == c) else {
                 continue;
             };
-            let ProgramState::Ready { ops_bound, uses_time, .. } = p.state else {
+            let ProgramState::Ready {
+                ops_bound,
+                uses_time,
+                ..
+            } = p.state
+            else {
                 continue;
             };
             let v = &mut e.views[i];
@@ -1097,7 +1346,9 @@ impl<H: Host> Stage<H> {
             }
             v.stats.state.store(1, Ordering::Relaxed);
             v.stats.ops_bound.store(ops_bound, Ordering::Relaxed);
-            v.stats.animated.store(u32::from(uses_time), Ordering::Relaxed);
+            v.stats
+                .animated
+                .store(u32::from(uses_time), Ordering::Relaxed);
             if let Ok(mut d) = v.stats.diagnostics.lock() {
                 d.clear();
             }
@@ -1116,17 +1367,32 @@ impl<H: Host> Stage<H> {
     /// demand (its row in view), visible area and wanted size; a ring asked for a new size once it
     /// has held [`STEADY_NS`] (at once for the first). O(effects of the view + its visible rows).
     pub(crate) fn effects_frame(&mut self, vi: u32, now: Ns) {
-        if !self.spatial.effects.views.iter().any(|e| e.view == vi && e.material.is_none()) {
+        if !self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .any(|e| e.view == vi && e.material.is_none())
+        {
             return;
         }
         let Some(view) = self.shell.views.get(vi as usize) else {
             return;
         };
         let spatial = self.spatial.view(vi).is_some();
-        let (ppu, ppl) = (if spatial { f64::from(view.px_per_logical) } else { view.px_per_unit() }, view.px_per_logical);
+        let (ppu, ppl) = (
+            if spatial {
+                f64::from(view.px_per_logical)
+            } else {
+                view.px_per_unit()
+            },
+            view.px_per_logical,
+        );
         let _ = ppl;
         for i in 0..self.spatial.effects.views.len() {
-            if self.spatial.effects.views[i].view != vi || self.spatial.effects.views[i].material.is_some() {
+            if self.spatial.effects.views[i].view != vi
+                || self.spatial.effects.views[i].material.is_some()
+            {
                 continue;
             }
             let item = self.spatial.effects.views[i].item;
@@ -1137,14 +1403,28 @@ impl<H: Host> Stage<H> {
             let Some(view) = self.shell.views.get(vi as usize) else {
                 return;
             };
-            let vis = view.visible.iter().find(|r| r.row == row).is_some_and(|r| r.lod != Lod::Hidden && !r.occluded);
+            let vis = view
+                .visible
+                .iter()
+                .find(|r| r.row == row)
+                .is_some_and(|r| r.lod != Lod::Hidden && !r.occluded);
             let pl = &self.shell.placements;
-            let (half, scale) = (pl.half_ext.get(row as usize).map_or([0.0; 2], |h| [h[0], h[1]]), pl.resolved.get(row as usize).map_or(1.0, |p| p.scale));
-            // An embedded preview's image is its own box's, not the item's (render's DR-94).
-            let half = self.spatial.effects.views[i].embed.map_or(half, |s| [s[0] * 0.5, s[1] * 0.5]);
+            let (half, scale) = (
+                pl.half_ext
+                    .get(row as usize)
+                    .map_or([0.0; 2], |h| [h[0], h[1]]),
+                pl.resolved.get(row as usize).map_or(1.0, |p| p.scale),
+            );
+            let half = self.spatial.effects.views[i]
+                .embed
+                .map_or(half, |s| [s[0] * 0.5, s[1] * 0.5]);
             let mesh = {
                 let e = &self.spatial.effects;
-                e.views[i].program.or(e.views[i].candidate).and_then(|p| e.program(p)).is_some_and(|p| p.mesh)
+                e.views[i]
+                    .program
+                    .or(e.views[i].candidate)
+                    .and_then(|p| e.program(p))
+                    .is_some_and(|p| p.mesh)
             };
             let moved = {
                 let v = &mut self.spatial.effects.views[i];
@@ -1152,12 +1432,21 @@ impl<H: Host> Stage<H> {
                 v.demand = vis;
                 v.shown = true;
                 let k = f64::from(scale) * ppu;
-                // A moving mesh picture: the CPU picture's rate for the scale it shows at (DR-117).
                 v.rate = mesh.then(|| lince_world::effect::mesh::moving_rate(k as f32));
                 v.area = 4.0 * f64::from(half[0]) * f64::from(half[1]) * k * k;
                 let moved = v.row != row;
                 v.row = row;
-                let want = image_size(half, scale, ppu, RES_STEPS[v.res_step], if spatial { SIDE_MAX_FACE } else { SIDE_MAX_FLAT });
+                let want = image_size(
+                    half,
+                    scale,
+                    ppu,
+                    RES_STEPS[v.res_step],
+                    if spatial {
+                        SIDE_MAX_FACE
+                    } else {
+                        SIDE_MAX_FLAT
+                    },
+                );
                 if want != v.want {
                     v.want = want;
                     v.want_since = now;
@@ -1165,8 +1454,8 @@ impl<H: Host> Stage<H> {
                 moved
             };
             if moved {
-                // The item's row changed: its prim is made again at the new row.
-                let old = std::mem::replace(&mut self.spatial.effects.views[i].prims, ArenaRange::EMPTY);
+                let old =
+                    std::mem::replace(&mut self.spatial.effects.views[i].prims, ArenaRange::EMPTY);
                 if !old.is_empty() {
                     self.retire_stage_range(old);
                 }
@@ -1177,8 +1466,11 @@ impl<H: Host> Stage<H> {
             if v.program.is_none() || !matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_)) {
                 continue;
             }
-            // The size the next ring would have: the one on its way, the next one, or the current.
-            let have = v.ring_wait.map(|w| w.1).or(v.next_ring.as_ref().map(|r| r.size)).or(v.ring.as_ref().map(|r| r.size));
+            let have = v
+                .ring_wait
+                .map(|w| w.1)
+                .or(v.next_ring.as_ref().map(|r| r.size))
+                .or(v.ring.as_ref().map(|r| r.size));
             let ask = match have {
                 None => true,
                 Some(h) => far_apart(h, v.want) && now.saturating_sub(v.want_since) >= STEADY_NS,
@@ -1207,9 +1499,10 @@ impl<H: Host> Stage<H> {
         let Some(slot) = v.slot.or_else(|| self.surfaces.alloc_slot()) else {
             return;
         };
-        self.tables.surfaces.write(slot, SurfaceGpu::new(tex, 0, size, 1, SurfaceGpu::UV_IDENTITY));
-        // An embedded preview has no prim of the Stage's: Content's chunks name its slot, and
-        // they are what the new image damages (render's DR-94).
+        self.tables.surfaces.write(
+            slot,
+            SurfaceGpu::new(tex, 0, size, 1, SurfaceGpu::UV_IDENTITY),
+        );
         if self.spatial.effects.views[i].embed.is_some() {
             self.damage_image_slot(slot);
             return;
@@ -1219,9 +1512,24 @@ impl<H: Host> Stage<H> {
         let v = &mut self.spatial.effects.views[i];
         v.slot = Some(slot);
         if v.prims.is_empty() || v.prim_bounds != bounds {
-            let prim = Prim::surface(Kind::Surface, local, slot, 0xFFFF_FFFF, prim_flags::ROOT_DIRECT, row, 0);
+            let prim = Prim::surface(
+                Kind::Surface,
+                local,
+                slot,
+                0xFFFF_FFFF,
+                prim_flags::ROOT_DIRECT,
+                row,
+                0,
+            );
             let range = match self.arena_alloc.alloc(1) {
-                Some(range) if self.arena.write(range.block, range.first, std::slice::from_ref(&prim)).is_ok() => range,
+                Some(range)
+                    if self
+                        .arena
+                        .write(range.block, range.first, std::slice::from_ref(&prim))
+                        .is_ok() =>
+                {
+                    range
+                }
                 Some(range) => {
                     self.arena_alloc.free(range);
                     ArenaRange::EMPTY
@@ -1252,26 +1560,26 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let mut changed = self.effect_poll(now);
-        // Readback views (render's DR-114; gated: none exists with the gate closed): those no
-        // longer asked for go, and a finished image is copied out in a slice of its own.
         if self.spatial.effects.readback_views > 0 {
             changed |= self.effect_readback_turn(now);
         }
         if self.spatial.effects.in_flight.is_none() && !self.spatial.effects.unavailable {
             if self.effects_due(now) {
-                let latch = self.outputs.iter().filter_map(|o| match o.clock.state {
-                    ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS => Some(latch),
-                    _ => None,
-                }).max();
+                let latch = self
+                    .outputs
+                    .iter()
+                    .filter_map(|o| match o.clock.state {
+                        ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS => {
+                            Some(latch)
+                        }
+                        _ => None,
+                    })
+                    .max();
                 match latch {
                     None => changed |= self.effect_slice(now, true),
-                    // The frame about to latch slices after itself; should it find nothing to draw
-                    // (no commit, so no slice after it), this wake asks again just after it: a
-                    // rate-held image never waits for an unrelated frame.
                     Some(latch) => self.effects_wake_at(now, latch.saturating_add(ALONE_GAP_NS)),
                 }
             } else if changed {
-                // A slice completed: an image its rate holds back gets its wake.
                 self.effects_wake(now);
             }
         }
@@ -1288,14 +1596,22 @@ impl<H: Host> Stage<H> {
         if self.effects_due(now) {
             self.effect_slice(now, false);
         } else {
-            // The frame showed the last images: the next of a rate-held one at its time.
             self.effects_wake(now);
         }
     }
 
     /// The period effects are budgeted on: the fastest output that shows one.
     fn effects_period(&self) -> u64 {
-        self.spatial.effects.views.iter().filter_map(|v| self.shell.views.get(v.view as usize)).filter_map(|v| self.outputs.get(v.output as usize)).map(|o| o.clock.period_ns).min().unwrap_or(16_666_667).max(1)
+        self.spatial
+            .effects
+            .views
+            .iter()
+            .filter_map(|v| self.shell.views.get(v.view as usize))
+            .filter_map(|v| self.outputs.get(v.output as usize))
+            .map(|o| o.clock.period_ns)
+            .min()
+            .unwrap_or(16_666_667)
+            .max(1)
     }
 
     /// Whether some effect view has a tile to draw now: an image under way, or one due by its
@@ -1314,10 +1630,8 @@ impl<H: Host> Stage<H> {
     /// last image not shown yet).
     fn effect_due_at(&self, v: &EffectView, now: Ns) -> Option<Ns> {
         let e = &self.spatial.effects;
-        // A material is in demand while a spatial view shows its world (DW-31).
         let demand = match v.material {
             Some((k, _)) => self.spatial.views.iter().any(|sv| sv.world == k),
-            // A readback view is in demand while it is asked for (render's DR-114).
             None => v.readback.as_ref().map_or(v.demand, |rb| rb.in_demand(now)),
         };
         if !demand || v.ring.is_none() {
@@ -1326,7 +1640,12 @@ impl<H: Host> Stage<H> {
         if let Some(w) = &v.work {
             return (w.done + w.pending < w.tiles).then_some(now);
         }
-        let Some(ProgramState::Ready { pipe: Some(_), uses_time, .. }) = v.program.and_then(|p| e.program(p)).map(|p| &p.state) else {
+        let Some(ProgramState::Ready {
+            pipe: Some(_),
+            uses_time,
+            ..
+        }) = v.program.and_then(|p| e.program(p)).map(|p| &p.state)
+        else {
             return None;
         };
         if v.stale || v.next_ring.is_some() || v.front.is_none() {
@@ -1346,11 +1665,27 @@ impl<H: Host> Stage<H> {
     /// image. An effect drawn every frame needs none: the frame showing its image asks for the
     /// next one. O(effect views); one timer at most.
     pub(crate) fn effects_wake(&mut self, now: Ns) {
-        let soonest = self.spatial.effects.views.iter().filter_map(|v| self.effect_due_at(v, now).filter(|&at| at > now).map(|at| (at, v.view))).min_by_key(|&(at, _)| at);
+        let soonest = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .filter_map(|v| {
+                self.effect_due_at(v, now)
+                    .filter(|&at| at > now)
+                    .map(|at| (at, v.view))
+            })
+            .min_by_key(|&(at, _)| at);
         let Some((at, view)) = soonest else {
             return;
         };
-        if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) {
+        if let Some(o) = self
+            .shell
+            .views
+            .get(view as usize)
+            .map(|v| v.output as usize)
+            .filter(|&o| o < self.outputs.len())
+        {
             let action = self.outputs[o].clock.request_wake(now, at);
             self.apply_timer(o, action);
         }
@@ -1358,7 +1693,16 @@ impl<H: Host> Stage<H> {
 
     /// A wake at `at` on the output of each effect view that has a tile due now.
     fn effects_wake_at(&mut self, now: Ns, at: Ns) {
-        let outputs: Vec<usize> = self.spatial.effects.views.iter().filter(|v| self.effect_wants(v, now)).filter_map(|v| self.shell.views.get(v.view as usize)).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()).collect();
+        let outputs: Vec<usize> = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .filter(|v| self.effect_wants(v, now))
+            .filter_map(|v| self.shell.views.get(v.view as usize))
+            .map(|v| v.output as usize)
+            .filter(|&o| o < self.outputs.len())
+            .collect();
         for o in outputs {
             let action = self.outputs[o].clock.request_wake(now, at);
             self.apply_timer(o, action);
@@ -1380,7 +1724,9 @@ impl<H: Host> Stage<H> {
             let next = match clock.state {
                 ClockState::Armed { target, .. } => target,
                 ClockState::FlipPending { target, .. } => target.saturating_add(clock.period_ns),
-                ClockState::Idle => clock.vblank_at_or_after(now.saturating_add(clock.lead_for(&ctx))),
+                ClockState::Idle => {
+                    clock.vblank_at_or_after(now.saturating_add(clock.lead_for(&ctx)))
+                }
             };
             room = room.min(next as f64 - (start + g + safety) as f64);
         }
@@ -1389,14 +1735,22 @@ impl<H: Host> Stage<H> {
 
     /// The vblank the next frame of view `vi`'s output is for (its effect images are timed by it).
     fn next_vblank(&self, vi: u32, now: Ns) -> Ns {
-        let Some(o) = self.shell.views.get(vi as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) else {
+        let Some(o) = self
+            .shell
+            .views
+            .get(vi as usize)
+            .map(|v| v.output as usize)
+            .filter(|&o| o < self.outputs.len())
+        else {
             return now;
         };
         let clock = &self.outputs[o].clock;
         match clock.state {
             ClockState::Armed { target, .. } => target,
             ClockState::FlipPending { target, .. } => target.saturating_add(clock.period_ns),
-            ClockState::Idle => clock.vblank_at_or_after(now.saturating_add(clock.lead_for(&self.arm_ctx(o, now)))),
+            ClockState::Idle => {
+                clock.vblank_at_or_after(now.saturating_add(clock.lead_for(&self.arm_ctx(o, now))))
+            }
         }
     }
 
@@ -1406,13 +1760,20 @@ impl<H: Host> Stage<H> {
         if !matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_)) {
             return false;
         }
-        let cost = *self.spatial.effects.cost.get_or_insert_with(|| device_cost(self.gfx.gpu()));
+        let cost = *self
+            .spatial
+            .effects
+            .cost
+            .get_or_insert_with(|| device_cost(self.gfx.gpu()));
         let period = self.effects_period();
         self.spatial.effects.budget.refill(now, period);
         let (est_room, first_free) = self.spatial.effects.budget.room(period);
-        let room = if room_rule() { self.effect_room(now) } else { f64::MAX };
+        let room = if room_rule() {
+            self.effect_room(now)
+        } else {
+            f64::MAX
+        };
         let worst_cap = SLICE_WORST_NS.min(room);
-        // The candidates, by visible area × time since their last image (`04c` C8).
         let mut order: Vec<(f64, usize)> = Vec::new();
         for (i, v) in self.spatial.effects.views.iter().enumerate() {
             if self.effect_wants(v, now) {
@@ -1429,12 +1790,23 @@ impl<H: Host> Stage<H> {
             let v = &self.spatial.effects.views[i];
             let (size, side, tiles, first, per_px, est_px) = match &v.work {
                 Some(w) => {
-                    let Some(ring) = (if w.next_ring { v.next_ring.as_ref() } else { v.ring.as_ref() }) else {
+                    let Some(ring) = (if w.next_ring {
+                        v.next_ring.as_ref()
+                    } else {
+                        v.ring.as_ref()
+                    }) else {
                         continue;
                     };
                     let p = self.spatial.effects.program(w.program);
                     let per_px = cost.per_px(w.ops_bound, w.mode);
-                    (ring.size, w.side, w.tiles, w.done + w.pending, per_px, p.and_then(|p| p.ns_per_px).unwrap_or(per_px))
+                    (
+                        ring.size,
+                        w.side,
+                        w.tiles,
+                        w.done + w.pending,
+                        per_px,
+                        p.and_then(|p| p.ns_per_px).unwrap_or(per_px),
+                    )
                 }
                 None => {
                     let Some(p) = v.program.and_then(|p| self.spatial.effects.program(p)) else {
@@ -1448,15 +1820,33 @@ impl<H: Host> Stage<H> {
                     };
                     let side = tile_side(tile_px(ops_bound, p.mode, cost));
                     let per_px = cost.per_px(ops_bound, p.mode);
-                    (ring.size, side, tile_count(ring.size, side), 0, per_px, p.ns_per_px.unwrap_or(per_px))
+                    (
+                        ring.size,
+                        side,
+                        tile_count(ring.size, side),
+                        0,
+                        per_px,
+                        p.ns_per_px.unwrap_or(per_px),
+                    )
                 }
             };
-            wants.push(Want { view: i, first, tiles, size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: cost.ns_per_tile, draw_ns: cost.ns_per_draw, min_px: cost.min_px.clamp(0.0, lince_world::effect::TILE_MAX_PX as f64) });
+            wants.push(Want {
+                view: i,
+                first,
+                tiles,
+                size,
+                side,
+                worst_per_px: per_px,
+                est_per_px: est_px,
+                tile_ns: cost.ns_per_tile,
+                draw_ns: cost.ns_per_draw,
+                min_px: cost
+                    .min_px
+                    .clamp(0.0, lince_world::effect::TILE_MAX_PX as f64),
+            });
         }
         let packed = pack(&wants, worst_cap, est_room, first_free);
         if packed.draws.is_empty() {
-            // Nothing else may wake the Stage (an output at rest): a wake when the budget holds
-            // the first tile again, or a little later for room before a frame (a vblank passes).
             let s = &mut self.spatial.effects.stats;
             let at = if packed.worst_full && room < SLICE_WORST_NS {
                 s.skipped_room += 1;
@@ -1465,16 +1855,28 @@ impl<H: Host> Stage<H> {
                 now + (ROOM_RETRY_NS << misses)
             } else {
                 s.skipped_budget += 1;
-                let need = wants.first().map_or(0.0, |w| tile_at(w.size, w.side, w.first).map_or(0.0, |t| f64::from(t[2]) * f64::from(t[3]) * w.est_per_px));
-                self.spatial.effects.budget.ready_at(need.min(Budget::cap(period)))
+                let need = wants.first().map_or(0.0, |w| {
+                    tile_at(w.size, w.side, w.first)
+                        .map_or(0.0, |t| f64::from(t[2]) * f64::from(t[3]) * w.est_per_px)
+                });
+                self.spatial
+                    .effects
+                    .budget
+                    .ready_at(need.min(Budget::cap(period)))
             };
-            if let Some(o) = self.spatial.effects.views.get(order[0].1).and_then(|v| self.shell.views.get(v.view as usize)).map(|v| v.output as usize) {
+            if let Some(o) = self
+                .spatial
+                .effects
+                .views
+                .get(order[0].1)
+                .and_then(|v| self.shell.views.get(v.view as usize))
+                .map(|v| v.output as usize)
+            {
                 let action = self.outputs[o].clock.request_wake(now, at);
                 self.apply_timer(o, action);
             }
             return false;
         }
-        // Images started by this slice: their time is the vblank they are expected to show at.
         for &(i, _, _, _) in &packed.draws {
             if self.spatial.effects.views[i].work.is_some() {
                 continue;
@@ -1486,7 +1888,12 @@ impl<H: Host> Stage<H> {
             let Some(p) = v.program.and_then(|p| e.program(p)) else {
                 continue;
             };
-            let ProgramState::Ready { pipe: Some(pipe), ops_bound, .. } = &p.state else {
+            let ProgramState::Ready {
+                pipe: Some(pipe),
+                ops_bound,
+                ..
+            } = &p.state
+            else {
                 continue;
             };
             let (next_ring, ring) = match (&v.next_ring, &v.ring) {
@@ -1494,16 +1901,34 @@ impl<H: Host> Stage<H> {
                 (None, Some(r)) => (false, r),
                 (None, None) => continue,
             };
-            let image = if next_ring { 0 } else { v.front.map_or(0, |f| 1 - f) };
+            let image = if next_ring {
+                0
+            } else {
+                v.front.map_or(0, |f| 1 - f)
+            };
             let side = tile_side(tile_px(*ops_bound, p.mode, cost));
             let t = ((t_show.saturating_sub(v.started) as f64 * 1e-9) % T_WRAP_S) as f32;
-            let work = Work { next_ring, image, program: p.id, pipe: pipe.clone(), ops_bound: *ops_bound, mode: p.mode, side, tiles: tile_count(ring.size, side), done: 0, pending: 0, t, inputs: v.inputs, since: now, slices: 0 };
+            let work = Work {
+                next_ring,
+                image,
+                program: p.id,
+                pipe: pipe.clone(),
+                ops_bound: *ops_bound,
+                mode: p.mode,
+                side,
+                tiles: tile_count(ring.size, side),
+                done: 0,
+                pending: 0,
+                t,
+                inputs: v.inputs,
+                since: now,
+                slices: 0,
+            };
             let v = &mut e.views[i];
             v.work = Some(work);
             v.last_start = now;
             v.stale = false;
         }
-        // Record and submit.
         let serial = self.take_serial();
         let Stage { gfx, spatial, .. } = self;
         let super::super::gfx::Gfx::Vulkan(vk) = gfx else {
@@ -1538,18 +1963,31 @@ impl<H: Host> Stage<H> {
             let Some(w) = v.work.as_ref() else {
                 continue;
             };
-            let Some(ring) = (if w.next_ring { v.next_ring.as_ref() } else { v.ring.as_ref() }) else {
+            let Some(ring) = (if w.next_ring {
+                v.next_ring.as_ref()
+            } else {
+                v.ring.as_ref()
+            }) else {
                 continue;
             };
-            // Each slice leaves the image shader-readable, its last tile or not (DW-31: a world
-            // set names it), and the next one starts from there.
             let first = w.done + w.pending;
             effect_begin(dev, cb, ring, w.image, first > 0);
-            let tiles: Vec<[u32; 4]> = (0..n).filter_map(|k| tile_at(ring.size, w.side, first + k)).collect();
+            let tiles: Vec<[u32; 4]> = (0..n)
+                .filter_map(|k| tile_at(ring.size, w.side, first + k))
+                .collect();
             if w.pipe.mesh.is_some() {
                 crate::gpu::world::effect::mesh_tiles(dev, cb, &w.pipe, ring, w.image, &tiles, w.t);
             } else {
-                effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t, &w.inputs);
+                effect_tiles(
+                    dev,
+                    cb,
+                    &w.pipe,
+                    ring.attach(w.image),
+                    ring.size,
+                    &tiles,
+                    w.t,
+                    &w.inputs,
+                );
             }
             effect_finish(dev, cb, ring, w.image);
             if !pipes.iter().any(|p| Arc::ptr_eq(p, &w.pipe)) {
@@ -1583,11 +2021,29 @@ impl<H: Host> Stage<H> {
         s.worst_ns_max = s.worst_ns_max.max(packed.worst as u64);
         s.est_ns_sum += packed.est as u64;
         if effect_log() {
-            eprintln!("effects: slice {serial} {}: {} tiles of {} views, worst {:.0} µs, estimate {:.0} µs, room {:.0} µs, budget {:.0} µs", if alone { "alone" } else { "after a frame" }, draws.iter().map(|d| d.1).sum::<u32>(), draws.len(), packed.worst * 1e-3, packed.est * 1e-3, room * 1e-3, est_room * 1e-3);
+            eprintln!(
+                "effects: slice {serial} {}: {} tiles of {} views, worst {:.0} µs, estimate {:.0} µs, room {:.0} µs, budget {:.0} µs",
+                if alone { "alone" } else { "after a frame" },
+                draws.iter().map(|d| d.1).sum::<u32>(),
+                draws.len(),
+                packed.worst * 1e-3,
+                packed.est * 1e-3,
+                room * 1e-3,
+                est_room * 1e-3
+            );
         }
-        e.in_flight = Some(InFlight { ticket, est_ns: packed.est, worst_ns: packed.worst, draw_ns: cost.ns_per_draw, tile_ns: cost.ns_per_tile, draws, _pipes: pipes, copy: None });
-        self.gpu_queue.submitted(now, packed.est.min(u32::MAX as f64) as u32);
-        // A device that waits for a slice at its submission (lavapipe) has it done already.
+        e.in_flight = Some(InFlight {
+            ticket,
+            est_ns: packed.est,
+            worst_ns: packed.worst,
+            draw_ns: cost.ns_per_draw,
+            tile_ns: cost.ns_per_tile,
+            draws,
+            _pipes: pipes,
+            copy: None,
+        });
+        self.gpu_queue
+            .submitted(now, packed.est.min(u32::MAX as f64) as u32);
         self.effect_poll(now);
         true
     }
@@ -1608,7 +2064,8 @@ impl<H: Host> Stage<H> {
         let Some(f) = self.spatial.effects.in_flight.take() else {
             return false;
         };
-        self.gpu_queue.completed(now, f.est_ns.min(u32::MAX as f64) as u32);
+        self.gpu_queue
+            .completed(now, f.est_ns.min(u32::MAX as f64) as u32);
         let e = &mut self.spatial.effects;
         e.stats.gpu_ns_max = e.stats.gpu_ns_max.max(u64::from(ns));
         e.stats.gpu_ns_sum += u64::from(ns);
@@ -1616,16 +2073,25 @@ impl<H: Host> Stage<H> {
             e.stats.over_worst += 1;
         }
         if effect_log() {
-            eprintln!("effects: slice {} done: GPU {:.0} µs against an estimate of {:.0} µs and a worst case of {:.0} µs", ticket.serial, f64::from(ns) * 1e-3, f.est_ns * 1e-3, f.worst_ns * 1e-3);
+            eprintln!(
+                "effects: slice {} done: GPU {:.0} µs against an estimate of {:.0} µs and a worst case of {:.0} µs",
+                ticket.serial,
+                f64::from(ns) * 1e-3,
+                f.est_ns * 1e-3,
+                f.worst_ns * 1e-3
+            );
         }
         let mut finished = Vec::new();
         for &(id, n, px, est, program) in &f.draws {
-            let share = if f.est_ns > 0.0 { est / f.est_ns } else { 1.0 / f.draws.len().max(1) as f64 };
+            let share = if f.est_ns > 0.0 {
+                est / f.est_ns
+            } else {
+                1.0 / f.draws.len().max(1) as f64
+            };
             let gpu = f64::from(ns) * share;
             if px > 0
                 && let Some(p) = e.programs.iter_mut().find(|p| p.id == program)
             {
-                // Beyond the fixed parts (at their worst): what its pixels took.
                 let fixed = f.draw_ns + f64::from(n) * f.tile_ns;
                 let m = (gpu - fixed).max(0.0) / px as f64;
                 p.ns_per_px = Some(match p.ns_per_px {
@@ -1651,7 +2117,6 @@ impl<H: Host> Stage<H> {
         for i in finished {
             self.effect_swap(i, now);
         }
-        // A copy slice (render's DR-114): its buffer holds the image now.
         if let Some(copy) = f.copy {
             self.effect_readback_done(copy);
         }
@@ -1678,24 +2143,35 @@ impl<H: Host> Stage<H> {
             v.front = Some(w.image);
             v.shown = false;
             v.last_image = now;
-            // A readback view's new front image is owed a copy, named by the program that drew it.
             let current = v.program == Some(w.program);
             if let Some(rb) = v.readback.as_mut() {
                 rb.swapped(current);
             }
             v.stats.images.fetch_add(1, Ordering::Relaxed);
-            v.stats.last_image_ns.store(now.saturating_sub(w.since), Ordering::Relaxed);
+            v.stats
+                .last_image_ns
+                .store(now.saturating_sub(w.since), Ordering::Relaxed);
             (old, (w.slices, now.saturating_sub(w.since)))
         };
         if let Some(r) = old {
             self.retire_effect_ring(r);
         }
-        // A material's texture switches to the new front image's slot (its shading only, DW-31),
-        // the slot naming that image from its first finish on.
-        if let (Some((k, m)), Some(slots), Some(front)) = (self.spatial.effects.views[i].material, self.spatial.effects.views[i].slots, self.spatial.effects.views[i].front) {
+        if let (Some((k, m)), Some(slots), Some(front)) = (
+            self.spatial.effects.views[i].material,
+            self.spatial.effects.views[i].slots,
+            self.spatial.effects.views[i].front,
+        ) {
             let slot = slots[front & 1];
-            let view = self.spatial.effects.views[i].ring.as_ref().map(|r| r.sample(front));
-            let named = self.spatial.worlds.get(k).and_then(|w| w.textures.get(slot as usize)).copied();
+            let view = self.spatial.effects.views[i]
+                .ring
+                .as_ref()
+                .map(|r| r.sample(front));
+            let named = self
+                .spatial
+                .worlds
+                .get(k)
+                .and_then(|w| w.textures.get(slot as usize))
+                .copied();
             if let Some(view) = view
                 && named != Some(view)
             {
@@ -1706,12 +2182,27 @@ impl<H: Host> Stage<H> {
             }
             self.damage_world(k);
         }
-        // The resolution and rate steps (`04c` C8).
         let uses_time = {
             let e = &self.spatial.effects;
-            e.views[i].program.and_then(|p| e.program(p)).is_some_and(|p| matches!(p.state, ProgramState::Ready { uses_time: true, .. }))
+            e.views[i]
+                .program
+                .and_then(|p| e.program(p))
+                .is_some_and(|p| {
+                    matches!(
+                        p.state,
+                        ProgramState::Ready {
+                            uses_time: true,
+                            ..
+                        }
+                    )
+                })
         };
-        let frame = self.shell.views.get(self.spatial.effects.views[i].view as usize).and_then(|v| self.outputs.get(v.output as usize)).map_or(16_666_667, |o| o.clock.period_ns);
+        let frame = self
+            .shell
+            .views
+            .get(self.spatial.effects.views[i].view as usize)
+            .and_then(|v| self.outputs.get(v.output as usize))
+            .map_or(16_666_667, |o| o.clock.period_ns);
         let v = &mut self.spatial.effects.views[i];
         if uses_time && v.cadence != Cadence::Frozen {
             let cadence_ns = v.hz(true).map_or(frame as f64, |hz| 1e9 / f64::from(hz));
@@ -1740,13 +2231,20 @@ impl<H: Host> Stage<H> {
                     v.res_step -= 1;
                 }
             }
-            v.stats.res_pct.store((RES_STEPS[v.res_step] * 100.0).round() as u32, Ordering::Relaxed);
-            v.stats.hz.store(v.hz(true).map_or(0, |hz| hz.round() as u32), Ordering::Relaxed);
+            v.stats.res_pct.store(
+                (RES_STEPS[v.res_step] * 100.0).round() as u32,
+                Ordering::Relaxed,
+            );
+            v.stats.hz.store(
+                v.hz(true).map_or(0, |hz| hz.round() as u32),
+                Ordering::Relaxed,
+            );
         } else {
             v.stats.hz.store(u32::MAX, Ordering::Relaxed);
         }
-        // A readback view shows nowhere: no slot, no prim (render's DR-114).
-        if self.spatial.effects.views[i].material.is_none() && self.spatial.effects.views[i].readback.is_none() {
+        if self.spatial.effects.views[i].material.is_none()
+            && self.spatial.effects.views[i].readback.is_none()
+        {
             self.place_effect(i);
         }
     }
@@ -1755,7 +2253,13 @@ impl<H: Host> Stage<H> {
     /// and their last image shown; they are timed by this view's output; a first ring asked
     /// (DW-31).
     pub(crate) fn effects_material_frame(&mut self, k: usize, vi: u32) {
-        if !self.spatial.effects.views.iter().any(|v| v.material.is_some_and(|m| m.0 == k)) {
+        if !self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .any(|v| v.material.is_some_and(|m| m.0 == k))
+        {
             return;
         }
         let device = matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_));
@@ -1767,7 +2271,8 @@ impl<H: Host> Stage<H> {
             }
             v.shown = true;
             v.view = vi;
-            let side = ((MATERIAL_SIDE as f32 * RES_STEPS[v.res_step]).round() as u32).max(SIDE_MIN);
+            let side =
+                ((MATERIAL_SIDE as f32 * RES_STEPS[v.res_step]).round() as u32).max(SIDE_MIN);
             v.want = [side, side];
             let have = v.ring_wait.map(|w| w.1).or(v.ring.as_ref().map(|r| r.size));
             if device && v.program.is_some() && have != Some(v.want) {
@@ -1783,64 +2288,91 @@ mod tests {
     use super::*;
 
     fn want(view: usize, size: [u32; 2], side: u32, per_px: f64, est_px: f64) -> Want {
-        Want { view, first: 0, tiles: tile_count(size, side), size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: 0.0, draw_ns: 0.0, min_px: 0.0 }
+        Want {
+            view,
+            first: 0,
+            tiles: tile_count(size, side),
+            size,
+            side,
+            worst_per_px: per_px,
+            est_per_px: est_px,
+            tile_ns: 0.0,
+            draw_ns: 0.0,
+            min_px: 0.0,
+        }
     }
 
     #[test]
     fn an_images_fixed_cost_counts_once_a_slice_and_a_tiles_each_time() {
-        // 1 ns a pixel, 16 × 16 tiles of 256 px: 256 ns each, plus 3 µs a tile and 65 µs an image.
-        let w = Want { tile_ns: 3_000.0, draw_ns: 65_000.0, ..want(0, [64, 64], 16, 1.0, 1.0) };
+        let w = Want {
+            tile_ns: 3_000.0,
+            draw_ns: 65_000.0,
+            ..want(0, [64, 64], 16, 1.0, 1.0)
+        };
         let p = pack(&[w], SLICE_WORST_NS, f64::MAX, false);
         assert_eq!(p.draws[0].1, 16);
-        assert!((p.worst - (65_000.0 + 16.0 * (3_000.0 + 256.0))).abs() < 1e-6, "{}", p.worst);
-        // Two images: each pays its start and finish.
+        assert!(
+            (p.worst - (65_000.0 + 16.0 * (3_000.0 + 256.0))).abs() < 1e-6,
+            "{}",
+            p.worst
+        );
         let p = pack(&[w, Want { view: 1, ..w }], SLICE_WORST_NS, f64::MAX, false);
-        assert!((p.worst - 2.0 * (65_000.0 + 16.0 * 3_256.0)).abs() < 1e-6, "{}", p.worst);
-        // A room of 70 µs: the image's start and one tile, no more.
+        assert!(
+            (p.worst - 2.0 * (65_000.0 + 16.0 * 3_256.0)).abs() < 1e-6,
+            "{}",
+            p.worst
+        );
         let p = pack(&[w], 70_000.0, f64::MAX, false);
         assert_eq!(p.draws[0].1, 1);
     }
 
     #[test]
     fn a_slice_never_exceeds_its_worst_case_and_takes_tiles_in_candidate_order() {
-        // A dear program: 1 ns a pixel at worst, 256² tiles of 65,536 px = 65.5 µs each... at 30 ns a
-        // pixel a tile is 1.97 ms: one tile a slice.
         let dear = want(0, [1024, 1024], 256, 30.0, 6.0);
         let cheap = want(1, [512, 512], 256, 0.5, 0.1);
         let p = pack(&[dear, cheap], SLICE_WORST_NS, f64::MAX, false);
         assert!(p.worst <= SLICE_WORST_NS, "{}", p.worst);
-        assert_eq!(p.draws.len(), 1, "the dear view's one tile fills the slice: {p:?}");
+        assert_eq!(
+            p.draws.len(),
+            1,
+            "the dear view's one tile fills the slice: {p:?}"
+        );
         assert_eq!(p.draws[0].0, 0);
         assert_eq!(p.draws[0].1, 1);
         assert!(p.worst_full);
-        // Cheap programs share one slice, the first candidate's tiles first.
-        let p = pack(&[cheap, want(2, [300, 200], 256, 0.5, 0.1)], SLICE_WORST_NS, f64::MAX, false);
+        let p = pack(
+            &[cheap, want(2, [300, 200], 256, 0.5, 0.1)],
+            SLICE_WORST_NS,
+            f64::MAX,
+            false,
+        );
         assert_eq!(p.draws.iter().map(|d| d.0).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(p.draws[0].1, 4);
         assert!(p.worst <= SLICE_WORST_NS);
-        // Never more than MAX_TILES.
         let many = want(3, [4096, 4096], 64, 0.001, 0.001);
-        assert_eq!(pack(&[many], SLICE_WORST_NS, f64::MAX, false).draws[0].1 as usize, MAX_TILES);
-        // A view whose next tile is past its last takes nothing.
+        assert_eq!(
+            pack(&[many], SLICE_WORST_NS, f64::MAX, false).draws[0].1 as usize,
+            MAX_TILES
+        );
         let done = Want { first: 4, ..cheap };
-        assert!(pack(&[done], SLICE_WORST_NS, f64::MAX, false).draws.is_empty());
+        assert!(
+            pack(&[done], SLICE_WORST_NS, f64::MAX, false)
+                .draws
+                .is_empty()
+        );
     }
 
     #[test]
     fn the_room_before_a_frame_and_the_budget_limit_a_slice() {
         let w = want(0, [1024, 1024], 256, 10.0, 2.0);
-        // 0.7 ms before the next frame's GPU work must start: one 0.66 ms tile.
         let p = pack(&[w], 0.7e6, f64::MAX, false);
         assert_eq!(p.draws[0].1, 1);
         assert!(p.worst <= 0.7e6);
-        // No room: nothing.
         let p = pack(&[w], 0.1e6, f64::MAX, false);
         assert!(p.draws.is_empty() && p.worst_full);
-        // The budget holds 0.2 ms of estimate: one tile's 0.13 ms.
         let p = pack(&[w], SLICE_WORST_NS, 0.2e6, false);
         assert_eq!(p.draws[0].1, 1);
         assert!(p.est_full);
-        // An empty budget draws nothing, unless the bucket is full (one tile past it).
         assert!(pack(&[w], SLICE_WORST_NS, 0.0, false).draws.is_empty());
         assert_eq!(pack(&[w], SLICE_WORST_NS, 0.0, true).draws[0].1, 1);
     }
@@ -1850,7 +2382,6 @@ mod tests {
         let period = 16_666_667u64;
         let mut b = Budget::default();
         let (mut t, mut spent) = (1_000_000_000u64, 0.0f64);
-        // A slice of 2 ms estimate whenever the budget holds it, checked every millisecond, 10 s.
         for _ in 0..10_000 {
             b.refill(t, period);
             let (room, full) = b.room(period);
@@ -1861,8 +2392,10 @@ mod tests {
             t += 1_000_000;
         }
         let share = spent / 10.0e9;
-        assert!(share <= BUDGET_SHARE + 0.01 && share > BUDGET_SHARE - 0.03, "{share}");
-        // The wake for a refill is when the budget holds what is needed.
+        assert!(
+            share <= BUDGET_SHARE + 0.01 && share > BUDGET_SHARE - 0.03,
+            "{share}"
+        );
         let mut b = Budget { tokens: 0.0, at: t };
         let at = b.ready_at(1.0e6);
         b.refill(at, period);
@@ -1871,14 +2404,23 @@ mod tests {
 
     #[test]
     fn an_image_size_follows_the_box_within_its_limits() {
-        // A 200 × 100 box at 1.5 px a unit.
-        assert_eq!(image_size([100.0, 50.0], 1.0, 1.5, 1.0, SIDE_MAX_FLAT), [300, 150]);
-        // The resolution step.
-        assert_eq!(image_size([100.0, 50.0], 1.0, 1.5, 0.5, SIDE_MAX_FLAT), [150, 75]);
-        // Tiny and huge boxes.
-        assert_eq!(image_size([1.0, 1.0], 1.0, 1.0, 1.0, SIDE_MAX_FLAT), [SIDE_MIN, SIDE_MIN]);
+        assert_eq!(
+            image_size([100.0, 50.0], 1.0, 1.5, 1.0, SIDE_MAX_FLAT),
+            [300, 150]
+        );
+        assert_eq!(
+            image_size([100.0, 50.0], 1.0, 1.5, 0.5, SIDE_MAX_FLAT),
+            [150, 75]
+        );
+        assert_eq!(
+            image_size([1.0, 1.0], 1.0, 1.0, 1.0, SIDE_MAX_FLAT),
+            [SIDE_MIN, SIDE_MIN]
+        );
         let [w, h] = image_size([5000.0, 5000.0], 1.0, 1.0, 1.0, SIDE_MAX_FLAT);
-        assert!(u64::from(w) * u64::from(h) <= IMAGE_PX_MAX as u64 + 4096 && w <= SIDE_MAX_FLAT, "{w} × {h}");
+        assert!(
+            u64::from(w) * u64::from(h) <= IMAGE_PX_MAX as u64 + 4096 && w <= SIDE_MAX_FLAT,
+            "{w} × {h}"
+        );
         assert!(far_apart([100, 100], [130, 100]) && !far_apart([100, 100], [120, 100]));
     }
 }

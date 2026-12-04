@@ -13,9 +13,14 @@
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::types::{Kind, Prim, premul_rgba8};
 use lince_stage::shell::placements::{Authority, Pose};
-use lince_stage::stage::images::{IMAGE_UPLOAD_BYTES, full_levels, image_bytes};
+#[cfg(feature = "measure")]
+use lince_stage::stage::images::IMAGE_UPLOAD_BYTES;
+use lince_stage::stage::images::{full_levels, image_bytes};
 use lince_wire::gpu::{ArenaRange, NONE, chunk_flags, slots};
-use lince_wire::{BlockGrant, ChunkPatch, ContentEnds, FreeMsg, ItemId, ItemUpdate, PropPatch, Rect, ShellRequest, StyleId, Txn, UiEvent};
+use lince_wire::{
+    BlockGrant, ChunkPatch, ContentEnds, FreeMsg, ItemId, ItemUpdate, PropPatch, Rect,
+    ShellRequest, StyleId, Txn, UiEvent,
+};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -46,13 +51,33 @@ impl FakeContent {
     /// A chunk of a placeholder and one Image prim filling the box, flagged `HAS_IMAGE`.
     fn image_chunk(&mut self, node: u32, slot: u32) -> ArenaRange {
         let prims = [
-            Prim::rect(Kind::Rect, [0.0, 0.0, BOX[0], BOX[1]], premul_rgba8(60, 60, 60, 255), 0, StyleId(0), node, 0),
-            Prim::surface(Kind::Image, [0.0, 0.0, BOX[0], BOX[1]], slot, 0xFFFF_FFFF, 0, node, 0),
+            Prim::rect(
+                Kind::Rect,
+                [0.0, 0.0, BOX[0], BOX[1]],
+                premul_rgba8(60, 60, 60, 255),
+                0,
+                StyleId(0),
+                node,
+                0,
+            ),
+            Prim::surface(
+                Kind::Image,
+                [0.0, 0.0, BOX[0], BOX[1]],
+                slot,
+                0xFFFF_FFFF,
+                0,
+                node,
+                0,
+            ),
         ];
         let first = self.next;
         self.block.write(first, &prims).unwrap();
         self.next += prims.len() as u32;
-        ArenaRange { block: self.block_index, first, count: prims.len() as u32 }
+        ArenaRange {
+            block: self.block_index,
+            first,
+            count: prims.len() as u32,
+        }
     }
 
     fn drain(&mut self) {
@@ -90,25 +115,62 @@ fn start() -> (StageHandle, FakeContent, ItemId) {
         let ws = stage.add_workspace();
         let view = stage.add_view(0, ws);
         stage.set_camera(view, [0.0, 0.0], 1.0);
-        stage.add_item(ws, Pose::flat(0.0, 0.0), [BOX[0] * 0.5, BOX[1] * 0.5, 0.0], premul_rgba8(30, 30, 40, 255), Authority::Authored).unwrap()
+        stage
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [BOX[0] * 0.5, BOX[1] * 0.5, 0.0],
+                premul_rgba8(30, 30, 40, 255),
+                Authority::Authored,
+            )
+            .unwrap()
     })
     .unwrap();
-    let content = FakeContent { ends: content_ends, block: grants.block, block_index: grants.block_index, next: 0, turn: 0, events: Vec::new(), freed: Vec::new() };
+    let content = FakeContent {
+        ends: content_ends,
+        block: grants.block,
+        block_index: grants.block_index,
+        next: 0,
+        turn: 0,
+        events: Vec::new(),
+        freed: Vec::new(),
+    };
     (stage, content, item)
 }
 
 /// Shows the item's first chunk: an inner node and the image chunk naming `slot`.
-fn show(content: &mut FakeContent, item: ItemId, slot: u32, shell: Vec<ShellRequest>) -> ArenaRange {
+fn show(
+    content: &mut FakeContent,
+    item: ItemId,
+    slot: u32,
+    shell: Vec<ShellRequest>,
+) -> ArenaRange {
     let node = slots::INNER;
     let range = content.image_chunk(node, slot);
     let upd = ItemUpdate {
         item,
-        chunks: vec![ChunkPatch::Insert { at: 0, range, bounds: Rect::from_xywh(0.0, 0.0, BOX[0], BOX[1]), flags: chunk_flags::HAS_IMAGE, glyph_uses: None }],
-        props: vec![PropPatch::Add { slot: node, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }],
+        chunks: vec![ChunkPatch::Insert {
+            at: 0,
+            range,
+            bounds: Rect::from_xywh(0.0, 0.0, BOX[0], BOX[1]),
+            flags: chunk_flags::HAS_IMAGE,
+            glyph_uses: None,
+        }],
+        props: vec![PropPatch::Add {
+            slot: node,
+            parent: NONE,
+            xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            flags: 0,
+            opacity: 1.0,
+        }],
         size_serial: 1,
         ..Default::default()
     };
-    content.push(Txn { items: vec![upd], shell, ..Default::default() });
+    content.push(Txn {
+        items: vec![upd],
+        shell,
+        ..Default::default()
+    });
     range
 }
 
@@ -119,78 +181,197 @@ fn landed(stage: &StageHandle) -> u64 {
 #[test]
 fn a_picture_lands_after_its_bands_and_redraws_the_chunks_that_name_it() {
     let (stage, mut content, item) = start();
-    // 2048² with its mips is 22 MiB: six frames of bands.
     let (w, h) = (2048, 2048);
     let total = image_bytes(w, h, full_levels(w, h));
-    show(&mut content, item, SLOT, vec![ShellRequest::Image { slot: SLOT, width: w, height: h, pixels: pixels(w, h, [200, 30, 30, 255]) }]);
-    assert!(stage.wait_until(Duration::from_secs(20), |s| s.images_landed.load(Ordering::Relaxed) == 1), "the picture lands");
-    assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), total, "counted with its mips");
-    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)), "and the Stage comes to rest: nothing left to copy");
+    show(
+        &mut content,
+        item,
+        SLOT,
+        vec![ShellRequest::Image {
+            slot: SLOT,
+            width: w,
+            height: h,
+            pixels: pixels(w, h, [200, 30, 30, 255]),
+        }],
+    );
+    assert!(
+        stage.wait_until(Duration::from_secs(20), |s| s
+            .images_landed
+            .load(Ordering::Relaxed)
+            == 1),
+        "the picture lands"
+    );
+    assert_eq!(
+        stage.status.image_bytes.load(Ordering::Relaxed),
+        total,
+        "counted with its mips"
+    );
+    assert!(
+        stage.settle(Duration::from_millis(100), Duration::from_secs(10)),
+        "and the Stage comes to rest: nothing left to copy"
+    );
     let report = stage.stop().unwrap();
-    let frames = &report.frames[0];
+    #[cfg(feature = "measure")]
+    image_bands_spread_over_frames(&report.frames[0], total, w);
+    assert_eq!(report.counters.frames_skipped, 0);
+}
+
+/// The frames that copied picture bands (frame records, `measure` feature): every byte of
+/// every level once, at most the budget per frame, only copies until the landing frame.
+#[cfg(feature = "measure")]
+fn image_bands_spread_over_frames(frames: &[lince_stage::measure::FrameRec], total: u64, w: u32) {
     let bands: Vec<_> = frames.iter().filter(|r| r.n.image_bytes > 0).collect();
-    assert_eq!(bands.iter().map(|r| r.n.image_bytes as u64).sum::<u64>(), total, "every byte of every level, once");
-    assert!(bands.iter().all(|r| r.n.image_bytes as u64 <= IMAGE_UPLOAD_BYTES + w as u64 * 4), "at most the budget (and one row) per frame");
-    assert_eq!(bands.len() as u64, total.div_ceil(IMAGE_UPLOAD_BYTES), "spread over as many frames as the budget needs");
-    // The frames before the last band redraw nothing for the picture; the one that lands it
-    // redraws the chunk (the box, with its 2 px margin), and nothing more is needed after it.
+    assert_eq!(
+        bands.iter().map(|r| r.n.image_bytes as u64).sum::<u64>(),
+        total,
+        "every byte of every level, once"
+    );
+    assert!(
+        bands
+            .iter()
+            .all(|r| r.n.image_bytes as u64 <= IMAGE_UPLOAD_BYTES + w as u64 * 4),
+        "at most the budget (and one row) per frame"
+    );
+    assert_eq!(
+        bands.len() as u64,
+        total.div_ceil(IMAGE_UPLOAD_BYTES),
+        "spread over as many frames as the budget needs"
+    );
     let last = bands.last().unwrap().serial;
     for r in &bands[..bands.len() - 1] {
         assert_eq!(r.n.damage_px, 0, "frame {} only copies", r.serial);
     }
     let landing = bands.last().unwrap();
     let area = (BOX[0] as u32 + 4) * (BOX[1] as u32 + 4);
-    assert!(landing.n.damage_px >= (BOX[0] * BOX[1]) as u32 && landing.n.damage_px <= area, "the landing frame redraws the chunk: {} px", landing.n.damage_px);
-    assert!(frames.iter().filter(|r| r.serial > last).all(|r| r.n.image_bytes == 0));
-    assert_eq!(report.counters.frames_skipped, 0);
+    assert!(
+        landing.n.damage_px >= (BOX[0] * BOX[1]) as u32 && landing.n.damage_px <= area,
+        "the landing frame redraws the chunk: {} px",
+        landing.n.damage_px
+    );
+    assert!(
+        frames
+            .iter()
+            .filter(|r| r.serial > last)
+            .all(|r| r.n.image_bytes == 0)
+    );
 }
 
 #[test]
 fn a_newer_picture_replaces_the_old_one_when_it_lands_and_the_newest_request_wins() {
     let (stage, mut content, item) = start();
-    show(&mut content, item, SLOT, vec![ShellRequest::Image { slot: SLOT, width: 64, height: 32, pixels: pixels(64, 32, [0, 0, 255, 255]) }]);
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 1));
+    show(
+        &mut content,
+        item,
+        SLOT,
+        vec![ShellRequest::Image {
+            slot: SLOT,
+            width: 64,
+            height: 32,
+            pixels: pixels(64, 32, [0, 0, 255, 255]),
+        }],
+    );
+    assert!(stage.wait_until(
+        Duration::from_secs(10),
+        |s| s.images_landed.load(Ordering::Relaxed) == 1
+    ));
     let small = image_bytes(64, 32, full_levels(64, 32));
     assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), small);
 
-    // Two requests for the slot in one turn: the first (large) never lands; the second does,
-    // and only then is the old texture dropped. Four rounds: the newest one's result often
-    // arrives while the Stage is still busy with the first one's, which it must not miss.
     for round in 0..4u32 {
         let big = (1024, 1024);
         let newest = (96 + 8 * round, 48);
         content.push(Txn {
             shell: vec![
-                ShellRequest::Image { slot: SLOT, width: big.0, height: big.1, pixels: pixels(big.0, big.1, [255, 0, 0, 255]) },
-                ShellRequest::Image { slot: SLOT, width: newest.0, height: newest.1, pixels: pixels(newest.0, newest.1, [0, 255, 0, 255]) },
+                ShellRequest::Image {
+                    slot: SLOT,
+                    width: big.0,
+                    height: big.1,
+                    pixels: pixels(big.0, big.1, [255, 0, 0, 255]),
+                },
+                ShellRequest::Image {
+                    slot: SLOT,
+                    width: newest.0,
+                    height: newest.1,
+                    pixels: pixels(newest.0, newest.1, [0, 255, 0, 255]),
+                },
             ],
             ..Default::default()
         });
         let expect = 2 + round as u64;
-        assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == expect), "the newest lands (round {round})");
+        assert!(
+            stage.wait_until(Duration::from_secs(10), |s| s
+                .images_landed
+                .load(Ordering::Relaxed)
+                == expect),
+            "the newest lands (round {round})"
+        );
         assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)));
-        assert_eq!(landed(&stage), expect, "the superseded request never landed");
-        assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), image_bytes(newest.0, newest.1, full_levels(newest.0, newest.1)), "only the newest texture is held");
+        assert_eq!(
+            landed(&stage),
+            expect,
+            "the superseded request never landed"
+        );
+        assert_eq!(
+            stage.status.image_bytes.load(Ordering::Relaxed),
+            image_bytes(newest.0, newest.1, full_levels(newest.0, newest.1)),
+            "only the newest texture is held"
+        );
     }
     content.drain();
-    assert!(!content.events.iter().any(|e| matches!(e, UiEvent::ImageFailed { .. })));
+    assert!(
+        !content
+            .events
+            .iter()
+            .any(|e| matches!(e, UiEvent::ImageFailed { .. }))
+    );
     stage.stop().unwrap();
 }
 
 #[test]
 fn dropping_a_picture_returns_its_slot_and_redraws_its_chunk() {
     let (stage, mut content, item) = start();
-    show(&mut content, item, SLOT, vec![ShellRequest::Image { slot: SLOT, width: 16, height: 16, pixels: pixels(16, 16, [9, 9, 9, 255]) }]);
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 1));
+    show(
+        &mut content,
+        item,
+        SLOT,
+        vec![ShellRequest::Image {
+            slot: SLOT,
+            width: 16,
+            height: 16,
+            pixels: pixels(16, 16, [9, 9, 9, 255]),
+        }],
+    );
+    assert!(stage.wait_until(
+        Duration::from_secs(10),
+        |s| s.images_landed.load(Ordering::Relaxed) == 1
+    ));
     assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(10)));
     let frames_before = stage.status.frames[0].load(Ordering::Relaxed);
-    content.push(Txn { shell: vec![ShellRequest::DropImage { slot: SLOT }], ..Default::default() });
-    content.wait("FreeMsg::Surface", |c| c.freed.iter().any(|f| matches!(f, FreeMsg::Surface(s) if *s == SLOT)));
-    assert!(stage.wait_until(Duration::from_secs(5), |s| s.frames[0].load(Ordering::Relaxed) > frames_before), "the chunk is redrawn without its picture");
+    content.push(Txn {
+        shell: vec![ShellRequest::DropImage { slot: SLOT }],
+        ..Default::default()
+    });
+    content.wait("FreeMsg::Surface", |c| {
+        c.freed
+            .iter()
+            .any(|f| matches!(f, FreeMsg::Surface(s) if *s == SLOT))
+    });
+    assert!(
+        stage.wait_until(Duration::from_secs(5), |s| s.frames[0]
+            .load(Ordering::Relaxed)
+            > frames_before),
+        "the chunk is redrawn without its picture"
+    );
     assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), 0);
-    // A drop of a slot that holds nothing is answered as well.
-    content.push(Txn { shell: vec![ShellRequest::DropImage { slot: SLOT + 7 }], ..Default::default() });
-    content.wait("the second FreeMsg::Surface", |c| c.freed.iter().any(|f| matches!(f, FreeMsg::Surface(s) if *s == SLOT + 7)));
+    content.push(Txn {
+        shell: vec![ShellRequest::DropImage { slot: SLOT + 7 }],
+        ..Default::default()
+    });
+    content.wait("the second FreeMsg::Surface", |c| {
+        c.freed
+            .iter()
+            .any(|f| matches!(f, FreeMsg::Surface(s) if *s == SLOT + 7))
+    });
     stage.stop().unwrap();
 }
 
@@ -203,15 +384,44 @@ fn a_refused_picture_is_counted_and_answered() {
         item,
         SLOT,
         vec![
-            ShellRequest::Image { slot: SLOT, width: too_wide, height: 1, pixels: pixels(too_wide, 1, [1, 2, 3, 255]) },
-            // Fewer bytes than its size says.
-            ShellRequest::Image { slot: SLOT + 1, width: 8, height: 8, pixels: pixels(8, 7, [1, 2, 3, 255]) },
-            // Below Content's range of slots.
-            ShellRequest::Image { slot: 5, width: 8, height: 8, pixels: pixels(8, 8, [1, 2, 3, 255]) },
+            ShellRequest::Image {
+                slot: SLOT,
+                width: too_wide,
+                height: 1,
+                pixels: pixels(too_wide, 1, [1, 2, 3, 255]),
+            },
+            ShellRequest::Image {
+                slot: SLOT + 1,
+                width: 8,
+                height: 8,
+                pixels: pixels(8, 7, [1, 2, 3, 255]),
+            },
+            ShellRequest::Image {
+                slot: 5,
+                width: 8,
+                height: 8,
+                pixels: pixels(8, 8, [1, 2, 3, 255]),
+            },
         ],
     );
-    content.wait("three ImageFailed", |c| c.events.iter().filter(|e| matches!(e, UiEvent::ImageFailed { .. })).count() == 3);
-    let failed: Vec<u32> = content.events.iter().filter_map(|e| if let UiEvent::ImageFailed { slot } = e { Some(*slot) } else { None }).collect();
+    content.wait("three ImageFailed", |c| {
+        c.events
+            .iter()
+            .filter(|e| matches!(e, UiEvent::ImageFailed { .. }))
+            .count()
+            == 3
+    });
+    let failed: Vec<u32> = content
+        .events
+        .iter()
+        .filter_map(|e| {
+            if let UiEvent::ImageFailed { slot } = e {
+                Some(*slot)
+            } else {
+                None
+            }
+        })
+        .collect();
     assert_eq!(failed, vec![SLOT, SLOT + 1, 5]);
     assert_eq!(stage.status.images_failed.load(Ordering::Relaxed), 3);
     assert_eq!(stage.status.image_bytes.load(Ordering::Relaxed), 0);

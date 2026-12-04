@@ -30,7 +30,10 @@ static ORIGINS: OnceLock<Mutex<HashMap<String, (u64, String)>>> = OnceLock::new(
 const ORIGINS_KEPT: usize = 256;
 
 fn origins() -> std::sync::MutexGuard<'static, HashMap<String, (u64, String)>> {
-    ORIGINS.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
+    ORIGINS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The file origin the Record of identity `identity` is created with (an Area's creation
@@ -42,7 +45,6 @@ pub fn set_origin(identity: &str, origin: Option<&str>) {
             let stamp = map.values().map(|(s, _)| *s).max().unwrap_or(0) + 1;
             map.insert(identity.to_string(), (stamp, origin.to_string()));
             if map.len() > ORIGINS_KEPT {
-                // The oldest half goes: forms opened long ago and never submitted.
                 let mut stamps: Vec<u64> = map.values().map(|(s, _)| *s).collect();
                 stamps.sort_unstable();
                 let cut = stamps[stamps.len() / 2];
@@ -65,15 +67,20 @@ fn quantity_text(value: &Value) -> Result<String, Arc<str>> {
     match value {
         Value::Int(i) => Ok(format!("={i}")),
         Value::Float(f) if f.is_finite() => Ok(format!("={f}")),
-        _ => Err(Arc::from("Property changes inactive. The quantity of this change is not a number.")),
+        _ => Err(Arc::from(
+            "Property changes inactive. The quantity of this change is not a number.",
+        )),
     }
 }
 
 fn planar_quantity(op: lince_wire::QuantityOp) -> Result<String, Arc<str>> {
     use lince_wire::QuantityOp::*;
     let (prefix, operand) = match op {
-        Set(n) => ("=", n), Add(n) => ("+=", n), Sub(n) => ("-=", n),
-        Mul(n) => ("*=", n), Div(n) => ("/=", n),
+        Set(n) => ("=", n),
+        Add(n) => ("+=", n),
+        Sub(n) => ("-=", n),
+        Mul(n) => ("*=", n),
+        Div(n) => ("/=", n),
     };
     let value = nucleus::DecimalValue::from_mantissa(operand.scale() as u8, operand.mantissa())
         .map_err(|e| Arc::<str>::from(e.to_string()))?;
@@ -83,44 +90,95 @@ fn planar_quantity(op: lince_wire::QuantityOp) -> Result<String, Arc<str>> {
 fn observed_quantity(value: &Value) -> Option<nucleus::DecimalValue> {
     match value {
         Value::Int(i) => Some(nucleus::DecimalValue::from_integer(i128::from(*i))),
-        Value::Float(f) if f.is_finite() => nucleus::DecimalValue::parse_inferred(&f.to_string()).ok(),
+        Value::Float(f) if f.is_finite() => {
+            nucleus::DecimalValue::parse_inferred(&f.to_string()).ok()
+        }
         _ => None,
     }
 }
 
 /// The Cell's change request of one crossing. Names are trimmed, sorted and unique, as the Cell
 /// keeps them; `None` when the change names nothing (the quantity alone is a journaled edit).
-pub fn transition(quantity: Option<&Value>, assert: &[String], retract: &[String], assign: &[String], unassign: &[String]) -> Result<Option<RecordChanges>, Arc<str>> {
+pub fn transition(
+    quantity: Option<&Value>,
+    assert: &[String],
+    retract: &[String],
+    assign: &[String],
+    unassign: &[String],
+) -> Result<Option<RecordChanges>, Arc<str>> {
     let names = |all: &[String]| {
-        let mut out: Vec<String> = all.iter().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+        let mut out: Vec<String> = all
+            .iter()
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect();
         out.sort();
         out.dedup();
         out
     };
-    let changes = RecordChanges { quantity: None, assert: names(assert), retract: names(retract), assign: names(assign), unassign: names(unassign) };
+    let changes = RecordChanges {
+        quantity: None,
+        assert: names(assert),
+        retract: names(retract),
+        assign: names(assign),
+        unassign: names(unassign),
+    };
     if changes.is_empty() {
         return Ok(None);
     }
-    let changes = RecordChanges { quantity: quantity.map(quantity_text).transpose()?, ..changes };
+    let changes = RecordChanges {
+        quantity: quantity.map(quantity_text).transpose()?,
+        ..changes
+    };
     if !changes.validate() {
-        return Err(Arc::from("Property changes inactive. Use up to 16 Assertion names or people, and do not add and remove the same name on one crossing."));
+        return Err(Arc::from(
+            "Property changes inactive. Use up to 16 Assertion names or people, and do not add and remove the same name on one crossing.",
+        ));
     }
     Ok(Some(changes))
 }
 
 impl super::Adapter {
     /// One change an Area's rule asked for (`Request::Change`), answered by `id`'s receipt.
-    #[expect(clippy::too_many_arguments, reason = "the fields of Request::Change, destructured")]
-    pub(super) async fn area_change(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: &[String], retract: &[String], assign: &[String], unassign: &[String], planar: Option<crate::bus::PlanarTransition>) {
-        let mut changes = match transition(quantity.as_ref().map(|(_, v)| v), assert, retract, assign, unassign) {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fields of Request::Change, destructured"
+    )]
+    pub(super) async fn area_change(
+        &mut self,
+        session: &mut transport::Session,
+        id: MutationId,
+        record: RecordId,
+        quantity: Option<(FieldId, Value)>,
+        assert: &[String],
+        retract: &[String],
+        assign: &[String],
+        unassign: &[String],
+        planar: Option<crate::bus::PlanarTransition>,
+    ) {
+        let mut changes = match transition(
+            quantity.as_ref().map(|(_, v)| v),
+            assert,
+            retract,
+            assign,
+            unassign,
+        ) {
             Ok(Some(changes)) => changes,
-            // A planar card uses a guarded transition even for quantity alone.
             Ok(None) if planar.is_some() => RecordChanges::default(),
-            // The quantity alone on a Dynamics body is journaled, as any edit of it.
             Ok(None) => {
                 match quantity {
-                    Some((field, value)) => self.edit(session, id, record, field, value, Vec::new()).await,
-                    None => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None })),
+                    Some((field, value)) => {
+                        self.edit(session, id, record, field, value, Vec::new())
+                            .await
+                    }
+                    None => self.receipt(
+                        id,
+                        Ok(MutationOk {
+                            record_rev: 0,
+                            warnings: Vec::new(),
+                            created: None,
+                        }),
+                    ),
                 }
                 return;
             }
@@ -132,41 +190,91 @@ impl super::Adapter {
         if let Some(guard) = &planar {
             match guard.operation.map(planar_quantity).transpose() {
                 Ok(operation) => changes.quantity = operation,
-                Err(why) => { self.receipt(id, Err(why)); return; }
+                Err(why) => {
+                    self.receipt(id, Err(why));
+                    return;
+                }
             }
         }
-        let Some(target) = super::lock(&self.interner).uid(record).map(|u| u.to_string()) else {
-            self.receipt(id, Err(Arc::from("Property changes inactive. Boundary changes require a local Record.")));
+        let Some(target) = super::lock(&self.interner)
+            .uid(record)
+            .map(|u| u.to_string())
+        else {
+            self.receipt(
+                id,
+                Err(Arc::from(
+                    "Property changes inactive. Boundary changes require a local Record.",
+                )),
+            );
             return;
         };
-        let result = self.area_transition(id, target, changes, planar.as_ref()).await;
+        let result = self
+            .area_transition(id, target, changes, planar.as_ref())
+            .await;
         self.receipt(id, result);
     }
 
     /// The Cell's preview of `changes` on `target`, then that preview applied.
-    async fn area_transition(&mut self, mutation: MutationId, target: String, changes: RecordChanges, planar: Option<&crate::bus::PlanarTransition>) -> Result<MutationOk, Arc<str>> {
-        let preview = Action::PreviewAreaTransition { target, changes, constraints: RecordChanges::default() };
-        let outcome = self.runtime.engine.act(preview, None).await.map_err(|e| Arc::<str>::from(format!("Property changes inactive. Change was not confirmed: {e}")))?;
+    async fn area_transition(
+        &mut self,
+        mutation: MutationId,
+        target: String,
+        changes: RecordChanges,
+        planar: Option<&crate::bus::PlanarTransition>,
+    ) -> Result<MutationOk, Arc<str>> {
+        let preview = Action::PreviewAreaTransition {
+            target,
+            changes,
+            constraints: RecordChanges::default(),
+        };
+        let outcome = self.runtime.engine.act(preview, None).await.map_err(|e| {
+            Arc::<str>::from(format!(
+                "Property changes inactive. Change was not confirmed: {e}"
+            ))
+        })?;
         let preview: TransitionPreview = outcome
             .data
             .and_then(|data| serde_json::from_value(data).ok())
-            .ok_or_else(|| Arc::<str>::from("Property changes inactive. The Cell did not return a valid change preview."))?;
+            .ok_or_else(|| {
+                Arc::<str>::from(
+                    "Property changes inactive. The Cell did not return a valid change preview.",
+                )
+            })?;
         if let Some(guard) = planar {
             let old = observed_quantity(&guard.quantity);
             let current = nucleus::DecimalValue::parse_inferred(&preview.expected.quantity).ok();
-            if !old.zip(current).is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq()) {
+            if !old
+                .zip(current)
+                .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_eq())
+            {
                 return Err("The task quantity changed during the move.".into());
             }
             let (send, receive) = tokio::sync::oneshot::channel();
-            guard.permit.confirm(mutation, move |valid| { let _ = send.send(valid); });
-            if !matches!(tokio::time::timeout(std::time::Duration::from_secs(2), receive).await, Ok(Ok(true))) {
-                return Err("The board, task or crossing changed before the move could be applied.".into());
+            guard.permit.confirm(mutation, move |valid| {
+                let _ = send.send(valid);
+            });
+            if !matches!(
+                tokio::time::timeout(std::time::Duration::from_secs(2), receive).await,
+                Ok(Ok(true))
+            ) {
+                return Err(
+                    "The board, task or crossing changed before the move could be applied.".into(),
+                );
             }
         }
-        let apply = Action::ApplyAreaTransition { request_id: nucleus::new_uid("area"), preview };
+        let apply = Action::ApplyAreaTransition {
+            request_id: nucleus::new_uid("area"),
+            preview,
+        };
         match self.runtime.engine.act(apply, None).await {
-            Ok(outcome) => Ok(MutationOk { record_rev: 0, warnings: outcome.warnings.into_iter().map(Arc::from).collect(), created: None }),
-            Err(e) => Err(Arc::from(format!("Property changes inactive. Change was not confirmed: {e}"))),
+            Ok(outcome) => Ok(MutationOk {
+                record_rev: 0,
+                warnings: outcome.warnings.into_iter().map(Arc::from).collect(),
+                created: None,
+            }),
+            Err(e) => Err(Arc::from(format!(
+                "Property changes inactive. Change was not confirmed: {e}"
+            ))),
         }
     }
 }
@@ -183,12 +291,25 @@ mod tests {
     /// to the value Content computed; names are trimmed, sorted and unique.
     #[test]
     fn a_change_with_names_is_the_cells_transition() {
-        let changes = transition(Some(&Value::Int(-4)), &names(&[" review ", "next", "review"]), &names(&["todo"]), &[], &names(&["ana"])).expect("valid").expect("a transition");
+        let changes = transition(
+            Some(&Value::Int(-4)),
+            &names(&[" review ", "next", "review"]),
+            &names(&["todo"]),
+            &[],
+            &names(&["ana"]),
+        )
+        .expect("valid")
+        .expect("a transition");
         assert_eq!(changes.quantity.as_deref(), Some("=-4"));
         assert_eq!(changes.assert, names(&["next", "review"]));
-        assert_eq!((&changes.retract, &changes.unassign), (&names(&["todo"]), &names(&["ana"])));
+        assert_eq!(
+            (&changes.retract, &changes.unassign),
+            (&names(&["todo"]), &names(&["ana"]))
+        );
         assert!(changes.validate());
-        let half = transition(Some(&Value::Float(0.5)), &names(&["next"]), &[], &[], &[]).expect("valid").expect("a transition");
+        let half = transition(Some(&Value::Float(0.5)), &names(&["next"]), &[], &[], &[])
+            .expect("valid")
+            .expect("a transition");
         assert_eq!(half.quantity.as_deref(), Some("=0.5"));
     }
 
@@ -196,16 +317,31 @@ mod tests {
     /// is refused before the Cell is asked.
     #[test]
     fn a_quantity_alone_is_journaled_and_a_contradiction_is_refused() {
-        assert_eq!(transition(Some(&Value::Int(1)), &[], &names(&[" "]), &[], &[]), Ok(None));
+        assert_eq!(
+            transition(Some(&Value::Int(1)), &[], &names(&[" "]), &[], &[]),
+            Ok(None)
+        );
         assert!(transition(None, &names(&["next"]), &names(&["next"]), &[], &[]).is_err());
-        assert!(transition(Some(&Value::Float(f64::NAN)), &names(&["next"]), &[], &[], &[]).is_err());
+        assert!(
+            transition(
+                Some(&Value::Float(f64::NAN)),
+                &names(&["next"]),
+                &[],
+                &[],
+                &[]
+            )
+            .is_err()
+        );
     }
 
     /// A file origin waits for the creation of its Record and is taken once.
     #[test]
     fn a_file_origin_is_taken_once_by_its_creation() {
         set_origin("r_area_origin_test", Some(" personal "));
-        assert_eq!(take_origin("r_area_origin_test").as_deref(), Some("personal"));
+        assert_eq!(
+            take_origin("r_area_origin_test").as_deref(),
+            Some("personal")
+        );
         assert_eq!(take_origin("r_area_origin_test"), None);
         set_origin("r_area_origin_test", Some("shared"));
         set_origin("r_area_origin_test", None);

@@ -77,11 +77,15 @@ impl BackendPriority {
     /// thread keeps its own priority: the frontend's threads are started from it.
     pub fn run<T: Send>(self, open: impl FnOnce() -> T + Send) -> io::Result<T> {
         std::thread::scope(|scope| {
-            let opening = std::thread::Builder::new().name("backend-open".into()).spawn_scoped(scope, move || {
-                self.lower();
-                open()
-            })?;
-            opening.join().map_err(|_| io::Error::other("the backend's opening thread panicked"))
+            let opening = std::thread::Builder::new()
+                .name("backend-open".into())
+                .spawn_scoped(scope, move || {
+                    self.lower();
+                    open()
+                })?;
+            opening
+                .join()
+                .map_err(|_| io::Error::other("the backend's opening thread panicked"))
         })
     }
 
@@ -101,7 +105,10 @@ pub enum Mode {
     /// The desktop session inside the running desktop: other programs' windows and Xwayland
     /// inside Lince's window, the session's own commands bound. `outputs` windows, one output
     /// each; `seconds`, when given, ends it by itself.
-    ParkNested { outputs: usize, seconds: Option<u64> },
+    ParkNested {
+        outputs: usize,
+        seconds: Option<u64>,
+    },
     /// The displays themselves as the desktop, with other programs' windows and Xwayland, until
     /// "Log out of Park". From a free virtual terminal only.
     ParkSession,
@@ -131,7 +138,11 @@ pub struct Interface<'a> {
 
 impl std::fmt::Debug for Interface<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Interface").field("data_dir", &self.data_dir).field("mode", &self.mode).field("applications", &self.applications).finish_non_exhaustive()
+        f.debug_struct("Interface")
+            .field("data_dir", &self.data_dir)
+            .field("mode", &self.mode)
+            .field("applications", &self.applications)
+            .finish_non_exhaustive()
     }
 }
 
@@ -145,7 +156,9 @@ pub struct Ended {
 
 impl std::fmt::Debug for Ended {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ended").field("backup", &self.backup.is_some()).finish()
+        f.debug_struct("Ended")
+            .field("backup", &self.backup.is_some())
+            .finish()
     }
 }
 
@@ -159,12 +172,31 @@ impl std::fmt::Debug for Ended {
 /// window, no free virtual terminal or seat for the session), or one of the interface's threads
 /// failed.
 pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
-    let Interface { data_dir, runtime, cell, instance, mode, applications, showoff, laboratory } = interface;
-    // The Stage's caches across runs (render's DR-74), in Lince's cache directory.
-    lince_stage::gpu::cache_file::set_cache_dir(utils::config::lince_cache_dir().map_or_else(|| data_dir.join("cache"), |cache| cache.join("stage")));
-    // The handbook is the product's own.
+    let Interface {
+        data_dir,
+        runtime,
+        cell,
+        instance,
+        mode,
+        applications,
+        showoff,
+        laboratory,
+    } = interface;
+    lince_stage::gpu::cache_file::set_cache_dir(
+        utils::config::lince_cache_dir()
+            .map_or_else(|| data_dir.join("cache"), |cache| cache.join("stage")),
+    );
     crate::lesson::use_product_source();
-    let mut options = WindowOptions { script: false, until_end: true, applications, opens: Opens { showoff, laboratory }, ..WindowOptions::default() };
+    let mut options = WindowOptions {
+        script: false,
+        until_end: true,
+        applications,
+        opens: Opens {
+            showoff,
+            laboratory,
+        },
+        ..WindowOptions::default()
+    };
     let tray = match mode {
         Mode::Window { tray } => tray,
         Mode::ParkNested { outputs, seconds } => {
@@ -185,9 +217,15 @@ pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
         }
     };
     let config = Config::product(data_dir);
-    let lent = crate::window::Lent { backend: Backend::lent(runtime, cell), instance, tray };
+    let lent = crate::window::Lent {
+        backend: Backend::lent(runtime, cell),
+        instance,
+        tray,
+    };
     let (_record, after) = crate::window::run_on(&config, &options, Some(lent))?;
-    Ok(Ended { backup: after.backup })
+    Ok(Ended {
+        backup: after.backup,
+    })
 }
 
 /// The Laboratory's driver from the product (`lince drive …`, `lince --laboratory-headless`):

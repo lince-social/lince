@@ -18,7 +18,8 @@ fn capabilities() -> Capabilities {
 }
 
 fn check(source: &str, name: &str) -> (naga::Module, naga::valid::ModuleInfo) {
-    let module = naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string_with_path(source, name)));
+    let module = naga::front::wgsl::parse_str(source)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string_with_path(source, name)));
     let info = Validator::new(ValidationFlags::all(), capabilities())
         .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string_with_path(source, name)));
@@ -26,7 +27,12 @@ fn check(source: &str, name: &str) -> (naga::Module, naga::valid::ModuleInfo) {
 }
 
 /// The Stage's SPIR-V options.
-fn to_spirv(module: &naga::Module, info: &naga::valid::ModuleInfo, stage: naga::ShaderStage, entry: &str) -> Vec<u32> {
+fn to_spirv(
+    module: &naga::Module,
+    info: &naga::valid::ModuleInfo,
+    stage: naga::ShaderStage,
+    entry: &str,
+) -> Vec<u32> {
     let mut options = spv::Options {
         lang_version: (1, 5),
         flags: spv::WriterFlags::LABEL_VARYINGS | spv::WriterFlags::CLAMP_FRAG_DEPTH,
@@ -39,8 +45,12 @@ fn to_spirv(module: &naga::Module, info: &naga::valid::ModuleInfo, stage: naga::
         ..Default::default()
     };
     options.fake_missing_bindings = true;
-    let pipeline = spv::PipelineOptions { shader_stage: stage, entry_point: entry.to_owned() };
-    spv::write_vec(module, info, &options, Some(&pipeline)).unwrap_or_else(|e| panic!("{entry}: {e}"))
+    let pipeline = spv::PipelineOptions {
+        shader_stage: stage,
+        entry_point: entry.to_owned(),
+    };
+    spv::write_vec(module, info, &options, Some(&pipeline))
+        .unwrap_or_else(|e| panic!("{entry}: {e}"))
 }
 
 #[test]
@@ -79,7 +89,6 @@ fn pass_bindings_are_the_ones_used() {
         let declared: BTreeSet<u32> = pass.bindings.iter().map(|b| b.binding).collect();
         assert_eq!(used, declared, "{}", pass.name);
     }
-    // The shared set of the opaque pass and the ground holds both.
     for pass in [shaders::OPAQUE, shaders::GROUND] {
         for b in pass.bindings {
             assert!(shaders::WORLD_SET.contains(b), "{}: {b:?}", pass.name);
@@ -92,7 +101,13 @@ fn layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {
         .types
         .iter()
         .find_map(|(_, ty)| match (&ty.name, &ty.inner) {
-            (Some(n), naga::TypeInner::Struct { members, span }) if n == name => Some((*span, members.iter().map(|m| (m.name.clone().unwrap_or_default(), m.offset)).collect())),
+            (Some(n), naga::TypeInner::Struct { members, span }) if n == name => Some((
+                *span,
+                members
+                    .iter()
+                    .map(|m| (m.name.clone().unwrap_or_default(), m.offset))
+                    .collect(),
+            )),
             _ => None,
         })
         .unwrap_or_else(|| panic!("struct {name} not found"))
@@ -103,12 +118,18 @@ fn same(module: &naga::Module, name: &str, size: usize, members: &[(&str, usize)
     let (span, wgsl) = layout(module, name);
     assert_eq!(span as usize, size, "size of {name}");
     for (member, offset) in members {
-        let got = wgsl.iter().find(|(n, _)| n == member).map(|(_, o)| *o).unwrap_or_else(|| panic!("{name}.{member} missing in WGSL"));
+        let got = wgsl
+            .iter()
+            .find(|(n, _)| n == member)
+            .map(|(_, o)| *o)
+            .unwrap_or_else(|| panic!("{name}.{member} missing in WGSL"));
         assert_eq!(got as usize, *offset, "offset of {name}.{member}");
     }
-    // Every WGSL member is accounted for (padding aside).
     for (n, _) in &wgsl {
-        assert!(n.starts_with("pad") || members.iter().any(|(m, _)| m == n), "{name}.{n} is not compared");
+        assert!(
+            n.starts_with("pad") || members.iter().any(|(m, _)| m == n),
+            "{name}.{n} is not compared"
+        );
     }
 }
 
@@ -135,7 +156,12 @@ fn reflected_layouts_match_rust() {
             m,
             "Vertex",
             size_of::<Vertex>(),
-            &[("pos", offset_of!(Vertex, pos)), ("normal", offset_of!(Vertex, normal)), ("uv", offset_of!(Vertex, uv)), ("colour", offset_of!(Vertex, colour))],
+            &[
+                ("pos", offset_of!(Vertex, pos)),
+                ("normal", offset_of!(Vertex, normal)),
+                ("uv", offset_of!(Vertex, uv)),
+                ("colour", offset_of!(Vertex, colour)),
+            ],
         );
     }
     same(
@@ -205,9 +231,19 @@ fn reflected_layouts_match_rust() {
         &shadow,
         "ShadowViewGpu",
         size_of::<ShadowViewGpu>(),
-        &[("cell", offset_of!(ShadowViewGpu, cell)), ("flags", offset_of!(ShadowViewGpu, flags)), ("off", offset_of!(ShadowViewGpu, off)), ("rel_to_clip", offset_of!(ShadowViewGpu, rel_to_clip))],
+        &[
+            ("cell", offset_of!(ShadowViewGpu, cell)),
+            ("flags", offset_of!(ShadowViewGpu, flags)),
+            ("off", offset_of!(ShadowViewGpu, off)),
+            ("rel_to_clip", offset_of!(ShadowViewGpu, rel_to_clip)),
+        ],
     );
-    same(&splat, "SplatGpu", size_of::<SplatGpu>(), &[("w", offset_of!(SplatGpu, w))]);
+    same(
+        &splat,
+        "SplatGpu",
+        size_of::<SplatGpu>(),
+        &[("w", offset_of!(SplatGpu, w))],
+    );
     same(
         &splat,
         "SplatChunkGpu",
@@ -269,19 +305,48 @@ fn shader_constants_match_rust() {
         ("LK_SPOT", lk::SPOT),
         ("NO_LIGHT", gpu::NO_LIGHT as u32),
     ] {
-        assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name} = {value}");
+        assert!(
+            src.contains(&format!("const {name}: u32 = {value}u;")),
+            "{name} = {value}"
+        );
     }
-    assert!(src.contains(&format!("binding_array<texture_2d<f32>, {}>", gpu::MAX_WORLD_TEXTURES)));
+    assert!(src.contains(&format!(
+        "binding_array<texture_2d<f32>, {}>",
+        gpu::MAX_WORLD_TEXTURES
+    )));
     assert!(src.contains(&format!("array<LightGpu, {}>", gpu::MAX_LIGHTS)));
     assert!(src.contains(&format!("array<ShadowGpu, {}>", gpu::MAX_SHADOWS)));
-    assert!(shaders::SPLAT_WGSL.contains(&format!("(i / {}u) * {}u", gpu::SPLAT_BLOCK, gpu::BLOCK_HEADER_RECORDS)));
-    for (name, value) in [("SV_FLAT", gpu::splat_view_flags::FLAT), ("SV_SH", gpu::splat_view_flags::SH), ("NO_SH", gpu::NO_SH)] {
-        assert!(shaders::SPLAT_WGSL.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
+    assert!(shaders::SPLAT_WGSL.contains(&format!(
+        "(i / {}u) * {}u",
+        gpu::SPLAT_BLOCK,
+        gpu::BLOCK_HEADER_RECORDS
+    )));
+    for (name, value) in [
+        ("SV_FLAT", gpu::splat_view_flags::FLAT),
+        ("SV_SH", gpu::splat_view_flags::SH),
+        ("NO_SH", gpu::NO_SH),
+    ] {
+        assert!(
+            shaders::SPLAT_WGSL.contains(&format!("const {name}: u32 = {value}u;")),
+            "{name}"
+        );
     }
-    assert!(src.contains(&format!("const HOLE_SIDE: i32 = {};", gpu::HOLE_WINDOW)), "HOLE_SIDE");
-    assert!(src.contains(&format!("const HOLE_WORDS: u32 = {}u;", gpu::HOLE_WORDS)), "HOLE_WORDS");
-    for (name, value) in [("VF_NO_SHADOWS", gpu::world_view_flags::NO_SHADOWS), ("VF_NO_GROUND", gpu::world_view_flags::NO_GROUND)] {
-        assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
+    assert!(
+        src.contains(&format!("const HOLE_SIDE: i32 = {};", gpu::HOLE_WINDOW)),
+        "HOLE_SIDE"
+    );
+    assert!(
+        src.contains(&format!("const HOLE_WORDS: u32 = {}u;", gpu::HOLE_WORDS)),
+        "HOLE_WORDS"
+    );
+    for (name, value) in [
+        ("VF_NO_SHADOWS", gpu::world_view_flags::NO_SHADOWS),
+        ("VF_NO_GROUND", gpu::world_view_flags::NO_GROUND),
+    ] {
+        assert!(
+            src.contains(&format!("const {name}: u32 = {value}u;")),
+            "{name}"
+        );
     }
 }
 
@@ -293,11 +358,23 @@ fn an_effect_tile_program_translates_and_its_tile_block_matches_rust() {
     let source = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv, 0.5 + 0.5 * sin(t), 1.0);\n}\n";
     for mode in [EffectMode::Flat, EffectMode::Albedo] {
         let p = program(source, mode).expect("a flat effect's program");
-        assert!(p.ops_bound > 0 && p.ops_bound < 64 && p.uses_time, "{}", p.ops_bound);
+        assert!(
+            p.ops_bound > 0 && p.ops_bound < 64 && p.uses_time,
+            "{}",
+            p.ops_bound
+        );
         let (module, info) = check(&p.wgsl, "effect");
         let vs = to_spirv(&module, &info, naga::ShaderStage::Vertex, TILE_VERTEX);
         assert_eq!(vs[0], 0x0723_0203, "SPIR-V magic");
         assert!(to_spirv(&module, &info, naga::ShaderStage::Fragment, TILE_FRAGMENT).len() > 50);
-        same(&module, "LinceTile", size_of::<EffectTileGpu>(), &[("image", offset_of!(EffectTileGpu, image)), ("t", offset_of!(EffectTileGpu, t))]);
+        same(
+            &module,
+            "LinceTile",
+            size_of::<EffectTileGpu>(),
+            &[
+                ("image", offset_of!(EffectTileGpu, image)),
+                ("t", offset_of!(EffectTileGpu, t)),
+            ],
+        );
     }
 }

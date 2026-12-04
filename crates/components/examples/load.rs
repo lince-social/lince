@@ -17,25 +17,25 @@
 //! 8. A composition hearing "Date selected" and driving another: Content time per event; the
 //!    documents' check; memory per instance.
 //!
-//! `cargo run -p lince-components --profile fast --example load`
+//! `cargo run -p lince-components --profile fast --features measure --example load`
 
 use lince_components::card::{CardDef, Property};
 use lince_components::protein::{ProteinDef, View};
-use lince_components::{Kind, Components};
+use lince_components::{Components, Kind};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, SubDemand, Value};
-use lince_content::harness::{headless_content, StageDouble};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::text::face_from_bytes;
 use lince_content::vocab::Lod;
 use lince_content::world::{FieldBinding, World};
 use smallvec::smallvec;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicIsize, Ordering};
 
 /// Bytes held by the process's heap, for memory per card.
 struct Counting;
@@ -61,20 +61,38 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOC: Counting = Counting;
 
-const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
-const MONO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
+const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
+const MONO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"
+));
 
 fn double(output: [f32; 2]) -> StageDouble {
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, output);
-    d.w().schema = FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("links", 16)]);
+    d.w().schema = FieldCatalogue::new(&[
+        ("head", 1),
+        ("body", 2),
+        ("quantity", 3),
+        ("kind", 4),
+        ("slug", 5),
+        ("links", 16),
+    ]);
     d
 }
 
 fn ink(size: f32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour: rgba(20, 22, 28, 255) }
+    TextStyle {
+        face: 0,
+        size,
+        line_height: 1.3,
+        colour: rgba(20, 22, 28, 255),
+    }
 }
 
 /// Median, 95th percentile and maximum, in µs.
@@ -95,15 +113,47 @@ fn timed(d: &mut StageDouble, f: impl FnOnce(&mut StageDouble)) -> (f64, u64) {
 
 fn list_scroll() -> String {
     let mut d = double([1280.0, 800.0]);
-    d.w().add_item(1, "Files", Rc::new(|w: &mut World, _, root| {
-        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
-            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(24.0)).gap(8.0).pad(4.0), Visual::NONE);
-            w.bound_label(row, LayoutStyle::default(), ink(13.0), move |w| format!("file_{:05}.txt", w.get(index)).into());
-            w.bound_label(row, LayoutStyle::default(), ink(11.0), move |w| format!("{} KB", w.get(index) * 7 % 997).into());
-            row
-        });
-        w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(250, 250, 252, 255), ..Visual::NONE }, ListDef { count: 20_000, row_h: 24.0, estimate: None }, build);
-    }));
+    d.w().add_item(
+        1,
+        "Files",
+        Rc::new(|w: &mut World, _, root| {
+            let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+                let row = w.owner_node(
+                    list,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(24.0))
+                        .gap(8.0)
+                        .pad(4.0),
+                    Visual::NONE,
+                );
+                w.bound_label(row, LayoutStyle::default(), ink(13.0), move |w| {
+                    format!("file_{:05}.txt", w.get(index)).into()
+                });
+                w.bound_label(row, LayoutStyle::default(), ink(11.0), move |w| {
+                    format!("{} KB", w.get(index) * 7 % 997).into()
+                });
+                row
+            });
+            w.list(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                Visual {
+                    fill: rgba(250, 250, 252, 255),
+                    ..Visual::NONE
+                },
+                ListDef {
+                    count: 20_000,
+                    row_h: 24.0,
+                    estimate: None,
+                },
+                build,
+            );
+        }),
+    );
     d.place(1, [0.0, 0.0], [400.0, 720.0], Lod::Live);
     d.pump();
     let mut t = Vec::new();
@@ -118,24 +168,62 @@ fn list_scroll() -> String {
     let (m, p95, max) = spread(t);
     let (rm, _, rmax) = spread(runs);
     let l = d.c.w.lists.values().next().unwrap();
-    format!("20,000-row list, 400 wheel steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per step; computations median {rm:.0}, max {rmax:.0}; {} rows exist, {} rebinds, blank frames {}", l.rows.len(), l.stats.rebound, d.stats.blank_frames)
+    format!(
+        "20,000-row list, 400 wheel steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per step; computations median {rm:.0}, max {rmax:.0}; {} rows exist, {} rebinds, blank frames {}",
+        l.rows.len(),
+        l.stats.rebound,
+        d.stats.blank_frames
+    )
 }
 
 fn long_document() -> String {
     let mut d = double([1280.0, 800.0]);
-    d.w().add_item(1, "Document", Rc::new(|w: &mut World, _, root| {
-        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
-            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(6.0), Visual::NONE);
-            w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), ink(14.0), move |w| {
-                let i = w.get(index);
-                let words = 8 + (i * 37) % 120;
-                (0..words).map(|k| if k % 11 == 0 { "paragraph" } else { "word" }).collect::<Vec<_>>().join(" ").into()
+    d.w().add_item(
+        1,
+        "Document",
+        Rc::new(|w: &mut World, _, root| {
+            let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+                let row = w.owner_node(
+                    list,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fit)
+                        .pad(6.0),
+                    Visual::NONE,
+                );
+                w.bound_label(
+                    row,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    ink(14.0),
+                    move |w| {
+                        let i = w.get(index);
+                        let words = 8 + (i * 37) % 120;
+                        (0..words)
+                            .map(|k| if k % 11 == 0 { "paragraph" } else { "word" })
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                            .into()
+                    },
+                );
+                row
             });
-            row
-        });
-        let est = |_: u32| 60.0;
-        w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: 5_000, row_h: 60.0, estimate: Some(&est) }, build);
-    }));
+            let est = |_: u32| 60.0;
+            w.list(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                Visual::NONE,
+                ListDef {
+                    count: 5_000,
+                    row_h: 60.0,
+                    estimate: Some(&est),
+                },
+                build,
+            );
+        }),
+    );
     d.place(1, [0.0, 0.0], [640.0, 720.0], Lod::Live);
     d.pump();
     let list = *d.c.w.lists.keys().next().unwrap();
@@ -150,7 +238,10 @@ fn long_document() -> String {
     }
     let (m, p95, max) = spread(t);
     let l = &d.c.w.lists[&list];
-    format!("5,000-paragraph document read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} anchoring corrections, blank frames {}", l.stats.adjusts, d.stats.blank_frames)
+    format!(
+        "5,000-paragraph document read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} anchoring corrections, blank frames {}",
+        l.stats.adjusts, d.stats.blank_frames
+    )
 }
 
 fn typing_with_cards() -> String {
@@ -181,23 +272,75 @@ fn typing(cards: u64, hook: bool) -> String {
         }));
     }
     let components = Components::install(d.w());
-    let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
+    let def = CardDef {
+        width: 240.0,
+        properties: vec![Property::text("head"), Property::text("quantity")],
+        delete: false,
+    };
     let tpl = lince_components::card::compile(d.w(), &def, None);
     for r in 1..=cards {
-        d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(format!("Card {r}").into()) });
-        d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
+        d.w().store_patch(&Patch {
+            record: r,
+            rev: 1,
+            field: 1,
+            value: Value::Text(format!("Card {r}").into()),
+        });
+        d.w().store_patch(&Patch {
+            record: r,
+            rev: 1,
+            field: 3,
+            value: Value::Int(-1),
+        });
         let item = r as u32 + 10;
-        d.w().add_item(item, "Card", Rc::new(move |w: &mut World, _, root| {
-            w.instantiate(tpl, root, r);
-        }));
-        d.place(item, [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0], [240.0, 110.0], Lod::Live);
+        d.w().add_item(
+            item,
+            "Card",
+            Rc::new(move |w: &mut World, _, root| {
+                w.instantiate(tpl, root, r);
+            }),
+        );
+        d.place(
+            item,
+            [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0],
+            [240.0, 110.0],
+            Lod::Live,
+        );
     }
     let _ = components;
-    d.w().store_patch(&Patch { record: 5000, rev: 1, field: 1, value: Value::Text("".into()) });
-    d.w().add_item(1, "Form", Rc::new(|w: &mut World, _, root| {
-        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE }, ink(14.0), FieldBinding::Cell { record: 5000, field: 1 }, false);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Note".into()), ..Default::default() });
-    }));
+    d.w().store_patch(&Patch {
+        record: 5000,
+        rev: 1,
+        field: 1,
+        value: Value::Text("".into()),
+    });
+    d.w().add_item(
+        1,
+        "Form",
+        Rc::new(|w: &mut World, _, root| {
+            let f = w.field(
+                root,
+                LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+                Visual {
+                    fill: rgba(255, 255, 255, 255),
+                    ..Visual::NONE
+                },
+                ink(14.0),
+                FieldBinding::Cell {
+                    record: 5000,
+                    field: 1,
+                },
+                false,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some("Note".into()),
+                    ..Default::default()
+                },
+            );
+        }),
+    );
     d.place(1, [0.0, 0.0], [400.0, 40.0], Lod::Live);
     d.pump();
     let live = d.c.w.items.values().filter(|i| i.is_live()).count();
@@ -206,7 +349,10 @@ fn typing(cards: u64, hook: bool) -> String {
     let mut t = Vec::new();
     let mut runs = Vec::new();
     let mut phases = [Vec::new(), Vec::new(), Vec::new()];
-    for ch in "the quick brown fox jumps over the lazy dog ".repeat(5).chars() {
+    for ch in "the quick brown fox jumps over the lazy dog "
+        .repeat(5)
+        .chars()
+    {
         let r0 = d.c.records.len();
         let (us, r) = timed(&mut d, |d| d.type_keys(&ch.to_string()));
         t.push(us);
@@ -224,8 +370,18 @@ fn typing(cards: u64, hook: bool) -> String {
     let (m, p95, max) = spread(t);
     let (rm, _, rmax) = spread(runs);
     let [f, l, p] = phases.map(|v| spread(v).0);
-    let hooked = if hook { format!("; a turn-end hook set, run {} times for {} keys", calls.get(), "the quick brown fox jumps over the lazy dog ".len() * 5) } else { String::new() };
-    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key (turn medians: flush {f:.1}, releases and layout {l:.1}, publish {p:.1}); computations per key median {rm:.0}, max {rmax:.0}{hooked}")
+    let hooked = if hook {
+        format!(
+            "; a turn-end hook set, run {} times for {} keys",
+            calls.get(),
+            "the quick brown fox jumps over the lazy dog ".len() * 5
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key (turn medians: flush {f:.1}, releases and layout {l:.1}, publish {p:.1}); computations per key median {rm:.0}, max {rmax:.0}{hooked}"
+    )
 }
 
 fn zoom_sweep() -> String {
@@ -234,18 +390,46 @@ fn zoom_sweep() -> String {
     let mut def = ProteinDef::new("Relations", "graph", 7);
     def.view = View::Cards;
     def.columns = 25;
-    def.card = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
-    d.w().add_item(1, "Relations", components.builder(Kind::ProteinArea(def)));
+    def.card = CardDef {
+        width: 240.0,
+        properties: vec![Property::text("head"), Property::text("quantity")],
+        delete: false,
+    };
+    d.w()
+        .add_item(1, "Relations", components.builder(Kind::ProteinArea(def)));
     d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
     d.pump();
-    let rows: Vec<Row> = (1..=1000u64).map(|r| Row { key: r, record: r, rev: 1, values: smallvec![(1, Value::Text(format!("Node {r}").into())), (3, Value::Int(-1))] }).collect();
+    let rows: Vec<Row> = (1..=1000u64)
+        .map(|r| Row {
+            key: r,
+            record: r,
+            rev: 1,
+            values: smallvec![
+                (1, Value::Text(format!("Node {r}").into())),
+                (3, Value::Int(-1))
+            ],
+        })
+        .collect();
     let keys: Vec<u64> = (1..=1000).collect();
-    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 7, rev: 1, total: 1000, keys: Arc::from(keys), window: 0..1000, rows: Arc::from(rows) })) });
+    d.c.bus.push_back(Envelope {
+        stamp: 1,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub: 7,
+            rev: 1,
+            total: 1000,
+            keys: Arc::from(keys),
+            window: 0..1000,
+            rows: Arc::from(rows),
+        })),
+    });
     d.zoom = 0.2;
     d.pump();
     let (b0, r0) = (d.c.w.stats.items_built, d.c.w.stats.items_released);
     let mut t = Vec::new();
-    let steps: Vec<f32> = (0..50).map(|k| 0.2 + k as f32 * 0.02).chain((0..50).map(|k| 1.2 - k as f32 * 0.02)).collect();
+    let steps: Vec<f32> = (0..50)
+        .map(|k| 0.2 + k as f32 * 0.02)
+        .chain((0..50).map(|k| 1.2 - k as f32 * 0.02))
+        .collect();
     for z in steps {
         let (us, _) = timed(&mut d, |d| {
             d.zoom = z;
@@ -254,30 +438,61 @@ fn zoom_sweep() -> String {
         t.push(us);
     }
     let (m, p95, max) = spread(t);
-    format!("1,000 cards on a zoom sweep 0.2 → 1.2 → 0.2 in 100 steps: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} items built, {} released", d.c.w.stats.items_built - b0, d.c.w.stats.items_released - r0)
+    format!(
+        "1,000 cards on a zoom sweep 0.2 → 1.2 → 0.2 in 100 steps: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step; {} items built, {} released",
+        d.c.w.stats.items_built - b0,
+        d.c.w.stats.items_released - r0
+    )
 }
 
 fn memory_per_card() -> String {
     let mut d = double([40_000.0, 40_000.0]);
-    let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
+    let def = CardDef {
+        width: 240.0,
+        properties: vec![Property::text("head"), Property::text("quantity")],
+        delete: false,
+    };
     let tpl = lince_components::card::compile(d.w(), &def, None);
     for r in 1..=1000u64 {
-        d.w().store_patch(&Patch { record: r, rev: 1, field: 1, value: Value::Text(format!("Card {r}").into()) });
-        d.w().store_patch(&Patch { record: r, rev: 1, field: 3, value: Value::Int(-1) });
+        d.w().store_patch(&Patch {
+            record: r,
+            rev: 1,
+            field: 1,
+            value: Value::Text(format!("Card {r}").into()),
+        });
+        d.w().store_patch(&Patch {
+            record: r,
+            rev: 1,
+            field: 3,
+            value: Value::Int(-1),
+        });
     }
     d.pump();
     let before = HELD.load(Ordering::Relaxed);
     for r in 1..=1000u64 {
         let item = r as u32 + 10;
-        d.w().add_item(item, "Card", Rc::new(move |w: &mut World, _, root| {
-            w.instantiate(tpl, root, r);
-        }));
-        d.place(item, [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0], [240.0, 110.0], Lod::Live);
+        d.w().add_item(
+            item,
+            "Card",
+            Rc::new(move |w: &mut World, _, root| {
+                w.instantiate(tpl, root, r);
+            }),
+        );
+        d.place(
+            item,
+            [(r % 40) as f32 * 260.0, (r / 40) as f32 * 120.0],
+            [240.0, 110.0],
+            Lod::Live,
+        );
     }
     d.pump();
     let after = HELD.load(Ordering::Relaxed);
     let nodes = d.c.w.rt.live().signals;
-    format!("memory per live card: {:.1} KB held per card once built (1,000 cards, rows, text layouts, chunks; {} live signals in all)", (after - before) as f64 / 1000.0 / 1024.0, nodes)
+    format!(
+        "memory per live card: {:.1} KB held per card once built (1,000 cards, rows, text layouts, chunks; {} live signals in all)",
+        (after - before) as f64 / 1000.0 / 1024.0,
+        nodes
+    )
 }
 
 /// Pumps until the jobs started have landed (they run on workers here), at most 2 s.
@@ -292,14 +507,13 @@ fn settle(d: &mut StageDouble) {
 }
 
 fn editor_typing() -> String {
-    use lince_components::editor::{editor, Doc, LexCache, Syntax};
+    use lince_components::editor::{Doc, LexCache, Syntax, editor};
     use lince_content::text::keys::keysym;
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1280.0, 800.0]);
-    // Syntax colours are worked out on workers, as in the real loop: not Content's time.
     d.c.w.jobs.start_workers(&lince_wire::Wake::parked());
     let mut text = String::with_capacity(400_000 * 40);
     for i in 0..400_000u32 {
@@ -323,7 +537,9 @@ fn editor_typing() -> String {
     }
     let mut breaks = Vec::new();
     for _ in 0..20 {
-        let (us, _) = timed(&mut d, |d| d.press_key(keysym::RETURN, lince_content::vocab::Mods(0)));
+        let (us, _) = timed(&mut d, |d| {
+            d.press_key(keysym::RETURN, lince_content::vocab::Mods(0))
+        });
         breaks.push(us);
         settle(&mut d);
     }
@@ -336,8 +552,6 @@ fn editor_typing() -> String {
     }
     let (jump, _) = timed(&mut d, |d| d.w().code_reveal(view, 250_000));
     settle(&mut d);
-    // The worker's share of a keystroke: the lexer from the edited line until its states agree,
-    // and the lines in view.
     let mut lexes = Vec::new();
     {
         let mut rope = doc.borrow().rope.clone();
@@ -357,22 +571,37 @@ fn editor_typing() -> String {
     let (bm, bp, _) = spread(breaks);
     let (sm, sp, _) = spread(scrolls);
     let (lm, lp, _) = spread(lexes);
-    format!("code editor, 400,000 lines: median {km:.1} µs, p95 {kp:.1} µs, max {kx:.1} µs per keystroke, lines read per keystroke median {rm:.0}, max {rx:.0}; a line break median {bm:.1} µs, p95 {bp:.1} µs; a one-line scroll median {sm:.1} µs, p95 {sp:.1} µs; a jump to line 250,000 {jump:.1} µs; the syntax worker per keystroke median {lm:.1} µs, p95 {lp:.1} µs (off the Content thread)")
+    format!(
+        "code editor, 400,000 lines: median {km:.1} µs, p95 {kp:.1} µs, max {kx:.1} µs per keystroke, lines read per keystroke median {rm:.0}, max {rx:.0}; a line break median {bm:.1} µs, p95 {bp:.1} µs; a one-line scroll median {sm:.1} µs, p95 {sp:.1} µs; a jump to line 250,000 {jump:.1} µs; the syntax worker per keystroke median {lm:.1} µs, p95 {lp:.1} µs (off the Content thread)"
+    )
 }
 
 /// A 213 × 60 terminal on the double, its session's emulator thread running (`05b` §8).
-fn terminal_double(name: &str) -> (StageDouble, Components, Arc<lince_components::terminal::SessionIo>, Arc<lince_content::term::TermShared>) {
+fn terminal_double(
+    name: &str,
+) -> (
+    StageDouble,
+    Components,
+    Arc<lince_components::terminal::SessionIo>,
+    Arc<lince_content::term::TermShared>,
+) {
     use lince_components::terminal::TerminalDef;
     let mut db = lince_content::text::FontDb::default();
     db.push(face_from_bytes(Arc::new(LATO.to_vec()), 0).unwrap());
     db.push(face_from_bytes(Arc::new(MONO.to_vec()), 0).unwrap());
     let (c, block) = headless_content(Arc::new(db)).unwrap();
     let mut d = StageDouble::new(c, block, [1920.0, 1200.0]);
-    // Frames answered at most once per vblank of a 60 Hz display.
     d.vblank_ns = 16_666_667;
     let components = Components::install(d.w());
-    let def = TerminalDef { session: name.into(), cols: 213, rows: 60, face: 1, size: 14.0 };
-    d.w().add_item(1, "Terminal", components.builder(Kind::Terminal(def)));
+    let def = TerminalDef {
+        session: name.into(),
+        cols: 213,
+        rows: 60,
+        face: 1,
+        size: 14.0,
+    };
+    d.w()
+        .add_item(1, "Terminal", components.builder(Kind::Terminal(def)));
     d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
     d.pump();
     let session = components.sessions.session(name).expect("the session");
@@ -409,11 +638,9 @@ fn terminal_flood() -> String {
                 i += 1;
             }
             sent += chunk.len();
-            // Blocks while the emulator is behind: the program waits, nothing piles up.
             if !feeder.write_output(&chunk) {
                 break;
             }
-            // About 160 MiB/s at most: what a fast program prints.
             std::thread::sleep(std::time::Duration::from_micros(100));
         }
         sent
@@ -421,7 +648,6 @@ fn terminal_flood() -> String {
     let (r0, f0) = (d.c.w.term_stats.reads, d.c.w.term_stats.rows_filled);
     let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
     let mut per_read = Vec::new();
-    // Of a take's turn: the take and layout, then encoding and publication.
     let (mut take_layout, mut encode) = (Vec::new(), Vec::new());
     while std::time::Instant::now() < t_end {
         let reads = d.c.w.term_stats.reads;
@@ -429,7 +655,10 @@ fn terminal_flood() -> String {
         let (us, _) = timed(&mut d, |_| {});
         if d.c.w.term_stats.reads > reads {
             per_read.push(us);
-            if let Some(r) = d.c.records[n.min(d.c.records.len())..].iter().max_by_key(|r| r.t_publish - r.t_layout) {
+            if let Some(r) = d.c.records[n.min(d.c.records.len())..]
+                .iter()
+                .max_by_key(|r| r.t_publish - r.t_layout)
+            {
                 take_layout.push((r.t_layout - r.t_flush) as f64 / 1e3);
                 encode.push((r.t_publish - r.t_layout) as f64 / 1e3);
             }
@@ -440,10 +669,21 @@ fn terminal_flood() -> String {
     let bytes = writer.join().unwrap_or(0);
     let reads = d.c.w.term_stats.reads - r0;
     let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / reads.max(1) as f64;
-    let (m, p95, max) = spread(if per_read.is_empty() { vec![0.0] } else { per_read });
-    let (tl, _, _) = spread(if take_layout.is_empty() { vec![0.0] } else { take_layout });
+    let (m, p95, max) = spread(if per_read.is_empty() {
+        vec![0.0]
+    } else {
+        per_read
+    });
+    let (tl, _, _) = spread(if take_layout.is_empty() {
+        vec![0.0]
+    } else {
+        take_layout
+    });
     let (en, _, _) = spread(if encode.is_empty() { vec![0.0] } else { encode });
-    format!("terminal 213 × 60, a program printing {:.0} MiB in a second: {reads} takes (at most one per vblank at 60 Hz), median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (median take and layout {tl:.1} µs, encoding and publication {en:.1} µs), {filled:.1} rows copied per take", bytes as f64 / (1024.0 * 1024.0))
+    format!(
+        "terminal 213 × 60, a program printing {:.0} MiB in a second: {reads} takes (at most one per vblank at 60 Hz), median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take (median take and layout {tl:.1} µs, encoding and publication {en:.1} µs), {filled:.1} rows copied per take",
+        bytes as f64 / (1024.0 * 1024.0)
+    )
 }
 
 /// The same terminal with a program at its prompt for a second: no publication, no take, no
@@ -455,7 +695,11 @@ fn terminal_idle() -> String {
     assert!(published_past(&shared, g0), "the prompt published");
     std::thread::sleep(std::time::Duration::from_millis(20));
     d.pump();
-    let (g1, r1, c1) = (shared.generation(), d.c.w.term_stats.reads, d.c.w.stats.chunks_encoded);
+    let (g1, r1, c1) = (
+        shared.generation(),
+        d.c.w.term_stats.reads,
+        d.c.w.stats.chunks_encoded,
+    );
     let t_end = std::time::Instant::now() + std::time::Duration::from_secs(1);
     let mut busy = 0usize;
     while std::time::Instant::now() < t_end {
@@ -476,19 +720,33 @@ fn terminal_idle() -> String {
 /// the take).
 fn terminal_line() -> String {
     let (mut d, _components, io, shared) = terminal_double("line");
-    // A full screen first, so every row has text.
     for i in 0..60 {
-        io.write_output(format!("\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n", i * 7919).as_bytes());
+        io.write_output(
+            format!(
+                "\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n",
+                i * 7919
+            )
+            .as_bytes(),
+        );
     }
     std::thread::sleep(std::time::Duration::from_millis(100));
-    // Each line is taken alone: frames answered at once (the cost of a take, not the pacing).
     d.vblank_ns = 0;
     d.pump();
     let mut per_take = Vec::new();
-    let (f0, m0, r0) = (d.c.w.term_stats.rows_filled, d.c.w.term_stats.rows_moved, d.c.w.term_stats.reads);
+    let (f0, m0, r0) = (
+        d.c.w.term_stats.rows_filled,
+        d.c.w.term_stats.rows_moved,
+        d.c.w.term_stats.reads,
+    );
     for i in 60..360 {
         let g = shared.generation();
-        io.write_output(format!("\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n", i * 7919).as_bytes());
+        io.write_output(
+            format!(
+                "\x1b[33m{i:>6}\x1b[0m the quick brown fox jumps over the lazy dog, {} \r\n",
+                i * 7919
+            )
+            .as_bytes(),
+        );
         if !published_past(&shared, g) {
             continue;
         }
@@ -501,8 +759,14 @@ fn terminal_line() -> String {
     let takes = (d.c.w.term_stats.reads - r0).max(1) as f64;
     let filled = (d.c.w.term_stats.rows_filled - f0) as f64 / takes;
     let moved = (d.c.w.term_stats.rows_moved - m0) as f64 / takes;
-    let (m, p95, max) = spread(if per_take.is_empty() { vec![0.0] } else { per_take });
-    format!("terminal 213 × 60, one line printed at a time: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take; {filled:.1} rows copied and {moved:.1} moved per take")
+    let (m, p95, max) = spread(if per_take.is_empty() {
+        vec![0.0]
+    } else {
+        per_take
+    });
+    format!(
+        "terminal 213 × 60, one line printed at a time: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per take; {filled:.1} rows copied and {moved:.1} moved per take"
+    )
 }
 
 /// A Markdown body of `blocks` blocks: headings, paragraphs with inline styles, task items, code.
@@ -523,7 +787,7 @@ fn md_body(blocks: usize, seed: u64) -> String {
 /// A long Markdown body (2,000 blocks) as a measured list, read upward by the wheel: Content time
 /// per step; then one block edited: what is made again.
 fn markdown_document() -> String {
-    use lince_content::markdown::{parse, Block};
+    use lince_content::markdown::{Block, parse};
     let mut d = double([1280.0, 800.0]);
     let src = md_body(2_000, 0);
     let t0 = std::time::Instant::now();
@@ -533,12 +797,25 @@ fn markdown_document() -> String {
     let sig: Rc<std::cell::Cell<Option<Blocks>>> = Rc::default();
     let s2 = sig.clone();
     let b0 = blocks.clone();
-    d.w().add_item(1, "Document", Rc::new(move |w: &mut World, _, root| {
-        let s = w.signal(b0.clone());
-        s2.set(Some(s));
-        let look = lince_components::card::md_look(w);
-        w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, s, look, None);
-    }));
+    d.w().add_item(
+        1,
+        "Document",
+        Rc::new(move |w: &mut World, _, root| {
+            let s = w.signal(b0.clone());
+            s2.set(Some(s));
+            let look = lince_components::card::md_look(w);
+            w.markdown_list(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                Visual::NONE,
+                s,
+                look,
+                None,
+            );
+        }),
+    );
     let c0 = d.content_ns;
     d.place(1, [0.0, 0.0], [640.0, 720.0], Lod::Live);
     d.pump();
@@ -554,12 +831,10 @@ fn markdown_document() -> String {
         t.push(us);
     }
     let (m, p95, max) = spread(t);
-    // One block edited: the document cut again (a worker's part), one row made again.
     let edited = src.replacen("Paragraph 1404 with", "Paragraph 1404 now with", 1);
     let t1 = std::time::Instant::now();
     let next: Arc<[Block]> = Arc::from(parse(&edited));
     let reparse_us = t1.elapsed().as_secs_f64() * 1e6;
-    // The same edit re-cut around the change (C-126), as a typed key's: median of 20.
     let mut recuts = Vec::new();
     for _ in 0..20 {
         let t2 = std::time::Instant::now();
@@ -585,7 +860,7 @@ fn markdown_document() -> String {
 /// with its events, or a deferred unit with its turn). Cold: the first view (its words shaped);
 /// warm: a second view of the same body.
 fn markdown_open() -> String {
-    use lince_content::markdown::{parse, Block};
+    use lince_content::markdown::{Block, parse};
     type Blocks = lince_content::reactive::Signal<Arc<[Block]>>;
     let mut d = double([1280.0, 800.0]);
     let blocks: Arc<[Block]> = Arc::from(parse(&md_body(2_000, 0)));
@@ -593,32 +868,65 @@ fn markdown_open() -> String {
     for (k, name) in [(1u32, "cold"), (2, "warm")] {
         let sig: Rc<std::cell::Cell<Option<Blocks>>> = Rc::default();
         let s2 = sig.clone();
-        d.w().add_item(k, "Body", Rc::new(move |w: &mut World, _, root| {
-            let s = w.signal(Arc::<[Block]>::from([]));
-            s2.set(Some(s));
-            let look = lince_components::card::md_look(w);
-            // As a Record view does: the list is made when the blocks arrive.
-            w.effect(move |w| {
-                if !w.get(s).is_empty() {
-                    w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(480.0)), Visual::NONE, s, look, None);
-                }
-            });
-        }));
-        d.place(k, [(k as f32 - 1.0) * 600.0, 0.0], [520.0, 640.0], Lod::Live);
+        d.w().add_item(
+            k,
+            "Body",
+            Rc::new(move |w: &mut World, _, root| {
+                let s = w.signal(Arc::<[Block]>::from([]));
+                s2.set(Some(s));
+                let look = lince_components::card::md_look(w);
+                w.effect(move |w| {
+                    if !w.get(s).is_empty() {
+                        w.markdown_list(
+                            root,
+                            LayoutStyle::column()
+                                .w(Sizing::Fill(1.0))
+                                .h(Sizing::Fixed(480.0)),
+                            Visual::NONE,
+                            s,
+                            look,
+                            None,
+                        );
+                    }
+                });
+            }),
+        );
+        d.place(
+            k,
+            [(k as f32 - 1.0) * 600.0, 0.0],
+            [520.0, 640.0],
+            Lod::Live,
+        );
         d.pump();
         let s = sig.get().unwrap();
         d.steps.clear();
         let (c0, r0) = (d.content_ns, d.c.records.len());
-        // The cut lands.
         d.w().set_always(s, blocks.clone());
         d.pump();
         let total = (d.content_ns - c0) as f64 / 1e3;
-        let steps: Vec<f64> = d.steps.iter().map(|n| *n as f64 / 1e3).filter(|us| *us >= 20.0).collect();
+        let steps: Vec<f64> = d
+            .steps
+            .iter()
+            .map(|n| *n as f64 / 1e3)
+            .filter(|us| *us >= 20.0)
+            .collect();
         let longest = steps.iter().copied().fold(0.0, f64::max);
-        // The longest turn's parts: dependents and builds, layout, encoding and publication.
-        let worst = d.c.records.get(r0..).unwrap_or(&[]).iter().max_by_key(|r| r.t_publish - r.t_handlers).copied().unwrap_or_default();
+        let worst =
+            d.c.records
+                .get(r0..)
+                .unwrap_or(&[])
+                .iter()
+                .max_by_key(|r| r.t_publish - r.t_handlers)
+                .copied()
+                .unwrap_or_default();
         let part = |a: u64, b: u64| b.saturating_sub(a) as f64 / 1e3;
-        let rows: usize = d.c.w.lists.iter().filter(|(n, _)| d.c.w.rows.item[**n as usize] == k).map(|(_, l)| l.rows.len()).sum();
+        let rows: usize =
+            d.c.w
+                .lists
+                .iter()
+                .filter(|(n, _)| d.c.w.rows.item[**n as usize] == k)
+                .map(|(_, l)| l.rows.len())
+                .sum();
         let shown: Vec<String> = steps.iter().map(|us| format!("{us:.0}")).collect();
         out.push(format!(
             "{name}: {total:.0} µs in {} steps over 20 µs [{}], the longest {longest:.0} µs; the longest turn: dependents {:.0}, layout {:.0}, encoding {:.0} µs; {rows} rows",
@@ -629,7 +937,10 @@ fn markdown_open() -> String {
             part(worst.t_layout, worst.t_publish),
         ));
     }
-    format!("A 2,000-block body opened in a 480 px list (its blocks landing): {}", out.join("; "))
+    format!(
+        "A 2,000-block body opened in a 480 px list (its blocks landing): {}",
+        out.join("; ")
+    )
 }
 
 /// A streamed reply (`05aa`: 20–50 µs per update; Boards measured 131 µs): a message of three
@@ -638,71 +949,122 @@ fn markdown_open() -> String {
 /// its row updated in place (`World::md_block_update`), a row with its own chunk
 /// (`World::md_block_owned`), so neither the message's other rows nor its chunk are touched.
 fn stream_reply() -> String {
-    use lince_content::markdown::{parse, recut, Block};
+    use lince_content::markdown::{Block, parse, recut};
     let mut d = double([1280.0, 800.0]);
     let mut out = Vec::new();
     for (k, in_place) in [(1u32, false), (2, true)] {
         let text = d.w().signal(String::from("First paragraph of the reply, with *some* style.\n\nA second one, a little longer than the first, about the question.\n\nThe answer"));
-        d.w().add_item(k, "Message", Rc::new(move |w: &mut World, _, root| {
-            let look = lince_components::card::md_look(w);
-            let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-            let first: Arc<[Block]> = Arc::from(parse(&w.peek(text).unwrap_or_default()));
-            for b in &first[..first.len() - 1] {
-                w.md_block(col, b, &look, None);
-            }
-            // The open last block: made again at each change, or made once and updated in place.
-            let held: Rc<std::cell::RefCell<(String, Vec<Block>, NodeIdx)>> = Rc::new(std::cell::RefCell::new((String::new(), first.to_vec(), lince_content::rows::NIL)));
-            let tail = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-            if in_place {
-                let row = w.md_block_owned(tail, first.last().unwrap(), &look, None);
-                held.borrow_mut().2 = row;
-                held.borrow_mut().0 = w.peek(text).unwrap_or_default();
-                let h = held.clone();
-                w.effect(move |w| {
-                    let now_src = w.get(text);
-                    let (was_src, was, row) = h.borrow().clone();
-                    if now_src == was_src {
-                        return;
-                    }
-                    let now = recut(&was_src, &was, &now_src);
-                    if let (Some(a), Some(b)) = (was.last(), now.last())
-                        && !w.md_block_update(row, a, b, &look)
-                    {
-                        panic!("the growing paragraph keeps its shape");
-                    }
-                    *h.borrow_mut() = (now_src, now, row);
-                });
-            } else {
-                w.effect(move |w| {
-                    let now_src = w.get(text);
-                    let (was_src, was, _) = held.borrow().clone();
-                    let now = if was_src.is_empty() { was.clone() } else { recut(&was_src, &was, &now_src) };
-                    if let Some(b) = now.last() {
-                        w.md_block(tail, b, &look, None);
-                    }
-                    *held.borrow_mut() = (now_src, now, lince_content::rows::NIL);
-                });
-            }
-        }));
-        d.place(k, [(k as f32 - 1.0) * 700.0, 0.0], [640.0, 400.0], Lod::Live);
+        d.w().add_item(
+            k,
+            "Message",
+            Rc::new(move |w: &mut World, _, root| {
+                let look = lince_components::card::md_look(w);
+                let col = w.node(
+                    root,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
+                    Visual::NONE,
+                );
+                let first: Arc<[Block]> = Arc::from(parse(&w.peek(text).unwrap_or_default()));
+                for b in &first[..first.len() - 1] {
+                    w.md_block(col, b, &look, None);
+                }
+                let held: Rc<std::cell::RefCell<(String, Vec<Block>, NodeIdx)>> =
+                    Rc::new(std::cell::RefCell::new((
+                        String::new(),
+                        first.to_vec(),
+                        lince_content::rows::NIL,
+                    )));
+                let tail = w.node(
+                    col,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                );
+                if in_place {
+                    let row = w.md_block_owned(tail, first.last().unwrap(), &look, None);
+                    held.borrow_mut().2 = row;
+                    held.borrow_mut().0 = w.peek(text).unwrap_or_default();
+                    let h = held.clone();
+                    w.effect(move |w| {
+                        let now_src = w.get(text);
+                        let (was_src, was, row) = h.borrow().clone();
+                        if now_src == was_src {
+                            return;
+                        }
+                        let now = recut(&was_src, &was, &now_src);
+                        if let (Some(a), Some(b)) = (was.last(), now.last())
+                            && !w.md_block_update(row, a, b, &look)
+                        {
+                            panic!("the growing paragraph keeps its shape");
+                        }
+                        *h.borrow_mut() = (now_src, now, row);
+                    });
+                } else {
+                    w.effect(move |w| {
+                        let now_src = w.get(text);
+                        let (was_src, was, _) = held.borrow().clone();
+                        let now = if was_src.is_empty() {
+                            was.clone()
+                        } else {
+                            recut(&was_src, &was, &now_src)
+                        };
+                        if let Some(b) = now.last() {
+                            w.md_block(tail, b, &look, None);
+                        }
+                        *held.borrow_mut() = (now_src, now, lince_content::rows::NIL);
+                    });
+                }
+            }),
+        );
+        d.place(
+            k,
+            [(k as f32 - 1.0) * 700.0, 0.0],
+            [640.0, 400.0],
+            Lod::Live,
+        );
         d.pump();
-        let (n0, p0, c0) = (d.c.w.stats.nodes_built, d.c.w.stats.prims_encoded, d.c.w.stats.chunks_encoded);
+        let (n0, p0, c0) = (
+            d.c.w.stats.nodes_built,
+            d.c.w.stats.prims_encoded,
+            d.c.w.stats.chunks_encoded,
+        );
         let r0 = d.c.records.len();
         let mut t = Vec::new();
         for i in 0..200 {
             let (us, _) = timed(&mut d, |d| {
                 let mut s = d.c.w.peek(text).unwrap_or_default();
-                s.push_str(if i % 7 == 6 { " **bold** word" } else { " word" });
+                s.push_str(if i % 7 == 6 {
+                    " **bold** word"
+                } else {
+                    " word"
+                });
                 d.c.w.set(text, s);
             });
             t.push(us);
         }
         let (m, p95, max) = spread(t);
         let per = |a: u64, b: u64| (b - a) as f64 / 200.0;
-        // The turns' parts, medians: dependents (the re-cut and the update), layout, encoding.
-        let recs: Vec<_> = d.c.records.get(r0..).unwrap_or(&[]).iter().filter(|r| r.chunks > 0).copied().collect();
-        let part = |f: &dyn Fn(&lince_content::content::TurnRec) -> u64| spread(recs.iter().map(|r| f(r) as f64 / 1e3).collect()).0;
-        let (dep, lay, enc) = if recs.is_empty() { (0.0, 0.0, 0.0) } else { (part(&|r| r.t_flush - r.t_handlers), part(&|r| r.t_layout - r.t_flush), part(&|r| r.t_publish - r.t_layout)) };
+        let recs: Vec<_> =
+            d.c.records
+                .get(r0..)
+                .unwrap_or(&[])
+                .iter()
+                .filter(|r| r.chunks > 0)
+                .copied()
+                .collect();
+        let part = |f: &dyn Fn(&lince_content::content::TurnRec) -> u64| {
+            spread(recs.iter().map(|r| f(r) as f64 / 1e3).collect()).0
+        };
+        let (dep, lay, enc) = if recs.is_empty() {
+            (0.0, 0.0, 0.0)
+        } else {
+            (
+                part(&|r| r.t_flush - r.t_handlers),
+                part(&|r| r.t_layout - r.t_flush),
+                part(&|r| r.t_publish - r.t_layout),
+            )
+        };
         out.push(format!(
             "{}: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per update (dependents {dep:.1}, layout {lay:.1}, encoding {enc:.1}); {:.1} nodes built, {:.1} chunks and {:.1} primitives encoded per update",
             if in_place { "updated in place" } else { "made again" },
@@ -711,7 +1073,10 @@ fn stream_reply() -> String {
             per(p0, d.c.w.stats.prims_encoded),
         ));
     }
-    format!("A streamed reply's growing paragraph, 200 updates of a word: {}", out.join("; "))
+    format!(
+        "A streamed reply's growing paragraph, 200 updates of a word: {}",
+        out.join("; ")
+    )
 }
 
 /// A long multi-line field on a text session, in a scroll container 280 px tall (a Record
@@ -733,39 +1098,84 @@ fn field_long() -> String {
         }
         body
     };
-    // One paragraph of `bytes` of prose after the short ones: what a key costs in it.
     let prose = |blocks: usize, bytes: usize| {
         let mut body = body_of(blocks);
-        let sentence = "A paragraph of ordinary prose, long enough to wrap over several lines of the editor. ";
+        let sentence =
+            "A paragraph of ordinary prose, long enough to wrap over several lines of the editor. ";
         body.push_str(&sentence.repeat(bytes.div_ceil(sentence.len())));
         body
     };
     let mut out = Vec::new();
-    for (name, body) in [("6 KB", body_of(200)), ("58 KB", body_of(2_000)), ("58 KB ending in a 500-byte paragraph", prose(2_000, 500)), ("58 KB ending in a 2 KB paragraph", prose(2_000, 2_000))] {
+    for (name, body) in [
+        ("6 KB", body_of(200)),
+        ("58 KB", body_of(2_000)),
+        ("58 KB ending in a 500-byte paragraph", prose(2_000, 500)),
+        ("58 KB ending in a 2 KB paragraph", prose(2_000, 2_000)),
+    ] {
         let mut d = double([1280.0, 800.0]);
-        d.w().store_patch(&Patch { record: 7, rev: 1, field: 2, value: Value::Text(body.clone().into()) });
-        d.w().add_item(1, "Editor", Rc::new(|w: &mut World, _, root| {
-            let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(280.0)).scroll_y(), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
-            let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, ink(14.0), FieldBinding::Cell { record: 7, field: 2 }, true);
-            w.semantics(f, Semantics { role: Role::TextInput, name: Some("Body".into()), ..Default::default() });
-            if let Some(fs) = w.fields.get_mut(&f) {
-                fs.field.max_chars = 65_536;
-            }
-        }));
+        d.w().store_patch(&Patch {
+            record: 7,
+            rev: 1,
+            field: 2,
+            value: Value::Text(body.clone().into()),
+        });
+        d.w().add_item(
+            1,
+            "Editor",
+            Rc::new(|w: &mut World, _, root| {
+                let scroll = w.node(
+                    root,
+                    NodeKind::Scroll,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(280.0))
+                        .scroll_y(),
+                    Visual {
+                        fill: rgba(255, 255, 255, 255),
+                        ..Visual::NONE
+                    },
+                );
+                let f = w.field(
+                    scroll,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+                    Visual::NONE,
+                    ink(14.0),
+                    FieldBinding::Cell {
+                        record: 7,
+                        field: 2,
+                    },
+                    true,
+                );
+                w.semantics(
+                    f,
+                    Semantics {
+                        role: Role::TextInput,
+                        name: Some("Body".into()),
+                        ..Default::default()
+                    },
+                );
+                if let Some(fs) = w.fields.get_mut(&f) {
+                    fs.field.max_chars = 65_536;
+                }
+            }),
+        );
         d.steps.clear();
         let c0 = d.content_ns;
         d.place(1, [0.0, 0.0], [520.0, 400.0], Lod::Live);
         d.pump();
-        let open = ((d.content_ns - c0) as f64 / 1e3, d.steps.iter().copied().max().unwrap_or(0) as f64 / 1e3);
+        let open = (
+            (d.content_ns - c0) as f64 / 1e3,
+            d.steps.iter().copied().max().unwrap_or(0) as f64 / 1e3,
+        );
         d.attach();
         let ed = d.find(Role::TextInput, "Body").expect("the editor");
         d.focus = Some(1);
         d.w().set_focus(Some(ed));
         d.pump();
-        // A run of one kind of event: Content's time per event (median, p95, max), the longest
-        // step any of them took, and the medians of where the turns spent it — the event's own
-        // handling, the dependents, layout, encoding and publication.
-        let series = |d: &mut StageDouble, n: usize, f: &dyn Fn(&mut StageDouble, usize)| -> String {
+        let series = |d: &mut StageDouble,
+                      n: usize,
+                      f: &dyn Fn(&mut StageDouble, usize)|
+         -> String {
             let (mut t, mut longest) = (Vec::new(), 0.0f64);
             let mut parts = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
             for k in 0..n {
@@ -775,8 +1185,21 @@ fn field_long() -> String {
                 d.pump();
                 let total = (d.content_ns - c0) as f64 / 1e3;
                 let us = |a: u64, b: u64| b.saturating_sub(a) as f64 / 1e3;
-                let (dep, lay, enc) = d.c.records.get(r0..).unwrap_or(&[]).iter().fold((0.0, 0.0, 0.0), |(a, b, c), r| (a + us(r.t_handlers, r.t_flush), b + us(r.t_flush, r.t_layout), c + us(r.t_layout, r.t_publish)));
-                for (v, x) in parts.iter_mut().zip([(total - dep - lay - enc).max(0.0), dep, lay, enc]) {
+                let (dep, lay, enc) = d.c.records.get(r0..).unwrap_or(&[]).iter().fold(
+                    (0.0, 0.0, 0.0),
+                    |(a, b, c), r| {
+                        (
+                            a + us(r.t_handlers, r.t_flush),
+                            b + us(r.t_flush, r.t_layout),
+                            c + us(r.t_layout, r.t_publish),
+                        )
+                    },
+                );
+                for (v, x) in
+                    parts
+                        .iter_mut()
+                        .zip([(total - dep - lay - enc).max(0.0), dep, lay, enc])
+                {
                     v.push(x);
                 }
                 t.push(total);
@@ -784,29 +1207,55 @@ fn field_long() -> String {
             }
             let (m, p95, max) = spread(t);
             let [h, dp, l, e] = parts.map(|v| spread(v).0);
-            if n == 1 { format!("{m:.1} µs (longest step {longest:.1})") } else { format!("median {m:.1} µs, p95 {p95:.1}, max {max:.1}, longest step {longest:.1} (handling {h:.1}, dependents {dp:.1}, layout {l:.1}, encoding {e:.1})") }
+            if n == 1 {
+                format!("{m:.1} µs (longest step {longest:.1})")
+            } else {
+                format!(
+                    "median {m:.1} µs, p95 {p95:.1}, max {max:.1}, longest step {longest:.1} (handling {h:.1}, dependents {dp:.1}, layout {l:.1}, encoding {e:.1})"
+                )
+            }
         };
         let letter = |k: usize| ((b'a' + (k % 26) as u8) as char).to_string();
         let end = series(&mut d, 40, &|d, k| d.type_keys(&letter(k)));
-        let home = series(&mut d, 1, &|d, _| d.key(keysym::HOME, Mods(Mods::CTRL), None));
+        let home = series(&mut d, 1, &|d, _| {
+            d.key(keysym::HOME, Mods(Mods::CTRL), None)
+        });
         let start = series(&mut d, 40, &|d, k| d.type_keys(&letter(k)));
         let right = series(&mut d, 20, &|d, _| d.key(keysym::RIGHT, Mods(0), None));
         let down = series(&mut d, 20, &|d, _| d.key(keysym::DOWN, Mods(0), None));
         let enter = series(&mut d, 5, &|d, _| d.key(keysym::RETURN, Mods(0), None));
         let back = series(&mut d, 5, &|d, _| d.key(keysym::BACKSPACE, Mods(0), None));
         let len = d.c.w.field_text(ed).map_or(0, str::len);
-        let all = series(&mut d, 1, &|d, _| d.key(keysym::LOWER_A, Mods(Mods::CTRL), None));
+        let all = series(&mut d, 1, &|d, _| {
+            d.key(keysym::LOWER_A, Mods(Mods::CTRL), None)
+        });
         let over = series(&mut d, 1, &|d, _| d.type_keys("x"));
-        assert_eq!(d.c.w.field_text(ed), Some("x"), "select all, then a key, leaves the key");
-        d.clipboard = vec![("text/plain;charset=utf-8".into(), Arc::from(body.as_bytes()))];
-        let paste = series(&mut d, 1, &|d, _| d.key(keysym::LOWER_V, Mods(Mods::CTRL), None));
-        assert_eq!(d.c.w.field_text(ed).map(str::len), Some(body.len() + 1), "the paste landed whole");
+        assert_eq!(
+            d.c.w.field_text(ed),
+            Some("x"),
+            "select all, then a key, leaves the key"
+        );
+        d.clipboard = vec![(
+            "text/plain;charset=utf-8".into(),
+            Arc::from(body.as_bytes()),
+        )];
+        let paste = series(&mut d, 1, &|d, _| {
+            d.key(keysym::LOWER_V, Mods(Mods::CTRL), None)
+        });
+        assert_eq!(
+            d.c.w.field_text(ed).map(str::len),
+            Some(body.len() + 1),
+            "the paste landed whole"
+        );
         out.push(format!(
             "{name} ({len} bytes): opened in {:.1} µs (longest step {:.1}); a key at the end {end}; Ctrl+Home {home}; a key at the start {start}; Right {right}; Down {down}; Enter {enter}; Backspace joining {back}; select all {all}; then a key {over}; the text pasted back {paste}",
             open.0, open.1
         ));
     }
-    format!("A long multi-line field on a text session: {}", out.join("\n    "))
+    format!(
+        "A long multi-line field on a text session: {}",
+        out.join("\n    ")
+    )
 }
 
 /// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
@@ -815,36 +1264,78 @@ fn markdown_cards() -> String {
     let mut d = double([1920.0, 1080.0]);
     let body = d.w().schema.id("body").unwrap();
     let head = d.w().schema.id("head").unwrap();
-    // The Records, as a snapshot of a subscription the cards read from.
     let rows: Vec<Row> = (0..1000u64)
-        .map(|i| Row { key: i + 1, record: 10_000 + i, rev: 1, values: smallvec![(head, Value::Text(format!("Card {i}").into())), (body, Value::Text(md_body(6, i).into()))] })
+        .map(|i| Row {
+            key: i + 1,
+            record: 10_000 + i,
+            rev: 1,
+            values: smallvec![
+                (head, Value::Text(format!("Card {i}").into())),
+                (body, Value::Text(md_body(6, i).into()))
+            ],
+        })
         .collect();
-    d.w().subscribe(90, Arc::from("{}"), SubDemand { live: true, window: 0..u32::MAX, fields: Arc::from([head, body]), keys_only: false });
-    d.w().apply_envelope(&Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 90, rev: 1, total: 1000, keys: (1..=1000u64).collect::<Vec<_>>().into(), window: 0..1000, rows: rows.into() })) });
+    d.w().subscribe(
+        90,
+        Arc::from("{}"),
+        SubDemand {
+            live: true,
+            window: 0..u32::MAX,
+            fields: Arc::from([head, body]),
+            keys_only: false,
+        },
+    );
+    d.w().apply_envelope(&Envelope {
+        stamp: 1,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub: 90,
+            rev: 1,
+            total: 1000,
+            keys: (1..=1000u64).collect::<Vec<_>>().into(),
+            window: 0..1000,
+            rows: rows.into(),
+        })),
+    });
     for i in 0..1000u32 {
         let record = 10_000 + i as u64;
-        d.w().add_item(100 + i, "Card", Rc::new(move |w: &mut World, _, root| {
-            let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
-            lince_components::card::description(w, col, record);
-        }));
+        d.w().add_item(
+            100 + i,
+            "Card",
+            Rc::new(move |w: &mut World, _, root| {
+                let col = w.node(
+                    root,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                );
+                lince_components::card::description(w, col, record);
+            }),
+        );
     }
     let held0 = HELD.load(Ordering::Relaxed);
     let mut per = Vec::new();
     for i in 0..1000u32 {
         let (x, y) = ((i % 40) as f32 * 330.0, (i / 40) as f32 * 260.0);
-        let (us, _) = timed(&mut d, |d| d.place(100 + i, [x, y], [320.0, 250.0], Lod::Live));
+        let (us, _) = timed(&mut d, |d| {
+            d.place(100 + i, [x, y], [320.0, 250.0], Lod::Live)
+        });
         per.push(us);
     }
     let bytes = (HELD.load(Ordering::Relaxed) - held0) as f64 / 1000.0;
     let glyphs = d.glyph_count(100);
     let (m, p95, max) = spread(per);
-    format!("1,000 cards showing a Markdown description (6 blocks each: a heading or task items, code, paragraphs with styles): median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per card built; {:.1} KB per card; {glyphs} glyphs in the first", bytes / 1024.0)
+    format!(
+        "1,000 cards showing a Markdown description (6 blocks each: a heading or task items, code, paragraphs with styles): median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per card built; {:.1} KB per card; {glyphs} glyphs in the first",
+        bytes / 1024.0
+    )
 }
 
 /// "Date selected" heard by a composition that drives another (`05e` §9–§10): Content time per
 /// event, both compositions answering; the documents' check on a worker; memory per instance.
 fn composition_events() -> String {
-    use lince_components::composition::{decode, CompositionDef};
+    use lince_components::composition::{CompositionDef, decode};
     const TRACKER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Habit tracker","parts":[
       {"id":"title","size":[260,24],"component":{"kind":"text","text":"Pick a day"},
        "settings":{"text":"=day == \"\" ? \"Pick a day\" : \"Habits on \" + day"},
@@ -859,7 +1350,13 @@ fn composition_events() -> String {
     let mut d = double([1920.0, 1080.0]);
     let components = Components::install(d.w());
     for (item, body, x) in [(2u32, TRACKER, 0.0f32), (3, COUNTER, 400.0)] {
-        d.w().add_item(item, "Composition", components.builder(Kind::Composition(CompositionDef { body: Arc::from(body) })));
+        d.w().add_item(
+            item,
+            "Composition",
+            components.builder(Kind::Composition(CompositionDef {
+                body: Arc::from(body),
+            })),
+        );
         d.place(item, [x, 0.0], [300.0, 120.0], Lod::Live);
     }
     d.pump();
@@ -876,7 +1373,6 @@ fn composition_events() -> String {
     }
     let (m, p95, max) = spread(t);
     let (rm, _, _) = spread(runs);
-    // The check on a worker: decode, validate, compile both documents.
     let mut checks = Vec::new();
     for _ in 0..200 {
         let t0 = std::time::Instant::now();
@@ -885,17 +1381,29 @@ fn composition_events() -> String {
         checks.push(t0.elapsed().as_secs_f64() * 1e6);
     }
     let (cm, _, _) = spread(checks);
-    // Memory per instance: 100 counters built.
     let before = HELD.load(Ordering::Relaxed);
     for k in 0..100u32 {
         let item = 100 + k;
-        d.w().add_item(item, "Composition", components.builder(Kind::Composition(CompositionDef { body: Arc::from(COUNTER) })));
-        d.place(item, [(k % 10) as f32 * 320.0, 200.0 + (k / 10) as f32 * 130.0], [300.0, 120.0], Lod::Live);
+        d.w().add_item(
+            item,
+            "Composition",
+            components.builder(Kind::Composition(CompositionDef {
+                body: Arc::from(COUNTER),
+            })),
+        );
+        d.place(
+            item,
+            [(k % 10) as f32 * 320.0, 200.0 + (k / 10) as f32 * 130.0],
+            [300.0, 120.0],
+            Lod::Live,
+        );
     }
     d.pump();
     d.pump();
     let per = (HELD.load(Ordering::Relaxed) - before) as f64 / 100.0 / 1024.0;
-    format!("a composition hearing \"Date selected\" and driving another: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per event (both answer; {rm:.0} computations); the two documents checked and compiled on a worker in {cm:.1} µs; {per:.1} KB per counter composition built")
+    format!(
+        "a composition hearing \"Date selected\" and driving another: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs of Content time per event (both answer; {rm:.0} computations); the two documents checked and compiled on a worker in {cm:.1} µs; {per:.1} KB per counter composition built"
+    )
 }
 
 /// An item of 50 parts: a composition against a built-in template of 50 labels (`05e` §9: "a
@@ -903,33 +1411,68 @@ fn composition_events() -> String {
 fn composition_against_builtin() -> String {
     use lince_components::composition::{composition, decode};
     let parts: Vec<String> = (0..50).map(|i| format!(r#"{{"id":"p{i}","position":[{},{}],"size":[120,20],"component":{{"kind":"text","text":"Part {i}"}}}}"#, (i % 5) * 130, (i / 5) * 24)).collect();
-    let doc = format!(r#"{{"format":"lince.custom_component","composition":{{"name":"Fifty","parts":[{}]}}}}"#, parts.join(","));
+    let doc = format!(
+        r#"{{"format":"lince.custom_component","composition":{{"name":"Fifty","parts":[{}]}}}}"#,
+        parts.join(",")
+    );
     let compiled = Arc::new(decode(&doc).expect("valid"));
     let mut d = double([8000.0, 8000.0]);
     let tpl = {
         let mut t = d.w().template("fifty");
-        let root = t.node(None, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        let root = t.node(
+            None,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
         for i in 0..50 {
-            t.label(root, LayoutStyle::default(), ink(13.0), &format!("Part {i}"));
+            t.label(
+                root,
+                LayoutStyle::default(),
+                ink(13.0),
+                &format!("Part {i}"),
+            );
         }
         t.compile()
     };
     let (mut builtin, mut comp) = (Vec::new(), Vec::new());
     for k in 0..60u32 {
         let item = 1000 + k;
-        d.w().add_item(item, "Built-in", Rc::new(move |w: &mut World, _, root| {
-            w.instantiate(tpl, root, 0);
-        }));
-        let (us, _) = timed(&mut d, |d| d.place(item, [(k % 10) as f32 * 700.0, (k / 10) as f32 * 300.0], [650.0, 260.0], Lod::Live));
+        d.w().add_item(
+            item,
+            "Built-in",
+            Rc::new(move |w: &mut World, _, root| {
+                w.instantiate(tpl, root, 0);
+            }),
+        );
+        let (us, _) = timed(&mut d, |d| {
+            d.place(
+                item,
+                [(k % 10) as f32 * 700.0, (k / 10) as f32 * 300.0],
+                [650.0, 260.0],
+                Lod::Live,
+            )
+        });
         builtin.push(us);
         let item = 2000 + k;
-        d.w().add_item(item, "Composition", composition(compiled.clone()));
-        let (us, _) = timed(&mut d, |d| d.place(item, [(k % 10) as f32 * 700.0, 2000.0 + (k / 10) as f32 * 300.0], [650.0, 260.0], Lod::Live));
+        d.w()
+            .add_item(item, "Composition", composition(compiled.clone()));
+        let (us, _) = timed(&mut d, |d| {
+            d.place(
+                item,
+                [(k % 10) as f32 * 700.0, 2000.0 + (k / 10) as f32 * 300.0],
+                [650.0, 260.0],
+                Lod::Live,
+            )
+        });
         comp.push(us);
     }
     let (bm, bp, _) = spread(builtin);
     let (cm, cp, _) = spread(comp);
-    format!("an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time")
+    format!(
+        "an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time"
+    )
 }
 
 /// The Day counter, the component measured both as a built-in and as a user composition: a
@@ -944,13 +1487,20 @@ const DAY_COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"
 
 /// A part's box in a free layout, as a composition places it.
 fn at(x: f32, y: f32, w: f32, h: f32) -> LayoutStyle {
-    let mut l = LayoutStyle::default().w(Sizing::Fixed(w)).h(Sizing::Fixed(h));
+    let mut l = LayoutStyle::default()
+        .w(Sizing::Fixed(w))
+        .h(Sizing::Fixed(h));
     l.free_pos = [x, y];
     l
 }
 
 fn part_ink() -> TextStyle {
-    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(30, 32, 40, 255) }
+    TextStyle {
+        face: 0,
+        size: 14.0,
+        line_height: 1.3,
+        colour: rgba(30, 32, 40, 255),
+    }
 }
 
 /// The Day counter written as a built-in component is written with the World's calls: rows, a
@@ -959,18 +1509,65 @@ fn day_counter_closures() -> lince_content::world::Builder {
     use lince_content::rows::Action;
     use lince_content::style::Dir;
     Rc::new(|w: &mut World, _item, root| {
-        let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: Dir::Free,
+                ..LayoutStyle::default()
+            }
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+            Visual {
+                fill: rgba(248, 248, 250, 255),
+                radius: 8.0,
+                ..Visual::NONE
+            },
+        );
         let t = w.label(frame, at(0.0, 0.0, 180.0, 20.0), part_ink(), "Day counter");
-        w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+        w.semantics(
+            t,
+            Semantics {
+                role: Role::Label,
+                ..Default::default()
+            },
+        );
         let days = w.signal(0.0f64);
-        let c = w.bound_label(frame, at(0.0, 24.0, 180.0, 20.0), part_ink(), move |w| Arc::from(format!("Days chosen: {}", w.get(days))));
-        w.semantics(c, Semantics { role: Role::Label, ..Default::default() });
-        let b = w.node(frame, NodeKind::Box, at(0.0, 48.0, 60.0, 28.0).pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+        let c = w.bound_label(frame, at(0.0, 24.0, 180.0, 20.0), part_ink(), move |w| {
+            Arc::from(format!("Days chosen: {}", w.get(days)))
+        });
+        w.semantics(
+            c,
+            Semantics {
+                role: Role::Label,
+                ..Default::default()
+            },
+        );
+        let b = w.node(
+            frame,
+            NodeKind::Box,
+            at(0.0, 48.0, 60.0, 28.0).pad(6.0),
+            Visual {
+                fill: rgba(232, 236, 244, 255),
+                radius: 6.0,
+                ..Visual::NONE
+            },
+        );
         w.label(b, LayoutStyle::default(), part_ink(), "+1");
-        w.on_click(b, Action::Fn(Rc::new(|w: &mut World, _| {
-            let _ = w.action(Some(7), r#"{"action":"increment","record":7}"#);
-        })));
-        w.semantics(b, Semantics { role: Role::Button, name: Some("+1".into()), ..Default::default() });
+        w.on_click(
+            b,
+            Action::Fn(Rc::new(|w: &mut World, _| {
+                let _ = w.action(Some(7), r#"{"action":"increment","record":7}"#);
+            })),
+        );
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                name: Some("+1".into()),
+                ..Default::default()
+            },
+        );
         let name = w.rt.event_name("Habit day");
         w.listen(name, move |w, _| {
             let d = w.peek(days).unwrap_or(0.0);
@@ -987,8 +1584,16 @@ struct DayCounter {
 }
 
 impl lince_content::template::TemplateLogic for DayCounter {
-    fn locals(&self, w: &mut World, item: lince_content::vocab::ItemId) -> Option<Rc<[lince_content::reactive::SignalId]>> {
-        Some(Rc::clone(&self.kept.get_or_make(w, item, |w| Rc::from([w.signal(0.0f64).id]))))
+    fn locals(
+        &self,
+        w: &mut World,
+        item: lince_content::vocab::ItemId,
+    ) -> Option<Rc<[lince_content::reactive::SignalId]>> {
+        Some(Rc::clone(
+            &self
+                .kept
+                .get_or_make(w, item, |w| Rc::from([w.signal(0.0f64).id])),
+        ))
     }
 
     fn text(&self, w: &mut World, inst: u32, _k: u16) -> Arc<str> {
@@ -1011,11 +1616,34 @@ impl lince_content::template::TemplateLogic for DayCounter {
 fn day_counter_template(w: &mut World) -> lince_content::world::Builder {
     use lince_content::style::Dir;
     let mut t = w.template("Day counter");
-    t.logic(Rc::new(DayCounter { kept: Rc::default() }));
-    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+    t.logic(Rc::new(DayCounter {
+        kept: Rc::default(),
+    }));
+    let frame = t.node(
+        None,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default()
+        }
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0)),
+        Visual {
+            fill: rgba(248, 248, 250, 255),
+            radius: 8.0,
+            ..Visual::NONE
+        },
+    );
     t.label(frame, at(0.0, 0.0, 180.0, 20.0), part_ink(), "Day counter");
     t.computed_text(frame, at(0.0, 24.0, 180.0, 20.0), part_ink(), 0);
-    let b = t.node(Some(frame), at(0.0, 48.0, 60.0, 28.0).pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+    let b = t.node(
+        Some(frame),
+        at(0.0, 48.0, 60.0, 28.0).pad(6.0),
+        Visual {
+            fill: rgba(232, 236, 244, 255),
+            radius: 6.0,
+            ..Visual::NONE
+        },
+    );
     let l = t.label(b, LayoutStyle::default(), part_ink(), "+1");
     t.semantics(l, None);
     t.on_logic_click(b, 0, Some("+1"));
@@ -1032,17 +1660,28 @@ fn day_counter_template(w: &mut World) -> lince_content::world::Builder {
 /// instance is built and removed first, not counted (the template compiled, the words shaped,
 /// the item path's document checked on a worker): its time is the first instance's.
 fn composition_twin() -> String {
-    use lince_components::composition::{composition, decode, CompositionDef};
+    use lince_components::composition::{CompositionDef, composition, decode};
     let compiled = Arc::new(decode(DAY_COUNTER).expect("valid"));
     type Make = Box<dyn Fn(&mut StageDouble) -> lince_content::world::Builder>;
     let variants: Vec<(&str, Make)> = vec![
-        ("built-in, template", Box::new(|d| day_counter_template(d.w()))),
+        (
+            "built-in, template",
+            Box::new(|d| day_counter_template(d.w())),
+        ),
         ("built-in, closures", Box::new(|_d| day_counter_closures())),
-        ("composition", Box::new(move |_d| composition(compiled.clone()))),
-        ("composition, item path", Box::new(|d| {
-            let components = Components::install(d.w());
-            components.builder(Kind::Composition(CompositionDef { body: Arc::from(DAY_COUNTER) }))
-        })),
+        (
+            "composition",
+            Box::new(move |_d| composition(compiled.clone())),
+        ),
+        (
+            "composition, item path",
+            Box::new(|d| {
+                let components = Components::install(d.w());
+                components.builder(Kind::Composition(CompositionDef {
+                    body: Arc::from(DAY_COUNTER),
+                }))
+            }),
+        ),
     ];
     let mut out = Vec::new();
     for (label, make) in &variants {
@@ -1064,15 +1703,25 @@ fn composition_twin() -> String {
                 for k in 0..n {
                     let item = 10 + k;
                     d.w().add_item(item, "Day counter", builder.clone());
-                    d.place(item, [(k % 40) as f32 * 210.0, (k / 40) as f32 * 100.0], [200.0, 90.0], Lod::Live);
+                    d.place(
+                        item,
+                        [(k % 40) as f32 * 210.0, (k / 40) as f32 * 100.0],
+                        [200.0, 90.0],
+                        Lod::Live,
+                    );
                 }
             });
-            // The item path checks the document on a worker first.
             let c0 = d.content_ns;
             settle(&mut d);
             let build = build + (d.content_ns - c0) as f64 / 1e3;
             let held = (HELD.load(Ordering::Relaxed) - before) as f64 / f64::from(n);
-            let shown = d.c.w.rows.text.values().filter(|t| t.text.starts_with("Days chosen: 0")).count();
+            let shown =
+                d.c.w
+                    .rows
+                    .text
+                    .values()
+                    .filter(|t| t.text.starts_with("Days chosen: 0"))
+                    .count();
             let name = d.w().rt.event_name("Habit day");
             let root = d.w().rt.root();
             let mut t = Vec::new();
@@ -1081,11 +1730,20 @@ fn composition_twin() -> String {
                 t.push(us);
             }
             let (m, _, _) = spread(t);
-            let counted = d.c.w.rows.text.values().filter(|t| t.text.starts_with("Days chosen: 30")).count();
+            let counted =
+                d.c.w
+                    .rows
+                    .text
+                    .values()
+                    .filter(|t| t.text.starts_with("Days chosen: 30"))
+                    .count();
             out.push(format!("{label} × {n}: build {build:.1} µs ({:.2} µs each), an event to all {m:.1} µs ({:.2} µs each), {:.2} KB each; {shown} shown, {counted} counted; the first instance {first:.1} µs", build / f64::from(n), m / f64::from(n), held / 1024.0));
         }
     }
-    format!("the Day counter as a built-in and as a composition:\n    {}", out.join("\n    "))
+    format!(
+        "the Day counter as a built-in and as a composition:\n    {}",
+        out.join("\n    ")
+    )
 }
 
 /// Read-only text for assistive technology (C-117): a Markdown document of 2,000 blocks and a
@@ -1094,42 +1752,100 @@ fn composition_twin() -> String {
 /// at a time, with and without a client, and how many texts were given runs.
 fn access_text() -> String {
     use lince_content::code::{CodeDef, LineFn};
-    use lince_content::markdown::{parse, Block};
+    use lince_content::markdown::{Block, parse};
     let blocks: Arc<[Block]> = Arc::from(parse(&md_body(2_000, 0)));
     let mut out = Vec::new();
     for attach in [false, true] {
         let mut d = double([1920.0, 1080.0]);
         let b0 = blocks.clone();
-        d.w().add_item(1, "Document", Rc::new(move |w: &mut World, _, root| {
-            let s = w.signal(b0.clone());
-            let look = lince_components::card::md_look(w);
-            w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, s, look, None);
-        }));
-        d.w().add_item(2, "Code", Rc::new(|w: &mut World, _, root| {
-            let line: LineFn = Rc::new(|_w: &mut World, i: u32| (Arc::from(format!("    let value_{i} = compute({i}, \"text\"); // the line's comment")), None));
-            w.code_view(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, CodeDef { count: 100_000, style: ink(13.0), tab: 4, on_press: None }, line);
-        }));
+        d.w().add_item(
+            1,
+            "Document",
+            Rc::new(move |w: &mut World, _, root| {
+                let s = w.signal(b0.clone());
+                let look = lince_components::card::md_look(w);
+                w.markdown_list(
+                    root,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                    s,
+                    look,
+                    None,
+                );
+            }),
+        );
+        d.w().add_item(
+            2,
+            "Code",
+            Rc::new(|w: &mut World, _, root| {
+                let line: LineFn = Rc::new(|_w: &mut World, i: u32| {
+                    (
+                        Arc::from(format!(
+                            "    let value_{i} = compute({i}, \"text\"); // the line's comment"
+                        )),
+                        None,
+                    )
+                });
+                w.code_view(
+                    root,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                    CodeDef {
+                        count: 100_000,
+                        style: ink(13.0),
+                        tab: 4,
+                        on_press: None,
+                    },
+                    line,
+                );
+            }),
+        );
         d.place(1, [0.0, 0.0], [640.0, 1000.0], Lod::Live);
         d.place(2, [700.0, 0.0], [800.0, 1000.0], Lod::Live);
         d.pump();
-        let (attach_us, _) = if attach { timed(&mut d, |d| d.attach_reader()) } else { (0.0, 0) };
+        let (attach_us, _) = if attach {
+            timed(&mut d, |d| d.attach_reader())
+        } else {
+            (0.0, 0)
+        };
         let runs0 = d.c.w.text.stats.access_runs;
         let mut doc = Vec::new();
         let mut code = Vec::new();
         for _ in 0..150 {
-            doc.push(timed(&mut d, |d| {
-                d.wheel([300.0, 500.0], 240.0);
-            }).0);
-            code.push(timed(&mut d, |d| {
-                d.wheel([1000.0, 500.0], 24.0);
-            }).0);
+            doc.push(
+                timed(&mut d, |d| {
+                    d.wheel([300.0, 500.0], 240.0);
+                })
+                .0,
+            );
+            code.push(
+                timed(&mut d, |d| {
+                    d.wheel([1000.0, 500.0], 24.0);
+                })
+                .0,
+            );
         }
         let ((dm, dp, _), (cm, cp, _)) = (spread(doc), spread(code));
-        let label = if attach { "with a client" } else { "without a client" };
-        let attached = if attach { format!("attaching {attach_us:.0} µs ({runs0} texts given runs); ") } else { String::new() };
+        let label = if attach {
+            "with a client"
+        } else {
+            "without a client"
+        };
+        let attached = if attach {
+            format!("attaching {attach_us:.0} µs ({runs0} texts given runs); ")
+        } else {
+            String::new()
+        };
         out.push(format!("{label}: {attached}the document read, a wheel step of 240 px median {dm:.1} µs (p95 {dp:.1}), the code view a step of 24 px median {cm:.1} µs (p95 {cp:.1}); {} texts given runs while scrolling", d.c.w.text.stats.access_runs - runs0));
     }
-    format!("read-only text for assistive technology:\n    {}", out.join("\n    "))
+    format!(
+        "read-only text for assistive technology:\n    {}",
+        out.join("\n    ")
+    )
 }
 
 /// 200 pictures by source (`World::image_source`) in one item, their bytes answered all at once
@@ -1142,22 +1858,51 @@ fn pictures_landing() -> String {
     let mut d = double([1920.0, 1200.0]);
     let wake = lince_wire::Wake::parked();
     d.c.w.images.start_workers(&wake);
-    d.w().add_item(1, "Photos", Rc::new(|w: &mut World, _, root| {
-        let grid = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 20 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-        for i in 0..200 {
-            w.image_source(grid, LayoutStyle::default().fixed(84.0, 63.0), Visual::NONE, &format!("blob:photo-{i}"), 1 << 20, ImageFit::Contain);
-        }
-    }));
+    d.w().add_item(
+        1,
+        "Photos",
+        Rc::new(|w: &mut World, _, root| {
+            let grid = w.node(
+                root,
+                NodeKind::Box,
+                LayoutStyle {
+                    dir: Dir::Grid { cols: 20 },
+                    ..LayoutStyle::default()
+                }
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(4.0),
+                Visual::NONE,
+            );
+            for i in 0..200 {
+                w.image_source(
+                    grid,
+                    LayoutStyle::default().fixed(84.0, 63.0),
+                    Visual::NONE,
+                    &format!("blob:photo-{i}"),
+                    1 << 20,
+                    ImageFit::Contain,
+                );
+            }
+        }),
+    );
     d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
     d.pump();
-    let fetches: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| match r {
-        Request::Fetch { id, .. } => Some(*id),
-        _ => None,
-    }).collect();
-    // 200 different pictures of 320 × 240, made before the clock starts.
+    let fetches: Vec<u64> =
+        d.c.w
+            .store
+            .out
+            .iter()
+            .filter_map(|r| match r {
+                Request::Fetch { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
     let pngs: Vec<Arc<[u8]>> = (0..200u32)
         .map(|i| {
-            let img = image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255]));
+            let img = image::RgbaImage::from_fn(320, 240, |x, y| {
+                image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255])
+            });
             let mut out = std::io::Cursor::new(Vec::new());
             img.write_to(&mut out, image::ImageFormat::Png).unwrap();
             Arc::from(out.into_inner())
@@ -1166,7 +1911,13 @@ fn pictures_landing() -> String {
     let c0 = d.content_ns;
     let t0 = std::time::Instant::now();
     for (k, id) in fetches.iter().enumerate() {
-        d.c.bus.push_back(Envelope { stamp: k as u64 + 1, body: Body::Fetched { id: *id, result: Ok(pngs[k % pngs.len()].clone()) } });
+        d.c.bus.push_back(Envelope {
+            stamp: k as u64 + 1,
+            body: Body::Fetched {
+                id: *id,
+                result: Ok(pngs[k % pngs.len()].clone()),
+            },
+        });
     }
     let deadline = t0 + std::time::Duration::from_secs(30);
     while d.images.len() < fetches.len() && std::time::Instant::now() < deadline {
@@ -1175,7 +1926,11 @@ fn pictures_landing() -> String {
     }
     let wall = t0.elapsed().as_secs_f64() * 1e3;
     let per = (d.content_ns - c0) as f64 / 1e3 / fetches.len().max(1) as f64;
-    format!("{} pictures by source landing at once: {} sent in {wall:.0} ms; Content {per:.1} µs per landed picture (answer applied, decode asked, version sent, drawn), decoding on two workers", fetches.len(), d.images.len())
+    format!(
+        "{} pictures by source landing at once: {} sent in {wall:.0} ms; Content {per:.1} µs per landed picture (answer applied, decode asked, version sent, drawn), decoding on two workers",
+        fetches.len(),
+        d.images.len()
+    )
 }
 
 /// A picture card's summary (C-107): 200 cards of 320 × 180, each a picture by source filling it
@@ -1194,42 +1949,80 @@ fn summary_pictures() -> String {
     let source = |i: u32| format!("blob:pic-{i}");
     for i in 0..n {
         let s = source(i);
-        d.w().add_item(1 + i, &format!("Picture {i}"), Rc::new(move |w: &mut World, _, root| {
-            w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &s, 4 << 20, ImageFit::Fill);
-        }));
+        d.w().add_item(
+            1 + i,
+            &format!("Picture {i}"),
+            Rc::new(move |w: &mut World, _, root| {
+                w.image_source(
+                    root,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                    &s,
+                    4 << 20,
+                    ImageFit::Fill,
+                );
+            }),
+        );
     }
     d.zoom = 0.36;
     for i in 0..n {
-        d.place(1 + i, [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0], [320.0, 180.0], Lod::Summary);
+        d.place(
+            1 + i,
+            [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0],
+            [320.0, 180.0],
+            Lod::Summary,
+        );
     }
     let c0 = d.content_ns;
     d.pump();
     let titles = (d.content_ns - c0) as f64 / 1e3 / n as f64;
-    // Each names its picture, as the Program does at declaration: fetched now (a summary shows it).
     let c0 = d.content_ns;
     for i in 0..n {
-        d.w().summary_picture(1 + i, &source(i), 4 << 20, ImageFit::Fill);
+        d.w()
+            .summary_picture(1 + i, &source(i), 4 << 20, ImageFit::Fill);
     }
     d.pump();
     let named = (d.content_ns - c0) as f64 / 1e3 / n as f64;
-    let fetches: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| match r {
-        Request::Fetch { id, .. } => Some(*id),
-        _ => None,
-    }).collect();
-    // 200 different pictures of 320 × 240, made before the clock starts.
+    let fetches: Vec<u64> =
+        d.c.w
+            .store
+            .out
+            .iter()
+            .filter_map(|r| match r {
+                Request::Fetch { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
     let pngs: Vec<Arc<[u8]>> = (0..n)
         .map(|i| {
-            let img = image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255]));
+            let img = image::RgbaImage::from_fn(320, 240, |x, y| {
+                image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255])
+            });
             let mut out = std::io::Cursor::new(Vec::new());
             img.write_to(&mut out, image::ImageFormat::Png).unwrap();
             Arc::from(out.into_inner())
         })
         .collect();
-    let landed = |d: &StageDouble| d.c.w.images.entries.values().filter(|e| e.thumb.is_some()).count();
+    let landed = |d: &StageDouble| {
+        d.c.w
+            .images
+            .entries
+            .values()
+            .filter(|e| e.thumb.is_some())
+            .count()
+    };
     let c0 = d.content_ns;
     let t0 = std::time::Instant::now();
     for (k, id) in fetches.iter().enumerate() {
-        d.c.bus.push_back(Envelope { stamp: k as u64 + 1, body: Body::Fetched { id: *id, result: Ok(pngs[k % pngs.len()].clone()) } });
+        d.c.bus.push_back(Envelope {
+            stamp: k as u64 + 1,
+            body: Body::Fetched {
+                id: *id,
+                result: Ok(pngs[k % pngs.len()].clone()),
+            },
+        });
     }
     let deadline = t0 + std::time::Duration::from_secs(30);
     while landed(&d) < fetches.len() && std::time::Instant::now() < deadline {
@@ -1239,11 +2032,28 @@ fn summary_pictures() -> String {
     d.pump();
     let wall = t0.elapsed().as_secs_f64() * 1e3;
     let landing = (d.content_ns - c0) as f64 / 1e3 / fetches.len().max(1) as f64;
-    let shown = (1..=n).filter(|&i| d.prims(i).iter().any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)).count();
-    let thumb_px = d.c.w.images.entries.values().find_map(|e| e.thumb.map(|t| t.1)).unwrap_or([0, 0]);
+    let shown = (1..=n)
+        .filter(|&i| {
+            d.prims(i)
+                .iter()
+                .any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)
+        })
+        .count();
+    let thumb_px =
+        d.c.w
+            .images
+            .entries
+            .values()
+            .find_map(|e| e.thumb.map(|t| t.1))
+            .unwrap_or([0, 0]);
     let resident = d.c.w.images.resident;
-    let bytes_kept = d.c.w.images.entries.values().filter(|e| e.bytes.is_some()).count();
-    // The summaries encoded again with their thumbnails resident (a rename, a resize).
+    let bytes_kept =
+        d.c.w
+            .images
+            .entries
+            .values()
+            .filter(|e| e.bytes.is_some())
+            .count();
     let mut again = Vec::new();
     for _ in 0..5 {
         for i in 1..=n {
@@ -1257,7 +2067,6 @@ fn summary_pictures() -> String {
         again.push((d.content_ns - c0) as f64 / 1e3 / n as f64);
     }
     again.sort_by(f64::total_cmp);
-    // What a worker spends on one thumbnail.
     let t0 = std::time::Instant::now();
     for p in &pngs {
         let _ = lince_content::image::decode_thumb(p, [144, 81]);
@@ -1282,7 +2091,7 @@ fn summary_pictures() -> String {
 /// worker spends per thumbnail either way — a decode of the bytes, or a resize of the Live
 /// version's pixels — for 320 × 240 PNGs and for 2048 × 1536 JPEG photos.
 fn thumbs_from_live() -> String {
-    use lince_content::image::{decode, decode_thumb, thumb_from, ImageFit, ImageKey};
+    use lince_content::image::{ImageFit, ImageKey, decode, decode_thumb, thumb_from};
     let n = 200u32;
     let mut d = double([1920.0, 1200.0]);
     let wake = lince_wire::Wake::parked();
@@ -1290,22 +2099,64 @@ fn thumbs_from_live() -> String {
     let encode = |img: image::RgbaImage, format: image::ImageFormat| -> Arc<[u8]> {
         let mut out = std::io::Cursor::new(Vec::new());
         if format == image::ImageFormat::Jpeg {
-            image::DynamicImage::ImageRgba8(img).into_rgb8().write_to(&mut out, format).unwrap();
+            image::DynamicImage::ImageRgba8(img)
+                .into_rgb8()
+                .write_to(&mut out, format)
+                .unwrap();
         } else {
             img.write_to(&mut out, format).unwrap();
         }
         Arc::from(out.into_inner())
     };
-    let pngs: Vec<Arc<[u8]>> = (0..n).map(|i| encode(image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255])), image::ImageFormat::Png)).collect();
-    let keys: Vec<ImageKey> = pngs.iter().map(|p| d.w().image_from_bytes(p.clone())).collect();
+    let pngs: Vec<Arc<[u8]>> = (0..n)
+        .map(|i| {
+            encode(
+                image::RgbaImage::from_fn(320, 240, |x, y| {
+                    image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255])
+                }),
+                image::ImageFormat::Png,
+            )
+        })
+        .collect();
+    let keys: Vec<ImageKey> = pngs
+        .iter()
+        .map(|p| d.w().image_from_bytes(p.clone()))
+        .collect();
     for i in 0..n {
         let key = keys[i as usize];
-        d.w().add_item(1 + i, &format!("Picture {i}"), Rc::new(move |w: &mut World, _, root| {
-            w.image(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, key, ImageFit::Fill);
-        }));
-        d.place(1 + i, [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0], [320.0, 180.0], Lod::Live);
+        d.w().add_item(
+            1 + i,
+            &format!("Picture {i}"),
+            Rc::new(move |w: &mut World, _, root| {
+                w.image(
+                    root,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                    key,
+                    ImageFit::Fill,
+                );
+            }),
+        );
+        d.place(
+            1 + i,
+            [(i % 10) as f32 * 340.0, (i / 10) as f32 * 200.0],
+            [320.0, 180.0],
+            Lod::Live,
+        );
     }
-    let ready = |d: &StageDouble| keys.iter().filter(|k| d.c.w.images.entries.get(k).is_some_and(|e| e.slot.is_some() && e.thumb_ready.is_some())).count();
+    let ready = |d: &StageDouble| {
+        keys.iter()
+            .filter(|k| {
+                d.c.w
+                    .images
+                    .entries
+                    .get(k)
+                    .is_some_and(|e| e.slot.is_some() && e.thumb_ready.is_some())
+            })
+            .count()
+    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while ready(&d) < keys.len() && std::time::Instant::now() < deadline {
         d.pump();
@@ -1313,7 +2164,6 @@ fn thumbs_from_live() -> String {
     }
     let made = ready(&d);
     let decoded0 = d.c.w.images.stats.thumbs_decoded;
-    // Zoomed out and let go.
     let c0 = d.content_ns;
     for i in 1..=n {
         d.demand(i, Lod::Summary);
@@ -1326,23 +2176,49 @@ fn thumbs_from_live() -> String {
     let let_go = (d.content_ns - c0) as f64 / 1e3 / n as f64;
     let from_live = d.c.w.images.stats.thumbs_from_live;
     let decoded = d.c.w.images.stats.thumbs_decoded - decoded0;
-    let shown = (1..=n).filter(|&i| d.prims(i).iter().any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)).count();
-    // What a worker spends on one thumbnail: a decode of the bytes, or a resize of the Live pixels.
+    let shown = (1..=n)
+        .filter(|&i| {
+            d.prims(i)
+                .iter()
+                .any(|(p, _)| p.kind_bits() == lince_wire::Kind::Image as u32)
+        })
+        .count();
     let per = |pics: &[Arc<[u8]>]| {
         let t0 = std::time::Instant::now();
         for p in pics {
             let _ = decode_thumb(p, [144, 81]);
         }
         let dec = t0.elapsed().as_secs_f64() * 1e6 / pics.len() as f64;
-        let live: Vec<_> = pics.iter().map(|p| decode(p, [320, 180]).unwrap()).collect();
+        let live: Vec<_> = pics
+            .iter()
+            .map(|p| decode(p, [320, 180]).unwrap())
+            .collect();
         let t0 = std::time::Instant::now();
         for l in &live {
             let _ = thumb_from(l, [144, 81]);
         }
-        (dec, t0.elapsed().as_secs_f64() * 1e6 / live.len() as f64, live[0].size)
+        (
+            dec,
+            t0.elapsed().as_secs_f64() * 1e6 / live.len() as f64,
+            live[0].size,
+        )
     };
     let (png_dec, png_from, png_live) = per(&pngs[..50]);
-    let photos: Vec<Arc<[u8]>> = (0..6u32).map(|i| encode(image::RgbaImage::from_fn(2048, 1536, |x, y| image::Rgba([((x ^ y) + i) as u8, (x / 8 + y / 3) as u8, (y / 6 + i * 40) as u8, 255])), image::ImageFormat::Jpeg)).collect();
+    let photos: Vec<Arc<[u8]>> = (0..6u32)
+        .map(|i| {
+            encode(
+                image::RgbaImage::from_fn(2048, 1536, |x, y| {
+                    image::Rgba([
+                        ((x ^ y) + i) as u8,
+                        (x / 8 + y / 3) as u8,
+                        (y / 6 + i * 40) as u8,
+                        255,
+                    ])
+                }),
+                image::ImageFormat::Jpeg,
+            )
+        })
+        .collect();
     let (jpg_dec, jpg_from, jpg_live) = per(&photos);
     format!(
         "{n} picture cards of 320 × 180 built at zoom 1 ({made} with a thumbnail made with the Live version), zoomed out and let go: {let_go:.1} µs of Content time per card, {from_live} thumbnails sent from the Live decode, {decoded} decoded, {shown} summaries drawing the picture; a worker per thumbnail of 108 × 81: 320 × 240 PNG decoded {png_dec:.0} µs, from the Live version ({}×{}) {png_from:.0} µs; 2048 × 1536 JPEG decoded {jpg_dec:.0} µs, from the Live version ({}×{}) {jpg_from:.0} µs",
@@ -1354,7 +2230,6 @@ fn thumbs_from_live() -> String {
 type Scenario = (&'static str, fn() -> String);
 
 fn main() {
-    // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
     let scenarios: [Scenario; 23] = [
         ("list_scroll", list_scroll),

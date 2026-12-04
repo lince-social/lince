@@ -66,7 +66,10 @@ pub(super) struct Kept {
 
 impl Kept {
     pub(super) fn new(w: &mut World) -> Kept {
-        Kept { shown: RefCell::new(None), names: Latest::new(w) }
+        Kept {
+            shown: RefCell::new(None),
+            names: Latest::new(w),
+        }
     }
 }
 
@@ -74,18 +77,45 @@ impl Kept {
 /// now · waiting for the scheduler".
 pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     let s = (next_at_ms.saturating_sub(now_ms).max(0) as u64).div_ceil(1000);
-    if s == 0 { "Due now · waiting for the scheduler".into() } else { format!("In {}d {:02}h {:02}m {:02}s", s / 86_400, s / 3_600 % 24, s / 60 % 60, s % 60) }
+    if s == 0 {
+        "Due now · waiting for the scheduler".into()
+    } else {
+        format!(
+            "In {}d {:02}h {:02}m {:02}s",
+            s / 86_400,
+            s / 3_600 % 24,
+            s / 60 % 60,
+            s % 60
+        )
+    }
 }
 
 /// What a token names, as its line (K46, K47): a Record's head and quantity, a Frequency's next
 /// beat and the time left, or that nothing readable has that name.
 pub fn names_line(token: &str, named: Option<&J>, now_ms: i64) -> String {
-    let Some(n) = named else { return format!("{token}: Loading reading…") };
+    let Some(n) = named else {
+        return format!("{token}: Loading reading…");
+    };
     match form::jstr(n, "kind") {
-        "record" => format!("{token}: {} · Current quantity: {}", form::jstr(n, "head"), n.get("quantity").and_then(J::as_str).unwrap_or("unavailable")),
+        "record" => format!(
+            "{token}: {} · Current quantity: {}",
+            form::jstr(n, "head"),
+            n.get("quantity")
+                .and_then(J::as_str)
+                .unwrap_or("unavailable")
+        ),
         "frequency" => match form::jint(n, "next_at_ms") {
-            Some(at) => format!("{token}: Next: {} · {}", n.get("next").and_then(J::as_str).map_or_else(|| at.to_string(), str::to_string), time_left(at, now_ms)),
-            None => format!("{token}: Frequency: {} · no scheduled beat", n.get("status").and_then(J::as_str).unwrap_or("inactive")),
+            Some(at) => format!(
+                "{token}: Next: {} · {}",
+                n.get("next")
+                    .and_then(J::as_str)
+                    .map_or_else(|| at.to_string(), str::to_string),
+                time_left(at, now_ms)
+            ),
+            None => format!(
+                "{token}: Frequency: {} · no scheduled beat",
+                n.get("status").and_then(J::as_str).unwrap_or("inactive")
+            ),
         },
         _ => format!("{token}: Record unavailable or not readable"),
     }
@@ -114,7 +144,11 @@ pub fn call_around(text: &str, token: &std::ops::Range<usize>) -> Option<std::op
         }
     }
     let paren = open.pop()?;
-    let name = text[..paren].rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_').map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8));
+    let name = text[..paren]
+        .rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .map_or(0, |at| {
+            at + text[at..].chars().next().map_or(1, char::len_utf8)
+        });
     if name == paren {
         return None;
     }
@@ -164,11 +198,13 @@ pub fn line(source: &str, state: Option<&RunState>) -> String {
     match state {
         None => String::new(),
         Some(RunState::Failed(why)) => format!("{source}: {}", plain(why)),
-        Some(RunState::Running(p) | RunState::Stopping(p)) => match p.partial.as_ref().and_then(|r| r.get::<Reading>()) {
-            Some(Reading { value: Some(v) }) => format!("{source}: {v}"),
-            Some(Reading { value: None }) => format!("{source}: No reading"),
-            None => "Loading reading…".to_string(),
-        },
+        Some(RunState::Running(p) | RunState::Stopping(p)) => {
+            match p.partial.as_ref().and_then(|r| r.get::<Reading>()) {
+                Some(Reading { value: Some(v) }) => format!("{source}: {v}"),
+                Some(Reading { value: None }) => format!("{source}: No reading"),
+                None => "Loading reading…".to_string(),
+            }
+        }
         Some(RunState::Done(_) | RunState::Stopped(_)) => format!("{source}: No reading"),
     }
 }
@@ -176,7 +212,10 @@ pub fn line(source: &str, state: Option<&RunState>) -> String {
 /// The calls among a field's readings (K48): what is evaluated on the Cell; a token alone is
 /// named, not evaluated.
 pub fn calls(text: &str) -> Vec<Arc<str>> {
-    readings(text).into_iter().filter(|r| !r.starts_with('@')).collect()
+    readings(text)
+        .into_iter()
+        .filter(|r| !r.starts_with('@'))
+        .collect()
 }
 
 /// The distinct tokens of a field's text, in the order written, at most [`MAX_READINGS`].
@@ -196,10 +235,16 @@ pub fn names(text: &str) -> Vec<Arc<str>> {
 /// Gives a field's cell its hint: `label` is the cell's text, `rule` the rule it belongs to and
 /// `field` which of its fields it is (0 condition, 1 threshold, 2 consequence). The hint shows
 /// when the pointer rests on the cell, and when the keyboard comes to it (X3).
-pub(super) fn attach(w: &mut World, cell: NodeIdx, label: NodeIdx, k: &Rc<Castle>, rule: RecordId, field: usize) {
+pub(super) fn attach(
+    w: &mut World,
+    cell: NodeIdx,
+    label: NodeIdx,
+    k: &Rc<Castle>,
+    rule: RecordId,
+    field: usize,
+) {
     let k1 = k.clone();
     w.on_hover(cell, move |w, _, on| {
-        // The cell is part of its rule's line: the line's actions show while it is pointed at.
         super::hovered(w, &k1, rule, on);
         if on {
             arm(w, &k1, cell, label, rule, field, false);
@@ -222,20 +267,47 @@ pub(super) fn attach(w: &mut World, cell: NodeIdx, label: NodeIdx, k: &Rc<Castle
 }
 
 /// The pointer came to rest on `cell`, or the keyboard came to it: its hint shows after the dwell.
-fn arm(w: &mut World, k: &Rc<Castle>, cell: NodeIdx, label: NodeIdx, rule: RecordId, field: usize, by_key: bool) {
-    if k.hint.shown.borrow().as_ref().is_some_and(|s| s.cell == cell) {
+fn arm(
+    w: &mut World,
+    k: &Rc<Castle>,
+    cell: NodeIdx,
+    label: NodeIdx,
+    rule: RecordId,
+    field: usize,
+    by_key: bool,
+) {
+    if k.hint
+        .shown
+        .borrow()
+        .as_ref()
+        .is_some_and(|s| s.cell == cell)
+    {
         return;
     }
     hide(w, k, None, None);
     let k2 = k.clone();
     let timer = w.after(DWELL_NS, move |w| show(w, &k2, cell, label, rule, field));
-    *k.hint.shown.borrow_mut() = Some(Shown { cell, by_key, timer: Some(timer), popup: None, runs: Vec::new() });
+    *k.hint.shown.borrow_mut() = Some(Shown {
+        cell,
+        by_key,
+        timer: Some(timer),
+        popup: None,
+        runs: Vec::new(),
+    });
 }
 
 /// The dwell passed: the cell's tokens are named and its readings asked for, and shown below it.
-fn show(w: &mut World, k: &Rc<Castle>, cell: NodeIdx, label: NodeIdx, rule: RecordId, field: usize) {
-    let (waiting, by_key) = k.hint.shown.borrow().as_ref().map_or((false, false), |s| (s.cell == cell && s.popup.is_none(), s.by_key));
-    // Not while a menu is open (a hint would close it), nor for a cell whose text went.
+fn show(
+    w: &mut World,
+    k: &Rc<Castle>,
+    cell: NodeIdx,
+    label: NodeIdx,
+    rule: RecordId,
+    field: usize,
+) {
+    let (waiting, by_key) = k.hint.shown.borrow().as_ref().map_or((false, false), |s| {
+        (s.cell == cell && s.popup.is_none(), s.by_key)
+    });
     if !waiting || !w.rows.is_live(label) || !popup::open_popups().is_empty() {
         return;
     }
@@ -245,54 +317,109 @@ fn show(w: &mut World, k: &Rc<Castle>, cell: NodeIdx, label: NodeIdx, rule: Reco
         *k.hint.shown.borrow_mut() = None;
         return;
     }
-    // A consequence's tokens are named only: what follows them there is no reading (K49).
     let sources = if field < 2 { calls(&text) } else { Vec::new() };
     let item = w.rows.item[cell as usize];
     let tokens_json: Vec<&str> = named.iter().map(|t| &**t).collect();
-    k.hint.names.ask(w, item, Some(rule), Ask::following(NAMES, json!({ "field": field, "tokens": tokens_json })));
-    let runs: Vec<(Arc<str>, MutationId)> = sources.into_iter().map(|s| (s.clone(), w.run(Some(item), Some(rule), &LifeRun::Reading { source: s }.spec()))).collect();
+    k.hint.names.ask(
+        w,
+        item,
+        Some(rule),
+        Ask::following(NAMES, json!({ "field": field, "tokens": tokens_json })),
+    );
+    let runs: Vec<(Arc<str>, MutationId)> = sources
+        .into_iter()
+        .map(|s| {
+            (
+                s.clone(),
+                w.run(
+                    Some(item),
+                    Some(rule),
+                    &LifeRun::Reading { source: s }.spec(),
+                ),
+            )
+        })
+        .collect();
     let ids: Vec<MutationId> = runs.iter().map(|r| r.1).collect();
     let size = [WIDTH, PAD * 2.0 + LINE * (named.len() + runs.len()) as f32];
     let k1 = k.clone();
     let build: Builder = Rc::new(move |w: &mut World, hint, root| {
-        // The hint never takes the pointer.
         if let Some(it) = w.items.get_mut(&hint) {
             it.body = BodyHit::None;
         }
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PAD), look::floating_visual());
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(PAD),
+            look::floating_visual(),
+        );
         for (i, token) in named.iter().enumerate() {
             let (token, k) = (token.clone(), k1.clone());
             let name: Arc<str> = format!("What {token} names").into();
-            // Its own text: a Frequency's countdown reads the shared second, so it moves once a
-            // second while the hint shows and nothing ticks for the other lines.
-            let l = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE)), look::text(look::SMALL, INK), move |w| {
-                let line = k.hint.names.read(w, |a| match a {
-                    Asked::Answer(v) => Ok(form::jlist(v, "names").get(i).cloned()),
-                    Asked::Failed(why) => Err(format!("{token}: {}", plain(why))),
-                    _ => Ok(None),
-                });
-                match line {
-                    Err(refusal) => refusal.into(),
-                    Ok(named) => {
-                        let ticking = named.as_ref().is_some_and(|n| form::jint(n, "next_at_ms").is_some());
-                        let now = if ticking { k.clock.second(w) * civil::SECOND } else { 0 };
-                        names_line(&token, named.as_ref(), now).into()
+            let l = w.bound_label(
+                col,
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(LINE)),
+                look::text(look::SMALL, INK),
+                move |w| {
+                    let line = k.hint.names.read(w, |a| match a {
+                        Asked::Answer(v) => Ok(form::jlist(v, "names").get(i).cloned()),
+                        Asked::Failed(why) => Err(format!("{token}: {}", plain(why))),
+                        _ => Ok(None),
+                    });
+                    match line {
+                        Err(refusal) => refusal.into(),
+                        Ok(named) => {
+                            let ticking = named
+                                .as_ref()
+                                .is_some_and(|n| form::jint(n, "next_at_ms").is_some());
+                            let now = if ticking {
+                                k.clock.second(w) * civil::SECOND
+                            } else {
+                                0
+                            };
+                            names_line(&token, named.as_ref(), now).into()
+                        }
                     }
-                }
-            });
-            w.semantics(l, Semantics { role: Role::Label, name: Some(name), live: Some(Live::Polite), ..Default::default() });
+                },
+            );
+            w.semantics(
+                l,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(name),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
+            );
         }
         for (source, id) in &runs {
             let (source, id) = (source.clone(), *id);
             let name: Arc<str> = format!("Reading of {source}").into();
-            // Its own text: re-encoded when this reading's value changes, by nothing else.
-            let l = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE)), look::text(look::SMALL, INK), move |w| line(&source, w.run_state(id).as_ref()).into());
-            w.semantics(l, Semantics { role: Role::Label, name: Some(name), live: Some(Live::Polite), ..Default::default() });
+            let l = w.bound_label(
+                col,
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(LINE)),
+                look::text(look::SMALL, INK),
+                move |w| line(&source, w.run_state(id).as_ref()).into(),
+            );
+            w.semantics(
+                l,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(name),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
+            );
         }
     });
     let k2 = k.clone();
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
-        // Dismissed, or its cell went: its readings stop.
         if let Some(s) = k2.hint.shown.borrow_mut().take() {
             for id in s.runs {
                 w.forget_run(id);
@@ -302,8 +429,27 @@ fn show(w: &mut World, k: &Rc<Castle>, cell: NodeIdx, label: NodeIdx, rule: Reco
             }
         }
     });
-    match popup::open(w, cell, PopupDef { title: "Readings".into(), size, side: PopupSide::Below, layer: layer::TOOLTIP }, build, Some(on_close)) {
-        Some(p) => *k.hint.shown.borrow_mut() = Some(Shown { cell, by_key, timer: None, popup: Some(p), runs: ids }),
+    match popup::open(
+        w,
+        cell,
+        PopupDef {
+            title: "Readings".into(),
+            size,
+            side: PopupSide::Below,
+            layer: layer::TOOLTIP,
+        },
+        build,
+        Some(on_close),
+    ) {
+        Some(p) => {
+            *k.hint.shown.borrow_mut() = Some(Shown {
+                cell,
+                by_key,
+                timer: None,
+                popup: Some(p),
+                runs: ids,
+            })
+        }
         None => {
             *k.hint.shown.borrow_mut() = None;
             for id in ids {
@@ -318,11 +464,16 @@ fn show(w: &mut World, k: &Rc<Castle>, cell: NodeIdx, label: NodeIdx, rule: Reco
 /// (`None`: whichever showed it): the wait is cancelled, the hint closes and its readings stop. A
 /// hint the pointer shows stays when only the keyboard moves, and the other way round.
 pub(super) fn hide(w: &mut World, k: &Rc<Castle>, cell: Option<NodeIdx>, key: Option<bool>) {
-    let ours = k.hint.shown.borrow().as_ref().is_some_and(|s| cell.is_none_or(|c| c == s.cell) && key.is_none_or(|key| s.by_key == key));
+    let ours =
+        k.hint.shown.borrow().as_ref().is_some_and(|s| {
+            cell.is_none_or(|c| c == s.cell) && key.is_none_or(|key| s.by_key == key)
+        });
     if !ours {
         return;
     }
-    let Some(s) = k.hint.shown.borrow_mut().take() else { return };
+    let Some(s) = k.hint.shown.borrow_mut().take() else {
+        return;
+    };
     if let Some(t) = s.timer {
         w.cancel_timer(t);
     }
@@ -344,37 +495,143 @@ mod tests {
 
     #[test]
     fn a_tokens_reading_is_the_call_around_it() {
-        assert_eq!(readings("@balance * freq(@weekly) + sum(@balance, 30d)").iter().map(|s| &**s).collect::<Vec<_>>(), ["@balance", "freq(@weekly)", "sum(@balance, 30d)"]);
-        // Plain parentheses are not a call; a call inside a call is read whole; each reading once.
-        assert_eq!(readings("(@a + @b) * 2").iter().map(|s| &**s).collect::<Vec<_>>(), ["@a", "@b"]);
-        assert_eq!(readings("max(sum(@a, 30d), @b) + @a + @a").iter().map(|s| &**s).collect::<Vec<_>>(), ["sum(@a, 30d)", "max(sum(@a, 30d), @b)", "@a"]);
-        assert_eq!(readings(r#"extension(@x, "ns)", "p") + 1"#).iter().map(|s| &**s).collect::<Vec<_>>(), [r#"extension(@x, "ns)", "p")"#], "a parenthesis inside quotes closes nothing");
-        assert!(readings("always").is_empty() && readings("sum(@a, 30d").len() == 1, "an unclosed call: the token alone");
+        assert_eq!(
+            readings("@balance * freq(@weekly) + sum(@balance, 30d)")
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            ["@balance", "freq(@weekly)", "sum(@balance, 30d)"]
+        );
+        assert_eq!(
+            readings("(@a + @b) * 2")
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            ["@a", "@b"]
+        );
+        assert_eq!(
+            readings("max(sum(@a, 30d), @b) + @a + @a")
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            ["sum(@a, 30d)", "max(sum(@a, 30d), @b)", "@a"]
+        );
+        assert_eq!(
+            readings(r#"extension(@x, "ns)", "p") + 1"#)
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            [r#"extension(@x, "ns)", "p")"#],
+            "a parenthesis inside quotes closes nothing"
+        );
+        assert!(
+            readings("always").is_empty() && readings("sum(@a, 30d").len() == 1,
+            "an unclosed call: the token alone"
+        );
         assert_eq!(&*readings("sum(@a, 30d")[0], "@a");
-        assert_eq!(readings(&(0..20).map(|i| format!("@r{i}")).collect::<Vec<_>>().join(" + ")).len(), MAX_READINGS);
+        assert_eq!(
+            readings(
+                &(0..20)
+                    .map(|i| format!("@r{i}"))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            )
+            .len(),
+            MAX_READINGS
+        );
     }
 
     #[test]
     fn a_reading_reads_loading_its_value_no_reading_or_the_refusal() {
-        let with = |r: Option<Reading>| RunState::Running(Progress { partial: r.map(Reply::new), ..Progress::default() });
-        assert_eq!(line("sum(@a, 30d)", Some(&with(None))), "Loading reading…", "K45");
-        assert_eq!(line("sum(@a, 30d)", Some(&with(Some(Reading { value: Some("12.5".into()) })))), "sum(@a, 30d): 12.5", "K48");
-        assert_eq!(line("@a", Some(&with(Some(Reading { value: None })))), "@a: No reading");
-        assert_eq!(line("@a", Some(&RunState::Failed("forbidden: nothing here is called a".into()))), "@a: nothing here is called a");
+        let with = |r: Option<Reading>| {
+            RunState::Running(Progress {
+                partial: r.map(Reply::new),
+                ..Progress::default()
+            })
+        };
+        assert_eq!(
+            line("sum(@a, 30d)", Some(&with(None))),
+            "Loading reading…",
+            "K45"
+        );
+        assert_eq!(
+            line(
+                "sum(@a, 30d)",
+                Some(&with(Some(Reading {
+                    value: Some("12.5".into())
+                })))
+            ),
+            "sum(@a, 30d): 12.5",
+            "K48"
+        );
+        assert_eq!(
+            line("@a", Some(&with(Some(Reading { value: None })))),
+            "@a: No reading"
+        );
+        assert_eq!(
+            line(
+                "@a",
+                Some(&RunState::Failed(
+                    "forbidden: nothing here is called a".into()
+                ))
+            ),
+            "@a: nothing here is called a"
+        );
         assert_eq!(line("@a", None), "");
     }
 
     #[test]
     fn a_token_is_named_as_a_record_or_a_frequency() {
-        assert_eq!(calls("@balance * freq(@weekly) + sum(@balance, 30d)").iter().map(|s| &**s).collect::<Vec<_>>(), ["freq(@weekly)", "sum(@balance, 30d)"], "a token alone is named, not evaluated");
-        assert_eq!(names("@a + @b * @a").iter().map(|s| &**s).collect::<Vec<_>>(), ["@a", "@b"]);
+        assert_eq!(
+            calls("@balance * freq(@weekly) + sum(@balance, 30d)")
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            ["freq(@weekly)", "sum(@balance, 30d)"],
+            "a token alone is named, not evaluated"
+        );
+        assert_eq!(
+            names("@a + @b * @a")
+                .iter()
+                .map(|s| &**s)
+                .collect::<Vec<_>>(),
+            ["@a", "@b"]
+        );
         assert_eq!(names_line("@a", None, 0), "@a: Loading reading…", "K45");
-        assert_eq!(names_line("@balance", Some(&json!({"kind": "record", "head": "Balance", "quantity": "12.5"})), 0), "@balance: Balance · Current quantity: 12.5", "K47");
-        assert_eq!(names_line("@x", Some(&json!({"kind": "record", "head": "x"})), 0), "@x: x · Current quantity: unavailable");
-        assert_eq!(names_line("@x", Some(&json!({"kind": "unavailable"})), 0), "@x: Record unavailable or not readable");
+        assert_eq!(
+            names_line(
+                "@balance",
+                Some(&json!({"kind": "record", "head": "Balance", "quantity": "12.5"})),
+                0
+            ),
+            "@balance: Balance · Current quantity: 12.5",
+            "K47"
+        );
+        assert_eq!(
+            names_line("@x", Some(&json!({"kind": "record", "head": "x"})), 0),
+            "@x: x · Current quantity: unavailable"
+        );
+        assert_eq!(
+            names_line("@x", Some(&json!({"kind": "unavailable"})), 0),
+            "@x: Record unavailable or not readable"
+        );
         let beat = json!({"kind": "frequency", "next_at_ms": 93_784_000, "next": "1970-01-02 02:03:04 +00:00", "status": "active"});
-        assert_eq!(names_line("@weekly", Some(&beat), 0), "@weekly: Next: 1970-01-02 02:03:04 +00:00 · In 1d 02h 03m 04s", "K46");
-        assert_eq!(names_line("@weekly", Some(&beat), 93_784_000), "@weekly: Next: 1970-01-02 02:03:04 +00:00 · Due now · waiting for the scheduler");
-        assert_eq!(names_line("@weekly", Some(&json!({"kind": "frequency", "status": "paused"})), 0), "@weekly: Frequency: paused · no scheduled beat");
+        assert_eq!(
+            names_line("@weekly", Some(&beat), 0),
+            "@weekly: Next: 1970-01-02 02:03:04 +00:00 · In 1d 02h 03m 04s",
+            "K46"
+        );
+        assert_eq!(
+            names_line("@weekly", Some(&beat), 93_784_000),
+            "@weekly: Next: 1970-01-02 02:03:04 +00:00 · Due now · waiting for the scheduler"
+        );
+        assert_eq!(
+            names_line(
+                "@weekly",
+                Some(&json!({"kind": "frequency", "status": "paused"})),
+                0
+            ),
+            "@weekly: Frequency: paused · no scheduled beat"
+        );
     }
 }

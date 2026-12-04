@@ -1,10 +1,15 @@
 //! What every Life test shares: a headless Content over the stage double, the Program's field
 //! catalogue, a fake wall clock, and helpers that feed the store as the backend would.
 
-#![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
+#![allow(
+    dead_code,
+    reason = "each test binary uses a different part of the helpers"
+)]
 
-use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Row, Snapshot, Value};
-use lince_content::harness::{headless_content, StageDouble};
+use lince_content::bus::{
+    Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Row, Snapshot, Value,
+};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::text::face_from_bytes;
 use lince_life::Life;
 use smallvec::SmallVec;
@@ -12,16 +17,40 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+pub const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 /// The Record fields, numbered as the Program numbers them (`crates/interface/src/fields.rs`), and the
 /// Life components' own row fields (`lince_life::FIELDS`) numbered after them.
 pub fn fields() -> Vec<(String, u32)> {
-    let mut v: Vec<(String, u32)> = ["head", "body", "quantity", "kind", "slug", "concept", "unit", "place", "organ", "start_date", "due_date", "created_at", "updated_at", "revision", "assertions", "links", "extension", "origin", "source_record", "name"]
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.to_string(), i as u32 + 1))
-        .collect();
+    let mut v: Vec<(String, u32)> = [
+        "head",
+        "body",
+        "quantity",
+        "kind",
+        "slug",
+        "concept",
+        "unit",
+        "place",
+        "organ",
+        "start_date",
+        "due_date",
+        "created_at",
+        "updated_at",
+        "revision",
+        "assertions",
+        "links",
+        "extension",
+        "origin",
+        "source_record",
+        "name",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, n)| (n.to_string(), i as u32 + 1))
+    .collect();
     for (i, n) in lince_life::FIELDS.iter().enumerate() {
         if !v.iter().any(|(m, _)| m == n) {
             v.push((n.to_string(), 100 + i as u32));
@@ -37,7 +66,11 @@ pub fn catalogue() -> FieldCatalogue {
 }
 
 pub fn field(name: &str) -> u32 {
-    fields().into_iter().find(|(n, _)| n == name).map(|(_, id)| id).unwrap_or_else(|| panic!("a known field: {name}"))
+    fields()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, id)| id)
+        .unwrap_or_else(|| panic!("a known field: {name}"))
 }
 
 /// A fake wall clock: milliseconds since the Unix epoch, moved by the test.
@@ -76,8 +109,6 @@ pub fn setup() -> (StageDouble, Life, FakeClock) {
     let clock = FakeClock(Rc::new(Cell::new(T0)));
     let c2 = clock.clone();
     life.clock().set_source(Rc::new(move || c2.now()));
-    // The monotonic clock runs with the fake wall clock (an hour of it has passed at T0): what
-    // Life tells the Stage in monotonic time, a dial's turn, never sees the two step apart.
     let c3 = clock.clone();
     life.clock().set_mono(Rc::new(move |_| mono_ns(c3.now())));
     (d, life, clock)
@@ -87,46 +118,100 @@ pub fn setup() -> (StageDouble, Life, FakeClock) {
 /// rest.
 pub fn pass(d: &mut StageDouble, clock: &FakeClock, ms: i64) {
     clock.advance(ms);
-    // Content's timers run on the monotonic clock: run every timer armed so far (they were armed
-    // for the next whole second of the fake clock, which has now passed).
     d.w().run_timers(u64::MAX);
     d.pump();
 }
 
 /// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
-    let mut v: SmallVec<[(u32, Value); 8]> = values.iter().map(|(n, x)| (field(n), x.clone())).collect();
+    let mut v: SmallVec<[(u32, Value); 8]> =
+        values.iter().map(|(n, x)| (field(n), x.clone())).collect();
     v.sort_by_key(|x| x.0);
-    Row { key: record, record, rev: 1, values: v }
+    Row {
+        key: record,
+        record,
+        rev: 1,
+        values: v,
+    }
 }
 
 /// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Snapshot(Box::new(Snapshot { sub, rev, total: n, keys: Arc::from(keys), window: 0..n, rows: Arc::from(rows) })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub,
+            rev,
+            total: n,
+            keys: Arc::from(keys),
+            window: 0..n,
+            rows: Arc::from(rows),
+        })),
+    });
 }
 
 /// A change of one field of one Record, as a delta of subscription `sub` from `base` to the next
 /// revision.
-pub fn patch(d: &mut StageDouble, sub: u32, base: u64, total: u32, record: u64, name: &str, value: Value) {
+pub fn patch(
+    d: &mut StageDouble,
+    sub: u32,
+    base: u64,
+    total: u32,
+    record: u64,
+    name: &str,
+    value: Value,
+) {
     let rev = base + 1;
-    let p = Patch { record, rev, field: field(name), value };
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: SmallVec::new(), patches: smallvec::smallvec![p] })) });
+    let p = Patch {
+        record,
+        rev,
+        field: field(name),
+        value,
+    };
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: SmallVec::new(),
+            patches: smallvec::smallvec![p],
+        })),
+    });
 }
 
 /// Membership operations of subscription `sub` from `base` to `rev`.
 pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list: Vec<ListOp>) {
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: list.into_iter().collect(), patches: SmallVec::new() })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: list.into_iter().collect(),
+            patches: SmallVec::new(),
+        })),
+    });
 }
 
 /// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
-        None => Ok(lince_content::bus::MutationOk { record_rev: stamp, warnings: Vec::new(), created: None }),
+        None => Ok(lince_content::bus::MutationOk {
+            record_rev: stamp,
+            warnings: Vec::new(),
+            created: None,
+        }),
         Some(r) => Err(Arc::from(r)),
     };
-    d.c.bus.push_back(Envelope { stamp, body: Body::Receipt(Receipt::Mutation { id, result }) });
+    d.c.bus.push_back(Envelope {
+        stamp,
+        body: Body::Receipt(Receipt::Mutation { id, result }),
+    });
 }
 
 /// Computations run while Content handles what is queued, to rest.

@@ -66,11 +66,11 @@ use lince_content::files::PickerAsk;
 use lince_content::reactive::RtExt;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
+use lince_content::vocab::{CoverRect, Pose, ScreenPin, Visible, command, layer};
 use lince_content::world::{Builder, World};
-use lince_content::vocab::{command, layer, CoverRect, Pose, ScreenPin, Visible};
 use lince_content::world::{DeclareAt, ShellEvent};
-use std::cell::RefCell;
 use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// What the Program gives the components from outside Content.
@@ -87,13 +87,21 @@ pub struct Env {
 
 impl Default for Env {
     fn default() -> Self {
-        Env { zones: None, catalogue_sub: 0x00C0_0000, folders: None }
+        Env {
+            zones: None,
+            catalogue_sub: 0x00C0_0000,
+            folders: None,
+        }
     }
 }
 
 impl std::fmt::Debug for Env {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Env").field("zones", &self.zones.is_some()).field("catalogue_sub", &self.catalogue_sub).field("folders", &self.folders.is_some()).finish()
+        f.debug_struct("Env")
+            .field("zones", &self.zones.is_some())
+            .field("catalogue_sub", &self.catalogue_sub)
+            .field("folders", &self.folders.is_some())
+            .finish()
     }
 }
 
@@ -110,7 +118,9 @@ pub enum Kind {
     Tooltip,
     Tutorial,
     /// Overview; `monitor` names the output in its heading.
-    Overview { monitor: Option<u32> },
+    Overview {
+        monitor: Option<u32>,
+    },
 }
 
 /// When a pinned element shows (the Stage's rule for its placement).
@@ -128,7 +138,11 @@ pub enum Show {
 
 /// The toolbar's and the corner mark's pin: the bottom-left corner of the usable rectangle, flush
 /// (the edit panel keeps `edit::RESERVE` above it, so the two move together).
-pub const BOTTOM_LEFT: ScreenPin = ScreenPin { anchor: [0.0, 1.0], offset: [0.0, 0.0], scale: 1.0 };
+pub const BOTTOM_LEFT: ScreenPin = ScreenPin {
+    anchor: [0.0, 1.0],
+    offset: [0.0, 0.0],
+    scale: 1.0,
+};
 
 /// Where a default element is pinned to the screen (the Stage's `ScreenPin` and `Fill`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -193,7 +207,9 @@ pub struct Workspace {
 
 impl std::fmt::Debug for Workspace {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Workspace").field("env", &self.shared.env).finish_non_exhaustive()
+        f.debug_struct("Workspace")
+            .field("env", &self.shared.env)
+            .finish_non_exhaustive()
     }
 }
 
@@ -213,28 +229,48 @@ impl Workspace {
         let refused = w.within(scope, |w| Rc::new(refused::RefusedState::new(w)));
         let tabs = Rc::new(tabs::TabsState::new(scope));
         let switcher = w.within(scope, |w| Rc::new(switcher::SwitcherState::new(w)));
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, refused, tabs, switcher, next_sub, declared: RefCell::new(Vec::new()) }) };
-        // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
-        // components' own).
+        let ws = Workspace {
+            shared: Rc::new(Shared {
+                env,
+                model,
+                panel,
+                palettes: PerItem::default(),
+                dialogs: PerItem::default(),
+                tooltips: PerItem::default(),
+                overviews: PerItem::default(),
+                pickers: PerItem::default(),
+                picker_key: Default::default(),
+                tutorial,
+                responding,
+                refused,
+                tabs,
+                switcher,
+                next_sub,
+                declared: RefCell::new(Vec::new()),
+            }),
+        };
         let weak = Rc::downgrade(&ws.shared);
-        *ws.shared.panel.asker.borrow_mut() = Some(Rc::new(move |w: &mut World, items: Vec<ItemId>| {
-            if let Some(shared) = weak.upgrade() {
-                Workspace { shared }.ask_delete(w, items);
-            }
-        }));
+        *ws.shared.panel.asker.borrow_mut() =
+            Some(Rc::new(move |w: &mut World, items: Vec<ItemId>| {
+                if let Some(shared) = weak.upgrade() {
+                    Workspace { shared }.ask_delete(w, items);
+                }
+            }));
         w.within(scope, |w| ws.listen(w));
-        // The components of the selected item: the action bar, Item controls and their choosers
-        // (`item`; they hear the Stage after the listener above, so the model is current).
-        item::install(w, scope, &ws.shared.model, &ws.shared.panel, &ws.shared.tabs);
-        // A program not responding is said by a notice of its own while it is (EL-46).
+        item::install(
+            w,
+            scope,
+            &ws.shared.model,
+            &ws.shared.panel,
+            &ws.shared.tabs,
+        );
         let (m, st) = (ws.shared.model.clone(), ws.shared.responding.clone());
         w.within(scope, |w| responding::follow(w, m, st));
-        // The interface's file picker, for components that ask Content for a file (`05u` #40).
         let opener = ws.clone();
-        let key = w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| opener.open_picker(w, ask)));
+        let key = w.set_file_picker(Rc::new(move |w: &mut World, ask: &PickerAsk| {
+            opener.open_picker(w, ask)
+        }));
         *ws.shared.picker_key.borrow_mut() = Some(key);
-        // The tutorial's target is found again at the end of each turn in which something ran,
-        // while a step names one (TU14, TU15): controls come and go with any change.
         let tracker = ws.clone();
         w.on_turn_end(Rc::new(move |w: &mut World| tracker.track_target(w)));
         ws
@@ -244,8 +280,11 @@ impl Workspace {
     /// Stage is asked for the cut-out over it only while it is found exactly once (TU13–TU15,
     /// TU22–TU24). Costs one emptiness test while no step names a target.
     pub fn track_target(&self, w: &mut World) {
-        // A step's target counts only on the practice workspace (TU15).
-        let target = w.with(self.shared.model.lesson, |l| l.as_ref().filter(|l| l.practice).and_then(|l| l.target.clone()));
+        let target = w.with(self.shared.model.lesson, |l| {
+            l.as_ref()
+                .filter(|l| l.practice)
+                .and_then(|l| l.target.clone())
+        });
         let st = &self.shared.tutorial;
         let found = match &target {
             Some(t) => tutorial::find(w, t),
@@ -258,10 +297,9 @@ impl Workspace {
             tutorial::Found::Once(n) => Some(n),
             _ => None,
         };
-        // The control's region as laid out (a moved control is followed, a turn late at most). A
-        // control built in this turn is laid out at its end, before anything is published: the
-        // next turn looks again, asked once per control.
-        let laid_out = n.and_then(|n| w.region_of(n)).filter(|r| r.2[2] > 0.0 || r.2[3] > 0.0);
+        let laid_out = n
+            .and_then(|n| w.region_of(n))
+            .filter(|r| r.2[2] > 0.0 || r.2[3] > 0.0);
         if let Some(n) = n
             && laid_out.is_none()
             && st.retried.get() != Some(n)
@@ -273,7 +311,6 @@ impl Workspace {
             st.highlighted.set(laid_out);
             w.highlight(laid_out);
         }
-        // A target first found is brought into view in the panels that scroll around it (TU14).
         if let Some(n) = n
             && laid_out.is_some()
             && st.scrolled.get() != Some(n)
@@ -284,15 +321,23 @@ impl Workspace {
         if n.is_none() {
             st.scrolled.set(None);
         }
-        // Assisted's gating (TU26–TU28): while the step waits in Assisted on the practice
-        // workspace and its target is found exactly once, only the target, the tutorial's card
-        // and the lesson's samples take input, beside what only navigates; lifted at once when
-        // the target is missing or doubled, in Free, after Close and off the practice workspace.
-        // Content tells the Stage only when the list changes.
-        let samples = n.and_then(|_| w.with(self.shared.model.lesson, |l| l.as_ref().filter(|l| l.mode == tutorial::Mode::Assisted && l.closed_summary.is_none()).map(|l| l.samples.clone())));
+        let samples = n.and_then(|_| {
+            w.with(self.shared.model.lesson, |l| {
+                l.as_ref()
+                    .filter(|l| l.mode == tutorial::Mode::Assisted && l.closed_summary.is_none())
+                    .map(|l| l.samples.clone())
+            })
+        });
         let allow = n.zip(samples).map(|(n, samples)| {
             let mut allow = vec![(w.rows.item[n as usize], Some(n))];
-            allow.extend(self.shared.declared.borrow().iter().filter(|(k, _, _)| *k == Kind::Tutorial).map(|&(_, i, _)| (i, None)));
+            allow.extend(
+                self.shared
+                    .declared
+                    .borrow()
+                    .iter()
+                    .filter(|(k, _, _)| *k == Kind::Tutorial)
+                    .map(|&(_, i, _)| (i, None)),
+            );
             allow.extend(samples.into_iter().map(|s| (s, None)));
             allow
         });
@@ -307,7 +352,12 @@ impl Workspace {
 
     /// As [`Workspace::ask_delete`], with program windows to close (the Stage's gathered
     /// selection, stage DS-48).
-    pub fn ask_delete_all(&self, w: &mut World, items: Vec<ItemId>, windows: Vec<lince_content::vocab::WindowId>) {
+    pub fn ask_delete_all(
+        &self,
+        w: &mut World,
+        items: Vec<ItemId>,
+        windows: Vec<lince_content::vocab::WindowId>,
+    ) {
         if let Some(d) = self.first(|k| k == Kind::DeleteDialog) {
             self.request_delete_all(w, d, items, windows);
         }
@@ -330,7 +380,12 @@ impl Workspace {
     }
 
     fn first(&self, f: impl Fn(Kind) -> bool) -> Option<ItemId> {
-        self.shared.declared.borrow().iter().find(|(k, _, _)| f(*k)).map(|(_, i, _)| *i)
+        self.shared
+            .declared
+            .borrow()
+            .iter()
+            .find(|(k, _, _)| f(*k))
+            .map(|(_, i, _)| *i)
     }
 
     /// Hears the Stage: edit mode, a selection to delete, a tooltip to show; and the commands that
@@ -347,25 +402,38 @@ impl Workspace {
                     w.set(m.zooms, z);
                 }
             }
-            ShellEvent::DeleteRequest { items, windows } => ws.ask_delete_all(w, items.clone(), windows.clone()),
-            // A group command the Stage refused: the panel says why (DS-50).
-            ShellEvent::CommandRefused { command: c, reason } if [command::GROUP, command::UNGROUP, command::DETACH].contains(c) => {
+            ShellEvent::DeleteRequest { items, windows } => {
+                ws.ask_delete_all(w, items.clone(), windows.clone())
+            }
+            ShellEvent::CommandRefused { command: c, reason }
+                if [command::GROUP, command::UNGROUP, command::DETACH].contains(c) =>
+            {
                 w.set(ws.shared.model.refused, Some(reason.clone()));
             }
-            // Any other refusal — a blocked start of 3D flight (stage DW-18) — says why in a notice
-            // that goes by itself (EL-50).
-            ShellEvent::CommandRefused { reason, .. } => refused::show(w, &ws.shared.refused, &ws.shared.model, reason.clone()),
-            // A notice whose window unmapped, a tab strip whose group ended: the Stage hid it,
-            // and it goes (EL-52, EL-55).
+            ShellEvent::CommandRefused { reason, .. } => {
+                refused::show(w, &ws.shared.refused, &ws.shared.model, reason.clone())
+            }
             ShellEvent::PopupDismissed { popup } => {
                 responding::dismissed(w, &ws.shared.responding, *popup);
                 tabs::dismissed(w, &ws.shared.tabs, *popup);
             }
-            // A compact group formed, changed or ended: its tabs follow (stage DS-87).
-            ShellEvent::TileGroup { workspace, group, members, active } => tabs::group(w, &ws.shared.tabs, &ws.shared.model, *workspace, *group, members, *active),
-            // The switcher's session opened, moved or closed: its list follows (stage DS-89).
-            ShellEvent::Switcher(ev) => switcher::event(w, &ws.shared.switcher, &ws.shared.model, ev),
-            // Where notices are made: the workspace each output shows.
+            ShellEvent::TileGroup {
+                workspace,
+                group,
+                members,
+                active,
+            } => tabs::group(
+                w,
+                &ws.shared.tabs,
+                &ws.shared.model,
+                *workspace,
+                *group,
+                members,
+                *active,
+            ),
+            ShellEvent::Switcher(ev) => {
+                switcher::event(w, &ws.shared.switcher, &ws.shared.model, ev)
+            }
             ShellEvent::WorkspaceShown { output, workspace } => {
                 let m = &ws.shared.model;
                 if w.with(m.shown, |s| s.get(output) != Some(workspace)) {
@@ -374,10 +442,16 @@ impl Workspace {
                     w.set(m.shown, s);
                 }
             }
-            // The Stage tells: the pointer entered a control with a tooltip (its text and whether
-            // it is anchored come with it), or it hid the one shown (stage DS-32).
-            ShellEvent::Tooltip { node, on, text, anchored, .. } => {
-                let Some(t) = ws.first(|k| k == Kind::Tooltip) else { return };
+            ShellEvent::Tooltip {
+                node,
+                on,
+                text,
+                anchored,
+                ..
+            } => {
+                let Some(t) = ws.first(|k| k == Kind::Tooltip) else {
+                    return;
+                };
                 let st = ws.shared.tooltip(w, t);
                 match (on, text) {
                     (true, Some(text)) => tooltip::show(w, &st, *node, text, *anchored, false),
@@ -399,8 +473,6 @@ impl Workspace {
             }
             _ => {}
         }));
-        // Keyboard focus is Content's call: a control reached by navigation shows its tooltip, and
-        // the tooltip shown for it leaves with the keyboard (TT2, TT11).
         let ws = self.clone();
         w.effect(move |w| {
             let now = w.focus_tracked();
@@ -413,18 +485,23 @@ impl Workspace {
             });
         });
         let ws = self.clone();
-        w.on_command(command::OPEN_OPERATION, Rc::new(move |w: &mut World, item, _seq| {
-            if let Some(p) = item.or_else(|| ws.first(|k| k == Kind::Palette)) {
-                ws.open_palette(w, p);
-            }
-        }));
+        w.on_command(
+            command::OPEN_OPERATION,
+            Rc::new(move |w: &mut World, item, _seq| {
+                if let Some(p) = item.or_else(|| ws.first(|k| k == Kind::Palette)) {
+                    ws.open_palette(w, p);
+                }
+            }),
+        );
         let ws = self.clone();
-        w.on_command(command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, item, _seq| {
-            if let Some(o) = item.or_else(|| ws.first(|k| matches!(k, Kind::Overview { .. }))) {
-                ws.open_overview(w, o);
-            }
-        }));
-        // The named event anything may send to open Overview (the Overview Sand's button).
+        w.on_command(
+            command::OPEN_OVERVIEW,
+            Rc::new(move |w: &mut World, item, _seq| {
+                if let Some(o) = item.or_else(|| ws.first(|k| matches!(k, Kind::Overview { .. }))) {
+                    ws.open_overview(w, o);
+                }
+            }),
+        );
         let ws = self.clone();
         let (root, opened) = (w.rt.root(), w.rt.event_name(overview::OPEN_EVENT));
         w.within(root, |w| {
@@ -434,18 +511,26 @@ impl Workspace {
                 }
             });
         });
-        // Four fingers up, or the command bound to it (stage DS-56): Overview closes — the one
-        // named, else every one open.
         let ws = self.clone();
-        w.on_command(command::CLOSE_OVERVIEW, Rc::new(move |w: &mut World, item, _seq| {
-            let all: Vec<ItemId> = match item {
-                Some(o) => vec![o],
-                None => ws.shared.declared.borrow().iter().filter(|(k, _, _)| matches!(k, Kind::Overview { .. })).map(|&(_, i, _)| i).collect(),
-            };
-            for o in all {
-                ws.close_overview(w, o);
-            }
-        }));
+        w.on_command(
+            command::CLOSE_OVERVIEW,
+            Rc::new(move |w: &mut World, item, _seq| {
+                let all: Vec<ItemId> = match item {
+                    Some(o) => vec![o],
+                    None => ws
+                        .shared
+                        .declared
+                        .borrow()
+                        .iter()
+                        .filter(|(k, _, _)| matches!(k, Kind::Overview { .. }))
+                        .map(|&(_, i, _)| i)
+                        .collect(),
+                };
+                for o in all {
+                    ws.close_overview(w, o);
+                }
+            }),
+        );
     }
 
     /// The notices of programs not responding (EL-46, EL-52).
@@ -480,14 +565,68 @@ impl Workspace {
     /// card. The Program seeds them into the saved scene as ordinary placements.
     pub fn defaults() -> Vec<DefaultElement> {
         vec![
-            DefaultElement { kind: Kind::CornerMark, title: "Show controls", placement: Placement::Pin { pin: BOTTOM_LEFT, size: [toolbar::CORNER, toolbar::CORNER] }, layer: layer::CORNER, show: Show::Always },
-            DefaultElement { kind: Kind::Toolbar, title: "Workspace controls", placement: Placement::Pin { pin: BOTTOM_LEFT, size: toolbar::SIZE }, layer: layer::CORNER, show: Show::RevealedBy(Kind::CornerMark, 1000) },
-            DefaultElement { kind: Kind::EditPanel, title: "Edit", placement: Placement::Fill(CoverRect::Usable), layer: layer::PANEL, show: Show::EditMode },
-            DefaultElement { kind: Kind::Palette, title: "Operation", placement: Placement::Fill(CoverRect::Usable), layer: layer::MENU, show: Show::OnRequest },
-            DefaultElement { kind: Kind::DeleteDialog, title: "Delete canvas items", placement: Placement::Fill(CoverRect::Output), layer: layer::TOOLTIP, show: Show::OnRequest },
-            DefaultElement { kind: Kind::Tooltip, title: "Tooltip", placement: Placement::Popup, layer: layer::TOOLTIP, show: Show::OnRequest },
-            DefaultElement { kind: Kind::Tutorial, title: "Tutorial", placement: Placement::Fill(CoverRect::Output), layer: layer::TUTORIAL, show: Show::Always },
-            DefaultElement { kind: Kind::Overview { monitor: None }, title: "Overview", placement: Placement::Fill(CoverRect::Output), layer: layer::PANEL, show: Show::OnRequest },
+            DefaultElement {
+                kind: Kind::CornerMark,
+                title: "Show controls",
+                placement: Placement::Pin {
+                    pin: BOTTOM_LEFT,
+                    size: [toolbar::CORNER, toolbar::CORNER],
+                },
+                layer: layer::CORNER,
+                show: Show::Always,
+            },
+            DefaultElement {
+                kind: Kind::Toolbar,
+                title: "Workspace controls",
+                placement: Placement::Pin {
+                    pin: BOTTOM_LEFT,
+                    size: toolbar::SIZE,
+                },
+                layer: layer::CORNER,
+                show: Show::RevealedBy(Kind::CornerMark, 1000),
+            },
+            DefaultElement {
+                kind: Kind::EditPanel,
+                title: "Edit",
+                placement: Placement::Fill(CoverRect::Usable),
+                layer: layer::PANEL,
+                show: Show::EditMode,
+            },
+            DefaultElement {
+                kind: Kind::Palette,
+                title: "Operation",
+                placement: Placement::Fill(CoverRect::Usable),
+                layer: layer::MENU,
+                show: Show::OnRequest,
+            },
+            DefaultElement {
+                kind: Kind::DeleteDialog,
+                title: "Delete canvas items",
+                placement: Placement::Fill(CoverRect::Output),
+                layer: layer::TOOLTIP,
+                show: Show::OnRequest,
+            },
+            DefaultElement {
+                kind: Kind::Tooltip,
+                title: "Tooltip",
+                placement: Placement::Popup,
+                layer: layer::TOOLTIP,
+                show: Show::OnRequest,
+            },
+            DefaultElement {
+                kind: Kind::Tutorial,
+                title: "Tutorial",
+                placement: Placement::Fill(CoverRect::Output),
+                layer: layer::TUTORIAL,
+                show: Show::Always,
+            },
+            DefaultElement {
+                kind: Kind::Overview { monitor: None },
+                title: "Overview",
+                placement: Placement::Fill(CoverRect::Output),
+                layer: layer::PANEL,
+                show: Show::OnRequest,
+            },
         ]
     }
 
@@ -499,7 +638,6 @@ impl Workspace {
         match d.placement {
             Placement::Pin { pin, .. } => w.pin(item, Some(pin)),
             Placement::Fill(rect) => w.fill(item, Some(rect)),
-            // Placed against its control each time it shows.
             Placement::Popup => return,
         }
         w.set_layer(item, d.layer);
@@ -550,8 +688,6 @@ impl Workspace {
 
     /// Edit mode changed on the Stage (what `ShellEvent::Mode` carries).
     pub fn set_edit_mode(&self, w: &mut World, on: bool) {
-        // The panel is built now, not when its demand has lasted (Content waits 100 ms): it takes
-        // the keyboard at once, and the Stage hit-tests its regions instead of its whole box.
         if on && let Some(panel) = self.first(|k| k == Kind::EditPanel) {
             w.build_item(panel);
         }
@@ -577,14 +713,25 @@ impl Workspace {
     }
 
     /// As [`Workspace::request_delete`], with program windows the dialog's Delete closes.
-    pub fn request_delete_all(&self, w: &mut World, item: ItemId, items: Vec<ItemId>, windows: Vec<lince_content::vocab::WindowId>) {
+    pub fn request_delete_all(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        items: Vec<ItemId>,
+        windows: Vec<lince_content::vocab::WindowId>,
+    ) {
         let st = self.shared.dialog(w, item);
         confirm::request_all(w, &st, &self.shared.model, items, windows);
     }
 
     /// Shows `text` as the tooltip `item` of control `n` (anchored: no time limit), as when the
     /// pointer enters the control (`ShellEvent::Tooltip`); `None` hides it from here.
-    pub fn tooltip(&self, w: &mut World, item: ItemId, shown: Option<(lince_content::rows::NodeIdx, &str, bool)>) {
+    pub fn tooltip(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        shown: Option<(lince_content::rows::NodeIdx, &str, bool)>,
+    ) {
         let st = self.shared.tooltip(w, item);
         match shown {
             Some((n, text, anchored)) => tooltip::show(w, &st, n, text, anchored, false),
@@ -593,7 +740,11 @@ impl Workspace {
     }
 
     /// The control the tooltip `item` names while it is shown.
-    pub fn tooltip_shown(&self, w: &mut World, item: ItemId) -> Option<lince_content::rows::NodeIdx> {
+    pub fn tooltip_shown(
+        &self,
+        w: &mut World,
+        item: ItemId,
+    ) -> Option<lince_content::rows::NodeIdx> {
         self.shared.tooltip(w, item).shown()
     }
 
@@ -603,10 +754,26 @@ impl Workspace {
     /// Content then opens the Stage's session for it.
     pub fn open_picker(&self, w: &mut World, ask: &PickerAsk) -> Option<ItemId> {
         let item = picker::take_id(w);
-        let (folders, model, key) = (self.shared.env.folders.clone(), self.shared.model.clone(), self.shared.picker_key.clone());
-        let st = self.shared.pickers.get_or_make(w, item, |w| picker::PickerState::new(w, ask.clone(), folders, model, key));
+        let (folders, model, key) = (
+            self.shared.env.folders.clone(),
+            self.shared.model.clone(),
+            self.shared.picker_key.clone(),
+        );
+        let st = self.shared.pickers.get_or_make(w, item, |w| {
+            picker::PickerState::new(w, ask.clone(), folders, model, key)
+        });
         st.item.set(item);
-        w.declare(item, picker::TITLE, picker::picker(st.clone()), DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: picker::NATURAL, layer: layer::TUTORIAL });
+        w.declare(
+            item,
+            picker::TITLE,
+            picker::picker(st.clone()),
+            DeclareAt {
+                workspace: 0,
+                pose: Pose::flat(0.0, 0.0),
+                size: picker::NATURAL,
+                layer: layer::TUTORIAL,
+            },
+        );
         w.fill(item, Some(CoverRect::Output));
         w.set_visible(item, Visible::Shown(true));
         w.build_item(item);
@@ -623,7 +790,22 @@ impl Workspace {
     /// previews under it, made the first time in Overview's workspace (EL-51).
     pub fn open_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);
-        let (monitor, workspace) = self.shared.declared.borrow().iter().find(|(_, i, _)| *i == item).map_or((None, 0), |&(k, _, ws)| (if let Kind::Overview { monitor } = k { monitor } else { None }, ws));
+        let (monitor, workspace) = self
+            .shared
+            .declared
+            .borrow()
+            .iter()
+            .find(|(_, i, _)| *i == item)
+            .map_or((None, 0), |&(k, _, ws)| {
+                (
+                    if let Kind::Overview { monitor } = k {
+                        monitor
+                    } else {
+                        None
+                    },
+                    ws,
+                )
+            });
         st.workspace.set(workspace);
         overview::open(w, &st, &self.shared.model, monitor);
     }
@@ -692,19 +874,25 @@ impl Shared {
     }
 
     fn dialog(&self, w: &mut World, item: ItemId) -> Rc<confirm::ConfirmState> {
-        let st = self.dialogs.get_or_make(w, item, confirm::ConfirmState::new);
+        let st = self
+            .dialogs
+            .get_or_make(w, item, confirm::ConfirmState::new);
         st.item.set(item);
         st
     }
 
     fn tooltip(&self, w: &mut World, item: ItemId) -> Rc<tooltip::TooltipState> {
-        let st = self.tooltips.get_or_make(w, item, tooltip::TooltipState::new);
+        let st = self
+            .tooltips
+            .get_or_make(w, item, tooltip::TooltipState::new);
         st.item.set(item);
         st
     }
 
     fn overview(&self, w: &mut World, item: ItemId) -> Rc<overview::OverviewState> {
-        let st = self.overviews.get_or_make(w, item, |_| overview::OverviewState::new());
+        let st = self
+            .overviews
+            .get_or_make(w, item, |_| overview::OverviewState::new());
         st.item.set(item);
         st
     }
@@ -726,7 +914,22 @@ mod tests {
         let toolbar = d.iter().find(|e| e.kind == Kind::Toolbar).unwrap();
         assert_eq!(toolbar.show, Show::RevealedBy(Kind::CornerMark, 1000));
         let panel = d.iter().find(|e| e.kind == Kind::EditPanel).unwrap();
-        assert_eq!((panel.placement, panel.show), (Placement::Fill(CoverRect::Usable), Show::EditMode));
-        assert!(matches!(toolbar.placement, Placement::Pin { pin: ScreenPin { anchor: [0.0, 1.0], .. }, .. }), "bottom-left");
+        assert_eq!(
+            (panel.placement, panel.show),
+            (Placement::Fill(CoverRect::Usable), Show::EditMode)
+        );
+        assert!(
+            matches!(
+                toolbar.placement,
+                Placement::Pin {
+                    pin: ScreenPin {
+                        anchor: [0.0, 1.0],
+                        ..
+                    },
+                    ..
+                }
+            ),
+            "bottom-left"
+        );
     }
 }

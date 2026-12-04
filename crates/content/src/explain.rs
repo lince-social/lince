@@ -40,7 +40,9 @@ pub struct Reports {
 
 impl std::fmt::Debug for Reports {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Reports").field("asked", &self.inner.borrow().asked.len()).finish()
+        f.debug_struct("Reports")
+            .field("asked", &self.inner.borrow().asked.len())
+            .finish()
     }
 }
 
@@ -64,10 +66,16 @@ impl World {
         let query = {
             let mut inner = reports.inner.borrow_mut();
             let items = &self.items;
-            inner.asked.retain(|i, _| *i == item || items.contains_key(i));
+            inner
+                .asked
+                .retain(|i, _| *i == item || items.contains_key(i));
             inner.next = inner.next.wrapping_add(1);
             let query = inner.next;
-            inner.asked.entry(item).or_insert(Asked { query, lines: None }).query = query;
+            inner
+                .asked
+                .entry(item)
+                .or_insert(Asked { query, lines: None })
+                .query = query;
             query
         };
         self.shell.push(ShellRequest::Explain { item, query });
@@ -90,16 +98,25 @@ impl World {
             }
         };
         self.track_signal(sig);
-        reports.inner.borrow().asked.get(&item).and_then(|a| a.lines.clone())
+        reports
+            .inner
+            .borrow()
+            .asked
+            .get(&item)
+            .and_then(|a| a.lines.clone())
     }
 
     /// Dynamics answered query `query` (`DynContentEvent::Influence`). An answer to a query that
     /// was asked again since is dropped: the newer one follows.
     pub fn influence_answer(&mut self, query: u32, lines: Box<[InfluenceLine]>) {
-        let Some(reports) = self.ext::<Reports>() else { return };
+        let Some(reports) = self.ext::<Reports>() else {
+            return;
+        };
         let sig = {
             let mut inner = reports.inner.borrow_mut();
-            let Some(asked) = inner.asked.values_mut().find(|a| a.query == query) else { return };
+            let Some(asked) = inner.asked.values_mut().find(|a| a.query == query) else {
+                return;
+            };
             if asked.lines.as_deref() == Some(&*lines) {
                 return;
             }
@@ -114,7 +131,12 @@ impl World {
     /// The owner item and the owner's key of Area `area`, once the Stage has named it
     /// (`UiEvent::AreaOf`): what a report shows instead of the number.
     pub fn area_owner(&self, area: AreaId) -> Option<(ItemId, u32)> {
-        self.placed.iter().find_map(|(owner, o)| o.areas.iter().find(|(_, named)| named.1 == area).map(|(key, _)| (*owner, *key)))
+        self.placed.iter().find_map(|(owner, o)| {
+            o.areas
+                .iter()
+                .find(|(_, named)| named.1 == area)
+                .map(|(key, _)| (*owner, *key))
+        })
     }
 }
 
@@ -123,7 +145,11 @@ mod tests {
     use super::*;
 
     fn line(area: AreaId, influence: Influence) -> InfluenceLine {
-        InfluenceLine { area, influence, inside: true }
+        InfluenceLine {
+            area,
+            influence,
+            inside: true,
+        }
     }
 
     #[test]
@@ -131,20 +157,34 @@ mod tests {
         let mut w = crate::world::tests::world();
         assert_eq!(w.influence(7), None, "never asked");
         w.explain(7);
-        let asked = |w: &World| w.shell.iter().filter_map(|r| if let ShellRequest::Explain { item, query } = r { Some((*item, *query)) } else { None }).collect::<Vec<_>>();
+        let asked = |w: &World| {
+            w.shell
+                .iter()
+                .filter_map(|r| {
+                    if let ShellRequest::Explain { item, query } = r {
+                        Some((*item, *query))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
         assert_eq!(asked(&w), vec![(7, 1)]);
         assert_eq!(w.influence(7), None, "no answer yet");
         w.influence_answer(1, vec![line(3, Influence::Active)].into());
-        assert_eq!(w.influence(7).as_deref(), Some(&[line(3, Influence::Active)][..]));
-        // Asked again: the last answer stays until the new one comes; the old query's late answer
-        // is dropped.
+        assert_eq!(
+            w.influence(7).as_deref(),
+            Some(&[line(3, Influence::Active)][..])
+        );
         w.explain(7);
         assert_eq!(asked(&w), vec![(7, 1), (7, 2)]);
         w.influence_answer(1, Box::default());
         assert_eq!(w.influence(7).map(|l| l.len()), Some(1));
         w.influence_answer(2, vec![line(3, Influence::OutOfReach)].into());
-        assert_eq!(w.influence(7).as_deref(), Some(&[line(3, Influence::OutOfReach)][..]));
-        // An element that is no body: no lines, which is an answer.
+        assert_eq!(
+            w.influence(7).as_deref(),
+            Some(&[line(3, Influence::OutOfReach)][..])
+        );
         w.explain(9);
         w.influence_answer(3, Box::default());
         assert_eq!(w.influence(9).map(|l| l.len()), Some(0));

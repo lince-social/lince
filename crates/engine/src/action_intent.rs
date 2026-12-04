@@ -1,19 +1,4 @@
 // non-lean-yet
-// Scope: const MAX_IDENTIFIER_BYTES, const MAX_CHALLENGE_BYTES, const MAX_ACTION_BYTES, const
-//   MAX_ACTION_BASE64_BYTES.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 294, 307, 340,
-//   436, 439, 440, 450.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 152, 252,
-//   259, 488, 492, 496, 503, 507.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 152, 252, 259, 488, 492, 496, 503, 507.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 84, 105, 187, 317.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 26, 53.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   17, 26, 36, 40, 44, 48, 53, 55, 67, 70, 74, 78, 84, 105, 187, 317.
 
 use std::collections::HashSet;
 
@@ -35,7 +20,8 @@ pub fn payload_requests_karma_preview(payload: &str) -> bool {
     if payload.len() > MAX_ACTION_BASE64_BYTES {
         return false;
     }
-    B64.decode(payload).ok()
+    B64.decode(payload)
+        .ok()
         .and_then(|bytes| serde_json::from_slice::<Action>(&bytes).ok())
         .is_some_and(|action| matches!(action, Action::PreviewKarmaProposal { .. }))
 }
@@ -336,7 +322,12 @@ impl Engine {
         verified: VerifiedActionIntent,
     ) -> Result<ActionOutcome, EngineError> {
         if let Action::Location { request } = verified.action {
-            return self.access_scope(false, self.location_request(request, Some(&verified.person_uid))).await;
+            return self
+                .access_scope(
+                    false,
+                    self.location_request(request, Some(&verified.person_uid)),
+                )
+                .await;
         }
         if matches!(&verified.action, Action::PreviewKarmaProposal { .. }) {
             return self.act_verified_preview(verified).await;
@@ -345,16 +336,29 @@ impl Engine {
             .await
     }
 
-    async fn act_verified_preview(&self, verified: VerifiedActionIntent) -> Result<ActionOutcome, EngineError> {
-        let authorization = self.access_scope(true, async {
-            let mut tx = self.store.pool.begin().await?;
-            self.require_login_on(&mut tx).await?;
-            tx.commit().await?;
-            self.authorize_action(&verified.action, Some(&verified.person_uid)).await
-        }).await;
+    async fn act_verified_preview(
+        &self,
+        verified: VerifiedActionIntent,
+    ) -> Result<ActionOutcome, EngineError> {
+        let authorization = self
+            .access_scope(true, async {
+                let mut tx = self.store.pool.begin().await?;
+                self.require_login_on(&mut tx).await?;
+                tx.commit().await?;
+                self.authorize_action(&verified.action, Some(&verified.person_uid))
+                    .await
+            })
+            .await;
         let mut result = match authorization {
             Ok(()) => match verified.action {
-                Action::PreviewKarmaProposal { request } => self.preview_karma_proposal(request, Some(verified.person_uid.clone()), nucleus::execution::now()).await,
+                Action::PreviewKarmaProposal { request } => {
+                    self.preview_karma_proposal(
+                        request,
+                        Some(verified.person_uid.clone()),
+                        nucleus::execution::now(),
+                    )
+                    .await
+                }
                 _ => return Err(invalid_intent("Verified preview has another Action kind")),
             },
             Err(error) => Err(error),
@@ -364,26 +368,52 @@ impl Engine {
                 let mut tx = self.store.pool.begin().await?;
                 self.require_login_on(&mut tx).await?;
                 tx.commit().await?;
-                self.require_permission(Some(&verified.person_uid), "record:read").await?;
-                self.require_permission(Some(&verified.person_uid), "frequency:read").await?;
+                self.require_permission(Some(&verified.person_uid), "record:read")
+                    .await?;
+                self.require_permission(Some(&verified.person_uid), "frequency:read")
+                    .await?;
                 if let Ok(report) = &mut result {
-                    self.refuse_unreadable(Some(&verified.person_uid), &report.required_reads).await?;
-                    report.source_current = self.store.state_hash().await?.as_str() == report.source;
+                    self.refuse_unreadable(Some(&verified.person_uid), &report.required_reads)
+                        .await?;
+                    report.source_current =
+                        self.store.state_hash().await?.as_str() == report.source;
                 }
                 Ok::<_, EngineError>(())
-            }.await;
+            }
+            .await;
             if let Err(error) = access {
                 result = Err(error);
             }
             let result = result.and_then(|report| {
-                Ok(ActionOutcome { data: Some(serde_json::to_value(report).map_err(EngineError::Json)?), ..Default::default() })
+                Ok(ActionOutcome {
+                    data: Some(serde_json::to_value(report).map_err(EngineError::Json)?),
+                    ..Default::default()
+                })
             });
             match &result {
-                Ok(_) => store::action_intents::mark_committed(&self.store.pool, &verified.intent_uid, &[], nucleus::execution::now()).await?,
-                Err(error) => store::action_intents::mark_failed(&self.store.pool, &verified.intent_uid, error.code(), &error.to_string(), nucleus::execution::now()).await?,
+                Ok(_) => {
+                    store::action_intents::mark_committed(
+                        &self.store.pool,
+                        &verified.intent_uid,
+                        &[],
+                        nucleus::execution::now(),
+                    )
+                    .await?
+                }
+                Err(error) => {
+                    store::action_intents::mark_failed(
+                        &self.store.pool,
+                        &verified.intent_uid,
+                        error.code(),
+                        &error.to_string(),
+                        nucleus::execution::now(),
+                    )
+                    .await?
+                }
             }
             result
-        }).await
+        })
+        .await
     }
 
     async fn act_verified_inner(

@@ -11,12 +11,16 @@ use std::sync::Mutex;
 
 use smithay::reexports::wayland_server::backend::ClientId as WlClientId;
 use smithay::reexports::wayland_server::protocol::wl_data_device::{self, WlDataDevice};
-use smithay::reexports::wayland_server::protocol::wl_data_device_manager::{self, DndAction, WlDataDeviceManager};
+use smithay::reexports::wayland_server::protocol::wl_data_device_manager::{
+    self, DndAction, WlDataDeviceManager,
+};
 use smithay::reexports::wayland_server::protocol::wl_data_offer::{self, WlDataOffer};
 use smithay::reexports::wayland_server::protocol::wl_data_source::{self, WlDataSource};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum};
-use smithay::utils::{Serial, SERIAL_COUNTER};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
+use smithay::utils::{SERIAL_COUNTER, Serial};
 use smithay::wayland::compositor;
 use smithay::wayland::selection::SelectionTarget;
 
@@ -76,19 +80,34 @@ struct CanvasSource {
 
 enum DragTarget {
     None,
-    Program { surface: WlSurface, offers: Vec<WlDataOffer> },
+    Program {
+        surface: WlSurface,
+        offers: Vec<WlDataOffer>,
+    },
     /// An X11 window, through XDND (`xdnd.rs`, X-10).
-    X11 { surface: WlSurface },
+    X11 {
+        surface: WlSurface,
+    },
     Canvas,
 }
 
 enum Dropped {
-    Program { offers: Vec<WlDataOffer> },
-    Canvas { source: WlDataSource },
+    Program {
+        offers: Vec<WlDataOffer>,
+    },
+    Canvas {
+        source: WlDataSource,
+    },
     /// On an X11 window, until its `XdndFinished`: the program's source, or native content's.
-    X11 { source: Option<WlDataSource>, canvas: bool },
+    X11 {
+        source: Option<WlDataSource>,
+        canvas: bool,
+    },
     /// An X11 program's drag on the canvas, until the Stage has read it: the action it took.
-    CanvasX11 { mime_types: Vec<String>, action: DropAction },
+    CanvasX11 {
+        mime_types: Vec<String>,
+        action: DropAction,
+    },
 }
 
 /// `wl_data_source` user data.
@@ -107,10 +126,16 @@ pub(crate) struct OfferData {
 }
 
 enum OfferKind {
-    Selection { generation: u64 },
-    Drag { source: Option<WlDataSource> },
+    Selection {
+        generation: u64,
+    },
+    Drag {
+        source: Option<WlDataSource>,
+    },
     /// An offer of native content: what the program chooses and asks for goes to the Stage.
-    Canvas { surface: Option<SurfaceId> },
+    Canvas {
+        surface: Option<SurfaceId>,
+    },
     /// An offer of an X11 program's drag: what the program chooses goes to the X11 source
     /// (`XdndStatus`), what it reads is converted from `XdndSelection`.
     X11,
@@ -128,7 +153,15 @@ struct OfferInner {
 
 impl OfferInner {
     fn new(mime_types: Vec<String>, source_actions: DndAction) -> Self {
-        Self { mime_types, source_actions, accepted: None, chosen: DndAction::empty(), active: true, dropped: false, finished: false }
+        Self {
+            mime_types,
+            source_actions,
+            accepted: None,
+            chosen: DndAction::empty(),
+            active: true,
+            dropped: false,
+            finished: false,
+        }
     }
 }
 
@@ -137,10 +170,13 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn source_info(source: &WlDataSource) -> (Vec<String>, DndAction) {
-    source.data::<SourceData>().map(|d| {
-        let s = lock(&d.0);
-        (s.mime_types.clone(), s.actions)
-    }).unwrap_or((Vec::new(), DndAction::empty()))
+    source
+        .data::<SourceData>()
+        .map(|d| {
+            let s = lock(&d.0);
+            (s.mime_types.clone(), s.actions)
+        })
+        .unwrap_or((Vec::new(), DndAction::empty()))
 }
 
 /// The action a drop performs: the target's preference when the source allows it, else copy,
@@ -149,7 +185,10 @@ fn choose(available: DndAction, preferred: DndAction) -> DndAction {
     if !preferred.is_empty() && available.contains(preferred) {
         return preferred;
     }
-    [DndAction::Copy, DndAction::Move, DndAction::Ask].into_iter().find(|a| available.contains(*a)).unwrap_or(DndAction::empty())
+    [DndAction::Copy, DndAction::Move, DndAction::Ask]
+        .into_iter()
+        .find(|a| available.contains(*a))
+        .unwrap_or(DndAction::empty())
 }
 
 fn dnd_of(a: DropAction) -> DndAction {
@@ -178,8 +217,6 @@ fn single_action(a: DndAction) -> bool {
 }
 
 impl State {
-    // ── the clipboard ──────────────────────────────────────────────────────────────────────
-
     fn clipboard_types(&self) -> Option<Vec<String>> {
         match &self.dd.clipboard {
             Clipboard::Empty => None,
@@ -194,12 +231,22 @@ impl State {
             device.selection(None);
             return;
         };
-        let Some(client) = device.client() else { return };
+        let Some(client) = device.client() else {
+            return;
+        };
         let data = OfferData {
-            kind: OfferKind::Selection { generation: self.dd.generation },
+            kind: OfferKind::Selection {
+                generation: self.dd.generation,
+            },
             inner: Mutex::new(OfferInner::new(mime_types.clone(), DndAction::empty())),
         };
-        let Ok(offer) = client.create_resource::<WlDataOffer, OfferData, State>(&self.dh, device.version(), data) else { return };
+        let Ok(offer) = client.create_resource::<WlDataOffer, OfferData, State>(
+            &self.dh,
+            device.version(),
+            data,
+        ) else {
+            return;
+        };
         device.data_offer(&offer);
         for m in mime_types {
             offer.offer(m);
@@ -208,7 +255,12 @@ impl State {
     }
 
     fn devices_of(&self, client: &WlClientId) -> Vec<WlDataDevice> {
-        self.dd.devices.iter().filter(|d| d.client().is_some_and(|c| c.id() == *client)).cloned().collect()
+        self.dd
+            .devices
+            .iter()
+            .filter(|d| d.client().is_some_and(|c| c.id() == *client))
+            .cloned()
+            .collect()
     }
 
     /// The keyboard went to another client: its devices get the clipboard (`02e` §10.2).
@@ -247,7 +299,10 @@ impl State {
             _ => self.x11_offer_selection(SelectionKind::Clipboard, types.clone()),
         }
         if report {
-            self.emit(Event::SelectionChanged { kind: SelectionKind::Clipboard, mime_types: types });
+            self.emit(Event::SelectionChanged {
+                kind: SelectionKind::Clipboard,
+                mime_types: types,
+            });
         }
     }
 
@@ -256,7 +311,11 @@ impl State {
     }
 
     /// The caller reads the clipboard: a program's or an X11 program's.
-    pub(crate) fn request_clipboard(&mut self, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+    pub(crate) fn request_clipboard(
+        &mut self,
+        mime_type: String,
+        fd: OwnedFd,
+    ) -> Result<(), SelectionError> {
         match &self.dd.clipboard {
             Clipboard::Program(s) if source_info(s).0.contains(&mime_type) => {
                 s.send(mime_type, fd.as_fd());
@@ -265,7 +324,9 @@ impl State {
             Clipboard::X11(m) if m.contains(&mime_type) => {
                 let handle = self.loop_handle.clone();
                 match self.xwm.as_mut() {
-                    Some(wm) => wm.send_selection(SelectionTarget::Clipboard, mime_type, fd, handle).map_err(|_| SelectionError::Unavailable),
+                    Some(wm) => wm
+                        .send_selection(SelectionTarget::Clipboard, mime_type, fd, handle)
+                        .map_err(|_| SelectionError::Unavailable),
                     None => Err(SelectionError::Unavailable),
                 }
             }
@@ -277,7 +338,11 @@ impl State {
     pub(crate) fn clipboard_to_x11(&mut self, mime_type: String, fd: OwnedFd) {
         match &self.dd.clipboard {
             Clipboard::Program(s) => s.send(mime_type, fd.as_fd()),
-            Clipboard::Native(_) => self.emit(Event::SelectionRequested { kind: SelectionKind::Clipboard, mime_type, fd }),
+            Clipboard::Native(_) => self.emit(Event::SelectionRequested {
+                kind: SelectionKind::Clipboard,
+                mime_type,
+                fd,
+            }),
             _ => {}
         }
     }
@@ -294,14 +359,19 @@ impl State {
             }
             Clipboard::Native(m) => {
                 if m.contains(&mime_type) {
-                    self.emit(Event::SelectionRequested { kind: SelectionKind::Clipboard, mime_type, fd });
+                    self.emit(Event::SelectionRequested {
+                        kind: SelectionKind::Clipboard,
+                        mime_type,
+                        fd,
+                    });
                 }
             }
             Clipboard::X11(m) => {
                 if m.contains(&mime_type) {
                     let handle = self.loop_handle.clone();
                     if let Some(wm) = self.xwm.as_mut() {
-                        let _ = wm.send_selection(SelectionTarget::Clipboard, mime_type, fd, handle);
+                        let _ =
+                            wm.send_selection(SelectionTarget::Clipboard, mime_type, fd, handle);
                     }
                 }
             }
@@ -309,22 +379,33 @@ impl State {
         }
     }
 
-    // ── drag-and-drop ──────────────────────────────────────────────────────────────────────
-
     pub(crate) fn drag_active(&self) -> bool {
         self.dd.drag.is_some()
     }
 
-    fn start_drag(&mut self, device: &WlDataDevice, source: Option<WlDataSource>, origin: WlSurface, icon: Option<WlSurface>, serial: Serial) {
-        // A drag answers a press or touch the program got: Smithay's implicit grab carries its
-        // serial.
+    fn start_drag(
+        &mut self,
+        device: &WlDataDevice,
+        source: Option<WlDataSource>,
+        origin: WlSurface,
+        icon: Option<WlSurface>,
+        serial: Serial,
+    ) {
         let ptr = self.seat.get_pointer();
         let by_pointer = ptr.as_ref().is_some_and(|p| p.has_grab(serial));
         let touch_slot = match by_pointer {
             true => None,
-            false => self.seat.get_touch().filter(|t| t.has_grab(serial)).and_then(|t| t.grab_start_data()).map(|g| i32::from(g.slot) as u32),
+            false => self
+                .seat
+                .get_touch()
+                .filter(|t| t.has_grab(serial))
+                .and_then(|t| t.grab_start_data())
+                .map(|g| i32::from(g.slot) as u32),
         };
-        if (!by_pointer && touch_slot.is_none()) || self.dd.drag.is_some() || !origin.id().same_client_as(&device.id()) {
+        if (!by_pointer && touch_slot.is_none())
+            || self.dd.drag.is_some()
+            || !origin.id().same_client_as(&device.id())
+        {
             if let Some(s) = source {
                 s.cancelled();
             }
@@ -333,7 +414,10 @@ impl State {
         if let Some(icon) = &icon
             && compositor::give_role(icon, DND_ICON_ROLE).is_err()
         {
-            device.post_error(wl_data_device::Error::Role, "the drag icon already has another role");
+            device.post_error(
+                wl_data_device::Error::Role,
+                "the drag icon already has another role",
+            );
             return;
         }
         let icon = icon.as_ref().and_then(State::id_of);
@@ -342,46 +426,95 @@ impl State {
         {
             r.role = Some(Role::DragIcon);
         }
-        let mime_types = source.as_ref().map(|s| source_info(s).0).unwrap_or_default();
+        let mime_types = source
+            .as_ref()
+            .map(|s| source_info(s).0)
+            .unwrap_or_default();
         if let Some(ptr) = ptr.filter(|_| by_pointer) {
-            // Programs see no pointer while the drag runs; the press that began it ends here.
             ptr.unset_grab(self, SERIAL_COUNTER.next_serial(), 0);
             let location = ptr.current_location();
-            ptr.motion(self, None, &smithay::input::pointer::MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: 0 });
+            ptr.motion(
+                self,
+                None,
+                &smithay::input::pointer::MotionEvent {
+                    location,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: 0,
+                },
+            );
             ptr.frame(self);
             self.pointer_target = None;
         }
         let origin_id = State::id_of(&origin);
         self.dd.canvas_accept = None;
-        self.dd.drag = Some(Drag { source, canvas: None, origin: Some(origin), target: DragTarget::None, touch_slot, x11: false });
-        self.emit(Event::DragStarted { mime_types, icon, origin: origin_id });
+        self.dd.drag = Some(Drag {
+            source,
+            canvas: None,
+            origin: Some(origin),
+            target: DragTarget::None,
+            touch_slot,
+            x11: false,
+        });
+        self.emit(Event::DragStarted {
+            mime_types,
+            icon,
+            origin: origin_id,
+        });
     }
 
     /// Native content starts a drag that programs may take (`05d` §11); see
     /// [`crate::Compositor::start_canvas_drag`].
-    pub(crate) fn start_canvas_drag(&mut self, mime_types: Vec<String>, actions: &[DropAction], touch_slot: Option<u32>) -> bool {
-        let actions = actions.iter().fold(DndAction::empty(), |a, b| a | dnd_of(*b));
-        if self.dd.drag.is_some() || self.is_locked() || mime_types.is_empty() || actions.is_empty() {
+    pub(crate) fn start_canvas_drag(
+        &mut self,
+        mime_types: Vec<String>,
+        actions: &[DropAction],
+        touch_slot: Option<u32>,
+    ) -> bool {
+        let actions = actions
+            .iter()
+            .fold(DndAction::empty(), |a, b| a | dnd_of(*b));
+        if self.dd.drag.is_some() || self.is_locked() || mime_types.is_empty() || actions.is_empty()
+        {
             return false;
         }
         if touch_slot.is_none()
             && let Some(ptr) = self.seat.get_pointer()
         {
-            // Programs see no pointer while the drag runs, as in a program's drag.
             let location = ptr.current_location();
-            ptr.motion(self, None, &smithay::input::pointer::MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: 0 });
+            ptr.motion(
+                self,
+                None,
+                &smithay::input::pointer::MotionEvent {
+                    location,
+                    serial: SERIAL_COUNTER.next_serial(),
+                    time: 0,
+                },
+            );
             ptr.frame(self);
             self.pointer_target = None;
             self.refresh_constraints();
         }
         self.dd.canvas_accept = None;
-        self.dd.drag = Some(Drag { source: None, canvas: Some(CanvasSource { mime_types, actions }), origin: None, target: DragTarget::None, touch_slot, x11: false });
+        self.dd.drag = Some(Drag {
+            source: None,
+            canvas: Some(CanvasSource {
+                mime_types,
+                actions,
+            }),
+            origin: None,
+            target: DragTarget::None,
+            touch_slot,
+            x11: false,
+        });
         true
     }
 
     /// A drag runs and the pointer moves it.
     pub(crate) fn drag_by_pointer(&self) -> bool {
-        self.dd.drag.as_ref().is_some_and(|d| d.touch_slot.is_none())
+        self.dd
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.touch_slot.is_none())
     }
 
     /// The touch point that moves the drag, if a touch began it.
@@ -392,9 +525,13 @@ impl State {
     /// The Stage's pointer target during a drag: a program surface, or nothing (the canvas).
     pub(crate) fn drag_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         let target = target.and_then(|(id, p)| self.wl(id).map(|s| (s, p)));
-        let Some(drag) = self.dd.drag.as_ref() else { return };
+        let Some(drag) = self.dd.drag.as_ref() else {
+            return;
+        };
         let same = match (&drag.target, &target) {
-            (DragTarget::Program { surface, .. } | DragTarget::X11 { surface }, Some((s, _))) => surface == s,
+            (DragTarget::Program { surface, .. } | DragTarget::X11 { surface }, Some((s, _))) => {
+                surface == s
+            }
             (DragTarget::Canvas, None) => true,
             _ => false,
         };
@@ -402,7 +539,11 @@ impl State {
         if same {
             match (&drag.target, &target) {
                 (DragTarget::Program { surface, .. }, Some((_, p))) => {
-                    for d in surface.client().map(|c| self.devices_of(&c.id())).unwrap_or_default() {
+                    for d in surface
+                        .client()
+                        .map(|c| self.devices_of(&c.id()))
+                        .unwrap_or_default()
+                    {
                         d.motion(time_ms, p[0], p[1]);
                     }
                 }
@@ -415,7 +556,11 @@ impl State {
         } else {
             self.drag_leave();
             match target {
-                Some((surface, p)) if State::id_of(&surface).is_some_and(|id| self.is_x11_surface(id)) => self.drag_enter_x11(surface, p),
+                Some((surface, p))
+                    if State::id_of(&surface).is_some_and(|id| self.is_x11_surface(id)) =>
+                {
+                    self.drag_enter_x11(surface, p)
+                }
                 Some((surface, p)) => self.drag_enter_program(surface, p),
                 None => self.drag_enter_canvas(),
             }
@@ -423,14 +568,15 @@ impl State {
                 self.xdnd_in_status();
             }
         }
-        // An X11 program's drag: its source keeps asking, and hears the new target's choice.
         if x11 {
             self.xdnd_nudge();
         }
     }
 
     fn drag_leave(&mut self) {
-        let Some(drag) = self.dd.drag.as_mut() else { return };
+        let Some(drag) = self.dd.drag.as_mut() else {
+            return;
+        };
         let old = std::mem::replace(&mut drag.target, DragTarget::None);
         if let DragTarget::X11 { .. } = old {
             self.xdnd_leave();
@@ -451,7 +597,9 @@ impl State {
     }
 
     fn drag_enter_program(&mut self, surface: WlSurface, p: [f64; 2]) {
-        let Some(drag) = self.dd.drag.as_ref() else { return };
+        let Some(drag) = self.dd.drag.as_ref() else {
+            return;
+        };
         if drag.canvas.is_some() {
             self.canvas_drag_enter(surface, p);
             return;
@@ -461,8 +609,11 @@ impl State {
             return;
         }
         let source = drag.source.clone();
-        // Without a source, only the program that began the drag hears of it.
-        let reaches = source.is_some() || drag.origin.as_ref().is_some_and(|o| o.id().same_client_as(&surface.id()));
+        let reaches = source.is_some()
+            || drag
+                .origin
+                .as_ref()
+                .is_some_and(|o| o.id().same_client_as(&surface.id()));
         if let Some(s) = &source {
             s.target(None);
             if s.version() >= 3 {
@@ -472,11 +623,25 @@ impl State {
         let mut offers = Vec::new();
         if reaches && let Some(client) = surface.client() {
             let serial = SERIAL_COUNTER.next_serial();
-            let (mime_types, actions) = source.as_ref().map(source_info).unwrap_or((Vec::new(), DndAction::empty()));
+            let (mime_types, actions) = source
+                .as_ref()
+                .map(source_info)
+                .unwrap_or((Vec::new(), DndAction::empty()));
             for d in self.devices_of(&client.id()) {
                 let offer = source.as_ref().and_then(|s| {
-                    let data = OfferData { kind: OfferKind::Drag { source: Some(s.clone()) }, inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)) };
-                    client.create_resource::<WlDataOffer, OfferData, State>(&self.dh, d.version(), data).ok()
+                    let data = OfferData {
+                        kind: OfferKind::Drag {
+                            source: Some(s.clone()),
+                        },
+                        inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)),
+                    };
+                    client
+                        .create_resource::<WlDataOffer, OfferData, State>(
+                            &self.dh,
+                            d.version(),
+                            data,
+                        )
+                        .ok()
                 });
                 if let Some(o) = &offer {
                     d.data_offer(o);
@@ -500,9 +665,16 @@ impl State {
     /// and actions are the program's source's or native content's; a drag without a source
     /// offers nothing outside its own program.
     fn drag_enter_x11(&mut self, surface: WlSurface, p: [f64; 2]) {
-        let Some(drag) = self.dd.drag.as_mut() else { return };
-        let x11_types = drag.x11.then(|| self.xdnd.as_ref().and_then(|x| x.in_types())).flatten();
-        let Some(drag) = self.dd.drag.as_mut() else { return };
+        let Some(drag) = self.dd.drag.as_mut() else {
+            return;
+        };
+        let x11_types = drag
+            .x11
+            .then(|| self.xdnd.as_ref().and_then(|x| x.in_types()))
+            .flatten();
+        let Some(drag) = self.dd.drag.as_mut() else {
+            return;
+        };
         let offer = match (&drag.source, &drag.canvas, x11_types) {
             (Some(s), _, _) => Some(source_info(s)),
             (None, Some(c), _) => Some((c.mime_types.clone(), c.actions)),
@@ -519,7 +691,11 @@ impl State {
         let id = State::id_of(&surface);
         drag.target = DragTarget::X11 { surface };
         if canvas {
-            self.emit(Event::CanvasDragTarget { surface: id, mime_type: None, action: None });
+            self.emit(Event::CanvasDragTarget {
+                surface: id,
+                mime_type: None,
+                action: None,
+            });
         }
         if let (Some(id), Some((mime_types, actions))) = (id, offer)
             && !mime_types.is_empty()
@@ -530,9 +706,17 @@ impl State {
 
     /// What the X11 window under a drag said of it (its `XdndStatus`): the program that drags,
     /// or the Stage for native content, hears it as from a Wayland target.
-    pub(crate) fn drag_x11_status(&mut self, surface: SurfaceId, mime_type: Option<String>, action: Option<DropAction>) {
-        let Some(drag) = self.dd.drag.as_ref() else { return };
-        if !matches!(&drag.target, DragTarget::X11 { surface: s } if State::id_of(s) == Some(surface)) {
+    pub(crate) fn drag_x11_status(
+        &mut self,
+        surface: SurfaceId,
+        mime_type: Option<String>,
+        action: Option<DropAction>,
+    ) {
+        let Some(drag) = self.dd.drag.as_ref() else {
+            return;
+        };
+        if !matches!(&drag.target, DragTarget::X11 { surface: s } if State::id_of(s) == Some(surface))
+        {
             return;
         }
         if let Some(s) = &drag.source {
@@ -543,7 +727,11 @@ impl State {
         }
         let (canvas, x11) = (drag.canvas.is_some(), drag.x11);
         if canvas {
-            self.emit(Event::CanvasDragTarget { surface: Some(surface), mime_type, action });
+            self.emit(Event::CanvasDragTarget {
+                surface: Some(surface),
+                mime_type,
+                action,
+            });
         }
         if x11 {
             self.xdnd_in_status();
@@ -553,8 +741,13 @@ impl State {
     /// The X11 window a drag was dropped on has its data (its `XdndFinished`): the program that
     /// dragged, or the Stage for native content (a move removes what moved), hears the end.
     pub(crate) fn drag_x11_finished(&mut self, performed: bool, action: Option<DropAction>) {
-        let Some(Dropped::X11 { source, canvas }) = self.dd.dropped.take_if(|d| matches!(d, Dropped::X11 { .. })) else { return };
-        // An X11 program's drag onto another X11 window: the source hears the target's end.
+        let Some(Dropped::X11 { source, canvas }) = self
+            .dd
+            .dropped
+            .take_if(|d| matches!(d, Dropped::X11 { .. }))
+        else {
+            return;
+        };
         if source.is_none() && !canvas && self.xdnd_in_types().is_some() {
             self.xdnd_in_finish(performed, action.filter(|_| performed));
             return;
@@ -567,7 +760,9 @@ impl State {
             }
         }
         if canvas {
-            self.emit(Event::CanvasDragFinished { action: action.filter(|_| performed) });
+            self.emit(Event::CanvasDragFinished {
+                action: action.filter(|_| performed),
+            });
         }
     }
 
@@ -603,8 +798,13 @@ impl State {
         if let Some(client) = surface.client() {
             let serial = SERIAL_COUNTER.next_serial();
             for d in self.devices_of(&client.id()) {
-                let data = OfferData { kind: OfferKind::X11, inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)) };
-                let offer = client.create_resource::<WlDataOffer, OfferData, State>(&self.dh, d.version(), data).ok();
+                let data = OfferData {
+                    kind: OfferKind::X11,
+                    inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)),
+                };
+                let offer = client
+                    .create_resource::<WlDataOffer, OfferData, State>(&self.dh, d.version(), data)
+                    .ok();
                 if let Some(o) = &offer {
                     d.data_offer(o);
                     for m in &mime_types {
@@ -631,8 +831,19 @@ impl State {
             return;
         }
         self.dd.canvas_accept = None;
-        self.dd.drag = Some(Drag { source: None, canvas: None, origin: self.wl(origin), target: DragTarget::None, touch_slot: None, x11: true });
-        self.emit(Event::DragStarted { mime_types, icon: None, origin: Some(origin) });
+        self.dd.drag = Some(Drag {
+            source: None,
+            canvas: None,
+            origin: self.wl(origin),
+            target: DragTarget::None,
+            touch_slot: None,
+            x11: true,
+        });
+        self.emit(Event::DragStarted {
+            mime_types,
+            icon: None,
+            origin: Some(origin),
+        });
     }
 
     /// What the target under an X11 program's drag chose: an action when it takes the data.
@@ -643,11 +854,19 @@ impl State {
                 let d = o.data::<OfferData>()?;
                 let i = lock(&d.inner);
                 i.accepted.as_ref()?;
-                if o.version() < 3 { Some(DropAction::Copy) } else { drop_action(i.chosen) }
+                if o.version() < 3 {
+                    Some(DropAction::Copy)
+                } else {
+                    drop_action(i.chosen)
+                }
             }),
             DragTarget::Canvas => {
                 let types = self.xdnd_in_types().unwrap_or_default();
-                self.dd.canvas_accept.as_ref().filter(|(m, _)| types.contains(m)).map(|(_, a)| *a)
+                self.dd
+                    .canvas_accept
+                    .as_ref()
+                    .filter(|(m, _)| types.contains(m))
+                    .map(|(_, a)| *a)
             }
             DragTarget::X11 { .. } => self.xdnd_out_choice(),
             DragTarget::None => None,
@@ -660,11 +879,17 @@ impl State {
         if self.dd.drag.as_ref().is_some_and(|d| d.x11) {
             self.drag_leave();
             self.dd.drag = None;
-            self.emit(Event::DragEnded { target: None, validated: false });
+            self.emit(Event::DragEnded {
+                target: None,
+                validated: false,
+            });
         }
         let ours = match &self.dd.dropped {
             Some(Dropped::CanvasX11 { .. }) => true,
-            Some(Dropped::Program { offers }) => offers.iter().any(|o| o.data::<OfferData>().is_some_and(|d| matches!(d.kind, OfferKind::X11))),
+            Some(Dropped::Program { offers }) => offers.iter().any(|o| {
+                o.data::<OfferData>()
+                    .is_some_and(|d| matches!(d.kind, OfferKind::X11))
+            }),
             _ => false,
         };
         if ours {
@@ -675,14 +900,27 @@ impl State {
     /// Native content's drag over a program: each of its data devices gets an offer of the
     /// canvas's types and actions.
     fn canvas_drag_enter(&mut self, surface: WlSurface, p: [f64; 2]) {
-        let Some((mime_types, actions)) = self.dd.drag.as_ref().and_then(|d| d.canvas.as_ref()).map(|c| (c.mime_types.clone(), c.actions)) else { return };
+        let Some((mime_types, actions)) = self
+            .dd
+            .drag
+            .as_ref()
+            .and_then(|d| d.canvas.as_ref())
+            .map(|c| (c.mime_types.clone(), c.actions))
+        else {
+            return;
+        };
         let target = State::id_of(&surface);
         let mut offers = Vec::new();
         if let Some(client) = surface.client() {
             let serial = SERIAL_COUNTER.next_serial();
             for d in self.devices_of(&client.id()) {
-                let data = OfferData { kind: OfferKind::Canvas { surface: target }, inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)) };
-                let offer = client.create_resource::<WlDataOffer, OfferData, State>(&self.dh, d.version(), data).ok();
+                let data = OfferData {
+                    kind: OfferKind::Canvas { surface: target },
+                    inner: Mutex::new(OfferInner::new(mime_types.clone(), actions)),
+                };
+                let offer = client
+                    .create_resource::<WlDataOffer, OfferData, State>(&self.dh, d.version(), data)
+                    .ok();
                 if let Some(o) = &offer {
                     d.data_offer(o);
                     for m in &mime_types {
@@ -699,20 +937,28 @@ impl State {
         if let Some(drag) = self.dd.drag.as_mut() {
             drag.target = DragTarget::Program { surface, offers };
         }
-        // Nothing is chosen yet over this program.
-        self.emit(Event::CanvasDragTarget { surface: target, mime_type: None, action: None });
+        self.emit(Event::CanvasDragTarget {
+            surface: target,
+            mime_type: None,
+            action: None,
+        });
     }
 
     fn drag_enter_canvas(&mut self) {
         let accept = self.dd.canvas_accept.clone();
-        let Some(drag) = self.dd.drag.as_mut() else { return };
+        let Some(drag) = self.dd.drag.as_mut() else {
+            return;
+        };
         drag.target = DragTarget::Canvas;
         if drag.x11 {
             return;
         }
         if drag.canvas.is_some() {
-            // Native content back over the canvas: the Stage's own target.
-            self.emit(Event::CanvasDragTarget { surface: None, mime_type: None, action: None });
+            self.emit(Event::CanvasDragTarget {
+                surface: None,
+                mime_type: None,
+                action: None,
+            });
             return;
         }
         if let Some(s) = &drag.source {
@@ -729,7 +975,12 @@ impl State {
     /// program that drags when the pointer is over the canvas.
     pub(crate) fn set_canvas_accept(&mut self, accept: Option<(String, DropAction)>) {
         self.dd.canvas_accept = accept;
-        if self.dd.drag.as_ref().is_some_and(|d| matches!(d.target, DragTarget::Canvas)) {
+        if self
+            .dd
+            .drag
+            .as_ref()
+            .is_some_and(|d| matches!(d.target, DragTarget::Canvas))
+        {
             self.drag_enter_canvas();
             self.xdnd_in_status();
         }
@@ -737,12 +988,17 @@ impl State {
 
     /// The button that held the drag was released.
     pub(crate) fn drag_drop(&mut self) {
-        let Some(drag) = self.dd.drag.take() else { return };
+        let Some(drag) = self.dd.drag.take() else {
+            return;
+        };
         match drag.target {
             DragTarget::Program { surface, offers } => {
                 let target = State::id_of(&surface);
                 let validated = match &drag.source {
-                    None if drag.canvas.is_none() && !drag.x11 => drag.origin.as_ref().is_some_and(|o| o.id().same_client_as(&surface.id())),
+                    None if drag.canvas.is_none() && !drag.x11 => drag
+                        .origin
+                        .as_ref()
+                        .is_some_and(|o| o.id().same_client_as(&surface.id())),
                     _ => offers.iter().any(|o| {
                         o.data::<OfferData>().is_some_and(|d| {
                             let i = lock(&d.inner);
@@ -750,7 +1006,10 @@ impl State {
                         })
                     }),
                 };
-                let devices = surface.client().map(|c| self.devices_of(&c.id())).unwrap_or_default();
+                let devices = surface
+                    .client()
+                    .map(|c| self.devices_of(&c.id()))
+                    .unwrap_or_default();
                 if validated {
                     for d in &devices {
                         d.drop();
@@ -793,7 +1052,10 @@ impl State {
                     {
                         s.dnd_drop_performed();
                     }
-                    self.dd.dropped = Some(Dropped::X11 { source: drag.source, canvas: drag.canvas.is_some() });
+                    self.dd.dropped = Some(Dropped::X11 {
+                        source: drag.source,
+                        canvas: drag.canvas.is_some(),
+                    });
                     if drag.x11 {
                         self.xdnd_in_dropped();
                     }
@@ -813,13 +1075,26 @@ impl State {
                 match accept.filter(|(m, _)| mime_types.contains(m)) {
                     Some((mime_type, action)) => {
                         self.xdnd_in_dropped();
-                        self.dd.dropped = Some(Dropped::CanvasX11 { mime_types: mime_types.clone(), action });
-                        self.emit(Event::DragEnded { target: None, validated: true });
-                        self.emit(Event::CanvasDrop { mime_types, mime_type, action });
+                        self.dd.dropped = Some(Dropped::CanvasX11 {
+                            mime_types: mime_types.clone(),
+                            action,
+                        });
+                        self.emit(Event::DragEnded {
+                            target: None,
+                            validated: true,
+                        });
+                        self.emit(Event::CanvasDrop {
+                            mime_types,
+                            mime_type,
+                            action,
+                        });
                     }
                     None => {
                         self.xdnd_in_finish(false, None);
-                        self.emit(Event::DragEnded { target: None, validated: false });
+                        self.emit(Event::DragEnded {
+                            target: None,
+                            validated: false,
+                        });
                     }
                 }
             }
@@ -834,14 +1109,24 @@ impl State {
                             source.dnd_drop_performed();
                         }
                         self.dd.dropped = Some(Dropped::Canvas { source });
-                        self.emit(Event::DragEnded { target: None, validated: true });
-                        self.emit(Event::CanvasDrop { mime_types, mime_type, action });
+                        self.emit(Event::DragEnded {
+                            target: None,
+                            validated: true,
+                        });
+                        self.emit(Event::CanvasDrop {
+                            mime_types,
+                            mime_type,
+                            action,
+                        });
                     }
                     (source, _, _) => {
                         if let Some(s) = source {
                             s.cancelled();
                         }
-                        self.emit(Event::DragEnded { target: None, validated: false });
+                        self.emit(Event::DragEnded {
+                            target: None,
+                            validated: false,
+                        });
                     }
                 }
             }
@@ -852,7 +1137,10 @@ impl State {
                 if drag.x11 {
                     self.xdnd_in_finish(false, None);
                 }
-                self.emit(Event::DragEnded { target: None, validated: false });
+                self.emit(Event::DragEnded {
+                    target: None,
+                    validated: false,
+                });
             }
         }
     }
@@ -875,21 +1163,30 @@ impl State {
                 s.cancelled();
             }
             if drag.x11 {
-                // The X11 source holds its own grab: it is refused and lets go at its release.
                 self.xdnd_in_refuse();
             }
-            self.emit(Event::DragEnded { target: None, validated: false });
+            self.emit(Event::DragEnded {
+                target: None,
+                validated: false,
+            });
         }
     }
 
     /// The Stage reads the data of a drop on the canvas (more than one type may be read).
-    pub(crate) fn canvas_drop_receive(&mut self, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
-        if matches!(&self.dd.dropped, Some(Dropped::CanvasX11 { mime_types, .. }) if mime_types.contains(&mime_type)) {
+    pub(crate) fn canvas_drop_receive(
+        &mut self,
+        mime_type: String,
+        fd: OwnedFd,
+    ) -> Result<(), SelectionError> {
+        if matches!(&self.dd.dropped, Some(Dropped::CanvasX11 { mime_types, .. }) if mime_types.contains(&mime_type))
+        {
             self.xdnd_fetch(&mime_type, fd);
             return Ok(());
         }
         match &self.dd.dropped {
-            Some(Dropped::Canvas { source }) if source.is_alive() && source_info(source).0.contains(&mime_type) => {
+            Some(Dropped::Canvas { source })
+                if source.is_alive() && source_info(source).0.contains(&mime_type) =>
+            {
                 source.send(mime_type, fd.as_fd());
                 Ok(())
             }
@@ -899,7 +1196,11 @@ impl State {
 
     /// The Stage has the data of a drop on the canvas: the program that dragged is told.
     pub(crate) fn canvas_drop_finish(&mut self) {
-        if let Some(Dropped::CanvasX11 { action, .. }) = self.dd.dropped.take_if(|d| matches!(d, Dropped::CanvasX11 { .. })) {
+        if let Some(Dropped::CanvasX11 { action, .. }) = self
+            .dd
+            .dropped
+            .take_if(|d| matches!(d, Dropped::CanvasX11 { .. }))
+        {
             self.xdnd_in_finish(true, Some(action));
             return;
         }
@@ -916,30 +1217,59 @@ impl State {
             self.dd.clipboard = Clipboard::Empty;
             self.set_clipboard(Clipboard::Empty, true);
         }
-        if self.dd.drag.as_ref().is_some_and(|d| d.source.as_ref() == Some(source)) {
+        if self
+            .dd
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.source.as_ref() == Some(source))
+        {
             self.drag_leave();
             self.dd.drag = None;
-            self.emit(Event::DragEnded { target: None, validated: false });
+            self.emit(Event::DragEnded {
+                target: None,
+                validated: false,
+            });
         }
-        if matches!(&self.dd.dropped, Some(Dropped::Canvas { source: s }) | Some(Dropped::X11 { source: Some(s), .. }) if s == source) {
+        if matches!(&self.dd.dropped, Some(Dropped::Canvas { source: s }) | Some(Dropped::X11 { source: Some(s), .. }) if s == source)
+        {
             self.dd.dropped = None;
         }
     }
 }
 
-// ── protocol ─────────────────────────────────────────────────────────────────────────────────
-
 impl GlobalDispatch<WlDataDeviceManager, ()> for State {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<WlDataDeviceManager>, _: &(), init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<WlDataDeviceManager>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
         init.init(resource, ());
     }
 }
 
 impl Dispatch<WlDataDeviceManager, ()> for State {
-    fn request(state: &mut Self, client: &Client, _: &WlDataDeviceManager, request: wl_data_device_manager::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        _: &WlDataDeviceManager,
+        request: wl_data_device_manager::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         match request {
             wl_data_device_manager::Request::CreateDataSource { id } => {
-                init.init(id, SourceData(Mutex::new(SourceInner { mime_types: Vec::new(), actions: DndAction::empty(), used: false })));
+                init.init(
+                    id,
+                    SourceData(Mutex::new(SourceInner {
+                        mime_types: Vec::new(),
+                        actions: DndAction::empty(),
+                        used: false,
+                    })),
+                );
             }
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
                 let device = init.init(id, ());
@@ -954,7 +1284,15 @@ impl Dispatch<WlDataDeviceManager, ()> for State {
 }
 
 impl Dispatch<WlDataSource, SourceData> for State {
-    fn request(_: &mut Self, _: &Client, source: &WlDataSource, request: wl_data_source::Request, data: &SourceData, _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        source: &WlDataSource,
+        request: wl_data_source::Request,
+        data: &SourceData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         let mut s = lock(&data.0);
         match request {
             wl_data_source::Request::Offer { mime_type } => {
@@ -964,8 +1302,14 @@ impl Dispatch<WlDataSource, SourceData> for State {
             }
             wl_data_source::Request::SetActions { dnd_actions } => match dnd_actions {
                 WEnum::Value(a) if !s.used => s.actions = a,
-                WEnum::Value(_) => source.post_error(wl_data_source::Error::InvalidSource, "set_actions after the source was used"),
-                WEnum::Unknown(_) => source.post_error(wl_data_source::Error::InvalidActionMask, "unknown drag-and-drop action"),
+                WEnum::Value(_) => source.post_error(
+                    wl_data_source::Error::InvalidSource,
+                    "set_actions after the source was used",
+                ),
+                WEnum::Unknown(_) => source.post_error(
+                    wl_data_source::Error::InvalidActionMask,
+                    "unknown drag-and-drop action",
+                ),
             },
             _ => {}
         }
@@ -978,10 +1322,15 @@ impl Dispatch<WlDataSource, SourceData> for State {
 
 /// Marks a source used; false (and a protocol error) if it was already.
 fn take_source(device: &WlDataDevice, source: &WlDataSource) -> bool {
-    let Some(d) = source.data::<SourceData>() else { return false };
+    let Some(d) = source.data::<SourceData>() else {
+        return false;
+    };
     let mut s = lock(&d.0);
     if s.used {
-        device.post_error(wl_data_device::Error::UsedSource, "the source was already used");
+        device.post_error(
+            wl_data_device::Error::UsedSource,
+            "the source was already used",
+        );
         return false;
     }
     s.used = true;
@@ -989,9 +1338,22 @@ fn take_source(device: &WlDataDevice, source: &WlDataSource) -> bool {
 }
 
 impl Dispatch<WlDataDevice, ()> for State {
-    fn request(state: &mut Self, client: &Client, device: &WlDataDevice, request: wl_data_device::Request, _: &(), _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        device: &WlDataDevice,
+        request: wl_data_device::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         match request {
-            wl_data_device::Request::StartDrag { source, origin, icon, serial } => {
+            wl_data_device::Request::StartDrag {
+                source,
+                origin,
+                icon,
+                serial,
+            } => {
                 if let Some(s) = &source
                     && !take_source(device, s)
                 {
@@ -1000,7 +1362,6 @@ impl Dispatch<WlDataDevice, ()> for State {
                 state.start_drag(device, source, origin, icon, Serial::from(serial));
             }
             wl_data_device::Request::SetSelection { source, .. } => {
-                // Only the program with the keyboard sets the clipboard (`02e` §10.2).
                 if state.dd.focus.as_ref() != Some(&client.id()) {
                     if let Some(s) = source {
                         s.cancelled();
@@ -1025,13 +1386,27 @@ impl Dispatch<WlDataDevice, ()> for State {
 }
 
 impl Dispatch<WlDataOffer, OfferData> for State {
-    fn request(state: &mut Self, _: &Client, offer: &WlDataOffer, request: wl_data_offer::Request, data: &OfferData, _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        offer: &WlDataOffer,
+        request: wl_data_offer::Request,
+        data: &OfferData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         match (&data.kind, request) {
-            (OfferKind::Selection { generation }, wl_data_offer::Request::Receive { mime_type, fd }) => {
+            (
+                OfferKind::Selection { generation },
+                wl_data_offer::Request::Receive { mime_type, fd },
+            ) => {
                 state.clipboard_offer_receive(*generation, mime_type, fd);
             }
             (OfferKind::Selection { .. }, wl_data_offer::Request::Finish) => {
-                offer.post_error(wl_data_offer::Error::InvalidFinish, "finish on a selection offer");
+                offer.post_error(
+                    wl_data_offer::Error::InvalidFinish,
+                    "finish on a selection offer",
+                );
             }
             (OfferKind::Drag { source }, wl_data_offer::Request::Accept { mime_type, .. }) => {
                 let mut i = lock(&data.inner);
@@ -1046,19 +1421,36 @@ impl Dispatch<WlDataOffer, OfferData> for State {
             }
             (OfferKind::Drag { source }, wl_data_offer::Request::Receive { mime_type, fd }) => {
                 let i = lock(&data.inner);
-                if (i.active || i.dropped) && i.mime_types.contains(&mime_type)
+                if (i.active || i.dropped)
+                    && i.mime_types.contains(&mime_type)
                     && let Some(s) = source.as_ref().filter(|s| s.is_alive())
                 {
                     s.send(mime_type, fd.as_fd());
                 }
             }
-            (OfferKind::Drag { source }, wl_data_offer::Request::SetActions { dnd_actions, preferred_action }) => {
-                let (WEnum::Value(actions), WEnum::Value(preferred)) = (dnd_actions, preferred_action) else {
-                    offer.post_error(wl_data_offer::Error::InvalidActionMask, "unknown drag-and-drop action");
+            (
+                OfferKind::Drag { source },
+                wl_data_offer::Request::SetActions {
+                    dnd_actions,
+                    preferred_action,
+                },
+            ) => {
+                let (WEnum::Value(actions), WEnum::Value(preferred)) =
+                    (dnd_actions, preferred_action)
+                else {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidActionMask,
+                        "unknown drag-and-drop action",
+                    );
                     return;
                 };
-                if !single_action(preferred) || (!preferred.is_empty() && !actions.contains(preferred)) {
-                    offer.post_error(wl_data_offer::Error::InvalidAction, "the preferred action is not one of the actions");
+                if !single_action(preferred)
+                    || (!preferred.is_empty() && !actions.contains(preferred))
+                {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidAction,
+                        "the preferred action is not one of the actions",
+                    );
                     return;
                 }
                 let mut i = lock(&data.inner);
@@ -1082,15 +1474,35 @@ impl Dispatch<WlDataOffer, OfferData> for State {
                 i.accepted = mime_type.filter(|m| i.mime_types.contains(m));
                 let (mime_type, action) = (i.accepted.clone(), drop_action(i.chosen));
                 drop(i);
-                state.emit(Event::CanvasDragTarget { surface: *surface, mime_type, action });
+                state.emit(Event::CanvasDragTarget {
+                    surface: *surface,
+                    mime_type,
+                    action,
+                });
             }
-            (OfferKind::Canvas { surface }, wl_data_offer::Request::SetActions { dnd_actions, preferred_action }) => {
-                let (WEnum::Value(actions), WEnum::Value(preferred)) = (dnd_actions, preferred_action) else {
-                    offer.post_error(wl_data_offer::Error::InvalidActionMask, "unknown drag-and-drop action");
+            (
+                OfferKind::Canvas { surface },
+                wl_data_offer::Request::SetActions {
+                    dnd_actions,
+                    preferred_action,
+                },
+            ) => {
+                let (WEnum::Value(actions), WEnum::Value(preferred)) =
+                    (dnd_actions, preferred_action)
+                else {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidActionMask,
+                        "unknown drag-and-drop action",
+                    );
                     return;
                 };
-                if !single_action(preferred) || (!preferred.is_empty() && !actions.contains(preferred)) {
-                    offer.post_error(wl_data_offer::Error::InvalidAction, "the preferred action is not one of the actions");
+                if !single_action(preferred)
+                    || (!preferred.is_empty() && !actions.contains(preferred))
+                {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidAction,
+                        "the preferred action is not one of the actions",
+                    );
                     return;
                 }
                 let mut i = lock(&data.inner);
@@ -1105,27 +1517,34 @@ impl Dispatch<WlDataOffer, OfferData> for State {
                 let (mime_type, active) = (i.accepted.clone(), i.active && !i.dropped);
                 drop(i);
                 if active {
-                    state.emit(Event::CanvasDragTarget { surface: *surface, mime_type, action: drop_action(chosen) });
+                    state.emit(Event::CanvasDragTarget {
+                        surface: *surface,
+                        mime_type,
+                        action: drop_action(chosen),
+                    });
                 }
             }
             (OfferKind::Canvas { .. }, wl_data_offer::Request::Receive { mime_type, fd }) => {
                 let i = lock(&data.inner);
                 if (i.active || i.dropped) && i.mime_types.contains(&mime_type) {
                     drop(i);
-                    // The Stage's worker writes the data and closes the descriptor.
                     state.emit(Event::CanvasDragSend { mime_type, fd });
                 }
             }
             (OfferKind::Canvas { .. }, wl_data_offer::Request::Finish) => {
                 let mut i = lock(&data.inner);
                 if !i.dropped || i.finished || i.accepted.is_none() || i.chosen.is_empty() {
-                    offer.post_error(wl_data_offer::Error::InvalidFinish, "finish without an accepted drop");
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidFinish,
+                        "finish without an accepted drop",
+                    );
                     return;
                 }
                 i.finished = true;
                 let action = drop_action(i.chosen);
                 drop(i);
-                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+                {
                     state.dd.dropped = None;
                 }
                 state.emit(Event::CanvasDragFinished { action });
@@ -1139,13 +1558,29 @@ impl Dispatch<WlDataOffer, OfferData> for State {
                 drop(i);
                 state.xdnd_in_status();
             }
-            (OfferKind::X11, wl_data_offer::Request::SetActions { dnd_actions, preferred_action }) => {
-                let (WEnum::Value(actions), WEnum::Value(preferred)) = (dnd_actions, preferred_action) else {
-                    offer.post_error(wl_data_offer::Error::InvalidActionMask, "unknown drag-and-drop action");
+            (
+                OfferKind::X11,
+                wl_data_offer::Request::SetActions {
+                    dnd_actions,
+                    preferred_action,
+                },
+            ) => {
+                let (WEnum::Value(actions), WEnum::Value(preferred)) =
+                    (dnd_actions, preferred_action)
+                else {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidActionMask,
+                        "unknown drag-and-drop action",
+                    );
                     return;
                 };
-                if !single_action(preferred) || (!preferred.is_empty() && !actions.contains(preferred)) {
-                    offer.post_error(wl_data_offer::Error::InvalidAction, "the preferred action is not one of the actions");
+                if !single_action(preferred)
+                    || (!preferred.is_empty() && !actions.contains(preferred))
+                {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidAction,
+                        "the preferred action is not one of the actions",
+                    );
                     return;
                 }
                 let mut i = lock(&data.inner);
@@ -1169,14 +1604,22 @@ impl Dispatch<WlDataOffer, OfferData> for State {
             }
             (OfferKind::X11, wl_data_offer::Request::Finish) => {
                 let mut i = lock(&data.inner);
-                if !i.dropped || i.finished || i.accepted.is_none() || (offer.version() >= 3 && i.chosen.is_empty()) {
-                    offer.post_error(wl_data_offer::Error::InvalidFinish, "finish without an accepted drop");
+                if !i.dropped
+                    || i.finished
+                    || i.accepted.is_none()
+                    || (offer.version() >= 3 && i.chosen.is_empty())
+                {
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidFinish,
+                        "finish without an accepted drop",
+                    );
                     return;
                 }
                 i.finished = true;
                 let action = drop_action(i.chosen).or(Some(DropAction::Copy));
                 drop(i);
-                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+                {
                     state.dd.dropped = None;
                 }
                 state.xdnd_in_finish(true, action);
@@ -1184,7 +1627,10 @@ impl Dispatch<WlDataOffer, OfferData> for State {
             (OfferKind::Drag { source }, wl_data_offer::Request::Finish) => {
                 let mut i = lock(&data.inner);
                 if !i.dropped || i.finished || i.accepted.is_none() || i.chosen.is_empty() {
-                    offer.post_error(wl_data_offer::Error::InvalidFinish, "finish without an accepted drop");
+                    offer.post_error(
+                        wl_data_offer::Error::InvalidFinish,
+                        "finish without an accepted drop",
+                    );
                     return;
                 }
                 i.finished = true;
@@ -1192,7 +1638,8 @@ impl Dispatch<WlDataOffer, OfferData> for State {
                 if let Some(s) = source.as_ref().filter(|s| s.is_alive() && s.version() >= 3) {
                     s.dnd_finished();
                 }
-                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+                if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+                {
                     state.dd.dropped = None;
                 }
             }
@@ -1203,11 +1650,10 @@ impl Dispatch<WlDataOffer, OfferData> for State {
     fn destroyed(state: &mut Self, _: WlClientId, offer: &WlDataOffer, data: &OfferData) {
         if let OfferKind::X11 = &data.kind {
             let i = lock(&data.inner);
-            // Dropped but never finished: before version 3 the end of the transfer (a copy);
-            // later, the program gave up.
             let ended = (i.dropped && !i.finished).then(|| offer.version() < 3);
             drop(i);
-            if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+            if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+            {
                 state.dd.dropped = None;
             }
             if let Some(copied) = ended {
@@ -1217,11 +1663,16 @@ impl Dispatch<WlDataOffer, OfferData> for State {
         }
         if let OfferKind::Canvas { .. } = &data.kind {
             let i = lock(&data.inner);
-            // Dropped but never finished: before version 3 letting go of the offer is the end of
-            // the transfer (a copy); later, the program gave up.
-            let ended = (i.dropped && !i.finished).then(|| if offer.version() < 3 { Some(DropAction::Copy) } else { None });
+            let ended = (i.dropped && !i.finished).then(|| {
+                if offer.version() < 3 {
+                    Some(DropAction::Copy)
+                } else {
+                    None
+                }
+            });
             drop(i);
-            if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+            if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+            {
                 state.dd.dropped = None;
             }
             if let Some(action) = ended {
@@ -1229,11 +1680,12 @@ impl Dispatch<WlDataOffer, OfferData> for State {
             }
             return;
         }
-        let OfferKind::Drag { source } = &data.kind else { return };
+        let OfferKind::Drag { source } = &data.kind else {
+            return;
+        };
         let i = lock(&data.inner);
-        // Dropped but never finished: a target without `finish` (before version 3) is done when
-        // it lets go of the offer; a newer one gave up.
-        if i.dropped && !i.finished
+        if i.dropped
+            && !i.finished
             && let Some(s) = source.as_ref().filter(|s| s.is_alive())
         {
             if offer.version() < 3 {
@@ -1245,7 +1697,8 @@ impl Dispatch<WlDataOffer, OfferData> for State {
             }
         }
         drop(i);
-        if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer)) {
+        if matches!(&state.dd.dropped, Some(Dropped::Program { offers }) if offers.contains(offer))
+        {
             state.dd.dropped = None;
         }
     }

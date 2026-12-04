@@ -12,8 +12,8 @@
 //! titles and terminals' cells. Nothing is rebuilt, no focus moves, and text without such
 //! characters is not touched.
 
-use crate::rows::{dirty, NodeIdx};
-use crate::text::late::{needs_late_face, LateLoader};
+use crate::rows::{NodeIdx, dirty};
+use crate::text::late::{LateLoader, needs_late_face};
 use crate::world::World;
 use lince_wire::ItemId;
 
@@ -32,7 +32,6 @@ impl World {
         let db = self.text.db.clone();
         self.job(
             move || match loader() {
-                // Set from the worker: the raster worker finds the face before Content names it.
                 Some(face) => {
                     let _ = db.set_late(face);
                     true
@@ -54,8 +53,13 @@ impl World {
         if !self.text.take_late_face() {
             return;
         }
-        // Labels and code lines: their cached layout holds the missing-glyph boxes.
-        let mut nodes: Vec<NodeIdx> = self.rows.text.iter().filter(|(n, td)| self.rows.is_live(**n) && needs_late_face(&td.text)).map(|(n, _)| *n).collect();
+        let mut nodes: Vec<NodeIdx> = self
+            .rows
+            .text
+            .iter()
+            .filter(|(n, td)| self.rows.is_live(**n) && needs_late_face(&td.text))
+            .map(|(n, _)| *n)
+            .collect();
         nodes.sort_unstable();
         for n in nodes {
             if let Some(td) = self.rows.text.get_mut(&n) {
@@ -66,18 +70,27 @@ impl World {
             if self.owners.contains_key(&n) {
                 self.paint_dirty.insert(n);
             }
-            self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+            self.rows
+                .mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
             self.layout_dirty.insert(item);
             self.hit_dirty.insert(item);
         }
-        // Fields: the paragraphs laid out are of the old fonts. A field that is composing holds
-        // such characters in its preedit, not yet in its text.
-        let mut fields: Vec<NodeIdx> = self.fields.iter().filter(|(n, fs)| self.rows.is_live(**n) && (fs.field.is_composing() || needs_late_face(fs.field.text()))).map(|(n, _)| *n).collect();
+        let mut fields: Vec<NodeIdx> = self
+            .fields
+            .iter()
+            .filter(|(n, fs)| {
+                self.rows.is_live(**n)
+                    && (fs.field.is_composing() || needs_late_face(fs.field.text()))
+            })
+            .map(|(n, _)| *n)
+            .collect();
         fields.sort_unstable();
         for n in fields {
             let item = self.rows.item[n as usize];
             let rows = {
-                let Some(fs) = self.fields.get_mut(&n) else { continue };
+                let Some(fs) = self.fields.get_mut(&n) else {
+                    continue;
+                };
                 fs.field.area_mut().fonts_changed();
                 if fs.rows.is_none() {
                     let _ = fs.field.area_mut().take_changes();
@@ -85,7 +98,6 @@ impl World {
                 fs.rows.is_some()
             };
             if rows {
-                // A multi-line field: its paragraphs are rows of their own.
                 crate::field_rows::sync(self, n);
             } else {
                 self.rows.mark(n, dirty::MEASURE);
@@ -93,8 +105,12 @@ impl World {
                 self.paint_dirty.insert(n);
             }
         }
-        // Summary titles are drawn from the item's title.
-        let mut titled: Vec<ItemId> = self.items.values().filter(|it| needs_late_face(&it.title)).map(|it| it.id).collect();
+        let mut titled: Vec<ItemId> = self
+            .items
+            .values()
+            .filter(|it| needs_late_face(&it.title))
+            .map(|it| it.id)
+            .collect();
         titled.sort_unstable();
         for id in titled {
             if let Some(it) = self.items.get_mut(&id) {
@@ -102,13 +118,16 @@ impl World {
                 self.items_dirty.insert(id);
             }
         }
-        // Terminals: the cells looked up without the face are looked up again, and every row is
-        // drawn again (a row lists the glyphs it uses).
         if !self.term_tables.is_empty() {
             for table in self.term_tables.values_mut() {
                 table.forget_late();
             }
-            let mut rows: Vec<NodeIdx> = self.term_rows.keys().copied().filter(|&n| self.rows.is_live(n)).collect();
+            let mut rows: Vec<NodeIdx> = self
+                .term_rows
+                .keys()
+                .copied()
+                .filter(|&n| self.rows.is_live(n))
+                .collect();
             rows.sort_unstable();
             for n in rows {
                 self.paint_dirty.insert(n);
@@ -123,11 +142,14 @@ mod tests {
     use crate::style::{LayoutStyle, TextStyle};
     use crate::text::face_from_bytes;
     use std::rc::Rc;
-    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     /// A face with symbols the test World's face lacks, standing in for the CJK face.
-    const SYMBOLS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"));
+    const SYMBOLS: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"
+    ));
 
     /// A label with Kana asks for the face once; when the job lands the face is registered, the
     /// label's layout is dropped for a new one and a Latin label keeps its own.
@@ -142,25 +164,47 @@ mod tests {
         }));
         let nodes = Rc::new(std::cell::RefCell::new(Vec::new()));
         let made = nodes.clone();
-        w.add_item(1, "t", Rc::new(move |w: &mut World, _item, root| {
-            let st = TextStyle { face: 0, size: 14.0, line_height: 1.2, colour: 0xFFFF_FFFF };
-            let kana = w.label(root, LayoutStyle::default(), st, "かな");
-            let latin = w.label(root, LayoutStyle::default(), st, "plain");
-            made.borrow_mut().extend([kana, latin]);
-        }));
+        w.add_item(
+            1,
+            "t",
+            Rc::new(move |w: &mut World, _item, root| {
+                let st = TextStyle {
+                    face: 0,
+                    size: 14.0,
+                    line_height: 1.2,
+                    colour: 0xFFFF_FFFF,
+                };
+                let kana = w.label(root, LayoutStyle::default(), st, "かな");
+                let latin = w.label(root, LayoutStyle::default(), st, "plain");
+                made.borrow_mut().extend([kana, latin]);
+            }),
+        );
         w.build_item(1);
         let (kana, latin) = (nodes.borrow()[0], nodes.borrow()[1]);
         let _ = crate::layout::text_layout(&mut w, kana, f32::INFINITY);
         let kept = crate::layout::text_layout(&mut w, latin, f32::INFINITY);
         w.late_face_poll();
-        assert_eq!(loads.load(Ordering::Relaxed), 1, "the test World runs a job where it is started");
+        assert_eq!(
+            loads.load(Ordering::Relaxed),
+            1,
+            "the test World runs a job where it is started"
+        );
         w.late_face_poll();
         assert_eq!(loads.load(Ordering::Relaxed), 1, "once");
         assert!(!w.text.late_face_taken(), "taken in the turn the job lands");
         w.jobs_landed();
         assert!(w.text.late_face_taken());
-        assert!(w.rows.text[&kana].layout.is_none(), "laid out again at the next layout");
-        assert!(w.rows.text[&latin].layout.as_ref().is_some_and(|l| Arc::ptr_eq(l, &kept)), "untouched");
+        assert!(
+            w.rows.text[&kana].layout.is_none(),
+            "laid out again at the next layout"
+        );
+        assert!(
+            w.rows.text[&latin]
+                .layout
+                .as_ref()
+                .is_some_and(|l| Arc::ptr_eq(l, &kept)),
+            "untouched"
+        );
         assert!(w.layout_dirty.contains(&1));
     }
 }

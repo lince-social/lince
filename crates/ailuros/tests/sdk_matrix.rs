@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn setting, fn compile, fn
-//   actual_sdk_resets_test_mode_and_board_settings_between_compilations.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 15, 32, 35.
 
 #![cfg(test)]
 

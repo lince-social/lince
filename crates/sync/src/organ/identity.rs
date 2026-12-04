@@ -1,30 +1,62 @@
 //! Keeps the displayed Organ tied to the signed session selected in this Castle.
 use super::*;
 
-pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
-    let source=w.signal(String::new());
-    let host=field(w,root,"Switch to Organ UID","",256);
-    let username=field(w,root,"Organ username","",256);
-    let pass=secret(w,root,"Organ password");
-    let p=panel.clone();
-    button(w,root,"Connect to Organ",move|w|{
-        let host=value(w,host);
-        if host.is_empty(){w.set(p.status,"Enter the contact Organ UID".into());return;}
-        p.send(w,Request::Workspace(workspace::Command::Connect{host,catalogue:false}));
+pub(super) fn mount(panel: &Rc<Panel>, w: &mut W, root: Node) {
+    let source = w.signal(String::new());
+    let host = field(w, root, "Switch to Organ UID", "", 256);
+    let username = field(w, root, "Organ username", "", 256);
+    let pass = secret(w, root, "Organ password");
+    let p = panel.clone();
+    button(w, root, "Connect to Organ", move |w| {
+        let host = value(w, host);
+        if host.is_empty() {
+            w.set(p.status, "Enter the contact Organ UID".into());
+            return;
+        }
+        p.send(
+            w,
+            Request::Workspace(workspace::Command::Connect {
+                host,
+                catalogue: false,
+            }),
+        );
     });
-    let p=panel.clone();button(w,root,"Log in to Organ",move|w|{
-        let host=value(w,host);let username=value(w,username);let password=value(w,pass);
-        w.set_field_text(pass,"");
-        if host.is_empty(){w.set(p.status,"Enter the contact Organ UID".into());return;}
-        p.send(w,Request::Workspace(workspace::Command::Login{host,username,password,catalogue:false}));
+    let p = panel.clone();
+    button(w, root, "Log in to Organ", move |w| {
+        let host = value(w, host);
+        let username = value(w, username);
+        let password = value(w, pass);
+        w.set_field_text(pass, "");
+        if host.is_empty() {
+            w.set(p.status, "Enter the contact Organ UID".into());
+            return;
+        }
+        p.send(
+            w,
+            Request::Workspace(workspace::Command::Login {
+                host,
+                username,
+                password,
+                catalogue: false,
+            }),
+        );
     });
-    let p=panel.clone();
-    button(w,root,"Switch to Organ",move|w|{
-        let chosen=value(w,host);
-        if chosen.is_empty()||chosen==w.get(source)||!w.operation_allowed("switch the Organ"){return;}
-        p.call(w,Request::Organ(Command::Identity{host:chosen.clone()}),move|w,_|w.set(source,chosen.clone()));
+    let p = panel.clone();
+    button(w, root, "Switch to Organ", move |w| {
+        let chosen = value(w, host);
+        if chosen.is_empty() || chosen == w.get(source) || !w.operation_allowed("switch the Organ")
+        {
+            return;
+        }
+        p.call(
+            w,
+            Request::Organ(Command::Identity {
+                host: chosen.clone(),
+            }),
+            move |w, _| w.set(source, chosen.clone()),
+        );
     });
-    let p=panel.clone();
+    let p = panel.clone();
     w.effect(move|w|{
         let host=w.get(source);
         if host.is_empty(){

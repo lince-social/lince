@@ -22,10 +22,10 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing as Size};
 use lince_content::vocab::ItemId;
-use lince_content::world::World;
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use lince_content::vocab::container::{Flow, LIMIT, LayoutRules, MAX_COLUMNS, Overflow, Sizing};
 use lince_content::vocab::unvalidated;
+use lince_content::world::World;
+use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,8 +41,10 @@ pub const NOT_SAVED: &str = "This item takes no layout rules: only saved element
 pub const REFUSED: &str = "This item is no longer available.";
 pub const APPLIED: &str = "Layout applied.";
 pub const ASKED: &str = "Asked.";
-pub const BAD_NUMBER: &str = "Use numbers for the minimums, the maximums, the columns, the padding and the gap.";
-pub const BAD_BOUNDS: &str = "Use minimums and maximums from 1 to 100000, each minimum at most its maximum.";
+pub const BAD_NUMBER: &str =
+    "Use numbers for the minimums, the maximums, the columns, the padding and the gap.";
+pub const BAD_BOUNDS: &str =
+    "Use minimums and maximums from 1 to 100000, each minimum at most its maximum.";
 pub const BAD_COLUMNS: &str = "Use 1 to 128 columns.";
 pub const BAD_SPACE: &str = "Use a padding and a gap from 0 to 100000.";
 /// What the page says of overflow while items are not cut at the box (the placement clip is
@@ -53,7 +55,11 @@ pub const OVERFLOW_NOTE_CUT: &str = "Clip cuts items that do not fit at the box.
 
 /// The page's line on overflow: whether items are cut at the box in this run.
 pub fn overflow_note() -> &'static str {
-    if unvalidated::allows(unvalidated::path::PLACEMENT_CLIP) { OVERFLOW_NOTE_CUT } else { OVERFLOW_NOTE }
+    if unvalidated::allows(unvalidated::path::PLACEMENT_CLIP) {
+        OVERFLOW_NOTE_CUT
+    } else {
+        OVERFLOW_NOTE
+    }
 }
 
 /// The Program's side: it keeps an item's rules with its saved placement and tells the Stage.
@@ -80,7 +86,9 @@ pub struct Containers {
 
 impl std::fmt::Debug for Containers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Containers").field("hosted", &self.host.borrow().is_some()).finish_non_exhaustive()
+        f.debug_struct("Containers")
+            .field("hosted", &self.host.borrow().is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -92,7 +100,13 @@ impl Containers {
         }
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let c = w.within(scope, |w| Rc::new(Containers { message: w.signal(Arc::from("")), revision: w.signal(0), host: RefCell::new(None) }));
+        let c = w.within(scope, |w| {
+            Rc::new(Containers {
+                message: w.signal(Arc::from("")),
+                revision: w.signal(0),
+                host: RefCell::new(None),
+            })
+        });
         w.set_ext(c.clone());
         c
     }
@@ -172,9 +186,23 @@ fn next_overflow(o: Overflow) -> Overflow {
 /// The rules the page's choices and typed fields say — the bounds of the width and the height
 /// (minimum, maximum, minimum, maximum), the columns, the padding and the gap — or why they say
 /// none.
-pub fn typed(choices: LayoutRules, bounds: [&str; 4], columns: &str, padding: &str, gap: &str) -> Result<LayoutRules, &'static str> {
+pub fn typed(
+    choices: LayoutRules,
+    bounds: [&str; 4],
+    columns: &str,
+    padding: &str,
+    gap: &str,
+) -> Result<LayoutRules, &'static str> {
     let number = |s: &str| s.trim().parse::<f32>().ok().filter(|v| v.is_finite());
-    let (Some(b0), Some(b1), Some(b2), Some(b3), Ok(columns), Some(padding), Some(gap)) = (number(bounds[0]), number(bounds[1]), number(bounds[2]), number(bounds[3]), columns.trim().parse::<u16>(), number(padding), number(gap)) else {
+    let (Some(b0), Some(b1), Some(b2), Some(b3), Ok(columns), Some(padding), Some(gap)) = (
+        number(bounds[0]),
+        number(bounds[1]),
+        number(bounds[2]),
+        number(bounds[3]),
+        columns.trim().parse::<u16>(),
+        number(padding),
+        number(gap),
+    ) else {
         return Err(BAD_NUMBER);
     };
     let mut rules = choices;
@@ -199,7 +227,14 @@ pub fn typed(choices: LayoutRules, bounds: [&str; 4], columns: &str, padding: &s
 
 fn field(w: &mut World, row: NodeIdx, name: &str, value: f32) -> NodeIdx {
     look::label(w, row, SMALL, MUTED, name);
-    look::input(w, row, LayoutStyle::default().w(Size::Fixed(72.0)).pad(4.0), &format!("Layout {name}"), &format!("{value}"), 16)
+    look::input(
+        w,
+        row,
+        LayoutStyle::default().w(Size::Fixed(72.0)).pad(4.0),
+        &format!("Layout {name}"),
+        &format!("{value}"),
+        16,
+    )
 }
 
 /// The container rows for `item` inside the Layout panel's card `card`.
@@ -214,7 +249,6 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
         look::paragraph(w, card, SMALL, MUTED, NOT_SAVED);
         return;
     };
-    // What is chosen with the buttons; the numbers stay in their fields until applied.
     let draft = w.signal(rules);
     let choices = look::row(w, card, 6.0);
     for (axis, title) in ["Width", "Height"].into_iter().enumerate() {
@@ -230,7 +264,12 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
         );
     }
     let bounds = look::row(w, card, 6.0);
-    let fields = [field(w, bounds, "width minimum", rules.axes[0].min), field(w, bounds, "width maximum", rules.axes[0].max), field(w, bounds, "height minimum", rules.axes[1].min), field(w, bounds, "height maximum", rules.axes[1].max)];
+    let fields = [
+        field(w, bounds, "width minimum", rules.axes[0].min),
+        field(w, bounds, "width maximum", rules.axes[0].max),
+        field(w, bounds, "height minimum", rules.axes[1].min),
+        field(w, bounds, "height maximum", rules.axes[1].max),
+    ];
     let inside = look::row(w, card, 6.0);
     look::toggle(
         w,
@@ -242,9 +281,13 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
             w.set(draft, r);
         },
     );
-    for (axis, title) in ["Horizontal overflow", "Vertical overflow"].into_iter().enumerate() {
+    for (axis, title) in ["Horizontal overflow", "Vertical overflow"]
+        .into_iter()
+        .enumerate()
+    {
         look::toggle(
-            w, inside,
+            w,
+            inside,
             move |w| format!("{title}: {}", overflow_name(w.get(draft).overflow[axis])).into(),
             move |w| {
                 let mut r = w.peek(draft).unwrap_or(rules);
@@ -262,7 +305,13 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
     let apply = Rc::new(move |w: &mut World| {
         let texts = fields.map(|f| look::field_text(w, f));
         let chosen = w.peek(draft).unwrap_or(rules);
-        let said = match typed(chosen, [&texts[0], &texts[1], &texts[2], &texts[3]], &look::field_text(w, columns), &look::field_text(w, padding), &look::field_text(w, gap)) {
+        let said = match typed(
+            chosen,
+            [&texts[0], &texts[1], &texts[2], &texts[3]],
+            &look::field_text(w, columns),
+            &look::field_text(w, padding),
+            &look::field_text(w, gap),
+        ) {
             Err(why) => why,
             Ok(rules) if h.set_rules(w, item, rules) => {
                 w.notify(s.revision.id);
@@ -279,18 +328,33 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
         let a = apply.clone();
         look::on_submit(w, f, move |w| a(w));
     }
-    // Its place in an enclosing item.
     let revision = state.revision;
     let h = host.clone();
-    look::value_label(w, card, LayoutStyle::default().w(Size::Fill(1.0)), SMALL, MUTED, "Enclosing item", move |w| {
-        let _ = w.get(revision);
-        Arc::from(if h.rules(w, item).is_some_and(|(_, inside)| inside) { INSIDE } else { OUTSIDE })
-    });
+    look::value_label(
+        w,
+        card,
+        LayoutStyle::default().w(Size::Fill(1.0)),
+        SMALL,
+        MUTED,
+        "Enclosing item",
+        move |w| {
+            let _ = w.get(revision);
+            Arc::from(if h.rules(w, item).is_some_and(|(_, inside)| inside) {
+                INSIDE
+            } else {
+                OUTSIDE
+            })
+        },
+    );
     let membership = look::row(w, card, 6.0);
     for (label, put) in [(PUT_INSIDE, true), (TAKE_OUT, false)] {
         let (s, h) = (state.clone(), host.clone());
         look::button(w, membership, label, move |w| {
-            let said = if h.enclose(w, item, put) { ASKED } else { REFUSED };
+            let said = if h.enclose(w, item, put) {
+                ASKED
+            } else {
+                REFUSED
+            };
             w.set(s.message, Arc::from(said));
         });
     }
@@ -304,24 +368,69 @@ mod tests {
 
     #[test]
     fn typed_rules_keep_the_choices_and_take_the_numbers_within_their_ranges() {
-        let choices = LayoutRules { flow: Flow::Grid, ..LayoutRules::default() };
-        let rules = typed(choices, ["48", " 900.5 ", "1", "100000"], "3", "12", "6").expect("rules");
-        assert_eq!((rules.flow, rules.columns, rules.padding, rules.gap), (Flow::Grid, 3, 12.0, 6.0));
-        assert_eq!((rules.axes[0].min, rules.axes[0].max, rules.axes[1].min, rules.axes[1].max), (48.0, 900.5, 1.0, 100_000.0));
+        let choices = LayoutRules {
+            flow: Flow::Grid,
+            ..LayoutRules::default()
+        };
+        let rules =
+            typed(choices, ["48", " 900.5 ", "1", "100000"], "3", "12", "6").expect("rules");
+        assert_eq!(
+            (rules.flow, rules.columns, rules.padding, rules.gap),
+            (Flow::Grid, 3, 12.0, 6.0)
+        );
+        assert_eq!(
+            (
+                rules.axes[0].min,
+                rules.axes[0].max,
+                rules.axes[1].min,
+                rules.axes[1].max
+            ),
+            (48.0, 900.5, 1.0, 100_000.0)
+        );
         assert!(rules.valid());
-        assert_eq!(typed(choices, ["wide", "900", "1", "100"], "3", "12", "6"), Err(BAD_NUMBER));
-        assert_eq!(typed(choices, ["48", "900", "1", "100"], "three", "12", "6"), Err(BAD_NUMBER));
-        assert_eq!(typed(choices, ["900", "48", "1", "100"], "3", "12", "6"), Err(BAD_BOUNDS));
-        assert_eq!(typed(choices, ["0", "48", "1", "100"], "3", "12", "6"), Err(BAD_BOUNDS));
-        assert_eq!(typed(choices, ["48", "900", "1", "100"], "0", "12", "6"), Err(BAD_COLUMNS));
-        assert_eq!(typed(choices, ["48", "900", "1", "100"], "129", "12", "6"), Err(BAD_COLUMNS));
-        assert_eq!(typed(choices, ["48", "900", "1", "100"], "3", "-1", "6"), Err(BAD_SPACE));
+        assert_eq!(
+            typed(choices, ["wide", "900", "1", "100"], "3", "12", "6"),
+            Err(BAD_NUMBER)
+        );
+        assert_eq!(
+            typed(choices, ["48", "900", "1", "100"], "three", "12", "6"),
+            Err(BAD_NUMBER)
+        );
+        assert_eq!(
+            typed(choices, ["900", "48", "1", "100"], "3", "12", "6"),
+            Err(BAD_BOUNDS)
+        );
+        assert_eq!(
+            typed(choices, ["0", "48", "1", "100"], "3", "12", "6"),
+            Err(BAD_BOUNDS)
+        );
+        assert_eq!(
+            typed(choices, ["48", "900", "1", "100"], "0", "12", "6"),
+            Err(BAD_COLUMNS)
+        );
+        assert_eq!(
+            typed(choices, ["48", "900", "1", "100"], "129", "12", "6"),
+            Err(BAD_COLUMNS)
+        );
+        assert_eq!(
+            typed(choices, ["48", "900", "1", "100"], "3", "-1", "6"),
+            Err(BAD_SPACE)
+        );
     }
 
     #[test]
     fn the_choices_go_round() {
-        assert_eq!(next_sizing(next_sizing(next_sizing(Sizing::Fixed))), Sizing::Fixed);
-        assert_eq!(next_flow(next_flow(next_flow(next_flow(Flow::Free)))), Flow::Free);
-        assert_eq!(next_overflow(next_overflow(next_overflow(Overflow::Visible))), Overflow::Visible);
+        assert_eq!(
+            next_sizing(next_sizing(next_sizing(Sizing::Fixed))),
+            Sizing::Fixed
+        );
+        assert_eq!(
+            next_flow(next_flow(next_flow(next_flow(Flow::Free)))),
+            Flow::Free
+        );
+        assert_eq!(
+            next_overflow(next_overflow(next_overflow(Overflow::Visible))),
+            Overflow::Visible
+        );
     }
 }

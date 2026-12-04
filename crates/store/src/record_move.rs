@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: mod offers, fn to_contact, fn waiting_for_contact.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 7, 12.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 1, 7,
-//   12.
 
 pub mod offers;
 

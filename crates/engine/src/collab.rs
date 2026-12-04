@@ -1,28 +1,4 @@
 // non-lean-yet
-// Scope: const MAX_OPEN_DOCS, const COMPACT_OPS, const COMPACT_ATOMS, struct OpenDoc.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 177, 191, 226,
-//   504, 643.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites encode_update:
-//   String (50).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   808.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 491.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 191, 226.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 308, 309.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 65, 168, 808.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 312, 313, 808.
-// - [Clippy probe: clippy::manual_let_else] this could be rewritten as `let...else`. Sites 408.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 43, 50, 230, 252, 358, 363, 367, 373, 396, 604, 614, 649, 657, 755, 782.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 22.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   22, 27, 39, 43, 50, 230, 252, 358, 363, 367, 373, 396, 604, 614, 649, 657, 755, 782, 793.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -128,7 +104,6 @@ impl crate::Engine {
             .iter()
             .map(|encoded| B64.decode(encoded).map_err(refused))
             .collect::<Result<Vec<_>, _>>()?;
-        // As `load_accepted_doc`: the snapshot and the operations after it at once.
         let accepted = if let Some((snapshot, _)) = stored {
             AcceptedDoc::from_trusted_parts(&snapshot, &updates, &limits()).map_err(refused)?
         } else if updates.is_empty() {
@@ -148,7 +123,9 @@ impl crate::Engine {
             )
             .map_err(refused)?
         } else {
-            let empty = LoroDoc::new().export(ExportMode::Snapshot).map_err(refused)?;
+            let empty = LoroDoc::new()
+                .export(ExportMode::Snapshot)
+                .map_err(refused)?;
             AcceptedDoc::from_trusted_parts(&empty, &updates, &limits()).map_err(refused)?
         };
         let cell: String = store::sqlx::query_scalar(
@@ -262,17 +239,16 @@ impl crate::Engine {
             .iter()
             .map(|(_, encoded)| B64.decode(encoded).map_err(refused))
             .collect::<Result<Vec<_>, _>>()?;
-        // The snapshot and the operations logged after it are this Cell's own
-        // accepted state: imported together, then validated and measured once.
         if let Some(stored) = stored {
             return AcceptedDoc::from_trusted_parts(&stored.snapshot, &updates, &limits())
                 .map_err(refused);
         }
         if !updates.is_empty() {
-            let empty = LoroDoc::new().export(ExportMode::Snapshot).map_err(refused)?;
+            let empty = LoroDoc::new()
+                .export(ExportMode::Snapshot)
+                .map_err(refused)?;
             return AcceptedDoc::from_trusted_parts(&empty, &updates, &limits()).map_err(refused);
         }
-        // No history yet: the document is seeded from the Record's text.
         let record = store::records::text(&self.store.pool, uid)
             .await?
             .ok_or_else(|| EngineError::UnknownRecord(uid.into()))?;
@@ -740,8 +716,6 @@ impl crate::Engine {
             let permissions = self.record_text_permissions(actor, uid).await?;
             drop(permission_check);
             if let Some((id, payload)) = receipt {
-                // A change applied before (a request repeated, an edit journaled before a
-                // restart) has its stored result: answered without loading the document.
                 let original: Option<String> = store::sqlx::query_scalar(
                     "SELECT payload FROM record_change_receipt WHERE actor = ? AND change_uid = ?",
                 )
@@ -871,17 +845,27 @@ impl crate::Engine {
         if through == after {
             return Ok(0);
         }
-        // A dense backlog yields between passes. Sparse journals skip non-document operations.
         let through = if bounded {
             store::sqlx::query_scalar::<_, i64>(
                 "SELECT seq FROM sync_op INDEXED BY sync_crdt_seq
                  WHERE tbl='record' AND kind='crdt' AND seq > ? AND seq <= ?
-                 ORDER BY seq LIMIT 1 OFFSET 63"
-            ).bind(after).bind(through).fetch_optional(&self.store.pool).await?.unwrap_or(through)
-        } else { through };
+                 ORDER BY seq LIMIT 1 OFFSET 63",
+            )
+            .bind(after)
+            .bind(through)
+            .fetch_optional(&self.store.pool)
+            .await?
+            .unwrap_or(through)
+        } else {
+            through
+        };
         let stale = store::record_docs::compaction_candidates(
-            &self.store.pool, after, through, COMPACT_OPS,
-        ).await?;
+            &self.store.pool,
+            after,
+            through,
+            COMPACT_OPS,
+        )
+        .await?;
         let mut count = 0;
         for uid in stale {
             count += usize::from(self.compact_doc(&uid).await?);

@@ -25,12 +25,15 @@
 use crate::model::Model;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind};
-use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual, rgba};
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{ShellEvent, TimerId, World};
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
-use lince_controls::theme::{self, ColorScheme, ItemStyle, SandStyleKind, ThemeDocument, ThemeSettings, Themes, Token, TokenDefinition, TokenOverrides, TokenValue, TOKENS};
-use lince_controls::{colour_picker, dropdown, slider, DropdownDef, SliderDef};
+use lince_controls::theme::{
+    self, ColorScheme, ItemStyle, SandStyleKind, TOKENS, ThemeDocument, ThemeSettings, Themes,
+    Token, TokenDefinition, TokenOverrides, TokenValue,
+};
+use lince_controls::{DropdownDef, SliderDef, colour_picker, dropdown, slider};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -41,13 +44,24 @@ pub const APPLY_AFTER_NS: u64 = 200_000_000;
 /// The largest tiling window gap, logical px.
 pub const MAX_GAP: u16 = 256;
 /// The canvas colours' presets.
-pub const PRESETS: [(&str, [u8; 3]); 4] = [("Charcoal", [18, 18, 20]), ("Slate", [71, 85, 105]), ("Paper", [248, 250, 252]), ("Indigo", [99, 102, 241])];
+pub const PRESETS: [(&str, [u8; 3]); 4] = [
+    ("Charcoal", [18, 18, 20]),
+    ("Slate", [71, 85, 105]),
+    ("Paper", [248, 250, 252]),
+    ("Indigo", [99, 102, 241]),
+];
 /// What the canvas colours editor says under its fields.
-pub const CANVAS_HINT: &str = "Use a color such as #121214 or #ABC. Incomplete colors keep their previous value.";
+pub const CANVAS_HINT: &str =
+    "Use a color such as #121214 or #ABC. Incomplete colors keep their previous value.";
 /// What a tiling gap that does not read is answered with.
 pub const GAP_ERROR: &str = "Use a whole gap from 0 to 256 logical pixels.";
 /// The sections of the tokens.
-pub const SECTIONS: [&str; 4] = ["Colors", "Spacing", "Dimensions and shapes", "Text and icons"];
+pub const SECTIONS: [&str; 4] = [
+    "Colors",
+    "Spacing",
+    "Dimensions and shapes",
+    "Text and icons",
+];
 
 /// Whose values the page edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +87,10 @@ pub struct CanvasColours {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// Stage workspace `workspace`'s own canvas colours.
-    Canvas { workspace: u8, colours: CanvasColours },
+    Canvas {
+        workspace: u8,
+        colours: CanvasColours,
+    },
     /// Every workspace's own canvas colours go: the theme's again ("Reset").
     ResetCanvas,
     /// The tiling window gap of every workspace, logical px (at most [`MAX_GAP`]).
@@ -116,7 +133,9 @@ pub struct Customization {
 
 impl std::fmt::Debug for Customization {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Customization").field("asks", &self.asks.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Customization")
+            .field("asks", &self.asks.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -136,7 +155,10 @@ impl Customization {
     }
 
     fn waits_for(&self, scope: Scope, token: Token) -> bool {
-        self.pending.borrow().as_ref().is_some_and(|p| p.scope == scope && p.token == token)
+        self.pending
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| p.scope == scope && p.token == token)
     }
 }
 
@@ -161,32 +183,59 @@ pub fn state(w: &mut World) -> Rc<Customization> {
         })
     });
     w.set_ext(s.clone());
-    // "Export theme…": the picker's answer. The document goes to the granted new file. The
-    // listener goes with the scope that registers it: the root's, as the state is.
     let st = s.clone();
-    let listener: Rc<dyn Fn(&mut World, &ShellEvent)> = Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
-        ShellEvent::FileGranted { item, grants } if st.exporting.borrow().as_ref().is_some_and(|(i, _)| i == item) => {
-            let Some((_, json)) = st.exporting.borrow_mut().take() else { return };
-            let Some(g) = grants.first() else { return };
-            let name: Arc<str> = Arc::from(&*g.name);
-            let id = w.save_file(&g.source, Arc::from(json.into_bytes()), None);
-            w.set(st.status, Arc::from("Saving the theme…"));
-            let st = st.clone();
-            w.on_saved(id, move |w, outcome| {
-                let said: Arc<str> = match outcome {
-                    lince_content::bus::SaveOutcome::Accepted { .. } => format!("Theme exported to {name}").into(),
-                    lince_content::bus::SaveOutcome::Changed(m) | lince_content::bus::SaveOutcome::Refused(m) | lince_content::bus::SaveOutcome::Failed(m) => format!("Could not export theme: {m}").into(),
+    #[allow(
+        clippy::type_complexity,
+        reason = "a listener of the shell's events, shared"
+    )]
+    let listener: Rc<dyn Fn(&mut World, &ShellEvent)> =
+        Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+            ShellEvent::FileGranted { item, grants }
+                if st
+                    .exporting
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(i, _)| i == item) =>
+            {
+                let Some((_, json)) = st.exporting.borrow_mut().take() else {
+                    return;
+                };
+                let Some(g) = grants.first() else { return };
+                let name: Arc<str> = Arc::from(&*g.name);
+                let id = w.save_file(&g.source, Arc::from(json.into_bytes()), None);
+                w.set(st.status, Arc::from("Saving the theme…"));
+                let st = st.clone();
+                w.on_saved(id, move |w, outcome| {
+                    let said: Arc<str> = match outcome {
+                        lince_content::bus::SaveOutcome::Accepted { .. } => {
+                            format!("Theme exported to {name}").into()
+                        }
+                        lince_content::bus::SaveOutcome::Changed(m)
+                        | lince_content::bus::SaveOutcome::Refused(m)
+                        | lince_content::bus::SaveOutcome::Failed(m) => {
+                            format!("Could not export theme: {m}").into()
+                        }
+                    };
+                    w.set(st.status, said);
+                });
+            }
+            ShellEvent::FileRefused { item, reason }
+                if st
+                    .exporting
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(i, _)| i == item) =>
+            {
+                *st.exporting.borrow_mut() = None;
+                let said: Arc<str> = if &**reason == lince_content::files::CANCELLED {
+                    Arc::from("Theme export cancelled")
+                } else {
+                    format!("Could not start theme export: {reason}").into()
                 };
                 w.set(st.status, said);
-            });
-        }
-        ShellEvent::FileRefused { item, reason } if st.exporting.borrow().as_ref().is_some_and(|(i, _)| i == item) => {
-            *st.exporting.borrow_mut() = None;
-            let said: Arc<str> = if &**reason == lince_content::files::CANCELLED { Arc::from("Theme export cancelled") } else { format!("Could not start theme export: {reason}").into() };
-            w.set(st.status, said);
-        }
-        _ => {}
-    });
+            }
+            _ => {}
+        });
     w.within(root, |w| w.on_shell(listener));
     s
 }
@@ -195,7 +244,11 @@ pub fn state(w: &mut World) -> Rc<Customization> {
 fn resolved(themes: &Themes, scope: Scope, token: Token) -> (TokenValue, &'static str) {
     match scope {
         Scope::All | Scope::Workspace => themes.resolve(None, token),
-        Scope::Kind(kind) => themes.settings_now().resolve(token, Some(kind), &TokenOverrides::default()),
+        Scope::Kind(kind) => {
+            themes
+                .settings_now()
+                .resolve(token, Some(kind), &TokenOverrides::default())
+        }
         Scope::Item(item) => themes.resolve(Some(item), token),
     }
 }
@@ -243,8 +296,13 @@ fn apply(w: &mut World, scope: Scope, token: Token, value: Option<TokenValue>) -
 }
 
 /// Applies a value at once: a pending value of the same token is dropped, another's applied first.
-fn now(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, value: Option<TokenValue>) {
-    // Taken before anything is applied: a computation that asks what is pending may run then.
+fn now(
+    w: &mut World,
+    st: &Rc<Customization>,
+    scope: Scope,
+    token: Token,
+    value: Option<TokenValue>,
+) {
     let due = st.pending.borrow_mut().take();
     if let Some(p) = due {
         w.cancel_timer(p.timer);
@@ -257,7 +315,6 @@ fn now(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, value:
 
 /// Applies a dragged value once it has rested ([`APPLY_AFTER_NS`]).
 fn later(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, value: TokenValue) {
-    // Taken before anything is applied: a computation that asks what is pending may run then.
     let due = st.pending.borrow_mut().take();
     if let Some(p) = due {
         w.cancel_timer(p.timer);
@@ -272,7 +329,12 @@ fn later(w: &mut World, st: &Rc<Customization>, scope: Scope, token: Token, valu
             apply(w, p.scope, p.token, Some(p.value));
         }
     });
-    *st.pending.borrow_mut() = Some(Pending { timer, scope, token, value });
+    *st.pending.borrow_mut() = Some(Pending {
+        timer,
+        scope,
+        token,
+        value,
+    });
 }
 
 /// The section a token is shown in ([`SECTIONS`]).
@@ -288,7 +350,6 @@ fn section_of(token: Token) -> usize {
 /// Whether level `scope` shows token `token`.
 fn shown(scope: Scope, token: Token) -> bool {
     match scope {
-        // The pattern has a control of its own.
         Scope::All => token != Token::CanvasPattern,
         Scope::Kind(_) | Scope::Item(_) => !token.is_canvas(),
         Scope::Workspace => false,
@@ -301,8 +362,6 @@ pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace
     let themes = theme::themes(w);
     appearance(w, page, &st, &themes, item);
     overrides(w, page, m, &st, &themes);
-    // What the chosen level holds: built again when the level changes, not when a value does
-    // (a field being typed in keeps its rows).
     let holder = look::column(w, page, 8.0);
     let (s, t) = (st.clone(), themes.clone());
     w.effect(move |w| {
@@ -315,7 +374,13 @@ pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace
 }
 
 /// "Appearance": the scheme, Reset, and the export controls.
-fn appearance(w: &mut World, page: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>, item: ItemId) {
+fn appearance(
+    w: &mut World,
+    page: NodeIdx,
+    st: &Rc<Customization>,
+    themes: &Rc<Themes>,
+    item: ItemId,
+) {
     let head = look::row(w, page, 8.0);
     look::label(w, head, BODY, INK, look::tr(look::Tr::Appearance));
     let (s, t) = (st.clone(), themes.clone());
@@ -324,11 +389,23 @@ fn appearance(w: &mut World, page: NodeIdx, st: &Rc<Customization>, themes: &Rc<
         if let Some(p) = due {
             w.cancel_timer(p.timer);
         }
-        // The scheme stays; every value anyone changed goes back to it.
         let scheme = t.settings_now().scheme;
-        t.set(w, ThemeSettings { scheme, ..Default::default() });
+        t.set(
+            w,
+            ThemeSettings {
+                scheme,
+                ..Default::default()
+            },
+        );
         for (i, style) in t.styled() {
-            t.set_item(w, i, ItemStyle { kind: style.kind, own: TokenOverrides::default() });
+            t.set_item(
+                w,
+                i,
+                ItemStyle {
+                    kind: style.kind,
+                    own: TokenOverrides::default(),
+                },
+            );
         }
         s.ask(Ask::ResetCanvas);
         w.set(s.canvas, FxHashMap::default());
@@ -338,8 +415,16 @@ fn appearance(w: &mut World, page: NodeIdx, st: &Rc<Customization>, themes: &Rc<
     dropdown(
         w,
         page,
-        DropdownDef { name: "Theme", placeholder: "" },
-        |_| ColorScheme::ALL.iter().map(|s| Arc::from(s.name())).collect(),
+        DropdownDef {
+            name: "Theme",
+            placeholder: "",
+        },
+        |_| {
+            ColorScheme::ALL
+                .iter()
+                .map(|s| Arc::from(s.name()))
+                .collect()
+        },
         move |w| {
             let scheme = t1.settings(w).scheme;
             ColorScheme::ALL.iter().position(|s| *s == scheme)
@@ -352,31 +437,52 @@ fn appearance(w: &mut World, page: NodeIdx, st: &Rc<Customization>, themes: &Rc<
     );
     let row = look::row(w, page, 8.0);
     let (s, t) = (st.clone(), themes.clone());
-    look::button(w, row, "Export theme…", move |w| match ThemeDocument::export(&t.settings_now()) {
-        Ok(json) => {
-            *s.exporting.borrow_mut() = Some((item, json));
-            w.set(s.status, Arc::from("Choose where to save the theme…"));
-            w.pick_file(item, FileMode::Create, FileScope::File, false);
-        }
-        Err(e) => w.set(s.status, Arc::from(e)),
-    });
+    look::button(
+        w,
+        row,
+        "Export theme…",
+        move |w| match ThemeDocument::export(&t.settings_now()) {
+            Ok(json) => {
+                *s.exporting.borrow_mut() = Some((item, json));
+                w.set(s.status, Arc::from("Choose where to save the theme…"));
+                w.pick_file(item, FileMode::Create, FileScope::File, false);
+            }
+            Err(e) => w.set(s.status, Arc::from(e)),
+        },
+    );
     let (s, t) = (st.clone(), themes.clone());
-    look::button(w, row, "Copy theme", move |w| match ThemeDocument::export(&t.settings_now()) {
-        Ok(json) => {
-            w.copy_text(&json);
-            w.set(s.status, Arc::from("Theme JSON copied"));
+    look::button(w, row, "Copy theme", move |w| {
+        match ThemeDocument::export(&t.settings_now()) {
+            Ok(json) => {
+                w.copy_text(&json);
+                w.set(s.status, Arc::from("Theme JSON copied"));
+            }
+            Err(e) => w.set(s.status, Arc::from(e)),
         }
-        Err(e) => w.set(s.status, Arc::from(e)),
     });
-    look::paragraph(w, page, SMALL, MUTED, "Export colors, sizes, borders and Sand type settings as JSON.");
-    look::paragraph(w, page, SMALL, MUTED, "Individual Sand and workspace overrides stay in the workspace.");
+    look::paragraph(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Export colors, sizes, borders and Sand type settings as JSON.",
+    );
+    look::paragraph(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Individual Sand and workspace overrides stay in the workspace.",
+    );
     let status = st.status;
     look::status(w, page, "Theme export status", move |w| w.get(status));
 }
 
 /// The Sands the Overrides menu offers: the workspace's, then the selection's others.
 fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
-    let mut out: Vec<(ItemId, Arc<str>)> = w.with(m.placed, |p| p.iter().map(|p| (p.item, p.name.clone())).collect());
+    let mut out: Vec<(ItemId, Arc<str>)> = w.with(m.placed, |p| {
+        p.iter().map(|p| (p.item, p.name.clone())).collect()
+    });
     let selection = w.get(m.selection);
     for item in selection {
         if out.iter().all(|(i, _)| *i != item)
@@ -391,21 +497,38 @@ fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
 /// The levels the Overrides menu offers, in its order.
 fn levels(w: &mut World, m: &Rc<Model>) -> Vec<(Scope, Arc<str>)> {
     let mut out: Vec<(Scope, Arc<str>)> = vec![(Scope::All, Arc::from("All Sands"))];
-    out.extend(SandStyleKind::ALL.iter().map(|k| (Scope::Kind(*k), Arc::from(k.name()))));
+    out.extend(
+        SandStyleKind::ALL
+            .iter()
+            .map(|k| (Scope::Kind(*k), Arc::from(k.name()))),
+    );
     out.push((Scope::Workspace, Arc::from(look::tr(look::Tr::Workspace))));
-    out.extend(sands(w, m).into_iter().map(|(i, name)| (Scope::Item(i), name)));
+    out.extend(
+        sands(w, m)
+            .into_iter()
+            .map(|(i, name)| (Scope::Item(i), name)),
+    );
     out
 }
 
 /// "Overrides": whose values the page edits, and a whole scheme for a type or a Sand.
-fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>, themes: &Rc<Themes>) {
+fn overrides(
+    w: &mut World,
+    page: NodeIdx,
+    m: &Rc<Model>,
+    st: &Rc<Customization>,
+    themes: &Rc<Themes>,
+) {
     look::label(w, page, SMALL, MUTED, "Overrides");
     let (m1, m2, m3) = (m.clone(), m.clone(), m.clone());
     let (scope, s) = (st.scope, st.clone());
     dropdown(
         w,
         page,
-        DropdownDef { name: "Overrides", placeholder: "All Sands" },
+        DropdownDef {
+            name: "Overrides",
+            placeholder: "All Sands",
+        },
         move |w| levels(w, &m1).into_iter().map(|(_, name)| name).collect(),
         move |w| {
             let now = w.get(scope);
@@ -414,7 +537,6 @@ fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>
         move |w, i| {
             let chosen = w.untrack(|w| levels(w, &m3).get(i).map(|(l, _)| *l));
             if let Some(l) = chosen {
-                // A value on its way belongs to the level it was made at.
                 let due = s.pending.borrow_mut().take();
                 if let Some(p) = due {
                     w.cancel_timer(p.timer);
@@ -424,7 +546,6 @@ fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>
             }
         },
     );
-    // A type or a Sand takes a whole scheme: every token but the canvas's and the size.
     let holder = look::column(w, page, 4.0);
     let (s, t) = (st.clone(), themes.clone());
     w.effect(move |w| {
@@ -439,11 +560,24 @@ fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>
         dropdown(
             w,
             holder,
-            DropdownDef { name: "Theme for this selection", placeholder: "Inherit or apply a preset" },
-            |_| std::iter::once(Arc::from("Inherit global theme")).chain(ColorScheme::ALL.iter().map(|s| Arc::from(s.name()))).collect(),
+            DropdownDef {
+                name: "Theme for this selection",
+                placeholder: "Inherit or apply a preset",
+            },
+            |_| {
+                std::iter::once(Arc::from("Inherit global theme"))
+                    .chain(ColorScheme::ALL.iter().map(|s| Arc::from(s.name())))
+                    .collect()
+            },
             |_| None,
             move |w, i| {
-                let preset = i.checked_sub(1).and_then(|i| ColorScheme::ALL.get(i).copied()).map(|scheme| ThemeSettings { scheme, ..Default::default() });
+                let preset = i
+                    .checked_sub(1)
+                    .and_then(|i| ColorScheme::ALL.get(i).copied())
+                    .map(|scheme| ThemeSettings {
+                        scheme,
+                        ..Default::default()
+                    });
                 let due = s.pending.borrow_mut().take();
                 if let Some(p) = due {
                     w.cancel_timer(p.timer);
@@ -452,7 +586,14 @@ fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>
                     .iter()
                     .map(|d| d.token)
                     .filter(|t| !t.is_canvas() && !matches!(t, Token::Width | Token::Height))
-                    .map(|token| (token, preset.as_ref().map(|p| p.resolve(token, kind, &TokenOverrides::default()).0)))
+                    .map(|token| {
+                        (
+                            token,
+                            preset
+                                .as_ref()
+                                .map(|p| p.resolve(token, kind, &TokenOverrides::default()).0),
+                        )
+                    })
                     .collect();
                 match scope {
                     Scope::Kind(kind) => {
@@ -496,7 +637,14 @@ fn overrides(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<Customization>
 }
 
 /// What level `scope` holds.
-fn level(w: &mut World, holder: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>, scope: Scope, workspace: u8) {
+fn level(
+    w: &mut World,
+    holder: NodeIdx,
+    st: &Rc<Customization>,
+    themes: &Rc<Themes>,
+    scope: Scope,
+    workspace: u8,
+) {
     match scope {
         Scope::Workspace => canvas(w, holder, st, themes, workspace),
         _ => {
@@ -505,11 +653,16 @@ fn level(w: &mut World, holder: NodeIdx, st: &Rc<Customization>, themes: &Rc<The
             }
             for (k, title) in SECTIONS.into_iter().enumerate() {
                 let open = st.open;
-                look::toggle(w, holder, move |w| format!("{} {title}", if w.get(open)[k] { "▾" } else { "▸" }).into(), move |w| {
-                    let mut now = w.peek(open).unwrap_or_default();
-                    now[k] = !now[k];
-                    w.set(open, now);
-                });
+                look::toggle(
+                    w,
+                    holder,
+                    move |w| format!("{} {title}", if w.get(open)[k] { "▾" } else { "▸" }).into(),
+                    move |w| {
+                        let mut now = w.peek(open).unwrap_or_default();
+                        now[k] = !now[k];
+                        w.set(open, now);
+                    },
+                );
                 let body = look::column(w, holder, 10.0);
                 let (s, t) = (st.clone(), themes.clone());
                 w.effect(move |w| {
@@ -517,7 +670,10 @@ fn level(w: &mut World, holder: NodeIdx, st: &Rc<Customization>, themes: &Rc<The
                         return;
                     }
                     w.untrack(|w| {
-                        for d in TOKENS.iter().filter(|d| shown(scope, d.token) && section_of(d.token) == k) {
+                        for d in TOKENS
+                            .iter()
+                            .filter(|d| shown(scope, d.token) && section_of(d.token) == k)
+                        {
                             token_row(w, body, &s, &t, scope, d);
                         }
                     });
@@ -528,11 +684,17 @@ fn level(w: &mut World, holder: NodeIdx, st: &Rc<Customization>, themes: &Rc<The
 }
 
 /// One token of level `scope`: its name, its value and where it comes from, its control, Reset.
-fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>, scope: Scope, def: &'static TokenDefinition) {
+fn token_row(
+    w: &mut World,
+    parent: NodeIdx,
+    st: &Rc<Customization>,
+    themes: &Rc<Themes>,
+    scope: Scope,
+    def: &'static TokenDefinition,
+) {
     let token = def.token;
     let group = look::column(w, parent, 4.0);
     look::label(w, group, BODY, INK, def.name);
-    // An entry that does not read is answered here; otherwise the value and its level.
     let note = w.signal(Arc::<str>::from(""));
     let t = themes.clone();
     look::status(w, group, &format!("{} source", def.name), move |w| {
@@ -549,8 +711,6 @@ fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc
         TokenValue::Color(c) => {
             let value = w.signal(c);
             colour_picker(w, row, def.name, value, !token.is_canvas());
-            // The theme's value reaches the picker (Reset, another scheme), unless the picker's
-            // own is on its way.
             let (s, t) = (st.clone(), themes.clone());
             w.effect(move |w| {
                 t.track(w);
@@ -561,7 +721,6 @@ fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc
                     w.set(value, c);
                 }
             });
-            // The picker's value reaches the theme once it rests.
             let (s, t) = (st.clone(), themes.clone());
             w.effect(move |w| {
                 let v = TokenValue::Color(w.get(value));
@@ -571,28 +730,55 @@ fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc
             });
         }
         TokenValue::Number(n) => {
-            let field = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(160.0)).pad(4.0), def.name, &TokenValue::Number(n).display(), 24);
+            let field = look::input(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fixed(160.0)).pad(4.0),
+                def.name,
+                &TokenValue::Number(n).display(),
+                24,
+            );
             let s = st.clone();
-            look::on_submit(w, field, move |w| match token.parse(&look::field_text(w, field)) {
-                Some(v) => {
-                    w.set(note, Arc::from(""));
-                    now(w, &s, scope, token, Some(v));
-                }
-                None => {
-                    let said: Arc<str> = match def.range {
-                        Some((min, max)) => format!("{min}–{max}").into(),
-                        None => Arc::from("Invalid value"),
-                    };
-                    w.set(note, said);
+            look::on_submit(w, field, move |w| {
+                match token.parse(&look::field_text(w, field)) {
+                    Some(v) => {
+                        w.set(note, Arc::from(""));
+                        now(w, &s, scope, token, Some(v));
+                    }
+                    None => {
+                        let said: Arc<str> = match def.range {
+                            Some((min, max)) => format!("{min}–{max}").into(),
+                            None => Arc::from("Invalid value"),
+                        };
+                        w.set(note, said);
+                    }
                 }
             });
             let dragged = w.signal(f64::from(n));
-            let range = def.range.map(|(min, max)| SliderDef::new(f64::from(min), f64::from(max), if token == Token::GridThickness { 0.5 } else { 1.0 }, 1, ""));
+            let range = def.range.map(|(min, max)| {
+                SliderDef::new(
+                    f64::from(min),
+                    f64::from(max),
+                    if token == Token::GridThickness {
+                        0.5
+                    } else {
+                        1.0
+                    },
+                    1,
+                    "",
+                )
+            });
             let has_slider = match &range {
-                Some(r) => slider(w, group, &format!("{} slider", def.name), r.clone(), dragged).is_some(),
+                Some(r) => slider(
+                    w,
+                    group,
+                    &format!("{} slider", def.name),
+                    r.clone(),
+                    dragged,
+                )
+                .is_some(),
                 None => false,
             };
-            // The theme's value reaches the field and the slider.
             let (s, t) = (st.clone(), themes.clone());
             w.effect(move |w| {
                 t.track(w);
@@ -607,13 +793,13 @@ fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc
                     w.set(dragged, f64::from(n));
                 }
             });
-            // The slider's value reaches the theme once it rests. The slider snaps what it is
-            // given to its steps: a value that is only the theme's own, snapped, is no change.
             if let (true, Some(range)) = (has_slider, range) {
                 let (s, t) = (st.clone(), themes.clone());
                 w.effect(move |w| {
                     let v = w.get(dragged);
-                    let TokenValue::Number(n) = resolved(&t, scope, token).0 else { return };
+                    let TokenValue::Number(n) = resolved(&t, scope, token).0 else {
+                        return;
+                    };
                     if (v - f64::from(n)).abs() < 1e-6 || range.snap(f64::from(n)) == Some(v) {
                         return;
                     }
@@ -638,14 +824,18 @@ fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<T
     let head = look::row(w, parent, 8.0);
     look::label(w, head, BODY, INK, "Pattern");
     let s = st.clone();
-    look::button(w, head, look::tr(look::Tr::Reset), move |w| now(w, &s, Scope::All, token, None));
+    look::button(w, head, look::tr(look::Tr::Reset), move |w| {
+        now(w, &s, Scope::All, token, None)
+    });
     let t = themes.clone();
     look::status(w, parent, "Pattern source", move |w| {
         t.track(w);
         let (value, from) = resolved(&t, Scope::All, token);
         format!("{} % · {from}", value.display()).into()
     });
-    let TokenValue::Number(n) = resolved(themes, Scope::All, token).0 else { return };
+    let TokenValue::Number(n) = resolved(themes, Scope::All, token).0 else {
+        return;
+    };
     let dragged = w.signal(f64::from(n));
     let range = SliderDef::new(0.0, 100.0, 5.0, 0, "%");
     if slider(w, parent, "Pattern", range.clone(), dragged).is_none() {
@@ -664,7 +854,9 @@ fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<T
     let (s, t) = (st.clone(), themes.clone());
     w.effect(move |w| {
         let v = w.get(dragged);
-        let TokenValue::Number(n) = resolved(&t, Scope::All, token).0 else { return };
+        let TokenValue::Number(n) = resolved(&t, Scope::All, token).0 else {
+            return;
+        };
         if (v - f64::from(n)).abs() < 1e-6 || range.snap(f64::from(n)) == Some(v) {
             return;
         }
@@ -677,8 +869,13 @@ fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<T
 
 /// The canvas colours of Stage workspace `workspace`: Background and Thin grid, each a swatch
 /// with a hex field, the presets and Reset. A colour the workspace has not chosen is the theme's.
-fn canvas(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>, workspace: u8) {
-    // What the workspace holds, as the Program has it.
+fn canvas(
+    w: &mut World,
+    parent: NodeIdx,
+    st: &Rc<Customization>,
+    themes: &Rc<Themes>,
+    workspace: u8,
+) {
     let source = st.source.borrow().clone();
     if let Some(source) = source {
         let held = source(w, workspace);
@@ -695,15 +892,25 @@ fn canvas(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Th
     let head = look::row(w, parent, 8.0);
     look::label(w, head, BODY, INK, "Canvas colors");
     let s = st.clone();
-    look::button(w, head, look::tr(look::Tr::Reset), move |w| set_canvas(w, &s, workspace, CanvasColours::default()));
-    for (name, token, grid) in [("Background", Token::CanvasBackground, false), ("Thin grid", Token::CanvasGrid, true)] {
+    look::button(w, head, look::tr(look::Tr::Reset), move |w| {
+        set_canvas(w, &s, workspace, CanvasColours::default())
+    });
+    for (name, token, grid) in [
+        ("Background", Token::CanvasBackground, false),
+        ("Thin grid", Token::CanvasGrid, true),
+    ] {
         let group = look::column(w, parent, 4.0);
         look::label(w, group, SMALL, MUTED, name);
         let own = move |c: &CanvasColours| if grid { c.grid } else { c.background };
         let colour_now = {
             let (s, t) = (st.clone(), themes.clone());
             move |w: &mut World, tracked: bool| -> [u8; 4] {
-                let chosen = if tracked { w.with(s.canvas, |m| m.get(&workspace).and_then(own)) } else { w.peek(s.canvas).and_then(|m| m.get(&workspace).and_then(own)) };
+                let chosen = if tracked {
+                    w.with(s.canvas, |m| m.get(&workspace).and_then(own))
+                } else {
+                    w.peek(s.canvas)
+                        .and_then(|m| m.get(&workspace).and_then(own))
+                };
                 if tracked {
                     t.track(w);
                 }
@@ -717,19 +924,20 @@ fn canvas(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Th
         let first = colour_now(w, false);
         let value = w.signal(first);
         colour_picker(w, group, name, value, false);
-        // What the workspace holds (or the theme) reaches the picker.
         let tracked_now = colour_now.clone();
         w.effect(move |w| {
             let c = tracked_now(w, true);
             w.set(value, c);
         });
-        // The picker's colour becomes the workspace's own.
         let s = st.clone();
         w.effect(move |w| {
             let [r, g, b, _] = w.get(value);
             w.untrack(|w| {
                 if colour_now(w, false) != [r, g, b, 255] {
-                    let mut colours = w.peek(s.canvas).and_then(|m| m.get(&workspace).copied()).unwrap_or_default();
+                    let mut colours = w
+                        .peek(s.canvas)
+                        .and_then(|m| m.get(&workspace).copied())
+                        .unwrap_or_default();
                     if grid {
                         colours.grid = Some([r, g, b]);
                     } else {
@@ -742,11 +950,37 @@ fn canvas(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Th
         let presets = look::row(w, group, 6.0);
         for (preset, rgb) in PRESETS {
             let s = st.clone();
-            let b = w.node(presets, NodeKind::Box, LayoutStyle::row().gap(4.0).pad(2.0).align(Align::Start, Align::Centre), Visual::NONE);
-            w.node(b, NodeKind::Box, LayoutStyle::default().fixed(14.0, 14.0), Visual { fill: rgba(rgb[0], rgb[1], rgb[2], 255), border: 1.0, border_colour: look::BORDER, ..Visual::NONE });
-            w.label(b, LayoutStyle::default(), look::text(SMALL, look::ACCENT), preset);
+            let b = w.node(
+                presets,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .gap(4.0)
+                    .pad(2.0)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
+            w.node(
+                b,
+                NodeKind::Box,
+                LayoutStyle::default().fixed(14.0, 14.0),
+                Visual {
+                    fill: rgba(rgb[0], rgb[1], rgb[2], 255),
+                    border: 1.0,
+                    border_colour: look::BORDER,
+                    ..Visual::NONE
+                },
+            );
+            w.label(
+                b,
+                LayoutStyle::default(),
+                look::text(SMALL, look::ACCENT),
+                preset,
+            );
             look::make_button(w, b, Some(format!("{name}: {preset}").into()), move |w| {
-                let mut colours = w.peek(s.canvas).and_then(|m| m.get(&workspace).copied()).unwrap_or_default();
+                let mut colours = w
+                    .peek(s.canvas)
+                    .and_then(|m| m.get(&workspace).copied())
+                    .unwrap_or_default();
                 if grid {
                     colours.grid = Some(rgb);
                 } else {
@@ -780,12 +1014,32 @@ fn set_canvas(w: &mut World, st: &Rc<Customization>, workspace: u8, colours: Can
 pub fn gap(w: &mut World, parent: NodeIdx) {
     let st = &state(w);
     let page = look::column(w, parent, 6.0);
-    look::label(w, page, SMALL, MUTED, "Tiling window gap (0–256 logical pixels)");
+    look::label(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Tiling window gap (0–256 logical pixels)",
+    );
     let first = w.peek(st.gap).unwrap_or(0);
-    let field = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Tiling window gap (0–256 logical pixels)", &first.to_string(), 8);
+    let field = look::input(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+        "Tiling window gap (0–256 logical pixels)",
+        &first.to_string(),
+        8,
+    );
     let dragged = w.signal(f64::from(first));
-    if slider(w, page, "Tiling window gap", SliderDef::new(0.0, f64::from(MAX_GAP), 1.0, 0, " px"), dragged).is_some() {
-        // The slider writes the field; Save applies what the field holds.
+    if slider(
+        w,
+        page,
+        "Tiling window gap",
+        SliderDef::new(0.0, f64::from(MAX_GAP), 1.0, 0, " px"),
+        dragged,
+    )
+    .is_some()
+    {
         let mut seen = f64::from(first);
         w.effect(move |w| {
             let v = w.get(dragged);
@@ -795,7 +1049,6 @@ pub fn gap(w: &mut World, parent: NodeIdx) {
             }
         });
     }
-    // The gap the Program holds reaches the field.
     let held = st.gap;
     let mut seen = first;
     w.effect(move |w| {
@@ -806,11 +1059,21 @@ pub fn gap(w: &mut World, parent: NodeIdx) {
             w.set(dragged, f64::from(g));
         }
     });
-    look::paragraph(w, page, SMALL, MUTED, "Zero places tiled windows edge to edge. Save applies the gap to every workspace and keeps it after restart.");
+    look::paragraph(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Zero places tiled windows edge to edge. Save applies the gap to every workspace and keeps it after restart.",
+    );
     let status = st.gap_status;
     look::status(w, page, "Tiling window gap status", move |w| w.get(status));
     let s = st.clone();
-    let save = move |w: &mut World| match look::field_text(w, field).parse::<u16>().ok().filter(|g| *g <= MAX_GAP) {
+    let save = move |w: &mut World| match look::field_text(w, field)
+        .parse::<u16>()
+        .ok()
+        .filter(|g| *g <= MAX_GAP)
+    {
         Some(g) => {
             w.set(s.gap_status, Arc::from(""));
             w.set(s.gap, g);
@@ -832,7 +1095,10 @@ mod tests {
         for d in TOKENS {
             assert!(section_of(d.token) < SECTIONS.len());
             assert!(!shown(Scope::Workspace, d.token));
-            assert_eq!(shown(Scope::Kind(SandStyleKind::Square), d.token), !d.token.is_canvas());
+            assert_eq!(
+                shown(Scope::Kind(SandStyleKind::Square), d.token),
+                !d.token.is_canvas()
+            );
         }
         assert!(!shown(Scope::All, Token::CanvasPattern));
         assert!(shown(Scope::All, Token::CanvasBackground));

@@ -1,19 +1,28 @@
 // non-lean-yet
 
-use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 #[cfg_attr(feature = "ui", derive(bevy_ecs::prelude::Resource))]
 #[derive(Clone, Debug)]
 pub struct InputActivity(Arc<AtomicU64>, Option<u64>);
 
 impl Default for InputActivity {
-    fn default() -> Self { Self(Arc::new(AtomicU64::new(1)), None) }
+    fn default() -> Self {
+        Self(Arc::new(AtomicU64::new(1)), None)
+    }
 }
 
 impl InputActivity {
-    pub fn revision(&self) -> u64 { self.0.load(Ordering::Acquire) }
+    pub fn revision(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
 
-    pub fn active(&self) -> bool { self.revision() & 1 != 0 }
+    pub fn active(&self) -> bool {
+        self.revision() & 1 != 0
+    }
 
     pub fn begin_frame(&mut self) -> u64 {
         let revision = self.revision();
@@ -21,13 +30,24 @@ impl InputActivity {
         revision
     }
 
-    pub fn frame_revision(&self) -> u64 { self.1.unwrap_or_else(|| self.revision()) }
+    pub fn frame_revision(&self) -> u64 {
+        self.1.unwrap_or_else(|| self.revision())
+    }
 
     pub fn set_active(&self, active: bool) {
-        let _ = self.0.try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
-            if state == 0 || (state & 1 != 0) == active { return None; }
-            Some(state.checked_add(2).map(|next| (next & !1) | u64::from(active)).unwrap_or(0))
-        });
+        let _ = self
+            .0
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
+                if state == 0 || (state & 1 != 0) == active {
+                    return None;
+                }
+                Some(
+                    state
+                        .checked_add(2)
+                        .map(|next| (next & !1) | u64::from(active))
+                        .unwrap_or(0),
+                )
+            });
     }
 }
 

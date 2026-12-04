@@ -51,8 +51,14 @@ mod flat;
 /// The declarations a stage's text is followed by, each left out of a text that makes its own.
 const PRELUDE: &[(&str, &str)] = &[
     ("struct ShaderInputs", INPUTS_STRUCT),
-    ("struct MeshVertex", "struct MeshVertex { position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };"),
-    ("struct MeshPoint", "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };"),
+    (
+        "struct MeshVertex",
+        "struct MeshVertex { position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
+    ),
+    (
+        "struct MeshPoint",
+        "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
+    ),
 ];
 
 /// The vertices a fence's `generate_vertex` is asked for (a fence carries no settings; the
@@ -76,11 +82,20 @@ const FOV_Y: f32 = std::f32::consts::FRAC_PI_4;
 /// a picture `aspect` wide to high: its eye and its focal lengths across and down.
 pub fn camera(extent: f32, turns: u32, aspect: f32) -> ([f32; 3], [f32; 2]) {
     let l = (EYE[0] * EYE[0] + EYE[1] * EYE[1] + EYE[2] * EYE[2]).sqrt();
-    let d = EYE_DISTANCE * if extent.is_finite() { extent.clamp(0.5, 1.0) } else { 0.5 } / l;
+    let d = EYE_DISTANCE
+        * if extent.is_finite() {
+            extent.clamp(0.5, 1.0)
+        } else {
+            0.5
+        }
+        / l;
     let a = (turns % 8) as f32 * std::f32::consts::FRAC_PI_4;
     let (sa, ca) = (a.sin(), a.cos());
-    // About +y, as Bevy's `Quat::from_rotation_y`.
-    let eye = [(EYE[0] * ca + EYE[2] * sa) * d, EYE[1] * d, (-EYE[0] * sa + EYE[2] * ca) * d];
+    let eye = [
+        (EYE[0] * ca + EYE[2] * sa) * d,
+        EYE[1] * d,
+        (-EYE[0] * sa + EYE[2] * ca) * d,
+    ];
     let fy = 1.0 / (FOV_Y * 0.5).tan();
     (eye, [fy / aspect.max(1.0e-3), fy])
 }
@@ -116,9 +131,14 @@ impl Plan {
     pub fn of_text(text: &Arc<str>, inputs: Inputs) -> Plan {
         Plan {
             shape: Shape::Sphere,
-            generate: text.contains("fn generate_vertex(").then(|| (text.clone(), FENCE_VERTICES)),
-            deform: text.contains("fn deform_vertex(").then(|| (text.clone(), FENCE_DISPLACEMENT)),
-            shade: (text.contains("fn shade_mesh(") || text.contains("fn shade(")).then(|| text.clone()),
+            generate: text
+                .contains("fn generate_vertex(")
+                .then(|| (text.clone(), FENCE_VERTICES)),
+            deform: text
+                .contains("fn deform_vertex(")
+                .then(|| (text.clone(), FENCE_DISPLACEMENT)),
+            shade: (text.contains("fn shade_mesh(") || text.contains("fn shade("))
+                .then(|| text.clone()),
             inputs,
         }
     }
@@ -127,8 +147,14 @@ impl Plan {
     pub fn of_effect(settings: &MeshSettings, program: &Arc<str>, inputs: Inputs) -> Plan {
         Plan {
             shape: shape(settings.shape),
-            generate: settings.geometry.as_ref().map(|g| (Arc::from(g.source.as_str()), g.vertices)),
-            deform: settings.deformation.as_ref().map(|d| (Arc::from(d.source.as_str()), d.max_displacement)),
+            generate: settings
+                .geometry
+                .as_ref()
+                .map(|g| (Arc::from(g.source.as_str()), g.vertices)),
+            deform: settings
+                .deformation
+                .as_ref()
+                .map(|d| (Arc::from(d.source.as_str()), d.max_displacement)),
             shade: Some(program.clone()),
             inputs,
         }
@@ -152,7 +178,13 @@ impl Plan {
     /// drawn on the CPU, [`flat`]'s `Moving`). The picture is the CPU's ([`picture_rgba`]): the
     /// old preview's [`camera`] over the item's box.
     pub fn picture_recipe(&self) -> Option<Arc<str>> {
-        let size = self.inputs.size.map(|s| if s.is_finite() { s.round().max(0.0) } else { 0.0 });
+        let size = self.inputs.size.map(|s| {
+            if s.is_finite() {
+                s.round().max(0.0)
+            } else {
+                0.0
+            }
+        });
         if size[0] < 1.0 || size[1] < 1.0 {
             return None;
         }
@@ -167,7 +199,9 @@ impl Plan {
     }
 
     fn gpu_recipe(&self, target: geometry::gpu::Target) -> Option<Arc<str>> {
-        if self.inputs.still || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_MOTION) {
+        if self.inputs.still
+            || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_MOTION)
+        {
             return None;
         }
         let text = geometry::gpu::recipe(&self.recipe(), &self.inputs(0.0), target);
@@ -236,10 +270,15 @@ pub struct Bodies {
 impl super::Installed {
     /// Geometry from this item's current completed mesh plan, with the identity of its source.
     pub(crate) fn projection_mesh(&self, item: ItemId) -> Option<((u64, u64), Arc<Geometry>)> {
-        if !shown() { return None; }
+        if !shown() {
+            return None;
+        }
         let shown = self.shown.borrow();
-        let report=shown.get(&item).filter(|want|want.2).map(|want|want.1)
-            .or_else(||self.floating.mesh_report(item))?;
+        let report = shown
+            .get(&item)
+            .filter(|want| want.2)
+            .map(|want| want.1)
+            .or_else(|| self.floating.mesh_report(item))?;
         Some((report, self.bodies.ready.borrow().get(&item)?.clone()))
     }
 }
@@ -264,23 +303,32 @@ impl Bodies {
         if !shown() {
             return;
         }
-        let Some(to_stage) = w.ext::<ToStage>() else { return };
+        let Some(to_stage) = w.ext::<ToStage>() else {
+            return;
+        };
         let mut jobs: Vec<(ItemId, Plan)> = Vec::new();
         {
             let wanted = self.wanted.borrow();
             let mut built = self.built.borrow_mut();
-            let gone: Vec<(ItemId, Option<Arc<Geometry>>)> = built.keys().filter(|item| !wanted.contains_key(*item)).map(|item| (*item, None)).collect();
+            let gone: Vec<(ItemId, Option<Arc<Geometry>>)> = built
+                .keys()
+                .filter(|item| !wanted.contains_key(*item))
+                .map(|item| (*item, None))
+                .collect();
             for (item, _) in &gone {
                 built.remove(item);
                 self.ready.borrow_mut().remove(item);
             }
             if !gone.is_empty() {
-                self.pictures.gone(w, &gone.iter().map(|(item, _)| *item).collect::<Vec<_>>());
+                self.pictures
+                    .gone(w, &gone.iter().map(|(item, _)| *item).collect::<Vec<_>>());
                 (to_stage.0)(gone);
             }
             for (item, plan) in wanted.iter() {
                 if built.get(item) != Some(plan) {
-                    if self.ready.borrow_mut().remove(item).is_some(){(to_stage.0)(vec![(*item,None)]);}
+                    if self.ready.borrow_mut().remove(item).is_some() {
+                        (to_stage.0)(vec![(*item, None)]);
+                    }
                     built.insert(*item, plan.clone());
                     jobs.push((*item, plan.clone()));
                 }
@@ -289,12 +337,18 @@ impl Bodies {
         for (item, plan) in jobs {
             let (work, landed, to_stage) = (plan.clone(), plan, to_stage.clone());
             w.job(
-                // A body that moves carries the recipe the GPU draws it again from (DR-117).
-                move || work.build().ok().map(|g| Arc::new(Geometry { motion: work.body_recipe(), ..g })),
+                move || {
+                    work.build().ok().map(|g| {
+                        Arc::new(Geometry {
+                            motion: work.body_recipe(),
+                            ..g
+                        })
+                    })
+                },
                 move |w: &mut World, g: Option<Arc<Geometry>>| {
-                    // A plan that changed meanwhile has its own job on the way.
                     if let Some(e) = w.ext::<super::Installed>()
-                        && e.bodies.built.borrow().get(&item) == Some(&landed) {
+                        && e.bodies.built.borrow().get(&item) == Some(&landed)
+                    {
                         if let Some(geometry) = &g {
                             e.bodies.ready.borrow_mut().insert(item, geometry.clone());
                             if e.floating.mesh_report(item).is_none() {
@@ -315,21 +369,31 @@ impl Bodies {
 pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, String> {
     let image = picture_rgba(g, size, turns)?;
     let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(image).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
     Ok(png.into_inner().into())
 }
 
-pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<image::RgbaImage, String> {
-    // The box's shape, within the largest picture (shown whole in the box, it fills it).
+pub(crate) fn picture_rgba(
+    g: &Geometry,
+    size: [u32; 2],
+    turns: u32,
+) -> Result<image::RgbaImage, String> {
     let (bw, bh) = (size[0].max(1) as f32, size[1].max(1) as f32);
-    let fit = (PICTURE_MAX[0] as f32 / bw).min(PICTURE_MAX[1] as f32 / bh).min(1.0);
-    let (width, height) = (((bw * fit).round() as u32).clamp(16, PICTURE_MAX[0]), ((bh * fit).round() as u32).clamp(16, PICTURE_MAX[1]));
-    let pixels = (width as usize).checked_mul(height as usize).ok_or("The picture is too large")?;
+    let fit = (PICTURE_MAX[0] as f32 / bw)
+        .min(PICTURE_MAX[1] as f32 / bh)
+        .min(1.0);
+    let (width, height) = (
+        ((bw * fit).round() as u32).clamp(16, PICTURE_MAX[0]),
+        ((bh * fit).round() as u32).clamp(16, PICTURE_MAX[1]),
+    );
+    let pixels = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or("The picture is too large")?;
     let bytes = pixels.checked_mul(4).ok_or("The picture is too large")?;
     let mut rgba = vec![0u8; bytes];
     let mut depth = vec![f32::NEG_INFINITY; pixels];
-    // The old preview's camera (perspective, looking at the mesh's centre); its axes as the GPU
-    // picture's (`lince_world::effect::mesh::gpu::look`).
     let (eye, focal) = camera(g.extent, turns, width as f32 / height as f32);
     let [r, u, f] = geometry::gpu::look(eye);
     let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -338,31 +402,55 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
         let len = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
         [l[0] / len, l[1] / len, l[2] / len]
     };
-    // Each vertex on the screen (x, y, and 1 / its distance: greater is nearer, and linear on the
-    // screen) and its lit colour; a vertex behind the near plane is no number (its triangles go).
     let placed: Vec<([f32; 3], [f32; 3])> = g
         .vertices
         .iter()
         .enumerate()
         .map(|(i, v)| {
-            let d = [v.position[0] - eye[0], v.position[1] - eye[1], v.position[2] - eye[2]];
+            let d = [
+                v.position[0] - eye[0],
+                v.position[1] - eye[1],
+                v.position[2] - eye[2],
+            ];
             let z = dot(d, f);
             let n = [dot(v.normal, r), dot(v.normal, u), -dot(v.normal, f)];
-            let lit = 0.24 + 0.76 * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]).abs().min(1.0);
-            // A colour stage's colour is the light it computed, in linear light (the old preview
-            // drew it so): shown as it is, encoded for the picture; a mesh without one is lit here.
-            let c = g.colours.get(i).map_or([PLAIN[0] * lit, PLAIN[1] * lit, PLAIN[2] * lit], |c| [c[0], c[1], c[2]].map(lince_world::math::linear_to_srgb));
+            let lit = 0.24
+                + 0.76
+                    * (n[0] * light[0] + n[1] * light[1] + n[2] * light[2])
+                        .abs()
+                        .min(1.0);
+            let c = g
+                .colours
+                .get(i)
+                .map_or([PLAIN[0] * lit, PLAIN[1] * lit, PLAIN[2] * lit], |c| {
+                    [c[0], c[1], c[2]].map(lince_world::math::linear_to_srgb)
+                });
             if z < geometry::gpu::NEAR {
                 return ([f32::NAN; 3], c);
             }
             let (x, y) = (dot(d, r) * focal[0] / z, dot(d, u) * focal[1] / z);
-            ([width as f32 * 0.5 * (1.0 + x), height as f32 * 0.5 * (1.0 - y), 1.0 / z], c)
+            (
+                [
+                    width as f32 * 0.5 * (1.0 + x),
+                    height as f32 * 0.5 * (1.0 - y),
+                    1.0 / z,
+                ],
+                c,
+            )
         })
         .collect();
-    let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| {
+        (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
+    };
     let mut work = 0u64;
     for t in g.indices.chunks_exact(3) {
-        let (Some((a, ca)), Some((b, cb)), Some((c, cc))) = (placed.get(t[0] as usize), placed.get(t[1] as usize), placed.get(t[2] as usize)) else { continue };
+        let (Some((a, ca)), Some((b, cb)), Some((c, cc))) = (
+            placed.get(t[0] as usize),
+            placed.get(t[1] as usize),
+            placed.get(t[2] as usize),
+        ) else {
+            continue;
+        };
         let (a, b, c) = (*a, *b, *c);
         if ![a, b, c].iter().all(|p| p.iter().all(|x| x.is_finite())) {
             continue;
@@ -375,7 +463,8 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
         let x1 = a[0].max(b[0]).max(c[0]).ceil().clamp(0.0, width as f32) as u32;
         let y0 = a[1].min(b[1]).min(c[1]).floor().clamp(0.0, height as f32) as u32;
         let y1 = a[1].max(b[1]).max(c[1]).ceil().clamp(0.0, height as f32) as u32;
-        work = work.saturating_add(u64::from(x1.saturating_sub(x0)) * u64::from(y1.saturating_sub(y0)));
+        work = work
+            .saturating_add(u64::from(x1.saturating_sub(x0)) * u64::from(y1.saturating_sub(y0)));
         if work > PICTURE_WORK {
             return Err("Too much overlapping geometry for a preview".into());
         }
@@ -388,13 +477,16 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
                 if u.min(v).min(w) < 0.0 {
                     continue;
                 }
-                // 1 / distance, linear on the screen; the colours weighed by it (perspective).
                 let z = a[2] * u + b[2] * v + c[2] * w;
                 let k = y as usize * width as usize + x as usize;
-                let Some(nearest) = depth.get_mut(k) else { continue };
+                let Some(nearest) = depth.get_mut(k) else {
+                    continue;
+                };
                 if z > *nearest {
                     *nearest = z;
-                    let Some(out) = rgba.get_mut(k * 4..k * 4 + 4) else { continue };
+                    let Some(out) = rgba.get_mut(k * 4..k * 4 + 4) else {
+                        continue;
+                    };
                     let (wa, wb, wc) = (a[2] * u / z, b[2] * v / z, c[2] * w / z);
                     for (o, i) in out.iter_mut().zip(0..3usize) {
                         *o = ((ca[i] * wa + cb[i] * wb + cc[i] * wc).clamp(0.0, 1.0) * 255.0) as u8;
@@ -404,7 +496,8 @@ pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<i
             }
         }
     }
-    image::RgbaImage::from_raw(width, height, rgba).ok_or_else(|| "The picture could not be made".to_owned())
+    image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| "The picture could not be made".to_owned())
 }
 
 /// One mesh picture in an item: its plan, the mesh once built, the turn, the image shown.
@@ -471,12 +564,33 @@ pub fn preview(w: &mut World, parent: NodeIdx, plan: Plan, size: [u32; 2]) -> Op
     let root = look::column(w, parent, 4.0);
     let image = w.signal(None);
     let status = w.signal(Arc::<str>::from("Building the mesh…"));
-    let viewer = Rc::new(Viewer { plan, size, turns: Cell::new(0), drawing: Cell::new(false), built: RefCell::new(None), image, status });
+    let viewer = Rc::new(Viewer {
+        plan,
+        size,
+        turns: Cell::new(0),
+        drawing: Cell::new(false),
+        built: RefCell::new(None),
+        image,
+        status,
+    });
     let host = look::column(w, root, 0.0);
     let height = size[1].min(PICTURE_MAX[1]) as f32;
-    look::keyed(w, host, move |w| w.get(image).into_iter().collect(), move |w, parent, key: &ImageKey| {
-        w.image(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(height)), Visual::NONE, *key, ImageFit::Contain)
-    });
+    look::keyed(
+        w,
+        host,
+        move |w| w.get(image).into_iter().collect(),
+        move |w, parent, key: &ImageKey| {
+            w.image(
+                parent,
+                LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(height)),
+                Visual::NONE,
+                *key,
+                ImageFit::Contain,
+            )
+        },
+    );
     let turned = viewer.clone();
     look::button(w, root, "Rotate 3D preview", move |w| {
         turned.turns.set((turned.turns.get() + 1) % 8);
@@ -497,24 +611,45 @@ mod tests {
         let plan = Plan::of_text(&text, Inputs::default());
         assert!(plan.generate.is_none() && plan.deform.is_none() && plan.shade.is_some());
         let generated: Arc<str> = Arc::from(nucleus::shader_effect::spatial::GENERATED_TRIANGLE);
-        assert_eq!(Plan::of_text(&generated, Inputs::default()).generate.map(|g| g.1), Some(FENCE_VERTICES));
+        assert_eq!(
+            Plan::of_text(&generated, Inputs::default())
+                .generate
+                .map(|g| g.1),
+            Some(FENCE_VERTICES)
+        );
     }
 
     #[test]
     fn the_products_presets_build_and_draw() {
         let settings = MeshSettings {
             shape: nucleus::shader_effect::spatial::Shape::Cuboid,
-            deformation: Some(nucleus::shader_effect::spatial::Deformation { source: nucleus::shader_effect::spatial::DEFORM_SPHERE.into(), max_displacement: 0.25 }),
+            deformation: Some(nucleus::shader_effect::spatial::Deformation {
+                source: nucleus::shader_effect::spatial::DEFORM_SPHERE.into(),
+                max_displacement: 0.25,
+            }),
             geometry: None,
         };
         let program: Arc<str> = Arc::from(nucleus::shader_effect::spatial::MESH_SHADE);
-        let g = Plan::of_effect(&settings, &program, Inputs { size: [240.0, 160.0], quantity: Some(3.0), ..Default::default() }).build().expect("builds");
+        let g = Plan::of_effect(
+            &settings,
+            &program,
+            Inputs {
+                size: [240.0, 160.0],
+                quantity: Some(3.0),
+                ..Default::default()
+            },
+        )
+        .build()
+        .expect("builds");
         assert_eq!(g.colours.len(), g.vertices.len());
         let png = picture(&g, [240, 160], 1).expect("draws");
         assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
-        // A text that does not parse reports its line.
-        let broken: Arc<str> = Arc::from("fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> {\n    return vec4<f32>(1.0) * ;\n}");
-        let why = Plan::of_text(&broken, Inputs::default()).build().expect_err("a parse error");
+        let broken: Arc<str> = Arc::from(
+            "fn shade_mesh(point: MeshPoint, inputs: ShaderInputs) -> vec4<f32> {\n    return vec4<f32>(1.0) * ;\n}",
+        );
+        let why = Plan::of_text(&broken, Inputs::default())
+            .build()
+            .expect_err("a parse error");
         assert!(why.starts_with("Line 2"), "{why}");
     }
 }

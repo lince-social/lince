@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::{
-    Delta, Demand, ListOp, Patch, RowKey, approximate_size, arrange::group_changes, feed::Held,
+    Delta, Demand, ListOp, Patch, RowKey, approximate_size,
+    arrange::group_changes,
+    feed::Held,
     set::{ResultSet, WHOLE_ROW},
 };
 
@@ -74,7 +76,10 @@ pub(crate) fn list_ops(old: &[RowKey], new: &[RowKey]) -> Vec<ListOp> {
                 continue;
             };
             current.remove(from);
-            let to = match index.checked_sub(1).and_then(|previous| order.get(previous)) {
+            let to = match index
+                .checked_sub(1)
+                .and_then(|previous| order.get(previous))
+            {
                 None => 0,
                 Some(previous) => current
                     .iter()

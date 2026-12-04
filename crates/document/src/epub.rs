@@ -228,8 +228,6 @@ impl Epub {
                 if requests > MAX_ASSET_REQUESTS {
                     return Err("EPUB chapter requests too many resources".into());
                 }
-                // A missing or rejected asset renders as an empty resource,
-                // like a broken image in a browser.
                 let bytes = resources::load(&self.book, &request.url, 0).unwrap_or_default();
                 handler.bytes(request.url.to_string(), bytes.into());
             }

@@ -26,22 +26,54 @@ pub const GROUP: &str = "Overview Sand";
 
 /// The old button's look: the panel background inside the accent border.
 fn button_visual() -> Visual {
-    Visual { fill: look::PANEL, border: look::EDGE, border_colour: look::ACCENT, radius: look::RADIUS, shadow: None }
+    Visual {
+        fill: look::PANEL,
+        border: look::EDGE,
+        border_colour: look::ACCENT,
+        radius: look::RADIUS,
+        shadow: None,
+    }
 }
 
 /// The Overview Sand's builder.
 pub fn overview() -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
-        let frame = w.node(root, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), look::sand_visual());
-        w.semantics(frame, lince_content::rows::Semantics { role: lince_content::rows::Role::Group, name: Some(GROUP.into()), ..Default::default() });
-        let b = w.node(frame, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre), button_visual());
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+        );
+        let frame = w.node(
+            root,
+            lince_content::rows::NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+            look::sand_visual(),
+        );
+        w.semantics(
+            frame,
+            lince_content::rows::Semantics {
+                role: lince_content::rows::Role::Group,
+                name: Some(GROUP.into()),
+                ..Default::default()
+            },
+        );
+        let b = w.node(
+            frame,
+            lince_content::rows::NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .align(Align::Centre, Align::Centre),
+            button_visual(),
+        );
         w.label(b, LayoutStyle::default(), look::text(BODY, INK), CAPTION);
         look::make_button(w, b, Some(CAPTION.into()), |w| {
             let (root, name) = (w.rt.root(), w.rt.event_name(OPEN_EVENT));
             w.emit(root, name, Rc::new(()));
         });
-        // Opening Overview only navigates: usable while the tutorial's gate holds.
         w.set_navigates(b, true);
     })
 }

@@ -96,14 +96,24 @@ impl Character {
 
     fn theme(w: &mut World, parent: NodeIdx) -> Palette {
         w.track_theme();
-        let theme=w.theme_of(w.rows.item[parent as usize]);
-        use lince_content::theme::slot::{SAND_BACKGROUND,SAND_INK,ACCENT};
-        let get=|slot:u8|{
-            let [r,g,b,a]=theme.colours[usize::from(slot)].to_le_bytes();
-            let straight=|c:u8|if a==0{0}else{((u16::from(c)*255+u16::from(a)/2)/u16::from(a)).min(255) as u8};
-            [straight(r),straight(g),straight(b),a]
+        let theme = w.theme_of(w.rows.item[parent as usize]);
+        use lince_content::theme::slot::{ACCENT, SAND_BACKGROUND, SAND_INK};
+        let get = |slot: u8| {
+            let [r, g, b, a] = theme.colours[usize::from(slot)].to_le_bytes();
+            let straight = |c: u8| {
+                if a == 0 {
+                    0
+                } else {
+                    ((u16::from(c) * 255 + u16::from(a) / 2) / u16::from(a)).min(255) as u8
+                }
+            };
+            [straight(r), straight(g), straight(b), a]
         };
-        Palette{fur:get(SAND_BACKGROUND),light:get(SAND_INK),accent:get(ACCENT)}
+        Palette {
+            fur: get(SAND_BACKGROUND),
+            light: get(SAND_INK),
+            accent: get(ACCENT),
+        }
     }
 
     fn avatar(
@@ -116,7 +126,10 @@ impl Character {
             return;
         };
         w.effect(move |w| {
-            let palette = w.get(local).or_else(|| w.get(character.palette)).unwrap_or_else(|| Self::theme(w,parent));
+            let palette = w
+                .get(local)
+                .or_else(|| w.get(character.palette))
+                .unwrap_or_else(|| Self::theme(w, parent));
             let preferences = w.get(character.preferences);
             let image = character
                 .host
@@ -156,7 +169,10 @@ impl Character {
         w.effect(move |w| {
             let current = w.get(c.preferences);
             let global = w.get(c.palette);
-            let palette = own.and_then(|(_, s)| w.get(s)).or(global).unwrap_or_else(||Self::theme(w,parent));
+            let palette = own
+                .and_then(|(_, s)| w.get(s))
+                .or(global)
+                .unwrap_or_else(|| Self::theme(w, parent));
             let row = look::row(w, parent, 4.);
             for (label, p) in [
                 (
@@ -206,9 +222,11 @@ impl Character {
                 w.set(editing, !on);
             });
             if w.get(editing) {
-                if own.is_none() && global.is_some(){
-                    let c=c.clone();
-                    look::button(w,parent,"Use theme colors",move|w|c.change(w,current,None));
+                if own.is_none() && global.is_some() {
+                    let c = c.clone();
+                    look::button(w, parent, "Use theme colors", move |w| {
+                        c.change(w, current, None)
+                    });
                 }
                 if let Some((item, signal)) = own {
                     let c = c.clone();
@@ -290,23 +308,35 @@ pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = w.node(
         parent,
         lince_content::rows::NodeKind::Box,
-        LayoutStyle::row().w(Sizing::Fill(1.)).align(lince_content::style::Align::Start, lince_content::style::Align::End),
+        LayoutStyle::row().w(Sizing::Fill(1.)).align(
+            lince_content::style::Align::Start,
+            lince_content::style::Align::End,
+        ),
         Visual::NONE,
     );
     let editing = w.signal(false);
     let item = w.rows.item[parent as usize];
     let local = w.ext::<Character>().map(|c| c.local(w, item));
     if let Some(local) = local {
-        // Its own box, so a portrait drawn again stays before the bubble.
-        let holder = w.node(row, lince_content::rows::NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+        let holder = w.node(
+            row,
+            lince_content::rows::NodeKind::Box,
+            LayoutStyle::default(),
+            Visual::NONE,
+        );
         Character::avatar(w, holder, editing, local);
     }
     tail::draw(w, row);
-    // The bubble, its line covered where the tail joins it; its contents 16 inside the line.
     let bubble = w.node(
         row,
         lince_content::rows::NodeKind::Box,
-        LayoutStyle { padding: tail::BUBBLE_PAD, ..LayoutStyle::row().w(Sizing::Fill(1.)).align(lince_content::style::Align::Start, lince_content::style::Align::End) },
+        LayoutStyle {
+            padding: tail::BUBBLE_PAD,
+            ..LayoutStyle::row().w(Sizing::Fill(1.)).align(
+                lince_content::style::Align::Start,
+                lince_content::style::Align::End,
+            )
+        },
         Visual {
             fill: look::SURFACE,
             border_colour: look::ACCENT,
@@ -316,7 +346,12 @@ pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
         },
     );
     tail::cover(w, bubble);
-    let panel = w.node(bubble, lince_content::rows::NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).pad(16.), Visual::NONE);
+    let panel = w.node(
+        bubble,
+        lince_content::rows::NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.)).pad(16.),
+        Visual::NONE,
+    );
     if let (Some(c), Some(local)) = (w.ext::<Character>(), local) {
         w.effect(move |w| {
             if w.get(editing) {

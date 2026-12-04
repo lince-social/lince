@@ -6,8 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use lingua::{ProjectedAssertion, ProjectedRecord};
 use lince_resources::{Library, publication::Publication};
+use lingua::{ProjectedAssertion, ProjectedRecord};
 
 pub(super) type Records<'a> = BTreeMap<&'a str, &'a ProjectedRecord>;
 pub(super) type Edges = BTreeSet<(String, String)>;

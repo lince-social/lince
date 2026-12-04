@@ -9,15 +9,15 @@ use lince_content::content::Content;
 use lince_content::reactive::RtExt;
 use lince_content::vocab::Visible;
 use lince_content::world::{ShellEvent, World};
-use lince_stage::harness::{spawn_null, NullStageConfig, StageHandle};
+use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
-use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::PointerCtl;
-use lince_workspace::{toolbar, Env, Kind, Workspace};
-use lince_wire::{button, ItemId};
+use lince_stage::stage::proto::StageCtl;
+use lince_wire::{ItemId, button};
+use lince_workspace::{Env, Kind, Workspace, toolbar};
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// The real-Stage tests run one at a time: each asserts that an idle screen composes nothing for
@@ -34,7 +34,10 @@ fn frames(s: &StageHandle) -> u64 {
 
 /// Comes to rest, then composes nothing for 300 ms.
 fn idle(stage: &mut StageHandle, what: &str) {
-    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "{what}: the screen comes to rest");
+    assert!(
+        stage.settle(Duration::from_millis(250), Duration::from_secs(30)),
+        "{what}: the screen comes to rest"
+    );
     let f0 = frames(stage);
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(frames(stage), f0, "{what}: an idle screen composes nothing");
@@ -46,7 +49,11 @@ fn idle(stage: &mut StageHandle, what: &str) {
 fn drawn(stage: &mut StageHandle, item: ItemId) -> bool {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item, reply: tx });
-    rx.recv_timeout(Duration::from_secs(5)).is_ok_and(|p| p.maps.first().is_some_and(|(turn, _)| p.flipped_turn.first().is_some_and(|f| f >= turn)))
+    rx.recv_timeout(Duration::from_secs(5)).is_ok_and(|p| {
+        p.maps
+            .first()
+            .is_some_and(|(turn, _)| p.flipped_turn.first().is_some_and(|f| f >= turn))
+    })
 }
 
 /// The item's box on the screen: its centre and size.
@@ -69,7 +76,11 @@ fn wait(what: &str, mut ok: impl FnMut() -> bool) {
 
 fn pointer(stage: &mut StageHandle, pos: [f64; 2], kinds: &[PointerCtl]) {
     for &kind in kinds {
-        stage.send(StageCtl::Pointer { output: 0, pos, kind });
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind,
+        });
     }
 }
 
@@ -89,21 +100,42 @@ struct Run {
 fn run() -> Run {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
-    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    // The canvas at zoom 1; the placements start on it at their natural sizes, as the Program's
-    // scene would hold them.
+    let cfg = NullStageConfig {
+        fonts: Some(fonts.clone()),
+        ..NullStageConfig::default()
+    };
     let (stage, grants, items) = spawn_null(cfg, stage_ends, |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
         let half = |size: [f32; 2]| [size[0] * 0.5, size[1] * 0.5, 0.0];
-        let corner = s.add_item(canvas, Pose::flat(0.0, 0.0), half([toolbar::CORNER, toolbar::CORNER]), 0, Authority::Authored).expect("corner");
-        let bar = s.add_item(canvas, Pose::flat(0.0, 0.0), half(toolbar::SIZE), 0, Authority::Authored).expect("toolbar");
-        let panel = s.add_item(canvas, Pose::flat(0.0, 0.0), half([400.0, 300.0]), 0, Authority::Authored).expect("panel");
-        // Placed hidden before the first frame, as the Program places a saved element shown by a
-        // rule (`elements::place`); Content's `apply` gives each its rule. Shown on the canvas for
-        // a moment instead, an element was built and hidden, and Content's release of its rows 2 s
-        // later fell into an idle check (see `a_hidden_panel_whose_rows_are_released_composes_nothing`).
+        let corner = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                half([toolbar::CORNER, toolbar::CORNER]),
+                0,
+                Authority::Authored,
+            )
+            .expect("corner");
+        let bar = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                half(toolbar::SIZE),
+                0,
+                Authority::Authored,
+            )
+            .expect("toolbar");
+        let panel = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                half([400.0, 300.0]),
+                0,
+                Authority::Authored,
+            )
+            .expect("panel");
         s.set_visible(bar, Visible::Shown(false));
         s.set_visible(panel, Visible::EditMode);
         [corner, bar, panel]
@@ -116,13 +148,21 @@ fn run() -> Run {
         let mut c = Content::new(grants, fonts).expect("content");
         let ws = Workspace::install(&mut c.w, Env::default());
         let defaults = Workspace::defaults();
-        let kinds = [(corner, Kind::CornerMark), (bar, Kind::Toolbar), (panel, Kind::EditPanel)];
+        let kinds = [
+            (corner, Kind::CornerMark),
+            (bar, Kind::Toolbar),
+            (panel, Kind::EditPanel),
+        ];
         for (item, kind) in kinds {
             let d = defaults.iter().find(|d| d.kind == kind).expect("a default");
             ws.declare(&mut c.w, item, kind, d.title, 0);
         }
         for (item, kind) in kinds {
-            ws.apply(&mut c.w, item, defaults.iter().find(|d| d.kind == kind).expect("a default"));
+            ws.apply(
+                &mut c.w,
+                item,
+                defaults.iter().find(|d| d.kind == kind).expect("a default"),
+            );
         }
         let root = c.w.rt.root();
         c.w.within(root, |w| {
@@ -135,22 +175,52 @@ fn run() -> Run {
         let c = c.run(content_ends, None);
         ws.edit_mode(&c.w)
     });
-    Run { stage, content, modes, corner, bar, panel, _dynamics: dynamics }
+    Run {
+        stage,
+        content,
+        modes,
+        corner,
+        bar,
+        panel,
+        _dynamics: dynamics,
+    }
 }
 
 /// The Edit toggle: the toolbar's first control, 120 × 40, 4 px in from the bottom-left.
-const TOGGLE: [f64; 2] = [toolbar::PAD as f64 + toolbar::EDIT_W as f64 * 0.5, 480.0 - toolbar::PAD as f64 - toolbar::CONTROL_H as f64 * 0.5];
-const PRESS: [PointerCtl; 2] = [PointerCtl::Press { button: button::LEFT }, PointerCtl::Release { button: button::LEFT }];
+const TOGGLE: [f64; 2] = [
+    toolbar::PAD as f64 + toolbar::EDIT_W as f64 * 0.5,
+    480.0 - toolbar::PAD as f64 - toolbar::CONTROL_H as f64 * 0.5,
+];
+const PRESS: [PointerCtl; 2] = [
+    PointerCtl::Press {
+        button: button::LEFT,
+    },
+    PointerCtl::Release {
+        button: button::LEFT,
+    },
+];
 
 /// At rest with nothing composed; the pinned boxes; the toolbar revealed from the corner and
 /// pressed into edit mode; at rest again with the panel open, filling the usable rectangle.
 fn into_edit_mode(r: &mut Run) {
     wait("the corner mark drawn", || drawn(&mut r.stage, r.corner));
     idle(&mut r.stage, "at start");
-    // Pinned at the bottom-left of the usable rectangle (the whole output here).
-    assert_eq!(item_box(&mut r.stage, r.corner), Some(([11.0, 469.0], [toolbar::CORNER, toolbar::CORNER])), "the corner mark");
-    assert_eq!(item_box(&mut r.stage, r.bar), Some(([toolbar::SIZE[0] as f64 * 0.5, 480.0 - toolbar::SIZE[1] as f64 * 0.5], toolbar::SIZE)), "the toolbar");
-    // The pointer on the corner reveals the toolbar; on the toggle, it keeps it shown.
+    assert_eq!(
+        item_box(&mut r.stage, r.corner),
+        Some(([11.0, 469.0], [toolbar::CORNER, toolbar::CORNER])),
+        "the corner mark"
+    );
+    assert_eq!(
+        item_box(&mut r.stage, r.bar),
+        Some((
+            [
+                toolbar::SIZE[0] as f64 * 0.5,
+                480.0 - toolbar::SIZE[1] as f64 * 0.5
+            ],
+            toolbar::SIZE
+        )),
+        "the toolbar"
+    );
     pointer(&mut r.stage, [11.0, 469.0], &[PointerCtl::Motion]);
     wait("the toolbar drawn", || drawn(&mut r.stage, r.bar));
     idle(&mut r.stage, "revealed");
@@ -158,10 +228,16 @@ fn into_edit_mode(r: &mut Run) {
     idle(&mut r.stage, "over the toggle");
     pointer(&mut r.stage, TOGGLE, &PRESS);
     let modes = r.modes.clone();
-    wait("edit mode on", || modes.lock().unwrap().as_slice() == [true]);
+    wait("edit mode on", || {
+        modes.lock().unwrap().as_slice() == [true]
+    });
     wait("the edit panel drawn", || drawn(&mut r.stage, r.panel));
     idle(&mut r.stage, "with the edit panel open");
-    assert_eq!(item_box(&mut r.stage, r.panel), Some(([400.0, 240.0], [800.0, 480.0])), "the edit panel fills the usable rectangle");
+    assert_eq!(
+        item_box(&mut r.stage, r.panel),
+        Some(([400.0, 240.0], [800.0, 480.0])),
+        "the edit panel fills the usable rectangle"
+    );
 }
 
 fn stop(r: Run) -> bool {
@@ -175,10 +251,11 @@ fn the_default_elements_take_real_presses_and_an_idle_screen_composes_nothing() 
     let _serial = serial();
     let mut r = run();
     into_edit_mode(&mut r);
-    // The binding's way out (Alt+E on the Stage): the panel goes, and the screen rests.
     r.stage.send(StageCtl::EditMode { on: false });
     let modes = r.modes.clone();
-    wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
+    wait("edit mode off", || {
+        modes.lock().unwrap().as_slice() == [true, false]
+    });
     idle(&mut r.stage, "after the edit panel closed");
     assert!(!stop(r), "every component heard edit mode go on and off");
 }
@@ -195,26 +272,41 @@ fn a_hidden_panel_whose_rows_are_released_composes_nothing() {
     into_edit_mode(&mut r);
     r.stage.send(StageCtl::EditMode { on: false });
     let modes = r.modes.clone();
-    wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
+    wait("edit mode off", || {
+        modes.lock().unwrap().as_slice() == [true, false]
+    });
     idle(&mut r.stage, "after the edit panel closed");
-    let (f0, t0) = (frames(&r.stage), r.stage.status.txns.load(Ordering::Relaxed));
-    let released = r.stage.wait_until(Duration::from_secs(10), |s| s.txns.load(Ordering::Relaxed) > t0);
+    let (f0, t0) = (
+        frames(&r.stage),
+        r.stage.status.txns.load(Ordering::Relaxed),
+    );
+    let released = r.stage.wait_until(Duration::from_secs(10), |s| {
+        s.txns.load(Ordering::Relaxed) > t0
+    });
     assert!(released, "Content releases the hidden panel's rows");
-    assert!(r.stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "at rest after the release");
-    assert_eq!(frames(&r.stage), f0, "the release of a hidden element's rows composes nothing");
+    assert!(
+        r.stage
+            .settle(Duration::from_millis(250), Duration::from_secs(30)),
+        "at rest after the release"
+    );
+    assert_eq!(
+        frames(&r.stage),
+        f0,
+        "the release of a hidden element's rows composes nothing"
+    );
     assert!(!stop(r));
 }
 
 #[test]
 fn done_editing_takes_a_press_through_the_edit_panels_transparent_area() {
-    // `edit-panel-geometry`: the workspace controls stay visible and usable under the open panel,
-    // whose element fills the usable rectangle and is transparent outside its frame.
     let _serial = serial();
     let mut r = run();
     into_edit_mode(&mut r);
     pointer(&mut r.stage, TOGGLE, &PRESS);
     let modes = r.modes.clone();
-    wait("edit mode off", || modes.lock().unwrap().as_slice() == [true, false]);
+    wait("edit mode off", || {
+        modes.lock().unwrap().as_slice() == [true, false]
+    });
     idle(&mut r.stage, "after the edit panel closed");
     assert!(!stop(r));
 }
@@ -229,18 +321,34 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
-    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    // The gap: after 4 px of padding and the 120 px toggle, 6 px before the Focus control, at the
-    // row's middle height.
+    let cfg = NullStageConfig {
+        fonts: Some(fonts.clone()),
+        ..NullStageConfig::default()
+    };
     let gap_x = f64::from(toolbar::PAD + toolbar::EDIT_W) + 3.0;
     let gap = [gap_x, 480.0 - f64::from(toolbar::ROW_H) * 0.5];
-    // The canvas at zoom 1 puts world (0, 0) at the output's centre (400, 240).
     let (mut stage, grants, [bar, card]) = spawn_null(cfg, stage_ends, move |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let card = s.add_item(canvas, Pose::flat(gap[0] - 400.0, gap[1] - 240.0), [40.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
-        let bar = s.add_item(canvas, Pose::flat(0.0, 0.0), [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0], 0, Authority::Authored).expect("toolbar");
+        let card = s
+            .add_item(
+                canvas,
+                Pose::flat(gap[0] - 400.0, gap[1] - 240.0),
+                [40.0, 30.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("card");
+        let bar = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0],
+                0,
+                Authority::Authored,
+            )
+            .expect("toolbar");
         [bar, card]
     })
     .expect("the null host starts");
@@ -251,15 +359,22 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         let ws = Workspace::install(&mut c.w, Env::default());
-        let d = Workspace::defaults().into_iter().find(|d| d.kind == Kind::Toolbar).expect("the toolbar's default");
+        let d = Workspace::defaults()
+            .into_iter()
+            .find(|d| d.kind == Kind::Toolbar)
+            .expect("the toolbar's default");
         ws.declare(&mut c.w, bar, Kind::Toolbar, d.title, 0);
-        // No corner mark declared: the toolbar shows always.
         ws.apply(&mut c.w, bar, &d);
-        // The card: its box a button that counts its presses.
-        c.w.add_item(card, "Card", Rc::new(move |w: &mut World, _item, root| {
-            let p = p.clone();
-            look::make_button(w, root, Some("Card".into()), move |_w| *p.lock().unwrap() += 1);
-        }));
+        c.w.add_item(
+            card,
+            "Card",
+            Rc::new(move |w: &mut World, _item, root| {
+                let p = p.clone();
+                look::make_button(w, root, Some("Card".into()), move |_w| {
+                    *p.lock().unwrap() += 1
+                });
+            }),
+        );
         c.w.set_immediate(card, true);
         let root = c.w.rt.root();
         c.w.within(root, |w| {
@@ -271,37 +386,64 @@ fn the_toolbar_is_grabbed_between_its_controls_in_edit_mode_and_passes_presses_t
         });
         c.run(content_ends, None);
     });
-    wait("the toolbar and the card drawn", || drawn(&mut stage, bar) && drawn(&mut stage, card));
+    wait("the toolbar and the card drawn", || {
+        drawn(&mut stage, bar) && drawn(&mut stage, card)
+    });
     idle(&mut stage, "at start");
     let home = item_box(&mut stage, bar).expect("the toolbar's box");
-    // Outside edit mode the gap passes the press through: the card under it is pressed.
     pointer(&mut stage, gap, &[PointerCtl::Motion]);
     pointer(&mut stage, gap, &PRESS);
     let p = pressed.clone();
-    wait("the card pressed through the gap", || *p.lock().unwrap() == 1);
+    wait("the card pressed through the gap", || {
+        *p.lock().unwrap() == 1
+    });
     idle(&mut stage, "after the press");
     assert_eq!(item_box(&mut stage, bar), Some(home), "the toolbar stays");
-    // In edit mode the gap is the toolbar's body: a press selects it and a drag moves it.
     stage.send(StageCtl::EditMode { on: true });
     let h = heard.clone();
     wait("edit mode on", || h.lock().unwrap().0 == [true]);
-    pointer(&mut stage, gap, &[PointerCtl::Press { button: button::LEFT }]);
+    pointer(
+        &mut stage,
+        gap,
+        &[PointerCtl::Press {
+            button: button::LEFT,
+        }],
+    );
     for k in 1..=10 {
         let f = f64::from(k) / 10.0;
-        pointer(&mut stage, [gap[0] + 40.0 * f, gap[1] - 100.0 * f], &[PointerCtl::Motion]);
+        pointer(
+            &mut stage,
+            [gap[0] + 40.0 * f, gap[1] - 100.0 * f],
+            &[PointerCtl::Motion],
+        );
     }
-    pointer(&mut stage, [gap[0] + 40.0, gap[1] - 100.0], &[PointerCtl::Release { button: button::LEFT }]);
+    pointer(
+        &mut stage,
+        [gap[0] + 40.0, gap[1] - 100.0],
+        &[PointerCtl::Release {
+            button: button::LEFT,
+        }],
+    );
     let h = heard.clone();
-    wait("the toolbar selected", || h.lock().unwrap().1.last() == Some(&vec![bar]));
+    wait("the toolbar selected", || {
+        h.lock().unwrap().1.last() == Some(&vec![bar])
+    });
     let moved = ([home.0[0] + 40.0, home.0[1] - 100.0], home.1);
-    wait("the toolbar moved by its body", || item_box(&mut stage, bar) == Some(moved));
-    assert_eq!(*pressed.lock().unwrap(), 1, "the card heard nothing in edit mode");
-    // Its Edit toggle, above the body, keeps its press: "Done editing" leaves edit mode.
+    wait("the toolbar moved by its body", || {
+        item_box(&mut stage, bar) == Some(moved)
+    });
+    assert_eq!(
+        *pressed.lock().unwrap(),
+        1,
+        "the card heard nothing in edit mode"
+    );
     let toggle = [TOGGLE[0] + 40.0, TOGGLE[1] - 100.0];
     pointer(&mut stage, toggle, &[PointerCtl::Motion]);
     pointer(&mut stage, toggle, &PRESS);
     let h = heard.clone();
-    wait("edit mode off through the toggle", || h.lock().unwrap().0 == [true, false]);
+    wait("edit mode off through the toggle", || {
+        h.lock().unwrap().0 == [true, false]
+    });
     idle(&mut stage, "at the end");
     assert_eq!(*pressed.lock().unwrap(), 1);
     stage.stop().expect("clean stop");
@@ -319,28 +461,49 @@ fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
-    let mut cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    cfg.outputs = vec![HeadlessOutput { name: "N".into(), width: 400, height: 480, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }];
+    let mut cfg = NullStageConfig {
+        fonts: Some(fonts.clone()),
+        ..NullStageConfig::default()
+    };
+    cfg.outputs = vec![HeadlessOutput {
+        name: "N".into(),
+        width: 400,
+        height: 480,
+        period_ns: 4_166_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let (mut stage, grants, [bar]) = spawn_null(cfg, stage_ends, |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        [s.add_item(canvas, Pose::flat(0.0, 0.0), [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0], 0, Authority::Authored).expect("toolbar")]
+        [s.add_item(
+            canvas,
+            Pose::flat(0.0, 0.0),
+            [toolbar::SIZE[0] * 0.5, toolbar::SIZE[1] * 0.5, 0.0],
+            0,
+            Authority::Authored,
+        )
+        .expect("toolbar")]
     })
     .expect("the null host starts");
-    // What Content reports: the popups open and the zoom the toolbar shows.
     let seen: Arc<Mutex<(usize, f64)>> = Arc::new(Mutex::new((0, 1.0)));
     let s1 = seen.clone();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
         let ws = Workspace::install(&mut c.w, Env::default());
-        let d = Workspace::defaults().into_iter().find(|d| d.kind == Kind::Toolbar).expect("the toolbar's default");
+        let d = Workspace::defaults()
+            .into_iter()
+            .find(|d| d.kind == Kind::Toolbar)
+            .expect("the toolbar's default");
         ws.declare(&mut c.w, bar, Kind::Toolbar, d.title, 0);
-        // No corner mark declared: the toolbar shows always.
         ws.apply(&mut c.w, bar, &d);
         let m = ws.model();
         c.w.on_turn_end(Rc::new(move |w: &mut World| {
-            let zoom = w.peek(m.zooms).and_then(|z| z.get(&0).copied()).unwrap_or(1.0);
+            let zoom = w
+                .peek(m.zooms)
+                .and_then(|z| z.get(&0).copied())
+                .unwrap_or(1.0);
             *s1.lock().unwrap() = (lince_controls::popup::open_popups().len(), zoom);
         }));
         c.run(content_ends, None);
@@ -348,21 +511,35 @@ fn on_a_narrow_output_the_toolbar_scrolls_its_controls_sideways() {
     wait("the toolbar drawn", || drawn(&mut stage, bar));
     idle(&mut stage, "at start");
     let b = item_box(&mut stage, bar).expect("the toolbar's box");
-    assert_eq!(b.1, [400.0, toolbar::SIZE[1]], "kept inside the 400 px output");
-    // The row after the Edit toggle starts with Focus; "Zoom in", the last control, lies past the
-    // toolbar's right edge until the row scrolls.
+    assert_eq!(
+        b.1,
+        [400.0, toolbar::SIZE[1]],
+        "kept inside the 400 px output"
+    );
     let mid_y = 480.0 - f64::from(toolbar::PAD + toolbar::CONTROL_H * 0.5);
-    let first = [f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP) + 10.0, mid_y];
+    let first = [
+        f64::from(toolbar::PAD + toolbar::EDIT_W + toolbar::GAP) + 10.0,
+        mid_y,
+    ];
     let (last, last_w) = *toolbar::CONTROLS.last().expect("the controls");
     assert_eq!(last, toolbar::Control::ZoomIn);
-    let zoom_in = [400.0 - f64::from(toolbar::PAD) - f64::from(last_w) * 0.5, mid_y];
+    let zoom_in = [
+        400.0 - f64::from(toolbar::PAD) - f64::from(last_w) * 0.5,
+        mid_y,
+    ];
     pointer(&mut stage, first, &[PointerCtl::Motion]);
-    pointer(&mut stage, first, &[PointerCtl::Wheel { steps: [0.0, 40.0] }]);
+    pointer(
+        &mut stage,
+        first,
+        &[PointerCtl::Wheel { steps: [0.0, 40.0] }],
+    );
     idle(&mut stage, "scrolled to the end");
     pointer(&mut stage, zoom_in, &[PointerCtl::Motion]);
     pointer(&mut stage, zoom_in, &PRESS);
     let s = seen.clone();
-    wait("the canvas zoomed in", || (s.lock().unwrap().1 - 1.2).abs() < 1e-6);
+    wait("the canvas zoomed in", || {
+        (s.lock().unwrap().1 - 1.2).abs() < 1e-6
+    });
     assert_eq!(seen.lock().unwrap().0, 0, "no popup: the row scrolls");
     idle(&mut stage, "at the end");
     stage.stop().expect("clean stop");
@@ -383,38 +560,72 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
     struct Home;
     impl Folders for Home {
         fn places(&self) -> Vec<Place> {
-            vec![Place { name: "Home".into(), path: "/home/someone".into() }]
+            vec![Place {
+                name: "Home".into(),
+                path: "/home/someone".into(),
+            }]
         }
         fn list(&self, _dir: &std::path::Path) -> Result<Vec<Entry>, String> {
-            Ok(vec![Entry { name: "b.txt".into(), folder: false, size: 10, modified: 0 }, Entry { name: "a.txt".into(), folder: false, size: 20, modified: 0 }])
+            Ok(vec![
+                Entry {
+                    name: "b.txt".into(),
+                    folder: false,
+                    size: 10,
+                    modified: 0,
+                },
+                Entry {
+                    name: "a.txt".into(),
+                    folder: false,
+                    size: 20,
+                    modified: 0,
+                },
+            ])
         }
     }
     let _serial = serial();
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
-    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
-    // The requester: a card of 200 × 100 at the canvas's origin (the output's centre).
+    let cfg = NullStageConfig {
+        fonts: Some(fonts.clone()),
+        ..NullStageConfig::default()
+    };
     let (mut stage, grants, [editor]) = spawn_null(cfg, stage_ends, |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        [s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("editor")]
+        [s.add_item(
+            canvas,
+            Pose::flat(0.0, 0.0),
+            [100.0, 50.0, 0.0],
+            0xFF20_2020,
+            Authority::Authored,
+        )
+        .expect("editor")]
     })
     .expect("the null host starts");
-    // What Content reports to the test: the picker's item and how many entries it lists.
     let seen: Arc<Mutex<(Option<ItemId>, u32)>> = Arc::default();
     let s1 = seen.clone();
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
-        let ws = Workspace::install(&mut c.w, Env { folders: Some(Arc::new(Home)), ..Env::default() });
+        let ws = Workspace::install(
+            &mut c.w,
+            Env {
+                folders: Some(Arc::new(Home)),
+                ..Env::default()
+            },
+        );
         let asked = s1.clone();
-        c.w.add_item(editor, "Code editor", Rc::new(move |w: &mut World, item, root| {
-            let asked = asked.clone();
-            look::make_button(w, root, Some("Open file".into()), move |w| {
-                let p = w.pick_file(item, FileMode::Read, FileScope::File, false);
-                asked.lock().unwrap().0 = p;
-            });
-        }));
+        c.w.add_item(
+            editor,
+            "Code editor",
+            Rc::new(move |w: &mut World, item, root| {
+                let asked = asked.clone();
+                look::make_button(w, root, Some("Open file".into()), move |w| {
+                    let p = w.pick_file(item, FileMode::Read, FileScope::File, false);
+                    asked.lock().unwrap().0 = p;
+                });
+            }),
+        );
         c.w.set_immediate(editor, true);
         let (ws2, s2) = (ws.clone(), s1.clone());
         c.w.on_turn_end(Rc::new(move |w: &mut World| {
@@ -427,7 +638,6 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
     });
     wait("the requester drawn", || drawn(&mut stage, editor));
     idle(&mut stage, "at start");
-    // The requester asks: the picker opens and lists the folder.
     pointer(&mut stage, [400.0, 240.0], &[PointerCtl::Motion]);
     pointer(&mut stage, [400.0, 240.0], &PRESS);
     let s = seen.clone();
@@ -436,19 +646,26 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
         g.0.is_some() && g.1 == 2
     });
     let picker = seen.lock().unwrap().0.expect("a picker");
-    // Content's hook saw the picker before the transaction that declares it reached the Stage.
-    wait("the Stage holds the picker", || item_box(&mut stage, picker).is_some());
-    // No gesture yet: nothing for the Program.
+    wait("the Stage holds the picker", || {
+        item_box(&mut stage, picker).is_some()
+    });
     let take = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::Files(FilesCtl::Take { reply: tx }));
         rx.recv_timeout(Duration::from_secs(5)).expect("reply")
     };
     assert!(take(&mut stage).is_empty());
-    // Down chooses the first entry (natural order: a.txt), Return confirms it on the picker.
     let key = |stage: &mut StageHandle, keysym: u32, code: u32| {
         for pressed in [true, false] {
-            stage.send(StageCtl::KeyEvent { keysym, code, pressed, repeat: false, mods: lince_wire::Mods::default(), text: None, t_dev: 0 });
+            stage.send(StageCtl::KeyEvent {
+                keysym,
+                code,
+                pressed,
+                repeat: false,
+                mods: lince_wire::Mods::default(),
+                text: None,
+                t_dev: 0,
+            });
         }
     };
     key(&mut stage, 0xff54, 108);
@@ -460,7 +677,16 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
     });
     assert_eq!(got.len(), 1, "once");
     let g = &got[0];
-    assert_eq!((g.requester, g.paths.clone(), g.mode, g.scope, g.origin), (editor, vec![std::path::PathBuf::from("/home/someone/a.txt")], FileMode::Read, FileScope::File, FileOrigin::Picked));
+    assert_eq!(
+        (g.requester, g.paths.clone(), g.mode, g.scope, g.origin),
+        (
+            editor,
+            vec![std::path::PathBuf::from("/home/someone/a.txt")],
+            FileMode::Read,
+            FileScope::File,
+            FileOrigin::Picked
+        )
+    );
     idle(&mut stage, "after the picker closed");
     stage.stop().expect("clean stop");
     content.join().expect("content stops");
@@ -492,7 +718,8 @@ struct Tiled {
 
 impl Tiled {
     fn command(&self, command: u32) {
-        self.poster.post(move |w: &mut World| w.stage_command(command));
+        self.poster
+            .post(move |w: &mut World| w.stage_command(command));
     }
 
     fn seen(&self) -> OnDemand {
@@ -503,16 +730,25 @@ impl Tiled {
     fn focused(&mut self) -> Option<ItemId> {
         let (tx, rx) = mpsc::channel();
         self.stage.send(StageCtl::HitProbe { item: 0, reply: tx });
-        rx.recv_timeout(Duration::from_secs(5)).expect("probe").focus_item
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("probe")
+            .focus_item
     }
 
     fn focus(&mut self, item: ItemId) {
         self.stage.send(StageCtl::Focus { item });
-        wait("the keyboard on the element", || self.focused() == Some(item));
+        wait("the keyboard on the element", || {
+            self.focused() == Some(item)
+        });
     }
 
     fn stop(self) {
-        let Tiled { stage, content, _dynamics, .. } = self;
+        let Tiled {
+            stage,
+            content,
+            _dynamics,
+            ..
+        } = self;
         stage.stop().expect("clean stop");
         content.join().expect("content stops");
         drop(_dynamics);
@@ -523,13 +759,29 @@ fn tiled() -> Tiled {
     use lince_controls::look;
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
-    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    let cfg = NullStageConfig {
+        fonts: Some(fonts.clone()),
+        ..NullStageConfig::default()
+    };
     let (stage, grants, items) = spawn_null(cfg, stage_ends, |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let mut item = |x: f64, y: f64, half: [f32; 3]| s.add_item(canvas, Pose::flat(x, y), half, 0xFF20_2020, Authority::Authored).expect("an element");
-        [item(-250.0, -100.0, [100.0, 50.0, 0.0]), item(0.0, 120.0, [60.0, 40.0, 0.0]), item(250.0, 0.0, [150.0, 30.0, 0.0])]
+        let mut item = |x: f64, y: f64, half: [f32; 3]| {
+            s.add_item(
+                canvas,
+                Pose::flat(x, y),
+                half,
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("an element")
+        };
+        [
+            item(-250.0, -100.0, [100.0, 50.0, 0.0]),
+            item(0.0, 120.0, [60.0, 40.0, 0.0]),
+            item(250.0, 0.0, [150.0, 30.0, 0.0]),
+        ]
     })
     .expect("the null host starts");
     let seen: Arc<Mutex<OnDemand>> = Arc::default();
@@ -539,18 +791,38 @@ fn tiled() -> Tiled {
         let mut c = Content::new(grants, fonts).expect("content");
         let ws = Workspace::install(&mut c.w, Env::default());
         for (item, title) in items.into_iter().zip(["Notes", "Terminal", "Calendar"]) {
-            c.w.add_item(item, title, Rc::new(move |w: &mut World, _item, root| look::make_button(w, root, Some(title.into()), |_w| {})));
+            c.w.add_item(
+                item,
+                title,
+                Rc::new(move |w: &mut World, _item, root| {
+                    look::make_button(w, root, Some(title.into()), |_w| {})
+                }),
+            );
             c.w.set_immediate(item, true);
         }
         c.w.on_turn_end(Rc::new(move |_w: &mut World| {
             let (tabs, list) = (ws.tabs_state(), ws.switcher_state());
-            *s1.lock().unwrap() = OnDemand { strips: tabs.strips(), list: list.item.get(), session: list.is_open() };
+            *s1.lock().unwrap() = OnDemand {
+                strips: tabs.strips(),
+                list: list.item.get(),
+                session: list.is_open(),
+            };
         }));
-        ptx.send(c.w.poster()).expect("the test waits for the poster");
+        ptx.send(c.w.poster())
+            .expect("the test waits for the poster");
         c.run(content_ends, None);
     });
-    let poster = prx.recv_timeout(Duration::from_secs(10)).expect("Content started");
-    Tiled { stage, content, poster, seen, items, _dynamics: dynamics }
+    let poster = prx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("Content started");
+    Tiled {
+        stage,
+        content,
+        poster,
+        seen,
+        items,
+        _dynamics: dynamics,
+    }
 }
 
 /// Stage DS-87 with EL-55 on the real Stage: two elements share a tile; Content hears the group,
@@ -559,54 +831,85 @@ fn tiled() -> Tiled {
 /// keyboard; when the group ends the strip goes. Nothing is composed at rest at any step.
 #[test]
 fn a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a_member() {
-    use lince_workspace::tabs;
     use lince_wire::screen::command;
+    use lince_workspace::tabs;
     let _serial = serial();
     let mut t = tiled();
     let [a, b, c] = t.items;
-    wait("the elements drawn", || drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c));
+    wait("the elements drawn", || {
+        drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c)
+    });
     idle(&mut t.stage, "at start");
-    assert_eq!(t.seen(), OnDemand::default(), "no group and no session: nothing made");
-    // Scrolling columns: each element takes a column of half the width.
+    assert_eq!(
+        t.seen(),
+        OnDemand::default(),
+        "no group and no session: nothing made"
+    );
     let slot = [400.0f32, 480.0];
     t.command(command::LAYOUT_COLUMNS);
-    wait("A in the first column", || item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot)));
-    wait("C in the third", || item_box(&mut t.stage, c) == Some(([600.0, 0.0], slot)));
-    // B joins A's tile as its shown member: a compact group, which Content hears of.
+    wait("A in the first column", || {
+        item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot))
+    });
+    wait("C in the third", || {
+        item_box(&mut t.stage, c) == Some(([600.0, 0.0], slot))
+    });
     t.focus(b);
     t.command(command::TAB_JOIN_LEFT);
-    wait("Content made the group's strip", || t.seen().strips.len() == 1);
+    wait("Content made the group's strip", || {
+        t.seen().strips.len() == 1
+    });
     let (_group, strip, workspace) = t.seen().strips[0];
     assert_eq!(workspace, 0, "in the group's workspace");
-    // The band at the top of the tile, as wide as the tile; the shown member takes the rest.
-    let band = ([-200.0, -240.0 + f64::from(tabs::HEIGHT) * 0.5], [400.0, tabs::HEIGHT]);
-    let rest = ([-200.0, f64::from(tabs::HEIGHT) * 0.5], [400.0, 480.0 - tabs::HEIGHT]);
-    wait("the strip in its band", || item_box(&mut t.stage, strip) == Some(band));
-    wait("B below the strip", || item_box(&mut t.stage, b) == Some(rest));
-    wait("C keeps its whole tile beside them", || item_box(&mut t.stage, c) == Some(([200.0, 0.0], slot)));
+    let band = (
+        [-200.0, -240.0 + f64::from(tabs::HEIGHT) * 0.5],
+        [400.0, tabs::HEIGHT],
+    );
+    let rest = (
+        [-200.0, f64::from(tabs::HEIGHT) * 0.5],
+        [400.0, 480.0 - tabs::HEIGHT],
+    );
+    wait("the strip in its band", || {
+        item_box(&mut t.stage, strip) == Some(band)
+    });
+    wait("B below the strip", || {
+        item_box(&mut t.stage, b) == Some(rest)
+    });
+    wait("C keeps its whole tile beside them", || {
+        item_box(&mut t.stage, c) == Some(([200.0, 0.0], slot))
+    });
     wait("the strip drawn", || drawn(&mut t.stage, strip));
     idle(&mut t.stage, "with the strip shown");
     assert_eq!(t.focused(), Some(b), "the shown member has the keyboard");
-    // A real press on the first tab — A's, 164 px wide from 2 px in, the strip's top-left at the
-    // output's — asks the Stage for A: A takes the rest of the tile and the keyboard.
-    let tab_a = [f64::from(tabs::PAD + tabs::TAB_MAX * 0.5), f64::from(tabs::HEIGHT) * 0.5];
+    let tab_a = [
+        f64::from(tabs::PAD + tabs::TAB_MAX * 0.5),
+        f64::from(tabs::HEIGHT) * 0.5,
+    ];
     pointer(&mut t.stage, tab_a, &[PointerCtl::Motion]);
     pointer(&mut t.stage, tab_a, &PRESS);
-    wait("A below the strip", || item_box(&mut t.stage, a) == Some(rest));
+    wait("A below the strip", || {
+        item_box(&mut t.stage, a) == Some(rest)
+    });
     wait("A has the keyboard", || t.focused() == Some(a));
-    assert_eq!(item_box(&mut t.stage, strip), Some(band), "the strip stays in its band");
+    assert_eq!(
+        item_box(&mut t.stage, strip),
+        Some(band),
+        "the strip stays in its band"
+    );
     assert_eq!(t.seen().strips.len(), 1, "the same strip");
     idle(&mut t.stage, "after the tab's press");
-    // The second tab's press shows B again.
-    let tab_b = [f64::from(tabs::PAD + tabs::TAB_MAX + tabs::GAP + tabs::TAB_MAX * 0.5), f64::from(tabs::HEIGHT) * 0.5];
+    let tab_b = [
+        f64::from(tabs::PAD + tabs::TAB_MAX + tabs::GAP + tabs::TAB_MAX * 0.5),
+        f64::from(tabs::HEIGHT) * 0.5,
+    ];
     pointer(&mut t.stage, tab_b, &[PointerCtl::Motion]);
     pointer(&mut t.stage, tab_b, &PRESS);
     wait("B has the keyboard again", || t.focused() == Some(b));
     idle(&mut t.stage, "after the second tab's press");
-    // B leaves the group: it ends, the Stage hides the strip and Content lets it go.
     t.command(command::TAB_DETACH);
     wait("Content let the strip go", || t.seen().strips.is_empty());
-    wait("A has its whole tile again", || item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot)));
+    wait("A has its whole tile again", || {
+        item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot))
+    });
     idle(&mut t.stage, "after the group ended");
     t.stop();
 }
@@ -623,28 +926,40 @@ fn the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches()
     let _serial = serial();
     let mut t = tiled();
     let [a, b, c] = t.items;
-    wait("the elements drawn", || drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c));
-    // The order of use: A, then B, then C, which has the keyboard.
+    wait("the elements drawn", || {
+        drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c)
+    });
     for item in [a, b, c] {
         t.focus(item);
     }
     idle(&mut t.stage, "at start");
     let key = |stage: &mut StageHandle, keysym: u32, pressed: bool, mods: u32| {
-        stage.send(StageCtl::KeyEvent { keysym, code: 0, pressed, repeat: false, mods: lince_wire::Mods(mods), text: None, t_dev: lince_wire::now_ns() });
+        stage.send(StageCtl::KeyEvent {
+            keysym,
+            code: 0,
+            pressed,
+            repeat: false,
+            mods: lince_wire::Mods(mods),
+            text: None,
+            t_dev: lince_wire::now_ns(),
+        });
     };
-    // The logo key held with Tab: a session over C, B, A with B chosen.
     key(&mut t.stage, TAB, true, lince_wire::Mods::SUPER);
     wait("Content shows the session", || t.seen().session);
     let list = t.seen().list.expect("the list's element");
-    wait("the list fills the output", || item_box(&mut t.stage, list) == Some(([400.0, 240.0], [800.0, 480.0])));
+    wait("the list fills the output", || {
+        item_box(&mut t.stage, list) == Some(([400.0, 240.0], [800.0, 480.0]))
+    });
     wait("the list drawn", || drawn(&mut t.stage, list));
     idle(&mut t.stage, "with the list shown");
     assert_eq!(t.focused(), Some(c), "the list never takes the keyboard");
-    // The card: 520 px wide in the middle, as tall as its parts and its three rows. A real press
-    // on the third row — A's — switches to A; the Stage ends the session and the list hides.
     let card_h = switcher::CHROME + 3.0 * switcher::ROW_H;
-    let rows_top = (480.0 - card_h) * 0.5 + switcher::PAD + 21.0 + switcher::GAP + 16.0 + switcher::GAP;
-    let third = [400.0, f64::from(rows_top + 2.0 * switcher::ROW_H + (switcher::ROW_H - 4.0) * 0.5)];
+    let rows_top =
+        (480.0 - card_h) * 0.5 + switcher::PAD + 21.0 + switcher::GAP + 16.0 + switcher::GAP;
+    let third = [
+        400.0,
+        f64::from(rows_top + 2.0 * switcher::ROW_H + (switcher::ROW_H - 4.0) * 0.5),
+    ];
     pointer(&mut t.stage, third, &[PointerCtl::Motion]);
     pointer(&mut t.stage, third, &PRESS);
     wait("A has the keyboard", || t.focused() == Some(a));
@@ -652,8 +967,6 @@ fn the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches()
     key(&mut t.stage, TAB, false, lince_wire::Mods::SUPER);
     key(&mut t.stage, SUPER_L, false, 0);
     idle(&mut t.stage, "after the press on a row");
-    // Again: the same element shows; letting the logo key go switches to the one chosen (C, used
-    // before A).
     key(&mut t.stage, TAB, true, lince_wire::Mods::SUPER);
     wait("the next session shows", || t.seen().session);
     assert_eq!(t.seen().list, Some(list), "the same element");

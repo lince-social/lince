@@ -14,7 +14,10 @@ pub struct Key {
 }
 
 /// The evdev codes of the letters a to z.
-const LETTERS: [u32; 26] = [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44];
+const LETTERS: [u32; 26] = [
+    30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45,
+    21, 44,
+];
 
 /// Keys by the names the shortcut editor writes: keysym and evdev code.
 const NAMED: [(&str, u32, u32); 30] = [
@@ -64,7 +67,9 @@ fn code_of(c: char) -> Option<u32> {
 /// key by its name, a letter or a digit. `Mod` is the logo key, as in the default bindings.
 pub fn chord(text: &str) -> Result<Key, String> {
     let parts: Vec<&str> = text.split('+').map(str::trim).collect();
-    let Some((key, modifiers)) = parts.split_last() else { return Err(format!("{text} names no key")) };
+    let Some((key, modifiers)) = parts.split_last() else {
+        return Err(format!("{text} names no key"));
+    };
     let mut mods = 0;
     for m in modifiers {
         mods |= match m.to_ascii_lowercase().as_str() {
@@ -72,31 +77,58 @@ pub fn chord(text: &str) -> Result<Key, String> {
             "ctrl" | "control" => lince_wire::Mods::CTRL,
             "alt" => lince_wire::Mods::ALT,
             "super" | "mod" | "meta" => lince_wire::Mods::SUPER,
-            other => return Err(format!("{other} is not a modifier: use Shift, Ctrl, Alt, Super or Mod")),
+            other => {
+                return Err(format!(
+                    "{other} is not a modifier: use Shift, Ctrl, Alt, Super or Mod"
+                ));
+            }
         };
     }
     let shift = mods & lince_wire::Mods::SHIFT != 0;
-    // A key types only when nothing but Shift is held with it.
     let types = mods & !lince_wire::Mods::SHIFT == 0;
-    if let Some((_, keysym, code)) = NAMED.iter().find(|(name, _, _)| name.eq_ignore_ascii_case(key)) {
-        // Shift gives Tab as `ISO_Left_Tab`, as a keymap does.
-        let keysym = if *keysym == 0xff09 && shift { 0xfe20 } else { *keysym };
+    if let Some((_, keysym, code)) = NAMED
+        .iter()
+        .find(|(name, _, _)| name.eq_ignore_ascii_case(key))
+    {
+        let keysym = if *keysym == 0xff09 && shift {
+            0xfe20
+        } else {
+            *keysym
+        };
         let text: Option<Box<str>> = match keysym {
-            0x20 | 0x2d | 0x3d if types && !shift => char::from_u32(keysym).map(|c| c.to_string().into()),
+            0x20 | 0x2d | 0x3d if types && !shift => {
+                char::from_u32(keysym).map(|c| c.to_string().into())
+            }
             _ => None,
         };
-        return Ok(Key { keysym, code: *code, mods, text });
+        return Ok(Key {
+            keysym,
+            code: *code,
+            mods,
+            text,
+        });
     }
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) if code_of(c.to_ascii_lowercase()).is_some() => {
             let lower = c.to_ascii_lowercase();
-            let shown = if shift { lower.to_ascii_uppercase() } else { lower };
-            // Shift with a digit is a symbol the driver's table does not hold: no text then.
-            let text: Option<Box<str>> = (types && (!shift || lower.is_ascii_alphabetic())).then(|| shown.to_string().into());
-            Ok(Key { keysym: shown as u32, code: code_of(lower).unwrap_or(0), mods, text })
+            let shown = if shift {
+                lower.to_ascii_uppercase()
+            } else {
+                lower
+            };
+            let text: Option<Box<str>> = (types && (!shift || lower.is_ascii_alphabetic()))
+                .then(|| shown.to_string().into());
+            Ok(Key {
+                keysym: shown as u32,
+                code: code_of(lower).unwrap_or(0),
+                mods,
+                text,
+            })
         }
-        _ => Err(format!("{key} is not a key the driver knows: use a letter, a digit, F1–F12, Tab, Enter, Escape, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Minus, Equal or an arrow")),
+        _ => Err(format!(
+            "{key} is not a key the driver knows: use a letter, a digit, F1–F12, Tab, Enter, Escape, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Minus, Equal or an arrow"
+        )),
     }
 }
 
@@ -105,12 +137,27 @@ pub fn chord(text: &str) -> Result<Key, String> {
 pub fn typed(c: char) -> Option<Key> {
     let text: Option<Box<str>> = Some(c.to_string().into());
     if c == ' ' {
-        return Some(Key { keysym: 0x20, code: 57, mods: 0, text });
+        return Some(Key {
+            keysym: 0x20,
+            code: 57,
+            mods: 0,
+            text,
+        });
     }
     if c.is_ascii_uppercase() {
-        return Some(Key { keysym: c as u32, code: code_of(c.to_ascii_lowercase())?, mods: lince_wire::Mods::SHIFT, text });
+        return Some(Key {
+            keysym: c as u32,
+            code: code_of(c.to_ascii_lowercase())?,
+            mods: lince_wire::Mods::SHIFT,
+            text,
+        });
     }
-    Some(Key { keysym: c as u32, code: code_of(c)?, mods: 0, text })
+    Some(Key {
+        keysym: c as u32,
+        code: code_of(c)?,
+        mods: 0,
+        text,
+    })
 }
 
 #[cfg(test)]
@@ -119,18 +166,61 @@ mod tests {
 
     #[test]
     fn chords_read_as_the_stage_takes_keys() {
-        assert_eq!(chord("Tab"), Ok(Key { keysym: 0xff09, code: 15, mods: 0, text: None }));
-        assert_eq!(chord("shift+tab"), Ok(Key { keysym: 0xfe20, code: 15, mods: lince_wire::Mods::SHIFT, text: None }));
-        assert_eq!(chord("Ctrl+Z"), Ok(Key { keysym: u32::from(b'z'), code: 44, mods: lince_wire::Mods::CTRL, text: None }));
-        assert_eq!(chord("a"), Ok(Key { keysym: u32::from(b'a'), code: 30, mods: 0, text: Some("a".into()) }));
+        assert_eq!(
+            chord("Tab"),
+            Ok(Key {
+                keysym: 0xff09,
+                code: 15,
+                mods: 0,
+                text: None
+            })
+        );
+        assert_eq!(
+            chord("shift+tab"),
+            Ok(Key {
+                keysym: 0xfe20,
+                code: 15,
+                mods: lince_wire::Mods::SHIFT,
+                text: None
+            })
+        );
+        assert_eq!(
+            chord("Ctrl+Z"),
+            Ok(Key {
+                keysym: u32::from(b'z'),
+                code: 44,
+                mods: lince_wire::Mods::CTRL,
+                text: None
+            })
+        );
+        assert_eq!(
+            chord("a"),
+            Ok(Key {
+                keysym: u32::from(b'a'),
+                code: 30,
+                mods: 0,
+                text: Some("a".into())
+            })
+        );
         assert_eq!(chord("Space").map(|k| k.text), Ok(Some(" ".into())));
         assert!(chord("Hyper+A").is_err() && chord("Ctrl+").is_err() && chord("Nope").is_err());
     }
 
     #[test]
     fn typed_characters_have_keys_or_are_committed() {
-        assert_eq!(typed('p'), Some(Key { keysym: u32::from(b'p'), code: 25, mods: 0, text: Some("p".into()) }));
-        assert_eq!(typed('P').map(|k| (k.code, k.mods)), Some((25, lince_wire::Mods::SHIFT)));
+        assert_eq!(
+            typed('p'),
+            Some(Key {
+                keysym: u32::from(b'p'),
+                code: 25,
+                mods: 0,
+                text: Some("p".into())
+            })
+        );
+        assert_eq!(
+            typed('P').map(|k| (k.code, k.mods)),
+            Some((25, lince_wire::Mods::SHIFT))
+        );
         assert_eq!(typed(' ').map(|k| k.code), Some(57));
         assert_eq!(typed('é'), None, "committed as an input method commits it");
     }

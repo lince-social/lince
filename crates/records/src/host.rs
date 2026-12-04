@@ -6,7 +6,10 @@
 
 use lince_content::world::World;
 
-pub use lince_component_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor, DateChoice, DatePicker, Threads, WorkLogs, WorkTimer};
+pub use lince_component_hosts::{
+    AssertionDraft, AssertionDraftHandle, AssertionEditor, DateChoice, DatePicker, Threads,
+    WorkLogs, WorkTimer,
+};
 
 /// Boards' assertion editor in saved mode, if installed (RV38).
 pub fn assertion_editor(w: &World) -> Option<AssertionEditor> {

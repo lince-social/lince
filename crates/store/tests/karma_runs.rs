@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: fn frozen_epoch_runs_exact_program_revisions_in_cell_order, fn
-//   mid_epoch_restart_preserves_order_deduplication_and_no_effect_boundary, fn
-//   deterministic_evaluation_failure_is_terminal_and_does_not_poison_cell_order, fn
-//   program_control_state_commits_with_runs_and_survives_restart.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 234, 235, 334, 374, 396, 416, 418, 419, 422, 423, 453, 505, 513, 516, 555, 560, 568.
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 58, 589, 1329,
-//   1336, 1390, 1394.
-// - [Clippy: clippy::redundant_clone] Move or borrow at the marked sites and check later uses.
-//   Sites 987.
 
 #![cfg(test)]
 

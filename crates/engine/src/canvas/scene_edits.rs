@@ -58,6 +58,7 @@ impl LocalScene<'_> {
             Ok(())
         })
         .map_err(|e| e.to_string())?;
+        #[cfg(feature = "measure")]
         tracing::debug!(target: "engine::scene_edits", commit_us = result.processing.as_micros(), staged_bytes = result.writes.staged_bytes, peak_file_bytes = result.writes.largest_staged_file_bytes, replayed = result.replayed, "Scene request resolved");
         Ok(Outcome::Published(result))
     }

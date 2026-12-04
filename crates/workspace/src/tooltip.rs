@@ -13,12 +13,12 @@
 //! timer; help for ordinary controls shows through info marks only while the tooltip setting is
 //! on (`look::help`, TT4–TT8).
 
-use lince_controls::look::{self, INK};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, Role, Semantics, NIL};
+use lince_content::rows::{NIL, NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
+use lince_controls::look::{self, INK};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,8 +36,6 @@ fn style() -> lince_content::style::TextStyle {
 /// The tooltip's size for `text`: its paragraph laid out at most [`MAX_WIDTH`] wide, with the
 /// padding, as the element lays it out (TT16).
 pub fn size_for(w: &mut World, text: &str) -> [f32; 2] {
-    // As the element lays it out under the theme: its text size and padding by the theme's
-    // ratios, its greatest width the theme's "Tooltip width".
     let style = w.styles.resolved_text(0, style());
     let pad = PAD * w.theme().padding();
     let max = max_width(w);
@@ -64,7 +62,12 @@ pub struct TooltipState {
 
 impl TooltipState {
     pub fn new(w: &mut World) -> TooltipState {
-        TooltipState { item: Cell::new(0), text: w.signal(Arc::from("")), control: Cell::new(NIL), by_keyboard: Cell::new(false) }
+        TooltipState {
+            item: Cell::new(0),
+            text: w.signal(Arc::from("")),
+            control: Cell::new(NIL),
+            by_keyboard: Cell::new(false),
+        }
     }
 
     /// Whether it is shown, and for which control.
@@ -76,7 +79,14 @@ impl TooltipState {
 
 /// Shows `text` as the tooltip of control `n`: the pointer entered it, or the keyboard reached it
 /// (`by_keyboard`). An empty text, or a control that is gone, hides it instead.
-pub fn show(w: &mut World, st: &TooltipState, n: NodeIdx, text: &str, anchored: bool, by_keyboard: bool) {
+pub fn show(
+    w: &mut World,
+    st: &TooltipState,
+    n: NodeIdx,
+    text: &str,
+    anchored: bool,
+    by_keyboard: bool,
+) {
     if text.trim().is_empty() || !w.rows.is_live(n) {
         return hide(w, st);
     }
@@ -85,7 +95,6 @@ pub fn show(w: &mut World, st: &TooltipState, n: NodeIdx, text: &str, anchored: 
         w.set(st.text, Arc::from(text));
     }
     let size = size_for(w, text);
-    // Built now, so its rows go out with the request that shows it (TT10: already in its place).
     w.build_item(item);
     if w.show_tooltip(item, n, size, anchored) {
         st.control.set(n);
@@ -119,11 +128,20 @@ pub fn focus_moved(w: &mut World, st: &TooltipState, now: Option<NodeIdx>, by_ke
     if st.by_keyboard.get() && st.shown() != now {
         hide(w, st);
     }
-    let Some(n) = now.filter(|_| by_keyboard) else { return };
+    let Some(n) = now.filter(|_| by_keyboard) else {
+        return;
+    };
     if st.shown() == Some(n) {
         return;
     }
-    let Some((text, anchored)) = w.rows.handlers.get(&n).and_then(|h| h.tooltip.clone().map(|t| (t, h.tooltip_anchored))) else { return };
+    let Some((text, anchored)) = w
+        .rows
+        .handlers
+        .get(&n)
+        .and_then(|h| h.tooltip.clone().map(|t| (t, h.tooltip_anchored)))
+    else {
+        return;
+    };
     show(w, st, n, &text, anchored, true);
 }
 
@@ -134,17 +152,35 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        // Its greatest width and its corners are the theme's ("Tooltip width", "Tooltip roundness").
         w.effect(move |w| {
             let max = lince_controls::theme::number(w, lince_controls::theme::Token::TooltipWidth);
             let max = if max > 0.0 { max } else { MAX_WIDTH };
-            w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [max, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
+            w.set_layout(
+                root,
+                LayoutStyle {
+                    padding: [PAD; 4],
+                    max: [max, f32::INFINITY],
+                    ..LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0))
+                },
+            );
         });
-        // The old tooltip: the panel background ("Panel background") inside a 1 px accent line,
-        // its corners "Tooltip roundness".
         w.set_visual(root, look::tip_visual());
         let text = st.text;
-        let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), style(), move |w| w.get(text));
-        w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });
+        let l = w.bound_label(
+            root,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            style(),
+            move |w| w.get(text),
+        );
+        w.semantics(
+            l,
+            Semantics {
+                role: Role::Label,
+                name: Some("Tooltip".into()),
+                ..Default::default()
+            },
+        );
     })
 }

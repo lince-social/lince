@@ -3,7 +3,9 @@
 
 #![cfg(test)]
 
-use std::{path::Path, sync::Arc, time::Instant};
+use std::{path::Path, sync::Arc};
+#[cfg(feature = "measure")]
+use std::time::Instant;
 
 use engine::{
     Engine,
@@ -71,6 +73,7 @@ async fn receipts(engine: &Engine, change: &str) -> i64 {
         .unwrap()
 }
 
+#[cfg(feature = "measure")]
 fn percentile(sorted: &[f64], fraction: f64) -> f64 {
     let index = ((sorted.len() as f64 - 1.0) * fraction).round() as usize;
     sorted[index]
@@ -97,8 +100,12 @@ async fn an_edit_is_saved_when_the_journal_flush_returns_and_a_repeat_has_no_sec
         })
         .await;
     assert!(matches!(replies.as_slice(), [ServerMessage::Journaled { id: saved }] if *saved == id));
-    let Some(ServerMessage::ActionOk { id: applied, facts: first_facts, data, .. }) =
-        session.completion().await
+    let Some(ServerMessage::ActionOk {
+        id: applied,
+        facts: first_facts,
+        data,
+        ..
+    }) = session.completion().await
     else {
         panic!("the applied result");
     };
@@ -107,9 +114,15 @@ async fn an_edit_is_saved_when_the_journal_flush_returns_and_a_repeat_has_no_sec
     assert_eq!(quantity(&engine, &target).await, "5");
     let before = facts(&engine).await;
     let replies = session.handle(ClientMessage::Edit { request }).await;
-    assert!(matches!(replies.as_slice(), [ServerMessage::Journaled { .. }]));
-    let Some(ServerMessage::ActionOk { facts: repeated_facts, data: repeated, .. }) =
-        session.completion().await
+    assert!(matches!(
+        replies.as_slice(),
+        [ServerMessage::Journaled { .. }]
+    ));
+    let Some(ServerMessage::ActionOk {
+        facts: repeated_facts,
+        data: repeated,
+        ..
+    }) = session.completion().await
     else {
         panic!("the stored result");
     };
@@ -119,19 +132,33 @@ async fn an_edit_is_saved_when_the_journal_flush_returns_and_a_repeat_has_no_sec
     assert_eq!(receipts(&engine, &id).await, 1);
     assert_eq!(quantity(&engine, &target).await, "5");
 
+    #[cfg(feature = "measure")]
     let mut saved = Vec::new();
+    #[cfg(feature = "measure")]
     let mut applied = Vec::new();
     for round in 0..60 {
         let request = quantity_change(&target, &round.to_string());
+        #[cfg(feature = "measure")]
         let started = Instant::now();
         let replies = session.handle(ClientMessage::Edit { request }).await;
+        #[cfg(feature = "measure")]
         saved.push(started.elapsed().as_secs_f64() * 1000.0);
-        assert!(matches!(replies.as_slice(), [ServerMessage::Journaled { .. }]));
-        assert!(matches!(session.completion().await, Some(ServerMessage::ActionOk { .. })));
+        assert!(matches!(
+            replies.as_slice(),
+            [ServerMessage::Journaled { .. }]
+        ));
+        assert!(matches!(
+            session.completion().await,
+            Some(ServerMessage::ActionOk { .. })
+        ));
+        #[cfg(feature = "measure")]
         applied.push(started.elapsed().as_secs_f64() * 1000.0);
     }
+    #[cfg(feature = "measure")]
     saved.sort_by(f64::total_cmp);
+    #[cfg(feature = "measure")]
     applied.sort_by(f64::total_cmp);
+    #[cfg(feature = "measure")]
     println!(
         "{}",
         json!({"measurement": "edit-save", "optimized": !cfg!(debug_assertions), "edits": saved.len(),
@@ -206,13 +233,21 @@ async fn a_crash_between_flush_and_apply_loses_nothing_and_applies_nothing_twice
         2,
         "the edit applied before the crash is skipped"
     );
-    assert_eq!(quantity(&engine, &first).await, "7", "the journaled edit is applied");
+    assert_eq!(
+        quantity(&engine, &first).await,
+        "7",
+        "the journaled edit is applied"
+    );
     let work = store::records::get_extension(&engine.store.pool, &second, "work")
         .await
         .unwrap()
         .unwrap();
     assert_eq!(work["due"], "2026-12-24");
-    assert_ne!(quantity(&engine, &second).await, "99", "a torn frame is not an edit");
+    assert_ne!(
+        quantity(&engine, &second).await,
+        "99",
+        "a torn frame is not an edit"
+    );
     assert_eq!(receipts(&engine, &applied_before.id).await, 1);
     assert_eq!(receipts(&engine, &not_applied.id).await, 1);
     assert_eq!(

@@ -105,7 +105,6 @@ pub(crate) async fn attach<Body>(
             ("families", matched.iter().copied().collect::<Value>()),
             ("unit_name", unit_name.into()),
         ]);
-        // Positions come from the same IDs that sized context. Self-links have no target.
         if let Some(target) = target.filter(|_| from.is_some()) {
             context[primary].push(value.clone());
             context[target].push(value);

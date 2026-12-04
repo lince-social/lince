@@ -17,7 +17,9 @@ pub enum SaveStatus {
     /// Nothing outstanding: "Saved".
     Clean,
     /// Operations not yet on disk: "Saving locally…".
-    Dirty { since_ns: u64 },
+    Dirty {
+        since_ns: u64,
+    },
     /// On disk here, not yet everywhere: "Saved locally · syncing…".
     Journaled,
     Failed(Arc<str>),
@@ -90,18 +92,40 @@ impl TextSession {
 
     /// Applies a local edit and queues it for the backend (`02b` §4.2: "ops leave in the turn
     /// they are made"); it is a step of the text's history.
-    pub fn apply_local(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64) -> Option<TextOp> {
+    pub fn apply_local(
+        &mut self,
+        at: usize,
+        delete: usize,
+        insert: &str,
+        now_ns: u64,
+    ) -> Option<TextOp> {
         self.apply(at, delete, insert, now_ns, true)
     }
 
     /// Applies an undo or a redo the history gave ([`TextSession::undo_edit`],
     /// [`TextSession::redo_edit`]): an edit like any other for the backend, and not a new step.
-    pub fn apply_history(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64) -> Option<TextOp> {
+    pub fn apply_history(
+        &mut self,
+        at: usize,
+        delete: usize,
+        insert: &str,
+        now_ns: u64,
+    ) -> Option<TextOp> {
         self.apply(at, delete, insert, now_ns, false)
     }
 
-    fn apply(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64, record: bool) -> Option<TextOp> {
-        if !self.text.is_char_boundary(at) || at + delete > self.text.len() || !self.text.is_char_boundary(at + delete) {
+    fn apply(
+        &mut self,
+        at: usize,
+        delete: usize,
+        insert: &str,
+        now_ns: u64,
+        record: bool,
+    ) -> Option<TextOp> {
+        if !self.text.is_char_boundary(at)
+            || at + delete > self.text.len()
+            || !self.text.is_char_boundary(at + delete)
+        {
             return None;
         }
         if delete == 0 && insert.is_empty() {
@@ -109,10 +133,16 @@ impl TextSession {
         }
         let insert: Arc<str> = insert.into();
         if record {
-            self.history.record(at, &self.text[at..at + delete], &insert, now_ns);
+            self.history
+                .record(at, &self.text[at..at + delete], &insert, now_ns);
         }
         self.text.replace_range(at..at + delete, &insert);
-        let op = TextOp { seq: self.next_seq, at: at as u32, delete: delete as u32, insert };
+        let op = TextOp {
+            seq: self.next_seq,
+            at: at as u32,
+            delete: delete as u32,
+            insert,
+        };
         self.next_seq += 1;
         self.outbox.push_back(op.clone());
         if !matches!(self.status, SaveStatus::Dirty { .. }) {
@@ -135,7 +165,12 @@ impl TextSession {
 
     /// Operations not sent yet; marks them sent.
     pub fn take_unsent(&mut self) -> Vec<TextOp> {
-        let out: Vec<TextOp> = self.outbox.iter().filter(|o| o.seq > self.sent).cloned().collect();
+        let out: Vec<TextOp> = self
+            .outbox
+            .iter()
+            .filter(|o| o.seq > self.sent)
+            .cloned()
+            .collect();
         if let Some(last) = out.last() {
             self.sent = last.seq;
         }
@@ -148,15 +183,24 @@ impl TextSession {
         while self.outbox.front().is_some_and(|o| o.seq <= through) {
             self.outbox.pop_front();
         }
-        if self.outbox.is_empty() && (!matches!(self.status, SaveStatus::Failed(_)) || through > self.failed_through) {
-            self.status = if self.synced >= self.journaled { SaveStatus::Clean } else { SaveStatus::Journaled };
+        if self.outbox.is_empty()
+            && (!matches!(self.status, SaveStatus::Failed(_)) || through > self.failed_through)
+        {
+            self.status = if self.synced >= self.journaled {
+                SaveStatus::Clean
+            } else {
+                SaveStatus::Journaled
+            };
         }
     }
 
     /// `Receipt::Synced{through}`.
     pub fn on_synced(&mut self, through: u64) {
         self.synced = self.synced.max(through);
-        if self.outbox.is_empty() && self.synced >= self.journaled && self.synced >= self.failed_through {
+        if self.outbox.is_empty()
+            && self.synced >= self.journaled
+            && self.synced >= self.failed_through
+        {
             self.status = SaveStatus::Clean;
         }
     }
@@ -169,8 +213,16 @@ impl TextSession {
     }
 
     /// A remote operation, merged into the text. Returns the splice so carets can move.
-    pub fn apply_remote(&mut self, at: usize, delete: usize, insert: &str) -> Option<(usize, usize, usize)> {
-        if !self.text.is_char_boundary(at) || at + delete > self.text.len() || !self.text.is_char_boundary(at + delete) {
+    pub fn apply_remote(
+        &mut self,
+        at: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Option<(usize, usize, usize)> {
+        if !self.text.is_char_boundary(at)
+            || at + delete > self.text.len()
+            || !self.text.is_char_boundary(at + delete)
+        {
             return None;
         }
         self.text.replace_range(at..at + delete, insert);

@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: struct ReaderNetwork, struct Active, struct Fixture, fn run.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 67, 70.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 67, 70.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 75, 197, 206.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 72, 327.
 
 use super::serving::{all, approve, peer, review};
 use super::*;
@@ -428,37 +419,100 @@ fn direct_verified_experience_survives_optional_helper_enable_disable_outage_and
     support::run_async_test("trust-without-helper", || async {
         let mut fixture = Fixture::new(true).await;
         fixture.add_proxy().await;
-        recognize(&fixture.reader,&fixture.contact).await;
-        let mut paths = nucleus::trust_analysis::paths::Policy::for_anchor(Identity::Person(fixture.author.uid.clone()));
+        recognize(&fixture.reader, &fixture.contact).await;
+        let mut paths = nucleus::trust_analysis::paths::Policy::for_anchor(Identity::Person(
+            fixture.author.uid.clone(),
+        ));
         paths.allow_unilateral = true;
         fixture.draft.query.contacts = Some(paths);
         let mut helper = Some(support::engine().await);
-        let (organ, endpoint, _) = peer(&fixture.reader,helper.as_ref().unwrap(),&fixture.viewer,204).await;
+        let (organ, endpoint, _) = peer(
+            &fixture.reader,
+            helper.as_ref().unwrap(),
+            &fixture.viewer,
+            204,
+        )
+        .await;
         let mut choice = nucleus::social::ServerChoice::institute_helper();
         choice.organ = Some(organ);
         choice.endpoint = endpoint.clone();
         let mut baseline = None;
-        for (index, enabled) in [false,true,false,true,false].into_iter().enumerate() {
-            if index == 3 {drop(helper.take());}
+        for (index, enabled) in [false, true, false, true, false].into_iter().enumerate() {
+            if index == 3 {
+                drop(helper.take());
+            }
             choice.query = enabled;
-            let command = if index == 4 {Social::RemoveServer {endpoint:endpoint.clone()}} else {Social::SaveServer {choice:choice.clone()}};
-            fixture.reader.social_command(command,None,nucleus::execution::now()).await.unwrap();
+            let command = if index == 4 {
+                Social::RemoveServer {
+                    endpoint: endpoint.clone(),
+                }
+            } else {
+                Social::SaveServer {
+                    choice: choice.clone(),
+                }
+            };
+            fixture
+                .reader
+                .social_command(command, None, nucleus::execution::now())
+                .await
+                .unwrap();
             let before = counts(&fixture.reader).await;
             let review = fixture.preview().await;
-            assert_eq!(review["review"]["endpoints"].as_array().unwrap().len(),2);
-            let started = fixture.start(&review,&format!("helper-independent:{index}")).await.unwrap();
+            assert_eq!(review["review"]["endpoints"].as_array().unwrap().len(), 2);
+            let started = fixture
+                .start(&review, &format!("helper-independent:{index}"))
+                .await
+                .unwrap();
             let job = started["job"].as_str().unwrap();
             fixture.reader.refresh_trust_requests_once().await.unwrap();
-            let result = run(&fixture.reader,&fixture.viewer,Request::Verify {job:job.into()},&format!("helper-verify:{index}")).await.unwrap();
+            let result = run(
+                &fixture.reader,
+                &fixture.viewer,
+                Request::Verify { job: job.into() },
+                &format!("helper-verify:{index}"),
+            )
+            .await
+            .unwrap();
             assert!(!result["paths"]["paths"].as_array().unwrap().is_empty());
             let semantic = json!({"analysis":result["analysis"],"paths":result["paths"]});
-            if let Some(expected) = &baseline {assert_eq!(&semantic,expected);} else {baseline = Some(semantic);}
-            assert_eq!(counts(&fixture.reader).await,before);
-            assert!(fixture.network.traffic.lock().unwrap().iter().all(|packet|packet["destination"] != endpoint));
-            run(&fixture.reader,&fixture.viewer,Request::Forget {job:job.into()},&format!("helper-forget:{index}")).await.unwrap();
+            if let Some(expected) = &baseline {
+                assert_eq!(&semantic, expected);
+            } else {
+                baseline = Some(semantic);
+            }
+            assert_eq!(counts(&fixture.reader).await, before);
+            assert!(
+                fixture
+                    .network
+                    .traffic
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .all(|packet| packet["destination"] != endpoint)
+            );
+            run(
+                &fixture.reader,
+                &fixture.viewer,
+                Request::Forget { job: job.into() },
+                &format!("helper-forget:{index}"),
+            )
+            .await
+            .unwrap();
         }
-        let servers = fixture.reader.social_command(Social::Overview,None,nucleus::execution::now()).await.unwrap().data.unwrap();
-        assert!(servers["servers"].as_array().unwrap().iter().all(|server|server["endpoint"] != endpoint));
+        let servers = fixture
+            .reader
+            .social_command(Social::Overview, None, nucleus::execution::now())
+            .await
+            .unwrap()
+            .data
+            .unwrap();
+        assert!(
+            servers["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|server| server["endpoint"] != endpoint)
+        );
     });
 }
 
@@ -692,7 +746,16 @@ fn remote_unknown_identity_stays_unadopted_and_other_readers_or_hidden_profiles_
             )
             .await
             .unwrap();
-        assert!(run(&fixture.reader, &fixture.viewer, Request::Verify { job:id.into() }, "remote:hidden-combined-analysis").await.is_err());
+        assert!(
+            run(
+                &fixture.reader,
+                &fixture.viewer,
+                Request::Verify { job: id.into() },
+                "remote:hidden-combined-analysis"
+            )
+            .await
+            .is_err()
+        );
         assert!(
             run(
                 &fixture.reader,
@@ -735,8 +798,14 @@ fn remote_deadline_is_monotonic_polling_cannot_renew_it_and_restart_discards_rev
         let (_, result) = tokio::time::timeout(Duration::from_secs(5), async {
             tokio::join!(fixture.reader.refresh_trust_requests_once(), async {
                 fixture.network.entered.notified().await;
-                for _ in 0..3 { assert_eq!(fixture.poll(id).await["state"], "running"); }
-                fixture.reader.expire_trust_query_for_test(id).await.unwrap();
+                for _ in 0..3 {
+                    assert_eq!(fixture.poll(id).await["state"], "running");
+                }
+                fixture
+                    .reader
+                    .expire_trust_query_for_test(id)
+                    .await
+                    .unwrap();
                 let result = fixture.poll(id).await;
                 assert_eq!(result["state"], "expired");
                 result
@@ -758,34 +827,104 @@ fn combined_results_recheck_permissions_authority_and_job_state_after_arithmetic
         for variant in 0..6 {
             let fixture = Fixture::new(true).await;
             let reviewed = fixture.preview().await;
-            let started = fixture.start(&reviewed, &format!("finalize:start-{variant}")).await.unwrap();
+            let started = fixture
+                .start(&reviewed, &format!("finalize:start-{variant}"))
+                .await
+                .unwrap();
             let id = started["job"].as_str().unwrap().to_owned();
             fixture.reader.refresh_trust_requests_once().await.unwrap();
-            let checkpoint = fixture.reader.pause_trust_verification_for_test(&id).await.unwrap();
+            let checkpoint = fixture
+                .reader
+                .pause_trust_verification_for_test(&id)
+                .await
+                .unwrap();
             let reader = fixture.reader.clone();
             let person = fixture.viewer.clone();
             let job = id.clone();
             let task = tokio::spawn(async move {
                 run(&reader, &person, Request::Verify { job }, "finalize:verify").await
             });
-            tokio::time::timeout(Duration::from_secs(5), checkpoint.reached()).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), checkpoint.reached())
+                .await
+                .unwrap();
             match variant {
-                0 => fixture.reader.set_read_filter(&fixture.viewer.uid, Some(&protein::Predicate::UidEq(fixture.viewer.uid.clone()))).await.unwrap(),
+                0 => fixture
+                    .reader
+                    .set_read_filter(
+                        &fixture.viewer.uid,
+                        Some(&protein::Predicate::UidEq(fixture.viewer.uid.clone())),
+                    )
+                    .await
+                    .unwrap(),
                 1 => {
-                    let (key, signature) = fixture.reader.revocation_certificate(&fixture.author.signer);
-                    fixture.reader.adopt_revocation(&fixture.author.uid, &key, &signature).await.unwrap();
+                    let (key, signature) = fixture
+                        .reader
+                        .revocation_certificate(&fixture.author.signer);
+                    fixture
+                        .reader
+                        .adopt_revocation(&fixture.author.uid, &key, &signature)
+                        .await
+                        .unwrap();
                 }
-                2 => { run(&fixture.reader, &fixture.viewer, Request::Cancel { job:id.clone() }, "finalize:cancel").await.unwrap(); }
-                3 => { run(&fixture.reader, &fixture.viewer, Request::Forget { job:id.clone() }, "finalize:forget").await.unwrap(); }
-                4 => store::people::deactivate(&fixture.reader.store.pool, &fixture.viewer.uid, &nucleus::execution::now().to_rfc3339(), Some("Finalization test")).await.unwrap(),
+                2 => {
+                    run(
+                        &fixture.reader,
+                        &fixture.viewer,
+                        Request::Cancel { job: id.clone() },
+                        "finalize:cancel",
+                    )
+                    .await
+                    .unwrap();
+                }
+                3 => {
+                    run(
+                        &fixture.reader,
+                        &fixture.viewer,
+                        Request::Forget { job: id.clone() },
+                        "finalize:forget",
+                    )
+                    .await
+                    .unwrap();
+                }
+                4 => store::people::deactivate(
+                    &fixture.reader.store.pool,
+                    &fixture.viewer.uid,
+                    &nucleus::execution::now().to_rfc3339(),
+                    Some("Finalization test"),
+                )
+                .await
+                .unwrap(),
                 _ => {
-                    let organ = reviewed["review"]["endpoints"][0]["organ"].as_str().unwrap();
-                    fixture.reader.social_command(Social::SetAskContact { choice:ContactConsent { organ:organ.into(), ask:false, answer:false, forward:false } }, None, nucleus::execution::now()).await.unwrap();
+                    let organ = reviewed["review"]["endpoints"][0]["organ"]
+                        .as_str()
+                        .unwrap();
+                    fixture
+                        .reader
+                        .social_command(
+                            Social::SetAskContact {
+                                choice: ContactConsent {
+                                    organ: organ.into(),
+                                    ask: false,
+                                    answer: false,
+                                    forward: false,
+                                },
+                            },
+                            None,
+                            nucleus::execution::now(),
+                        )
+                        .await
+                        .unwrap();
                 }
             }
             let before = counts(&fixture.reader).await;
             checkpoint.release();
-            assert!(tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap().is_err());
+            assert!(
+                tokio::time::timeout(Duration::from_secs(5), task)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_err()
+            );
             assert_eq!(counts(&fixture.reader).await, before);
         }
     });
@@ -1047,7 +1186,10 @@ fn merged_claims_recheck_hidden_newer_heads_and_context_questions_need_review() 
         .unwrap();
         assert_eq!(merged["claims"][0]["state"], "current_observed");
         assert_eq!(merged["claim_checks"][0]["state"], "checked");
-        assert_eq!(merged["claim_checks"][0]["document"], serde_json::to_value(&document).unwrap());
+        assert_eq!(
+            merged["claim_checks"][0]["document"],
+            serde_json::to_value(&document).unwrap()
+        );
         assert_eq!(merged["claim_checks"][0]["support"]["state"], "unknown");
         let mut withdrawal = super::claims::draft(&fixture.author, true);
         withdrawal.claim = Some(document.statement.claim.clone());

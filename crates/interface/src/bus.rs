@@ -7,5 +7,10 @@ pub use lince_content::bus::*;
 
 /// Live, every row and field in full.
 pub fn everything() -> SubDemand {
-    SubDemand { live: true, window: 0..u32::MAX, fields: Arc::from([]), keys_only: false }
+    SubDemand {
+        live: true,
+        window: 0..u32::MAX,
+        fields: Arc::from([]),
+        keys_only: false,
+    }
 }

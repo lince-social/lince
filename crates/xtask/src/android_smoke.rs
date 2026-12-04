@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: const PACKAGE, const COMPONENT, const OUTPUT_LIMIT, struct Runner.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 89.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 209, 299,
-//   305.
 
 use std::{
     ffi::OsString,

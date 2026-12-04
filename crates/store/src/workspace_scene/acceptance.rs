@@ -5,16 +5,13 @@ use nucleus::{
     canvas::scene::operation::{Edit, Effect, Operation, Receipt},
     component::composition::Origin,
 };
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
-};
+use std::collections::BTreeMap;
+#[cfg(feature = "measure")]
+use std::time::{Duration, Instant};
 
 const INDEX: &str = "lince.workspace.request-index.v1";
 const RECEIPT: &str = "lince.workspace.edit-receipt.v1";
 
-// Prefixes are read from the entropy end of the validated request ULID. A leaf/page never
-// grows past 32 entries, and a lookup reads at most 26 branches even for colliding prefixes.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Index {
@@ -151,7 +148,9 @@ pub struct Accepted {
     pub current: Opened,
     pub receipt: Receipt,
     pub replayed: bool,
+    #[cfg(feature = "measure")]
     pub writes: WriteMetrics,
+    #[cfg(feature = "measure")]
     pub processing: Duration,
 }
 
@@ -163,6 +162,7 @@ pub fn accept(
     fiote: Option<&Origin>,
     guard: impl FnOnce(&Scene) -> io::Result<()>,
 ) -> io::Result<Accepted> {
+    #[cfg(feature = "measure")]
     let start = Instant::now();
     edit.validate().map_err(invalid)?;
     if fiote
@@ -190,7 +190,9 @@ pub fn accept(
                 receipt,
                 current,
                 replayed: true,
+                #[cfg(feature = "measure")]
                 writes: WriteMetrics::default(),
+                #[cfg(feature = "measure")]
                 processing: start.elapsed(),
             });
         }
@@ -261,8 +263,10 @@ pub fn accept(
             revision,
         },
         receipt,
+        #[cfg(feature = "measure")]
         writes: writer.metrics,
         replayed: false,
+        #[cfg(feature = "measure")]
         processing: start.elapsed(),
     })
 }

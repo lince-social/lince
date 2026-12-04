@@ -29,7 +29,7 @@ fn record(index: usize, version: usize) -> Value {
         "uid": format!("r_{index}"),
         "head": format!("Record {index} v{version}"),
         "quantity": (index * 7 + version) as i64 - 50,
-        "kind": if index % 3 == 0 { "task" } else { "plain" },
+        "kind": if index.is_multiple_of(3) { "task" } else { "plain" },
     })
 }
 
@@ -104,7 +104,11 @@ fn deltas_rebuild_every_result_exactly() {
                 apply(&mut mirror, &output).expect("a chained change applies");
                 feed.acknowledge(output.revision());
             }
-            assert_eq!(mirror.values().as_deref(), Some(rows.as_slice()), "seed {seed}");
+            assert_eq!(
+                mirror.values().as_deref(),
+                Some(rows.as_slice()),
+                "seed {seed}"
+            );
             assert_eq!(mirror.revision(), Some(feed.revision()));
             rows = evolve(&mut dice, &rows, 120);
         }
@@ -209,7 +213,11 @@ fn membership_changes_are_list_operations() {
     reversed.reverse();
     assert!(matches!(
         diff::list_ops(&old, &reversed).as_slice(),
-        [ListOp::Splice { at: 0, remove: 50, .. }]
+        [ListOp::Splice {
+            at: 0,
+            remove: 50,
+            ..
+        }]
     ));
     for seed in 1..200u64 {
         let mut dice = Dice(seed);

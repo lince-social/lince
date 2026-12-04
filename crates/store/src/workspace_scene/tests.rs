@@ -1,6 +1,8 @@
 use super::*;
 use nucleus::karma::DecimalValue;
-use std::{process::Command, time::Instant};
+use std::process::Command;
+#[cfg(feature = "measure")]
+use std::time::Instant;
 
 fn screw() -> Scene {
     let mut scene = Scene::default();
@@ -33,11 +35,15 @@ fn stable_handles_reuse_one_definition_and_detect_conflicting_writes() {
     let record = scene.slots[1].record.clone();
     scene.edit(&moved, coordinates, record.clone()).unwrap();
     Arc::make_mut(&mut scene.slots).reverse();
+    #[cfg(feature = "measure")]
     let start = Instant::now();
     let revision = save(&dir, &scene, Some(&initial)).unwrap();
+    #[cfg(feature = "measure")]
     let commit = start.elapsed();
+    #[cfg(feature = "measure")]
     let start = Instant::now();
     let opened = open(&dir).unwrap();
+    #[cfg(feature = "measure")]
     let load = start.elapsed();
     assert_eq!(opened.scene, scene);
     assert_eq!(opened.scene.slots[1], unchanged);
@@ -62,6 +68,7 @@ fn stable_handles_reuse_one_definition_and_detect_conflicting_writes() {
         5,
         "one part page, two slot pages and two manifests"
     );
+    #[cfg(feature = "measure")]
     eprintln!(
         "two-slot save {commit:?}, open {load:?}, immutable page sizes {sizes:?}, snapshot descriptor {} bytes",
         std::mem::size_of::<Scene>()
@@ -200,8 +207,9 @@ fn equivalent_decimals_round_trip_and_wrong_root_cannot_move_a_slot() {
     assert_eq!(before, scene);
 }
 
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "run after compilation in an isolated local storage measurement window"]
+#[ignore = "a measurement: build with --features measure and run it alone"]
 fn measure_small_scene_commits_and_verified_opens() {
     let directory = tempfile::tempdir().unwrap();
     let mut scene = screw();
@@ -245,7 +253,7 @@ fn request_receipt_is_atomic_across_crash_retry_stale_base_and_actor() {
         })
         .unwrap();
         assert!(!accepted.replayed);
-        std::process::exit(74); // published, before delivering any reply to the parent
+        std::process::exit(74);
     }
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
@@ -284,6 +292,7 @@ fn request_receipt_is_atomic_across_crash_retry_stale_base_and_actor() {
     assert_eq!(replay.current.scene.slots.len(), 3);
     assert_eq!(replay.current.revision, receipt.revision);
     assert!(replay.replayed);
+    #[cfg(feature = "measure")]
     assert_eq!(replay.writes.staged_bytes, 0);
     let fiote = Origin {
         agent: nucleus::new_uid("r"),
@@ -390,7 +399,6 @@ fn receipt_index_splits_without_losing_a_request() {
     let mut expected = save(dir, &scene, None).unwrap();
     let mut receipts = Vec::new();
     for i in 1..=48 {
-        // All IDs share their last two digits; the radix split must descend several levels.
         let edit = Edit {
             request_id: format!("request_{}", nucleus::id::ulid_from(1, (i as u128) << 10)),
             document: scene.document.clone(),
@@ -412,8 +420,9 @@ fn receipt_index_splits_without_losing_a_request() {
     }
 }
 
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "prebuild and run alone to measure accepted edits and durable retries"]
+#[ignore = "a measurement of accepted edits and durable retries: build with --features measure and run it alone"]
 fn measure_accepted_edits_and_retries() {
     use nucleus::canvas::scene::operation::{Edit, Operation};
     let directory = tempfile::tempdir().unwrap();

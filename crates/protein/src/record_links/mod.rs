@@ -88,7 +88,6 @@ impl Graph {
             examined = examined.saturating_add(candidates.len());
             next.clear();
             for index in candidates.iter().copied() {
-                // Each position came from the adjacency index for this edge list.
                 let link = &self.edges[index];
                 let outgoing = frontier.contains(link.subject_uid.as_str());
                 let incoming = frontier.contains(link.object_uid.as_str());

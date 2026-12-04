@@ -3,7 +3,9 @@
 //! lives while the item exists, built or not, and nothing in it is saved (drafts and results are
 //! private).
 
-use crate::form::{F, FLAGS, Form, Lists, MAX_RULES, Rule, Scope, T, TEXTS, patch_flags, patch_rules, patch_texts};
+use crate::form::{
+    F, FLAGS, Form, Lists, MAX_RULES, Rule, Scope, T, TEXTS, patch_flags, patch_rules, patch_texts,
+};
 use crate::runs::{Answer, TrustRun, What};
 use crate::snapshot::Snapshot;
 use lince_content::bus::{MutationId, Reply};
@@ -32,11 +34,19 @@ pub struct Texts {
 
 impl Texts {
     fn new() -> Rc<Texts> {
-        Rc::new(Texts { cells: RefCell::new(TEXTS.iter().map(|t| Arc::from(t.1)).collect()), nodes: RefCell::new(vec![NIL; TEXTS.len()]), typed: RefCell::new(None) })
+        Rc::new(Texts {
+            cells: RefCell::new(TEXTS.iter().map(|t| Arc::from(t.1)).collect()),
+            nodes: RefCell::new(vec![NIL; TEXTS.len()]),
+            typed: RefCell::new(None),
+        })
     }
 
     pub fn get(&self, t: T) -> Arc<str> {
-        self.cells.borrow().get(t as usize).cloned().unwrap_or_default()
+        self.cells
+            .borrow()
+            .get(t as usize)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn all(&self) -> Vec<Arc<str>> {
@@ -75,7 +85,6 @@ impl Texts {
                 w.untrack(|w| typed(w, i));
             }
         });
-        // The node's number may be given to another row once this field is gone.
         let t = self.clone();
         w.on_cleanup(move |_w| {
             if let Some(n) = t.nodes.borrow_mut().get_mut(i)
@@ -91,12 +100,35 @@ impl Texts {
     pub fn input(self: &Rc<Self>, w: &mut World, parent: NodeIdx, t: T, caption: &str) -> NodeIdx {
         let i = t as usize;
         let max = TEXTS[i].2;
-        w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(crate::ui::CAPTION, INK), caption);
+        w.label(
+            parent,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(crate::ui::CAPTION, INK),
+            caption,
+        );
         let text = self.get(t);
         let f = if max > 4096 {
-            let l = LayoutStyle { min: [0.0, 58.0], max: [f32::INFINITY, 160.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip() };
-            let f = w.field(parent, l, look::field_visual(), look::input_text(), FieldBinding::Local, true);
-            w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.into()), ..Default::default() });
+            let l = LayoutStyle {
+                min: [0.0, 58.0],
+                max: [f32::INFINITY, 160.0],
+                ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip()
+            };
+            let f = w.field(
+                parent,
+                l,
+                look::field_visual(),
+                look::input_text(),
+                FieldBinding::Local,
+                true,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some(caption.into()),
+                    ..Default::default()
+                },
+            );
             if let Some(fs) = w.fields.get_mut(&f) {
                 fs.field.max_chars = max;
             }
@@ -105,8 +137,22 @@ impl Texts {
             }
             f
         } else {
-            let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), look::field_visual(), look::input_text(), FieldBinding::Local, false);
-            w.semantics(f, Semantics { role: Role::TextInput, name: Some(caption.into()), ..Default::default() });
+            let f = w.field(
+                parent,
+                LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+                look::field_visual(),
+                look::input_text(),
+                FieldBinding::Local,
+                false,
+            );
+            w.semantics(
+                f,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some(caption.into()),
+                    ..Default::default()
+                },
+            );
             if let Some(fs) = w.fields.get_mut(&f) {
                 fs.field.max_chars = max;
             }
@@ -137,12 +183,22 @@ impl Rules {
     /// The conditions of `scopes`, in order; tracked.
     pub fn ids(&self, w: &mut World, scopes: &[Scope]) -> Vec<u32> {
         let _ = w.get(self.rev);
-        self.list.borrow().iter().filter(|(_, r)| scopes.contains(&r.scope)).map(|(id, _)| *id).collect()
+        self.list
+            .borrow()
+            .iter()
+            .filter(|(_, r)| scopes.contains(&r.scope))
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     /// Condition `id` and its number among all (from 1).
     pub fn get(&self, id: u32) -> Option<(usize, Rule)> {
-        self.list.borrow().iter().enumerate().find(|(_, (i, _))| *i == id).map(|(n, (_, r))| (n + 1, r.clone()))
+        self.list
+            .borrow()
+            .iter()
+            .enumerate()
+            .find(|(_, (i, _))| *i == id)
+            .map(|(n, (_, r))| (n + 1, r.clone()))
     }
 
     pub fn edit(&self, id: u32, f: impl FnOnce(&mut Rule)) {
@@ -192,7 +248,17 @@ pub enum Page {
 }
 
 /// The sections of the panel; one is shown at a time.
-pub const SECTIONS: [&str; 9] = ["Contacts", "Paths", "Analysis", "Ask around", "Organ roots", "Sharing", "Custody", "Claims", "Recipes"];
+pub const SECTIONS: [&str; 9] = [
+    "Contacts",
+    "Paths",
+    "Analysis",
+    "Ask around",
+    "Organ roots",
+    "Sharing",
+    "Custody",
+    "Claims",
+    "Recipes",
+];
 
 /// A section by its place in [`SECTIONS`].
 pub mod section {
@@ -221,17 +287,27 @@ pub enum Opening {
     OrganRoot(Arc<str>),
     /// Sharing one piece of evidence: the Record, its kind (0 receipt, 1 contact, 2 claim) and
     /// whether a recipe's changing outputs are meant.
-    Serving { record: Arc<str>, kind: u8, recipe: bool },
+    Serving {
+        record: Arc<str>,
+        kind: u8,
+        recipe: bool,
+    },
 }
 
 impl Opening {
     /// As one line of text (a saved setting, an event's payload).
     pub fn to_text(&self) -> String {
         match self {
-            Opening::Subject { organ, uid } => format!("subject:{}:{uid}", if *organ { "organ" } else { "person" }),
+            Opening::Subject { organ, uid } => {
+                format!("subject:{}:{uid}", if *organ { "organ" } else { "person" })
+            }
             Opening::Claim(document) => format!("claim:{document}"),
             Opening::OrganRoot(uid) => format!("organ-root:{uid}"),
-            Opening::Serving { record, kind, recipe } => format!("serving:{kind}:{}:{record}", u8::from(*recipe)),
+            Opening::Serving {
+                record,
+                kind,
+                recipe,
+            } => format!("serving:{kind}:{}:{record}", u8::from(*recipe)),
         }
     }
 
@@ -240,7 +316,10 @@ impl Opening {
         match what {
             "subject" => {
                 let (kind, uid) = rest.split_once(':')?;
-                (matches!(kind, "person" | "organ") && !uid.is_empty()).then(|| Opening::Subject { organ: kind == "organ", uid: uid.into() })
+                (matches!(kind, "person" | "organ") && !uid.is_empty()).then(|| Opening::Subject {
+                    organ: kind == "organ",
+                    uid: uid.into(),
+                })
             }
             "claim" => Some(Opening::Claim(rest.into())),
             "organ-root" => (!rest.is_empty()).then(|| Opening::OrganRoot(rest.into())),
@@ -248,7 +327,11 @@ impl Opening {
                 let mut parts = rest.splitn(3, ':');
                 let kind = parts.next()?.parse::<u8>().ok().filter(|k| *k < 3)?;
                 let recipe = parts.next()? == "1";
-                Some(Opening::Serving { record: parts.next()?.into(), kind, recipe })
+                Some(Opening::Serving {
+                    record: parts.next()?.into(),
+                    kind,
+                    recipe,
+                })
             }
             _ => None,
         }
@@ -296,7 +379,16 @@ pub const REVIEW_RECIPE: usize = 2;
 pub fn plain(reason: &str) -> &str {
     let mut r = reason;
     loop {
-        match ["conflict: ", "forbidden: ", "store: ", "invalid-input: ", "encountered unexpected or invalid data: "].iter().find_map(|p| r.strip_prefix(p)) {
+        match [
+            "conflict: ",
+            "forbidden: ",
+            "store: ",
+            "invalid-input: ",
+            "encountered unexpected or invalid data: ",
+        ]
+        .iter()
+        .find_map(|p| r.strip_prefix(p))
+        {
             Some(rest) => r = rest,
             None => return r,
         }
@@ -315,13 +407,27 @@ impl State {
             scope: w.current_scope(),
             texts: Texts::new(),
             flags: FLAGS.iter().map(|f| w.signal(f.1)).collect(),
-            rules: Rc::new(Rules { list: RefCell::default(), next: Cell::new(0), rev: w.signal(0) }),
+            rules: Rc::new(Rules {
+                list: RefCell::default(),
+                next: Cell::new(0),
+                rev: w.signal(0),
+            }),
             lists: w.signal(Rc::new(Lists::default())),
             context: snap(w),
             result: snap(w),
             reviews: [snap(w), snap(w), snap(w)],
-            remote: Remote { review: snap(w), local: snap(w), job: w.signal(None), progress: snap(w), document: snap(w), verified: snap(w), run: w.signal(None) },
-            notice: w.signal(Arc::from("Choose the Person whose evidence you want to manage.")),
+            remote: Remote {
+                review: snap(w),
+                local: snap(w),
+                job: w.signal(None),
+                progress: snap(w),
+                document: snap(w),
+                verified: snap(w),
+                run: w.signal(None),
+            },
+            notice: w.signal(Arc::from(
+                "Choose the Person whose evidence you want to manage.",
+            )),
             pending: w.signal(None),
             generation: Cell::new(0),
             section: w.signal(section::CONTACTS),
@@ -350,7 +456,9 @@ impl State {
         let me: Weak<State> = Rc::downgrade(self);
         w.effect(move |w| {
             let Some(s) = me.upgrade() else { return };
-            let Some(id) = w.get(s.remote.run) else { return };
+            let Some(id) = w.get(s.remote.run) else {
+                return;
+            };
             let Some(state) = w.run_state(id) else { return };
             w.untrack(|w| s.followed(w, &state));
         });
@@ -388,7 +496,12 @@ impl State {
 
     /// The form as it stands, untracked.
     pub fn form(&self, w: &World) -> Form {
-        Form { texts: self.texts.all(), flags: self.flags.iter().map(|f| w.peek(*f).unwrap_or(0)).collect(), rules: self.rules.all(), lists: w.peek(self.lists).map(|l| (*l).clone()).unwrap_or_default() }
+        Form {
+            texts: self.texts.all(),
+            flags: self.flags.iter().map(|f| w.peek(*f).unwrap_or(0)).collect(),
+            rules: self.rules.all(),
+            lists: w.peek(self.lists).map(|l| (*l).clone()).unwrap_or_default(),
+        }
     }
 
     /// Takes a patch of the form (a reply that fills fields). Not a change of the draft.
@@ -442,10 +555,9 @@ impl State {
             self.texts.set(w, T::Person as usize, &person);
             return;
         }
-        // The disclosure's own fields leave the list of disclosures shown; the import field only
-        // an identity compared from it.
         let keeps = i < T::Anchor as usize;
-        let identity = i == T::Import as usize && w.peek(self.result).is_some_and(|r| r["kind"] == "identity");
+        let identity =
+            i == T::Import as usize && w.peek(self.result).is_some_and(|r| r["kind"] == "identity");
         self.touch(w, !keeps || identity);
     }
 
@@ -460,8 +572,17 @@ impl State {
             w.set(self.flags[i], f.1);
         }
         self.rules.replace(w, Vec::new());
-        let organ = w.peek(self.lists).map(|l| l.organ.clone()).unwrap_or_default();
-        w.set(self.lists, Rc::new(Lists { organ, ..Lists::default() }));
+        let organ = w
+            .peek(self.lists)
+            .map(|l| l.organ.clone())
+            .unwrap_or_default();
+        w.set(
+            self.lists,
+            Rc::new(Lists {
+                organ,
+                ..Lists::default()
+            }),
+        );
         self.checks.borrow_mut().clear();
         self.steps.borrow_mut().clear();
         for p in self.pages {
@@ -500,11 +621,20 @@ impl State {
 
     /// Adds a condition (at most 64 per scope).
     pub fn add_rule(self: &Rc<Self>, w: &mut World, scope: Scope, exclusion: bool) {
-        let count = self.rules.list.borrow().iter().filter(|(_, r)| r.scope == scope).count();
+        let count = self
+            .rules
+            .list
+            .borrow()
+            .iter()
+            .filter(|(_, r)| r.scope == scope)
+            .count();
         if count < MAX_RULES {
             let id = self.rules.next.get();
             self.rules.next.set(id.wrapping_add(1));
-            self.rules.list.borrow_mut().push((id, Rule::new(scope, exclusion)));
+            self.rules
+                .list
+                .borrow_mut()
+                .push((id, Rule::new(scope, exclusion)));
             self.rules.bump(w);
         }
         self.touch(w, true);
@@ -549,7 +679,9 @@ impl State {
                     self.say(w, "This profile claim could not be read");
                     return;
                 };
-                self.steps.borrow_mut().extend([Step::OpenSnapshot(document), Step::Analyze]);
+                self.steps
+                    .borrow_mut()
+                    .extend([Step::OpenSnapshot(document), Step::Analyze]);
                 w.set(self.section, section::CLAIMS);
             }
             Opening::OrganRoot(uid) => {
@@ -558,7 +690,11 @@ impl State {
                 w.set(self.section, section::ROOTS);
                 w.set(self.focus, Some(section::ROOTS));
             }
-            Opening::Serving { record, kind, recipe } => {
+            Opening::Serving {
+                record,
+                kind,
+                recipe,
+            } => {
                 self.texts.set(w, T::ServingSource as usize, record);
                 self.set_flag(w, F::ServingKind, usize::from(*kind));
                 self.set_flag(w, F::ServingRecipe, usize::from(*recipe));
@@ -567,7 +703,6 @@ impl State {
             }
         }
         self.touch(w, true);
-        // The choices are known already when the castle was open before: go on at once.
         if w.peek(self.context).is_some_and(|c| c.is_object()) {
             self.next_step(w);
         }
@@ -580,13 +715,17 @@ impl State {
             return;
         }
         if what == What::RemotePreview {
-            // A new review replaces the transient query before it.
             self.drop_remote(w);
         }
         if matches!(what, What::CustodyInspect) {
             self.set_page(w, Page::Custody, 0);
         }
-        let spec = TrustRun { what, arg, form: self.form(w) }.spec();
+        let spec = TrustRun {
+            what,
+            arg,
+            form: self.form(w),
+        }
+        .spec();
         let id = w.run(Some(self.item), None, &spec);
         w.set(self.pending, Some((id, what.long())));
         let (generation, me) = (self.generation.get(), self.clone());
@@ -603,7 +742,10 @@ impl State {
     fn ended(self: &Rc<Self>, w: &mut World, what: What, generation: u64, state: &RunState) {
         w.set(self.pending, None);
         if generation != self.generation.get() {
-            self.say(w, "Draft changed. Refresh retained disclosures to see completed requests.");
+            self.say(
+                w,
+                "Draft changed. Refresh retained disclosures to see completed requests.",
+            );
             return;
         }
         match state {
@@ -645,7 +787,6 @@ impl State {
                 }
                 let organ: Arc<str> = result["organ"].as_str().unwrap_or("").into();
                 self.edit_lists(w, |l| l.organ = organ);
-                // As before, the identity choices leave the notice as it was.
                 w.set(self.context, Snapshot::from(result));
                 if !self.person().is_empty() {
                     self.next_step(w);
@@ -653,16 +794,28 @@ impl State {
             }
             "contact_review" | "claim_review" | "recipe_review" => {
                 let (slot, notice) = match kind.as_str() {
-                    "contact_review" => (REVIEW_CONTACT, "Review these exact fields, audience and expiry before signing."),
-                    "claim_review" => (REVIEW_CLAIM, "Review the exact issuer, subject, amount, basis, audience and term before signing this claim."),
-                    _ => (REVIEW_RECIPE, "Review the exact output scope, signing Cell, audience and expiry before enabling automatic publication."),
+                    "contact_review" => (
+                        REVIEW_CONTACT,
+                        "Review these exact fields, audience and expiry before signing.",
+                    ),
+                    "claim_review" => (
+                        REVIEW_CLAIM,
+                        "Review the exact issuer, subject, amount, basis, audience and term before signing this claim.",
+                    ),
+                    _ => (
+                        REVIEW_RECIPE,
+                        "Review the exact output scope, signing Cell, audience and expiry before enabling automatic publication.",
+                    ),
                 };
                 self.clear_reviews(w);
                 w.set(self.reviews[slot], Snapshot::from(result));
                 self.say(w, notice);
             }
             "form" => {
-                let notice = result["notice"].as_str().unwrap_or("Updated from the Cell").to_string();
+                let notice = result["notice"]
+                    .as_str()
+                    .unwrap_or("Updated from the Cell")
+                    .to_string();
                 self.say(w, &notice);
                 if result["then"] == "remote_preview" {
                     self.ask(w, What::RemotePreview, J::Null);
@@ -676,7 +829,10 @@ impl State {
                 self.say(w, &notice);
             }
             _ => {
-                if matches!(kind.as_str(), "measurement" | "query_analysis" | "claim_check") {
+                if matches!(
+                    kind.as_str(),
+                    "measurement" | "query_analysis" | "claim_check"
+                ) {
                     self.set_page(w, Page::Analysis, 0);
                 }
                 let result = Snapshot::from(result);
@@ -697,11 +853,17 @@ impl State {
     fn next_step(self: &Rc<Self>, w: &mut World) {
         let step = {
             let mut steps = self.steps.borrow_mut();
-            if steps.is_empty() { None } else { Some(steps.remove(0)) }
+            if steps.is_empty() {
+                None
+            } else {
+                Some(steps.remove(0))
+            }
         };
         match step {
             Some(Step::Analyze) => self.ask(w, What::Analyze, J::Null),
-            Some(Step::OpenSnapshot(document)) => self.ask(w, What::OpenSnapshot, json!({ "document": document })),
+            Some(Step::OpenSnapshot(document)) => {
+                self.ask(w, What::OpenSnapshot, json!({ "document": document }))
+            }
             None => {}
         }
     }
@@ -709,7 +871,12 @@ impl State {
     /// The newest claim check made of `document` under the form as it stands, if any.
     pub fn cached_check(&self, w: &World, document: &J) -> Option<Snapshot> {
         let form = self.form(w).to_json().to_string();
-        self.checks.borrow().iter().rev().find(|(f, c)| *f == form && c["document"] == *document).map(|(_, c)| c.clone())
+        self.checks
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(f, c)| *f == form && c["document"] == *document)
+            .map(|(_, c)| c.clone())
     }
 
     /// A reply about the remote questions or their job.
@@ -750,9 +917,12 @@ impl State {
                 return;
             }
             "remote_progress" => {
-                // An original that is no longer among the collected ones is no longer shown.
                 let shown = w.peek(r.document).unwrap_or_default();
-                if shown.is_object() && !result["artifacts"].as_array().is_some_and(|rows| rows.iter().any(|row| row["hash"] == shown["hash"])) {
+                if shown.is_object()
+                    && !result["artifacts"]
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().any(|row| row["hash"] == shown["hash"]))
+                {
                     w.set(r.document, Snapshot::default());
                 }
             }
@@ -772,9 +942,17 @@ impl State {
             self.say(w, "Wait for the current request");
             return;
         }
-        let spec = TrustRun { what: What::RemoteStart, arg: (*review).clone(), form: self.form(w) }.spec();
+        let spec = TrustRun {
+            what: What::RemoteStart,
+            arg: (*review).clone(),
+            form: self.form(w),
+        }
+        .spec();
         let id = w.run(Some(self.item), None, &spec);
-        w.set(self.remote.job, review["review"]["nonce"].as_str().map(Arc::from));
+        w.set(
+            self.remote.job,
+            review["review"]["nonce"].as_str().map(Arc::from),
+        );
         w.set(self.remote.run, Some(id));
     }
 
@@ -797,7 +975,6 @@ impl State {
                 self.say(w, plain(why));
             }
             RunState::Stopped(_) => {
-                // The Cell forgot the job with the run.
                 self.reset_remote(w);
                 self.say(w, "Remote query stopped and its evidence discarded");
             }
@@ -821,8 +998,12 @@ impl State {
             Some(id) => w.forget_run(id),
             None => {
                 if let Some(job) = &job {
-                    // Nobody waits for the answer: the run has no owner.
-                    let spec = TrustRun { what: What::RemoteForget, arg: json!(&**job), form: self.form(w) }.spec();
+                    let spec = TrustRun {
+                        what: What::RemoteForget,
+                        arg: json!(&**job),
+                        form: self.form(w),
+                    }
+                    .spec();
                     let _ = w.run(None, None, &spec);
                 }
             }
@@ -845,17 +1026,35 @@ mod tests {
     #[test]
     fn an_opening_round_trips_as_text() {
         let all = [
-            Opening::Subject { organ: true, uid: "r_organ".into() },
-            Opening::Subject { organ: false, uid: "r_person".into() },
+            Opening::Subject {
+                organ: true,
+                uid: "r_organ".into(),
+            },
+            Opening::Subject {
+                organ: false,
+                uid: "r_person".into(),
+            },
             Opening::Claim(r#"{"statement":{"title":"a:b"}}"#.into()),
             Opening::OrganRoot("r_o".into()),
-            Opening::Serving { record: "r_1".into(), kind: 2, recipe: true },
+            Opening::Serving {
+                record: "r_1".into(),
+                kind: 2,
+                recipe: true,
+            },
         ];
         for o in all {
-            assert_eq!(Opening::parse(&o.to_text()), Some(o.clone()), "{}", o.to_text());
+            assert_eq!(
+                Opening::parse(&o.to_text()),
+                Some(o.clone()),
+                "{}",
+                o.to_text()
+            );
         }
         assert_eq!(Opening::parse("subject:cell:r_x"), None);
         assert_eq!(Opening::parse("serving:7:0:r_x"), None);
-        assert_eq!(plain("forbidden: invalid-input: Choose 1–366 days"), "Choose 1–366 days");
+        assert_eq!(
+            plain("forbidden: invalid-input: Choose 1–366 days"),
+            "Choose 1–366 days"
+        );
     }
 }

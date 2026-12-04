@@ -14,171 +14,298 @@ enum Picture {
 }
 
 struct Job {
-    picture:Arc<Picture>,
-    result:Receiver<Result<Arc<[u8]>,String>>,
-    canceled:Arc<std::sync::atomic::AtomicBool>,
+    picture: Arc<Picture>,
+    result: Receiver<Result<Arc<[u8]>, String>>,
+    canceled: Arc<std::sync::atomic::AtomicBool>,
 }
 impl Drop for Job {
-    fn drop(&mut self){self.canceled.store(true,std::sync::atomic::Ordering::Release);}
+    fn drop(&mut self) {
+        self.canceled
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
 }
 
 pub(super) struct Output {
     window: host::Window,
     session: String,
     calibration: u64,
-    size: [u32;2],
+    size: [u32; 2],
     pub(super) pattern: bool,
     previous: Option<Arc<Picture>>,
     job: Option<Job>,
 }
 
-pub(super) fn open(host:&Host,s:&mut Session,id:&str,pattern:bool)->Result<(),String>{
-    if s.watch.is_none() || s.released(){return Err("Open the installation controls first.".into())}
-    let surface=s.model.surface(id,s.ws)?;
-    let session=&s.model.connections.get(&surface.projector).ok_or("Connect the projector first.")?.session;
-    if let Some(output)=s.outputs.get_mut(id) {
-        if output.calibration==surface.calibration_revision && &output.session==session && output.window.status().is_ok() {
-            if output.pattern!=pattern {output.blank()?;}
-            output.pattern=pattern;
-            return Ok(())
+pub(super) fn open(host: &Host, s: &mut Session, id: &str, pattern: bool) -> Result<(), String> {
+    if s.watch.is_none() || s.released() {
+        return Err("Open the installation controls first.".into());
+    }
+    let surface = s.model.surface(id, s.ws)?;
+    let session = &s
+        .model
+        .connections
+        .get(&surface.projector)
+        .ok_or("Connect the projector first.")?
+        .session;
+    if let Some(output) = s.outputs.get_mut(id) {
+        if output.calibration == surface.calibration_revision
+            && &output.session == session
+            && output.window.status().is_ok()
+        {
+            if output.pattern != pattern {
+                output.blank()?;
+            }
+            output.pattern = pattern;
+            return Ok(());
         }
         s.outputs.remove(id);
     }
-    let size=s.model.configuration.devices.iter().find(|d|d.id==surface.projector)
-        .ok_or("The projector is no longer registered.")?.resolution;
-    let active=host.physical.values().flat_map(|s|s.outputs.values()).chain(s.outputs.values());
-    let (count,pixels)=active.fold((0,0u64),|(n,p),o|(n+1,p+u64::from(o.size[0])*u64::from(o.size[1])));
-    if count>=4 || pixels+u64::from(size[0])*u64::from(size[1])>16_777_216 {
-        return Err("Projector outputs share a limit of four windows and sixteen megapixels.".into());
+    let size = s
+        .model
+        .configuration
+        .devices
+        .iter()
+        .find(|d| d.id == surface.projector)
+        .ok_or("The projector is no longer registered.")?
+        .resolution;
+    let active = host
+        .physical
+        .values()
+        .flat_map(|s| s.outputs.values())
+        .chain(s.outputs.values());
+    let (count, pixels) = active.fold((0, 0u64), |(n, p), o| {
+        (n + 1, p + u64::from(o.size[0]) * u64::from(o.size[1]))
+    });
+    if count >= 4 || pixels + u64::from(size[0]) * u64::from(size[1]) > 16_777_216 {
+        return Err(
+            "Projector outputs share a limit of four windows and sixteen megapixels.".into(),
+        );
     }
-    let display=host.output_display.as_ref().ok_or("Projector output needs an interactive display session.")?;
-    let window=host::Window::open(display,&format!("Lince surface — {}",surface.name),size)?;
-    s.outputs.insert(id.to_owned(),Output{window,session:session.clone(),calibration:surface.calibration_revision,
-        size,pattern,previous:None,job:None});
+    let display = host
+        .output_display
+        .as_ref()
+        .ok_or("Projector output needs an interactive display session.")?;
+    let window = host::Window::open(display, &format!("Lince surface — {}", surface.name), size)?;
+    s.outputs.insert(
+        id.to_owned(),
+        Output {
+            window,
+            session: session.clone(),
+            calibration: surface.calibration_revision,
+            size,
+            pattern,
+            previous: None,
+            job: None,
+        },
+    );
     Ok(())
 }
 
 impl Output {
-    fn blank(&mut self)->Result<(),String>{
-        self.previous=None;
-        self.job=None;
+    fn blank(&mut self) -> Result<(), String> {
+        self.previous = None;
+        self.job = None;
         self.window.blank()
     }
 
-    fn update(&mut self,surface:&model::Surface,content:Option<&projection::Surface>)->Result<(),String>{
+    fn update(
+        &mut self,
+        surface: &model::Surface,
+        content: Option<&projection::Surface>,
+    ) -> Result<(), String> {
         self.window.status()?;
-        let Some(content)=content else {
-            if self.previous.is_some() || self.job.is_some() {self.blank()?;}
-            return Ok(())
+        let Some(content) = content else {
+            if self.previous.is_some() || self.job.is_some() {
+                self.blank()?;
+            }
+            return Ok(());
         };
-        // A later image of the same effect and revision (a picture the Stage reads back, stage
-        // DR-114) is the same grant: the frame on show stays until the next one is drawn. With
-        // no such picture this compares the pictures and the parts' captions, as before.
-        if let Some(Picture::Content(old))=self.previous.as_deref() &&
-            (old.labels!=content.labels || !old.same_pictures(content)) {
+        if let Some(Picture::Content(old)) = self.previous.as_deref()
+            && (old.labels != content.labels || !old.same_pictures(content))
+        {
             self.blank()?;
         }
-        let matches=|picture:&Picture|match picture {
-            Picture::Pattern=>self.pattern,
-            Picture::Content(last)=>!self.pattern && last==content,
+        let matches = |picture: &Picture| match picture {
+            Picture::Pattern => self.pattern,
+            Picture::Content(last) => !self.pattern && last == content,
         };
-        if let Some(job)=&self.job {
-            match job.result.try_recv(){
-                Ok(result)=>{
-                    // At projector resolutions a pointer can move several times during one frame.
-                    // Keep completed motion visible if the rest of the authorized scene still agrees.
-                    let pointer_update=matches!(&*job.picture,Picture::Content(old) if !self.pattern &&
+        if let Some(job) = &self.job {
+            match job.result.try_recv() {
+                Ok(result) => {
+                    let pointer_update = matches!(&*job.picture,Picture::Content(old) if !self.pattern &&
                         old.quad==content.quad && old.bounds==content.bounds && old.labels==content.labels &&
                         old.images==content.images && old.parts==content.parts &&
                         old.pointers.len()==content.pointers.len());
-                    // An effect read back live can show a newer image by the time a frame is
-                    // done: the frame is the same scene one image earlier, and is shown while
-                    // the next is drawn. With no live picture this is `matches`.
-                    let live_update=matches!(&*job.picture,Picture::Content(old) if !self.pattern && old.same_but_live(content));
+                    let live_update = matches!(&*job.picture,Picture::Content(old) if !self.pattern && old.same_but_live(content));
                     if matches(&job.picture) || pointer_update || live_update {
                         self.window.present(result?)?;
-                        self.previous=Some(job.picture.clone());
+                        self.previous = Some(job.picture.clone());
                     }
                 }
-                Err(TryRecvError::Empty)=>return Ok(()),
-                Err(TryRecvError::Disconnected)=>return Err("The projector frame worker stopped.".into()),
+                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Disconnected) => {
+                    return Err("The projector frame worker stopped.".into());
+                }
             }
-            self.job=None;
+            self.job = None;
         }
-        if self.previous.as_deref().is_some_and(matches){return Ok(())}
-        let picture=Arc::new(if self.pattern {Picture::Pattern}else{Picture::Content(content.clone())});
-        let scene=picture.clone();
-        let size=self.size;
-        let quad=surface.projector_quad;
-        let meters=surface.size_meters;
-        let (tx,rx)=mpsc::channel();
-        let canceled=Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stop=canceled.clone();
-        Handle::current().spawn_blocking(move||{
-            let frame=raster::render(&scene,size,meters,quad,&stop);
-            let _=tx.send(frame);
+        if self.previous.as_deref().is_some_and(matches) {
+            return Ok(());
+        }
+        let picture = Arc::new(if self.pattern {
+            Picture::Pattern
+        } else {
+            Picture::Content(content.clone())
         });
-        self.job=Some(Job{picture,result:rx,canceled});
+        let scene = picture.clone();
+        let size = self.size;
+        let quad = surface.projector_quad;
+        let meters = surface.size_meters;
+        let (tx, rx) = mpsc::channel();
+        let canceled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = canceled.clone();
+        Handle::current().spawn_blocking(move || {
+            let frame = raster::render(&scene, size, meters, quad, &stop);
+            let _ = tx.send(frame);
+        });
+        self.job = Some(Job {
+            picture,
+            result: rx,
+            canceled,
+        });
         Ok(())
     }
 }
 
-pub(super) fn update(s:&mut Session,surfaces:&BTreeMap<String,projection::Surface>){
-    s.outputs.retain(|id,output|{
-        let Ok(surface)=s.model.surface(id,s.ws) else {return false};
-        if surface.calibration_revision!=output.calibration ||
-            s.model.connections.get(&surface.projector).is_none_or(|c|c.session!=output.session) {return false}
-        match output.update(surface,surfaces.get(id)) {
-            Ok(())=>true,
-            Err(reason)=>{s.output_error=Some(format!("{}: {reason}",surface.name));false}
+pub(super) fn update(s: &mut Session, surfaces: &BTreeMap<String, projection::Surface>) {
+    s.outputs.retain(|id, output| {
+        let Ok(surface) = s.model.surface(id, s.ws) else {
+            return false;
+        };
+        if surface.calibration_revision != output.calibration
+            || s.model
+                .connections
+                .get(&surface.projector)
+                .is_none_or(|c| c.session != output.session)
+        {
+            return false;
+        }
+        match output.update(surface, surfaces.get(id)) {
+            Ok(()) => true,
+            Err(reason) => {
+                s.output_error = Some(format!("{}: {reason}", surface.name));
+                false
+            }
         }
     });
 }
 
-pub(super) fn caption(cell:&cell::CellRuntime,scene:&Scene,s:&Session,surface:&model::Surface,p:&api::Placement)->String {
-    let placement=scene.placements.values().find(|v|v.workspace==s.workspace && placement_id(scene,v.pid)==p.id);
-    let Some(placement)=placement else{return p.id.clone()};
-    if let Some(uid)=inference::record(scene,placement) {
-        let request=s.model.requests.values().filter(|r|r.surface==surface.id && r.user=="local-ui" && r.target.organ=="local" &&
-            r.target.record==uid && r.calibration_revision==surface.calibration_revision).max_by_key(|r|r.updated_ms);
-        return Handle::current().block_on(async {
-            use store::records::{read,RecordSelection};
-            let row=read::<Option<String>>(&cell.store.pool,RecordSelection::Uid(uid),request.is_some()).await.ok()?.pop()?;
-            if let Some(owner)=&row.organ_uid {
-                let local=store::organs::local(&cell.store.pool).await.ok()??;
-                if owner!=&local.uid {return None}
-            }
-            let mut label=format!("{}\nQuantity: {}",row.head.chars().take(256).collect::<String>(),row.quantity);
-            if let Some(request)=request && let Ok(revision)=inference::record_revision(cell,&row).await &&
-                revision==request.target.revision {
-                let state=match request.status {
-                    model::Status::Completed=>request.result.as_deref().unwrap_or(""),
-                    model::Status::Queued=>"Request queued",
-                    model::Status::Running=>"Fiote is working",
-                    model::Status::Waiting=>"Waiting for input in Lince",
-                    model::Status::Canceled=>"Request canceled",
-                    model::Status::Failed=>"Request needs attention in Lince",
-                };
-                label.push('\n');
-                label.extend(state.chars().take(2048));
-            }
-            Some(label)
-        }).unwrap_or_else(||"Record".to_string())
+pub(super) fn caption(
+    cell: &cell::CellRuntime,
+    scene: &Scene,
+    s: &Session,
+    surface: &model::Surface,
+    p: &api::Placement,
+) -> String {
+    let placement = scene
+        .placements
+        .values()
+        .find(|v| v.workspace == s.workspace && placement_id(scene, v.pid) == p.id);
+    let Some(placement) = placement else {
+        return p.id.clone();
+    };
+    if let Some(uid) = inference::record(scene, placement) {
+        let request = s
+            .model
+            .requests
+            .values()
+            .filter(|r| {
+                r.surface == surface.id
+                    && r.user == "local-ui"
+                    && r.target.organ == "local"
+                    && r.target.record == uid
+                    && r.calibration_revision == surface.calibration_revision
+            })
+            .max_by_key(|r| r.updated_ms);
+        return Handle::current()
+            .block_on(async {
+                use store::records::{RecordSelection, read};
+                let row = read::<Option<String>>(
+                    &cell.store.pool,
+                    RecordSelection::Uid(uid),
+                    request.is_some(),
+                )
+                .await
+                .ok()?
+                .pop()?;
+                if let Some(owner) = &row.organ_uid {
+                    let local = store::organs::local(&cell.store.pool).await.ok()??;
+                    if owner != &local.uid {
+                        return None;
+                    }
+                }
+                let mut label = format!(
+                    "{}\nQuantity: {}",
+                    row.head.chars().take(256).collect::<String>(),
+                    row.quantity
+                );
+                if let Some(request) = request
+                    && let Ok(revision) = inference::record_revision(cell, &row).await
+                    && revision == request.target.revision
+                {
+                    let state = match request.status {
+                        model::Status::Completed => request.result.as_deref().unwrap_or(""),
+                        model::Status::Queued => "Request queued",
+                        model::Status::Running => "Fiote is working",
+                        model::Status::Waiting => "Waiting for input in Lince",
+                        model::Status::Canceled => "Request canceled",
+                        model::Status::Failed => "Request needs attention in Lince",
+                    };
+                    label.push('\n');
+                    label.extend(state.chars().take(2048));
+                }
+                Some(label)
+            })
+            .unwrap_or_else(|| "Record".to_string());
     }
-    if let lince_scene::Content::Native{kind}=&placement.content &&
-        matches!(&**kind,crate::sands::SQUARE|crate::sands::TEXT|crate::sands::EDITABLE) {
-        let settings=scene.settings.get(&(placement.pid,crate::sands::key::AREAS.into())).map(|v|(crate::sands::key::AREAS.into(),v.clone())).into_iter().collect::<Vec<_>>();
-        let sand=crate::sands::sand_def(kind,&settings);
+    if let lince_scene::Content::Native { kind } = &placement.content
+        && matches!(
+            &**kind,
+            crate::sands::SQUARE | crate::sands::TEXT | crate::sands::EDITABLE
+        )
+    {
+        let settings = scene
+            .settings
+            .get(&(placement.pid, crate::sands::key::AREAS.into()))
+            .map(|v| (crate::sands::key::AREAS.into(), v.clone()))
+            .into_iter()
+            .collect::<Vec<_>>();
+        let sand = crate::sands::sand_def(kind, &settings);
         if !sand.areas.is_empty() {
-            return sand.areas.iter().take(3).map(|a|a.text.chars().take(1024).collect::<String>()).collect::<Vec<_>>().join("\n")
+            return sand
+                .areas
+                .iter()
+                .take(3)
+                .map(|a| a.text.chars().take(1024).collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n");
         }
     }
-    let mut component=&p.component;
-    while let api::Component::Authored{base,..}=component {component=base;}
-    let text=match component {
-        api::Component::Builtin{state:nucleus::component::ComponentState::Text{text}}=>text.as_str(),
-        api::Component::Builtin{state:nucleus::component::ComponentState::Button{label,..}}=>label.as_str(),
-        _=>placement.summary.title.as_ref(),
+    let mut component = &p.component;
+    while let api::Component::Authored { base, .. } = component {
+        component = base;
+    }
+    let text = match component {
+        api::Component::Builtin {
+            state: nucleus::component::ComponentState::Text { text },
+        } => text.as_str(),
+        api::Component::Builtin {
+            state: nucleus::component::ComponentState::Button { label, .. },
+        } => label.as_str(),
+        _ => placement.summary.title.as_ref(),
     };
-    if text.is_empty(){p.id.clone()}else{text.chars().take(1024).collect()}
+    if text.is_empty() {
+        p.id.clone()
+    } else {
+        text.chars().take(1024).collect()
+    }
 }

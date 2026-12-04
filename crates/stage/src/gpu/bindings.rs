@@ -63,8 +63,17 @@ pub enum TableId {
 pub const TABLE_COUNT: usize = 9;
 
 impl TableId {
-    pub const ALL: [TableId; TABLE_COUNT] =
-        [TableId::Roots, TableId::Inners, TableId::Clips, TableId::Surfaces, TableId::ExactBase, TableId::LadderBase, TableId::RasterEntries, TableId::CurveBase, TableId::Curves];
+    pub const ALL: [TableId; TABLE_COUNT] = [
+        TableId::Roots,
+        TableId::Inners,
+        TableId::Clips,
+        TableId::Surfaces,
+        TableId::ExactBase,
+        TableId::LadderBase,
+        TableId::RasterEntries,
+        TableId::CurveBase,
+        TableId::Curves,
+    ];
 
     /// The binding number of the table in the scene set.
     pub fn binding(self) -> Binding {
@@ -92,7 +101,8 @@ const MIN_TABLE_BYTES: u64 = 1024;
 fn table_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
     let owner = super::ledger::Owner::Tables;
-    Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceMapped, owner).or_else(|_| Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceOnly, owner))
+    Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceMapped, owner)
+        .or_else(|_| Buffer::with_owner(gpu, bytes, usage, MemoryKind::DeviceOnly, owner))
 }
 
 /// Append-only tables bound by the scene set.
@@ -106,8 +116,20 @@ pub struct MappedTables {
 enum Retired {
     /// A set and the index of the pool it came from.
     Set(vk::DescriptorSet, usize),
-    Buffer(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Buffer),
-    Image(#[allow(dead_code, reason = "held only to be dropped once its last frame completes")] Image),
+    Buffer(
+        #[allow(
+            dead_code,
+            reason = "held only to be dropped once its last frame completes"
+        )]
+        Buffer,
+    ),
+    Image(
+        #[allow(
+            dead_code,
+            reason = "held only to be dropped once its last frame completes"
+        )]
+        Image,
+    ),
 }
 
 /// The scene's descriptor set and the objects behind it.
@@ -148,7 +170,10 @@ pub struct SceneBindings {
 
 impl std::fmt::Debug for SceneBindings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SceneBindings").field("blocks", &self.blocks.len()).field("atlas_layers", &self.atlas.layers).finish_non_exhaustive()
+        f.debug_struct("SceneBindings")
+            .field("blocks", &self.blocks.len())
+            .field("atlas_layers", &self.atlas.layers)
+            .finish_non_exhaustive()
     }
 }
 
@@ -156,7 +181,11 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
     use vk::DescriptorType as T;
     use vk::ShaderStageFlags as S;
     let b = |binding: Binding, ty: T, count: u32, stages: S| {
-        vk::DescriptorSetLayoutBinding::default().binding(binding as u32).descriptor_type(ty).descriptor_count(count).stage_flags(stages)
+        vk::DescriptorSetLayoutBinding::default()
+            .binding(binding as u32)
+            .descriptor_type(ty)
+            .descriptor_count(count)
+            .stage_flags(stages)
     };
     vec![
         b(Binding::Blocks, T::STORAGE_BUFFER, MAX_BLOCKS, S::VERTEX),
@@ -171,11 +200,21 @@ fn layout_bindings() -> Vec<vk::DescriptorSetLayoutBinding<'static>> {
         b(Binding::LadderBase, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::Atlas, T::SAMPLED_IMAGE, 1, S::FRAGMENT),
         b(Binding::AtlasSampler, T::SAMPLER, 1, S::FRAGMENT),
-        b(Binding::View, T::UNIFORM_BUFFER_DYNAMIC, 1, S::VERTEX | S::FRAGMENT),
+        b(
+            Binding::View,
+            T::UNIFORM_BUFFER_DYNAMIC,
+            1,
+            S::VERTEX | S::FRAGMENT,
+        ),
         b(Binding::Surfaces, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::CurveBase, T::STORAGE_BUFFER, 1, S::VERTEX),
         b(Binding::Curves, T::STORAGE_BUFFER, 1, S::FRAGMENT),
-        b(Binding::SurfaceTex, T::SAMPLED_IMAGE, MAX_TEXTURES, S::FRAGMENT),
+        b(
+            Binding::SurfaceTex,
+            T::SAMPLED_IMAGE,
+            MAX_TEXTURES,
+            S::FRAGMENT,
+        ),
         b(Binding::TexSampler, T::SAMPLER, 1, S::FRAGMENT),
     ]
 }
@@ -199,12 +238,27 @@ struct SetPool {
 fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
     let storage_buffers = MAX_BLOCKS + 12;
     let sizes = [
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: storage_buffers * SETS_PER_POOL },
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: SETS_PER_POOL * (1 + MAX_TEXTURES) },
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 2 * SETS_PER_POOL },
-        vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: SETS_PER_POOL },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::STORAGE_BUFFER,
+            descriptor_count: storage_buffers * SETS_PER_POOL,
+        },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::SAMPLED_IMAGE,
+            descriptor_count: SETS_PER_POOL * (1 + MAX_TEXTURES),
+        },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::SAMPLER,
+            descriptor_count: 2 * SETS_PER_POOL,
+        },
+        vk::DescriptorPoolSize {
+            ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
+            descriptor_count: SETS_PER_POOL,
+        },
     ];
-    let pool_info = vk::DescriptorPoolCreateInfo::default().max_sets(SETS_PER_POOL).pool_sizes(&sizes).flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
+    let pool_info = vk::DescriptorPoolCreateInfo::default()
+        .max_sets(SETS_PER_POOL)
+        .pool_sizes(&sizes)
+        .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET);
     // SAFETY: valid create info; destroyed when idle or with the bindings.
     unsafe { dev.create_descriptor_pool(&pool_info, None) }.ctx("vkCreateDescriptorPool")
 }
@@ -212,21 +266,36 @@ fn create_pool(dev: &ash::Device) -> GpuResult<vk::DescriptorPool> {
 impl SceneBindings {
     /// Creates the layout, the pool, the sampler, the mutable table buffers at their initial
     /// capacities (in bytes, indexed by `TableId`) and the first atlas page.
-    pub fn new(gpu: &Gpu, staging: &StagingRing, first_block: ArenaBlock, mapped: MappedTables, table_bytes: [u64; TABLE_COUNT]) -> GpuResult<SceneBindings> {
+    pub fn new(
+        gpu: &Gpu,
+        staging: &StagingRing,
+        first_block: ArenaBlock,
+        mapped: MappedTables,
+        table_bytes: [u64; TABLE_COUNT],
+    ) -> GpuResult<SceneBindings> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let storage_buffers = MAX_BLOCKS + 12;
         if shared.info.max_per_stage_descriptor_storage_buffers < storage_buffers {
-            return Err(GpuError::Missing(format!("{storage_buffers} storage buffers per stage")));
+            return Err(GpuError::Missing(format!(
+                "{storage_buffers} storage buffers per stage"
+            )));
         }
         if !shared.info.sampled_image_non_uniform {
-            return Err(GpuError::Missing("non-uniform indexing of sampled image arrays".into()));
+            return Err(GpuError::Missing(
+                "non-uniform indexing of sampled image arrays".into(),
+            ));
         }
         if shared.info.max_per_stage_descriptor_sampled_images < MAX_TEXTURES + 1 {
-            return Err(GpuError::Missing(format!("{} sampled images per stage", MAX_TEXTURES + 1)));
+            return Err(GpuError::Missing(format!(
+                "{} sampled images per stage",
+                MAX_TEXTURES + 1
+            )));
         }
         if shared.info.min_uniform_buffer_offset_alignment > size_of::<ViewGpu>() as u64 {
-            return Err(GpuError::Missing("uniform offset alignment of at most 256 bytes".into()));
+            return Err(GpuError::Missing(
+                "uniform offset alignment of at most 256 bytes".into(),
+            ));
         }
 
         let table = |bytes: u64| table_buffer(gpu, bytes.max(MIN_TABLE_BYTES));
@@ -248,7 +317,8 @@ impl SceneBindings {
         let bindings = layout_bindings();
         let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
         // SAFETY: valid create info; destroyed in Drop or on the error paths below.
-        let layout = unsafe { dev.create_descriptor_set_layout(&layout_info, None) }.ctx("vkCreateDescriptorSetLayout")?;
+        let layout = unsafe { dev.create_descriptor_set_layout(&layout_info, None) }
+            .ctx("vkCreateDescriptorSetLayout")?;
         let pool = match create_pool(dev) {
             Ok(p) => p,
             Err(e) => {
@@ -257,8 +327,6 @@ impl SceneBindings {
                 return Err(e);
             }
         };
-        // One sampler: bilinear, clamped. Exact text lands on texel centres, where bilinear
-        // filtering returns the texel itself.
         let sampler_info = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::LINEAR)
             .min_filter(vk::Filter::LINEAR)
@@ -279,8 +347,6 @@ impl SceneBindings {
             }
         };
 
-        // Pictures and program surfaces: trilinear over whatever levels a texture has (a level
-        // of detail the vertex stage computes; a single-level texture always samples level 0).
         let tex_info = vk::SamplerCreateInfo::default()
             .mag_filter(vk::Filter::LINEAR)
             .min_filter(vk::Filter::LINEAR)
@@ -306,7 +372,11 @@ impl SceneBindings {
         let mut this = SceneBindings {
             shared,
             layout,
-            pools: vec![Some(SetPool { pool, live: 0, empty_since: None })],
+            pools: vec![Some(SetPool {
+                pool,
+                live: 0,
+                empty_since: None,
+            })],
             current_pool: 0,
             sampler,
             tex_sampler,
@@ -382,7 +452,13 @@ impl SceneBindings {
     /// was replaced: the caller must then copy the whole shadow into it (C2.3: "A table that
     /// fills up is doubled: new buffer, one full copy from the shadow, one descriptor write").
     /// `last_submitted` is the serial of the newest frame that may still read the old buffer.
-    pub fn ensure_table_bytes(&mut self, gpu: &Gpu, id: TableId, bytes: u64, last_submitted: u64) -> GpuResult<bool> {
+    pub fn ensure_table_bytes(
+        &mut self,
+        gpu: &Gpu,
+        id: TableId,
+        bytes: u64,
+        last_submitted: u64,
+    ) -> GpuResult<bool> {
         let i = id as usize;
         if self.tables[i].size() >= bytes {
             return Ok(false);
@@ -413,8 +489,6 @@ impl SceneBindings {
         let old = std::mem::replace(&mut self.atlas, new);
         self.atlas_copy_from = Some((old.handle, old.layers));
         self.atlas_fresh = true;
-        // The old image must survive the frame that copies out of it: retire it one frame later
-        // than the newest submitted one.
         self.retired.push((last_submitted + 1, Retired::Image(old)));
         self.stale = true;
         Ok(())
@@ -430,7 +504,8 @@ impl SceneBindings {
             let (new, pool) = self.write_set()?;
             let old = std::mem::replace(&mut self.current, new);
             let old_pool = std::mem::replace(&mut self.current_pool, pool);
-            self.retired.push((last_submitted, Retired::Set(old, old_pool)));
+            self.retired
+                .push((last_submitted, Retired::Set(old, old_pool)));
             self.stale = false;
             self.generation += 1;
         }
@@ -467,9 +542,8 @@ impl SceneBindings {
                     pool.empty_since = Some(completed);
                 }
             }
-            false // buffers and images are dropped here
+            false
         });
-        // A pool idle for a while goes (DR-72); the current set's pool and one other stay.
         let current = self.current_pool;
         let mut kept = self.pools.iter().flatten().count();
         for (i, slot) in self.pools.iter_mut().enumerate() {
@@ -478,7 +552,9 @@ impl SceneBindings {
             }
             if let Some(pool) = slot
                 && pool.live == 0
-                && pool.empty_since.is_some_and(|since| completed.saturating_sub(since) > POOL_IDLE_FRAMES)
+                && pool
+                    .empty_since
+                    .is_some_and(|since| completed.saturating_sub(since) > POOL_IDLE_FRAMES)
             {
                 // SAFETY: the pool holds no set (every one was freed past its last frame).
                 unsafe { dev.destroy_descriptor_pool(pool.pool, None) };
@@ -500,7 +576,9 @@ impl SceneBindings {
             if pool.live >= SETS_PER_POOL {
                 continue;
             }
-            let alloc = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool.pool).set_layouts(&layouts);
+            let alloc = vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(pool.pool)
+                .set_layouts(&layouts);
             // SAFETY: the pool and the layout are live; the pool has room for a set by its count.
             match unsafe { dev.allocate_descriptor_sets(&alloc) } {
                 Ok(sets) => {
@@ -508,12 +586,16 @@ impl SceneBindings {
                     pool.empty_since = None;
                     return Ok((sets[0], i));
                 }
-                Err(vk::Result::ERROR_OUT_OF_POOL_MEMORY | vk::Result::ERROR_FRAGMENTED_POOL) => pool.live = SETS_PER_POOL,
+                Err(vk::Result::ERROR_OUT_OF_POOL_MEMORY | vk::Result::ERROR_FRAGMENTED_POOL) => {
+                    pool.live = SETS_PER_POOL
+                }
                 Err(e) => return Err(GpuError::Vk(e, "vkAllocateDescriptorSets")),
             }
         }
         let pool = create_pool(dev)?;
-        let alloc = vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&layouts);
+        let alloc = vk::DescriptorSetAllocateInfo::default()
+            .descriptor_pool(pool)
+            .set_layouts(&layouts);
         // SAFETY: a fresh pool with room for SETS_PER_POOL sets of this layout.
         let set = match unsafe { dev.allocate_descriptor_sets(&alloc) } {
             Ok(sets) => sets[0],
@@ -523,7 +605,11 @@ impl SceneBindings {
                 return Err(GpuError::Vk(e, "vkAllocateDescriptorSets"));
             }
         };
-        let entry = Some(SetPool { pool, live: 1, empty_since: None });
+        let entry = Some(SetPool {
+            pool,
+            live: 1,
+            empty_since: None,
+        });
         let i = match self.pools.iter().position(Option::is_none) {
             Some(i) => {
                 self.pools[i] = entry;
@@ -541,38 +627,99 @@ impl SceneBindings {
         let (set, pool) = self.allocate_set()?;
         let dev = &self.shared.device;
 
-        let whole = |b: vk::Buffer| vk::DescriptorBufferInfo { buffer: b, offset: 0, range: vk::WHOLE_SIZE };
-        // Unused block slots name block 0, so every array element is a valid descriptor.
-        let block_infos: Vec<vk::DescriptorBufferInfo> =
-            (0..MAX_BLOCKS as usize).map(|i| whole(self.blocks.get(i).unwrap_or(&self.blocks[0]).buffer.handle)).collect();
+        let whole = |b: vk::Buffer| vk::DescriptorBufferInfo {
+            buffer: b,
+            offset: 0,
+            range: vk::WHOLE_SIZE,
+        };
+        let block_infos: Vec<vk::DescriptorBufferInfo> = (0..MAX_BLOCKS as usize)
+            .map(|i| whole(self.blocks.get(i).unwrap_or(&self.blocks[0]).buffer.handle))
+            .collect();
         let single: [(Binding, vk::DescriptorBufferInfo); 12] = [
-            (Binding::Roots, whole(self.tables[TableId::Roots as usize].handle)),
-            (Binding::Inners, whole(self.tables[TableId::Inners as usize].handle)),
-            (Binding::Clips, whole(self.tables[TableId::Clips as usize].handle)),
+            (
+                Binding::Roots,
+                whole(self.tables[TableId::Roots as usize].handle),
+            ),
+            (
+                Binding::Inners,
+                whole(self.tables[TableId::Inners as usize].handle),
+            ),
+            (
+                Binding::Clips,
+                whole(self.tables[TableId::Clips as usize].handle),
+            ),
             (Binding::Styles, whole(self.mapped.styles.buffer.handle)),
-            (Binding::FontInsts, whole(self.mapped.font_insts.buffer.handle)),
-            (Binding::GlyphInfo, whole(self.mapped.glyph_info.buffer.handle)),
-            (Binding::ExactBase, whole(self.tables[TableId::ExactBase as usize].handle)),
-            (Binding::RasterEntries, whole(self.tables[TableId::RasterEntries as usize].handle)),
-            (Binding::LadderBase, whole(self.tables[TableId::LadderBase as usize].handle)),
-            (Binding::Surfaces, whole(self.tables[TableId::Surfaces as usize].handle)),
-            (Binding::CurveBase, whole(self.tables[TableId::CurveBase as usize].handle)),
-            (Binding::Curves, whole(self.tables[TableId::Curves as usize].handle)),
+            (
+                Binding::FontInsts,
+                whole(self.mapped.font_insts.buffer.handle),
+            ),
+            (
+                Binding::GlyphInfo,
+                whole(self.mapped.glyph_info.buffer.handle),
+            ),
+            (
+                Binding::ExactBase,
+                whole(self.tables[TableId::ExactBase as usize].handle),
+            ),
+            (
+                Binding::RasterEntries,
+                whole(self.tables[TableId::RasterEntries as usize].handle),
+            ),
+            (
+                Binding::LadderBase,
+                whole(self.tables[TableId::LadderBase as usize].handle),
+            ),
+            (
+                Binding::Surfaces,
+                whole(self.tables[TableId::Surfaces as usize].handle),
+            ),
+            (
+                Binding::CurveBase,
+                whole(self.tables[TableId::CurveBase as usize].handle),
+            ),
+            (
+                Binding::Curves,
+                whole(self.tables[TableId::Curves as usize].handle),
+            ),
         ];
-        let view_info = [vk::DescriptorBufferInfo { buffer: self.staging, offset: 0, range: size_of::<ViewGpu>() as u64 }];
-        let atlas_info = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: self.atlas.view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
-        let sampler_info = [vk::DescriptorImageInfo { sampler: self.sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
-        let tex_sampler_info = [vk::DescriptorImageInfo { sampler: self.tex_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
+        let view_info = [vk::DescriptorBufferInfo {
+            buffer: self.staging,
+            offset: 0,
+            range: size_of::<ViewGpu>() as u64,
+        }];
+        let atlas_info = [vk::DescriptorImageInfo {
+            sampler: vk::Sampler::null(),
+            image_view: self.atlas.view,
+            image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        }];
+        let sampler_info = [vk::DescriptorImageInfo {
+            sampler: self.sampler,
+            image_view: vk::ImageView::null(),
+            image_layout: vk::ImageLayout::UNDEFINED,
+        }];
+        let tex_sampler_info = [vk::DescriptorImageInfo {
+            sampler: self.tex_sampler,
+            image_view: vk::ImageView::null(),
+            image_layout: vk::ImageLayout::UNDEFINED,
+        }];
         let tex_infos: Vec<vk::DescriptorImageInfo> = self
             .textures
             .views()
             .into_iter()
-            .map(|view| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: view, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL })
+            .map(|view| vk::DescriptorImageInfo {
+                sampler: vk::Sampler::null(),
+                image_view: view,
+                image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            })
             .collect();
 
         let mut writes: Vec<vk::WriteDescriptorSet> = Vec::with_capacity(16);
         writes.push(
-            vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::Blocks as u32).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&block_infos),
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::Blocks as u32)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&block_infos),
         );
         for (binding, info) in &single {
             writes.push(
@@ -583,11 +730,41 @@ impl SceneBindings {
                     .buffer_info(std::slice::from_ref(info)),
             );
         }
-        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::View as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&view_info));
-        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::Atlas as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&atlas_info));
-        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::AtlasSampler as u32).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&sampler_info));
-        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::SurfaceTex as u32).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&tex_infos));
-        writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(Binding::TexSampler as u32).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&tex_sampler_info));
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::View as u32)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                .buffer_info(&view_info),
+        );
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::Atlas as u32)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .image_info(&atlas_info),
+        );
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::AtlasSampler as u32)
+                .descriptor_type(vk::DescriptorType::SAMPLER)
+                .image_info(&sampler_info),
+        );
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::SurfaceTex as u32)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .image_info(&tex_infos),
+        );
+        writes.push(
+            vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(Binding::TexSampler as u32)
+                .descriptor_type(vk::DescriptorType::SAMPLER)
+                .image_info(&tex_sampler_info),
+        );
         // SAFETY: `set` is fresh and bound nowhere; every buffer, view and sampler named is
         // alive and stays alive at least as long as the set (they are retired together).
         unsafe { dev.update_descriptor_sets(&writes, &[]) };
@@ -603,7 +780,9 @@ fn new_atlas(gpu: &Gpu, layers: u32) -> GpuResult<Image> {
         layers,
         true,
         vk::Format::R8_UNORM,
-        vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::TRANSFER_SRC,
+        vk::ImageUsageFlags::SAMPLED
+            | vk::ImageUsageFlags::TRANSFER_DST
+            | vk::ImageUsageFlags::TRANSFER_SRC,
         super::ledger::Owner::Atlas,
     )
 }
@@ -619,7 +798,9 @@ impl Drop for SceneBindings {
             for pool in self.pools.iter().flatten() {
                 self.shared.device.destroy_descriptor_pool(pool.pool, None);
             }
-            self.shared.device.destroy_descriptor_set_layout(self.layout, None);
+            self.shared
+                .device
+                .destroy_descriptor_set_layout(self.layout, None);
         }
     }
 }

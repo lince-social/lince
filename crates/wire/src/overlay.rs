@@ -37,29 +37,57 @@ impl OverlayAt {
 pub enum OverlayShape {
     /// `text` centred on the middle of the arrow between items `a` and `b`, drawn under the
     /// workspace's items (a relation's name).
-    EdgeLabel { a: ItemId, b: ItemId, text: Arc<str>, colour: u32 },
+    EdgeLabel {
+        a: ItemId,
+        b: ItemId,
+        text: Arc<str>,
+        colour: u32,
+    },
     /// The outline, one device px wide, of `rect` (x, y, width, height in the item's units from its
     /// top-left corner) of `item`; `rect` `None` is the item's whole box.
-    Outline { item: ItemId, rect: Option<[f32; 4]>, colour: u32 },
+    Outline {
+        item: ItemId,
+        rect: Option<[f32; 4]>,
+        colour: u32,
+    },
     /// The outline of every item of the workspace that shows (`hidden` false), or of every one
     /// that is hidden — minimised, or a member of a compact group that is not the active one
     /// (`hidden` true).
     Outlines { colour: u32, hidden: bool },
     /// A line, one device px wide, between two points; `arrow` puts a head at `b`.
-    Line { a: OverlayAt, b: OverlayAt, colour: u32, arrow: bool },
+    Line {
+        a: OverlayAt,
+        b: OverlayAt,
+        colour: u32,
+        arrow: bool,
+    },
     /// `text` on one line whose top-left corner is `offset` logical px from the point `at`.
-    Label { at: OverlayAt, offset: [f32; 2], text: Arc<str>, colour: u32 },
+    Label {
+        at: OverlayAt,
+        offset: [f32; 2],
+        text: Arc<str>,
+        colour: u32,
+    },
     /// In a 3D view, the edges of the box that reaches `depth` of the item's units below `item`'s
     /// face: its bottom outline and its four upright edges (an Area's reach in depth). Nothing in
     /// a flat view, where the face is all there is to see.
-    Volume { item: ItemId, depth: f32, colour: u32 },
+    Volume {
+        item: ItemId,
+        depth: f32,
+        colour: u32,
+    },
 }
 
 impl OverlayShape {
     /// The shape's colour, to resolve a reference to the theme into a literal.
     pub fn colour_mut(&mut self) -> &mut u32 {
         match self {
-            OverlayShape::EdgeLabel { colour, .. } | OverlayShape::Outline { colour, .. } | OverlayShape::Outlines { colour, .. } | OverlayShape::Line { colour, .. } | OverlayShape::Label { colour, .. } | OverlayShape::Volume { colour, .. } => colour,
+            OverlayShape::EdgeLabel { colour, .. }
+            | OverlayShape::Outline { colour, .. }
+            | OverlayShape::Outlines { colour, .. }
+            | OverlayShape::Line { colour, .. }
+            | OverlayShape::Label { colour, .. }
+            | OverlayShape::Volume { colour, .. } => colour,
         }
     }
 
@@ -90,13 +118,27 @@ mod tests {
 
     #[test]
     fn a_shape_names_its_first_item_and_its_text() {
-        let label = OverlayShape::EdgeLabel { a: 3, b: 4, text: Arc::from("supplies"), colour: 7 };
+        let label = OverlayShape::EdgeLabel {
+            a: 3,
+            b: 4,
+            text: Arc::from("supplies"),
+            colour: 7,
+        };
         assert_eq!(label.first_item(), Some(3));
         assert_eq!(label.text().map(|t| &**t), Some("supplies"));
-        let mut all = OverlayShape::Outlines { colour: 1, hidden: false };
+        let mut all = OverlayShape::Outlines {
+            colour: 1,
+            hidden: false,
+        };
         assert_eq!(all.first_item(), None);
         *all.colour_mut() = 9;
-        assert_eq!(all, OverlayShape::Outlines { colour: 9, hidden: false });
+        assert_eq!(
+            all,
+            OverlayShape::Outlines {
+                colour: 9,
+                hidden: false
+            }
+        );
         assert_eq!(OverlayAt::centre(5), OverlayAt { item: 5, at: None });
         assert_eq!(OverlayAt::point(5, [1.0, 2.0]).at, Some([1.0, 2.0]));
     }

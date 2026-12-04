@@ -1,7 +1,7 @@
 //! Process-wide physical devices shared by the media components and Fiote.
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use lince_av::audio::{Audio, AudioEvent};
 use lince_av::camera::Cameras;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
@@ -17,11 +17,11 @@ pub(crate) struct OutputState {
 }
 
 fn output_events() -> &'static tokio::sync::watch::Sender<OutputState> {
-    static EVENTS:OnceLock<tokio::sync::watch::Sender<OutputState>>=OnceLock::new();
-    EVENTS.get_or_init(||tokio::sync::watch::channel(OutputState::default()).0)
+    static EVENTS: OnceLock<tokio::sync::watch::Sender<OutputState>> = OnceLock::new();
+    EVENTS.get_or_init(|| tokio::sync::watch::channel(OutputState::default()).0)
 }
 
-pub(crate) fn watch_output()->tokio::sync::watch::Receiver<OutputState> {
+pub(crate) fn watch_output() -> tokio::sync::watch::Receiver<OutputState> {
     output_events().subscribe()
 }
 static MICROPHONE: Mutex<Option<String>> = Mutex::new(None);
@@ -31,17 +31,27 @@ pub fn audio() -> Result<Arc<Audio>, String> {
     if let Some(service) = slot.as_ref() {
         return Ok(service.clone());
     }
-    let service = Audio::start(Box::new(lince_av::audio::system::System), Box::new(|event| match event {
-        AudioEvent::OutputFailed(reason) => output_events().send_modify(|state| {
-            state.open=false;
-            state.failures=state.failures.wrapping_add(1);
-            state.last_failure=Some(reason.clone());
-            state.error=Some(reason);
+    let service = Audio::start(
+        Box::new(lince_av::audio::system::System),
+        Box::new(|event| match event {
+            AudioEvent::OutputFailed(reason) => output_events().send_modify(|state| {
+                state.open = false;
+                state.failures = state.failures.wrapping_add(1);
+                state.last_failure = Some(reason.clone());
+                state.error = Some(reason);
+            }),
+            AudioEvent::OutputOpened { .. } => output_events().send_modify(|state| {
+                state.open = true;
+                state.error = None;
+            }),
+            AudioEvent::OutputClosed => output_events().send_modify(|state| {
+                state.open = false;
+                state.error = None;
+            }),
+            _ => {}
         }),
-        AudioEvent::OutputOpened { .. } => output_events().send_modify(|state| {state.open=true;state.error=None;}),
-        AudioEvent::OutputClosed => output_events().send_modify(|state| {state.open=false;state.error=None;}),
-        _ => {}
-    })).map_err(|e| e.to_string())?;
+    )
+    .map_err(|e| e.to_string())?;
     let service = Arc::new(service);
     *slot = Some(service.clone());
     Ok(service)
@@ -73,5 +83,6 @@ impl Drop for MicrophoneLease {
 
 pub fn cameras() -> &'static Cameras {
     static SERVICE: OnceLock<Cameras> = OnceLock::new();
-    SERVICE.get_or_init(|| Cameras::new(Box::new(lince_av::camera::system::System), Box::new(|_| {})))
+    SERVICE
+        .get_or_init(|| Cameras::new(Box::new(lince_av::camera::system::System), Box::new(|_| {})))
 }

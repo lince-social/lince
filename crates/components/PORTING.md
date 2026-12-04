@@ -261,9 +261,8 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 - **Which to use**: the real Stage for input routing, the wheel and Grid or Groups placements;
   the double for Graph arrangements and Areas inside items, until the Stage builds them, and
   for anything that inspects Content's rows directly (the real loop keeps them on its thread).
-- Run cargo only through the shared guard, inside the dev shell (07-workstreams §4):
-  `nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-<ws> CARGO_BUILD_JOBS=2
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh <ws> test -p <crate>`.
+- Run cargo inside the dev shell:
+  `nix develop .#interface -c cargo test -p <crate>`.
 
 ## 9. Parity, counters, measurement
 
@@ -276,7 +275,7 @@ never nested, cut after 16 hops and 4,096 events per flush. Listeners go with th
 - **Step 6, measure**: Content time per event (`StageDouble::content_ns` around each input, or
   `Content::records`), computations per field change (`w.rt.stats.runs_last_flush`, assert an
   upper bound in a test), no frames while idle (the real-Stage test), and the daily scene.
-  Measure under the lock; report median and spread of three runs with the conditions.
+  Measure on a quiet machine; report median and spread of three runs with the conditions.
 
 ## 10. What a component may not do (`05ah`)
 

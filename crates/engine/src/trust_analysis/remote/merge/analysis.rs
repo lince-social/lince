@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: mod tests, fn claim_checks.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 25, 27, 46, 52, 53, 66, 67, 68, 69, 70.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use nucleus::trust_analysis::{claims, query};
@@ -24,7 +18,9 @@ pub(super) fn claim_checks(
 ) -> Result<Vec<Value>, EngineError> {
     let mut checks = Vec::new();
     for selected in &review.draft.linked_claims {
-        let head = heads.iter().find(|head| head.issuer == selected.issuer && head.claim == selected.claim);
+        let head = heads
+            .iter()
+            .find(|head| head.issuer == selected.issuer && head.claim == selected.claim);
         let mut result = json!({"issuer":selected.issuer,"claim":selected.claim,"state":"unknown","review_required":false});
         let Some(head) = head else {
             checks.push(result);
@@ -41,9 +37,13 @@ pub(super) fn claim_checks(
                 return None;
             }
             match original.artifact.as_ref() {
-                Artifact::Claim(document) if document.statement.issuer == selected.issuer
-                    && document.statement.claim == selected.claim
-                    && Some(document.statement.revision) == head.revision => Some(document),
+                Artifact::Claim(document)
+                    if document.statement.issuer == selected.issuer
+                        && document.statement.claim == selected.claim
+                        && Some(document.statement.revision) == head.revision =>
+                {
+                    Some(document)
+                }
                 _ => None,
             }
         });
@@ -62,13 +62,21 @@ pub(super) fn claim_checks(
             checks.push(result);
             continue;
         }
-        let query = document.statement.descriptor.checking_query(&review.draft.query, document.statement.as_of).map_err(invalid)?;
+        let query = document
+            .statement
+            .descriptor
+            .checking_query(&review.draft.query, document.statement.as_of)
+            .map_err(invalid)?;
         let mut analysis = query::analyze(
-            groups.iter().map(evidence::ReceiptGroup::source_evidence).collect(),
+            groups
+                .iter()
+                .map(evidence::ReceiptGroup::source_evidence)
+                .collect(),
             contexts,
             query.contacts.as_ref().map(|_| paths),
             &query,
-        ).map_err(invalid)?;
+        )
+        .map_err(invalid)?;
         analysis.partial |= partial || query != review.draft.query;
         let support = claims::compare(&document.statement, &query, &analysis).map_err(invalid)?;
         result["state"] = json!("checked");

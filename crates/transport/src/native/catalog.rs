@@ -15,7 +15,6 @@ use guide::{CANVAS_CONTEXT, FIOTE_WORKFLOWS, INSTRUCTIONS};
 mod guide;
 mod tools;
 
-// Schemars serializes keywords in a deliberate order when JSON preserves insertion order.
 static ACTIONS: LazyLock<JsonResult<Value>> = LazyLock::new(|| to_value(schema_for!(Action)));
 static PROTEIN: LazyLock<JsonResult<Value>> = LazyLock::new(|| to_value(schema_for!(Protein)));
 static CANVAS: LazyLock<JsonResult<Value>> = LazyLock::new(|| to_value(schema_for!(Component)));

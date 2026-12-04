@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: fn fresh_and_reopened_schema_has_no_superseded_storage, fn
-//   concept_lookups_keep_diamond_descendants_and_alias_ambiguity, fn
-//   namespace_lookup_excludes_deleted_records_and_other_extensions.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 115, 122, 129, 137.
 
 use store::Store;
 
@@ -160,9 +154,17 @@ async fn resolving_one_assertion_seeks_the_source_uri_and_both_record_ids() {
     .into_iter()
     .map(|row| row.get::<String, _>("detail"))
     .collect::<Vec<_>>();
-    assert!(plan.iter().any(|step| step.contains("idx_record_source_location_uri") && step.contains("uri=?")), "{plan:?}");
+    assert!(
+        plan.iter()
+            .any(|step| step.contains("idx_record_source_location_uri") && step.contains("uri=?")),
+        "{plan:?}"
+    );
     for table in ["object", "subject"] {
-        assert!(plan.iter().any(|step| step.contains(&format!("SEARCH {table} ")) && step.contains("uid=?")), "{plan:?}");
+        assert!(
+            plan.iter()
+                .any(|step| step.contains(&format!("SEARCH {table} ")) && step.contains("uid=?")),
+            "{plan:?}"
+        );
     }
 }
 
@@ -170,31 +172,64 @@ async fn resolving_one_assertion_seeks_the_source_uri_and_both_record_ids() {
 async fn file_revisions_exist_only_while_a_folder_is_enabled() {
     let store = Store::open_memory().await.unwrap();
     let pool = &store.pool;
-    let organ = store::organs::ensure_local(pool, "http://test").await.unwrap();
-    let revisions = || store::sqlx::query_scalar::<_, i64>("SELECT count(*) FROM projection_file_sync_revision")
-        .fetch_one(pool);
+    let organ = store::organs::ensure_local(pool, "http://test")
+        .await
+        .unwrap();
+    let revisions = || {
+        store::sqlx::query_scalar::<_, i64>("SELECT count(*) FROM projection_file_sync_revision")
+            .fetch_one(pool)
+    };
     assert_eq!(revisions().await.unwrap(), 0);
 
-    store::sqlx::query("INSERT INTO directory_sync(uid,settings) VALUES ('notes','{\"enabled\":true}')")
-        .execute(pool).await.unwrap();
+    store::sqlx::query(
+        "INSERT INTO directory_sync(uid,settings) VALUES ('notes','{\"enabled\":true}')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
     store::sqlx::query("UPDATE record SET body='draft' WHERE uid=?")
-        .bind(&organ.uid).execute(pool).await.unwrap();
+        .bind(&organ.uid)
+        .execute(pool)
+        .await
+        .unwrap();
     assert_eq!(revisions().await.unwrap(), 2);
-    let generation = || store::sqlx::query_scalar::<_, Vec<u8>>(
-        "SELECT generation FROM projection_file_sync_revision WHERE scope=''",
-    ).fetch_one(pool);
+    let generation = || {
+        store::sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT generation FROM projection_file_sync_revision WHERE scope=''",
+        )
+        .fetch_one(pool)
+    };
     let first = generation().await.unwrap();
-    store::records::set_extension(pool, &organ.uid, "lince.file_sync",
-        &serde_json::json!({"enabled":true,"path":"/personal"})).await.unwrap();
+    store::records::set_extension(
+        pool,
+        &organ.uid,
+        "lince.file_sync",
+        &serde_json::json!({"enabled":true,"path":"/personal"}),
+    )
+    .await
+    .unwrap();
     store::sqlx::query("UPDATE directory_sync SET removed=1 WHERE uid='notes'")
-        .execute(pool).await.unwrap();
+        .execute(pool)
+        .await
+        .unwrap();
     assert!(revisions().await.unwrap() > 0);
-    store::records::set_extension(pool, &organ.uid, "lince.file_sync",
-        &serde_json::json!({"enabled":false,"path":"/personal"})).await.unwrap();
+    store::records::set_extension(
+        pool,
+        &organ.uid,
+        "lince.file_sync",
+        &serde_json::json!({"enabled":false,"path":"/personal"}),
+    )
+    .await
+    .unwrap();
     store::sqlx::query("UPDATE record SET body='later' WHERE uid=?")
-        .bind(&organ.uid).execute(pool).await.unwrap();
+        .bind(&organ.uid)
+        .execute(pool)
+        .await
+        .unwrap();
     assert_eq!(revisions().await.unwrap(), 0);
     store::sqlx::query("UPDATE directory_sync SET removed=0 WHERE uid='notes'")
-        .execute(pool).await.unwrap();
+        .execute(pool)
+        .await
+        .unwrap();
     assert_ne!(generation().await.unwrap(), first);
 }

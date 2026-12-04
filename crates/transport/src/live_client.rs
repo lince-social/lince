@@ -161,7 +161,6 @@ async fn drive_session(
         .map_err(|_| "View closed")?;
     wake();
     let mut actions = actions::Actions::new(signer, session_id, challenge);
-    // Keep partial reads alive while sending requests and reuse the future's storage.
     let mut response = pin!(read_next(recv));
     loop {
         tokio::select! {

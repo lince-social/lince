@@ -3,13 +3,24 @@
 //!
 //! The driver is the measurement harness. It is the only thread here that sleeps on a timer,
 //! and it is outside the design: its wake-ups are reported separately.
+//!
+//! The rig, the headless device Stage ([`device`]), the H2 scene ([`h2`]) and the waits of
+//! [`ready`] are always built (tests drive them); the scenarios, the H2 flight, the flat splats
+//! and the `/proc` readings are built only with the `measure` feature.
 
 pub mod device;
+#[cfg(feature = "measure")]
 pub mod flat_splats;
 pub mod h2;
+#[cfg(feature = "measure")]
 pub mod h2_fly;
+#[cfg(feature = "measure")]
 pub mod procfs;
+pub mod ready;
+#[cfg(feature = "measure")]
 pub mod scenarios;
+
+pub use ready::{bring_up, settle, wait_pipelines, wait_shown};
 
 use crate::gpu::{DeviceConfig, DeviceInfo, Gpu};
 use crate::host::headless::{HeadlessHost, HeadlessOutput};
@@ -66,9 +77,17 @@ pub struct SceneSpec {
 
 impl Default for SceneSpec {
     fn default() -> Self {
-        // 1,000 cards of 280 × 112 units over about 11,700 × 6,550 units; at zoom 0.164 a
-        // card is 46 × 18 px and the layout fills a 1920 × 1080 output.
-        SceneSpec { items: 1000, cols: 40, pitch: [292.0, 262.0], half_ext: [140.0, 56.0, 0.0], edges: 2000, idle_items: 30, zoom: 0.164, look: SummaryLook::default(), grid: true }
+        SceneSpec {
+            items: 1000,
+            cols: 40,
+            pitch: [292.0, 262.0],
+            half_ext: [140.0, 56.0, 0.0],
+            edges: 2000,
+            idle_items: 30,
+            zoom: 0.164,
+            look: SummaryLook::default(),
+            grid: true,
+        }
     }
 }
 
@@ -87,7 +106,14 @@ pub struct RigConfig {
 
 impl Default for RigConfig {
     fn default() -> Self {
-        RigConfig { host: HostChoice::Headless, scene: SceneSpec::default(), stage: StageConfig::default(), second_output: true, validation: false, headless_outputs: None }
+        RigConfig {
+            host: HostChoice::Headless,
+            scene: SceneSpec::default(),
+            stage: StageConfig::default(),
+            second_output: true,
+            validation: false,
+            headless_outputs: None,
+        }
     }
 }
 
@@ -152,6 +178,7 @@ pub struct Rig {
     pub info: RigInfo,
     /// The DRM clients (GPU device files) open when the Stage's device was made: the Stage's
     /// own, told apart from those of synthetic programs made later.
+    #[cfg(feature = "measure")]
     pub stage_drm: Vec<u64>,
     /// How long the start took, by part.
     pub startup: Arc<StartupClock>,
@@ -163,7 +190,9 @@ pub struct Rig {
 
 impl std::fmt::Debug for Rig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Rig").field("info", &self.info).finish_non_exhaustive()
+        f.debug_struct("Rig")
+            .field("info", &self.info)
+            .finish_non_exhaustive()
     }
 }
 
@@ -191,14 +220,37 @@ impl Rng {
     }
 }
 
-const WORDS: [&str; 16] = ["Atlas", "Birch", "Cobalt", "Delta", "Ember", "Fjord", "Garnet", "Harbor", "Indigo", "Juniper", "Kestrel", "Lumen", "Meridian", "Nimbus", "Orchid", "Quartz"];
+const WORDS: [&str; 16] = [
+    "Atlas", "Birch", "Cobalt", "Delta", "Ember", "Fjord", "Garnet", "Harbor", "Indigo", "Juniper",
+    "Kestrel", "Lumen", "Meridian", "Nimbus", "Orchid", "Quartz",
+];
 
 /// Frame colours of the cards: a few muted hues.
-const CARD_COLOURS: [(u8, u8, u8); 6] = [(38, 44, 58), (44, 40, 60), (36, 52, 56), (54, 44, 44), (40, 50, 44), (50, 48, 38)];
+const CARD_COLOURS: [(u8, u8, u8); 6] = [
+    (38, 44, 58),
+    (44, 40, 60),
+    (36, 52, 56),
+    (54, 44, 44),
+    (40, 50, 44),
+    (50, 48, 38),
+];
 
-fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, device: DeviceInfo, host_name: String) -> Result<Built, String> {
-    // Stage-owned styles: 0 is the default (proxies); 1 is the relation arrow.
-    stage.define_style(StyleId(1), Style { params: [2.5, 0.0], ..Default::default() }).map_err(|e| e.to_string())?;
+fn build_scene<H: Host>(
+    stage: &mut Stage<H>,
+    spec: &SceneSpec,
+    second: bool,
+    device: DeviceInfo,
+    host_name: String,
+) -> Result<Built, String> {
+    stage
+        .define_style(
+            StyleId(1),
+            Style {
+                params: [2.5, 0.0],
+                ..Default::default()
+            },
+        )
+        .map_err(|e| e.to_string())?;
     let mut rng = Rng(0x5EED_1234_ABCD_EF01);
     let mut seeds = Vec::new();
     let mut item_seeds = Vec::new();
@@ -206,7 +258,6 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
     let ws = stage.add_workspace();
     let view = stage.add_view(0, ws);
     if !spec.grid {
-        // Lines closer than two device px fade out entirely: the background is its flat fill.
         stage.shell.workspaces[ws as usize].background.spacing = 1e-9;
     }
     let cols = spec.cols.max(1);
@@ -217,22 +268,39 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
         let (x, y) = (col as f64 * spec.pitch[0], row as f64 * spec.pitch[1]);
         let (r, g, b) = CARD_COLOURS[(rng.next_u32() % CARD_COLOURS.len() as u32) as usize];
         let colour = premul_rgba8(r, g, b, 255);
-        let item = stage.add_item(ws, Pose::flat(x, y), spec.half_ext, colour, Authority::Physics).ok_or("placement table full")?;
+        let item = stage
+            .add_item(
+                ws,
+                Pose::flat(x, y),
+                spec.half_ext,
+                colour,
+                Authority::Physics,
+            )
+            .ok_or("placement table full")?;
         let prow = stage.item_row(item).ok_or("item without a row")?;
         seeds.push(BodySeed {
             row: prow,
             home: [x, y],
             amp: [20.0 + 50.0 * rng.unit(), 15.0 + 40.0 * rng.unit()],
             omega: [0.8 + 1.4 * rng.unit(), 0.8 + 1.4 * rng.unit()],
-            phase: [std::f32::consts::TAU * rng.unit(), std::f32::consts::TAU * rng.unit()],
+            phase: [
+                std::f32::consts::TAU * rng.unit(),
+                std::f32::consts::TAU * rng.unit(),
+            ],
         });
-        // About 17 glyphs, as a Record title would have; the box truncates it at overview zoom.
-        let title = format!("{} {:04} {}", WORDS[(rng.next_u32() % 16) as usize], k, WORDS[(rng.next_u32() % 16) as usize].to_lowercase());
-        item_seeds.push(ItemSeed { item, title, frame_colour: colour });
+        let title = format!(
+            "{} {:04} {}",
+            WORDS[(rng.next_u32() % 16) as usize],
+            k,
+            WORDS[(rng.next_u32() % 16) as usize].to_lowercase()
+        );
+        item_seeds.push(ItemSeed {
+            item,
+            title,
+            frame_colour: colour,
+        });
         ids.push(item);
     }
-    // Relations: each card to the one three columns right and to the one a column right and
-    // two rows down, then one column-pair further until the requested count is reached.
     let mut edges: Vec<EdgeRec> = Vec::with_capacity(spec.edges as usize);
     let colour = premul_rgba8(150, 170, 210, 150);
     let link = |a: u32, dc: u32, dr: u32| -> Option<(u32, u32)> {
@@ -246,15 +314,27 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
                 break 'outer;
             }
             if let Some((a, b)) = link(a, dc, dr) {
-                let (ra, rb) = (stage.item_row(ids[a as usize]).unwrap_or(0), stage.item_row(ids[b as usize]).unwrap_or(0));
-                edges.push(EdgeRec { a: ra, b: rb, style: StyleId(1), colour, flags: prim_flags::ARROW_B });
+                let (ra, rb) = (
+                    stage.item_row(ids[a as usize]).unwrap_or(0),
+                    stage.item_row(ids[b as usize]).unwrap_or(0),
+                );
+                edges.push(EdgeRec {
+                    a: ra,
+                    b: rb,
+                    style: StyleId(1),
+                    colour,
+                    flags: prim_flags::ARROW_B,
+                });
             }
         }
     }
     let edge_count = edges.len() as u32;
     stage.set_edges(ws, edges);
     stage.set_dynamics(ws, DynState::Settled);
-    let centre = [(cols - 1) as f64 * spec.pitch[0] * 0.5, (rows.max(1) - 1) as f64 * spec.pitch[1] * 0.5];
+    let centre = [
+        (cols - 1) as f64 * spec.pitch[0] * 0.5,
+        (rows.max(1) - 1) as f64 * spec.pitch[1] * 0.5,
+    ];
     stage.set_camera(view, centre, spec.zoom);
 
     let mut idle_items = 0;
@@ -266,14 +346,29 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
             let (x, y) = (col as f64 * 340.0, row as f64 * 170.0);
             let (r, g, b) = CARD_COLOURS[(k % 6) as usize];
             let colour = premul_rgba8(r, g, b, 255);
-            let item = stage.add_item(ws2, Pose::flat(x, y), spec.half_ext, colour, Authority::Authored).ok_or("placement table full")?;
-            item_seeds.push(ItemSeed { item, title: format!("Note {:02} {}", k, WORDS[(k % 16) as usize]), frame_colour: colour });
+            let item = stage
+                .add_item(
+                    ws2,
+                    Pose::flat(x, y),
+                    spec.half_ext,
+                    colour,
+                    Authority::Authored,
+                )
+                .ok_or("placement table full")?;
+            item_seeds.push(ItemSeed {
+                item,
+                title: format!("Note {:02} {}", k, WORDS[(k % 16) as usize]),
+                frame_colour: colour,
+            });
             idle_items += 1;
         }
         stage.set_camera(view2, [2.5 * 340.0, 2.0 * 170.0], 0.4);
     }
 
-    let focus_item = ids.get((rows / 2 * cols + cols / 2) as usize).copied().unwrap_or(0);
+    let focus_item = ids
+        .get((rows / 2 * cols + cols / 2) as usize)
+        .copied()
+        .unwrap_or(0);
     let info = RigInfo {
         device,
         outputs: stage.output_descs(),
@@ -290,7 +385,11 @@ fn build_scene<H: Host>(stage: &mut Stage<H>, spec: &SceneSpec, second: bool, de
         host_info: stage.host().describe(),
         host_threads: stage.host().helper_threads(),
     };
-    Ok(Built { seeds, item_seeds, info })
+    Ok(Built {
+        seeds,
+        item_seeds,
+        info,
+    })
 }
 
 struct StageStart {
@@ -309,20 +408,52 @@ struct StageStart {
 }
 
 /// How the stage thread builds its Stage once a host exists.
-type BuildStage<H> = Box<dyn FnOnce(StageLinks, StageConfig, Arc<ThreadStats>, Arc<StageStatus>) -> crate::gpu::GpuResult<(Stage<H>, lince_wire::ContentGrants)>>;
+type BuildStage<H> = Box<
+    dyn FnOnce(
+        StageLinks,
+        StageConfig,
+        Arc<ThreadStats>,
+        Arc<StageStatus>,
+    ) -> crate::gpu::GpuResult<(Stage<H>, lince_wire::ContentGrants)>,
+>;
 
 /// Body of the stage thread once a host exists: build the Stage and the scene, start the
 /// stand-ins, run, shut down.
-fn stage_main<H: Host>(build: BuildStage<H>, device: DeviceInfo, host_name: String, start: StageStart) -> Result<StageReport, String> {
-    let StageStart { cfg, links, status, stats, content_start, content_links, dyn_start, dyn_links, raster_start, raster_links, info_tx, startup } = start;
+fn stage_main<H: Host>(
+    build: BuildStage<H>,
+    device: DeviceInfo,
+    host_name: String,
+    start: StageStart,
+) -> Result<StageReport, String> {
+    let StageStart {
+        cfg,
+        links,
+        status,
+        stats,
+        content_start,
+        content_links,
+        dyn_start,
+        dyn_links,
+        raster_start,
+        raster_links,
+        info_tx,
+        startup,
+    } = start;
     let fonts = crate::text::font::ui_font_db()?;
     let built = (|| {
         let t = Instant::now();
-        let (mut stage, grants) = build(links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
-        startup.stage_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        let (mut stage, grants) =
+            build(links, cfg.stage, stats, status).map_err(|e| e.to_string())?;
+        startup.stage_ns.store(
+            t.elapsed().as_nanos() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let t = Instant::now();
         let built = build_scene(&mut stage, &cfg.scene, cfg.second_output, device, host_name)?;
-        startup.scene_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+        startup.scene_ns.store(
+            t.elapsed().as_nanos() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         Ok::<_, String>((stage, grants, built))
     })();
     let (mut stage, grants, built) = match built {
@@ -332,9 +463,21 @@ fn stage_main<H: Host>(build: BuildStage<H>, device: DeviceInfo, host_name: Stri
             return Err(e);
         }
     };
-    let Built { seeds, item_seeds, info } = built;
+    let Built {
+        seeds,
+        item_seeds,
+        info,
+    } = built;
     let started = content_start
-        .send((ContentInit { grants, items: item_seeds, look: cfg.scene.look, fonts: fonts.clone() }, content_links))
+        .send((
+            ContentInit {
+                grants,
+                items: item_seeds,
+                look: cfg.scene.look,
+                fonts: fonts.clone(),
+            },
+            content_links,
+        ))
         .is_ok()
         && dyn_start.send((seeds, dyn_links)).is_ok()
         && raster_start.send((fonts, raster_links)).is_ok();
@@ -353,15 +496,16 @@ impl Rig {
     pub fn start(cfg: RigConfig) -> Result<Rig, String> {
         let io = |e: std::io::Error| e.to_string();
         let status = Arc::new(StageStatus::default());
-        let (stage_stats, content_stats, dyn_stats, raster_stats) = (ThreadStats::new(), ThreadStats::new(), ThreadStats::new(), ThreadStats::new());
+        let (stage_stats, content_stats, dyn_stats, raster_stats) = (
+            ThreadStats::new(),
+            ThreadStats::new(),
+            ThreadStats::new(),
+            ThreadStats::new(),
+        );
 
-        // The rings of the contract (`lince_wire::channels`): their wakes bind to the threads
-        // that consume them, so the threads can start in any order.
         let (stage_ends, content_links, dyn_links) = lince_wire::channels().map_err(io)?;
         let stage_wake = stage_ends.wake.clone();
 
-        // The stand-in threads wait for their start package (Content's needs the grants the
-        // Stage makes on its own thread).
         let (content_start, content_rx) = mpsc::channel::<(ContentInit, ContentLinks)>();
         let cs = content_stats.clone();
         let content_join = std::thread::Builder::new()
@@ -391,7 +535,6 @@ impl Rig {
             .map_err(io)?;
         let raster_wake = Wake::parked();
 
-        // The Stage's own rings: raster workers and the driver's control.
         let (raster_tx, raster_req_rx) = mailbox::<RasterRequest>(64, Some(raster_wake.clone()));
         let (raster_done_tx, raster_rx) = mailbox::<RasterDone>(64, Some(stage_wake.clone()));
         let (ctl, ctl_rx) = mailbox::<StageCtl>(4096, Some(stage_wake.clone()));
@@ -410,7 +553,11 @@ impl Rig {
             dyn_start,
             dyn_links,
             raster_start,
-            raster_links: RasterLinks { wake: raster_wake, rx: raster_req_rx, tx: raster_done_tx },
+            raster_links: RasterLinks {
+                wake: raster_wake,
+                rx: raster_req_rx,
+                tx: raster_done_tx,
+            },
             info_tx,
         };
 
@@ -433,17 +580,30 @@ impl Rig {
                 if matches!(start.cfg.host, HostChoice::Null) {
                     let outputs = headless_outputs(&start);
                     return match crate::host::null::NullHost::new(&outputs) {
-                        Ok(host) => stage_main(Box::new(move |links, cfg, stats, status| Stage::new_null(host, links, cfg, stats, status)), DeviceInfo::none(), "null".into(), start),
+                        Ok(host) => stage_main(
+                            Box::new(move |links, cfg, stats, status| {
+                                Stage::new_null(host, links, cfg, stats, status)
+                            }),
+                            DeviceInfo::none(),
+                            "null".into(),
+                            start,
+                        ),
                         Err(e) => Err(fail(&start, e.to_string())),
                     };
                 }
                 let wsi = matches!(start.cfg.host, HostChoice::Nested(_));
                 let t = Instant::now();
-                let gpu = match Gpu::new(DeviceConfig { wsi, validation: start.cfg.validation }) {
+                let gpu = match Gpu::new(DeviceConfig {
+                    wsi,
+                    validation: start.cfg.validation,
+                }) {
                     Ok(g) => g,
                     Err(e) => return Err(fail(&start, e.to_string())),
                 };
-                start.startup.gpu_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+                start.startup.gpu_ns.store(
+                    t.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 let device = gpu.info().clone();
                 let t = Instant::now();
                 match start.cfg.host.clone() {
@@ -451,8 +611,18 @@ impl Rig {
                         let outputs = headless_outputs(&start);
                         match HeadlessHost::new(&gpu, &outputs) {
                             Ok(host) => {
-                                start.startup.host_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
-                                stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "headless".into(), start)
+                                start.startup.host_ns.store(
+                                    t.elapsed().as_nanos() as u64,
+                                    std::sync::atomic::Ordering::Relaxed,
+                                );
+                                stage_main(
+                                    Box::new(move |links, cfg, stats, status| {
+                                        Stage::new(gpu, host, links, cfg, stats, status)
+                                    }),
+                                    device,
+                                    "headless".into(),
+                                    start,
+                                )
                             }
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
@@ -462,8 +632,18 @@ impl Rig {
                         opts.outputs = if start.cfg.second_output { 2 } else { 1 };
                         match NestedHost::new(&gpu, opts) {
                             Ok(host) => {
-                                start.startup.host_ns.store(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
-                                stage_main(Box::new(move |links, cfg, stats, status| Stage::new(gpu, host, links, cfg, stats, status)), device, "nested".into(), start)
+                                start.startup.host_ns.store(
+                                    t.elapsed().as_nanos() as u64,
+                                    std::sync::atomic::Ordering::Relaxed,
+                                );
+                                stage_main(
+                                    Box::new(move |links, cfg, stats, status| {
+                                        Stage::new(gpu, host, links, cfg, stats, status)
+                                    }),
+                                    device,
+                                    "nested".into(),
+                                    start,
+                                )
                             }
                             Err(e) => Err(fail(&start, e.to_string())),
                         }
@@ -478,16 +658,44 @@ impl Rig {
             Err(_) => return Err("the stage thread did not start within 60 s".into()),
         };
         let mut threads = vec![
-            RigThread { name: "stage".into(), stats: stage_stats },
-            RigThread { name: "content".into(), stats: content_stats },
-            RigThread { name: "dynamics".into(), stats: dyn_stats },
-            RigThread { name: "raster".into(), stats: raster_stats },
+            RigThread {
+                name: "stage".into(),
+                stats: stage_stats,
+            },
+            RigThread {
+                name: "content".into(),
+                stats: content_stats,
+            },
+            RigThread {
+                name: "dynamics".into(),
+                stats: dyn_stats,
+            },
+            RigThread {
+                name: "raster".into(),
+                stats: raster_stats,
+            },
         ];
         for (name, stats) in &info.host_threads {
-            threads.push(RigThread { name: name.clone(), stats: stats.clone() });
+            threads.push(RigThread {
+                name: name.clone(),
+                stats: stats.clone(),
+            });
         }
+        #[cfg(feature = "measure")]
         let stage_drm = procfs::drm_clients().iter().map(|c| c.id).collect();
-        Ok(Rig { ctl, status, threads, info, stage_drm, startup, stage_join, content_join, dyn_join, raster_join })
+        Ok(Rig {
+            ctl,
+            status,
+            threads,
+            info,
+            #[cfg(feature = "measure")]
+            stage_drm,
+            startup,
+            stage_join,
+            content_join,
+            dyn_join,
+            raster_join,
+        })
     }
 
     /// Sends a control message to the Stage.
@@ -512,10 +720,27 @@ impl Rig {
     /// Stops every thread and collects their reports.
     pub fn finish(mut self) -> Result<RigReport, String> {
         self.ctl.send(StageCtl::Stop);
-        let stage = self.stage_join.join().map_err(|_| "stage thread panicked".to_string())??;
-        let content = self.content_join.join().map_err(|_| "content thread panicked".to_string())??;
-        let dynamics = self.dyn_join.join().map_err(|_| "dynamics thread panicked".to_string())?;
-        let raster = self.raster_join.join().map_err(|_| "raster thread panicked".to_string())?;
-        Ok(RigReport { stage, content, dynamics, raster })
+        let stage = self
+            .stage_join
+            .join()
+            .map_err(|_| "stage thread panicked".to_string())??;
+        let content = self
+            .content_join
+            .join()
+            .map_err(|_| "content thread panicked".to_string())??;
+        let dynamics = self
+            .dyn_join
+            .join()
+            .map_err(|_| "dynamics thread panicked".to_string())?;
+        let raster = self
+            .raster_join
+            .join()
+            .map_err(|_| "raster thread panicked".to_string())?;
+        Ok(RigReport {
+            stage,
+            content,
+            dynamics,
+            raster,
+        })
     }
 }

@@ -50,7 +50,10 @@ fn fit(size: [f32; 2]) -> [u32; 2] {
         return [SIDE as u32; 2];
     }
     let k = SIDE / w.max(h);
-    [(w * k).round().clamp(SIDE_MIN, SIDE) as u32, (h * k).round().clamp(SIDE_MIN, SIDE) as u32]
+    [
+        (w * k).round().clamp(SIDE_MIN, SIDE) as u32,
+        (h * k).round().clamp(SIDE_MIN, SIDE) as u32,
+    ]
 }
 
 /// The effect of an assigned item, as Content holds it now.
@@ -70,8 +73,15 @@ impl Want {
             return None;
         }
         let size = fit(w.items.get(&item)?.size);
-        let (report, program, frozen) = w.ext::<crate::effects::Installed>()?.projection_effect(item)?;
-        Some(Self { report, program, frozen, size })
+        let (report, program, frozen) = w
+            .ext::<crate::effects::Installed>()?
+            .projection_effect(item)?;
+        Some(Self {
+            report,
+            program,
+            frozen,
+            size,
+        })
     }
 }
 
@@ -103,25 +113,53 @@ impl Pictures {
             return;
         }
         self.asked = !wants.is_empty();
-        let reports: BTreeMap<ItemId, (u64, u64)> = wants.iter().map(|(item, want)| (*item, want.report)).collect();
-        self.entries.retain(|item, picture| reports.get(item) == Some(&picture.report));
-        let asked = wants.into_iter().map(|(item, want)| ProjectedEffect { item, program: want.program, report: want.report, frozen: want.frozen, size: want.size }).collect();
-        let Some(read) = adder.projected_effects(asked).and_then(|answer| answer.recv_timeout(Duration::from_secs(1)).ok()) else {
+        let reports: BTreeMap<ItemId, (u64, u64)> = wants
+            .iter()
+            .map(|(item, want)| (*item, want.report))
+            .collect();
+        self.entries
+            .retain(|item, picture| reports.get(item) == Some(&picture.report));
+        let asked = wants
+            .into_iter()
+            .map(|(item, want)| ProjectedEffect {
+                item,
+                program: want.program,
+                report: want.report,
+                frozen: want.frozen,
+                size: want.size,
+            })
+            .collect();
+        let Some(read) = adder
+            .projected_effects(asked)
+            .and_then(|answer| answer.recv_timeout(Duration::from_secs(1)).ok())
+        else {
             return;
         };
         for (item, pixels) in read {
-            let Some(&report) = reports.get(&item) else { continue };
+            let Some(&report) = reports.get(&item) else {
+                continue;
+            };
             if pixels.report != Some(report) {
-                // Drawn by a program that is not the one asked for (an older text's): no picture.
                 self.entries.remove(&item);
                 continue;
             }
-            if self.entries.get(&item).is_some_and(|picture| Arc::ptr_eq(&picture.source, &pixels)) {
+            if self
+                .entries
+                .get(&item)
+                .is_some_and(|picture| Arc::ptr_eq(&picture.source, &pixels))
+            {
                 continue;
             }
             match straight(&pixels) {
                 Some(image) => {
-                    self.entries.insert(item, Picture { source: pixels, report, pixels: Arc::new(image) });
+                    self.entries.insert(
+                        item,
+                        Picture {
+                            source: pixels,
+                            report,
+                            pixels: Arc::new(image),
+                        },
+                    );
                 }
                 None => {
                     self.entries.remove(&item);
@@ -143,7 +181,10 @@ fn straight(pixels: &EffectPixels) -> Option<RgbaImage> {
     if w == 0 || h == 0 || w > side || h > side {
         return None;
     }
-    let bytes = usize::try_from(w).ok()?.checked_mul(usize::try_from(h).ok()?)?.checked_mul(4)?;
+    let bytes = usize::try_from(w)
+        .ok()?
+        .checked_mul(usize::try_from(h).ok()?)?
+        .checked_mul(4)?;
     if pixels.rgba.len() != bytes {
         return None;
     }
@@ -168,23 +209,47 @@ mod tests {
         assert_eq!(fit([320.0, 160.0]), [128, 64]);
         assert_eq!(fit([100.0, 400.0]), [32, 128]);
         assert_eq!(fit([4000.0, 10.0]), [128, 16]);
-        for bad in [[0.0, 10.0], [f32::NAN, 10.0], [10.0, f32::INFINITY], [-4.0, 4.0]] {
+        for bad in [
+            [0.0, 10.0],
+            [f32::NAN, 10.0],
+            [10.0, f32::INFINITY],
+            [-4.0, 4.0],
+        ] {
             assert_eq!(fit(bad), [128, 128], "{bad:?}");
         }
     }
 
     #[test]
     fn premultiplied_pixels_become_straight_and_a_wrong_size_is_refused() {
-        let pixels = |size: [u32; 2], rgba: Vec<u8>| EffectPixels { size, report: Some((7, 1)), serial: 1, rgba: rgba.into() };
-        // Half-transparent red at half strength is full red; opaque and clear pixels stay.
-        let image = straight(&pixels([3, 1], vec![64, 0, 0, 128, 10, 20, 30, 255, 0, 0, 0, 0])).expect("three pixels");
+        let pixels = |size: [u32; 2], rgba: Vec<u8>| EffectPixels {
+            size,
+            report: Some((7, 1)),
+            serial: 1,
+            rgba: rgba.into(),
+        };
+        let image = straight(&pixels(
+            [3, 1],
+            vec![64, 0, 0, 128, 10, 20, 30, 255, 0, 0, 0, 0],
+        ))
+        .expect("three pixels");
         assert_eq!(image.get_pixel(0, 0).0, [128, 0, 0, 128]);
         assert_eq!(image.get_pixel(1, 0).0, [10, 20, 30, 255]);
         assert_eq!(image.get_pixel(2, 0).0, [0, 0, 0, 0]);
-        // A colour above its alpha (no premultiplied pixel has one) stays within a byte.
-        assert_eq!(straight(&pixels([1, 1], vec![200, 0, 0, 100])).expect("a pixel").get_pixel(0, 0).0, [255, 0, 0, 100]);
-        assert!(straight(&pixels([2, 2], vec![0; 12])).is_none(), "too few bytes");
+        assert_eq!(
+            straight(&pixels([1, 1], vec![200, 0, 0, 100]))
+                .expect("a pixel")
+                .get_pixel(0, 0)
+                .0,
+            [255, 0, 0, 100]
+        );
+        assert!(
+            straight(&pixels([2, 2], vec![0; 12])).is_none(),
+            "too few bytes"
+        );
         assert!(straight(&pixels([0, 4], Vec::new())).is_none());
-        assert!(straight(&pixels([1024, 1], vec![0; 4096])).is_none(), "wider than a readback image");
+        assert!(
+            straight(&pixels([1024, 1], vec![0; 4096])).is_none(),
+            "wider than a readback image"
+        );
     }
 }

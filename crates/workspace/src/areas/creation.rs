@@ -17,13 +17,13 @@
 //!   in words.
 
 use super::{Areas, Entry};
+use lince_component_hosts::AssertionDraftHandle;
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
-use lince_component_hosts::AssertionDraftHandle;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,7 +48,9 @@ pub const NO_EDITOR: &str = "Adding Assertions is not available in this run.";
 /// lower-case letters, digits and hyphens, at most [`MAX_ORIGIN`] bytes.
 pub fn origin_ok(origin: &str) -> bool {
     let mut bytes = origin.bytes();
-    origin.len() <= MAX_ORIGIN && bytes.next().is_some_and(|b| b.is_ascii_lowercase()) && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    origin.len() <= MAX_ORIGIN
+        && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// What a new Record made inside an Area starts with.
@@ -68,7 +70,12 @@ impl Defaults {
     }
 
     pub fn valid(&self) -> bool {
-        (self.origin.is_empty() || origin_ok(&self.origin)) && self.assertions.len() <= MAX_ASSERTIONS && self.assertions.iter().all(|a| !a.trim().is_empty() && a.len() <= MAX_ENTRY)
+        (self.origin.is_empty() || origin_ok(&self.origin))
+            && self.assertions.len() <= MAX_ASSERTIONS
+            && self
+                .assertions
+                .iter()
+                .all(|a| !a.trim().is_empty() && a.len() <= MAX_ENTRY)
     }
 
     /// Adds another Area's defaults to these: its Assertions that are not here yet, and its file
@@ -130,13 +137,28 @@ pub fn for_form(w: &mut World, areas: &Areas, form: ItemId) -> Result<Defaults, 
 /// The body of the "Record creation" section of the Area of `e` (what its new Records start
 /// with), under `parent` (the Areas tab's collapsible section).
 pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
-    look::paragraph(w, parent, SMALL, MUTED, "A Record made by a form inside this Area starts with these: its file origin and its Assertions.");
+    look::paragraph(
+        w,
+        parent,
+        SMALL,
+        MUTED,
+        "A Record made by a form inside this Area starts with these: its file origin and its Assertions.",
+    );
     let (item, spec) = (e.item, e.spec);
     look::label(w, parent, SMALL, MUTED, ORIGIN);
-    let start = w.peek(spec).map(|s| s.creation.origin.to_string()).unwrap_or_default();
-    let origin = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), ORIGIN, &start, MAX_ORIGIN);
+    let start = w
+        .peek(spec)
+        .map(|s| s.creation.origin.to_string())
+        .unwrap_or_default();
+    let origin = look::input(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+        ORIGIN,
+        &start,
+        MAX_ORIGIN,
+    );
     look::tip(w, origin, ORIGIN_HELP, false);
-    // The saved Assertions, each said in words with "Remove".
     look::label(w, parent, SMALL, MUTED, "Assertions of new Records");
     let saved = look::column(w, parent, 2.0);
     let a = areas.clone();
@@ -152,7 +174,14 @@ pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             let b = look::button(w, row, "Remove", move |w| {
                 a.edit(w, item, |s| s.creation.assertions.retain(|x| *x != entry));
             });
-            w.semantics(b, lince_content::rows::Semantics { role: lince_content::rows::Role::Button, name: Some(format!("Remove {words}").into()), ..Default::default() });
+            w.semantics(
+                b,
+                lince_content::rows::Semantics {
+                    role: lince_content::rows::Role::Button,
+                    name: Some(format!("Remove {words}").into()),
+                    ..Default::default()
+                },
+            );
             row
         },
     );
@@ -163,7 +192,6 @@ pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             n => Arc::from(format!("{n} Assertions.")),
         })
     });
-    // The Assertions to add: another component's draft editor, when the Program installed it.
     let draft: Rc<RefCell<Option<Rc<dyn AssertionDraftHandle>>>> = Rc::default();
     match w.ext::<lince_component_hosts::AssertionDraft>() {
         Some(editor) => {
@@ -178,8 +206,6 @@ pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let a = areas.clone();
     look::button(w, parent, SAVE, move |w| {
         let text = look::field_text(w, origin);
-        // The chips of the draft editor and whatever parses in its text are added to the saved
-        // ones; its syntax error is the status, and nothing is saved.
         let handle = draft.borrow().clone();
         let added = match &handle {
             Some(h) => match h.take_json(w) {
@@ -216,10 +242,27 @@ pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     });
     look::status(w, parent, "Creation defaults status", move |w| w.get(said));
     let a = areas.clone();
-    look::toggle(w, parent, move |w| Arc::from(if w.with(spec, |s| s.creation.everywhere) { "Every new Record in this workspace: On" } else { "Every new Record in this workspace: Off" }), move |w| {
-        a.edit(w, item, |s| s.creation.everywhere = !s.creation.everywhere);
-    });
-    look::paragraph(w, parent, SMALL, MUTED, "On: every Record made with a form in this workspace starts with these defaults, wherever the form stands. Off: only a form the physics places inside the Area.");
+    look::toggle(
+        w,
+        parent,
+        move |w| {
+            Arc::from(if w.with(spec, |s| s.creation.everywhere) {
+                "Every new Record in this workspace: On"
+            } else {
+                "Every new Record in this workspace: Off"
+            })
+        },
+        move |w| {
+            a.edit(w, item, |s| s.creation.everywhere = !s.creation.everywhere);
+        },
+    );
+    look::paragraph(
+        w,
+        parent,
+        SMALL,
+        MUTED,
+        "On: every Record made with a form in this workspace starts with these defaults, wherever the form stands. Off: only a form the physics places inside the Area.",
+    );
 }
 
 #[cfg(test)]
@@ -227,13 +270,22 @@ mod tests {
     use super::*;
 
     fn defaults(origin: &str, assertions: &[&str]) -> Defaults {
-        Defaults { origin: Arc::from(origin), assertions: assertions.iter().map(|a| Arc::from(*a)).collect(), everywhere: false }
+        Defaults {
+            origin: Arc::from(origin),
+            assertions: assertions.iter().map(|a| Arc::from(*a)).collect(),
+            everywhere: false,
+        }
     }
 
     #[test]
     fn ar_a_file_origin_is_lower_case_letters_digits_and_hyphens() {
         assert!(origin_ok("personal") && origin_ok("folder-42"));
-        assert!(!origin_ok("") && !origin_ok("42-folder") && !origin_ok("Personal") && !origin_ok("a b"));
+        assert!(
+            !origin_ok("")
+                && !origin_ok("42-folder")
+                && !origin_ok("Personal")
+                && !origin_ok("a b")
+        );
         assert!(!origin_ok(&"a".repeat(65)));
         assert!(defaults("", &[]).valid() && defaults("", &[]).is_empty());
         assert!(!defaults("No", &[]).valid());
@@ -243,13 +295,28 @@ mod tests {
     #[test]
     fn ar_defaults_of_overlapping_areas_join_and_different_origins_refuse() {
         let mut d = defaults("", &["{\"concept\":\"todo\"}"]);
-        assert_eq!(d.merge(&defaults("personal", &["{\"concept\":\"todo\"}", "{\"concept\":\"next\"}"])), Ok(()));
-        assert_eq!(d, defaults("personal", &["{\"concept\":\"todo\"}", "{\"concept\":\"next\"}"]));
+        assert_eq!(
+            d.merge(&defaults(
+                "personal",
+                &["{\"concept\":\"todo\"}", "{\"concept\":\"next\"}"]
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            d,
+            defaults(
+                "personal",
+                &["{\"concept\":\"todo\"}", "{\"concept\":\"next\"}"]
+            )
+        );
         assert_eq!(d.merge(&defaults("personal", &[])), Ok(()));
         assert_eq!(d.merge(&defaults("shared", &[])), Err(DIFFERENT_ORIGINS));
         assert_eq!(d.describe(), "file origin personal, 2 Assertions");
         d.everywhere = true;
-        assert_eq!(d.describe(), "file origin personal, 2 Assertions, every new Record here");
+        assert_eq!(
+            d.describe(),
+            "file origin personal, 2 Assertions, every new Record here"
+        );
         assert_eq!(Defaults::default().describe(), "");
     }
 }

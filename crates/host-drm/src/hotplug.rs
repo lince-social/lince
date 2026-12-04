@@ -24,7 +24,9 @@ pub struct UdevHotplug {
 
 impl std::fmt::Debug for UdevHotplug {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UdevHotplug").field("devnum", &self.devnum).finish()
+        f.debug_struct("UdevHotplug")
+            .field("devnum", &self.devnum)
+            .finish()
     }
 }
 
@@ -37,8 +39,13 @@ pub fn makedev(major: u32, minor: u32) -> u64 {
 impl UdevHotplug {
     /// Watches the card with device number (major, minor).
     pub fn new(node: (u32, u32)) -> io::Result<UdevHotplug> {
-        let socket = udev::MonitorBuilder::new()?.match_subsystem("drm")?.listen()?;
-        Ok(UdevHotplug { socket, devnum: makedev(node.0, node.1) })
+        let socket = udev::MonitorBuilder::new()?
+            .match_subsystem("drm")?
+            .listen()?;
+        Ok(UdevHotplug {
+            socket,
+            devnum: makedev(node.0, node.1),
+        })
     }
 }
 
@@ -67,15 +74,28 @@ pub fn primary_gpu(seat: &str) -> Option<PathBuf> {
     e.match_sysname("card[0-9]*").ok()?;
     let mut cards: Vec<(bool, bool, PathBuf)> = Vec::new();
     for dev in e.scan_devices().ok()? {
-        let dev_seat = dev.property_value("ID_SEAT").and_then(|s| s.to_str()).unwrap_or("seat0");
+        let dev_seat = dev
+            .property_value("ID_SEAT")
+            .and_then(|s| s.to_str())
+            .unwrap_or("seat0");
         if dev_seat != seat {
             continue;
         }
         let Some(node) = dev.devnode().map(|p| p.to_path_buf()) else {
             continue;
         };
-        let boot_vga = dev.parent_with_subsystem("pci").ok().flatten().and_then(|p| p.attribute_value("boot_vga").map(|v| v == "1")).unwrap_or(false);
-        let has_connectors = std::fs::read_dir(dev.syspath()).map(|d| d.filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().contains('-'))).unwrap_or(false);
+        let boot_vga = dev
+            .parent_with_subsystem("pci")
+            .ok()
+            .flatten()
+            .and_then(|p| p.attribute_value("boot_vga").map(|v| v == "1"))
+            .unwrap_or(false);
+        let has_connectors = std::fs::read_dir(dev.syspath())
+            .map(|d| {
+                d.filter_map(Result::ok)
+                    .any(|e| e.file_name().to_string_lossy().contains('-'))
+            })
+            .unwrap_or(false);
         cards.push((boot_vga, has_connectors, node));
     }
     cards.sort_by(|a, b| (!a.0, !a.1, &a.2).cmp(&(!b.0, !b.1, &b.2)));
@@ -90,7 +110,6 @@ mod tests {
     fn device_numbers_match_glibc() {
         assert_eq!(makedev(226, 1), (226 << 8) | 1);
         assert_eq!(makedev(226, 128), (226 << 8) | 128);
-        // Large minors spill into the high bits.
         assert_eq!(makedev(1, 0x1234), 0x0120_0134);
     }
 }

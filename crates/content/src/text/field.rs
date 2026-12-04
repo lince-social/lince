@@ -76,7 +76,11 @@ pub enum Edit {
 /// Input held while the draft loads (R19).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Held {
-    Key { keysym: u32, mods: Mods, text: Option<String> },
+    Key {
+        keysym: u32,
+        mods: Mods,
+        text: Option<String>,
+    },
     Ime(ImeEvent),
     Paste(String),
 }
@@ -102,7 +106,10 @@ pub struct Field {
 
 impl std::fmt::Debug for Field {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Field").field("text", &self.text()).field("focused", &self.focused).finish_non_exhaustive()
+        f.debug_struct("Field")
+            .field("text", &self.text())
+            .field("focused", &self.focused)
+            .finish_non_exhaustive()
     }
 }
 
@@ -110,7 +117,18 @@ impl Field {
     /// A field over `text`: a single-line one never wraps; a multi-line one wraps at the width
     /// it is given ([`Field::set_width`]).
     pub fn new(sys: &TextSys, text: &str, style: TextStyle, multiline: bool) -> Self {
-        Field { area: Area::new(sys, text, style), style, multiline, secret: false, max_chars: 4096, filter: Filter::Any, focused: false, width: None, held: VecDeque::new(), loading: false }
+        Field {
+            area: Area::new(sys, text, style),
+            style,
+            multiline,
+            secret: false,
+            max_chars: 4096,
+            filter: Filter::Any,
+            focused: false,
+            width: None,
+            held: VecDeque::new(),
+            loading: false,
+        }
     }
 
     /// A new text style (a change of theme): the paragraphs are laid out again if its shape
@@ -140,7 +158,11 @@ impl Field {
 
     /// Wrap width (multi-line fields) in logical px.
     pub fn set_width(&mut self, w: f32) {
-        let w = if self.multiline { Some(w.max(1.0)) } else { None };
+        let w = if self.multiline {
+            Some(w.max(1.0))
+        } else {
+            None
+        };
         if w != self.width {
             self.width = w;
             self.area.set_width(w);
@@ -217,7 +239,11 @@ impl Field {
             to -= 1;
         }
         let within = |b: usize| (b.clamp(from, to) - from) as u32;
-        (std::sync::Arc::from(&text[from..to]), within(head), within(anchor))
+        (
+            std::sync::Arc::from(&text[from..to]),
+            within(head),
+            within(anchor),
+        )
     }
 
     /// The field's text for assistive technology (C-110): Parley's spans of one style, each a
@@ -226,16 +252,29 @@ impl Field {
     /// selection on `node` (`text_selection`) and the `SetTextSelection` action. A new span takes
     /// its id from `next_id`; a span that stays keeps its id. The paragraphs `paras` (first,
     /// last) are given — those a view of a multi-line field shows; `None`: all.
-    pub fn access_runs(&mut self, sys: &mut TextSys, paras: Option<(u32, u32)>, update: &mut accesskit::TreeUpdate, node: &mut accesskit::Node, next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+    pub fn access_runs(
+        &mut self,
+        sys: &mut TextSys,
+        paras: Option<(u32, u32)>,
+        update: &mut accesskit::TreeUpdate,
+        node: &mut accesskit::Node,
+        next_id: impl FnMut() -> accesskit::NodeId,
+        origin: [f32; 2],
+    ) {
         let (first, last) = paras.unwrap_or((0, self.area.para_count() - 1));
         if first <= last {
-            self.area.access_runs(sys, first, last, update, node, next_id, origin);
+            self.area
+                .access_runs(sys, first, last, update, node, next_id, origin);
         }
     }
 
     /// Assistive technology set the caret or the selection (`SetTextSelection`, C-110), by the
     /// text runs it was last given; not while the input method composes.
-    pub fn select_from_access(&mut self, _sys: &mut TextSys, sel: &accesskit::TextSelection) -> Edit {
+    pub fn select_from_access(
+        &mut self,
+        _sys: &mut TextSys,
+        sel: &accesskit::TextSelection,
+    ) -> Edit {
         if self.is_composing() || !self.area.select_from_access(sel) {
             return Edit::None;
         }
@@ -250,7 +289,10 @@ impl Field {
         }
         let (c, a) = self.selection_bytes();
         let (lo, hi) = (c.min(a), c.max(a));
-        self.text().get(lo..hi).filter(|t| !t.is_empty()).map(|t| (lo, t.to_string()))
+        self.text()
+            .get(lo..hi)
+            .filter(|t| !t.is_empty())
+            .map(|t| (lo, t.to_string()))
     }
 
     /// Whether field point (x, y) lies on the selection's highlight: a press there may drag the
@@ -261,7 +303,10 @@ impl Field {
             return false;
         }
         let i = self.area.para_at(y);
-        self.area.selection(sys, i, i).iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
+        self.area
+            .selection(sys, i, i)
+            .iter()
+            .any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
     }
 
     /// Caret and anchor as byte offsets of the committed text.
@@ -275,29 +320,36 @@ impl Field {
             if source == Source::Paste {
                 self.held.push_back(Held::Paste(text.to_string()));
             } else {
-                self.held.push_back(Held::Ime(ImeEvent::Commit { text: text.into() }));
+                self.held
+                    .push_back(Held::Ime(ImeEvent::Commit { text: text.into() }));
             }
             return Edit::None;
         }
-        // Text with nothing to leave out (the usual paste) is taken as it is: no control byte but
-        // a tab or, in a multi-line field, a line break, and no byte that could begin a C1
-        // control; anything else is filtered character by character.
-        let plain = self.filter == Filter::Any && !text.bytes().any(|b| (b < 0x20 && b != b'\t' && !(b == b'\n' && self.multiline)) || b == 0x7f || b == 0xc2);
-        let mut t: std::borrow::Cow<'_, str> = if plain { text.into() } else { text.chars().filter(|c| self.accepts(*c)).collect::<String>().into() };
+        let plain = self.filter == Filter::Any
+            && !text.bytes().any(|b| {
+                (b < 0x20 && b != b'\t' && !(b == b'\n' && self.multiline))
+                    || b == 0x7f
+                    || b == 0xc2
+            });
+        let mut t: std::borrow::Cow<'_, str> = if plain {
+            text.into()
+        } else {
+            text.chars()
+                .filter(|c| self.accepts(*c))
+                .collect::<String>()
+                .into()
+        };
         if t.is_empty() {
             return Edit::None;
         }
-        // The text's length in characters, and those selected (they make room).
         let (count, selected) = (self.area.chars(), self.area.selected_chars());
         let room = self.max_chars.saturating_sub(count - selected.min(count));
-        // More bytes than room can hold more characters than room: counted only then.
         if t.len() > room && t.chars().count() > room {
             t = t.chars().take(room).collect::<String>().into();
             if t.is_empty() {
                 return Edit::None;
             }
         }
-        // Text that arrives ends the input method's composing: the preedit was never text.
         self.area.clear_compose();
         self.area.insert(&t)
     }
@@ -319,15 +371,22 @@ impl Field {
     /// move or edit of the field's paragraphs it stands for.
     pub fn key(&mut self, sys: &mut TextSys, keysym: u32, mods: Mods, text: Option<&str>) -> Edit {
         if self.loading {
-            self.held.push_back(Held::Key { keysym, mods, text: text.map(str::to_string) });
+            self.held.push_back(Held::Key {
+                keysym,
+                mods,
+                text: text.map(str::to_string),
+            });
             return Edit::None;
         }
-        let (ctrl, alt, shift) = (mods.has(Mods::CTRL), mods.has(Mods::ALT), mods.has(Mods::SHIFT));
+        let (ctrl, alt, shift) = (
+            mods.has(Mods::CTRL),
+            mods.has(Mods::ALT),
+            mods.has(Mods::SHIFT),
+        );
         let word = ctrl;
         let a = &mut self.area;
         match keysym {
             keysym::BACKSPACE | keysym::DELETE => {
-                // A deletion ends the input method's composing first: the preedit is not text.
                 a.clear_compose();
                 match (keysym == keysym::BACKSPACE, word) {
                     (true, false) => a.backdelete(sys),
@@ -375,7 +434,11 @@ impl Field {
                 _ => Edit::None,
             },
             keysym::LOWER_X if word => {
-                let Some(t) = a.selected_text().filter(|_| !self.secret).map(str::to_string) else {
+                let Some(t) = a
+                    .selected_text()
+                    .filter(|_| !self.secret)
+                    .map(str::to_string)
+                else {
                     return Edit::None;
                 };
                 match a.delete_selection() {
@@ -385,7 +448,6 @@ impl Field {
             }
             keysym::LOWER_V if word => Edit::Paste,
             keysym::LOWER_Z | keysym::UPPER_Z if word && shift => Edit::Redo,
-            // A capital without Shift is Caps Lock's: still an undo.
             keysym::LOWER_Z | keysym::UPPER_Z if word => Edit::Undo,
             keysym::LOWER_Y if word && !shift => Edit::Redo,
             _ => {
@@ -413,7 +475,10 @@ impl Field {
                     Edit::View
                 } else {
                     let len = text.len();
-                    self.area.set_compose(text, cursor.map(|(x, y)| ((x as usize).min(len), (y as usize).min(len))))
+                    self.area.set_compose(
+                        text,
+                        cursor.map(|(x, y)| ((x as usize).min(len), (y as usize).min(len))),
+                    )
                 }
             }
             ImeEvent::Commit { text } => {
@@ -423,7 +488,9 @@ impl Field {
                     e => e,
                 }
             }
-            ImeEvent::DeleteSurrounding { before, after } => self.area.delete_surrounding(*before as usize, *after as usize),
+            ImeEvent::DeleteSurrounding { before, after } => self
+                .area
+                .delete_surrounding(*before as usize, *after as usize),
         }
     }
 
@@ -447,7 +514,13 @@ impl Field {
 
     /// Applies an edit from outside (an undo step of the session, a drop taken away) at byte
     /// offsets of the committed text.
-    pub fn apply_splice(&mut self, _sys: &mut TextSys, at: usize, delete: usize, insert: &str) -> Edit {
+    pub fn apply_splice(
+        &mut self,
+        _sys: &mut TextSys,
+        at: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Edit {
         self.area.apply_splice(at, delete, insert)
     }
 
@@ -473,11 +546,18 @@ mod tests {
     use crate::text::tests::text_sys;
 
     fn style() -> TextStyle {
-        TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: 0xFFFF_FFFF }
+        TextStyle {
+            face: 0,
+            size: 14.0,
+            line_height: 1.3,
+            colour: 0xFFFF_FFFF,
+        }
     }
 
     fn typed(f: &mut Field, sys: &mut TextSys, s: &str) -> Vec<Edit> {
-        s.chars().map(|c| f.key(sys, c as u32, Mods(0), Some(&c.to_string()))).collect()
+        s.chars()
+            .map(|c| f.key(sys, c as u32, Mods(0), Some(&c.to_string())))
+            .collect()
     }
 
     #[test]
@@ -486,19 +566,34 @@ mod tests {
         let mut f = Field::new(&sys, "Buy milk", style(), false);
         f.key(&mut sys, keysym::END, Mods(Mods::CTRL), None);
         let e = typed(&mut f, &mut sys, "!");
-        assert_eq!(e, vec![Edit::Text(Splice { at: 8, delete: 0, insert: "!".into(), removed: String::new() })]);
+        assert_eq!(
+            e,
+            vec![Edit::Text(Splice {
+                at: 8,
+                delete: 0,
+                insert: "!".into(),
+                removed: String::new()
+            })]
+        );
         assert_eq!(f.text(), "Buy milk!");
         f.key(&mut sys, keysym::BACKSPACE, Mods(0), None);
         assert_eq!(f.text(), "Buy milk");
-        // Ctrl+Backspace removes the word before the caret.
         f.key(&mut sys, keysym::BACKSPACE, Mods(Mods::CTRL), None);
         assert_eq!(f.text(), "Buy ");
         f.key(&mut sys, keysym::LOWER_A, Mods(Mods::CTRL), None);
-        assert_eq!(f.key(&mut sys, keysym::LOWER_C, Mods(Mods::CTRL), None), Edit::Copy("Buy ".into()));
-        assert!(matches!(f.key(&mut sys, keysym::LOWER_X, Mods(Mods::CTRL), None), Edit::Cut(t, _) if t == "Buy "));
+        assert_eq!(
+            f.key(&mut sys, keysym::LOWER_C, Mods(Mods::CTRL), None),
+            Edit::Copy("Buy ".into())
+        );
+        assert!(
+            matches!(f.key(&mut sys, keysym::LOWER_X, Mods(Mods::CTRL), None), Edit::Cut(t, _) if t == "Buy ")
+        );
         assert_eq!(f.text(), "");
         assert_eq!(f.key(&mut sys, keysym::RETURN, Mods(0), None), Edit::Submit);
-        assert_eq!(f.key(&mut sys, keysym::TAB, Mods(Mods::SHIFT), None), Edit::FocusNext(true));
+        assert_eq!(
+            f.key(&mut sys, keysym::TAB, Mods(Mods::SHIFT), None),
+            Edit::FocusNext(true)
+        );
     }
 
     #[test]
@@ -506,14 +601,42 @@ mod tests {
         let mut sys = text_sys();
         let mut f = Field::new(&sys, "ab", style(), false);
         f.key(&mut sys, keysym::END, Mods(0), None);
-        let e = f.ime(&mut sys, &ImeEvent::Preedit { text: "にほ".into(), cursor: Some((6, 6)) });
+        let e = f.ime(
+            &mut sys,
+            &ImeEvent::Preedit {
+                text: "にほ".into(),
+                cursor: Some((6, 6)),
+            },
+        );
         assert_eq!(e, Edit::View, "preedit changes what is shown, not the text");
         assert_eq!(f.text(), "ab");
         assert!(f.is_composing());
-        assert!(!f.preedit(&mut sys).is_empty(), "the preedit has rectangles to underline");
-        f.ime(&mut sys, &ImeEvent::Preedit { text: "にほん".into(), cursor: Some((9, 9)) });
-        let e = f.ime(&mut sys, &ImeEvent::Commit { text: "日本".into() });
-        assert_eq!(e, Edit::Text(Splice { at: 2, delete: 0, insert: "日本".into(), removed: String::new() }));
+        assert!(
+            !f.preedit(&mut sys).is_empty(),
+            "the preedit has rectangles to underline"
+        );
+        f.ime(
+            &mut sys,
+            &ImeEvent::Preedit {
+                text: "にほん".into(),
+                cursor: Some((9, 9)),
+            },
+        );
+        let e = f.ime(
+            &mut sys,
+            &ImeEvent::Commit {
+                text: "日本".into(),
+            },
+        );
+        assert_eq!(
+            e,
+            Edit::Text(Splice {
+                at: 2,
+                delete: 0,
+                insert: "日本".into(),
+                removed: String::new()
+            })
+        );
         assert_eq!(f.text(), "ab日本");
         assert!(!f.is_composing());
         assert_eq!(f.selection_bytes(), (8, 8));
@@ -530,10 +653,18 @@ mod tests {
         f.insert_text(&mut sys, "45678", Source::Paste);
         assert_eq!(f.text(), "12345", "the paste is cut at the limit");
         f.ime(&mut sys, &ImeEvent::Commit { text: "9".into() });
-        assert_eq!(f.text(), "12345", "the input method goes through the same limit");
+        assert_eq!(
+            f.text(),
+            "12345",
+            "the input method goes through the same limit"
+        );
         let mut g = Field::new(&sys, "", style(), false);
         g.insert_text(&mut sys, "two\nlines", Source::Paste);
-        assert_eq!(g.text(), "twolines", "a single-line field drops line breaks");
+        assert_eq!(
+            g.text(),
+            "twolines",
+            "a single-line field drops line breaks"
+        );
     }
 
     #[test]
@@ -545,7 +676,11 @@ mod tests {
         assert_eq!(f.text(), "");
         let edits = f.draft_loaded(&mut sys, "draft ");
         assert_eq!(edits.len(), 2);
-        assert_eq!(f.text(), "draft xy", "held input applies to the loaded draft, in order");
+        assert_eq!(
+            f.text(),
+            "draft xy",
+            "held input applies to the loaded draft, in order"
+        );
     }
 
     #[test]

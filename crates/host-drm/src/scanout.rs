@@ -48,7 +48,11 @@ pub trait ScanoutAllocator {
     /// memory-plane counts, best first.
     fn modifiers(&self, fourcc: u32, candidates: &[u64]) -> Vec<(u64, u32)>;
     /// `count` buffers, each with a framebuffer on `dev`.
-    fn allocate(&mut self, dev: &dyn KmsDevice, req: &RingRequest) -> io::Result<Vec<ScanoutBuffer>>;
+    fn allocate(
+        &mut self,
+        dev: &dyn KmsDevice,
+        req: &RingRequest,
+    ) -> io::Result<Vec<ScanoutBuffer>>;
     /// The target a frame renders buffer `buf` into: `index` its place in the ring, `age` frames
     /// since it last held a complete frame (0: redraw everything).
     fn target(&self, buf: &ScanoutBuffer, index: u32, age: u8) -> TargetImage;
@@ -71,7 +75,9 @@ pub struct GpuScanout {
 
 impl std::fmt::Debug for GpuScanout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GpuScanout").field("images", &self.images.len()).finish()
+        f.debug_struct("GpuScanout")
+            .field("images", &self.images.len())
+            .finish()
     }
 }
 
@@ -79,7 +85,12 @@ impl GpuScanout {
     /// `gpu` must be the device of the GPU that drives the displays (`DeviceConfig` selects it
     /// by the KMS device's node).
     pub fn new(gpu: Gpu) -> GpuScanout {
-        GpuScanout { gpu, images: HashMap::new(), next: 1, format: None }
+        GpuScanout {
+            gpu,
+            images: HashMap::new(),
+            next: 1,
+            format: None,
+        }
     }
 }
 
@@ -96,21 +107,35 @@ impl ScanoutAllocator for GpuScanout {
         self.gpu.scanout_modifiers(fourcc, candidates)
     }
 
-    fn allocate(&mut self, dev: &dyn KmsDevice, req: &RingRequest) -> io::Result<Vec<ScanoutBuffer>> {
+    fn allocate(
+        &mut self,
+        dev: &dyn KmsDevice,
+        req: &RingRequest,
+    ) -> io::Result<Vec<ScanoutBuffer>> {
         let mut out: Vec<ScanoutBuffer> = Vec::with_capacity(req.count);
         for _ in 0..req.count {
-            let made = self.gpu.create_scanout_image(req.width, req.height, req.fourcc, &req.modifiers).map_err(|e| io::Error::other(e.to_string())).and_then(|img| {
-                let desc = img.dmabuf().map_err(|e| io::Error::other(e.to_string()))?;
-                let fb = import_dmabuf_fb(dev, &desc)?;
-                Ok((img, fb, desc.modifier))
-            });
+            let made = self
+                .gpu
+                .create_scanout_image(req.width, req.height, req.fourcc, &req.modifiers)
+                .map_err(|e| io::Error::other(e.to_string()))
+                .and_then(|img| {
+                    let desc = img.dmabuf().map_err(|e| io::Error::other(e.to_string()))?;
+                    let fb = import_dmabuf_fb(dev, &desc)?;
+                    Ok((img, fb, desc.modifier))
+                });
             match made {
                 Ok((img, fb, modifier)) => {
                     let key = self.next;
                     self.next += 1;
                     self.format.get_or_insert(img.format());
                     self.images.insert(key, img);
-                    out.push(ScanoutBuffer { fb, key, width: req.width, height: req.height, modifier });
+                    out.push(ScanoutBuffer {
+                        fb,
+                        key,
+                        width: req.width,
+                        height: req.height,
+                        modifier,
+                    });
                 }
                 Err(e) => {
                     for b in out {
@@ -149,7 +174,10 @@ pub struct DumbScanout {
 
 impl DumbScanout {
     pub fn new() -> DumbScanout {
-        DumbScanout { bufs: HashMap::new(), next: 1 }
+        DumbScanout {
+            bufs: HashMap::new(),
+            next: 1,
+        }
     }
 }
 
@@ -166,7 +194,6 @@ impl ScanoutAllocator for DumbScanout {
         if fourcc != XRGB8888 {
             return Vec::new();
         }
-        // A dumb buffer is linear; a plane without IN_FORMATS takes it as the implicit layout.
         if candidates.contains(&MOD_LINEAR) {
             vec![(MOD_LINEAR, 1)]
         } else if candidates.contains(&MOD_INVALID) {
@@ -176,14 +203,20 @@ impl ScanoutAllocator for DumbScanout {
         }
     }
 
-    fn allocate(&mut self, dev: &dyn KmsDevice, req: &RingRequest) -> io::Result<Vec<ScanoutBuffer>> {
+    fn allocate(
+        &mut self,
+        dev: &dyn KmsDevice,
+        req: &RingRequest,
+    ) -> io::Result<Vec<ScanoutBuffer>> {
         let mut out = Vec::with_capacity(req.count);
         for _ in 0..req.count {
-            let made = dev.create_dumb(req.width, req.height).and_then(|d| match dev.add_fb(&d.fb_planes(req.fourcc)) {
-                Ok(fb) => Ok((d, fb)),
-                Err(e) => {
-                    dev.destroy_dumb(d);
-                    Err(e)
+            let made = dev.create_dumb(req.width, req.height).and_then(|d| {
+                match dev.add_fb(&d.fb_planes(req.fourcc)) {
+                    Ok(fb) => Ok((d, fb)),
+                    Err(e) => {
+                        dev.destroy_dumb(d);
+                        Err(e)
+                    }
                 }
             });
             match made {
@@ -191,7 +224,13 @@ impl ScanoutAllocator for DumbScanout {
                     let key = self.next;
                     self.next += 1;
                     self.bufs.insert(key, d);
-                    out.push(ScanoutBuffer { fb, key, width: req.width, height: req.height, modifier: MOD_LINEAR });
+                    out.push(ScanoutBuffer {
+                        fb,
+                        key,
+                        width: req.width,
+                        height: req.height,
+                        modifier: MOD_LINEAR,
+                    });
                 }
                 Err(e) => {
                     for b in out {
@@ -230,7 +269,11 @@ impl ScanoutAllocator for DumbScanout {
 pub fn modifier_tiers(supported: &[(u64, u32)]) -> Vec<Vec<u64>> {
     let all: Vec<u64> = supported.iter().map(|m| m.0).collect();
     let single: Vec<u64> = supported.iter().filter(|m| m.1 <= 1).map(|m| m.0).collect();
-    let linear: Vec<u64> = supported.iter().filter(|m| m.0 == MOD_LINEAR || m.0 == MOD_INVALID).map(|m| m.0).collect();
+    let linear: Vec<u64> = supported
+        .iter()
+        .filter(|m| m.0 == MOD_LINEAR || m.0 == MOD_INVALID)
+        .map(|m| m.0)
+        .collect();
     let mut tiers: Vec<Vec<u64>> = Vec::new();
     for t in [all, single, linear] {
         if !t.is_empty() && !tiers.contains(&t) {
@@ -247,9 +290,25 @@ mod tests {
 
     #[test]
     fn tiers_go_from_compressed_to_single_plane_to_linear() {
-        let s = [(I915_Y_TILED_GEN12_RC_CCS, 2), (I915_Y_TILED, 1), (I915_X_TILED, 1), (MOD_LINEAR, 1)];
-        assert_eq!(modifier_tiers(&s), vec![vec![I915_Y_TILED_GEN12_RC_CCS, I915_Y_TILED, I915_X_TILED, MOD_LINEAR], vec![I915_Y_TILED, I915_X_TILED, MOD_LINEAR], vec![MOD_LINEAR]]);
-        // Duplicate tiers collapse.
+        let s = [
+            (I915_Y_TILED_GEN12_RC_CCS, 2),
+            (I915_Y_TILED, 1),
+            (I915_X_TILED, 1),
+            (MOD_LINEAR, 1),
+        ];
+        assert_eq!(
+            modifier_tiers(&s),
+            vec![
+                vec![
+                    I915_Y_TILED_GEN12_RC_CCS,
+                    I915_Y_TILED,
+                    I915_X_TILED,
+                    MOD_LINEAR
+                ],
+                vec![I915_Y_TILED, I915_X_TILED, MOD_LINEAR],
+                vec![MOD_LINEAR]
+            ]
+        );
         assert_eq!(modifier_tiers(&[(MOD_LINEAR, 1)]), vec![vec![MOD_LINEAR]]);
         assert!(modifier_tiers(&[]).is_empty());
     }
@@ -257,8 +316,14 @@ mod tests {
     #[test]
     fn dumb_buffers_offer_linear_only() {
         let d = DumbScanout::new();
-        assert_eq!(d.modifiers(XRGB8888, &[I915_X_TILED, MOD_LINEAR]), vec![(MOD_LINEAR, 1)]);
-        assert_eq!(d.modifiers(XRGB8888, &[MOD_INVALID]), vec![(MOD_INVALID, 1)]);
+        assert_eq!(
+            d.modifiers(XRGB8888, &[I915_X_TILED, MOD_LINEAR]),
+            vec![(MOD_LINEAR, 1)]
+        );
+        assert_eq!(
+            d.modifiers(XRGB8888, &[MOD_INVALID]),
+            vec![(MOD_INVALID, 1)]
+        );
         assert!(d.modifiers(XRGB8888, &[I915_X_TILED]).is_empty());
     }
 }

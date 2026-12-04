@@ -7,13 +7,13 @@
 //! its query lives while those rows do. Without the key the page says so.
 
 use super::ItemControls;
+use lince_component_hosts::ItemRecords;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::Placed;
 use lince_content::world::World;
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
-use lince_component_hosts::ItemRecords;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,7 +25,8 @@ pub const OPEN: &str = "Open attached Record";
 /// Said without the Program's part.
 pub const UNAVAILABLE: &str = "Record properties are not available yet.";
 pub const NEEDS_UID: &str = "Type a Record UID first.";
-pub const NOT_ATTACHED: &str = "No Record is attached. Type a Record UID and attach it to show its properties here.";
+pub const NOT_ATTACHED: &str =
+    "No Record is attached. Type a Record UID and attach it to show its properties here.";
 /// A Record UID's longest length in the field.
 pub const MAX_UID: usize = 128;
 
@@ -43,7 +44,13 @@ pub fn kind_line(target: Placed) -> String {
     }
 }
 
-fn attach(w: &mut World, host: &ItemRecords, target: Placed, field: NodeIdx, status: Signal<Arc<str>>) {
+fn attach(
+    w: &mut World,
+    host: &ItemRecords,
+    target: Placed,
+    field: NodeIdx,
+    status: Signal<Arc<str>>,
+) {
     let uid = look::field_text(w, field);
     let said: Arc<str> = if uid.is_empty() {
         Arc::from(NEEDS_UID)
@@ -59,20 +66,39 @@ fn attach(w: &mut World, host: &ItemRecords, target: Placed, field: NodeIdx, sta
 /// Builds the page for `target` under `page`.
 pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     let m = t.model.clone();
-    look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Selected item", move |w| m.placed_name(w, target));
+    look::value_label(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        BODY,
+        INK,
+        "Selected item",
+        move |w| m.placed_name(w, target),
+    );
     look::label(w, page, SMALL, MUTED, &kind_line(target));
     let Some(host) = w.ext::<ItemRecords>() else {
         look::paragraph(w, page, SMALL, MUTED, UNAVAILABLE);
         return;
     };
     look::label(w, page, SMALL, MUTED, UID);
-    let start = w.untrack(|w| (host.attached)(w, target)).unwrap_or_else(|| Arc::from(""));
-    let field = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), UID, &start, MAX_UID);
+    let start = w
+        .untrack(|w| (host.attached)(w, target))
+        .unwrap_or_else(|| Arc::from(""));
+    let field = look::input(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        UID,
+        &start,
+        MAX_UID,
+    );
     let status: Signal<Arc<str>> = w.signal(Arc::from(""));
     let h = host.clone();
     look::on_submit(w, field, move |w| attach(w, &h, target, field, status));
     let h = host.clone();
-    look::button(w, page, ATTACH, move |w| attach(w, &h, target, field, status));
+    look::button(w, page, ATTACH, move |w| {
+        attach(w, &h, target, field, status)
+    });
     let h = host.clone();
     look::button(w, page, DETACH, move |w| {
         (h.detach)(w, target);
@@ -81,8 +107,6 @@ pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) 
     let h = host.clone();
     look::button(w, page, OPEN, move |w| (h.open)(w, target));
     look::status(w, page, "Record properties status", move |w| w.get(status));
-    // The attached Record's values, built again when the attachment changes; what builds them
-    // keeps them live.
     let holder = look::column(w, page, 4.0);
     w.effect(move |w| {
         let uid = (host.attached)(w, target);

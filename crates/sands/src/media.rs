@@ -45,7 +45,10 @@ pub const OPEN_IN_BROWSER: &str = "open-in-browser";
 /// (M4): by its extension, nothing is opened to find out.
 pub fn is_picture(name: &str) -> bool {
     let path = name.split(['?', '#']).next().unwrap_or(name);
-    let extension = path.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    let extension = path
+        .rsplit_once('.')
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
     matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp")
 }
 
@@ -56,7 +59,10 @@ pub fn web_url(text: &str) -> Result<Arc<str>, &'static str> {
     if t.len() > MAX_URL_BYTES || t.chars().any(|c| c.is_control() || c == ' ') {
         return Err("The URL is too long or contains control characters.");
     }
-    let rest = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).ok_or("Enter a valid HTTP or HTTPS URL.")?;
+    let rest = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+        .ok_or("Enter a valid HTTP or HTTPS URL.")?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     if host.is_empty() {
         return Err("Enter a valid HTTP or HTTPS URL.");
@@ -104,24 +110,35 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("media::Store").field("images", &self.images.items()).field("links", &self.links.items()).finish()
+        f.debug_struct("media::Store")
+            .field("images", &self.images.items())
+            .field("links", &self.links.items())
+            .finish()
     }
 }
 
 impl Store {
     pub fn image_settings(&self, w: &World, item: ItemId) -> Option<ImageDef> {
         let k = self.images.get(w, item)?;
-        Some(ImageDef { source: w.peek(k.source)?, name: w.peek(k.name)? })
+        Some(ImageDef {
+            source: w.peek(k.source)?,
+            name: w.peek(k.name)?,
+        })
     }
 
     pub fn link_settings(&self, w: &World, item: ItemId) -> Option<LinkDef> {
         let k = self.links.get(w, item)?;
-        Some(LinkDef { url: w.peek(k.url)? })
+        Some(LinkDef {
+            url: w.peek(k.url)?,
+        })
     }
 
     /// How many times what `item` saves has changed.
     pub fn version(&self, w: &World, item: ItemId) -> Option<u64> {
-        self.images.get(w, item).map(|k| k.version.get()).or_else(|| self.links.get(w, item).map(|k| k.version.get()))
+        self.images
+            .get(w, item)
+            .map(|k| k.version.get())
+            .or_else(|| self.links.get(w, item).map(|k| k.version.get()))
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -132,7 +149,12 @@ impl Store {
     /// The kept state of Image Sand `item`: it hears the picker's answer from then on.
     fn keep_image(self: &Rc<Self>, w: &mut World, item: ItemId, def: &ImageDef) -> Rc<KeptImage> {
         let made = self.images.get(w, item).is_none();
-        let k = self.images.get_or_make(w, item, |w| KeptImage { source: w.signal(def.source.clone()), name: w.signal(def.name.clone()), status: w.signal(Arc::from("")), version: Cell::new(0) });
+        let k = self.images.get_or_make(w, item, |w| KeptImage {
+            source: w.signal(def.source.clone()),
+            name: w.signal(def.name.clone()),
+            status: w.signal(Arc::from("")),
+            version: Cell::new(0),
+        });
         if made {
             let heard = k.clone();
             self.images.within(w, item, |w| {
@@ -147,7 +169,11 @@ impl Store {
                         w.set(heard.source, Arc::from(&*g.source));
                         heard.version.set(heard.version.get().wrapping_add(1));
                     }
-                    ShellEvent::FileRefused { item: to, reason } if *to == item && **reason != *lince_content::files::CANCELLED => w.set(heard.status, Arc::from(&**reason)),
+                    ShellEvent::FileRefused { item: to, reason }
+                        if *to == item && **reason != *lince_content::files::CANCELLED =>
+                    {
+                        w.set(heard.status, Arc::from(&**reason))
+                    }
                     _ => {}
                 }));
             });
@@ -156,14 +182,31 @@ impl Store {
     }
 
     fn keep_link(&self, w: &mut World, item: ItemId, def: &LinkDef) -> Rc<KeptLink> {
-        self.links.get_or_make(w, item, |w| KeptLink { url: w.signal(def.url.clone()), status: w.signal(Arc::from("")), version: Cell::new(0) })
+        self.links.get_or_make(w, item, |w| KeptLink {
+            url: w.signal(def.url.clone()),
+            status: w.signal(Arc::from("")),
+            version: Cell::new(0),
+        })
     }
 }
 
 /// The old media Sand's frame: the panel background ("Panel background"), no border, 12 px of
 /// padding, 8 px between its rows; its text in the interface text colour.
 fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
+    let frame = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(12.0)
+            .gap(8.0)
+            .clip(),
+        Visual {
+            fill: look::PANEL,
+            ..Visual::NONE
+        },
+    );
     look::block_input(w, frame);
     frame
 }
@@ -187,32 +230,73 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                 let col = frame(w, root);
                 look::label(w, col, TITLE, INK, IMAGE_TITLE);
                 if source.is_empty() {
-                    look::paragraph(w, col, SMALL, INK, "PNG, JPEG, GIF and WebP. Display only; no Record is created.");
-                    look::boxed_button(w, col, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), CHOOSE, move |w| {
-                        w.pick_file(item, FileMode::Read, FileScope::File, true);
-                    });
+                    look::paragraph(
+                        w,
+                        col,
+                        SMALL,
+                        INK,
+                        "PNG, JPEG, GIF and WebP. Display only; no Record is created.",
+                    );
+                    look::boxed_button(
+                        w,
+                        col,
+                        LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0),
+                        CHOOSE,
+                        move |w| {
+                            w.pick_file(item, FileMode::Read, FileScope::File, true);
+                        },
+                    );
                     let status = k.status;
                     look::status(w, col, "Image Sand status", move |w| w.get(status));
                     return;
                 }
-                // The old Image Sand: its title, the picture's name, then the picture as large as
-                // fits below them. Its summary shows the picture too.
                 look::label(w, col, NAME, INK, &name);
-                // Under the name, the old status line: "Opening image…" until the picture is
-                // decoded, then its own size, "W × H · Display only".
                 let size: Signal<Option<Signal<Option<[u32; 2]>>>> = w.signal(None);
-                let said = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(STATUS, INK), move |w| {
-                    match w.get(size).and_then(|s| w.get(s)) {
-                        Some([width, height]) => Arc::from(format!("{width} × {height} · Display only")),
+                let said = w.bound_label(
+                    col,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    look::text(STATUS, INK),
+                    move |w| match w.get(size).and_then(|s| w.get(s)) {
+                        Some([width, height]) => {
+                            Arc::from(format!("{width} × {height} · Display only"))
+                        }
                         None => Arc::from(OPENING),
-                    }
-                });
-                w.semantics(said, Semantics { role: Role::Label, name: Some("Image Sand status".into()), live: Some(Live::Polite), ..Default::default() });
-                let alt: Arc<str> = if name.is_empty() { Arc::from(IMAGE_TITLE) } else { name };
-                let picture = w.image_source(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
+                    },
+                );
+                w.semantics(
+                    said,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Image Sand status".into()),
+                        live: Some(Live::Polite),
+                        ..Default::default()
+                    },
+                );
+                let alt: Arc<str> = if name.is_empty() {
+                    Arc::from(IMAGE_TITLE)
+                } else {
+                    name
+                };
+                let picture = w.image_source(
+                    col,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                    &source,
+                    MAX_IMAGE_BYTES,
+                    ImageFit::Contain,
+                );
                 let natural = w.image_natural(picture);
                 w.set(size, Some(natural));
-                w.semantics(picture, Semantics { role: Role::Image, name: Some(alt), ..Default::default() });
+                w.semantics(
+                    picture,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some(alt),
+                        ..Default::default()
+                    },
+                );
                 w.summary_picture(item, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
             });
         });
@@ -227,36 +311,71 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
         let col = frame(w, root);
         look::label(w, col, TITLE, INK, LINK_TITLE);
         let start = w.peek(k.url).unwrap_or_default();
-        let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(34.0)).pad(7.0), ADDRESS, &start, MAX_URL_BYTES);
+        let field = look::input(
+            w,
+            col,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(34.0))
+                .pad(7.0),
+            ADDRESS,
+            &start,
+            MAX_URL_BYTES,
+        );
         let k1 = k.clone();
-        look::on_submit(w, field, move |w| match web_url(&look::field_text(w, field)) {
-            Ok(url) => {
-                w.set(k1.status, Arc::from(""));
-                if w.peek(k1.url).as_deref() != Some(&*url) {
-                    w.set(k1.url, url);
-                    k1.version.set(k1.version.get().wrapping_add(1));
-                }
-            }
-            Err(why) => w.set(k1.status, Arc::from(why)),
-        });
-        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let k2 = k.clone();
-        let open = look::boxed_button(w, row, LayoutStyle::row().h(Sizing::Fixed(34.0)).pad(8.0), OPEN, move |w| {
-            // What the field shows is what opens, kept or not.
+        look::on_submit(w, field, move |w| {
             match web_url(&look::field_text(w, field)) {
+                Ok(url) => {
+                    w.set(k1.status, Arc::from(""));
+                    if w.peek(k1.url).as_deref() != Some(&*url) {
+                        w.set(k1.url, url);
+                        k1.version.set(k1.version.get().wrapping_add(1));
+                    }
+                }
+                Err(why) => w.set(k1.status, Arc::from(why)),
+            }
+        });
+        let row = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(8.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let k2 = k.clone();
+        let open = look::boxed_button(
+            w,
+            row,
+            LayoutStyle::row().h(Sizing::Fixed(34.0)).pad(8.0),
+            OPEN,
+            move |w| match web_url(&look::field_text(w, field)) {
                 Ok(url) => {
                     w.set(k2.status, Arc::from(""));
                     let (root, name) = (w.rt.root(), w.rt.event_name(OPEN_IN_BROWSER));
                     w.emit(root, name, Rc::new(url));
                 }
                 Err(why) => w.set(k2.status, Arc::from(why)),
-            }
-        });
-        // Following a link only navigates: it stays usable while the tutorial's gate holds.
+            },
+        );
         w.set_navigates(open, true);
         let status = k.status;
-        let said = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| w.get(status));
-        w.semantics(said, Semantics { role: Role::Label, name: Some("Link Sand status".into()), live: Some(Live::Polite), ..Default::default() });
+        let said = w.bound_label(
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            move |w| w.get(status),
+        );
+        w.semantics(
+            said,
+            Semantics {
+                role: Role::Label,
+                name: Some("Link Sand status".into()),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
     })
 }
 
@@ -282,20 +401,56 @@ pub fn drop_preview(w: &mut World, parent: NodeIdx, source: &str, name: &str) {
         return;
     }
     let fade = |c: u32| look::faded(c, PREVIEW_ALPHA);
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: fade(look::PANEL), ..Visual::NONE });
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(12.0)
+            .gap(8.0)
+            .clip(),
+        Visual {
+            fill: fade(look::PANEL),
+            ..Visual::NONE
+        },
+    );
     look::label(w, col, TITLE, fade(INK), IMAGE_TITLE);
     look::label(w, col, NAME, fade(INK), name);
     let size: Signal<Option<Signal<Option<[u32; 2]>>>> = w.signal(None);
-    w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(STATUS, fade(INK)), move |w| match w.get(size).and_then(|s| w.get(s)) {
-        Some([width, height]) => Arc::from(format!("{width} × {height} · Display only")),
-        None => Arc::from(OPENING),
-    });
-    let picture = w.image_source(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, source, MAX_IMAGE_BYTES, ImageFit::Contain);
+    w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(STATUS, fade(INK)),
+        move |w| match w.get(size).and_then(|s| w.get(s)) {
+            Some([width, height]) => Arc::from(format!("{width} × {height} · Display only")),
+            None => Arc::from(OPENING),
+        },
+    );
+    let picture = w.image_source(
+        col,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+        source,
+        MAX_IMAGE_BYTES,
+        ImageFit::Contain,
+    );
     let natural = w.image_natural(picture);
     w.set(size, Some(natural));
-    // The picture at the same 45 %: white at that opacity multiplies it (premultiplied).
-    w.set_glyph_tint(picture, lince_content::style::rgba(PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA));
-    w.semantics(picture, Semantics { role: Role::Image, name: Some(format!("Preview of {name}").into()), ..Default::default() });
+    w.set_glyph_tint(
+        picture,
+        lince_content::style::rgba(PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA, PREVIEW_ALPHA),
+    );
+    w.semantics(
+        picture,
+        Semantics {
+            role: Role::Image,
+            name: Some(format!("Preview of {name}").into()),
+            ..Default::default()
+        },
+    );
 }
 
 #[cfg(test)]
@@ -304,17 +459,46 @@ mod tests {
 
     #[test]
     fn pictures_are_known_by_their_extension() {
-        assert!(is_picture("photo.JPG") && is_picture("a.b/c.webp") && is_picture("https://example.org/p.png?size=2#top"));
-        assert!(!is_picture("notes.txt") && !is_picture("png") && !is_picture("https://example.org/page"));
+        assert!(
+            is_picture("photo.JPG")
+                && is_picture("a.b/c.webp")
+                && is_picture("https://example.org/p.png?size=2#top")
+        );
+        assert!(
+            !is_picture("notes.txt")
+                && !is_picture("png")
+                && !is_picture("https://example.org/page")
+        );
     }
 
     #[test]
     fn a_links_address_is_checked() {
-        assert_eq!(web_url(" https://example.org/a?b=1 ").as_deref(), Ok("https://example.org/a?b=1"));
-        assert_eq!(web_url("ftp://example.org"), Err("Enter a valid HTTP or HTTPS URL."));
-        assert_eq!(web_url("https:///x"), Err("Enter a valid HTTP or HTTPS URL."));
-        assert_eq!(web_url("https://user:pw@example.org/"), Err("Use HTTP or HTTPS without a username or password in the URL."));
-        assert_eq!(web_url("https://example.org/a b"), Err("The URL is too long or contains control characters."));
-        assert!(web_url(&format!("https://example.org/{}", "x".repeat(MAX_URL_BYTES))).is_err());
+        assert_eq!(
+            web_url(" https://example.org/a?b=1 ").as_deref(),
+            Ok("https://example.org/a?b=1")
+        );
+        assert_eq!(
+            web_url("ftp://example.org"),
+            Err("Enter a valid HTTP or HTTPS URL.")
+        );
+        assert_eq!(
+            web_url("https:///x"),
+            Err("Enter a valid HTTP or HTTPS URL.")
+        );
+        assert_eq!(
+            web_url("https://user:pw@example.org/"),
+            Err("Use HTTP or HTTPS without a username or password in the URL.")
+        );
+        assert_eq!(
+            web_url("https://example.org/a b"),
+            Err("The URL is too long or contains control characters.")
+        );
+        assert!(
+            web_url(&format!(
+                "https://example.org/{}",
+                "x".repeat(MAX_URL_BYTES)
+            ))
+            .is_err()
+        );
     }
 }

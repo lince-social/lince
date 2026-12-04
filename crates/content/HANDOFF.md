@@ -4,8 +4,7 @@ The Content workstream of the interface core owns `crates/content` (the Content 
 reactive core, rows, layout, text, encoding, the Record store, accessibility, the test protocol)
 and `crates/components` (the built-in components on it). Decisions are in
 [`DECISIONS.md`](DECISIONS.md) (C-01…); the guide for building a component is
-[`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
-in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
+[`../components/PORTING.md`](../components/PORTING.md).
 
 ## Round 11 (2026-11-27 to 28): what changed, what is untested, what is parked
 
@@ -183,7 +182,7 @@ unless it is a big bug. These three were in round 11's queue and are **not built
   keeps the name index only; `attach_reader()` attaches as a screen reader (texts' runs). Figures
   taken with `attach()` before C-130 include C-117's runs (about 12 µs per changed label).
 
-Round 10 figures (the measuring lock, 22:27, quiet by `wait-quiet.sh` after builds — load 12.9
+Round 10 figures (22:27, quiet after builds — load 12.9
 falling from 19, CPU 3.0–3.5 GHz, package 80–86 °C; fast profile, the stage double; binary built
 from the shared tree at `a221cd49` with others' uncommitted work outside the measured paths, kept
 with its tree record and raw runs in `target/next-content/measure/steps-20261127-2226/`; three
@@ -428,12 +427,11 @@ library (`organ`); `Components` installs them for the Program.
   `FileGrants::set_on_created` for the Program to keep its record read-write across restarts
   (the Program's to wire). The picker's name field uses it (lince-workspace EL-54).
 
-Round 9 figures (the measuring lock; fast profile; the stage double; binaries from clean
+Round 9 figures (fast profile; the stage double; binaries from clean
 snapshots kept in `target/next-content/bins/` with their `.tree`; raw runs, ambient and summaries
 in `target/next-content/measure/twin-20261126-2158/`, `twin2-20261126-2203/`,
-`access-20261126-2214/`; scripts `content-scripts/measure-twin.sh`, `measure-twin2.sh`,
-`measure-access.sh`, `sum-twin.py` in the session's temporary directory). Compositions: quiet by
-`wait-quiet.sh`, other workstreams' rustc at idle priority capped to a core by the hold, load
+`access-20261126-2214/`). Compositions: quiet,
+other workstreams' rustc at idle priority capped to a core, load
 5.4, package 88 °C, CPU powersave, GPU busy 8–9 %; two processes each, three runs in each:
 medians of six [spread].
 
@@ -517,8 +515,8 @@ pass, clippy clean.
   `image::thumb_from`, `ImageStats::{thumbs_decoded, thumbs_from_live}`; the load scenario
   `thumbs_from_live`.
 
-Round 7 figures — thumbnails from the Live decode (the measuring lock, 17:10, quiet by
-`wait-quiet.sh` with other workstreams' rustc at idle priority capped to a core by the hold, load
+Round 7 figures — thumbnails from the Live decode (17:10, quiet,
+with other workstreams' rustc at idle priority capped to a core, load
 8.9–9.9, CPU mean 2.0–2.5 GHz powersave, GPU busy 7 %, package 94–100 °C; fast profile, built from
 f84b3bc0 (`load.tree`); one process, three runs; raw output and ambient in
 `target/next-content/measure/thumbs-20261126-1709/`):
@@ -572,8 +570,8 @@ Round 6 tests: content 47 unit, protocol 31 (new: the gate, a program finishing 
 into a program window removed, a copy left), term 19 and the rest; components 16 unit and the rest
 (2 ignored measurements); all pass.
 
-Round 6 figures — the summary thumbnails (the measuring lock, 15:30–15:33, quiet by
-`wait-quiet.sh`, one other workstream's rustc at idle priority capped to a core by the hold, load
+Round 6 figures — the summary thumbnails (15:30–15:33, quiet,
+one other workstream's rustc at idle priority capped to a core, load
 4.1–5.9, CPU 2.4 GHz mean powersave, GPU busy 8.7 %; three runs each; raw runs, ambient and tree
 records in `target/next-content/measure/summary-20261126-1528/`):
 
@@ -581,7 +579,7 @@ records in `target/next-content/measure/summary-20261126-1528/`):
 | --- | --- |
 | Content, fast profile, stage double (`load summary_pictures`; `load.tree`: HEAD 26cb1aeb, content and components clean): 200 picture cards of 320 × 180 at zoom 0.36, never built | a summary with the title only 2.3–2.5 µs per card; naming its picture (band, picture pending, fetch asked) 1.6–1.9 µs; each thumbnail landing (bytes applied, decode asked, thumbnail sent, summary encoded again) 14.9–18.9 µs, all 200 in 84–105 ms wall on two workers; a summary encoded again with its thumbnail resident median 1.5–1.6 µs; a worker's decode of a 320 × 240 PNG into its 108 × 81 thumbnail 796–872 µs; 45.6 KiB resident per card (texture and mips), no bytes kept |
 | The same machine, `pictures_landing` for comparison (200 Live pictures of 84 × 63) | 22.4–29.5 µs of Content time per landed picture, 93–108 ms wall |
-| GPU, the Stage's proof (render's clean snapshot of a0be67e7, `stage-proof-dr61` copied to `target/next-content/bins/`, with its tree record), headless 1920 × 1080 busy output and a 1366 × 768 idle one, 1,000 cards and 2,000 links, a pan at 600 px/s, paced at 60 Hz, 15 s, under `hang-watch.sh` | zoom 0.36, summaries with titles only (`pan --zoom 0.36`): GPU per frame p50 1.358 ms [1.354–1.359], p95 4.18 [3.97–4.30], p99 4.60 [4.34–4.63]; Stage compose CPU p50 0.35 ms; 892–896 of 900 frames on time, never two late in a row |
+| GPU, the Stage's proof (render's clean snapshot of a0be67e7, `stage-proof-dr61` copied to `target/next-content/bins/`, with its tree record), headless 1920 × 1080 busy output and a 1366 × 768 idle one, 1,000 cards and 2,000 links, a pan at 600 px/s, paced at 60 Hz, 15 s | zoom 0.36, summaries with titles only (`pan --zoom 0.36`): GPU per frame p50 1.358 ms [1.354–1.359], p95 4.18 [3.97–4.30], p99 4.60 [4.34–4.63]; Stage compose CPU p50 0.35 ms; 892–896 of 900 frames on time, never two late in a row |
 | | zoom 0.36, every summary showing one of 200 distinct pictures of 128² (`images --zoom 0.36 --pictures 200:128`; 146 in view): GPU p50 1.672 ms [1.672–1.682] (+0.31 ms), p95 4.86 [4.80–4.94], p99 5.46 [5.21–5.69]; Stage compose CPU p50 0.40 ms; 892–896 of 900 on time (the same late frames as titles only: the GPU's clock at 150 MHz at those fences, DR-53), never two late in a row |
 
 The proof's stand-in Content draws its picture under the title (`standin/content.rs`), where
@@ -639,7 +637,7 @@ Round 5 tests: content 47 unit, files 6, markdown 3, null_stage 4 (the real Stag
 drag out, nearest-centre builds), protocol 29, term 19 and the rest; components 16 unit, editor
 9, organ 2 and the rest (2 ignored measurements); all pass.
 
-Round 5 figures (the measuring lock, fast profile, reference machine at rest — load 0.5–1.0,
+Round 5 figures (fast profile, reference machine at rest — load 0.5–1.0,
 package 52–64 °C, CPU 0.4–1.4 GHz powersave idle — round-robin before/after, three runs each;
 `target/next-content/measure/term-20261126-0351.txt`, `term-wide-20261126-0352.txt`):
 
@@ -690,7 +688,7 @@ calendar and drives another on the real Stage).
 129 tests and 2 ignored (`cargo test -p lince-content -p lince-components`; the ignored ones are
 measurements).
 
-Measured (the measuring lock, reference machine, debug of the content crates unless said):
+Measured (reference machine, debug of the content crates unless said):
 
 | What | Figure | Conditions |
 | --- | --- | --- |
@@ -709,7 +707,7 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 | An item of 50 parts built | a built-in template 46–53 µs, a composition 55–64 µs (about 1.2×) | the same run |
 | 200 pictures by source landing at once (`World::image_source`; one item, 20 × 10 at 84 × 63; 320 × 240 PNGs) | median 22.5–23.0 µs of Content time per landed picture, from the answer to the decoded version sent and drawn; all 200 sent in 86–90 ms; decoding on two workers | `examples/load pictures_landing`, fast profile, the lock, 22:42; three runs; rustc on about one core, load 2.6–2.8, CPU 2.5–2.9 GHz, GPU busy under 1 %, package 94–99 °C |
 | Typing in a field with a turn-end hook set, and without | median 33.4–37.8 µs (p95 57.3–63.4) with, 35.2–38.5 µs (p95 56.7–64.8) without, per key | the same run |
-| A terminal of 213 × 60 flooded for a second (the double answers frames at 60 Hz) | 58 takes (one per vblank); median 190–193 µs, p95 206–234 µs, max 708–870 µs of Content time per take (take and layout 25–26 µs, encoding and publication 161–164 µs), every row new each take; the program at 30–33 MiB/s. Was 116–120 reads at 2.4–3.0 ms (p95 7.6–14.5 ms) | `examples/load terminal`, fast profile, the lock, 21:12; three runs; measured while others compiled (wait-quiet found no quiet 30 s in 10 min; rustc at about six threads, load 6.5–9.1, CPU 2.8–2.9 GHz powersave, GPU busy 8–12 %, package 93–94 °C) |
+| A terminal of 213 × 60 flooded for a second (the double answers frames at 60 Hz) | 58 takes (one per vblank); median 190–193 µs, p95 206–234 µs, max 708–870 µs of Content time per take (take and layout 25–26 µs, encoding and publication 161–164 µs), every row new each take; the program at 30–33 MiB/s. Was 116–120 reads at 2.4–3.0 ms (p95 7.6–14.5 ms) | `examples/load terminal`, fast profile, 21:12; three runs; measured while others compiled (no quiet 30 s in 10 min; rustc at about six threads, load 6.5–9.1, CPU 2.8–2.9 GHz powersave, GPU busy 8–12 %, package 93–94 °C) |
 | The same terminal idle at its prompt for a second | 0 publications, 0 takes, Content had work at 0 of ~1,000 checks | the same run |
 | One line printed at a time (a one-line scroll) | median 19.0–20.5 µs, p95 22.6–26.1 µs, max 38.3–50.7 µs of Content time per take, frames answered at once; 2 rows copied (the new one and the cursor's) and 58 moved per take | the same run |
 | Key to echo on screen, through the real Stage and Content's loop (an echo thread in place of the program and its pseudo-terminal) | 60 Hz each key just after a vblank: p50 16.7 ms, p95 16.7 ms, mean 16.7 ms; 60 Hz keys at random phases: p50 12.1 ms, p95 20.2 ms, mean 12.2 ms; 144 Hz each key just after a vblank: p50 6.9 ms, p95 7.6 ms, mean 7.0 ms; 144 Hz keys at random phases: p50 6.1 ms, p95 10.5 ms, mean 6.3 ms (a period is 16.7 / 6.9 ms) | `null_stage terminal_echo_latency`, fast profile, null host, the same lock; 150 keys per mode, one run each |
@@ -739,8 +737,8 @@ the Program — can push any request; component crates cannot name `ShellRequest
 
 Round 4: nothing uncommitted at the last commit.
 
-Round 4 figures (the measuring lock; fast profile; reference machine under heavy load from
-other workstreams' builds — wait-quiet found no quiet 30 s in 10 min — rustc at about five
+Round 4 figures (fast profile; reference machine under heavy load from
+other workstreams' builds — no quiet 30 s in 10 min — rustc at about five
 threads, load 13.4–14.6, CPU 2.9 GHz powersave, package 93 °C; three runs each):
 
 | What | Figure |
@@ -766,24 +764,22 @@ Round 3's notes:
 
 ## How to build, test and measure
 
-Always through the shared guard, inside the dev shell (07-workstreams §3–4):
+Inside the dev shell (`nix develop .#interface`):
 
 ```sh
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh content test -p lince-content -p lince-components
+cargo test -p lince-content -p lince-components
 # lint (dependencies' working trees may not lint clean):
-... cargo-guarded.sh content clippy -p lince-content -p lince-components --all-targets --no-deps
+cargo clippy -p lince-content -p lince-components --all-targets --no-deps
 # the demo and the card/keystroke figures:
-... cargo-guarded.sh content run -p lince-content --example headless --profile fast -- --measure
+cargo run -p lince-content --example headless --profile fast -- --measure
 # the relation view and typed-edit figures:
-... cargo-guarded.sh content run -p lince-components --example measure --profile fast
+cargo run -p lince-components --example measure --profile fast
 # the relation view's timeline on the real Stage with the real Dynamics thread:
-... cargo-guarded.sh content test -p lince-components --test null_stage relation_view_timeline -- --ignored --nocapture
+cargo test -p lince-components --test null_stage relation_view_timeline -- --ignored --nocapture
 # the terminal: flood, idle, one-line scroll (the double), and key to echo on the real Stage:
-... cargo-guarded.sh content run -p lince-components --example load --profile fast -- terminal
-... cargo-guarded.sh content test -p lince-components --test null_stage --profile fast --no-run
-#   then, inside the dev shell (the Stage links libxkbcommon), under the lock:
-#   LINCE_HZ=60 <that binary> --ignored --nocapture --test-threads=1 terminal_echo_latency
+cargo run -p lince-components --example load --profile fast -- terminal
+LINCE_HZ=60 cargo test -p lince-components --test null_stage --profile fast -- \
+  --ignored --nocapture --test-threads=1 terminal_echo_latency   # the Stage links libxkbcommon
 ```
 
 `load [name…]` runs only the scenarios whose names contain one of the words (round 4 added
@@ -794,14 +790,14 @@ runs with and without a client; `load composition` runs the three composition sc
 ```sh
 # the terminal's take and encoding on the Content thread, a feeder thread playing the emulator
 # (no components crate, so it builds while a dev-dependency of components does not):
-... cargo-guarded.sh content run -p lince-content --profile fast --example terminal [flood|line|idle|encode]
+cargo run -p lince-content --profile fast --example terminal [flood|line|idle|encode]
 #   encode: full screens back to back, no pacing (for perf); LINCE_TERM_SECS=<s> sets how long
 #   flood and encode run; LINCE_TERM_WIDE=1 prints text across the whole row (12,780 cells);
 #   LINCE_TERM_COPY=1 writes the arena by copies, as the GPU Stage does (the double's
 #   PlainBlock stores word by word, for its readers)
 # a profile of the Content thread (perf is in the nix store; paranoid 2 allows user cycles,
 # not LBR):
-#   run-guarded.sh content /nix/store/*-perf-linux-7.3.4/bin/perf record -e cycles:u -F 25000 \
+#   /nix/store/*-perf-linux-7.3.4/bin/perf record -e cycles:u -F 25000 \
 #     -o target/next-content/tmp/perf/x.data target/next-content/fast/examples/terminal encode
 #   perf report -i ... --sort sym (with --tid <main thread> for flood, which has a feeder)
 ```
@@ -809,8 +805,7 @@ runs with and without a client; `load composition` runs the three composition sc
 The before/after binaries and the tree each was built from are kept in
 `target/next-content/measure/` (`terminal-before`, `terminal-after`, `*.tree`).
 
-Measuring: take `target/.measuring.lock` with `workstream=content <ISO time> <what>`, wait with
-`tools/wait-quiet.sh content`, run three times, report median and spread with the conditions.
+Measuring: on a quiet machine, run three times, report median and spread with the conditions.
 
 The real-Stage tests build `lince-stage` (a dev-dependency); when the Stage's working tree does
 not compile, every test target here waits for it.
@@ -999,8 +994,7 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 ## Next steps after round 4 (kept for reference)
 
 1. **The terminal's encoding** (146–148 µs of a 176–179 µs flood take, loaded machine, against
-   `05b` §8's ~120 µs). Profile `examples/terminal flood` first (`perf record` through
-   `run-guarded.sh`; perf is in the nix store, `perf-linux-7.3.4`). Suspects, in order: the
+   `05b` §8's ~120 µs). Profile `examples/terminal flood` first (`perf record`; perf is in the nix store, `perf-linux-7.3.4`). Suspects, in order: the
    per-row chunk overhead in `encode::publish_item` (owner clones, `inherited_clip`, the glyph-use
    boxes of `glyph_uses_unique`), the stage double's word-by-word arena write (the GPU Stage
    copies with one `memcpy`: measure the encoding without it), the per-glyph table lookup and

@@ -9,6 +9,8 @@ Place a sensor and lamp, bind a typed signal and drive the supported device mode
 
 - [ ] Trigger and clear the sensor in B42. The connected lamp follows the event while the authored glow keeps its configured intensity.
 
+**Laboratory showcase.** Use two occurrences of the same lamp housing. Set the supplied **Lens brightness** input to a constant on one. On the other, bind that input to the functional lamp’s brightness output. Trigger and clear the sensor, then inspect what drives each lens. Keep the pair in the saved workspace for the [powered lamp](072-light-a-lamp-from-a-simulated-power-source.lingua).
+
 ## Implementation references
 
 **Provider handoffs** [030 · Geometry](030-edit-a-chosen-group-of-mesh-copies.lingua) · [016 · Shared Presence](016-query-only-the-authorized-part-of-a-scene.lingua) · [017 · Agent Context](017-give-fiote-the-context-of-a-selection.lingua)

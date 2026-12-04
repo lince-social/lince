@@ -1,26 +1,4 @@
 // non-lean-yet
-// Scope: mod automation, mod habits, struct State, struct Document.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 145, 148, 286,
-//   287, 337, 354, 360, 361, 362, 363, 364, 378, 379, 380, 389, 390, 405, 421, 422, 435, 447, 455,
-//   468, 469, 472, 473, 474, 487, 488, 633, 634, 637, 646, 649, 676, 678, 682, 685, 687, 690, 692,
-//   706, 753, 879, 907, 908, 909, 910, 918, 930, 931, 965, 989, 991, 992, 1006, 1009, 1023, 1028,
-//   1035, 1040, 1049, 1054, 1089, 1093, 1108, 1136, 1141, 1153, 1159, 1175, 1180, 1202, 1246, 1249,
-//   1261.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   125, 469, 488, 606, 1312, 1343, 1346, 1378.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 744, 757,
-//   774, 778, 824, 1065.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 374, 1260.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 125, 469, 488, 606, 1312, 1343, 1346, 1364, 1371, 1378.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on an `Option`
-//   value. Sites 587.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 4.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   97.
 
 mod automation;
 mod habits;
@@ -40,8 +18,12 @@ pub(super) struct State {
 
 impl State {
     fn already_checked(&self, path: &Path, document: &Document) -> bool {
-        self.disk_only && !self.unsaved.contains(path) && self.files.get(path)
-            .is_some_and(|known| known.missing == 0 && known.source == document.source)
+        self.disk_only
+            && !self.unsaved.contains(path)
+            && self
+                .files
+                .get(path)
+                .is_some_and(|known| known.missing == 0 && known.source == document.source)
     }
 
     pub(super) fn pending_deletion(&self) -> bool {
@@ -190,7 +172,8 @@ impl Engine {
         projected.extensions.sort_by(|left, right| {
             (&left.target_slug, &left.namespace).cmp(&(&right.target_slug, &right.namespace))
         });
-        let record_validation = nucleus::performance::Span::new("file-sync-lingua-record-validation");
+        let record_validation =
+            nucleus::performance::Span::new("file-sync-lingua-record-validation");
         let work = serde_json::json!({});
         for record in &mut projected.records {
             nucleus::performance::add("file-sync-lingua-validation-records", 1);
@@ -240,7 +223,10 @@ impl Engine {
         Ok(self.lingua_records(&[uid]).await?.remove(uid))
     }
 
-    async fn lingua_records(&self, uids: &[&str]) -> Result<HashMap<String, ProjectedRecord>, EngineError> {
+    async fn lingua_records(
+        &self,
+        uids: &[&str],
+    ) -> Result<HashMap<String, ProjectedRecord>, EngineError> {
         let pool = &self.store.pool;
         let mut projected = HashMap::new();
         for batch in uids.chunks(128) {
@@ -248,10 +234,16 @@ impl Engine {
             let rows = store::records::get_many(pool, batch).await?;
             let subjects: Vec<_> = rows.iter().map(|row| row.uid.clone()).collect();
             let links = store::assertions::for_subjects(pool, &subjects).await?;
-            let targets: Vec<_> = links.iter().filter_map(|a| a.object_uid.as_deref()).collect();
+            let targets: Vec<_> = links
+                .iter()
+                .filter_map(|a| a.object_uid.as_deref())
+                .collect();
             let object_slugs = store::records::live_slugs_for(pool, &targets).await?;
-            let units: HashSet<_> = links.iter().filter_map(|a| a.unit_uid.as_deref())
-                .chain(rows.iter().filter_map(|r| r.unit_uid.as_deref())).collect();
+            let units: HashSet<_> = links
+                .iter()
+                .filter_map(|a| a.unit_uid.as_deref())
+                .chain(rows.iter().filter_map(|r| r.unit_uid.as_deref()))
+                .collect();
             let concepts: HashMap<String, String> = if units.is_empty() {
                 HashMap::new()
             } else {
@@ -260,29 +252,28 @@ impl Engine {
             };
             let mut by_subject = HashMap::<_, Vec<_>>::new();
             for link in links {
-                by_subject.entry(link.subject_uid.clone()).or_default().push(link);
+                by_subject
+                    .entry(link.subject_uid.clone())
+                    .or_default()
+                    .push(link);
             }
             for row in rows {
                 let source_assertions = by_subject.remove(&row.uid).unwrap_or_default();
                 let mut assertions = Vec::with_capacity(source_assertions.len());
                 for assertion in source_assertions {
                     let object_slug = match &assertion.object_uid {
-                        Some(uid) => Some(
-                            object_slugs
-                                .get(uid)
-                                .cloned()
-                                .ok_or_else(|| {
-                                    invalid(
-                                        "A linked Record needs a slug before it can be written in Lingua",
-                                    )
-                                })?,
-                        ),
+                        Some(uid) => Some(object_slugs.get(uid).cloned().ok_or_else(|| {
+                            invalid(
+                                "A linked Record needs a slug before it can be written in Lingua",
+                            )
+                        })?),
                         None => None,
                     };
                     assertions.push(ProjectedAssertion {
                         object_uri: assertion.object_uri,
                         predicate: assertion.predicate,
-                        identity: row.identity_predicate_uid.as_deref() == Some(&assertion.predicate_uid),
+                        identity: row.identity_predicate_uid.as_deref()
+                            == Some(&assertion.predicate_uid),
                         object_slug,
                         object_uid: assertion.object_uid,
                         quantity: assertion.quantity.map(|quantity| quantity.to_string()),
@@ -318,14 +309,21 @@ impl Engine {
     ) -> Result<Vec<lingua::ProjectedExtension>, EngineError> {
         let mut extensions = Vec::new();
         for batch in records.chunks(256) {
-            let slugs: HashMap<_, _> = batch.iter().filter_map(|record|
-                Some((record.uid.as_str(), record.slug.as_deref()?))).collect();
-            if slugs.is_empty() { continue; }
+            let slugs: HashMap<_, _> = batch
+                .iter()
+                .filter_map(|record| Some((record.uid.as_str(), record.slug.as_deref()?)))
+                .collect();
+            if slugs.is_empty() {
+                continue;
+            }
             let ids: Vec<_> = slugs.keys().copied().collect();
             let values: Vec<(String, String, String)> = store::sqlx::query_as(
                 "SELECT record_uid, namespace, fds FROM record_extension
-                 WHERE record_uid IN (SELECT value FROM json_each(?))"
-            ).bind(serde_json::to_string(&ids)?).fetch_all(&self.store.pool).await?;
+                 WHERE record_uid IN (SELECT value FROM json_each(?))",
+            )
+            .bind(serde_json::to_string(&ids)?)
+            .fetch_all(&self.store.pool)
+            .await?;
             for (uid, namespace, raw) in values {
                 if shared_extension(&namespace) {
                     extensions.push(lingua::ProjectedExtension {
@@ -551,14 +549,20 @@ impl Engine {
         if !scoped {
             return Ok(());
         }
-        let ids: Vec<_> = document.records.iter().map(|record| record.uid.as_str()).collect();
+        let ids: Vec<_> = document
+            .records
+            .iter()
+            .map(|record| record.uid.as_str())
+            .collect();
         let frequencies: Vec<String> = store::sqlx::query_scalar(
             "SELECT record_uid FROM karma_frequency WHERE record_uid IN (SELECT value FROM json_each(?))"
         ).bind(serde_json::to_string(&ids)?).fetch_all(&self.store.pool).await?;
         let frequencies: HashSet<_> = frequencies.into_iter().collect();
         let current = self.lingua_records(&ids).await?;
         for record in &document.records {
-            if frequencies.contains(&record.uid) { continue; }
+            if frequencies.contains(&record.uid) {
+                continue;
+            }
             if let Some(current) = current.get(&record.uid) {
                 let previous = known
                     .and_then(|known| {
@@ -631,7 +635,8 @@ impl Engine {
         let mut report = FileSyncReport::default();
         let directory = std::fs::canonicalize(dir)?;
         let dir = directory.as_path();
-        let directory_key = binding.map(super::DirectorySync::baseline_key)
+        let directory_key = binding
+            .map(super::DirectorySync::baseline_key)
             .unwrap_or_else(|| directory.to_string_lossy().into_owned());
         let origin = binding.map(|item| item.uid.as_str());
         let scope = config.map(|_| (organ, directory_key.as_ref()));
@@ -651,7 +656,10 @@ impl Engine {
         for path in &paths {
             let known = state.files.get(path);
             let parsed = match known.filter(|known| known.source == disk[path]) {
-                Some(known) => Ok(Document { missing: 0, ..known.clone() }),
+                Some(known) => Ok(Document {
+                    missing: 0,
+                    ..known.clone()
+                }),
                 None => self.read_lingua_document(&disk[path], known).await,
             };
             match parsed {
@@ -688,28 +696,45 @@ impl Engine {
                 Err(error) => conflict(&mut report, path, error),
             }
         }
-        let input_preparation = nucleus::performance::Span::new("file-sync-lingua-input-preparation-await");
-        // Resolve only names actually mentioned in this folder. A small directory
-        // should cost the same whether its Cell holds ten Records or a million.
+        let input_preparation =
+            nucleus::performance::Span::new("file-sync-lingua-input-preparation-await");
         let mut references = HashSet::new();
         for document in documents.values() {
             for record in &document.records {
                 references.extend(record.slug.iter().cloned());
-                references.extend(record.assertions.iter().filter_map(|a| a.object_slug.clone()));
+                references.extend(
+                    record
+                        .assertions
+                        .iter()
+                        .filter_map(|a| a.object_slug.clone()),
+                );
             }
             references.extend(document.extensions.iter().map(|e| e.target_slug.clone()));
-            references.extend(document.automation.frequencies.iter().map(|f| f.slug.clone()));
+            references.extend(
+                document
+                    .automation
+                    .frequencies
+                    .iter()
+                    .map(|f| f.slug.clone()),
+            );
             for rule in &document.automation.rules {
-                references.extend([rule.slug.clone(), rule.record_slug.clone(), rule.frequency_slug.clone()]);
+                references.extend([
+                    rule.slug.clone(),
+                    rule.record_slug.clone(),
+                    rule.frequency_slug.clone(),
+                ]);
                 if let Some(source) = &rule.condition
-                    && let Ok(condition) = nucleus::karma::Condition::parse(source) {
+                    && let Ok(condition) = nucleus::karma::Condition::parse(source)
+                {
                     for read in condition.reads_ref() {
                         references.extend(read.slug.split('|').map(str::to_owned));
                     }
                 }
             }
         }
-        let rows: Vec<(String, Option<String>)> = if references.is_empty() { Vec::new() } else {
+        let rows: Vec<(String, Option<String>)> = if references.is_empty() {
+            Vec::new()
+        } else {
             store::sqlx::query_as(
                 "WITH requested(name) AS MATERIALIZED (SELECT value FROM json_each(?1))
                  SELECT r.uid,r.slug FROM requested CROSS JOIN record r ON r.uid=requested.name
@@ -729,8 +754,12 @@ impl Engine {
         let mut duplicate = HashSet::new();
         let mut slugs = HashMap::new();
         for (path, document) in &documents {
-            let rule_uids: HashSet<_> = document.automation.rules.iter()
-                .map(|rule| rule.uid.as_str()).collect();
+            let rule_uids: HashSet<_> = document
+                .automation
+                .rules
+                .iter()
+                .map(|rule| rule.uid.as_str())
+                .collect();
             let entries = document
                 .records
                 .iter()
@@ -771,14 +800,17 @@ impl Engine {
                 }
             }
         }
-        let needs_frequencies = documents.values().any(|document| !document.automation.rules.is_empty());
+        let needs_frequencies = documents
+            .values()
+            .any(|document| !document.automation.rules.is_empty());
         let saved_frequencies: Vec<String> = if needs_frequencies {
             store::sqlx::query_scalar("SELECT record_uid FROM karma_frequency WHERE record_uid IN (SELECT value FROM json_each(?))")
                 .bind(serde_json::to_string(&identities.values().collect::<Vec<_>>())?).fetch_all(&self.store.pool).await?
         } else {
             Vec::new()
         };
-        let frequency_uids: HashSet<_> = saved_frequencies.into_iter()
+        let frequency_uids: HashSet<_> = saved_frequencies
+            .into_iter()
             .chain(documents.values().flat_map(|document| {
                 document
                     .automation
@@ -793,7 +825,9 @@ impl Engine {
             let Some(document) = documents.get_mut(path) else {
                 continue;
             };
-            if !duplicate.contains(path) && state.already_checked(path, document) { continue; }
+            if !duplicate.contains(path) && state.already_checked(path, document) {
+                continue;
+            }
             let validation = async {
                 let _validation = nucleus::performance::Span::new("file-sync-lingua-input-validation-await");
                 if duplicate.contains(path) {
@@ -960,8 +994,13 @@ impl Engine {
                             None,
                         )
                         .await?;
-                        self.apply_lingua_frequencies_as(&document.automation, &mut report, None, origin)
-                            .await
+                        self.apply_lingua_frequencies_as(
+                            &document.automation,
+                            &mut report,
+                            None,
+                            origin,
+                        )
+                        .await
                     })
                     .await;
                 if let Err(error) = result {
@@ -1029,7 +1068,9 @@ impl Engine {
             let Some(mut document) = documents.remove(path) else {
                 continue;
             };
-            if state.already_checked(path, &document) { continue; }
+            if state.already_checked(path, &document) {
+                continue;
+            }
             let disk_changed = state
                 .files
                 .get(path)
@@ -1152,11 +1193,19 @@ impl Engine {
                     automation
                         .rules
                         .retain(|rule| declared.get(&rule.uid).is_none_or(|owner| owner == path));
-                    let ids: Vec<_> = document.records.iter()
-                        .filter(|record| !automation.frequencies.iter().any(|f| f.uid == record.uid))
-                        .map(|r| r.uid.as_str()).collect();
+                    let ids: Vec<_> = document
+                        .records
+                        .iter()
+                        .filter(|record| {
+                            !automation.frequencies.iter().any(|f| f.uid == record.uid)
+                        })
+                        .map(|r| r.uid.as_str())
+                        .collect();
                     let mut current = self.lingua_records(&ids).await?;
-                    let records: Vec<_> = ids.into_iter().filter_map(|uid| current.remove(uid)).collect();
+                    let records: Vec<_> = ids
+                        .into_iter()
+                        .filter_map(|uid| current.remove(uid))
+                        .collect();
                     let extensions = self.lingua_extensions(&records).await?;
                     let changed = records != document.records
                         || automation != document.automation

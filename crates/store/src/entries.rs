@@ -263,7 +263,6 @@ pub async fn create(
     if input.request_id.trim().is_empty() {
         return Err(protocol("entry needs a request id"));
     }
-    // Hold the write lock from the replay check through the revision insert.
     let mut tx = write_tx(pool).await?;
     if let Some(existing) = lookup(&mut *tx, BY_REQUEST, input.request_id).await? {
         return Ok(EntryCommit::Replayed(existing));

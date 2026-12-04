@@ -114,7 +114,6 @@ impl Reader {
                 resource.title.clone(),
             ));
         }
-        // PDFium consumed the reader, so the buffered fallback needs a fresh one.
         let mut source = RangeReader::open(library, resource)?;
         if source.len() > MAX_FILE_BYTES {
             return Err(format!(
@@ -168,8 +167,6 @@ impl Reader {
         if signature.starts_with(ZIP_MAGIC) {
             return Ok(Self::from_epub(Epub::from_reader(file)?, title));
         }
-        // Reject a large file before reading it. The bounded read also covers a
-        // file that grows after this check, and `from_bytes` rejects the extra byte.
         if metadata.len() > MAX_FILE_BYTES {
             return Err(file_too_large());
         }

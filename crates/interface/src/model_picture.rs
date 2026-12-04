@@ -40,14 +40,18 @@ fn bounds(model: &ModelAsset) -> Option<([f32; 2], [f32; 2])> {
         let level = m.data.levels.first()?;
         let (a, b) = (level.indices.0 as usize, level.indices.1 as usize);
         for &i in m.data.indices.get(a..b)? {
-            let v = m.data.vertices.get(level.first_vertex as usize + i as usize)?;
+            let v = m
+                .data
+                .vertices
+                .get(level.first_vertex as usize + i as usize)?;
             for k in 0..2 {
                 lo[k] = lo[k].min(v.pos[k]);
                 hi[k] = hi[k].max(v.pos[k]);
             }
         }
     }
-    (lo.iter().chain(&hi).all(|v| v.is_finite()) && hi[0] > lo[0] && hi[1] > lo[1]).then_some((lo, hi))
+    (lo.iter().chain(&hi).all(|v| v.is_finite()) && hi[0] > lo[0] && hi[1] > lo[1])
+        .then_some((lo, hi))
 }
 
 /// A model's size seen from above, in canvas units at `scale`: what its element is placed at.
@@ -65,21 +69,50 @@ pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
     let fit = longest.clamp(PICTURE_MIN as f32, PICTURE_MAX as f32) / size[0].max(size[1]);
     let px = size.map(|s| ((s * fit).round() as u32).clamp(PICTURE_MIN, PICTURE_MAX));
     let (width, height) = (px[0], px[1]);
-    let to_px = [width as f32 / (hi[0] - lo[0]), height as f32 / (hi[1] - lo[1])];
+    let to_px = [
+        width as f32 / (hi[0] - lo[0]),
+        height as f32 / (hi[1] - lo[1]),
+    ];
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
     let mut depth = vec![f32::NEG_INFINITY; width as usize * height as usize];
     let light = Vec3::new(LIGHT[0], LIGHT[1], LIGHT[2]).normalize_or_zero();
-    let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    let edge = |a: [f32; 3], b: [f32; 3], x: f32, y: f32| {
+        (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
+    };
     for m in &model.meshes {
         let material = model.materials.get(m.material);
-        let (lit, base) = material.map_or((true, [0.8, 0.8, 0.8]), |mat| (mat.lit, [mat.colour[0], mat.colour[1], mat.colour[2]]));
-        let Some(level) = m.data.levels.first() else { continue };
+        let (lit, base) = material.map_or((true, [0.8, 0.8, 0.8]), |mat| {
+            (mat.lit, [mat.colour[0], mat.colour[1], mat.colour[2]])
+        });
+        let Some(level) = m.data.levels.first() else {
+            continue;
+        };
         let first = level.first_vertex as usize;
-        let Some(indices) = m.data.indices.get(level.indices.0 as usize..level.indices.1 as usize) else { continue };
+        let Some(indices) = m
+            .data
+            .indices
+            .get(level.indices.0 as usize..level.indices.1 as usize)
+        else {
+            continue;
+        };
         for t in indices.chunks_exact(3) {
-            let Some(vs) = t.iter().map(|&i| m.data.vertices.get(first + i as usize)).collect::<Option<Vec<_>>>() else { continue };
-            // Seen from above: x across, y down the picture, the height nearest.
-            let p: Vec<[f32; 3]> = vs.iter().map(|v| [(v.pos[0] - lo[0]) * to_px[0], (v.pos[1] - lo[1]) * to_px[1], v.pos[2]]).collect();
+            let Some(vs) = t
+                .iter()
+                .map(|&i| m.data.vertices.get(first + i as usize))
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            let p: Vec<[f32; 3]> = vs
+                .iter()
+                .map(|v| {
+                    [
+                        (v.pos[0] - lo[0]) * to_px[0],
+                        (v.pos[1] - lo[1]) * to_px[1],
+                        v.pos[2],
+                    ]
+                })
+                .collect();
             let (a, b, c) = (p[0], p[1], p[2]);
             let area = edge(a, b, c[0], c[1]);
             if !area.is_finite() || area.abs() < 1e-6 {
@@ -87,9 +120,22 @@ pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
             }
             let colour = |k: usize| {
                 let v = vs[k];
-                let tint = [v.colour & 0xFF, (v.colour >> 8) & 0xFF, (v.colour >> 16) & 0xFF].map(|c| c as f32 / 255.0);
-                let shade = if lit { AMBIENT + (1.0 - AMBIENT) * oct_decode(v.normal).dot(light).max(0.0) } else { 1.0 };
-                [base[0] * tint[0] * shade, base[1] * tint[1] * shade, base[2] * tint[2] * shade]
+                let tint = [
+                    v.colour & 0xFF,
+                    (v.colour >> 8) & 0xFF,
+                    (v.colour >> 16) & 0xFF,
+                ]
+                .map(|c| c as f32 / 255.0);
+                let shade = if lit {
+                    AMBIENT + (1.0 - AMBIENT) * oct_decode(v.normal).dot(light).max(0.0)
+                } else {
+                    1.0
+                };
+                [
+                    base[0] * tint[0] * shade,
+                    base[1] * tint[1] * shade,
+                    base[2] * tint[2] * shade,
+                ]
             };
             let (ca, cb, cc) = (colour(0), colour(1), colour(2));
             let x0 = a[0].min(b[0]).min(c[0]).floor().clamp(0.0, width as f32) as u32;
@@ -107,12 +153,17 @@ pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
                     }
                     let z = a[2] * u + b[2] * v + c[2] * w;
                     let k = y as usize * width as usize + x as usize;
-                    let Some(nearest) = depth.get_mut(k) else { continue };
+                    let Some(nearest) = depth.get_mut(k) else {
+                        continue;
+                    };
                     if z > *nearest {
                         *nearest = z;
-                        let Some(out) = rgba.get_mut(k * 4..k * 4 + 4) else { continue };
+                        let Some(out) = rgba.get_mut(k * 4..k * 4 + 4) else {
+                            continue;
+                        };
                         for (o, i) in out.iter_mut().zip(0..3usize) {
-                            *o = ((ca[i] * u + cb[i] * v + cc[i] * w).clamp(0.0, 1.0) * 255.0).round() as u8;
+                            *o = ((ca[i] * u + cb[i] * v + cc[i] * w).clamp(0.0, 1.0) * 255.0)
+                                .round() as u8;
                         }
                         out[3] = 255;
                     }
@@ -120,9 +171,12 @@ pub fn draw(model: &ModelAsset, longest: f32) -> Result<Arc<[u8]>, String> {
             }
         }
     }
-    let image = image::RgbaImage::from_raw(width, height, rgba).ok_or("The picture could not be made.")?;
+    let image =
+        image::RgbaImage::from_raw(width, height, rgba).ok_or("The picture could not be made.")?;
     let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(image).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
     Ok(png.into_inner().into())
 }
 
@@ -131,20 +185,35 @@ fn file(assets: &Path, asset: &str) -> Option<PathBuf> {
     if !lince_scene::spatial::is_asset_id(asset) {
         return None;
     }
-    ["glb", "gltf"].into_iter().map(|e| assets.join(asset).join(format!("source.{e}"))).find(|p| p.is_file())
+    ["glb", "gltf"]
+        .into_iter()
+        .map(|e| assets.join(asset).join(format!("source.{e}")))
+        .find(|p| p.is_file())
 }
 
 /// Whether the canvas shows its workspace flat.
 fn flat(w: &mut World) -> bool {
-    let Some(p) = w.ext::<crate::store::Placing>() else { return true };
+    let Some(p) = w.ext::<crate::store::Placing>() else {
+        return true;
+    };
     let canvas = p.canvas.get();
-    !w.get(p.workspace.model().spatial).get(&canvas).copied().unwrap_or(false)
+    !w.get(p.workspace.model().spatial)
+        .get(&canvas)
+        .copied()
+        .unwrap_or(false)
 }
 
 /// Declares model `item` (asset `asset`, of folder `assets`, its element `size` units): its
 /// picture from above, drawn on a worker at about a px a unit, filling the element while the
 /// canvas is flat.
-pub fn declare(w: &mut World, item: ItemId, title: &str, assets: PathBuf, asset: &str, size: [f32; 2]) {
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    title: &str,
+    assets: PathBuf,
+    asset: &str,
+    size: [f32; 2],
+) {
     let longest = size[0].max(size[1]);
     let kept = w.kept_scope(item);
     let picture = w.within(kept, |w| w.signal(None::<ImageKey>));
@@ -168,12 +237,33 @@ pub fn declare(w: &mut World, item: ItemId, title: &str, assets: PathBuf, asset:
         item,
         title,
         Rc::new(move |w: &mut World, _item, root| {
-            w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+            w.set_layout(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+            );
             look::keyed(
                 w,
                 root,
-                move |w| if flat(w) { w.get(picture).into_iter().collect() } else { Vec::new() },
-                |w, parent, key: &ImageKey| w.image(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), lince_content::style::Visual::NONE, *key, ImageFit::Contain),
+                move |w| {
+                    if flat(w) {
+                        w.get(picture).into_iter().collect()
+                    } else {
+                        Vec::new()
+                    }
+                },
+                |w, parent, key: &ImageKey| {
+                    w.image(
+                        parent,
+                        LayoutStyle::default()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fill(1.0)),
+                        lince_content::style::Visual::NONE,
+                        *key,
+                        ImageFit::Contain,
+                    )
+                },
             );
         }),
     );
@@ -190,13 +280,20 @@ mod tests {
     fn the_sculpture_seen_from_above() {
         let bytes = include_bytes!("../fixtures/showoff.glb");
         let size = footprint(bytes, 100.0).expect("its footprint");
-        assert!((size[0] - 260.0).abs() < 0.5 && (size[1] - 260.0).abs() < 0.5, "{size:?}");
+        assert!(
+            (size[0] - 260.0).abs() < 0.5 && (size[1] - 260.0).abs() < 0.5,
+            "{size:?}"
+        );
         let model = lince_world::model::import(bytes, None).expect("imports");
         let png = draw(&model, 260.0).expect("draws");
         let image = image::load_from_memory(&png).expect("a PNG").to_rgba8();
         assert_eq!(image.dimensions(), (260, 260));
         let at = |x, y| image.get_pixel(x, y).0;
-        assert_eq!(at(130, 130), [255, 218, 124, 255], "the yellow top, unlit, in sRGB");
+        assert_eq!(
+            at(130, 130),
+            [255, 218, 124, 255],
+            "the yellow top, unlit, in sRGB"
+        );
         assert_eq!(at(5, 5), [118, 211, 237, 255], "the cyan base");
         assert_eq!(at(130, 20), [206, 160, 247, 255], "the violet diamond");
     }

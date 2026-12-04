@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: fn endpoint_builder, fn configured_relays, mod tests.
-// BeautifulRust (baseline lines):
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 52.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 153.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 89, 90, 129, 161, 163, 170.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 52.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 24.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   24.
 
 use crate::EngineError;
 use iroh::RelayUrl;
@@ -57,11 +44,20 @@ pub fn configured_relays(fields: Option<&Value>) -> Result<Vec<RelayUrl>, Engine
     let mut relays = Vec::with_capacity(values.len());
     for value in values {
         let text = value.as_str().ok_or_else(invalid)?;
-        if text.len() > 1024 || text.chars().any(|ch| ch.is_whitespace() || ch.is_control() || ch == '\\') {
+        if text.len() > 1024
+            || text
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '\\')
+        {
             return Err(invalid());
         }
         let (scheme, authority) = text.split_once("://").ok_or_else(invalid)?;
-        if !scheme.eq_ignore_ascii_case("https") || authority.contains('@') || authority.split_once('/').is_some_and(|(_, path)| !path.is_empty()) {
+        if !scheme.eq_ignore_ascii_case("https")
+            || authority.contains('@')
+            || authority
+                .split_once('/')
+                .is_some_and(|(_, path)| !path.is_empty())
+        {
             return Err(invalid());
         }
         let relay: RelayUrl = text.parse().map_err(|_| invalid())?;
@@ -222,9 +218,10 @@ mod tests {
         client: &iroh::Endpoint,
         addr: iroh::EndpointAddr,
     ) -> (iroh::endpoint::Connection, iroh::endpoint::Connection) {
-        let (connection, incoming) = tokio::join!(client.connect(addr, b"lince-relay-test"), async {
-            server.accept().await.unwrap().await.unwrap()
-        });
+        let (connection, incoming) =
+            tokio::join!(client.connect(addr, b"lince-relay-test"), async {
+                server.accept().await.unwrap().await.unwrap()
+            });
         let connection = connection.unwrap();
         let bytes = vec![91u8; 8192];
         let (mut send, mut receive) = connection.open_bi().await.unwrap();

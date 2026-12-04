@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: const MAX_SECONDS, const MAX_SAMPLES, struct Clip, fn valid_path.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 55.
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   read:original (87).
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites apply: String
-//   (174), list: String (71), open: String (31), read: String (87), save_recording: String (154).
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (134).
 
 use lince_media_components::dsp::Effects;
 use std::path::{Path, PathBuf};
@@ -199,7 +190,6 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-// The Sound Area Castle filters its own list (`lince_media_components::area`), which cannot name this crate.
 #[allow(dead_code)]
 pub fn suggestions<'a>(paths: &'a [String], query: &str) -> Vec<&'a str> {
     let query = query.trim();

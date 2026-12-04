@@ -22,9 +22,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 
+use lince_boards::threads::drafts::SavedDraft;
 use lince_content::reactive::RtExt;
 use lince_content::world::World;
-use lince_boards::threads::drafts::SavedDraft;
 use serde_json::{Value as J, json};
 
 /// The drafts' file, in the data directory.
@@ -52,11 +52,20 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<SavedDraft>, String> {
     if v.get("version").and_then(J::as_u64) != Some(VERSION) {
         return Err("the file is of another version".into());
     }
-    let list = v.get("drafts").and_then(J::as_array).ok_or("the file has no drafts list")?;
+    let list = v
+        .get("drafts")
+        .and_then(J::as_array)
+        .ok_or("the file has no drafts list")?;
     list.iter()
         .map(|d| {
-            let thread = d.get("thread").and_then(J::as_u64).ok_or("a draft has no thread")?;
-            let text = d.get("text").and_then(J::as_str).ok_or("a draft has no text")?;
+            let thread = d
+                .get("thread")
+                .and_then(J::as_u64)
+                .ok_or("a draft has no thread")?;
+            let text = d
+                .get("text")
+                .and_then(J::as_str)
+                .ok_or("a draft has no text")?;
             let mentions = d
                 .get("mentions")
                 .and_then(J::as_array)
@@ -64,14 +73,29 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<SavedDraft>, String> {
                 .iter()
                 .map(|m| match m.as_array().map(Vec::as_slice) {
                     Some([a, b, r]) => match (a.as_u64(), b.as_u64(), r.as_u64()) {
-                        (Some(a), Some(b), Some(r)) if a <= u64::from(u32::MAX) && b <= u64::from(u32::MAX) => Ok((a as u32, b as u32, r)),
+                        (Some(a), Some(b), Some(r))
+                            if a <= u64::from(u32::MAX) && b <= u64::from(u32::MAX) =>
+                        {
+                            Ok((a as u32, b as u32, r))
+                        }
                         _ => Err("a mention does not read"),
                     },
                     _ => Err("a mention does not read"),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let parts = d.get("parts").and_then(J::as_array).ok_or("a draft has no parts list")?.iter().map(|p| p.as_str().map(str::to_string).ok_or("a part does not read")).collect::<Result<Vec<_>, _>>()?;
-            Ok(SavedDraft { thread, text: Arc::from(text), mentions, parts })
+            let parts = d
+                .get("parts")
+                .and_then(J::as_array)
+                .ok_or("a draft has no parts list")?
+                .iter()
+                .map(|p| p.as_str().map(str::to_string).ok_or("a part does not read"))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(SavedDraft {
+                thread,
+                text: Arc::from(text),
+                mentions,
+                parts,
+            })
         })
         .collect::<Result<Vec<_>, &str>>()
         .map_err(str::to_string)
@@ -103,17 +127,19 @@ impl Writer {
     /// Starts the writer for `path`; `lower` runs first on its thread.
     pub fn spawn(path: PathBuf, lower: Box<dyn FnOnce() + Send>) -> io::Result<Writer> {
         let (tx, rx) = mpsc::channel::<Vec<SavedDraft>>();
-        std::thread::Builder::new().name("thread-drafts".into()).spawn(move || {
-            lower();
-            while let Ok(mut drafts) = rx.recv() {
-                while let Ok(newer) = rx.try_recv() {
-                    drafts = newer;
+        std::thread::Builder::new()
+            .name("thread-drafts".into())
+            .spawn(move || {
+                lower();
+                while let Ok(mut drafts) = rx.recv() {
+                    while let Ok(newer) = rx.try_recv() {
+                        drafts = newer;
+                    }
+                    if let Err(e) = write_atomically(&path, &encode(&drafts)) {
+                        eprintln!("lince-interface: the threads' drafts could not be saved: {e}");
+                    }
                 }
-                if let Err(e) = write_atomically(&path, &encode(&drafts)) {
-                    eprintln!("lince-interface: the threads' drafts could not be saved: {e}");
-                }
-            }
-        })?;
+            })?;
         Ok(Writer { tx })
     }
 
@@ -127,11 +153,18 @@ impl Writer {
 fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
-    let dir = path.parent().ok_or_else(|| io::Error::other("the file has no directory"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("the file has no directory"))?;
     std::fs::create_dir_all(dir)?;
     let tmp = path.with_extension("json.tmp");
     {
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }
@@ -143,7 +176,9 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// them through `writer` whenever they change, at most every 250 ms. Without a writer (the file
 /// could not be read, or no data directory) nothing is saved. Call after `boards::install`.
 pub fn keep(w: &mut World, saved: Result<Vec<SavedDraft>, String>, writer: Option<Writer>) {
-    let Some(b) = w.ext::<crate::boards::Installed>() else { return };
+    let Some(b) = w.ext::<crate::boards::Installed>() else {
+        return;
+    };
     let drafts = b.boards.drafts();
     let writer = match saved {
         Ok(saved) => {
@@ -158,7 +193,6 @@ pub fn keep(w: &mut World, saved: Result<Vec<SavedDraft>, String>, writer: Optio
         }
     };
     let Some(writer) = writer else { return };
-    // The revision last saved (the restored drafts need no saving) and whether a save waits.
     let last = Rc::new(Cell::new(w.peek(drafts.revision).unwrap_or(0)));
     let waiting = Rc::new(Cell::new(false));
     let root = w.rt.root();
@@ -169,7 +203,12 @@ pub fn keep(w: &mut World, saved: Result<Vec<SavedDraft>, String>, writer: Optio
                 return;
             }
             waiting.set(true);
-            let (drafts, last, waiting, writer) = (drafts.clone(), last.clone(), waiting.clone(), writer.clone());
+            let (drafts, last, waiting, writer) = (
+                drafts.clone(),
+                last.clone(),
+                waiting.clone(),
+                writer.clone(),
+            );
             w.after(EVERY_NS, move |w| {
                 waiting.set(false);
                 let rev = w.peek(drafts.revision).unwrap_or(0);
@@ -187,8 +226,12 @@ mod tests {
     use super::*;
 
     fn draft(thread: u64, text: &str) -> SavedDraft {
-        // A part as the boards send it: a saved draft whose part does not read is not restored.
-        SavedDraft { thread, text: Arc::from(text), mentions: vec![(0, 3, 42)], parts: vec![r#"{"kind":"text","text":"a note"}"#.into()] }
+        SavedDraft {
+            thread,
+            text: Arc::from(text),
+            mentions: vec![(0, 3, 42)],
+            parts: vec![r#"{"kind":"text","text":"a note"}"#.into()],
+        }
     }
 
     #[test]
@@ -196,8 +239,17 @@ mod tests {
         let drafts = vec![draft(7, "Ana, about the plan"), draft(9, "")];
         assert_eq!(decode(&encode(&drafts)), Ok(drafts));
         assert!(decode(b"not json").is_err());
-        assert!(decode(br#"{"version":2,"drafts":[]}"#).is_err(), "another version");
-        assert!(decode(br#"{"version":1,"drafts":[{"thread":1,"text":"a","mentions":[[0]],"parts":[]}]}"#).is_err(), "one bad entry");
+        assert!(
+            decode(br#"{"version":2,"drafts":[]}"#).is_err(),
+            "another version"
+        );
+        assert!(
+            decode(
+                br#"{"version":1,"drafts":[{"thread":1,"text":"a","mentions":[[0]],"parts":[]}]}"#
+            )
+            .is_err(),
+            "one bad entry"
+        );
     }
 
     #[test]
@@ -209,20 +261,32 @@ mod tests {
         let drafts = vec![draft(3, "hello")];
         write_atomically(&path, &encode(&drafts)).expect("written");
         assert_eq!(read(&path), Ok(drafts));
-        assert_eq!(std::fs::metadata(&path).expect("the file").permissions().mode() & 0o777, 0o600, "owner-only (T85)");
+        assert_eq!(
+            std::fs::metadata(&path)
+                .expect("the file")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600,
+            "owner-only (T85)"
+        );
         std::fs::create_dir(dir.path().join("dir.json")).expect("a directory");
-        assert!(read(&dir.path().join("dir.json")).is_err(), "not a regular file");
+        assert!(
+            read(&dir.path().join("dir.json")).is_err(),
+            "not a regular file"
+        );
     }
 
     /// Restored at start, then saved once for a burst of changes, at most every 250 ms, through
     /// the writer; a file that does not read saves nothing and says so.
     #[test]
     fn drafts_are_restored_and_a_burst_of_changes_is_saved_once() {
-        use lince_content::harness::{StageDouble, headless_content};
         use lince_boards::threads::drafts::Draft;
+        use lince_content::harness::{StageDouble, headless_content};
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join(FILE);
-        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts"))
+            .expect("content");
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
         crate::boards::install(d.w(), 0);
         let writer = Writer::spawn(path.clone(), Box::new(|| {})).expect("the writer");
@@ -231,12 +295,31 @@ mod tests {
         assert_eq!(&*b.boards.drafts().get(5).text, "kept", "restored");
         d.pump();
         assert!(!path.exists(), "the restored drafts need no saving");
-        // A burst: three changes in one turn and one more the next.
         for text in ["a", "ab", "abc"] {
-            b.boards.drafts().put(d.w(), 6, Draft { text: Arc::from(text), ..Draft::default() }).expect("kept");
+            b.boards
+                .drafts()
+                .put(
+                    d.w(),
+                    6,
+                    Draft {
+                        text: Arc::from(text),
+                        ..Draft::default()
+                    },
+                )
+                .expect("kept");
         }
         d.pump();
-        b.boards.drafts().put(d.w(), 6, Draft { text: Arc::from("abcd"), ..Draft::default() }).expect("kept");
+        b.boards
+            .drafts()
+            .put(
+                d.w(),
+                6,
+                Draft {
+                    text: Arc::from("abcd"),
+                    ..Draft::default()
+                },
+            )
+            .expect("kept");
         d.pump();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let saved = loop {
@@ -246,24 +329,49 @@ mod tests {
             {
                 break s;
             }
-            assert!(std::time::Instant::now() < deadline, "saved within the period");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "saved within the period"
+            );
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
-        assert_eq!(saved.iter().map(|x| x.thread).collect::<Vec<_>>(), [5, 6], "both threads' drafts, by thread");
-        // A file that does not read: kept, nothing saved, a notice.
+        assert_eq!(
+            saved.iter().map(|x| x.thread).collect::<Vec<_>>(),
+            [5, 6],
+            "both threads' drafts, by thread"
+        );
         std::fs::write(&path, b"broken").expect("broken");
-        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts"))
+            .expect("content");
         let mut d = StageDouble::new(c, block, [800.0, 480.0]);
         crate::boards::install(d.w(), 0);
         let notices = d.w().notices.len();
-        keep(d.w(), read(&path), Some(Writer::spawn(path.clone(), Box::new(|| {})).expect("the writer")));
+        keep(
+            d.w(),
+            read(&path),
+            Some(Writer::spawn(path.clone(), Box::new(|| {})).expect("the writer")),
+        );
         assert_eq!(d.w().notices.len(), notices + 1, "said once");
         let b = d.w().ext::<crate::boards::Installed>().expect("installed");
-        b.boards.drafts().put(d.w(), 8, Draft { text: Arc::from("new"), ..Draft::default() }).expect("kept");
+        b.boards
+            .drafts()
+            .put(
+                d.w(),
+                8,
+                Draft {
+                    text: Arc::from("new"),
+                    ..Draft::default()
+                },
+            )
+            .expect("kept");
         for _ in 0..20 {
             d.pump();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(std::fs::read(&path).expect("the file"), b"broken", "kept untouched");
+        assert_eq!(
+            std::fs::read(&path).expect("the file"),
+            b"broken",
+            "kept untouched"
+        );
     }
 }

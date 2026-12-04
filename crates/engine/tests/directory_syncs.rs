@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn save, fn write_record, fn wait_for, fn origins.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 102.
 
 use engine::{
     Engine,
@@ -138,17 +134,26 @@ async fn independent_folders_keep_edits_deletes_and_origins_separate() {
         std::fs::read_to_string(&institute_file).is_ok_and(|text| text.contains("Edited in Lince."))
     })
     .await;
-    // The export above and the nested import are separate files in the same pass.
-    // Observe both directions before starting the deletion.
     let imported = tokio::time::timeout(Duration::from_secs(14), async {
         loop {
-            if store::records::get(&engine.store.pool, &uid).await.unwrap().unwrap().body == "Edited on disk.\n" {
+            if store::records::get(&engine.store.pool, &uid)
+                .await
+                .unwrap()
+                .unwrap()
+                .body
+                == "Edited on disk.\n"
+            {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
-    }).await;
-    assert!(imported.is_ok(), "nested import timed out: {:?}", engine.directory_sync_statuses().await.unwrap());
+    })
+    .await;
+    assert!(
+        imported.is_ok(),
+        "nested import timed out: {:?}",
+        engine.directory_sync_statuses().await.unwrap()
+    );
 
     std::fs::remove_file(&source).unwrap();
     tokio::time::timeout(Duration::from_secs(14), async {
@@ -233,19 +238,22 @@ async fn editing_an_origin_requires_an_existing_sync_and_failed_creation_is_atom
     );
 }
 
-
 #[tokio::test]
 async fn a_new_cell_has_no_directories_and_missing_intervals_default_to_five_seconds() {
     let engine = Engine::open_memory().await.unwrap();
     let configured: i64 = store::sqlx::query_scalar("SELECT count(*) FROM directory_sync")
-        .fetch_one(&engine.store.pool).await.unwrap();
+        .fetch_one(&engine.store.pool)
+        .await
+        .unwrap();
     assert_eq!(configured, 0);
     let legacy: i64 = store::sqlx::query_scalar(
         "SELECT count(*) FROM record_extension WHERE namespace='lince.file_sync' AND json_extract(fds,'$.enabled')=1",
     ).fetch_one(&engine.store.pool).await.unwrap();
-    let feeds: i64 = store::sqlx::query_scalar(
-        "SELECT count(*) FROM organ_contact WHERE sync_in OR sync_out",
-    ).fetch_one(&engine.store.pool).await.unwrap();
+    let feeds: i64 =
+        store::sqlx::query_scalar("SELECT count(*) FROM organ_contact WHERE sync_in OR sync_out")
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap();
     assert_eq!((legacy, feeds), (0, 0));
     let old = json!({"uid":"notes", "name":"Notes", "path":"/notes", "protein":null,
         "format":"lingua", "enabled":true});
@@ -254,12 +262,42 @@ async fn a_new_cell_has_no_directories_and_missing_intervals_default_to_five_sec
     let dir = tempfile::tempdir().unwrap();
     settings.path = dir.path().to_string_lossy().into_owned();
     settings.interval_secs = 0;
-    assert!(engine.act(Action::DirectorySync { request: Request::Save {
-        settings: settings.clone(), create: true } }, None).await.is_err());
+    assert!(
+        engine
+            .act(
+                Action::DirectorySync {
+                    request: Request::Save {
+                        settings: settings.clone(),
+                        create: true
+                    }
+                },
+                None
+            )
+            .await
+            .is_err()
+    );
     settings.interval_secs = 17;
-    engine.act(Action::DirectorySync { request: Request::Save { settings, create: true } }, None)
-        .await.unwrap();
-    let saved: String = store::sqlx::query_scalar("SELECT settings FROM directory_sync WHERE uid='notes'")
-        .fetch_one(&engine.store.pool).await.unwrap();
-    assert_eq!(serde_json::from_str::<DirectorySync>(&saved).unwrap().interval_secs, 17);
+    engine
+        .act(
+            Action::DirectorySync {
+                request: Request::Save {
+                    settings,
+                    create: true,
+                },
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let saved: String =
+        store::sqlx::query_scalar("SELECT settings FROM directory_sync WHERE uid='notes'")
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        serde_json::from_str::<DirectorySync>(&saved)
+            .unwrap()
+            .interval_secs,
+        17
+    );
 }

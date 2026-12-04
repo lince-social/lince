@@ -11,6 +11,7 @@ description = "The running Lince Cell: engine, wire and every supervisor that ke
 name = "cell"
 
 [features]
+measure = ["engine/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
 default = []
 instinct = ["engine/instinct"]
 

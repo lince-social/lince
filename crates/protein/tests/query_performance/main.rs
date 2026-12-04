@@ -1,3 +1,7 @@
+//! File-backed query attribution: a measurement, built only with `--features measure`.
+
+#![cfg(feature = "measure")]
+
 mod fixture;
 mod linux_io;
 #[path = "../support/process_cpu.rs"]

@@ -3,13 +3,22 @@ use super::*;
 /// The foods of the plan and the catalogue, then the selected food: its bounds, acquisition,
 /// prices, pantry and composition.
 pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
-    field(view, state, "search", "Search food preparations", &state.search);
+    field(
+        view,
+        state,
+        "search",
+        "Search food preparations",
+        &state.search,
+    );
     view.row(|r| r.button("Search", Operation::Search));
     view.label("Selected foods");
     for food in &state.config.foods {
         view.row(|r| {
-            r.choice(food_label(state, &food.food), Operation::Select(food.food.clone()),
-                state.selected_food.as_deref() == Some(food.food.as_str()));
+            r.choice(
+                food_label(state, &food.food),
+                Operation::Select(food.food.clone()),
+                state.selected_food.as_deref() == Some(food.food.as_str()),
+            );
             r.button("Remove", Operation::Remove(food.food.clone()));
         });
     }
@@ -17,12 +26,23 @@ pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
         let query = state.search.to_lowercase();
         for item in items
             .iter()
-            .filter(|v| v["label"].as_str().unwrap_or_default().to_lowercase().contains(&query))
+            .filter(|v| {
+                v["label"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .contains(&query)
+            })
             .take(30)
         {
             if let Some(uid) = item["uid"].as_str() {
-                view.row(|r| r.choice(item["label"].as_str().unwrap_or(uid), Operation::Select(uid.into()),
-                    state.selected_food.as_deref() == Some(uid)));
+                view.row(|r| {
+                    r.choice(
+                        item["label"].as_str().unwrap_or(uid),
+                        Operation::Select(uid.into()),
+                        state.selected_food.as_deref() == Some(uid),
+                    )
+                });
             }
         }
         view.label("Showing up to 30 matches. Search to narrow the catalogue.");
@@ -35,7 +55,12 @@ pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
         return;
     };
     view.label(format!("Preparation: {}", food_label(state, id)));
-    view.row(|r| r.button("Food composition and source", Operation::Reference(id.into())));
+    view.row(|r| {
+        r.button(
+            "Food composition and source",
+            Operation::Reference(id.into()),
+        )
+    });
     view.label("All amounts below are usable grams in this exact preparation. Maximum zero excludes a food; equal minimum and maximum fix its amount. Weekly bounds use seven-day blocks from the start date; a partial block is prorated.");
     for (period, name, caption) in [
         (Period::Day, "day", "Per day"),
@@ -48,33 +73,62 @@ pub(super) fn foods(view: &mut Page, state: &DemeterCastle) {
             .find(|b| b.period == period)
             .map(|b| b.bounds.clone())
             .unwrap_or_default();
-        field(view, state,
+        field(
+            view,
+            state,
             &format!("food:{id}:{name}:lower"),
             &format!("{caption} — minimum g"),
             number(bounds.lower),
         );
-        field(view, state,
+        field(
+            view,
+            state,
             &format!("food:{id}:{name}:upper"),
             &format!("{caption} — maximum g"),
             number(bounds.upper),
         );
     }
-    field(view, state,
+    field(
+        view,
+        state,
         &format!("food:{id}:volume"),
         "Measured volume (mL per usable g; optional)",
         number(food.volume_ml_per_g),
     );
     view.row(|r| {
-        r.choice("Use supermarket", Operation::Acquire(Acquisition::Buy), food.acquisition == Acquisition::Buy);
-        r.choice("Plan growing", Operation::Acquire(Acquisition::Grow), food.acquisition == Acquisition::Grow);
+        r.choice(
+            "Use supermarket",
+            Operation::Acquire(Acquisition::Buy),
+            food.acquisition == Acquisition::Buy,
+        );
+        r.choice(
+            "Plan growing",
+            Operation::Acquire(Acquisition::Grow),
+            food.acquisition == Acquisition::Grow,
+        );
     });
     view.label(format!("Acquisition: {:?}", food.acquisition));
     let excluded = food
         .bounds
         .iter()
         .any(|b| b.period == Period::Day && b.bounds.upper.is_some_and(|u| u.to_f64() == 0.0));
-    view.row(|r| r.button(if excluded { "Allow this food" } else { "Exclude this food" }, Operation::Exclude(!excluded)));
-    field(view, state, &format!("food:{id}:fixed"), "Fixed daily amount (g)", "");
+    view.row(|r| {
+        r.button(
+            if excluded {
+                "Allow this food"
+            } else {
+                "Exclude this food"
+            },
+            Operation::Exclude(!excluded),
+        )
+    });
+    field(
+        view,
+        state,
+        &format!("food:{id}:fixed"),
+        "Fixed daily amount (g)",
+        "",
+    );
     view.row(|r| r.button("Fix daily amount", Operation::Fixed));
     prices(view, state, id);
     pantry(view, state, id);
@@ -128,7 +182,13 @@ fn prices(view: &mut Page, state: &DemeterCastle, id: &str) {
             );
 
             if info["valid"] != false || state.config.offers.iter().any(|v| v == uid) {
-                view.row(|r| r.choice(&caption, Operation::UseOffer(uid.into()), state.config.offers.iter().any(|offer| offer == uid)));
+                view.row(|r| {
+                    r.choice(
+                        &caption,
+                        Operation::UseOffer(uid.into()),
+                        state.config.offers.iter().any(|offer| offer == uid),
+                    )
+                });
             } else {
                 view.label(caption);
             }
@@ -140,18 +200,69 @@ fn prices(view: &mut Page, state: &DemeterCastle, id: &str) {
             .is_some_and(|offers| offers.iter().any(|o| o["uid"] == *uid))
         {
             view.choice(
-                &format!("Remove unavailable offer {uid}"), Operation::UseOffer(uid.clone()), true);
+                &format!("Remove unavailable offer {uid}"),
+                Operation::UseOffer(uid.clone()),
+                true,
+            );
         }
     }
     field(view, state, "offer:vendor", "Seller / market", "");
-    field(view, state, "offer:price", "Package price in the plan currency (required)", "");
-    field(view, state, "offer:package", "Purchased package mass (g)", "1000");
-    field(view, state, "offer:yield", "Usable g per purchased g (explicit preparation yield)", "1");
-    field(view, state, "offer:observed", "Price observed on", &state.config.start);
-    field(view, state, "offer:available", "Offer available from", &state.config.start);
-    field(view, state, "offer:until", "Offer valid until (optional)", "");
-    field(view, state, "offer:limit", "Maximum available packages (whole count; optional)", "");
-    field(view, state, "offer:url", "Price source / receipt reference", "");
+    field(
+        view,
+        state,
+        "offer:price",
+        "Package price in the plan currency (required)",
+        "",
+    );
+    field(
+        view,
+        state,
+        "offer:package",
+        "Purchased package mass (g)",
+        "1000",
+    );
+    field(
+        view,
+        state,
+        "offer:yield",
+        "Usable g per purchased g (explicit preparation yield)",
+        "1",
+    );
+    field(
+        view,
+        state,
+        "offer:observed",
+        "Price observed on",
+        &state.config.start,
+    );
+    field(
+        view,
+        state,
+        "offer:available",
+        "Offer available from",
+        &state.config.start,
+    );
+    field(
+        view,
+        state,
+        "offer:until",
+        "Offer valid until (optional)",
+        "",
+    );
+    field(
+        view,
+        state,
+        "offer:limit",
+        "Maximum available packages (whole count; optional)",
+        "",
+    );
+    field(
+        view,
+        state,
+        "offer:url",
+        "Price source / receipt reference",
+        "",
+    );
 
     view.row(|r| r.button("Save price assertion", Operation::SaveOffer));
 }
@@ -159,21 +270,36 @@ fn prices(view: &mut Page, state: &DemeterCastle, id: &str) {
 fn pantry(view: &mut Page, state: &DemeterCastle, id: &str) {
     view.label("Existing inventory has zero additional purchase cost. Count usable grams and keep availability and expiry separate.");
     field(view, state, "stock:grams", "Stock quantity (usable g)", "");
-    field(view, state, "stock:from", "Stock available from", &state.config.start);
-    field(view, state, "stock:until", "Stock expires on (optional)", "");
+    field(
+        view,
+        state,
+        "stock:from",
+        "Stock available from",
+        &state.config.start,
+    );
+    field(
+        view,
+        state,
+        "stock:until",
+        "Stock expires on (optional)",
+        "",
+    );
 
     view.row(|r| r.button("Add inventory lot", Operation::AddStock));
     for stock in state.config.stock.iter().filter(|s| s.food == id) {
-        view.label(
-            format!(
-                "{} g from {}, expiry {}",
-                stock.usable_g,
-                stock.available_on,
-                stock.expires_on.as_deref().unwrap_or("none declared")
-            ),
-        );
+        view.label(format!(
+            "{} g from {}, expiry {}",
+            stock.usable_g,
+            stock.available_on,
+            stock.expires_on.as_deref().unwrap_or("none declared")
+        ));
 
-        view.row(|r| r.button("Remove inventory lot", Operation::RemoveStock(stock.id.clone())));
+        view.row(|r| {
+            r.button(
+                "Remove inventory lot",
+                Operation::RemoveStock(stock.id.clone()),
+            )
+        });
     }
 }
 

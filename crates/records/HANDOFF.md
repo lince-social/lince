@@ -120,8 +120,7 @@ Tests written, never run: `columns::tests` (2), `window::tests` (1), Content's
 Committed as c88a16a3 (one commit: the Program-side hunks of the parts interleave). How it was
 checked: `cargo check --tests` of `lince-content`, `lince-components`, `lince-component-hosts` and
 `lince-records` (and its example) on the shared tree; `lince-interface --tests` from a clean
-snapshot of HEAD with the commit's files laid over (`scripts/snapshot.sh HEAD --over <DRY dir>`),
-which passed, and again from a clean snapshot of c88a16a3 itself after the commit (passes).
+snapshot of HEAD with the commit's files laid over, which passed, and again from a clean snapshot of c88a16a3 itself after the commit (passes).
 At the first check HEAD's own `lince-stage` did not compile that hour (two constants of
 `crates/wire/src/screen.rs` uncommitted by another workstream, told to `main`): the working
 tree's `screen.rs` was laid over the snapshot for the check only. `crates/interface/src/records.rs`
@@ -229,13 +228,11 @@ Tests written, never run: `rules::tests` (3), `body::tests` (3), `diagram::tests
 
 Committed as 36df4875. How it was checked: `cargo check --tests` of `lince-content`,
 `lince-components` and `lince-records` on the shared tree; `lince-interface` from a clean
-snapshot of the commit's tree (`scripts/snapshot.sh HEAD --over <dir>`), because the shared tree's
+snapshot of the commit's tree, because the shared tree's
 `lince-interface` did not build all afternoon (other workstreams mid-edit). It type-checks there; the
 one error left is HEAD's own (`workspace::keep_settings` unused). **`crates/interface/src/records.rs`
 holds another workstream's two uncommitted hunks** (the sample Cell: `practice::KEY`,
-`cell_source`): never commit that file whole — build it as HEAD plus your edits and commit with
-`SRC=<dir> scripts/commit.sh` (as this round did), or use `--hunks`, which now places a kept
-hunk correctly.
+`cell_source`): never commit that file whole — commit only your own hunks (as this round did).
 
 **Left after round 5:** see round 6 above, which built the extension columns and the window Record.
 
@@ -266,34 +263,21 @@ picker, the Record opened and the Dropdown Sand), `tests/create.rs` (12: the cas
 (3 on the real Stage's null host: the view, the castle and the editor's schema form take the keyboard;
 idle composes nothing), unit tests (11); 72 in all, clippy clean. The adapter's unit tests are in
 `crates/interface/src/adapter/records.rs` (9) and the Program side's in `crates/interface/src/records.rs` (2):
-`test -p lince-interface --bin lince-interface -- records` (with the rustc wrapper; it builds in the shared
-`target/next-backend`, 07 §3). Last run on 28 November, 00:49, on the tree of b2004741: the 16 tests the filter matches pass (the adapter's 9, the Program side's 2, and 5 of other modules whose names hold "records").
+`test -p lince-interface --bin lince-interface -- records`. Last run on 28 November, 00:49, on the tree of b2004741: the 16 tests the filter matches pass (the adapter's 9, the Program side's 2, and 5 of other modules whose names hold "records").
 
 ## Build, test, measure
 
-- Build and test only through the guard: `crates/records/scripts/cargo.sh test -p lince-records`
-  (dev shell, `target/next-records`, two jobs, the shared measuring-lock guard). Check after every edit:
-  `crates/records/scripts/cargo.sh check -p lince-records --tests`. Lint:
-  `scripts/cargo.sh clippy -p lince-records --all-targets --no-deps`.
-- lince-interface (the wiring, the adapter): check with the rustc wrapper
-  (`RUSTC_WORKSPACE_WRAPPER=.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, 07 §3).
-- **Committing**: `scripts/commit.sh <message file> [--hunks <path>=<regex>]... -- <own paths>` (a
-  private index, refused if HEAD moved, 07 §5; from a shared file — `crates/interface/src/adapter/mod.rs`,
-  `rows.rs`, `store.rs` — only the hunks whose changed lines match the regex, printed to be read).
-  `DRY=1` writes the commit's files into a directory instead.
-- **A commit's own tree** is checked from a clean snapshot in its own target directory,
-  `target/next-records-snap`, with `cargo check` only (07 §4: never a build or a test there, and never
-  the shared tree's directory): `scripts/snapshot.sh <rev> [--over <the DRY directory>] [-p … --tests]`
-  refreshes the one snapshot in place (the session's temporary directory by default, `SNAP_DIR`) and
-  checks it. Before a commit: `--over`; after it: the commit itself.
+- Build and test: `cargo test -p lince-records`. Check after every edit:
+  `cargo check -p lince-records --tests`. Lint:
+  `cargo clippy -p lince-records --all-targets --no-deps`.
+- lince-interface (the wiring, the adapter):
+  `cargo test -p lince-interface --bin lince-interface -- records`.
 - The tests use `lince-stage` as a dev-dependency: when the Stage is mid-edit in the shared tree, test
   targets may not build; the library always does.
-- Measure: `scripts/cargo.sh build -p lince-records --profile fast --example measure` (in the
-  shared tree's directory, with this crate's work committed; `measure.sh` records the tree), then
-  `scripts/measure.sh <out-dir>` (takes the lock with `take-lock.sh`, waits for quiet, three runs with
-  ambient conditions, releases with `release-lock.sh`). Figures go in `DECISIONS.md`. The example covers
+- Measure: `cargo run -p lince-records --profile fast --example measure` (with this crate's work
+  committed). Figures go in `DECISIONS.md`. The example covers
   the Record view, the castle and the Extension Editor with its schema form; it asserts that the keys
-  it types into a long body were taken. Delete `target/next-records/fast` afterwards (disk, 07 §3).
+  it types into a long body were taken.
 
 ## API
 
@@ -338,8 +322,7 @@ whole text on every key (`DECISIONS.md`, round 3's measurements; told to `main` 
 round). The rendered body's own part is about 0.5 ms at 58 KB; look at it again once the field is fixed.
 
 **Changing a shared file or a wide part of this crate:** develop it in a private copy and apply it
-whole. Lay the changed files in a directory with the repository's paths and run
-`scripts/snapshot.sh HEAD --over <that directory> -p lince-records --tests`; when it compiles,
+whole. Lay the changed files over a clean copy of HEAD and check it there; when it compiles,
 copy the files into the tree, then test there. The schema form, the picker and the Dropdown Sand were
 wired this way; the shared tree never held a half-wired state (07 §3). **A change that spans this
 crate and `crates/interface`** (a new field of a `Def`, a new action): apply it while no lince-interface build
@@ -349,8 +332,7 @@ next run is consistent).
 
 **Round end (28 November):** `target/next-records/debug`, `fast` and `target/next-records-snap` are
 deleted; `target/next-records/measure/` keeps the results. The first build of the next round is a full
-one. The scripts of rounds 2 and 3 in the session's temporary directory are no longer needed:
-`scripts/commit.sh` and `scripts/snapshot.sh` replace them.
+one.
 
 ## Tracking (from 28 November)
 
@@ -386,8 +368,8 @@ user is in the new code, wired into lince-interface and compiling. Ticked so far
 
 ## Next steps, in order
 
-1. **Run what round 4 wrote** when testing is allowed again: `scripts/cargo.sh test -p
-   lince-records`, and `test -p lince-interface --bin lince-interface -- records`.
+1. **Run what round 4 wrote** when testing is allowed again: `cargo test -p
+   lince-records`, and `cargo test -p lince-interface --bin lince-interface -- records`.
 2. **RL**: the colour rules' model, checks and evaluation are in `src/relation.rs` (RE-51). Left:
    (a) their editor (RL55–RL69; `relation::Rule::card`/`link` and `Condition::new` are what its
    "Add" buttons start from, `relation::valid` its status line) as a hosted part of the edit

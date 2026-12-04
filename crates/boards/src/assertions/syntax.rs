@@ -82,7 +82,10 @@ impl P<'_> {
             self.quoted().ok_or(UNFINISHED_TERM)?
         } else {
             let start = self.i;
-            while self.peek().is_some_and(|c| !(c.is_whitespace() || is_sep(c) || matches!(c, ':' | '^' | '"'))) {
+            while self
+                .peek()
+                .is_some_and(|c| !(c.is_whitespace() || is_sep(c) || matches!(c, ':' | '^' | '"')))
+            {
                 self.i += 1;
             }
             let s: String = self.c[start..self.i].iter().collect();
@@ -101,7 +104,10 @@ impl P<'_> {
     /// A run of characters up to whitespace, a separator or `@`.
     fn word(&mut self) -> String {
         let start = self.i;
-        while self.peek().is_some_and(|c| !(c.is_whitespace() || is_sep(c) || c == '@')) {
+        while self
+            .peek()
+            .is_some_and(|c| !(c.is_whitespace() || is_sep(c) || c == '@'))
+        {
             self.i += 1;
         }
         self.c[start..self.i].iter().collect()
@@ -116,13 +122,21 @@ pub fn is_decimal(s: &str) -> bool {
         Some((i, f)) => (i, Some(f)),
         None => (s, None),
     };
-    let int_ok = !int.is_empty() && int.bytes().all(|b| b.is_ascii_digit()) && (int == "0" || !int.starts_with('0'));
-    let frac_ok = frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()));
+    let int_ok = !int.is_empty()
+        && int.bytes().all(|b| b.is_ascii_digit())
+        && (int == "0" || !int.starts_with('0'));
+    let frac_ok =
+        frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()));
     int_ok && frac_ok
 }
 
 fn valid_concept_id(s: &str) -> bool {
-    s.strip_prefix("c_").is_some_and(|r| !r.is_empty() && r.len() <= 128 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    s.strip_prefix("c_").is_some_and(|r| {
+        !r.is_empty()
+            && r.len() <= 128
+            && r.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    })
 }
 
 /// Parses an entry: every assertion in it, or the first problem (E15–E22).
@@ -141,8 +155,10 @@ pub fn parse(s: &str) -> Result<Vec<Entry>, &'static str> {
         if c == '#' {
             p.i += 1;
         }
-        let mut e = Entry { concept: p.term()?, ..Default::default() };
-        // The identity follows the concept, after a space when completion inserted it (E29).
+        let mut e = Entry {
+            concept: p.term()?,
+            ..Default::default()
+        };
         p.spaces();
         if p.peek() == Some('^') {
             p.i += 1;
@@ -195,7 +211,10 @@ pub fn parse(s: &str) -> Result<Vec<Entry>, &'static str> {
 
 /// A name as a chip shows it: quoted when it holds whitespace or any of `,;:#@"^` (E10).
 pub fn show_name(s: &str) -> String {
-    if s.is_empty() || s.chars().any(|c| c.is_whitespace() || ",;:#@\"^".contains(c)) {
+    if s.is_empty()
+        || s.chars()
+            .any(|c| c.is_whitespace() || ",;:#@\"^".contains(c))
+    {
         let mut q = String::with_capacity(s.len() + 2);
         q.push('"');
         for c in s.chars() {
@@ -213,7 +232,13 @@ pub fn show_name(s: &str) -> String {
 
 /// The text of a chip (E9): `#predicate`, ` @target` or the address in quotes, `: amount`,
 /// ` @unit`.
-pub fn chip_text(predicate: &str, target: Option<&str>, address: Option<&str>, amount: Option<&str>, unit: Option<&str>) -> String {
+pub fn chip_text(
+    predicate: &str,
+    target: Option<&str>,
+    address: Option<&str>,
+    amount: Option<&str>,
+    unit: Option<&str>,
+) -> String {
     let mut s = format!("#{}", show_name(predicate));
     match (target, address) {
         (Some(t), _) if t.contains('/') => s.push_str(&format!(" {}", show_name_always_quoted(t))),
@@ -232,7 +257,11 @@ pub fn chip_text(predicate: &str, target: Option<&str>, address: Option<&str>, a
 
 fn show_name_always_quoted(s: &str) -> String {
     let q = show_name(s);
-    if q.starts_with('"') { q } else { format!("\"{q}\"") }
+    if q.starts_with('"') {
+        q
+    } else {
+        format!("\"{q}\"")
+    }
 }
 
 /// The text an entry goes back to the input as (E36): what parses to the same entry.
@@ -265,15 +294,31 @@ mod tests {
     fn concepts_links_and_amounts_share_one_input_without_rounding() {
         let v = parse("#planned #depends-on @project, #cost: 9007199254740993.125 @real").unwrap();
         assert_eq!(v.len(), 3);
-        assert_eq!(v[0], Entry { concept: "planned".into(), ..Default::default() });
+        assert_eq!(
+            v[0],
+            Entry {
+                concept: "planned".into(),
+                ..Default::default()
+            }
+        );
         assert_eq!(v[1].target.as_deref(), Some("project"));
-        assert_eq!(v[2].amount.as_deref(), Some("9007199254740993.125"), "kept exactly as typed");
+        assert_eq!(
+            v[2].amount.as_deref(),
+            Some("9007199254740993.125"),
+            "kept exactly as typed"
+        );
         assert_eq!(v[2].unit.as_deref(), Some("real"));
-        // "12 kg" adds a concept "kg" (E20); the "#" is optional (E16).
         let v = parse("cost: 12 kg").unwrap();
-        assert_eq!((v[0].amount.as_deref(), v[1].concept.as_str()), (Some("12"), "kg"));
+        assert_eq!(
+            (v[0].amount.as_deref(), v[1].concept.as_str()),
+            (Some("12"), "kg")
+        );
         for e in parse("#planned #depends-on @project; #cost: -2.5 @kg\n#tópos").unwrap() {
-            assert_eq!(parse(&entry_text(&e)).unwrap(), vec![e.clone()], "the text goes back to the same entry");
+            assert_eq!(
+                parse(&entry_text(&e)).unwrap(),
+                vec![e.clone()],
+                "the text goes back to the same entry"
+            );
         }
     }
 
@@ -298,14 +343,27 @@ mod tests {
 
     #[test]
     fn quoted_terms_identities_and_unicode_are_kept() {
-        let v = parse("#\"saved geographic place\" @\"r: one\", #tópos ^c_42 \"https://x.org/a\"").unwrap();
+        let v = parse("#\"saved geographic place\" @\"r: one\", #tópos ^c_42 \"https://x.org/a\"")
+            .unwrap();
         assert_eq!(v[0].concept, "saved geographic place");
         assert_eq!(v[0].target.as_deref(), Some("r: one"));
         assert_eq!(v[1].pinned.as_deref(), Some("c_42"));
         assert_eq!(v[1].address.as_deref(), Some("https://x.org/a"));
         assert_eq!(parse("#\"unfinished"), Err(UNFINISHED_TERM));
-        assert_eq!(chip_text("depends on", Some("project"), None, Some("3.0"), Some("kg")), "#\"depends on\" @project: 3.0 @kg");
-        assert_eq!(chip_text("source", None, Some("https://x.org/a"), None, None), "#source \"https://x.org/a\"");
-        assert!(is_decimal("0") && is_decimal("-0.5") && !is_decimal("-") && !is_decimal(".5") && !is_decimal("5."));
+        assert_eq!(
+            chip_text("depends on", Some("project"), None, Some("3.0"), Some("kg")),
+            "#\"depends on\" @project: 3.0 @kg"
+        );
+        assert_eq!(
+            chip_text("source", None, Some("https://x.org/a"), None, None),
+            "#source \"https://x.org/a\""
+        );
+        assert!(
+            is_decimal("0")
+                && is_decimal("-0.5")
+                && !is_decimal("-")
+                && !is_decimal(".5")
+                && !is_decimal("5.")
+        );
     }
 }

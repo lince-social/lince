@@ -12,12 +12,12 @@
 //! No path is named here (`05u` #40): a root is a folder the user chose in the interface's
 //! picker, and every entry is a place inside it.
 
-use crate::runs::{mailbox, place, Change, FileOp, FilesRun, Found, Listing, OpDone, Ticket};
+use crate::runs::{Change, FileOp, FilesRun, Found, Listing, OpDone, Ticket, mailbox, place};
 use lince_content::bus::{MutationId, Reply};
 use lince_content::drag::DragOffer;
 use lince_content::list::ListDef;
 use lince_content::reactive::{Host, Memo, RtExt, Signal};
-use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Action, Live, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
@@ -177,7 +177,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("explorer::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("explorer::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
@@ -186,7 +188,11 @@ impl Store {
         let k = self.kept.get_or_make(w, item, |w| {
             let roots: Vec<Root> = def.roots.iter().take(MAX_ROOTS).cloned().collect();
             let expanded: BTreeSet<Arc<str>> = roots.iter().map(|r| r.source.clone()).collect();
-            let status = if roots.is_empty() { CHOOSE_ROOTS } else { OPENING };
+            let status = if roots.is_empty() {
+                CHOOSE_ROOTS
+            } else {
+                OPENING
+            };
             Kept {
                 item,
                 roots: w.signal(Rc::new(roots)),
@@ -221,17 +227,27 @@ impl Store {
                 width: Cell::new(None),
             }
         });
-        // The picker's answer is heard whether or not the explorer has rows when it comes.
         if !k.hooked.replace(true) {
             let k2 = k.clone();
             self.kept.within(w, item, |w| {
                 w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
                     ShellEvent::FileGranted { item, grants } if *item == k2.item => {
                         for g in grants.iter().filter(|g| g.scope == FileScope::Folder) {
-                            add_root(w, &k2, Root { source: Arc::from(&*g.source), name: Arc::from(&*g.name) });
+                            add_root(
+                                w,
+                                &k2,
+                                Root {
+                                    source: Arc::from(&*g.source),
+                                    name: Arc::from(&*g.name),
+                                },
+                            );
                         }
                     }
-                    ShellEvent::FileRefused { item, reason } if *item == k2.item && &**reason != lince_content::files::CANCELLED => say(w, &k2, &**reason),
+                    ShellEvent::FileRefused { item, reason }
+                        if *item == k2.item && &**reason != lince_content::files::CANCELLED =>
+                    {
+                        say(w, &k2, &**reason)
+                    }
                     _ => {}
                 }));
             });
@@ -242,7 +258,11 @@ impl Store {
     /// The settings to save (FE60).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<ExplorerDef> {
         let k = self.kept.get(w, item)?;
-        Some(ExplorerDef { roots: w.peek(k.roots)?.to_vec(), grid: w.peek(k.grid)?, ignored: w.peek(k.ignored)? })
+        Some(ExplorerDef {
+            roots: w.peek(k.roots)?.to_vec(),
+            grid: w.peek(k.grid)?,
+            ignored: w.peek(k.ignored)?,
+        })
     }
 
     /// Whether item `item` is an explorer with kept state.
@@ -303,14 +323,16 @@ pub fn date_text(ms: i64) -> String {
     if ms <= 0 {
         return String::new();
     }
-    // Days to a civil date (the proleptic Gregorian calendar).
     let z = ms.div_euclid(86_400_000) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
     let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let (d, m) = (
+        doy - (153 * mp + 2) / 5 + 1,
+        if mp < 10 { mp + 3 } else { mp - 9 },
+    );
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}")
 }
@@ -318,24 +340,48 @@ pub fn date_text(ms: i64) -> String {
 /// A place as the user reads it: its root's name, then its path inside it.
 fn shown(roots: &[Root], p: &str) -> String {
     let root = place::root_of(p);
-    let name = roots.iter().find(|r| &*r.source == root).map_or("Folder", |r| &*r.name);
+    let name = roots
+        .iter()
+        .find(|r| &*r.source == root)
+        .map_or("Folder", |r| &*r.name);
     let rel = place::rel_of(p);
-    if rel.is_empty() { name.to_string() } else { format!("{name}/{rel}") }
+    if rel.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}/{rel}")
+    }
 }
 
 /// The rows of folder `dir`'s entries under `depth`, with the open folders' own entries below
 /// each (FE10): at most 64 levels and [`MAX_ROWS`] rows.
-fn flatten(cache: &FxHashMap<Arc<str>, Reply>, expanded: &BTreeSet<Arc<str>>, dir: &str, depth: u16, out: &mut Vec<Row>) {
+fn flatten(
+    cache: &FxHashMap<Arc<str>, Reply>,
+    expanded: &BTreeSet<Arc<str>>,
+    dir: &str,
+    depth: u16,
+    out: &mut Vec<Row>,
+) {
     if depth > 64 || out.len() >= MAX_ROWS || !expanded.contains(dir) {
         return;
     }
-    let Some(listing) = cache.get(dir).and_then(|r| r.get::<Listing>()) else { return };
+    let Some(listing) = cache.get(dir).and_then(|r| r.get::<Listing>()) else {
+        return;
+    };
     for e in &listing.entries {
         if out.len() >= MAX_ROWS {
             break;
         }
         let p = place::join(dir, &e.name);
-        out.push(Row { place: p.clone(), name: e.name.clone(), directory: e.directory, link: e.link, depth, root: false, size: e.size, modified_ms: e.modified_ms });
+        out.push(Row {
+            place: p.clone(),
+            name: e.name.clone(),
+            directory: e.directory,
+            link: e.link,
+            depth,
+            root: false,
+            size: e.size,
+            modified_ms: e.modified_ms,
+        });
         if e.directory {
             flatten(cache, expanded, &p, depth + 1, out);
         }
@@ -348,23 +394,55 @@ fn build_rows(w: &mut World, k: &Kept) -> Rc<Vec<Row>> {
     if let Some(found) = w.get(k.found) {
         return found;
     }
-    let (roots, grid, dir, expanded) = (w.get(k.roots), w.get(k.grid), w.get(k.directory), w.get(k.expanded));
+    let (roots, grid, dir, expanded) = (
+        w.get(k.roots),
+        w.get(k.grid),
+        w.get(k.directory),
+        w.get(k.expanded),
+    );
     let _ = w.get(k.rev);
     let cache = k.cache.borrow();
     let mut out = Vec::new();
     match dir {
         Some(dir) if grid => {
             if let Some(listing) = cache.get(&dir).and_then(|r| r.get::<Listing>()) {
-                out.extend(listing.entries.iter().map(|e| Row { place: place::join(&dir, &e.name), name: e.name.clone(), directory: e.directory, link: e.link, depth: 1, root: false, size: e.size, modified_ms: e.modified_ms }));
+                out.extend(listing.entries.iter().map(|e| Row {
+                    place: place::join(&dir, &e.name),
+                    name: e.name.clone(),
+                    directory: e.directory,
+                    link: e.link,
+                    depth: 1,
+                    root: false,
+                    size: e.size,
+                    modified_ms: e.modified_ms,
+                }));
             }
         }
         Some(dir) => {
-            out.push(Row { place: dir.clone(), name: shown(&roots, &dir).into(), directory: true, link: false, depth: 0, root: false, size: 0, modified_ms: 0 });
+            out.push(Row {
+                place: dir.clone(),
+                name: shown(&roots, &dir).into(),
+                directory: true,
+                link: false,
+                depth: 0,
+                root: false,
+                size: 0,
+                modified_ms: 0,
+            });
             flatten(&cache, &expanded, &dir, 1, &mut out);
         }
         None => {
             for r in roots.iter() {
-                out.push(Row { place: r.source.clone(), name: r.name.clone(), directory: true, link: false, depth: 0, root: true, size: 0, modified_ms: 0 });
+                out.push(Row {
+                    place: r.source.clone(),
+                    name: r.name.clone(),
+                    directory: true,
+                    link: false,
+                    depth: 0,
+                    root: true,
+                    size: 0,
+                    modified_ms: 0,
+                });
                 if !grid {
                     flatten(&cache, &expanded, &r.source, 1, &mut out);
                 }
@@ -394,26 +472,55 @@ fn add_root(w: &mut World, k: &Kept, root: Root) {
 
 /// "×" on a root's row (FE4): the root leaves the explorer with everything read under it.
 fn remove_root(w: &mut World, k: &Kept, source: &str) {
-    let roots: Vec<Root> = w.peek(k.roots).map(|r| r.iter().filter(|r| &*r.source != source).cloned().collect()).unwrap_or_default();
+    let roots: Vec<Root> = w
+        .peek(k.roots)
+        .map(|r| r.iter().filter(|r| &*r.source != source).cloned().collect())
+        .unwrap_or_default();
     w.set(k.roots, Rc::new(roots));
     stop_search(w, k);
     w.set(k.found, None);
-    k.cache.borrow_mut().retain(|p, _| !place::within(p, source));
+    k.cache
+        .borrow_mut()
+        .retain(|p, _| !place::within(p, source));
     k.stale.borrow_mut().retain(|p| !place::within(p, source));
-    let gone: Vec<(Arc<str>, MutationId)> = k.listing.borrow().iter().filter(|(p, _)| place::within(p, source)).map(|(p, id)| (p.clone(), *id)).collect();
+    let gone: Vec<(Arc<str>, MutationId)> = k
+        .listing
+        .borrow()
+        .iter()
+        .filter(|(p, _)| place::within(p, source))
+        .map(|(p, id)| (p.clone(), *id))
+        .collect();
     for (p, id) in gone {
         k.listing.borrow_mut().remove(&p);
         w.forget_run(id);
     }
-    let expanded: BTreeSet<Arc<str>> = w.peek(k.expanded).map(|e| e.iter().filter(|p| !place::within(p, source)).cloned().collect()).unwrap_or_default();
+    let expanded: BTreeSet<Arc<str>> = w
+        .peek(k.expanded)
+        .map(|e| {
+            e.iter()
+                .filter(|p| !place::within(p, source))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
     w.set(k.expanded, Rc::new(expanded));
-    if w.peek(k.directory).flatten().is_some_and(|d| place::within(&d, source)) {
+    if w.peek(k.directory)
+        .flatten()
+        .is_some_and(|d| place::within(&d, source))
+    {
         w.set(k.directory, None);
     }
-    if w.peek(k.selected).flatten().is_some_and(|s| place::within(&s, source)) {
+    if w.peek(k.selected)
+        .flatten()
+        .is_some_and(|s| place::within(&s, source))
+    {
         w.set(k.selected, None);
     }
-    if k.trash.borrow().as_ref().is_some_and(|t| &*t.root == source) {
+    if k.trash
+        .borrow()
+        .as_ref()
+        .is_some_and(|t| &*t.root == source)
+    {
         *k.trash.borrow_mut() = None;
     }
     k.history.borrow_mut().clear();
@@ -444,7 +551,10 @@ fn reset(w: &mut World, k: &Kept) {
 /// Shows folder `dir` alone, or the roots (FE7–FE9); `remember`: "Back" returns from it.
 fn enter(w: &mut World, k: &Kept, dir: Option<Arc<str>>, remember: bool) {
     let roots = w.peek(k.roots).unwrap_or_default();
-    if dir.as_ref().is_some_and(|d| !roots.iter().any(|r| place::within(d, &r.source))) {
+    if dir
+        .as_ref()
+        .is_some_and(|d| !roots.iter().any(|r| place::within(d, &r.source)))
+    {
         return;
     }
     reset(w, k);
@@ -476,7 +586,6 @@ fn toggle(w: &mut World, k: &Kept, dir: &Arc<str>) {
     if expanded.contains(dir) {
         expanded.retain(|p| !place::within(p, dir));
     } else {
-        // Read again when it opens: it may have changed while it was closed.
         if k.cache.borrow().contains_key(dir) {
             k.stale.borrow_mut().insert(dir.clone());
         }
@@ -489,7 +598,10 @@ fn toggle(w: &mut World, k: &Kept, dir: &Arc<str>) {
 /// The user opens a file (FE13): whoever places files hears it; an embedded explorer's host
 /// shows it.
 fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
-    let file = OpenFile { place: at.clone(), name: place::name_of(at).into() };
+    let file = OpenFile {
+        place: at.clone(),
+        name: place::name_of(at).into(),
+    };
     let hook = k.on_open.borrow().clone();
     if let Some(hook) = hook {
         return hook(w, file);
@@ -536,7 +648,13 @@ fn selected_row(w: &mut World, cx: &Cx) -> Option<Row> {
 /// else the folder shown, else the only root.
 fn base_folder(w: &mut World, cx: &Cx) -> Result<Arc<str>, &'static str> {
     if let Some(row) = selected_row(w, cx) {
-        return if row.directory { Ok(row.place) } else { place::parent_of(&row.place).map(Arc::from).ok_or("Select a parent folder") };
+        return if row.directory {
+            Ok(row.place)
+        } else {
+            place::parent_of(&row.place)
+                .map(Arc::from)
+                .ok_or("Select a parent folder")
+        };
     }
     if let Some(dir) = w.peek(cx.k.directory).flatten() {
         return Ok(dir);
@@ -596,9 +714,17 @@ fn op_done(w: &mut World, k: &Kept, op: &FileOp, done: &OpDone) {
         OpDone::Moved { from, to } => {
             parent(from);
             parent(to);
-            // What was open or shown under the old place is under the new one.
-            let moved = |p: &Arc<str>| if place::within(p, from) { Arc::from(format!("{to}{}", &p[from.len()..])) } else { p.clone() };
-            let expanded: BTreeSet<Arc<str>> = w.peek(k.expanded).map(|e| e.iter().map(&moved).collect()).unwrap_or_default();
+            let moved = |p: &Arc<str>| {
+                if place::within(p, from) {
+                    Arc::from(format!("{to}{}", &p[from.len()..]))
+                } else {
+                    p.clone()
+                }
+            };
+            let expanded: BTreeSet<Arc<str>> = w
+                .peek(k.expanded)
+                .map(|e| e.iter().map(&moved).collect())
+                .unwrap_or_default();
             w.set(k.expanded, Rc::new(expanded));
             if let Some(d) = w.peek(k.directory).flatten() {
                 w.set(k.directory, Some(moved(&d)));
@@ -607,7 +733,14 @@ fn op_done(w: &mut World, k: &Kept, op: &FileOp, done: &OpDone) {
             w.set(k.selected, Some(to.clone()));
             say(w, k, format!("Moved to {}", shown(&roots, to)));
             let (root, name) = (w.rt.root(), w.rt.event_name(FILE_MOVED));
-            w.emit(root, name, Rc::new(Moved { from: from.clone(), to: to.clone() }));
+            w.emit(
+                root,
+                name,
+                Rc::new(Moved {
+                    from: from.clone(),
+                    to: to.clone(),
+                }),
+            );
         }
         OpDone::Trashed { ticket } => {
             parent(&place::join(&ticket.root, &ticket.original));
@@ -637,18 +770,43 @@ fn new_entry(w: &mut World, cx: &Cx, folder: bool) {
     let text = k.name_text.borrow().trim().to_string();
     if text.is_empty() {
         w.set(k.files_open, true);
-        return say(w, k, if folder { "Type the new folder's name, then press New folder" } else { "Type the new file's name, then press New file" });
+        return say(
+            w,
+            k,
+            if folder {
+                "Type the new folder's name, then press New folder"
+            } else {
+                "Type the new file's name, then press New file"
+            },
+        );
     }
     if !place::valid_rel(&text) {
-        return say(w, k, "A new entry needs a name, or a path of names inside the folder");
+        return say(
+            w,
+            k,
+            "A new entry needs a name, or a path of names inside the folder",
+        );
     }
     let base = match base_folder(w, cx) {
         Ok(b) => b,
         Err(e) => return say(w, k, e),
     };
     let full = place::join(&base, &text);
-    let (Some(dir), name) = (place::parent_of(&full).map(Arc::<str>::from), Arc::<str>::from(place::name_of(&full))) else { return };
-    run_op(w, cx, if folder { FileOp::NewFolder { dir, name } } else { FileOp::NewFile { dir, name } });
+    let (Some(dir), name) = (
+        place::parent_of(&full).map(Arc::<str>::from),
+        Arc::<str>::from(place::name_of(&full)),
+    ) else {
+        return;
+    };
+    run_op(
+        w,
+        cx,
+        if folder {
+            FileOp::NewFolder { dir, name }
+        } else {
+            FileOp::NewFile { dir, name }
+        },
+    );
 }
 
 /// The selected entry, when it can be changed (FE22): not a root.
@@ -671,9 +829,18 @@ fn rename(w: &mut World, cx: &Cx) {
     if !place::valid_name(&name) {
         return say(w, k, "Rename needs a single file or folder name");
     }
-    let Some(dir) = place::parent_of(&row.place) else { return };
+    let Some(dir) = place::parent_of(&row.place) else {
+        return;
+    };
     let to = place::join(dir, &name);
-    run_op(w, cx, FileOp::Move { entry: row.place.clone(), to });
+    run_op(
+        w,
+        cx,
+        FileOp::Move {
+            entry: row.place.clone(),
+            to,
+        },
+    );
 }
 
 /// Where "Move" goes (FE23): `folder/name` inside the entry's own root, or `/Root name/folder/name`
@@ -699,9 +866,22 @@ fn move_to(w: &mut World, cx: &Cx) {
     let roots = w.peek(k.roots).unwrap_or_default();
     let text = k.name_text.borrow().clone();
     match destination(&roots, &row.place, &text) {
-        Some(to) if place::within(&to, &row.place) => say(w, k, "An item cannot be moved inside itself"),
-        Some(to) => run_op(w, cx, FileOp::Move { entry: row.place.clone(), to }),
-        None => say(w, k, "Move needs the destination with the new name: folder/name, or /Folder name/folder/name for another folder of the explorer"),
+        Some(to) if place::within(&to, &row.place) => {
+            say(w, k, "An item cannot be moved inside itself")
+        }
+        Some(to) => run_op(
+            w,
+            cx,
+            FileOp::Move {
+                entry: row.place.clone(),
+                to,
+            },
+        ),
+        None => say(
+            w,
+            k,
+            "Move needs the destination with the new name: folder/name, or /Folder name/folder/name for another folder of the explorer",
+        ),
     }
 }
 
@@ -713,7 +893,13 @@ fn delete(w: &mut World, cx: &Cx) {
         Err(e) => return say(w, k, e),
     };
     if w.peek(k.confirm).flatten().as_ref() == Some(&row.place) {
-        return run_op(w, cx, FileOp::Trash { entry: row.place.clone() });
+        return run_op(
+            w,
+            cx,
+            FileOp::Trash {
+                entry: row.place.clone(),
+            },
+        );
     }
     if k.busy.get().is_some() {
         return say(w, k, "Wait for the current file operation");
@@ -721,7 +907,18 @@ fn delete(w: &mut World, cx: &Cx) {
     let roots = w.peek(k.roots).unwrap_or_default();
     let what = shown(&roots, &row.place);
     w.set(k.confirm, Some(row.place.clone()));
-    say(w, k, format!("Delete {what}{}? Press Delete… again to move it into .lince-trash. Undo delete restores it.", if row.directory { " and its contents" } else { "" }));
+    say(
+        w,
+        k,
+        format!(
+            "Delete {what}{}? Press Delete… again to move it into .lince-trash. Undo delete restores it.",
+            if row.directory {
+                " and its contents"
+            } else {
+                ""
+            }
+        ),
+    );
 }
 
 fn undo_delete(w: &mut World, cx: &Cx) {
@@ -746,7 +943,16 @@ fn search(w: &mut World, cx: &Cx) {
         return say(w, &k, CHOOSE_ROOTS);
     }
     let sources: Vec<Arc<str>> = roots.iter().map(|r| r.source.clone()).collect();
-    let id = w.run(Some(k.item), None, &FilesRun::Search { roots: sources.clone(), query: query.into(), ignored: w.peek(k.ignored).unwrap_or(false) }.spec());
+    let id = w.run(
+        Some(k.item),
+        None,
+        &FilesRun::Search {
+            roots: sources.clone(),
+            query: query.into(),
+            ignored: w.peek(k.ignored).unwrap_or(false),
+        }
+        .spec(),
+    );
     k.searching.set(Some(id));
     say(w, &k, "Searching…");
     w.on_run_end(id, move |w, state| {
@@ -756,16 +962,41 @@ fn search(w: &mut World, cx: &Cx) {
         k.searching.set(None);
         match state {
             RunState::Done(reply) => {
-                let found = reply.as_ref().and_then(|r| r.get::<Found>()).cloned().unwrap_or_default();
+                let found = reply
+                    .as_ref()
+                    .and_then(|r| r.get::<Found>())
+                    .cloned()
+                    .unwrap_or_default();
                 let rows: Vec<Row> = found
                     .entries
                     .iter()
                     .filter_map(|e| {
                         let root = sources.get(e.root as usize)?;
-                        Some(Row { place: place::join(root, &e.path), name: e.path.clone(), directory: e.directory, link: e.link, depth: 0, root: false, size: 0, modified_ms: 0 })
+                        Some(Row {
+                            place: place::join(root, &e.path),
+                            name: e.path.clone(),
+                            directory: e.directory,
+                            link: e.link,
+                            depth: 0,
+                            root: false,
+                            size: 0,
+                            modified_ms: 0,
+                        })
                     })
                     .collect();
-                say(w, &k, format!("{} paths{}", rows.len(), if found.truncated { " · results limited; narrow the search" } else { "" }));
+                say(
+                    w,
+                    &k,
+                    format!(
+                        "{} paths{}",
+                        rows.len(),
+                        if found.truncated {
+                            " · results limited; narrow the search"
+                        } else {
+                            ""
+                        }
+                    ),
+                );
                 w.set(k.selected, None);
                 w.set(k.found, Some(Rc::new(rows)));
             }
@@ -779,12 +1010,23 @@ fn search(w: &mut World, cx: &Cx) {
 fn refresh(w: &mut World, k: &Kept) {
     reset(w, k);
     let ignored = w.peek(k.ignored).unwrap_or(false);
-    say(w, k, if ignored { "Showing ignored paths" } else { "Respecting .gitignore" });
+    say(
+        w,
+        k,
+        if ignored {
+            "Showing ignored paths"
+        } else {
+            "Respecting .gitignore"
+        },
+    );
 }
 
 /// "Up" (FE9): the folder above the one shown, or above the selection; above a root, the roots.
 fn up(w: &mut World, cx: &Cx) {
-    let from = w.peek(cx.k.directory).flatten().or_else(|| w.peek(cx.k.selected).flatten());
+    let from = w
+        .peek(cx.k.directory)
+        .flatten()
+        .or_else(|| w.peek(cx.k.selected).flatten());
     if let Some(from) = from {
         enter(w, &cx.k, place::parent_of(&from).map(Arc::from), true);
     }
@@ -809,14 +1051,29 @@ fn follow_listings(w: &mut World, cx: &Cx) {
         }
         let wanted: Vec<Arc<str>> = {
             let (cache, stale, listing) = (k.cache.borrow(), k.stale.borrow(), k.listing.borrow());
-            expanded.iter().filter(|d| (!cache.contains_key(*d) || stale.contains(*d)) && !listing.contains_key(*d)).take(LISTINGS.saturating_sub(listing.len())).cloned().collect()
+            expanded
+                .iter()
+                .filter(|d| {
+                    (!cache.contains_key(*d) || stale.contains(*d)) && !listing.contains_key(*d)
+                })
+                .take(LISTINGS.saturating_sub(listing.len()))
+                .cloned()
+                .collect()
         };
         if wanted.is_empty() {
             return;
         }
         w.untrack(|w| {
             for dir in wanted {
-                let id = w.run(Some(k.item), None, &FilesRun::List { dir: dir.clone(), ignored }.spec());
+                let id = w.run(
+                    Some(k.item),
+                    None,
+                    &FilesRun::List {
+                        dir: dir.clone(),
+                        ignored,
+                    }
+                    .spec(),
+                );
                 k.listing.borrow_mut().insert(dir, id);
             }
             bump(w, k.listing_rev);
@@ -825,7 +1082,12 @@ fn follow_listings(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     w.effect(move |w| {
         let _ = w.get(k.listing_rev);
-        let running: Vec<(Arc<str>, MutationId)> = k.listing.borrow().iter().map(|(d, id)| (d.clone(), *id)).collect();
+        let running: Vec<(Arc<str>, MutationId)> = k
+            .listing
+            .borrow()
+            .iter()
+            .map(|(d, id)| (d.clone(), *id))
+            .collect();
         let (mut changed, mut ended) = (false, false);
         for (dir, id) in running {
             match w.run_state(id) {
@@ -839,7 +1101,9 @@ fn follow_listings(w: &mut World, cx: &Cx) {
                     }
                 }
                 Some(RunState::Done(reply)) => {
-                    let reply = reply.filter(|r| r.get::<Listing>().is_some()).unwrap_or_else(|| Reply::new(Listing::default()));
+                    let reply = reply
+                        .filter(|r| r.get::<Listing>().is_some())
+                        .unwrap_or_else(|| Reply::new(Listing::default()));
                     let truncated = reply.get::<Listing>().is_some_and(|l| l.truncated);
                     k.cache.borrow_mut().insert(dir.clone(), reply);
                     k.stale.borrow_mut().remove(&dir);
@@ -847,7 +1111,11 @@ fn follow_listings(w: &mut World, cx: &Cx) {
                     w.untrack(|w| {
                         w.forget_run(id);
                         if truncated {
-                            say(w, &k, "Directory limited to 20,000 entries; use path search");
+                            say(
+                                w,
+                                &k,
+                                "Directory limited to 20,000 entries; use path search",
+                            );
                         } else if w.peek(k.status).is_some_and(|s| &*s == OPENING) {
                             say(w, &k, look::tr(look::Tr::Ready));
                         }
@@ -860,10 +1128,16 @@ fn follow_listings(w: &mut World, cx: &Cx) {
                     k.listing.borrow_mut().remove(&dir);
                     w.untrack(|w| {
                         w.forget_run(id);
-                        // It closes, so it is not asked for again until the user opens it.
-                        let expanded: BTreeSet<Arc<str>> = w.peek(k.expanded).map(|e| e.iter().filter(|p| **p != dir).cloned().collect()).unwrap_or_default();
+                        let expanded: BTreeSet<Arc<str>> = w
+                            .peek(k.expanded)
+                            .map(|e| e.iter().filter(|p| **p != dir).cloned().collect())
+                            .unwrap_or_default();
                         w.set(k.expanded, Rc::new(expanded));
-                        let again = if place::rel_of(&dir).is_empty() { " Remove the folder and add it again." } else { "" };
+                        let again = if place::rel_of(&dir).is_empty() {
+                            " Remove the folder and add it again."
+                        } else {
+                            ""
+                        };
                         say(w, &k, format!("{why}.{again}"));
                     });
                     (changed, ended) = (true, true);
@@ -891,13 +1165,26 @@ fn follow_watch(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     w.effect(move |w| {
         let (roots, expanded) = (w.get(k.roots), w.get(k.expanded));
-        let dirs: BTreeSet<Arc<str>> = roots.iter().map(|r| r.source.clone()).chain(expanded.iter().cloned()).collect();
+        let dirs: BTreeSet<Arc<str>> = roots
+            .iter()
+            .map(|r| r.source.clone())
+            .chain(expanded.iter().cloned())
+            .collect();
         w.untrack(|w| {
             if let Some(old) = k.watch.take() {
                 w.forget_run(old);
             }
             if !dirs.is_empty() {
-                k.watch.set(Some(w.run(Some(k.item), None, &FilesRun::Watch { dirs: dirs.into_iter().collect() }.spec())));
+                k.watch.set(Some(
+                    w.run(
+                        Some(k.item),
+                        None,
+                        &FilesRun::Watch {
+                            dirs: dirs.into_iter().collect(),
+                        }
+                        .spec(),
+                    ),
+                ));
             }
             bump(w, k.watch_rev);
         });
@@ -905,12 +1192,25 @@ fn follow_watch(w: &mut World, cx: &Cx) {
     let k = cx.k.clone();
     w.effect(move |w| {
         let _ = w.get(k.watch_rev);
-        let Some(state) = k.watch.get().and_then(|id| w.run_state(id)) else { return };
+        let Some(state) = k.watch.get().and_then(|id| w.run_state(id)) else {
+            return;
+        };
         if let RunState::Failed(why) = &state {
             let why = why.clone();
-            return w.untrack(|w| say(w, &k, format!("File watching unavailable: {why}. Use Refresh.")));
+            return w.untrack(|w| {
+                say(
+                    w,
+                    &k,
+                    format!("File watching unavailable: {why}. Use Refresh."),
+                )
+            });
         }
-        let Some(changes) = mailbox::<Change>(&state).map(|m| m.take()).filter(|c| !c.is_empty()) else { return };
+        let Some(changes) = mailbox::<Change>(&state)
+            .map(|m| m.take())
+            .filter(|c| !c.is_empty())
+        else {
+            return;
+        };
         let mut said = None;
         {
             let cache = k.cache.borrow();
@@ -922,7 +1222,9 @@ fn follow_watch(w: &mut World, cx: &Cx) {
                     }
                     Change::Folder(_) => {}
                     Change::Rescan => stale.extend(cache.keys().cloned()),
-                    Change::Unavailable(why) => said = Some(format!("Some paths cannot be watched: {why}. Use Refresh.")),
+                    Change::Unavailable(why) => {
+                        said = Some(format!("Some paths cannot be watched: {why}. Use Refresh."))
+                    }
                 }
             }
         }
@@ -948,8 +1250,25 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
 /// explorer's controls, location, status and list without its title, in a column `width` wide
 /// and as high as `parent`; a file opened in it goes to `on_open`. Its folders are granted to
 /// `item` and kept with `store` under it.
-pub fn embedded(store: &Rc<Store>, w: &mut World, item: ItemId, parent: NodeIdx, def: &ExplorerDef, width: f32, on_open: OpenHook) -> NodeIdx {
-    let col = w.node(parent, NodeKind::Box, look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)).gap(look::CASTLE_GAP).clip(), Visual::NONE);
+pub fn embedded(
+    store: &Rc<Store>,
+    w: &mut World,
+    item: ItemId,
+    parent: NodeIdx,
+    def: &ExplorerDef,
+    width: f32,
+    on_open: OpenHook,
+) -> NodeIdx {
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        look::column_layout()
+            .w(Sizing::Fixed(width))
+            .h(Sizing::Fill(1.0))
+            .gap(look::CASTLE_GAP)
+            .clip(),
+        Visual::NONE,
+    );
     let k = store.kept(w, item, def);
     *k.on_open.borrow_mut() = Some(on_open);
     k.width.set(Some(width));
@@ -969,14 +1288,20 @@ impl Store {
         if let Some(k) = self.kept.get(w, item) {
             k.width.set(Some(width));
         }
-        w.set_layout(col, look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)).gap(look::CASTLE_GAP).clip());
+        w.set_layout(
+            col,
+            look::column_layout()
+                .w(Sizing::Fixed(width))
+                .h(Sizing::Fill(1.0))
+                .gap(look::CASTLE_GAP)
+                .clip(),
+        );
     }
 }
 
 fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &ExplorerDef) {
     {
         let k = store.kept(w, item, def);
-        // What was read before may have changed while nothing showed it.
         {
             let cache = k.cache.borrow();
             k.stale.borrow_mut().extend(cache.keys().cloned());
@@ -986,22 +1311,35 @@ fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &Expl
         let k2 = k.clone();
         let sel = w.memo(move |w| {
             let s = w.get(k2.selected)?;
-            w.read(rows).iter().position(|r| r.place == s).map(|i| i as u32)
+            w.read(rows)
+                .iter()
+                .position(|r| r.place == s)
+                .map(|i| i as u32)
         });
-        let cx = Cx { k: k.clone(), rows, sel };
+        let cx = Cx {
+            k: k.clone(),
+            rows,
+            sel,
+        };
         follow_listings(w, &cx);
         follow_watch(w, &cx);
         toolbar(w, col, &cx);
-        // Where the explorer is (FE7): one line, cut at the Castle's edge.
         let k3 = k.clone();
-        look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), SMALL, INK, "Location", move |w| {
-            let roots = w.get(k3.roots);
-            match w.get(k3.directory) {
-                Some(dir) => cut(&shown(&roots, &dir), 96).into(),
-                None => "Selected roots".into(),
-            }
-        });
-        // The "Files…" panel (FE20), built only while it is open.
+        look::value_label(
+            w,
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).clip(),
+            SMALL,
+            INK,
+            "Location",
+            move |w| {
+                let roots = w.get(k3.roots);
+                match w.get(k3.directory) {
+                    Some(dir) => cut(&shown(&roots, &dir), 96).into(),
+                    None => "Selected roots".into(),
+                }
+            },
+        );
         let panel = look::stack(w, col);
         let c = cx.clone();
         w.effect(move |w| {
@@ -1012,19 +1350,31 @@ fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &Expl
             w.untrack(|w| files_panel(w, panel, &c));
         });
         search_row(w, col, &cx);
-        // The status line, in the interface's ink as the old one was.
         let k4 = k.clone();
-        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), move |w| w.get(k4.status));
-        w.semantics(status, Semantics { role: Role::Label, name: Some("Explorer status".into()), live: Some(Live::Polite), ..Default::default() });
+        let status = w.bound_label(
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(SMALL, INK),
+            move |w| w.get(k4.status),
+        );
+        w.semantics(
+            status,
+            Semantics {
+                role: Role::Label,
+                name: Some("Explorer status".into()),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
         list_host(w, col, &cx);
-        // Released: nothing is watched, listed or searched until it shows again.
         let k5 = k.clone();
         w.on_cleanup(move |w| {
             if let Some(id) = k5.watch.take() {
                 w.forget_run(id);
             }
             stop_search(w, &k5);
-            let running: Vec<MutationId> = k5.listing.borrow_mut().drain().map(|(_, id)| id).collect();
+            let running: Vec<MutationId> =
+                k5.listing.borrow_mut().drain().map(|(_, id)| id).collect();
             for id in running {
                 w.forget_run(id);
             }
@@ -1037,16 +1387,14 @@ fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &Expl
 fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
     let row = look::wrap_row(w, col);
     let c = cx.clone();
-    look::button(w, row, look::tr(look::Tr::NewFile), move |w| new_entry(w, &c, false));
-    // "Choose…": the interface's picker gives the roots (the old typed "Directory path" and its
-    // "Add root" are gone: no element names a path, `05u` #40).
+    look::button(w, row, look::tr(look::Tr::NewFile), move |w| {
+        new_entry(w, &c, false)
+    });
     let k = cx.k.clone();
     look::button(w, row, look::tr(look::Tr::Choose), move |w| {
         if w.peek(k.roots).is_some_and(|r| r.len() >= MAX_ROOTS) {
             return say(w, &k, TOO_MANY);
         }
-        // Read and write: new files, renames and deletions happen inside it. Kept across
-        // restarts when the explorer is pinned.
         w.pick_file(k.item, FileMode::ReadWrite, FileScope::Folder, true);
     });
     let k = cx.k.clone();
@@ -1070,16 +1418,31 @@ fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
 /// The "Files…" panel (FE20–FE26): the selection, the name field and the changes of files.
 fn files_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     let c = cx.clone();
-    look::value_label(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), SMALL, INK, "Selected entry", move |w| {
-        let roots = w.get(c.k.roots);
-        match w.get(c.k.selected) {
-            Some(p) => cut(&shown(&roots, &p), 96).into(),
-            None => "Select a file or folder".into(),
-        }
-    });
+    look::value_label(
+        w,
+        panel,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).clip(),
+        SMALL,
+        INK,
+        "Selected entry",
+        move |w| {
+            let roots = w.get(c.k.roots);
+            match w.get(c.k.selected) {
+                Some(p) => cut(&shown(&roots, &p), 96).into(),
+                None => "Select a file or folder".into(),
+            }
+        },
+    );
     look::label(w, panel, SMALL, INK, "New name or destination: folder/name");
     let initial = cx.k.name_text.borrow().clone();
-    let field = look::input(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)), "New name or destination", &initial, MAX_NAME_CHARS);
+    let field = look::input(
+        w,
+        panel,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "New name or destination",
+        &initial,
+        MAX_NAME_CHARS,
+    );
     let k = cx.k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(field).map(|(t, _)| t).unwrap_or_default();
@@ -1087,21 +1450,34 @@ fn files_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     });
     let row = look::wrap_row(w, panel);
     let c = cx.clone();
-    look::button(w, row, look::tr(look::Tr::NewFolder), move |w| new_entry(w, &c, true));
+    look::button(w, row, look::tr(look::Tr::NewFolder), move |w| {
+        new_entry(w, &c, true)
+    });
     let c = cx.clone();
     look::button(w, row, look::tr(look::Tr::Rename), move |w| rename(w, &c));
     let c = cx.clone();
     look::button(w, row, look::tr(look::Tr::Move), move |w| move_to(w, &c));
     let c = cx.clone();
-    look::button(w, row, look::tr(look::Tr::DeletePrompt), move |w| delete(w, &c));
+    look::button(w, row, look::tr(look::Tr::DeletePrompt), move |w| {
+        delete(w, &c)
+    });
     let c = cx.clone();
-    look::button(w, row, look::tr(look::Tr::UndoDelete), move |w| undo_delete(w, &c));
+    look::button(w, row, look::tr(look::Tr::UndoDelete), move |w| {
+        undo_delete(w, &c)
+    });
 }
 
 /// The search field on a line of its own, and below it the view's choices (FE40–FE43).
 fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     let initial = cx.k.query_text.borrow().clone();
-    let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::tr(look::Tr::FindPath), &initial, MAX_QUERY_CHARS);
+    let field = look::input(
+        w,
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::tr(look::Tr::FindPath),
+        &initial,
+        MAX_QUERY_CHARS,
+    );
     let row = look::wrap_row(w, col);
     let k = cx.k.clone();
     w.effect(move |w| {
@@ -1114,25 +1490,28 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     look::button(w, row, look::tr(look::Tr::Search), move |w| search(w, &c));
     let k = cx.k.clone();
     look::button(w, row, look::tr(look::Tr::Tree), move |w| {
-        // The tree comes back from a search's results too.
         stop_search(w, &k);
         w.set(k.found, None);
         w.set(k.grid, false);
     });
     let k = cx.k.clone();
-    look::button(w, row, look::tr(look::Tr::Grid), move |w| w.set(k.grid, true));
-    // "Ignored" turns showing what `.gitignore` names on and off; the status says which.
+    look::button(w, row, look::tr(look::Tr::Grid), move |w| {
+        w.set(k.grid, true)
+    });
     let k = cx.k.clone();
     look::button(w, row, look::tr(look::Tr::Ignored), move |w| {
         let on = w.peek(k.ignored).unwrap_or(false);
         w.set(k.ignored, !on);
         refresh(w, &k);
     });
-    // Embedded (the IDE's), "Extract" places a File Explorer Castle with the same folders.
     if cx.k.width.get().is_some() {
         let k = cx.k.clone();
         look::button(w, row, look::tr(look::Tr::Extract), move |w| {
-            let def = ExplorerDef { roots: w.peek(k.roots).map(|r| (*r).clone()).unwrap_or_default(), grid: w.peek(k.grid).unwrap_or(false), ignored: w.peek(k.ignored).unwrap_or(false) };
+            let def = ExplorerDef {
+                roots: w.peek(k.roots).map(|r| (*r).clone()).unwrap_or_default(),
+                grid: w.peek(k.grid).unwrap_or(false),
+                ignored: w.peek(k.ignored).unwrap_or(false),
+            };
             let (root, name) = (w.rt.root(), w.rt.event_name(EXTRACT));
             w.emit(root, name, Rc::new(def));
         });
@@ -1142,10 +1521,16 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
 /// The list (FE10–FE16): rebuilt when the view or its cells per row change, its length following
 /// the rows.
 fn list_host(w: &mut World, col: NodeIdx, cx: &Cx) {
-    let host = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+    let host = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let k = cx.k.clone();
     let item = k.item;
-    // The cells a grid row holds: as many as fit the explorer's width.
     let cols = w.memo(move |w| {
         if !w.get(k.grid) {
             return 1u32;
@@ -1167,17 +1552,49 @@ fn build_list(w: &mut World, host: NodeIdx, cx: &Cx, grid: bool, cols: u32) {
     let per_row = cols.max(1) as usize;
     let n = w.read(cx.rows).len();
     let c = cx.clone();
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| if grid { grid_row(w, list, index, &c, per_row) } else { tree_row(w, list, index, &c) });
-    let list = w.list(host, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: n.div_ceil(per_row) as u32, row_h: if grid { CELL[1] } else { ROW_H }, estimate: None }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Files".into()), ..Default::default() });
+    let build: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+            if grid {
+                grid_row(w, list, index, &c, per_row)
+            } else {
+                tree_row(w, list, index, &c)
+            }
+        });
+    let list = w.list(
+        host,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+        ListDef {
+            count: n.div_ceil(per_row) as u32,
+            row_h: if grid { CELL[1] } else { ROW_H },
+            estimate: None,
+        },
+        build,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Files".into()),
+            ..Default::default()
+        },
+    );
     k.list.set(list);
     {
         let h = w.rows.handlers.entry(list).or_default();
         h.focusable = true;
         let c = cx.clone();
-        h.key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| list_key(w, &c, ks, mods, repeat)));
+        h.key_mods = Some(Rc::new(
+            move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
+                list_key(w, &c, ks, mods, repeat)
+            },
+        ));
         let c = cx.clone();
-        h.text = Some(Rc::new(move |w: &mut World, _n: NodeIdx, t: &str| type_ahead(w, &c, t)));
+        h.text = Some(Rc::new(move |w: &mut World, _n: NodeIdx, t: &str| {
+            type_ahead(w, &c, t)
+        }));
     }
     let rows = cx.rows;
     w.effect(move |w| {
@@ -1195,7 +1612,10 @@ fn build_list(w: &mut World, host: NodeIdx, cx: &Cx, grid: bool, cols: u32) {
 /// An entry's look: each entry is one of the Castle's buttons (the control border in the accent
 /// colour, the control roundness), filled while it is selected.
 fn entry_visual(on: bool) -> Visual {
-    Visual { fill: if on { CHOSEN } else { 0 }, ..look::button_visual() }
+    Visual {
+        fill: if on { CHOSEN } else { 0 },
+        ..look::button_visual()
+    }
 }
 
 /// A selected entry's fill: the accent at the old highlight's 35 % opacity (the old explorer
@@ -1212,30 +1632,38 @@ fn paint(w: &mut World, n: NodeIdx, on: bool) {
 /// does nothing more.
 fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> usize + 'static) {
     let k = cx.k.clone();
-    w.rows.handlers.entry(n).or_default().press = Some(Rc::new(move |_w: &mut World, _n: NodeIdx, _p: [f32; 2], clicks: u8, _m: Mods| k.clicks.set(clicks)));
+    w.rows.handlers.entry(n).or_default().press = Some(Rc::new(
+        move |_w: &mut World, _n: NodeIdx, _p: [f32; 2], clicks: u8, _m: Mods| k.clicks.set(clicks),
+    ));
     let at = Rc::new(at);
     let (c, at2) = (cx.clone(), at.clone());
-    w.on_click(n, Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-        let i = at2(w);
-        let rows = w.untrack(|w| w.read(c.rows));
-        let Some(row) = rows.get(i).cloned() else { return };
-        let list = c.k.list.get();
-        if w.rows.is_live(list) {
-            w.set_focus(Some(list));
-        }
-        select(w, &c, i);
-        if c.k.clicks.get() < 2 {
-            activate(w, &c, &row);
-        }
-    })));
-    // An entry can be dragged out as its file (FE15): onto a program, or onto the canvas.
+    w.on_click(
+        n,
+        Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+            let i = at2(w);
+            let rows = w.untrack(|w| w.read(c.rows));
+            let Some(row) = rows.get(i).cloned() else {
+                return;
+            };
+            let list = c.k.list.get();
+            if w.rows.is_live(list) {
+                w.set_focus(Some(list));
+            }
+            select(w, &c, i);
+            if c.k.clicks.get() < 2 {
+                activate(w, &c, &row);
+            }
+        })),
+    );
     let c = cx.clone();
     w.drag_out(
         n,
         Rc::new(move |w: &mut World, _n: NodeIdx| {
             let i = at(w);
             let rows = w.untrack(|w| w.read(c.rows));
-            rows.get(i).filter(|r| !r.root).map(|r| DragOffer::file(&r.place))
+            rows.get(i)
+                .filter(|r| !r.root)
+                .map(|r| DragOffer::file(&r.place))
         }),
         None,
     );
@@ -1248,10 +1676,37 @@ const REMOVE_W: f32 = 24.0;
 /// One row of the tree (FE10): a button holding the indent, then the folder mark, the name and a
 /// link's mark; a root's row ends in its own "×" button.
 fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).pad(4.0).clip(), entry_visual(false));
-    let indent = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(0.0, 1.0), Visual::NONE);
-    let name = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), look::text(BODY, INK), "");
-    let remove = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(0.0, 0.0).align(Align::Centre, Align::Centre), Visual::NONE);
+    let row = w.owner_node(
+        list,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(ROW_H))
+            .align(Align::Start, Align::Centre)
+            .pad(4.0)
+            .clip(),
+        entry_visual(false),
+    );
+    let indent = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(0.0, 1.0),
+        Visual::NONE,
+    );
+    let name = w.label(
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).clip(),
+        look::text(BODY, INK),
+        "",
+    );
+    let remove = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .fixed(0.0, 0.0)
+            .align(Align::Centre, Align::Centre),
+        Visual::NONE,
+    );
     let cross = w.label(remove, LayoutStyle::default(), look::text(BODY, INK), "");
     let c = cx.clone();
     let mut shown = true;
@@ -1266,21 +1721,77 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeId
                 if std::mem::replace(&mut shown, false) {
                     w.set_visual(row, Visual::NONE);
                 }
-                return w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+                return w.semantics(
+                    row,
+                    Semantics {
+                        role: Role::ListItem,
+                        ..Default::default()
+                    },
+                );
             };
             if !std::mem::replace(&mut shown, true) {
                 let on = w.read(c.sel) == Some(i as u32);
                 paint(w, row, on);
             }
             let open = r.directory && expanded.contains(&r.place);
-            let mark = if !r.directory { "" } else if open { "▾ " } else { "▸ " };
-            w.set_layout(indent, LayoutStyle::default().fixed(f32::from(r.depth) * INDENT, 1.0));
-            w.set_text(name, format!("{mark}{}{}", cut(&r.name, 96), if r.link { " ↗" } else { "" }).into());
+            let mark = if !r.directory {
+                ""
+            } else if open {
+                "▾ "
+            } else {
+                "▸ "
+            };
+            w.set_layout(
+                indent,
+                LayoutStyle::default().fixed(f32::from(r.depth) * INDENT, 1.0),
+            );
+            w.set_text(
+                name,
+                format!(
+                    "{mark}{}{}",
+                    cut(&r.name, 96),
+                    if r.link { " ↗" } else { "" }
+                )
+                .into(),
+            );
             w.set_text(cross, Arc::from(if r.root { "×" } else { "" }));
-            w.set_layout(remove, LayoutStyle::default().fixed(if r.root { REMOVE_W } else { 0.0 }, if r.root { ROW_H - 8.0 } else { 0.0 }).align(Align::Centre, Align::Centre));
-            w.set_visual(remove, if r.root { entry_visual(false) } else { Visual::NONE });
-            w.semantics(remove, Semantics { role: if r.root { Role::Button } else { Role::Group }, name: r.root.then(|| format!("Remove {} from the explorer", r.name).into()), ..Default::default() });
-            w.semantics(row, Semantics { role: Role::ListItem, name: Some(r.name.clone()), set: Some((i as u32 + 1, rows.len() as u32)), expanded: r.directory.then_some(open), ..Default::default() });
+            w.set_layout(
+                remove,
+                LayoutStyle::default()
+                    .fixed(
+                        if r.root { REMOVE_W } else { 0.0 },
+                        if r.root { ROW_H - 8.0 } else { 0.0 },
+                    )
+                    .align(Align::Centre, Align::Centre),
+            );
+            w.set_visual(
+                remove,
+                if r.root {
+                    entry_visual(false)
+                } else {
+                    Visual::NONE
+                },
+            );
+            w.semantics(
+                remove,
+                Semantics {
+                    role: if r.root { Role::Button } else { Role::Group },
+                    name: r
+                        .root
+                        .then(|| format!("Remove {} from the explorer", r.name).into()),
+                    ..Default::default()
+                },
+            );
+            w.semantics(
+                row,
+                Semantics {
+                    role: Role::ListItem,
+                    name: Some(r.name.clone()),
+                    set: Some((i as u32 + 1, rows.len() as u32)),
+                    expanded: r.directory.then_some(open),
+                    ..Default::default()
+                },
+            );
         });
     });
     let c = cx.clone();
@@ -1294,23 +1805,49 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeId
     });
     entry_input(w, row, cx, move |w| w.peek(index).unwrap_or(0) as usize);
     let c = cx.clone();
-    w.on_click(remove, Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-        let i = w.peek(index).unwrap_or(0) as usize;
-        let rows = w.untrack(|w| w.read(c.rows));
-        if let Some(r) = rows.get(i).filter(|r| r.root) {
-            remove_root(w, &c.k, &r.place);
-        }
-    })));
+    w.on_click(
+        remove,
+        Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+            let i = w.peek(index).unwrap_or(0) as usize;
+            let rows = w.untrack(|w| w.read(c.rows));
+            if let Some(r) = rows.get(i).filter(|r| r.root) {
+                remove_root(w, &c.k, &r.place);
+            }
+        })),
+    );
     row
 }
 
 /// One row of the grid (FE11): `cols` cells sharing the row's width, each a button with the mark
 /// above the name.
 fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usize) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CELL[1])), Visual::NONE);
+    let row = w.owner_node(
+        list,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(CELL[1])),
+        Visual::NONE,
+    );
     for col in 0..cols {
-        let cell = w.node(row, NodeKind::Box, LayoutStyle { padding: [6.0, 4.0, 4.0, 4.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CELL[1])).clip() }, entry_visual(false));
-        let name = w.label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), "");
+        let cell = w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [6.0, 4.0, 4.0, 4.0],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(CELL[1]))
+                    .clip()
+            },
+            entry_visual(false),
+        );
+        let name = w.label(
+            cell,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            "",
+        );
         let c = cx.clone();
         let mut shown = true;
         w.effect(move |w| {
@@ -1321,15 +1858,38 @@ fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usi
                         let on = w.read(c.sel) == Some(i as u32);
                         paint(w, cell, on);
                     }
-                    w.set_text(name, format!("{}\n{}{}", if r.directory { "▣" } else { "▤" }, cut(&r.name, 96), if r.link { " ↗" } else { "" }).into());
-                    w.semantics(cell, Semantics { role: Role::ListItem, name: Some(r.name.clone()), set: Some((i as u32 + 1, rows.len() as u32)), ..Default::default() });
+                    w.set_text(
+                        name,
+                        format!(
+                            "{}\n{}{}",
+                            if r.directory { "▣" } else { "▤" },
+                            cut(&r.name, 96),
+                            if r.link { " ↗" } else { "" }
+                        )
+                        .into(),
+                    );
+                    w.semantics(
+                        cell,
+                        Semantics {
+                            role: Role::ListItem,
+                            name: Some(r.name.clone()),
+                            set: Some((i as u32 + 1, rows.len() as u32)),
+                            ..Default::default()
+                        },
+                    );
                 }
                 None => {
                     if std::mem::replace(&mut shown, false) {
                         w.set_visual(cell, Visual::NONE);
                     }
                     w.set_text(name, Arc::from(""));
-                    w.semantics(cell, Semantics { role: Role::Group, ..Default::default() });
+                    w.semantics(
+                        cell,
+                        Semantics {
+                            role: Role::Group,
+                            ..Default::default()
+                        },
+                    );
                 }
             });
         });
@@ -1342,7 +1902,9 @@ fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usi
                 w.untrack(|w| paint(w, cell, on));
             }
         });
-        entry_input(w, cell, cx, move |w| w.peek(index).unwrap_or(0) as usize * cols + col);
+        entry_input(w, cell, cx, move |w| {
+            w.peek(index).unwrap_or(0) as usize * cols + col
+        });
     }
     row
 }
@@ -1368,7 +1930,9 @@ fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
         return true;
     }
     let rows = w.untrack(|w| w.read(cx.rows));
-    let Some(last) = rows.len().checked_sub(1) else { return false };
+    let Some(last) = rows.len().checked_sub(1) else {
+        return false;
+    };
     let index = w.untrack(|w| w.read(cx.sel)).map(|i| i as usize);
     let current = index.and_then(|i| rows.get(i));
     let grid = w.peek(k.grid).unwrap_or(false);
@@ -1377,8 +1941,15 @@ fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
     let expanded = w.peek(k.expanded).unwrap_or_default();
     let page = {
         let list = k.list.get();
-        let h = if w.rows.is_live(list) { w.rows.lbox[list as usize].h } else { 0.0 };
-        (((h / if grid { CELL[1] } else { ROW_H }) as usize).saturating_sub(1).max(1)) * cols
+        let h = if w.rows.is_live(list) {
+            w.rows.lbox[list as usize].h
+        } else {
+            0.0
+        };
+        (((h / if grid { CELL[1] } else { ROW_H }) as usize)
+            .saturating_sub(1)
+            .max(1))
+            * cols
     };
     let next = match ks {
         keysym::RETURN | KP_ENTER => {
@@ -1387,13 +1958,17 @@ fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
             }
             return true;
         }
-        keysym::RIGHT if tree && current.is_some_and(|r| r.directory && !expanded.contains(&r.place)) => {
+        keysym::RIGHT
+            if tree && current.is_some_and(|r| r.directory && !expanded.contains(&r.place)) =>
+        {
             if let Some(r) = current {
                 toggle(w, k, &r.place);
             }
             return true;
         }
-        keysym::LEFT if tree && current.is_some_and(|r| r.directory && expanded.contains(&r.place)) => {
+        keysym::LEFT
+            if tree && current.is_some_and(|r| r.directory && expanded.contains(&r.place)) =>
+        {
             if let Some(r) = current {
                 toggle(w, k, &r.place);
             }
@@ -1406,7 +1981,10 @@ fn list_key(w: &mut World, cx: &Cx, ks: u32, mods: Mods, repeat: bool) -> bool {
         keysym::PAGE_UP => index.unwrap_or(0).saturating_sub(page),
         keysym::PAGE_DOWN => index.map_or(0, |i| (i + page).min(last)),
         keysym::RIGHT => index.map_or(0, |i| (i + 1).min(last)),
-        keysym::LEFT if tree => current.and_then(|r| place::parent_of(&r.place)).and_then(|p| rows.iter().position(|r| &*r.place == p)).unwrap_or(0),
+        keysym::LEFT if tree => current
+            .and_then(|r| place::parent_of(&r.place))
+            .and_then(|p| rows.iter().position(|r| &*r.place == p))
+            .unwrap_or(0),
         keysym::LEFT => index.unwrap_or(0).saturating_sub(1),
         _ => return false,
     };
@@ -1433,7 +2011,6 @@ fn type_ahead(w: &mut World, cx: &Cx, text: &str) -> bool {
     };
     let rows = w.untrack(|w| w.read(cx.rows));
     let found = rows.iter().position(|r| {
-        // A found entry is known by its last name, as an entry of the tree is.
         let name = r.name.rsplit('/').next().unwrap_or(&r.name);
         let mut n = name.chars().flat_map(char::to_lowercase);
         prefix.chars().all(|c| n.next() == Some(c))
@@ -1452,45 +2029,118 @@ mod tests {
     const ROOT: &str = "file:0123456789abcdef0123456789abcdef";
 
     fn entry(name: &str, directory: bool) -> crate::runs::Entry {
-        crate::runs::Entry { name: name.into(), directory, link: false, size: 3, modified_ms: 0 }
+        crate::runs::Entry {
+            name: name.into(),
+            directory,
+            link: false,
+            size: 3,
+            modified_ms: 0,
+        }
     }
 
     #[test]
     fn the_tree_shows_open_folders_entries_below_them() {
         let mut cache: FxHashMap<Arc<str>, Reply> = FxHashMap::default();
-        cache.insert(ROOT.into(), Reply::new(Listing { entries: vec![entry("src", true), entry("a.txt", false)], truncated: false }));
-        cache.insert(place::join(ROOT, "src"), Reply::new(Listing { entries: vec![entry("main.rs", false)], truncated: false }));
+        cache.insert(
+            ROOT.into(),
+            Reply::new(Listing {
+                entries: vec![entry("src", true), entry("a.txt", false)],
+                truncated: false,
+            }),
+        );
+        cache.insert(
+            place::join(ROOT, "src"),
+            Reply::new(Listing {
+                entries: vec![entry("main.rs", false)],
+                truncated: false,
+            }),
+        );
         let mut expanded: BTreeSet<Arc<str>> = BTreeSet::from([Arc::from(ROOT)]);
         let mut out = Vec::new();
         flatten(&cache, &expanded, ROOT, 1, &mut out);
-        assert_eq!(out.iter().map(|r| (&*r.name, r.depth)).collect::<Vec<_>>(), [("src", 1), ("a.txt", 1)], "a closed folder shows alone");
+        assert_eq!(
+            out.iter().map(|r| (&*r.name, r.depth)).collect::<Vec<_>>(),
+            [("src", 1), ("a.txt", 1)],
+            "a closed folder shows alone"
+        );
         expanded.insert(place::join(ROOT, "src"));
         out.clear();
         flatten(&cache, &expanded, ROOT, 1, &mut out);
-        assert_eq!(out.iter().map(|r| (&*r.name, r.depth)).collect::<Vec<_>>(), [("src", 1), ("main.rs", 2), ("a.txt", 1)]);
-        assert_eq!(&*out[1].place, "file:0123456789abcdef0123456789abcdef/src/main.rs");
+        assert_eq!(
+            out.iter().map(|r| (&*r.name, r.depth)).collect::<Vec<_>>(),
+            [("src", 1), ("main.rs", 2), ("a.txt", 1)]
+        );
+        assert_eq!(
+            &*out[1].place,
+            "file:0123456789abcdef0123456789abcdef/src/main.rs"
+        );
     }
 
     #[test]
     fn a_move_names_a_place_inside_a_root() {
-        let roots = [Root { source: ROOT.into(), name: "Projects".into() }, Root { source: "file:ffffffffffffffffffffffffffffffff".into(), name: "Notes".into() }];
+        let roots = [
+            Root {
+                source: ROOT.into(),
+                name: "Projects".into(),
+            },
+            Root {
+                source: "file:ffffffffffffffffffffffffffffffff".into(),
+                name: "Notes".into(),
+            },
+        ];
         let entry = place::join(ROOT, "src/main.rs");
-        assert_eq!(destination(&roots, &entry, "docs/main.rs").as_deref(), Some("file:0123456789abcdef0123456789abcdef/docs/main.rs"));
-        assert_eq!(destination(&roots, &entry, "/Notes/code/main.rs").as_deref(), Some("file:ffffffffffffffffffffffffffffffff/code/main.rs"));
-        assert_eq!(destination(&roots, &entry, "/Elsewhere/main.rs"), None, "a root the explorer does not show");
+        assert_eq!(
+            destination(&roots, &entry, "docs/main.rs").as_deref(),
+            Some("file:0123456789abcdef0123456789abcdef/docs/main.rs")
+        );
+        assert_eq!(
+            destination(&roots, &entry, "/Notes/code/main.rs").as_deref(),
+            Some("file:ffffffffffffffffffffffffffffffff/code/main.rs")
+        );
+        assert_eq!(
+            destination(&roots, &entry, "/Elsewhere/main.rs"),
+            None,
+            "a root the explorer does not show"
+        );
         assert_eq!(destination(&roots, &entry, "../main.rs"), None);
-        assert_eq!(destination(&roots, &entry, "/Notes"), None, "a destination names the entry too");
+        assert_eq!(
+            destination(&roots, &entry, "/Notes"),
+            None,
+            "a destination names the entry too"
+        );
     }
 
     #[test]
     fn sizes_dates_and_cuts_read_plainly() {
-        assert_eq!((size_text(0), size_text(1023), size_text(1536), size_text(5 << 20)), ("0 B".into(), "1023 B".into(), "1.5 KiB".into(), "5.0 MiB".into()));
+        assert_eq!(
+            (
+                size_text(0),
+                size_text(1023),
+                size_text(1536),
+                size_text(5 << 20)
+            ),
+            (
+                "0 B".into(),
+                "1023 B".into(),
+                "1.5 KiB".into(),
+                "5.0 MiB".into()
+            )
+        );
         assert_eq!(date_text(1_795_824_000_000), "2026-11-28");
         assert_eq!(date_text(951_782_400_000), "2000-02-29");
         assert_eq!(date_text(0), "");
-        assert_eq!((cut("abcdef", 4), cut("abc", 4)), ("abc…".into(), "abc".into()));
-        let roots = [Root { source: ROOT.into(), name: "Projects".into() }];
-        assert_eq!(shown(&roots, &place::join(ROOT, "src/main.rs")), "Projects/src/main.rs");
+        assert_eq!(
+            (cut("abcdef", 4), cut("abc", 4)),
+            ("abc…".into(), "abc".into())
+        );
+        let roots = [Root {
+            source: ROOT.into(),
+            name: "Projects".into(),
+        }];
+        assert_eq!(
+            shown(&roots, &place::join(ROOT, "src/main.rs")),
+            "Projects/src/main.rs"
+        );
         assert_eq!(shown(&roots, ROOT), "Projects");
     }
 }

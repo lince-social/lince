@@ -12,6 +12,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "world-bench"
 path = "src/bin/world-bench.rs"
+required-features = ["measure"]
+
+[features]
+measure = []
 
 [dependencies]
 # The saved scene's typed 3D records (J-24), which `records` converts (pure data).

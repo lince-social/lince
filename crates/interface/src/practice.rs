@@ -92,10 +92,13 @@ struct Sample {
 impl Server {
     async fn open(&self, source: &Source, create: bool, subject: &str) -> Result<Sample, String> {
         let directory = Directory::open(&self.base, source, create).map_err(|e| e.to_string())?;
-        if create && matches!(subject, "recorder" | "area-sound")
+        if create
+            && matches!(subject, "recorder" | "area-sound")
             && let Err(error) = audio::prepare(directory.path.clone()).await
         {
-            directory.discard().map_err(|e|format!("{error}. Could not discard the sample: {e}"))?;
+            directory
+                .discard()
+                .map_err(|e| format!("{error}. Could not discard the sample: {e}"))?;
             return Err(error);
         }
         let result = tokio::time::timeout(Duration::from_secs(30), async {
@@ -107,7 +110,8 @@ impl Server {
             } else {
                 directory.read(source).map_err(|e| e.to_string())?
             };
-            let cell = persistence::open_cell(&directory, !create, subject == "learn-fiote").await?;
+            let cell =
+                persistence::open_cell(&directory, !create, subject == "learn-fiote").await?;
             if create {
                 for index in 1..=2 {
                     let draft = engine::record_creation::Draft {
@@ -126,7 +130,9 @@ impl Server {
                             .ok_or("The Cell did not confirm the sample Record")?,
                     );
                 }
-                manifest.records.extend(crate::practice_fixture::prepare(&cell, &directory.path, subject).await?);
+                manifest.records.extend(
+                    crate::practice_fixture::prepare(&cell, &directory.path, subject).await?,
+                );
             }
             Ok::<_, String>((manifest, cell))
         })
@@ -224,21 +230,21 @@ impl Server {
                         });
                     poster.post(move |w| done(w, result));
                 }
-                // On a task of its own, so the sample's other requests are not held up: at most
-                // 30 s (the old `practice/cleanup.rs`).
                 Command::Quiet(source, poster, done) => match samples.get(&source) {
                     Some(s) => {
                         let cell = s.cell.clone();
                         tokio::spawn(async move {
-                            let result = tokio::time::timeout(Duration::from_secs(30), quiet_cell(&cell))
-                                .await
-                                .unwrap_or_else(|_| Err("Stopping the sample timed out.".to_owned()));
+                            let result =
+                                tokio::time::timeout(Duration::from_secs(30), quiet_cell(&cell))
+                                    .await
+                                    .unwrap_or_else(|_| {
+                                        Err("Stopping the sample timed out.".to_owned())
+                                    });
                             poster.post(move |w| done(w, result));
                         });
                     }
-                    None => {
-                        poster.post(move |w| done(w, Err("The sample Cell is disconnected".to_owned())))
-                    }
+                    None => poster
+                        .post(move |w| done(w, Err("The sample Cell is disconnected".to_owned()))),
                 },
                 Command::Discard(source) => {
                     self.out.retire(&source);
@@ -315,7 +321,6 @@ impl Server {
                                 continue;
                             }
                         }
-                        // A restored placement can name a Record before its first subscription.
                         let record = match &r {
                             Request::Mutate { record, .. }
                             | Request::TextOps { record, .. }
@@ -481,7 +486,7 @@ pub struct Local {
     service: Service,
     workspaces: RefCell<HashMap<Pid, Source>>,
     records: RefCell<HashMap<Source, Vec<String>>>,
-    prepared: RefCell<HashMap<Pid,components::Prepared>>,
+    prepared: RefCell<HashMap<Pid, components::Prepared>>,
 }
 
 pub fn install(w: &mut World, service: Service, workspaces: HashMap<Pid, Source>) {
@@ -508,7 +513,9 @@ pub fn saved(scene: &lince_scene::Scene) -> HashMap<Pid, Source> {
         .settings
         .iter()
         .filter_map(|((pid, key), v)| match v {
-            Value::Text(source) if &**key == KEY && scene.workspaces.contains_key(pid) => Some((*pid, source.clone())),
+            Value::Text(source) if &**key == KEY && scene.workspaces.contains_key(pid) => {
+                Some((*pid, source.clone()))
+            }
             _ => None,
         })
         .collect()
@@ -518,13 +525,17 @@ pub fn source(w: &World, pid: Pid) -> Option<Source> {
     w.ext::<Local>()?.workspaces.borrow().get(&pid).cloned()
 }
 
-pub fn needs_retry(w:&World,pid:Pid)->bool { !ready(w,pid) || components::needs_retry(w,pid) }
+pub fn needs_retry(w: &World, pid: Pid) -> bool {
+    !ready(w, pid) || components::needs_retry(w, pid)
+}
 
 pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, subject: &'static str) {
     let Some(local) = w.ext::<Local>() else {
         return;
     };
-    if components::needs_retry(w,pid){local.prepared.borrow_mut().remove(&pid);}
+    if components::needs_retry(w, pid) {
+        local.prepared.borrow_mut().remove(&pid);
+    }
     local
         .service
         .out
@@ -627,10 +638,8 @@ pub fn item_source(w: &World, workspace: Pid, settings: &[(Text, Value)]) -> Opt
 /// The practice Cell an item's own settings name. Another Organ's Record is no practice Cell's
 /// (an earlier save named its Organ so).
 pub(crate) fn item_source_of(settings: &[(Text, Value)]) -> Option<Source> {
-    settings
-        .iter()
-        .find_map(|(key, v)| match v {
-            Value::Text(s) if &**key == KEY && !s.starts_with("organ/") => Some(s.clone()),
-            _ => None,
-        })
+    settings.iter().find_map(|(key, v)| match v {
+        Value::Text(s) if &**key == KEY && !s.starts_with("organ/") => Some(s.clone()),
+        _ => None,
+    })
 }

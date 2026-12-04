@@ -80,7 +80,9 @@ pub fn cache_dir(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(v) = std::env::var_os("LINCE_STAGE_CACHE_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(v));
     }
-    configured.or_else(|| CACHE_DIR.get().map(PathBuf::as_path)).map(Path::to_path_buf)
+    configured
+        .or_else(|| CACHE_DIR.get().map(PathBuf::as_path))
+        .map(Path::to_path_buf)
 }
 
 /// The pipeline cache's file for `key` (see the module's docs), or `None` when disabled.
@@ -92,7 +94,10 @@ pub fn pipeline_file(configured: Option<&Path>, key: &CacheKey) -> Option<PathBu
         return Some(PathBuf::from(v));
     }
     let uuid: String = key.uuid.iter().map(|b| format!("{b:02x}")).collect();
-    Some(cache_dir(configured)?.join(format!("stage-pipelines-{:04x}-{:04x}-{:08x}-{uuid}.bin", key.vendor_id, key.device_id, key.driver_version)))
+    Some(cache_dir(configured)?.join(format!(
+        "stage-pipelines-{:04x}-{:04x}-{:08x}-{uuid}.bin",
+        key.vendor_id, key.device_id, key.driver_version
+    )))
 }
 
 /// Our file: the header for `key` and `blob`, then the blob.
@@ -129,7 +134,12 @@ pub fn decode<'a>(file: &'a [u8], key: &CacheKey) -> Result<&'a [u8], Rejected> 
     if &file[..8] != MAGIC || u32_at(file, 8) != 1 {
         return Err(Rejected::BadMagic);
     }
-    let written = CacheKey { vendor_id: u32_at(file, 12), device_id: u32_at(file, 16), driver_version: u32_at(file, 20), uuid: file[24..40].try_into().map_err(|_| Rejected::TooShort)? };
+    let written = CacheKey {
+        vendor_id: u32_at(file, 12),
+        device_id: u32_at(file, 16),
+        driver_version: u32_at(file, 20),
+        uuid: file[24..40].try_into().map_err(|_| Rejected::TooShort)?,
+    };
     if written != *key {
         return Err(Rejected::OtherDevice);
     }
@@ -140,8 +150,14 @@ pub fn decode<'a>(file: &'a [u8], key: &CacheKey) -> Result<&'a [u8], Rejected> 
     if u64_at(file, 48) != fnv1a(blob) {
         return Err(Rejected::BadSum);
     }
-    // VkPipelineCacheHeaderVersionOne: header length, version (1), vendor, device, UUID.
-    if blob.len() < 32 || (u32_at(blob, 0) as usize) < 32 || u32_at(blob, 0) as usize > blob.len() || u32_at(blob, 4) != 1 || u32_at(blob, 8) != key.vendor_id || u32_at(blob, 12) != key.device_id || blob[16..32] != key.uuid {
+    if blob.len() < 32
+        || (u32_at(blob, 0) as usize) < 32
+        || u32_at(blob, 0) as usize > blob.len()
+        || u32_at(blob, 4) != 1
+        || u32_at(blob, 8) != key.vendor_id
+        || u32_at(blob, 12) != key.device_id
+        || blob[16..32] != key.uuid
+    {
         return Err(Rejected::BadVulkanHeader);
     }
     Ok(blob)
@@ -164,7 +180,12 @@ mod tests {
     use super::*;
 
     fn key() -> CacheKey {
-        CacheKey { vendor_id: 0x8086, device_id: 0x9a49, driver_version: 109_056_002, uuid: [7; 16] }
+        CacheKey {
+            vendor_id: 0x8086,
+            device_id: 0x9a49,
+            driver_version: 109_056_002,
+            uuid: [7; 16],
+        }
     }
 
     fn vulkan_blob(k: &CacheKey, body: &[u8]) -> Vec<u8> {
@@ -184,30 +205,59 @@ mod tests {
         let blob = vulkan_blob(&k, b"pipelines");
         let file = encode(&k, &blob);
         assert_eq!(decode(&file, &k), Ok(&blob[..]));
-        assert_eq!(decode(&file[..HEADER_BYTES - 1], &k), Err(Rejected::TooShort));
-        assert_eq!(decode(&file[..file.len() - 1], &k), Err(Rejected::BadLength), "truncated");
+        assert_eq!(
+            decode(&file[..HEADER_BYTES - 1], &k),
+            Err(Rejected::TooShort)
+        );
+        assert_eq!(
+            decode(&file[..file.len() - 1], &k),
+            Err(Rejected::BadLength),
+            "truncated"
+        );
         let mut flipped = file.clone();
         *flipped.last_mut().expect("bytes") ^= 1;
         assert_eq!(decode(&flipped, &k), Err(Rejected::BadSum), "damaged");
         let mut magic = file.clone();
         magic[0] = b'X';
         assert_eq!(decode(&magic, &k), Err(Rejected::BadMagic));
-        let other = CacheKey { driver_version: 1, ..k };
-        assert_eq!(decode(&file, &other), Err(Rejected::OtherDevice), "another driver's file");
+        let other = CacheKey {
+            driver_version: 1,
+            ..k
+        };
+        assert_eq!(
+            decode(&file, &other),
+            Err(Rejected::OtherDevice),
+            "another driver's file"
+        );
         let lying = encode(&k, &vulkan_blob(&CacheKey { device_id: 1, ..k }, b"x"));
-        assert_eq!(decode(&lying, &k), Err(Rejected::BadVulkanHeader), "a blob whose own header names another device");
-        assert_eq!(decode(&encode(&k, b"short"), &k), Err(Rejected::BadVulkanHeader));
+        assert_eq!(
+            decode(&lying, &k),
+            Err(Rejected::BadVulkanHeader),
+            "a blob whose own header names another device"
+        );
+        assert_eq!(
+            decode(&encode(&k, b"short"), &k),
+            Err(Rejected::BadVulkanHeader)
+        );
     }
 
     #[test]
     fn the_file_is_named_by_driver_and_device() {
         let k = key();
         let dir = Path::new("/tmp/cache");
-        // Without the overriding variables (the test runner does not set them).
-        if std::env::var_os("LINCE_STAGE_PIPELINE_CACHE").is_none() && std::env::var_os("LINCE_STAGE_CACHE_DIR").is_none() {
+        if std::env::var_os("LINCE_STAGE_PIPELINE_CACHE").is_none()
+            && std::env::var_os("LINCE_STAGE_CACHE_DIR").is_none()
+        {
             let f = pipeline_file(Some(dir), &k).expect("a file");
-            assert_eq!(f, dir.join("stage-pipelines-8086-9a49-06801002-07070707070707070707070707070707.bin"));
-            assert_ne!(pipeline_file(Some(dir), &CacheKey { device_id: 2, ..k }), Some(f), "another device, another file");
+            assert_eq!(
+                f,
+                dir.join("stage-pipelines-8086-9a49-06801002-07070707070707070707070707070707.bin")
+            );
+            assert_ne!(
+                pipeline_file(Some(dir), &CacheKey { device_id: 2, ..k }),
+                Some(f),
+                "another device, another file"
+            );
         }
         assert_eq!(fnv1a(b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv1a(b"a"), 0xaf63_dc4c_8601_ec8c);

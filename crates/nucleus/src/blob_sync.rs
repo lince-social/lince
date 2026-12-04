@@ -86,7 +86,6 @@ impl Manifest {
                 .filter(|bytes| *bytes <= MAX_BYTES)
                 .ok_or("A Blob Sync copy cannot exceed 1 TiB")?;
         }
-        // Each parent is checked as an entry, so direct edges cover every ancestor.
         if paths
             .keys()
             .filter_map(|path| path.rsplit_once('/'))

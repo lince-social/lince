@@ -40,7 +40,9 @@ pub struct Saver {
 
 impl std::fmt::Debug for Saver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Saver").field("watched", &self.watched.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Saver")
+            .field("watched", &self.watched.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -49,13 +51,25 @@ impl std::fmt::Debug for Saver {
 pub fn diff(pid: Pid, before: &[(Text, Value)], now: &[(Text, Value)]) -> Vec<SceneOp> {
     let mut ops = Vec::new();
     for (k, v) in now {
-        if before.iter().find(|(b, _)| b == k).is_none_or(|(_, old)| old != v) {
-            ops.push(SceneOp::Setting { pid, key: k.clone(), value: Some(v.clone()) });
+        if before
+            .iter()
+            .find(|(b, _)| b == k)
+            .is_none_or(|(_, old)| old != v)
+        {
+            ops.push(SceneOp::Setting {
+                pid,
+                key: k.clone(),
+                value: Some(v.clone()),
+            });
         }
     }
     for (k, _) in before {
         if !now.iter().any(|(n, _)| n == k) {
-            ops.push(SceneOp::Setting { pid, key: k.clone(), value: None });
+            ops.push(SceneOp::Setting {
+                pid,
+                key: k.clone(),
+                value: None,
+            });
         }
     }
     ops
@@ -64,19 +78,29 @@ pub fn diff(pid: Pid, before: &[(Text, Value)], now: &[(Text, Value)]) -> Vec<Sc
 /// Installs the saver: what changed goes through `adder` (`None`: nothing is saved, as in a run
 /// without a journal).
 pub fn install(w: &mut World, adder: Option<Adder>) {
-    let saver = Rc::new(Saver { watched: RefCell::new(Vec::new()), adder });
+    let saver = Rc::new(Saver {
+        watched: RefCell::new(Vec::new()),
+        adder,
+    });
     w.set_ext(saver.clone());
     w.on_turn_end(Rc::new(move |w: &mut World| {
         if saver.watched.borrow().is_empty() {
             return;
         }
-        // The readers run without the list borrowed: a reader may build state of its component.
-        let readers: Vec<(usize, ItemId, Reader)> = saver.watched.borrow().iter().enumerate().map(|(i, x)| (i, x.item, x.read.clone())).collect();
+        let readers: Vec<(usize, ItemId, Reader)> = saver
+            .watched
+            .borrow()
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (i, x.item, x.read.clone()))
+            .collect();
         let mut ops = Vec::new();
         for (i, item, read) in readers {
             let now = read(w, item);
             let mut watched = saver.watched.borrow_mut();
-            let Some(x) = watched.get_mut(i).filter(|x| x.item == item) else { continue };
+            let Some(x) = watched.get_mut(i).filter(|x| x.item == item) else {
+                continue;
+            };
             let changed = diff(x.pid, &x.saved, &now);
             if !changed.is_empty() {
                 ops.extend(changed);
@@ -92,22 +116,34 @@ pub fn install(w: &mut World, adder: Option<Adder>) {
 /// Watches item `item`, the placement `pid`, whose saved settings are `saved` (all of them: the
 /// reader's keys are picked out). Watching it again replaces the earlier reader.
 pub fn watch(w: &mut World, item: ItemId, pid: Pid, saved: &[(Text, Value)], read: Reader) {
-    let Some(saver) = w.ext::<Saver>() else { return };
-    // The store's gallery copies are never saved (`gallery`).
+    let Some(saver) = w.ext::<Saver>() else {
+        return;
+    };
     if w.is_inert(item) {
         return;
     }
     let now = read(w, item);
-    let saved: Settings = now.iter().filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned()).collect();
+    let saved: Settings = now
+        .iter()
+        .filter_map(|(k, _)| saved.iter().find(|(s, _)| s == k).cloned())
+        .collect();
     let mut watched = saver.watched.borrow_mut();
     watched.retain(|x| x.item != item);
-    watched.push(Watched { item, pid, read, saved });
+    watched.push(Watched {
+        item,
+        pid,
+        read,
+        saved,
+    });
 }
 
 /// Items removed: nothing more is saved of them.
 pub fn forget(w: &mut World, items: &[ItemId]) {
     if let Some(saver) = w.ext::<Saver>() {
-        saver.watched.borrow_mut().retain(|x| !items.contains(&x.item));
+        saver
+            .watched
+            .borrow_mut()
+            .retain(|x| !items.contains(&x.item));
     }
 }
 
@@ -119,16 +155,39 @@ mod tests {
     fn a_diff_sets_what_changed_and_clears_what_went() {
         let pid = Pid(7);
         let t = |s: &str| Text::from(s);
-        let before = vec![(t("a"), Value::Int(1)), (t("b"), Value::Bool(true)), (t("c"), Value::Text(t("x")))];
-        let now = vec![(t("a"), Value::Int(1)), (t("b"), Value::Bool(false)), (t("d"), Value::Int(4))];
+        let before = vec![
+            (t("a"), Value::Int(1)),
+            (t("b"), Value::Bool(true)),
+            (t("c"), Value::Text(t("x"))),
+        ];
+        let now = vec![
+            (t("a"), Value::Int(1)),
+            (t("b"), Value::Bool(false)),
+            (t("d"), Value::Int(4)),
+        ];
         assert_eq!(
             diff(pid, &before, &now),
             [
-                SceneOp::Setting { pid, key: t("b"), value: Some(Value::Bool(false)) },
-                SceneOp::Setting { pid, key: t("d"), value: Some(Value::Int(4)) },
-                SceneOp::Setting { pid, key: t("c"), value: None },
+                SceneOp::Setting {
+                    pid,
+                    key: t("b"),
+                    value: Some(Value::Bool(false))
+                },
+                SceneOp::Setting {
+                    pid,
+                    key: t("d"),
+                    value: Some(Value::Int(4))
+                },
+                SceneOp::Setting {
+                    pid,
+                    key: t("c"),
+                    value: None
+                },
             ]
         );
-        assert!(diff(pid, &now, &now).is_empty(), "nothing changed, nothing saved");
+        assert!(
+            diff(pid, &now, &now).is_empty(),
+            "nothing changed, nothing saved"
+        );
     }
 }

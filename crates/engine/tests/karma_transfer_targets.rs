@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn run, fn fixture, fn action.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 67, 72.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 72.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 72.
 
 #![cfg(test)]
 
@@ -351,8 +343,14 @@ fn readings_use_transfer_state_and_the_actual_change_time() {
             number("1")
         );
         sqlx::query("UPDATE record SET quantity_mantissa = 0, quantity_scale = 0 WHERE uid = ?")
-            .bind(&transfer.transfer).execute(&engine.store.pool).await.unwrap();
-        assert_eq!(reading(&engine, "transfer_active(@trade)", None).await, number("1"));
+            .bind(&transfer.transfer)
+            .execute(&engine.store.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            reading(&engine, "transfer_active(@trade)", None).await,
+            number("1")
+        );
         assert_eq!(
             store::records::get(&engine.store.pool, &transfer.transfer)
                 .await
@@ -399,36 +397,51 @@ fn agreement_changes_wake_bound_rules_after_names_change() {
         assert!(bindings.iter().any(|binding| binding.target.kind()
             == nucleus::karma::ReferenceKind::Person
             && binding.target.as_str() == a.uid));
-        engine.act(Action::CounterofferTransfer {
-            transfer: transfer.transfer.clone(),
-            expected_revision: transfer.revision,
-            request_id: "rename-transfer".into(),
-            person: Some(a.uid.clone()),
-            draft: engine::actions::TransferDraftRevisionInput {
+        engine
+            .act(
+                Action::CounterofferTransfer {
+                    transfer: transfer.transfer.clone(),
+                    expected_revision: transfer.revision,
+                    request_id: "rename-transfer".into(),
+                    person: Some(a.uid.clone()),
+                    draft: engine::actions::TransferDraftRevisionInput {
                         public_history: None,
-                creator: a.uid.clone(),
-                slug: Some("renamed-trade".into()),
-                head: "Renamed Trade".into(),
-                agreement: AgreementType::Full,
-                agreement_pct: None,
-                satiation: engine::actions::TransferSatiation::None,
-                parent: None,
-                source: None,
-                visibility: engine::actions::TransferVisibility::Hidden,
-                max_proximity: None,
-                reserve_default: engine::actions::TransferReservePoint::Active,
-                require_confirmation: true,
-                default_place: None,
-                invitees: Vec::new(),
-                promises: vec![
-                    support::promise("promise-a", "item", &a, -1.0),
-                    support::promise("promise-b", "item", &b, 1.0),
-                ],
-                dependencies: Vec::new(),
-            },
-        }, None).await.unwrap();
+                        creator: a.uid.clone(),
+                        slug: Some("renamed-trade".into()),
+                        head: "Renamed Trade".into(),
+                        agreement: AgreementType::Full,
+                        agreement_pct: None,
+                        satiation: engine::actions::TransferSatiation::None,
+                        parent: None,
+                        source: None,
+                        visibility: engine::actions::TransferVisibility::Hidden,
+                        max_proximity: None,
+                        reserve_default: engine::actions::TransferReservePoint::Active,
+                        require_confirmation: true,
+                        default_place: None,
+                        invitees: Vec::new(),
+                        promises: vec![
+                            support::promise("promise-a", "item", &a, -1.0),
+                            support::promise("promise-b", "item", &b, 1.0),
+                        ],
+                        dependencies: Vec::new(),
+                    },
+                },
+                None,
+            )
+            .await
+            .unwrap();
         transfer.revision = support::current_revision(&engine, &transfer.transfer).await;
-        engine.act(Action::SetSlug { target: a.uid.clone(), slug: Some("renamed-a".into()) }, None).await.unwrap();
+        engine
+            .act(
+                Action::SetSlug {
+                    target: a.uid.clone(),
+                    slug: Some("renamed-a".into()),
+                },
+                None,
+            )
+            .await
+            .unwrap();
         support::person(&engine, "a").await;
         support::plain(&engine, "trade", 77.0).await;
         engine

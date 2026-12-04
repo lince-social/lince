@@ -1,31 +1,4 @@
 // non-lean-yet
-// Scope: mod clock, mod sessions, mod invitations, mod stopping.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 86, 89, 191, 265,
-//   266, 324, 325, 346, 367, 499, 520, 521, 526, 554, 572, 588, 602, 625, 691, 770, 816, 823, 1037,
-//   1144, 1146, 1148, 1219, 1239, 1240, 1277, 1292, 1320, 1321, 1322, 1360.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 82, 96, 802, 825, 874, 881, 882, 1200, 1278, 1361.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 96, 825, 874, 881, 1278, 1361.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 112, 119, 135, 148, 264, 266, 325, 366, 1362.
-// - [Clippy probe: clippy::if_not_else] unnecessary `!=` operation. Sites 382.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 395, 396, 397, 1359.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 299, 303.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 125, 129, 219, 251, 893, 1209, 1339.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 111, 129, 251.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 111.
-// - [Clippy probe: clippy::nonminimal_bool] this boolean expression can be simplified. Sites 936,
-//   958, 990, 1054.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 2.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   10, 18, 19, 20, 111, 125, 129, 219, 251, 893, 1209, 1265, 1284, 1339, 1352.
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
 use nucleus::location::*;
@@ -36,11 +9,11 @@ use std::{
     time::Duration,
 };
 
-pub mod clock;
-mod sessions;
-mod invitations;
-mod stopping;
 mod capture;
+pub mod clock;
+mod invitations;
+mod sessions;
+mod stopping;
 use clock::Instant;
 
 #[async_trait::async_trait]
@@ -88,13 +61,31 @@ struct Source {
 }
 
 impl Source {
-    fn renew(&mut self, lease: SourceLease, started: Instant, explicit_approval: bool) -> Result<(), EngineError> {
-        if lease.session_uid != self.lease.session_uid || lease.authority_node_id != self.lease.authority_node_id || lease.settings != self.lease.settings {
+    fn renew(
+        &mut self,
+        lease: SourceLease,
+        started: Instant,
+        explicit_approval: bool,
+    ) -> Result<(), EngineError> {
+        if lease.session_uid != self.lease.session_uid
+            || lease.authority_node_id != self.lease.authority_node_id
+            || lease.settings != self.lease.settings
+        {
             return Err(denied("Location renewal changed its reviewed scope"));
         }
-        if !explicit_approval && (started < self.renewed || (self.lease.approved && !lease.approved)) {return Ok(());}
-        if !(1..=30_000).contains(&lease.lease_millis) || !nucleus::valid_uid(&lease.challenge_uid,"lc") || started.elapsed() >= Duration::from_millis(u64::from(lease.lease_millis)) || (lease.approved && !self.lease.approved && !explicit_approval) {
-            return Err(denied("Location renewal changed its reviewed scope, approval or elapsed lease"));
+        if !explicit_approval
+            && (started < self.renewed || (self.lease.approved && !lease.approved))
+        {
+            return Ok(());
+        }
+        if !(1..=30_000).contains(&lease.lease_millis)
+            || !nucleus::valid_uid(&lease.challenge_uid, "lc")
+            || started.elapsed() >= Duration::from_millis(u64::from(lease.lease_millis))
+            || (lease.approved && !self.lease.approved && !explicit_approval)
+        {
+            return Err(denied(
+                "Location renewal changed its reviewed scope, approval or elapsed lease",
+            ));
         }
         self.lease = lease;
         self.renewed = started;
@@ -112,11 +103,15 @@ impl Session {
     fn renew(&mut self) -> SourceLease {
         let now = Instant::now();
         self.lease.lease_millis = (self.deadline - now).as_millis().min(30_000) as u32;
-        self.challenges.retain(|(_, issued)| issued.elapsed() < Duration::from_secs(30));
+        self.challenges
+            .retain(|(_, issued)| issued.elapsed() < Duration::from_secs(30));
         self.lease.challenge_uid = nucleus::new_uid("lc");
         if self.lease.approved {
-            self.challenges.push_back((self.lease.challenge_uid.clone(), now));
-            while self.challenges.len() > 8 { self.challenges.pop_front(); }
+            self.challenges
+                .push_back((self.lease.challenge_uid.clone(), now));
+            while self.challenges.len() > 8 {
+                self.challenges.pop_front();
+            }
         }
         self.lease.clone()
     }
@@ -295,7 +290,12 @@ impl Engine {
                 .lock()
                 .expect("location observers")
                 .contains_key(&(node_id.clone(), person.clone())),
-            Command::ObserveInvitation {person,invitation} if actor.is_none() => self.location.observers.lock().expect("location observers").contains_key(&(invitation.authority_node_id.clone(),person.clone())),
+            Command::ObserveInvitation { person, invitation } if actor.is_none() => self
+                .location
+                .observers
+                .lock()
+                .expect("location observers")
+                .contains_key(&(invitation.authority_node_id.clone(), person.clone())),
             _ => false,
         };
         let organ_observer = matches!(&command, Command::Observe { person, .. } if person.is_empty() && actor.is_none());
@@ -321,23 +321,39 @@ impl Engine {
                     .sources
                     .retain(|_, source| source.lease.settings.controller_uid != *person);
             }
-            Command::StopTransfer {person,transfer_uid} => {
-                self.location.state.lock().await.sources.retain(|_,source|source.lease.settings.controller_uid != *person || source.lease.settings.transfer_uid.as_ref() != Some(transfer_uid));
+            Command::StopTransfer {
+                person,
+                transfer_uid,
+            } => {
+                self.location
+                    .state
+                    .lock()
+                    .await
+                    .sources
+                    .retain(|_, source| {
+                        source.lease.settings.controller_uid != *person
+                            || source.lease.settings.transfer_uid.as_ref() != Some(transfer_uid)
+                    });
             }
             _ => {}
         }
         let record = match &command {
-            Command::Configure { settings } | Command::Handover { settings, .. } => Some(settings.record_uid.as_str()),
+            Command::Configure { settings } | Command::Handover { settings, .. } => {
+                Some(settings.record_uid.as_str())
+            }
             Command::Context { record_uid, .. }
             | Command::Start { record_uid, .. }
             | Command::View { record_uid, .. }
             | Command::Stop { record_uid, .. } => Some(record_uid.as_str()),
-            Command::PrepareInvitation {record_uid,..} => Some(record_uid.as_str()),
+            Command::PrepareInvitation { record_uid, .. } => Some(record_uid.as_str()),
             _ => None,
         };
         let data = if bootstrap {
             self.location_local_command(command, actor).await?
-        } else if matches!(command, Command::StopAll { .. } | Command::StopTransfer {..}) {
+        } else if matches!(
+            command,
+            Command::StopAll { .. } | Command::StopTransfer { .. }
+        ) {
             let (node, devices) = self.location_devices().await?;
             let authority = devices
                 .into_iter()
@@ -351,18 +367,36 @@ impl Engine {
                     .location_request(&authority, PeerRequest::Control { command })
                     .await?
             }
-        } else if let Command::ObserveInvitation {person,invitation} = command {
+        } else if let Command::ObserveInvitation { person, invitation } = command {
             invitation.validate().map_err(invalid)?;
             let node = invitation.authority_node_id.clone();
-            let person = self.location.observers.lock().expect("location observers").get(&(node.clone(),person.clone())).cloned().unwrap_or(person);
+            let person = self
+                .location
+                .observers
+                .lock()
+                .expect("location observers")
+                .get(&(node.clone(), person.clone()))
+                .cloned()
+                .unwrap_or(person);
             let started = Instant::now();
             let response = if node == self.location_node_id()? {
-                let organ = store::organs::local(&self.store.pool).await?.ok_or_else(||invalid("Local Organ unavailable"))?.uid;
-                self.location_read_invitation(&person,&organ,&invitation).await?
+                let organ = store::organs::local(&self.store.pool)
+                    .await?
+                    .ok_or_else(|| invalid("Local Organ unavailable"))?
+                    .uid;
+                self.location_read_invitation(&person, &organ, &invitation)
+                    .await?
             } else {
-                self.location_network()?.location_request(&node,PeerRequest::Control {command:Command::ReadInvitation {person,invitation}}).await?
+                self.location_network()?
+                    .location_request(
+                        &node,
+                        PeerRequest::Control {
+                            command: Command::ReadInvitation { person, invitation },
+                        },
+                    )
+                    .await?
             };
-            age_response(response,started.elapsed())
+            age_response(response, started.elapsed())
         } else if let Command::Observe {
             person,
             record_uid,
@@ -400,7 +434,8 @@ impl Engine {
                 .cloned()
                 .unwrap_or(person);
             let started = Instant::now();
-            let result = self.location_network()?
+            let result = self
+                .location_network()?
                 .location_request(
                     &node_id,
                     PeerRequest::Control {
@@ -448,18 +483,63 @@ impl Engine {
     ) -> Result<Value, EngineError> {
         self.location_expire().await?;
         match command {
-            Command::PrepareInvitation {person,record_uid,recipient,duration_seconds,radius_metres} => self.location_prepare_invitation(&person,&record_uid,&recipient,duration_seconds,radius_metres,actor).await,
-            Command::ReadInvitation {person,invitation} => {
-                let organ = store::organs::local(&self.store.pool).await?.ok_or_else(||invalid("Local Organ unavailable"))?.uid;
-                self.location_read_invitation(&person,&organ,&invitation).await
+            Command::PrepareInvitation {
+                person,
+                record_uid,
+                recipient,
+                duration_seconds,
+                radius_metres,
+            } => {
+                self.location_prepare_invitation(
+                    &person,
+                    &record_uid,
+                    &recipient,
+                    duration_seconds,
+                    radius_metres,
+                    actor,
+                )
+                .await
             }
-            Command::SendInvitation {person,conversation,invitation} => {
+            Command::ReadInvitation { person, invitation } => {
+                let organ = store::organs::local(&self.store.pool)
+                    .await?
+                    .ok_or_else(|| invalid("Local Organ unavailable"))?
+                    .uid;
+                self.location_read_invitation(&person, &organ, &invitation)
+                    .await
+            }
+            Command::SendInvitation {
+                person,
+                conversation,
+                invitation,
+            } => {
                 invitation.validate().map_err(invalid)?;
-                let grant = invitation.grant.as_ref().ok_or_else(||invalid("Review a recipient-scoped invitation first"))?;
-                if grant.issuer != person {return Err(denied("Only the issuing Person can send this reviewed invitation"));}
-                let precision = grant.radius_metres.map_or("permitted precise position".into(),|radius|format!("an area of at least {radius} metres radius"));
-                let text = format!("Private location invitation for {}: {precision}. Opening requires current access and recipient authentication. The source enforces its expiry.\n{}",grant.recipient,invitation.reference().map_err(invalid)?);
-                let result = self.social_command(nucleus::social::Command::SendPrivate {conversation,text},actor,nucleus::execution::now()).await?;
+                let grant = invitation
+                    .grant
+                    .as_ref()
+                    .ok_or_else(|| invalid("Review a recipient-scoped invitation first"))?;
+                if grant.issuer != person {
+                    return Err(denied(
+                        "Only the issuing Person can send this reviewed invitation",
+                    ));
+                }
+                let precision = grant
+                    .radius_metres
+                    .map_or("permitted precise position".into(), |radius| {
+                        format!("an area of at least {radius} metres radius")
+                    });
+                let text = format!(
+                    "Private location invitation for {}: {precision}. Opening requires current access and recipient authentication. The source enforces its expiry.\n{}",
+                    grant.recipient,
+                    invitation.reference().map_err(invalid)?
+                );
+                let result = self
+                    .social_command(
+                        nucleus::social::Command::SendPrivate { conversation, text },
+                        actor,
+                        nucleus::execution::now(),
+                    )
+                    .await?;
                 Ok(json!({"invitation_message":result.data.unwrap_or_default()}))
             }
             Command::Context { person, record_uid } => {
@@ -497,7 +577,8 @@ impl Engine {
             }
             Command::Configure { settings } => {
                 let _mutation = self.location.mutation.lock().await;
-                self.location_validate_configuration(&settings,actor).await?;
+                self.location_validate_configuration(&settings, actor)
+                    .await?;
                 let mut tx = self.store.pool.begin().await?;
                 store::location::save_on(&mut tx, &settings).await?;
                 tx.commit().await?;
@@ -511,15 +592,25 @@ impl Engine {
                 }
                 self.location_manage(&person, &record_uid, actor).await?;
                 let settings = self.location_controller(&person, &record_uid).await?;
-                self.location_validate_configuration(&settings, actor).await?;
-                self.location_begin(settings,None).await
+                self.location_validate_configuration(&settings, actor)
+                    .await?;
+                self.location_begin(settings, None).await
             }
-            Command::Handover { settings, expected_session_uid } => {
+            Command::Handover {
+                settings,
+                expected_session_uid,
+            } => {
                 let _mutation = self.location.mutation.lock().await;
-                self.location_validate_configuration(&settings,actor).await?;
-                self.location_begin(settings,Some(&expected_session_uid)).await
+                self.location_validate_configuration(&settings, actor)
+                    .await?;
+                self.location_begin(settings, Some(&expected_session_uid))
+                    .await
             }
-            Command::Approve { person, record_uid, expected_session_uid } => {
+            Command::Approve {
+                person,
+                record_uid,
+                expected_session_uid,
+            } => {
                 self.location_identity(&person, actor).await?;
                 let lease = self
                     .location
@@ -533,7 +624,11 @@ impl Engine {
                 if lease.settings.controller_uid != person {
                     return Err(denied("Only the starting Person can approve this device"));
                 }
-                if lease.session_uid != expected_session_uid {return Err(denied("The source session changed; review its approval again"));}
+                if lease.session_uid != expected_session_uid {
+                    return Err(denied(
+                        "The source session changed; review its approval again",
+                    ));
+                }
                 let started = Instant::now();
                 let data = if lease.authority_node_id == self.location_node_id()? {
                     self.location_approve(
@@ -556,13 +651,12 @@ impl Engine {
                         .await?
                 };
                 let next: SourceLease = serde_json::from_value(data.clone())?;
-                let mut state = self
-                    .location
-                    .state
-                    .lock()
-                    .await;
-                let source = state.sources.get_mut(&record_uid).ok_or_else(|| denied("Location source request ended before approval"))?;
-                source.renew(next,started,true)?;
+                let mut state = self.location.state.lock().await;
+                let source = state
+                    .sources
+                    .get_mut(&record_uid)
+                    .ok_or_else(|| denied("Location source request ended before approval"))?;
+                source.renew(next, started, true)?;
                 Ok(data)
             }
             Command::View { person, record_uid } => Ok(serde_json::to_value(
@@ -573,7 +667,13 @@ impl Engine {
                 self.location_stop_record(&record_uid).await;
                 Ok(serde_json::to_value(stopped(&record_uid))?)
             }
-            Command::StopTransfer {person,transfer_uid} => self.location_stop_transfer_sessions(&person,&transfer_uid).await,
+            Command::StopTransfer {
+                person,
+                transfer_uid,
+            } => {
+                self.location_stop_transfer_sessions(&person, &transfer_uid)
+                    .await
+            }
             Command::StopAll { person } => {
                 let sources: Vec<_> = self
                     .location
@@ -667,7 +767,9 @@ impl Engine {
                 self.location_publish_source(&source, fix).await?;
                 Ok(json!({"published":true}))
             }
-            Command::Observe { .. } | Command::ObserveInvitation {..} => Err(invalid("Use the selected observer endpoint")),
+            Command::Observe { .. } | Command::ObserveInvitation { .. } => {
+                Err(invalid("Use the selected observer endpoint"))
+            }
         }
     }
 
@@ -708,10 +810,17 @@ impl Engine {
         record: &str,
         organ: &str,
     ) -> Result<View, EngineError> {
-        self.location_person_view_scoped(person,record,organ,None).await
+        self.location_person_view_scoped(person, record, organ, None)
+            .await
     }
 
-    async fn location_person_view_scoped(&self,person:&str,record:&str,organ:&str,scope:Option<&InvitationGrant>) -> Result<View,EngineError> {
+    async fn location_person_view_scoped(
+        &self,
+        person: &str,
+        record: &str,
+        organ: &str,
+        scope: Option<&InvitationGrant>,
+    ) -> Result<View, EngineError> {
         self.location_identity(person, Some(person)).await?;
         let selected = self
             .location
@@ -724,7 +833,9 @@ impl Engine {
         let Some(lease) = selected else {
             return Ok(stopped(record));
         };
-        if scope.is_some_and(|scope|scope.issuer != lease.settings.controller_uid) {return Ok(stopped(record));}
+        if scope.is_some_and(|scope| scope.issuer != lease.settings.controller_uid) {
+            return Ok(stopped(record));
+        }
         let controller = lease.settings.controller_uid == person;
         let decision = self
             .principal_visibility(
@@ -768,7 +879,13 @@ impl Engine {
             &lease.session_uid,
             allowed,
             controller && scope.is_none(),
-            [decision.radius_metres,scope.and_then(|scope|scope.radius_metres)].into_iter().flatten().max(),
+            [
+                decision.radius_metres,
+                scope.and_then(|scope| scope.radius_metres),
+            ]
+            .into_iter()
+            .flatten()
+            .max(),
         )
         .await
     }
@@ -827,7 +944,10 @@ impl Engine {
         let Some(session) = state.sessions.get(record) else {
             return Ok(stopped(record));
         };
-        if !allowed || session.lease.session_uid != session_uid || session.deadline <= Instant::now() {
+        if !allowed
+            || session.lease.session_uid != session_uid
+            || session.deadline <= Instant::now()
+        {
             return Ok(stopped(record));
         }
         let age = session.latest.as_ref().map(Observation::age_ms);
@@ -855,7 +975,7 @@ impl Engine {
                 .map(|observation| observation.fix.clone()),
             age_ms: age.filter(|_| fresh),
             remaining_millis: Some((session.deadline - Instant::now()).as_millis() as u64),
-            next_sequence: controller.then(||session.sequence.saturating_add(1)),
+            next_sequence: controller.then(|| session.sequence.saturating_add(1)),
             radius_metres: None,
         };
         if !controller
@@ -879,9 +999,24 @@ impl Engine {
     }
 
     #[cfg(test)]
-    async fn location_accept_fix(&self, peer: &str, record: &str, session_uid: &str, fix: Fix) -> Result<Value, EngineError> {
-        let challenge = self.location.state.lock().await.sessions.get(record).map(|session|session.lease.challenge_uid.clone()).unwrap_or_default();
-        self.location_accept_challenged_fix(peer,record,session_uid,&challenge,fix).await
+    async fn location_accept_fix(
+        &self,
+        peer: &str,
+        record: &str,
+        session_uid: &str,
+        fix: Fix,
+    ) -> Result<Value, EngineError> {
+        let challenge = self
+            .location
+            .state
+            .lock()
+            .await
+            .sessions
+            .get(record)
+            .map(|session| session.lease.challenge_uid.clone())
+            .unwrap_or_default();
+        self.location_accept_challenged_fix(peer, record, session_uid, &challenge, fix)
+            .await
     }
 
     async fn location_accept_challenged_fix(
@@ -903,15 +1038,28 @@ impl Engine {
             || session.lease.settings.source_node_id != peer
             || session.deadline <= Instant::now()
             || fix.sequence <= session.sequence
-            || session.approved_at.is_none_or(|approved| fix.capture_age_ms > approved.elapsed().as_millis() as u64)
+            || session
+                .approved_at
+                .is_none_or(|approved| fix.capture_age_ms > approved.elapsed().as_millis() as u64)
         {
             return Err(denied(
                 "Expired, replayed, or unauthorized location observation",
             ));
         }
-        let issued = session.challenges.iter().find(|(challenge, issued)| challenge == challenge_uid && issued.elapsed() < Duration::from_secs(30)).map(|(_,issued)|*issued).ok_or_else(|| denied("Location challenge expired or belongs to another session"))?;
-        let initial_age_ms = fix.capture_age_ms.saturating_add(issued.elapsed().as_millis() as u64);
-        if initial_age_ms >= MAX_FIX_AGE_MS as u64 {return Err(denied("Location freshness cannot be established"));}
+        let issued = session
+            .challenges
+            .iter()
+            .find(|(challenge, issued)| {
+                challenge == challenge_uid && issued.elapsed() < Duration::from_secs(30)
+            })
+            .map(|(_, issued)| *issued)
+            .ok_or_else(|| denied("Location challenge expired or belongs to another session"))?;
+        let initial_age_ms = fix
+            .capture_age_ms
+            .saturating_add(issued.elapsed().as_millis() as u64);
+        if initial_age_ms >= MAX_FIX_AGE_MS as u64 {
+            return Err(denied("Location freshness cannot be established"));
+        }
         session.sequence = fix.sequence;
         session.latest = Some(Observation {
             initial_age_ms,
@@ -1006,10 +1154,10 @@ impl Engine {
                         | Command::Start { .. }
                         | Command::Stop { .. }
                         | Command::StopAll { .. }
-                        | Command::StopTransfer {..}
+                        | Command::StopTransfer { .. }
                         | Command::View { .. }
-                        | Command::PrepareInvitation {..}
-                        | Command::ReadInvitation {..}
+                        | Command::PrepareInvitation { .. }
+                        | Command::ReadInvitation { .. }
                 ) {
                     return Err(denied(
                         "Source approval and acquisition require a local device action",
@@ -1025,7 +1173,11 @@ impl Engine {
                     ));
                 }
                 drop(connection);
-                if let Command::ReadInvitation {person,invitation} = command {return self.location_read_invitation(&person,organ,&invitation).await;}
+                if let Command::ReadInvitation { person, invitation } = command {
+                    return self
+                        .location_read_invitation(&person, organ, &invitation)
+                        .await;
+                }
                 self.location_identity(&person, Some(&person)).await?;
                 if let Command::View { record_uid, .. } = command {
                     return Ok(serde_json::to_value(
@@ -1051,8 +1203,8 @@ impl Engine {
                     || lease.approved
                     || lease.lease_millis == 0
                     || lease.lease_millis > 30_000
-                    || !nucleus::valid_uid(&lease.challenge_uid,"lc")
-                    || !nucleus::valid_uid(&lease.session_uid,"location")
+                    || !nucleus::valid_uid(&lease.challenge_uid, "lc")
+                    || !nucleus::valid_uid(&lease.session_uid, "location")
                 {
                     return Err(denied("Invalid location source request"));
                 }
@@ -1138,51 +1290,73 @@ impl Engine {
                 if organ != local.uid {
                     return Err(denied("Source belongs to another Organ"));
                 }
-                self.location_accept_challenged_fix(peer, &record_uid, &session_uid, &challenge_uid, fix)
-                    .await
+                self.location_accept_challenged_fix(
+                    peer,
+                    &record_uid,
+                    &session_uid,
+                    &challenge_uid,
+                    fix,
+                )
+                .await
             }
             PeerRequest::Unavailable {
                 record_uid,
                 session_uid,
             } => {
-                let permitted = self.location.state.lock().await.sessions.get(&record_uid).is_some_and(|session|session.lease.session_uid == session_uid
-                        && session.lease.settings.source_node_id == peer
-                        && organ == local.uid
-                );
-                if permitted {self.location_stop_record_if(&record_uid,Some(&session_uid)).await;}
+                let permitted = self
+                    .location
+                    .state
+                    .lock()
+                    .await
+                    .sessions
+                    .get(&record_uid)
+                    .is_some_and(|session| {
+                        session.lease.session_uid == session_uid
+                            && session.lease.settings.source_node_id == peer
+                            && organ == local.uid
+                    });
+                if permitted {
+                    self.location_stop_record_if(&record_uid, Some(&session_uid))
+                        .await;
+                }
                 Ok(json!({"stopped":permitted}))
             }
         }
     }
 
     async fn location_stop_record(&self, record: &str) {
-        self.location_stop_record_if(record,None).await;
+        self.location_stop_record_if(record, None).await;
     }
 
     async fn location_stop_record_if(&self, record: &str, expected: Option<&str>) {
-        let lease = self.location.state.lock().await.stop(record,expected);
-        if let Some(lease) = lease {self.location_end_remote_source(&lease).await;}
+        let lease = self.location.state.lock().await.stop(record, expected);
+        if let Some(lease) = lease {
+            self.location_end_remote_source(&lease).await;
+        }
     }
 
     async fn location_expire(&self) -> Result<(), EngineError> {
-        let sessions: Vec<_> = self
-            .location
-            .state
-            .lock()
-            .await
-            .sessions
-            .iter()
-            .map(|(record, session)| {
-                (
-                    record.clone(),
-                    session.deadline,
-                    session.lease.settings.clone(),
-                    session.lease.approved,
-                    session.lease.session_uid.clone(),
-                    !session.lease.approved || session.challenges.back().is_some_and(|(_,issued)|issued.elapsed() < Duration::from_secs(30)),
-                )
-            })
-            .collect();
+        let sessions: Vec<_> =
+            self.location
+                .state
+                .lock()
+                .await
+                .sessions
+                .iter()
+                .map(|(record, session)| {
+                    (
+                        record.clone(),
+                        session.deadline,
+                        session.lease.settings.clone(),
+                        session.lease.approved,
+                        session.lease.session_uid.clone(),
+                        !session.lease.approved
+                            || session.challenges.back().is_some_and(|(_, issued)| {
+                                issued.elapsed() < Duration::from_secs(30)
+                            }),
+                    )
+                })
+                .collect();
         for (record, deadline, settings, approved, session_uid, source_live) in sessions {
             let live = deadline > Instant::now()
                 && source_live
@@ -1212,20 +1386,29 @@ impl Engine {
             });
             let source_admitted = {
                 let mut connection = self.store.pool.acquire().await?;
-                let device=store::session_access::device_on(
+                let device = store::session_access::device_on(
                     &mut connection,
                     &settings.controller_uid,
                     &settings.source_node_id,
                 )
                 .await?;
-                device.map_or(!approved || self.location_node_id().is_ok_and(|node|node==settings.source_node_id),|device|!device.revoked)
+                device.map_or(
+                    !approved
+                        || self
+                            .location_node_id()
+                            .is_ok_and(|node| node == settings.source_node_id),
+                    |device| !device.revoked,
+                )
             };
             if !live || ended || !authority_valid || !source_valid || !source_admitted {
-                self.location_stop_record_if(&record,Some(&session_uid)).await;
+                self.location_stop_record_if(&record, Some(&session_uid))
+                    .await;
             }
         }
         let mut state = self.location.state.lock().await;
-        state.invitations.retain(|_,invitation|invitation.deadline > Instant::now());
+        state
+            .invitations
+            .retain(|_, invitation| invitation.deadline > Instant::now());
         for session in state.sessions.values_mut() {
             if session
                 .latest
@@ -1235,7 +1418,9 @@ impl Engine {
                 session.latest = None;
             }
         }
-        state.sources.retain(|_, source| source.renewed.elapsed() < Duration::from_millis(u64::from(source.lease.lease_millis)));
+        state.sources.retain(|_, source| {
+            source.renewed.elapsed() < Duration::from_millis(u64::from(source.lease.lease_millis))
+        });
         Ok(())
     }
 
@@ -1286,7 +1471,9 @@ impl Engine {
                     continue;
                 }
                 if let Some(renewed) = renewed {
-                    if source.renew(renewed,started,false).is_err() {state.sources.remove(&lease.settings.record_uid);}
+                    if source.renew(renewed, started, false).is_err() {
+                        state.sources.remove(&lease.settings.record_uid);
+                    }
                 } else {
                     state.sources.remove(&lease.settings.record_uid);
                 }
@@ -1304,11 +1491,18 @@ impl Engine {
             .values()
             .filter(|source| {
                 source.lease.approved
-                    && source.renewed.elapsed() < Duration::from_millis(u64::from(source.lease.lease_millis))
+                    && source.renewed.elapsed()
+                        < Duration::from_millis(u64::from(source.lease.lease_millis))
             })
             .map(|source| {
                 let mut lease = source.lease.clone();
-                lease.lease_millis = lease.lease_millis.saturating_sub(source.renewed.elapsed().as_millis().min(u128::from(u32::MAX)) as u32);
+                lease.lease_millis = lease.lease_millis.saturating_sub(
+                    source
+                        .renewed
+                        .elapsed()
+                        .as_millis()
+                        .min(u128::from(u32::MAX)) as u32,
+                );
                 lease
             })
             .collect()
@@ -1359,13 +1553,12 @@ impl Engine {
                 .await?
         };
         let renewed: SourceLease = serde_json::from_value(data)?;
-        let mut state = self
-            .location
-            .state
-            .lock()
-            .await;
-        let active = state.sources.get_mut(&source.settings.record_uid).ok_or_else(|| denied("Location source ended before acknowledgment"))?;
-        active.renew(renewed,started,false)?;
+        let mut state = self.location.state.lock().await;
+        let active = state
+            .sources
+            .get_mut(&source.settings.record_uid)
+            .ok_or_else(|| denied("Location source ended before acknowledgment"))?;
+        active.renew(renewed, started, false)?;
         Ok(())
     }
 
@@ -1378,12 +1571,23 @@ impl Engine {
         capture_age_ms: u64,
         sequence: u64,
     ) -> Result<(), EngineError> {
-        let sources=self.location_sources().await;
-        self.publish_device_fix_for(&sources,Fix {latitude,longitude,accuracy_metres,captured_at_ms,capture_age_ms,sequence}).await
+        let sources = self.location_sources().await;
+        self.publish_device_fix_for(
+            &sources,
+            Fix {
+                latitude,
+                longitude,
+                accuracy_metres,
+                captured_at_ms,
+                capture_age_ms,
+                sequence,
+            },
+        )
+        .await
     }
 
     pub async fn location_device_unavailable(&self) {
-        let sources=self.location_sources().await;
+        let sources = self.location_sources().await;
         self.location_device_unavailable_for(&sources).await;
     }
 
@@ -1401,7 +1605,11 @@ impl Engine {
 }
 
 fn age_response(mut value: Value, elapsed: Duration) -> Value {
-    let target = if value.get("view").is_some() {&mut value["view"]} else {&mut value};
+    let target = if value.get("view").is_some() {
+        &mut value["view"]
+    } else {
+        &mut value
+    };
     if let Ok(mut view) = serde_json::from_value::<View>(target.clone()) {
         view.elapse(elapsed.as_millis() as u64);
         *target = serde_json::to_value(view).expect("Location view serialization");

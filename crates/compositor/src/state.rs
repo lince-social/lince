@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use smithay::input::{Seat, SeatState};
 use smithay::output::Output;
-use smithay::reexports::wayland_server::backend::{ClientData, ClientId as WlClientId, DisconnectReason};
+use smithay::reexports::wayland_server::backend::{
+    ClientData, ClientId as WlClientId, DisconnectReason,
+};
 use smithay::reexports::wayland_server::protocol::wl_callback::WlCallback;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, DisplayHandle, Resource};
@@ -143,7 +145,10 @@ pub(crate) struct PopupGrab {
 }
 
 /// Globals Smithay serves through its delegates only; held for the life of the display.
-#[expect(dead_code, reason = "these handles are only kept alive; Smithay never asks for them back")]
+#[expect(
+    dead_code,
+    reason = "these handles are only kept alive; Smithay never asks for them back"
+)]
 pub(crate) struct Globals {
     pub xdg_decoration: XdgDecorationState,
     pub viewporter: ViewporterState,
@@ -268,7 +273,8 @@ pub(crate) struct State {
     pub window_popups: HashMap<SurfaceId, Vec<SurfaceId>>,
     pub popup_roots: HashMap<SurfaceId, SurfaceId>,
     /// Surfaces by their protocol object, for lookups that must not lock the surface's state.
-    pub surface_by_object: HashMap<smithay::reexports::wayland_server::backend::ObjectId, SurfaceId>,
+    pub surface_by_object:
+        HashMap<smithay::reexports::wayland_server::backend::ObjectId, SurfaceId>,
     /// Reused by every subsurface-tree refresh, so a commit allocates nothing for it.
     pub tree_scratch: Vec<TreeEntry>,
 }
@@ -282,11 +288,17 @@ impl State {
         loop_handle: smithay::reexports::calloop::LoopHandle<'static, State>,
     ) -> Result<Self, Error> {
         let compositor = CompositorState::new_v6::<State>(&dh);
-        let shm_formats: Vec<u32> =
-            config.shm_formats.iter().copied().filter(|f| crate::shm::bytes_per_pixel(*f).is_some()).collect();
+        let shm_formats: Vec<u32> = config
+            .shm_formats
+            .iter()
+            .copied()
+            .filter(|f| crate::shm::bytes_per_pixel(*f).is_some())
+            .collect();
         dh.create_global::<State, smithay::reexports::wayland_server::protocol::wl_shm::WlShm, _>(
             1,
-            crate::shm::ShmGlobalData { formats: shm_formats },
+            crate::shm::ShmGlobalData {
+                formats: shm_formats,
+            },
         );
         let mut dmabuf = DmabufState::new();
         let dmabuf_global = match &config.dmabuf {
@@ -319,8 +331,10 @@ impl State {
         dh.create_global::<State, smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager, _>(3, ());
         let primary_selection = PrimarySelectionState::new::<State>(&dh);
         let activation = XdgActivationState::new::<State>(&dh);
-        let layer_shell = WlrLayerShellState::new_with_filter::<State, _>(&dh, |c| caps_of(c).layer_shell);
-        let session_lock = SessionLockManagerState::new::<State, _>(&dh, |c| caps_of(c).session_lock);
+        let layer_shell =
+            WlrLayerShellState::new_with_filter::<State, _>(&dh, |c| caps_of(c).layer_shell);
+        let session_lock =
+            SessionLockManagerState::new::<State, _>(&dh, |c| caps_of(c).session_lock);
         let pointer_constraints = PointerConstraintsState::new::<State>(&dh);
         let relative_pointer = RelativePointerManagerState::new::<State>(&dh);
         let pointer_gestures = PointerGesturesState::new::<State>(&dh);
@@ -336,28 +350,36 @@ impl State {
         let shortcuts_inhibit = KeyboardShortcutsInhibitState::new::<State>(&dh);
         let output_manager = OutputManagerState::new_with_xdg_output::<State>(&dh);
         let single_pixel = SinglePixelBufferState::new::<State>(&dh);
-        let xwayland_shell = smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
+        let xwayland_shell =
+            smithay::wayland::xwayland_shell::XWaylandShellState::new::<State>(&dh);
         let mask_keymap = crate::seat::MaskKeymap::from_config(&config.keyboard);
-        let _tablet_manager = smithay::wayland::tablet_manager::TabletManagerState::new::<State>(&dh);
+        let _tablet_manager =
+            smithay::wayland::tablet_manager::TabletManagerState::new::<State>(&dh);
         if config.content_timing {
             use smithay::reexports::wayland_protocols::wp::commit_timing::v1::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1;
             use smithay::reexports::wayland_protocols::wp::fifo::v1::server::wp_fifo_manager_v1::WpFifoManagerV1;
             dh.create_global::<State, WpCommitTimingManagerV1, _>(1, crate::timing::TimingGlobal);
             dh.create_global::<State, WpFifoManagerV1, _>(1, crate::timing::TimingGlobal);
         }
-        // Presentation hints for the Stage and the display host (`tearing`).
         {
             use smithay::reexports::wayland_protocols::wp::tearing_control::v1::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1;
-            dh.create_global::<State, WpTearingControlManagerV1, _>(1, crate::tearing::TearingGlobal);
+            dh.create_global::<State, WpTearingControlManagerV1, _>(
+                1,
+                crate::tearing::TearingGlobal,
+            );
         }
         let _content_type = smithay::wayland::content_type::ContentTypeState::new::<State>(&dh);
         if config.explicit_sync {
             use smithay::reexports::wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_manager_v1::WpLinuxDrmSyncobjManagerV1;
-            dh.create_global::<State, WpLinuxDrmSyncobjManagerV1, _>(1, crate::syncobj::SyncobjGlobal);
+            dh.create_global::<State, WpLinuxDrmSyncobjManagerV1, _>(
+                1,
+                crate::syncobj::SyncobjGlobal,
+            );
         }
-        // Capture: managers and the window list only for clients with the capability.
         let foreign_toplevels =
-            smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<State>(&dh, |c| caps_of(c).capture);
+            smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new_with_filter::<
+                State,
+            >(&dh, |c| caps_of(c).capture);
         {
             use smithay::reexports::wayland_protocols::ext::image_capture_source::v1::server as src;
             use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server as copy;
@@ -368,10 +390,12 @@ impl State {
                 crate::capture::CaptureGlobal,
             );
             dh.create_global::<State, copy::ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1, _>(1, crate::capture::CaptureGlobal);
-            dh.create_global::<State, wlr::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, _>(3, crate::capture::CaptureGlobal);
+            dh.create_global::<State, wlr::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, _>(
+                3,
+                crate::capture::CaptureGlobal,
+            );
         }
 
-        // Desktop automation for external helpers (`control`).
         let control = crate::control::Control::new(&dh);
         Ok(State {
             dh,
@@ -465,11 +489,23 @@ impl State {
 
     pub(crate) fn new_client_state(&mut self, caps: ClientCaps) -> ClientState {
         let id = ClientId(self.next_id());
-        ClientState { compositor: CompositorClientState::default(), id, caps, disconnected: self.disconnected.clone() }
+        ClientState {
+            compositor: CompositorClientState::default(),
+            id,
+            caps,
+            disconnected: self.disconnected.clone(),
+        }
     }
 
     pub(crate) fn emit(&mut self, event: Event) {
-        if self.capture.active() && matches!(event, Event::TitleChanged { .. } | Event::AppIdChanged { .. } | Event::ToplevelDestroyed { .. }) {
+        if self.capture.active()
+            && matches!(
+                event,
+                Event::TitleChanged { .. }
+                    | Event::AppIdChanged { .. }
+                    | Event::ToplevelDestroyed { .. }
+            )
+        {
             self.capture_track(&event);
         }
         self.events.push(event);
@@ -484,16 +520,25 @@ impl State {
     }
 
     pub(crate) fn wl(&self, id: SurfaceId) -> Option<WlSurface> {
-        self.surfaces.get(&id).map(|r| r.wl.clone()).filter(|s| s.is_alive())
+        self.surfaces
+            .get(&id)
+            .map(|r| r.wl.clone())
+            .filter(|s| s.is_alive())
     }
 
     pub(crate) fn client_of_surface(&self, id: SurfaceId) -> Option<ClientId> {
         self.surfaces.get(&id).map(|r| r.client)
     }
 
-    pub(crate) fn output_of(&self, wl_output: &smithay::reexports::wayland_server::protocol::wl_output::WlOutput) -> Option<OutputId> {
+    pub(crate) fn output_of(
+        &self,
+        wl_output: &smithay::reexports::wayland_server::protocol::wl_output::WlOutput,
+    ) -> Option<OutputId> {
         let output = Output::from_resource(wl_output)?;
-        self.outputs.iter().find(|(_, r)| r.output == output).map(|(id, _)| *id)
+        self.outputs
+            .iter()
+            .find(|(_, r)| r.output == output)
+            .map(|(id, _)| *id)
     }
 
     /// The root of a surface's subsurface tree.
@@ -508,7 +553,10 @@ impl State {
     /// The compositor's id for a client: ours, or the Xwayland server's.
     pub(crate) fn client_id(&self, client: &Client) -> Option<ClientId> {
         client_id_of(client).or_else(|| {
-            self.xwayland_client.as_ref().filter(|(c, _)| c.id() == client.id()).map(|(_, id)| *id)
+            self.xwayland_client
+                .as_ref()
+                .filter(|(c, _)| c.id() == client.id())
+                .map(|(_, id)| *id)
         })
     }
 
@@ -519,29 +567,41 @@ impl State {
 
 /// Capabilities of a client, from its data.
 pub(crate) fn caps_of(client: &Client) -> ClientCaps {
-    client.get_data::<ClientState>().map(|d| d.caps).unwrap_or(ClientCaps::none())
+    client
+        .get_data::<ClientState>()
+        .map(|d| d.caps)
+        .unwrap_or(ClientCaps::none())
 }
 
 pub(crate) fn client_id_of(client: &Client) -> Option<ClientId> {
     client.get_data::<ClientState>().map(|d| d.id)
 }
 
-pub(crate) fn build_feedback(cfg: &DmabufConfig) -> Result<smithay::wayland::dmabuf::DmabufFeedback, Error> {
+pub(crate) fn build_feedback(
+    cfg: &DmabufConfig,
+) -> Result<smithay::wayland::dmabuf::DmabufFeedback, Error> {
     use smithay::backend::allocator::{Format, Fourcc, Modifier};
     use smithay::reexports::wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1::TrancheFlags;
     fn formats(map: &std::collections::BTreeMap<u32, Vec<u64>>) -> Vec<Format> {
         let mut out = Vec::new();
         for (fourcc, modifiers) in map {
-            let Ok(code) = Fourcc::try_from(*fourcc) else { continue };
-            out.extend(modifiers.iter().map(|m| Format { code, modifier: Modifier::from(*m) }));
+            let Ok(code) = Fourcc::try_from(*fourcc) else {
+                continue;
+            };
+            out.extend(modifiers.iter().map(|m| Format {
+                code,
+                modifier: Modifier::from(*m),
+            }));
         }
         out
     }
     let mut builder = DmabufFeedbackBuilder::new(cfg.main_device, formats(&cfg.formats));
     for t in &cfg.tranches {
-        let flags = if t.scanout { TrancheFlags::Scanout } else { TrancheFlags::empty() };
-        // Only what the Stage can also sample (B-07): a buffer made for a plane must still be
-        // composed whenever the plane cannot take it, and its import accepts nothing else.
+        let flags = if t.scanout {
+            TrancheFlags::Scanout
+        } else {
+            TrancheFlags::empty()
+        };
         let sampled: std::collections::BTreeMap<u32, Vec<u64>> = t
             .formats
             .iter()

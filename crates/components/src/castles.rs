@@ -10,13 +10,13 @@
 //! Program drains [`Castles::take_ops`] in its turn-end hook, does the work off the Content thread
 //! and answers through `World::poster` with [`Castles::set_list`] and [`Castles::done`].
 
+use lince_content::jobs::Poster;
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::jobs::Poster;
-use lince_controls::icon::{self, Icon};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
+use lince_controls::icon::{self, Icon};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,10 +42,17 @@ pub struct CastleEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastleOp {
     /// Save these items (the selection, at most [`MAX_ITEMS`]) under this name.
-    Save { name: Arc<str>, items: Vec<ItemId> },
+    Save {
+        name: Arc<str>,
+        items: Vec<ItemId>,
+    },
     /// Add a saved Castle's items at the camera's centre, with new ids.
-    Add { file: Arc<str> },
-    Delete { file: Arc<str> },
+    Add {
+        file: Arc<str>,
+    },
+    Delete {
+        file: Arc<str>,
+    },
     /// Read the list again.
     Refresh,
 }
@@ -82,7 +89,9 @@ pub struct Castles {
 
 impl std::fmt::Debug for Castles {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Castles").field("ops", &self.ops.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Castles")
+            .field("ops", &self.ops.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -91,9 +100,15 @@ impl Castles {
     /// selection; it asks the Program for the list once.
     pub fn new(w: &mut World) -> Rc<Castles> {
         let root = w.rt().root();
-        let c = w.within(root, |w| Castles { list: w.signal(Vec::new()), status: w.signal(None), busy: w.signal(false), selection: w.signal(Vec::new()), directory: w.signal(None), ops: RefCell::new(vec![CastleOp::Refresh]) });
+        let c = w.within(root, |w| Castles {
+            list: w.signal(Vec::new()),
+            status: w.signal(None),
+            busy: w.signal(false),
+            selection: w.signal(Vec::new()),
+            directory: w.signal(None),
+            ops: RefCell::new(vec![CastleOp::Refresh]),
+        });
         let c = Rc::new(c);
-        // Found by the Program's answers, which run with only the World.
         w.set_ext(c.clone());
         let c2 = c.clone();
         w.within(root, |w| {
@@ -147,9 +162,12 @@ impl Castles {
     /// The Program's answer to an operation: what to tell the user, or why it failed.
     pub fn done(&self, w: &mut World, result: Result<Arc<str>, Arc<str>>) {
         w.set(self.busy, false);
-        w.set(self.status, Some(match result {
-            Ok(m) | Err(m) => m,
-        }));
+        w.set(
+            self.status,
+            Some(match result {
+                Ok(m) | Err(m) => m,
+            }),
+        );
     }
 
     /// [`Castles::set_list`] from another thread (the Program's file work): it runs on the Content
@@ -176,11 +194,21 @@ impl Castles {
 /// (`custom_castle/ui.rs` at `51684cbe`).
 fn text(size: f32, colour: u32) -> TextStyle {
     let size = if size >= 15.0 { 18.0 } else { 14.0 };
-    TextStyle { face: 0, size, line_height: 1.2, colour }
+    TextStyle {
+        face: 0,
+        size,
+        line_height: 1.2,
+        colour,
+    }
 }
 
 /// The old panel button (14 px in the accent border, padded 8 × 5, 30 high).
-fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     crate::parts::button(w, parent, label, f)
 }
 
@@ -192,12 +220,42 @@ fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 
 /// accent border; a press adds it at the camera's centre).
 pub fn castles_component(castles: Rc<Castles>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        // The old panel's frame (the Sand's look, padded 10, 8 between its parts).
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());
-        let heading = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(crate::parts::PANEL_PAD)
+                .gap(crate::parts::GAP)
+                .clip(),
+            crate::look::card_visual(),
+        );
+        let heading = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(8.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
         let title = w.label(heading, LayoutStyle::default(), text(18.0, INK), "Custom");
-        w.semantics(title, Semantics { role: Role::Label, name: Some("Castles".into()), ..Default::default() });
-        let info = icon::icon_button(w, heading, Icon::Info, "Where custom Castles are saved", |_| {});
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some("Castles".into()),
+                ..Default::default()
+            },
+        );
+        let info = icon::icon_button(
+            w,
+            heading,
+            Icon::Info,
+            "Where custom Castles are saved",
+            |_| {},
+        );
         let c = castles.clone();
         w.effect(move |w| {
             let tip = match w.get(c.directory) {
@@ -210,12 +268,53 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
             });
         });
         let c = castles.clone();
-        icon::icon_button(w, heading, Icon::Reset, "Refresh custom Castles from disk", move |w| c.push(w, CastleOp::Refresh));
-        crate::parts::label(w, col, 14.0, "Select Sands or a group, name it, then save it here.");
-        // Save the selection: the old one-line editor and the save icon.
-        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(NAME_H)).pad(crate::parts::FIELD_PAD), Visual { border: 1.0, ..crate::look::field_visual() }, TextStyle { line_height: 1.25, ..crate::parts::text(crate::parts::INPUT) }, FieldBinding::Local, false);
-        w.semantics(name, Semantics { role: Role::TextInput, name: Some("Custom Castle name".into()), ..Default::default() });
+        icon::icon_button(
+            w,
+            heading,
+            Icon::Reset,
+            "Refresh custom Castles from disk",
+            move |w| c.push(w, CastleOp::Refresh),
+        );
+        crate::parts::label(
+            w,
+            col,
+            14.0,
+            "Select Sands or a group, name it, then save it here.",
+        );
+        let row = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(8.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let name = w.field(
+            row,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(NAME_H))
+                .pad(crate::parts::FIELD_PAD),
+            Visual {
+                border: 1.0,
+                ..crate::look::field_visual()
+            },
+            TextStyle {
+                line_height: 1.25,
+                ..crate::parts::text(crate::parts::INPUT)
+            },
+            FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            name,
+            Semantics {
+                role: Role::TextInput,
+                name: Some("Custom Castle name".into()),
+                ..Default::default()
+            },
+        );
         if let Some(fs) = w.fields.get_mut(&name) {
             fs.field.max_chars = MAX_NAME;
         }
@@ -229,41 +328,127 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
                 Err(why) => w.set(c.status, Some(Arc::from(why))),
             }
         };
-        icon::icon_button(w, row, Icon::Save, "Save selected group as a custom Castle", save);
-        // What happened last, taking no room while there is nothing.
-        let message = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+        icon::icon_button(
+            w,
+            row,
+            Icon::Save,
+            "Save selected group as a custom Castle",
+            save,
+        );
+        let message = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)),
+            Visual::NONE,
+        );
         let c = castles.clone();
         w.effect(move |w| {
-            let said = if w.get(c.busy) { Some(Arc::from("Working…")) } else { w.get(c.status) };
-            let Some(said) = said.filter(|s| !s.is_empty()) else { return };
+            let said = if w.get(c.busy) {
+                Some(Arc::from("Working…"))
+            } else {
+                w.get(c.status)
+            };
+            let Some(said) = said.filter(|s| !s.is_empty()) else {
+                return;
+            };
             w.untrack(|w| {
-                let l = w.label(message, LayoutStyle::default().w(Sizing::Fill(1.0)), text(14.0, INK), &said);
-                w.semantics(l, Semantics { role: Role::Label, live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+                let l = w.label(
+                    message,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    text(14.0, INK),
+                    &said,
+                );
+                w.semantics(
+                    l,
+                    Semantics {
+                        role: Role::Label,
+                        live: Some(lince_content::rows::Live::Polite),
+                        ..Default::default()
+                    },
+                );
             });
         });
-        // The saved Castles: entries made again when the list changes.
-        let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(crate::parts::GAP), Visual::NONE);
+        let list = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .gap(crate::parts::GAP),
+            Visual::NONE,
+        );
         let c = castles.clone();
         w.effect(move |w| {
             let entries = w.get(c.list);
             if entries.is_empty() {
-                w.label(list, LayoutStyle::default(), text(14.0, INK), "No custom Castles saved yet.");
+                w.label(
+                    list,
+                    LayoutStyle::default(),
+                    text(14.0, INK),
+                    "No custom Castles saved yet.",
+                );
                 return;
             }
             let dir = w.peek(c.directory).flatten();
             for e in entries {
-                let entry = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(ENTRY_PAD).gap(ENTRY_PAD).align(Align::Start, Align::Start), crate::look::button_visual());
-                let meta = w.node(entry, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+                let entry = w.node(
+                    list,
+                    NodeKind::Box,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .pad(ENTRY_PAD)
+                        .gap(ENTRY_PAD)
+                        .align(Align::Start, Align::Start),
+                    crate::look::button_visual(),
+                );
+                let meta = w.node(
+                    entry,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+                    Visual::NONE,
+                );
                 let t = w.label(meta, LayoutStyle::default(), text(16.0, INK), &e.name);
-                w.semantics(t, Semantics { role: Role::Label, name: Some(e.name.clone()), ..Default::default() });
-                w.label(meta, LayoutStyle::default().w(Sizing::Fill(1.0)), text(13.0, INK), &format!("A saved composition of {} parts.", e.items));
+                w.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some(e.name.clone()),
+                        ..Default::default()
+                    },
+                );
+                w.label(
+                    meta,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    text(13.0, INK),
+                    &format!("A saved composition of {} parts.", e.items),
+                );
                 let (c1, f1) = (c.clone(), e.file.clone());
-                crate::parts::make_button(w, entry, &format!("Add {}", e.name), move |w| c1.add(w, f1.clone()));
-                let path = dir.as_ref().map_or_else(|| e.file.to_string(), |d| format!("{d}/{}", e.file));
-                lince_controls::look::tip(w, entry, &format!("Back up this custom Castle file: {path}"), false);
+                crate::parts::make_button(w, entry, &format!("Add {}", e.name), move |w| {
+                    c1.add(w, f1.clone())
+                });
+                let path = dir
+                    .as_ref()
+                    .map_or_else(|| e.file.to_string(), |d| format!("{d}/{}", e.file));
+                lince_controls::look::tip(
+                    w,
+                    entry,
+                    &format!("Back up this custom Castle file: {path}"),
+                    false,
+                );
                 let (c2, f2) = (c.clone(), e.file.clone());
-                let del = button(w, entry, crate::look::tr(crate::look::Tr::Delete), move |w| c2.delete(w, f2.clone()));
-                w.semantics(del, Semantics { role: Role::Button, name: Some(Arc::from(format!("Delete {}", e.name))), ..Default::default() });
+                let del = button(
+                    w,
+                    entry,
+                    crate::look::tr(crate::look::Tr::Delete),
+                    move |w| c2.delete(w, f2.clone()),
+                );
+                w.semantics(
+                    del,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(Arc::from(format!("Delete {}", e.name))),
+                        ..Default::default()
+                    },
+                );
             }
         });
     })

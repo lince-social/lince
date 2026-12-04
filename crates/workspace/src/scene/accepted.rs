@@ -28,7 +28,6 @@ pub const UNDO: &str = "Undo the accepted edit";
 pub const MEASURE: &str = "Measure distance from origin";
 pub const SAVE_FIRST: &str = "Save the draft to publish another operation.";
 
-// The status line's messages (EM64); the Program says all but the first.
 pub const OPENED: &str = "Published edits return a durable receipt.";
 pub const RECOVERED: &str = "Recovered the stored receipt.";
 pub const PUBLISHED: &str = "Published the scene edit and stored its receipt.";
@@ -90,10 +89,14 @@ pub struct View {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     /// The receipt of the request typed.
-    Find { request: String },
+    Find {
+        request: String,
+    },
     Recover,
     /// Publish the selected placement at the coordinates typed.
-    Move { metres: [String; 3] },
+    Move {
+        metres: [String; 3],
+    },
     Copy,
     Undo,
     Measure,
@@ -105,12 +108,18 @@ pub fn describe(r: &Receipt) -> String {
         Actor::Local => "Local operator".to_string(),
         Actor::Fiote { agent, thread } => format!("Fiote {agent} · thread {thread}"),
     };
-    format!("{actor} · {}\n{}\nSlot {}\nAccepted {}", r.effect, r.request, r.slot, r.revision)
+    format!(
+        "{actor} · {}\n{}\nSlot {}\nAccepted {}",
+        r.effect, r.request, r.slot, r.revision
+    )
 }
 
 /// A measurement as the section reads it (EM63).
 pub fn distance(m: &Measurement) -> String {
-    format!("Distance from origin: {:.6} m\nGeneration {}\nSource {}", m.metres, m.generation, m.source)
+    format!(
+        "Distance from origin: {:.6} m\nGeneration {}\nSource {}",
+        m.metres, m.generation, m.source
+    )
 }
 
 /// Builds the section under `page`: one button while closed.
@@ -132,7 +141,14 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
         look::paragraph(w, page, BODY, INK, &distance(m));
     }
     look::label(w, page, SMALL, MUTED, REQUEST);
-    let request = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), REQUEST, "", super::MAX_FIELD);
+    let request = look::input(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        REQUEST,
+        "",
+        super::MAX_FIELD,
+    );
     let find = cx.clone();
     look::button(w, page, FIND, move |w| {
         let request = look::field_text(w, request);
@@ -163,20 +179,42 @@ mod tests {
     use super::*;
 
     fn receipt(actor: Actor) -> Receipt {
-        Receipt { actor, effect: "Moved".into(), request: "request_1".into(), slot: "slot_1".into(), revision: "sha256:ab".into() }
+        Receipt {
+            actor,
+            effect: "Moved".into(),
+            request: "request_1".into(),
+            slot: "slot_1".into(),
+            revision: "sha256:ab".into(),
+        }
     }
 
     #[test]
     fn a_receipt_names_its_actor_effect_request_slot_and_revision() {
-        assert_eq!(describe(&receipt(Actor::Local)), "Local operator · Moved\nrequest_1\nSlot slot_1\nAccepted sha256:ab");
-        let fiote = Actor::Fiote { agent: "r_a".into(), thread: "r_t".into() };
+        assert_eq!(
+            describe(&receipt(Actor::Local)),
+            "Local operator · Moved\nrequest_1\nSlot slot_1\nAccepted sha256:ab"
+        );
+        let fiote = Actor::Fiote {
+            agent: "r_a".into(),
+            thread: "r_t".into(),
+        };
         assert!(describe(&receipt(fiote)).starts_with("Fiote r_a · thread r_t · Moved\n"));
     }
 
     #[test]
     fn a_distance_is_said_to_the_micrometre() {
-        let m = Measurement { metres: 1.5, generation: "job_1".into(), source: "sha256:ab".into() };
-        assert_eq!(distance(&m), "Distance from origin: 1.500000 m\nGeneration job_1\nSource sha256:ab");
-        assert_eq!(measured(0.25), "Measured distance from the scene origin: 0.250000 m.");
+        let m = Measurement {
+            metres: 1.5,
+            generation: "job_1".into(),
+            source: "sha256:ab".into(),
+        };
+        assert_eq!(
+            distance(&m),
+            "Distance from origin: 1.500000 m\nGeneration job_1\nSource sha256:ab"
+        );
+        assert_eq!(
+            measured(0.25),
+            "Measured distance from the scene origin: 0.250000 m."
+        );
     }
 }

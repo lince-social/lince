@@ -13,12 +13,12 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 
 use smithay::backend::allocator::Buffer as _;
+use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
-use smithay::reexports::wayland_server::Resource;
 use smithay::wayland::{dmabuf, single_pixel_buffer};
 
-use crate::shm::{bytes_per_pixel, ShmBufferData};
+use crate::shm::{ShmBufferData, bytes_per_pixel};
 use crate::types::{BufferId, Rect};
 
 /// A buffer attached by a commit.
@@ -110,7 +110,12 @@ impl ShmDesc {
     /// [`ShmDesc::copy_rect`] in the shape of the Stage's import callback: `rect` is
     /// `[x, y, width, height]` in buffer pixels; `true` when every byte was copied.
     pub fn copy(&self, rect: [i32; 4], dst: &mut [u8], dst_stride: usize) -> bool {
-        self.copy_rect(Rect::new(rect[0], rect[1], rect[2], rect[3]), dst, dst_stride).is_ok()
+        self.copy_rect(
+            Rect::new(rect[0], rect[1], rect[2], rect[3]),
+            dst,
+            dst_stride,
+        )
+        .is_ok()
     }
 
     /// Copies `rect` (buffer pixels) into `dst`, packed: the rectangle's first row goes to
@@ -120,12 +125,22 @@ impl ShmDesc {
     /// error, never a fault. When `dst_stride` equals the buffer's stride the rows are read in one
     /// call; the bytes between the rectangle's rows are then copied too (they are the buffer's own
     /// pixels, valid content as the protocol requires of an attached buffer).
-    pub fn copy_rect(&self, rect: Rect, dst: &mut [u8], dst_stride: usize) -> Result<(), ShmAccessError> {
+    pub fn copy_rect(
+        &self,
+        rect: Rect,
+        dst: &mut [u8],
+        dst_stride: usize,
+    ) -> Result<(), ShmAccessError> {
         if rect.is_empty() {
             return Ok(());
         }
         let bpp = self.bytes_per_pixel as usize;
-        if rect.x < 0 || rect.y < 0 || rect.x + rect.w > self.width as i32 || rect.y + rect.h > self.height as i32 || bpp == 0 {
+        if rect.x < 0
+            || rect.y < 0
+            || rect.x + rect.w > self.width as i32
+            || rect.y + rect.h > self.height as i32
+            || bpp == 0
+        {
             return Err(ShmAccessError::OutOfBounds);
         }
         let row_bytes = rect.w as usize * bpp;
@@ -141,7 +156,11 @@ impl ShmDesc {
         }
         for row in 0..rows {
             let d = row * dst_stride;
-            read_exact_at(&self.pool_fd, &mut dst[d..d + row_bytes], first + (row * stride) as u64)?;
+            read_exact_at(
+                &self.pool_fd,
+                &mut dst[d..d + row_bytes],
+                first + (row * stride) as u64,
+            )?;
         }
         Ok(())
     }
@@ -151,12 +170,22 @@ impl ShmDesc {
     /// Writes a rectangle of pixels into the buffer (a capture target the Stage fills): `src`
     /// holds the rows `src_stride` bytes apart, in the buffer's format. Positioned writes, so a
     /// pool the client shrank is an error or grows its file, never a fault.
-    pub fn write_rect(&self, rect: Rect, src: &[u8], src_stride: usize) -> Result<(), ShmAccessError> {
+    pub fn write_rect(
+        &self,
+        rect: Rect,
+        src: &[u8],
+        src_stride: usize,
+    ) -> Result<(), ShmAccessError> {
         if rect.is_empty() {
             return Ok(());
         }
         let bpp = self.bytes_per_pixel as usize;
-        if rect.x < 0 || rect.y < 0 || rect.x + rect.w > self.width as i32 || rect.y + rect.h > self.height as i32 || bpp == 0 {
+        if rect.x < 0
+            || rect.y < 0
+            || rect.x + rect.w > self.width as i32
+            || rect.y + rect.h > self.height as i32
+            || bpp == 0
+        {
             return Err(ShmAccessError::OutOfBounds);
         }
         let row_bytes = rect.w as usize * bpp;
@@ -172,7 +201,11 @@ impl ShmDesc {
         }
         for row in 0..rows {
             let s = row * src_stride;
-            write_all_at(&self.pool_fd, &src[s..s + row_bytes], first + (row * stride) as u64)?;
+            write_all_at(
+                &self.pool_fd,
+                &src[s..s + row_bytes],
+                first + (row * stride) as u64,
+            )?;
         }
         Ok(())
     }
@@ -225,8 +258,14 @@ impl DmabufDesc {
     /// Fails on kernels before 5.20 or drivers without implicit fences; the caller then treats
     /// the buffer as ready.
     pub fn export_read_fence(&self) -> io::Result<OwnedFd> {
-        let plane = self.planes.first().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-        let mut arg = DmaBufExportSyncFile { flags: DMA_BUF_SYNC_READ, fd: -1 };
+        let plane = self
+            .planes
+            .first()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let mut arg = DmaBufExportSyncFile {
+            flags: DMA_BUF_SYNC_READ,
+            fd: -1,
+        };
         // SAFETY: DMA_BUF_IOCTL_EXPORT_SYNC_FILE is `_IOWR('b', 2, struct dma_buf_export_sync_file)`
         // and `DmaBufExportSyncFile` has that struct's layout (`__u32 flags; __s32 fd;`, repr(C)).
         let r = unsafe {
@@ -246,7 +285,10 @@ impl DmabufDesc {
 
 /// Four-character name of a fourcc code, for logs.
 pub fn fourcc_name(code: u32) -> String {
-    code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
+    code.to_le_bytes()
+        .iter()
+        .map(|&b| if b.is_ascii_graphic() { b as char } else { '?' })
+        .collect()
 }
 
 struct BufferRec {
@@ -270,7 +312,13 @@ impl BufferRegistry {
         let rec = self.recs.get_mut(&id)?;
         rec.holds += 1;
         let (content, width, height) = rec.content.clone()?;
-        Some(Buffer { id, first, width, height, content })
+        Some(Buffer {
+            id,
+            first,
+            width,
+            height,
+            content,
+        })
     }
 
     /// Describes a buffer the compositor writes into (a capture target) without holding it: no
@@ -278,7 +326,13 @@ impl BufferRegistry {
     pub(crate) fn peek(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<Buffer> {
         let (id, first) = self.lookup(buffer, candidate)?;
         let (content, width, height) = self.recs.get(&id)?.content.clone()?;
-        Some(Buffer { id, first, width, height, content })
+        Some(Buffer {
+            id,
+            first,
+            width,
+            height,
+            content,
+        })
     }
 
     fn lookup(&mut self, buffer: &WlBuffer, candidate: BufferId) -> Option<(BufferId, bool)> {
@@ -287,13 +341,22 @@ impl BufferRegistry {
         }
         let content = describe(buffer)?;
         self.by_object.insert(buffer.id(), candidate);
-        self.recs.insert(candidate, BufferRec { buffer: buffer.clone(), holds: 0, content: Some(content) });
+        self.recs.insert(
+            candidate,
+            BufferRec {
+                buffer: buffer.clone(),
+                holds: 0,
+                content: Some(content),
+            },
+        );
         Some((candidate, true))
     }
 
     /// Gives one hold back; sends `wl_buffer.release` when it was the last.
     pub(crate) fn release(&mut self, id: BufferId) -> bool {
-        let Some(rec) = self.recs.get_mut(&id) else { return false };
+        let Some(rec) = self.recs.get_mut(&id) else {
+            return false;
+        };
         if rec.holds == 0 {
             return false;
         }
@@ -336,7 +399,11 @@ fn describe(buffer: &WlBuffer) -> Option<(BufferContent, u32, u32)> {
         let format = d.format();
         let mut planes = Vec::with_capacity(4);
         for ((fd, offset), stride) in d.handles().zip(d.offsets()).zip(d.strides()) {
-            planes.push(DmabufPlane { fd: fd.try_clone_to_owned().ok()?, offset, stride });
+            planes.push(DmabufPlane {
+                fd: fd.try_clone_to_owned().ok()?,
+                offset,
+                stride,
+            });
         }
         let (w, h) = (size.w.max(0) as u32, size.h.max(0) as u32);
         let desc = DmabufDesc {

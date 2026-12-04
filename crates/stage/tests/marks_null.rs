@@ -4,11 +4,16 @@
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::scene::streams::{OUTLINE_STYLE, RECT_ROOT_BASE};
-use lince_stage::scene::types::{CmdClass, Kind, RING_STRIP_FIRST, RING_STRIP_VERTICES, prim_flags};
+use lince_stage::scene::types::{
+    CmdClass, Kind, RING_STRIP_FIRST, RING_STRIP_VERTICES, prim_flags,
+};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
-use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, Mods, NodeRef, Txn, UiEvent, button, hit_flags};
+use lince_wire::{
+    ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, Mods, NodeRef, Txn, UiEvent,
+    button, hit_flags,
+};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -27,22 +32,60 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 2], u8) {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let a = s.add_item(ws, Pose::flat(-150.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
-        let b = s.add_item(ws, Pose::flat(150.0, 0.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("b");
+        let a = s
+            .add_item(
+                ws,
+                Pose::flat(-150.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("a");
+        let b = s
+            .add_item(
+                ws,
+                Pose::flat(150.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("b");
         ([a, b], ws)
     })
     .expect("stage");
-    let card = |n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default)]));
-    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
-    txn.items.push(ItemUpdate { item: items[0], hit: Some(card(10)), ..Default::default() });
-    txn.items.push(ItemUpdate { item: items[1], hit: Some(card(20)), ..Default::default() });
+    let card = |n: u32| {
+        Arc::new(HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 200.0, 100.0],
+            NodeRef(n),
+            1,
+            hit_flags::DRAG,
+            CursorShape::Default,
+        )]))
+    };
+    let mut txn = Box::new(Txn {
+        turn: 1,
+        ..Default::default()
+    });
+    txn.items.push(ItemUpdate {
+        item: items[0],
+        hit: Some(card(10)),
+        ..Default::default()
+    });
+    txn.items.push(ItemUpdate {
+        item: items[1],
+        hit: Some(card(20)),
+        ..Default::default()
+    });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: items[1], reply: tx });
+        stage.send(StageCtl::HitProbe {
+            item: items[1],
+            reply: tx,
+        });
         let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
             break;
@@ -69,7 +112,12 @@ fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
 
 /// The ring-form commands of view 0's list and the outline prims it draws, once the Stage has
 /// handled everything sent before and composed a frame after it.
-fn rings(stage: &mut StageHandle) -> (Vec<lince_stage::scene::types::DrawCmd>, Vec<lince_wire::Prim>) {
+fn rings(
+    stage: &mut StageHandle,
+) -> (
+    Vec<lince_stage::scene::types::DrawCmd>,
+    Vec<lince_wire::Prim>,
+) {
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
     rx.recv_timeout(PATIENCE).expect("the Stage answers");
@@ -84,8 +132,18 @@ fn rings(stage: &mut StageHandle) -> (Vec<lince_stage::scene::types::DrawCmd>, V
         assert!(Instant::now() < deadline, "a frame after the input");
         std::thread::sleep(Duration::from_millis(1));
     };
-    let cmds = p.commands.iter().copied().filter(|c| c.class() == CmdClass::Rings).collect();
-    let prims = p.prims.iter().copied().filter(|q| q.style_id() == OUTLINE_STYLE).collect();
+    let cmds = p
+        .commands
+        .iter()
+        .copied()
+        .filter(|c| c.class() == CmdClass::Rings)
+        .collect();
+    let prims = p
+        .prims
+        .iter()
+        .copied()
+        .filter(|q| q.style_id() == OUTLINE_STYLE)
+        .collect();
     (cmds, prims)
 }
 
@@ -93,33 +151,81 @@ fn rings(stage: &mut StageHandle) -> (Vec<lince_stage::scene::types::DrawCmd>, V
 fn the_selection_is_drawn_as_rings_through_its_rows_and_the_live_rectangle_through_its_own_root() {
     let (mut stage, mut content, [a, b], ws) = start();
     let (cmds, prims) = rings(&mut stage);
-    assert!(cmds.is_empty() && prims.is_empty(), "nothing selected, nothing drawn");
+    assert!(
+        cmds.is_empty() && prims.is_empty(),
+        "nothing selected, nothing drawn"
+    );
 
-    // `Ctrl` + right click on A: one outline, through A's root (row 0), of A's size.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
-    stage.send(StageCtl::Pointer { output: 0, pos: [250.0, 240.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [250.0, 240.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [250.0, 240.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [250.0, 240.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     assert_eq!(selection(&mut content), vec![a]);
     let (cmds, prims) = rings(&mut stage);
     assert_eq!(cmds.len(), 1, "one command for the whole stream");
-    assert_eq!((cmds[0].vertex_count, cmds[0].first_vertex, cmds[0].instance_count), (RING_STRIP_VERTICES, RING_STRIP_FIRST, 1));
+    assert_eq!(
+        (
+            cmds[0].vertex_count,
+            cmds[0].first_vertex,
+            cmds[0].instance_count
+        ),
+        (RING_STRIP_VERTICES, RING_STRIP_FIRST, 1)
+    );
     assert_eq!(prims.len(), 1);
-    assert_eq!((prims[0].node, prims[0].a, prims[0].kind_bits()), (0, [0.0, 0.0, 200.0, 100.0], Kind::Rect as u32));
-    assert_ne!(prims[0].flags() & prim_flags::ROOT_DIRECT, 0, "through the row's own root: it follows the row");
+    assert_eq!(
+        (prims[0].node, prims[0].a, prims[0].kind_bits()),
+        (0, [0.0, 0.0, 200.0, 100.0], Kind::Rect as u32)
+    );
+    assert_ne!(
+        prims[0].flags() & prim_flags::ROOT_DIRECT,
+        0,
+        "through the row's own root: it follows the row"
+    );
 
-    // A live rectangle over both cards: both outlined, and the rectangle last, through its own root.
-    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [100.0, 150.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Motion,
+    });
     let (cmds, prims) = rings(&mut stage);
     assert_eq!(cmds.iter().map(|c| c.instance_count).sum::<u32>(), 3);
     assert_eq!(prims.len(), 3);
     let mut rows: Vec<u32> = prims[..2].iter().map(|q| q.node).collect();
     rows.sort_unstable();
     assert_eq!(rows, vec![0, 1]);
-    assert_eq!((prims[2].node, prims[2].a), (RECT_ROOT_BASE + ws as u32, [0.0, 0.0, 600.0, 180.0]), "the rectangle, from its corner");
+    assert_eq!(
+        (prims[2].node, prims[2].a),
+        (RECT_ROOT_BASE + ws as u32, [0.0, 0.0, 600.0, 180.0]),
+        "the rectangle, from its corner"
+    );
 
-    // Released: the rectangle goes, both outlines stay.
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     let mut got = selection(&mut content);
     got.sort_unstable();
@@ -129,9 +235,16 @@ fn the_selection_is_drawn_as_rings_through_its_rows_and_the_live_rectangle_throu
     let (_, prims) = rings(&mut stage);
     assert_eq!(prims.len(), 2);
 
-    // `Escape` clears the selection: nothing is drawn.
-    stage.send(StageCtl::RawKey { code: KEY_ESC, pressed: true, t_dev: lince_wire::now_ns() });
-    stage.send(StageCtl::RawKey { code: KEY_ESC, pressed: false, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::RawKey {
+        code: KEY_ESC,
+        pressed: true,
+        t_dev: lince_wire::now_ns(),
+    });
+    stage.send(StageCtl::RawKey {
+        code: KEY_ESC,
+        pressed: false,
+        t_dev: lince_wire::now_ns(),
+    });
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
     let (cmds, prims) = rings(&mut stage);
     assert!(cmds.is_empty() && prims.is_empty());

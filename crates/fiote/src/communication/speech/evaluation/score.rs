@@ -30,7 +30,6 @@ impl Score {
             reference_words += 1;
             edits = reference_words;
             for (above, &actual) in distances.iter_mut().zip(&actual) {
-                // Keep the previous row's value for the next diagonal.
                 edits = (diagonal + usize::from(expected != actual))
                     .min(*above + 1)
                     .min(edits + 1);
@@ -75,7 +74,6 @@ fn normalized_words(text: &str) -> impl Iterator<Item = &str> {
             .next_if(|&(_, ch)| ch.is_alphanumeric() && ch.is_ascii_digit() == digit)
             .is_some()
         {}
-        // Both bounds come from char_indices or the end of the string.
         let end = chars.peek().map_or(text.len(), |&(end, _)| end);
         Some(match &text[start..end] {
             "zero" => "0",

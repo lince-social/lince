@@ -35,10 +35,20 @@ pub const OPEN_CALL: &str = "open-call";
 pub const HISTORY: usize = 50;
 /// Organs a new group invites at most (M46).
 pub const MAX_ORGANS: usize = 5;
-pub const FIRST_STATUS: &str = "Choose your person, then start or join. Sources start only when selected.";
+pub const FIRST_STATUS: &str =
+    "Choose your person, then start or join. Sources start only when selected.";
 pub const NO_MEDIA: &str = "Calls need the media core, which this interface does not have yet.";
 pub const OTHER_THREAD: &str = "A call window is open for another thread";
-const FIELDS: [&str; 8] = ["kind", "name", "source", "created_at", "amount", "preferred", "personal", "visibility"];
+const FIELDS: [&str; 8] = [
+    "kind",
+    "name",
+    "source",
+    "created_at",
+    "amount",
+    "preferred",
+    "personal",
+    "visibility",
+];
 
 /// What a call bar asks of the call window (M8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +74,14 @@ pub struct CallDef;
 /// The call window's view state, outside every item.
 pub trait Media {
     fn active(&self, w: &World) -> bool;
-    fn start(&self, w: &mut World, item: ItemId, thread: RecordId, person: RecordId, intent: Intent);
+    fn start(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        thread: RecordId,
+        person: RecordId,
+        intent: Intent,
+    );
     fn controls(&self, w: &mut World, root: NodeIdx);
 }
 pub struct MediaHost(pub Rc<dyn Media>);
@@ -82,7 +99,16 @@ pub struct CallState {
 
 impl CallState {
     pub fn new(w: &mut World, scope: ScopeId) -> CallState {
-        w.within(scope, |w| CallState { owner: Cell::new(0), intent: Cell::new(None), thread: w.signal(None), collapsed: w.signal(false), status: w.signal(Arc::from(FIRST_STATUS)), person: w.signal(None), organs: w.signal(Vec::new()), group_name: w.signal(Arc::from("Group conversation")) })
+        w.within(scope, |w| CallState {
+            owner: Cell::new(0),
+            intent: Cell::new(None),
+            thread: w.signal(None),
+            collapsed: w.signal(false),
+            status: w.signal(Arc::from(FIRST_STATUS)),
+            person: w.signal(None),
+            organs: w.signal(Vec::new()),
+            group_name: w.signal(Arc::from("Group conversation")),
+        })
     }
 
     /// The thread the window is open for, if it is.
@@ -92,11 +118,15 @@ impl CallState {
 }
 
 fn t(w: &mut World, r: RecordId, name: &str) -> Arc<str> {
-    w.schema.id(name).map_or_else(|| Arc::from(""), |f| w.cell(r, f).display())
+    w.schema
+        .id(name)
+        .map_or_else(|| Arc::from(""), |f| w.cell(r, f).display())
 }
 
 fn flag(w: &mut World, r: RecordId, name: &str) -> bool {
-    w.schema.id(name).is_some_and(|f| w.cell(r, f) == Value::Bool(true))
+    w.schema
+        .id(name)
+        .is_some_and(|f| w.cell(r, f) == Value::Bool(true))
 }
 
 /// The product's Sand panel button.
@@ -106,12 +136,29 @@ fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'sta
 
 /// A row of the product's Sand panels: 8 px between its controls, centred.
 fn panel_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(Align::Start, Align::Centre), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(8.0, 6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
 }
 
 fn open(w: &mut World, sub: SubId, query: BoardQuery) {
     let ids: Vec<FieldId> = FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
-    w.subscribe(sub, query.to_query(), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+    w.subscribe(
+        sub,
+        query.to_query(),
+        SubDemand {
+            live: true,
+            window: 0..u32::MAX,
+            fields: ids.into(),
+            keys_only: false,
+        },
+    );
 }
 
 /// "{m}m {s}s" of a duration in seconds (M6).
@@ -125,34 +172,85 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
     let sub = w.own_sub();
     open(w, sub, BoardQuery::Calls { thread });
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, sub));
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-    w.semantics(col, Semantics { role: Role::Group, name: Some("Call bar".into()), ..Default::default() });
-    // A thread's call controls shown are the tutorial's "inspect the calls" (`World::report_operation`).
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some("Call bar".into()),
+            ..Default::default()
+        },
+    );
     w.report_operation(w.rows.item[parent as usize], "inspect the calls");
     let row = panel_row(w, col);
     let (scope, name) = (w.current_scope(), w.rt.event_name(OPEN_CALL));
-    for (label, intent) in [("Audio call", Intent::Audio), ("Video call", Intent::Video), ("Share screen", Intent::Screen), ("Join call", Intent::Join), ("Group…", Intent::Group)] {
-        button(w, row, label, move |w| w.emit(scope, name, Rc::new(CallRequest { thread, intent })));
+    for (label, intent) in [
+        ("Audio call", Intent::Audio),
+        ("Video call", Intent::Video),
+        ("Share screen", Intent::Screen),
+        ("Join call", Intent::Join),
+        ("Group…", Intent::Group),
+    ] {
+        button(w, row, label, move |w| {
+            w.emit(scope, name, Rc::new(CallRequest { thread, intent }))
+        });
     }
-    // M5: the live call's participants; M6: the finished calls, up to 50.
     kit::status(w, col, move |w| {
         let mut live: Vec<String> = Vec::new();
         for r in kit::sub_rows(w, sub) {
             if &*t(w, r, "kind") == "live" {
                 let (n, o) = (t(w, r, "name"), t(w, r, "source"));
-                live.push(if o.is_empty() { n.to_string() } else { format!("{n} ({o})") });
+                live.push(if o.is_empty() {
+                    n.to_string()
+                } else {
+                    format!("{n} ({o})")
+                });
             }
         }
-        if live.is_empty() { Arc::from("") } else { Arc::from(format!("Call available · {}", live.join(", "))) }
+        if live.is_empty() {
+            Arc::from("")
+        } else {
+            Arc::from(format!("Call available · {}", live.join(", ")))
+        }
     });
-    let history = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    w.semantics(history, Semantics { role: Role::List, name: Some("Call history".into()), ..Default::default() });
+    let history = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    w.semantics(
+        history,
+        Semantics {
+            role: Role::List,
+            name: Some("Call history".into()),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
-        let finished: Vec<RecordId> = kit::sub_rows(w, sub).into_iter().filter(|r| &*t(w, *r, "kind") == "finished").take(HISTORY).collect();
+        let finished: Vec<RecordId> = kit::sub_rows(w, sub)
+            .into_iter()
+            .filter(|r| &*t(w, *r, "kind") == "finished")
+            .take(HISTORY)
+            .collect();
         for r in finished {
             let who = t(w, r, "name");
-            let secs = w.schema.id("amount").and_then(|f| w.cell(r, f).as_int()).unwrap_or(0);
-            let line = format!("Call · {} · {} · {}", if who.is_empty() { "Participant" } else { &who }, t(w, r, "created_at"), duration(secs));
+            let secs = w
+                .schema
+                .id("amount")
+                .and_then(|f| w.cell(r, f).as_int())
+                .unwrap_or(0);
+            let line = format!(
+                "Call · {} · {} · {}",
+                if who.is_empty() { "Participant" } else { &who },
+                t(w, r, "created_at"),
+                duration(secs)
+            );
             kit::label(w, history, 12.0, kit::INK, &line);
         }
     });
@@ -160,14 +258,22 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
 
 /// The call window (M9–M20, M46–M50): open for one thread at a time; closed, it draws nothing and
 /// takes no input (as the notifications panel, B-11).
-pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>, outbox: Rc<Outbox>) {
+pub fn call_window(
+    w: &mut World,
+    item: ItemId,
+    root: NodeIdx,
+    st: Rc<CallState>,
+    outbox: Rc<Outbox>,
+) {
     st.owner.set(item);
     let membership = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, membership));
     let name = w.rt.event_name(OPEN_CALL);
     let s = st.clone();
     w.listen(name, move |w, m| {
-        let Some(req) = m.payload.downcast_ref::<CallRequest>() else { return };
+        let Some(req) = m.payload.downcast_ref::<CallRequest>() else {
+            return;
+        };
         match w.peek(s.thread).flatten() {
             Some(t) if t != req.thread => w.set(s.status, Arc::from(OTHER_THREAD)),
             _ => {
@@ -179,7 +285,6 @@ pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>
             }
         }
     });
-    // The membership of the thread the window is open for (M15).
     let s = st.clone();
     let asked: Rc<Cell<Option<RecordId>>> = Rc::default();
     w.effect(move |w| {
@@ -208,31 +313,95 @@ pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>
 }
 
 fn start(w: &mut World, state: &CallState) {
-    let Some(intent) = state.intent.get() else { return };
-    let Some(person) = w.peek(state.person).flatten() else { return w.set(state.status, "Choose your Person first".into()); };
-    let Some(thread) = w.peek(state.thread).flatten() else { return };
+    let Some(intent) = state.intent.get() else {
+        return;
+    };
+    let Some(person) = w.peek(state.person).flatten() else {
+        return w.set(state.status, "Choose your Person first".into());
+    };
+    let Some(thread) = w.peek(state.thread).flatten() else {
+        return;
+    };
     state.intent.set(None);
-    if let Some(media) = w.ext::<MediaHost>() { w.set(state.status, "".into()); media.0.start(w, state.owner.get(), thread, person, intent); }
-    else { w.set(state.status, NO_MEDIA.into()); }
+    if let Some(media) = w.ext::<MediaHost>() {
+        w.set(state.status, "".into());
+        media.0.start(w, state.owner.get(), thread, person, intent);
+    } else {
+        w.set(state.status, NO_MEDIA.into());
+    }
 }
 
-fn window(w: &mut World, root: NodeIdx, st: &Rc<CallState>, membership: SubId, outbox: &Rc<Outbox>) {
-    // The product's call window: on the panel background, square, 12 px padding, 8 px between
-    // its rows; the heading ("Thread call", 16 px, and "Show / hide controls"), then the body.
-    let col = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).scroll_y(), Visual { fill: kit::BACKGROUND, ..Visual::NONE });
-    w.semantics(col, Semantics { role: Role::Dialog, name: Some("Thread call".into()), ..Default::default() });
+fn window(
+    w: &mut World,
+    root: NodeIdx,
+    st: &Rc<CallState>,
+    membership: SubId,
+    outbox: &Rc<Outbox>,
+) {
+    let col = w.node(
+        root,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(12.0)
+            .gap(8.0)
+            .scroll_y(),
+        Visual {
+            fill: kit::BACKGROUND,
+            ..Visual::NONE
+        },
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Dialog,
+            name: Some("Thread call".into()),
+            ..Default::default()
+        },
+    );
     let head = panel_row(w, col);
-    let title = w.label(head, LayoutStyle::default(), kit::text(16.0, kit::INK), "Thread call");
-    w.semantics(title, Semantics { role: Role::Label, name: Some("Thread call".into()), ..Default::default() });
+    let title = w.label(
+        head,
+        LayoutStyle::default(),
+        kit::text(16.0, kit::INK),
+        "Thread call",
+    );
+    w.semantics(
+        title,
+        Semantics {
+            role: Role::Label,
+            name: Some("Thread call".into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     button(w, head, "Show / hide controls", move |w| {
         let c = w.peek(s.collapsed).unwrap_or(false);
         w.set(s.collapsed, !c);
     });
     let s = st.clone();
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(s.status));
-    w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(13.0, kit::INK),
+        move |w| w.get(s.status),
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("status".into()),
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
+    let body = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
     let s = st.clone();
     let ob = outbox.clone();
     w.effect(move |w| {
@@ -243,55 +412,121 @@ fn window(w: &mut World, root: NodeIdx, st: &Rc<CallState>, membership: SubId, o
     });
 }
 
-fn controls(w: &mut World, body: NodeIdx, st: &Rc<CallState>, membership: SubId, outbox: &Rc<Outbox>) {
-    // M18: the Persons to call as; the chosen one "✓ {name}".
+fn controls(
+    w: &mut World,
+    body: NodeIdx,
+    st: &Rc<CallState>,
+    membership: SubId,
+    outbox: &Rc<Outbox>,
+) {
     let persons = panel_row(w, body);
-    w.semantics(persons, Semantics { role: Role::Group, name: Some("Persons".into()), ..Default::default() });
+    w.semantics(
+        persons,
+        Semantics {
+            role: Role::Group,
+            name: Some("Persons".into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     w.effect(move |w| {
-        let rows: Vec<RecordId> = kit::sub_rows(w, membership).into_iter().filter(|r| &*t(w, *r, "kind") == "person").collect();
+        let rows: Vec<RecordId> = kit::sub_rows(w, membership)
+            .into_iter()
+            .filter(|r| &*t(w, *r, "kind") == "person")
+            .collect();
         if rows.is_empty() {
-            kit::label(w, persons, 13.0, kit::INK, "Create a Person in this Organ to join calls.");
+            kit::label(
+                w,
+                persons,
+                13.0,
+                kit::INK,
+                "Create a Person in this Organ to join calls.",
+            );
             return;
         }
         let chosen = w.get(s.person);
         for r in rows {
             let n = t(w, r, "name");
-            let label = if chosen == Some(r) { format!("✓ {n}") } else { n.to_string() };
+            let label = if chosen == Some(r) {
+                format!("✓ {n}")
+            } else {
+                n.to_string()
+            };
             let s2 = s.clone();
             let b = button(w, persons, &label, move |w| {
-                if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) { return w.set(s2.status, "Leave before changing your Person".into()); }
+                if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) {
+                    return w.set(s2.status, "Leave before changing your Person".into());
+                }
                 w.set(s2.person, Some(r));
                 start(w, &s2);
             });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(n), selected: Some(chosen == Some(r)), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(n),
+                    selected: Some(chosen == Some(r)),
+                    ..Default::default()
+                },
+            );
         }
     });
     let calls = panel_row(w, body);
-    for (label, intent) in [("Audio call", Intent::Audio), ("Video call", Intent::Video), ("Share screen", Intent::Screen), ("Join call", Intent::Join)] {
+    for (label, intent) in [
+        ("Audio call", Intent::Audio),
+        ("Video call", Intent::Video),
+        ("Share screen", Intent::Screen),
+        ("Join call", Intent::Join),
+    ] {
         let s = st.clone();
-        button(w, calls, label, move |w| { s.intent.set(Some(intent)); start(w, &s); });
+        button(w, calls, label, move |w| {
+            s.intent.set(Some(intent));
+            start(w, &s);
+        });
     }
-    // "Close", the last of the call buttons, as the product's.
     let s = st.clone();
     button(w, calls, kit::tr(kit::Tr::Close), move |w| {
         if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) {
-            return w.set(s.status, "Leave the call before closing its controls".into());
+            return w.set(
+                s.status,
+                "Leave the call before closing its controls".into(),
+            );
         }
         s.intent.set(None);
         w.set(s.person, None);
         w.set(s.thread, None);
         w.set(s.status, Arc::from(FIRST_STATUS));
     });
-    if let Some(media) = w.ext::<MediaHost>() { media.0.controls(w, body); }
-    // M13, M46–M50: the group section.
-    kit::label(w, body, 13.0, kit::INK, "Choose Organs for a new group. Current Organs are selected. The current thread stays private; everyone accepts separately.");
+    if let Some(media) = w.ext::<MediaHost>() {
+        media.0.controls(w, body);
+    }
+    kit::label(
+        w,
+        body,
+        13.0,
+        kit::INK,
+        "Choose Organs for a new group. Current Organs are selected. The current thread stays private; everyone accepts separately.",
+    );
     kit::label(w, body, 13.0, kit::INK, "New group name");
     let group_field = kit::input(w, body, "New group name", 4096);
-    let named = w.peek(st.group_name).unwrap_or_else(|| Arc::from("Group conversation"));
+    let named = w
+        .peek(st.group_name)
+        .unwrap_or_else(|| Arc::from("Group conversation"));
     kit::set_field_text(w, group_field, &named);
-    let members = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
-    w.semantics(members, Semantics { role: Role::List, name: Some("Members".into()), ..Default::default() });
+    let members = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        members,
+        Semantics {
+            role: Role::List,
+            name: Some("Members".into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     w.effect(move |w| {
         for r in kit::sub_rows(w, membership) {
@@ -302,31 +537,60 @@ fn controls(w: &mut World, body: NodeIdx, st: &Rc<CallState>, membership: SubId,
                     kit::label(w, line, 13.0, kit::INK, &format!("{n} · {v}"));
                     if &*v != "removed" {
                         let s2 = s.clone();
-                        let b = button(w, line, "Remove from group", move |w| write(w, &s2, r, "visibility", Value::Text("removed".into())));
-                        w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Remove {n} from group").into()), ..Default::default() });
+                        let b = button(w, line, "Remove from group", move |w| {
+                            write(w, &s2, r, "visibility", Value::Text("removed".into()))
+                        });
+                        w.semantics(
+                            b,
+                            Semantics {
+                                role: Role::Button,
+                                name: Some(format!("Remove {n} from group").into()),
+                                ..Default::default()
+                            },
+                        );
                     }
                 }
                 "person" => {
                     let n = t(w, r, "name");
                     let admitted = flag(w, r, "personal");
-                    let label = if admitted { format!("Revoke admission for {n}") } else { format!("Admit {n}") };
+                    let label = if admitted {
+                        format!("Revoke admission for {n}")
+                    } else {
+                        format!("Admit {n}")
+                    };
                     let s2 = s.clone();
-                    button(w, members, &label, move |w| write(w, &s2, r, "personal", Value::Bool(!admitted)));
+                    button(w, members, &label, move |w| {
+                        write(w, &s2, r, "personal", Value::Bool(!admitted))
+                    });
                 }
                 _ => {}
             }
         }
     });
-    // M46: Organs for the new group, at most five, the thread's current ones selected at first.
     let organs = panel_row(w, body);
-    w.semantics(organs, Semantics { role: Role::Group, name: Some("Organs".into()), ..Default::default() });
+    w.semantics(
+        organs,
+        Semantics {
+            role: Role::Group,
+            name: Some("Organs".into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     let seeded: Rc<Cell<bool>> = Rc::default();
     w.effect(move |w| {
-        let rows: Vec<RecordId> = kit::sub_rows(w, membership).into_iter().filter(|r| &*t(w, *r, "kind") == "organ").collect();
+        let rows: Vec<RecordId> = kit::sub_rows(w, membership)
+            .into_iter()
+            .filter(|r| &*t(w, *r, "kind") == "organ")
+            .collect();
         if !seeded.get() && !rows.is_empty() {
             seeded.set(true);
-            let current: Vec<RecordId> = rows.iter().copied().filter(|r| w.untrack(|w| flag(w, *r, "preferred"))).take(MAX_ORGANS).collect();
+            let current: Vec<RecordId> = rows
+                .iter()
+                .copied()
+                .filter(|r| w.untrack(|w| flag(w, *r, "preferred")))
+                .take(MAX_ORGANS)
+                .collect();
             w.untrack(|w| w.set(s.organs, current));
         }
         let picked = w.get(s.organs);
@@ -334,41 +598,72 @@ fn controls(w: &mut World, body: NodeIdx, st: &Rc<CallState>, membership: SubId,
             let n = t(w, r, "name");
             let on = picked.contains(&r);
             let s2 = s.clone();
-            let b = button(w, organs, &if on { format!("✓ {n}") } else { n.to_string() }, move |w| {
-                let mut p = w.peek(s2.organs).unwrap_or_default();
-                if let Some(i) = p.iter().position(|x| *x == r) {
-                    p.remove(i);
-                } else if p.len() < MAX_ORGANS {
-                    p.push(r);
+            let b = button(
+                w,
+                organs,
+                &if on {
+                    format!("✓ {n}")
                 } else {
-                    w.set(s2.status, Arc::from("Choose one to five other Organs"));
-                    return;
-                }
-                w.set(s2.organs, p);
-            });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(n), selected: Some(on), ..Default::default() });
+                    n.to_string()
+                },
+                move |w| {
+                    let mut p = w.peek(s2.organs).unwrap_or_default();
+                    if let Some(i) = p.iter().position(|x| *x == r) {
+                        p.remove(i);
+                    } else if p.len() < MAX_ORGANS {
+                        p.push(r);
+                    } else {
+                        w.set(s2.status, Arc::from("Choose one to five other Organs"));
+                        return;
+                    }
+                    w.set(s2.organs, p);
+                },
+            );
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(n),
+                    selected: Some(on),
+                    ..Default::default()
+                },
+            );
         }
     });
     let acts = panel_row(w, body);
     let s = st.clone();
     let ob = outbox.clone();
     button(w, acts, "Create group invitation", move |w| {
-        let Some(thread) = w.peek(s.thread).flatten() else { return };
+        let Some(thread) = w.peek(s.thread).flatten() else {
+            return;
+        };
         let name = kit::field_text(w, group_field);
         let organs = w.peek(s.organs).unwrap_or_default();
         if name.is_empty() || name.len() > 256 {
-            return w.set(s.status, Arc::from("Give the group a title of at most 256 bytes"));
+            return w.set(
+                s.status,
+                Arc::from("Give the group a title of at most 256 bytes"),
+            );
         }
         if organs.is_empty() || organs.len() > MAX_ORGANS {
             return w.set(s.status, Arc::from("Choose one to five other Organs"));
         }
         w.set(s.group_name, Arc::from(name.as_str()));
-        let id = ob.send(w, Action::InviteGroup { thread, name: name.as_str().into(), organs });
+        let id = ob.send(
+            w,
+            Action::InviteGroup {
+                thread,
+                name: name.as_str().into(),
+                organs,
+            },
+        );
         let s2 = s.clone();
         w.on_receipt(id, move |w, result| {
             let m: Arc<str> = match result {
                 Err(e) => e,
-                Ok(()) => Arc::from("New group created. Open it after the other Organs accept; join it separately."),
+                Ok(()) => Arc::from(
+                    "New group created. Open it after the other Organs accept; join it separately.",
+                ),
             };
             w.set(s2.status, m);
         });
@@ -376,7 +671,16 @@ fn controls(w: &mut World, body: NodeIdx, st: &Rc<CallState>, membership: SubId,
     button(w, acts, "Refresh membership", move |w| {
         if let Some(q) = w.store.subs.get(&membership).map(|x| x.query.clone()) {
             let ids: Vec<FieldId> = FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
-            w.subscribe(membership, q, SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+            w.subscribe(
+                membership,
+                q,
+                SubDemand {
+                    live: true,
+                    window: 0..u32::MAX,
+                    fields: ids.into(),
+                    keys_only: false,
+                },
+            );
         }
     });
 }

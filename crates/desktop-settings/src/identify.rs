@@ -53,7 +53,14 @@ impl Identified {
 
     /// "1366 × 768 at 60.059 Hz · scale 1×".
     pub fn detail(&self) -> String {
-        format!("{} × {} at {}.{:03} Hz · scale {}×", self.width, self.height, self.refresh_mhz / 1000, self.refresh_mhz % 1000, self.scale)
+        format!(
+            "{} × {} at {}.{:03} Hz · scale {}×",
+            self.width,
+            self.height,
+            self.refresh_mhz / 1000,
+            self.refresh_mhz % 1000,
+            self.scale
+        )
     }
 }
 
@@ -84,16 +91,33 @@ pub fn show(w: &mut World, st: &Rc<State>, displays: &[Identified]) {
     for d in displays {
         let kept = {
             let mut free = st.free.borrow_mut();
-            free.iter().position(|(_, at, ws)| *at != now && *ws == d.workspace).map(|i| free.swap_remove(i).0)
+            free.iter()
+                .position(|(_, at, ws)| *at != now && *ws == d.workspace)
+                .map(|i| free.swap_remove(i).0)
         };
         let item = match kept {
             Some(item) => item,
-            None => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
+            None => w
+                .alloc_item()
+                .unwrap_or_else(lince_controls::screen::next_item),
         };
-        // Under the labels this workspace has already (two displays showing one workspace).
         let before = shown.iter().filter(|(_, ws)| *ws == d.workspace).count();
-        let pin = ScreenPin { anchor: [0.5, 0.0], offset: [0.0, TOP + before as f32 * (SIZE[1] + TOP)], scale: 1.0 };
-        w.declare(item, TITLE, label(d.clone()), DeclareAt { workspace: d.workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::TUTORIAL });
+        let pin = ScreenPin {
+            anchor: [0.5, 0.0],
+            offset: [0.0, TOP + before as f32 * (SIZE[1] + TOP)],
+            scale: 1.0,
+        };
+        w.declare(
+            item,
+            TITLE,
+            label(d.clone()),
+            DeclareAt {
+                workspace: d.workspace,
+                pose: Pose::flat(0.0, 0.0),
+                size: SIZE,
+                layer: layer::TUTORIAL,
+            },
+        );
         w.pin(item, Some(pin));
         w.set_visible(item, Visible::Shown(true));
         w.build_item(item);
@@ -132,15 +156,57 @@ fn label(d: Identified) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(4.0).align(Align::Centre, Align::Centre), look::floating_visual());
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(4.0)
+                .align(Align::Centre, Align::Centre),
+            look::floating_visual(),
+        );
         let heading = d.heading();
-        let name = w.label(card, LayoutStyle::default(), look::text(NAME_SIZE, INK), &heading);
-        let detail = w.label(card, LayoutStyle::default(), look::text(BODY, MUTED), &d.detail());
-        // Said once, politely: a screen reader names the display the label stands on.
-        w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
-        w.semantics(name, Semantics { role: Role::Label, name: Some(heading.as_str().into()), live: Some(Live::Polite), ..Default::default() });
-        w.semantics(detail, Semantics { role: Role::Label, ..Default::default() });
+        let name = w.label(
+            card,
+            LayoutStyle::default(),
+            look::text(NAME_SIZE, INK),
+            &heading,
+        );
+        let detail = w.label(
+            card,
+            LayoutStyle::default(),
+            look::text(BODY, MUTED),
+            &d.detail(),
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Group,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
+        w.semantics(
+            name,
+            Semantics {
+                role: Role::Label,
+                name: Some(heading.as_str().into()),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
+        w.semantics(
+            detail,
+            Semantics {
+                role: Role::Label,
+                ..Default::default()
+            },
+        );
     })
 }
 
@@ -150,7 +216,15 @@ mod tests {
 
     #[test]
     fn a_label_says_the_number_the_name_the_mode_and_the_scale() {
-        let d = Identified { number: 2, name: Arc::from("HDMI-A-1"), width: 1920, height: 1080, refresh_mhz: 59_940, scale: 1.5, workspace: 3 };
+        let d = Identified {
+            number: 2,
+            name: Arc::from("HDMI-A-1"),
+            width: 1920,
+            height: 1080,
+            refresh_mhz: 59_940,
+            scale: 1.5,
+            workspace: 3,
+        };
         assert_eq!(d.heading(), "2 · HDMI-A-1");
         assert_eq!(d.detail(), "1920 × 1080 at 59.940 Hz · scale 1.5×");
     }

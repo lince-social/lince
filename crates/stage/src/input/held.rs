@@ -59,7 +59,6 @@ impl HeldBack {
             let map = self.spare.pop().unwrap_or_default();
             self.epochs.push_back((serial, map));
         } else if fresh && let Some(last) = self.epochs.back_mut() {
-            // Over the cap: the newest epoch takes it and the later serial.
             last.0 = serial;
         }
         if let Some((_, map)) = self.epochs.back_mut() {
@@ -91,7 +90,9 @@ impl HeldBack {
     /// Whether any scroll offset is held back (the press path skips the walk up the nodes
     /// otherwise).
     pub fn has_scrolls(&self) -> bool {
-        self.epochs.iter().any(|(_, m)| m.keys().any(|k| matches!(k, HeldKey::Scroll(_))))
+        self.epochs
+            .iter()
+            .any(|(_, m)| m.keys().any(|k| matches!(k, HeldKey::Scroll(_))))
     }
 }
 
@@ -100,24 +101,36 @@ mod tests {
     use super::*;
 
     fn at(x: f64) -> HeldOld {
-        HeldOld::Row { pose: Pose::flat(x, 0.0), half: [1.0, 1.0, 0.0] }
+        HeldOld::Row {
+            pose: Pose::flat(x, 0.0),
+            half: [1.0, 1.0, 0.0],
+        }
     }
 
     #[test]
     fn a_change_is_held_back_until_a_frame_composed_after_it_flips() {
         let mut h = HeldBack::default();
-        // Frame 10 is the newest composed; the row moves from 0 (shown) to 5, then to 9.
         h.record(10, HeldKey::Row(1), at(0.0));
         h.record(10, HeldKey::Row(1), at(5.0));
-        assert_eq!(h.get(HeldKey::Row(1)), Some(at(0.0)), "the first old value of the epoch");
-        // Frame 10 flips: it was composed before the move.
+        assert_eq!(
+            h.get(HeldKey::Row(1)),
+            Some(at(0.0)),
+            "the first old value of the epoch"
+        );
         h.flipped(10);
         assert_eq!(h.get(HeldKey::Row(1)), Some(at(0.0)));
-        // Frame 11 (composed after the move) is built; the row moves again before it flips.
         h.record(11, HeldKey::Row(1), at(9.0));
-        assert_eq!(h.get(HeldKey::Row(1)), Some(at(0.0)), "still what frame 10 shows");
+        assert_eq!(
+            h.get(HeldKey::Row(1)),
+            Some(at(0.0)),
+            "still what frame 10 shows"
+        );
         h.flipped(11);
-        assert_eq!(h.get(HeldKey::Row(1)), Some(at(9.0)), "frame 11 shows 9, the value before the last move");
+        assert_eq!(
+            h.get(HeldKey::Row(1)),
+            Some(at(9.0)),
+            "frame 11 shows 9, the value before the last move"
+        );
         h.flipped(12);
         assert_eq!(h.get(HeldKey::Row(1)), None);
         assert!(h.is_empty());
@@ -130,7 +143,11 @@ mod tests {
             h.record(s, HeldKey::Scroll(7), HeldOld::Scroll([s as f32, 0.0]));
         }
         assert!(h.epochs.len() <= MAX_EPOCHS);
-        assert_eq!(h.get(HeldKey::Scroll(7)), Some(HeldOld::Scroll([0.0, 0.0])), "the oldest value survives");
+        assert_eq!(
+            h.get(HeldKey::Scroll(7)),
+            Some(HeldOld::Scroll([0.0, 0.0])),
+            "the oldest value survives"
+        );
         assert!(h.has_scrolls());
         h.flipped(1000);
         assert!(h.is_empty() && !h.has_scrolls());

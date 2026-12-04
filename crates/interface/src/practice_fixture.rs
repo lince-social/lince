@@ -167,7 +167,15 @@ async fn build(
     let mut second = Second::default();
     let primary = identity(sample, directory, "Practice personal Organ").await?;
     if has_peer(subject) {
-        second_party(sample, directory, subject, &primary, &mut second, &mut records).await?;
+        second_party(
+            sample,
+            directory,
+            subject,
+            &primary,
+            &mut second,
+            &mut records,
+        )
+        .await?;
     }
     if subject == "access-control" {
         records.push(access(sample).await?);
@@ -192,8 +200,6 @@ async fn build(
         records.extend(disk(sample, directory).await?);
     }
     if second.peer.is_some() || !second.workers.is_empty() {
-        // The peer and the services live as long as the sample Cell: its database is closed when
-        // the sample is closed, kept or discarded (`close_cell`).
         let closed = sample.store.pool.close_event();
         tokio::spawn(async move {
             closed.await;
@@ -205,11 +211,7 @@ async fn build(
 }
 
 /// The Cell's Organ gets its keys, a current roster and a name. Answers the Organ's uid.
-async fn identity(
-    runtime: &cell::CellRuntime,
-    path: &Path,
-    name: &str,
-) -> Result<String, String> {
+async fn identity(runtime: &cell::CellRuntime, path: &Path, name: &str) -> Result<String, String> {
     let engine = &runtime.engine;
     let organ = store::organs::local(&engine.store.pool)
         .await
@@ -217,10 +219,7 @@ async fn identity(
         .ok_or("The sample Organ is missing.")?;
     engine.set_root_key_path(path.join("root.key"));
     engine.set_sealing_keyring_path(path.join("sealing.json"));
-    let signer = engine
-        .operational_key_for(&organ.uid)
-        .await
-        .map_err(text)?;
+    let signer = engine.operational_key_for(&organ.uid).await.map_err(text)?;
     engine.set_signer(signer.clone()).await.map_err(text)?;
     engine.set_organ_signer(signer).await.map_err(text)?;
     engine.renew_local_roster().await.map_err(text)?;
@@ -272,11 +271,7 @@ async fn serve(runtime: &cell::CellRuntime, path: &Path) -> Result<Worker, Strin
             .await
             .map_err(text)?,
     );
-    runtime
-        .engine
-        .create_organ_identity()
-        .await
-        .map_err(text)?;
+    runtime.engine.create_organ_identity().await.map_err(text)?;
     store::cells::set_config(
         &runtime.store.pool,
         "lince.discovery",
@@ -358,7 +353,14 @@ async fn second_party(
     }
     if subject == "discovery" {
         let endpoint = wire.node_id().to_string();
-        announce(sample, &peer, &wire, &endpoint, primary_wire.node_id().to_string()).await?;
+        announce(
+            sample,
+            &peer,
+            &wire,
+            &endpoint,
+            primary_wire.node_id().to_string(),
+        )
+        .await?;
         values.push(format!("Discovery service: {endpoint}"));
     }
     if matches!(subject, "conversations" | "calls") {
@@ -501,8 +503,6 @@ struct LocalService {
     source: String,
 }
 
-// `engine::social::Network` is an `async_trait`; this is the method as that macro writes it, so
-// the Program needs no dependency for one implementation.
 impl engine::social::Network for LocalService {
     fn request<'life0, 'life1, 'async_trait>(
         &'life0 self,
@@ -607,7 +607,6 @@ async fn announce(
         }),
     )
     .await?;
-    // The engine keeps a weak reference to its network: `local` lives until the publication ran.
     let local: Arc<dyn engine::social::Network> = Arc::new(LocalService {
         engine: peer.engine.clone(),
         endpoint: endpoint.to_owned(),

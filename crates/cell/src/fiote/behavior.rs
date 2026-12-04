@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: impl Host.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 82, 87, 196, 207,
-//   268, 279, 290, 323, 338.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 49, 147.
-// - [Clippy probe: clippy::format_push_string] `format!(..)` appended to existing `String`. Sites
-//   406, 408, 461, 480, 486.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 16, 19, 54, 63, 102, 439, 443, 450, 459, 503.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use fiote::config::{Behavior, FioteChoice, PromptSource};
@@ -58,7 +47,9 @@ impl Host {
     }
 
     pub(super) async fn thread_fiote(&self, thread: &str) -> Result<String, String> {
-        if !nucleus::valid_uid(thread, "r") { return Err("Choose a valid thread identifier.".into()); }
+        if !nucleus::valid_uid(thread, "r") {
+            return Err("Choose a valid thread identifier.".into());
+        }
         if let Some(value) =
             store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-session")
                 .await
@@ -307,17 +298,25 @@ impl Host {
         self.engine
             .access_scope(true, async {
                 let _guard = self.preparation.lock().await;
-                if let Some(selection) = self.intake_selection().await
-                    .map_err(engine::EngineError::Consequence)? {
+                if let Some(selection) = self
+                    .intake_selection()
+                    .await
+                    .map_err(engine::EngineError::Consequence)?
+                {
                     return Ok(selection.record);
                 }
                 self.seed_hierarchy()
                     .await
                     .map_err(engine::EngineError::Consequence)?;
-                self.intake_selection().await
+                self.intake_selection()
+                    .await
                     .map_err(engine::EngineError::Consequence)?
                     .map(|selection| selection.record)
-                    .ok_or_else(|| engine::EngineError::Consequence("No Fiotes exist. Create a Fiote to use the assistant.".into()))
+                    .ok_or_else(|| {
+                        engine::EngineError::Consequence(
+                            "No Fiotes exist. Create a Fiote to use the assistant.".into(),
+                        )
+                    })
             })
             .await
             .map_err(|error| error.to_string())
@@ -485,8 +484,11 @@ impl Host {
             .collect::<Vec<_>>()
             .join("\n\n");
         let mut system = fiote::prompt::system(&description, record, thread);
-        if let Some(handoff) = store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-handoff")
-            .await.map_err(|error| error.to_string())? {
+        if let Some(handoff) =
+            store::records::get_extension(&self.engine.store.pool, thread, "lince.fiote-handoff")
+                .await
+                .map_err(|error| error.to_string())?
+        {
             system.push_str(&format!("\n\nDelegated conversation. Recipient Fiote: {record}. Delegation chain and source references: {handoff}. The sending Fiote remains the source; use your own instructions, tools and working directory. Read the source Message when you need its original context. Do not route back to a Fiote in this chain."));
         } else {
             system.push_str(&format!("\n\nPrimary conversation with Fiote {record}. Handle this request according to your description; delegation is optional. An automatic default change affects new untargeted requests, not this conversation."));
@@ -565,8 +567,11 @@ impl Host {
             }
         }
         if store::records::get_extension(&self.engine.store.pool, thread, laboratory::NAMESPACE)
-            .await.map_err(|error| error.to_string())?.is_none()
-            && let Some((directory, _)) = self.effective_working_directory(record).await? {
+            .await
+            .map_err(|error| error.to_string())?
+            .is_none()
+            && let Some((directory, _)) = self.effective_working_directory(record).await?
+        {
             system.push_str(&format!("\n\nWorking directory: {}\nFile tools use paths relative to this directory. run_command executes shell commands in this directory with the same operating-system permissions as Lince; the working directory is not a filesystem sandbox. Use these tools to inspect, edit and test the project when requested. Read project instructions such as AGENTS.md before changing project files. Commands may change files; report their actual results and failures.", directory.display()));
         }
         Ok(system)

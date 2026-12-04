@@ -162,7 +162,6 @@ where
     let mut previous_role = None;
     let mut tx = crate::write_tx(pool).await?;
     for item in &input.items {
-        // Sorting puts identical occurrence and role pairs next to each other.
         let role = (item.occurrence_uid.as_str(), item.role);
         if previous_role.replace(role) == Some(role) {
             failures.push(BulkOccurrenceClaimFailure {

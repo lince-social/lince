@@ -75,7 +75,6 @@ impl Program {
         if let Some(cwd) = &self.cwd {
             command.cwd = Some(cwd.clone());
         }
-        // Removed first, so a variable the session sets itself still wins.
         for name in drop {
             command.env.push((name.clone(), None));
         }
@@ -104,19 +103,24 @@ pub fn start(io: Arc<SessionIo>, program: Program) -> io::Result<JoinHandle<Opti
 
 fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
     if let Some(nice) = program.nice {
-        // The writer inherits it.
         let _ = rustix::process::setpriority_process(None, nice);
     }
     let command = program.command();
     let pty = match Pty::spawn(&command) {
         Ok(pty) => Arc::new(pty),
         Err(error) => {
-            let code = if error.kind() == io::ErrorKind::NotFound { 127 } else { 126 };
+            let code = if error.kind() == io::ErrorKind::NotFound {
+                127
+            } else {
+                126
+            };
             let mut what = command.program.to_string_lossy().into_owned();
             if let Some(cwd) = &command.cwd {
                 what = format!("{what} in {}", cwd.display());
             }
-            let _ = io.write_output(format!("\x1b[31m[could not start {what}: {error}]\x1b[0m").as_bytes());
+            let _ = io.write_output(
+                format!("\x1b[31m[could not start {what}: {error}]\x1b[0m").as_bytes(),
+            );
             io.exited(code);
             io.close();
             return Some(code);
@@ -130,7 +134,6 @@ fn run(io: Arc<SessionIo>, program: Program) -> Option<i32> {
             .spawn(move || write_input(&io, &pty))
     };
     if writer.is_err() {
-        // A program that can take no keys is ended at once.
         io.close();
         pty.cancel();
     }
@@ -166,14 +169,11 @@ fn read_output(io: &SessionIo, pty: &Pty) -> Option<i32> {
             return end(io, pty);
         }
         if ready.exited {
-            // Its last output first, then the notice.
             if open && matches!(pass_output(io, pty, &mut buf), Flow::Closed) {
                 return end(io, pty);
             }
             let code = pty.try_wait().ok().flatten().unwrap_or(-1);
             io.exited(code);
-            // Nothing more will come: the writer wakes with `Close` and ends; the terminal is
-            // released when both threads are done.
             io.close();
             return Some(code);
         }
@@ -214,7 +214,6 @@ fn pass_output(io: &SessionIo, pty: &Pty, buf: &mut [u8]) -> Flow {
 
 /// The session closed: the program is hung up, killed if it lingers, and reaped.
 fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
-    // When the reader ends first (a failed wait), the writer must end too.
     io.close();
     pty.hang_up();
     let code = match pty.wait_exit(HANG_UP_GRACE) {
@@ -225,7 +224,6 @@ fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
         }
     };
     if let Some(code) = code {
-        // Recorded for `exit_code`; a closed session shows nothing more.
         io.exited(code);
     }
     code
@@ -233,18 +231,20 @@ fn end(io: &SessionIo, pty: &Pty) -> Option<i32> {
 
 /// The writer: keys, pastes and size changes to the terminal until the session closes.
 fn write_input(io: &SessionIo, pty: &Pty) {
-    // Input the terminal has not taken yet (a program not reading), from `at`.
     let mut pending: Vec<u8> = Vec::new();
     let mut at = 0;
     loop {
-        let wait = if at < pending.len() { Some(Duration::ZERO) } else { None };
+        let wait = if at < pending.len() {
+            Some(Duration::ZERO)
+        } else {
+            None
+        };
         match io.wait_input(wait) {
             SessionEvent::Input(bytes) => {
                 if at == pending.len() {
                     pending = bytes;
                     at = 0;
                 } else {
-                    // At most as much as Content holds; more is dropped, as Content drops it.
                     let room = MAX_INPUT.saturating_sub(pending.len() - at);
                     pending.extend_from_slice(&bytes[..bytes.len().min(room)]);
                 }
@@ -265,7 +265,6 @@ fn write_input(io: &SessionIo, pty: &Pty) {
                     let _ = pty.wait_writable(STUCK_INPUT);
                     break;
                 }
-                // The program is gone; the reader reports its end.
                 Err(_) => at = pending.len(),
             }
         }
@@ -290,7 +289,18 @@ mod tests {
 
     /// The grid's rows, trimmed.
     fn screen(session: &Session) -> Vec<String> {
-        session.shared.read(|g| (0..g.rows()).map(|r| g.row(r).iter().map(|c| c.ch).collect::<String>().trim_end().to_string()).collect())
+        session.shared.read(|g| {
+            (0..g.rows())
+                .map(|r| {
+                    g.row(r)
+                        .iter()
+                        .map(|c| c.ch)
+                        .collect::<String>()
+                        .trim_end()
+                        .to_string()
+                })
+                .collect()
+        })
     }
 
     /// Waits (at most 10 s) until the grid shows `text`.
@@ -306,19 +316,38 @@ mod tests {
     }
 
     fn sh(command: &str, cols: u16, rows: u16) -> Program {
-        Program { command: Some(command.into()), cols, rows, ..Program::default() }
+        Program {
+            command: Some(command.into()),
+            cols,
+            rows,
+            ..Program::default()
+        }
     }
 
     #[test]
     fn a_program_writes_the_grid_and_its_exit_is_shown_after_its_output() {
         let session = Session::new(60, 6);
-        let running = start(session.io(), sh("printf 'hello from %s\\n' \"$X\"; exit 3", 60, 6)).expect("start");
+        let running = start(
+            session.io(),
+            sh("printf 'hello from %s\\n' \"$X\"; exit 3", 60, 6),
+        )
+        .expect("start");
         assert_eq!(ended(running), Some(3));
         assert_eq!(session.exit_code(), Some(3));
-        assert!(shows(&session, "[process exited with code 3]"), "{:?}", screen(&session));
+        assert!(
+            shows(&session, "[process exited with code 3]"),
+            "{:?}",
+            screen(&session)
+        );
         let rows = screen(&session);
-        let hello = rows.iter().position(|r| r.contains("hello from")).expect("the output");
-        let notice = rows.iter().position(|r| r.contains("[process exited")).expect("the notice");
+        let hello = rows
+            .iter()
+            .position(|r| r.contains("hello from"))
+            .expect("the output");
+        let notice = rows
+            .iter()
+            .position(|r| r.contains("[process exited"))
+            .expect("the notice");
         assert!(hello < notice, "{rows:?}");
     }
 
@@ -341,10 +370,17 @@ mod tests {
     #[test]
     fn the_stages_driver_variables_stay_out_of_a_sessions_program() {
         use transport::terminal::pty::Pty;
-        assert!(std::env::var_os("HOME").is_some(), "the test process has HOME");
+        assert!(
+            std::env::var_os("HOME").is_some(),
+            "the test process has HOME"
+        );
         let output = |program: &Program| -> String {
-            let pty = Pty::spawn(&program.command_without(&["HOME".into()])).expect("a program on a pseudo-terminal");
-            assert_eq!(pty.wait_exit(Duration::from_secs(10)).expect("waited"), Some(0));
+            let pty = Pty::spawn(&program.command_without(&["HOME".into()]))
+                .expect("a program on a pseudo-terminal");
+            assert_eq!(
+                pty.wait_exit(Duration::from_secs(10)).expect("waited"),
+                Some(0)
+            );
             let (mut out, mut buf) = (Vec::new(), [0u8; 4096]);
             while let Ok(n @ 1..) = pty.read(&mut buf) {
                 out.extend_from_slice(&buf[..n]);
@@ -362,7 +398,6 @@ mod tests {
     #[test]
     fn a_resize_reaches_the_program() {
         let session = Session::new(40, 5);
-        // The size is read after the resize has had time to arrive.
         let running = start(session.io(), sh("sleep 0.5; stty size", 40, 5)).expect("start");
         session.resize(50, 7);
         assert_eq!(ended(running), Some(0));
@@ -377,32 +412,54 @@ mod tests {
         let closed = Instant::now();
         drop(session);
         assert_eq!(ended(running), Some(128 + 1), "SIGHUP ends it");
-        assert!(closed.elapsed() < Duration::from_secs(2), "{:?}", closed.elapsed());
+        assert!(
+            closed.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            closed.elapsed()
+        );
     }
 
     #[test]
     fn a_program_that_cannot_start_says_why() {
         let session = Session::new(80, 5);
-        let program = Program { cwd: Some("/nonexistent/lince-dir".into()), cols: 80, rows: 5, ..Program::default() };
-        assert_eq!(ended(start(session.io(), program).expect("start")), Some(127));
-        assert!(shows(&session, "[could not start"), "{:?}", screen(&session));
-        assert!(shows(&session, "[process exited with code 127]"), "{:?}", screen(&session));
+        let program = Program {
+            cwd: Some("/nonexistent/lince-dir".into()),
+            cols: 80,
+            rows: 5,
+            ..Program::default()
+        };
+        assert_eq!(
+            ended(start(session.io(), program).expect("start")),
+            Some(127)
+        );
+        assert!(
+            shows(&session, "[could not start"),
+            "{:?}",
+            screen(&session)
+        );
+        assert!(
+            shows(&session, "[process exited with code 127]"),
+            "{:?}",
+            screen(&session)
+        );
     }
 
     #[test]
     fn keys_reach_the_program_and_its_echo_the_grid() {
         let session = Session::new(60, 6);
-        let running = start(session.io(), sh("read line; echo \"got $line\"", 60, 6)).expect("start");
+        let running =
+            start(session.io(), sh("read line; echo \"got $line\"", 60, 6)).expect("start");
         session.send(b"typed\r");
         assert_eq!(ended(running), Some(0));
         assert!(shows(&session, "got typed"), "{:?}", screen(&session));
     }
 
-    // ── Measurements (ignored; run under the measuring lock, one at a time) ──────────────────────
-
     /// A figure from the environment, or `default`.
     fn knob(name: &str, default: usize) -> usize {
-        std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
     }
 
     fn cursor(session: &Session) -> (u16, u16) {
@@ -432,7 +489,15 @@ mod tests {
 
     /// A field of /proc/self/status, in KiB.
     fn status_kib(field: &str) -> u64 {
-        std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with(field)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse().ok())).unwrap_or(0)
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with(field))
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .and_then(|v| v.parse().ok())
+            })
+            .unwrap_or(0)
     }
 
     /// The latency from a key to its echo in the grid: the key enters through the session's input
@@ -449,28 +514,39 @@ mod tests {
             let session = Session::new(200, 50);
             let running = start(session.io(), sh("exec cat", 200, 50)).expect("start");
             std::thread::sleep(Duration::from_millis(300));
-            for (mode, gap) in [("paced 33 ms", Duration::from_millis(33)), ("back to back", Duration::ZERO)] {
+            for (mode, gap) in [
+                ("paced 33 ms", Duration::from_millis(33)),
+                ("back to back", Duration::ZERO),
+            ] {
                 let mut samples = Vec::with_capacity(keys);
                 for i in 0..keys {
                     if i % 150 == 149 {
-                        // A new line: cat writes the line back; let it pass.
                         let row = cursor(&session).0;
                         session.send(b"\r");
-                        assert!(poll_until(|| cursor(&session).0 != row, Duration::from_secs(2)), "no new line");
+                        assert!(
+                            poll_until(|| cursor(&session).0 != row, Duration::from_secs(2)),
+                            "no new line"
+                        );
                         std::thread::sleep(Duration::from_millis(50));
                         continue;
                     }
                     let before = cursor(&session);
                     let sent = Instant::now();
                     session.send(&[b'a' + (i % 26) as u8]);
-                    assert!(poll_until(|| cursor(&session) != before, Duration::from_secs(2)), "no echo");
+                    assert!(
+                        poll_until(|| cursor(&session) != before, Duration::from_secs(2)),
+                        "no echo"
+                    );
                     samples.push(sent.elapsed());
                     if !gap.is_zero() {
                         std::thread::sleep(gap);
                     }
                 }
                 let (p50, p95, max, mean) = summary(&mut samples);
-                println!("echo round {round} {mode:12}: {} keys, p50 {p50:.3} ms, p95 {p95:.3} ms, max {max:.3} ms, mean {mean:.3} ms", samples.len());
+                println!(
+                    "echo round {round} {mode:12}: {} keys, p50 {p50:.3} ms, p95 {p95:.3} ms, max {max:.3} ms, mean {mean:.3} ms",
+                    samples.len()
+                );
             }
             drop(session);
             let _ = ended(running);
@@ -495,7 +571,14 @@ mod tests {
             let running = start(session.io(), sh("seq 1 1000000", 80, 24)).expect("start");
             assert_eq!(ended(running), Some(0));
             let handed = started.elapsed();
-            let shown = poll_until(|| screen(&session).iter().any(|r| r.contains("[process exited with code 0]")), Duration::from_secs(60));
+            let shown = poll_until(
+                || {
+                    screen(&session)
+                        .iter()
+                        .any(|r| r.contains("[process exited with code 0]"))
+                },
+                Duration::from_secs(60),
+            );
             let parsed = started.elapsed();
             assert!(shown, "{:?}", screen(&session));
             let peak = status_kib("VmHWM").saturating_sub(before);
@@ -514,17 +597,34 @@ mod tests {
     /// One thread's (or process's) context switches and time on a CPU (ns).
     fn switches_and_cpu(dir: &str) -> (u64, u64) {
         let status = std::fs::read_to_string(format!("{dir}/status")).unwrap_or_default();
-        let field = |name: &str| status.lines().find(|l| l.starts_with(name)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-        let cpu = std::fs::read_to_string(format!("{dir}/schedstat")).ok().and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok())).unwrap_or(0);
-        (field("voluntary_ctxt_switches:") + field("nonvoluntary_ctxt_switches:"), cpu)
+        let field = |name: &str| {
+            status
+                .lines()
+                .find(|l| l.starts_with(name))
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0)
+        };
+        let cpu = std::fs::read_to_string(format!("{dir}/schedstat"))
+            .ok()
+            .and_then(|s| s.split_whitespace().next().and_then(|v| v.parse().ok()))
+            .unwrap_or(0);
+        (
+            field("voluntary_ctxt_switches:") + field("nonvoluntary_ctxt_switches:"),
+            cpu,
+        )
     }
 
     /// Per kind: (count, context switches, CPU ns) of this process's threads by name, and of its
     /// child processes (the shells).
     fn idle_sample() -> std::collections::BTreeMap<String, (usize, u64, u64)> {
-        let mut out: std::collections::BTreeMap<String, (usize, u64, u64)> = std::collections::BTreeMap::new();
+        let mut out: std::collections::BTreeMap<String, (usize, u64, u64)> =
+            std::collections::BTreeMap::new();
         for (tid, name, _) in crate::priority::threads() {
-            if matches!(name.as_str(), "term-reader" | "term-writer" | "terminal-emulat") {
+            if matches!(
+                name.as_str(),
+                "term-reader" | "term-writer" | "terminal-emulat"
+            ) {
                 let (s, c) = switches_and_cpu(&format!("/proc/self/task/{tid}"));
                 let e = out.entry(name).or_default();
                 *e = (e.0 + 1, e.1 + s, e.2 + c);
@@ -534,7 +634,9 @@ mod tests {
         for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
             let path = entry.path();
             let stat = std::fs::read_to_string(path.join("stat")).unwrap_or_default();
-            let Some(after) = stat.rfind(')').map(|b| &stat[b + 1..]) else { continue };
+            let Some(after) = stat.rfind(')').map(|b| &stat[b + 1..]) else {
+                continue;
+            };
             if after.split_whitespace().nth(1) == Some(me.as_str()) {
                 let (s, c) = switches_and_cpu(&path.to_string_lossy());
                 let e = out.entry("shells".into()).or_default();
@@ -550,11 +652,33 @@ mod tests {
     #[test]
     #[ignore = "a measurement"]
     fn idle_terminals_do_not_wake() {
-        let (count, secs) = (knob("LINCE_TERM_IDLE", 10), knob("LINCE_TERM_IDLE_SECS", 10) as u64);
+        let (count, secs) = (
+            knob("LINCE_TERM_IDLE", 10),
+            knob("LINCE_TERM_IDLE_SECS", 10) as u64,
+        );
         let sessions: Vec<Session> = (0..count).map(|_| Session::new(80, 24)).collect();
-        let running: Vec<_> = sessions.iter().map(|s| start(s.io(), Program { cols: 80, rows: 24, ..Program::default() }).expect("start")).collect();
+        let running: Vec<_> = sessions
+            .iter()
+            .map(|s| {
+                start(
+                    s.io(),
+                    Program {
+                        cols: 80,
+                        rows: 24,
+                        ..Program::default()
+                    },
+                )
+                .expect("start")
+            })
+            .collect();
         for s in &sessions {
-            assert!(poll_until(|| screen(s).iter().any(|r| !r.is_empty()), Duration::from_secs(10)), "a prompt");
+            assert!(
+                poll_until(
+                    || screen(s).iter().any(|r| !r.is_empty()),
+                    Duration::from_secs(10)
+                ),
+                "a prompt"
+            );
         }
         std::thread::sleep(Duration::from_secs(3));
         let a = idle_sample();

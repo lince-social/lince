@@ -40,7 +40,10 @@ pub enum RecordQuery {
     /// object; what else narrows them ([`Narrow`]: only Commands, the form's assertions, its
     /// assignee and work-log rows; RC26–RC29) is written in the same object under keys that
     /// begin with "$".
-    Find { conditions: Vec<(Arc<str>, Arc<str>)>, narrow: Narrow },
+    Find {
+        conditions: Vec<(Arc<str>, Arc<str>)>,
+        narrow: Narrow,
+    },
     /// What a picker lists (RX66–RX67 changed: a windowed query re-issued as the text changes):
     /// Records whose title or slug contains `text` (`head`, `slug`), or concepts whose name
     /// contains it (`name`), ignoring case, by name, at most [`PICKS`]. A row's Record is the
@@ -79,24 +82,62 @@ impl Narrow {
             map.insert("$commands".into(), json!(true));
         }
         if !self.assertions.is_empty() {
-            map.insert("$assertions".into(), json!(self.assertions.iter().map(|a| a.iter().map(|part| &**part).collect::<Vec<&str>>()).collect::<Vec<_>>()));
+            map.insert(
+                "$assertions".into(),
+                json!(
+                    self.assertions
+                        .iter()
+                        .map(|a| a.iter().map(|part| &**part).collect::<Vec<&str>>())
+                        .collect::<Vec<_>>()
+                ),
+            );
         }
         if !self.assignees.is_empty() {
-            map.insert("$assignees".into(), json!(self.assignees.iter().map(|a| &**a).collect::<Vec<&str>>()));
+            map.insert(
+                "$assignees".into(),
+                json!(self.assignees.iter().map(|a| &**a).collect::<Vec<&str>>()),
+            );
         }
         if !self.logs.is_empty() {
-            map.insert("$logs".into(), json!(self.logs.iter().map(|(start, end)| [&**start, &**end]).collect::<Vec<_>>()));
+            map.insert(
+                "$logs".into(),
+                json!(
+                    self.logs
+                        .iter()
+                        .map(|(start, end)| [&**start, &**end])
+                        .collect::<Vec<_>>()
+                ),
+            );
         }
     }
 
     fn read(map: &serde_json::Map<String, serde_json::Value>) -> Narrow {
-        let list = |key: &str| map.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default();
-        let text = |v: &serde_json::Value, i: usize| Arc::<str>::from(v.get(i).and_then(|t| t.as_str()).unwrap_or(""));
+        let list = |key: &str| {
+            map.get(key)
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default()
+        };
+        let text = |v: &serde_json::Value, i: usize| {
+            Arc::<str>::from(v.get(i).and_then(|t| t.as_str()).unwrap_or(""))
+        };
         Narrow {
-            commands: map.get("$commands").and_then(|v| v.as_bool()).unwrap_or(false),
-            assertions: list("$assertions").iter().map(|a| [text(a, 0), text(a, 1), text(a, 2), text(a, 3)]).collect(),
-            assignees: list("$assignees").iter().filter_map(|a| a.as_str().map(Arc::from)).collect(),
-            logs: list("$logs").iter().map(|l| (text(l, 0), text(l, 1))).collect(),
+            commands: map
+                .get("$commands")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            assertions: list("$assertions")
+                .iter()
+                .map(|a| [text(a, 0), text(a, 1), text(a, 2), text(a, 3)])
+                .collect(),
+            assignees: list("$assignees")
+                .iter()
+                .filter_map(|a| a.as_str().map(Arc::from))
+                .collect(),
+            logs: list("$logs")
+                .iter()
+                .map(|l| (text(l, 0), text(l, 1)))
+                .collect(),
         }
     }
 }
@@ -119,15 +160,26 @@ impl RecordQuery {
         match self {
             RecordQuery::Record { record } => format!("record {record}").into(),
             RecordQuery::People { text } => format!("people matching: {text}").into(),
-            RecordQuery::Extensions { record: Some(record) } => format!("extensions of record {record}").into(),
+            RecordQuery::Extensions {
+                record: Some(record),
+            } => format!("extensions of record {record}").into(),
             RecordQuery::Extensions { record: None } => "extension schemas".into(),
             RecordQuery::Find { conditions, narrow } => {
-                let mut map: serde_json::Map<String, serde_json::Value> = conditions.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
+                let mut map: serde_json::Map<String, serde_json::Value> = conditions
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+                    .collect();
                 narrow.write(&mut map);
                 format!("find records: {}", serde_json::Value::Object(map)).into()
             }
-            RecordQuery::Pick { what: Pick::Records, text } => format!("pick records: {text}").into(),
-            RecordQuery::Pick { what: Pick::Concepts, text } => format!("pick concepts: {text}").into(),
+            RecordQuery::Pick {
+                what: Pick::Records,
+                text,
+            } => format!("pick records: {text}").into(),
+            RecordQuery::Pick {
+                what: Pick::Concepts,
+                text,
+            } => format!("pick concepts: {text}").into(),
             RecordQuery::Reference { text } => format!("record reference: {text}").into(),
         }
     }
@@ -135,7 +187,6 @@ impl RecordQuery {
 
 /// The Record query a subscription's text names, if it is one.
 pub fn parse(q: &str) -> Option<RecordQuery> {
-    // Before "record {id}": the two begin alike.
     if let Some(t) = q.strip_prefix("record reference: ") {
         return Some(RecordQuery::Reference { text: t.into() });
     }
@@ -149,19 +200,34 @@ pub fn parse(q: &str) -> Option<RecordQuery> {
         return Some(RecordQuery::Extensions { record: None });
     }
     if let Some(r) = q.strip_prefix("extensions of record ") {
-        return r.parse().ok().map(|record| RecordQuery::Extensions { record: Some(record) });
+        return r.parse().ok().map(|record| RecordQuery::Extensions {
+            record: Some(record),
+        });
     }
     if let Some(j) = q.strip_prefix("find records: ") {
         let v: serde_json::Value = serde_json::from_str(j).ok()?;
         let map = v.as_object()?;
-        let conditions = map.iter().filter(|(k, _)| !k.starts_with('$')).filter_map(|(k, v)| Some((Arc::from(k.as_str()), Arc::from(v.as_str()?)))).collect();
-        return Some(RecordQuery::Find { conditions, narrow: Narrow::read(map) });
+        let conditions = map
+            .iter()
+            .filter(|(k, _)| !k.starts_with('$'))
+            .filter_map(|(k, v)| Some((Arc::from(k.as_str()), Arc::from(v.as_str()?))))
+            .collect();
+        return Some(RecordQuery::Find {
+            conditions,
+            narrow: Narrow::read(map),
+        });
     }
     if let Some(t) = q.strip_prefix("pick records: ") {
-        return Some(RecordQuery::Pick { what: Pick::Records, text: t.into() });
+        return Some(RecordQuery::Pick {
+            what: Pick::Records,
+            text: t.into(),
+        });
     }
     if let Some(t) = q.strip_prefix("pick concepts: ") {
-        return Some(RecordQuery::Pick { what: Pick::Concepts, text: t.into() });
+        return Some(RecordQuery::Pick {
+            what: Pick::Concepts,
+            text: t.into(),
+        });
     }
     None
 }
@@ -172,13 +238,65 @@ mod tests {
 
     #[test]
     fn every_query_round_trips() {
-        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }, RecordQuery::Extensions { record: Some(7) }, RecordQuery::Extensions { record: None }, RecordQuery::Find { conditions: vec![], narrow: Narrow::default() }, RecordQuery::Find { conditions: vec![("head".into(), "milk \"2\"".into()), ("slug".into(), "buy".into())], narrow: Narrow::default() }, RecordQuery::Find { conditions: vec![("body".into(), "make".into())], narrow: Narrow { commands: true, assertions: vec![["needs".into(), "@dairy".into(), "2".into(), "".into()]], assignees: vec!["ana".into()], logs: vec![("2026-11".into(), "".into())] } }, RecordQuery::Pick { what: Pick::Records, text: "".into() }, RecordQuery::Pick { what: Pick::Records, text: "buy: milk".into() }, RecordQuery::Pick { what: Pick::Concepts, text: "needs".into() }, RecordQuery::Reference { text: "@milk".into() }];
+        let all = [
+            RecordQuery::Record { record: 7 },
+            RecordQuery::Record { record: u64::MAX },
+            RecordQuery::People { text: "".into() },
+            RecordQuery::People {
+                text: "ana: maria".into(),
+            },
+            RecordQuery::Extensions { record: Some(7) },
+            RecordQuery::Extensions { record: None },
+            RecordQuery::Find {
+                conditions: vec![],
+                narrow: Narrow::default(),
+            },
+            RecordQuery::Find {
+                conditions: vec![
+                    ("head".into(), "milk \"2\"".into()),
+                    ("slug".into(), "buy".into()),
+                ],
+                narrow: Narrow::default(),
+            },
+            RecordQuery::Find {
+                conditions: vec![("body".into(), "make".into())],
+                narrow: Narrow {
+                    commands: true,
+                    assertions: vec![["needs".into(), "@dairy".into(), "2".into(), "".into()]],
+                    assignees: vec!["ana".into()],
+                    logs: vec![("2026-11".into(), "".into())],
+                },
+            },
+            RecordQuery::Pick {
+                what: Pick::Records,
+                text: "".into(),
+            },
+            RecordQuery::Pick {
+                what: Pick::Records,
+                text: "buy: milk".into(),
+            },
+            RecordQuery::Pick {
+                what: Pick::Concepts,
+                text: "needs".into(),
+            },
+            RecordQuery::Reference {
+                text: "@milk".into(),
+            },
+        ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
         }
         assert_eq!(&*RecordQuery::Record { record: 7 }.to_query(), "record 7");
         assert_eq!(parse("record seven"), None);
-        assert_eq!(parse(r#"{"source":"record"}"#), None, "a Protein is not a Record query");
-        assert_eq!(parse("notices"), None, "a board query is not a Record query");
+        assert_eq!(
+            parse(r#"{"source":"record"}"#),
+            None,
+            "a Protein is not a Record query"
+        );
+        assert_eq!(
+            parse("notices"),
+            None,
+            "a board query is not a Record query"
+        );
     }
 }

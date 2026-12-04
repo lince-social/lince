@@ -41,7 +41,17 @@ impl TargetImage {
     /// A target with no image behind it, for the null host: the Stage composes into it without
     /// recording anything. `age` is what the host tracked, as for a real image.
     pub fn null(width: u32, height: u32, age: u8) -> TargetImage {
-        TargetImage { image: vk::Image::null(), view: vk::ImageView::null(), format: vk::Format::UNDEFINED, rest_layout: vk::ImageLayout::UNDEFINED, width, height, age, index: 0, foreign: false }
+        TargetImage {
+            image: vk::Image::null(),
+            view: vk::ImageView::null(),
+            format: vk::Format::UNDEFINED,
+            rest_layout: vk::ImageLayout::UNDEFINED,
+            width,
+            height,
+            age,
+            index: 0,
+            foreign: false,
+        }
     }
 }
 
@@ -53,7 +63,16 @@ pub struct OffscreenTarget {
 
 impl OffscreenTarget {
     pub fn new(gpu: &Gpu, width: u32, height: u32) -> GpuResult<OffscreenTarget> {
-        let image = Image::new(gpu, width, height, 1, false, SDR_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC, super::ledger::Owner::Targets)?;
+        let image = Image::new(
+            gpu,
+            width,
+            height,
+            1,
+            false,
+            SDR_FORMAT,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
+            super::ledger::Owner::Targets,
+        )?;
         Ok(OffscreenTarget { image })
     }
 
@@ -84,17 +103,37 @@ impl OffscreenTarget {
         let dev = &shared.device;
         let (w, h) = self.size();
         let bytes = w as u64 * h as u64 * 4;
-        let buffer = Buffer::with_owner(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, super::ledger::Owner::Other)?;
-        let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
+        let buffer = Buffer::with_owner(
+            gpu,
+            bytes,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            MemoryKind::HostRead,
+            super::ledger::Owner::Other,
+        )?;
+        let range = vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            base_mip_level: 0,
+            level_count: 1,
+            base_array_layer: 0,
+            layer_count: 1,
+        };
 
-        let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::TRANSIENT);
+        let pool_info = vk::CommandPoolCreateInfo::default()
+            .queue_family_index(shared.queue_family)
+            .flags(vk::CommandPoolCreateFlags::TRANSIENT);
         // SAFETY: a private, short-lived command pool used only on this thread.
-        let pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        let pool =
+            unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
         let result = (|| {
-            let alloc = vk::CommandBufferAllocateInfo::default().command_pool(pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1);
+            let alloc = vk::CommandBufferAllocateInfo::default()
+                .command_pool(pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(1);
             // SAFETY: the pool is live and owned by this function.
-            let cb = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?[0];
-            let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+            let cb =
+                unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?[0];
+            let begin = vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
             let to_src = [vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
                 .src_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
@@ -114,21 +153,44 @@ impl OffscreenTarget {
                 .image(self.image.handle)
                 .subresource_range(range)];
             let region = [vk::BufferImageCopy::default()
-                .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
-                .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })];
+                .image_subresource(vk::ImageSubresourceLayers {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    mip_level: 0,
+                    base_array_layer: 0,
+                    layer_count: 1,
+                })
+                .image_extent(vk::Extent3D {
+                    width: w,
+                    height: h,
+                    depth: 1,
+                })];
             // SAFETY: the command buffer is recorded and submitted on this thread only; the
             // image is in COLOR_ATTACHMENT_OPTIMAL (precondition), the buffer is large enough
             // for w × h × 4 bytes, and the function waits for completion before reading it.
             unsafe {
-                dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
-                dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_src));
-                dev.cmd_copy_image_to_buffer(cb, self.image.handle, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, buffer.handle, &region);
-                dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&back));
+                dev.begin_command_buffer(cb, &begin)
+                    .ctx("vkBeginCommandBuffer")?;
+                dev.cmd_pipeline_barrier2(
+                    cb,
+                    &vk::DependencyInfo::default().image_memory_barriers(&to_src),
+                );
+                dev.cmd_copy_image_to_buffer(
+                    cb,
+                    self.image.handle,
+                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                    buffer.handle,
+                    &region,
+                );
+                dev.cmd_pipeline_barrier2(
+                    cb,
+                    &vk::DependencyInfo::default().image_memory_barriers(&back),
+                );
                 dev.end_command_buffer(cb).ctx("vkEndCommandBuffer")?;
                 let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(cb)];
                 let submit = [vk::SubmitInfo2::default().command_buffer_infos(&cbs)];
                 let queue = shared.queue.lock().unwrap_or_else(|p| p.into_inner());
-                dev.queue_submit2(*queue, &submit, vk::Fence::null()).ctx("vkQueueSubmit2")?;
+                dev.queue_submit2(*queue, &submit, vk::Fence::null())
+                    .ctx("vkQueueSubmit2")?;
                 dev.queue_wait_idle(*queue).ctx("vkQueueWaitIdle")?;
             }
             let mut out = vec![0u8; bytes as usize];

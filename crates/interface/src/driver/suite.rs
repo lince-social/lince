@@ -76,14 +76,26 @@ pub struct Options {
 const PREFIX: &str = "lince-drive-";
 
 fn fresh_root() -> PathBuf {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     std::env::temp_dir().join(format!("{PREFIX}{}-{nanos}", std::process::id()))
 }
 
 /// Whether `dir` is inside a directory the command made: under the system's temporary directory,
 /// below a `lince-drive-…` directory.
 fn made_here(dir: &Path) -> bool {
-    dir.is_absolute() && dir.strip_prefix(std::env::temp_dir()).is_ok_and(|rest| rest.components().count() >= 2 && rest.components().next().is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(PREFIX)) && !rest.components().any(|c| matches!(c, std::path::Component::ParentDir)))
+    dir.is_absolute()
+        && dir.strip_prefix(std::env::temp_dir()).is_ok_and(|rest| {
+            rest.components().count() >= 2
+                && rest
+                    .components()
+                    .next()
+                    .is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(PREFIX))
+                && !rest
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+        })
 }
 
 impl Options {
@@ -100,7 +112,19 @@ impl Options {
 
 /// Reads the options after `drive`.
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
-    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root(), stop: None, pictures: None };
+    let mut o = Options {
+        cases: Vec::new(),
+        suite: None,
+        host: DriveHost::Null,
+        report: None,
+        keep: false,
+        list: false,
+        limit: 300,
+        one: None,
+        root: fresh_root(),
+        stop: None,
+        pictures: None,
+    };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input or a tag")?),
@@ -142,22 +166,43 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
 
 /// The cases that come with the program.
 pub const BUNDLED: &[(&str, &str)] = &[
-    ("protein-filter.case", include_str!("../../cases/protein-filter.case")),
-    ("edit-panel.case", include_str!("../../cases/edit-panel.case")),
-    ("edit-panel-narrow.case", include_str!("../../cases/edit-panel-narrow.case")),
-    ("protein-lifecycle.case", include_str!("../../cases/protein-lifecycle.case")),
-    ("components.case", include_str!("../../cases/components.case")),
+    (
+        "protein-filter.case",
+        include_str!("../../cases/protein-filter.case"),
+    ),
+    (
+        "edit-panel.case",
+        include_str!("../../cases/edit-panel.case"),
+    ),
+    (
+        "edit-panel-narrow.case",
+        include_str!("../../cases/edit-panel-narrow.case"),
+    ),
+    (
+        "protein-lifecycle.case",
+        include_str!("../../cases/protein-lifecycle.case"),
+    ),
+    (
+        "components.case",
+        include_str!("../../cases/components.case"),
+    ),
     ("showoff.case", include_str!("../../cases/showoff.case")),
     ("stress.case", include_str!("../../cases/stress.case")),
     ("resources.case", include_str!("../../cases/resources.case")),
-    ("fiote-request.case", include_str!("../../cases/fiote-request.case")),
+    (
+        "fiote-request.case",
+        include_str!("../../cases/fiote-request.case"),
+    ),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
 const INTERFACE: [&str; 4] = ["all", "protein", "edit", "input"];
 
 fn bundled() -> Result<Vec<Case>, String> {
-    BUNDLED.iter().map(|(name, source)| case::parse(&format!("cases/{name}"), source)).collect()
+    BUNDLED
+        .iter()
+        .map(|(name, source)| case::parse(&format!("cases/{name}"), source))
+        .collect()
 }
 
 /// The bundled cases a selection names, in the order they run, and each one's requirements.
@@ -165,34 +210,88 @@ fn bundled() -> Result<Vec<Case>, String> {
 ///   selection's tag (`all`: every one); the requirements are tied over the whole interface
 ///   suite, so a selection cannot hide a requirement without its case.
 /// - Any other word: the bundled cases with that tag.
-pub fn select(all: &[Case], selection: &str) -> Result<(Vec<Case>, std::collections::BTreeMap<String, Vec<serde_json::Value>>), String> {
+pub fn select(
+    all: &[Case],
+    selection: &str,
+) -> Result<
+    (
+        Vec<Case>,
+        std::collections::BTreeMap<String, Vec<serde_json::Value>>,
+    ),
+    String,
+> {
     let tagged = |c: &Case, tag: &str| c.tags.iter().any(|t| t == tag);
     if !INTERFACE.contains(&selection) {
-        let chosen: Vec<Case> = all.iter().filter(|c| tagged(c, selection)).cloned().collect();
-        return if chosen.is_empty() { Err(format!("no bundled case is tagged {selection}")) } else { Ok((chosen, Default::default())) };
+        let chosen: Vec<Case> = all
+            .iter()
+            .filter(|c| tagged(c, selection))
+            .cloned()
+            .collect();
+        return if chosen.is_empty() {
+            Err(format!("no bundled case is tagged {selection}"))
+        } else {
+            Ok((chosen, Default::default()))
+        };
     }
-    let mandatory = all.iter().find(|c| c.name == requirements::MANDATORY).ok_or("The mandatory Protein Add filter case must run first")?;
+    let mandatory = all
+        .iter()
+        .find(|c| c.name == requirements::MANDATORY)
+        .ok_or("The mandatory Protein Add filter case must run first")?;
     let mut interface: Vec<Case> = vec![mandatory.clone()];
-    interface.extend(all.iter().filter(|c| tagged(c, "interface") && c.name != requirements::MANDATORY).cloned());
+    interface.extend(
+        all.iter()
+            .filter(|c| tagged(c, "interface") && c.name != requirements::MANDATORY)
+            .cloned(),
+    );
     let rules = requirements::tie(&requirements::declared()?, &interface)?;
-    let chosen: Vec<Case> = interface.into_iter().filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection)).collect();
+    let chosen: Vec<Case> = interface
+        .into_iter()
+        .filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection))
+        .collect();
     Ok((chosen, rules))
 }
 
 /// The Records a case asks for, made in its Cell before the program starts; with the fixture
 /// scene the window opens on.
 fn prepare(config: &Config, case: &Case) -> Result<(), String> {
-    let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads).map_err(|e| format!("cannot open the case's Cell: {e}"))?;
+    let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads)
+        .map_err(|e| format!("cannot open the case's Cell: {e}"))?;
     let made = (|| -> Result<(), String> {
-        crate::fixtures::generate(&backend, &config.scene_dir(), &FixtureOptions { records: 0, links: 0, daily_records: 0, ..FixtureOptions::default() }).map_err(|e| format!("the case's scene: {e}"))?;
+        crate::fixtures::generate(
+            &backend,
+            &config.scene_dir(),
+            &FixtureOptions {
+                records: 0,
+                links: 0,
+                daily_records: 0,
+                ..FixtureOptions::default()
+            },
+        )
+        .map_err(|e| format!("the case's scene: {e}"))?;
         for record in &case.records {
-            let kind: nucleus::RecordKind = serde_json::from_value(json!(record.kind)).map_err(|_| format!("{}: {} is not a kind of Record", case.path, record.kind))?;
-            let action = engine::actions::Action::CreateRecord { slug: record.slug.clone(), kind, head: record.title.clone(), body: record.body.clone(), quantity: record.quantity };
-            backend.block_on(backend.cell().engine.act(action, None)).map_err(|e| format!("{}: the Record “{}” was not made: {e}", case.path, record.title))?;
+            let kind: nucleus::RecordKind = serde_json::from_value(json!(record.kind))
+                .map_err(|_| format!("{}: {} is not a kind of Record", case.path, record.kind))?;
+            let action = engine::actions::Action::CreateRecord {
+                slug: record.slug.clone(),
+                kind,
+                head: record.title.clone(),
+                body: record.body.clone(),
+                quantity: record.quantity,
+            };
+            backend
+                .block_on(backend.cell().engine.act(action, None))
+                .map_err(|e| {
+                    format!(
+                        "{}: the Record “{}” was not made: {e}",
+                        case.path, record.title
+                    )
+                })?;
         }
         for karma in &case.karma {
             let (action, what) = karma_action(karma)?;
-            backend.block_on(backend.cell().engine.act(action, None)).map_err(|e| format!("{}: {what} was not made: {e}", case.path))?;
+            backend
+                .block_on(backend.cell().engine.act(action, None))
+                .map_err(|e| format!("{}: {what} was not made: {e}", case.path))?;
         }
         Ok(())
     })();
@@ -208,7 +307,10 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
     Ok(match karma {
         case::KarmaFixture::Rule { slug, name, fields } => (
             Action::SaveKarmaRule {
-                identity: Some(RuleIdentity { name: name.clone(), slug: slug.clone() }),
+                identity: Some(RuleIdentity {
+                    name: name.clone(),
+                    slug: slug.clone(),
+                }),
                 rule: None,
                 expected_revision: None,
                 fields: fields.clone().map(|source| RuleFieldInput::Text { source }),
@@ -216,36 +318,75 @@ fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, 
             },
             format!("the rule “{name}”"),
         ),
-        case::KarmaFixture::Frequency { slug, name, cadence } => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        case::KarmaFixture::Frequency {
+            slug,
+            name,
+            cadence,
+        } => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
             let mut draft = lince_life::frequency::new_draft(now);
             draft["fields"][0] = json!(slug);
             draft["fields"][1] = json!(name);
             draft["fields"][2] = json!(cadence);
-            let draft: lince_presentation_models::frequency::Draft = serde_json::from_value(draft).map_err(|e| format!("the frequency “{name}”: {e}"))?;
-            let frequency = draft.definition().map_err(|e| format!("the frequency “{name}”: {e}"))?;
-            (Action::SaveKarmaFrequency { request_id: nucleus::new_uid("frequency-edit"), frequency_uid: None, expected_handle_revision: None, frequency, restart: true }, format!("the frequency “{name}”"))
+            let draft: lince_presentation_models::frequency::Draft = serde_json::from_value(draft)
+                .map_err(|e| format!("the frequency “{name}”: {e}"))?;
+            let frequency = draft
+                .definition()
+                .map_err(|e| format!("the frequency “{name}”: {e}"))?;
+            (
+                Action::SaveKarmaFrequency {
+                    request_id: nucleus::new_uid("frequency-edit"),
+                    frequency_uid: None,
+                    expected_handle_revision: None,
+                    frequency,
+                    restart: true,
+                },
+                format!("the frequency “{name}”"),
+            )
         }
     })
 }
 
 /// One case in this process, on its own directory: its record, written as `result.json` too.
 fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
-    let file = o.cases.first().ok_or("drive --one runs exactly one case file")?;
+    let file = o
+        .cases
+        .first()
+        .ok_or("drive --one runs exactly one case file")?;
     let case = case::read(file)?;
     prepare(config, &case)?;
     let picture = o.host == DriveHost::Headless;
-    let out_dir = o.pictures.as_deref().map_or_else(|| config.data_dir.join("report"), |dir| pictures_dir(dir, &case.name));
-    let drive = super::Drive { case: case.clone(), picture, out_dir };
-    // No script, no window: the driven output is the case's own (`window::run`).
-    let options = WindowOptions { script: false, priorities: false, access: false, width: case.size[0], height: case.size[1], drive: Some(drive), ..WindowOptions::default() };
+    let out_dir = o.pictures.as_deref().map_or_else(
+        || config.data_dir.join("report"),
+        |dir| pictures_dir(dir, &case.name),
+    );
+    let drive = super::Drive {
+        case: case.clone(),
+        picture,
+        out_dir,
+    };
+    let options = WindowOptions {
+        script: false,
+        priorities: false,
+        access: false,
+        width: case.size[0],
+        height: case.size[1],
+        drive: Some(drive),
+        ..WindowOptions::default()
+    };
     let ran = crate::window::run(config, &options);
     let result = match ran {
         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
     };
-    let passed = result.get("passed").and_then(serde_json::Value::as_bool).unwrap_or(false);
-    std::fs::write(config.data_dir.join("result.json"), format!("{result:#}")).map_err(|e| format!("cannot write the case's result: {e}"))?;
+    let passed = result
+        .get("passed")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    std::fs::write(config.data_dir.join("result.json"), format!("{result:#}"))
+        .map_err(|e| format!("cannot write the case's result: {e}"))?;
     Ok((result, passed))
 }
 
@@ -253,7 +394,11 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
 /// `DIR/<name>`.
 fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
     let text = dir.to_string_lossy();
-    if text.contains("{case}") { PathBuf::from(text.replace("{case}", case)) } else { dir.join(case) }
+    if text.contains("{case}") {
+        PathBuf::from(text.replace("{case}", case))
+    } else {
+        dir.join(case)
+    }
 }
 
 /// Starts this program again for one case and waits for it, at most `limit`: the case's record.
@@ -264,12 +409,16 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
         Err(e) => return failed(format!("cannot find this program to start the case: {e}")),
     };
     let mut command = std::process::Command::new(exe);
-    command.arg("drive").arg("--one").arg(dir).arg("--host").arg(o.host.word());
+    command
+        .arg("drive")
+        .arg("--one")
+        .arg(dir)
+        .arg("--host")
+        .arg(o.host.word());
     if let Some(pictures) = &o.pictures {
         command.arg("--pictures").arg(pictures);
     }
     command.arg(file).stdout(std::process::Stdio::null());
-    // The case's process sets the Stage's driver settings itself, as any start does.
     lince_stage::gpu::driver_env::remove_from(&mut command);
     let mut child = match command.spawn() {
         Ok(child) => child,
@@ -279,7 +428,6 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            // The run was asked to stop: the case ends here, and the run drops what it gave.
             Ok(None) if o.stopped() => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -294,11 +442,18 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
             Err(e) => return failed(format!("the case's process could not be waited for: {e}")),
         }
     };
-    let result = std::fs::read_to_string(dir.join("result.json")).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    let result = std::fs::read_to_string(dir.join("result.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
     match (result, status) {
         (Some(result), _) => result,
-        (None, None) => failed(format!("the case took longer than {} s and was stopped", o.limit)),
-        (None, Some(status)) => failed(format!("the case's process ended without a result ({status})")),
+        (None, None) => failed(format!(
+            "the case took longer than {} s and was stopped",
+            o.limit
+        )),
+        (None, Some(status)) => failed(format!(
+            "the case's process ended without a result ({status})"
+        )),
     }
 }
 
@@ -309,17 +464,21 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     }
     let root = &config.data_dir;
     if !made_here(&root.join("case")) {
-        return Err(format!("{} is not a directory the driver made", root.display()));
+        return Err(format!(
+            "{} is not a directory the driver made",
+            root.display()
+        ));
     }
-    // The selection: the suite's bundled cases, written out for their processes, then the files.
     let mut cases: Vec<(PathBuf, Case)> = Vec::new();
     let mut rules = std::collections::BTreeMap::new();
     if let Some(selections) = &o.suite {
-        // Several selections in one run, separated by commas (the Laboratory's "Run all"): each
-        // one's cases in turn, a case two of them name once.
         let all = bundled()?;
         let mut chosen: Vec<Case> = Vec::new();
-        for selection in selections.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        for selection in selections
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let (picked, tied) = select(&all, selection)?;
             rules.extend(tied);
             for case in picked {
@@ -331,8 +490,15 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         let dir = root.join("cases");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for case in chosen {
-            let name = Path::new(&case.path).file_name().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("{}.case", case.name)));
-            let source = BUNDLED.iter().find(|(n, _)| Path::new(n) == name).map(|(_, s)| *s).ok_or_else(|| format!("{} is not a bundled case", case.path))?;
+            let name = Path::new(&case.path)
+                .file_name()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(format!("{}.case", case.name)));
+            let source = BUNDLED
+                .iter()
+                .find(|(n, _)| Path::new(n) == name)
+                .map(|(_, s)| *s)
+                .ok_or_else(|| format!("{} is not a bundled case", case.path))?;
             let file = dir.join(&name);
             std::fs::write(&file, source).map_err(|e| format!("{}: {e}", file.display()))?;
             cases.push((file, case));
@@ -356,27 +522,45 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             stopped = true;
             break;
         }
-        eprintln!("lince-interface: case {} of {}: {}", i + 1, cases.len(), case.name);
+        eprintln!(
+            "lince-interface: case {} of {}: {}",
+            i + 1,
+            cases.len(),
+            case.name
+        );
         let dir = root.join(format!("case-{i}"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
             continue;
         }
         let mut result = spawn(file, &dir, &case.name, o);
-        // A case cut short by "Stop" neither passed nor failed: it is not a result.
         if o.stopped() {
             stopped = true;
             break;
         }
         result["rules"] = json!(rules.get(&case.name));
         result["directory"] = json!(dir);
-        if let Some(reason) = result.pointer("/failure/reason").and_then(serde_json::Value::as_str) {
-            let line = result.pointer("/failure/line").and_then(serde_json::Value::as_u64).map(|l| format!(":{l}")).unwrap_or_default();
-            eprintln!("lince-interface: {} failed: {}{line}: {reason}", case.name, file.display());
+        if let Some(reason) = result
+            .pointer("/failure/reason")
+            .and_then(serde_json::Value::as_str)
+        {
+            let line = result
+                .pointer("/failure/line")
+                .and_then(serde_json::Value::as_u64)
+                .map(|l| format!(":{l}"))
+                .unwrap_or_default();
+            eprintln!(
+                "lince-interface: {} failed: {}{line}: {reason}",
+                case.name,
+                file.display()
+            );
         }
         results.push(result);
     }
-    let failed = results.iter().filter(|r| r.get("passed").and_then(serde_json::Value::as_bool) != Some(true)).count();
+    let failed = results
+        .iter()
+        .filter(|r| r.get("passed").and_then(serde_json::Value::as_bool) != Some(true))
+        .count();
     let keep = o.keep || failed > 0;
     let report = json!({
         "suite": o.suite,
@@ -390,7 +574,8 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
         "kept": keep.then(|| root.clone()),
     });
     if let Some(path) = &o.report {
-        std::fs::write(path, format!("{report:#}")).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        std::fs::write(path, format!("{report:#}"))
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     }
     if !keep {
         let _ = std::fs::remove_dir_all(root);
@@ -406,20 +591,37 @@ mod tests {
     fn a_case_runs_only_in_a_directory_the_driver_made() {
         let tmp = std::env::temp_dir();
         assert!(made_here(&tmp.join("lince-drive-1-2").join("case-0")));
-        assert!(!made_here(&tmp.join("lince-drive-1-2")), "the command's own directory holds the cases', it is not one");
+        assert!(
+            !made_here(&tmp.join("lince-drive-1-2")),
+            "the command's own directory holds the cases', it is not one"
+        );
         assert!(!made_here(&tmp.join("elsewhere").join("case-0")));
-        assert!(!made_here(&tmp.join("lince-drive-1-2").join("..").join("x")));
-        assert!(!made_here(Path::new("/home/someone/.local/share/lince-interface/dev")));
+        assert!(!made_here(
+            &tmp.join("lince-drive-1-2").join("..").join("x")
+        ));
+        assert!(!made_here(Path::new(
+            "/home/someone/.local/share/lince-interface/dev"
+        )));
         assert!(!made_here(Path::new("lince-drive-1-2/case-0")));
         let args = |a: &[&str]| parse_options(&mut a.iter().map(|s| s.to_string()));
         assert!(args(&["--one", "/home/someone/.config/lince", "x.case"]).is_err());
         assert!(args(&[]).is_err() && args(&["--host", "window", "x.case"]).is_err());
-        let o = args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
-        assert_eq!((o.suite.as_deref(), o.host, o.keep, o.cases.len()), (Some("edit"), DriveHost::Headless, true, 1));
+        let o =
+            args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
+        assert_eq!(
+            (o.suite.as_deref(), o.host, o.keep, o.cases.len()),
+            (Some("edit"), DriveHost::Headless, true, 1)
+        );
         assert!(o.data_dir().starts_with(&tmp) && made_here(&o.data_dir().join("case-0")));
         let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
-        assert_eq!(pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"), Path::new("/p/new/todo/before"));
-        assert_eq!(pictures_dir(Path::new("/p/new"), "todo"), Path::new("/p/new/todo"));
+        assert_eq!(
+            pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"),
+            Path::new("/p/new/todo/before")
+        );
+        assert_eq!(
+            pictures_dir(Path::new("/p/new"), "todo"),
+            Path::new("/p/new/todo")
+        );
     }
 
     #[test]
@@ -433,8 +635,19 @@ mod tests {
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());
-        for tag in ["lifecycle", "components", "showoff", "stress", "resources", "fiote"] {
-            assert!(select(&all, tag).is_ok_and(|(chosen, rules)| !chosen.is_empty() && rules.is_empty()), "{tag}");
+        for tag in [
+            "lifecycle",
+            "components",
+            "showoff",
+            "stress",
+            "resources",
+            "fiote",
+        ] {
+            assert!(
+                select(&all, tag)
+                    .is_ok_and(|(chosen, rules)| !chosen.is_empty() && rules.is_empty()),
+                "{tag}"
+            );
         }
     }
 }

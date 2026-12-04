@@ -51,7 +51,6 @@ impl CadenceStep {
     }
 
     pub fn fixed_milliseconds(&self) -> Option<i64> {
-        // Even the maximum fixed fields sum to less than 3e18 milliseconds.
         let days = i64::from(self.weeks) * 7 + i64::from(self.days);
         Some(
             days * MS_PER_DAY

@@ -110,7 +110,6 @@ pub(super) fn authorize_prepared_record_change(
         }
     }
     let mut combined = MatchingGrants::default();
-    // Both snapshots prepare exactly one selector per policy grant, in policy order.
     let selectors = current.grants.iter().zip(&proposed.grants);
     for (index, (grant, (before_selector, after_selector))) in
         policy.grants.iter().zip(selectors).enumerate()

@@ -78,7 +78,10 @@ impl ScrollGroups {
     /// The member whose content node is inner slot `slot` (what the Stage names in a scroll
     /// report).
     pub(crate) fn member_with_slot(&self, rows: &crate::rows::Rows, slot: u32) -> Option<NodeIdx> {
-        self.of.keys().copied().find(|&n| rows.inner[n as usize] == slot)
+        self.of
+            .keys()
+            .copied()
+            .find(|&n| rows.inner[n as usize] == slot)
     }
 
     /// The group scroll node `n` belongs to.
@@ -157,7 +160,12 @@ impl World {
     /// The largest offset of group `group` along each axis: the smallest of its live members'
     /// (content less viewport), so no member is asked past its end.
     fn scroll_group_max(&mut self, group: u64) -> [f32; 2] {
-        let members = self.scroll_groups.groups.get(&group).map(|g| g.members.clone()).unwrap_or_default();
+        let members = self
+            .scroll_groups
+            .groups
+            .get(&group)
+            .map(|g| g.members.clone())
+            .unwrap_or_default();
         let mut max = [f32::INFINITY; 2];
         for m in members {
             if !self.rows.is_live(m) {
@@ -211,7 +219,15 @@ impl World {
             }
             None => {
                 let timer = self.after(EDGE_STEP_NS, move |w| w.edge_step(group));
-                self.scroll_groups.edges.insert(group, Edge { member: n, speed: px, last: lince_wire::now_ns(), timer });
+                self.scroll_groups.edges.insert(
+                    group,
+                    Edge {
+                        member: n,
+                        speed: px,
+                        last: lince_wire::now_ns(),
+                        timer,
+                    },
+                );
             }
         }
     }
@@ -271,7 +287,10 @@ impl World {
         if !self.scroll_groups.sync.remove(&n) {
             return None;
         }
-        let o = self.scroll_groups.group_of(n).and_then(|g| self.scroll_groups.offset(g))?;
+        let o = self
+            .scroll_groups
+            .group_of(n)
+            .and_then(|g| self.scroll_groups.offset(g))?;
         let b = self.rows.lbox[n as usize];
         Some([o[0], o[1], b.w, b.h])
     }

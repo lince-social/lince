@@ -77,16 +77,12 @@ impl Tile {
         {
             return None;
         }
-        // Every offset below stays within `rgba.len()`, which was just checked
-        // to equal `stride * height`, so none of this arithmetic can overflow.
         let row_bytes = rgba_bytes(rect.width)?;
         let first = to_usize(rect.top)? * stride + rgba_bytes(rect.left)?;
         let len = row_bytes * to_usize(rect.height)?;
         if row_bytes == stride {
             self.rgba.copy_within(first..first + len, 0);
         } else {
-            // Rows move toward the front and never overtake an unread source row,
-            // because `row_bytes <= stride`.
             for row in 0..to_usize(rect.height)? {
                 let source = first + row * stride;
                 self.rgba

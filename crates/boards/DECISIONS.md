@@ -1,7 +1,7 @@
 # Decisions taken while building `lince-boards`
 
 The six boards (calendar, threads, communication, notifications, the assertion view and editor,
-the ontology) on the content core. What each component can do comes from today's product; how it does it comes from the design (`04-tuned-architecture.md`, `05e`,
+the ontology) on the content core. What each component can do comes from today's product; how it does it comes from the design (`05e`,
 `05f`, `05k`, `05aa`, `05aj`, `05ac` §4, `05u`). Every place where the code departs from the
 design, fills a gap the design leaves, or chooses between readings is listed here. **gap**: the
 design does not cover it; **deviation**: done differently; **interim**: stands in until another
@@ -386,8 +386,7 @@ Sent on 24 November (11:20):
 ## Measurements (24 November, `05ah` step 6)
 
 Content time per event on the stage double (Content's handlers, turns and deferred units; no GPU), from
-`examples/measure.rs` built with the `fast` profile, run three times per session under the measuring lock
-(`scripts/measure.sh`). **Conditions: taken under load** — the owner's desktop in use, other workstreams' builds
+`examples/measure.rs` built with the `fast` profile, run three times per session. **Conditions: taken under load** — the owner's desktop in use, other workstreams' builds
 running (session 1: one test build of the old `lince-interface` crate, load average about 20; session 2: load average 9–15),
 package temperature 91–94 °C, CPU at 2.8 GHz. Each figure: the median of the three runs' medians, and the range
 of the run medians. Computations: the most one event ran (also asserted under a bound in the tests).
@@ -406,8 +405,7 @@ of the run medians. Computations: the most one event ran (also asserted under a 
 | … the same with per-Record contributions (round 2, session 3: load 5.5–11, 95–96 °C, builds running) | 89.5 µs (78.0–90.2) | — | ≤ 17 |
 | Calendar: the next month (the range and 42 cells) | 344 µs (328–350) | 355 µs (348–360) | — |
 
-**Round 3 (27 November, 11:52, session 4)**, the fast profile, three runs under the lock (`scripts/measure.sh`,
-now taking it with `tools/take-lock.sh`), binary's tree recorded beside it (`measure.tree.txt`). **Conditions:**
+**Round 3 (27 November, 11:52, session 4)**, the fast profile, three runs, binary's tree recorded beside it (`measure.tree.txt`). **Conditions:**
 labelled quiet (no compile for 30 s), load average 10.3–14.1 (the owner's desktop and other workstreams' idle
 programs), package 89 °C, CPU 2.2–3.7 GHz, GPU busy 8 %. Median of the run medians (range of the run medians):
 
@@ -434,7 +432,7 @@ rebuilt (its rows made again, the paragraph shaped and broken whole); updating t
 the next step (HANDOFF). Opening and deleting in the notification panel are about 1.5× session 2's (24
 November, a different Content and load); not investigated this round.
 
-**Round 4 (27 November, 23:24, session 5)**, the fast profile, three runs each under the lock, interleaved
+**Round 4 (27 November, 23:24, session 5)**, the fast profile, three runs each, interleaved
 with 24 November's build (a clean snapshot of 4df8e53f with the same work counters,
 `target/next-boards/bins/measure-4df8e53f`; today's `measure-shared-r4`, its tree beside it), results in
 `target/next-boards/measure/20261127-232423-ab/`. **Conditions:** quiet (no compile for 30 s), load average
@@ -461,7 +459,7 @@ them. The round-3 figures above that include text layouts (the panel's, the send
 **Round 4, end to end (28 November, 00:45, session 6)**: lince-interface's adapter loop and a Cell in a temporary
 directory (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, 40 sends and 40 date
 writes per run, the requests as the boards make them), the **debug** test binary (an unoptimised backend: not
-gate figures), three runs under the lock, launched directly; results in
+gate figures), three runs, launched directly; results in
 `target/next-boards/measure/20261128-004541-e2e/`. **Conditions:** quiet, load average 7.1–11.4, package
 81–89 °C. Median of the run medians (range):
 

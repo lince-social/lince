@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: fn fixture, fn query, fn
-//   an_unlocked_long_read_allows_live_edits_and_rechecks_login_before_returning, fn
-//   revocation_stops_queries_collaboration_and_actions_but_keeps_local_owner_access.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 89, 130, 148, 182.
 
 #![cfg(test)]
 
@@ -82,7 +76,19 @@ async fn an_unlocked_long_read_allows_live_edits_and_rechecks_login_before_retur
     });
     let edit = async {
         ready.notified().await;
-        tokio::time::timeout(std::time::Duration::from_secs(3), engine.act(Action::SetQuantityExact { target: record, amount: "4".into() }, None)).await.unwrap().unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            engine.act(
+                Action::SetQuantityExact {
+                    target: record,
+                    amount: "4".into(),
+                },
+                None,
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         login.revoke();
         release.notify_one();
     };
@@ -112,9 +118,13 @@ async fn revocation_stops_queries_collaboration_and_actions_but_keeps_local_owne
         matches!(&denied[0], ServerMessage::Error { code: Some(code), .. } if code == "forbidden")
     );
     login.revoke();
-    let denied = session.on_sync_event(transport::SyncEvent::Projection).await;
-    assert!(matches!(denied.as_slice(), [ServerMessage::Error { code: Some(code), .. }]
-        if code == "session_expired"));
+    let denied = session
+        .on_sync_event(transport::SyncEvent::Projection)
+        .await;
+    assert!(
+        matches!(denied.as_slice(), [ServerMessage::Error { code: Some(code), .. }]
+        if code == "session_expired")
+    );
     for message in [
         query(),
         ClientMessage::CollabJoin {

@@ -100,8 +100,6 @@ thread_local! {
 }
 
 fn seed() -> u64 {
-    // The OS source; if it is unavailable, mix the clock with this thread's id so two threads
-    // still diverge.
     getrandom::u64().unwrap_or_else(|_| {
         let id = format!("{:?}", std::thread::current().id());
         let mut h = unix_ms() ^ 0x9E37_79B9_7F4A_7C15;
@@ -134,7 +132,10 @@ mod tests {
             .map(|_| {
                 std::thread::spawn(|| {
                     let ids: Vec<Pid> = (0..20_000).map(|_| Pid::generate()).collect();
-                    assert!(ids.windows(2).all(|w| w[0] < w[1]), "ids of one thread increase");
+                    assert!(
+                        ids.windows(2).all(|w| w[0] < w[1]),
+                        "ids of one thread increase"
+                    );
                     ids
                 })
             })
@@ -153,7 +154,10 @@ mod tests {
         let text = id.to_string();
         assert_eq!(&text[..13], "01234567-89ab");
         assert_eq!(&text[14..15], "7", "version nibble");
-        assert!(matches!(&text[19..20], "8" | "9" | "a" | "b"), "variant bits");
+        assert!(
+            matches!(&text[19..20], "8" | "9" | "a" | "b"),
+            "variant bits"
+        );
         assert_eq!(id.unix_ms(), 0x0123_4567_89AB);
         let now = Pid::generate();
         assert!(now.unix_ms() > 1_700_000_000_000);

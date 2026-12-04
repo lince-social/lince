@@ -7,7 +7,7 @@ its sort, terrain tiles, model and cloud import, camera collision, the H2 fixtur
 objects, no threads. The Stage records every pass, owns the world layers, the faces in 3D, the
 governor and the 3D cameras.
 
-Design: `.agents/reports/interface-architecture/04c-rendering-core.md` C9 (with C2.3, C5, C7),
+Design: `04c` C9 (with C2.3, C5, C7),
 `02e` §10–11, `04d` §2 and §7, `05g` §10–15, `05af`, `05s` F1–F8. Decisions: [`DECISIONS.md`](DECISIONS.md)
 (W-n). The crate-root docs in `src/lib.rs` say how the Stage drives each module.
 
@@ -103,7 +103,7 @@ frames of uploads (23.8 MB, 184,511 splats in 50 chunks at tier 0).
 
 ## Figures (24 November, `world-bench`, `fast` profile, one thread)
 
-Three runs under the measuring lock; the owner's desktop in use, load 7.6–9.6, package 85–94 °C.
+Three runs; the owner's desktop in use, load 7.6–9.6, package 85–94 °C.
 Median of the runs' medians (spread): the full table and conditions are in `DECISIONS.md`
 "Measured".
 
@@ -118,25 +118,18 @@ Median of the runs' medians (spread): the full table and conditions are in `DECI
 
 ## Building, testing, measuring
 
-Inside the development shell, through the shared guard (`07-workstreams.md` §3–4):
+Inside the development shell:
 
 ```
-G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-world CARGO_BUILD_JOBS=2 $G world \
-  test -p lince-world
+nix develop .#interface -c cargo test -p lince-world
 ```
 
-(`crates/world/scripts/cargo.sh <cargo arguments>` is the same command.) `clippy -p lince-world
---all-targets` the same way. The Stage's side builds in the same target directory:
-`test -p lince-stage --lib --test spatial_null --test spatial_gpu` (the `*_gpu` tests and every new
-GPU path first on lavapipe: `crates/stage/scripts/lavapipe.sh test <binary>` under
-`tools/run-guarded.sh world`; on the real GPU only with the kernel-log hang watcher, as
-`crates/stage/scripts/measure.sh h2full` arms it).
+`cargo clippy -p lince-world --all-targets` the same way. The Stage's side:
+`cargo test -p lince-stage --lib --test spatial_null --test spatial_gpu` (the `*_gpu` tests and
+every new GPU path first on lavapipe, then on the real GPU).
 
-Measuring the jobs: `cargo.sh build -p lince-world --bin world-bench --profile fast`, then
-`crates/world/scripts/measure.sh <out dir>` (three runs under the lock, ambient conditions with
-each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` with a release
-`stage-proof` (`BIN=`), summarised by `python3 crates/stage/scripts/summarize.py <out dir>`.
+Measuring the jobs: `cargo run -p lince-world --features measure --bin world-bench --profile fast` (three runs, with
+the ambient conditions noted). H2 on the Stage: `cargo run -p lince-stage --release --features measure --bin stage-proof -- h2`.
 
 ## Public API and neighbours
 

@@ -37,7 +37,11 @@ fn property_edit(record: &str, property: &str) -> Fact {
 fn a_title_edit_reaches_only_queries_that_hold_the_record_or_filter_on_text() {
     let edit = Change::of_facts(&[title_edit("r_a")]);
     let page = Footprint::of(
-        &records(vec![Predicate::KindEq("task".into())], &["uid", "head"], vec![]),
+        &records(
+            vec![Predicate::KindEq("task".into())],
+            &["uid", "head"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(
@@ -45,7 +49,11 @@ fn a_title_edit_reaches_only_queries_that_hold_the_record_or_filter_on_text() {
         Effect::Place(vec!["r_a".into()], TitleOrder::Default)
     );
     assert_eq!(page.effect(&edit, |_| false), Effect::None);
-    let mut first_page = records(vec![Predicate::KindEq("task".into())], &["uid", "head"], vec![]);
+    let mut first_page = records(
+        vec![Predicate::KindEq("task".into())],
+        &["uid", "head"],
+        vec![],
+    );
     first_page.limit = Some(200);
     assert_eq!(
         Footprint::of(&first_page, None).effect(&edit, |record| record == "r_a"),
@@ -62,17 +70,29 @@ fn a_title_edit_reaches_only_queries_that_hold_the_record_or_filter_on_text() {
     let untitled = Footprint::of(&records(vec![], &["uid", "quantity"], vec![]), None);
     assert_eq!(untitled.effect(&edit, |_| true), Effect::Full);
     let search = Footprint::of(
-        &records(vec![Predicate::TextContains("milk".into())], &["uid"], vec![]),
+        &records(
+            vec![Predicate::TextContains("milk".into())],
+            &["uid"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(search.effect(&edit, |_| false), Effect::Full);
     let other = Footprint::of(
-        &records(vec![Predicate::UidEq("r_b".into())], &["uid", "head", "body"], vec![]),
+        &records(
+            vec![Predicate::UidEq("r_b".into())],
+            &["uid", "head", "body"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(other.effect(&edit, |record| record == "r_b"), Effect::None);
     let own = Footprint::of(
-        &records(vec![Predicate::UidEq("r_a".into())], &["uid", "head", "body"], vec![]),
+        &records(
+            vec![Predicate::UidEq("r_a".into())],
+            &["uid", "head", "body"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(
@@ -80,7 +100,11 @@ fn a_title_edit_reaches_only_queries_that_hold_the_record_or_filter_on_text() {
         Effect::Rows(vec!["r_a".into()])
     );
     let quantities = Footprint::of(
-        &records(vec![Predicate::UidEq("r_a".into())], &["uid", "quantity"], vec![]),
+        &records(
+            vec![Predicate::UidEq("r_a".into())],
+            &["uid", "quantity"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(quantities.effect(&edit, |_| true), Effect::None);
@@ -90,7 +114,11 @@ fn a_title_edit_reaches_only_queries_that_hold_the_record_or_filter_on_text() {
 fn property_edits_reread_rows_unless_they_decide_membership_or_order() {
     let due = Change::of_facts(&[property_edit("r_a", "work.due")]);
     let shown = Footprint::of(
-        &records(vec![Predicate::KindEq("task".into())], &["uid", "due_date"], vec![]),
+        &records(
+            vec![Predicate::KindEq("task".into())],
+            &["uid", "due_date"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(
@@ -99,7 +127,11 @@ fn property_edits_reread_rows_unless_they_decide_membership_or_order() {
     );
     assert_eq!(shown.effect(&due, |_| false), Effect::None);
     let sorted = Footprint::of(
-        &records(vec![], &["uid", "head"], vec![Order::Asc("due_date".into())]),
+        &records(
+            vec![],
+            &["uid", "head"],
+            vec![Order::Asc("due_date".into())],
+        ),
         None,
     );
     assert_eq!(sorted.effect(&due, |_| true), Effect::Full);
@@ -129,7 +161,11 @@ fn property_edits_reread_rows_unless_they_decide_membership_or_order() {
 #[test]
 fn unknown_facts_scoped_reads_and_includes_affect_everything() {
     let page = Footprint::of(
-        &records(vec![Predicate::KindEq("task".into())], &["uid", "head"], vec![]),
+        &records(
+            vec![Predicate::KindEq("task".into())],
+            &["uid", "head"],
+            vec![],
+        ),
         None,
     );
     for unknown in [
@@ -171,7 +207,8 @@ fn unknown_facts_scoped_reads_and_includes_affect_everything() {
 #[test]
 fn assertion_and_text_facts_with_an_agent_origin_are_understood() {
     let mut stamped = title_edit("r_a");
-    stamped.payload = Some(json!({"collab": true, "fiote": {"agent": "a", "thread": "t"}}).to_string());
+    stamped.payload =
+        Some(json!({"collab": true, "fiote": {"agent": "a", "thread": "t"}}).to_string());
     stamped.cause = Cause {
         kind: CauseKind::Fiote,
         uid: Some("t".into()),
@@ -185,20 +222,32 @@ fn assertion_and_text_facts_with_an_agent_origin_are_understood() {
     let moved = Change::of_facts(&[
         fact(
             "r_a",
-            Some(json!({"change_id": "c", "state": "saved", "changed": true, "assertion": "a_1", "operation": "add"})),
+            Some(
+                json!({"change_id": "c", "state": "saved", "changed": true, "assertion": "a_1", "operation": "add"}),
+            ),
         ),
         fact(
             "r_column",
-            Some(json!({"change_id": "c", "state": "saved", "changed": true, "assertion": "a_1", "operation": "add"})),
+            Some(
+                json!({"change_id": "c", "state": "saved", "changed": true, "assertion": "a_1", "operation": "add"}),
+            ),
         ),
     ]);
     let kanban = Footprint::of(
-        &records(vec![Predicate::ConceptIn("todo".into())], &["uid", "head"], vec![]),
+        &records(
+            vec![Predicate::ConceptIn("todo".into())],
+            &["uid", "head"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(kanban.effect(&moved, |_| false), Effect::Full);
     let plain = Footprint::of(
-        &records(vec![Predicate::KindEq("plain".into())], &["uid", "head"], vec![]),
+        &records(
+            vec![Predicate::KindEq("plain".into())],
+            &["uid", "head"],
+            vec![],
+        ),
         None,
     );
     assert_eq!(plain.effect(&moved, |_| false), Effect::None);
@@ -215,11 +264,17 @@ fn title_orders_compare_as_the_record_source_sorts() {
     ];
     let mut default: Vec<_> = rows.iter().collect();
     default.sort_by(|left, right| TitleOrder::Default.compare(left, right));
-    let uids: Vec<_> = default.iter().map(|row| row["uid"].as_str().unwrap()).collect();
+    let uids: Vec<_> = default
+        .iter()
+        .map(|row| row["uid"].as_str().unwrap())
+        .collect();
     assert_eq!(uids, ["r_3", "r_0", "r_1", "r_2"]);
     let mut explicit: Vec<_> = rows.iter().collect();
     explicit.sort_by(|left, right| TitleOrder::Head { descending: false }.compare(left, right));
-    let uids: Vec<_> = explicit.iter().map(|row| row["uid"].as_str().unwrap()).collect();
+    let uids: Vec<_> = explicit
+        .iter()
+        .map(|row| row["uid"].as_str().unwrap())
+        .collect();
     assert_eq!(uids, ["r_0", "r_1", "r_3", "r_2"]);
 }
 
@@ -231,7 +286,14 @@ fn many_changed_rows_run_the_query_again() {
         .collect();
     assert_eq!(
         page.effect(&Change::of_facts(&facts[..MAX_ROW_REREAD]), |_| true),
-        Effect::Rows((0..MAX_ROW_REREAD).map(|index| format!("r_{index}")).collect())
+        Effect::Rows(
+            (0..MAX_ROW_REREAD)
+                .map(|index| format!("r_{index}"))
+                .collect()
+        )
     );
-    assert_eq!(page.effect(&Change::of_facts(&facts), |_| true), Effect::Full);
+    assert_eq!(
+        page.effect(&Change::of_facts(&facts), |_| true),
+        Effect::Full
+    );
 }

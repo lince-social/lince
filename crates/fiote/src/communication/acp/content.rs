@@ -1,21 +1,4 @@
 // non-lean-yet
-// Scope: fn from_agent.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 47, 48, 52, 55,
-//   62, 64.
-// - [review: §3 Ownership] Check that these inputs can be borrowed without changing ownership
-//   semantics. Sites prompt_content:text → &str (75).
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   61.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 41, 72.
-// - [Clippy: clippy::uninlined_format_args] variables can be used directly in the `format!` string.
-//   Sites 58.
-// - [Clippy: clippy::wildcard_imports] Use explicit imports while preserving framework and test
-//   conventions. Sites 1.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 41, 72.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites content: String
-//   (41), prompt_content: String (72).
 
 use nucleus::message::MessagePart;
 

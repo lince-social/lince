@@ -27,25 +27,38 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         }
-        // A modal element or one that takes every key (a dialog, the shortcut editor) keeps the
-        // keyboard: `Tab` wraps inside it.
         if self.screen.modal == Some(item) || self.screen.capture == Some(item) {
-            self.send_ui(UiEvent::FocusEnter { item, from_end: back });
+            self.send_ui(UiEvent::FocusEnter {
+                item,
+                from_end: back,
+            });
             return;
         }
-        let Some(o) = self.item_row(item).and_then(|r| self.output_of_workspace(self.shell.placements.workspace[r as usize])) else {
+        let Some(o) = self
+            .item_row(item)
+            .and_then(|r| self.output_of_workspace(self.shell.placements.workspace[r as usize]))
+        else {
             return;
         };
         let order = self.tab_order(o);
         let next = match (order.iter().position(|&i| i == item), order.len()) {
             (_, 0) => item,
             (Some(k), n) => order[if back { (k + n - 1) % n } else { (k + 1) % n }],
-            (None, _) => if back { order[order.len() - 1] } else { order[0] },
+            (None, _) => {
+                if back {
+                    order[order.len() - 1]
+                } else {
+                    order[0]
+                }
+            }
         };
         if next != item {
             self.set_focus(Target::Native(next), true);
         }
-        self.send_ui(UiEvent::FocusEnter { item: next, from_end: back });
+        self.send_ui(UiEvent::FocusEnter {
+            item: next,
+            from_end: back,
+        });
     }
 
     /// The elements `Tab` visits on output `o`, in reading order (DS-58): every native element its
@@ -65,14 +78,31 @@ impl<H: Host> Stage<H> {
             let view = &self.shell.views[v as usize];
             for vr in &view.visible {
                 let i = vr.row as usize;
-                if vr.lod != Lod::Live || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0 || pl.workspace[i] != view.workspace {
+                if vr.lod != Lod::Live
+                    || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0
+                    || pl.workspace[i] != view.workspace
+                {
                     continue;
                 }
                 let ContentRef::Native(item) = pl.content[i] else {
                     continue;
                 };
-                let takes_keys = self.items.get(item as usize).and_then(|it| it.hits.newest()).is_some_and(|m| m.regions().iter().any(|r| r.flags & hit_flags::FOCUSABLE != 0));
-                if !takes_keys || self.screen.gate.as_ref().is_some_and(|allow| !allow.iter().any(|(a, _)| *a == item)) {
+                let takes_keys = self
+                    .items
+                    .get(item as usize)
+                    .and_then(|it| it.hits.newest())
+                    .is_some_and(|m| {
+                        m.regions()
+                            .iter()
+                            .any(|r| r.flags & hit_flags::FOCUSABLE != 0)
+                    });
+                if !takes_keys
+                    || self
+                        .screen
+                        .gate
+                        .as_ref()
+                        .is_some_and(|allow| !allow.iter().any(|(a, _)| *a == item))
+                {
                     continue;
                 }
                 let b = view.device_rect(&pl.bounds(vr.row), 0);

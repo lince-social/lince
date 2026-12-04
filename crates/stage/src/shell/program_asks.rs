@@ -62,7 +62,6 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         };
-        // No cycles: the parent's own chain must not reach the window.
         let mut up = parent;
         for _ in 0..DEPTH {
             if up == window {
@@ -78,15 +77,19 @@ impl<H: Host> Stage<H> {
             let rec = self.screen.parents.remove(k);
             self.parent_let_go(rec);
         }
-        // A dialog floats: it never takes a tile of its own (as its flags from the scene would).
         let bits = self.shell.tiling.bits(row);
         if bits & PlacementFlags::FLOATING == 0 {
             self.apply_scene_flags(row, bits | PlacementFlags::FLOATING, false);
         }
         let pl = &self.shell.placements;
         let (pp, pws) = (pl.resolved[prow as usize].pos, pl.workspace[prow as usize]);
-        // Over its parent: the same workspace and layer first, then its centre on the parent's.
-        self.screen.parents.push(ParentRec { window, parent, last: [pp[0], pp[1]], ws: pws, hid: false });
+        self.screen.parents.push(ParentRec {
+            window,
+            parent,
+            last: [pp[0], pp[1]],
+            ws: pws,
+            hid: false,
+        });
         let k = self.screen.parents.len() - 1;
         let _ = self.place_window_child(k);
         if let (Some(row), Some(prow)) = (self.window_row(window), self.window_row(parent)) {
@@ -105,7 +108,11 @@ impl<H: Host> Stage<H> {
 
     /// The parent of program window `window`, as last told.
     pub fn window_parent(&self, window: WindowId) -> Option<WindowId> {
-        self.screen.parents.iter().find(|p| p.window == window).map(|p| p.parent)
+        self.screen
+            .parents
+            .iter()
+            .find(|p| p.window == window)
+            .map(|p| p.parent)
     }
 
     /// A relation ended while its window stays: what it was given because of its parent goes — it
@@ -153,8 +160,8 @@ impl<H: Host> Stage<H> {
         }
         for k in 0..self.screen.parents.len() {
             let rec = self.screen.parents[k];
-            if self.window_row(rec.parent) != Some(row) || rec.ws != ws || rec.last != [p[0], p[1]] {
-                // Not this row's, or not placed against where it is yet: the turn's pass does it.
+            if self.window_row(rec.parent) != Some(row) || rec.ws != ws || rec.last != [p[0], p[1]]
+            {
                 continue;
             }
             self.screen.parents[k].last = [x, y];
@@ -166,7 +173,6 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let c = pl.resolved[child as usize].pos;
-            // Its own children follow it through the same call.
             self.move_row(child, c[0] + d[0], c[1] + d[1]);
         }
     }
@@ -179,7 +185,6 @@ impl<H: Host> Stage<H> {
         if self.screen.parents.is_empty() {
             return;
         }
-        // A parent before its children's children: a few passes settle a chain.
         for _ in 0..4 {
             let mut changed = false;
             let mut k = 0;
@@ -208,11 +213,9 @@ impl<H: Host> Stage<H> {
         let row = self.window_row(rec.window)?;
         let prow = self.window_row(rec.parent)?;
         let mut changed = false;
-        // Hidden with its parent (a minimised window's dialogs go with it), shown again with it.
         let parent_hidden = self.shell.placements.hidden(prow);
         if parent_hidden {
             if !rec.hid && !self.shell.placements.hidden(row) {
-                // The keyboard does not stay on what is no longer shown (as `MINIMISE` does).
                 let before = self.seat.before;
                 self.focus_away(row, before);
                 self.set_hidden(row, true);
@@ -228,27 +231,28 @@ impl<H: Host> Stage<H> {
         }
         let pl = &self.shell.placements;
         let (pws, cws) = (pl.workspace[prow as usize], pl.workspace[row as usize]);
-        let pp = [pl.resolved[prow as usize].pos[0], pl.resolved[prow as usize].pos[1]];
-        let cp = [pl.resolved[row as usize].pos[0], pl.resolved[row as usize].pos[1]];
-        // As far from its parent as it was, in the parent's space.
+        let pp = [
+            pl.resolved[prow as usize].pos[0],
+            pl.resolved[prow as usize].pos[1],
+        ];
+        let cp = [
+            pl.resolved[row as usize].pos[0],
+            pl.resolved[row as usize].pos[1],
+        ];
         let wanted = [pp[0] + cp[0] - rec.last[0], pp[1] + cp[1] - rec.last[1]];
         let grabbed = self.child_grabbed(row);
         if pws != cws {
             let (pscreen, cscreen) = (self.is_screen_workspace(pws), self.is_screen_workspace(cws));
             if pscreen {
-                // The parent is pinned to the screen (fullscreen, maximised): its dialog is pinned
-                // over it, inside the usable rectangle.
                 if !cscreen {
                     self.pin_row(row, Some(ScreenPin::at([0.0, 0.0])));
                 }
                 if self.shell.placements.workspace[row as usize] != pws {
                     self.move_row_to_workspace(row, pws);
                 }
-                // From the canvas its distance means nothing on the screen: centred on the parent.
                 let c = self.inside_usable(row, if cscreen { wanted } else { pp });
                 self.pin_child_at(row, c);
             } else {
-                // Back on a canvas with its parent, or to its parent's other workspace.
                 if cscreen {
                     self.pin_row(row, None);
                 }
@@ -262,7 +266,6 @@ impl<H: Host> Stage<H> {
             self.screen.parents[k].ws = pws;
             return Some(true);
         }
-        // Its parent's layer, and above its parent in it.
         let layer = self.row_layer(prow);
         if self.row_layer(row) != layer {
             self.place_at_layer(row, layer);
@@ -273,8 +276,6 @@ impl<H: Host> Stage<H> {
             self.restack(row);
             changed = true;
         }
-        // The parent moved by something that did not carry it (`window_children_follow` did not
-        // see it): as far.
         if pp != rec.last {
             self.screen.parents[k].last = pp;
             self.screen.parents[k].ws = pws;
@@ -303,7 +304,6 @@ impl<H: Host> Stage<H> {
     /// screen), and its pin takes that place, so a resize of the output keeps it.
     fn pin_child_at(&mut self, row: Row, c: [f64; 2]) {
         self.move_child(row, c);
-        // The pin takes where it is, as after a drag of a pinned element.
         let _ = self.pinned_moved(row);
     }
 
@@ -316,7 +316,10 @@ impl<H: Host> Stage<H> {
         if !self.is_screen_workspace(ws) {
             return c;
         }
-        let Some(a) = self.output_of_workspace(ws).and_then(|o| self.screen_rect(o, lince_wire::screen::CoverRect::Usable)) else {
+        let Some(a) = self
+            .output_of_workspace(ws)
+            .and_then(|o| self.screen_rect(o, lince_wire::screen::CoverRect::Usable))
+        else {
             return c;
         };
         let h = pl.half_ext[row as usize];
@@ -331,15 +334,24 @@ impl<H: Host> Stage<H> {
     /// own drag is not fought.
     fn child_grabbed(&self, row: Row) -> bool {
         let seat = &self.seat;
-        matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) || seat.moving.iter().any(|m| m.0 == row) || seat.resizing.iter().any(|m| m.0 == row)
+        matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
+            || seat.moving.iter().any(|m| m.0 == row)
+            || seat.resizing.iter().any(|m| m.0 == row)
     }
-
-    // ── a program's own move, resize, maximise, minimise ─────────────────────────────────────
 
     /// The topmost view of the pointer's output that shows `row`'s workspace (not a preview).
     fn asked_view(&self, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
-        self.outputs.get(self.seat.output)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)
+        self.outputs
+            .get(self.seat.output)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| {
+                self.shell.views[v as usize].workspace == ws
+                    && !self.shell.views[v as usize].preview
+            })
     }
 
     /// The press program window `window` holds becomes the Stage's own gesture: the program no
@@ -351,7 +363,11 @@ impl<H: Host> Stage<H> {
             return None;
         };
         let row = self.window_row(window).filter(|_| held == window)?;
-        if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED) != 0 || self.row_pin(row).is_some() || self.seat.constraints.contains_key(&window) {
+        if self.shell.tiling.bits(row) & (PlacementFlags::FULLSCREEN | PlacementFlags::MAXIMISED)
+            != 0
+            || self.row_pin(row).is_some()
+            || self.seat.constraints.contains_key(&window)
+        {
             return None;
         }
         let view = self.asked_view(row)?;
@@ -362,7 +378,7 @@ impl<H: Host> Stage<H> {
         self.seat.hover_tested = None;
         self.seat.moving.clear();
         self.seat.resizing.clear();
-        self.seat.reacted = true;
+        self.seat.react(true);
         Some((row, view, world))
     }
 
@@ -376,7 +392,12 @@ impl<H: Host> Stage<H> {
             return false;
         };
         let p = self.shell.placements.resolved[row as usize].pos;
-        self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+        self.seat.grab = Grab::Move {
+            row,
+            view,
+            offset: [world[0] - p[0], world[1] - p[1]],
+            start: [p[0], p[1]],
+        };
         true
     }
 
@@ -384,9 +405,18 @@ impl<H: Host> Stage<H> {
     /// (`left`, `right`, `top`, `bottom`), while it holds the press (a client-side border
     /// dragged): the Stage's resize grab, which asks the program for each size (DS-91). Returns
     /// whether the resize began.
-    pub fn program_resize(&mut self, window: WindowId, left: bool, right: bool, top: bool, bottom: bool) -> bool {
-        let e = u8::from(left) * edges::LEFT | u8::from(right) * edges::RIGHT | u8::from(top) * edges::TOP | u8::from(bottom) * edges::BOTTOM;
-        // Opposite edges, or none, name no direction.
+    pub fn program_resize(
+        &mut self,
+        window: WindowId,
+        left: bool,
+        right: bool,
+        top: bool,
+        bottom: bool,
+    ) -> bool {
+        let e = (u8::from(left) * edges::LEFT)
+            | (u8::from(right) * edges::RIGHT)
+            | (u8::from(top) * edges::TOP)
+            | (u8::from(bottom) * edges::BOTTOM);
         if e == 0 || (left && right) || (top && bottom) {
             self.counters.requests_ignored += 1;
             return false;
@@ -397,8 +427,14 @@ impl<H: Host> Stage<H> {
         };
         let h = self.shell.placements.half_ext[row as usize];
         let p = self.shell.placements.resolved[row as usize].pos;
-        self.seat.grab = Grab::Resize { row, view, edges: e, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
-        // Its program hears it is being resized (DS-91).
+        self.seat.grab = Grab::Resize {
+            row,
+            view,
+            edges: e,
+            start: world,
+            size: [2.0 * h[0], 2.0 * h[1]],
+            pos: [p[0], p[1]],
+        };
         self.window_states_changed(row);
         true
     }
@@ -416,8 +452,6 @@ impl<H: Host> Stage<H> {
         self.program_flag(window, PlacementFlags::MINIMISED, true)
     }
 
-    // ── commands asked from outside the keyboard (desktop automation) ────────────────────────
-
     /// A command asked by something other than a key or the palette — desktop automation, through
     /// the glue. The Stage runs its own as a binding would; any other is Content's, delivered as a
     /// bound chord's is (DS-56: the Program's commands, Overview, the palette). The held camera
@@ -433,14 +467,20 @@ impl<H: Host> Stage<H> {
             return Some(true);
         }
         let seq = self.next_input_seq();
-        self.send_ui(lince_wire::UiEvent::Command { seq, item: None, command });
+        self.send_ui(lince_wire::UiEvent::Command {
+            seq,
+            item: None,
+            command,
+        });
         Some(false)
     }
 
     /// Whether the user's hands are on the desktop in a way a command from outside would cut
     /// across: a press held (a drag, a move, a resize, a program's own drag), or edit mode.
     pub fn asked_command_busy(&self) -> bool {
-        self.seat.grab != Grab::None || self.seat.program_drag || self.seat.mode == crate::input::gesture::Mode::Edit
+        self.seat.grab != Grab::None
+            || self.seat.program_drag
+            || self.seat.mode == crate::input::gesture::Mode::Edit
     }
 
     /// The canvas workspaces in the user's order (`set_workspace_order`), as the workspace

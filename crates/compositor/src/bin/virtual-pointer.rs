@@ -21,7 +21,9 @@ use std::time::{Duration, Instant};
 
 use wayland_client::protocol::{wl_pointer, wl_registry, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
-use wayland_protocols_wlr::virtual_pointer::v1::client::{zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1};
+use wayland_protocols_wlr::virtual_pointer::v1::client::{
+    zwlr_virtual_pointer_manager_v1, zwlr_virtual_pointer_v1,
+};
 
 const BTN_LEFT: u32 = 0x110;
 
@@ -32,8 +34,18 @@ struct Driver {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Driver {
-    fn event(d: &mut Self, reg: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, .. } = event {
+    fn event(
+        d: &mut Self,
+        reg: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = event
+        {
             match interface.as_str() {
                 "wl_seat" if d.seat.is_none() => d.seat = Some(reg.bind(name, 1, qh, ())),
                 "zwlr_virtual_pointer_manager_v1" => d.manager = Some(reg.bind(name, 1, qh, ())),
@@ -71,28 +83,43 @@ fn main() {
     let pointer = manager.create_virtual_pointer(d.seat.as_ref(), &qh, ());
     let started = Instant::now();
     let ms = |t: Instant| t.duration_since(started).as_secs_f64() * 1e3;
-    // The protocol's time is in ms, of an unspecified base.
     let stamp = || started.elapsed().as_millis() as u32;
     let flush = |conn: &Connection| conn.flush().expect("flush");
     let mut args = std::env::args().skip(1);
     while let Some(step) = args.next() {
         match step.as_str() {
             "abs" => {
-                let (x, y, w, h): (u32, u32, u32, u32) = (num(&mut args, "X"), num(&mut args, "Y"), num(&mut args, "W"), num(&mut args, "H"));
+                let (x, y, w, h): (u32, u32, u32, u32) = (
+                    num(&mut args, "X"),
+                    num(&mut args, "Y"),
+                    num(&mut args, "W"),
+                    num(&mut args, "H"),
+                );
                 pointer.motion_absolute(stamp(), x, y, w, h);
                 pointer.frame();
                 flush(&conn);
-                println!("{{\"ms\":{:.3},\"step\":\"abs\",\"at\":[{x},{y}],\"extent\":[{w},{h}]}}", ms(Instant::now()));
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"abs\",\"at\":[{x},{y}],\"extent\":[{w},{h}]}}",
+                    ms(Instant::now())
+                );
             }
             "rel" => {
                 let (dx, dy): (f64, f64) = (num(&mut args, "DX"), num(&mut args, "DY"));
                 pointer.motion(stamp(), dx, dy);
                 pointer.frame();
                 flush(&conn);
-                println!("{{\"ms\":{:.3},\"step\":\"rel\",\"d\":[{dx},{dy}]}}", ms(Instant::now()));
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"rel\",\"d\":[{dx},{dy}]}}",
+                    ms(Instant::now())
+                );
             }
             "burst" => {
-                let (n, dx, dy, hz): (u32, f64, f64, f64) = (num(&mut args, "N"), num(&mut args, "DX"), num(&mut args, "DY"), num(&mut args, "HZ"));
+                let (n, dx, dy, hz): (u32, f64, f64, f64) = (
+                    num(&mut args, "N"),
+                    num(&mut args, "DX"),
+                    num(&mut args, "DY"),
+                    num(&mut args, "HZ"),
+                );
                 let period = Duration::from_secs_f64(1.0 / hz.max(1.0));
                 let t0 = Instant::now();
                 for k in 0..n {
@@ -104,7 +131,11 @@ fn main() {
                         std::thread::sleep(d);
                     }
                 }
-                println!("{{\"ms\":{:.3},\"step\":\"burst\",\"n\":{n},\"d\":[{dx},{dy}],\"hz\":{hz},\"took_ms\":{:.3}}}", ms(Instant::now()), t0.elapsed().as_secs_f64() * 1e3);
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"burst\",\"n\":{n},\"d\":[{dx},{dy}],\"hz\":{hz},\"took_ms\":{:.3}}}",
+                    ms(Instant::now()),
+                    t0.elapsed().as_secs_f64() * 1e3
+                );
             }
             "click" => {
                 pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
@@ -128,32 +159,41 @@ fn main() {
                     pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Released);
                     pointer.frame();
                     flush(&conn);
-                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now()) {
+                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now())
+                    {
                         std::thread::sleep(d);
                     }
                 }
-                println!("{{\"ms\":{:.3},\"step\":\"clicks\",\"n\":{n},\"hz\":{hz}}}", ms(Instant::now()));
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"clicks\",\"n\":{n},\"hz\":{hz}}}",
+                    ms(Instant::now())
+                );
             }
             "wheel" => {
                 let (n, hz): (u32, f64) = (num(&mut args, "N"), num(&mut args, "HZ"));
                 let period = Duration::from_secs_f64(1.0 / hz.max(1.0));
                 let t0 = Instant::now();
                 for k in 0..n {
-                    // One detent down, as a mouse wheel reports it.
                     pointer.axis_source(wl_pointer::AxisSource::Wheel);
                     pointer.axis_discrete(stamp(), wl_pointer::Axis::VerticalScroll, 15.0, 1);
                     pointer.frame();
                     flush(&conn);
-                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now()) {
+                    if let Some(d) = (t0 + period * (k + 1)).checked_duration_since(Instant::now())
+                    {
                         std::thread::sleep(d);
                     }
                 }
-                println!("{{\"ms\":{:.3},\"step\":\"wheel\",\"n\":{n},\"hz\":{hz}}}", ms(Instant::now()));
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"wheel\",\"n\":{n},\"hz\":{hz}}}",
+                    ms(Instant::now())
+                );
             }
             "click-burst" => {
-                // Written together and flushed once: the compositor reads the press, the motion
-                // and the release in one go and hands them on as one batch.
-                let (n, dx, dy): (u32, f64, f64) = (num(&mut args, "N"), num(&mut args, "DX"), num(&mut args, "DY"));
+                let (n, dx, dy): (u32, f64, f64) = (
+                    num(&mut args, "N"),
+                    num(&mut args, "DX"),
+                    num(&mut args, "DY"),
+                );
                 pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Pressed);
                 pointer.frame();
                 for _ in 0..n {
@@ -163,7 +203,10 @@ fn main() {
                 pointer.button(stamp(), BTN_LEFT, wl_pointer::ButtonState::Released);
                 pointer.frame();
                 flush(&conn);
-                println!("{{\"ms\":{:.3},\"step\":\"click-burst\",\"n\":{n},\"d\":[{dx},{dy}]}}", ms(Instant::now()));
+                println!(
+                    "{{\"ms\":{:.3},\"step\":\"click-burst\",\"n\":{n},\"d\":[{dx},{dy}]}}",
+                    ms(Instant::now())
+                );
             }
             "wait" => {
                 let t: u64 = num(&mut args, "MS");

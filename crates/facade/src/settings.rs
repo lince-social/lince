@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: const SLUG, const COLUMNS, const CUSTOM, fn general_defaults.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 39, 77, 97.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   124.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 25, 29, 169.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 38.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 124, 190, 196.
 
 use axum::http::StatusCode;
 use engine::actions::Action;
@@ -84,9 +74,28 @@ pub(crate) async fn ensure(state: &State) -> Result<(), Failure> {
             .await
             .map_err(internal)?;
         if let Some(uid) = created.created {
-            for role in store::roles::catalog(&state.cell.store.pool, true).await.map_err(internal)? {
-                if role.permissions.iter().any(|key| key == "configuration:update") {
-                    state.cell.engine.act(Action::GrantVisibility { subject_kind:"role".into(), subject:Some(role.id.to_string()), target:uid.clone() }, None).await.map_err(internal)?;
+            for role in store::roles::catalog(&state.cell.store.pool, true)
+                .await
+                .map_err(internal)?
+            {
+                if role
+                    .permissions
+                    .iter()
+                    .any(|key| key == "configuration:update")
+                {
+                    state
+                        .cell
+                        .engine
+                        .act(
+                            Action::GrantVisibility {
+                                subject_kind: "role".into(),
+                                subject: Some(role.id.to_string()),
+                                target: uid.clone(),
+                            },
+                            None,
+                        )
+                        .await
+                        .map_err(internal)?;
                 }
             }
         }

@@ -53,12 +53,16 @@ pub fn tr_text(english: &str) -> &str {
         return english;
     }
     static BY_ENGLISH: OnceLock<FxHashMap<&'static str, Token>> = OnceLock::new();
-    // Two keys with the same English text: the first of the catalogue is taken.
     let keys = BY_ENGLISH.get_or_init(|| {
         let catalog = Language::English.catalog();
-        Token::ALL.iter().rev().map(|&token| (catalog.get(token), token)).collect()
+        Token::ALL
+            .iter()
+            .rev()
+            .map(|&token| (catalog.get(token), token))
+            .collect()
     });
-    keys.get(english).map_or(english, |&token| language.catalog().get(token))
+    keys.get(english)
+        .map_or(english, |&token| language.catalog().get(token))
 }
 
 /// The interface's language (not tracked: see [`World::track_language`]).
@@ -120,11 +124,9 @@ fn script_words(language: Language) -> Vec<(&'static str, Arc<str>)> {
     let (english, own) = (Language::English.catalog(), language.catalog());
     for &token in Token::ALL {
         let word = own.get(token);
-        // A label the catalogue does not translate is English text: it stays in Latin letters.
         if word == english.get(token) || words.iter().any(|(known, _)| *known == word) {
             continue;
         }
-        // A word the script cannot write stays in Latin letters too.
         if let Ok(script) = lince_ithkuil::render(word) {
             words.push((word, Arc::from(script.encoding())));
         }
@@ -141,7 +143,11 @@ impl World {
             return;
         }
         LANGUAGE.set(language);
-        self.lang.script = if self.lang.script_face.is_some() { script_words(language) } else { Vec::new() };
+        self.lang.script = if self.lang.script_face.is_some() {
+            script_words(language)
+        } else {
+            Vec::new()
+        };
         if let Some(s) = self.lang.sig {
             let generation = self.peek(s).unwrap_or(0);
             self.set(s, generation.wrapping_add(1));
@@ -161,7 +167,11 @@ impl World {
             return;
         }
         self.lang.script_face = face;
-        let words = if face.is_some() { script_words(LANGUAGE.get()) } else { Vec::new() };
+        let words = if face.is_some() {
+            script_words(LANGUAGE.get())
+        } else {
+            Vec::new()
+        };
         let changed = !words.is_empty() || !self.lang.script.is_empty();
         self.lang.script = words;
         if changed {
@@ -186,10 +196,14 @@ impl World {
 
     /// Builds again every item that has rows, in the order of their ids.
     fn rebuild_live_items(&mut self) {
-        let mut live: Vec<ItemId> = self.items.values().filter(|it| it.is_live()).map(|it| it.id).collect();
+        let mut live: Vec<ItemId> = self
+            .items
+            .values()
+            .filter(|it| it.is_live())
+            .map(|it| it.id)
+            .collect();
         live.sort_unstable();
         for id in live {
-            // An item an earlier one's disposal released or removed is left as that left it.
             if self.items.get(&id).is_some_and(|it| it.is_live()) {
                 self.release_item(id);
                 self.build_item(id);
@@ -208,10 +222,24 @@ mod tests {
 
     fn labelled(w: &mut World, item: ItemId, seen: &Rc<RefCell<Vec<NodeIdx>>>) {
         let seen = seen.clone();
-        w.add_item(item, "t", Rc::new(move |w: &mut World, _item, root| {
-            let n = w.label(root, LayoutStyle::default(), TextStyle { face: 0, size: 14.0, line_height: 1.2, colour: 0xFFFF_FFFF }, tr(Token::Save));
-            seen.borrow_mut().push(n);
-        }));
+        w.add_item(
+            item,
+            "t",
+            Rc::new(move |w: &mut World, _item, root| {
+                let n = w.label(
+                    root,
+                    LayoutStyle::default(),
+                    TextStyle {
+                        face: 0,
+                        size: 14.0,
+                        line_height: 1.2,
+                        colour: 0xFFFF_FFFF,
+                    },
+                    tr(Token::Save),
+                );
+                seen.borrow_mut().push(n);
+            }),
+        );
         w.build_item(item);
     }
 
@@ -226,8 +254,10 @@ mod tests {
         let second = *seen.borrow().last().expect("built again");
         assert_eq!(seen.borrow().len(), 2);
         assert_eq!(w.text_of(second).as_deref(), Some("Salvar"));
-        assert_eq!((tr_text("Save"), tr_text("No such label")), ("Salvar", "No such label"));
-        // The same language builds nothing.
+        assert_eq!(
+            (tr_text("Save"), tr_text("No such label")),
+            ("Salvar", "No such label")
+        );
         w.set_language(Language::PortugueseBrazil);
         assert_eq!(seen.borrow().len(), 2);
         let _fresh = crate::world::tests::world();
@@ -253,12 +283,25 @@ mod tests {
     #[test]
     fn the_catalogues_ithkuil_words_have_a_script_and_untranslated_labels_do_not() {
         let words = script_words(Language::Ithkuil);
-        assert!(words.iter().any(|(word, encoding)| *word == Language::Ithkuil.catalog().get(Token::Name) && &**encoding != *word));
+        assert!(words.iter().any(|(word, encoding)| *word
+            == Language::Ithkuil.catalog().get(Token::Name)
+            && &**encoding != *word));
         assert!(words.iter().all(|(word, _)| *word != "Save"));
         assert!(script_words(Language::PortugueseBrazil).is_empty());
-        let lang = Lang { sig: None, script_face: Some(7), script: words.clone() };
-        let style = TextStyle { face: 0, size: 14.0, line_height: 1.2, colour: 0 };
-        let (set, text) = lang.native(style, words[0].0).expect("a word of the script");
+        let lang = Lang {
+            sig: None,
+            script_face: Some(7),
+            script: words.clone(),
+        };
+        let style = TextStyle {
+            face: 0,
+            size: 14.0,
+            line_height: 1.2,
+            colour: 0,
+        };
+        let (set, text) = lang
+            .native(style, words[0].0)
+            .expect("a word of the script");
         assert_eq!((set.face, set.size), (7, 14.0));
         assert_eq!(&*lang.spoken(&text), words[0].0);
         assert!(lang.native(style, "Save").is_none());

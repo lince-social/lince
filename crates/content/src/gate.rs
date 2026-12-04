@@ -12,7 +12,7 @@
 //! element is listed. A popup opened from a control the list allows (a dropdown's menu, when the
 //! step points at the dropdown) is listed with it while it is open.
 
-use crate::rows::{NodeIdx, NIL};
+use crate::rows::{NIL, NodeIdx};
 use crate::world::World;
 use lince_wire::{ItemId, NodeRef, ShellRequest};
 
@@ -62,7 +62,8 @@ impl World {
         if self.gate.allow.is_none() {
             return true;
         }
-        self.rows.is_live(n) && (self.rows.handlers.get(&n).is_some_and(|h| h.navigates) || self.gate_lists(n))
+        self.rows.is_live(n)
+            && (self.rows.handlers.get(&n).is_some_and(|h| h.navigates) || self.gate_lists(n))
     }
 
     /// Whether the gate's list allows node `n` (always while no gate holds): its element is
@@ -76,7 +77,10 @@ impl World {
             return false;
         }
         let item = self.rows.item[n as usize];
-        self.gate.reached.contains(&item) || allow.iter().any(|&(i, node)| i == item && node.is_none_or(|a| self.inside(n, a)))
+        self.gate.reached.contains(&item)
+            || allow
+                .iter()
+                .any(|&(i, node)| i == item && node.is_none_or(|a| self.inside(n, a)))
     }
 
     /// Marks control `n` as one that only navigates — the camera, a zoom, opening edit mode or one
@@ -114,7 +118,9 @@ impl World {
     /// Popup `popup` opened from control `anchor` (`World::popup`).
     pub(crate) fn gate_popup_opened(&mut self, popup: ItemId, anchor: NodeIdx) {
         self.gate.popups.retain(|p| p.0 != popup);
-        self.gate.popups.push((popup, anchor, self.rows.item[anchor as usize]));
+        self.gate
+            .popups
+            .push((popup, anchor, self.rows.item[anchor as usize]));
         if self.gated() {
             self.send_gate();
         }
@@ -135,11 +141,14 @@ impl World {
         let list = match &self.gate.allow {
             None => None,
             Some(allow) => {
-                let mut list: Vec<(ItemId, Option<NodeRef>)> = allow.iter().map(|&(i, n)| (i, n.map(NodeRef))).collect();
-                // In the order they opened, so a menu opened from a reached popup is reached too.
+                let mut list: Vec<(ItemId, Option<NodeRef>)> =
+                    allow.iter().map(|&(i, n)| (i, n.map(NodeRef))).collect();
                 for i in 0..self.gate.popups.len() {
                     let (popup, anchor, anchor_item) = self.gate.popups[i];
-                    if self.rows.is_live(anchor) && self.rows.item[anchor as usize] == anchor_item && self.gate_lists(anchor) {
+                    if self.rows.is_live(anchor)
+                        && self.rows.item[anchor as usize] == anchor_item
+                        && self.gate_lists(anchor)
+                    {
                         self.gate.reached.push(popup);
                         list.push((popup, None));
                     }

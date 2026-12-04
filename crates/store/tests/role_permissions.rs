@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn role, fn permission, fn read, fn replace.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 678, 924, 936, 989, 1001, 1184.
 
 #![cfg(test)]
 

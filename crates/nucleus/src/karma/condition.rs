@@ -350,7 +350,6 @@ impl Condition {
                         return Ok(());
                     }
                     if name == "extension" {
-                        // Parsing validates the extension address. Binding changes only its Record.
                         let [record @ Expr::Ref(_), Expr::Text(_), Expr::Text(_)] =
                             arguments.as_mut_slice()
                         else {

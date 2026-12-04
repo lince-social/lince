@@ -106,14 +106,26 @@ impl Residency {
             next_slot: 0,
             wanted: VecDeque::new(),
             retiring: Vec::new(),
-            pinned: if stream == Stream::Splats { cloud.root() } else { super::format::NONE },
+            pinned: if stream == Stream::Splats {
+                cloud.root()
+            } else {
+                super::format::NONE
+            },
         }
     }
 
     /// For a colour upload: the chunk's slot (from the splats' residency) and the fields to write
     /// into its row.
-    pub fn colour_patch(splats: &Residency, up: &ChunkUpload, cloud: &SplatCloud) -> Option<(u32, u32, u32)> {
-        Some((splats.slot(up.chunk)?, up.dst_record, cloud.chunk(up.chunk).sh_degree))
+    pub fn colour_patch(
+        splats: &Residency,
+        up: &ChunkUpload,
+        cloud: &SplatCloud,
+    ) -> Option<(u32, u32, u32)> {
+        Some((
+            splats.slot(up.chunk)?,
+            up.dst_record,
+            cloud.chunk(up.chunk).sh_degree,
+        ))
     }
 
     /// Chunks evicted since the last call. For colour: their rows' `sh_base` must be reset to
@@ -136,7 +148,10 @@ impl Residency {
 
     /// Records in use.
     pub fn used_records(&self) -> u32 {
-        self.resident.values().map(|e| e.records.end - e.records.start).sum()
+        self.resident
+            .values()
+            .map(|e| e.records.end - e.records.start)
+            .sum()
     }
 
     /// The chunks of a cut were drawn at `frame`: they are recently used.
@@ -159,10 +174,19 @@ impl Residency {
 
     /// The uploads of frame `frame`, at most `budget` bytes (the root always fits first). Evicts
     /// chunks unused for `keep_frames` frames when the arena is full.
-    pub fn plan(&mut self, cloud: &SplatCloud, budget: usize, frame: u64, keep_frames: u64) -> Vec<ChunkUpload> {
+    pub fn plan(
+        &mut self,
+        cloud: &SplatCloud,
+        budget: usize,
+        frame: u64,
+        keep_frames: u64,
+    ) -> Vec<ChunkUpload> {
         let mut out = Vec::new();
         let mut left = budget;
-        if self.pinned != super::format::NONE && !self.resident.contains_key(&self.pinned) && !self.wanted.contains(&self.pinned) {
+        if self.pinned != super::format::NONE
+            && !self.resident.contains_key(&self.pinned)
+            && !self.wanted.contains(&self.pinned)
+        {
             self.wanted.push_front(self.pinned);
         }
         while let Some(&chunk) = self.wanted.front() {
@@ -179,14 +203,28 @@ impl Residency {
             if bytes > left && !out.is_empty() {
                 break;
             }
-            let Some(start) = self.alloc(need, frame, keep_frames) else { break };
-            let Some(slot) = self.free_slots.pop().or_else(|| (self.next_slot < 0xFFFF).then(|| { self.next_slot += 1; self.next_slot - 1 })) else {
+            let Some(start) = self.alloc(need, frame, keep_frames) else {
+                break;
+            };
+            let Some(slot) = self.free_slots.pop().or_else(|| {
+                (self.next_slot < 0xFFFF).then(|| {
+                    self.next_slot += 1;
+                    self.next_slot - 1
+                })
+            }) else {
                 self.release_range(start..start + need);
                 break;
             };
             self.wanted.pop_front();
             left = left.saturating_sub(bytes);
-            self.resident.insert(chunk, Entry { slot, records: start..start + need, last_used: frame });
+            self.resident.insert(
+                chunk,
+                Entry {
+                    slot,
+                    records: start..start + need,
+                    last_used: frame,
+                },
+            );
             let src = match self.stream {
                 Stream::Splats => cloud.chunk_byte_range(chunk),
                 Stream::Colour => cloud.chunk_sh_byte_range(chunk),
@@ -196,7 +234,15 @@ impl Residency {
                 slot,
                 src,
                 dst_record: start,
-                row: SplatChunkGpu { base: start, blocks: rec.n_blocks, count: rec.n_splats, object: self.object, sh_base: crate::gpu::NO_SH, sh_degree: 0, _pad: [0; 2] },
+                row: SplatChunkGpu {
+                    base: start,
+                    blocks: rec.n_blocks,
+                    count: rec.n_splats,
+                    object: self.object,
+                    sh_base: crate::gpu::NO_SH,
+                    sh_degree: 0,
+                    _pad: [0; 2],
+                },
             });
         }
         out
@@ -212,8 +258,6 @@ impl Residency {
                 }
                 return Some(start);
             }
-            // Evict the least recently used chunk old enough; its range frees once its last frame
-            // completes, so the allocation may only succeed in a later frame.
             let victim = self
                 .resident
                 .iter()
@@ -222,7 +266,8 @@ impl Residency {
                 .map(|(c, _)| *c)?;
             let e = self.resident.remove(&victim)?;
             self.evicted.push(victim);
-            self.retiring.push((e.last_used.max(frame), e.slot, e.records));
+            self.retiring
+                .push((e.last_used.max(frame), e.slot, e.records));
             if n > self.capacity {
                 return None;
             }
@@ -251,7 +296,8 @@ impl Residency {
         }
         if let Some(e) = self.resident.remove(&chunk) {
             self.evicted.push(chunk);
-            self.retiring.push((e.last_used.max(frame), e.slot, e.records));
+            self.retiring
+                .push((e.last_used.max(frame), e.slot, e.records));
         }
         self.wanted.retain(|&c| c != chunk);
     }
@@ -286,16 +332,28 @@ mod tests {
 
     #[test]
     fn uploads_respect_the_budget_and_eviction_waits_for_completion() {
-        let cloud = SplatCloud::from_bytes(&build(random_cloud(20_000, 9), &BuildOptions { leaf_max: 512, max_depth: 21 })).unwrap();
+        let cloud = SplatCloud::from_bytes(&build(
+            random_cloud(20_000, 9),
+            &BuildOptions {
+                leaf_max: 512,
+                max_depth: 21,
+            },
+        ))
+        .unwrap();
         let root = cloud.root();
-        let biggest = (0..cloud.header.n_chunks).map(|c| cloud.chunk(c).records()).max().unwrap();
-        // Room for about four chunks.
+        let biggest = (0..cloud.header.n_chunks)
+            .map(|c| cloud.chunk(c).records())
+            .max()
+            .unwrap();
         let mut r = Residency::new(&cloud, biggest * 4, 7);
         let first = r.plan(&cloud, 1, 1, 2);
         assert_eq!(first.len(), 1, "the root goes first, even over the budget");
         assert_eq!(first[0].chunk, root);
         assert_eq!(first[0].row.object, 7);
-        assert_eq!(first[0].src.len(), cloud.chunk(root).records() as usize * 16);
+        assert_eq!(
+            first[0].src.len(),
+            cloud.chunk(root).records() as usize * 16
+        );
         assert!(r.is_resident(root));
         let kids: Vec<u32> = cloud.chunk(root).children().collect();
         r.request(&kids);
@@ -303,20 +361,26 @@ mod tests {
         assert!(!ups.is_empty());
         let bytes: usize = ups.iter().map(|u| u.src.len()).sum();
         assert!(bytes <= biggest as usize * 16 * 2);
-        // Slots are distinct and records do not overlap.
-        let mut ranges: Vec<(u32, u32)> = ups.iter().map(|u| (u.dst_record, u.dst_record + cloud.chunk(u.chunk).records())).collect();
-        ranges.push((first[0].dst_record, first[0].dst_record + cloud.chunk(root).records()));
+        let mut ranges: Vec<(u32, u32)> = ups
+            .iter()
+            .map(|u| (u.dst_record, u.dst_record + cloud.chunk(u.chunk).records()))
+            .collect();
+        ranges.push((
+            first[0].dst_record,
+            first[0].dst_record + cloud.chunk(root).records(),
+        ));
         ranges.sort();
         assert!(ranges.windows(2).all(|w| w[0].1 <= w[1].0));
-        // Fill the arena, then ask for more at a later frame: old chunks are evicted, their space
-        // usable only once their frame completes.
         for f in 3..20u64 {
             let _ = r.plan(&cloud, usize::MAX, f, 2);
         }
         assert!(r.used_records() <= biggest * 4);
         let evicted_before = r.resident_count();
         r.frames_completed(100);
-        let more: Vec<u32> = (0..cloud.header.n_chunks).filter(|&c| !r.is_resident(c)).take(3).collect();
+        let more: Vec<u32> = (0..cloud.header.n_chunks)
+            .filter(|&c| !r.is_resident(c))
+            .take(3)
+            .collect();
         r.request(&more);
         let _ = r.plan(&cloud, usize::MAX, 200, 2);
         assert!(r.is_resident(root), "the root is never evicted");
@@ -325,7 +389,14 @@ mod tests {
 
     #[test]
     fn a_forgotten_chunk_frees_its_slot_after_its_frame() {
-        let cloud = SplatCloud::from_bytes(&build(random_cloud(20_000, 9), &BuildOptions { leaf_max: 512, max_depth: 21 })).unwrap();
+        let cloud = SplatCloud::from_bytes(&build(
+            random_cloud(20_000, 9),
+            &BuildOptions {
+                leaf_max: 512,
+                max_depth: 21,
+            },
+        ))
+        .unwrap();
         let root = cloud.root();
         let kids: Vec<u32> = cloud.chunk(root).children().collect();
         let mut r = Residency::new(&cloud, u32::MAX / 2, 3);
@@ -340,7 +411,6 @@ mod tests {
         assert!(!r.free_slots.contains(&slot), "frame 5 may still read it");
         r.frames_completed(5);
         assert!(r.free_slots.contains(&slot));
-        // The root is never forgotten.
         r.forget(root, 6);
         assert!(r.is_resident(root));
     }

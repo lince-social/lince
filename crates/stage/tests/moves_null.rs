@@ -55,11 +55,17 @@ struct Rig {
 }
 
 impl Rig {
-    fn call<R: Send + 'static>(&mut self, f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static) -> R {
+    fn call<R: Send + 'static>(
+        &mut self,
+        f: impl FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
+    ) -> R {
         let (tx, rx) = mpsc::channel();
-        self.calls.lock().expect("calls").push_back(Box::new(move |s| {
-            let _ = tx.send(f(s));
-        }));
+        self.calls
+            .lock()
+            .expect("calls")
+            .push_back(Box::new(move |s| {
+                let _ = tx.send(f(s));
+            }));
         rustix::io::write(&self.kick, &1u64.to_ne_bytes()).expect("kick");
         rx.recv_timeout(PATIENCE).expect("the Stage ran the call")
     }
@@ -84,14 +90,22 @@ impl Rig {
     /// Runs `cmd` as a button would (`ShellRequest::Command`).
     fn command(&mut self, cmd: u32) {
         self.turn += 1;
-        let txn = Box::new(Txn { turn: self.turn, shell: vec![ShellRequest::Command { command: cmd }], ..Default::default() });
+        let txn = Box::new(Txn {
+            turn: self.turn,
+            shell: vec![ShellRequest::Command { command: cmd }],
+            ..Default::default()
+        });
         self.content.txn_tx.send(txn);
         self.content.txn_tx.flush();
     }
 
     fn send(&mut self, req: ShellRequest) {
         self.turn += 1;
-        self.content.txn_tx.send(Box::new(Txn { turn: self.turn, shell: vec![req], ..Default::default() }));
+        self.content.txn_tx.send(Box::new(Txn {
+            turn: self.turn,
+            shell: vec![req],
+            ..Default::default()
+        }));
         self.content.txn_tx.flush();
     }
 
@@ -126,7 +140,10 @@ impl Rig {
     /// The rows view `view` shows, after a frame composed for this call.
     fn shown(&mut self, view: u32) -> Vec<u32> {
         self.stage.send(StageCtl::Redraw { output: 0 });
-        self.stage.probe(view).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default()
+        self.stage
+            .probe(view)
+            .map(|p| p.visible.iter().map(|v| v.0).collect())
+            .unwrap_or_default()
     }
 
     fn wait_shown(&mut self, view: u32, what: &str, ok: impl Fn(&[u32]) -> bool) {
@@ -136,7 +153,10 @@ impl Rig {
             if ok(&rows) {
                 return;
             }
-            assert!(Instant::now() < deadline, "{what}: view {view} shows {rows:?}");
+            assert!(
+                Instant::now() < deadline,
+                "{what}: view {view} shows {rows:?}"
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -148,38 +168,67 @@ impl Rig {
 fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
-    let fd = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd");
+    let fd = rustix::event::eventfd(
+        0,
+        rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+    )
+    .expect("eventfd");
     let kick = fd.try_clone().expect("dup");
     let calls: Arc<Mutex<VecDeque<Call>>> = Arc::default();
-    let ext = CallExt { fd, calls: calls.clone() };
+    let ext = CallExt {
+        fd,
+        calls: calls.clone(),
+    };
     let pids = [Pid::generate(), Pid::generate(), Pid::generate()];
     let ws_pids = [Pid::generate(), Pid::generate(), Pid::generate()];
-    let (stage, _grants, (items, spaces)) = spawn_null_with(NullStageConfig::default(), ends, move |s| {
-        let spaces = [s.add_workspace(), s.add_workspace(), s.add_workspace()];
-        let v = s.add_view(0, spaces[0]);
-        s.set_camera(v, [0.0, 0.0], 1.0);
-        s.set_workspace_order(&spaces);
-        for (k, &w) in spaces.iter().enumerate() {
-            s.set_workspace_pid(w, ws_pids[k]);
-        }
-        let item = |s: &mut Stage<NullHost>, x: f64| s.add_item(spaces[0], Pose::flat(x, 0.0), [60.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item");
-        let items = [item(s, -200.0), item(s, 0.0), item(s, 200.0)];
-        s.set_item_pid(items[0], pids[0]);
-        s.set_item_pid(items[2], pids[2]);
-        ((items, spaces), ext)
-    })
-    .expect("stage");
-    (Rig { stage, content, calls, kick, turn: 0 }, items, spaces, [ws_pids[1], pids[0], pids[2]])
+    let (stage, _grants, (items, spaces)) =
+        spawn_null_with(NullStageConfig::default(), ends, move |s| {
+            let spaces = [s.add_workspace(), s.add_workspace(), s.add_workspace()];
+            let v = s.add_view(0, spaces[0]);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_order(&spaces);
+            for (k, &w) in spaces.iter().enumerate() {
+                s.set_workspace_pid(w, ws_pids[k]);
+            }
+            let item = |s: &mut Stage<NullHost>, x: f64| {
+                s.add_item(
+                    spaces[0],
+                    Pose::flat(x, 0.0),
+                    [60.0, 30.0, 0.0],
+                    0xFF20_2020,
+                    Authority::Authored,
+                )
+                .expect("item")
+            };
+            let items = [item(s, -200.0), item(s, 0.0), item(s, 200.0)];
+            s.set_item_pid(items[0], pids[0]);
+            s.set_item_pid(items[2], pids[2]);
+            ((items, spaces), ext)
+        })
+        .expect("stage");
+    (
+        Rig {
+            stage,
+            content,
+            calls,
+            kick,
+            turn: 0,
+        },
+        items,
+        spaces,
+        [ws_pids[1], pids[0], pids[2]],
+    )
 }
 
 #[test]
 fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not() {
     let (mut r, [e1, e2, e3], [a, b, c], [b_pid, e1_pid, e3_pid]) = start();
     let to_b = command::move_to_workspace(1);
-    // Nothing selected and no keyboard: nothing to move.
     r.command(to_b);
-    assert_eq!(r.refused(to_b), "Select an item to move it to another workspace.");
-    // Past the order's end, and where it is already.
+    assert_eq!(
+        r.refused(to_b),
+        "Select an item to move it to another workspace."
+    );
     r.focus(e1);
     let past = command::move_to_workspace(5);
     r.command(past);
@@ -187,46 +236,82 @@ fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not
     let to_a = command::move_to_workspace(0);
     r.command(to_a);
     assert_eq!(r.refused(to_a), "Already in workspace 1.");
-    // To B: the Program gets the move, with the ids it saves through.
     r.command(to_b);
     let m = r.take_move();
-    assert_eq!(m, WorkspaceMove { command: to_b, to: b, to_pid: Some(b_pid), placements: vec![MovedPlacement { what: Moved::Item(e1), pid: Some(e1_pid) }] });
-    // Refused by the scene: Content hears why, and nothing moved.
+    assert_eq!(
+        m,
+        WorkspaceMove {
+            command: to_b,
+            to: b,
+            to_pid: Some(b_pid),
+            placements: vec![MovedPlacement {
+                what: Moved::Item(e1),
+                pid: Some(e1_pid)
+            }]
+        }
+    );
     let reason = "a room's member stays in the room's workspace";
     r.call(move |s| s.refuse_command(to_b, reason));
     assert_eq!(r.refused(to_b), reason);
     r.wait_shown(0, "E1 still in A", |rows| rows.contains(&0));
-    // Saved: the Stage carries it out — E1 leaves A, with the keyboard.
     r.call(move |s| s.carry_out_workspace_move(&m));
-    r.wait_shown(0, "E1 left A", |rows| !rows.contains(&0) && rows.contains(&1));
+    r.wait_shown(0, "E1 left A", |rows| {
+        !rows.contains(&0) && rows.contains(&1)
+    });
     let deadline = Instant::now() + PATIENCE;
     loop {
         let (tx, rx) = mpsc::channel();
-        r.stage.send(StageCtl::HitProbe { item: e1, reply: tx });
-        if rx.recv_timeout(PATIENCE).expect("probe").focus_item.is_none() {
+        r.stage.send(StageCtl::HitProbe {
+            item: e1,
+            reply: tx,
+        });
+        if rx
+            .recv_timeout(PATIENCE)
+            .expect("probe")
+            .focus_item
+            .is_none()
+        {
             break;
         }
-        assert!(Instant::now() < deadline, "the keyboard let go of what left the view");
+        assert!(
+            Instant::now() < deadline,
+            "the keyboard let go of what left the view"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: b }));
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
+        view: 0,
+        workspace: b,
+    }));
     r.wait_shown(0, "E1 in B", |rows| rows == [0]);
-    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: a }));
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
+        view: 0,
+        workspace: a,
+    }));
     r.wait_shown(0, "back in A", |rows| rows.contains(&1));
-    // An element with no id moves for this run only; one gone before the move is carried out is
-    // skipped.
     r.focus(e2);
     r.command(to_b);
     let m = r.take_move();
-    assert_eq!(m.placements, vec![MovedPlacement { what: Moved::Item(e2), pid: None }]);
+    assert_eq!(
+        m.placements,
+        vec![MovedPlacement {
+            what: Moved::Item(e2),
+            pid: None
+        }]
+    );
     r.send(ShellRequest::Remove { items: vec![e2] });
     r.wait_shown(0, "E2 removed", |rows| !rows.contains(&1));
     r.call(move |s| s.carry_out_workspace_move(&m));
-    // A pinned element goes into the destination's screen layer with its pin.
-    r.send(ShellRequest::Pin { item: e3, pin: Some(ScreenPin::at([20.0, 30.0])) });
+    r.send(ShellRequest::Pin {
+        item: e3,
+        pin: Some(ScreenPin::at([20.0, 30.0])),
+    });
     let box_of = |r: &mut Rig| {
         let (tx, rx) = mpsc::channel();
-        r.stage.send(StageCtl::ItemBox { item: e3, reply: tx });
+        r.stage.send(StageCtl::ItemBox {
+            item: e3,
+            reply: tx,
+        });
         rx.recv_timeout(PATIENCE).expect("reply")
     };
     let deadline = Instant::now() + PATIENCE;
@@ -238,12 +323,28 @@ fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not
     let to_c = command::move_to_workspace(2);
     r.command(to_c);
     let m = r.take_move();
-    assert_eq!((m.to, m.placements.clone()), (c, vec![MovedPlacement { what: Moved::Item(e3), pid: Some(e3_pid) }]));
+    assert_eq!(
+        (m.to, m.placements.clone()),
+        (
+            c,
+            vec![MovedPlacement {
+                what: Moved::Item(e3),
+                pid: Some(e3_pid)
+            }]
+        )
+    );
     r.call(move |s| s.carry_out_workspace_move(&m));
     r.wait_shown(1, "A's screen layer let it go", |rows| !rows.contains(&2));
-    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: c }));
+    r.stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
+        view: 0,
+        workspace: c,
+    }));
     r.wait_shown(1, "C's screen layer shows it", |rows| rows == [2]);
-    assert_eq!(box_of(&mut r), Some(([80.0, 60.0], [120.0, 60.0])), "at its pin");
+    assert_eq!(
+        box_of(&mut r),
+        Some(([80.0, 60.0], [120.0, 60.0])),
+        "at its pin"
+    );
     let report = r.stage.stop().expect("clean stop");
     assert_eq!(report.counters.requests_ignored, 0);
 }

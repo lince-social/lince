@@ -69,9 +69,9 @@ impl DirtyRanges {
             if slot >= s && slot < e {
                 return;
             }
-            // Extending the hinted range by one is safe when it does not come within the merge
-            // gap of its successor.
-            if slot == e && (self.hint + 1 == self.n || self.r[self.hint + 1].0 >= slot + 1 + MERGE_GAP) {
+            if slot == e
+                && (self.hint + 1 == self.n || self.r[self.hint + 1].0 >= slot + 1 + MERGE_GAP)
+            {
                 self.r[self.hint].1 = e + 1;
                 return;
             }
@@ -90,11 +90,9 @@ impl DirtyRanges {
         let mut placed: Option<usize> = None;
         for &(s, e) in &self.r[..self.n] {
             if e.saturating_add(MERGE_GAP) <= lo {
-                // Entirely before, and not close.
                 tmp[n] = (s, e);
                 n += 1;
             } else if hi.saturating_add(MERGE_GAP) <= s {
-                // Entirely after, and not close: the new range goes in front of it.
                 if placed.is_none() {
                     tmp[n] = (lo, hi);
                     placed = Some(n);
@@ -103,7 +101,6 @@ impl DirtyRanges {
                 tmp[n] = (s, e);
                 n += 1;
             } else {
-                // Overlapping or close: absorb.
                 lo = lo.min(s);
                 hi = hi.max(e);
             }
@@ -117,7 +114,6 @@ impl DirtyRanges {
             }
         };
         if n > MAX_DIRTY_RANGES {
-            // Over the cap: merge the two neighbours with the smallest gap.
             let mut best = 0;
             let mut best_gap = u32::MAX;
             for k in 0..n - 1 {
@@ -187,7 +183,14 @@ pub struct Regions {
 
 impl Default for Regions {
     fn default() -> Self {
-        Regions { r: [CopyRegion { src: 0, dst: 0, len: 0 }; MAX_DIRTY_RANGES], n: 0 }
+        Regions {
+            r: [CopyRegion {
+                src: 0,
+                dst: 0,
+                len: 0,
+            }; MAX_DIRTY_RANGES],
+            n: 0,
+        }
     }
 }
 
@@ -224,7 +227,17 @@ impl<T: Pod> Table<T> {
     /// `fill` is the value of never-written slots. `alloc` hands out slots in
     /// `[alloc_base, alloc_limit)`.
     pub fn new(id: TableId, fill: T, alloc_base: u32, alloc_limit: u32) -> Self {
-        Table { id, shadow: Vec::new(), fill, dirty: DirtyRanges::default(), alloc_limit, alloc_base, next: alloc_base, free: Vec::new(), retire: VecDeque::new() }
+        Table {
+            id,
+            shadow: Vec::new(),
+            fill,
+            dirty: DirtyRanges::default(),
+            alloc_limit,
+            alloc_base,
+            next: alloc_base,
+            free: Vec::new(),
+            retire: VecDeque::new(),
+        }
     }
 
     pub fn id(&self) -> TableId {
@@ -255,7 +268,8 @@ impl<T: Pod> Table<T> {
 
     /// Reserves shadow capacity so that writes up to `slots` do not reallocate.
     pub fn reserve(&mut self, slots: u32) {
-        self.shadow.reserve((slots as usize).saturating_sub(self.shadow.len()));
+        self.shadow
+            .reserve((slots as usize).saturating_sub(self.shadow.len()));
     }
 
     /// `table.shadow[slot] = value; table.dirty.add(slot)`.
@@ -263,7 +277,6 @@ impl<T: Pod> Table<T> {
     pub fn write(&mut self, slot: u32, value: T) {
         let i = slot as usize;
         if i >= self.shadow.len() {
-            // Growth: the new tail is fill values and must reach the GPU too.
             let old = self.shadow.len() as u32;
             self.shadow.resize(i + 1, self.fill);
             self.dirty.add_range(old, slot + 1);
@@ -338,7 +351,11 @@ impl<T: Pod> Table<T> {
         for &(s, e) in self.dirty.ranges() {
             let bytes = bytemuck::cast_slice::<T, u8>(&self.shadow[s as usize..e as usize]);
             let src = sink.push_bytes(bytes, 16)?;
-            out.r[out.n] = CopyRegion { src, dst: s as u64 * size as u64, len: bytes.len() as u32 };
+            out.r[out.n] = CopyRegion {
+                src,
+                dst: s as u64 * size as u64,
+                len: bytes.len() as u32,
+            };
             out.n += 1;
         }
         self.dirty.clear();
@@ -366,17 +383,33 @@ mod tests {
         let mut t: Table<u32> = Table::new(TableId::Curves, 0, 0, 0);
         t.write(200, 9);
         let mut dst = vec![0xAAu8; t.required_bytes() as usize];
-        assert_eq!(t.flush_into(&mut dst), Some(201), "the growth: every slot up to 200, filled");
+        assert_eq!(
+            t.flush_into(&mut dst),
+            Some(201),
+            "the growth: every slot up to 200, filled"
+        );
         dst.fill(0xAA);
         t.write(2, 7);
         t.write(199, 5);
-        assert_eq!(t.flush_into(&mut dst), Some(2), "two far apart ranges, one slot each");
+        assert_eq!(
+            t.flush_into(&mut dst),
+            Some(2),
+            "two far apart ranges, one slot each"
+        );
         let words: &[u32] = bytemuck::cast_slice(&dst);
         assert_eq!((words[2], words[199]), (7, 5));
-        assert_eq!((words[0], words[100], words[200]), (0xAAAA_AAAA, 0xAAAA_AAAA, 0xAAAA_AAAA), "slots not written since the last flush keep what the buffer held");
+        assert_eq!(
+            (words[0], words[100], words[200]),
+            (0xAAAA_AAAA, 0xAAAA_AAAA, 0xAAAA_AAAA),
+            "slots not written since the last flush keep what the buffer held"
+        );
         assert!(t.dirty().is_empty());
         t.write(3, 1);
-        assert_eq!(t.flush_into(&mut dst[..8]), None, "too short: nothing written");
+        assert_eq!(
+            t.flush_into(&mut dst[..8]),
+            None,
+            "too short: nothing written"
+        );
         assert!(!t.dirty().is_empty(), "still dirty");
     }
 
@@ -393,11 +426,11 @@ mod tests {
     fn close_ranges_merge_and_far_ranges_stay() {
         let mut d = DirtyRanges::default();
         d.add(10);
-        d.add(10 + 63); // gap of 62 slots: closer than 64, merges
+        d.add(10 + 63);
         assert_eq!(d.ranges(), &[(10, 74)]);
-        d.add(74 + 64); // gap of exactly 64: stays separate
+        d.add(74 + 64);
         assert_eq!(d.ranges(), &[(10, 74), (138, 139)]);
-        d.add(100); // bridges both
+        d.add(100);
         assert_eq!(d.ranges(), &[(10, 139)]);
         check_invariants(&d);
     }
@@ -410,15 +443,17 @@ mod tests {
             check_invariants(&d);
         }
         assert_eq!(d.ranges().len(), MAX_DIRTY_RANGES);
-        // Everything marked is still covered.
         for k in 0..20u32 {
-            assert!(d.ranges().iter().any(|&(s, e)| k * 1000 >= s && k * 1000 < e));
+            assert!(
+                d.ranges()
+                    .iter()
+                    .any(|&(s, e)| k * 1000 >= s && k * 1000 < e)
+            );
         }
     }
 
     #[test]
     fn every_marked_slot_is_covered_random() {
-        // Deterministic pseudo-random walk; compare against a bitmap.
         let mut state = 0x2545_F491_4F6C_DD1Du64;
         let mut next = || {
             state ^= state << 13;
@@ -445,7 +480,12 @@ mod tests {
             }
             for (s, &m) in marked.iter().enumerate() {
                 if m {
-                    assert!(d.ranges().iter().any(|&(a, b)| (s as u32) >= a && (s as u32) < b), "slot {s} lost");
+                    assert!(
+                        d.ranges()
+                            .iter()
+                            .any(|&(a, b)| (s as u32) >= a && (s as u32) < b),
+                        "slot {s} lost"
+                    );
                 }
             }
         }
@@ -463,7 +503,6 @@ mod tests {
         assert_eq!(regions.bytes(), 400);
         assert!(t.dirty().is_empty());
 
-        // H1 shape: one contiguous run of changed slots is one region.
         t.write(40, 7);
         t.write(41, 8);
         let regions = t.flush(&mut sink).unwrap();
@@ -473,7 +512,6 @@ mod tests {
         let staged = &sink.0[r[0].src as usize..r[0].src as usize + 8];
         assert_eq!(bytemuck::cast_slice::<u8, u32>(staged), &[7, 8]);
 
-        // Nothing changed: nothing staged.
         let before = sink.0.len();
         assert_eq!(t.flush(&mut sink).unwrap().as_slice().len(), 0);
         assert_eq!(sink.0.len(), before);
@@ -484,10 +522,17 @@ mod tests {
         let mut t: Table<u32> = Table::new(TableId::ExactBase, u32::MAX, 0, 1024);
         t.write(2, 5);
         assert_eq!(t.len(), 3);
-        assert_eq!((t.get(0), t.get(1), t.get(2), t.get(99)), (u32::MAX, u32::MAX, 5, u32::MAX));
+        assert_eq!(
+            (t.get(0), t.get(1), t.get(2), t.get(99)),
+            (u32::MAX, u32::MAX, 5, u32::MAX)
+        );
         let mut sink = VecSink::default();
         let regions = t.flush(&mut sink).unwrap();
-        assert_eq!(regions.bytes(), 12, "the fill values of slots 0 and 1 must reach the GPU");
+        assert_eq!(
+            regions.bytes(),
+            12,
+            "the fill values of slots 0 and 1 must reach the GPU"
+        );
     }
 
     #[test]

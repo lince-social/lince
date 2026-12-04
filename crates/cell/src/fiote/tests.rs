@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: mod entry, mod handoff, mod intake, mod live_voice.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 113, 117, 129, 427, 433, 685, 688, 1184, 1386, 1558, 1563, 1829, 2099, 2172, 2177, 2206,
-//   2321, 2345, 2394, 2508, 2803, 2917, 3056, 3070, 3314.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 316.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 588, 803,
-//   838, 884, 929, 1001, 1940, 3291, 3359.
 
 use super::*;
 use fiote::provider::{Reply, ToolCall, ToolDefinition};
@@ -49,9 +41,7 @@ async fn physical_workspace_requests_use_existing_fiote_conversations_and_exact_
     let photo = nucleus::message::MessagePart::Attachment {
         name: "Requested camera frame.png".into(),
         mime_type: "image/png".into(),
-        data: BASE64_STANDARD.encode(include_bytes!(
-            "../../tests/fixtures/fiote/photo.png"
-        )),
+        data: BASE64_STANDARD.encode(include_bytes!("../../tests/fixtures/fiote/photo.png")),
     };
     let image_turn = host
         .start_physical_request_with_content(
@@ -764,22 +754,49 @@ async fn the_live_digest_moves_with_changes_and_not_with_reads() {
     let (host, _script, _root, record, thread) = fixture(false).await;
     let rest = host.live_digest(&record).await;
     for request in [
-        Request::Inspect { record: record.clone() },
-        Request::InspectDashboard { record: record.clone() },
-        Request::InspectThread { thread: thread.clone() },
+        Request::Inspect {
+            record: record.clone(),
+        },
+        Request::InspectDashboard {
+            record: record.clone(),
+        },
+        Request::InspectThread {
+            thread: thread.clone(),
+        },
         Request::Directory,
     ] {
         host.handle(request).await.unwrap();
     }
-    assert_eq!(host.live_digest(&record).await, rest, "a read changed the digest");
-    host.handle(Request::Behavior { record: record.clone(), prompt_parent: None, run_assigned: false })
-        .await
-        .unwrap();
+    assert_eq!(
+        host.live_digest(&record).await,
+        rest,
+        "a read changed the digest"
+    );
+    host.handle(Request::Behavior {
+        record: record.clone(),
+        prompt_parent: None,
+        run_assigned: false,
+    })
+    .await
+    .unwrap();
     let changed = host.live_digest(&record).await;
-    assert_ne!(changed, rest, "a request that changes something leaves the digest");
+    assert_ne!(
+        changed, rest,
+        "a request that changes something leaves the digest"
+    );
     let (stop, _) = watch::channel(false);
-    host.running.lock().await.insert(thread.clone(), Running { record: record.clone(), stop });
-    assert_ne!(host.live_digest(&record).await, changed, "a run leaves the digest");
+    host.running.lock().await.insert(
+        thread.clone(),
+        Running {
+            record: record.clone(),
+            stop,
+        },
+    );
+    assert_ne!(
+        host.live_digest(&record).await,
+        changed,
+        "a run leaves the digest"
+    );
     host.running.lock().await.remove(&thread);
     assert_eq!(host.live_digest(&record).await, changed);
 }
@@ -2838,10 +2855,17 @@ async fn assignment_starts_one_visible_session_and_survives_restart_without_repl
         "where": [{"uid_eq":record}],
         "fields": ["uid", "threads"],
         "include": {"threads":{"fiote_sessions":true}},
-    })).unwrap();
-    let projected = protein::execute(&host.engine.store, &dashboard).await.unwrap();
-    let tab = projected[0]["threads"].as_array().unwrap().iter()
-        .find(|tab| tab["uid"] == tasks[0].thread).unwrap();
+    }))
+    .unwrap();
+    let projected = protein::execute(&host.engine.store, &dashboard)
+        .await
+        .unwrap();
+    let tab = projected[0]["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tab| tab["uid"] == tasks[0].thread)
+        .unwrap();
     assert_eq!(tab["task_uid"], task);
     assert_eq!(tab["task_title"], "Assigned task");
     let opened = host
@@ -3559,11 +3583,14 @@ async fn subscription_sse_runs_lince_tools_and_retains_the_exchange_for_the_next
 async fn a_resting_assignment_worker_reads_a_new_fact_within_a_second() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let directory = tempfile::tempdir().unwrap();
-    let host = Arc::new(Host::open(engine.clone(), directory.path().join("settings")).await.unwrap());
+    let host = Arc::new(
+        Host::open(engine.clone(), directory.path().join("settings"))
+            .await
+            .unwrap(),
+    );
     let worker = host.spawn_assignments();
     let queue = directory.path().join("settings").join("assignments.json");
     let modified = || std::fs::metadata(&queue).and_then(|m| m.modified()).ok();
-    // The first pass reads the facts that exist; then the worker rests.
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     let rested = modified();
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;

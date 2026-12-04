@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod claims, mod recipes, fn inspect_original_outcomes.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use super::*;
 use nucleus::DecimalValue;
@@ -160,8 +158,10 @@ pub(super) async fn inspect_original_outcomes(
     assert_eq!(before, after);
     claims::check_publisher_amount_against_original_receipts(reader, person, &query, analysis)
         .await;
-    recipes::automatic_summary_uses_public_receiver_evidence(reader, person, &query, analysis, original)
-        .await;
+    recipes::automatic_summary_uses_public_receiver_evidence(
+        reader, person, &query, analysis, original,
+    )
+    .await;
     let mut weighted = query.clone();
     weighted.weights.need_linked_receiver = DecimalValue::parse_inferred("0.25").unwrap();
     let result = reader

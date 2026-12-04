@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: fn output, fn run, fn run_with_timeout, struct CommandGroup.
-// BeautifulRust (baseline lines):
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 31, 110.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 11, 96.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 98, 99.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 31, 110.
 
 use std::{sync::OnceLock, time::Duration};
 
@@ -93,8 +84,6 @@ async fn run_with_timeout(
             command
         }
     };
-    // The host's say over the child's environment (`set_child_env`), first: what follows is the
-    // runner's own and wins.
     if let Some(hook) = CHILD_ENV.get() {
         hook(command.as_std_mut());
     }
@@ -202,7 +191,12 @@ mod tests {
                 .stderr
                 .contains("exceeded")
         );
-        assert!(run(&shell("yes x"), None, false).await.stderr.contains("64 KiB"));
+        assert!(
+            run(&shell("yes x"), None, false)
+                .await
+                .stderr
+                .contains("64 KiB")
+        );
         let response = run(
             &Command::Process {
                 program: "printf".into(),
@@ -218,8 +212,6 @@ mod tests {
 
     #[tokio::test]
     async fn the_hosts_hook_reaches_every_child_and_the_runners_own_settings_win() {
-        // One hook for the whole test process (the first stays). It adds a variable no other test
-        // reads and one the runner sets itself, so the other tests' children are as they were.
         fn mark(command: &mut std::process::Command) {
             command
                 .env("LINCE_RUNNER_CHILD_ENV_TEST", "set")

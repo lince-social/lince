@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: struct ShareChange, fn parse, fn selected, const TOUCHED_PER_PASS.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 173.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 64.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 20, 42, 94, 160, 179, 217, 251, 269.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   5, 6, 7, 11, 16, 20, 42, 94, 160, 179, 198, 199, 200, 204, 217, 233, 234, 235, 236, 237, 238,
-//   242, 251, 269.
 
 use crate::{Engine, EngineError};
 use std::collections::HashSet;
@@ -112,7 +102,9 @@ pub async fn reconcile_contact(
         return Ok(ShareChange::default());
     };
     let pool = &engine.store.pool;
-    if let Some(seen) = contact.share_seen_seq && store::sync_ops::max_seq(pool).await? == seen {
+    if let Some(seen) = contact.share_seen_seq
+        && store::sync_ops::max_seq(pool).await? == seen
+    {
         return Ok(ShareChange::default());
     }
     let picked = store::contact_share::picked(pool, &contact.record_uid).await?;
@@ -251,11 +243,20 @@ pub struct Feed {
 }
 
 impl Feed {
-    // A previously delivered copy can be erased after it was hidden. The marker
-    // contains only the identity the recipient already holds.
-    pub(crate) fn held_deletion(&self, table: &str, uid: &str, field: &str, kind: &str, value: Option<&str>) -> bool {
-        table == "record" && kind == "tombstone" && field.is_empty() && value.is_none()
-            && self.held.contains(uid) && !self.moving_to_them.contains(uid)
+    pub(crate) fn held_deletion(
+        &self,
+        table: &str,
+        uid: &str,
+        field: &str,
+        kind: &str,
+        value: Option<&str>,
+    ) -> bool {
+        table == "record"
+            && kind == "tombstone"
+            && field.is_empty()
+            && value.is_none()
+            && self.held.contains(uid)
+            && !self.moving_to_them.contains(uid)
             && !self.awaiting_moves.contains(uid)
     }
 
@@ -279,7 +280,9 @@ pub async fn open_feed(
     };
     Ok(Feed {
         selection,
-        hidden: engine.outgoing_hidden_from_organ(&contact.record_uid).await?,
+        hidden: engine
+            .outgoing_hidden_from_organ(&contact.record_uid)
+            .await?,
         held: store::contact_share::held(pool, &contact.record_uid).await?,
         moving_to_them: store::record_move::to_contact(pool, &contact.record_uid).await?,
         awaiting_moves: store::record_move::waiting_for_contact(pool, &contact.record_uid).await?,
@@ -293,7 +296,8 @@ pub async fn feed_carries(
 ) -> Result<Option<Vec<String>>, EngineError> {
     let records = store::visibility::records_of_op(&engine.store.pool, &op.tbl, &op.uid).await?;
     if records.iter().any(|record| feed.hidden.contains(record))
-        && !feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref()) {
+        && !feed.held_deletion(&op.tbl, &op.uid, &op.field, &op.kind, op.value.as_deref())
+    {
         return Ok(None);
     }
     if records.is_empty() {
@@ -303,7 +307,9 @@ pub async fn feed_carries(
     let carried: Vec<String> = records
         .into_iter()
         .filter(|record| {
-            if feed.awaiting_moves.contains(record) { return false; }
+            if feed.awaiting_moves.contains(record) {
+                return false;
+            }
             if removes {
                 (feed.held.contains(record) || feed.sends(record))
                     && !feed.moving_to_them.contains(record)

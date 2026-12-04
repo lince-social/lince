@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: struct ContactEvaluation.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 142, 252, 261,
-//   303, 304, 305, 343, 353, 381, 399, 405, 406, 408.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 367.
-// - [Clippy probe: clippy::if_not_else] unnecessary boolean `not` operation. Sites 308.
-// - [Clippy probe: clippy::manual_let_else] this could be rewritten as `let...else`. Sites 326.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use crate::actions::ActionOutcome;
@@ -26,9 +17,9 @@ pub(super) struct ContactEvaluation {
     pub contexts: BTreeMap<Identity, IdentityContext>,
     pub proof_records: BTreeMap<nucleus::karma::CanonicalHash, String>,
     pub partial: bool,
-    pub custody_records:BTreeSet<String>,
-    pub bytes:usize,
-    pub events:usize,
+    pub custody_records: BTreeSet<String>,
+    pub bytes: usize,
+    pub events: usize,
 }
 
 impl Engine {
@@ -252,7 +243,15 @@ impl Engine {
         now: DateTime<Utc>,
     ) -> Result<ContactEvaluation, EngineError> {
         policy.validate().map_err(invalid)?;
-        let cached=self.local_custody_originals(person,actor,Some(nucleus::trust_analysis::serving::SourceKind::Contact),now.timestamp(),nucleus::trust_analysis::MAX_BYTES).await?;
+        let cached = self
+            .local_custody_originals(
+                person,
+                actor,
+                Some(nucleus::trust_analysis::serving::SourceKind::Contact),
+                now.timestamp(),
+                nucleus::trust_analysis::MAX_BYTES,
+            )
+            .await?;
         let started = tokio::time::Instant::now();
         let mut tx = self.store.pool.begin().await?;
         let reader = self
@@ -278,14 +277,17 @@ impl Engine {
         let mut failed = BTreeSet::new();
         let mut authority = BTreeMap::new();
         let mut bytes = cached.bytes;
-        let mut events=cached.events;
-        let mut custody_records=BTreeSet::new();
+        let mut events = cached.events;
+        let mut custody_records = BTreeSet::new();
         for (record, relation) in rows
             .into_iter()
             .take(nucleus::trust_analysis::MAX_DISCLOSURES)
         {
-            events+=1;
-            if events>nucleus::trust_analysis::MAX_DISCLOSURES {partial=true;break;}
+            events += 1;
+            if events > nucleus::trust_analysis::MAX_DISCLOSURES {
+                partial = true;
+                break;
+            }
             if boundary.as_ref() == Some(&relation) {
                 continue;
             }
@@ -398,28 +400,64 @@ impl Engine {
             });
         }
         for input in &cached.items {
-            let nucleus::trust_analysis::serving::Artifact::Contact(document)=input.artifact.as_ref()else{continue;};
-            let status=self.authenticate_contact_disclosure_on(&mut tx,document,now.timestamp()).await;
-            let accepted=matches!(status,Ok(IdentityAuthenticity::Accepted));
-            let mut readable=input.readable && self.contact_record_readable_on(&mut tx,&input.record,actor).await.is_ok();
-            let mut endpoints=Vec::new();
-            for identity in [&document.statement.issuer,&document.statement.contact] {
-                let mut context=self.contact_identity_context_on(&mut tx,identity,actor).await?;
-                context.known|=identity==&reader;
-                if !context.readable || context.blocked {readable=false;}
-                endpoints.push((identity.clone(),context));
+            let nucleus::trust_analysis::serving::Artifact::Contact(document) =
+                input.artifact.as_ref()
+            else {
+                continue;
+            };
+            let status = self
+                .authenticate_contact_disclosure_on(&mut tx, document, now.timestamp())
+                .await;
+            let accepted = matches!(status, Ok(IdentityAuthenticity::Accepted));
+            let mut readable = input.readable
+                && self
+                    .contact_record_readable_on(&mut tx, &input.record, actor)
+                    .await
+                    .is_ok();
+            let mut endpoints = Vec::new();
+            for identity in [&document.statement.issuer, &document.statement.contact] {
+                let mut context = self
+                    .contact_identity_context_on(&mut tx, identity, actor)
+                    .await?;
+                context.known |= identity == &reader;
+                if !context.readable || context.blocked {
+                    readable = false;
+                }
+                endpoints.push((identity.clone(), context));
             }
             if readable && accepted {
-                let additions=endpoints.iter().filter(|(identity,_)|!contexts.contains_key(identity)).count();
-                if contexts.len()+additions>nucleus::trust_analysis::MAX_IDENTITIES {partial=true;break;}
+                let additions = endpoints
+                    .iter()
+                    .filter(|(identity, _)| !contexts.contains_key(identity))
+                    .count();
+                if contexts.len() + additions > nucleus::trust_analysis::MAX_IDENTITIES {
+                    partial = true;
+                    break;
+                }
                 contexts.extend(endpoints);
-                proof_records.entry(document.statement.id().map_err(invalid)?).or_insert(input.record.clone());
+                proof_records
+                    .entry(document.statement.id().map_err(invalid)?)
+                    .or_insert(input.record.clone());
                 custody_records.insert(input.record.clone());
             }
-            checked.push(CheckedDisclosure {document:document.clone(),readable,authority_current:accepted});
+            checked.push(CheckedDisclosure {
+                document: document.clone(),
+                readable,
+                authority_current: accepted,
+            });
         }
-        if !cached.complete {checked.clear();}
-        for record in &custody_records {self.validate_local_custody_on(&mut tx,record,actor,nucleus::execution::now().timestamp()).await?;}
+        if !cached.complete {
+            checked.clear();
+        }
+        for record in &custody_records {
+            self.validate_local_custody_on(
+                &mut tx,
+                record,
+                actor,
+                nucleus::execution::now().timestamp(),
+            )
+            .await?;
+        }
         checked.retain(|proof| {
             proof
                 .document

@@ -84,29 +84,52 @@ pub struct Sub {
 
 impl super::Adapter {
     /// Opens computed subscription `sub` for `query` and computes its first result.
-    pub(super) fn computed_subscribe(&mut self, sub: SubId, query: Arc<dyn Query>, demand: &crate::bus::SubDemand) {
+    pub(super) fn computed_subscribe(
+        &mut self,
+        sub: SubId,
+        query: Arc<dyn Query>,
+        demand: &crate::bus::SubDemand,
+    ) {
         if query.reads_notices() && self.notices.is_none() {
             let changed = self.notices_changed.clone();
-            self.notices = Some(utils::diagnostics::Diagnostics::global().subscribe(move || {
-                let _ = changed.send(());
-            }));
+            self.notices = Some(
+                utils::diagnostics::Diagnostics::global().subscribe(move || {
+                    let _ = changed.send(());
+                }),
+            );
         }
         self.subs.insert(sub, b::Mirror::new());
         self.acked.remove(&sub);
-        self.computed.insert(sub, Sub { query, feed: b::Feed::new(super::translate::demand(demand)), result: None, epoch: 0, running: false, again: false });
+        self.computed.insert(
+            sub,
+            Sub {
+                query,
+                feed: b::Feed::new(super::translate::demand(demand)),
+                result: None,
+                epoch: 0,
+                running: false,
+                again: false,
+            },
+        );
         self.computed_compute(sub);
     }
 
     /// Computes a result on the Cell's runtime; one computation at a time per subscription.
     pub(super) fn computed_compute(&mut self, sub: SubId) {
-        let Some(c) = self.computed.get_mut(&sub) else { return };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return;
+        };
         if c.running {
             c.again = true;
             return;
         }
         c.running = true;
         c.epoch += 1;
-        let (engine, query, epoch) = (Arc::clone(&self.runtime.engine), Arc::clone(&c.query), c.epoch);
+        let (engine, query, epoch) = (
+            Arc::clone(&self.runtime.engine),
+            Arc::clone(&c.query),
+            c.epoch,
+        );
         let answers = self.computed_tx.clone();
         tokio::spawn(async move {
             let rows = query.rows(&engine).await;
@@ -116,13 +139,19 @@ impl super::Adapter {
 
     /// A computed result: offered to its feed, or the subscription closed with why.
     pub(super) fn computed_done(&mut self, (sub, epoch, rows): super::Computed) {
-        let Some(c) = self.computed.get_mut(&sub) else { return };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return;
+        };
         c.running = false;
         match rows {
             Ok(rows) => {
                 c.result = Some(b::ResultSet::new(Arc::new(rows), epoch));
                 self.computed_offer(sub);
-                if self.computed.get_mut(&sub).is_some_and(|c| std::mem::take(&mut c.again)) {
+                if self
+                    .computed
+                    .get_mut(&sub)
+                    .is_some_and(|c| std::mem::take(&mut c.again))
+                {
                     self.computed_compute(sub);
                 }
             }
@@ -130,7 +159,10 @@ impl super::Adapter {
                 self.computed.remove(&sub);
                 self.subs.remove(&sub);
                 super::count(&self.stats.closed, 1);
-                self.emit(Body::Closed { sub, reason: Arc::from(reason) });
+                self.emit(Body::Closed {
+                    sub,
+                    reason: Arc::from(reason),
+                });
             }
         }
     }
@@ -138,15 +170,20 @@ impl super::Adapter {
     /// Sends what a computed subscription's feed has for Content now: a snapshot, a delta, or
     /// nothing.
     pub(super) fn computed_offer(&mut self, sub: SubId) {
-        let Some(c) = self.computed.get_mut(&sub) else { return };
-        let Some(result) = c.result.as_ref() else { return };
-        let Some(out) = c.feed.offer(result) else { return };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return;
+        };
+        let Some(result) = c.result.as_ref() else {
+            return;
+        };
+        let Some(out) = c.feed.offer(result) else {
+            return;
+        };
         let id = sub.to_string();
         match out {
             b::Output::Snapshot(snapshot) => self.row_snapshot(&id, &snapshot),
             b::Output::Delta(delta) => {
                 if self.row_delta(&id, &delta).is_some() {
-                    // The adapter's replica did not follow its own feed: start again whole.
                     super::count(&self.stats.gaps, 1);
                     if let Some(c) = self.computed.get_mut(&sub) {
                         c.feed.resync();
@@ -159,7 +196,14 @@ impl super::Adapter {
 
     /// The computed subscriptions a change from the Cell may concern.
     pub(super) fn computed_due(&self, event: Event<'_>) -> Vec<SubId> {
-        self.computed.iter().filter(|(_, c)| c.query.concerns(&event, c.result.as_ref().map(|r| r.rows().as_slice()))).map(|(sub, _)| *sub).collect()
+        self.computed
+            .iter()
+            .filter(|(_, c)| {
+                c.query
+                    .concerns(&event, c.result.as_ref().map(|r| r.rows().as_slice()))
+            })
+            .map(|(sub, _)| *sub)
+            .collect()
     }
 
     /// A change from the Cell: the computed results it may concern are computed again.
@@ -171,7 +215,9 @@ impl super::Adapter {
 
     /// Content acknowledged revision `rev` of `sub`; false when `sub` is not computed here.
     pub(super) fn computed_ack(&mut self, sub: SubId, rev: u64) -> bool {
-        let Some(c) = self.computed.get_mut(&sub) else { return false };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return false;
+        };
         c.feed.acknowledge(rev);
         self.computed_offer(sub);
         true
@@ -179,7 +225,9 @@ impl super::Adapter {
 
     /// Content's new demand for `sub`; false when `sub` is not computed here.
     pub(super) fn computed_demand(&mut self, sub: SubId, demand: &crate::bus::SubDemand) -> bool {
-        let Some(c) = self.computed.get_mut(&sub) else { return false };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return false;
+        };
         c.feed.set_demand(super::translate::demand(demand));
         self.computed_offer(sub);
         true
@@ -187,7 +235,9 @@ impl super::Adapter {
 
     /// Content asked for `sub` whole again; false when `sub` is not computed here.
     pub(super) fn computed_resync(&mut self, sub: SubId) -> bool {
-        let Some(c) = self.computed.get_mut(&sub) else { return false };
+        let Some(c) = self.computed.get_mut(&sub) else {
+            return false;
+        };
         c.feed.resync();
         let again = c.query.remote();
         self.computed_offer(sub);

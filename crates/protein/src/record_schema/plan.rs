@@ -120,7 +120,6 @@ fn field_requires_body(field: &str) -> bool {
     ) && !AVAILABILITY_FIELDS.contains(&field)
 }
 
-// Include data is loaded independently of the Record body.
 pub(crate) fn requires_body(query: &Protein) -> bool {
     predicates_require_body(&query.filter)
         || query.aggregate.is_none()

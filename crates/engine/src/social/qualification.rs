@@ -1,19 +1,4 @@
 // non-lean-yet
-// Scope: mod resource_tiers, fn publication, fn host, fn
-//   sqlite_full_refuses_publication_without_partial_authority_and_retries_after_space_returns.
-// BeautifulRust (baseline lines):
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   11, 13.
-// - [review: §5 Panics] Resolve unwrap receivers and propagate or handle failure where reachable.
-//   Sites unwrap (25, 39, 67, 68, 73, 88).
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 302.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 263.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 331, 332, 333, 344.
-// - [Clippy probe: clippy::print_stdout] Check CLI, Cargo, fixture, or library output contract
-//   before changing output. Sites 355.
 
 use super::*;
 use std::{sync::Arc, time::Duration};
@@ -124,10 +109,13 @@ async fn sqlite_full_refuses_publication_without_partial_authority_and_retries_a
         connections.push(engine.store.pool.acquire().await.unwrap());
     }
     for connection in &mut connections {
-        store::sqlx::query(store::sqlx::AssertSqlSafe(format!("PRAGMA max_page_count={}", pages + 8)))
-            .execute(&mut **connection)
-            .await
-            .unwrap();
+        store::sqlx::query(store::sqlx::AssertSqlSafe(format!(
+            "PRAGMA max_page_count={}",
+            pages + 8
+        )))
+        .execute(&mut **connection)
+        .await
+        .unwrap();
     }
     drop(connections);
     loop {
@@ -159,10 +147,12 @@ async fn sqlite_full_refuses_publication_without_partial_authority_and_retries_a
     assert!(error.to_string().contains("full"), "{error}");
     for table in ["social_document", "social_posting_authority"] {
         assert_eq!(
-            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
-                .fetch_one(&engine.store.pool)
-                .await
-                .unwrap(),
+            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {table}"
+            )))
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap(),
             0
         );
     }
@@ -268,6 +258,7 @@ async fn sqlite_busy_refuses_intake_then_accepts_the_same_signed_document_after_
 
 #[tokio::test]
 async fn five_hundred_virtual_sources_cannot_overbook_the_cache_or_prevent_withdrawal() {
+    #[cfg(feature = "measure")]
     let started = std::time::Instant::now();
     let directory = tempfile::tempdir().unwrap();
     let engine = host(&directory.path().join("sources.sqlite")).await;
@@ -312,10 +303,12 @@ async fn five_hundred_virtual_sources_cannot_overbook_the_cache_or_prevent_withd
     assert!(admitted > 0 && admitted <= 100);
     for table in ["social_document", "social_posting_authority"] {
         assert_eq!(
-            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
-                .fetch_one(&engine.store.pool)
-                .await
-                .unwrap(),
+            store::sqlx::query_scalar::<_, i64>(store::sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {table}"
+            )))
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap(),
             admitted as i64
         );
     }
@@ -359,20 +352,23 @@ async fn five_hundred_virtual_sources_cannot_overbook_the_cache_or_prevent_withd
     .await
     .unwrap();
     assert!(results.iter().all(|row| row["document"]["id"] != old.id));
-    let pages: i64 = store::sqlx::query_scalar("PRAGMA page_count")
-        .fetch_one(&engine.store.pool)
-        .await
-        .unwrap();
-    let page_size: i64 = store::sqlx::query_scalar("PRAGMA page_size")
-        .fetch_one(&engine.store.pool)
-        .await
-        .unwrap();
-    let wal = std::fs::metadata(directory.path().join("sources.sqlite-wal"))
-        .map_or(0, |metadata| metadata.len());
-    println!(
-        "512 virtual sources/owners, 16 concurrent requests, {admitted} admitted posts within a 100-entry/1-MiB configuration, {} database bytes, {wal} WAL bytes, {:?} elapsed",
-        pages * page_size,
-        started.elapsed()
-    );
+    #[cfg(feature = "measure")]
+    {
+        let pages: i64 = store::sqlx::query_scalar("PRAGMA page_count")
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap();
+        let page_size: i64 = store::sqlx::query_scalar("PRAGMA page_size")
+            .fetch_one(&engine.store.pool)
+            .await
+            .unwrap();
+        let wal = std::fs::metadata(directory.path().join("sources.sqlite-wal"))
+            .map_or(0, |metadata| metadata.len());
+        println!(
+            "512 virtual sources/owners, 16 concurrent requests, {admitted} admitted posts within a 100-entry/1-MiB configuration, {} database bytes, {wal} WAL bytes, {:?} elapsed",
+            pages * page_size,
+            started.elapsed()
+        );
+    }
     engine.store.pool.close().await;
 }

@@ -11,6 +11,7 @@ description = "Media on the interface core: one media thread per source, frames 
 # Content never wait on anything here.
 
 [features]
+measure = ["lince-wire/measure", "lince-stage/measure"]
 # The system's devices: its audio outputs and inputs (`cpal`) and its cameras (`nokhwa`), behind
 # the traits of `audio::device` and `camera`. Off by default: tests and measurements use the null
 # devices and never open a real one; the Program turns it on.
@@ -32,6 +33,14 @@ image = { workspace = true, features = ["gif"] }
 lince-wire = { path = "../wire", features = ["test-clock"] }
 # Tests only: sources shown through the real Stage on its null host.
 lince-stage = { path = "../stage" }
+
+[[example]]
+name = "measure"
+required-features = ["measure"]
+
+[[example]]
+name = "measure_stage"
+required-features = ["measure"]
 
 [lints]
 workspace = true

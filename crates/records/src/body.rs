@@ -61,10 +61,12 @@ pub const TOO_LARGE: &str = "Description exceeds the transclusion size limit.";
 pub const OPEN_LINKED: &str = "Open linked source";
 pub const BAD_ASSET: &str = "Invalid description asset reference.";
 pub const BAD_DATA: &str = "Image could not be loaded: Invalid embedded image";
-pub const UNSUPPORTED_DATA: &str = "Image could not be loaded: Unsupported or oversized embedded image.";
+pub const UNSUPPORTED_DATA: &str =
+    "Image could not be loaded: Unsupported or oversized embedded image.";
 /// How many rendered diagrams are kept for blocks built again.
 const DIAGRAMS_KEPT: usize = 8;
-pub const TRANSCLUDE_HINT: &str = "Transclude a Record by UID or slug. Its current description appears read only.";
+pub const TRANSCLUDE_HINT: &str =
+    "Transclude a Record by UID or slug. Its current description appears read only.";
 pub const TRANSCLUDE_REFUSED: &str = "Enter a Record UID or slug.";
 pub const READ_ONLY: &str = "The description is read only or disconnected.";
 pub const TEXT_LIMIT: &str = "Description exceeds its text limit.";
@@ -81,7 +83,15 @@ pub fn clean(target: &str) -> &str {
 /// URL; anything with "/" or "\\"; starting with "."; ending ".lingua" or holding ".lingua#";
 /// starting "#".
 pub fn is_address(t: &str) -> bool {
-    t.contains('/') || t.contains('\\') || t.starts_with('.') || t.starts_with('#') || t.ends_with(".lingua") || t.contains(".lingua#") || ["http:", "https:", "file:"].iter().any(|s| t.starts_with(s))
+    t.contains('/')
+        || t.contains('\\')
+        || t.starts_with('.')
+        || t.starts_with('#')
+        || t.ends_with(".lingua")
+        || t.contains(".lingua#")
+        || ["http:", "https:", "file:"]
+            .iter()
+            .any(|s| t.starts_with(s))
 }
 
 /// The one lookup an item has at a time: the reference asked for, and its answer's query.
@@ -123,9 +133,13 @@ pub fn install(w: &mut World) -> Rc<Body> {
     let body = Rc::new(Body::default());
     w.set_ext(body.clone());
     let b = body.clone();
-    w.set_ext(Rc::new(markdown::OpenLink(Rc::new(move |w: &mut World, node, target: &str| open(w, &b, node, target)))));
+    w.set_ext(Rc::new(markdown::OpenLink(Rc::new(
+        move |w: &mut World, node, target: &str| open(w, &b, node, target),
+    ))));
     let b = body.clone();
-    w.set_ext(Rc::new(markdown::BlockHook(Rc::new(move |w: &mut World, row, block: &Block, look: &MdLook| build(w, &b, row, block, look)))));
+    w.set_ext(Rc::new(markdown::BlockHook(Rc::new(
+        move |w: &mut World, row, block: &Block, look: &MdLook| build(w, &b, row, block, look),
+    ))));
     body
 }
 
@@ -141,7 +155,12 @@ fn emit_record(w: &mut World, record: RecordId) {
 
 fn demand(w: &World, names: &[&str]) -> SubDemand {
     let fields: Arc<[FieldId]> = names.iter().filter_map(|f| w.schema.id(f)).collect();
-    SubDemand { live: true, window: 0..1, fields, keys_only: false }
+    SubDemand {
+        live: true,
+        window: 0..1,
+        fields,
+        keys_only: false,
+    }
 }
 
 /// A link was opened (DE32–DE38): an address goes to the Source view; a Record's identity or
@@ -157,14 +176,22 @@ pub fn open(w: &mut World, body: &Rc<Body>, node: NodeIdx, target: &str) {
     }
     let item = w.rows.item[node as usize];
     let made = body.lookups.get(w, item).is_none();
-    let lookup = body.lookups.get_or_make(w, item, |w| Lookup { sub: w.own_sub(), asked: w.signal(None) });
+    let lookup = body.lookups.get_or_make(w, item, |w| Lookup {
+        sub: w.own_sub(),
+        asked: w.signal(None),
+    });
     if made {
-        // The answer: the Record the reference names is opened, once.
         let (sub, asked) = (lookup.sub, lookup.asked);
         body.lookups.within(w, item, |w| {
             w.effect(move |w| {
                 let keys = w.sub_keys(sub);
-                if w.get(asked).is_none() || !w.store.subs.get(&sub).is_some_and(|s| s.rev > 0 || s.closed.is_some()) {
+                if w.get(asked).is_none()
+                    || !w
+                        .store
+                        .subs
+                        .get(&sub)
+                        .is_some_and(|s| s.rev > 0 || s.closed.is_some())
+                {
                     return;
                 }
                 let found = keys.first().map(|k| w.sub_record(sub, *k).unwrap_or(*k));
@@ -181,20 +208,72 @@ pub fn open(w: &mut World, body: &Rc<Body>, node: NodeIdx, target: &str) {
     w.unsubscribe(lookup.sub);
     w.set(lookup.asked, Some(Arc::from(t)));
     let d = demand(w, &["head"]);
-    w.open_query(item, lookup.sub, RecordQuery::Reference { text: t.into() }.to_query(), d);
+    w.open_query(
+        item,
+        lookup.sub,
+        RecordQuery::Reference { text: t.into() }.to_query(),
+        d,
+    );
 }
 
 fn note(w: &mut World, parent: NodeIdx, look: &MdLook, colour: u32, text: &str) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), TextStyle { colour, ..look.body }, text);
-    w.semantics(n, Semantics { role: Role::Label, name: Some(text.into()), ..Default::default() });
+    let n = w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        TextStyle {
+            colour,
+            ..look.body
+        },
+        text,
+    );
+    w.semantics(
+        n,
+        Semantics {
+            role: Role::Label,
+            name: Some(text.into()),
+            ..Default::default()
+        },
+    );
     n
 }
 
 fn frame(w: &mut World, row: NodeIdx, look: &MdLook, title: &str) -> NodeIdx {
-    let f = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: look.rule, radius: 4.0, ..Visual::NONE });
-    w.semantics(f, Semantics { role: Role::Group, name: Some(title.into()), ..Default::default() });
-    let t = w.label(f, LayoutStyle::default(), TextStyle { size: (look.body.size * 0.85).round(), colour: look.muted, ..look.body }, title);
-    w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+    let f = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0),
+        Visual {
+            border: 1.0,
+            border_colour: look.rule,
+            radius: 4.0,
+            ..Visual::NONE
+        },
+    );
+    w.semantics(
+        f,
+        Semantics {
+            role: Role::Group,
+            name: Some(title.into()),
+            ..Default::default()
+        },
+    );
+    let t = w.label(
+        f,
+        LayoutStyle::default(),
+        TextStyle {
+            size: (look.body.size * 0.85).round(),
+            colour: look.muted,
+            ..look.body
+        },
+        title,
+    );
+    w.semantics(
+        t,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
     f
 }
 
@@ -206,9 +285,9 @@ fn build(w: &mut World, body: &Rc<Body>, row: NodeIdx, block: &Block, look: &MdL
             true
         }
         BlockKind::Image { source } => picture(w, row, source, &block.text, look),
-        // A `wgsl` fence is a live shader preview where the Stage draws one (`shader_block`); else
-        // Content shows its source.
-        BlockKind::Code { lang: Some(lang) } if lang.eq_ignore_ascii_case("wgsl") => crate::shader_block::build(w, row, block.id, &block.text, look),
+        BlockKind::Code { lang: Some(lang) } if lang.eq_ignore_ascii_case("wgsl") => {
+            crate::shader_block::build(w, row, block.id, &block.text, look)
+        }
         BlockKind::Code { lang: Some(lang) } if lang.eq_ignore_ascii_case("mermaid") => {
             diagram(w, body, row, &block.text, look);
             true
@@ -221,11 +300,16 @@ fn build(w: &mut World, body: &Rc<Body>, row: NodeIdx, block: &Block, look: &MdL
 /// diagram…" until the worker answers, then the picture across the frame's width, or the failure
 /// with the source.
 fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look: &MdLook) {
-    use crate::diagram::{failure, render, Rendered, RENDERING};
+    use crate::diagram::{RENDERING, Rendered, failure, render};
     let f = frame(w, row, look, "Diagram");
     kit::tip(w, f, source);
     let look = *look;
-    let kept = body.diagrams.borrow().iter().find(|(s, _)| s == source).map(|(_, r)| r.clone());
+    let kept = body
+        .diagrams
+        .borrow()
+        .iter()
+        .find(|(s, _)| s == source)
+        .map(|(_, r)| r.clone());
     let out: Signal<Option<Rendered>> = w.signal(kept.clone());
     if kept.is_none() {
         let (src, b, key) = (source.clone(), body.clone(), source.clone());
@@ -240,7 +324,6 @@ fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look
                         drop(kept.remove(0));
                     }
                 }
-                // The block may be gone by now: its signal went with it.
                 if w.rt_ref().signal_alive(out.id) {
                     w.set(out, Some(rendered));
                 }
@@ -257,13 +340,32 @@ fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look
             }
             Some(Ok(png)) => {
                 let key = w.image_from_bytes(png);
-                let n = w.image(f, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, key, ImageFit::Contain);
-                w.semantics(n, Semantics { role: Role::Image, name: Some("Diagram".into()), ..Default::default() });
+                let n = w.image(
+                    f,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+                    Visual::NONE,
+                    key,
+                    ImageFit::Contain,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Image,
+                        name: Some("Diagram".into()),
+                        ..Default::default()
+                    },
+                );
             }
             Some(Err(why)) => {
                 for line in failure(&source, &why).split('\n') {
                     let t = w.mono_label(f, LayoutStyle::default(), look.mono, line);
-                    w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                    w.semantics(
+                        t,
+                        Semantics {
+                            role: Role::Label,
+                            ..Default::default()
+                        },
+                    );
                 }
             }
         });
@@ -275,14 +377,31 @@ fn diagram(w: &mut World, body: &Rc<Body>, row: NodeIdx, source: &Arc<str>, look
 fn picture(w: &mut World, row: NodeIdx, source: &str, alt: &str, look: &MdLook) -> bool {
     let source = source.trim();
     let fit = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit);
-    let named = |w: &mut World, n: NodeIdx, name: &str| w.semantics(n, Semantics { role: Role::Image, name: Some(name.into()), ..Default::default() });
+    let named = |w: &mut World, n: NodeIdx, name: &str| {
+        w.semantics(
+            n,
+            Semantics {
+                role: Role::Image,
+                name: Some(name.into()),
+                ..Default::default()
+            },
+        )
+    };
     if let Some(reference) = source.strip_prefix("asset:") {
-        // A drawing or picture stored with a Record (DE47): no frame.
-        let valid = reference.split_once('/').is_some_and(|(record, hash)| !record.is_empty() && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+        let valid = reference.split_once('/').is_some_and(|(record, hash)| {
+            !record.is_empty() && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        });
         if valid && let Some(drawing) = w.ext::<lince_component_hosts::DrawingAsset>() {
             (drawing.0)(w, row, source, alt);
         } else if valid {
-            let n = w.image_source(row, fit, Visual::NONE, source, ASSET_BYTES, ImageFit::Contain);
+            let n = w.image_source(
+                row,
+                fit,
+                Visual::NONE,
+                source,
+                ASSET_BYTES,
+                ImageFit::Contain,
+            );
             named(w, n, if alt.is_empty() { "Drawing" } else { alt });
         } else {
             note(w, row, look, kit::DANGER, BAD_ASSET);
@@ -304,23 +423,35 @@ fn picture(w: &mut World, row: NodeIdx, source: &str, alt: &str, look: &MdLook) 
         }
         return true;
     }
-    let scheme = source.split_once(':').map(|(s, _)| s).filter(|s| !s.is_empty() && s.len() > 1 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')));
+    let scheme = source.split_once(':').map(|(s, _)| s).filter(|s| {
+        !s.is_empty()
+            && s.len() > 1
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    });
     match scheme {
         Some(s) if s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https") => {
-            // An address with a user name or a password shows nothing (DE41).
-            let authority = source.split_once("://").map_or("", |(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(""));
+            let authority = source.split_once("://").map_or("", |(_, rest)| {
+                rest.split(['/', '?', '#']).next().unwrap_or("")
+            });
             if authority.is_empty() || authority.contains('@') {
                 return true;
             }
         }
         Some(s) if s.eq_ignore_ascii_case("file") => {}
-        // Another scheme shows nothing (DE41).
         Some(_) => return true,
         None if source.is_empty() => return true,
         None => {}
     }
     let f = frame(w, row, look, title);
-    let n = w.image_source(f, fit, Visual::NONE, source, PICTURE_BYTES, ImageFit::Contain);
+    let n = w.image_source(
+        f,
+        fit,
+        Visual::NONE,
+        source,
+        PICTURE_BYTES,
+        ImageFit::Contain,
+    );
     named(w, n, title);
     kit::tip(w, n, source);
     true
@@ -332,7 +463,13 @@ fn embedded(data: &str) -> Result<Arc<[u8]>, &'static str> {
     let (meta, payload) = data.split_once(',').ok_or(BAD_DATA)?;
     let mut parts = meta.split(';');
     let mime = parts.next().unwrap_or("").trim().to_ascii_lowercase();
-    if !parts.any(|p| p.trim().eq_ignore_ascii_case("base64")) || !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp") || payload.len() as u64 > PICTURE_BYTES / 3 * 4 + 4 {
+    if !parts.any(|p| p.trim().eq_ignore_ascii_case("base64"))
+        || !matches!(
+            mime.as_str(),
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+        )
+        || payload.len() as u64 > PICTURE_BYTES / 3 * 4 + 4
+    {
         return Err(UNSUPPORTED_DATA);
     }
     let mut out: Vec<u8> = Vec::with_capacity(payload.len() / 4 * 3);
@@ -364,10 +501,26 @@ fn embedded(data: &str) -> Result<Arc<[u8]>, &'static str> {
 /// A transclusion (DE57–DE68) under `row`.
 fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLook) {
     let item = w.rows.item[row as usize];
-    let col = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: look.rule, radius: 4.0, ..Visual::NONE });
-    w.semantics(col, Semantics { role: Role::Group, name: Some("Transclusion".into()), ..Default::default() });
+    let col = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0),
+        Visual {
+            border: 1.0,
+            border_colour: look.rule,
+            radius: 4.0,
+            ..Visual::NONE
+        },
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some("Transclusion".into()),
+            ..Default::default()
+        },
+    );
     let t: Arc<str> = Arc::from(clean(target));
-    // The Records above this one, the description's own first.
     let mut chain = body.chain.borrow().clone();
     if chain.is_empty() {
         chain.extend(body.roots.borrow().get(&item).copied());
@@ -385,7 +538,6 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
         return;
     }
     if is_address(&t) {
-        // A document or a file is the Source view's to show (DE60, DE62).
         note(w, col, &look, look.muted, &t);
         let (b, t2) = (body.clone(), t.clone());
         kit::button(w, col, OPEN_LINKED, move |w| open(w, &b, col, &t2));
@@ -398,32 +550,48 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
             *n = n.saturating_sub(1);
         }
     });
-    // Its data: the Record the reference names, then that Record's title and body, both live
-    // (DE60, DE63); the queries are the item's and end with these rows (DE68).
     let (find, shown) = (w.own_sub(), w.own_sub());
     let d = demand(w, &["head"]);
-    w.open_query(item, find, RecordQuery::Reference { text: t.clone() }.to_query(), d);
+    w.open_query(
+        item,
+        find,
+        RecordQuery::Reference { text: t.clone() }.to_query(),
+        d,
+    );
     w.on_cleanup(move |w| {
         w.unsubscribe(find);
         w.unsubscribe(shown);
     });
     let found = w.memo(move |w| {
         let keys = w.sub_keys(find);
-        let answered = w.store.subs.get(&find).is_some_and(|s| s.rev > 0 || s.closed.is_some());
+        let answered = w
+            .store
+            .subs
+            .get(&find)
+            .is_some_and(|s| s.rev > 0 || s.closed.is_some());
         answered.then(|| keys.first().map(|k| w.sub_record(find, *k).unwrap_or(*k)))
     });
     let (head, text) = (w.schema.id("head"), w.schema.id("body"));
     let body = body.clone();
     let asked: Cell<Option<RecordId>> = Cell::new(None);
-    // The Record's title and body are built again when either changes; its source card (SV65:
-    // its media reference, related sources and Records, declared controls — Insight's, hosted)
-    // stays under them, built once per Record so it asks the backend once.
     let outer = col;
-    let col = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-    let sources = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let col = w.node(
+        outer,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
+    let sources = w.node(
+        outer,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
     let above = chain.clone();
     w.effect(move |w| {
-        let Some(Some(record)) = w.read(found) else { return };
+        let Some(Some(record)) = w.read(found) else {
+            return;
+        };
         if above.contains(&record) {
             return;
         }
@@ -458,17 +626,24 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
             w.untrack(|w| w.open_query(item, shown, RecordQuery::Record { record }.to_query(), d));
         }
         let _ = w.sub_keys(shown);
-        let loaded = w.store.subs.get(&shown).is_some_and(|s| s.rev > 0 || s.closed.is_some());
-        let title = head.map(|f| w.cell(record, f).display()).filter(|s| !s.trim().is_empty());
+        let loaded = w
+            .store
+            .subs
+            .get(&shown)
+            .is_some_and(|s| s.rev > 0 || s.closed.is_some());
+        let title = head
+            .map(|f| w.cell(record, f).display())
+            .filter(|s| !s.trim().is_empty());
         let source = text.map(|f| w.cell(record, f).display());
         let mut inner = chain.clone();
         inner.push(record);
         let body = body.clone();
         let t = t.clone();
         w.untrack(|w| {
-            // "{title} · Open Record" (DE61): its title, else its reference; at most 256 characters.
             let name: String = title.as_deref().unwrap_or(&t).chars().take(256).collect();
-            kit::button(w, col, &format!("{name} · Open Record"), move |w| emit_record(w, record));
+            kit::button(w, col, &format!("{name} · Open Record"), move |w| {
+                emit_record(w, record)
+            });
             if !loaded {
                 note(w, col, &look, look.muted, LOADING);
                 return;
@@ -481,11 +656,15 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
                 note(w, col, &look, kit::DANGER, TOO_LARGE);
                 return;
             }
-            // Its body, read-only (DE61): the blocks under it are built with this Record above
-            // them, so their own transclusions know their chain.
             let blocks = markdown::parse(&source);
             let above = body.chain.replace(inner);
-            w.markdown(col, LayoutStyle::column().w(Sizing::Fill(1.0)), &blocks, &look, None);
+            w.markdown(
+                col,
+                LayoutStyle::column().w(Sizing::Fill(1.0)),
+                &blocks,
+                &look,
+                None,
+            );
             *body.chain.borrow_mut() = above;
         });
     });
@@ -499,7 +678,10 @@ pub struct Panels {
 
 impl Panels {
     pub fn new(w: &mut World) -> Panels {
-        Panels { open: w.signal(Vec::new()), next: Cell::new(0) }
+        Panels {
+            open: w.signal(Vec::new()),
+            next: Cell::new(0),
+        }
     }
 
     /// "Transclude…": one more panel.
@@ -520,7 +702,14 @@ pub fn transclusion_target(text: &str) -> Option<&str> {
 /// The panels under a description of `record` (DE69): the sentence, a field of at most 256
 /// characters, "Insert transclusion" and "Cancel". Inserting appends a blank line, `![[target]]`
 /// and a line break to the body, as one operation of its text session, and closes the panel.
-pub fn panels(w: &mut World, parent: NodeIdx, record: RecordId, body: FieldId, max_chars: usize, panels: &Rc<Panels>) {
+pub fn panels(
+    w: &mut World,
+    parent: NodeIdx,
+    record: RecordId,
+    body: FieldId,
+    max_chars: usize,
+    panels: &Rc<Panels>,
+) {
     let p = panels.clone();
     let open = panels.open;
     kit::keyed(
@@ -528,8 +717,25 @@ pub fn panels(w: &mut World, parent: NodeIdx, record: RecordId, body: FieldId, m
         parent,
         move |w| w.get(open),
         move |w, parent, id| {
-            let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: kit::BORDER, radius: 4.0, ..Visual::NONE });
-            w.semantics(col, Semantics { role: Role::Group, name: Some("Transclude".into()), ..Default::default() });
+            let col = w.node(
+                parent,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0),
+                Visual {
+                    border: 1.0,
+                    border_colour: kit::BORDER,
+                    radius: 4.0,
+                    ..Visual::NONE
+                },
+            );
+            w.semantics(
+                col,
+                Semantics {
+                    role: Role::Group,
+                    name: Some("Transclude".into()),
+                    ..Default::default()
+                },
+            );
             kit::label(w, col, 13.0, kit::MUTED, TRANSCLUDE_HINT);
             let field = kit::input(w, col, "Record UID or slug", 256);
             let said: Signal<Arc<str>> = w.signal(Arc::from(""));
@@ -537,7 +743,12 @@ pub fn panels(w: &mut World, parent: NodeIdx, record: RecordId, body: FieldId, m
             let close = {
                 let p = p.clone();
                 move |w: &mut World| {
-                    let left: Vec<u32> = w.peek(p.open).unwrap_or_default().into_iter().filter(|k| *k != id).collect();
+                    let left: Vec<u32> = w
+                        .peek(p.open)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|k| *k != id)
+                        .collect();
                     w.set(p.open, left);
                 }
             };
@@ -545,7 +756,9 @@ pub fn panels(w: &mut World, parent: NodeIdx, record: RecordId, body: FieldId, m
             let c = close.clone();
             let insert = move |w: &mut World| {
                 let typed = kit::field_text(w, field);
-                let Some(target) = transclusion_target(&typed) else { return w.set(said, Arc::from(TRANSCLUDE_REFUSED)) };
+                let Some(target) = transclusion_target(&typed) else {
+                    return w.set(said, Arc::from(TRANSCLUDE_REFUSED));
+                };
                 let now = w.store.peek(record, body).display();
                 let addition = format!("\n\n![[{target}]]\n");
                 if now.chars().count() + addition.chars().count() > max_chars {
@@ -573,7 +786,16 @@ mod tests {
     fn targets_are_cleaned_and_told_apart() {
         assert_eq!(clean("  record:@ana "), "ana");
         assert_eq!(clean("@r_01"), "r_01");
-        for address in ["https://example.org", "notes/a.md", ".hidden", "#part", "guide.lingua", "guide.lingua#top", "a\\b", "file:x"] {
+        for address in [
+            "https://example.org",
+            "notes/a.md",
+            ".hidden",
+            "#part",
+            "guide.lingua",
+            "guide.lingua#top",
+            "a\\b",
+            "file:x",
+        ] {
             assert!(is_address(address), "{address}");
         }
         for reference in ["ana", "r_01HZX", "a-slug_1"] {
@@ -584,9 +806,16 @@ mod tests {
     #[test]
     fn an_embedded_picture_is_base64_of_a_picture_type() {
         assert_eq!(&*embedded("image/png;base64,aGk=").expect("bytes"), b"hi");
-        assert_eq!(&*embedded("image/webp;charset=x;base64,aGk").expect("no padding"), b"hi");
+        assert_eq!(
+            &*embedded("image/webp;charset=x;base64,aGk").expect("no padding"),
+            b"hi"
+        );
         assert_eq!(embedded("text/plain;base64,aGk="), Err(UNSUPPORTED_DATA));
-        assert_eq!(embedded("image/png,aGk="), Err(UNSUPPORTED_DATA), "not base64");
+        assert_eq!(
+            embedded("image/png,aGk="),
+            Err(UNSUPPORTED_DATA),
+            "not base64"
+        );
         assert_eq!(embedded("image/png;base64,a*k="), Err(BAD_DATA));
         assert_eq!(embedded("image/png;base64"), Err(BAD_DATA), "no payload");
     }

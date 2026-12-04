@@ -108,8 +108,19 @@ impl Gpu {
     /// writer allocates within it (DR-71).
     pub fn create_arena_block_of(&self, prims: u32) -> GpuResult<(ArenaBlock, BlockGrant)> {
         let bytes = prims.clamp(1, BLOCK_PRIMS) as u64 * size_of::<Prim>() as u64;
-        let buffer = Arc::new(Buffer::with_owner(self, bytes, vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::Arena)?);
-        Ok((ArenaBlock { buffer: buffer.clone() }, BlockGrant::new(Arc::new(GpuBlockMemory { buffer }))))
+        let buffer = Arc::new(Buffer::with_owner(
+            self,
+            bytes,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+            MemoryKind::HostWrite,
+            super::ledger::Owner::Arena,
+        )?);
+        Ok((
+            ArenaBlock {
+                buffer: buffer.clone(),
+            },
+            BlockGrant::new(Arc::new(GpuBlockMemory { buffer })),
+        ))
     }
 }
 
@@ -153,10 +164,24 @@ impl TableMemory for GpuTableMemory {
 impl Gpu {
     /// Creates an append-only table of `capacity` entries of `T`, with the one writer for all of
     /// it.
-    pub fn create_mapped_table<T: Pod>(&self, capacity: u32) -> GpuResult<(MappedTable, TableWriter<T>)> {
+    pub fn create_mapped_table<T: Pod>(
+        &self,
+        capacity: u32,
+    ) -> GpuResult<(MappedTable, TableWriter<T>)> {
         let bytes = capacity as u64 * size_of::<T>() as u64;
-        let buffer = Arc::new(Buffer::with_owner(self, bytes.max(16), vk::BufferUsageFlags::STORAGE_BUFFER, MemoryKind::HostWrite, super::ledger::Owner::AppendTables)?);
-        let writer = TableWriter::new(Arc::new(GpuTableMemory { buffer: buffer.clone() }), capacity);
+        let buffer = Arc::new(Buffer::with_owner(
+            self,
+            bytes.max(16),
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+            MemoryKind::HostWrite,
+            super::ledger::Owner::AppendTables,
+        )?);
+        let writer = TableWriter::new(
+            Arc::new(GpuTableMemory {
+                buffer: buffer.clone(),
+            }),
+            capacity,
+        );
         Ok((MappedTable { buffer, capacity }, writer))
     }
 }

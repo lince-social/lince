@@ -118,7 +118,17 @@ pub(super) struct Readback {
 
 impl Readback {
     fn new(now: Ns, report: Option<(u64, u64)>) -> Readback {
-        Readback { asked: now, buffer: None, buffer_wait: None, given: report, shown: None, front: None, images: 0, copied: 0, pixels: None }
+        Readback {
+            asked: now,
+            buffer: None,
+            buffer_wait: None,
+            given: report,
+            shown: None,
+            front: None,
+            images: 0,
+            copied: 0,
+            pixels: None,
+        }
     }
 
     /// Whether the view is still asked for.
@@ -147,8 +157,15 @@ impl Readback {
 /// The buffer a readback image of `size` is copied into, on the effects worker: host-readable,
 /// the image's bytes exactly. Refused for a size outside a readback image's.
 pub(super) fn buffer(gpu: &Gpu, size: [u32; 2]) -> GpuResult<Buffer> {
-    let bytes = effect_read_bytes(size).filter(|b| *b > 0 && *b <= BYTES_MAX && size == size_of_image(size)).ok_or(GpuError::Exhausted("an effect read-back's size"))?;
-    Buffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead)
+    let bytes = effect_read_bytes(size)
+        .filter(|b| *b > 0 && *b <= BYTES_MAX && size == size_of_image(size))
+        .ok_or(GpuError::Exhausted("an effect read-back's size"))?;
+    Buffer::new(
+        gpu,
+        bytes,
+        vk::BufferUsageFlags::TRANSFER_DST,
+        MemoryKind::HostRead,
+    )
 }
 
 impl<H: Host> Stage<H> {
@@ -160,19 +177,40 @@ impl<H: Host> Stage<H> {
     /// cadence and keeps it asked for. One readback per item. Whether the item has one after
     /// the call: never with the gate closed, on a volume where volumes do not run, or past
     /// [`MOST`] of them.
-    pub fn show_effect_readback(&mut self, item: ItemId, source: &str, steps: u32, size: [u32; 2], frozen: bool, report: Option<(u64, u64)>) -> bool {
+    pub fn show_effect_readback(
+        &mut self,
+        item: ItemId,
+        source: &str,
+        steps: u32,
+        size: [u32; 2],
+        frozen: bool,
+        report: Option<(u64, u64)>,
+    ) -> bool {
         let volume = steps != 0;
         if !effect_readbacks() || (volume && !super::super::volume::volume_effects()) {
             self.counters.requests_ignored += 1;
             return false;
         }
         let size = size_of_image(size);
-        let mode = if volume { Some(EffectMode::Volume { steps: lince_world::effect::volume::steps_of(steps) }) } else { None };
-        let cadence = if frozen { Cadence::Frozen } else { Cadence::EveryFrame };
+        let mode = if volume {
+            Some(EffectMode::Volume {
+                steps: lince_world::effect::volume::steps_of(steps),
+            })
+        } else {
+            None
+        };
+        let cadence = if frozen {
+            Cadence::Frozen
+        } else {
+            Cadence::EveryFrame
+        };
         let now = now_ns();
         let e = &mut self.spatial.effects;
-        if let Some(i) = e.views.iter().position(|v| v.readback.is_some() && v.item == item) {
-            // The same readback again: its program as an edited one (R33), its size, its cadence.
+        if let Some(i) = e
+            .views
+            .iter()
+            .position(|v| v.readback.is_some() && v.item == item)
+        {
             e.next_mode = mode;
             let (program, inputs) = e.program_for(source);
             e.next_mode = None;
@@ -210,7 +248,6 @@ impl<H: Host> Stage<H> {
         let id = e.id();
         e.views.push(EffectView {
             id,
-            // No view shows it: no compose looks at it, no output is damaged for it.
             view: u32::MAX,
             item,
             row: crate::shell::placements::NO_ROW,
@@ -241,7 +278,10 @@ impl<H: Host> Stage<H> {
             slot: None,
             prims: ArenaRange::EMPTY,
             prim_bounds: Rect::EMPTY,
-            stats: Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() }),
+            stats: Arc::new(EffectStats {
+                res_pct: AtomicU32::new(100),
+                ..EffectStats::default()
+            }),
             material: None,
             slots: None,
             embed: None,
@@ -250,7 +290,6 @@ impl<H: Host> Stage<H> {
         });
         e.readback_views = e.readback_views.saturating_add(1);
         let i = e.views.len() - 1;
-        // A program already checked lands now and asks for the ring; the buffer is asked here.
         self.effect_programs_landed();
         self.effect_readback_ask(i);
         true
@@ -264,7 +303,12 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let now = now_ns();
-        let v = self.spatial.effects.views.iter_mut().find(|v| v.readback.is_some() && v.item == item)?;
+        let v = self
+            .spatial
+            .effects
+            .views
+            .iter_mut()
+            .find(|v| v.readback.is_some() && v.item == item)?;
         v.shown = true;
         let rb = v.readback.as_mut()?;
         rb.asked = now;
@@ -277,7 +321,13 @@ impl<H: Host> Stage<H> {
         if self.spatial.effects.readback_views == 0 {
             return false;
         }
-        match self.spatial.effects.views.iter().position(|v| v.readback.is_some() && v.item == item) {
+        match self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|v| v.readback.is_some() && v.item == item)
+        {
             Some(i) => {
                 self.remove_effect_view(i);
                 true
@@ -291,14 +341,26 @@ impl<H: Host> Stage<H> {
         if self.spatial.effects.readback_views == 0 {
             return;
         }
-        while let Some(i) = self.spatial.effects.views.iter().position(|v| v.readback.is_some() && !keep.contains(&v.item)) {
+        while let Some(i) = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|v| v.readback.is_some() && !keep.contains(&v.item))
+        {
             self.remove_effect_view(i);
         }
     }
 
     /// The items with a readback now (tests, probes).
     pub fn effect_readbacks_shown(&self) -> Vec<ItemId> {
-        self.spatial.effects.views.iter().filter(|v| v.readback.is_some()).map(|v| v.item).collect()
+        self.spatial
+            .effects
+            .views
+            .iter()
+            .filter(|v| v.readback.is_some())
+            .map(|v| v.item)
+            .collect()
     }
 
     /// Readback view `i`'s ring and buffer asked of the worker where its wanted size has none:
@@ -313,8 +375,16 @@ impl<H: Host> Stage<H> {
             return;
         };
         let want = v.want;
-        let ring = v.ring_wait.map(|w| w.1).or(v.next_ring.as_ref().map(|r| r.size)).or(v.ring.as_ref().map(|r| r.size));
-        let held = v.readback.as_ref().and_then(|rb| rb.buffer_wait.map(|w| w.1).or(rb.buffer.as_ref().map(|b| b.2)));
+        let ring = v
+            .ring_wait
+            .map(|w| w.1)
+            .or(v.next_ring.as_ref().map(|r| r.size))
+            .or(v.ring.as_ref().map(|r| r.size));
+        let held = v.readback.as_ref().and_then(|rb| {
+            rb.buffer_wait
+                .map(|w| w.1)
+                .or(rb.buffer.as_ref().map(|b| b.2))
+        });
         if v.program.is_some() && ring != Some(want) {
             e.ask_ring(i, want);
         }
@@ -329,9 +399,21 @@ impl<H: Host> Stage<H> {
 
     /// The worker made a buffer: it becomes its view's, the one it replaces retired past the
     /// slice that may still copy into it. A buffer no view waits for is dropped (never used).
-    pub(super) fn effect_readback_buffer(&mut self, ticket: u64, size: [u32; 2], made: GpuResult<Buffer>) {
+    pub(super) fn effect_readback_buffer(
+        &mut self,
+        ticket: u64,
+        size: [u32; 2],
+        made: GpuResult<Buffer>,
+    ) {
         let serial = self.serial;
-        let Some(rb) = self.spatial.effects.views.iter_mut().filter_map(|v| v.readback.as_mut()).find(|rb| rb.buffer_wait.is_some_and(|w| w.0 == ticket)) else {
+        let Some(rb) = self
+            .spatial
+            .effects
+            .views
+            .iter_mut()
+            .filter_map(|v| v.readback.as_mut())
+            .find(|rb| rb.buffer_wait.is_some_and(|w| w.0 == ticket))
+        else {
             return;
         };
         rb.buffer_wait = None;
@@ -352,7 +434,11 @@ impl<H: Host> Stage<H> {
     /// slice of its own. Whether anything changed.
     pub(super) fn effect_readback_turn(&mut self, now: Ns) -> bool {
         let mut changed = false;
-        while let Some(i) = self.spatial.effects.views.iter().position(|v| v.readback.as_ref().is_some_and(|rb| now.saturating_sub(rb.asked) >= EXPIRE_NS)) {
+        while let Some(i) = self.spatial.effects.views.iter().position(|v| {
+            v.readback
+                .as_ref()
+                .is_some_and(|rb| now.saturating_sub(rb.asked) >= EXPIRE_NS)
+        }) {
             self.remove_effect_view(i);
             changed = true;
         }
@@ -361,10 +447,13 @@ impl<H: Host> Stage<H> {
             return changed;
         }
         let due = e.views.iter().position(|v| {
-            let (Some(rb), Some(ring), Some(_)) = (v.readback.as_ref(), v.ring.as_ref(), v.front) else {
+            let (Some(rb), Some(ring), Some(_)) = (v.readback.as_ref(), v.ring.as_ref(), v.front)
+            else {
                 return false;
             };
-            rb.in_demand(now) && rb.copied != rb.images && rb.buffer.as_ref().is_some_and(|b| b.2 == ring.size)
+            rb.in_demand(now)
+                && rb.copied != rb.images
+                && rb.buffer.as_ref().is_some_and(|b| b.2 == ring.size)
         });
         match due {
             Some(i) => self.effect_readback_slice(i, now) || changed,
@@ -380,18 +469,33 @@ impl<H: Host> Stage<H> {
         if !matches!(self.gfx, Gfx::Vulkan(_)) {
             return false;
         }
-        let cost = *self.spatial.effects.cost.get_or_insert_with(|| device_cost(self.gfx.gpu()));
+        let cost = *self
+            .spatial
+            .effects
+            .cost
+            .get_or_insert_with(|| device_cost(self.gfx.gpu()));
         let period = self.effects_period();
         self.spatial.effects.budget.refill(now, period);
         let (est_room, first_free) = self.spatial.effects.budget.room(period);
-        let Some(px) = self.spatial.effects.views.get(i).and_then(|v| v.ring.as_ref()).and_then(|r| u64::from(r.size[0]).checked_mul(u64::from(r.size[1]))) else {
+        let Some(px) = self
+            .spatial
+            .effects
+            .views
+            .get(i)
+            .and_then(|v| v.ring.as_ref())
+            .and_then(|r| u64::from(r.size[0]).checked_mul(u64::from(r.size[1])))
+        else {
             return false;
         };
-        // A copy costs what writing its pixels costs at most, and an image's start and finish.
         let per_px = cost.ns_per_px.max(0.0);
         let est = cost.ns_per_draw.max(0.0) + px as f64 * per_px;
-        let worst = cost.ns_per_draw.max(0.0) + (px as f64).max(cost.min_px.clamp(0.0, TILE_MAX_PX as f64)) * per_px;
-        let room = if room_rule() { self.effect_room(now) } else { f64::MAX };
+        let worst = cost.ns_per_draw.max(0.0)
+            + (px as f64).max(cost.min_px.clamp(0.0, TILE_MAX_PX as f64)) * per_px;
+        let room = if room_rule() {
+            self.effect_room(now)
+        } else {
+            f64::MAX
+        };
         if worst > SLICE_WORST_NS.min(room) || (est > est_room && !first_free) {
             return false;
         }
@@ -425,17 +529,23 @@ impl<H: Host> Stage<H> {
         let Some(v) = e.views.get(i) else {
             return false;
         };
-        let (Some(rb), Some(ring), Some(front)) = (v.readback.as_ref(), v.ring.as_ref(), v.front) else {
+        let (Some(rb), Some(ring), Some(front)) = (v.readback.as_ref(), v.ring.as_ref(), v.front)
+        else {
             return false;
         };
         let Some((buffer, ticket, _)) = rb.buffer.as_ref() else {
             return false;
         };
-        // Nothing recorded (a buffer that does not hold the image): the slice is not submitted.
         if !effect_read(dev, cb, ring, front, buffer) {
             return false;
         }
-        let copy = CopyOut { view: v.id, image: rb.images, size: ring.size, buffer: *ticket, report: rb.front };
+        let copy = CopyOut {
+            view: v.id,
+            image: rb.images,
+            size: ring.size,
+            buffer: *ticket,
+            report: rb.front,
+        };
         let ticket = match enc.submit() {
             Ok(t) => t,
             Err(err) => {
@@ -451,9 +561,18 @@ impl<H: Host> Stage<H> {
         e.stats.alone += 1;
         e.stats.worst_ns_max = e.stats.worst_ns_max.max(worst as u64);
         e.stats.est_ns_sum += est as u64;
-        e.in_flight = Some(InFlight { ticket, est_ns: est, worst_ns: worst, draw_ns: cost.ns_per_draw, tile_ns: cost.ns_per_tile, draws: Vec::new(), _pipes: Vec::new(), copy: Some(copy) });
-        self.gpu_queue.submitted(now, est.min(u32::MAX as f64) as u32);
-        // A device that waits for a slice at its submission (lavapipe) has it done already.
+        e.in_flight = Some(InFlight {
+            ticket,
+            est_ns: est,
+            worst_ns: worst,
+            draw_ns: cost.ns_per_draw,
+            tile_ns: cost.ns_per_tile,
+            draws: Vec::new(),
+            _pipes: Vec::new(),
+            copy: Some(copy),
+        });
+        self.gpu_queue
+            .submitted(now, est.min(u32::MAX as f64) as u32);
         self.effect_poll(now);
         true
     }
@@ -461,7 +580,14 @@ impl<H: Host> Stage<H> {
     /// A copy slice completed: its buffer's bytes become the view's pixels — if the view is
     /// still there and the buffer is still the one the slice copied into.
     pub(super) fn effect_readback_done(&mut self, copy: CopyOut) {
-        let Some(rb) = self.spatial.effects.views.iter_mut().find(|v| v.id == copy.view).and_then(|v| v.readback.as_mut()) else {
+        let Some(rb) = self
+            .spatial
+            .effects
+            .views
+            .iter_mut()
+            .find(|v| v.id == copy.view)
+            .and_then(|v| v.readback.as_mut())
+        else {
             return;
         };
         let Some((buffer, ticket, size)) = rb.buffer.as_ref() else {
@@ -470,17 +596,23 @@ impl<H: Host> Stage<H> {
         if *ticket != copy.buffer || *size != copy.size {
             return;
         }
-        let Some(bytes) = effect_read_bytes(copy.size).filter(|b| *b > 0 && *b <= BYTES_MAX && *b <= buffer.size()).and_then(|b| usize::try_from(b).ok()) else {
+        let Some(bytes) = effect_read_bytes(copy.size)
+            .filter(|b| *b > 0 && *b <= BYTES_MAX && *b <= buffer.size())
+            .and_then(|b| usize::try_from(b).ok())
+        else {
             return;
         };
         let mut rgba = vec![0u8; bytes];
-        // The slice that wrote the buffer has completed, and no other copy into it was recorded
-        // since (one slice in flight; a copy is recorded only with none).
         if let Err(err) = buffer.read_into(0, &mut rgba) {
             eprintln!("lince-stage: an effect's read-back could not be read: {err}");
             return;
         }
-        rb.pixels = Some(Arc::new(EffectPixels { size: copy.size, report: copy.report, serial: copy.image, rgba: rgba.into() }));
+        rb.pixels = Some(Arc::new(EffectPixels {
+            size: copy.size,
+            report: copy.report,
+            serial: copy.image,
+            rgba: rgba.into(),
+        }));
     }
 }
 
@@ -501,12 +633,9 @@ mod tests {
     fn a_view_is_in_demand_while_asked_for_and_its_images_are_named_by_their_program() {
         let mut rb = Readback::new(1_000, Some((7, 1)));
         assert!(rb.in_demand(1_000 + LEASE_NS - 1) && !rb.in_demand(1_000 + LEASE_NS));
-        // The program lands: its report names the images it draws.
         rb.landed();
         rb.swapped(true);
         assert_eq!((rb.images, rb.front), (1, Some((7, 1))));
-        // An edited program is being checked: the image the old one finishes meanwhile is the
-        // old one's; after the new one landed, an image the old one still finishes is no one's.
         rb.given = Some((7, 2));
         rb.swapped(true);
         assert_eq!(rb.front, Some((7, 1)));
@@ -520,10 +649,11 @@ mod tests {
 
     #[test]
     fn without_the_gate_nothing_is_read_back() {
-        // The tests run with the gate closed unless the environment opens it.
         if effect_readbacks() {
             return;
         }
-        assert!(!lince_wire::unvalidated::allows(lince_wire::unvalidated::path::EFFECT_READBACK));
+        assert!(!lince_wire::unvalidated::allows(
+            lince_wire::unvalidated::path::EFFECT_READBACK
+        ));
     }
 }

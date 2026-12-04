@@ -1,33 +1,4 @@
 // non-lean-yet
-// Scope: const MAX_TILE_BYTES, const MAX_DECODED_BYTES, const PUBLIC_SERVER, fn quota_lock.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 222, 608, 683, 684, 768, 822.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 293, 294, 339,
-//   374, 399, 483.
-// - [review: §3 Ownership] Check that these inputs can be borrowed without changing ownership
-//   semantics. Sites download:tiles → &[T] (514).
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 211, 215, 457, 474, 487, 549, 626, 710, 722, 767, 804, 805, 817, 822, 823, 824.
-// - [Clippy: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion. Sites
-//   710, 822.
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites
-//   369.
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   119, 395, 445, 468, 628, 636, 669, 715, 724.
-// - [Clippy: clippy::match_same_arms] these match arms have identical bodies. Sites 529, 530.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 85, 91, 255, 282, 360, 619.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 242.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 20, 21,
-//   22, 51, 52, 53, 54, 55, 56, 57, 58, 76, 85, 91, 134, 177, 178, 179, 180, 181, 182, 183, 184,
-//   187, 229, 242, 255, 278, 282, 323, 360, 512, 619.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites load: String
-//   (360), new: String (255), normalize: String (619), save_atomic: String (85), validate: String
-//   (91), validate_sources: String (282).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   680.
 
 use std::{
     collections::{BTreeMap, HashMap},

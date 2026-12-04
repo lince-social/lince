@@ -1,29 +1,4 @@
 // non-lean-yet
-// Scope: const ROOT_KEY_ID, fn cell_key_id, fn is_root_key_id, const ROSTER_VALIDITY_DAYS.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 162, 226, 231,
-//   234, 263, 269, 292, 293, 295, 298, 312, 357, 370, 371, 513, 551, 558, 618, 637, 640, 726.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 302.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 95.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 501, 505, 512, 558.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on a `Result` value.
-//   Sites 418, 426.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on an `Option` value.
-//   Sites 236, 642.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(false)` on a `Result` value.
-//   Sites 109, 387.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 114, 202, 212, 221, 252, 323, 335, 378, 414, 423, 433, 452, 508, 520, 529,
-//   557, 573, 580, 592, 606, 627, 657, 668, 685, 699, 721, 746, 773, 786, 813, 845.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 500, 504, 508, 557.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   13, 15, 19, 23, 32, 35, 36, 37, 38, 39, 41, 43, 45, 48, 49, 50, 52, 60, 65, 71, 72, 73, 74, 78,
-//   79, 80, 81, 82, 83, 85, 89, 90, 91, 95, 96, 97, 98, 99, 102, 114, 155, 169, 178, 202, 212, 221,
-//   252, 323, 335, 378, 414, 423, 433, 452, 500, 504, 508, 520, 529, 557, 573, 580, 592, 606, 627,
-//   657, 668, 685, 699, 721, 746, 773, 780, 786, 802, 809, 813, 845.
 
 use std::collections::{HashMap, HashSet};
 
@@ -261,7 +236,8 @@ impl Engine {
             organ_uid: organ_uid.clone(),
             root_key: root.public_key_b64(),
             version: previous.map(|row| row.version).unwrap_or(0) + 1,
-            not_after: (nucleus::execution::now() + Duration::days(ROSTER_VALIDITY_DAYS)).to_rfc3339(),
+            not_after: (nucleus::execution::now() + Duration::days(ROSTER_VALIDITY_DAYS))
+                .to_rfc3339(),
             cells,
             pickup,
         };
@@ -272,7 +248,11 @@ impl Engine {
         };
         self.store_roster(&signed).await?;
         self.mirror_roster(&signed).await?;
-        self.social_note_roster_change(previous_signed.as_ref().map(|held| &held.roster),&signed.roster).await?;
+        self.social_note_roster_change(
+            previous_signed.as_ref().map(|held| &held.roster),
+            &signed.roster,
+        )
+        .await?;
         Ok(signed)
     }
 
@@ -343,7 +323,8 @@ impl Engine {
         }
         store::organs::clear_awaiting_roster(&self.store.pool, &signed.roster.organ_uid).await?;
         self.notify_karma_deadline_change();
-        self.effects_changed.send_modify(|revision| *revision = revision.wrapping_add(1));
+        self.effects_changed
+            .send_modify(|revision| *revision = revision.wrapping_add(1));
         Ok(())
     }
 
@@ -369,10 +350,17 @@ impl Engine {
             .filter(|(key_id, _)| is_root_key_id(key_id))
             .map(|(_, public_key)| public_key)
             .collect();
-        let state=store::identity_roots::state_on(&mut *self.store.pool.acquire().await?,organ_uid).await?;
-        if state.revision>0 {
+        let state =
+            store::identity_roots::state_on(&mut *self.store.pool.acquire().await?, organ_uid)
+                .await?;
+        if state.revision > 0 {
             held.clear();
-            if state.available && let Some(root)=state.current && !root.revoked {held.insert(root.public_key);}
+            if state.available
+                && let Some(root) = state.current
+                && !root.revoked
+            {
+                held.insert(root.public_key);
+            }
         }
         if held.contains(key) {
             return Ok(true);
@@ -425,16 +413,27 @@ impl Engine {
             return Ok(RosterOutcome::NotNewer);
         }
         self.store_roster(signed).await?;
-        if store::organs::local(&self.store.pool).await?.is_some_and(|organ| organ.uid == signed.roster.organ_uid) {
+        if store::organs::local(&self.store.pool)
+            .await?
+            .is_some_and(|organ| organ.uid == signed.roster.organ_uid)
+        {
             self.mirror_roster(signed).await?;
             if let Some(local) = store::cells::local(&self.store.pool).await?
-                && let Some(member) = signed.roster.cells.iter().find(|member| member.cell_uid == local.uid)
+                && let Some(member) = signed
+                    .roster
+                    .cells
+                    .iter()
+                    .find(|member| member.cell_uid == local.uid)
             {
                 store::cells::set_label(&self.store.pool, &member.label).await?;
             }
         }
-        let previous_roster = previous.as_ref().map(|row| serde_json::from_str::<Roster>(&row.payload)).transpose()?;
-        self.social_note_roster_change(previous_roster.as_ref(),&signed.roster).await?;
+        let previous_roster = previous
+            .as_ref()
+            .map(|row| serde_json::from_str::<Roster>(&row.payload))
+            .transpose()?;
+        self.social_note_roster_change(previous_roster.as_ref(), &signed.roster)
+            .await?;
         Ok(RosterOutcome::Accepted)
     }
 
@@ -448,12 +447,20 @@ impl Engine {
     }
 
     pub async fn renew_local_roster(&self) -> Result<(), EngineError> {
-        let Some(root) = self.root_signer().await? else { return Ok(()); };
-        let Some(signed) = self.roster_of(&root.actor_uid).await? else { return Ok(()); };
+        let Some(root) = self.root_signer().await? else {
+            return Ok(());
+        };
+        let Some(signed) = self.roster_of(&root.actor_uid).await? else {
+            return Ok(());
+        };
         let due = DateTime::parse_from_rfc3339(&signed.roster.not_after)
-            .map(|expiry| expiry.with_timezone(&Utc) <= nucleus::execution::now() + Duration::days(7))
+            .map(|expiry| {
+                expiry.with_timezone(&Utc) <= nucleus::execution::now() + Duration::days(7)
+            })
             .unwrap_or(true);
-        if due { self.publish_roster(&root, signed.roster.cells).await?; }
+        if due {
+            self.publish_roster(&root, signed.roster.cells).await?;
+        }
         Ok(())
     }
 
@@ -610,7 +617,9 @@ impl Engine {
             nucleus::execution::uuid().simple(),
             nucleus::execution::uuid().simple()
         );
-        let expires_at = (nucleus::execution::now() + Duration::minutes(ENROLMENT_TOKEN_TTL_MINUTES)).to_rfc3339();
+        let expires_at = (nucleus::execution::now()
+            + Duration::minutes(ENROLMENT_TOKEN_TTL_MINUTES))
+        .to_rfc3339();
         store::roster::put_enrolment_token(&self.store.pool, &hash_token(&token), &expires_at)
             .await?;
         Ok(token)
@@ -641,10 +650,14 @@ impl Engine {
             .map(|signed| signed.roster.cells)
             .unwrap_or_default();
         let mut cell = cell;
-        if let Some(existing) = cells.iter().find(|existing| existing.cell_uid == cell.cell_uid) {
+        if let Some(existing) = cells
+            .iter()
+            .find(|existing| existing.cell_uid == cell.cell_uid)
+        {
             cell.capabilities = existing.capabilities.clone();
         } else if cells.iter().any(|existing| existing.may(CAP_KARMA)) {
-            cell.capabilities.retain(|capability| capability != CAP_KARMA);
+            cell.capabilities
+                .retain(|capability| capability != CAP_KARMA);
         }
         cells.retain(|existing| existing.cell_uid != cell.cell_uid);
         cells.push(cell);
@@ -667,7 +680,8 @@ impl Engine {
             organ_uid: organ_uid.clone(),
             root_key: root.public_key_b64(),
             version: previous.map(|row| row.version).unwrap_or(0) + 1,
-            not_after: (nucleus::execution::now() + Duration::days(ROSTER_VALIDITY_DAYS)).to_rfc3339(),
+            not_after: (nucleus::execution::now() + Duration::days(ROSTER_VALIDITY_DAYS))
+                .to_rfc3339(),
             cells,
             pickup,
         };
@@ -731,15 +745,28 @@ impl Engine {
     ) -> Result<SignedRoster, EngineError> {
         let label = label.trim();
         if label.is_empty() || label.len() > 128 || label.chars().any(char::is_control) {
-            return Err(EngineError::Consequence("Use a device name between 1 and 128 bytes without control characters".into()));
+            return Err(EngineError::Consequence(
+                "Use a device name between 1 and 128 bytes without control characters".into(),
+            ));
         }
-        let mut signed = self.roster_of(&root.actor_uid).await?
+        let mut signed = self
+            .roster_of(&root.actor_uid)
+            .await?
             .ok_or_else(|| EngineError::Consequence("This Organ has no roster".into()))?;
-        let cell = signed.roster.cells.iter_mut().find(|cell| cell.cell_uid == cell_uid)
-            .ok_or_else(|| EngineError::Consequence("That device is no longer in the roster".into()))?;
+        let cell = signed
+            .roster
+            .cells
+            .iter_mut()
+            .find(|cell| cell.cell_uid == cell_uid)
+            .ok_or_else(|| {
+                EngineError::Consequence("That device is no longer in the roster".into())
+            })?;
         cell.label = label.to_string();
         let signed = self.publish_roster(root, signed.roster.cells).await?;
-        if store::cells::local(&self.store.pool).await?.is_some_and(|cell| cell.uid == cell_uid) {
+        if store::cells::local(&self.store.pool)
+            .await?
+            .is_some_and(|cell| cell.uid == cell_uid)
+        {
             store::cells::set_label(&self.store.pool, label).await?;
         }
         Ok(signed)
@@ -753,7 +780,9 @@ impl Engine {
         let organ_uid = old_root.actor_uid.clone();
         let old_key = old_root.public_key_b64();
         if store::roster::is_revoked(&self.store.pool, &organ_uid, &old_key).await? {
-            return Err(EngineError::Forbidden("A revoked root cannot authorize another succession".into()));
+            return Err(EngineError::Forbidden(
+                "A revoked root cannot authorize another succession".into(),
+            ));
         }
         let created_at = nucleus::execution::now().to_rfc3339();
         let payload = succession_signing_payload(&organ_uid, &old_key, new_key_b64, &created_at);

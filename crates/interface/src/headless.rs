@@ -5,8 +5,8 @@
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
 use std::sync::mpsc;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -43,45 +43,72 @@ struct ContentStandIn {
 }
 
 impl ContentStandIn {
-    fn start(rx: rtrb::Consumer<Envelope>, acks: Arc<Acks>) -> io::Result<(ContentStandIn, thread::Thread)> {
+    fn start(
+        rx: rtrb::Consumer<Envelope>,
+        acks: Arc<Acks>,
+    ) -> io::Result<(ContentStandIn, thread::Thread)> {
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, applied) = mpsc::channel();
         let flag = Arc::clone(&stop);
         let journaled = Arc::new(AtomicU64::new(0));
         let receipts = Arc::new(AtomicU64::new(0));
         let (j, r) = (Arc::clone(&journaled), Arc::clone(&receipts));
-        let handle = thread::Builder::new().name("content".into()).spawn(move || {
-            let mut rx = rx;
-            let mut mirror = Mirror::new();
-            loop {
-                while let Ok(env) = rx.pop() {
-                    match &env.body {
-                        Body::Receipt(Receipt::MutationJournaled { .. }) => {
-                            j.fetch_add(1, Ordering::Relaxed);
+        let handle = thread::Builder::new()
+            .name("content".into())
+            .spawn(move || {
+                let mut rx = rx;
+                let mut mirror = Mirror::new();
+                loop {
+                    while let Ok(env) = rx.pop() {
+                        match &env.body {
+                            Body::Receipt(Receipt::MutationJournaled { .. }) => {
+                                j.fetch_add(1, Ordering::Relaxed);
+                            }
+                            Body::Receipt(Receipt::Mutation { .. }) => {
+                                r.fetch_add(1, Ordering::Relaxed);
+                            }
+                            _ => {}
                         }
-                        Body::Receipt(Receipt::Mutation { .. }) => {
-                            r.fetch_add(1, Ordering::Relaxed);
+                        let (list_ops, patches, total, snapshot) = match &env.body {
+                            Body::Delta(d) => (d.list.len(), d.patches.len(), d.total, None),
+                            Body::Snapshot(s) => (
+                                0,
+                                0,
+                                s.total,
+                                Some((Arc::clone(&s.keys), Arc::clone(&s.rows))),
+                            ),
+                            _ => (0, 0, 0, None),
+                        };
+                        if let Some((sub, rev)) = mirror.apply(&env) {
+                            acks.set(sub, rev);
+                            let _ = tx.send(Applied {
+                                sub,
+                                rev,
+                                snapshot,
+                                list_ops,
+                                patches,
+                                total,
+                                at: Instant::now(),
+                            });
                         }
-                        _ => {}
                     }
-                    let (list_ops, patches, total, snapshot) = match &env.body {
-                        Body::Delta(d) => (d.list.len(), d.patches.len(), d.total, None),
-                        Body::Snapshot(s) => (0, 0, s.total, Some((Arc::clone(&s.keys), Arc::clone(&s.rows)))),
-                        _ => (0, 0, 0, None),
-                    };
-                    if let Some((sub, rev)) = mirror.apply(&env) {
-                        acks.set(sub, rev);
-                        let _ = tx.send(Applied { sub, rev, snapshot, list_ops, patches, total, at: Instant::now() });
+                    if flag.load(Ordering::Acquire) {
+                        return mirror;
                     }
+                    thread::park();
                 }
-                if flag.load(Ordering::Acquire) {
-                    return mirror;
-                }
-                thread::park();
-            }
-        })?;
+            })?;
         let t = handle.thread().clone();
-        Ok((ContentStandIn { thread: Some(handle), stop, applied, journaled, receipts }, t))
+        Ok((
+            ContentStandIn {
+                thread: Some(handle),
+                stop,
+                applied,
+                journaled,
+                receipts,
+            },
+            t,
+        ))
     }
 
     fn wait(&self, sub: SubId, after_rev: u64, timeout: Duration) -> io::Result<Applied> {
@@ -91,7 +118,12 @@ impl ContentStandIn {
             match self.applied.recv_timeout(left) {
                 Ok(a) if a.sub == sub && a.rev > after_rev => return Ok(a),
                 Ok(_) => {}
-                Err(_) => return Err(io::Error::new(io::ErrorKind::TimedOut, format!("no change of subscription {sub} within {timeout:?}"))),
+                Err(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!("no change of subscription {sub} within {timeout:?}"),
+                    ));
+                }
             }
         }
     }
@@ -99,7 +131,10 @@ impl ContentStandIn {
     fn stop(mut self, wake: &thread::Thread) -> Mirror {
         self.stop.store(true, Ordering::Release);
         wake.unpark();
-        self.thread.take().and_then(|h| h.join().ok()).unwrap_or_default()
+        self.thread
+            .take()
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default()
     }
 }
 
@@ -129,19 +164,16 @@ fn relation_query(scene: &lince_scene::Scene) -> String {
 
 /// Runs the headless program and returns its record.
 pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Value> {
-    // The saved scene.
     let t0 = Instant::now();
     let (journal, recovered, _senders) = Journal::open(&config.scene_dir(), Options::default())?;
     let recovery_ms = t0.elapsed().as_secs_f64() * 1e3;
     let scene = &recovered.scene;
     let query = relation_query(scene);
 
-    // The backend.
     let t1 = Instant::now();
     let backend = Backend::open(&config.cell_dir(), config.backend_threads)?;
     let cell_ms = t1.elapsed().as_secs_f64() * 1e3;
 
-    // The adapter, feeding the stand-in Content thread.
     let (tx, rx) = rtrb::RingBuffer::new(4_096);
     let interner = Arc::new(Mutex::new(adapter::rows::Interner::default()));
     let waker: Arc<OnceLock<thread::Thread>> = Arc::new(OnceLock::new());
@@ -149,37 +181,58 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
     let link: AdapterLink = adapter::start(
         &backend.handle(),
         backend.cell().clone(),
-        Box::new(RingOut::new(tx, Box::new(move || {
-            if let Some(t) = wake.get() {
-                t.unpark();
-            }
-        }))),
+        Box::new(RingOut::new(
+            tx,
+            Box::new(move || {
+                if let Some(t) = wake.get() {
+                    t.unpark();
+                }
+            }),
+        )),
         Arc::clone(&interner),
     );
     let (content, content_thread) = ContentStandIn::start(rx, Arc::clone(&link.acks))?;
     let _ = waker.set(content_thread.clone());
-    // Whatever arrived before the wake was set is drained now.
     content_thread.unpark();
-    let send = |req: Request| link.requests.send(req).map_err(|_| io::Error::other("the adapter stopped"));
-    // What the adapter did so far, for an error that needs explaining.
+    let send = |req: Request| {
+        link.requests
+            .send(req)
+            .map_err(|_| io::Error::other("the adapter stopped"))
+    };
     let state = |e: io::Error| {
         let s = &link.stats;
         let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
-        io::Error::new(e.kind(), format!("{e} (adapter: {} snapshots, {} deltas, {} gaps, {} acknowledgements sent, {} fallbacks; content stand-in: {} receipts)", l(&s.snapshots), l(&s.deltas), l(&s.gaps), l(&s.acks_sent), l(&s.fallback_snapshots), content.receipts.load(Ordering::Relaxed)))
+        io::Error::new(
+            e.kind(),
+            format!(
+                "{e} (adapter: {} snapshots, {} deltas, {} gaps, {} acknowledgements sent, {} fallbacks; content stand-in: {} receipts)",
+                l(&s.snapshots),
+                l(&s.deltas),
+                l(&s.gaps),
+                l(&s.acks_sent),
+                l(&s.fallback_snapshots),
+                content.receipts.load(Ordering::Relaxed)
+            ),
+        )
     };
 
-    // The 1,000-Record query, live.
     let t2 = Instant::now();
-    send(Request::Subscribe { sub: 1, query: Arc::from(query.as_str()), demand: crate::bus::everything() })?;
+    send(Request::Subscribe {
+        sub: 1,
+        query: Arc::from(query.as_str()),
+        demand: crate::bus::everything(),
+    })?;
     let first = content.wait(1, 0, Duration::from_secs(120))?;
     let first_ms = (first.at - t2).as_secs_f64() * 1e3;
     let records = first.total;
     let ground = backend.block_on(fixtures::query_uids(backend.cell(), &query))?;
     if ground.len() as u32 != records {
-        return Err(io::Error::other(format!("the snapshot holds {records} rows, the query {}", ground.len())));
+        return Err(io::Error::other(format!(
+            "the snapshot holds {records} rows, the query {}",
+            ground.len()
+        )));
     }
 
-    // Edits through the backend, each answered by one change of the subscription.
     let engine = Arc::clone(&backend.cell().engine);
     let mut rev = first.rev;
     let mut latencies = Vec::new();
@@ -190,16 +243,28 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
     let mut created: Vec<String> = Vec::new();
     for i in 0..opts.edits {
         let target = ground[(i * 37) % ground.len()].0.clone();
-        // Every edit changes the result: new titles, quantities outside the fixtures' −5…5, and
-        // create, link and delete acting on a Record this run made (it has no links yet).
         let (kind, action) = match (i % 5, created.last().cloned()) {
-            (0, _) => ("rename", engine::actions::Action::EditRecordText { target, head: Some(format!("Renamed card {i}")), body: None }),
+            (0, _) => (
+                "rename",
+                engine::actions::Action::EditRecordText {
+                    target,
+                    head: Some(format!("Renamed card {i}")),
+                    body: None,
+                },
+            ),
             (1, _) => {
-                // Content's scalar edit: journaled through the Cell's edit journal by the adapter;
-                // "saved locally", then the applied result, then the row change.
-                let record = interner.lock().map_err(|_| io::Error::other("interner poisoned"))?.id(&target);
+                let record = interner
+                    .lock()
+                    .map_err(|_| io::Error::other("interner poisoned"))?
+                    .id(&target);
                 let before = Instant::now();
-                send(Request::Mutate { id: i as u64 + 1, record, field: crate::fields::QUANTITY, value: crate::bus::Value::Int(100 + i as i64), base_rev: 0 })?;
+                send(Request::Mutate {
+                    id: i as u64 + 1,
+                    record,
+                    field: crate::fields::QUANTITY,
+                    value: crate::bus::Value::Int(100 + i as i64),
+                    base_rev: 0,
+                })?;
                 acts.push(before.elapsed().as_secs_f64() * 1e3);
                 match content.wait(1, rev, Duration::from_secs(10)) {
                     Ok(applied) => {
@@ -219,11 +284,23 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
             }
             (3, Some(fresh)) => {
                 let other = ground[(i * 53 + 11) % ground.len()].0.clone();
-                ("link", engine::actions::Action::AssertRecord { subject: fresh, predicate: fixtures::LINK_KIND.into(), object: Some(other), quantity: None, unit: None })
+                (
+                    "link",
+                    engine::actions::Action::AssertRecord {
+                        subject: fresh,
+                        predicate: fixtures::LINK_KIND.into(),
+                        object: Some(other),
+                        quantity: None,
+                        unit: None,
+                    },
+                )
             }
             (4, Some(fresh)) => {
                 created.pop();
-                ("delete", engine::actions::Action::DeleteRecord { target: fresh })
+                (
+                    "delete",
+                    engine::actions::Action::DeleteRecord { target: fresh },
+                )
             }
             _ => (
                 "create",
@@ -237,15 +314,15 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
             ),
         };
         let before = Instant::now();
-        let outcome = backend.block_on(engine.act(action, None)).map_err(io::Error::other)?;
+        let outcome = backend
+            .block_on(engine.act(action, None))
+            .map_err(io::Error::other)?;
         acts.push(before.elapsed().as_secs_f64() * 1e3);
         if kind == "create"
             && let Some(uid) = outcome.created
         {
             created.push(uid);
         }
-        // An edit that brings no change within 10 s is recorded and the run goes on: the check
-        // at the end then shows what the subscription missed.
         match content.wait(1, rev, Duration::from_secs(10)) {
             Ok(applied) => {
                 rev = applied.rev;
@@ -259,20 +336,27 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
                 kinds.push(format!("{kind}: no change"));
             }
         }
-        // Let the backend settle between edits, as a person types: one change per refresh.
         thread::sleep(Duration::from_millis(20));
     }
 
-    // Check: what the deltas built equals a fresh snapshot of the same query.
     thread::sleep(Duration::from_millis(300));
-    send(Request::Subscribe { sub: 2, query: Arc::from(query.as_str()), demand: crate::bus::everything() })?;
+    send(Request::Subscribe {
+        sub: 2,
+        query: Arc::from(query.as_str()),
+        demand: crate::bus::everything(),
+    })?;
     let fresh = content.wait(2, 0, Duration::from_secs(60))?;
     send(Request::Unsubscribe { sub: 1 })?;
     send(Request::Unsubscribe { sub: 2 })?;
     thread::sleep(Duration::from_millis(100));
-    let (journaled_receipts, applied_receipts) = (content.journaled.load(Ordering::Relaxed), content.receipts.load(Ordering::Relaxed));
+    let (journaled_receipts, applied_receipts) = (
+        content.journaled.load(Ordering::Relaxed),
+        content.receipts.load(Ordering::Relaxed),
+    );
     let mirror = content.stop(&content_thread);
-    let (fresh_keys, fresh_rows) = fresh.snapshot.ok_or_else(|| io::Error::other("the second subscription did not start with a snapshot"))?;
+    let (fresh_keys, fresh_rows) = fresh
+        .snapshot
+        .ok_or_else(|| io::Error::other("the second subscription did not start with a snapshot"))?;
     let keys_equal = mirror.keys(1) == &*fresh_keys;
     let mut fields_checked = 0usize;
     let mut fields_differing = 0usize;
@@ -282,7 +366,9 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
             fields_checked += 1;
             if mirror.value(row.record, *f) != Some(v) {
                 fields_differing += 1;
-                *differing.entry(crate::fields::name(*f).unwrap_or("?")).or_default() += 1;
+                *differing
+                    .entry(crate::fields::name(*f).unwrap_or("?"))
+                    .or_default() += 1;
             }
         }
     }
@@ -339,7 +425,9 @@ pub fn run(config: &Config, opts: &HeadlessOptions) -> io::Result<serde_json::Va
     backend.shutdown();
     journal.close();
     if !keys_equal || fields_differing > 0 || mirror.out_of_order > 0 {
-        return Err(io::Error::other(format!("the deltas did not reproduce the result:\n{record:#}")));
+        return Err(io::Error::other(format!(
+            "the deltas did not reproduce the result:\n{record:#}"
+        )));
     }
     Ok(record)
 }
@@ -357,7 +445,11 @@ mod tests {
             }
         }
         assert_eq!(relation_query(&scene), fixtures::graph_query());
-        assert_eq!(relation_query(&lince_scene::Scene::new()), fixtures::graph_query(), "the fixture query when nothing is saved");
+        assert_eq!(
+            relation_query(&lince_scene::Scene::new()),
+            fixtures::graph_query(),
+            "the fixture query when nothing is saved"
+        );
     }
 
     #[test]

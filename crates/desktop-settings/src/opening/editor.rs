@@ -24,9 +24,11 @@ use lince_controls::look::{self, BODY, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
-const STALE: &str = "Saved opening preferences changed. Your draft is kept; Reload saved Record to review them.";
+const STALE: &str =
+    "Saved opening preferences changed. Your draft is kept; Reload saved Record to review them.";
 const MISSING: &str = "The selected Record is missing or unreadable. Your draft is kept.";
-const SAVED: &str = "Opening preferences saved. Existing windows keep their placement until Reapply.";
+const SAVED: &str =
+    "Opening preferences saved. Existing windows keep their placement until Reapply.";
 
 fn note(w: &mut World, sh: &Shared, text: &str) {
     w.set(sh.opening.editor.note, Arc::from(text));
@@ -39,7 +41,11 @@ fn free(w: &mut World, sh: &Shared) -> bool {
     let open = w.peek(ed.target).is_some_and(|t| t != Target::Closed);
     let busy = open && (w.peek(ed.pending) == Some(true) || w.untrack(|w| ed.kept.changed(w)));
     if busy {
-        sh.say(w, Section::Opening, "Save the rule being edited, or close its editor, before editing another.");
+        sh.say(
+            w,
+            Section::Opening,
+            "Save the rule being edited, or close its editor, before editing another.",
+        );
     }
     !busy
 }
@@ -52,7 +58,13 @@ pub fn open_new(w: &mut World, sh: &Rc<Shared>, app_id: Option<&str>) {
     }
     let ed = &sh.opening.editor;
     let application = w.peek(sh.opening.choices).map_or(0, |c| c.application);
-    ed.kept.replace(w, RuleEdit { name: String::new(), rule: Rule::starting(application, app_id.unwrap_or_default()) });
+    ed.kept.replace(
+        w,
+        RuleEdit {
+            name: String::new(),
+            rule: Rule::starting(application, app_id.unwrap_or_default()),
+        },
+    );
     w.set(ed.base, 0);
     w.set(ed.pending, false);
     note(w, sh, "");
@@ -66,7 +78,9 @@ pub fn open(w: &mut World, sh: &Rc<Shared>, uid: &Arc<str>) {
     if w.peek(ed.target) == Some(Target::Rule(uid.clone())) || !free(w, sh) {
         return;
     }
-    let found = w.peek(sh.opening.rules).and_then(|rules| references::resolve(&rules, uid).cloned());
+    let found = w
+        .peek(sh.opening.rules)
+        .and_then(|rules| references::resolve(&rules, uid).cloned());
     match found.map(|row| (row.title, row.state)) {
         Some((title, RuleState::Rule { revision, rule })) => {
             ed.kept.replace(w, RuleEdit { name: title.to_string(), rule });
@@ -85,7 +99,9 @@ pub fn open(w: &mut World, sh: &Rc<Shared>, uid: &Arc<str>) {
 /// rule's newest revision. A changed draft stays, and the status line says the Record changed.
 pub fn follow(w: &mut World, sh: &Shared, rules: &Rules) {
     let ed = &sh.opening.editor;
-    let Some(Target::Rule(uid)) = w.peek(ed.target) else { return };
+    let Some(Target::Rule(uid)) = w.peek(ed.target) else {
+        return;
+    };
     if w.peek(ed.pending) == Some(true) || w.untrack(|w| ed.kept.changed(w)) {
         return;
     }
@@ -93,7 +109,13 @@ pub fn follow(w: &mut World, sh: &Shared, rules: &Rules) {
         && let RuleState::Rule { revision, rule } = &row.state
         && w.peek(ed.base) != Some(*revision)
     {
-        ed.kept.replace(w, RuleEdit { name: row.title.to_string(), rule: rule.clone() });
+        ed.kept.replace(
+            w,
+            RuleEdit {
+                name: row.title.to_string(),
+                rule: rule.clone(),
+            },
+        );
         w.set(ed.base, *revision);
     }
 }
@@ -105,8 +127,6 @@ pub fn saved(w: &mut World, sh: &Shared, result: Result<(Arc<str>, u64), String>
     w.set(ed.pending, false);
     match result {
         Ok((uid, revision)) => {
-            // The editor may have been closed, or taken by another rule, while the save was on
-            // its way: then only the list's status says it.
             let mine = match w.peek(ed.target) {
                 Some(Target::New) => true,
                 Some(Target::Rule(of)) => of == uid,
@@ -118,7 +138,11 @@ pub fn saved(w: &mut World, sh: &Shared, result: Result<(Arc<str>, u64), String>
                 w.set(ed.target, Target::Rule(uid));
                 note(w, sh, SAVED);
             } else {
-                sh.say(w, Section::Opening, "Rule Record saved. New windows use the accepted preferences.");
+                sh.say(
+                    w,
+                    Section::Opening,
+                    "Rule Record saved. New windows use the accepted preferences.",
+                );
             }
         }
         Err(why) => note(w, sh, &why),
@@ -129,12 +153,16 @@ pub fn saved(w: &mut World, sh: &Shared, result: Result<(Arc<str>, u64), String>
 /// draft started, or is gone.
 fn stale(w: &mut World, sh: &Shared) -> Option<&'static str> {
     let ed = &sh.opening.editor;
-    let Target::Rule(uid) = w.get(ed.target) else { return None };
+    let Target::Rule(uid) = w.get(ed.target) else {
+        return None;
+    };
     let base = w.get(ed.base);
-    w.with(sh.opening.rules, |rules| match references::state(rules, &uid) {
-        RuleState::Rule { revision, .. } if revision == base => None,
-        RuleState::Rule { .. } => Some(STALE),
-        RuleState::Invalid(_) | RuleState::Loading => Some(MISSING),
+    w.with(sh.opening.rules, |rules| {
+        match references::state(rules, &uid) {
+            RuleState::Rule { revision, .. } if revision == base => None,
+            RuleState::Rule { .. } => Some(STALE),
+            RuleState::Invalid(_) | RuleState::Loading => Some(MISSING),
+        }
     })
 }
 
@@ -157,12 +185,16 @@ fn state(w: &mut World, sh: &Shared) -> Arc<str> {
         return Arc::from(why);
     }
     let new = w.get(ed.target) == Target::New;
-    let read = RuleEdit::of(&ed.kept.form.read(w)).and_then(|edit| if new { name_of(&edit).map(|_| ()) } else { Ok(()) });
+    let read = RuleEdit::of(&ed.kept.form.read(w)).and_then(|edit| {
+        if new {
+            name_of(&edit).map(|_| ())
+        } else {
+            Ok(())
+        }
+    });
     let said = w.get(ed.note);
-    // A new rule has no Record until it is saved, whatever its draft holds.
     let unsaved = ed.kept.changed(w) || new;
     match read {
-        // What was said holds until the draft changes (`build` empties it then).
         _ if !said.is_empty() => said,
         Err(why) if unsaved => Arc::from(why),
         _ if unsaved => Arc::from("Changed: not saved yet"),
@@ -194,7 +226,15 @@ fn save(w: &mut World, sh: &Shared) {
     let base = w.peek(ed.base).unwrap_or(0);
     w.set(ed.pending, true);
     note(w, sh, "");
-    sh.send(w, Change::Opening(Ask::Save { uid, name, base, rule: edit.rule }));
+    sh.send(
+        w,
+        Change::Opening(Ask::Save {
+            uid,
+            name,
+            base,
+            rule: edit.rule,
+        }),
+    );
 }
 
 /// "Reload saved Record": the draft starts again from what the Record holds now.
@@ -204,18 +244,37 @@ fn reload(w: &mut World, sh: &Shared) {
         return;
     }
     let Some(Target::Rule(uid)) = w.peek(ed.target) else {
-        return note(w, sh, "This is a new rule's draft: no Record has been created.");
+        return note(
+            w,
+            sh,
+            "This is a new rule's draft: no Record has been created.",
+        );
     };
-    let found = w.peek(sh.opening.rules).and_then(|rules| references::resolve(&rules, &uid).cloned());
+    let found = w
+        .peek(sh.opening.rules)
+        .and_then(|rules| references::resolve(&rules, &uid).cloned());
     match found.map(|row| (row.title, row.state)) {
-        // The draft is the Record's again: the status line says "Saved".
         Some((title, RuleState::Rule { revision, rule })) => {
-            ed.kept.replace(w, RuleEdit { name: title.to_string(), rule });
+            ed.kept.replace(
+                w,
+                RuleEdit {
+                    name: title.to_string(),
+                    rule,
+                },
+            );
             w.set(ed.base, revision);
         }
-        Some((_, RuleState::Invalid(why))) => note(w, sh, &format!("The Record's opening rule does not read: {why}")),
+        Some((_, RuleState::Invalid(why))) => note(
+            w,
+            sh,
+            &format!("The Record's opening rule does not read: {why}"),
+        ),
         _ => {
-            note(w, sh, "The Record is loading or unavailable. Your draft is kept.");
+            note(
+                w,
+                sh,
+                "The Record is loading or unavailable. Your draft is kept.",
+            );
             sh.send(w, Change::Opening(Ask::Refresh));
         }
     }
@@ -225,17 +284,30 @@ fn reload(w: &mut World, sh: &Shared) {
 fn condition(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, i: usize) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
     let form = &sh.opening.editor.kept.form;
-    let Some(&property) = form.flags.get(draft::PROPERTIES + i) else { return col };
+    let Some(&property) = form.flags.get(draft::PROPERTIES + i) else {
+        return col;
+    };
     let choices = sh.opening.choices;
     dropdown::dropdown(
         w,
         col,
-        DropdownDef { name: &format!("Property of condition {}", i + 1), placeholder: "Choose a property" },
+        DropdownDef {
+            name: &format!("Property of condition {}", i + 1),
+            placeholder: "Choose a property",
+        },
         move |w| w.with(choices, |c| c.properties.clone()),
         move |w| Some(usize::from(w.get(property))),
         move |w, index| w.set(property, u8::try_from(index).unwrap_or(0)),
     );
-    ui::text(w, col, form, draft::VALUES + i, &format!("Exact matching value of condition {}", i + 1), 320.0, 4096);
+    ui::text(
+        w,
+        col,
+        form,
+        draft::VALUES + i,
+        &format!("Exact matching value of condition {}", i + 1),
+        320.0,
+        4096,
+    );
     let s = sh.clone();
     look::button(w, col, &format!("Remove condition {}", i + 1), move |w| {
         let form = &s.opening.editor.kept.form;
@@ -254,7 +326,11 @@ fn condition(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, i: usize) -> NodeI
 fn add_condition(w: &mut World, sh: &Shared) {
     let form = &sh.opening.editor.kept.form;
     let n = draft::count(&form.peek(w));
-    let (Some(&count), Some(&property), Some(&value)) = (form.flags.get(draft::COUNT), form.flags.get(draft::PROPERTIES + n), form.texts.get(draft::VALUES + n)) else {
+    let (Some(&count), Some(&property), Some(&value)) = (
+        form.flags.get(draft::COUNT),
+        form.flags.get(draft::PROPERTIES + n),
+        form.texts.get(draft::VALUES + n),
+    ) else {
         return note(w, sh, "A rule can contain at most 32 conditions.");
     };
     if n >= MAX_CONDITIONS {
@@ -275,7 +351,6 @@ fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
         return;
     }
     look::heading(w, parent, "Application opening rule");
-    // What the status line was told holds until the draft changes.
     let (s, mut first) = (sh.clone(), true);
     w.effect(move |w| {
         let _ = s.opening.editor.kept.form.read(w);
@@ -286,24 +361,66 @@ fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
     match target {
         Target::Closed => {}
         Target::New => {
-            ui::text(w, parent, form, draft::NAME, "New rule name", 320.0, MAX_NAME);
+            ui::text(
+                w,
+                parent,
+                form,
+                draft::NAME,
+                "New rule name",
+                320.0,
+                MAX_NAME,
+            );
         }
         Target::Rule(uid) => {
             let (rules, base, uid) = (sh.opening.rules, ed.base, uid.clone());
-            look::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, INK, "Rule being edited", move |w| {
-                let revision = w.get(base);
-                w.with(rules, |r| Arc::from(format!("{} · {uid} · revision {revision}", references::title(r, &uid))))
-            });
+            look::value_label(
+                w,
+                parent,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                SMALL,
+                INK,
+                "Rule being edited",
+                move |w| {
+                    let revision = w.get(base);
+                    w.with(rules, |r| {
+                        Arc::from(format!(
+                            "{} · {uid} · revision {revision}",
+                            references::title(r, &uid)
+                        ))
+                    })
+                },
+            );
         }
     }
     look::label(w, parent, BODY, INK, "Match application metadata");
-    ui::note(w, parent, "A condition holds when the property has exactly the value. A new window may only have a title and an application ID; other Record fields match when available. Metadata cannot grant activation, launch or protocol permissions.");
-    ui::flag(w, parent, form, draft::ENABLED, &["Rule enabled: No", "Rule enabled: Yes"]);
-    ui::flag(w, parent, form, draft::MATCH_ALL, &["Match any condition", "Match all conditions"]);
+    ui::note(
+        w,
+        parent,
+        "A condition holds when the property has exactly the value. A new window may only have a title and an application ID; other Record fields match when available. Metadata cannot grant activation, launch or protocol permissions.",
+    );
+    ui::flag(
+        w,
+        parent,
+        form,
+        draft::ENABLED,
+        &["Rule enabled: No", "Rule enabled: Yes"],
+    );
+    ui::flag(
+        w,
+        parent,
+        form,
+        draft::MATCH_ALL,
+        &["Match any condition", "Match all conditions"],
+    );
     let list = look::column(w, parent, 6.0);
     if let Some(&count) = form.flags.get(draft::COUNT) {
         let s = sh.clone();
-        look::keyed(w, list, move |w| (0..usize::from(w.get(count)).min(MAX_CONDITIONS)).collect::<Vec<usize>>(), move |w, p, i: &usize| condition(w, p, &s, *i));
+        look::keyed(
+            w,
+            list,
+            move |w| (0..usize::from(w.get(count)).min(MAX_CONDITIONS)).collect::<Vec<usize>>(),
+            move |w, p, i: &usize| condition(w, p, &s, *i),
+        );
     }
     let s = sh.clone();
     look::button(w, parent, "Add condition", move |w| add_condition(w, &s));
@@ -311,20 +428,23 @@ fn build(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, target: &Target) {
     fields::preferences(w, parent, sh);
 
     let s = sh.clone();
-    look::status(w, parent, "Status of the opening rule", move |w| state(w, &s));
+    look::status(w, parent, "Status of the opening rule", move |w| {
+        state(w, &s)
+    });
     let actions = look::wrap_row(w, parent);
     let s = sh.clone();
     look::button(w, actions, "Save opening preferences", move |w| save(w, &s));
     let s = sh.clone();
     look::button(w, actions, "Reload saved Record", move |w| reload(w, &s));
     let s = sh.clone();
-    look::button(w, actions, "Open Record", move |w| match w.peek(s.opening.editor.target) {
-        Some(Target::Rule(uid)) => s.send(w, Change::Opening(Ask::OpenRecord(uid))),
-        _ => note(w, &s, "Save the new rule before opening its Record."),
+    look::button(w, actions, "Open Record", move |w| {
+        match w.peek(s.opening.editor.target) {
+            Some(Target::Rule(uid)) => s.send(w, Change::Opening(Ask::OpenRecord(uid))),
+            _ => note(w, &s, "Save the new rule before opening its Record."),
+        }
     });
     let s = sh.clone();
     look::button(w, actions, "Close rule editor", move |w| {
-        // The draft goes with the editor; a save on its way is still answered in the list.
         let ed = &s.opening.editor;
         ed.kept.cancel(w);
         note(w, &s, "");

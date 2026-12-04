@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: const PERSON_UID, fn demand_policy, struct FakeProvider, fn
-//   leases_are_fenced_occurrences_are_unique_and_restart_rebuild_is_exact.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 248, 250, 518, 710.
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 349, 917, 924,
-//   936, 943.
-// - [Clippy: clippy::unnecessary_wraps] this function's return value is unnecessarily wrapped by
-//   `Option`. Sites 947.
 
 #![cfg(test)]
 

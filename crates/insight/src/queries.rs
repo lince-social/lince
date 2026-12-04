@@ -47,7 +47,9 @@ pub fn parse(q: &str) -> Option<InsightQuery> {
         return Some(InsightQuery::Information);
     }
     let pages = q.strip_prefix("insight sync pages ")?.parse::<u32>().ok()?;
-    Some(InsightQuery::Sync { pages: pages.clamp(1, MAX_PAGES) })
+    Some(InsightQuery::Sync {
+        pages: pages.clamp(1, MAX_PAGES),
+    })
 }
 
 /// What the update service is doing.
@@ -220,7 +222,10 @@ impl Line {
     }
 
     pub fn from_json(v: &J) -> Line {
-        Line { text: s(v, "text"), detail: s(v, "detail") }
+        Line {
+            text: s(v, "text"),
+            detail: s(v, "detail"),
+        }
     }
 }
 
@@ -230,10 +235,17 @@ mod tests {
 
     #[test]
     fn every_query_round_trips() {
-        for q in [InsightQuery::Information, InsightQuery::Sync { pages: 1 }, InsightQuery::Sync { pages: 7 }] {
+        for q in [
+            InsightQuery::Information,
+            InsightQuery::Sync { pages: 1 },
+            InsightQuery::Sync { pages: 7 },
+        ] {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
         }
-        assert_eq!(parse("insight sync pages 100000"), Some(InsightQuery::Sync { pages: MAX_PAGES }));
+        assert_eq!(
+            parse("insight sync pages 100000"),
+            Some(InsightQuery::Sync { pages: MAX_PAGES })
+        );
         assert_eq!(parse("karma rules"), None);
     }
 
@@ -260,9 +272,23 @@ mod tests {
             error: Some("Check for a verified update first.".into()),
         };
         assert_eq!(Info::from_json(&info.to_json()), info);
-        let sum = SyncSummary { running: 1, outgoing: 3, incoming: 2, held: 1, seconds: 604_800, entries: 1000, enabled: true, history_error: Some("Disk full".into()), more_pending: true, more_history: false };
+        let sum = SyncSummary {
+            running: 1,
+            outgoing: 3,
+            incoming: 2,
+            held: 1,
+            seconds: 604_800,
+            entries: 1000,
+            enabled: true,
+            history_error: Some("Disk full".into()),
+            more_pending: true,
+            more_history: false,
+        };
         assert_eq!(SyncSummary::from_json(&sum.to_json()), sum);
-        let line = Line { text: "Incoming · Interface · Applied".into(), detail: "a, b".into() };
+        let line = Line {
+            text: "Incoming · Interface · Applied".into(),
+            detail: "a, b".into(),
+        };
         assert_eq!(Line::from_json(&line.to_json()), line);
     }
 }

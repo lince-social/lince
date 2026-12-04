@@ -40,13 +40,15 @@ pub enum Kind {
 
 /// The kind of preview a fence's text asks for, by the functions it defines.
 pub fn kind(text: &str) -> Kind {
-    if ["fn shade_mesh(", "fn generate_vertex(", "fn deform_vertex("].iter().any(|f| text.contains(f)) {
+    if ["fn shade_mesh(", "fn generate_vertex(", "fn deform_vertex("]
+        .iter()
+        .any(|f| text.contains(f))
+    {
         return Kind::Mesh;
     }
     if text.contains("fn volume_sample(") {
         return Kind::Volume;
     }
-    // The Stage's own volume form: a `shade` whose first parameter is a point in space.
     if let Some(at) = text.find("fn shade(") {
         let params = &text[at..];
         let params = &params[..params.find(')').unwrap_or(params.len())];
@@ -68,38 +70,65 @@ pub fn adapt(text: &str, size: [f32; 2], frozen: bool) -> Option<Adapted> {
                 return None;
             }
             let settings = nucleus::shader_effect::spatial::VolumeSettings::default();
-            Some(Adapted { program: Arc::from(effects::volume::program(text, inputs, settings.density)), steps: settings.quality.steps(), frozen })
+            Some(Adapted {
+                program: Arc::from(effects::volume::program(text, inputs, settings.density)),
+                steps: settings.quality.steps(),
+                frozen,
+            })
         }
-        Kind::Surface => Some(Adapted { program: Arc::from(effects::program(text, inputs)), steps: 0, frozen }),
+        Kind::Surface => Some(Adapted {
+            program: Arc::from(effects::program(text, inputs)),
+            steps: 0,
+            frozen,
+        }),
     }
 }
 
 /// Installs the adapter, once, over the workspace model's settings. Nothing where previews are
 /// not available.
 pub fn install(w: &mut World, settings: Signal<Settings>) {
-    // A mesh text's preview: its geometry as a picture (`effects::mesh`, stage DR-104), where
-    // mesh effects are made into geometry. A still picture: reduced motion changes nothing.
     if effects::mesh::shown() {
-        w.set_ext(Rc::new(lince_content::effect_preview::MeshPreview(Rc::new(move |w: &mut World, parent: lince_content::rows::NodeIdx, text: &Arc<str>, size: [u32; 2]| {
-            if kind(text) != Kind::Mesh || !w.peek(settings).is_none_or(|s| s.shader_effects) {
-                return None;
-            }
-            let inputs = Inputs { size: [size[0] as f32, size[1] as f32], quantity: None, still:w.peek(settings).is_some_and(|s|s.reduced_motion), ..Default::default() };
-            effects::mesh::preview(w, parent, effects::mesh::Plan::of_text(text, inputs), size)
-        }))));
+        w.set_ext(Rc::new(lince_content::effect_preview::MeshPreview(
+            Rc::new(
+                move |w: &mut World,
+                      parent: lince_content::rows::NodeIdx,
+                      text: &Arc<str>,
+                      size: [u32; 2]| {
+                    if kind(text) != Kind::Mesh
+                        || !w.peek(settings).is_none_or(|s| s.shader_effects)
+                    {
+                        return None;
+                    }
+                    let inputs = Inputs {
+                        size: [size[0] as f32, size[1] as f32],
+                        quantity: None,
+                        still: w.peek(settings).is_some_and(|s| s.reduced_motion),
+                        ..Default::default()
+                    };
+                    effects::mesh::preview(
+                        w,
+                        parent,
+                        effects::mesh::Plan::of_text(text, inputs),
+                        size,
+                    )
+                },
+            ),
+        )));
     }
     if !lince_content::effect_preview::available() {
         return;
     }
-    w.set_ext(Rc::new(Adapt(Rc::new(move |w: &mut World, text: &str, size: [f32; 2]| {
-        // Read as they are when the block is built: a switch changed later applies to the
-        // previews built after it.
-        let (effects, reduced) = w.peek(settings).map_or((true, false), |s| (s.shader_effects, s.reduced_motion));
-        if !effects {
-            return None;
-        }
-        adapt(text, size, reduced)
-    }))));
+    w.set_ext(Rc::new(Adapt(Rc::new(
+        move |w: &mut World, text: &str, size: [f32; 2]| {
+            let (effects, reduced) = w
+                .peek(settings)
+                .map_or((true, false), |s| (s.shader_effects, s.reduced_motion));
+            if !effects {
+                return None;
+            }
+            adapt(text, size, reduced)
+        },
+    ))));
 }
 
 #[cfg(test)]
@@ -108,12 +137,34 @@ mod tests {
 
     #[test]
     fn a_text_is_previewed_by_the_functions_it_defines() {
-        assert_eq!(kind("fn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"), Kind::Surface);
-        assert_eq!(kind("fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"), Kind::Surface);
-        assert_eq!(kind(nucleus::shader_effect::spatial::VOLUME_CLOUD), Kind::Volume);
-        assert_eq!(kind("fn shade(p: vec3<f32>, t: f32) -> vec4<f32> { return vec4<f32>(p, 1.0); }"), Kind::Volume);
-        assert_eq!(kind(nucleus::shader_effect::spatial::MESH_SHADE), Kind::Mesh);
-        assert_eq!(kind(nucleus::shader_effect::spatial::GENERATED_TRIANGLE), Kind::Mesh);
+        assert_eq!(
+            kind(
+                "fn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"
+            ),
+            Kind::Surface
+        );
+        assert_eq!(
+            kind(
+                "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"
+            ),
+            Kind::Surface
+        );
+        assert_eq!(
+            kind(nucleus::shader_effect::spatial::VOLUME_CLOUD),
+            Kind::Volume
+        );
+        assert_eq!(
+            kind("fn shade(p: vec3<f32>, t: f32) -> vec4<f32> { return vec4<f32>(p, 1.0); }"),
+            Kind::Volume
+        );
+        assert_eq!(
+            kind(nucleus::shader_effect::spatial::MESH_SHADE),
+            Kind::Mesh
+        );
+        assert_eq!(
+            kind(nucleus::shader_effect::spatial::GENERATED_TRIANGLE),
+            Kind::Mesh
+        );
         assert_eq!(kind(""), Kind::Surface);
     }
 
@@ -123,7 +174,17 @@ mod tests {
         let a = adapt(text, [640.0, 280.0], false).expect("a surface program");
         assert_eq!((a.steps, a.frozen), (0, false));
         assert!(adapt(text, [640.0, 280.0], true).is_some_and(|a| a.frozen));
-        assert!(a.program.contains("vec2<f32>(640.0, 280.0)") && a.program.contains("fn shade(uv: vec2<f32>, t: f32)"));
-        assert!(adapt(nucleus::shader_effect::spatial::MESH_SHADE, [640.0, 280.0], false).is_none());
+        assert!(
+            a.program.contains("vec2<f32>(640.0, 280.0)")
+                && a.program.contains("fn shade(uv: vec2<f32>, t: f32)")
+        );
+        assert!(
+            adapt(
+                nucleus::shader_effect::spatial::MESH_SHADE,
+                [640.0, 280.0],
+                false
+            )
+            .is_none()
+        );
     }
 }

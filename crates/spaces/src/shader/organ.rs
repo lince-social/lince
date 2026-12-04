@@ -31,11 +31,19 @@ impl Castle {
                     return;
                 }
             }
-            let record = state.progress().and_then(|p| p.partial.as_ref())
+            let record = state
+                .progress()
+                .and_then(|p| p.partial.as_ref())
                 .and_then(|p| p.get::<Option<RemoteRecord>>());
             match record {
-                Some(Some(r)) => w.untrack(|w| castle.receive(w, None, r.uid.clone(), &r.extension, r.quantity.clone())),
-                Some(None) => castle.unavailable(w, "Record unavailable on this Organ. Review its connection and permissions.".into()),
+                Some(Some(r)) => w.untrack(|w| {
+                    castle.receive(w, None, r.uid.clone(), &r.extension, r.quantity.clone())
+                }),
+                Some(None) => castle.unavailable(
+                    w,
+                    "Record unavailable on this Organ. Review its connection and permissions."
+                        .into(),
+                ),
                 None => {
                     if let lince_content::runs::RunState::Failed(e) = state {
                         castle.unavailable(w, e);

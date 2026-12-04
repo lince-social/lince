@@ -45,13 +45,21 @@ use crate::scanout::{RingRequest, ScanoutAllocator, ScanoutBuffer, modifier_tier
 use crate::session::{Session, SessionEvent};
 use crate::worker::{Done, Job, Worker};
 use lince_stage::gpu::target::TargetFormat;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use lince_stage::host::{
+    AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo,
+};
 use lince_stage::scene::damage::Region;
 use lince_stage::time::{Ns, now_ns};
 use rustix::event::epoll;
 use rustix::event::{EventfdFlags, eventfd};
-use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
-use slot::{Pending, Planes, RETRY_NS, REPHASE_AFTER_NS, RingBuf, Slot, SlotState, SlotStats, Waiting, cursor_commit_at, next_vblank};
+use rustix::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
+use slot::{
+    Pending, Planes, REPHASE_AFTER_NS, RETRY_NS, RingBuf, Slot, SlotState, SlotStats, Waiting,
+    cursor_commit_at, next_vblank,
+};
 use std::collections::HashMap;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
@@ -105,7 +113,10 @@ pub struct Parts {
 
 impl std::fmt::Debug for Parts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Parts").field("path", &self.path).field("node", &self.node).finish_non_exhaustive()
+        f.debug_struct("Parts")
+            .field("path", &self.path)
+            .field("node", &self.node)
+            .finish_non_exhaustive()
     }
 }
 
@@ -186,13 +197,26 @@ pub struct DrmHost {
 
 impl std::fmt::Debug for DrmHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DrmHost").field("path", &self.path).field("outputs", &self.descs).field("active", &self.active).finish_non_exhaustive()
+        f.debug_struct("DrmHost")
+            .field("path", &self.path)
+            .field("outputs", &self.descs)
+            .field("active", &self.active)
+            .finish_non_exhaustive()
     }
 }
 
 fn arm(fd: &OwnedFd, at: Option<Ns>) {
     let at = at.unwrap_or(0);
-    let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / 1_000_000_000) as i64, tv_nsec: (at % 1_000_000_000) as i64 } };
+    let spec = Itimerspec {
+        it_interval: Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        it_value: Timespec {
+            tv_sec: (at / 1_000_000_000) as i64,
+            tv_nsec: (at % 1_000_000_000) as i64,
+        },
+    };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
 
@@ -213,11 +237,28 @@ impl DrmHost {
     /// modes, CRTCs and planes, makes every scan-out ring with a modifier the plane accepts and
     /// the kernel's test passes, and sets the modes. The outputs are presentable when this
     /// returns.
-    pub fn new(parts: Parts, alloc: Box<dyn ScanoutAllocator>, cfg: DrmConfig) -> Result<DrmHost, DrmError> {
-        let Parts { session, dev, path, node, input, hotplug, worker } = parts;
+    pub fn new(
+        parts: Parts,
+        alloc: Box<dyn ScanoutAllocator>,
+        cfg: DrmConfig,
+    ) -> Result<DrmHost, DrmError> {
+        let Parts {
+            session,
+            dev,
+            path,
+            node,
+            input,
+            hotplug,
+            worker,
+        } = parts;
         let epoll = epoll::create(epoll::CreateFlags::CLOEXEC).map_err(io::Error::from)?;
-        let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(io::Error::from)?;
-        let wake = eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).map_err(io::Error::from)?;
+        let timer = timerfd_create(
+            TimerfdClockId::Monotonic,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .map_err(io::Error::from)?;
+        let wake =
+            eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK).map_err(io::Error::from)?;
         let seat = SeatInput::new(cfg.vt_switch_keys, cfg.emergency_exit);
         let active = session.is_active();
         let mut host = DrmHost {
@@ -262,7 +303,15 @@ impl DrmHost {
     }
 
     fn register_sources(&self) -> io::Result<()> {
-        let add = |fd: BorrowedFd<'_>| epoll::add(&self.epoll, fd, epoll::EventData::new_u64(0), epoll::EventFlags::IN).map_err(io::Error::from);
+        let add = |fd: BorrowedFd<'_>| {
+            epoll::add(
+                &self.epoll,
+                fd,
+                epoll::EventData::new_u64(0),
+                epoll::EventFlags::IN,
+            )
+            .map_err(io::Error::from)
+        };
         if let Some(fd) = self.session.fd() {
             add(fd)?;
         }
@@ -284,7 +333,11 @@ impl DrmHost {
     /// Start-up: probe, choose, allocate, test, set every mode (blocking: the Stage is not
     /// running yet).
     fn start(&mut self) -> Result<(), DrmError> {
-        let snap = self.dev.snapshot(true).or_else(|_| self.dev.snapshot(false)).map_err(|e| DrmError::Device(format!("reading resources: {e}")))?;
+        let snap = self
+            .dev
+            .snapshot(true)
+            .or_else(|_| self.dev.snapshot(false))
+            .map_err(|e| DrmError::Device(format!("reading resources: {e}")))?;
         self.snapshot = snap;
         let wanted = self.wanted_connectors();
         let asgs = assign(&self.snapshot, &wanted, &[]);
@@ -296,7 +349,9 @@ impl DrmHost {
         }
         let all: Vec<usize> = (0..self.slots.len()).collect();
         if !all.is_empty() {
-            let (req, blobs) = self.prepare_enable(&all, true, None).map_err(DrmError::Scanout)?;
+            let (req, blobs) = self
+                .prepare_enable(&all, true, None)
+                .map_err(DrmError::Scanout)?;
             let r = self.dev.commit(&req, CommitFlags::MODESET);
             for b in blobs {
                 self.dev.destroy_blob(b);
@@ -310,7 +365,6 @@ impl DrmHost {
                 let _ = slot.cursor.committed_now();
                 slot.stats.modesets += 1;
             }
-            // The mode set's flips are queued already: they give each clock its phase.
             self.read_flips(now_ns(), &mut Vec::new());
             for s in &mut self.slots {
                 if s.pending == Some(Pending::Modeset) {
@@ -332,7 +386,9 @@ impl DrmHost {
                     self.keymap = Some(text);
                     self.queued.push(HostEvent::Keymap);
                 }
-                None => eprintln!("lince-host-drm: the configured keymap does not compile; the Stage keeps its default"),
+                None => eprintln!(
+                    "lince-host-drm: the configured keymap does not compile; the Stage keeps its default"
+                ),
             }
         }
         if let Some((rate_hz, delay_ms)) = self.cfg.repeat {
@@ -349,7 +405,11 @@ impl DrmHost {
     fn wanted_connectors(&self) -> Vec<u32> {
         connector_order(&self.snapshot)
             .into_iter()
-            .filter(|&c| self.snapshot.connector(c).is_some_and(|conn| self.cfg.output(&conn.name).enabled))
+            .filter(|&c| {
+                self.snapshot
+                    .connector(c)
+                    .is_some_and(|conn| self.cfg.output(&conn.name).enabled)
+            })
             .take(self.cfg.max_outputs.min(lince_stage::stage::MAX_OUTPUTS))
             .collect()
     }
@@ -364,18 +424,35 @@ impl DrmHost {
         let oc = self.cfg.output(&conn.name);
         let (mi, choice) = select_mode(&conn.modes, oc.mode.as_ref()).ok_or("no mode")?;
         if choice == ModeChoice::ConfiguredMissing {
-            eprintln!("lince-host-drm: {}: the configured mode does not exist; using {}", conn.name, conn.modes[mi].label());
+            eprintln!(
+                "lince-host-drm: {}: the configured mode does not exist; using {}",
+                conn.name,
+                conn.modes[mi].label()
+            );
         }
         let mode = conn.modes[mi].clone();
-        let props = OutputProps::resolve(conn, crtc, primary, cursor_plane).map_err(|e| e.to_string())?;
+        let props =
+            OutputProps::resolve(conn, crtc, primary, cursor_plane).map_err(|e| e.to_string())?;
         let vrr = oc.vrr.unwrap_or(true) && conn.vrr_capable() && props.crtc_vrr_enabled.is_some();
         let scale = oc.scale.unwrap_or(1.0);
         let cursor = match (self.cfg.cursor_plane, &props.cursor) {
             (true, Some(_)) if snap.caps.cursor_width > 0 => {
                 let k = scale.round().max(1.0) as u32;
-                let side = crate::cursor::plane_side(k, snap.caps.cursor_width.min(snap.caps.cursor_height));
-                Cursor::new(self.dev.as_ref(), [side, side], k, snap.caps.cursor_width.min(snap.caps.cursor_height)).unwrap_or_else(|e| {
-                    eprintln!("lince-host-drm: {}: no cursor image ({e}); the pointer is not shown", conn.name);
+                let side = crate::cursor::plane_side(
+                    k,
+                    snap.caps.cursor_width.min(snap.caps.cursor_height),
+                );
+                Cursor::new(
+                    self.dev.as_ref(),
+                    [side, side],
+                    k,
+                    snap.caps.cursor_width.min(snap.caps.cursor_height),
+                )
+                .unwrap_or_else(|e| {
+                    eprintln!(
+                        "lince-host-drm: {}: no cursor image ({e}); the pointer is not shown",
+                        conn.name
+                    );
                     Cursor::none()
                 })
             }
@@ -415,15 +492,28 @@ impl DrmHost {
     /// kernel's test accepts for all of them together, and returns the request that enables them
     /// with the mode blobs it uses. `full`: also turn off what is not ours (planes left on our
     /// CRTCs, connectors and CRTCs nobody drives).
-    fn prepare_enable(&mut self, slots: &[usize], full: bool, retire_after: Option<u64>) -> Result<(AtomicRequest, Vec<u32>), String> {
+    fn prepare_enable(
+        &mut self,
+        slots: &[usize],
+        full: bool,
+        retire_after: Option<u64>,
+    ) -> Result<(AtomicRequest, Vec<u32>), String> {
         let fourcc = self.cfg.format;
         let mut tiers: Vec<Vec<Vec<u64>>> = Vec::new();
         for &s in slots {
-            let plane = self.snapshot.plane(self.slots[s].asg.primary).ok_or("primary plane gone")?;
+            let plane = self
+                .snapshot
+                .plane(self.slots[s].asg.primary)
+                .ok_or("primary plane gone")?;
             let supported = self.alloc.modifiers(fourcc, &plane.modifiers_for(fourcc));
             let t = modifier_tiers(&supported);
             if t.is_empty() {
-                return Err(format!("{}: no modifier both the primary plane and the {} allocator have for {}", self.slots[s].name, self.alloc.name(), crate::kms::formats::fourcc_name(fourcc)));
+                return Err(format!(
+                    "{}: no modifier both the primary plane and the {} allocator have for {}",
+                    self.slots[s].name,
+                    self.alloc.name(),
+                    crate::kms::formats::fourcc_name(fourcc)
+                ));
             }
             tiers.push(t);
         }
@@ -444,7 +534,14 @@ impl DrmHost {
             match self.dev.commit(&req, CommitFlags::TEST_MODESET) {
                 Ok(()) => return Ok((req, blobs)),
                 Err(e) => {
-                    last_err = format!("the kernel's test refused modifiers {}: {e}", slots.iter().map(|&s| modifier_name(self.slots[s].ring[0].buf.modifier)).collect::<Vec<_>>().join(", "));
+                    last_err = format!(
+                        "the kernel's test refused modifiers {}: {e}",
+                        slots
+                            .iter()
+                            .map(|&s| modifier_name(self.slots[s].ring[0].buf.modifier))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
                     for b in blobs {
                         self.dev.destroy_blob(b);
                     }
@@ -457,8 +554,12 @@ impl DrmHost {
     /// (Re)makes slot `s`'s ring with `modifiers`, unless it has one of the right size whose
     /// modifier is among them. A replaced ring is released after the mode set `retire_after`
     /// (which stops showing it) is done.
-    fn make_ring(&mut self, s: usize, modifiers: Vec<u64>, retire_after: Option<u64>) -> Result<(), String> {
-        // The picture's size: the mode's, its sides exchanged for a quarter turn (H-30).
+    fn make_ring(
+        &mut self,
+        s: usize,
+        modifiers: Vec<u64>,
+        retire_after: Option<u64>,
+    ) -> Result<(), String> {
         let (w, h) = self.slots[s].picture();
         let slot = &self.slots[s];
         if let Some(b) = slot.ring.first()
@@ -469,10 +570,26 @@ impl DrmHost {
             return Ok(());
         }
         self.retire_ring(s, retire_after);
-        let req = RingRequest { width: w, height: h, fourcc: self.cfg.format, modifiers, count: self.cfg.ring.clamp(2, 4) };
-        let bufs = self.alloc.allocate(self.dev.as_ref(), &req).map_err(|e| format!("{}: scan-out ring of {w}x{h}: {e}", self.slots[s].name))?;
+        let req = RingRequest {
+            width: w,
+            height: h,
+            fourcc: self.cfg.format,
+            modifiers,
+            count: self.cfg.ring.clamp(2, 4),
+        };
+        let bufs = self
+            .alloc
+            .allocate(self.dev.as_ref(), &req)
+            .map_err(|e| format!("{}: scan-out ring of {w}x{h}: {e}", self.slots[s].name))?;
         let slot = &mut self.slots[s];
-        slot.ring = bufs.into_iter().map(|buf| RingBuf { buf, last_frame: 0, last_serial: 0 }).collect();
+        slot.ring = bufs
+            .into_iter()
+            .map(|buf| RingBuf {
+                buf,
+                last_frame: 0,
+                last_serial: 0,
+            })
+            .collect();
         slot.front = None;
         slot.acquired = None;
         Ok(())
@@ -485,7 +602,12 @@ impl DrmHost {
         let ring = std::mem::take(&mut slot.ring);
         for b in ring {
             let after_serial = b.last_serial;
-            self.retired.push(Retired { slot: s, buf: b.buf, after_serial, after_job });
+            self.retired.push(Retired {
+                slot: s,
+                buf: b.buf,
+                after_serial,
+                after_job,
+            });
         }
         slot.front = None;
         slot.acquired = None;
@@ -495,7 +617,10 @@ impl DrmHost {
     fn release_retired(&mut self) {
         let mut keep = Vec::with_capacity(self.retired.len());
         for r in std::mem::take(&mut self.retired) {
-            let done_rendering = self.slots.get(r.slot).is_none_or(|s| s.completed >= r.after_serial);
+            let done_rendering = self
+                .slots
+                .get(r.slot)
+                .is_none_or(|s| s.completed >= r.after_serial);
             if done_rendering && r.after_job.is_none() {
                 self.alloc.release(self.dev.as_ref(), r.buf);
             } else {
@@ -506,21 +631,36 @@ impl DrmHost {
     }
 
     /// The request that enables `slots` (their rings exist) and the mode blobs it uses.
-    fn enable_request(&self, slots: &[usize], full: bool) -> Result<(AtomicRequest, Vec<u32>), String> {
+    fn enable_request(
+        &self,
+        slots: &[usize],
+        full: bool,
+    ) -> Result<(AtomicRequest, Vec<u32>), String> {
         let mut req = AtomicRequest::new();
         let mut blobs = Vec::new();
         for &s in slots {
             let slot = &self.slots[s];
-            let blob = self.dev.create_blob(&slot.mode.to_blob()).map_err(|e| format!("{}: mode blob: {e}", slot.name))?;
+            let blob = self
+                .dev
+                .create_blob(&slot.mode.to_blob())
+                .map_err(|e| format!("{}: mode blob: {e}", slot.name))?;
             blobs.push(blob);
-            let fb = slot.front.and_then(|f| slot.ring.get(f)).or(slot.ring.first()).map_or(0, |b| b.buf.fb);
+            let fb = slot
+                .front
+                .and_then(|f| slot.ring.get(f))
+                .or(slot.ring.first())
+                .map_or(0, |b| b.buf.fb);
             req.enable_output(&slot.props, blob, fb, slot.size(), slot.vrr);
-            // A quarter turn (H-30): the ring's buffers have the other shape, shown whole and
-            // turned onto the mode's rectangle. Nothing for an output not turned so.
-            slot.asked.enable_entries(&slot.props, slot.picture(), &mut req);
-            // The cursor's place is the picture's; on a picture turned a quarter turn the mode
-            // set hides the plane and the next commit puts it where the turned picture shows it.
-            req.cursor(&slot.props, if slot.asked.quarter.is_some() { crate::kms::commit::CursorPlane::Hide } else { slot.cursor.plane() });
+            slot.asked
+                .enable_entries(&slot.props, slot.picture(), &mut req);
+            req.cursor(
+                &slot.props,
+                if slot.asked.quarter.is_some() {
+                    crate::kms::commit::CursorPlane::Hide
+                } else {
+                    slot.cursor.plane()
+                },
+            );
         }
         if full {
             self.turn_off_the_rest(&mut req);
@@ -531,11 +671,19 @@ impl DrmHost {
     /// Adds to `req` what turns off everything that is not one of our live outputs: planes on
     /// our CRTCs that are not ours, other active CRTCs and the connectors routed to them.
     fn turn_off_the_rest(&self, req: &mut AtomicRequest) {
-        let live: Vec<&Slot> = self.slots.iter().filter(|s| s.state != SlotState::Off || req.touches(s.asg.crtc)).collect();
+        let live: Vec<&Slot> = self
+            .slots
+            .iter()
+            .filter(|s| s.state != SlotState::Off || req.touches(s.asg.crtc))
+            .collect();
         let our_crtcs: Vec<u32> = live.iter().map(|s| s.asg.crtc).collect();
-        let our_planes: Vec<u32> = live.iter().flat_map(|s| std::iter::once(s.asg.primary).chain(s.asg.cursor)).collect();
+        let our_planes: Vec<u32> = live
+            .iter()
+            .flat_map(|s| std::iter::once(s.asg.primary).chain(s.asg.cursor))
+            .collect();
         for p in &self.snapshot.planes {
-            if p.crtc != 0 && !our_planes.contains(&p.id)
+            if p.crtc != 0
+                && !our_planes.contains(&p.id)
                 && let (Some(fb), Some(crtc)) = (p.props.id("FB_ID"), p.props.id("CRTC_ID"))
             {
                 req.plane_off(p.id, fb, crtc);
@@ -545,7 +693,8 @@ impl DrmHost {
             if live.iter().any(|s| s.connector == c.id) {
                 continue;
             }
-            let routed = self.snapshot.current_crtc_of(c).is_some() || c.props.value("CRTC_ID").is_some_and(|v| v != 0);
+            let routed = self.snapshot.current_crtc_of(c).is_some()
+                || c.props.value("CRTC_ID").is_some_and(|v| v != 0);
             if routed && let Some(p) = c.props.id("CRTC_ID") {
                 req.set(c.id, p, 0);
             }
@@ -554,7 +703,8 @@ impl DrmHost {
             if our_crtcs.contains(&crtc.id) || !crtc.is_active() {
                 continue;
             }
-            if let (Some(active), Some(mode)) = (crtc.props.id("ACTIVE"), crtc.props.id("MODE_ID")) {
+            if let (Some(active), Some(mode)) = (crtc.props.id("ACTIVE"), crtc.props.id("MODE_ID"))
+            {
                 req.set(crtc.id, active, 0);
                 req.set(crtc.id, mode, 0);
             }
@@ -570,7 +720,6 @@ impl DrmHost {
             .iter()
             .map(|s| OutputDesc {
                 name: s.name.clone(),
-                // The picture the Stage draws: its sides exchanged for a quarter turn (H-30).
                 width: s.picture().0,
                 height: s.picture().1,
                 period_ns: s.period_ns,
@@ -582,22 +731,46 @@ impl DrmHost {
                 shows_at_once_when_idle: s.vrr,
             })
             .collect();
-        let same = |a: &OutputDesc, b: &OutputDesc| a.name == b.name && a.width == b.width && a.height == b.height && a.period_ns == b.period_ns && a.scale == b.scale && a.shows_at_once_when_idle == b.shows_at_once_when_idle;
-        (0..self.descs.len()).filter(|&i| old.get(i).is_none_or(|o| !same(o, &self.descs[i]))).collect()
+        let same = |a: &OutputDesc, b: &OutputDesc| {
+            a.name == b.name
+                && a.width == b.width
+                && a.height == b.height
+                && a.period_ns == b.period_ns
+                && a.scale == b.scale
+                && a.shows_at_once_when_idle == b.shows_at_once_when_idle
+        };
+        (0..self.descs.len())
+            .filter(|&i| old.get(i).is_none_or(|o| !same(o, &self.descs[i])))
+            .collect()
     }
 
     fn rebuild_layout(&mut self) {
-        let entries: Vec<Placed> = self.slots.iter().enumerate().filter(|(_, s)| s.state == SlotState::Active).map(|(i, s)| Placed { id: i, size: s.picture(), scale: f64::from(s.scale), position: s.position }).collect();
+        let entries: Vec<Placed> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.state == SlotState::Active)
+            .map(|(i, s)| Placed {
+                id: i,
+                size: s.picture(),
+                scale: f64::from(s.scale),
+                position: s.position,
+            })
+            .collect();
         self.layout = Layout::arrange(&entries);
-        // A touch screen or a tablet reports its own surface: on a turned picture its points
-        // are turned back (H-29's half turn, H-30's quarter turns).
         for (i, slot) in self.slots.iter().enumerate() {
             self.layout.turn(i, slot.asked.shown());
         }
         let touch = self.cfg.touch_output.clone();
         self.seat.absolute_output = touch
             .and_then(|name| self.slots.iter().position(|s| s.name == name))
-            .or_else(|| self.slots.iter().position(|s| self.snapshot.connector(s.connector).is_some_and(|c| crate::kms::model::is_internal_kind(c.kind))))
+            .or_else(|| {
+                self.slots.iter().position(|s| {
+                    self.snapshot
+                        .connector(s.connector)
+                        .is_some_and(|c| crate::kms::model::is_internal_kind(c.kind))
+                })
+            })
             .filter(|&i| self.slots[i].state == SlotState::Active);
         self.seat.relayout(&self.layout);
         self.map_absolute();
@@ -612,7 +785,11 @@ impl DrmHost {
             .iter()
             .map(|(identity, preference)| crate::input::AbsoluteMap {
                 device: crate::input::device_key(identity),
-                output: preference.output.as_ref().and_then(|name| self.slots.iter().position(|s| &s.name == name)).filter(|&i| self.slots[i].state == SlotState::Active),
+                output: preference
+                    .output
+                    .as_ref()
+                    .and_then(|name| self.slots.iter().position(|s| &s.name == name))
+                    .filter(|&i| self.slots[i].state == SlotState::Active),
                 preference: preference.clone(),
             })
             .collect();
@@ -631,7 +808,10 @@ impl DrmHost {
     /// The frame waiting on slot `s` goes out now, if the CRTC is free and the GPU allows.
     fn commit_waiting(&mut self, s: usize, now: Ns) {
         let slot = &mut self.slots[s];
-        if !slot.crtc_free() || slot.state != SlotState::Active || !slot.waiting.as_ref().is_some_and(Waiting::ready) {
+        if !slot.crtc_free()
+            || slot.state != SlotState::Active
+            || !slot.waiting.as_ref().is_some_and(Waiting::ready)
+        {
             return;
         }
         let Some(w) = slot.waiting.take() else {
@@ -645,15 +825,21 @@ impl DrmHost {
         let dev = self.dev.clone();
         let Some(fb) = self.slots[s].ring.get(w.buf).map(|b| b.buf.fb) else {
             self.slots[s].stats.discarded += 1;
-            self.queue(HostEvent::Discarded { output: s, serial: w.serial });
+            self.queue(HostEvent::Discarded {
+                output: s,
+                serial: w.serial,
+            });
             return;
         };
         let blob = w.damage.as_ref().and_then(|d| dev.create_blob(d).ok());
         let mut req = AtomicRequest::new();
-        req.flip(&self.slots[s].props, fb, w.fence.as_ref().map(|f| f.as_raw_fd()), blob);
-        // A magnified output's frame carries the part of the picture it shows (H-27).
+        req.flip(
+            &self.slots[s].props,
+            fb,
+            w.fence.as_ref().map(|f| f.as_raw_fd()),
+            blob,
+        );
         self.slots[s].source_entries(&mut req);
-        // Overlay planes of the plane step ride along; ones no longer planned turn off.
         let next = self.slots[s].planes.next_overlays.clone();
         if !next.is_empty() || !self.slots[s].planes.committed_overlays.is_empty() {
             self.overlay_entries(s, &next, &mut req);
@@ -678,7 +864,10 @@ impl DrmHost {
                     slot.stats.after_completion += 1;
                 }
                 slot.stats.frames += 1;
-                slot.pending = Some(Pending::Frame { serial: w.serial, buf: w.buf });
+                slot.pending = Some(Pending::Frame {
+                    serial: w.serial,
+                    buf: w.buf,
+                });
                 slot.retry_due = None;
                 if carries_cursor {
                     let freed = slot.cursor.committed_now();
@@ -687,8 +876,6 @@ impl DrmHost {
                 }
             }
             Err(e) if is_busy(&e) => {
-                // A commit of ours is in the kernel (its flip retries this one), or another
-                // client's mode set holds the CRTC: try again shortly.
                 slot.stats.busy += 1;
                 if slot.pending.is_none() {
                     slot.retry_due = Some(now + RETRY_NS);
@@ -702,7 +889,10 @@ impl DrmHost {
                     eprintln!("lince-host-drm: {}: frame commit failed: {e}", slot.name);
                 }
                 slot.stats.discarded += 1;
-                self.queue(HostEvent::Discarded { output: s, serial: w.serial });
+                self.queue(HostEvent::Discarded {
+                    output: s,
+                    serial: w.serial,
+                });
                 self.queue(HostEvent::TargetReady { output: s });
             }
         }
@@ -712,7 +902,12 @@ impl DrmHost {
     fn commit_cursor(&mut self, s: usize, now: Ns) {
         let slot = &mut self.slots[s];
         slot.cursor_due = None;
-        if self.stage_cursor || slot.state != SlotState::Active || !slot.crtc_free() || slot.waiting.is_some() || !slot.cursor.dirty() {
+        if self.stage_cursor
+            || slot.state != SlotState::Active
+            || !slot.crtc_free()
+            || slot.waiting.is_some()
+            || !slot.cursor.dirty()
+        {
             return;
         }
         let mut req = AtomicRequest::new();
@@ -738,7 +933,8 @@ impl DrmHost {
         if !self.stage_cursor {
             let at = self.seat.located(&self.layout);
             for (i, slot) in self.slots.iter_mut().enumerate() {
-                slot.cursor.point_at(at.and_then(|(o, p)| (o == i).then_some(p)));
+                slot.cursor
+                    .point_at(at.and_then(|(o, p)| (o == i).then_some(p)));
             }
         }
         for s in 0..self.slots.len() {
@@ -748,11 +944,15 @@ impl DrmHost {
 
     fn schedule_cursor(&mut self, s: usize, now: Ns) {
         if self.stage_cursor {
-            // The Stage commits the cursor with its frames and its cursor-only commits (P-6).
             return;
         }
         let slot = &mut self.slots[s];
-        if slot.state != SlotState::Active || !slot.cursor.dirty() || !slot.crtc_free() || slot.waiting.is_some() || slot.cursor_due.is_some() {
+        if slot.state != SlotState::Active
+            || !slot.cursor.dirty()
+            || !slot.crtc_free()
+            || slot.waiting.is_some()
+            || slot.cursor_due.is_some()
+        {
             return;
         }
         if now.saturating_sub(slot.last_vblank) > REPHASE_AFTER_NS
@@ -765,11 +965,14 @@ impl DrmHost {
     }
 
     fn rearm_timer(&self) {
-        let due = self.slots.iter().flat_map(|s| [s.cursor_due, s.retry_due]).flatten().min();
+        let due = self
+            .slots
+            .iter()
+            .flat_map(|s| [s.cursor_due, s.retry_due])
+            .flatten()
+            .min();
         arm(&self.timer, due);
     }
-
-    // ── events ──────────────────────────────────────────────────────────────────────────────
 
     fn read_flips(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
         let mut flips = std::mem::take(&mut self.flips);
@@ -786,7 +989,11 @@ impl DrmHost {
     /// A commit took effect on a CRTC: the clock of its output, the buffer it freed, and whatever
     /// waited for the CRTC.
     fn on_flip(&mut self, f: FlipEvent, now: Ns, events: &mut Vec<HostEvent>) {
-        let Some(s) = self.slots.iter().position(|s| s.asg.crtc == f.crtc && s.state != SlotState::Off) else {
+        let Some(s) = self
+            .slots
+            .iter()
+            .position(|s| s.asg.crtc == f.crtc && s.state != SlotState::Off)
+        else {
             return;
         };
         let slot = &mut self.slots[s];
@@ -797,27 +1004,41 @@ impl DrmHost {
             Some(Pending::Frame { serial, buf }) => {
                 slot.stats.flips += 1;
                 slot.front = Some(buf);
-                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                events.push(HostEvent::Flip {
+                    output: s,
+                    serial,
+                    ts: f.ts,
+                });
                 events.push(HostEvent::TargetReady { output: s });
                 true
             }
             Some(Pending::Direct { serial, .. }) => {
-                // The program's buffer is on screen: every ring buffer is free.
                 slot.stats.flips += 1;
                 slot.front = None;
-                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                events.push(HostEvent::Flip {
+                    output: s,
+                    serial,
+                    ts: f.ts,
+                });
                 events.push(HostEvent::TargetReady { output: s });
                 true
             }
             Some(Pending::CursorFrame { serial }) => {
                 slot.stats.flips += 1;
-                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                events.push(HostEvent::Flip {
+                    output: s,
+                    serial,
+                    ts: f.ts,
+                });
                 false
             }
             Some(Pending::Overlays { serial }) => {
-                // The primary plane kept its buffer: only what the overlays stopped showing goes.
                 slot.stats.flips += 1;
-                events.push(HostEvent::Flip { output: s, serial, ts: f.ts });
+                events.push(HostEvent::Flip {
+                    output: s,
+                    serial,
+                    ts: f.ts,
+                });
                 true
             }
             Some(Pending::Cursor) | Some(Pending::Modeset) => false,
@@ -861,20 +1082,32 @@ impl DrmHost {
         self.stats.pauses += 1;
         events.push(HostEvent::Session { active: false });
         for (i, slot) in self.slots.iter_mut().enumerate() {
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial } | Pending::Overlays { serial }) = slot.pending.take() {
+            if let Some(
+                Pending::Frame { serial, .. }
+                | Pending::Direct { serial, .. }
+                | Pending::CursorFrame { serial }
+                | Pending::Overlays { serial },
+            ) = slot.pending.take()
+            {
                 slot.stats.discarded += 1;
                 events.push(HostEvent::Discarded { output: i, serial });
             }
             if let Some(w) = slot.waiting.take() {
                 slot.stats.discarded += 1;
-                events.push(HostEvent::Discarded { output: i, serial: w.serial });
+                events.push(HostEvent::Discarded {
+                    output: i,
+                    serial: w.serial,
+                });
             }
             slot.acquired = None;
             slot.cursor_due = None;
             slot.retry_due = None;
             if slot.state != SlotState::Off {
                 if slot.state == SlotState::Active {
-                    events.push(HostEvent::Presentable { output: i, presentable: false });
+                    events.push(HostEvent::Presentable {
+                        output: i,
+                        presentable: false,
+                    });
                 }
                 slot.state = SlotState::Paused;
             }
@@ -900,7 +1133,6 @@ impl DrmHost {
         self.active = true;
         self.generation += 1;
         self.stats.resumes += 1;
-        // Outputs come back one by one as their mode sets finish (`Presentable`).
         events.push(HostEvent::Session { active: true });
         if let Some(i) = &mut self.input
             && let Err(e) = i.resume()
@@ -913,7 +1145,6 @@ impl DrmHost {
     fn start_probe(&mut self, resume: bool) {
         let id = self.worker.id();
         self.stats.probes += 1;
-        // A probe replacing one of a resume still does the resume's work.
         let resume = resume || self.probe_job.is_some_and(|(_, r)| r);
         self.probe_job = Some((id, resume));
         self.worker.send(Job::Probe { id, force: true });
@@ -951,35 +1182,53 @@ impl DrmHost {
         let wanted = self.wanted_connectors();
         let mut changed_layout = false;
         let mut off_req = AtomicRequest::new();
-        // Gone, or turned off by configuration.
         for i in 0..self.slots.len() {
-            let gone = self.slots[i].state != SlotState::Off && !wanted.contains(&self.slots[i].connector);
+            let gone =
+                self.slots[i].state != SlotState::Off && !wanted.contains(&self.slots[i].connector);
             if !gone {
                 continue;
             }
             let slot = &mut self.slots[i];
-            if let Some(Pending::Frame { serial, .. } | Pending::Direct { serial, .. } | Pending::CursorFrame { serial } | Pending::Overlays { serial }) = slot.pending.take() {
+            if let Some(
+                Pending::Frame { serial, .. }
+                | Pending::Direct { serial, .. }
+                | Pending::CursorFrame { serial }
+                | Pending::Overlays { serial },
+            ) = slot.pending.take()
+            {
                 events.push(HostEvent::Discarded { output: i, serial });
             }
             if let Some(w) = slot.waiting.take() {
-                events.push(HostEvent::Discarded { output: i, serial: w.serial });
+                events.push(HostEvent::Discarded {
+                    output: i,
+                    serial: w.serial,
+                });
             }
             if slot.state == SlotState::Active {
-                events.push(HostEvent::Presentable { output: i, presentable: false });
+                events.push(HostEvent::Presentable {
+                    output: i,
+                    presentable: false,
+                });
             }
             off_req.disable_output(&slot.props);
             slot.state = SlotState::Off;
             slot.acquired = None;
             changed_layout = true;
         }
-        // Live slots keep their objects; on resume they are all set again.
-        let keep: Vec<Assignment> = self.slots.iter().filter(|s| s.state != SlotState::Off).map(|s| s.asg).collect();
-        let mut enable: Vec<usize> = if resume { (0..self.slots.len()).filter(|&i| self.slots[i].state != SlotState::Off).collect() } else { Vec::new() };
-        // A live slot whose connector now wants another mode (another monitor on the connector).
+        let keep: Vec<Assignment> = self
+            .slots
+            .iter()
+            .filter(|s| s.state != SlotState::Off)
+            .map(|s| s.asg)
+            .collect();
+        let mut enable: Vec<usize> = if resume {
+            (0..self.slots.len())
+                .filter(|&i| self.slots[i].state != SlotState::Off)
+                .collect()
+        } else {
+            Vec::new()
+        };
         for i in 0..self.slots.len() {
-            // A live slot asked to show its picture turned a quarter turn, or upright again
-            // (H-30): its picture changes shape, so it is set again like one that changes its
-            // mode — rings of the other shape, the same mode set. Nothing unless one was asked.
             let turned = self.slots[i].state != SlotState::Off && self.slots[i].adopt_quarter();
             if self.slots[i].state == SlotState::Off || enable.contains(&i) {
                 continue;
@@ -1002,23 +1251,34 @@ impl DrmHost {
                 }
             }
         }
-        // The mode set's id, so rings it replaces are kept until it is done.
         let id = self.worker.id();
-        // New connectors take slots that are off.
-        let new: Vec<u32> = wanted.iter().copied().filter(|c| !self.slots.iter().any(|s| s.state != SlotState::Off && s.connector == *c)).collect();
+        let new: Vec<u32> = wanted
+            .iter()
+            .copied()
+            .filter(|c| {
+                !self
+                    .slots
+                    .iter()
+                    .any(|s| s.state != SlotState::Off && s.connector == *c)
+            })
+            .collect();
         let asgs = assign(&self.snapshot, &new, &keep);
         for a in asgs.into_iter().flatten() {
-            // A connector that comes back takes the slot it had (a display turned on again keeps
-            // its output index, H-29), else the first that is off.
             let is_free = |i: &usize| self.slots[*i].state == SlotState::Off && !enable.contains(i);
-            let Some(free) = (0..self.slots.len()).filter(is_free).find(|&i| self.slots[i].connector == a.connector).or_else(|| (0..self.slots.len()).find(is_free)) else {
+            let Some(free) = (0..self.slots.len())
+                .filter(is_free)
+                .find(|&i| self.slots[i].connector == a.connector)
+                .or_else(|| (0..self.slots.len()).find(is_free))
+            else {
                 self.stats.ignored_connectors += 1;
-                eprintln!("lince-host-drm: connector {} is not shown: the Stage's outputs are fixed at start and none is free (H-05)", a.connector);
+                eprintln!(
+                    "lince-host-drm: connector {} is not shown: the Stage's outputs are fixed at start and none is free (H-05)",
+                    a.connector
+                );
                 continue;
             };
             match self.make_slot(a) {
                 Ok(mut s) => {
-                    // The old ring of this slot goes; the new slot starts without one.
                     self.retire_ring(free, Some(id));
                     s.completed = self.slots[free].completed;
                     s.stats = self.slots[free].stats;
@@ -1058,18 +1318,21 @@ impl DrmHost {
         for &i in &enabled {
             let slot = &mut self.slots[i];
             if slot.state == SlotState::Active {
-                events.push(HostEvent::Presentable { output: i, presentable: false });
+                events.push(HostEvent::Presentable {
+                    output: i,
+                    presentable: false,
+                });
             }
             slot.state = SlotState::Modesetting { job: id };
             slot.acquired = None;
             slot.cursor.forget();
-            // A frame that has not gone out never will; one in the kernel still flips.
             if let Some(w) = slot.waiting.take() {
                 slot.stats.discarded += 1;
-                events.push(HostEvent::Discarded { output: i, serial: w.serial });
+                events.push(HostEvent::Discarded {
+                    output: i,
+                    serial: w.serial,
+                });
             }
-            // The full state turns our overlays off and shows a ring buffer: program buffers
-            // go back when the mode set is done.
             let p = &mut slot.planes;
             let mut gone: Vec<u64> = p.committed_overlays.drain(..).map(|u| u.buffer).collect();
             gone.extend(p.committed_direct.take());
@@ -1077,13 +1340,28 @@ impl DrmHost {
             p.next_direct = None;
             p.next_overlays.clear();
         }
-        self.modesets.push(ModesetJob { id, slots: enabled, blobs, generation: self.generation });
-        self.worker.send(Job::Commit { id, req, flags: CommitFlags::MODESET });
+        self.modesets.push(ModesetJob {
+            id,
+            slots: enabled,
+            blobs,
+            generation: self.generation,
+        });
+        self.worker.send(Job::Commit {
+            id,
+            req,
+            flags: CommitFlags::MODESET,
+        });
         self.rebuild_layout();
     }
 
     /// A mode set came back: its outputs are presentable, with every buffer's contents void.
-    fn modeset_done(&mut self, id: u64, result: io::Result<()>, now: Ns, events: &mut Vec<HostEvent>) {
+    fn modeset_done(
+        &mut self,
+        id: u64,
+        result: io::Result<()>,
+        now: Ns,
+        events: &mut Vec<HostEvent>,
+    ) {
         let Some(k) = self.modesets.iter().position(|m| m.id == id) else {
             return;
         };
@@ -1109,14 +1387,10 @@ impl DrmHost {
                     }
                     shown_again.push(i);
                     slot.state = SlotState::Active;
-                    // The buffer the mode set showed (`enable_request`).
                     slot.front = Some(slot.front.filter(|&f| f < slot.ring.len()).unwrap_or(0));
                     slot.pending = None;
                     slot.forget_contents();
                     let freed = slot.cursor.committed_now();
-                    // On a turned picture the mode set did not put the cursor plane where the
-                    // picture shows it (hidden for a quarter turn, unmirrored for half a turn:
-                    // H-29, H-30): the next commit of the output carries it.
                     if slot.asked.turned() {
                         slot.cursor.forget();
                     }
@@ -1137,14 +1411,15 @@ impl DrmHost {
                 }
             }
         }
-        // A new description first, then presentable: the Stage re-arms with the new mode, phase
-        // and size, and redraws everything (P-1, P-2).
         let changed = self.rebuild_descs();
         for i in shown_again {
             if changed.contains(&i) {
                 events.push(HostEvent::OutputChanged { output: i });
             }
-            events.push(HostEvent::Presentable { output: i, presentable: true });
+            events.push(HostEvent::Presentable {
+                output: i,
+                presentable: true,
+            });
         }
         self.rebuild_layout();
         self.update_cursors(now);
@@ -1183,7 +1458,9 @@ impl DrmHost {
                         eprintln!("lince-host-drm: switching to virtual terminal {vt}: {e}");
                     }
                 }
-                SeatAction::Exit => eprintln!("lince-host-drm: Ctrl+Alt+Backspace: the Program is asked to end"),
+                SeatAction::Exit => {
+                    eprintln!("lince-host-drm: Ctrl+Alt+Backspace: the Program is asked to end")
+                }
             }
         }
         self.update_cursors(now);
@@ -1217,18 +1494,28 @@ impl DrmHost {
         slot.cursor_due = None;
         match cursor {
             CursorUpdate::Unchanged => {}
-            CursorUpdate::Move { x, y } => slot.cursor.point_at(Some([f64::from(*x), f64::from(*y)])),
+            CursorUpdate::Move { x, y } => {
+                slot.cursor.point_at(Some([f64::from(*x), f64::from(*y)]))
+            }
             CursorUpdate::Hide => slot.cursor.point_at(None),
-            CursorUpdate::Image { width, height, hotspot, argb, x, y } => {
-                if let Err(e) = slot.cursor.set_image(dev.as_ref(), *width, *height, *hotspot, argb) {
+            CursorUpdate::Image {
+                width,
+                height,
+                hotspot,
+                argb,
+                x,
+                y,
+            } => {
+                if let Err(e) = slot
+                    .cursor
+                    .set_image(dev.as_ref(), *width, *height, *hotspot, argb)
+                {
                     eprintln!("lince-host-drm: {}: cursor image: {e}", slot.name);
                 }
                 slot.cursor.point_at(Some([f64::from(*x), f64::from(*y)]));
             }
         }
     }
-
-    // ── for the Program and the check tool ──────────────────────────────────────────────────
 
     /// Asks the seat for another virtual terminal.
     pub fn switch_vt(&mut self, vt: u32) -> io::Result<()> {
@@ -1247,7 +1534,11 @@ impl DrmHost {
 
     /// Whether output `o` shows frames now.
     pub fn presentable(&self, o: OutputId) -> bool {
-        self.active && self.slots.get(o).is_some_and(|s| s.state == SlotState::Active)
+        self.active
+            && self
+                .slots
+                .get(o)
+                .is_some_and(|s| s.state == SlotState::Active)
     }
 
     /// The pixels of output `o`'s acquired target, for an allocator with CPU access (the check
@@ -1290,7 +1581,11 @@ impl Host for DrmHost {
         let (buf, age) = match slot.acquired {
             Some(b) => {
                 let last = slot.ring[b].last_frame;
-                let age = if last == 0 { 0 } else { (slot.frame_no + 1 - last).min(255) as u8 };
+                let age = if last == 0 {
+                    0
+                } else {
+                    (slot.frame_no + 1 - last).min(255) as u8
+                };
                 (b, age)
             }
             None => slot.pick_buffer()?,
@@ -1318,34 +1613,50 @@ impl Host for DrmHost {
             return;
         };
         let buf = frame.target.index as usize;
-        if !active || slot.state != SlotState::Active || slot.acquired != Some(buf) || buf >= slot.ring.len() {
-            // A target from before a pause, a mode set or a new ring: never shown.
+        if !active
+            || slot.state != SlotState::Active
+            || slot.acquired != Some(buf)
+            || buf >= slot.ring.len()
+        {
             if slot.acquired == Some(buf) {
                 slot.acquired = None;
             }
             slot.stats.discarded += 1;
-            self.queue(HostEvent::Discarded { output: o, serial: frame.serial });
+            self.queue(HostEvent::Discarded {
+                output: o,
+                serial: frame.serial,
+            });
             return;
         }
         slot.acquired = None;
         slot.frame_no += 1;
         slot.ring[buf].last_frame = slot.frame_no;
         slot.ring[buf].last_serial = frame.serial;
-        // Damage is in the framebuffer's px: the picture's size (H-30).
         let (w, h) = slot.picture();
         let damage_bytes = if damage.is_full() || damage.is_empty() {
             None
         } else {
-            let rects: Vec<[i32; 4]> = damage.rects().iter().map(|d| [d.rect.x0, d.rect.y0, d.rect.x1, d.rect.y1]).collect();
+            let rects: Vec<[i32; 4]> = damage
+                .rects()
+                .iter()
+                .map(|d| [d.rect.x0, d.rect.y0, d.rect.x1, d.rect.y1])
+                .collect();
             damage_clips(&rects, (w, h))
         };
-        // No sync file means the frame had completed when it was submitted.
-        let waiting = Waiting { serial: frame.serial, buf, damage: damage_bytes, completed: fence.is_none(), fence };
+        let waiting = Waiting {
+            serial: frame.serial,
+            buf,
+            damage: damage_bytes,
+            completed: fence.is_none(),
+            fence,
+        };
         if !slot.crtc_free() || slot.waiting.is_some() {
             if let Some(old) = slot.waiting.replace(waiting) {
-                // Never more than one frame waits: the Stage presents after a flip.
                 slot.stats.discarded += 1;
-                self.queue(HostEvent::Discarded { output: o, serial: old.serial });
+                self.queue(HostEvent::Discarded {
+                    output: o,
+                    serial: old.serial,
+                });
             }
             return;
         }
@@ -1353,15 +1664,24 @@ impl Host for DrmHost {
         self.rearm_timer();
     }
 
-    fn present_cursor(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_cursor(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        _target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         self.apply_cursor(o, &cursor);
         let active = self.active;
         let Some(slot) = self.slots.get_mut(o) else {
             return false;
         };
-        // One commit per CRTC: the Stage's clock never arms this while a frame is in flight; a
-        // busy CRTC hands the change to the next frame.
-        if !active || slot.state != SlotState::Active || !slot.cursor.exists() || !slot.crtc_free() || slot.waiting.is_some() {
+        if !active
+            || slot.state != SlotState::Active
+            || !slot.cursor.exists()
+            || !slot.crtc_free()
+            || slot.waiting.is_some()
+        {
             return false;
         }
         let mut req = AtomicRequest::new();
@@ -1385,41 +1705,87 @@ impl Host for DrmHost {
         }
     }
 
-    // P-11 and P-6 for the Stage (render's delegation of 25 November): the trait's plane step
-    // and cursor-plane query, on this host's own methods.
     fn has_cursor_plane(&self, o: OutputId) -> bool {
         self.slots.get(o).is_some_and(|s| s.cursor.exists())
     }
 
-    fn plan_planes(&mut self, o: OutputId, candidates: &[lince_stage::host::PlaneCandidate<'_>]) -> lince_stage::host::PlanePlan {
-        let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
-        // No plane step on a magnified output (H-27): a buffer on a plane of its own would not
-        // be enlarged with the picture. No candidates clears whatever was planned.
-        // Nor on one whose picture is turned (H-29, H-30): the buffer would not be turned with it.
-        let ours = if self.slots.get(o).is_some_and(|s| s.magnified() || s.asked.turned()) { Vec::new() } else { ours };
+    fn plan_planes(
+        &mut self,
+        o: OutputId,
+        candidates: &[lince_stage::host::PlaneCandidate<'_>],
+    ) -> lince_stage::host::PlanePlan {
+        let ours: Vec<planes::PlaneCandidate<'_>> = candidates
+            .iter()
+            .map(|c| planes::PlaneCandidate {
+                buffer: c.buffer,
+                dmabuf: c.dmabuf,
+                src: c.src,
+                dst: c.dst,
+                opaque: c.opaque,
+            })
+            .collect();
+        let ours = if self
+            .slots
+            .get(o)
+            .is_some_and(|s| s.magnified() || s.asked.turned())
+        {
+            Vec::new()
+        } else {
+            ours
+        };
         let plan = DrmHost::plan_planes(self, o, &ours);
         if let Some(slot) = self.slots.get_mut(o) {
-            slot.planes.next_tearing = plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
+            slot.planes.next_tearing =
+                plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
             if plan.direct.is_none() {
                 slot.planes.async_refused = false;
             }
         }
-        lince_stage::host::PlanePlan { direct: plan.direct, overlays: plan.overlays }
+        lince_stage::host::PlanePlan {
+            direct: plan.direct,
+            overlays: plan.overlays,
+        }
     }
 
     fn scanout_tranche(&self, o: OutputId) -> Option<lince_stage::host::ScanoutTranche> {
         let slot = self.slots.get(o).filter(|s| s.state == SlotState::Active)?;
         let plane = self.snapshot.plane(slot.asg.primary)?;
-        // IN_FORMATS; a plane without it takes its formats in the implicit layout.
-        let formats: Vec<(u32, Vec<u64>)> = if plane.in_formats.is_empty() { plane.formats.iter().map(|&f| (f, vec![crate::kms::formats::MOD_INVALID])).collect() } else { plane.in_formats.iter().map(|f| (f.fourcc, f.modifiers.clone())).collect() };
-        Some(lince_stage::host::ScanoutTranche { device: rustix::fs::makedev(self.node.0, self.node.1), formats })
+        let formats: Vec<(u32, Vec<u64>)> = if plane.in_formats.is_empty() {
+            plane
+                .formats
+                .iter()
+                .map(|&f| (f, vec![crate::kms::formats::MOD_INVALID]))
+                .collect()
+        } else {
+            plane
+                .in_formats
+                .iter()
+                .map(|f| (f.fourcc, f.modifiers.clone()))
+                .collect()
+        };
+        Some(lince_stage::host::ScanoutTranche {
+            device: rustix::fs::makedev(self.node.0, self.node.1),
+            formats,
+        })
     }
 
-    fn present_direct(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_direct(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        _target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         DrmHost::present_direct(self, o, serial, cursor)
     }
 
-    fn present_overlays(&mut self, o: OutputId, serial: u64, _target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_overlays(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        _target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         DrmHost::present_overlays(self, o, serial, cursor)
     }
 
@@ -1476,7 +1842,13 @@ impl Host for DrmHost {
         self.offered_modes(o)
     }
 
-    fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
+    fn set_output_mode(
+        &mut self,
+        o: OutputId,
+        width: u32,
+        height: u32,
+        refresh_mhz: u32,
+    ) -> Result<(), String> {
         self.change_mode(o, width, height, refresh_mhz)
     }
 
@@ -1484,7 +1856,11 @@ impl Host for DrmHost {
         self.state_of(o)
     }
 
-    fn change_output(&mut self, o: OutputId, change: lince_stage::host::OutputChange) -> Result<(), String> {
+    fn change_output(
+        &mut self,
+        o: OutputId,
+        change: lince_stage::host::OutputChange,
+    ) -> Result<(), String> {
         self.change(o, change)
     }
 
@@ -1499,7 +1875,11 @@ impl Host for DrmHost {
         if !self.active || slot.state != SlotState::Active {
             return None;
         }
-        self.dev.vblank_time(slot.asg.crtc_index).ok().map(|(_, ts)| ts).filter(|&ts| ts != 0)
+        self.dev
+            .vblank_time(slot.asg.crtc_index)
+            .ok()
+            .map(|(_, ts)| ts)
+            .filter(|&ts| ts != 0)
     }
 
     fn frame_completed(&mut self, o: OutputId, serial: u64, _t_done: Ns) {
@@ -1526,11 +1906,9 @@ impl Host for DrmHost {
         if self.active {
             self.read_flips(now, events);
         } else {
-            // Events of commits from before the pause: nothing waits for them.
             let mut stale = Vec::new();
             let _ = self.dev.read_events(&mut stale);
         }
-        // A probe that hot-plug starts can finish in the same turn (the inline worker of tests).
         self.on_hotplug();
         self.on_worker(now, events);
         self.on_input(now, events);
@@ -1582,8 +1960,6 @@ impl Host for DrmHost {
             "host": self.stats,
             "input": self.seat.counts,
             "outputs": self.slots.iter().map(|s| serde_json::json!({ "name": s.name, "stats": s.stats })).collect::<Vec<_>>(),
-            // Whether the session's floor unit holds the GPU's lowest clock at its efficient one
-            // (`05u` #41), read when the report is made; never written here (H-26).
             "gpu_floor": crate::floor::read(&self.sys, self.node).map(|f| f.record()),
         })
     }
@@ -1591,9 +1967,6 @@ impl Host for DrmHost {
 
 impl Drop for DrmHost {
     fn drop(&mut self) {
-        // The worker joins first (in its own Drop, after this body); buffers go back to the
-        // allocator and the device here. The display keeps showing the last frame until the next
-        // master takes over.
         let dev = self.dev.clone();
         for s in 0..self.slots.len() {
             self.retire_ring(s, None);

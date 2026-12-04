@@ -96,7 +96,6 @@ async fn sort_links<Body: RecordBody>(
             .map(|(index, &uid)| (uid, index))
             .collect();
         if latest.len() != uids.len() {
-            // Keep the last payload for each UID at its first topological emission.
             indices.retain_mut(|index| {
                 let Some(source) = latest.remove(uids[*index]) else {
                     return false;

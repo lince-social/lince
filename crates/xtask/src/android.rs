@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: struct Options, fn value, fn identifier, fn dispatch.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 159.
-// - [review: §3 Ownership] Check whether the borrowed container can expose a narrower view. Sites
-//   identifier:value → &OsStr (87).
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 265.
 
 use std::{
     env,

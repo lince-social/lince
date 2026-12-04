@@ -30,7 +30,13 @@ pub mod undo;
 pub mod testkit;
 
 pub use model::*;
-pub use op::{ApplyError, Batch, BatchSink, Entity, Expect, Guarded, NewPlacement, NewWorkspace, PlacementValue, SceneOp, UndoGroup, VecSink, WorkspaceValue, ZAt};
+pub use op::{
+    ApplyError, Batch, BatchSink, Entity, Expect, Guarded, NewPlacement, NewWorkspace,
+    PlacementValue, SceneOp, UndoGroup, VecSink, WorkspaceValue, ZAt,
+};
 pub use pid::Pid;
-pub use spatial::{InstanceSpec, LightKind, LightSpec, Lighting, MaterialSpec, Spatial, TerrainEffectSpec, TerrainPreset, Texture};
+pub use spatial::{
+    InstanceSpec, LightKind, LightSpec, Lighting, MaterialSpec, Spatial, TerrainEffectSpec,
+    TerrainPreset, Texture,
+};
 pub use undo::{Conflict, SceneState, UndoHistory, UndoReceipt, Undone};

@@ -106,8 +106,20 @@ impl Instinct {
     pub fn install(w: &mut World) -> Instinct {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let (book, progress) = w.within(scope, |w| (w.signal(Rc::new(book::Book::default())), w.signal(Rc::new(Progress::default()))));
-        Instinct { shared: Rc::new(Shared { scope, book, progress, readers: reader::Store::default() }) }
+        let (book, progress) = w.within(scope, |w| {
+            (
+                w.signal(Rc::new(book::Book::default())),
+                w.signal(Rc::new(Progress::default())),
+            )
+        });
+        Instinct {
+            shared: Rc::new(Shared {
+                scope,
+                book,
+                progress,
+                readers: reader::Store::default(),
+            }),
+        }
     }
 
     /// The book, once the Program has read the handbook (or failed to): every reader shows it.
@@ -137,7 +149,9 @@ impl Instinct {
     /// false when the book has no such entry or the item is not a reader.
     pub fn open(&self, w: &mut World, item: ItemId, reference: &str) -> bool {
         let book = w.peek(self.shared.book).unwrap_or_default();
-        let Some(i) = book.find(reference) else { return false };
+        let Some(i) = book.find(reference) else {
+            return false;
+        };
         self.shared.readers.open(w, item, book.pages[i].id.clone())
     }
 

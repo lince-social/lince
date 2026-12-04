@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn video_previews_and_retained_intervals_work_without_the_original_file.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use std::{
     fs,

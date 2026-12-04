@@ -39,13 +39,13 @@ pub use protein_authority::query::{
     LinkDirection, LinkEndpoint, LinkOrder, LinksInclude, MessageCursor, Order, Predicate,
     ProjectionInclude, PromisesInclude, Protein, Source, ThreadsInclude, WorkDateField,
 };
+pub use record_predicates::validate as validate_record_filters;
 pub use sources::{matching_among, matching_records, select_records};
 pub use transfers::{
     transfer_agreement_ready, transfer_delivery_projection, transfer_occurrence_roles,
     transfer_ready_promises_for_person,
 };
 pub use validation::validate;
-pub use record_predicates::validate as validate_record_filters;
 
 use sources::{execute_records, matching_records_for, record_availability, resolve_at};
 use store::{exact::zero, sqlx::Error::Protocol};

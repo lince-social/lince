@@ -29,7 +29,7 @@ pub enum Task {
         camera: Camera,
         size: [u32; 2],
         colours: [u32; 3],
-        route:Vec<Coordinate>,
+        route: Vec<Coordinate>,
     },
     Download {
         area: Bounds,
@@ -80,9 +80,14 @@ impl Diagnostics {
                 start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64,
             );
         }
-        let now=Instant::now();
-        if let Some(last)=self.previous.replace(now) {
-            sample(&mut self.picture_intervals, now.duration_since(last).as_micros().min(u128::from(u64::MAX)) as u64);
+        let now = Instant::now();
+        if let Some(last) = self.previous.replace(now) {
+            sample(
+                &mut self.picture_intervals,
+                now.duration_since(last)
+                    .as_micros()
+                    .min(u128::from(u64::MAX)) as u64,
+            );
         }
         self.bytes = p.png.len();
         self.rgba_bytes = p.rgba_bytes;
@@ -99,8 +104,8 @@ impl Diagnostics {
 }
 
 pub struct Castle {
-    pub(super) navigation:super::navigation::Navigation,
-    pub(super) feed:super::feed::Feed,
+    pub(super) navigation: super::navigation::Navigation,
+    pub(super) feed: super::feed::Feed,
     pub(super) item: ItemId,
     pub(super) camera: Signal<Camera>,
     /// The camera where the map rests: the Records' lookup follows it, not each step of a drag.
@@ -120,15 +125,28 @@ pub struct Castle {
     pub(super) status: Signal<Arc<str>>,
 }
 impl Castle {
-    pub fn new(w: &mut World, item: ItemId, saved: Saved, workspace:u8, areas:super::feed::Areas, parse:super::feed::ParseReference) -> Rc<Self> {
+    pub fn new(
+        w: &mut World,
+        item: ItemId,
+        saved: Saved,
+        workspace: u8,
+        areas: super::feed::Areas,
+        parse: super::feed::ParseReference,
+    ) -> Rc<Self> {
         let camera = if saved.camera.valid() {
             saved.camera
         } else {
             Camera::default()
         };
         Rc::new(Self {
-            navigation:super::navigation::Navigation::new(w),
-            feed:super::feed::Feed::new(w,workspace,areas,parse,!saved.records.is_empty()||saved.area.is_some()),
+            navigation: super::navigation::Navigation::new(w),
+            feed: super::feed::Feed::new(
+                w,
+                workspace,
+                areas,
+                parse,
+                !saved.records.is_empty() || saved.area.is_some(),
+            ),
             item,
             camera: w.signal(camera),
             settled: w.signal(camera),
@@ -149,13 +167,21 @@ impl Castle {
     }
     pub fn snapshot(&self, w: &mut World) -> String {
         let mut saved = self.saved.borrow().clone();
-        saved.camera =
-            if self.private_center.get() || !self.feed.public.borrow().is_empty() || !saved.records.is_empty() || saved.area.is_some() {
-                Camera::default()
-            } else {
-                w.get(self.camera)
-            };
-        if self.feed.invitation.borrow().is_some(){saved.records.clear();saved.authority_node_id=None;saved.person.clear();saved.camera=Camera::default();}
+        saved.camera = if self.private_center.get()
+            || !self.feed.public.borrow().is_empty()
+            || !saved.records.is_empty()
+            || saved.area.is_some()
+        {
+            Camera::default()
+        } else {
+            w.get(self.camera)
+        };
+        if self.feed.invitation.borrow().is_some() {
+            saved.records.clear();
+            saved.authority_node_id = None;
+            saved.person.clear();
+            saved.camera = Camera::default();
+        }
         serde_json::to_string(&saved).unwrap_or_default()
     }
     pub(super) fn move_to(&self, w: &mut World, camera: Camera) {
@@ -195,7 +221,9 @@ impl Castle {
         w.set(self.job, Some(id));
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
-            if w.peek(p.job).flatten() != Some(id) { return; }
+            if w.peek(p.job).flatten() != Some(id) {
+                return;
+            }
             w.set(p.job, None);
             match state.reply().and_then(|r| r.get::<Answer>()) {
                 Some(Answer::Point(_)) if w.peek(p.camera) != requested_camera => {
@@ -228,15 +256,29 @@ impl Castle {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
-            let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).clip(), look::sand_visual());
-            let open = LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().pad(8.);
+            let frame = w.node(
+                root,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .clip(),
+                look::sand_visual(),
+            );
+            let open = LayoutStyle::column()
+                .w(Sizing::Fill(1.))
+                .h(Sizing::Fill(1.))
+                .scroll_y()
+                .pad(8.);
             let closed = LayoutStyle::column().fixed(0., 0.).clip();
             let body = w.node(frame, NodeKind::Scroll, open, Visual::NONE);
             let settings = w.node(frame, NodeKind::Scroll, closed, look::castle_visual());
             let controls = parts::row(w, body);
             for (name, step) in [("−", -1.), ("+", 1.)] {
                 let p = p.clone();
-                parts::button(w, controls, name, false, move |w| p.zoom(w, step, [0., 0.], [0., 0.]));
+                parts::button(w, controls, name, false, move |w| {
+                    p.zoom(w, step, [0., 0.], [0., 0.])
+                });
             }
             let c = p.clone();
             parts::button(w, controls, "World", false, move |w| {
@@ -244,7 +286,9 @@ impl Castle {
                 c.move_to(w, Camera::default());
             });
             let c = p.clone();
-            parts::button(w, controls, "Locate me", false, move |w| c.run(w, Task::Locate));
+            parts::button(w, controls, "Locate me", false, move |w| {
+                c.run(w, Task::Locate)
+            });
             let pickers = p.feed_buttons(w, controls);
             let c = p.clone();
             let draw = parts::button(w, controls, "Draw area", false, move |w| {
@@ -271,16 +315,26 @@ impl Castle {
                 w.notify(c.status.id);
             });
             let c = p.clone();
-            parts::button(w, controls, "Copy measurement trace", false, move |w| w.copy_text(&c.metrics.borrow().report()));
+            parts::button(w, controls, "Copy measurement trace", false, move |w| {
+                w.copy_text(&c.metrics.borrow().report())
+            });
             p.feed_layers(w, controls);
             let sig = p.show_settings;
-            parts::button(w, controls, "Map Settings", false, move |w| w.set(sig, true));
+            parts::button(w, controls, "Map Settings", false, move |w| {
+                w.set(sig, true)
+            });
             let navigation = p.navigation_button(w, controls);
             let c = p.clone();
             parts::button(w, controls, "Save point on Record", false, move |w| {
                 let records = c.saved.borrow();
                 if let ([record], Some(point)) = (records.records.as_slice(), w.get(c.picked)) {
-                    c.run(w, Task::SavePoint { record: record.clone(), point });
+                    c.run(
+                        w,
+                        Task::SavePoint {
+                            record: record.clone(),
+                            point,
+                        },
+                    );
                 } else {
                     w.set(c.status, "Select a point on a single Record map".into());
                 }
@@ -290,17 +344,41 @@ impl Castle {
             p.navigation_panel_in(w, body, navigation);
             let job = p.job;
             let status = p.status;
-            let line = |w: &mut World, parent, name: &str, f: Box<dyn FnMut(&mut World) -> Arc<str>>| {
-                let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(parts::CAPTION, look::INK), f);
-                w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-            };
-            line(w, body, "Map", Box::new(move |w| {
-                w.get(job)
-                    .and_then(|id| w.run_state(id))
-                    .and_then(|s| s.progress().and_then(|p| p.note.clone()))
-                    .unwrap_or_else(|| w.get(status))
-            }));
-            let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)), Visual::NONE);
+            let line =
+                |w: &mut World, parent, name: &str, f: Box<dyn FnMut(&mut World) -> Arc<str>>| {
+                    let n = w.bound_label(
+                        parent,
+                        LayoutStyle::default().w(Sizing::Fill(1.)),
+                        look::text(parts::CAPTION, look::INK),
+                        f,
+                    );
+                    w.semantics(
+                        n,
+                        Semantics {
+                            role: Role::Label,
+                            name: Some(name.into()),
+                            live: Some(lince_content::rows::Live::Polite),
+                            ..Default::default()
+                        },
+                    );
+                };
+            line(
+                w,
+                body,
+                "Map",
+                Box::new(move |w| {
+                    w.get(job)
+                        .and_then(|id| w.run_state(id))
+                        .and_then(|s| s.progress().and_then(|p| p.note.clone()))
+                        .unwrap_or_else(|| w.get(status))
+                }),
+            );
+            let holder = w.node(
+                body,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.)),
+                Visual::NONE,
+            );
             let c = p.clone();
             w.effect(move |w| {
                 let size = c.view_size(w);
@@ -317,17 +395,30 @@ impl Castle {
                 });
             });
             let c = p.clone();
-            line(w, body, "Map selection", Box::new(move |w| {
-                if w.get(c.draw) {
-                    "Choose two corners of the area".into()
-                } else if let Some(b) = w.get(c.selection) {
-                    format!("Area {:.5}, {:.5} — {:.5}, {:.5}", b.west, b.south, b.east, b.north).into()
-                } else if let Some(point) = w.get(c.picked) {
-                    format!("Selected point {:.6}, {:.6}", point.latitude, point.longitude).into()
-                } else {
-                    "Zoom to see streets; missing detail downloads automatically. Click to choose a reference point.".into()
-                }
-            }));
+            line(
+                w,
+                body,
+                "Map selection",
+                Box::new(move |w| {
+                    if w.get(c.draw) {
+                        "Choose two corners of the area".into()
+                    } else if let Some(b) = w.get(c.selection) {
+                        format!(
+                            "Area {:.5}, {:.5} — {:.5}, {:.5}",
+                            b.west, b.south, b.east, b.north
+                        )
+                        .into()
+                    } else if let Some(point) = w.get(c.picked) {
+                        format!(
+                            "Selected point {:.6}, {:.6}",
+                            point.latitude, point.longitude
+                        )
+                        .into()
+                    } else {
+                        "Zoom to see streets; missing detail downloads automatically. Click to choose a reference point.".into()
+                    }
+                }),
+            );
             let download = parts::row(w, body);
             let c = p.clone();
             parts::button(w, download, "Save selected area offline", false, move |w| {
@@ -343,21 +434,43 @@ impl Castle {
                     w.stop(id);
                 }
             });
-            look::paragraph(w, body, 11., look::INK,
-                "Made with Natural Earth · © OpenStreetMap contributors · © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium");
+            look::paragraph(
+                w,
+                body,
+                11.,
+                look::INK,
+                "Made with Natural Earth · © OpenStreetMap contributors · © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+            );
             parts::credits_area(w, body, licences, super::CREDITS);
             p.feed_list(w, body);
-            let diagnostics = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)), Visual::NONE);
+            let diagnostics = w.node(
+                body,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.)),
+                Visual::NONE,
+            );
             let c = p.clone();
             w.effect(move |w| {
                 if w.get(c.diag) {
                     let p = c.clone();
                     w.untrack(|w| {
-                        let n = w.bound_label(diagnostics, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(parts::CAPTION, look::INK), move |w| {
-                            w.get(p.status);
-                            p.metrics.borrow().report().into()
-                        });
-                        w.semantics(n, Semantics { role: Role::Label, name: Some("Map diagnostics".into()), ..Default::default() });
+                        let n = w.bound_label(
+                            diagnostics,
+                            LayoutStyle::default().w(Sizing::Fill(1.)),
+                            look::text(parts::CAPTION, look::INK),
+                            move |w| {
+                                w.get(p.status);
+                                p.metrics.borrow().report().into()
+                            },
+                        );
+                        w.semantics(
+                            n,
+                            Semantics {
+                                role: Role::Label,
+                                name: Some("Map diagnostics".into()),
+                                ..Default::default()
+                            },
+                        );
                     });
                 }
             });
@@ -372,7 +485,9 @@ impl Castle {
                     w.set_layout(settings, if shown { l } else { closed });
                     if shown {
                         let sig = c.show_settings;
-                        parts::button(w, settings, "Close Map Settings", false, move |w| w.set(sig, false));
+                        parts::button(w, settings, "Close Map Settings", false, move |w| {
+                            w.set(sig, false)
+                        });
                         super::settings(w, settings);
                     }
                 });
@@ -410,7 +525,7 @@ impl Castle {
             let theme = w.theme_of(p.item);
             let colours = [theme.colours[0], theme.colours[1], theme.colours[2]];
             let task = Task::Paint {
-                route:(*w.get(p.navigation.route)).clone(),
+                route: (*w.get(p.navigation.route)).clone(),
                 camera,
                 size,
                 colours,
@@ -471,7 +586,7 @@ impl Castle {
             });
         });
         let size = size.map(f64::from);
-        self.markers(w,view,size);
+        self.markers(w, view, size);
         let p = self.clone();
         w.effect(move |w| {
             let c = w.get(p.camera);
@@ -590,7 +705,6 @@ impl Castle {
                 };
                 let delta = [at[0] - from[0], at[1] - from[1]];
                 let moved = delta[0].hypot(delta[1]) > 3.;
-                // As the pointer moves: the map follows it, or the area grows under it.
                 if w.get(p.draw) {
                     if moved {
                         w.set(p.selection, Some(c.area(from, at, size)));

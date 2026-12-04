@@ -8,17 +8,21 @@
 
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use lince_stage::host::{
+    AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo,
+};
 use lince_stage::scene::damage::Region;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
 use lince_stage::stage::{Stage, StageConfig, StageLinks, StageReport, StageStatus};
-use lince_stage::surfaces::{Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format};
+use lince_stage::surfaces::{
+    Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format,
+};
 use lince_stage::sync::{Sender, ThreadStats, mailbox};
 use lince_stage::time::Ns;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const W: u32 = 640;
@@ -85,7 +89,11 @@ impl Running {
     fn wait(&self, what: &str, pred: impl Fn(&StageStatus) -> bool) {
         let end = Instant::now() + PATIENCE;
         while !pred(&self.status) {
-            assert!(Instant::now() < end, "timed out waiting for {what}; events {:?}", self.events());
+            assert!(
+                Instant::now() < end,
+                "timed out waiting for {what}; events {:?}",
+                self.events()
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -95,7 +103,13 @@ impl Running {
     }
 
     fn count(&self, pred: impl Fn(&SurfaceEvent) -> bool) -> usize {
-        self.status.surface_events.lock().unwrap().iter().filter(|e| pred(e)).count()
+        self.status
+            .surface_events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| pred(e))
+            .count()
     }
 
     fn surface(&mut self, op: SurfaceCtl) {
@@ -103,13 +117,31 @@ impl Running {
     }
 
     fn commit(&mut self, buffer: u64, serial: u64) {
-        let commit = Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, 200, 100]], wants_frame: true, wants_feedback: true, ..Default::default() };
-        self.surface(SurfaceCtl::Commit { surface: SURFACE, commit });
+        let commit = Commit {
+            serial,
+            attach: Attach::Buffer(buffer),
+            damage: vec![[0, 0, 200, 100]],
+            wants_frame: true,
+            wants_feedback: true,
+            ..Default::default()
+        };
+        self.surface(SurfaceCtl::Commit {
+            surface: SURFACE,
+            commit,
+        });
     }
 
     /// A commit that only asks for a frame callback: no new buffer, nothing damaged.
     fn ask_frame(&mut self, serial: u64) {
-        self.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } });
+        self.surface(SurfaceCtl::Commit {
+            surface: SURFACE,
+            commit: Commit {
+                serial,
+                attach: Attach::Unchanged,
+                wants_frame: true,
+                ..Default::default()
+            },
+        });
     }
 
     /// Lets the held flips go, and wakes the Stage to take them.
@@ -126,7 +158,11 @@ impl Running {
 }
 
 fn eventfd() -> OwnedFd {
-    rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd")
+    rustix::event::eventfd(
+        0,
+        rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+    )
+    .expect("eventfd")
 }
 
 fn start() -> Running {
@@ -144,10 +180,24 @@ fn start() -> Running {
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
             let _keep = (raster_req, raster_done);
-            let outputs = [HeadlessOutput { name: "C".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+            let outputs = [HeadlessOutput {
+                name: "C".into(),
+                width: W,
+                height: H,
+                period_ns: 16_666_667,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            }];
             let inner = NullHost::new(&outputs).map_err(|e| e.to_string())?;
-            let host = HeldFlips { inner, hold: h, held: Vec::new(), release: rel };
-            let (mut stage, _grants) = Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
+            let host = HeldFlips {
+                inner,
+                hold: h,
+                held: Vec::new(),
+                release: rel,
+            };
+            let (mut stage, _grants) =
+                Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), st)
+                    .map_err(|e| e.to_string())?;
             let ws = stage.add_workspace();
             let view = stage.add_view(0, ws);
             stage.set_camera(view, [0.0, 0.0], 1.0);
@@ -156,22 +206,62 @@ fn start() -> Running {
             Ok(report)
         })
         .unwrap();
-    let mut r = Running { ctl, status, hold, release, join, _content: content };
-    r.wait("the first frame's flip", |s| s.flips[0].load(Ordering::Relaxed) >= 1 && s.idle[0].load(Ordering::Relaxed));
+    let mut r = Running {
+        ctl,
+        status,
+        hold,
+        release,
+        join,
+        _content: content,
+    };
+    r.wait("the first frame's flip", |s| {
+        s.flips[0].load(Ordering::Relaxed) >= 1 && s.idle[0].load(Ordering::Relaxed)
+    });
     for buffer in [1, 2, 3] {
-        let desc = DmabufDesc { fourcc: drm_format::ARGB8888, width: 200, height: 100, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: 800 }] };
+        let desc = DmabufDesc {
+            fourcc: drm_format::ARGB8888,
+            width: 200,
+            height: 100,
+            modifier: drm_format::MOD_LINEAR,
+            y_inverted: false,
+            planes: vec![DmabufPlane {
+                fd: eventfd(),
+                offset: 0,
+                stride: 800,
+            }],
+        };
         let (tx, rx) = std::sync::mpsc::channel();
-        r.surface(SurfaceCtl::ImportDmabuf { buffer, desc, reply: Some(tx) });
+        r.surface(SurfaceCtl::ImportDmabuf {
+            buffer,
+            desc,
+            reply: Some(tx),
+        });
         rx.recv_timeout(PATIENCE).expect("reply").expect("imported");
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 0.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx });
+    r.surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 0.0),
+        size: [200.0, 100.0],
+        tree: vec![TreeSurface {
+            surface: SURFACE,
+            offset: [0.0, 0.0],
+            size: [200.0, 100.0],
+        }],
+        reply: tx,
+    });
     rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
     r
 }
 
 fn frame_done(e: &SurfaceEvent) -> bool {
-    matches!(e, SurfaceEvent::FrameDone { surface: SURFACE, .. })
+    matches!(
+        e,
+        SurfaceEvent::FrameDone {
+            surface: SURFACE,
+            ..
+        }
+    )
 }
 
 fn presented_through(e: &SurfaceEvent, serial: u64) -> bool {
@@ -181,34 +271,56 @@ fn presented_through(e: &SurfaceEvent, serial: u64) -> bool {
 #[test]
 fn a_programs_frame_callback_goes_out_with_the_frame_and_its_feedback_at_the_flip() {
     let mut r = start();
-    // The first commit, with flips flowing: shown, called back, presented.
     r.commit(1, 1);
     r.wait("the first callback", |_| r.count(frame_done) >= 1);
-    r.wait("the first presentation", |_| r.count(|e| presented_through(e, 1)) >= 1);
+    r.wait("the first presentation", |_| {
+        r.count(|e| presented_through(e, 1)) >= 1
+    });
     r.wait("idle", |s| s.idle[0].load(Ordering::Relaxed));
 
-    // Flips held back: the frame that shows commit 2 is composed and submitted, and the program
-    // hears it may draw while that frame's flip has not come.
     let flips = r.status.flips[0].load(Ordering::Relaxed);
     r.hold.store(true, Ordering::Release);
     let callbacks = r.count(frame_done);
     r.commit(2, 2);
-    r.wait("the callback of commit 2 before its flip", |_| r.count(frame_done) > callbacks);
-    assert_eq!(r.status.flips[0].load(Ordering::Relaxed), flips, "the frame's flip is still held back");
-    assert_eq!(r.count(|e| presented_through(e, 2)), 0, "feedback waits for the flip: {:?}", r.events());
+    r.wait("the callback of commit 2 before its flip", |_| {
+        r.count(frame_done) > callbacks
+    });
+    assert_eq!(
+        r.status.flips[0].load(Ordering::Relaxed),
+        flips,
+        "the frame's flip is still held back"
+    );
+    assert_eq!(
+        r.count(|e| presented_through(e, 2)),
+        0,
+        "feedback waits for the flip: {:?}",
+        r.events()
+    );
 
-    // A commit made right after that callback is taken by the next frame, one refresh later.
     r.commit(3, 3);
     std::thread::sleep(Duration::from_millis(40));
-    assert_eq!(r.count(|e| presented_through(e, 2)), 0, "nothing presented while flips are held");
+    assert_eq!(
+        r.count(|e| presented_through(e, 2)),
+        0,
+        "nothing presented while flips are held"
+    );
 
-    // The flips come: commit 2 is presented, then commit 3 in the frame after, with its callback.
     r.let_go();
-    r.wait("commit 2 presented", |_| r.count(|e| presented_through(e, 2)) >= 1);
-    r.wait("commit 3 presented", |_| r.count(|e| presented_through(e, 3)) >= 1);
-    r.wait("the callback of commit 3", |_| r.count(frame_done) >= callbacks + 2);
+    r.wait("commit 2 presented", |_| {
+        r.count(|e| presented_through(e, 2)) >= 1
+    });
+    r.wait("commit 3 presented", |_| {
+        r.count(|e| presented_through(e, 3)) >= 1
+    });
+    r.wait("the callback of commit 3", |_| {
+        r.count(frame_done) >= callbacks + 2
+    });
     let report = r.stop();
-    assert!(report.frame_totals[0] >= 3, "frames: {:?}", report.frame_totals);
+    assert!(
+        report.frame_totals[0] >= 3,
+        "frames: {:?}",
+        report.frame_totals
+    );
 }
 
 #[test]
@@ -217,12 +329,19 @@ fn a_frame_asked_for_with_nothing_new_is_answered_by_the_next_frame_without_a_fl
     r.commit(1, 1);
     r.wait("the first callback", |_| r.count(frame_done) >= 1);
     r.wait("idle", |s| s.idle[0].load(Ordering::Relaxed));
-    // Nothing changes on screen: the output answers at its next latch and composes nothing, so
-    // no flip is needed either.
     r.hold.store(true, Ordering::Release);
-    let (callbacks, submissions) = (r.count(frame_done), r.status.submissions.load(Ordering::Relaxed));
+    let (callbacks, submissions) = (
+        r.count(frame_done),
+        r.status.submissions.load(Ordering::Relaxed),
+    );
     r.ask_frame(2);
-    r.wait("the callback of a frame request", |_| r.count(frame_done) > callbacks);
-    assert_eq!(r.status.submissions.load(Ordering::Relaxed), submissions, "nothing composed for it");
+    r.wait("the callback of a frame request", |_| {
+        r.count(frame_done) > callbacks
+    });
+    assert_eq!(
+        r.status.submissions.load(Ordering::Relaxed),
+        submissions,
+        "nothing composed for it"
+    );
     r.stop();
 }

@@ -125,7 +125,6 @@ pub(crate) async fn execute_transfer_bulk_completion_preview(
     }
 
     let mut review = Review::default();
-    // The selection is sorted by occurrence UID. Each occurrence emits delivery before receipt.
     for uid in &occurrences {
         let Some(occurrence) = transfers::occurrence(pool, uid).await? else {
             review.block(uid, "occurrence_missing");

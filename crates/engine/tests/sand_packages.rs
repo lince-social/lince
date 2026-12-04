@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: fn owner, fn licenses, fn command, fn save.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 522.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 303.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 65, 107,
-//   140, 206, 248, 255, 261, 264, 267, 270, 273, 276, 366, 520, 533.
 
 #![cfg(test)]
 
@@ -596,8 +588,30 @@ async fn reading_the_catalogue_or_the_workspaces_invalidates_no_query() {
     let (engine, _signer, _record) = owner().await;
     let mut changes = engine.watch_query_changes();
     changes.borrow_and_update();
-    command(&engine, Command::List { organ: None, offset: 0 }).await.unwrap();
-    let workspaces = engine::workspace_sync::Request { client: Default::default(), command: engine::workspace_sync::Command::List };
-    engine.act(Action::Workspace { request: workspaces }, None).await.unwrap();
-    assert!(!changes.has_changed().unwrap(), "a read invalidated the queries");
+    command(
+        &engine,
+        Command::List {
+            organ: None,
+            offset: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let workspaces = engine::workspace_sync::Request {
+        client: Default::default(),
+        command: engine::workspace_sync::Command::List,
+    };
+    engine
+        .act(
+            Action::Workspace {
+                request: workspaces,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(
+        !changes.has_changed().unwrap(),
+        "a read invalidated the queries"
+    );
 }

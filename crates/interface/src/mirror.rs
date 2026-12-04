@@ -32,7 +32,10 @@ impl Mirror {
     }
 
     fn upsert(&mut self, row: &Row) {
-        let entry = self.records.entry(row.record).or_insert_with(|| (0, BTreeMap::new()));
+        let entry = self
+            .records
+            .entry(row.record)
+            .or_insert_with(|| (0, BTreeMap::new()));
         if row.rev < entry.0 {
             return;
         }
@@ -43,7 +46,10 @@ impl Mirror {
     }
 
     fn patch(&mut self, p: &Patch) {
-        let entry = self.records.entry(p.record).or_insert_with(|| (0, BTreeMap::new()));
+        let entry = self
+            .records
+            .entry(p.record)
+            .or_insert_with(|| (0, BTreeMap::new()));
         if p.rev < entry.0 {
             return;
         }
@@ -148,18 +154,48 @@ mod tests {
     use std::sync::Arc;
 
     fn snapshot(rev: u64) -> Envelope {
-        Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: 1, rev, total: 2, keys: Arc::from([1u64, 2]), window: 0..2, rows: Arc::from([]) })) }
+        Envelope {
+            stamp: 1,
+            body: Body::Snapshot(Box::new(Snapshot {
+                sub: 1,
+                rev,
+                total: 2,
+                keys: Arc::from([1u64, 2]),
+                window: 0..2,
+                rows: Arc::from([]),
+            })),
+        }
     }
 
     #[test]
     fn a_delta_off_the_chain_is_refused() {
         let mut m = Mirror::new();
         assert_eq!(m.apply(&snapshot(5)), Some((1, 5)));
-        let off = Envelope { stamp: 2, body: Body::Delta(Box::new(Delta { sub: 1, base: 4, rev: 6, total: 1, list: smallvec![ListOp::Remove { at: 0 }], patches: smallvec![] })) };
+        let off = Envelope {
+            stamp: 2,
+            body: Body::Delta(Box::new(Delta {
+                sub: 1,
+                base: 4,
+                rev: 6,
+                total: 1,
+                list: smallvec![ListOp::Remove { at: 0 }],
+                patches: smallvec![],
+            })),
+        };
         assert_eq!(m.apply(&off), None);
         assert_eq!(m.out_of_order, 1);
         assert_eq!(m.keys(1), &[1, 2]);
-        let on = Envelope { stamp: 3, body: Body::Delta(Box::new(Delta { sub: 1, base: 5, rev: 6, total: 1, list: smallvec![ListOp::Move { from: 0, to: 1 }], patches: smallvec![] })) };
+        let on = Envelope {
+            stamp: 3,
+            body: Body::Delta(Box::new(Delta {
+                sub: 1,
+                base: 5,
+                rev: 6,
+                total: 1,
+                list: smallvec![ListOp::Move { from: 0, to: 1 }],
+                patches: smallvec![],
+            })),
+        };
         assert_eq!(m.apply(&on), Some((1, 6)));
         assert_eq!(m.keys(1), &[2, 1]);
     }

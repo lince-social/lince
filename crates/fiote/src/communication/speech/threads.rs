@@ -52,7 +52,8 @@ struct Slot {
 /// Nothing runs under this lock but the few lines of this file, so a poisoned lock still holds a
 /// whole value.
 fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
-    slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    slot.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Threads {
@@ -107,17 +108,12 @@ impl Threads {
         {
             let mut slot = lock(&self.slot);
             slot.used = Some(Instant::now());
-            // No timer without a pool to watch (it was released meanwhile), never a second one,
-            // and none without a runtime to time it.
             if slot.pool.is_none() || slot.armed || handle.is_none() {
                 return;
             }
             slot.armed = true;
         }
         let Some(handle) = handle else { return };
-        // The timer holds the pool's slot weakly, so it never keeps a recognizer alive. If its
-        // runtime ends before it does, `armed` stays set and no later timer starts: the pool
-        // then stays until `release`, as it did before this file.
         let slot = Arc::downgrade(&self.slot);
         handle.spawn(async move {
             let mut wait = IDLE;
@@ -141,7 +137,6 @@ fn idle_check(slot: &Mutex<Slot>) -> Option<Duration> {
         slot.armed = false;
         return None;
     };
-    // A lease holds a second handle: work is running, so look again a whole period later.
     if Arc::strong_count(pool) > 1 {
         return Some(IDLE);
     }
@@ -149,8 +144,6 @@ fn idle_check(slot: &Mutex<Slot>) -> Option<Duration> {
     if idle_for < IDLE {
         return Some(IDLE - idle_for);
     }
-    // Idle for the whole period: the threads go. Dropping a rayon pool only tells its threads to
-    // end; it waits for none of them.
     slot.pool = None;
     slot.armed = false;
     None
@@ -199,10 +192,8 @@ mod tests {
         );
         let first = pool(&threads).expect("built by the use");
         drop(lease);
-        // A second use takes the same pool.
         let again = threads.lease().unwrap();
         assert!(Arc::ptr_eq(&first, &pool(&threads).unwrap()));
-        // Released while in use: the lease still works, and the next use builds a new pool.
         threads.release();
         assert!(pool(&threads).is_none());
         assert_eq!(again.install(|| 7), 7);
@@ -216,15 +207,15 @@ mod tests {
     fn the_idle_look_keeps_a_pool_in_use_and_drops_one_idle_for_the_period() {
         let threads = Threads::new(1, "fiote-threads-idle-test");
         let lease = threads.lease().unwrap();
-        // In use: a whole period more, whatever the last use's time says.
         lock(&threads.slot).used = Instant::now().checked_sub(IDLE * 2);
         assert_eq!(idle_check(&threads.slot), Some(IDLE));
         drop(lease);
-        // Just used: what is left of the period.
         let left = idle_check(&threads.slot).expect("still waiting");
-        assert!(left <= IDLE && left > IDLE - Duration::from_secs(5), "{left:?}");
+        assert!(
+            left <= IDLE && left > IDLE - Duration::from_secs(5),
+            "{left:?}"
+        );
         assert!(pool(&threads).is_some());
-        // Idle for the period: dropped, and the timer is done and no longer armed.
         {
             let mut slot = lock(&threads.slot);
             slot.used = Instant::now().checked_sub(IDLE);
@@ -233,7 +224,6 @@ mod tests {
         assert_eq!(idle_check(&threads.slot), None);
         assert!(pool(&threads).is_none());
         assert!(!lock(&threads.slot).armed);
-        // A timer that wakes after a release is done too.
         lock(&threads.slot).armed = true;
         assert_eq!(idle_check(&threads.slot), None);
         assert!(!lock(&threads.slot).armed);

@@ -12,7 +12,10 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::StageConfig;
 use lince_stage::stage::proto::StageCtl;
 use lince_wire::gpu::{ArenaRange, NONE, chunk_flags, slots};
-use lince_wire::{BlockGrant, ChunkPatch, ContentEnds, ItemId, ItemUpdate, PropPatch, Rect, ShellRequest, StyleId, Txn};
+use lince_wire::{
+    BlockGrant, ChunkPatch, ContentEnds, ItemId, ItemUpdate, PropPatch, Rect, ShellRequest,
+    StyleId, Txn,
+};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -46,13 +49,17 @@ impl Fake {
         let first = self.next;
         self.block.write(first, prims).unwrap();
         self.next += prims.len() as u32;
-        ArenaRange { block: self.block_index, first, count: prims.len() as u32 }
+        ArenaRange {
+            block: self.block_index,
+            first,
+            count: prims.len() as u32,
+        }
     }
 }
 
 fn px(img: &[u8], x: u32, y: u32) -> [u8; 4] {
     let i = ((y * W + x) * 4) as usize;
-    [img[i + 2], img[i + 1], img[i], img[i + 3]] // as RGBA
+    [img[i + 2], img[i + 1], img[i], img[i + 3]]
 }
 
 fn near(a: [u8; 4], b: [u8; 4], tol: u8) -> bool {
@@ -60,21 +67,51 @@ fn near(a: [u8; 4], b: [u8; 4], tol: u8) -> bool {
 }
 
 fn settled_snapshot(stage: &mut DeviceStage) -> Vec<u8> {
-    assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(10)), "comes to rest");
-    stage.snapshot(0).expect("the headless host reads its image back")
+    assert!(
+        stage.settle(Duration::from_millis(60), Duration::from_secs(10)),
+        "comes to rest"
+    );
+    stage
+        .snapshot(0)
+        .expect("the headless host reads its image back")
 }
 
 fn start() -> Option<(DeviceStage, Fake, ItemId)> {
     let (stage_ends, ends, _dynamics_ends) = lince_wire::channels().unwrap();
-    let outputs = vec![HeadlessOutput { name: "I".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let outputs = vec![HeadlessOutput {
+        name: "I".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, |stage| {
         let ws = stage.add_workspace();
         let view = stage.add_view(0, ws);
         stage.set_camera(view, [0.0, 0.0], 1.0);
-        stage.add_item(ws, Pose::flat(0.0, 0.0), [BOX[0] as f32 * 0.5, BOX[1] as f32 * 0.5, 0.0], premul_rgba8(20, 20, 30, 255), Authority::Authored).unwrap()
+        stage
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [BOX[0] as f32 * 0.5, BOX[1] as f32 * 0.5, 0.0],
+                premul_rgba8(20, 20, 30, 255),
+                Authority::Authored,
+            )
+            .unwrap()
     });
     match started {
-        Ok((stage, grants, item)) => Some((stage, Fake { ends, block: grants.block, block_index: grants.block_index, next: 0, turn: 0 }, item)),
+        Ok((stage, grants, item)) => Some((
+            stage,
+            Fake {
+                ends,
+                block: grants.block,
+                block_index: grants.block_index,
+                next: 0,
+                turn: 0,
+            },
+            item,
+        )),
         Err(e) if e.contains("Vulkan") => {
             eprintln!("skipped: no suitable Vulkan device ({e})");
             None
@@ -88,7 +125,11 @@ fn halves(w: u32, h: u32) -> Arc<[u8]> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
     for _y in 0..h {
         for x in 0..w {
-            v.extend_from_slice(if x < w / 2 { &[255, 0, 0, 255] } else { &[0, 0, 255, 255] });
+            v.extend_from_slice(if x < w / 2 {
+                &[255, 0, 0, 255]
+            } else {
+                &[0, 0, 255, 255]
+            });
         }
     }
     v.into()
@@ -99,7 +140,11 @@ fn checker(w: u32, h: u32) -> Arc<[u8]> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
         for x in 0..w {
-            v.extend_from_slice(if (x + y) % 2 == 0 { &[0, 0, 0, 255] } else { &[255, 255, 255, 255] });
+            v.extend_from_slice(if (x + y) % 2 == 0 {
+                &[0, 0, 0, 255]
+            } else {
+                &[255, 255, 255, 255]
+            });
         }
     }
     v.into()
@@ -110,19 +155,46 @@ fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
     let Some((mut stage, mut content, item)) = start() else {
         return;
     };
-    // Content's chunk: its placeholder under the Image prim, which names a slot with no picture.
     let node = slots::INNER;
     let prims = [
-        Prim::rect(Kind::Rect, [0.0, 0.0, BOX[0] as f32, BOX[1] as f32], premul_rgba8(GREY[0], GREY[1], GREY[2], 255), 0, StyleId(0), node, 0),
-        Prim::surface(Kind::Image, [0.0, 0.0, BOX[0] as f32, BOX[1] as f32], SLOT, 0xFFFF_FFFF, 0, node, 0),
+        Prim::rect(
+            Kind::Rect,
+            [0.0, 0.0, BOX[0] as f32, BOX[1] as f32],
+            premul_rgba8(GREY[0], GREY[1], GREY[2], 255),
+            0,
+            StyleId(0),
+            node,
+            0,
+        ),
+        Prim::surface(
+            Kind::Image,
+            [0.0, 0.0, BOX[0] as f32, BOX[1] as f32],
+            SLOT,
+            0xFFFF_FFFF,
+            0,
+            node,
+            0,
+        ),
     ];
     let range = content.chunk(&prims);
     let bounds = Rect::from_xywh(0.0, 0.0, BOX[0] as f32, BOX[1] as f32);
     content.push(Txn {
         items: vec![ItemUpdate {
             item,
-            chunks: vec![ChunkPatch::Insert { at: 0, range, bounds, flags: chunk_flags::HAS_IMAGE, glyph_uses: None }],
-            props: vec![PropPatch::Add { slot: node, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }],
+            chunks: vec![ChunkPatch::Insert {
+                at: 0,
+                range,
+                bounds,
+                flags: chunk_flags::HAS_IMAGE,
+                glyph_uses: None,
+            }],
+            props: vec![PropPatch::Add {
+                slot: node,
+                parent: NONE,
+                xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                flags: 0,
+                opacity: 1.0,
+            }],
             size_serial: 1,
             ..Default::default()
         }],
@@ -130,44 +202,96 @@ fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
     });
     let img = settled_snapshot(&mut stage);
     let centre = (X0 + BOX[0] / 2, Y0 + BOX[1] / 2);
-    assert!(near(px(&img, centre.0, centre.1), GREY, 1), "no picture yet: the placeholder shows: {:?}", px(&img, centre.0, centre.1));
+    assert!(
+        near(px(&img, centre.0, centre.1), GREY, 1),
+        "no picture yet: the placeholder shows: {:?}",
+        px(&img, centre.0, centre.1)
+    );
 
-    // The picture, 1:1: exactly its pixels, from the frame that lands it on.
-    content.push(Txn { shell: vec![ShellRequest::Image { slot: SLOT, width: BOX[0], height: BOX[1], pixels: halves(BOX[0], BOX[1]) }], ..Default::default() });
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 1), "lands");
-    // Which path wrote it (render's DR-81): a picture the worker writes from the host makes no
-    // upload buffer; `LINCE_STAGE_HOST_COPY=off` keeps the copy path, which does.
-    let uploads = lince_stage::gpu::ledger::snapshot().iter().find(|u| u.owner == lince_stage::gpu::ledger::Owner::PictureUploads).map_or(0, |u| u.allocations);
+    content.push(Txn {
+        shell: vec![ShellRequest::Image {
+            slot: SLOT,
+            width: BOX[0],
+            height: BOX[1],
+            pixels: halves(BOX[0], BOX[1]),
+        }],
+        ..Default::default()
+    });
+    assert!(
+        stage.wait_until(Duration::from_secs(10), |s| s
+            .images_landed
+            .load(Ordering::Relaxed)
+            == 1),
+        "lands"
+    );
+    let uploads = lince_stage::gpu::ledger::snapshot()
+        .iter()
+        .find(|u| u.owner == lince_stage::gpu::ledger::Owner::PictureUploads)
+        .map_or(0, |u| u.allocations);
     println!("upload buffers made for the first picture: {uploads}");
     if std::env::var("LINCE_STAGE_HOST_COPY").is_ok_and(|v| v == "off") {
         assert!(uploads > 0, "the copy path, forced");
     }
     let img = settled_snapshot(&mut stage);
-    for (x, y, want) in [(X0 + 2, Y0 + 2, [255, 0, 0, 255]), (X0 + 99, Y0 + 60, [255, 0, 0, 255]), (X0 + 100, Y0 + 60, [0, 0, 255, 255]), (X0 + BOX[0] - 1, Y0 + BOX[1] - 1, [0, 0, 255, 255])] {
-        assert!(near(px(&img, x, y), want, 1), "({x}, {y}): {:?}, want {want:?}", px(&img, x, y));
+    for (x, y, want) in [
+        (X0 + 2, Y0 + 2, [255, 0, 0, 255]),
+        (X0 + 99, Y0 + 60, [255, 0, 0, 255]),
+        (X0 + 100, Y0 + 60, [0, 0, 255, 255]),
+        (X0 + BOX[0] - 1, Y0 + BOX[1] - 1, [0, 0, 255, 255]),
+    ] {
+        assert!(
+            near(px(&img, x, y), want, 1),
+            "({x}, {y}): {:?}, want {want:?}",
+            px(&img, x, y)
+        );
     }
-    assert!(!near(px(&img, X0 - 1, Y0 + 60), [255, 0, 0, 255], 40), "nothing outside the box");
-    // A partial redraw (the frame that landed it) equals a full one.
+    assert!(
+        !near(px(&img, X0 - 1, Y0 + 60), [255, 0, 0, 255], 40),
+        "nothing outside the box"
+    );
     stage.send(StageCtl::Redraw { output: 0 });
     let full = settled_snapshot(&mut stage);
     assert!(img == full, "partial redraw equals full redraw");
 
-    // A picture four times denser than the box: drawn from level 2 of its mips. Level 1 of a
-    // one-texel checker is already uniform: half the light of white, sRGB 188 (an average of the
-    // encoded bytes, or a single level, would give 128 or aliasing).
-    content.push(Txn { shell: vec![ShellRequest::Image { slot: SLOT, width: BOX[0] * 4, height: BOX[1] * 4, pixels: checker(BOX[0] * 4, BOX[1] * 4) }], ..Default::default() });
-    assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 2), "the replacement lands");
+    content.push(Txn {
+        shell: vec![ShellRequest::Image {
+            slot: SLOT,
+            width: BOX[0] * 4,
+            height: BOX[1] * 4,
+            pixels: checker(BOX[0] * 4, BOX[1] * 4),
+        }],
+        ..Default::default()
+    });
+    assert!(
+        stage.wait_until(Duration::from_secs(10), |s| s
+            .images_landed
+            .load(Ordering::Relaxed)
+            == 2),
+        "the replacement lands"
+    );
     let img = settled_snapshot(&mut stage);
     for (x, y) in [(centre.0, centre.1), (X0 + 7, Y0 + 9), (X0 + 150, Y0 + 100)] {
         let p = px(&img, x, y);
-        assert!(near(p, [188, 188, 188, 255], 3), "({x}, {y}) is linear-light grey: {p:?}");
+        assert!(
+            near(p, [188, 188, 188, 255], 3),
+            "({x}, {y}) is linear-light grey: {p:?}"
+        );
     }
 
-    // Dropped: the placeholder again.
-    content.push(Txn { shell: vec![ShellRequest::DropImage { slot: SLOT }], ..Default::default() });
-    assert!(stage.wait_until(Duration::from_secs(5), |s| s.image_bytes.load(Ordering::Relaxed) == 0));
+    content.push(Txn {
+        shell: vec![ShellRequest::DropImage { slot: SLOT }],
+        ..Default::default()
+    });
+    assert!(stage.wait_until(
+        Duration::from_secs(5),
+        |s| s.image_bytes.load(Ordering::Relaxed) == 0
+    ));
     let img = settled_snapshot(&mut stage);
-    assert!(near(px(&img, centre.0, centre.1), GREY, 1), "dropped: {:?}", px(&img, centre.0, centre.1));
+    assert!(
+        near(px(&img, centre.0, centre.1), GREY, 1),
+        "dropped: {:?}",
+        px(&img, centre.0, centre.1)
+    );
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }

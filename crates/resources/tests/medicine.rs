@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn medicine_entries_discover_the_readings_and_export_external_resource_references.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(feature = "publication")]
 

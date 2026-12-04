@@ -1,27 +1,4 @@
 // non-lean-yet
-// Scope: mod schedule, fn execution_identity, struct Request, struct Queue.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 47, 93, 114, 142,
-//   190, 191, 192, 193, 194, 195, 207, 229, 258, 378, 421, 425, 443, 452, 477, 479, 489, 498, 502,
-//   509, 531.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 328, 486.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 328.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 191, 194, 195.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 22, 45, 77, 80, 92, 113, 158, 277, 311.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 100, 338, 778.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 100.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 774.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 60, 67, 298.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   18, 60, 61, 62, 63, 67, 72, 100, 298, 299, 300, 301, 302, 303, 338, 778.
 
 use std::collections::BTreeMap;
 use std::sync::{
@@ -250,12 +227,21 @@ impl Engine {
                                 .await
                                 {
                                     Ok(true) => {
-                                        crate::performance::add("schedule-projection-publications", 1);
+                                        crate::performance::add(
+                                            "schedule-projection-publications",
+                                            1,
+                                        );
                                         arm_expiry(&expiry, calculated.expires_ms, changed.clone())
                                     }
                                     Ok(false) => {
-                                        crate::performance::add("schedule-projection-superseded", 1);
-                                        crate::performance::add("schedule-projection-publication-superseded", 1);
+                                        crate::performance::add(
+                                            "schedule-projection-superseded",
+                                            1,
+                                        );
+                                        crate::performance::add(
+                                            "schedule-projection-publication-superseded",
+                                            1,
+                                        );
                                         superseded = true;
                                     }
                                     Err(error) => {
@@ -264,7 +250,10 @@ impl Engine {
                                 }
                             } else {
                                 crate::performance::add("schedule-projection-superseded", 1);
-                                crate::performance::add("schedule-projection-snapshot-superseded", 1);
+                                crate::performance::add(
+                                    "schedule-projection-snapshot-superseded",
+                                    1,
+                                );
                                 superseded = true;
                             }
                         }
@@ -647,8 +636,12 @@ mod tests {
             };
             let mut changes = engine.watch_query_changes();
             for _ in 0..3 {
-                store::sqlx::query("UPDATE projection_source SET revision = revision + 1 WHERE id = 1")
-                    .execute(&engine.store.pool).await.unwrap();
+                store::sqlx::query(
+                    "UPDATE projection_source SET revision = revision + 1 WHERE id = 1",
+                )
+                .execute(&engine.store.pool)
+                .await
+                .unwrap();
                 engine.request_projection(context.clone()).await.unwrap();
             }
             loop {
@@ -670,8 +663,14 @@ mod tests {
             let hits = engine.projection.metrics.hits.load(Ordering::Relaxed);
             assert!(snapshots > 0);
             engine.request_projection(context).await.unwrap();
-            assert_eq!(engine.projection.metrics.snapshots.load(Ordering::Relaxed), snapshots);
-            assert_eq!(engine.projection.metrics.hits.load(Ordering::Relaxed), hits + 1);
+            assert_eq!(
+                engine.projection.metrics.snapshots.load(Ordering::Relaxed),
+                snapshots
+            );
+            assert_eq!(
+                engine.projection.metrics.hits.load(Ordering::Relaxed),
+                hits + 1
+            );
             engine.store.pool.close().await;
         })
         .await
@@ -703,9 +702,9 @@ mod tests {
             let mut next = request(revision);
             next.context.window.until_ms += revision * 60_000;
             next.context.window.timezone = "America/Sao_Paulo".into();
-            let config = crate::karma_runtime::KarmaDeadlineDirectorConfig::for_host(
-                format!("forecast-{revision}"),
-            )
+            let config = crate::karma_runtime::KarmaDeadlineDirectorConfig::for_host(format!(
+                "forecast-{revision}"
+            ))
             .unwrap();
             let identity = config.projection_identity().unwrap();
             queue.lock().unwrap().pending = Some((next.clone(), config));
@@ -719,7 +718,13 @@ mod tests {
         assert!(finish_request(&queue, false, &changed).is_none());
         assert!(queue.lock().unwrap().active.is_none());
         assert!(subscriber.has_changed().unwrap());
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 1 });
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 1
+            }
+        );
     }
 
     #[test]
@@ -732,17 +737,29 @@ mod tests {
         assert!(finish_request(&queue, true, &changed).is_none());
         assert!(queue.lock().unwrap().active.is_none());
         assert!(subscriber.has_changed().unwrap());
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 1 });
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 1
+            }
+        );
         queue.lock().unwrap().active = Some(request(2));
         assert!(finish_request(&queue, false, &changed).is_none());
         assert!(subscriber.has_changed().unwrap());
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 2 });
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 2
+            }
+        );
     }
 
     #[test]
     fn non_superseded_results_notify_while_replacement_work_remains() {
-        let config = crate::karma_runtime::KarmaDeadlineDirectorConfig::for_host("next".into())
-            .unwrap();
+        let config =
+            crate::karma_runtime::KarmaDeadlineDirectorConfig::for_host("next".into()).unwrap();
         let queue = Mutex::new(Queue {
             active: Some(request(1)),
             pending: Some((request(2), config)),
@@ -751,20 +768,44 @@ mod tests {
         assert!(finish_request(&queue, false, &changed).is_some());
         assert!(queue.lock().unwrap().active.as_ref() == Some(&request(2)));
         assert!(subscriber.has_changed().unwrap());
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 1 });
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 1
+            }
+        );
         assert!(finish_request(&queue, false, &changed).is_none());
         assert!(subscriber.has_changed().unwrap());
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 2 });
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 2
+            }
+        );
     }
 
     #[tokio::test]
     async fn forecast_expiry_notifies_the_same_scoped_subscribers() {
         let expiry = Arc::new(Mutex::new(None));
         let (changed, mut subscriber) = tokio::sync::watch::channel(crate::QueryChanges::default());
-        arm_expiry(&expiry, nucleus::execution::now().timestamp_millis() - 1, changed);
+        arm_expiry(
+            &expiry,
+            nucleus::execution::now().timestamp_millis() - 1,
+            changed,
+        );
         tokio::time::timeout(std::time::Duration::from_secs(1), subscriber.changed())
-            .await.unwrap().unwrap();
-        assert_eq!(*subscriber.borrow_and_update(), crate::QueryChanges { general: 0, projection: 1 });
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            *subscriber.borrow_and_update(),
+            crate::QueryChanges {
+                general: 0,
+                projection: 1
+            }
+        );
         let task = expiry.lock().unwrap().take().unwrap().1;
         task.await.unwrap();
     }

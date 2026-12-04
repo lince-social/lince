@@ -59,10 +59,6 @@ impl Releases {
 
     /// A connection went back to the pool.
     fn released(&self) {
-        // The trimmer's own release, of the connection it keeps and has just shrunk. Counting it
-        // would wake the trimmer again after every trim, for ever. If a user's release takes this
-        // pass instead, the trimmer's own is counted in its place a moment later: one of the two
-        // is always counted, so a use is never missed.
         let mut own = self.own.load(Ordering::SeqCst);
         while own > 0 {
             match self
@@ -73,12 +69,8 @@ impl Releases {
                 Err(now) => own = now,
             }
         }
-        // The time before the count: a trimmer that has seen this release in the count then
-        // reads a time at least as late as this release's.
         self.last_ms.fetch_max(self.now_ms(), Ordering::SeqCst);
         self.count.fetch_add(1, Ordering::SeqCst);
-        // With the trimmer resting this wakes it; otherwise it leaves one permit, which costs
-        // the trimmer one look at the count.
         self.wake.notify_one();
     }
 
@@ -108,14 +100,14 @@ pub(crate) fn prepare(options: SqlitePoolOptions) -> (SqlitePoolOptions, Prepare
         wake: Notify::new(),
     });
     let reported = Arc::clone(&releases);
-    let options = options
-        .idle_timeout(None)
-        .max_lifetime(None)
-        .after_release(move |_connection, _meta| {
-            reported.released();
-            // The connection always goes back to the pool: closing is the trimmer's.
-            Box::pin(async { Ok(true) })
-        });
+    let options =
+        options
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .after_release(move |_connection, _meta| {
+                reported.released();
+                Box::pin(async { Ok(true) })
+            });
     (options, Prepared(releases))
 }
 
@@ -130,12 +122,7 @@ impl Prepared {
     fn start_after(self, pool: &SqlitePool, idle: Duration) -> Option<Arc<Trim>> {
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         let trim = Arc::new(Trim { pool: pool.clone() });
-        runtime.spawn(run(
-            Arc::downgrade(&trim),
-            self.0,
-            pool.close_event(),
-            idle,
-        ));
+        runtime.spawn(run(Arc::downgrade(&trim), self.0, pool.close_event(), idle));
         Some(trim)
     }
 }
@@ -149,20 +136,15 @@ pub(crate) struct Trim {
 
 /// The trimmer's task: see the module.
 async fn run(trim: Weak<Trim>, releases: Arc<Releases>, mut closed: CloseEvent, idle: Duration) {
-    // The count of releases this task has trimmed after.
     let mut handled = 0;
     loop {
-        // At rest: no timer, only the wait for a release, or for the pool to close (which also
-        // happens when its last handle is dropped).
         while releases.count.load(Ordering::SeqCst) == handled {
             tokio::select! {
                 () = &mut closed => return,
                 () = releases.wake.notified() => {}
             }
         }
-        // In a burst: wait until `idle` has passed since its last release.
         let seen = loop {
-            // The count before the time (see `Releases::released`).
             let seen = releases.count.load(Ordering::SeqCst);
             let idle_for = releases.idle_for();
             if idle_for >= idle {
@@ -173,29 +155,20 @@ async fn run(trim: Weak<Trim>, releases: Arc<Releases>, mut closed: CloseEvent, 
                 () = tokio::time::sleep(idle - idle_for) => {}
             }
         };
-        // The Store's handles are gone: nobody is left to trim for.
         let Some(trim) = trim.upgrade() else { return };
         trim_pool(&trim.pool, &releases).await;
-        // A release during the trim leaves the count ahead of `seen`: the loop goes round again
-        // and trims `idle` after it.
         handled = seen;
     }
 }
 
 /// Closes the idle connections beyond one, then has the one that stays give back its page cache.
 async fn trim_pool(pool: &SqlitePool, releases: &Releases) {
-    // `try_acquire` hands out only a connection that is idle (and none once the pool is closed),
-    // taking the one released longest ago. The loop ends at one connection, idle or in use.
     while pool.size() > 1 {
         let Some(connection) = pool.try_acquire() else {
             break;
         };
-        // An error leaves the connection closed all the same: the pool has counted it out.
         let _ = connection.close().await;
     }
-    // More than one left means the others are in use: a burst has begun, and its last release
-    // brings the trimmer back. One left and idle: it keeps its schema and statements and gives
-    // back the pages of its cache, which it reads again when it needs them.
     if pool.size() == 1
         && let Some(mut connection) = pool.try_acquire()
     {
@@ -203,7 +176,6 @@ async fn trim_pool(pool: &SqlitePool, releases: &Releases) {
             .persistent(false)
             .execute(&mut *connection)
             .await;
-        // Dropping the connection gives it back through `after_release`, like any other.
         releases.own.fetch_add(1, Ordering::SeqCst);
         drop(connection);
     }
@@ -218,7 +190,10 @@ mod tests {
     async fn until(what: &str, done: impl Fn() -> bool) {
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while !done() {
-            assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for {what}"
+            );
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     }
@@ -244,26 +219,25 @@ mod tests {
             .await
             .unwrap();
 
-        // A burst opens every connection.
         let mut burst = Vec::new();
         for _ in 0..4 {
             burst.push(pool.acquire().await.unwrap());
         }
         assert_eq!(pool.size(), 4);
-        // While they are in use the trimmer closes nothing, however long that lasts.
         tokio::time::sleep(idle * 3).await;
         assert_eq!(pool.size(), 4, "a connection in use is never closed");
         drop(burst);
 
-        // After the idle period one connection is left, idle, and the data is as it was.
-        until("the idle connections to close", || pool.size() == 1 && pool.num_idle() == 1).await;
+        until("the idle connections to close", || {
+            pool.size() == 1 && pool.num_idle() == 1
+        })
+        .await;
         let kept: i64 = sqlx::query_scalar("SELECT value FROM kept")
             .fetch_one(&pool)
             .await
             .unwrap();
         assert_eq!(kept, 7);
 
-        // At rest: the trimmer's own release was passed over, and nothing counts or runs.
         until("the last trim to end", || {
             pool.size() == 1 && pool.num_idle() == 1 && releases.own.load(Ordering::SeqCst) == 0
         })
@@ -271,23 +245,34 @@ mod tests {
         tokio::time::sleep(idle * 3).await;
         let rested = releases.count.load(Ordering::SeqCst);
         tokio::time::sleep(idle * 5).await;
-        assert_eq!(releases.count.load(Ordering::SeqCst), rested, "no release at rest");
+        assert_eq!(
+            releases.count.load(Ordering::SeqCst),
+            rested,
+            "no release at rest"
+        );
         assert_eq!(releases.own.load(Ordering::SeqCst), 0);
-        assert_eq!((pool.size(), pool.num_idle()), (1, 1), "the warm connection stays");
+        assert_eq!(
+            (pool.size(), pool.num_idle()),
+            (1, 1),
+            "the warm connection stays"
+        );
 
-        // A later burst is trimmed again.
         let mut burst = Vec::new();
         for _ in 0..3 {
             burst.push(pool.acquire().await.unwrap());
         }
         assert_eq!(pool.size(), 3);
         drop(burst);
-        until("the second burst's connections to close", || pool.size() == 1).await;
+        until("the second burst's connections to close", || {
+            pool.size() == 1
+        })
+        .await;
 
-        // The task ends with the pool: the closure in the pool's options and this test are then
-        // the only holders of the shared state.
         drop(trim);
         pool.close().await;
-        until("the trimmer's task to end", || Arc::strong_count(&releases) == 2).await;
+        until("the trimmer's task to end", || {
+            Arc::strong_count(&releases) == 2
+        })
+        .await;
     }
 }

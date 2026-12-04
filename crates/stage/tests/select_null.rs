@@ -1,14 +1,16 @@
 //! The selection (`05al`, DS-35) and removing elements (DS-36) on a Stage with no GPU: the test
 //! plays Content (and Dynamics where cards are bodies).
 
-use lince_scene::{Batch, BatchSink, PlacementValue, Pid, SceneOp, Visibility};
+use lince_scene::{Batch, BatchSink, Pid, PlacementValue, SceneOp, Visibility};
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_wire::screen::{ScreenPin, Visible, command};
 use lince_wire::{
-    Arrangement, ContentEnds, CursorShape, DynCmd, GraphLayout, HitMap, HitRegion, ItemId, ItemUpdate, Mods, NO_GROUP, NodeRef, PointerKind, ShellRequest, SpawnMode, SpawnRow, Txn, UiEvent, button, hit_flags,
+    Arrangement, ContentEnds, CursorShape, DynCmd, GraphLayout, HitMap, HitRegion, ItemId,
+    ItemUpdate, Mods, NO_GROUP, NodeRef, PointerKind, ShellRequest, SpawnMode, SpawnRow, Txn,
+    UiEvent, button, hit_flags,
 };
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -46,9 +48,33 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3], mpsc::Receiver<Batch>) {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let a = s.add_item(ws, Pose::flat(-150.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
-        let b = s.add_item(ws, Pose::flat(150.0, 0.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("b");
-        let t = s.add_item(ws, Pose::flat(0.0, 0.0), [50.0, 15.0, 0.0], 0xFF40_4040, Authority::Authored).expect("toolbar");
+        let a = s
+            .add_item(
+                ws,
+                Pose::flat(-150.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("a");
+        let b = s
+            .add_item(
+                ws,
+                Pose::flat(150.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("b");
+        let t = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [50.0, 15.0, 0.0],
+                0xFF40_4040,
+                Authority::Authored,
+            )
+            .expect("toolbar");
         s.set_batch_sink(Box::new(ChanSink(tx)));
         s.set_workspace_pid(ws, WS);
         s.set_item_pid(a, PA);
@@ -56,18 +82,59 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3], mpsc::Receiver<Batch>) {
         [a, b, t]
     })
     .expect("stage");
-    let card = |n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(n), 1, hit_flags::DRAG, CursorShape::Default), HitRegion::rect([10.0, 40.0, 20.0, 20.0], NodeRef(n + 1), 1, hit_flags::CLICK, CursorShape::Pointer)]));
+    let card = |n: u32| {
+        Arc::new(HitMap::new(vec![
+            HitRegion::rect(
+                [0.0, 0.0, 200.0, 100.0],
+                NodeRef(n),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [10.0, 40.0, 20.0, 20.0],
+                NodeRef(n + 1),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            ),
+        ]))
+    };
     send(&mut content, 1, |t| {
-        t.shell.push(ShellRequest::Pin { item: items[2], pin: Some(ScreenPin::at([10.0, 10.0])) });
-        t.items.push(ItemUpdate { item: items[0], hit: Some(card(10)), ..Default::default() });
-        t.items.push(ItemUpdate { item: items[1], hit: Some(card(20)), ..Default::default() });
-        t.items.push(ItemUpdate { item: items[2], hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 30.0], NodeRef(30), 1, hit_flags::CLICK, CursorShape::Pointer)]))), ..Default::default() });
+        t.shell.push(ShellRequest::Pin {
+            item: items[2],
+            pin: Some(ScreenPin::at([10.0, 10.0])),
+        });
+        t.items.push(ItemUpdate {
+            item: items[0],
+            hit: Some(card(10)),
+            ..Default::default()
+        });
+        t.items.push(ItemUpdate {
+            item: items[1],
+            hit: Some(card(20)),
+            ..Default::default()
+        });
+        t.items.push(ItemUpdate {
+            item: items[2],
+            hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect(
+                [0.0, 0.0, 100.0, 30.0],
+                NodeRef(30),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            )]))),
+            ..Default::default()
+        });
     });
     let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (ptx, prx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: items[2], reply: ptx });
+        stage.send(StageCtl::HitProbe {
+            item: items[2],
+            reply: ptx,
+        });
         let p = prx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1) {
             break;
@@ -81,7 +148,10 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3], mpsc::Receiver<Batch>) {
 }
 
 fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
-    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    let mut txn = Box::new(Txn {
+        turn,
+        ..Default::default()
+    });
     f(&mut txn);
     content.txn_tx.send(txn);
     content.txn_tx.flush();
@@ -121,7 +191,11 @@ fn txns(stage: &StageHandle) -> u64 {
 }
 
 /// Every event until one `pick` accepts (included), within the ceiling.
-fn until(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
+fn until(
+    content: &mut ContentEnds,
+    what: &str,
+    mut pick: impl FnMut(&UiEvent) -> bool,
+) -> Vec<UiEvent> {
     let deadline = Instant::now() + PATIENCE;
     let mut seen = Vec::new();
     while Instant::now() < deadline {
@@ -138,7 +212,11 @@ fn until(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -
 }
 
 /// The first event `pick` accepts, within the ceiling.
-fn wait_for<T>(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEvent) -> Option<T>) -> T {
+fn wait_for<T>(
+    content: &mut ContentEnds,
+    what: &str,
+    mut pick: impl FnMut(&UiEvent) -> Option<T>,
+) -> T {
     let deadline = Instant::now() + PATIENCE;
     let mut seen = Vec::new();
     while Instant::now() < deadline {
@@ -154,18 +232,40 @@ fn wait_for<T>(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEv
 }
 
 fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
-    wait_for(content, "a selection", |e| if let UiEvent::Selection { items, .. } = e { Some(items.clone()) } else { None })
+    wait_for(content, "a selection", |e| {
+        if let UiEvent::Selection { items, .. } = e {
+            Some(items.clone())
+        } else {
+            None
+        }
+    })
 }
 
 fn click(stage: &mut StageHandle, btn: u32, pos: [f64; 2]) {
-    stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Press { button: btn } });
-    stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Release { button: btn } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos,
+        kind: PointerCtl::Press { button: btn },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos,
+        kind: PointerCtl::Release { button: btn },
+    });
 }
 
 /// A key by evdev code, pressed and released, through the Stage's keymap.
 fn key(stage: &mut StageHandle, code: u32) {
-    stage.send(StageCtl::RawKey { code, pressed: true, t_dev: lince_wire::now_ns() });
-    stage.send(StageCtl::RawKey { code, pressed: false, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::RawKey {
+        code,
+        pressed: true,
+        t_dev: lince_wire::now_ns(),
+    });
+    stage.send(StageCtl::RawKey {
+        code,
+        pressed: false,
+        t_dev: lince_wire::now_ns(),
+    });
 }
 
 const KEY_DELETE: u32 = 111;
@@ -173,8 +273,16 @@ const KEY_ESC: u32 = 1;
 
 fn shown(stage: &mut StageHandle) -> Vec<u32> {
     stage.send(StageCtl::Redraw { output: 0 });
-    let mut rows: Vec<u32> = stage.probe(0).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default();
-    rows.extend(stage.probe(1).map(|p| p.visible.iter().map(|v| v.0).collect::<Vec<_>>()).unwrap_or_default());
+    let mut rows: Vec<u32> = stage
+        .probe(0)
+        .map(|p| p.visible.iter().map(|v| v.0).collect())
+        .unwrap_or_default();
+    rows.extend(
+        stage
+            .probe(1)
+            .map(|p| p.visible.iter().map(|v| v.0).collect::<Vec<_>>())
+            .unwrap_or_default(),
+    );
     rows
 }
 
@@ -182,66 +290,111 @@ fn shown(stage: &mut StageHandle) -> Vec<u32> {
 fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
     let (mut stage, mut content, [a, b, _t], _rx) = start();
     stage.send(StageCtl::EditMode { on: true });
-    // A's body: selected at the press.
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
-    // `Delete`: the selection goes to the delete dialog.
     key(&mut stage, KEY_DELETE);
-    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items, .. } = e { Some(items.clone()) } else { None }), vec![a]);
-    // B's button, a control of a canvas element: in edit mode the press selects B, as the old
-    // interface did, and the button hears nothing.
+    assert_eq!(
+        wait_for(&mut content, "the delete request", |e| {
+            if let UiEvent::DeleteRequest { items, .. } = e {
+                Some(items.clone())
+            } else {
+                None
+            }
+        }),
+        vec![a]
+    );
     click(&mut stage, button::LEFT, [470.0, 240.0]);
-    let mut heard = until(&mut content, "B selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [b]));
+    let mut heard = until(
+        &mut content,
+        "B selected",
+        |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [b]),
+    );
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == b)), "{heard:?}");
-    // A's body selects A, B's body B again; a click on the background clears.
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     click(&mut stage, button::LEFT, [550.0, 270.0]);
     assert_eq!(selection(&mut content), vec![b]);
     click(&mut stage, button::LEFT, [400.0, 400.0]);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
-    // Nothing selected: `Delete` asks nothing.
     key(&mut stage, KEY_DELETE);
-    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::DeleteRequest { .. })));
-    // `Escape` clears a selection; the command deletes it, as a button would.
+    assert!(
+        !barrier(&mut stage, &mut content)
+            .iter()
+            .any(|e| matches!(e, UiEvent::DeleteRequest { .. }))
+    );
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     key(&mut stage, KEY_ESC);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Command { command: command::DELETE_SELECTION }));
-    assert_eq!(wait_for(&mut content, "the command's request", |e| if let UiEvent::DeleteRequest { items, .. } = e { Some(items.clone()) } else { None }), vec![a]);
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Command {
+            command: command::DELETE_SELECTION,
+        })
+    });
+    assert_eq!(
+        wait_for(&mut content, "the command's request", |e| {
+            if let UiEvent::DeleteRequest { items, .. } = e {
+                Some(items.clone())
+            } else {
+                None
+            }
+        }),
+        vec![a]
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn a_field_types_its_own_delete_and_presses_in_normal_mode_clear_the_selection() {
     let (mut stage, mut content, [a, b, _t], _rx) = start();
-    // `Ctrl` + right click selects in normal mode, and clears the keyboard focus.
     stage.send(StageCtl::Focus { item: b });
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [250.0, 240.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(selection(&mut content), vec![a]);
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: a, reply: tx });
-    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "selecting cleared the focus");
-    // A field with the keyboard types its own `Delete`: no delete request.
+    assert_eq!(
+        rx.recv_timeout(PATIENCE).expect("probe").focus_item,
+        None,
+        "selecting cleared the focus"
+    );
     stage.send(StageCtl::Focus { item: b });
     key(&mut stage, KEY_DELETE);
-    let mut heard = until(&mut content, "the key", |e| matches!(e, UiEvent::Key { item, pressed: false, .. } if *item == b));
+    let mut heard = until(
+        &mut content,
+        "the key",
+        |e| matches!(e, UiEvent::Key { item, pressed: false, .. } if *item == b),
+    );
     heard.extend(barrier(&mut stage, &mut content));
-    assert!(heard.iter().any(|e| matches!(e, UiEvent::Key { item, pressed: true, .. } if *item == b)), "{heard:?}");
-    assert!(!heard.iter().any(|e| matches!(e, UiEvent::DeleteRequest { .. })), "{heard:?}");
-    // The toolbar pinned to the screen keeps the selection; a left press on the canvas clears it.
+    assert!(
+        heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Key { item, pressed: true, .. } if *item == b)),
+        "{heard:?}"
+    );
+    assert!(
+        !heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::DeleteRequest { .. })),
+        "{heard:?}"
+    );
     click(&mut stage, button::LEFT, [60.0, 25.0]);
-    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::Selection { .. })));
+    assert!(
+        !barrier(&mut stage, &mut content)
+            .iter()
+            .any(|e| matches!(e, UiEvent::Selection { .. }))
+    );
     click(&mut stage, button::LEFT, [550.0, 270.0]);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
-    // `Ctrl` + right click over the background clears too.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     click(&mut stage, button::RIGHT, [400.0, 400.0]);
@@ -252,48 +405,93 @@ fn a_field_types_its_own_delete_and_presses_in_normal_mode_clear_the_selection()
 #[test]
 fn a_removed_element_is_hidden_for_good_and_its_removal_is_one_batch() {
     let (mut stage, mut content, [a, b, t], rx) = start();
-    // The toolbar is revealed by A; A has the keyboard and is selected.
-    send(&mut content, 2, |tx| tx.shell.push(ShellRequest::Reveal { item: t, trigger: a, hide_ms: 100 }));
+    send(&mut content, 2, |tx| {
+        tx.shell.push(ShellRequest::Reveal {
+            item: t,
+            trigger: a,
+            hide_ms: 100,
+        })
+    });
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
-    assert!(!shown(&mut stage).contains(&2), "the toolbar waits for its trigger");
+    assert!(
+        !shown(&mut stage).contains(&2),
+        "the toolbar waits for its trigger"
+    );
     stage.send(StageCtl::EditMode { on: true });
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     stage.send(StageCtl::EditMode { on: false });
     stage.send(StageCtl::Focus { item: a });
     drain(&mut content);
-    // The user removes A.
-    send(&mut content, 3, |tx| tx.shell.push(ShellRequest::Remove { items: vec![a] }));
+    send(&mut content, 3, |tx| {
+        tx.shell.push(ShellRequest::Remove { items: vec![a] })
+    });
     let batch = rx.recv_timeout(PATIENCE).expect("a batch");
     assert_ne!(batch.group, 0, "undoable");
     assert_eq!(
         batch.ops,
-        vec![SceneOp::SetPlacement { pid: PT, value: PlacementValue::Visibility(Visibility::Always) }, SceneOp::RemovePlacement(PA)],
+        vec![
+            SceneOp::SetPlacement {
+                pid: PT,
+                value: PlacementValue::Visibility(Visibility::Always)
+            },
+            SceneOp::RemovePlacement(PA)
+        ],
         "the toolbar it revealed is shown always, saved before its trigger goes"
     );
-    assert_eq!(selection(&mut content), Vec::<ItemId>::new(), "it left the selection");
+    assert_eq!(
+        selection(&mut content),
+        Vec::<ItemId>::new(),
+        "it left the selection"
+    );
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
     let rows = shown(&mut stage);
-    assert!(!rows.contains(&0) && rows.contains(&1) && rows.contains(&2), "A is gone, the toolbar shows: {rows:?}");
+    assert!(
+        !rows.contains(&0) && rows.contains(&1) && rows.contains(&2),
+        "A is gone, the toolbar shows: {rows:?}"
+    );
     let (ptx, prx) = mpsc::channel();
-    stage.send(StageCtl::HitProbe { item: b, reply: ptx });
-    assert_eq!(prx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "the keyboard left it");
-    // Never hit again, and no rule shows it.
+    stage.send(StageCtl::HitProbe {
+        item: b,
+        reply: ptx,
+    });
+    assert_eq!(
+        prx.recv_timeout(PATIENCE).expect("probe").focus_item,
+        None,
+        "the keyboard left it"
+    );
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     let before = txns(&stage);
-    send(&mut content, 4, |tx| tx.shell.push(ShellRequest::Visible { item: a, visible: Visible::Shown(true) }));
+    send(&mut content, 4, |tx| {
+        tx.shell.push(ShellRequest::Visible {
+            item: a,
+            visible: Visible::Shown(true),
+        })
+    });
     let heard = applied(&mut stage, &mut content, before);
-    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Pointer { item, .. } if *item == a)), "no press reached it: {heard:?}");
+    assert!(
+        !heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Pointer { item, .. } if *item == a)),
+        "no press reached it: {heard:?}"
+    );
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
-    assert!(!shown(&mut stage).contains(&0), "a rule does not show it again");
-    // Removing it again, or an id with no placement, saves nothing.
+    assert!(
+        !shown(&mut stage).contains(&0),
+        "a rule does not show it again"
+    );
     let before = txns(&stage);
-    send(&mut content, 5, |tx| tx.shell.push(ShellRequest::Remove { items: vec![a, 9_999] }));
+    send(&mut content, 5, |tx| {
+        tx.shell.push(ShellRequest::Remove {
+            items: vec![a, 9_999],
+        })
+    });
     applied(&mut stage, &mut content, before);
     assert!(rx.try_recv().is_err(), "nothing more to save");
-    // B has no persistent id: removed, and nothing is saved for it.
     let before = txns(&stage);
-    send(&mut content, 6, |tx| tx.shell.push(ShellRequest::Remove { items: vec![b] }));
+    send(&mut content, 6, |tx| {
+        tx.shell.push(ShellRequest::Remove { items: vec![b] })
+    });
     applied(&mut stage, &mut content, before);
     assert!(rx.try_recv().is_err(), "an unsaved element saves nothing");
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
@@ -308,16 +506,44 @@ fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_ca
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 0.2);
-        s.add_item(ws, Pose::flat(0.0, 0.0), [1_000.0, 1_000.0, 0.0], 0xFF10_1010, Authority::Authored).expect("owner")
+        s.add_item(
+            ws,
+            Pose::flat(0.0, 0.0),
+            [1_000.0, 1_000.0, 0.0],
+            0xFF10_1010,
+            Authority::Authored,
+        )
+        .expect("owner")
     })
     .expect("stage");
-    let row = |key: u64| SpawnRow { key, record: 100 + key, order: key as u32, group: [NO_GROUP, NO_GROUP], size: [200.0, 60.0], title: "card".into(), colour: 0xFF30_3030 };
+    let row = |key: u64| SpawnRow {
+        key,
+        record: 100 + key,
+        order: key as u32,
+        group: [NO_GROUP, NO_GROUP],
+        size: [200.0, 60.0],
+        title: "card".into(),
+        colour: 0xFF30_3030,
+    };
     send(&mut content, 1, |t| {
-        t.shell.push(ShellRequest::Arrange { owner, arrangement: Arrangement::Graph(GraphLayout::default()) });
-        t.shell.push(ShellRequest::Spawn { owner, batch: 1, rows: vec![row(1), row(2), row(3)], mode: SpawnMode::AtSource });
+        t.shell.push(ShellRequest::Arrange {
+            owner,
+            arrangement: Arrangement::Graph(GraphLayout::default()),
+        });
+        t.shell.push(ShellRequest::Spawn {
+            owner,
+            batch: 1,
+            rows: vec![row(1), row(2), row(3)],
+            mode: SpawnMode::AtSource,
+        });
     });
-    let cards = wait_for(&mut content, "the cards", |e| if let UiEvent::Spawned { items, .. } = e { Some(items.iter().map(|i| i.1).collect::<Vec<_>>()) } else { None });
-    // Each card became a body; the commands so far are drained.
+    let cards = wait_for(&mut content, "the cards", |e| {
+        if let UiEvent::Spawned { items, .. } = e {
+            Some(items.iter().map(|i| i.1).collect::<Vec<_>>())
+        } else {
+            None
+        }
+    });
     let deadline = Instant::now() + PATIENCE;
     let mut bodies = 0;
     while bodies < 3 && Instant::now() < deadline {
@@ -327,8 +553,11 @@ fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_ca
         std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(bodies, 3, "three bodies");
-    // A card removed: its body leaves the world.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Remove { items: vec![cards[0]] }));
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Remove {
+            items: vec![cards[0]],
+        })
+    });
     let removed = |dynamics: &mut lince_wire::DynamicsEnds, n: usize| {
         let deadline = Instant::now() + PATIENCE;
         let (mut bodies, mut areas) = (0, 0);
@@ -347,9 +576,14 @@ fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_ca
         (bodies, areas)
     };
     assert_eq!(removed(&mut dynamics, 1), (1, 0), "one body");
-    // The owner removed: its other two cards go with it, and its Area.
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Remove { items: vec![owner] }));
-    assert_eq!(removed(&mut dynamics, 2), (2, 1), "two bodies and the owner's Area");
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Remove { items: vec![owner] })
+    });
+    assert_eq!(
+        removed(&mut dynamics, 2),
+        (2, 1),
+        "two bodies and the owner's Area"
+    );
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
     stage.send(StageCtl::Redraw { output: 0 });
     let visible = stage.probe(0).map(|p| p.visible.len()).unwrap_or(99);
@@ -361,34 +595,88 @@ fn a_removed_card_leaves_its_owner_and_dynamics_and_a_removed_owner_takes_its_ca
 fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only() {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
-    // A card (row 0) of 200 × 100 at the origin (device 300–500 × 190–290), and above it a
-    // toolbar (row 1) of 160 × 30 (device 320–480 × 225–255): a button at each end, and between
-    // them nothing but its edit-mode body.
     let (mut stage, _grants, (card, bar)) = spawn_null(NullStageConfig::default(), ends, |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let card = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
-        let bar = s.add_item(ws, Pose::flat(0.0, 0.0), [80.0, 15.0, 0.0], 0xFF40_4040, Authority::Authored).expect("toolbar");
+        let card = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("card");
+        let bar = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 0.0),
+                [80.0, 15.0, 0.0],
+                0xFF40_4040,
+                Authority::Authored,
+            )
+            .expect("toolbar");
         (card, bar)
     })
     .expect("stage");
     send(&mut content, 1, |t| {
-        let body = HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]);
-        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(body)), ..Default::default() });
+        let body = HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 200.0, 100.0],
+            NodeRef(1),
+            1,
+            hit_flags::DRAG,
+            CursorShape::Default,
+        )]);
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(body)),
+            ..Default::default()
+        });
         let bar_map = HitMap::new(vec![
-            HitRegion::rect([0.0, 0.0, 160.0, 30.0], NodeRef(10), 1, hit_flags::EDIT_BODY, CursorShape::Default),
-            HitRegion::rect([0.0, 0.0, 30.0, 30.0], NodeRef(11), 1, hit_flags::CLICK, CursorShape::Pointer),
-            HitRegion::rect([130.0, 0.0, 30.0, 30.0], NodeRef(12), 1, hit_flags::CLICK, CursorShape::Pointer),
+            HitRegion::rect(
+                [0.0, 0.0, 160.0, 30.0],
+                NodeRef(10),
+                1,
+                hit_flags::EDIT_BODY,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [0.0, 0.0, 30.0, 30.0],
+                NodeRef(11),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            ),
+            HitRegion::rect(
+                [130.0, 0.0, 30.0, 30.0],
+                NodeRef(12),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            ),
         ]);
-        t.items.push(ItemUpdate { item: bar, hit: Some(Arc::new(bar_map)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: bar,
+            hit: Some(Arc::new(bar_map)),
+            ..Default::default()
+        });
     });
     let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: bar, reply: tx });
-        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 1) {
+        stage.send(StageCtl::HitProbe {
+            item: bar,
+            reply: tx,
+        });
+        if rx
+            .recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 1)
+        {
             break;
         }
         assert!(Instant::now() < deadline, "the maps reached the screen");
@@ -396,36 +684,60 @@ fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only()
     }
     drain(&mut content);
     let pressed = |e: &UiEvent, item: ItemId| matches!(e, UiEvent::Pointer { item: i, kind: PointerKind::Press { .. }, .. } if *i == item);
-    // Outside edit mode the gap passes the pointer through: the press is the card's.
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     let mut heard = until(&mut content, "the card's press", |e| pressed(e, card));
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(|e| pressed(e, bar)), "{heard:?}");
-    // A Ctrl + right click there selects the card.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [400.0, 240.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(selection(&mut content), vec![card]);
-    // In edit mode the gap is the toolbar's body: a press selects it, a drag moves it.
     stage.send(StageCtl::EditMode { on: true });
-    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 300.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 300.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [400.0, 240.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [420.0, 300.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [420.0, 300.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     assert_eq!(selection(&mut content), vec![bar]);
     let deadline = Instant::now() + PATIENCE;
     loop {
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::ItemBox { item: bar, reply: tx });
+        stage.send(StageCtl::ItemBox {
+            item: bar,
+            reply: tx,
+        });
         if rx.recv_timeout(PATIENCE).expect("reply").map(|b| b.0) == Some([20.0, 60.0]) {
             break;
         }
         assert!(Instant::now() < deadline, "the toolbar moved by its body");
         std::thread::sleep(Duration::from_millis(2));
     }
-    // Its buttons keep their presses in edit mode (now at device 340–370 × 285–315).
     click(&mut stage, button::LEFT, [355.0, 300.0]);
-    let heard = until(&mut content, "the button's press", |e| matches!(e, UiEvent::Pointer { item, node: NodeRef(11), kind: PointerKind::Press { .. }, .. } if *item == bar));
-    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "{heard:?}");
+    let heard = until(
+        &mut content,
+        "the button's press",
+        |e| matches!(e, UiEvent::Pointer { item, node: NodeRef(11), kind: PointerKind::Press { .. }, .. } if *item == bar),
+    );
+    assert!(
+        !heard.iter().any(|e| matches!(e, UiEvent::Selection { .. })),
+        "{heard:?}"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -436,24 +748,49 @@ fn an_edit_body_region_grabs_an_element_between_its_controls_in_edit_mode_only()
 fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
-    // A card of 200 × 100 at the origin (device 300–500 × 190–290), a button over all of it.
     let (mut stage, _grants, card) = spawn_null(NullStageConfig::default(), ends, |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card")
+        s.add_item(
+            ws,
+            Pose::flat(0.0, 0.0),
+            [100.0, 50.0, 0.0],
+            0xFF20_2020,
+            Authority::Authored,
+        )
+        .expect("card")
     })
     .expect("stage");
     send(&mut content, 1, |t| {
-        let map = HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(7), 1, hit_flags::CLICK | hit_flags::FOCUSABLE, CursorShape::Pointer)]);
-        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+        let map = HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 200.0, 100.0],
+            NodeRef(7),
+            1,
+            hit_flags::CLICK | hit_flags::FOCUSABLE,
+            CursorShape::Pointer,
+        )]);
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(map)),
+            ..Default::default()
+        });
     });
     let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        if rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 1) {
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
+        if rx
+            .recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 1)
+        {
             break;
         }
         assert!(Instant::now() < deadline, "the map reached the screen");
@@ -461,61 +798,128 @@ fn in_edit_mode_a_press_on_a_canvas_elements_control_selects_the_element() {
     }
     drain(&mut content);
     let pressed = |e: &UiEvent| matches!(e, UiEvent::Pointer { item, node: NodeRef(7), kind: PointerKind::Press { .. }, .. } if *item == card);
-    // Outside edit mode the button takes the press.
     click(&mut stage, button::LEFT, [400.0, 240.0]);
     until(&mut content, "the button's press", pressed);
-    // In edit mode the same press selects the card; the button hears nothing, and the keyboard
-    // its press gave it outside edit mode leaves it (the old edit mode cleared the focus).
     stage.send(StageCtl::EditMode { on: true });
     drain(&mut content);
     click(&mut stage, button::LEFT, [400.0, 240.0]);
-    let mut heard = until(&mut content, "the card selected", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
+    let mut heard = until(
+        &mut content,
+        "the card selected",
+        |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]),
+    );
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(pressed), "{heard:?}");
-    assert!(heard.iter().any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == card)), "{heard:?}");
-    // A click on the background clears; a right press on the card selects it again, as the old
-    // edit mode's secondary press did.
+    assert!(
+        heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == card)),
+        "{heard:?}"
+    );
     click(&mut stage, button::LEFT, [100.0, 100.0]);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
     click(&mut stage, button::RIGHT, [400.0, 240.0]);
-    let mut heard = until(&mut content, "the card selected by the right button", |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]));
+    let mut heard = until(
+        &mut content,
+        "the card selected by the right button",
+        |e| matches!(e, UiEvent::Selection { items, .. } if items.as_slice() == [card]),
+    );
     heard.extend(barrier(&mut stage, &mut content));
     assert!(!heard.iter().any(pressed), "{heard:?}");
     stage.stop().expect("clean stop");
 }
 
 #[test]
-fn a_live_rectangle_selects_what_lies_wholly_inside_and_the_selection_moves_together_in_one_batch() {
+fn a_live_rectangle_selects_what_lies_wholly_inside_and_the_selection_moves_together_in_one_batch()
+{
     let (mut stage, mut content, [a, b, _toolbar], batches) = start();
-    // Ctrl + right drag over both cards (device 150–350 and 450–650 × 190–290); Content hears the
-    // selection once, at the end.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
-    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 250.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [100.0, 150.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [400.0, 250.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     let mut got = selection(&mut content);
     got.sort_unstable();
     let mut want = vec![a, b];
     want.sort_unstable();
     assert_eq!(got, want, "both cards, and not the pinned toolbar");
-    // A rectangle that holds only part of a card does not take it; Escape gives the selection back.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
-    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 330.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [100.0, 150.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [300.0, 330.0],
+        kind: PointerCtl::Motion,
+    });
     key(&mut stage, KEY_ESC);
-    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [300.0, 330.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     let evs = barrier(&mut stage, &mut content);
-    assert!(!evs.iter().any(|e| matches!(e, UiEvent::Selection { .. })), "an interrupted rectangle changes nothing: {evs:?}");
-    // In edit mode a press on a selected card's body keeps the selection; the drag moves both by
-    // the same distance, saved as one batch.
+    assert!(
+        !evs.iter().any(|e| matches!(e, UiEvent::Selection { .. })),
+        "an interrupted rectangle changes nothing: {evs:?}"
+    );
     stage.send(StageCtl::EditMode { on: true });
-    stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 270.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [325.0, 285.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 300.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [350.0, 300.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [300.0, 270.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [325.0, 285.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [350.0, 300.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [350.0, 300.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     barrier(&mut stage, &mut content);
     let boxes = |stage: &mut StageHandle, item: ItemId| {
         let (tx, rx) = mpsc::channel();
@@ -523,9 +927,16 @@ fn a_live_rectangle_selects_what_lies_wholly_inside_and_the_selection_moves_toge
         rx.recv_timeout(PATIENCE).expect("box").expect("placed").0
     };
     assert_eq!(boxes(&mut stage, a), [-100.0, 30.0], "the pressed card");
-    assert_eq!(boxes(&mut stage, b), [200.0, 30.0], "its companion, by the same distance");
+    assert_eq!(
+        boxes(&mut stage, b),
+        [200.0, 30.0],
+        "its companion, by the same distance"
+    );
     let batch = batches.recv_timeout(PATIENCE).expect("the move is saved");
-    assert!(batch.group != 0 && !batch.ops.is_empty(), "one undoable batch: {batch:?}");
+    assert!(
+        batch.group != 0 && !batch.ops.is_empty(),
+        "one undoable batch: {batch:?}"
+    );
     barrier(&mut stage, &mut content);
     assert!(batches.try_recv().is_err(), "one batch for the whole move");
     stage.stop().expect("clean stop");
@@ -537,35 +948,87 @@ fn a_selected_program_window_is_listed_closed_on_request_and_forgotten_when_it_u
     use lince_stage::stage::proto::SurfaceCtl;
     use lince_stage::surfaces::TreeSurface;
     let (mut stage, mut content, _items, _rx) = start();
-    // A window below the cards: world (0, 150), 200 × 100, device 300–500 × 340–440.
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 150.0),
+        size: [200.0, 100.0],
+        tree: vec![TreeSurface {
+            surface: 1,
+            offset: [0.0, 0.0],
+            size: [200.0, 100.0],
+        }],
+        reply: tx,
+    }));
     let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
     assert!(stage.settle(Duration::from_millis(20), PATIENCE));
-    let heard = |content: &mut ContentEnds, what: &str| wait_for(content, what, |e| if let UiEvent::Selection { items, windows } = e { Some((items.clone(), windows.clone())) } else { None });
-    // `Ctrl` + right click on the window selects it.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    let heard = |content: &mut ContentEnds, what: &str| {
+        wait_for(content, what, |e| {
+            if let UiEvent::Selection { items, windows } = e {
+                Some((items.clone(), windows.clone()))
+            } else {
+                None
+            }
+        })
+    };
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [400.0, 390.0]);
-    assert_eq!(heard(&mut content, "the window selected"), (vec![], vec![window]));
+    assert_eq!(
+        heard(&mut content, "the window selected"),
+        (vec![], vec![window])
+    );
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
-    // `Delete`: the dialog hears the window.
     key(&mut stage, KEY_DELETE);
-    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items, windows } = e { Some((items.clone(), windows.clone())) } else { None }), (vec![], vec![window]));
-    // The dialog's Delete: the program is asked to close.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::CloseWindows { windows: vec![window] }));
+    assert_eq!(
+        wait_for(&mut content, "the delete request", |e| {
+            if let UiEvent::DeleteRequest { items, windows } = e {
+                Some((items.clone(), windows.clone()))
+            } else {
+                None
+            }
+        }),
+        (vec![], vec![window])
+    );
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::CloseWindows {
+            windows: vec![window],
+        })
+    });
     let deadline = Instant::now() + PATIENCE;
-    while !stage.status.program_input.lock().expect("input").iter().any(|i| i.window == window && matches!(i.ev, ProgramEv::Close { .. })) {
+    while !stage
+        .status
+        .program_input
+        .lock()
+        .expect("input")
+        .iter()
+        .any(|i| i.window == window && matches!(i.ev, ProgramEv::Close { .. }))
+    {
         assert!(Instant::now() < deadline, "the program is asked to close");
         std::thread::sleep(Duration::from_millis(1));
     }
-    // It closes: the window leaves the selection.
     stage.send(StageCtl::Surface(SurfaceCtl::UnmapWindow { window }));
-    assert_eq!(heard(&mut content, "the window forgotten"), (vec![], vec![]));
-    // A window that is gone is not asked again.
+    assert_eq!(
+        heard(&mut content, "the window forgotten"),
+        (vec![], vec![])
+    );
     stage.status.program_input.lock().expect("input").clear();
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::CloseWindows { windows: vec![window] }));
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::CloseWindows {
+            windows: vec![window],
+        })
+    });
     let _ = applied(&mut stage, &mut content, 2);
-    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::Close { .. })));
+    assert!(
+        !stage
+            .status
+            .program_input
+            .lock()
+            .expect("input")
+            .iter()
+            .any(|i| matches!(i.ev, ProgramEv::Close { .. }))
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -576,21 +1039,45 @@ fn the_marks_stream_outlines_the_selection_and_the_live_rectangle() {
         barrier_only(stage);
         stage.probe(0).expect("view 0").marks
     };
-    assert_eq!(marks(&mut stage), Default::default(), "nothing selected, nothing drawn");
-    // `Ctrl` + right click on A: A (row 0) is outlined.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    assert_eq!(
+        marks(&mut stage),
+        Default::default(),
+        "nothing selected, nothing drawn"
+    );
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     assert_eq!(marks(&mut stage).outlines, vec![0]);
-    // A live rectangle over both cards: drawn while it moves, both outlined; gone at the release.
-    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [100.0, 150.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Motion,
+    });
     let during = marks(&mut stage);
-    assert_eq!(during.rect, Some([-300.0, -90.0, 300.0, 90.0]), "the rectangle in world units");
+    assert_eq!(
+        during.rect,
+        Some([-300.0, -90.0, 300.0, 90.0]),
+        "the rectangle in world units"
+    );
     let mut rows = during.outlines.clone();
     rows.sort_unstable();
     assert_eq!(rows, vec![0, 1]);
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     let mut got = selection(&mut content);
     got.sort_unstable();
@@ -598,8 +1085,11 @@ fn the_marks_stream_outlines_the_selection_and_the_live_rectangle() {
     want.sort_unstable();
     assert_eq!(got, want);
     let after = marks(&mut stage);
-    assert_eq!((after.rect, after.outlines.len()), (None, 2), "the rectangle goes, the outlines stay");
-    // `Escape` clears the selection and its outlines.
+    assert_eq!(
+        (after.rect, after.outlines.len()),
+        (None, 2),
+        "the rectangle goes, the outlines stay"
+    );
     key(&mut stage, KEY_ESC);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
     assert_eq!(marks(&mut stage), Default::default());
@@ -620,14 +1110,34 @@ fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are
     let mut command = |stage: &mut StageHandle, content: &mut ContentEnds, cmd: u32| {
         turn += 1;
         let before = txns(stage);
-        send(content, turn, |t| t.shell.push(ShellRequest::Command { command: cmd }));
+        send(content, turn, |t| {
+            t.shell.push(ShellRequest::Command { command: cmd })
+        });
         applied(stage, content, before)
     };
     let rect_both = |stage: &mut StageHandle| {
-        stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
-        stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-        stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
-        stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+        stage.send(StageCtl::Modifiers {
+            mods: Mods(Mods::CTRL),
+        });
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: [100.0, 150.0],
+            kind: PointerCtl::Press {
+                button: button::RIGHT,
+            },
+        });
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: [700.0, 330.0],
+            kind: PointerCtl::Motion,
+        });
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: [700.0, 330.0],
+            kind: PointerCtl::Release {
+                button: button::RIGHT,
+            },
+        });
         stage.send(StageCtl::Modifiers { mods: Mods(0) });
     };
     let sorted = |mut v: Vec<ItemId>| {
@@ -635,29 +1145,54 @@ fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are
         v
     };
     let ab = sorted(vec![a, b]);
-    // Group A and B: one saved action, the new group and A's membership (B is not saved).
     rect_both(&mut stage);
     assert_eq!(sorted(selection(&mut content)), ab);
     command(&mut stage, &mut content, command::GROUP);
     let batch = batches.recv_timeout(PATIENCE).expect("grouping saved");
     let g = match batch.ops.as_slice() {
-        [SceneOp::AddGroup { group, .. }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(Some(g)) }] if group.pid == *g => *g,
+        [
+            SceneOp::AddGroup { group, .. },
+            SceneOp::SetPlacement {
+                pid: PA,
+                value: PlacementValue::Group(Some(g)),
+            },
+        ] if group.pid == *g => *g,
         ops => panic!("the group and A's membership: {ops:?}"),
     };
-    // A `Ctrl` + right click on A selects its group.
     key(&mut stage, KEY_ESC);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [250.0, 240.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(sorted(selection(&mut content)), ab, "the group comes whole");
-    // Unselected, B is moved by a right drag and its group follows by the same distance.
     key(&mut stage, KEY_ESC);
     assert_eq!(selection(&mut content), Vec::<ItemId>::new());
-    stage.send(StageCtl::Pointer { output: 0, pos: [550.0, 270.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [575.0, 285.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 300.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 300.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [550.0, 270.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [575.0, 285.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 300.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 300.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     barrier(&mut stage, &mut content);
     let centre = |stage: &mut StageHandle, item: ItemId| {
         let (tx, rx) = mpsc::channel();
@@ -665,119 +1200,307 @@ fn groups_are_selected_and_moved_whole_and_grouping_ungrouping_and_detaching_are
         rx.recv_timeout(PATIENCE).expect("box").expect("placed").0
     };
     assert_eq!(centre(&mut stage, b), [200.0, 30.0], "the dragged card");
-    assert_eq!(centre(&mut stage, a), [-100.0, 30.0], "its group, by the same distance");
+    assert_eq!(
+        centre(&mut stage, a),
+        [-100.0, 30.0],
+        "its group, by the same distance"
+    );
     let moved = batches.recv_timeout(PATIENCE).expect("the move is saved");
-    assert!(moved.ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) })), "{moved:?}");
-    // Detach A: it leaves and is the selection; B alone ends the group.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    assert!(
+        moved.ops.iter().any(|op| matches!(
+            op,
+            SceneOp::SetPlacement {
+                pid: PA,
+                value: PlacementValue::Pos(_)
+            }
+        )),
+        "{moved:?}"
+    );
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [300.0, 270.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(sorted(selection(&mut content)), ab);
     let heard = command(&mut stage, &mut content, command::DETACH);
     let batch = batches.recv_timeout(PATIENCE).expect("detaching saved");
-    assert_eq!(batch.ops, vec![SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(None) }, SceneOp::RemoveGroup(g)]);
-    assert!(heard.iter().any(|e| matches!(e, UiEvent::Selection { items, .. } if *items == vec![a])), "A alone is the selection: {heard:?}");
-    // B alone: grouping one item is refused, with the rule.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    assert_eq!(
+        batch.ops,
+        vec![
+            SceneOp::SetPlacement {
+                pid: PA,
+                value: PlacementValue::Group(None)
+            },
+            SceneOp::RemoveGroup(g)
+        ]
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Selection { items, .. } if *items == vec![a])),
+        "A alone is the selection: {heard:?}"
+    );
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [600.0, 300.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(selection(&mut content), vec![b], "no group any more");
     let heard = command(&mut stage, &mut content, command::GROUP);
     assert!(heard.iter().any(|e| matches!(e, UiEvent::CommandRefused { command: c, reason } if *c == command::GROUP && reason.contains("two"))), "{heard:?}");
-    // Grouped again, then ungrouped: one action each.
     rect_both(&mut stage);
     assert_eq!(sorted(selection(&mut content)), ab);
     command(&mut stage, &mut content, command::GROUP);
-    let g2 = match batches.recv_timeout(PATIENCE).expect("grouped again").ops.as_slice() {
+    let g2 = match batches
+        .recv_timeout(PATIENCE)
+        .expect("grouped again")
+        .ops
+        .as_slice()
+    {
         [SceneOp::AddGroup { group, .. }, ..] => group.pid,
         ops => panic!("{ops:?}"),
     };
     command(&mut stage, &mut content, command::UNGROUP);
     let batch = batches.recv_timeout(PATIENCE).expect("ungrouping saved");
-    assert_eq!(batch.ops, vec![SceneOp::SetPlacement { pid: PA, value: PlacementValue::Group(None) }, SceneOp::RemoveGroup(g2)]);
+    assert_eq!(
+        batch.ops,
+        vec![
+            SceneOp::SetPlacement {
+                pid: PA,
+                value: PlacementValue::Group(None)
+            },
+            SceneOp::RemoveGroup(g2)
+        ]
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn resizing_one_element_of_a_selection_resizes_the_figure_as_a_whole() {
     let (mut stage, mut content, [a, b, _toolbar], batches) = start();
-    // A and B selected by a live rectangle, then edit mode.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
-    stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 150.0], kind: PointerCtl::Press { button: button::RIGHT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 330.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [100.0, 150.0],
+        kind: PointerCtl::Press {
+            button: button::RIGHT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [700.0, 330.0],
+        kind: PointerCtl::Release {
+            button: button::RIGHT,
+        },
+    });
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
     assert_eq!(selection(&mut content).len(), 2);
     stage.send(StageCtl::EditMode { on: true });
-    // A's right edge (device x 350) dragged 50 px right: A 200 → 250 wide, its left edge (world
-    // −250) kept; B, 400 to the right of that edge, is scaled by 1.25 in size and in distance.
-    stage.send(StageCtl::Pointer { output: 0, pos: [346.0, 270.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [371.0, 270.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [396.0, 270.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [396.0, 270.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [346.0, 270.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [371.0, 270.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [396.0, 270.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [396.0, 270.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     let heard = barrier(&mut stage, &mut content);
     let item_box = |stage: &mut StageHandle, item: ItemId| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item, reply: tx });
         rx.recv_timeout(PATIENCE).expect("box").expect("placed")
     };
-    assert_eq!(item_box(&mut stage, a), ([-125.0, 0.0], [250.0, 100.0]), "the dragged card");
-    assert_eq!(item_box(&mut stage, b), ([250.0, 0.0], [250.0, 100.0]), "its companion, scaled about A's left edge");
-    // Content hears B's new size (once a frame period at most during the drag, and at the end).
-    let mut sizes: Vec<[f32; 2]> = heard.iter().filter_map(|e| if let UiEvent::Configure { item, size, .. } = e { (*item == b).then_some(*size) } else { None }).collect();
-    sizes.extend(barrier(&mut stage, &mut content).iter().filter_map(|e| if let UiEvent::Configure { item, size, .. } = e { (*item == b).then_some(*size) } else { None }));
+    assert_eq!(
+        item_box(&mut stage, a),
+        ([-125.0, 0.0], [250.0, 100.0]),
+        "the dragged card"
+    );
+    assert_eq!(
+        item_box(&mut stage, b),
+        ([250.0, 0.0], [250.0, 100.0]),
+        "its companion, scaled about A's left edge"
+    );
+    let mut sizes: Vec<[f32; 2]> = heard
+        .iter()
+        .filter_map(|e| {
+            if let UiEvent::Configure { item, size, .. } = e {
+                (*item == b).then_some(*size)
+            } else {
+                None
+            }
+        })
+        .collect();
+    sizes.extend(barrier(&mut stage, &mut content).iter().filter_map(|e| {
+        if let UiEvent::Configure { item, size, .. } = e {
+            (*item == b).then_some(*size)
+        } else {
+            None
+        }
+    }));
     assert_eq!(sizes.last(), Some(&[250.0, 100.0]), "{sizes:?}");
     assert!(sizes.len() <= 2, "not one per motion: {sizes:?}");
-    // One saved action: A's natural size and place (B is not saved).
     let batch = batches.recv_timeout(PATIENCE).expect("the resize is saved");
-    assert!(matches!(batch.ops.as_slice(), [SceneOp::SetPlacement { pid: PA, value: PlacementValue::Natural(n) }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) }] if *n == [250.0, 100.0]), "{batch:?}");
+    assert!(
+        matches!(batch.ops.as_slice(), [SceneOp::SetPlacement { pid: PA, value: PlacementValue::Natural(n) }, SceneOp::SetPlacement { pid: PA, value: PlacementValue::Pos(_) }] if *n == [250.0, 100.0]),
+        "{batch:?}"
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn the_tutorials_gate_lets_only_listed_elements_navigation_and_the_canvas_take_presses() {
     let (mut stage, mut content, [a, b, toolbar], _rx) = start();
-    let pressed = |stage: &mut StageHandle, content: &mut ContentEnds, pos: [f64; 2]| -> Vec<ItemId> {
-        click(stage, button::LEFT, pos);
-        barrier(stage, content).iter().filter_map(|e| if let UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } = e { Some(*item) } else { None }).collect()
-    };
-    // B has the keyboard; the gate lists A whole and the toolbar's button only.
+    let pressed =
+        |stage: &mut StageHandle, content: &mut ContentEnds, pos: [f64; 2]| -> Vec<ItemId> {
+            click(stage, button::LEFT, pos);
+            barrier(stage, content)
+                .iter()
+                .filter_map(|e| {
+                    if let UiEvent::Pointer {
+                        item,
+                        kind: PointerKind::Press { .. },
+                        ..
+                    } = e
+                    {
+                        Some(*item)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
     stage.send(StageCtl::Focus { item: b });
     let before = txns(&stage);
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Gate { allow: Some(vec![(a, None), (toolbar, Some(NodeRef(30)))]) }));
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Gate {
+            allow: Some(vec![(a, None), (toolbar, Some(NodeRef(30)))]),
+        })
+    });
     applied(&mut stage, &mut content, before);
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: b, reply: tx });
-    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, None, "focus moved off the unlisted element");
-    assert_eq!(pressed(&mut stage, &mut content, [470.0, 240.0]), Vec::<ItemId>::new(), "B's button is swallowed");
-    assert_eq!(pressed(&mut stage, &mut content, [550.0, 270.0]), Vec::<ItemId>::new(), "and its body");
-    assert_eq!(pressed(&mut stage, &mut content, [170.0, 240.0]), vec![a], "A takes its press");
-    assert_eq!(pressed(&mut stage, &mut content, [60.0, 25.0]), vec![toolbar], "the toolbar's listed button");
-    // A `Ctrl` + right click on B selects nothing.
-    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    assert_eq!(
+        rx.recv_timeout(PATIENCE).expect("probe").focus_item,
+        None,
+        "focus moved off the unlisted element"
+    );
+    assert_eq!(
+        pressed(&mut stage, &mut content, [470.0, 240.0]),
+        Vec::<ItemId>::new(),
+        "B's button is swallowed"
+    );
+    assert_eq!(
+        pressed(&mut stage, &mut content, [550.0, 270.0]),
+        Vec::<ItemId>::new(),
+        "and its body"
+    );
+    assert_eq!(
+        pressed(&mut stage, &mut content, [170.0, 240.0]),
+        vec![a],
+        "A takes its press"
+    );
+    assert_eq!(
+        pressed(&mut stage, &mut content, [60.0, 25.0]),
+        vec![toolbar],
+        "the toolbar's listed button"
+    );
+    stage.send(StageCtl::Modifiers {
+        mods: Mods(Mods::CTRL),
+    });
     click(&mut stage, button::RIGHT, [550.0, 270.0]);
     stage.send(StageCtl::Modifiers { mods: Mods(0) });
-    assert!(!barrier(&mut stage, &mut content).iter().any(|e| matches!(e, UiEvent::Selection { .. })), "no selection of an unlisted element");
-    // A control of B that only navigates stays usable.
+    assert!(
+        !barrier(&mut stage, &mut content)
+            .iter()
+            .any(|e| matches!(e, UiEvent::Selection { .. })),
+        "no selection of an unlisted element"
+    );
     let before = txns(&stage);
-    send(&mut content, 3, |t| t.items.push(ItemUpdate { item: b, hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(20), 1, hit_flags::DRAG, CursorShape::Default), HitRegion::rect([10.0, 40.0, 20.0, 20.0], NodeRef(21), 1, hit_flags::CLICK | hit_flags::NAVIGATE, CursorShape::Pointer)]))), ..Default::default() }));
+    send(&mut content, 3, |t| {
+        t.items.push(ItemUpdate {
+            item: b,
+            hit: Some(Arc::new(HitMap::new(vec![
+                HitRegion::rect(
+                    [0.0, 0.0, 200.0, 100.0],
+                    NodeRef(20),
+                    1,
+                    hit_flags::DRAG,
+                    CursorShape::Default,
+                ),
+                HitRegion::rect(
+                    [10.0, 40.0, 20.0, 20.0],
+                    NodeRef(21),
+                    1,
+                    hit_flags::CLICK | hit_flags::NAVIGATE,
+                    CursorShape::Pointer,
+                ),
+            ]))),
+            ..Default::default()
+        })
+    });
     applied(&mut stage, &mut content, before);
     let deadline = Instant::now() + PATIENCE;
     while pressed(&mut stage, &mut content, [470.0, 240.0]) != vec![b] {
-        assert!(Instant::now() < deadline, "the navigating control takes its press once its map is shown");
+        assert!(
+            Instant::now() < deadline,
+            "the navigating control takes its press once its map is shown"
+        );
         stage.send(StageCtl::Redraw { output: 0 });
     }
-    // The canvas still pans.
-    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 400.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [380.0, 400.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [380.0, 400.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [400.0, 400.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [380.0, 400.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [380.0, 400.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     barrier(&mut stage, &mut content);
     assert_eq!(stage.probe(0).expect("view").centre, [20.0, 0.0], "panned");
-    // Lifted: B takes presses everywhere again.
     let before = txns(&stage);
-    send(&mut content, 4, |t| t.shell.push(ShellRequest::Gate { allow: None }));
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Gate { allow: None })
+    });
     applied(&mut stage, &mut content, before);
-    assert_eq!(pressed(&mut stage, &mut content, [550.0, 270.0]), vec![b], "B's body takes its press again");
+    assert_eq!(
+        pressed(&mut stage, &mut content, [550.0, 270.0]),
+        vec![b],
+        "B's body takes its press again"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -786,14 +1509,21 @@ fn in_edit_mode_a_finger_moves_an_element_and_resizes_it_at_its_edges_as_the_lef
     use lince_stage::stage::TouchPhase;
     let (mut stage, mut content, [a, _b, _t], rx) = start();
     stage.send(StageCtl::EditMode { on: true });
-    let finger = |stage: &mut StageHandle, phase: TouchPhase, pos: [f64; 2]| stage.send(StageCtl::Touch { output: 0, id: 7, phase, pos });
+    let finger = |stage: &mut StageHandle, phase: TouchPhase, pos: [f64; 2]| {
+        stage.send(StageCtl::Touch {
+            output: 0,
+            id: 7,
+            phase,
+            pos,
+        })
+    };
     let item_box = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item: a, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("reply").expect("a placement")
+        rx.recv_timeout(PATIENCE)
+            .expect("reply")
+            .expect("a placement")
     };
-    // A finger on A's body (device 150–350 × 190–290) drags it 50 px right: it moves, selected,
-    // and the move is saved as one batch.
     finger(&mut stage, TouchPhase::Down, [300.0, 270.0]);
     finger(&mut stage, TouchPhase::Motion, [325.0, 270.0]);
     finger(&mut stage, TouchPhase::Motion, [350.0, 270.0]);
@@ -802,17 +1532,23 @@ fn in_edit_mode_a_finger_moves_an_element_and_resizes_it_at_its_edges_as_the_lef
     let batch = rx.recv_timeout(PATIENCE).expect("the move is saved");
     assert!(batch.ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { pid, value: PlacementValue::Pos(_) } if *pid == PA)), "{:?}", batch.ops);
     assert_eq!(item_box(&mut stage), ([-100.0, 0.0], [200.0, 100.0]));
-    // At its right edge (now device 400) a finger resizes it, the left edge staying.
     finger(&mut stage, TouchPhase::Down, [396.0, 240.0]);
     finger(&mut stage, TouchPhase::Motion, [436.0, 240.0]);
     finger(&mut stage, TouchPhase::Up, [436.0, 240.0]);
     let deadline = Instant::now() + PATIENCE;
     while item_box(&mut stage).1 != [240.0, 100.0] {
-        assert!(Instant::now() < deadline, "resized: {:?}", item_box(&mut stage));
+        assert!(
+            Instant::now() < deadline,
+            "resized: {:?}",
+            item_box(&mut stage)
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert_eq!(item_box(&mut stage).0, [-80.0, 0.0], "the left edge stayed at −200");
-    // Outside edit mode a finger on the body pans the canvas again (DS-53): A stays.
+    assert_eq!(
+        item_box(&mut stage).0,
+        [-80.0, 0.0],
+        "the left edge stayed at −200"
+    );
     stage.send(StageCtl::EditMode { on: false });
     finger(&mut stage, TouchPhase::Down, [330.0, 270.0]);
     finger(&mut stage, TouchPhase::Motion, [380.0, 270.0]);

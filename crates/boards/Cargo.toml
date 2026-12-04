@@ -9,6 +9,9 @@ description = "Lists and boards on the content core: calendar, threads, communic
 # binding or the backend. `lince-controls` gives the shared controls (popups, the question form);
 # `serde_json` reads and writes message content parts and question forms (`nucleus::message`).
 
+[features]
+measure = ["lince-content/measure"]
+
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
@@ -21,6 +24,10 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Tests only: the components driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }
+
+[[example]]
+name = "measure"
+required-features = ["measure"]
 
 [lints]
 workspace = true

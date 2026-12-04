@@ -281,7 +281,6 @@ pub(crate) async fn record_availability(
 pub(crate) fn resolve_at(value: &str) -> Option<String> {
     if let Some(duration) = value.strip_prefix('+') {
         let duration = duration.trim();
-        // A supported suffix is one byte, as required by parse_duration.
         if !duration.ends_with(['s', 'm', 'h', 'd']) {
             return None;
         }

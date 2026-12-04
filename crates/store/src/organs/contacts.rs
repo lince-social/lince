@@ -111,7 +111,11 @@ pub async fn set_sync_policy(
 
 /// Changes feed direction and, when supplied, the contact's catch-up interval atomically.
 pub async fn set_sync_schedule(
-    pool: &SqlitePool, organ_uid: &str, sync_out: bool, sync_in: bool, interval: Option<i64>,
+    pool: &SqlitePool,
+    organ_uid: &str,
+    sync_out: bool,
+    sync_in: bool,
+    interval: Option<i64>,
 ) -> Result<(), StoreError> {
     query("UPDATE organ_contact SET sync_out = ?, sync_in = ?, catchup_interval_secs = coalesce(?,catchup_interval_secs) WHERE record_uid = ?")
         .bind(i64::from(sync_out))

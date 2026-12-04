@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: fn requires_node, fn environment, fn executable, mod tests.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::needless_pass_by_value] Borrow eligible inputs after checking caller and
-//   framework contracts. Sites 9.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 82, 113, 141.
-// - [Clippy: clippy::collapsible_if] this `if` statement can be collapsed. Sites 157, 174, 183.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 138.
-// - [Clippy: clippy::wildcard_imports] Use explicit imports while preserving framework and test
-//   conventions. Sites 1.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 138.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites resolve: String
-//   (138).
 
 use std::{io::Read, path::Path};
 

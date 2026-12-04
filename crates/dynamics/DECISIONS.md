@@ -751,9 +751,8 @@ box. The layout runs 10 s (1,200 steps from full heat; it cools at 9.6 s); then 
 centre is dragged along a 1,200-unit diagonal through the cluster for 4 s (480 steps; the heat is
 restarted every step). Timed: `World::step` (forces, solver, membership, events, caches); the
 snapshot assembly is reported apart (0.01–0.03 ms). Release builds (full LTO), x86-64 baseline code
-generation, as the workspace builds. Every figure: three runs in one locked window, configurations
-round-robin, median of the run means, spread = (max − min) ÷ median. Raw results with the ambient
-record of each run: `measurements/2026-11-24-dynamics-h1*/`.
+generation, as the workspace builds. Every figure: three runs in one quiet window, configurations
+round-robin, median of the run means, spread = (max − min) ÷ median.
 
 **Quiet window** (10:14:49–10:16:57; no cargo or rustc for 30 s before, none during; the owner's
 desktop running; load average 5.1 → 3.9; package 95–98 °C, at its thermal limit; cores mostly
@@ -796,7 +795,7 @@ compared with each other.
 
 ## Round 2 measurements
 
-Quiet window, 25 November 18:51–18:55 (`measurements/2026-11-25-dynamics-round2/`: quiet after
+Quiet window, 25 November 18:51–18:55 (quiet after
 31 s, load average 2.9, package 59 °C; release builds; three runs per configuration,
 round-robin; median, spread = (max − min) ÷ median). Code: 21cecd57.
 
@@ -840,7 +839,7 @@ Round 3 rules before D-45 (630e85f4's parent, fe840022), same sequence:
 
 ## Round 3 measurements
 
-Quiet window, 25 November 23:13:52–23:19:47 (`measurements/2026-11-25-dynamics-round3/`: quiet
+Quiet window, 25 November 23:13:52–23:19:47 (quiet
 after 4.5 minutes under the new lock protocol, the owner's desktop running, load average 0.5–1.4,
 package 49–77 °C; release builds;
 three runs per configuration, round-robin; median, (runs), spread = (max − min) ÷ median).
@@ -908,7 +907,7 @@ cards' mean and largest move until they rest again.
 
 ## Round 4 measurements
 
-Quiet window, 26 November 03:04–03:10 (`measurements/2026-11-26-dynamics-round4/`: quiet, load
+Quiet window, 26 November 03:04–03:10 (quiet, load
 average 1.2, package 47 °C; release builds; three runs per configuration, round-robin; median
 (runs), spread = (max − min) ÷ median; `binaries.txt` names each binary's tree). The relation
 view on the real thread in real time (`dynamics-view`), 1,000 cards of 280 × 112 and 2,000 links
@@ -933,7 +932,7 @@ from the Stage's spiral seeds, links sent right after the batch; "later restart"
 
 ## Round 5 measurements
 
-Quiet window, 26 November 09:32–09:36 (`measurements/2026-11-26-dynamics-round5/`: quiet after
+Quiet window, 26 November 09:32–09:36 (quiet after
 51 s, load average 0.9–1.6, package 50–82 °C; measured runs in the high-weight scope; release
 builds from clean snapshots: round 4 = 76a87016, round 5 = 11608554; three runs per
 configuration, round-robin; median (runs), spread = (max − min) ÷ median). `dynamics-spatial`,
@@ -973,7 +972,7 @@ Cards awake over time (round 5): 1 s 1,997 (14.6 ms a step), 2 s 1,382 (9.5), 3 
 
 ## Round 6 measurements
 
-Hold 1, 26 November 12:31–12:45 (`measurements/2026-11-26-dynamics-round6/hold1/`): labelled
+Hold 1, 26 November 12:31–12:45: labelled
 "under load" — two other workstreams' compilers ran, capped to one core at idle priority; load
 average 2.1–5.4, package 86–90 °C; measured runs in the high-weight scope; release builds from a
 clean snapshot of 28bcdc06 (D-51, D-52 and the benches' census and phases). Two runs per
@@ -1070,8 +1069,7 @@ a later restart moves the layout — left to the coordinator, the default unchan
 ## Round 7 measurements
 
 Five seeds per figure (`--seed 1…5`, the drop's jitter, sizes and orientations); median
-[min–max]. Measured binaries from clean snapshots; measured runs in the high-weight scope; results
-in `measurements/2026-11-27-dynamics-round7/hold{A,B,C,D}/`.
+[min–max]. Measured binaries from clean snapshots; measured runs in the high-weight scope.
 
 **D-56 in quiet holds** (holds A and B, 27 November 00:28–00:43, quiet, package 59–92 °C;
 snapshot of b2804c40 = D-56 and 6ef2ac57; the H2 room's models at their finest level, 298,394

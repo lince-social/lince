@@ -12,8 +12,8 @@ use std::os::fd::OwnedFd;
 
 use smithay::input::Seat;
 use smithay::wayland::selection::primary_selection::{
-    clear_primary_selection, request_primary_client_selection, set_primary_selection, PrimarySelectionHandler,
-    PrimarySelectionState,
+    PrimarySelectionHandler, PrimarySelectionState, clear_primary_selection,
+    request_primary_client_selection, set_primary_selection,
 };
 use smithay::wayland::selection::{SelectionHandler, SelectionSource, SelectionTarget};
 
@@ -60,10 +60,16 @@ impl State {
     }
 
     /// The caller reads a selection: a program's, or (clipboard) an X11 program's.
-    pub(crate) fn request_selection(&mut self, kind: SelectionKind, mime_type: String, fd: OwnedFd) -> Result<(), SelectionError> {
+    pub(crate) fn request_selection(
+        &mut self,
+        kind: SelectionKind,
+        mime_type: String,
+        fd: OwnedFd,
+    ) -> Result<(), SelectionError> {
         match kind {
             SelectionKind::Clipboard => self.request_clipboard(mime_type, fd),
-            SelectionKind::Primary => request_primary_client_selection(&self.seat, mime_type, fd).map_err(|_| SelectionError::Unavailable),
+            SelectionKind::Primary => request_primary_client_selection(&self.seat, mime_type, fd)
+                .map_err(|_| SelectionError::Unavailable),
         }
     }
 }
@@ -71,14 +77,28 @@ impl State {
 impl SelectionHandler for State {
     type SelectionUserData = SelectionOwner;
 
-    fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
+    fn new_selection(
+        &mut self,
+        ty: SelectionTarget,
+        source: Option<SelectionSource>,
+        _seat: Seat<Self>,
+    ) {
         let mime_types = source.map(|s| s.mime_types());
-        // X11 programs see what Wayland programs copy.
         self.x11_offer_selection(kind_of(ty), mime_types.clone());
-        self.emit(Event::SelectionChanged { kind: kind_of(ty), mime_types });
+        self.emit(Event::SelectionChanged {
+            kind: kind_of(ty),
+            mime_types,
+        });
     }
 
-    fn send_selection(&mut self, ty: SelectionTarget, mime_type: String, fd: OwnedFd, _seat: Seat<Self>, owner: &SelectionOwner) {
+    fn send_selection(
+        &mut self,
+        ty: SelectionTarget,
+        mime_type: String,
+        fd: OwnedFd,
+        _seat: Seat<Self>,
+        owner: &SelectionOwner,
+    ) {
         match owner {
             SelectionOwner::X11 => {
                 let handle = self.loop_handle.clone();
@@ -86,7 +106,11 @@ impl SelectionHandler for State {
                     let _ = wm.send_selection(ty, mime_type, fd, handle);
                 }
             }
-            SelectionOwner::Native => self.emit(Event::SelectionRequested { kind: kind_of(ty), mime_type, fd }),
+            SelectionOwner::Native => self.emit(Event::SelectionRequested {
+                kind: kind_of(ty),
+                mime_type,
+                fd,
+            }),
         }
     }
 }

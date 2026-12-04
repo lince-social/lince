@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn scope, fn accepted_at, fn
-//   the_real_migration_has_strict_immutable_receipt_tables.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 101, 633.
 
 #![cfg(test)]
 

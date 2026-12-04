@@ -100,8 +100,16 @@ async fn a_burst_sends_at_most_the_window_then_one_catch_up_and_input_is_never_q
         delivered.extend(session.on_sync_event(SyncEvent::Facts(batch)).await);
         deferred += session.query_runs().deferred - before.deferred;
     }
-    assert_eq!(delivered.len(), BACKLOG_CHANGES, "at most the window is outstanding");
-    assert_eq!(deferred, 20 - BACKLOG_CHANGES as u64, "a lagging page is not evaluated");
+    assert_eq!(
+        delivered.len(),
+        BACKLOG_CHANGES,
+        "at most the window is outstanding"
+    );
+    assert_eq!(
+        deferred,
+        20 - BACKLOG_CHANGES as u64,
+        "a lagging page is not evaluated"
+    );
     let mut acknowledged = 0;
     for (index, message) in delivered.iter().enumerate() {
         acknowledged = apply(&mut mirror, std::slice::from_ref(message)).unwrap();
@@ -112,7 +120,10 @@ async fn a_burst_sends_at_most_the_window_then_one_catch_up_and_input_is_never_q
             })
             .await;
         if index < BACKLOG_CHANGES / 2 - 1 {
-            assert!(replies.is_empty(), "no catch-up while half the window is out");
+            assert!(
+                replies.is_empty(),
+                "no catch-up while half the window is out"
+            );
         } else if !replies.is_empty() {
             let [ServerMessage::RowDelta { delta, .. }] = replies.as_slice() else {
                 panic!("one catch-up delta: {replies:?}");
@@ -122,7 +133,11 @@ async fn a_burst_sends_at_most_the_window_then_one_catch_up_and_input_is_never_q
             break;
         }
     }
-    assert_eq!(delivered.len(), BACKLOG_CHANGES + 1, "one catch-up after the burst");
+    assert_eq!(
+        delivered.len(),
+        BACKLOG_CHANGES + 1,
+        "one catch-up after the burst"
+    );
     for message in &delivered[acknowledged as usize - first as usize..] {
         apply(&mut mirror, std::slice::from_ref(message));
     }

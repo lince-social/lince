@@ -2,7 +2,7 @@
 
 The Record components on the content core: the full Record view with its extensions, Record creation,
 the relation and Protein castles, the description editor, the source view, information,
-inspection and the influence report. What each component can do comes from today's product; how it does it comes from the design (`04-tuned-architecture.md`, `05ai`,
+inspection and the influence report. What each component can do comes from today's product; how it does it comes from the design (`05ai`,
 `05ah`, `05r`, `05k`, `05e`, `05f`, `05y`, `05z`, `05u`) and the guide `crates/components/PORTING.md`.
 Every place where the code departs from the design, fills a gap the design leaves, or chooses
 between readings is listed here. **gap**: the design does not cover it; **deviation**: done
@@ -12,7 +12,7 @@ between possible readings.
 ## Method
 
 - **RE-1 — Parity first, from the product; behaviour from the design** (the owner's clean-room
-  rule, `07-workstreams.md` §1). Each component's capabilities were collected from
+  rule). Each component's capabilities were collected from
   `crates/interface/src/native/<component>*`, its tests, its Laboratory rules, its labels in
   `crates/i18n` and the places that register, save or open it, as behaviour
   lines (`05ah` step 1). The old modules were read for *what* only; nothing of their structure,
@@ -24,7 +24,7 @@ between possible readings.
 
 ## Scope
 
-- **RE-3 — Message content is Boards'** (`main`, 27 November; `07-workstreams.md` §2 updated):
+- **RE-3 — Message content is Boards'** (`main`, 27 November):
   the composer, the display of a message's parts and attachments live in threads, so
   `native/message_content*` has no parity list here.
 - **RE-4 — Parts built by another crate are hosted through an extension the Program installs**
@@ -241,13 +241,11 @@ between possible readings.
   the first item showing that Record is declared. The state is per Record, so two views of one
   Record save the same. A custom presentation, styles and room placements (the rest of RV82) are
   not built.
-- **RE-32 — Scripts for the shared tree** (`scripts/commit.sh`, `scripts/snapshot.sh`).
-  `commit.sh <message file> [--hunks <path>=<regex>]... -- <own paths>` commits through a private
-  index and refuses if HEAD moved (07 §5); from a shared file it takes only the hunks whose changed
-  lines match the regex (the Records' lines carry a `records` note), printed to be read. `DRY=1`
-  writes the commit's files to a directory for `snapshot.sh <rev> --over <dir>`, which checks a
-  commit's own tree from a clean snapshot in `target/next-records-snap` — `cargo check` only (07
-  §4). Measured binaries are built in the shared tree's directory and `measure.sh` records the tree.
+- **RE-32 — Commits from the shared tree** (retired with the port's end). While several
+  workstreams shared one tree, this crate's commits went through a private index that refused if
+  HEAD moved, took from a shared file only the hunks whose changed lines were the Records' (they
+  carry a `records` note), and each commit's own tree was checked from a clean snapshot with
+  `cargo check` only.
 
 ## Schema editing (RX55–RX65, round 3)
 
@@ -605,9 +603,9 @@ between possible readings.
 
 ## Measurements
 
-- **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in
+- **The full Record view, 27 November 11:41** (`examples/measure.rs`; results in
   `target/next-records/measure/20261127-114036/`; the stage double, Content's time only; fast profile, binary built 11:40 from HEAD
-  `4ab3e3d7` with this crate's uncommitted picker and example; the lock held, quiet by `wait-quiet.sh`;
+  `4ab3e3d7` with this crate's uncommitted picker and example; quiet;
   load average 8.0–8.6 over 1 min (the owner's desktop and other workstreams' capped builds), package
   74–84 °C; three runs, the median of each run's median, the runs' range in brackets):
   - the card built when its Record arrives: **417 µs** [390–435], at most 54 computations (`05ai` §6:
@@ -628,11 +626,11 @@ between possible readings.
     that body is longer than the 65,536 characters an editor holds, so the field refused every key
     and a refused key was measured. See the round-3 figures below.
 
-- **Round 3, 27–28 November, 23:54 and 00:04** (`examples/measure.rs`, `scripts/measure.sh`; results in
+- **Round 3, 27–28 November, 23:54 and 00:04** (`examples/measure.rs`; results in
   `target/next-records/measure/20261127-235353/` and, for the keys typed in a long body with their
   breakdown, `20261128-000301/` (`20261128-000036/` agrees, without the breakdown); the stage double,
   Content's time only; fast profile, binaries built from the shared tree — HEAD ca594b25 and later, with
-  this crate's picker work uncommitted (`tree.txt` beside each); the lock held, quiet by `wait-quiet.sh`
+  this crate's picker work uncommitted (`tree.txt` beside each); quiet
   after 55 s and 45 s; load average 7.6–7.8 and 10.3–11.7 over 1 min, package 78–93 °C; three runs,
   the median of the runs' medians, the runs' range in brackets):
   - **The full Record view**: the card built **453 µs** [383–545], at most 55 computations; a key in the

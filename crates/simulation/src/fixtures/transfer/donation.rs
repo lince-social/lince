@@ -1,18 +1,4 @@
 // non-lean-yet
-// Scope: fn donation_without_private_source, fn donation_with_lost_acknowledgements, fn
-//   independent_donation, fn partial_cancellation.
-// BeautifulRust (baseline lines):
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   donation_with_lost_acknowledgements:replicated (48), donation_without_private_source:replicated
-//   (7), independent_donation:replicated (115), partial_cancellation:replicated (277).
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 22, 53, 284, 364.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 15.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 7, 48, 277.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   7, 48, 115, 277.
 
 use nucleus::simulation::{Comparison, Evaluation, Predicate, Quantity};
 use serde_json::json;
@@ -65,7 +51,10 @@ pub fn donation_with_lost_acknowledgements(replicated: bool) -> Scenario {
     let mut case = independent_donation(replicated);
     case.name.push_str("-lost-acknowledgements");
     for id in ["agreement-b-1", "application-acknowledgement"] {
-        let input = case.inputs.iter_mut().find(|input| input.id == id)
+        let input = case
+            .inputs
+            .iter_mut()
+            .find(|input| input.id == id)
             .expect("the seeded donation includes agreement and acknowledgment steps");
         let at = input.at_ms;
         if let Event::TransferCommand {
@@ -301,9 +290,7 @@ pub fn partial_cancellation(replicated: bool) -> Scenario {
     case.inputs.truncate(settle + 1);
     for input in &mut case.inputs {
         match &mut input.event {
-            Event::SettleReviewed { quantity, .. } => {
-                *quantity = store::exact::integer(4)
-            }
+            Event::SettleReviewed { quantity, .. } => *quantity = store::exact::integer(4),
             Event::Action { invocation } => {
                 if let engine::actions::Action::CreateTransferDraft {
                     reserve_default, ..
@@ -369,8 +356,7 @@ pub fn partial_cancellation(replicated: bool) -> Scenario {
     add(&mut case, "b", "restart", Event::Restart {});
     for check in &mut case.checks {
         if let Predicate::Quantity { cell, expected, .. } = &mut check.predicate {
-            expected.value =
-                store::exact::integer(if cell == "a" { 26 } else { 4 });
+            expected.value = store::exact::integer(if cell == "a" { 26 } else { 4 });
         }
     }
     let input = case

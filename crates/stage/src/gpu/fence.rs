@@ -30,7 +30,11 @@ const IGNORES_DEADLINE: &[&str] = &["i915"];
 /// file for every frame instead: before-and-after runs in one binary).
 fn timeline_wanted() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FENCE_WATCH").map(|v| v != "sync-file").unwrap_or(true))
+    *ON.get_or_init(|| {
+        std::env::var("LINCE_STAGE_FENCE_WATCH")
+            .map(|v| v != "sync-file")
+            .unwrap_or(true)
+    })
 }
 
 /// Whether a frame's fence gets its vblank as a deadline (DR-25) on kernel driver `driver`:
@@ -62,7 +66,11 @@ pub(crate) struct FenceWatch {
 
 impl std::fmt::Debug for FenceWatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FenceWatch").field("reached", &self.reached).field("deadlines", &self.deadlines).field("failures", &self.failures).finish_non_exhaustive()
+        f.debug_struct("FenceWatch")
+            .field("reached", &self.reached)
+            .field("deadlines", &self.deadlines)
+            .field("failures", &self.failures)
+            .finish_non_exhaustive()
     }
 }
 
@@ -79,16 +87,27 @@ impl FenceWatch {
         if !sync.eventfd_works() {
             return None;
         }
-        let eventfd = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).ok()?;
+        let eventfd = rustix::event::eventfd(
+            0,
+            rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+        )
+        .ok()?;
         let deadlines = deadlines_for(sync.driver_name().ok().as_deref());
         let dev = &shared.device;
-        let mut ty = vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE).initial_value(0);
-        let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD);
-        let info = vk::SemaphoreCreateInfo::default().push_next(&mut ty).push_next(&mut export);
+        let mut ty = vk::SemaphoreTypeCreateInfo::default()
+            .semaphore_type(vk::SemaphoreType::TIMELINE)
+            .initial_value(0);
+        let mut export = vk::ExportSemaphoreCreateInfo::default()
+            .handle_types(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD);
+        let info = vk::SemaphoreCreateInfo::default()
+            .push_next(&mut ty)
+            .push_next(&mut export);
         // SAFETY: valid create info; the device enabled timeline semaphores and their OPAQUE_FD
         // export (`DeviceInfo::timeline_export`, which `semaphore_fd` stands for).
         let timeline = unsafe { dev.create_semaphore(&info, None) }.ok()?;
-        let get = vk::SemaphoreGetFdInfoKHR::default().semaphore(timeline).handle_type(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD);
+        let get = vk::SemaphoreGetFdInfoKHR::default()
+            .semaphore(timeline)
+            .handle_type(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD);
         // SAFETY: the semaphore was created exportable as OPAQUE_FD and has no pending signal.
         let handle = match unsafe { semaphore_fd.get_semaphore_fd(&get) } {
             Ok(raw) if raw >= 0 => {
@@ -104,7 +123,16 @@ impl FenceWatch {
             unsafe { dev.destroy_semaphore(timeline, None) };
             return None;
         };
-        Some(FenceWatch { shared: shared.clone(), timeline, sync, handle, eventfd, reached: 0, deadlines, failures: 0 })
+        Some(FenceWatch {
+            shared: shared.clone(),
+            timeline,
+            sync,
+            handle,
+            eventfd,
+            reached: 0,
+            deadlines,
+            failures: 0,
+        })
     }
 
     /// The semaphore every submission signals at its frame's serial.
@@ -120,7 +148,10 @@ impl FenceWatch {
     /// Rings the doorbell when point `serial`, which a submission has just signalled, signals.
     /// `false`: it could not be armed (the caller waits for the point instead).
     pub(crate) fn arm(&mut self, serial: u64) -> bool {
-        match self.sync.arm_eventfd(self.handle, serial, self.eventfd.as_fd()) {
+        match self
+            .sync
+            .arm_eventfd(self.handle, serial, self.eventfd.as_fd())
+        {
             Ok(()) => true,
             Err(_) => {
                 self.failures += 1;
@@ -134,7 +165,11 @@ impl FenceWatch {
     pub(crate) fn reached(&mut self) -> u64 {
         // SAFETY: the semaphore belongs to this device and is a timeline semaphore; the query has
         // no side effects.
-        if let Ok(v) = unsafe { self.shared.device.get_semaphore_counter_value(self.timeline) } {
+        if let Ok(v) = unsafe {
+            self.shared
+                .device
+                .get_semaphore_counter_value(self.timeline)
+        } {
             self.reached = self.reached.max(v);
         }
         self.reached
@@ -148,7 +183,9 @@ impl FenceWatch {
     /// Blocks until point `serial` has signalled: a frame whose arm failed (never expected).
     pub(crate) fn wait(&self, serial: u64) {
         let (semaphores, values) = ([self.timeline], [serial]);
-        let info = vk::SemaphoreWaitInfo::default().semaphores(&semaphores).values(&values);
+        let info = vk::SemaphoreWaitInfo::default()
+            .semaphores(&semaphores)
+            .values(&values);
         // SAFETY: the semaphore belongs to this device and a submission signals `serial` on it;
         // waiting has no side effects.
         let _ = unsafe { self.shared.device.wait_semaphores(&info, u64::MAX) };
@@ -178,7 +215,6 @@ mod tests {
 
     #[test]
     fn deadlines_are_off_only_where_the_driver_ignores_them() {
-        // The environment switch is unset in tests.
         if std::env::var("LINCE_STAGE_FENCE_DEADLINE").is_ok() {
             return;
         }

@@ -47,7 +47,13 @@ pub struct TextUndo {
 
 impl Default for TextUndo {
     fn default() -> Self {
-        TextUndo { undo: Vec::new(), redo: Vec::new(), run: None, last_ns: 0, max_steps: STEPS }
+        TextUndo {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            run: None,
+            last_ns: 0,
+            max_steps: STEPS,
+        }
     }
 }
 
@@ -81,16 +87,17 @@ impl TextUndo {
         let kind = if removed.is_empty() && one_char(inserted) && inserted != "\n" {
             Some(Run::Typing)
         } else if inserted.is_empty() && one_char(removed) {
-            // Which way it removes is known from the last step; a lone one may grow either way.
             Some(Run::Back)
         } else {
             None
         };
-        if near && let (Some(kind), Some(run), Some(last)) = (kind, self.run, self.undo.last_mut()) {
+        if near && let (Some(kind), Some(run), Some(last)) = (kind, self.run, self.undo.last_mut())
+        {
             match (kind, run) {
                 (Run::Typing, Run::Typing) => {
                     let end = last.at as usize + last.inserted.len();
-                    let word_end = last.inserted.ends_with(char::is_whitespace) && !inserted.starts_with(char::is_whitespace);
+                    let word_end = last.inserted.ends_with(char::is_whitespace)
+                        && !inserted.starts_with(char::is_whitespace);
                     if at == end && !word_end {
                         last.inserted = Arc::from(format!("{}{inserted}", last.inserted));
                         return;
@@ -98,13 +105,11 @@ impl TextUndo {
                 }
                 (Run::Back, Run::Back | Run::Forward) if last.inserted.is_empty() => {
                     if at + removed.len() == last.at as usize && run == Run::Back {
-                        // Backspace again: the removed text grows at its start.
                         last.removed = Arc::from(format!("{removed}{}", last.removed));
                         last.at = at32;
                         return;
                     }
                     if at == last.at as usize {
-                        // Delete again: the removed text grows at its end.
                         last.removed = Arc::from(format!("{}{removed}", last.removed));
                         self.run = Some(Run::Forward);
                         return;
@@ -113,7 +118,11 @@ impl TextUndo {
                 _ => {}
             }
         }
-        self.undo.push(Step { at: at32, removed: Arc::from(removed), inserted: Arc::from(inserted) });
+        self.undo.push(Step {
+            at: at32,
+            removed: Arc::from(removed),
+            inserted: Arc::from(inserted),
+        });
         self.run = kind;
         if self.undo.len() > self.max_steps {
             let over = self.undo.len() - self.max_steps;
@@ -152,7 +161,6 @@ impl TextUndo {
                 if at + delete <= a {
                     s.at = (a + insert_len - delete) as u32;
                 } else if at >= b && !(delete == 0 && at == a) {
-                    // Entirely before the step's place: nothing moves.
                 } else {
                     cut = Some(k);
                     break;
@@ -160,7 +168,6 @@ impl TextUndo {
             }
             cut
         };
-        // An undo step's place is the text it inserted; a redo step's, the text it removed.
         if let Some(k) = shift(&mut self.undo, |s| s.inserted.len()) {
             self.undo.drain(..=k);
         }
@@ -199,11 +206,9 @@ mod tests {
         assert!(h.undo().is_none());
         apply(&mut t, h.redo().unwrap());
         assert_eq!(t, "milk ");
-        // A new edit: nothing to redo any more.
         h.record(5, "", "!", now + 10);
         assert_eq!(h.depth(), (2, 0));
         assert!(h.redo().is_none());
-        // A pause makes a new step; Backspace runs are one step.
         let mut h = TextUndo::default();
         let mut t = String::from("abcdef");
         for (k, at) in [5usize, 4, 3].into_iter().enumerate() {
@@ -215,7 +220,6 @@ mod tests {
         assert_eq!(h.depth(), (1, 0));
         apply(&mut t, h.undo().unwrap());
         assert_eq!(t, "abcdef");
-        // Delete at one place, twice: one step.
         let mut h = TextUndo::default();
         let mut t = String::from("abcdef");
         for k in 0..2u64 {
@@ -234,14 +238,11 @@ mod tests {
         let mut h = TextUndo::default();
         h.record(10, "", "x", 0);
         h.record(20, "old", "new", 5_000_000_000);
-        // Inserted 4 bytes at 0: both move.
         h.remote(0, 0, 4);
         assert_eq!(h.undo(), Some((24, 3, Arc::from("old"))));
         h.redo();
-        // A remote edit over the newest step: it goes, with the older one.
         h.remote(23, 3, 0);
         assert_eq!(h.depth(), (0, 0));
-        // Past the end of the text a step changed: nothing moves.
         let mut h = TextUndo::default();
         h.record(2, "", "ab", 0);
         h.remote(9, 1, 0);

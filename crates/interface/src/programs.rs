@@ -15,10 +15,15 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use lince_compositor as comp;
-use lince_compositor::{BufferContent, BufferId, BufferUpdate, CommitSerial, Compositor, Event, OutputId, SurfaceCommit, SurfaceId};
+use lince_compositor::{
+    BufferContent, BufferId, BufferUpdate, CommitSerial, Compositor, Event, OutputId,
+    SurfaceCommit, SurfaceId,
+};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::Pose;
-use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv, ProgramInput, Stage};
+use lince_stage::stage::{
+    AxisSource, PointerConstraint, ProgramCursor, ProgramEv, ProgramInput, Stage,
+};
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
 mod automation;
@@ -103,7 +108,13 @@ impl WindowList {
 }
 
 /// A saved Program placement: app id, centre, size, persistent id.
-pub type SavedPlace = (String, [f64; 2], [f32; 2], lince_scene::Pid, lince_scene::PlacementFlags);
+pub type SavedPlace = (
+    String,
+    [f64; 2],
+    [f32; 2],
+    lince_scene::Pid,
+    lince_scene::PlacementFlags,
+);
 
 /// How far each further window opened at the same view centre moves down and to the right, units
 /// (P-45).
@@ -127,7 +138,11 @@ pub struct Places {
 impl Places {
     /// No saved placements yet; a window without one is configured to `size`.
     pub fn new(size: [f32; 2]) -> Places {
-        Places { saved: HashMap::new(), size, cascade: None }
+        Places {
+            saved: HashMap::new(),
+            size,
+            cascade: None,
+        }
     }
 
     /// The saved Program placements of Stage workspace `ws` (when it is placed).
@@ -162,7 +177,14 @@ impl Places {
     /// stayed within a step of it.
     pub fn at_view(&mut self, ws: u8, centre: [f64; 2]) -> [f64; 2] {
         let (base, n) = match self.cascade {
-            Some((w, c, n)) if w == ws && (c[0] - centre[0]).abs() < CASCADE_STEP && (c[1] - centre[1]).abs() < CASCADE_STEP && n + 1 < CASCADE_MAX => (c, n + 1),
+            Some((w, c, n))
+                if w == ws
+                    && (c[0] - centre[0]).abs() < CASCADE_STEP
+                    && (c[1] - centre[1]).abs() < CASCADE_STEP
+                    && n + 1 < CASCADE_MAX =>
+            {
+                (c, n + 1)
+            }
             _ => (centre, 0),
         };
         self.cascade = Some((ws, base, n));
@@ -296,7 +318,9 @@ impl GlueEvents {
         for c in &self.commits {
             *n.entry(c.1).or_default() += 1;
         }
-        n.into_iter().max_by_key(|&(s, k)| (k, std::cmp::Reverse(s))).map(|(s, _)| s)
+        n.into_iter()
+            .max_by_key(|&(s, k)| (k, std::cmp::Reverse(s)))
+            .map(|(s, _)| s)
     }
 }
 
@@ -318,8 +342,12 @@ impl ProgramStats {
 
     /// The surfaces programs committed on: how many, the totals by role, and the twelve busiest.
     fn surfaces_json(&self) -> serde_json::Value {
-        let role = |c: &SurfaceCount| c.role.map_or_else(|| "none".to_string(), |r| format!("{r:?}"));
-        let mut by_role: std::collections::BTreeMap<String, [u64; 4]> = std::collections::BTreeMap::new();
+        let role = |c: &SurfaceCount| {
+            c.role
+                .map_or_else(|| "none".to_string(), |r| format!("{r:?}"))
+        };
+        let mut by_role: std::collections::BTreeMap<String, [u64; 4]> =
+            std::collections::BTreeMap::new();
         for c in self.surfaces.values() {
             let e = by_role.entry(role(c)).or_default();
             e[0] += 1;
@@ -467,22 +495,38 @@ type SelectionRead = (u64, Option<Arc<[u8]>>);
 /// what the Stage asked (a tile on every edge, maximised, fullscreen, an edge being dragged; stage
 /// DS-91). `bounds`: the largest useful size.
 fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelConfigure {
-    let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
+    let size = w
+        .fullscreen
+        .unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
     let t = w.states.tiled;
     let states = comp::ToplevelStates {
         activated: w.activated,
         fullscreen: w.fullscreen.is_some() || w.states.fullscreen,
         maximized: w.states.maximised,
         resizing: w.states.resizing,
-        tiled: comp::Edges { top: t, bottom: t, left: t, right: t },
+        tiled: comp::Edges {
+            top: t,
+            bottom: t,
+            left: t,
+            right: t,
+        },
         ..Default::default()
     };
-    comp::ToplevelConfigure { size: Some(size), states, bounds, ..Default::default() }
+    comp::ToplevelConfigure {
+        size: Some(size),
+        states,
+        bounds,
+        ..Default::default()
+    }
 }
 
 /// The Compositor's name for the clipboard or the primary selection.
 fn selection_kind(primary: bool) -> comp::SelectionKind {
-    if primary { comp::SelectionKind::Primary } else { comp::SelectionKind::Clipboard }
+    if primary {
+        comp::SelectionKind::Primary
+    } else {
+        comp::SelectionKind::Clipboard
+    }
 }
 
 /// The data of a drop on the canvas, as a worker read it.
@@ -513,7 +557,9 @@ fn dropped_paths(list: &[u8], truncated: bool) -> Vec<std::path::PathBuf> {
         let mut i = 0;
         while i < s.len() {
             if s[i] == b'%' {
-                out.push(u8::from_str_radix(std::str::from_utf8(s.get(i + 1..i + 3)?).ok()?, 16).ok()?);
+                out.push(
+                    u8::from_str_radix(std::str::from_utf8(s.get(i + 1..i + 3)?).ok()?, 16).ok()?,
+                );
                 i += 3;
             } else {
                 out.push(s[i]);
@@ -560,12 +606,19 @@ fn drop_choice(offered: &[String]) -> Option<(String, usize)> {
         ("STRING", 16 << 10),
         ("TEXT", 16 << 10),
     ];
-    KINDS.iter().find_map(|(kind, limit)| offered.iter().find(|t| t.eq_ignore_ascii_case(kind)).map(|t| (t.clone(), *limit)))
+    KINDS.iter().find_map(|(kind, limit)| {
+        offered
+            .iter()
+            .find(|t| t.eq_ignore_ascii_case(kind))
+            .map(|t| (t.clone(), *limit))
+    })
 }
 
 impl std::fmt::Debug for Programs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Programs").field("windows", &self.windows.len()).finish_non_exhaustive()
+        f.debug_struct("Programs")
+            .field("windows", &self.windows.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -573,17 +626,34 @@ impl std::fmt::Debug for Programs {
 /// tree's offsets, the placement box's top-left) in the root surface's own coordinates: minus the
 /// root surface's offset in the tree, which is minus the frame's offset inside the root surface.
 fn root_point(local: [f32; 2], geometry: Option<comp::Rect>) -> [f64; 2] {
-    let frame = geometry.filter(|g| !g.is_empty()).map_or([0, 0], |g| [g.x, g.y]);
-    [f64::from(local[0]) + f64::from(frame[0]), f64::from(local[1]) + f64::from(frame[1])]
+    let frame = geometry
+        .filter(|g| !g.is_empty())
+        .map_or([0, 0], |g| [g.x, g.y]);
+    [
+        f64::from(local[0]) + f64::from(frame[0]),
+        f64::from(local[1]) + f64::from(frame[1]),
+    ]
 }
 
 /// A window's size and its surfaces in the window's own space (the frame's origin at 0, 0).
-fn window_tree(entries: &[comp::WindowSurface], geometry: Option<comp::Rect>) -> ([f32; 2], Vec<TreeSurface>) {
+fn window_tree(
+    entries: &[comp::WindowSurface],
+    geometry: Option<comp::Rect>,
+) -> ([f32; 2], Vec<TreeSurface>) {
     let root = entries.first().map_or([0, 0], |e| e.size);
-    let frame = geometry.filter(|g| !g.is_empty()).unwrap_or(comp::Rect::new(0, 0, root[0], root[1]));
+    let frame = geometry
+        .filter(|g| !g.is_empty())
+        .unwrap_or(comp::Rect::new(0, 0, root[0], root[1]));
     let tree = entries
         .iter()
-        .map(|e| TreeSurface { surface: e.surface.0, offset: [(e.offset[0] - frame.x) as f32, (e.offset[1] - frame.y) as f32], size: [e.size[0] as f32, e.size[1] as f32] })
+        .map(|e| TreeSurface {
+            surface: e.surface.0,
+            offset: [
+                (e.offset[0] - frame.x) as f32,
+                (e.offset[1] - frame.y) as f32,
+            ],
+            size: [e.size[0] as f32, e.size[1] as f32],
+        })
         .collect();
     ([frame.w.max(1) as f32, frame.h.max(1) as f32], tree)
 }
@@ -592,16 +662,38 @@ fn window_tree(entries: &[comp::WindowSurface], geometry: Option<comp::Rect>) ->
 /// clamps the cursor. The region is in its surface's own coordinates; the surface sits at
 /// `offset` from the root surface's origin and measures `size`. No region is the whole surface;
 /// parts outside the surface are cut away (the pointer never goes there).
-fn confine_region(region: Option<&comp::Region>, offset: [i32; 2], size: [i32; 2], geometry: Option<comp::Rect>) -> Vec<[f32; 4]> {
-    let frame = geometry.filter(|g| !g.is_empty()).map_or([0, 0], |g| [g.x, g.y]);
+fn confine_region(
+    region: Option<&comp::Region>,
+    offset: [i32; 2],
+    size: [i32; 2],
+    geometry: Option<comp::Rect>,
+) -> Vec<[f32; 4]> {
+    let frame = geometry
+        .filter(|g| !g.is_empty())
+        .map_or([0, 0], |g| [g.x, g.y]);
     let whole = comp::Rect::new(0, 0, size[0], size[1]);
-    let in_window = |r: comp::Rect| [(r.x + offset[0] - frame[0]) as f32, (r.y + offset[1] - frame[1]) as f32, r.w as f32, r.h as f32];
+    let in_window = |r: comp::Rect| {
+        [
+            (r.x + offset[0] - frame[0]) as f32,
+            (r.y + offset[1] - frame[1]) as f32,
+            r.w as f32,
+            r.h as f32,
+        ]
+    };
     let rects: Vec<[f32; 4]> = match region {
-        Some(r) => r.rects().into_iter().filter_map(|q| q.intersection(&whole)).map(in_window).collect(),
+        Some(r) => r
+            .rects()
+            .into_iter()
+            .filter_map(|q| q.intersection(&whole))
+            .map(in_window)
+            .collect(),
         None => Vec::new(),
     };
-    // An empty list would read as "the whole window" to the Stage: the surface it is.
-    if rects.is_empty() { vec![in_window(whole)] } else { rects }
+    if rects.is_empty() {
+        vec![in_window(whole)]
+    } else {
+        rects
+    }
 }
 
 /// Whether a program may be offered this kind of native content: bytes always; a file grant as
@@ -609,19 +701,34 @@ fn confine_region(region: Option<&comp::Region>, offset: [i32; 2], size: [i32; 2
 fn canvas_offerable(d: &lince_wire::DragData, grants: bool) -> bool {
     match d.data {
         lince_wire::DragBytes::Bytes(_) => true,
-        lince_wire::DragBytes::Grant(_) => grants && (d.mime.eq_ignore_ascii_case("text/uri-list") || d.mime.starts_with("text/plain")),
+        lince_wire::DragBytes::Grant(_) => {
+            grants
+                && (d.mime.eq_ignore_ascii_case("text/uri-list")
+                    || d.mime.starts_with("text/plain"))
+        }
     }
 }
 
 /// What a program receives for `mime` of native content's offer (DS-43): the bytes, or for a file
 /// grant its `file://` URI, resolved inside the grant — a URI list for `text/uri-list`.
-fn canvas_bytes(offer: &[lince_wire::DragData], mime: &str, grants: Option<&engine::file_grants::FileGrants>) -> Option<Vec<u8>> {
+fn canvas_bytes(
+    offer: &[lince_wire::DragData],
+    mime: &str,
+    grants: Option<&engine::file_grants::FileGrants>,
+) -> Option<Vec<u8>> {
     let d = offer.iter().find(|d| &*d.mime == mime)?;
     match &d.data {
         lince_wire::DragBytes::Bytes(b) => Some(b.to_vec()),
         lince_wire::DragBytes::Grant(source) => {
             let uri = grant_uri(grants?, source)?;
-            Some(if mime.eq_ignore_ascii_case("text/uri-list") { format!("{uri}\r\n") } else { uri }.into_bytes())
+            Some(
+                if mime.eq_ignore_ascii_case("text/uri-list") {
+                    format!("{uri}\r\n")
+                } else {
+                    uri
+                }
+                .into_bytes(),
+            )
         }
     }
 }
@@ -637,7 +744,11 @@ fn grant_uri(grants: &engine::file_grants::FileGrants, source: &str) -> Option<S
         grant.path
     } else {
         let rel = std::path::Path::new(inner);
-        if !matches!(grant.scope, Scope::Folder) || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        if !matches!(grant.scope, Scope::Folder)
+            || !rel
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+        {
             return None;
         }
         let p = grant.path.join(rel).canonicalize().ok()?;
@@ -691,14 +802,15 @@ fn single_pixel(px: [u32; 4]) -> surfaces::ShmDesc {
         stride: 4,
         fourcc: surfaces::drm_format::ARGB8888,
         bytes_per_pixel: 4,
-        // ARGB8888 is B, G, R, A in memory.
-        copy: Arc::new(move |_: [i32; 4], dst: &mut [u8], _: usize| match dst.get_mut(..4) {
-            Some(px) => {
-                px.copy_from_slice(&[b, g, r, a]);
-                true
-            }
-            None => false,
-        }),
+        copy: Arc::new(
+            move |_: [i32; 4], dst: &mut [u8], _: usize| match dst.get_mut(..4) {
+                Some(px) => {
+                    px.copy_from_slice(&[b, g, r, a]);
+                    true
+                }
+                None => false,
+            },
+        ),
     }
 }
 
@@ -706,23 +818,28 @@ impl Programs {
     /// The Compositor, listening on the first free `wayland-N`, offering the Stage's verified
     /// dmabuf formats and its outputs; with `xwayland`, an X server for X11 programs (from
     /// `PATH`). Called on the Stage thread.
-    pub fn new<H: Host>(stage: &Stage<H>, workspace: u8, places: Places, xwayland: bool) -> Result<Programs, String> {
+    pub fn new<H: Host>(
+        stage: &Stage<H>,
+        workspace: u8,
+        places: Places,
+        xwayland: bool,
+    ) -> Result<Programs, String> {
         let formats = stage.dmabuf_formats();
         let config = comp::Config {
             socket: comp::SocketConfig::Auto,
-            dmabuf: (!formats.formats.is_empty()).then(|| comp::DmabufConfig::new(formats.main_device, formats.formats.clone())),
+            dmabuf: (!formats.formats.is_empty())
+                .then(|| comp::DmabufConfig::new(formats.main_device, formats.formats.clone())),
             explicit_sync: true,
-            // Commit timing and FIFO (S-10): the Stage latches one FIFO commit per refresh, in
-            // order, and a timed commit at the first frame presented no earlier than its time
-            // (render's DR-34), so Vulkan and video pace themselves without frame callbacks.
             content_timing: true,
-            // The scale new windows are told before their first configure: the first output's.
-            default_scale: stage.output_descs().first().map_or(1.0, |o| f64::from(o.scale)),
-            // What capture clients may allocate: the Stage's capture formats, not its sampling ones.
+            default_scale: stage
+                .output_descs()
+                .first()
+                .map_or(1.0, |o| f64::from(o.scale)),
             capture_formats: Some(stage.capture_dmabuf_formats().formats),
             ..comp::Config::default()
         };
-        let mut c = Compositor::new(config).map_err(|e| format!("the compositor did not start: {e:?}"))?;
+        let mut c =
+            Compositor::new(config).map_err(|e| format!("the compositor did not start: {e:?}"))?;
         let mut x = 0;
         let outputs: Vec<OutputId> = stage
             .output_descs()
@@ -733,9 +850,10 @@ impl Programs {
                     description: format!("Lince Stage output {}", o.name),
                     make: "Lince".into(),
                     model: "Stage".into(),
-                    // A physical size as at 96 dpi when the host gives none: programs compute
-                    // pixel aspect and dpi from it, and mpv sized its window to nothing from 0 mm.
-                    physical_size_mm: [(o.width as f32 * 25.4 / 96.0).round() as i32, (o.height as f32 * 25.4 / 96.0).round() as i32],
+                    physical_size_mm: [
+                        (o.width as f32 * 25.4 / 96.0).round() as i32,
+                        (o.height as f32 * 25.4 / 96.0).round() as i32,
+                    ],
                     mode: [o.width as i32, o.height as i32],
                     refresh_mhz: (1e12 / o.period_ns.max(1) as f64).round() as i32,
                     scale: f64::from(o.scale),
@@ -751,17 +869,53 @@ impl Programs {
         }
         let mut stats = ProgramStats::default();
         if xwayland {
-            // The display number comes back at once; `XwaylandReady` follows when the server
-            // and its window manager run, `XwaylandExited` if they do not.
-            // Started at the process's base nice value, not at this (Stage) thread's (P-67).
             stats.x_display = crate::launch::at_base(|| c.start_xwayland(None)).ok();
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
-        wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        // The Compositor judges the pings input sends, on a timer in its own pollable set.
+        wake.0
+            .set_nonblocking(true)
+            .map_err(|e| format!("the drop wake-up: {e}"))?;
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), drag_over: None, pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), lock: lock::Lock::default(), profile: profile::Homes::default(), stats })
+        let automation = automation::AutomationState::new(
+            wake.1
+                .try_clone()
+                .map_err(|e| format!("the automation wake-up: {e}"))?,
+        );
+        Ok(Programs {
+            comp: c,
+            sharing_changed: true,
+            events: Vec::new(),
+            outputs,
+            workspace,
+            places,
+            windows: HashMap::new(),
+            by_stage: HashMap::new(),
+            refused: HashSet::new(),
+            drops: mpsc::channel(),
+            wake,
+            keymap_serial: 0,
+            fullscreen_first: HashSet::new(),
+            maximised_first: HashSet::new(),
+            canvas_offer: None,
+            file_grants: FileGrantsSlot::default(),
+            drop_on: None,
+            drop_at: None,
+            dropped: Vec::new(),
+            canvas_drops: Vec::new(),
+            drag_over: None,
+            pastes: mpsc::channel(),
+            answered: Vec::new(),
+            titles: HashMap::new(),
+            window_list: WindowList::default(),
+            pinged: HashMap::new(),
+            unresponsive: HashSet::new(),
+            unresponsive_x11: HashSet::new(),
+            automation,
+            opening: opening::Opening::default(),
+            lock: lock::Lock::default(),
+            profile: profile::Homes::default(),
+            stats,
+        })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -786,7 +940,17 @@ impl Programs {
         let mut list: Vec<(lince_wire::WindowId, Arc<str>)> = self
             .windows
             .iter()
-            .filter_map(|(surface, w)| w.stage.map(|id| (id, self.titles.get(surface).cloned().unwrap_or_else(|| Arc::from(format!("Window {id}"))))))
+            .filter_map(|(surface, w)| {
+                w.stage.map(|id| {
+                    (
+                        id,
+                        self.titles
+                            .get(surface)
+                            .cloned()
+                            .unwrap_or_else(|| Arc::from(format!("Window {id}"))),
+                    )
+                })
+            })
             .collect();
         list.sort_unstable_by_key(|(id, _)| *id);
         self.window_list.set(list);
@@ -797,7 +961,11 @@ impl Programs {
     /// [`PING_EVERY_NS`] of input time: a program that stopped answering is noticed while
     /// someone uses it, and nothing runs while no one does.
     fn ping_on_input(&mut self, root: SurfaceId, time: u64) {
-        if self.pinged.get(&root).is_some_and(|t| time.saturating_sub(*t) < PING_EVERY_NS) {
+        if self
+            .pinged
+            .get(&root)
+            .is_some_and(|t| time.saturating_sub(*t) < PING_EVERY_NS)
+        {
             return;
         }
         self.pinged.insert(root, time);
@@ -806,7 +974,11 @@ impl Programs {
 
     /// Whether the program of window `root` is not responding.
     fn not_responding(&self, root: SurfaceId) -> bool {
-        self.unresponsive_x11.contains(&root) || self.comp.surface_client(root).is_some_and(|c| self.unresponsive.contains(&c))
+        self.unresponsive_x11.contains(&root)
+            || self
+                .comp
+                .surface_client(root)
+                .is_some_and(|c| self.unresponsive.contains(&c))
     }
 
     /// Tells the window list which shown windows' programs are not responding (nothing to look
@@ -814,7 +986,12 @@ impl Programs {
     fn publish_not_responding(&self) {
         let mut list: Vec<lince_wire::WindowId> = Vec::new();
         if !self.unresponsive.is_empty() || !self.unresponsive_x11.is_empty() {
-            list.extend(self.windows.iter().filter(|(root, _)| self.not_responding(**root)).filter_map(|(_, w)| w.stage));
+            list.extend(
+                self.windows
+                    .iter()
+                    .filter(|(root, _)| self.not_responding(**root))
+                    .filter_map(|(_, w)| w.stage),
+            );
             list.sort_unstable();
         }
         self.window_list.set_not_responding(list);
@@ -862,23 +1039,41 @@ impl Programs {
     /// Whether the session is locked, or a locker has asked to lock it (the Compositor's session
     /// lock): the Program's rule for the commands that may not run then (P-88).
     pub(crate) fn sharing(&self) -> Vec<crate::media::capture::Session> {
-        self.comp.capture_sessions().into_iter().map(|(session, source, client)| {
-            let label = match source {
-                comp::CaptureSource::Output(o) => format!("Output {}", o.0),
-                comp::CaptureSource::Window(s) => format!("Window {}", s.0),
-            };
-            crate::media::capture::Session { id: session.0, client: client.0, label: label.into() }
-        }).collect()
+        self.comp
+            .capture_sessions()
+            .into_iter()
+            .map(|(session, source, client)| {
+                let label = match source {
+                    comp::CaptureSource::Output(o) => format!("Output {}", o.0),
+                    comp::CaptureSource::Window(s) => format!("Window {}", s.0),
+                };
+                crate::media::capture::Session {
+                    id: session.0,
+                    client: client.0,
+                    label: label.into(),
+                }
+            })
+            .collect()
     }
     pub(crate) fn stop_capture(&mut self, session: &crate::media::capture::Session) -> bool {
-        if !self.sharing().contains(session) { return false; }
+        if !self.sharing().contains(session) {
+            return false;
+        }
         self.comp.stop_capture(comp::CaptureSessionId(session.id));
         true
     }
-    pub(crate) fn capture_surface(&self, window: u32) -> Option<u64> { self.by_stage.get(&window).map(|surface| surface.0) }
+    pub(crate) fn capture_surface(&self, window: u32) -> Option<u64> {
+        self.by_stage.get(&window).map(|surface| surface.0)
+    }
     pub(crate) fn allow_capture(&mut self, surface: u64, allowed: bool) {
         let surface = SurfaceId(surface);
-        if let Some((_,flags)) = self.windows.get_mut(&surface).and_then(|window| window.pid.as_mut()) { *flags = flags.with(lince_scene::PlacementFlags::CAPTURE_OK, allowed); }
+        if let Some((_, flags)) = self
+            .windows
+            .get_mut(&surface)
+            .and_then(|window| window.pid.as_mut())
+        {
+            *flags = flags.with(lince_scene::PlacementFlags::CAPTURE_OK, allowed);
+        }
         self.comp.set_capture_allowed(surface, allowed);
     }
 
@@ -893,15 +1088,41 @@ impl Programs {
         }
         let ok = match &b.content {
             BufferContent::Dmabuf(d) => {
-                let planes: Option<Vec<surfaces::DmabufPlane>> = d.planes.iter().map(|p| Some(surfaces::DmabufPlane { fd: p.fd.try_clone().ok()?, offset: p.offset, stride: p.stride })).collect();
-                let desc = planes.map(|planes| surfaces::DmabufDesc { fourcc: d.fourcc, width: d.width, height: d.height, modifier: d.modifier, y_inverted: d.y_inverted, planes });
+                let planes: Option<Vec<surfaces::DmabufPlane>> = d
+                    .planes
+                    .iter()
+                    .map(|p| {
+                        Some(surfaces::DmabufPlane {
+                            fd: p.fd.try_clone().ok()?,
+                            offset: p.offset,
+                            stride: p.stride,
+                        })
+                    })
+                    .collect();
+                let desc = planes.map(|planes| surfaces::DmabufDesc {
+                    fourcc: d.fourcc,
+                    width: d.width,
+                    height: d.height,
+                    modifier: d.modifier,
+                    y_inverted: d.y_inverted,
+                    planes,
+                });
                 let ok = desc.is_some_and(|desc| stage.import_dmabuf(id, &desc).is_ok());
                 self.stats.imports_dmabuf += u64::from(ok);
                 ok
             }
             BufferContent::Shm(s) => {
                 let d = s.clone();
-                let desc = surfaces::ShmDesc { width: s.width, height: s.height, stride: s.stride, fourcc: s.fourcc, bytes_per_pixel: s.bytes_per_pixel, copy: Arc::new(move |r: [i32; 4], dst: &mut [u8], stride: usize| d.copy(r, dst, stride)) };
+                let desc = surfaces::ShmDesc {
+                    width: s.width,
+                    height: s.height,
+                    stride: s.stride,
+                    fourcc: s.fourcc,
+                    bytes_per_pixel: s.bytes_per_pixel,
+                    copy: Arc::new(move |r: [i32; 4], dst: &mut [u8], stride: usize| {
+                        d.copy(r, dst, stride)
+                    }),
+                };
                 let ok = stage.import_shm(id, desc).is_ok();
                 self.stats.imports_shm += u64::from(ok);
                 ok
@@ -925,7 +1146,15 @@ impl Programs {
         if matches!(sc.buffer, BufferUpdate::New(_)) {
             count.buffers += 1;
         }
-        self.stats.events.commit(lince_wire::now_ns(), sc.surface.0, if let BufferUpdate::New(b) = &sc.buffer { Some(b.id.0) } else { None });
+        self.stats.events.commit(
+            lince_wire::now_ns(),
+            sc.surface.0,
+            if let BufferUpdate::New(b) = &sc.buffer {
+                Some(b.id.0)
+            } else {
+                None
+            },
+        );
         let mut ready = None;
         let attach = match &sc.buffer {
             BufferUpdate::Unchanged => Attach::Unchanged,
@@ -935,20 +1164,15 @@ impl Programs {
                     if let BufferContent::Dmabuf(d) = &b.content
                         && sc.sync.is_none()
                     {
-                        // The buffer's "rendering finished" fence: the Stage latches it only
-                        // once it signals, and never waits for it. With explicit sync the
-                        // acquire point takes its place, so none is exported.
                         ready = d.export_read_fence().ok();
                     }
                     Attach::Buffer(b.id.0)
                 } else {
-                    // Not showable: the program may reuse it now; the previous content stays.
                     self.comp.release_buffer(b.id);
                     Attach::Unchanged
                 }
             }
         };
-        // A toplevel's frame moved inside its surface: the window's tree follows.
         if let Some(w) = self.windows.get_mut(&sc.surface)
             && sc.window_geometry.is_some()
             && sc.window_geometry != w.geometry
@@ -959,19 +1183,30 @@ impl Programs {
                 stage.set_window_tree(id, size, &tree);
             }
         }
-        // Explicit synchronisation (linux-drm-syncobj): the acquire point replaces the read fence,
-        // and the release point is signalled when nothing reads the buffer for this commit.
         let sync = sc.sync.as_ref().map(|s| surfaces::ExplicitSync {
-            acquire: surfaces::SyncPoint { timeline: s.acquire.timeline.clone(), point: s.acquire.point },
-            release: surfaces::SyncPoint { timeline: s.release.timeline.clone(), point: s.release.point },
+            acquire: surfaces::SyncPoint {
+                timeline: s.acquire.timeline.clone(),
+                point: s.acquire.point,
+            },
+            release: surfaces::SyncPoint {
+                timeline: s.release.timeline.clone(),
+                point: s.release.point,
+            },
         });
-        // The program's opaque region, given before the commit it belongs to, when it changed:
-        // an opaque window hides what lies below it, which then is not drawn.
         if sc.opaque_changed {
-            let rects: Vec<[i32; 4]> = sc.opaque.as_ref().map_or_else(Vec::new, |r| r.rects().iter().map(|q| [q.x, q.y, q.w, q.h]).collect());
+            let rects: Vec<[i32; 4]> = sc.opaque.as_ref().map_or_else(Vec::new, |r| {
+                r.rects().iter().map(|q| [q.x, q.y, q.w, q.h]).collect()
+            });
             stage.set_opaque_region(sc.surface.0, &rects);
         }
-        let release_unused = sc.release_unused.iter().map(|p| surfaces::SyncPoint { timeline: p.timeline.clone(), point: p.point }).collect();
+        let release_unused = sc
+            .release_unused
+            .iter()
+            .map(|p| surfaces::SyncPoint {
+                timeline: p.timeline.clone(),
+                point: p.point,
+            })
+            .collect();
         let commit = surfaces::Commit {
             serial: sc.serial.0,
             attach,
@@ -979,12 +1214,11 @@ impl Programs {
             ready,
             wants_frame: sc.wants_frame,
             wants_feedback: sc.wants_feedback,
-            // The viewport's source in buffer px (a decoder's padding rows cropped away), and the
-            // program's buffer transform: the Stage samples exactly that part, the right way up.
             source: sc.buffer_source().map(|s| s.map(|v| v as f32)),
             transform: buffer_transform(sc.buffer_transform),
-            // Content-update timing (S-10): the earliest time and the FIFO barriers.
-            target_time: sc.target_time.map(|t| u64::try_from(t.as_nanos()).unwrap_or(u64::MAX)),
+            target_time: sc
+                .target_time
+                .map(|t| u64::try_from(t.as_nanos()).unwrap_or(u64::MAX)),
             fifo_barrier: sc.fifo_barrier,
             fifo_wait: sc.fifo_wait,
             presentation_hint: match sc.presentation_hint {
@@ -997,13 +1231,11 @@ impl Programs {
                 comp::ContentType::Game => surfaces::ContentType::Game,
                 comp::ContentType::None => surfaces::ContentType::None,
             },
-            // In the buffer's px, like the cursor image read from it (DR-46, DR-47).
-            cursor_hotspot: sc.cursor_hotspot.map(|h| [h[0] * sc.buffer_scale, h[1] * sc.buffer_scale]),
+            cursor_hotspot: sc
+                .cursor_hotspot
+                .map(|h| [h[0] * sc.buffer_scale, h[1] * sc.buffer_scale]),
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
-        // The commit that answers the Stage's ask of this window (stage DS-91): the one that
-        // acknowledges the configure the ask became, or an X11 window's next. The Stage hears it
-        // once this dispatch's events are handled, the window's new tree among them.
         if let Some(w) = self.windows.get_mut(&sc.surface) {
             w.acked = w.acked.max(sc.acked_configure);
             if let Some((serial, of)) = w.asked
@@ -1020,18 +1252,26 @@ impl Programs {
     /// stage DS-91): one configure — through the X11 window manager for an Xwayland window — and
     /// the Stage's ask is answered by the commit that acknowledges it; at once when the program
     /// already has all of it.
-    fn ask_window<H: Host>(&mut self, stage: &mut Stage<H>, root: SurfaceId, window: u32, serial: u32, size: [f32; 2], states: lince_stage::shell::sizing::WindowStates) {
-        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+    fn ask_window<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        root: SurfaceId,
+        window: u32,
+        serial: u32,
+        size: [f32; 2],
+        states: lince_stage::shell::sizing::WindowStates,
+    ) {
+        let bounds = self
+            .outputs
+            .first()
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h]);
         let Some(w) = self.windows.get_mut(&root) else {
-            // A lock surface has its output's size from the Compositor: the Stage's ask is
-            // answered at once (`lock`).
             if self.lock.is_surface(root) {
                 stage.window_configured(window, serial);
             }
             return;
         };
-        // While the program is fullscreen at its own request its window keeps the size to return
-        // to.
         if w.fullscreen.is_none() {
             w.size = size;
         }
@@ -1047,11 +1287,10 @@ impl Programs {
                 w.configured = Some(c);
                 w.asked = Some((serial, Some(c)));
             }
-            // An X11 window has no configure to acknowledge: its next commit answers.
             None if x11 => w.asked = Some((serial, None)),
-            // Nothing new to tell the program: answered by the commit that acknowledges what it
-            // was told last, or now when it has done so.
-            None if w.configured.is_some_and(|c| w.acked.is_none_or(|a| a < c)) => w.asked = Some((serial, w.configured)),
+            None if w.configured.is_some_and(|c| w.acked.is_none_or(|a| a < c)) => {
+                w.asked = Some((serial, w.configured))
+            }
             None => {
                 w.asked = None;
                 stage.window_configured(window, serial);
@@ -1062,7 +1301,11 @@ impl Programs {
     /// A window got or lost the keyboard: its program draws it active or not (a configure with
     /// the same size).
     fn set_activated(&mut self, root: SurfaceId, on: bool) {
-        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+        let bounds = self
+            .outputs
+            .first()
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h]);
         let Some(w) = self.windows.get_mut(&root).filter(|w| w.activated != on) else {
             return;
         };
@@ -1080,31 +1323,85 @@ impl Programs {
     fn capture<H: Host>(&mut self, stage: &mut Stage<H>, f: comp::CaptureFrame) {
         self.stats.capture_frames += 1;
         let target = match f.source {
-            comp::CaptureSource::Output(output) => match self.outputs.iter().position(|o| *o == output) {
-                Some(i) => surfaces::CaptureTarget::Output { output: i, region: f.region.map(|r| [r.x, r.y, r.w, r.h]) },
-                None => return self.comp.capture_failed(f.frame, comp::CaptureFailure::Stopped),
-            },
+            comp::CaptureSource::Output(output) => {
+                match self.outputs.iter().position(|o| *o == output) {
+                    Some(i) => surfaces::CaptureTarget::Output {
+                        output: i,
+                        region: f.region.map(|r| [r.x, r.y, r.w, r.h]),
+                    },
+                    None => {
+                        return self
+                            .comp
+                            .capture_failed(f.frame, comp::CaptureFailure::Stopped);
+                    }
+                }
+            }
             comp::CaptureSource::Window(root) => surfaces::CaptureTarget::Window { root: root.0 },
         };
         let dst = match &f.buffer.content {
             BufferContent::Dmabuf(d) => {
                 if f.buffer.first {
-                    let planes: Option<Vec<surfaces::DmabufPlane>> = d.planes.iter().map(|p| Some(surfaces::DmabufPlane { fd: p.fd.try_clone().ok()?, offset: p.offset, stride: p.stride })).collect();
-                    let desc = planes.map(|planes| surfaces::DmabufDesc { fourcc: d.fourcc, width: d.width, height: d.height, modifier: d.modifier, y_inverted: d.y_inverted, planes });
-                    if !desc.is_some_and(|desc| stage.import_capture_dmabuf(f.buffer.id.0, &desc).is_ok()) {
-                        return self.comp.capture_failed(f.frame, comp::CaptureFailure::BufferConstraints);
+                    let planes: Option<Vec<surfaces::DmabufPlane>> = d
+                        .planes
+                        .iter()
+                        .map(|p| {
+                            Some(surfaces::DmabufPlane {
+                                fd: p.fd.try_clone().ok()?,
+                                offset: p.offset,
+                                stride: p.stride,
+                            })
+                        })
+                        .collect();
+                    let desc = planes.map(|planes| surfaces::DmabufDesc {
+                        fourcc: d.fourcc,
+                        width: d.width,
+                        height: d.height,
+                        modifier: d.modifier,
+                        y_inverted: d.y_inverted,
+                        planes,
+                    });
+                    if !desc.is_some_and(|desc| {
+                        stage.import_capture_dmabuf(f.buffer.id.0, &desc).is_ok()
+                    }) {
+                        return self
+                            .comp
+                            .capture_failed(f.frame, comp::CaptureFailure::BufferConstraints);
                     }
                 }
-                surfaces::CaptureDst::Dmabuf { buffer: f.buffer.id.0 }
+                surfaces::CaptureDst::Dmabuf {
+                    buffer: f.buffer.id.0,
+                }
             }
             BufferContent::Shm(sh) => {
                 let d = sh.clone();
-                let write: surfaces::ShmWrite = Arc::new(move |r: [i32; 4], src: &[u8], stride: usize| d.write_rect(comp::Rect::new(r[0], r[1], r[2], r[3]), src, stride).is_ok());
-                surfaces::CaptureDst::Shm { width: sh.width, height: sh.height, stride: sh.stride, fourcc: sh.fourcc, write }
+                let write: surfaces::ShmWrite =
+                    Arc::new(move |r: [i32; 4], src: &[u8], stride: usize| {
+                        d.write_rect(comp::Rect::new(r[0], r[1], r[2], r[3]), src, stride)
+                            .is_ok()
+                    });
+                surfaces::CaptureDst::Shm {
+                    width: sh.width,
+                    height: sh.height,
+                    stride: sh.stride,
+                    fourcc: sh.fourcc,
+                    write,
+                }
             }
-            BufferContent::SinglePixel(_) => return self.comp.capture_failed(f.frame, comp::CaptureFailure::BufferConstraints),
+            BufferContent::SinglePixel(_) => {
+                return self
+                    .comp
+                    .capture_failed(f.frame, comp::CaptureFailure::BufferConstraints);
+            }
         };
-        stage.capture(f.frame.0, f.session.0, target, dst, &f.buffer_damage, f.paint_cursors, f.immediate);
+        stage.capture(
+            f.frame.0,
+            f.session.0,
+            target,
+            dst,
+            &f.buffer_damage,
+            f.paint_cursors,
+            f.immediate,
+        );
     }
 
     /// Reads a drop on the canvas on a worker, never on the Stage thread (05d §11), at most the
@@ -1112,7 +1409,9 @@ impl Programs {
     fn read_drop(&mut self, mime: String) {
         let limit = drop_choice(std::slice::from_ref(&mime)).map_or(16 << 10, |(_, l)| l);
         let started = std::io::pipe().ok().and_then(|(reader, writer)| {
-            self.comp.read_canvas_drop(mime.clone(), OwnedFd::from(writer)).ok()?;
+            self.comp
+                .read_canvas_drop(mime.clone(), OwnedFd::from(writer))
+                .ok()?;
             let wake = self.wake.1.try_clone().ok()?;
             Some((reader, wake))
         });
@@ -1122,16 +1421,23 @@ impl Programs {
         };
         let tx = self.drops.0.clone();
         let on = self.drop_on.take();
-        let spawned = std::thread::Builder::new().name("drop-read".into()).spawn(move || {
-            let mut bytes = Vec::new();
-            let read = reader.take(limit as u64 + 1).read_to_end(&mut bytes);
-            let truncated = bytes.len() > limit;
-            bytes.truncate(limit);
-            if read.is_ok() {
-                let _ = tx.send(DropRead { mime, bytes, truncated, on });
-            }
-            let _ = wake.write_all(&[1]);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("drop-read".into())
+            .spawn(move || {
+                let mut bytes = Vec::new();
+                let read = reader.take(limit as u64 + 1).read_to_end(&mut bytes);
+                let truncated = bytes.len() > limit;
+                bytes.truncate(limit);
+                if read.is_ok() {
+                    let _ = tx.send(DropRead {
+                        mime,
+                        bytes,
+                        truncated,
+                        on,
+                    });
+                }
+                let _ = wake.write_all(&[1]);
+            });
         if spawned.is_err() {
             self.comp.cancel_drag();
         }
@@ -1142,10 +1448,23 @@ impl Programs {
     /// Stage thread —, at most `limit` bytes, giving up on a program that stops writing; the worker
     /// wakes the Stage's loop, which answers the paste (`dispatch`). A selection nobody holds, or
     /// not of that type, answers the paste with nothing at once.
-    fn read_selection<H: Host>(&mut self, stage: &mut Stage<H>, ticket: u64, primary: bool, mime: &str, limit: usize) {
+    fn read_selection<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        ticket: u64,
+        primary: bool,
+        mime: &str,
+        limit: usize,
+    ) {
         use lince_stage::shell::clipboard::{PIPE_IDLE, PIPE_TOTAL, read_within};
         let started = std::io::pipe().ok().and_then(|(reader, writer)| {
-            self.comp.request_selection(selection_kind(primary), mime.to_string(), OwnedFd::from(writer)).ok()?;
+            self.comp
+                .request_selection(
+                    selection_kind(primary),
+                    mime.to_string(),
+                    OwnedFd::from(writer),
+                )
+                .ok()?;
             let wake = self.wake.1.try_clone().ok()?;
             Some((reader, wake))
         });
@@ -1154,11 +1473,14 @@ impl Programs {
             return;
         };
         let tx = self.pastes.0.clone();
-        let spawned = std::thread::Builder::new().name("selection-read".into()).spawn(move || {
-            let data = read_within(OwnedFd::from(reader), limit, PIPE_IDLE, PIPE_TOTAL).map(Arc::<[u8]>::from);
-            let _ = tx.send((ticket, data));
-            let _ = wake.write_all(&[1]);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("selection-read".into())
+            .spawn(move || {
+                let data = read_within(OwnedFd::from(reader), limit, PIPE_IDLE, PIPE_TOTAL)
+                    .map(Arc::<[u8]>::from);
+                let _ = tx.send((ticket, data));
+                let _ = wake.write_all(&[1]);
+            });
         if spawned.is_err() {
             stage.selection_read(ticket, None);
         }
@@ -1170,13 +1492,19 @@ impl Programs {
     /// either maps and when the parent changes; the Stage forgets a relation when either unmaps,
     /// so a parent shown again takes its dialogs back here.
     fn adopt<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
-        let Some((id, parent)) = self.windows.get(&surface).and_then(|w| Some((w.stage?, w.parent))) else {
+        let Some((id, parent)) = self
+            .windows
+            .get(&surface)
+            .and_then(|w| Some((w.stage?, w.parent)))
+        else {
             return;
         };
-        let parent_id = parent.filter(|p| *p != surface).and_then(|p| self.windows.get(&p)).and_then(|p| p.stage);
+        let parent_id = parent
+            .filter(|p| *p != surface)
+            .and_then(|p| self.windows.get(&p))
+            .and_then(|p| p.stage);
         stage.set_window_parent(id, parent_id);
         self.stats.dialogs += u64::from(parent_id.is_some());
-        // The dialogs opened from it that were shown before it was.
         for (child, w) in &self.windows {
             if w.parent == Some(surface)
                 && *child != surface
@@ -1190,7 +1518,11 @@ impl Programs {
     /// Sends window `surface`'s program its size and states again: the answer to a request that
     /// changed nothing.
     fn tell_again(&mut self, surface: SurfaceId) {
-        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+        let bounds = self
+            .outputs
+            .first()
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h]);
         let Some(w) = self.windows.get_mut(&surface) else {
             return;
         };
@@ -1207,10 +1539,12 @@ impl Programs {
     fn fullscreen<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId, on: bool) {
         let output = stage.output_descs().first().map(|o| {
             let s = o.scale.max(1e-3);
-            [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
+            [
+                (o.width as f32 / s).round() as i32,
+                (o.height as f32 / s).round() as i32,
+            ]
         });
         let Some(w) = self.windows.get_mut(&surface) else {
-            // Asked before the first configure: kept for it.
             if on {
                 self.fullscreen_first.insert(surface);
             } else {
@@ -1219,9 +1553,13 @@ impl Programs {
             return;
         };
         w.fullscreen = if on { output } else { None };
-        // The bounds are the output's usable area, as other compositors give: programs size their
-        // windows within it (mpv sized its window to nothing from bounds of 0 × 0).
-        let cfg = toplevel_configure(w, self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]));
+        let cfg = toplevel_configure(
+            w,
+            self.outputs
+                .first()
+                .and_then(|o| self.comp.usable_area(*o))
+                .map(|r| [r.w, r.h]),
+        );
         if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
             w.configured = Some(c);
         }
@@ -1245,9 +1583,18 @@ impl Programs {
     /// Stage then holds the cursor still and sends only relative motion (a lock) or keeps it in
     /// the region (a confinement, given in the window's space); on the nested host it locks the
     /// parent's pointer too.
-    fn pointer_constraint<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId, kind: Option<&comp::PointerConstraintKind>) {
-        // The surface's window; once the surface is gone, the window that holds its constraint.
-        let root = self.comp.window_root(surface).or_else(|| self.windows.iter().find(|(_, w)| w.constrained == Some(surface)).map(|(r, _)| *r));
+    fn pointer_constraint<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        surface: SurfaceId,
+        kind: Option<&comp::PointerConstraintKind>,
+    ) {
+        let root = self.comp.window_root(surface).or_else(|| {
+            self.windows
+                .iter()
+                .find(|(_, w)| w.constrained == Some(surface))
+                .map(|(r, _)| *r)
+        });
         let Some(w) = root.and_then(|r| self.windows.get_mut(&r)) else {
             return;
         };
@@ -1257,8 +1604,14 @@ impl Programs {
         let constraint = kind.map(|k| match k {
             comp::PointerConstraintKind::Lock { .. } => PointerConstraint::Lock,
             comp::PointerConstraintKind::Confine { region } => {
-                let (offset, size) = w.entries.iter().find(|e| e.surface == surface).map_or(([0, 0], [0, 0]), |e| (e.offset, e.size));
-                PointerConstraint::Confine { region: confine_region(region.as_ref(), offset, size, w.geometry) }
+                let (offset, size) = w
+                    .entries
+                    .iter()
+                    .find(|e| e.surface == surface)
+                    .map_or(([0, 0], [0, 0]), |e| (e.offset, e.size));
+                PointerConstraint::Confine {
+                    region: confine_region(region.as_ref(), offset, size, w.geometry),
+                }
             }
         });
         w.constrained = constraint.is_some().then_some(surface);
@@ -1281,7 +1634,6 @@ impl Programs {
             self.event(stage, ev);
         }
         self.events = events;
-        // The programs that answered the Stage's asks, their windows' new trees given (stage DS-91).
         for (window, serial) in std::mem::take(&mut self.answered) {
             stage.window_configured(window, serial);
         }
@@ -1295,7 +1647,6 @@ impl Programs {
                 }
             }
             Event::WindowTreeChanged { root, entries } => {
-                // A lock surface's tree is its own window's (`lock`).
                 if self.lock_tree(stage, root, &entries) {
                     return;
                 }
@@ -1307,28 +1658,69 @@ impl Programs {
                     }
                 }
             }
-            Event::ToplevelNeedsConfigure { surface, title, app_id, parent, .. } => {
+            Event::ToplevelNeedsConfigure {
+                surface,
+                title,
+                app_id,
+                parent,
+                ..
+            } => {
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
-                    // The shown workspace's saved placement of its app id, once (P-45). A dialog
-                    // takes none: its place is its parent's.
                     let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
-                    let saved = if parent.is_some() { None } else { self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p)) };
+                    let saved = if parent.is_some() {
+                        None
+                    } else {
+                        self.places
+                            .take_saved(ws, app_id.as_deref())
+                            .map(|p| (ws, p))
+                    };
                     let size = saved.as_ref().map_or(self.places.size(), |(_, p)| p.2);
-                    // An opening rule that matches the new window names its size (P-90); a
-                    // dialog takes none.
-                    let size = if parent.is_some() { size } else { self.opening_decide(surface, app_id.as_deref(), title.as_deref(), size) };
-                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None, states: Default::default(), activated: true, configured: None, acked: None, asked: None, parent, app_id: app_id.clone() });
+                    let size = if parent.is_some() {
+                        size
+                    } else {
+                        self.opening_decide(surface, app_id.as_deref(), title.as_deref(), size)
+                    };
+                    self.windows.insert(
+                        surface,
+                        Window {
+                            stage: None,
+                            size,
+                            saved,
+                            centre: None,
+                            pid: None,
+                            geometry: None,
+                            entries: Vec::new(),
+                            fullscreen: None,
+                            constrained: None,
+                            states: Default::default(),
+                            activated: true,
+                            configured: None,
+                            acked: None,
+                            asked: None,
+                            parent,
+                            app_id: app_id.clone(),
+                        },
+                    );
                 }
                 let first = self.fullscreen_first.remove(&surface).then(|| {
                     stage.output_descs().first().map(|o| {
                         let s = o.scale.max(1e-3);
-                        [(o.width as f32 / s).round() as i32, (o.height as f32 / s).round() as i32]
+                        [
+                            (o.width as f32 / s).round() as i32,
+                            (o.height as f32 / s).round() as i32,
+                        ]
                     })
                 });
                 self.comp.set_surface_outputs(surface, &self.outputs);
-                let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
-                let Some(w) = self.windows.get_mut(&surface) else { return };
+                let bounds = self
+                    .outputs
+                    .first()
+                    .and_then(|o| self.comp.usable_area(*o))
+                    .map(|r| [r.w, r.h]);
+                let Some(w) = self.windows.get_mut(&surface) else {
+                    return;
+                };
                 w.parent = parent;
                 w.fullscreen = w.fullscreen.or(first.flatten());
                 let cfg = toplevel_configure(w, bounds);
@@ -1337,22 +1729,33 @@ impl Programs {
                     w.configured = Some(c);
                 }
             }
-            Event::Mapped { surface, role: comp::Role::Toplevel } => {
+            Event::Mapped {
+                surface,
+                role: comp::Role::Toplevel,
+            } => {
                 let entries = self.comp.window_tree(surface);
-                // Into the workspace the canvas shows now (P-44): at its saved placement there if
-                // it took one, else at the shown view (P-45); a later map keeps its first place.
                 let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
-                let view_centre = stage.canvas_view(0).and_then(|v| stage.view_camera(v)).map_or([0.0, 0.0], |(c, _)| c);
-                // Where a matching opening rule sends it (P-90): its workspace, at that
-                // workspace's own view centre when it is not the one shown.
+                let view_centre = stage
+                    .canvas_view(0)
+                    .and_then(|v| stage.view_camera(v))
+                    .map_or([0.0, 0.0], |(c, _)| c);
                 let opened = self.opening_take(surface);
-                let (ws, view_centre) = match opened.as_ref().and_then(|d| self.opening_workspace(stage, &d.properties)) {
-                    Some(to) if to != ws => (to, stage.workspace_camera(to).map_or(view_centre, |(c, _)| c)),
+                let (ws, view_centre) = match opened
+                    .as_ref()
+                    .and_then(|d| self.opening_workspace(stage, &d.properties))
+                {
+                    Some(to) if to != ws => (
+                        to,
+                        stage.workspace_camera(to).map_or(view_centre, |(c, _)| c),
+                    ),
                     _ => (ws, view_centre),
                 };
-                // A dialog whose parent is shown goes over it (below): it takes no place of the
-                // cascade in view.
-                let over_parent = self.windows.get(&surface).and_then(|w| w.parent).and_then(|p| self.windows.get(&p)).is_some_and(|p| p.stage.is_some());
+                let over_parent = self
+                    .windows
+                    .get(&surface)
+                    .and_then(|w| w.parent)
+                    .and_then(|p| self.windows.get(&p))
+                    .is_some_and(|p| p.stage.is_some());
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
@@ -1375,7 +1778,6 @@ impl Programs {
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
-                        // A window fullscreen from the start fills the output at once.
                         if w.fullscreen.is_some()
                             && let Some(row) = stage.window_row(id)
                         {
@@ -1383,23 +1785,19 @@ impl Programs {
                             stage.set_window_layer(id, FULLSCREEN_LAYER);
                         }
                     }
-                    // A saved place: the user's changes to the window are saved to it (J-21).
                     if let (Some(id), Some((pid, flags))) = (w.stage, w.pid) {
                         stage.set_window_pid(id, pid);
-                        // Its whole flags (stage DS-86): floating, minimised, maximised,
-                        // fullscreen; the user's toggles are saved for it from now on.
                         stage.set_window_flags(id, flags);
-                        self.comp.set_capture_allowed(surface, flags.has(lince_scene::PlacementFlags::CAPTURE_OK));
+                        self.comp.set_capture_allowed(
+                            surface,
+                            flags.has(lince_scene::PlacementFlags::CAPTURE_OK),
+                        );
                     }
                 }
-                // A dialog goes over its parent, and the dialogs that waited for this window over
-                // it (stage DS-96).
                 self.adopt(stage, surface);
-                // The matching opening rule's floating and maximised choices (P-90).
                 if let Some(d) = &opened {
                     self.opening_flags(stage, surface, &d.properties);
                 }
-                // A program that asked to start maximised.
                 if self.maximised_first.remove(&surface)
                     && let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
                 {
@@ -1407,11 +1805,13 @@ impl Programs {
                 }
                 self.publish_windows();
             }
-            Event::Unmapped { surface, role: comp::Role::Toplevel } => {
+            Event::Unmapped {
+                surface,
+                role: comp::Role::Toplevel,
+            } => {
                 if let Some(w) = self.windows.get_mut(&surface)
                     && let Some(id) = w.stage.take()
                 {
-                    // A window that goes away frees the pointer it held.
                     if w.constrained.take().is_some() {
                         stage.set_pointer_constraint(id, None);
                     }
@@ -1422,11 +1822,9 @@ impl Programs {
             }
             Event::ToplevelDestroyed { surface } => {
                 let gone = self.windows.remove(&surface);
-                // Its saved placement is there for the next window of its app (P-91).
                 if let Some(w) = gone.as_ref() {
                     self.profile_release(surface, w);
                 }
-                // A saved placement taken by a window that never mapped is there for the next.
                 if let Some((at, p)) = gone.as_ref().and_then(|w| w.saved.clone()) {
                     self.places.give_back(at, p);
                 }
@@ -1446,99 +1844,128 @@ impl Programs {
                 self.unresponsive_x11.remove(&surface);
                 self.publish_windows();
             }
-            // What the workspace components call the window (the edit panel's selection, the deletion
-            // dialog).
             Event::AppIdChanged { surface, app_id } => {
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.app_id = Some(app_id);
                 }
             }
-            // Desktop automation (the Compositor's X-11): a helper reads the desktop's state or
-            // invokes a command; each is answered in this turn.
-            Event::AutomationSnapshot { request, revision, cursor } => self.automation_snapshot(stage, request, revision, cursor),
-            Event::AutomationInvoke { request, grants, body } => self.automation_invoke(stage, request, grants, &body),
+            Event::AutomationSnapshot {
+                request,
+                revision,
+                cursor,
+            } => self.automation_snapshot(stage, request, revision, cursor),
+            Event::AutomationInvoke {
+                request,
+                grants,
+                body,
+            } => self.automation_invoke(stage, request, grants, &body),
             Event::AutomationStatusChanged { status } => self.automation_status(stage, status),
             Event::TitleChanged { surface, title } => {
                 self.titles.insert(surface, Arc::from(title));
-                if self.windows.get(&surface).is_some_and(|w| w.stage.is_some()) {
+                if self
+                    .windows
+                    .get(&surface)
+                    .is_some_and(|w| w.stage.is_some())
+                {
                     self.publish_windows();
                 }
             }
-            Event::PointerConstraintChanged { surface, kind, active } => self.pointer_constraint(stage, surface, active.then_some(&kind)),
-            // The program with the pointer set its cursor: the Stage shows it while that window
-            // has the pointer (a game that holds the pointer usually hides it).
-            Event::CursorChanged { image, surface: Some(surface) } => {
-                if let Some(id) = self.comp.window_root(surface).and_then(|r| self.windows.get(&r)).and_then(|w| w.stage) {
+            Event::PointerConstraintChanged {
+                surface,
+                kind,
+                active,
+            } => self.pointer_constraint(stage, surface, active.then_some(&kind)),
+            Event::CursorChanged {
+                image,
+                surface: Some(surface),
+            } => {
+                if let Some(id) = self
+                    .comp
+                    .window_root(surface)
+                    .and_then(|r| self.windows.get(&r))
+                    .and_then(|w| w.stage)
+                {
                     let cursor = match image {
                         comp::CursorImage::Hidden => ProgramCursor::Hidden,
-                        comp::CursorImage::Named(name) => ProgramCursor::Shape(lince_wire::CursorShape::from_css_name(name)),
+                        comp::CursorImage::Named(name) => {
+                            ProgramCursor::Shape(lince_wire::CursorShape::from_css_name(name))
+                        }
                         comp::CursorImage::Surface(s) => ProgramCursor::Surface(s.0),
                     };
                     stage.set_program_cursor(id, cursor);
                 }
             }
-            Event::PointerConstraintRemoved { surface } => self.pointer_constraint(stage, surface, None),
-            Event::FullscreenRequested { surface, fullscreen, .. } => self.fullscreen(stage, surface, fullscreen),
-            // A window was given a parent, another one, or none (`xdg_toplevel.set_parent`, X11's
-            // `WM_TRANSIENT_FOR`).
+            Event::PointerConstraintRemoved { surface } => {
+                self.pointer_constraint(stage, surface, None)
+            }
+            Event::FullscreenRequested {
+                surface,
+                fullscreen,
+                ..
+            } => self.fullscreen(stage, surface, fullscreen),
             Event::ParentChanged { surface, parent } => {
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.parent = parent;
                     self.adopt(stage, surface);
                 }
             }
-            // What a program asks of its own window (the Compositor's W-10, stage DS-96). A move or
-            // a resize answers a press its window holds: the press becomes the Stage's own grab,
-            // and the program no longer has the pointer — `leave`, and no release, as under any
-            // compositor. A touch or a key starts none here.
-            Event::MoveRequested { surface, source: comp::InputSource::Pointer } => {
+            Event::MoveRequested {
+                surface,
+                source: comp::InputSource::Pointer,
+            } => {
                 if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
                     && stage.program_move(id)
                 {
-                    self.comp.pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
+                    self.comp
+                        .pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
                     self.stats.window_requests += 1;
                 }
             }
-            Event::ResizeRequested { surface, edges, source: comp::InputSource::Pointer } => {
+            Event::ResizeRequested {
+                surface,
+                edges,
+                source: comp::InputSource::Pointer,
+            } => {
                 if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
                     && stage.program_resize(id, edges.left, edges.right, edges.top, edges.bottom)
                 {
-                    self.comp.pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
+                    self.comp
+                        .pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
                     self.stats.window_requests += 1;
                 }
             }
-            // Maximised or not: the Stage's flag, which the user's command toggles too. The Stage
-            // then asks the program for its new size and states; a request that changes nothing is
-            // still answered with what the window has (xdg-shell asks for a configure either way).
-            Event::MaximizeRequested { surface, maximized } => match self.windows.get(&surface).map(|w| w.stage) {
-                Some(Some(id)) => {
-                    self.stats.window_requests += 1;
-                    if !stage.program_maximise(id, maximized) {
-                        self.tell_again(surface);
+            Event::MaximizeRequested { surface, maximized } => {
+                match self.windows.get(&surface).map(|w| w.stage) {
+                    Some(Some(id)) => {
+                        self.stats.window_requests += 1;
+                        if !stage.program_maximise(id, maximized) {
+                            self.tell_again(surface);
+                        }
+                    }
+                    _ if maximized => {
+                        self.maximised_first.insert(surface);
+                    }
+                    _ => {
+                        self.maximised_first.remove(&surface);
                     }
                 }
-                // Not shown yet: kept for its map.
-                _ if maximized => {
-                    self.maximised_first.insert(surface);
-                }
-                _ => {
-                    self.maximised_first.remove(&surface);
-                }
-            },
-            // Minimised: hidden, the keyboard back to what had it; the window list and the
-            // switcher bring it back.
+            }
             Event::MinimizeRequested { surface } => {
                 if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage) {
                     self.stats.window_requests += 1;
                     stage.program_minimise(id);
                 }
             }
-            // The session lock (`lock`): the locker's surfaces are shown over their outputs, then
-            // it is told the session is locked; unlocked, they go.
             Event::LockRequested => self.lock_requested(),
             Event::LockSurfaceCreated { surface, output } => self.lock_surface(surface, output),
-            Event::Mapped { surface, role: comp::Role::Lock } => self.lock_mapped(stage, surface),
-            Event::Unmapped { surface, role: comp::Role::Lock } => self.lock_unmapped(stage, surface),
+            Event::Mapped {
+                surface,
+                role: comp::Role::Lock,
+            } => self.lock_mapped(stage, surface),
+            Event::Unmapped {
+                surface,
+                role: comp::Role::Lock,
+            } => self.lock_unmapped(stage, surface),
             Event::Unlocked => self.lock_ended(stage),
             Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
             Event::BufferDestroyed { buffer } => {
@@ -1546,8 +1973,6 @@ impl Programs {
                 stage.destroy_buffer(buffer.0);
             }
             Event::ClientConnected { .. } => self.stats.clients += 1,
-            // A program stopped answering pings, or answered after all (W-09): the window list
-            // says which windows are not responding.
             Event::ClientUnresponsive { client } => {
                 self.unresponsive.insert(client);
                 self.publish_not_responding();
@@ -1570,53 +1995,62 @@ impl Programs {
                 }
             }
             Event::DragStarted { mime_types, .. } => {
-                // The canvas takes the best kind a drop can become, or refuses it.
                 self.stats.drags += 1;
-                let accept = drop_choice(&mime_types).map(|(mime, _)| (mime, comp::DropAction::Copy));
+                let accept =
+                    drop_choice(&mime_types).map(|(mime, _)| (mime, comp::DropAction::Copy));
                 if accept.is_some() {
                     self.drag_over = Some(true);
                 }
                 self.comp.set_canvas_drop(accept);
-                // The Stage's drag mode: every motion and the release come with the window under
-                // the pointer (another program's, or none: the canvas), Escape cancels.
                 stage.set_program_drag(true);
             }
-            // However the drag ended (dropped, cancelled, its source gone), the mode ends.
             Event::DragEnded { .. } => {
                 stage.set_program_drag(false);
-                // The chooser it showed goes (nothing, when none showed).
                 self.drag_over = Some(false);
             }
             Event::CanvasDrop { mime_type, .. } => self.read_drop(mime_type),
-            // The program native content was dropped on asks for it: a worker writes it, the Stage
-            // thread never waits on a program's pipe.
             Event::CanvasDragSend { mime_type, fd } => {
-                if let Some(bytes) = self.canvas_offer.as_deref().and_then(|o| canvas_bytes(o, &mime_type, self.file_grants.get())) {
-                    let _ = std::thread::Builder::new().name("drag-write".into()).spawn(move || {
-                        let mut f = std::fs::File::from(fd);
-                        let _ = f.write_all(&bytes);
-                    });
+                if let Some(bytes) = self
+                    .canvas_offer
+                    .as_deref()
+                    .and_then(|o| canvas_bytes(o, &mime_type, self.file_grants.get()))
+                {
+                    let _ =
+                        std::thread::Builder::new()
+                            .name("drag-write".into())
+                            .spawn(move || {
+                                let mut f = std::fs::File::from(fd);
+                                let _ = f.write_all(&bytes);
+                            });
                 }
             }
-            // What the program under native content said of it (DS-65): the Stage's cursor shows
-            // it; and when the program it was dropped on has the data, Content hears the action
-            // (a move removes what moved).
-            Event::CanvasDragTarget { action, .. } => stage.canvas_drag_target(action.map(drop_action)),
+            Event::CanvasDragTarget { action, .. } => {
+                stage.canvas_drag_target(action.map(drop_action))
+            }
             Event::CanvasDragFinished { action } => {
                 self.canvas_offer = None;
                 stage.canvas_drag_finished(action.map(drop_action));
             }
-            // A program copied, selected or let go (stage DS-90): native fields paste what it
-            // holds. The Stage keeps who holds each selection; it never holds the data.
-            Event::SelectionChanged { kind, mime_types } => stage.programs_selection(kind == comp::SelectionKind::Primary, mime_types.map(|m| m.into_iter().map(String::into_boxed_str).collect())),
-            // A program pastes what native content holds: the Stage asks Content for the data and
-            // a worker writes the program's pipe.
-            Event::SelectionRequested { kind, mime_type, fd } => stage.selection_requested(kind == comp::SelectionKind::Primary, &mime_type, fd),
-            Event::CaptureSessionStarted { .. } => { self.stats.capture_sessions += 1; self.sharing_changed = true; }
+            Event::SelectionChanged { kind, mime_types } => stage.programs_selection(
+                kind == comp::SelectionKind::Primary,
+                mime_types.map(|m| m.into_iter().map(String::into_boxed_str).collect()),
+            ),
+            Event::SelectionRequested {
+                kind,
+                mime_type,
+                fd,
+            } => stage.selection_requested(kind == comp::SelectionKind::Primary, &mime_type, fd),
+            Event::CaptureSessionStarted { .. } => {
+                self.stats.capture_sessions += 1;
+                self.sharing_changed = true;
+            }
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
             Event::CaptureFrame(f) => self.capture(stage, f),
             Event::CaptureFrameCancelled { frame } => stage.cancel_capture(frame.0),
-            Event::CaptureSessionEnded { session } => { stage.end_capture_session(session.0); self.sharing_changed = true; }
+            Event::CaptureSessionEnded { session } => {
+                stage.end_capture_session(session.0);
+                self.sharing_changed = true;
+            }
             Event::XwaylandReady { display } => {
                 self.stats.x_display = Some(display);
                 self.stats.x_ready = true;
@@ -1650,16 +2084,11 @@ impl<H: Host> StageExtension<H> for Programs {
 
     fn dispatch(&mut self, stage: &mut Stage<H>, _now: lince_stage::time::Ns) {
         self.forward_keymap(stage);
-        // Programs hear of what native content copies from now on (stage DS-90).
         stage.share_selections();
-        // Drops the workers finished reading: the dragging program is told the drop is done.
         let mut buf = [0u8; 64];
         while matches!(self.wake.0.read(&mut buf), Ok(n) if n > 0) {}
-        // What the session's owner asked of desktop automation: helpers to connect, a revoke.
         self.automation_owner();
-        // While the session is locked, the locker's surfaces stay over what their outputs show.
         self.lock_follow(stage);
-        // Selections the workers finished reading: the native pastes that asked are answered.
         while let Ok((ticket, data)) = self.pastes.1.try_recv() {
             stage.selection_read(ticket, data);
         }
@@ -1668,8 +2097,6 @@ impl<H: Host> StageExtension<H> for Programs {
             self.stats.drops += 1;
             self.stats.drop_bytes += read.bytes.len() as u64;
             self.stats.drops_truncated += u64::from(read.truncated);
-            // Files dropped onto an element: granted to it for reading (05u #40; a drop is not
-            // consent to overwrite), minted off this thread by the Program's grants (P-38).
             if let Some(on) = read.on
                 && read.mime.eq_ignore_ascii_case("text/uri-list")
             {
@@ -1677,34 +2104,56 @@ impl<H: Host> StageExtension<H> for Programs {
                 if !paths.is_empty() {
                     use lince_stage::shell::files::{FileGesture, FileOrigin};
                     use lince_wire::files::{FileMode, FileScope};
-                    self.dropped.push(FileGesture { requester: on, name: "".into(), paths, mode: FileMode::Read, scope: FileScope::File, origin: FileOrigin::Dropped, kept: false });
+                    self.dropped.push(FileGesture {
+                        requester: on,
+                        name: "".into(),
+                        paths,
+                        mode: FileMode::Read,
+                        scope: FileScope::File,
+                        origin: FileOrigin::Dropped,
+                        kept: false,
+                    });
                     continue;
                 }
             }
-            // On the bare canvas (05d §11, `files`): local files are granted for reading to the
-            // drop chooser's requester, which asks how to show them; anything else goes to Content
-            // as it came, unless it was cut at its limit.
             if read.on.is_none() {
-                let paths = if read.mime.eq_ignore_ascii_case("text/uri-list") { dropped_paths(&read.bytes, read.truncated) } else { Vec::new() };
+                let paths = if read.mime.eq_ignore_ascii_case("text/uri-list") {
+                    dropped_paths(&read.bytes, read.truncated)
+                } else {
+                    Vec::new()
+                };
                 if !paths.is_empty() {
                     use lince_stage::shell::files::{FileGesture, FileOrigin};
                     use lince_wire::files::{FileMode, FileScope};
-                    self.dropped.push(FileGesture { requester: crate::files::DROP_REQUESTER, name: "".into(), paths, mode: FileMode::Read, scope: FileScope::File, origin: FileOrigin::Dropped, kept: false });
+                    self.dropped.push(FileGesture {
+                        requester: crate::files::DROP_REQUESTER,
+                        name: "".into(),
+                        paths,
+                        mode: FileMode::Read,
+                        scope: FileScope::File,
+                        origin: FileOrigin::Dropped,
+                        kept: false,
+                    });
                 } else if !read.truncated {
                     self.canvas_drops.push((read.mime, read.bytes));
                 }
                 continue;
             }
-            // Making an item of it is Content's, at the pointer's place, through a placeholder
-            // that offers what it can become (05d §11; P-23).
-            eprintln!("lince-interface: {} bytes of {} dropped on the canvas{}", read.bytes.len(), read.mime, if read.truncated { " (cut at its limit)" } else { "" });
+            eprintln!(
+                "lince-interface: {} bytes of {} dropped on the canvas{}",
+                read.bytes.len(),
+                read.mime,
+                if read.truncated {
+                    " (cut at its limit)"
+                } else {
+                    ""
+                }
+            );
         }
         if self.comp.dispatch().is_err() {
             self.stats.dispatch_errors += 1;
         }
         self.drain_events(stage);
-        // Helpers bound for automation hear what this turn changed, and the owner the new count
-        // (nothing while none is bound and none came or went).
         self.automation_refresh(stage);
         self.drain_events(stage);
         self.comp.flush();
@@ -1716,16 +2165,20 @@ impl<H: Host> StageExtension<H> for Programs {
         self.forward_keymap(stage);
         for i in input {
             let ms = (i.time / 1_000_000) as u32;
-            // A program's drag, in the Stage's drag mode (DS-14): the target is the window under
-            // the pointer, whichever it is, or the canvas — not the window the drag began in.
             match &i.ev {
                 ProgramEv::DragMotion { over, local, .. } => {
                     let target = self.drag_target(*over, *local);
                     self.comp.pointer_motion(target, ms);
                     continue;
                 }
-                ProgramEv::DragRelease { over, local, button, item, world, .. } => {
-                    // Off every window, the element under the release takes the drop's files.
+                ProgramEv::DragRelease {
+                    over,
+                    local,
+                    button,
+                    item,
+                    world,
+                    ..
+                } => {
                     self.drop_on = if over.is_none() { *item } else { None };
                     self.drop_at = if over.is_none() { Some(*world) } else { None };
                     let target = self.drag_target(*over, *local);
@@ -1737,12 +2190,21 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.comp.cancel_drag();
                     continue;
                 }
-                // Native content dragged out of the canvas (DS-43): the Compositor offers it to the
-                // program under the pointer; refused (a drag already runs, locked), the mode ends.
                 ProgramEv::CanvasDrag { offer, actions, .. } => {
                     let grants = self.file_grants.get().is_some();
-                    let mimes: Vec<String> = offer.iter().filter(|d| canvas_offerable(d, grants)).map(|d| d.mime.to_string()).collect();
-                    let acts: Vec<comp::DropAction> = [(actions.copy, comp::DropAction::Copy), (actions.move_, comp::DropAction::Move)].into_iter().filter(|(on, _)| *on).map(|(_, a)| a).collect();
+                    let mimes: Vec<String> = offer
+                        .iter()
+                        .filter(|d| canvas_offerable(d, grants))
+                        .map(|d| d.mime.to_string())
+                        .collect();
+                    let acts: Vec<comp::DropAction> = [
+                        (actions.copy, comp::DropAction::Copy),
+                        (actions.move_, comp::DropAction::Move),
+                    ]
+                    .into_iter()
+                    .filter(|(on, _)| *on)
+                    .map(|(_, a)| a)
+                    .collect();
                     if self.comp.start_canvas_drag(mimes, &acts, None) {
                         self.canvas_offer = Some(Arc::clone(offer));
                     } else {
@@ -1750,44 +2212,64 @@ impl<H: Host> StageExtension<H> for Programs {
                     }
                     continue;
                 }
-                // Native content holds a selection, or let go of it (stage DS-90): programs are
-                // offered it; one that pastes comes back as `Event::SelectionRequested`.
                 ProgramEv::Selection { primary, mimes, .. } => {
                     match mimes {
-                        Some(m) => self.comp.set_selection(selection_kind(*primary), m.iter().map(|t| t.to_string()).collect()),
+                        Some(m) => self.comp.set_selection(
+                            selection_kind(*primary),
+                            m.iter().map(|t| t.to_string()).collect(),
+                        ),
                         None => self.comp.clear_selection(selection_kind(*primary)),
                     }
                     continue;
                 }
-                // Native content pastes what a program holds.
-                ProgramEv::SelectionRead { ticket, primary, mime, limit, .. } => {
+                ProgramEv::SelectionRead {
+                    ticket,
+                    primary,
+                    mime,
+                    limit,
+                    ..
+                } => {
                     self.read_selection(stage, *ticket, *primary, mime, *limit);
                     continue;
                 }
                 _ => {}
             }
-            // One lookup per event, nothing allocated: high-rate mice cost the same with any
-            // number of windows.
-            // (A lock surface's window is not among `windows`: `lock`.)
-            let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| self.windows.get(r).map(|w| (*r, w.geometry)).or_else(|| self.lock_window(*r))) else {
+            let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| {
+                self.windows
+                    .get(r)
+                    .map(|w| (*r, w.geometry))
+                    .or_else(|| self.lock_window(*r))
+            }) else {
                 continue;
             };
             self.stats.input += 1;
-            // A click, a key, a scroll or the keyboard arriving: the window's program is asked
-            // whether it still answers (W-09).
-            if matches!(i.ev, ProgramEv::Key { .. } | ProgramEv::Button { .. } | ProgramEv::Axis { .. } | ProgramEv::Focus { gained: true, .. }) {
+            if matches!(
+                i.ev,
+                ProgramEv::Key { .. }
+                    | ProgramEv::Button { .. }
+                    | ProgramEv::Axis { .. }
+                    | ProgramEv::Focus { gained: true, .. }
+            ) {
                 self.ping_on_input(root, i.time);
             }
             let at = |local: [f32; 2]| root_point(local, geometry);
             match &i.ev {
-                ProgramEv::Key { code, pressed, masks, .. } => self.comp.forward_key_masks(*code, *pressed, ms, *masks),
+                ProgramEv::Key {
+                    code,
+                    pressed,
+                    masks,
+                    ..
+                } => self.comp.forward_key_masks(*code, *pressed, ms, *masks),
                 ProgramEv::Motion { local, .. } => {
                     let target = self.comp.surface_under(root, at(*local));
                     self.comp.pointer_motion(target, ms);
                 }
-                // The pointer is put where the event is routed: no motion when it is there already
-                // (a click is no motion), none to a locked surface (the Compositor's I-11).
-                ProgramEv::Button { button, pressed, local, .. } => {
+                ProgramEv::Button {
+                    button,
+                    pressed,
+                    local,
+                    ..
+                } => {
                     let target = self.comp.surface_under(root, at(*local));
                     self.comp.pointer_to(target, ms);
                     self.comp.pointer_button(*button, *pressed, ms);
@@ -1795,11 +2277,11 @@ impl<H: Host> StageExtension<H> for Programs {
                 ProgramEv::Axis { frame, local, .. } => {
                     let target = self.comp.surface_under(root, at(*local));
                     self.comp.pointer_to(target, ms);
-                    // The Stage's frame, 1:1: logical px, wheel steps as v120, stops, direction.
                     let axis = |k: usize| {
                         (frame.delta[k] != 0.0 || frame.stop[k]).then(|| comp::AxisValue {
                             value: f64::from(frame.delta[k]),
-                            v120: (frame.steps[k] != 0.0).then(|| (frame.steps[k] * 120.0).round() as i32),
+                            v120: (frame.steps[k] != 0.0)
+                                .then(|| (frame.steps[k] * 120.0).round() as i32),
                             stop: frame.stop[k],
                             inverted: frame.inverted,
                         })
@@ -1810,40 +2292,64 @@ impl<H: Host> StageExtension<H> for Programs {
                         AxisSource::WheelTilt => comp::AxisSource::WheelTilt,
                         _ => comp::AxisSource::Wheel,
                     };
-                    self.comp.pointer_axis(&comp::AxisEvent { source, vertical: axis(1), horizontal: axis(0) }, ms);
+                    self.comp.pointer_axis(
+                        &comp::AxisEvent {
+                            source,
+                            vertical: axis(1),
+                            horizontal: axis(0),
+                        },
+                        ms,
+                    );
                 }
-                ProgramEv::Focus { gained: true, masks, .. } => {
-                    // The program enters with the Stage's modifiers.
+                ProgramEv::Focus {
+                    gained: true,
+                    masks,
+                    ..
+                } => {
                     self.comp.set_modifier_masks(*masks);
                     self.comp.set_keyboard_focus(Some(root));
                     self.set_activated(root, true);
                     self.lock_focus(root, true);
                 }
                 ProgramEv::Focus { gained: false, .. } => {
-                    let ours = |f: SurfaceId| f == root || self.windows.get(&root).is_some_and(|w| w.entries.iter().any(|e| e.surface == f));
+                    let ours = |f: SurfaceId| {
+                        f == root
+                            || self
+                                .windows
+                                .get(&root)
+                                .is_some_and(|w| w.entries.iter().any(|e| e.surface == f))
+                    };
                     if self.comp.keyboard_focus().is_some_and(ours) {
                         self.comp.set_keyboard_focus(None);
                     }
                     self.set_activated(root, false);
                     self.lock_focus(root, false);
                 }
-                // The Stage asks the program for a size and tells it its states (stage DS-91).
-                ProgramEv::Configure { serial, size, states, .. } => self.ask_window(stage, root, i.window, *serial, *size, *states),
+                ProgramEv::Configure {
+                    serial,
+                    size,
+                    states,
+                    ..
+                } => self.ask_window(stage, root, i.window, *serial, *size, *states),
                 ProgramEv::Modifiers { masks, .. } => self.comp.set_modifier_masks(*masks),
-                // Device motion for games (DS-39): to the surface the program has the pointer on,
-                // through `zwp_relative_pointer_v1`; under a lock it is all the program gets.
-                ProgramEv::RelativeMotion { delta, unaccel, time_us, .. } => self.comp.pointer_relative_motion(*delta, *unaccel, *time_us),
-                // The window lost the pointer (DS-40): the program hears `leave`, but only while
-                // the pointer is still on one of its surfaces — a late Leave must not take it
-                // from the window it has moved to.
+                ProgramEv::RelativeMotion {
+                    delta,
+                    unaccel,
+                    time_us,
+                    ..
+                } => self
+                    .comp
+                    .pointer_relative_motion(*delta, *unaccel, *time_us),
                 ProgramEv::Leave { .. } => {
-                    if self.comp.pointer_focus().and_then(|s| self.comp.window_root(s)) == Some(root) {
+                    if self
+                        .comp
+                        .pointer_focus()
+                        .and_then(|s| self.comp.window_root(s))
+                        == Some(root)
+                    {
                         self.comp.pointer_motion(None, ms);
                     }
                 }
-                // The user confirmed deleting the selected window (stage DS-48): its program is
-                // asked to close; it may ask to save first, and the window goes when it unmaps.
-                // A program that is not responding cannot answer: it is ended (W-09).
                 ProgramEv::Close { .. } => {
                     if self.not_responding(root) {
                         self.comp.end_program(root);
@@ -1854,11 +2360,7 @@ impl<H: Host> StageExtension<H> for Programs {
                 _ => {}
             }
         }
-        // While the session is locked the keyboard stays with the locker (`lock`).
         self.lock_keyboard(stage);
-        // What the input changed on the Compositor's side reaches the Stage in this turn, not at
-        // the next request of a program: a constraint the pointer or the keyboard activated or
-        // ended (the cursor is held or freed at once).
         self.drain_events(stage);
         self.comp.flush();
     }
@@ -1866,19 +2368,31 @@ impl<H: Host> StageExtension<H> for Programs {
     fn capture_events(&mut self, _stage: &mut Stage<H>, events: &[surfaces::CaptureEvent]) {
         for e in events {
             match e {
-                surfaces::CaptureEvent::Done { frame, damage, time_ns, .. } => {
+                surfaces::CaptureEvent::Done {
+                    frame,
+                    damage,
+                    time_ns,
+                    ..
+                } => {
                     self.stats.captures_done += 1;
-                    // Transforms are not built yet: always normal.
-                    self.comp.capture_done(comp::CaptureFrameId(*frame), damage, Duration::from_nanos(*time_ns), comp::Transform::Normal);
+                    self.comp.capture_done(
+                        comp::CaptureFrameId(*frame),
+                        damage,
+                        Duration::from_nanos(*time_ns),
+                        comp::Transform::Normal,
+                    );
                 }
                 surfaces::CaptureEvent::Failed { frame, reason } => {
                     self.stats.captures_failed += 1;
                     let reason = match reason {
-                        surfaces::CaptureFailure::BufferConstraints => comp::CaptureFailure::BufferConstraints,
+                        surfaces::CaptureFailure::BufferConstraints => {
+                            comp::CaptureFailure::BufferConstraints
+                        }
                         surfaces::CaptureFailure::Stopped => comp::CaptureFailure::Stopped,
                         surfaces::CaptureFailure::Unknown => comp::CaptureFailure::Unknown,
                     };
-                    self.comp.capture_failed(comp::CaptureFrameId(*frame), reason);
+                    self.comp
+                        .capture_failed(comp::CaptureFrameId(*frame), reason);
                 }
             }
         }
@@ -1899,7 +2413,16 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.stats.surfaces.entry(surface).or_default().frames += 1;
                     self.comp.frame_done(SurfaceId(surface), time_ms);
                 }
-                SurfaceEvent::Presented { surface, through, output, time_ns, refresh_ns, variable_refresh, seq, flags } => {
+                SurfaceEvent::Presented {
+                    surface,
+                    through,
+                    output,
+                    time_ns,
+                    refresh_ns,
+                    variable_refresh,
+                    seq,
+                    flags,
+                } => {
                     self.stats.presented += 1;
                     let info = comp::PresentInfo {
                         output: self.outputs.get(output).copied().unwrap_or(OutputId(0)),
@@ -1909,32 +2432,50 @@ impl<H: Host> StageExtension<H> for Programs {
                         seq,
                         flags: comp::PresentFlags::from_bits(flags),
                     };
-                    self.comp.presented(SurfaceId(surface), CommitSerial(through), &info);
+                    self.comp
+                        .presented(SurfaceId(surface), CommitSerial(through), &info);
                 }
                 SurfaceEvent::Discarded { surface, through } => {
                     self.stats.discarded += 1;
-                    self.comp.discarded(SurfaceId(surface), CommitSerial(through));
+                    self.comp
+                        .discarded(SurfaceId(surface), CommitSerial(through));
                 }
-                // A window covers an output exactly (or no longer does): while it does, its dmabuf
-                // feedback offers the primary plane's formats first, flagged scan-out, so the
-                // program can allocate buffers the plane takes (the Compositor keeps only those the
-                // Stage also samples, B-07); then the default feedback again.
-                SurfaceEvent::Scanout { surface, output, candidate } => {
+                SurfaceEvent::Scanout {
+                    surface,
+                    output,
+                    candidate,
+                } => {
                     let tranches = candidate
                         .then(|| stage.host().scanout_tranche(output))
                         .flatten()
-                        .map(|t| vec![comp::DmabufTranche { target_device: t.device, scanout: true, formats: t.formats.into_iter().collect() }]);
-                    let _ = self.comp.set_surface_dmabuf_feedback(SurfaceId(surface), tranches);
+                        .map(|t| {
+                            vec![comp::DmabufTranche {
+                                target_device: t.device,
+                                scanout: true,
+                                formats: t.formats.into_iter().collect(),
+                            }]
+                        });
+                    let _ = self
+                        .comp
+                        .set_surface_dmabuf_feedback(SurfaceId(surface), tranches);
                 }
-                // The outputs that show a window changed, or the scale its program should draw at
-                // (stage DR-48): `wl_surface.enter`/`leave` per output, and the preferred scale
-                // (fractional where the program takes it), kept while it is on no output.
-                SurfaceEvent::WindowOutputs { window, outputs, scale_120 } => {
+                SurfaceEvent::WindowOutputs {
+                    window,
+                    outputs,
+                    scale_120,
+                } => {
                     if let Some(&root) = self.by_stage.get(&window) {
-                        let on: Vec<OutputId> = self.outputs.iter().enumerate().filter(|&(i, _)| i < 32 && outputs & (1 << i) != 0).map(|(_, &o)| o).collect();
+                        let on: Vec<OutputId> = self
+                            .outputs
+                            .iter()
+                            .enumerate()
+                            .filter(|&(i, _)| i < 32 && outputs & (1 << i) != 0)
+                            .map(|(_, &o)| o)
+                            .collect();
                         self.comp.set_surface_outputs(root, &on);
                         if outputs != 0 {
-                            self.comp.set_surface_scale(root, f64::from(scale_120) / 120.0);
+                            self.comp
+                                .set_surface_scale(root, f64::from(scale_120) / 120.0);
                         }
                     }
                 }
@@ -1954,37 +2495,80 @@ mod tests {
     fn windows_take_their_workspaces_saved_place_else_the_shown_view() {
         let pid = lince_scene::Pid::generate();
         let mut p = Places::new([900.0, 600.0]);
-        p.set_saved(2, vec![("vkcube".into(), [2_900.0, 2_100.0], [500.0, 500.0], pid, lince_scene::PlacementFlags::default())]);
+        p.set_saved(
+            2,
+            vec![(
+                "vkcube".into(),
+                [2_900.0, 2_100.0],
+                [500.0, 500.0],
+                pid,
+                lince_scene::PlacementFlags::default(),
+            )],
+        );
         assert_eq!(p.take_saved(1, Some("vkcube")), None, "another workspace's");
         let taken = p.take_saved(2, Some("vkcube")).expect("its saved place");
-        assert_eq!((taken.1, taken.2, taken.3), ([2_900.0, 2_100.0], [500.0, 500.0], pid));
+        assert_eq!(
+            (taken.1, taken.2, taken.3),
+            ([2_900.0, 2_100.0], [500.0, 500.0], pid)
+        );
         assert_eq!(p.take_saved(2, Some("vkcube")), None, "used once");
         p.give_back(2, taken);
-        assert!(p.take_saved(2, Some("vkcube")).is_some(), "given back by a window that never mapped");
-        assert_eq!(p.take_saved(2, None), None, "a window without an app id has none");
+        assert!(
+            p.take_saved(2, Some("vkcube")).is_some(),
+            "given back by a window that never mapped"
+        );
+        assert_eq!(
+            p.take_saved(2, None),
+            None,
+            "a window without an app id has none"
+        );
         assert_eq!(p.size(), [900.0, 600.0]);
-        // The view's centre, then a step on for each window while the view stays within a step.
         assert_eq!(p.at_view(0, [100.0, 50.0]), [100.0, 50.0]);
         assert_eq!(p.at_view(0, [100.0, 50.0]), [132.0, 82.0]);
-        assert_eq!(p.at_view(0, [110.0, 40.0]), [164.0, 114.0], "the view barely moved");
-        assert_eq!(p.at_view(1, [110.0, 40.0]), [110.0, 40.0], "another workspace starts at its view");
-        assert_eq!(p.at_view(1, [900.0, 40.0]), [900.0, 40.0], "the view moved on");
+        assert_eq!(
+            p.at_view(0, [110.0, 40.0]),
+            [164.0, 114.0],
+            "the view barely moved"
+        );
+        assert_eq!(
+            p.at_view(1, [110.0, 40.0]),
+            [110.0, 40.0],
+            "another workspace starts at its view"
+        );
+        assert_eq!(
+            p.at_view(1, [900.0, 40.0]),
+            [900.0, 40.0],
+            "the view moved on"
+        );
         for _ in 1..CASCADE_MAX {
             p.at_view(1, [900.0, 40.0]);
         }
-        assert_eq!(p.at_view(1, [900.0, 40.0]), [900.0, 40.0], "after eight, from the centre again");
+        assert_eq!(
+            p.at_view(1, [900.0, 40.0]),
+            [900.0, 40.0],
+            "after eight, from the centre again"
+        );
     }
 
     #[test]
     fn a_window_tree_is_in_the_frames_space() {
-        let s = |id: u64, offset: [i32; 2], size: [i32; 2]| comp::WindowSurface { surface: SurfaceId(id), offset, size };
-        // A toplevel 952 × 646 with shadows around a 900 × 600 frame, and a popup.
+        let s = |id: u64, offset: [i32; 2], size: [i32; 2]| comp::WindowSurface {
+            surface: SurfaceId(id),
+            offset,
+            size,
+        };
         let entries = [s(1, [0, 0], [952, 646]), s(2, [126, 223], [200, 300])];
         let (size, tree) = window_tree(&entries, Some(comp::Rect::new(26, 23, 900, 600)));
         assert_eq!(size, [900.0, 600.0]);
-        assert_eq!(tree[0], TreeSurface { surface: 1, offset: [-26.0, -23.0], size: [952.0, 646.0] });
+        assert_eq!(
+            tree[0],
+            TreeSurface {
+                surface: 1,
+                offset: [-26.0, -23.0],
+                size: [952.0, 646.0]
+            }
+        );
         assert_eq!(tree[1].offset, [100.0, 200.0]);
-        // Without a frame, the root surface is the frame.
         let (size, tree) = window_tree(&entries[..1], None);
         assert_eq!(size, [952.0, 646.0]);
         assert_eq!(tree[0].offset, [0.0, 0.0]);
@@ -1992,11 +2576,16 @@ mod tests {
 
     #[test]
     fn the_stages_local_point_is_the_frames() {
-        // Shadows of 26 × 23 px around the frame: the box's (100, 50) is the root surface's
-        // (126, 73).
-        assert_eq!(root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 900, 600))), [126.0, 73.0]);
+        assert_eq!(
+            root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 900, 600))),
+            [126.0, 73.0]
+        );
         assert_eq!(root_point([100.0, 50.0], None), [100.0, 50.0]);
-        assert_eq!(root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 0, 0))), [100.0, 50.0], "an empty frame is no frame");
+        assert_eq!(
+            root_point([100.0, 50.0], Some(comp::Rect::new(26, 23, 0, 0))),
+            [100.0, 50.0],
+            "an empty frame is no frame"
+        );
     }
 
     #[test]
@@ -2008,39 +2597,101 @@ mod tests {
         std::fs::create_dir(dir.path().join("sub")).expect("a sub-folder");
         std::fs::write(dir.path().join("sub/b.txt"), b"b").expect("a file");
         let grants = FileGrants::with_data_folder(dir.path().join("data"));
-        let file_token = grants.mint(&file, Mode::Read, Scope::File, Origin::Dropped, false).expect("a file grant");
-        let folder_token = grants.mint(dir.path(), Mode::Read, Scope::Folder, Origin::Dropped, false).expect("a folder grant");
+        let file_token = grants
+            .mint(&file, Mode::Read, Scope::File, Origin::Dropped, false)
+            .expect("a file grant");
+        let folder_token = grants
+            .mint(
+                dir.path(),
+                Mode::Read,
+                Scope::Folder,
+                Origin::Dropped,
+                false,
+            )
+            .expect("a folder grant");
         let canonical = file.canonicalize().expect("canonical");
         let offer = [
-            lince_wire::DragData { mime: "text/plain;charset=utf-8".into(), data: lince_wire::DragBytes::Bytes(Arc::from(&b"a card's text"[..])) },
-            lince_wire::DragData { mime: "text/uri-list".into(), data: lince_wire::DragBytes::Grant(file_token.source("").into()) },
+            lince_wire::DragData {
+                mime: "text/plain;charset=utf-8".into(),
+                data: lince_wire::DragBytes::Bytes(Arc::from(&b"a card's text"[..])),
+            },
+            lince_wire::DragData {
+                mime: "text/uri-list".into(),
+                data: lince_wire::DragBytes::Grant(file_token.source("").into()),
+            },
         ];
-        // A card's text: its bytes.
-        assert_eq!(canvas_bytes(&offer, "text/plain;charset=utf-8", None).as_deref(), Some(&b"a card's text"[..]));
-        // A granted file: its file:// URI, as a URI list, only once the grants are known.
+        assert_eq!(
+            canvas_bytes(&offer, "text/plain;charset=utf-8", None).as_deref(),
+            Some(&b"a card's text"[..])
+        );
         let uri = canvas_bytes(&offer, "text/uri-list", Some(&grants)).expect("the file's URI");
-        assert_eq!(String::from_utf8(uri).expect("text"), format!("file://{}\r\n", canonical.display().to_string().replace(' ', "%20")));
-        assert_eq!(canvas_bytes(&offer, "text/uri-list", None), None, "no grants, no URI");
+        assert_eq!(
+            String::from_utf8(uri).expect("text"),
+            format!(
+                "file://{}\r\n",
+                canonical.display().to_string().replace(' ', "%20")
+            )
+        );
+        assert_eq!(
+            canvas_bytes(&offer, "text/uri-list", None),
+            None,
+            "no grants, no URI"
+        );
         assert!(canvas_offerable(&offer[1], true) && !canvas_offerable(&offer[1], false));
-        // A path inside a granted folder, and nothing outside it.
-        assert!(grant_uri(&grants, &folder_token.source("sub/b.txt")).is_some_and(|u| u.ends_with("/sub/b.txt")));
+        assert!(
+            grant_uri(&grants, &folder_token.source("sub/b.txt"))
+                .is_some_and(|u| u.ends_with("/sub/b.txt"))
+        );
         assert_eq!(grant_uri(&grants, &folder_token.source("../x")), None);
-        assert_eq!(grant_uri(&grants, &file_token.source("sub/b.txt")), None, "a file grant has no inside");
-        assert_eq!(grant_uri(&grants, "file:00000000000000000000000000000000"), None, "an unknown token");
+        assert_eq!(
+            grant_uri(&grants, &file_token.source("sub/b.txt")),
+            None,
+            "a file grant has no inside"
+        );
+        assert_eq!(
+            grant_uri(&grants, "file:00000000000000000000000000000000"),
+            None,
+            "an unknown token"
+        );
     }
 
     #[test]
     fn a_confinement_is_given_in_the_windows_space() {
         let frame = Some(comp::Rect::new(26, 23, 900, 600));
-        let region = |rects: &[comp::Rect]| comp::Region { ops: rects.iter().map(|r| comp::RegionOp::Add(*r)).collect() };
-        // On the root surface (952 × 646, the frame at (26, 23)): minus the frame's offset.
-        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(100, 50, 200, 200)])), [0, 0], [952, 646], frame), vec![[74.0, 27.0, 200.0, 200.0]]);
-        // No region: the whole surface, shadows included.
-        assert_eq!(confine_region(None, [0, 0], [952, 646], frame), vec![[-26.0, -23.0, 952.0, 646.0]]);
-        // On a subsurface at (40, 60) of the root: plus its offset; what lies outside it is cut.
-        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(-10, 0, 50, 20)])), [40, 60], [320, 240], frame), vec![[14.0, 37.0, 40.0, 20.0]]);
-        // A region wholly outside its surface leaves the surface, never "the whole window".
-        assert_eq!(confine_region(Some(&region(&[comp::Rect::new(500, 500, 10, 10)])), [0, 0], [100, 100], None), vec![[0.0, 0.0, 100.0, 100.0]]);
+        let region = |rects: &[comp::Rect]| comp::Region {
+            ops: rects.iter().map(|r| comp::RegionOp::Add(*r)).collect(),
+        };
+        assert_eq!(
+            confine_region(
+                Some(&region(&[comp::Rect::new(100, 50, 200, 200)])),
+                [0, 0],
+                [952, 646],
+                frame
+            ),
+            vec![[74.0, 27.0, 200.0, 200.0]]
+        );
+        assert_eq!(
+            confine_region(None, [0, 0], [952, 646], frame),
+            vec![[-26.0, -23.0, 952.0, 646.0]]
+        );
+        assert_eq!(
+            confine_region(
+                Some(&region(&[comp::Rect::new(-10, 0, 50, 20)])),
+                [40, 60],
+                [320, 240],
+                frame
+            ),
+            vec![[14.0, 37.0, 40.0, 20.0]]
+        );
+        assert_eq!(
+            confine_region(
+                Some(&region(&[comp::Rect::new(500, 500, 10, 10)])),
+                [0, 0],
+                [100, 100],
+                None
+            ),
+            vec![[0.0, 0.0, 100.0, 100.0]]
+        );
     }
 
     /// The whole path of a press on a program window: the real Stage on its null host with the
@@ -2048,23 +2699,30 @@ mod tests {
     /// surface (client-side shadows). A press on a known pixel must reach the program at the
     /// surface point under it.
     mod end_to_end {
+        use crate::programs::{Places, Programs};
         use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
         use lince_stage::host::headless::HeadlessOutput;
         use lince_stage::stage::PointerCtl;
         use lince_stage::stage::proto::StageCtl;
-        use crate::programs::{Places, Programs};
         use std::os::fd::AsFd;
         use std::os::unix::net::UnixStream;
         use std::time::{Duration, Instant};
         use wayland_client::protocol::{
-            wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
+            wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
+            wl_data_source, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool,
+            wl_surface,
         };
         use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
-        // The unstable protocols come with the Stage's features of wayland-protocols (its nested
-        // host locks the parent's pointer).
-        use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
-        use wayland_protocols::wp::primary_selection::zv1::client::{zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1, zwp_primary_selection_offer_v1, zwp_primary_selection_source_v1};
-        use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
+        use wayland_protocols::wp::pointer_constraints::zv1::client::{
+            zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+        };
+        use wayland_protocols::wp::primary_selection::zv1::client::{
+            zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
+            zwp_primary_selection_offer_v1, zwp_primary_selection_source_v1,
+        };
+        use wayland_protocols::wp::relative_pointer::zv1::client::{
+            zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
+        };
         use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
         #[derive(Default)]
@@ -2111,33 +2769,74 @@ mod tests {
             selection: Option<wl_data_offer::WlDataOffer>,
             /// The primary selection: its manager, the offer the program is told of and the types
             /// that offer names.
-            primary_manager: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
+            primary_manager:
+                Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
             primary: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
             primary_offered: Vec<String>,
         }
 
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
-            fn event(p: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-                if let xdg_toplevel::Event::Configure { width, height, states } = event {
+            fn event(
+                p: &mut Self,
+                _: &xdg_toplevel::XdgToplevel,
+                event: xdg_toplevel::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+                if let xdg_toplevel::Event::Configure {
+                    width,
+                    height,
+                    states,
+                } = event
+                {
                     p.sizes.push((width, height));
-                    p.states.push(states.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect());
+                    p.states.push(
+                        states
+                            .chunks_exact(4)
+                            .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
+                            .collect(),
+                    );
                 }
             }
         }
 
         impl Dispatch<wl_registry::WlRegistry, ()> for Program {
-            fn event(p: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-                if let wl_registry::Event::Global { name, interface, version } = event {
+            fn event(
+                p: &mut Self,
+                registry: &wl_registry::WlRegistry,
+                event: wl_registry::Event,
+                _: &(),
+                _: &Connection,
+                qh: &QueueHandle<Self>,
+            ) {
+                if let wl_registry::Event::Global {
+                    name,
+                    interface,
+                    version,
+                } = event
+                {
                     match interface.as_str() {
-                        "wl_compositor" => p.compositor = Some(registry.bind(name, version.min(4), qh, ())),
+                        "wl_compositor" => {
+                            p.compositor = Some(registry.bind(name, version.min(4), qh, ()))
+                        }
                         "wl_shm" => p.shm = Some(registry.bind(name, 1, qh, ())),
-                        // Version 2: the tiled states.
-                        "xdg_wm_base" => p.wm_base = Some(registry.bind(name, version.min(2), qh, ())),
+                        "xdg_wm_base" => {
+                            p.wm_base = Some(registry.bind(name, version.min(2), qh, ()))
+                        }
                         "wl_seat" => p.seat = Some(registry.bind(name, version.min(5), qh, ())),
-                        "zwp_relative_pointer_manager_v1" => p.relative_manager = Some(registry.bind(name, 1, qh, ())),
-                        "zwp_pointer_constraints_v1" => p.constraints = Some(registry.bind(name, 1, qh, ())),
-                        "wl_data_device_manager" => p.ddm = Some(registry.bind(name, version.min(3), qh, ())),
-                        "zwp_primary_selection_device_manager_v1" => p.primary_manager = Some(registry.bind(name, 1, qh, ())),
+                        "zwp_relative_pointer_manager_v1" => {
+                            p.relative_manager = Some(registry.bind(name, 1, qh, ()))
+                        }
+                        "zwp_pointer_constraints_v1" => {
+                            p.constraints = Some(registry.bind(name, 1, qh, ()))
+                        }
+                        "wl_data_device_manager" => {
+                            p.ddm = Some(registry.bind(name, version.min(3), qh, ()))
+                        }
+                        "zwp_primary_selection_device_manager_v1" => {
+                            p.primary_manager = Some(registry.bind(name, 1, qh, ()))
+                        }
                         _ => {}
                     }
                 }
@@ -2145,7 +2844,14 @@ mod tests {
         }
 
         impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Program {
-            fn event(p: &mut Self, base: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                base: &xdg_wm_base::XdgWmBase,
+                event: xdg_wm_base::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let xdg_wm_base::Event::Ping { serial } = event {
                     p.pings.push(serial);
                     if !p.ignore_pings {
@@ -2156,7 +2862,14 @@ mod tests {
         }
 
         impl Dispatch<xdg_surface::XdgSurface, ()> for Program {
-            fn event(p: &mut Self, _: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &xdg_surface::XdgSurface,
+                event: xdg_surface::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let xdg_surface::Event::Configure { serial } = event {
                     p.configure = Some(serial);
                 }
@@ -2164,15 +2877,36 @@ mod tests {
         }
 
         impl Dispatch<wl_pointer::WlPointer, ()> for Program {
-            fn event(p: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &wl_pointer::WlPointer,
+                event: wl_pointer::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 match event {
                     wl_pointer::Event::Motion { .. } => p.motions += 1,
                     wl_pointer::Event::Leave { .. } => p.leaves += 1,
                     _ => {}
                 }
                 match event {
-                    wl_pointer::Event::Enter { surface_x, surface_y, .. } | wl_pointer::Event::Motion { surface_x, surface_y, .. } => p.at = Some((surface_x, surface_y)),
-                    wl_pointer::Event::Button { button, serial, state: WEnum::Value(wl_pointer::ButtonState::Pressed), .. } => {
+                    wl_pointer::Event::Enter {
+                        surface_x,
+                        surface_y,
+                        ..
+                    }
+                    | wl_pointer::Event::Motion {
+                        surface_x,
+                        surface_y,
+                        ..
+                    } => p.at = Some((surface_x, surface_y)),
+                    wl_pointer::Event::Button {
+                        button,
+                        serial,
+                        state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                        ..
+                    } => {
                         p.press_serial = Some(serial);
                         if let Some(at) = p.at {
                             p.pressed.push((button, at));
@@ -2196,7 +2930,14 @@ mod tests {
         delegate_noop!(Program: ignore wl_data_device_manager::WlDataDeviceManager);
 
         impl Dispatch<wl_data_offer::WlDataOffer, ()> for Program {
-            fn event(p: &mut Self, _: &wl_data_offer::WlDataOffer, event: wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &wl_data_offer::WlDataOffer,
+                event: wl_data_offer::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let wl_data_offer::Event::Offer { mime_type } = event {
                     p.offered.push(mime_type);
                 }
@@ -2204,9 +2945,20 @@ mod tests {
         }
 
         impl Dispatch<wl_data_device::WlDataDevice, ()> for Program {
-            fn event(p: &mut Self, _: &wl_data_device::WlDataDevice, event: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &wl_data_device::WlDataDevice,
+                event: wl_data_device::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 match event {
-                    wl_data_device::Event::Enter { serial, id: Some(offer), .. } => p.dnd = Some((serial, offer)),
+                    wl_data_device::Event::Enter {
+                        serial,
+                        id: Some(offer),
+                        ..
+                    } => p.dnd = Some((serial, offer)),
                     wl_data_device::Event::Drop => p.dnd_dropped = true,
                     wl_data_device::Event::Selection { id } => p.selection = id,
                     _ => {}
@@ -2219,15 +2971,29 @@ mod tests {
         }
 
         impl Dispatch<wl_data_source::WlDataSource, ()> for Program {
-            fn event(p: &mut Self, _: &wl_data_source::WlDataSource, event: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &wl_data_source::WlDataSource,
+                event: wl_data_source::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 match event {
-                    wl_data_source::Event::Target { mime_type } => p.source_events.push(format!("target:{}", mime_type.unwrap_or_default())),
+                    wl_data_source::Event::Target { mime_type } => p
+                        .source_events
+                        .push(format!("target:{}", mime_type.unwrap_or_default())),
                     wl_data_source::Event::Send { mime_type, fd } => {
                         p.source_events.push(format!("send:{mime_type}"));
                         let mut f = std::fs::File::from(fd);
-                        let _ = std::io::Write::write_all(&mut f, p.send_bytes.as_deref().unwrap_or(b"dropped from a program"));
+                        let _ = std::io::Write::write_all(
+                            &mut f,
+                            p.send_bytes.as_deref().unwrap_or(b"dropped from a program"),
+                        );
                     }
-                    wl_data_source::Event::DndDropPerformed => p.source_events.push("dropped".into()),
+                    wl_data_source::Event::DndDropPerformed => {
+                        p.source_events.push("dropped".into())
+                    }
                     wl_data_source::Event::DndFinished => p.source_events.push("finished".into()),
                     wl_data_source::Event::Cancelled => p.source_events.push("cancelled".into()),
                     _ => {}
@@ -2238,7 +3004,14 @@ mod tests {
         delegate_noop!(Program: ignore zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1);
 
         impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, event: zwp_primary_selection_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
+                event: zwp_primary_selection_device_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let zwp_primary_selection_device_v1::Event::Selection { id } = event {
                     p.primary = id;
                 }
@@ -2250,7 +3023,14 @@ mod tests {
         }
 
         impl Dispatch<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, event: zwp_primary_selection_offer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1,
+                event: zwp_primary_selection_offer_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
                     p.primary_offered.push(mime_type);
                 }
@@ -2258,7 +3038,14 @@ mod tests {
         }
 
         impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, event: zwp_primary_selection_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1,
+                event: zwp_primary_selection_source_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 if let zwp_primary_selection_source_v1::Event::Send { mime_type, fd } = event {
                     p.source_events.push(format!("primary-send:{mime_type}"));
                     let mut f = std::fs::File::from(fd);
@@ -2268,15 +3055,36 @@ mod tests {
         }
 
         impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-                if let zwp_relative_pointer_v1::Event::RelativeMotion { dx, dy, dx_unaccel, dy_unaccel, .. } = event {
+            fn event(
+                p: &mut Self,
+                _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
+                event: zwp_relative_pointer_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+                if let zwp_relative_pointer_v1::Event::RelativeMotion {
+                    dx,
+                    dy,
+                    dx_unaccel,
+                    dy_unaccel,
+                    ..
+                } = event
+                {
                     p.relative.push((dx, dy, dx_unaccel, dy_unaccel));
                 }
             }
         }
 
         impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, event: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &zwp_locked_pointer_v1::ZwpLockedPointerV1,
+                event: zwp_locked_pointer_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 match event {
                     zwp_locked_pointer_v1::Event::Locked => p.locked.push(true),
                     zwp_locked_pointer_v1::Event::Unlocked => p.locked.push(false),
@@ -2286,7 +3094,14 @@ mod tests {
         }
 
         impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for Program {
-            fn event(p: &mut Self, _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1, event: zwp_confined_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+            fn event(
+                p: &mut Self,
+                _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+                event: zwp_confined_pointer_v1::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
                 match event {
                     zwp_confined_pointer_v1::Event::Confined => p.confined.push(true),
                     zwp_confined_pointer_v1::Event::Unconfined => p.confined.push(false),
@@ -2296,7 +3111,11 @@ mod tests {
         }
 
         /// Round trips until `done` holds (the Compositor answers from the Stage's loop).
-        fn until(queue: &mut EventQueue<Program>, p: &mut Program, done: impl Fn(&Program) -> bool) -> bool {
+        fn until(
+            queue: &mut EventQueue<Program>,
+            p: &mut Program,
+            done: impl Fn(&Program) -> bool,
+        ) -> bool {
             let deadline = Instant::now() + Duration::from_secs(10);
             while Instant::now() < deadline {
                 if let Err(e) = queue.roundtrip(p) {
@@ -2325,7 +3144,13 @@ mod tests {
             pointer: wl_pointer::WlPointer,
             /// The glue's list of windows and titles.
             windows: crate::programs::WindowList,
-            _keep: (xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, std::fs::File),
+            _keep: (
+                xdg_surface::XdgSurface,
+                xdg_toplevel::XdgToplevel,
+                wl_shm_pool::WlShmPool,
+                wl_buffer::WlBuffer,
+                std::fs::File,
+            ),
         }
 
         /// `None` without `XDG_RUNTIME_DIR` (the Compositor has nowhere to listen).
@@ -2354,54 +3179,95 @@ mod tests {
 
         /// As [`open_window_with`]; with `not_responding_after`, a pinged program has that long
         /// to answer.
-        fn open_window_cfg(dropping: bool, not_responding_after: Option<Duration>) -> Option<(Opened, Option<Dropping>)> {
+        fn open_window_cfg(
+            dropping: bool,
+            not_responding_after: Option<Duration>,
+        ) -> Option<(Opened, Option<Dropping>)> {
             open_window_full(dropping, not_responding_after, None)
         }
 
         /// As [`open_window_cfg`]; with `fonts`, the Stage's font database (the one a test gives
         /// the Content it runs).
-        fn open_window_full(dropping: bool, not_responding_after: Option<Duration>, fonts: Option<std::sync::Arc<lince_stage::text::font::FontDb>>) -> Option<(Opened, Option<Dropping>)> {
+        fn open_window_full(
+            dropping: bool,
+            not_responding_after: Option<Duration>,
+            fonts: Option<std::sync::Arc<lince_stage::text::font::FontDb>>,
+        ) -> Option<(Opened, Option<Dropping>)> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
                 return None;
             };
             let (stage_ends, content, _dynamics) = lince_wire::channels().expect("rings");
-            // The other ends stay open for the Stage's whole run.
             std::mem::forget(_dynamics);
-            let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
-            let cfg = NullStageConfig { outputs: vec![output], fonts, ..NullStageConfig::default() };
+            let output = HeadlessOutput {
+                name: "N".into(),
+                width: 1_280,
+                height: 720,
+                period_ns: 16_666_667,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            };
+            let cfg = NullStageConfig {
+                outputs: vec![output],
+                fonts,
+                ..NullStageConfig::default()
+            };
             let places = Places::new([900.0, 600.0]);
             let (mut stage, socket, dropping) = if dropping {
                 let data = tempfile::tempdir().expect("a data folder");
-                let table = engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
+                let table =
+                    engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
                 let minted = table.clone();
-                let (stage, grants, ((socket, windows), item)) = spawn_null_with(cfg, stage_ends, move |stage| {
-                    let ws = stage.add_workspace();
-                    let view = stage.add_view(0, ws);
-                    stage.set_camera(view, [0.0, 0.0], 1.0);
-                    let item = stage.add_item(ws, lince_stage::shell::placements::Pose::flat(-545.0, 0.0), [50.0, 50.0, 0.0], 0xFF20_2020, lince_stage::shell::placements::Authority::Authored).expect("an element");
-                    let mut p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
-                    if let Some(after) = not_responding_after {
-                        p.set_not_responding_after(after);
-                    }
-                    let socket = (p.socket(), p.window_list());
-                    // As the Program fills it when the backend opens (`window.rs`).
-                    let _ = p.file_grants().set(minted.clone());
-                    let (mut ext, adder) = crate::adding::Ext::new(Some(p), ws, lince_scene::Pid::NIL, None).expect("the extension");
-                    let minter = crate::grants::Grants::spawn(adder, Box::new(|| {}), None).expect("the grants' thread");
-                    minter.engine_ready(minted);
-                    ext.set_grants(minter);
-                    ((socket, item), ext)
-                })
-                .expect("the null Stage");
-                (stage, (socket, windows), Some(Dropping { item, table, content, grants, _data: data }))
+                let (stage, grants, ((socket, windows), item)) =
+                    spawn_null_with(cfg, stage_ends, move |stage| {
+                        let ws = stage.add_workspace();
+                        let view = stage.add_view(0, ws);
+                        stage.set_camera(view, [0.0, 0.0], 1.0);
+                        let item = stage
+                            .add_item(
+                                ws,
+                                lince_stage::shell::placements::Pose::flat(-545.0, 0.0),
+                                [50.0, 50.0, 0.0],
+                                0xFF20_2020,
+                                lince_stage::shell::placements::Authority::Authored,
+                            )
+                            .expect("an element");
+                        let mut p =
+                            Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                        if let Some(after) = not_responding_after {
+                            p.set_not_responding_after(after);
+                        }
+                        let socket = (p.socket(), p.window_list());
+                        let _ = p.file_grants().set(minted.clone());
+                        let (mut ext, adder) =
+                            crate::adding::Ext::new(Some(p), ws, lince_scene::Pid::NIL, None)
+                                .expect("the extension");
+                        let minter = crate::grants::Grants::spawn(adder, Box::new(|| {}), None)
+                            .expect("the grants' thread");
+                        minter.engine_ready(minted);
+                        ext.set_grants(minter);
+                        ((socket, item), ext)
+                    })
+                    .expect("the null Stage");
+                (
+                    stage,
+                    (socket, windows),
+                    Some(Dropping {
+                        item,
+                        table,
+                        content,
+                        grants,
+                        _data: data,
+                    }),
+                )
             } else {
                 std::mem::forget(content);
                 let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
-                    let mut p = Programs::new(stage, ws, places, false).expect("the Compositor starts");
+                    let mut p =
+                        Programs::new(stage, ws, places, false).expect("the Compositor starts");
                     if let Some(after) = not_responding_after {
                         p.set_not_responding_after(after);
                     }
@@ -2412,20 +3278,37 @@ mod tests {
             };
             let (socket, windows) = socket;
             let socket = socket.expect("a socket");
-            let conn = Connection::from_socket(UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect")).expect("a connection");
+            let conn = Connection::from_socket(
+                UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect"),
+            )
+            .expect("a connection");
             let mut queue = conn.new_event_queue();
             let qh = queue.handle();
             conn.display().get_registry(&qh, ());
             let mut p = Program::default();
-            assert!(until(&mut queue, &mut p, |p| p.compositor.is_some() && p.shm.is_some() && p.wm_base.is_some() && p.seat.is_some()), "globals");
-            let (Some(compositor), Some(wm_base), Some(shm), Some(seat)) = (p.compositor.clone(), p.wm_base.clone(), p.shm.clone(), p.seat.clone()) else {
+            assert!(
+                until(&mut queue, &mut p, |p| p.compositor.is_some()
+                    && p.shm.is_some()
+                    && p.wm_base.is_some()
+                    && p.seat.is_some()),
+                "globals"
+            );
+            let (Some(compositor), Some(wm_base), Some(shm), Some(seat)) = (
+                p.compositor.clone(),
+                p.wm_base.clone(),
+                p.shm.clone(),
+                p.seat.clone(),
+            ) else {
                 panic!("globals")
             };
             let surface = compositor.create_surface(&qh, ());
             let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
             let toplevel = xdg.get_toplevel(&qh, ());
             surface.commit();
-            assert!(until(&mut queue, &mut p, |p| p.configure.is_some()), "a configure");
+            assert!(
+                until(&mut queue, &mut p, |p| p.configure.is_some()),
+                "a configure"
+            );
             xdg.ack_configure(p.configure.unwrap_or_default());
             xdg.set_window_geometry(26, 23, 900, 600);
             let (w, h) = (952, 646);
@@ -2437,22 +3320,55 @@ mod tests {
             surface.damage_buffer(0, 0, w, h);
             surface.commit();
             let pointer = seat.get_pointer(&qh, ());
-            // The Stage shows the window: one visible row more than the element, if any.
             let rows = 1 + usize::from(dropping.is_some());
             let deadline = Instant::now() + Duration::from_secs(10);
-            while stage.probe(0).is_none_or(|v| v.visible.len() < rows) && Instant::now() < deadline {
+            while stage.probe(0).is_none_or(|v| v.visible.len() < rows) && Instant::now() < deadline
+            {
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            Some((Opened { stage, queue, p, qh, surface, pointer, windows, _keep: (xdg, toplevel, pool, buffer, file) }, dropping))
+            Some((
+                Opened {
+                    stage,
+                    queue,
+                    p,
+                    qh,
+                    surface,
+                    pointer,
+                    windows,
+                    _keep: (xdg, toplevel, pool, buffer, file),
+                },
+                dropping,
+            ))
         }
 
         #[test]
         fn a_press_reaches_the_surface_point_under_it() {
-            let Some(Opened { mut stage, mut queue, mut p, .. }) = open_window() else { return };
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the press reached the program");
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| !p.pressed.is_empty()),
+                "the press reached the program"
+            );
             assert_eq!(p.pressed[0], (lince_wire::button::LEFT, (126.0, 73.0)));
             drop(queue);
             let _ = stage.stop();
@@ -2464,46 +3380,135 @@ mod tests {
         /// again.
         #[test]
         fn a_game_locks_the_pointer_and_reads_relative_motion_until_the_keyboard_leaves() {
-            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep, .. }) = open_window() else { return };
-            let (Some(relative), Some(constraints)) = (p.relative_manager.clone(), p.constraints.clone()) else { panic!("relative pointer and constraints offered") };
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                pointer,
+                _keep,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let (Some(relative), Some(constraints)) =
+                (p.relative_manager.clone(), p.constraints.clone())
+            else {
+                panic!("relative pointer and constraints offered")
+            };
             let _relative = relative.get_relative_pointer(&pointer, &qh, ());
-            // The pointer over the window and a click: the window has the pointer and the keyboard.
             let at = [290.0, 110.0];
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the click reached the program");
-            let _lock = constraints.lock_pointer(&surface, &pointer, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ());
-            assert!(until(&mut queue, &mut p, |p| p.locked == [true]), "the lock is active: {:?}", p.locked);
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| !p.pressed.is_empty()),
+                "the click reached the program"
+            );
+            let _lock = constraints.lock_pointer(
+                &surface,
+                &pointer,
+                None,
+                zwp_pointer_constraints_v1::Lifetime::Persistent,
+                &qh,
+                (),
+            );
+            assert!(
+                until(&mut queue, &mut p, |p| p.locked == [true]),
+                "the lock is active: {:?}",
+                p.locked
+            );
             let motions = p.motions;
-            // Device motion far across the output: all of it reaches the program, the cursor stays.
-            // (Values a wl_fixed holds exactly: it has 1/256 steps.)
             for k in 0..10 {
                 let d = [5.0 + f64::from(k), -3.0];
-                stage.send(StageCtl::Pointer { output: 0, pos: [600.0 + 5.0 * f64::from(k), 400.0], kind: PointerCtl::Relative { delta: d, unaccel: [d[0] * 0.75, -2.0] } });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [600.0 + 5.0 * f64::from(k), 400.0],
+                    kind: PointerCtl::Relative {
+                        delta: d,
+                        unaccel: [d[0] * 0.75, -2.0],
+                    },
+                });
             }
-            assert!(until(&mut queue, &mut p, |p| p.relative.len() == 10), "every relative motion: {:?}", p.relative);
+            assert!(
+                until(&mut queue, &mut p, |p| p.relative.len() == 10),
+                "every relative motion: {:?}",
+                p.relative
+            );
             assert_eq!(p.relative[0], (5.0, -3.0, 3.75, -2.0));
             assert_eq!(p.relative[9], (14.0, -3.0, 10.5, -2.0));
-            assert_eq!(p.motions, motions, "the cursor stays: no motion under the lock");
-            // Clicks and the wheel under the lock, the host's pointer a pixel off (a parent's
-            // motion before its own lock holds): they reach the game, and the motion the glue
-            // sends before each of them does not (the Compositor's I-11).
+            assert_eq!(
+                p.motions, motions,
+                "the cursor stays: no motion under the lock"
+            );
             let pressed = p.pressed.len();
             for _ in 0..3 {
-                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-                stage.send(StageCtl::Pointer { output: 0, pos: [291.0, 110.0], kind: PointerCtl::Wheel { steps: [0.0, 1.0] } });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [291.0, 110.0],
+                    kind: PointerCtl::Press {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [291.0, 110.0],
+                    kind: PointerCtl::Release {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [291.0, 110.0],
+                    kind: PointerCtl::Wheel { steps: [0.0, 1.0] },
+                });
             }
-            assert!(until(&mut queue, &mut p, |p| p.pressed.len() == pressed + 3), "the clicks reached the game: {:?}", p.pressed);
-            assert_eq!(p.motions, motions, "no motion under the lock across clicks and the wheel");
+            assert!(
+                until(&mut queue, &mut p, |p| p.pressed.len() == pressed + 3),
+                "the clicks reached the game: {:?}",
+                p.pressed
+            );
+            assert_eq!(
+                p.motions, motions,
+                "no motion under the lock across clicks and the wheel"
+            );
             assert_eq!(p.locked, [true], "the lock holds");
-            // The keyboard goes to native content (a binding of the Stage): the pointer is free.
             stage.send(StageCtl::Focus { item: 7 });
-            assert!(until(&mut queue, &mut p, |p| p.locked == [true, false]), "the lock ended: {:?}", p.locked);
-            // The cursor moves again: device motion to another point of the window is a motion there.
-            stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 120.0], kind: PointerCtl::Relative { delta: [10.0, 10.0], unaccel: [10.0, 10.0] } });
-            assert!(until(&mut queue, &mut p, |p| p.motions > motions), "the cursor moves");
+            assert!(
+                until(&mut queue, &mut p, |p| p.locked == [true, false]),
+                "the lock ended: {:?}",
+                p.locked
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [300.0, 120.0],
+                kind: PointerCtl::Relative {
+                    delta: [10.0, 10.0],
+                    unaccel: [10.0, 10.0],
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.motions > motions),
+                "the cursor moves"
+            );
             assert_eq!(p.at, Some((136.0, 83.0)));
             drop(queue);
             let _ = stage.stop();
@@ -2513,22 +3518,76 @@ mod tests {
         /// clamped by the Stage in the window's space.
         #[test]
         fn a_confined_pointer_stays_in_its_region() {
-            let Some(Opened { mut stage, mut queue, mut p, qh, surface, pointer, _keep, .. }) = open_window() else { return };
-            let (Some(compositor), Some(constraints)) = (p.compositor.clone(), p.constraints.clone()) else { panic!("constraints offered") };
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                pointer,
+                _keep,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let (Some(compositor), Some(constraints)) =
+                (p.compositor.clone(), p.constraints.clone())
+            else {
+                panic!("constraints offered")
+            };
             let at = [290.0, 110.0];
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| !p.pressed.is_empty()), "the click reached the program");
-            // Confined to the surface's (100, 50)–(300, 250): the pointer at (126, 73) is inside.
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| !p.pressed.is_empty()),
+                "the click reached the program"
+            );
             let region = compositor.create_region(&qh, ());
             region.add(100, 50, 200, 200);
-            let _confine = constraints.confine_pointer(&surface, &pointer, Some(&region), zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ());
-            assert!(until(&mut queue, &mut p, |p| p.confined == [true]), "the confinement is active: {:?}", p.confined);
-            // Device motion far to the right and down: the cursor stops at the region's corner,
-            // half a unit inside (the surface's (299.5, 249.5)).
-            stage.send(StageCtl::Pointer { output: 0, pos: [900.0, 600.0], kind: PointerCtl::Relative { delta: [610.0, 490.0], unaccel: [610.0, 490.0] } });
-            assert!(until(&mut queue, &mut p, |p| p.at.is_some_and(|a| a.0 > 200.0)), "the cursor moved to the edge: {:?}", p.at);
+            let _confine = constraints.confine_pointer(
+                &surface,
+                &pointer,
+                Some(&region),
+                zwp_pointer_constraints_v1::Lifetime::Persistent,
+                &qh,
+                (),
+            );
+            assert!(
+                until(&mut queue, &mut p, |p| p.confined == [true]),
+                "the confinement is active: {:?}",
+                p.confined
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [900.0, 600.0],
+                kind: PointerCtl::Relative {
+                    delta: [610.0, 490.0],
+                    unaccel: [610.0, 490.0],
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.at.is_some_and(|a| a.0 > 200.0)),
+                "the cursor moved to the edge: {:?}",
+                p.at
+            );
             assert_eq!(p.at, Some((299.5, 249.5)));
             drop(queue);
             let _ = stage.stop();
@@ -2537,13 +3596,38 @@ mod tests {
         /// The pointer leaving a window for the canvas is the program's `leave` (DS-40), once.
         #[test]
         fn a_program_hears_the_pointer_leave_for_the_canvas() {
-            let Some(Opened { mut stage, mut queue, mut p, .. }) = open_window() else { return };
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
-            assert!(until(&mut queue, &mut p, |p| p.at.is_some()), "the pointer entered");
-            // Left of the window (device x < 190): the canvas.
-            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: [90.0, 380.0], kind: PointerCtl::Motion });
-            assert!(until(&mut queue, &mut p, |p| p.leaves > 0), "the program heard the pointer leave");
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Motion,
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.at.is_some()),
+                "the pointer entered"
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [100.0, 360.0],
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [90.0, 380.0],
+                kind: PointerCtl::Motion,
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.leaves > 0),
+                "the program heard the pointer leave"
+            );
             assert!(queue.roundtrip(&mut p).is_ok());
             assert_eq!(p.leaves, 1, "once");
             drop(queue);
@@ -2554,26 +3638,87 @@ mod tests {
         /// which takes text, the drop is read from the program on a worker and finished.
         #[test]
         fn a_programs_drag_drops_on_the_canvas() {
-            let Some(Opened { mut stage, mut queue, mut p, qh, surface, _keep, .. }) = open_window() else { return };
-            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let Some(Opened {
+                mut stage,
+                mut queue,
+                mut p,
+                qh,
+                surface,
+                _keep,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else {
+                panic!("a data device manager")
+            };
             let device = ddm.get_data_device(&seat, &qh, ());
             let at = [290.0, 110.0];
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.press_serial.is_some()), "the press reached the program");
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.press_serial.is_some()),
+                "the press reached the program"
+            );
             let source = ddm.create_data_source(&qh, ());
             source.offer("text/plain;charset=utf-8".into());
             source.set_actions(wl_data_device_manager::DndAction::Copy);
-            device.start_drag(Some(&source), &surface, None, p.press_serial.unwrap_or_default());
-            // Once the Compositor has the drag, the Stage is in its drag mode.
+            device.start_drag(
+                Some(&source),
+                &surface,
+                None,
+                p.press_serial.unwrap_or_default(),
+            );
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Over the canvas, left of the window (device x < 190): the canvas takes the text.
-            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Motion });
-            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "target:text/plain;charset=utf-8")), "the canvas accepts: {:?}", p.source_events);
-            stage.send(StageCtl::Pointer { output: 0, pos: [100.0, 360.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "finished")), "the drop was read and finished: {:?}", p.source_events);
-            let order: Vec<&str> = p.source_events.iter().map(String::as_str).filter(|e| !e.starts_with("target")).collect();
-            assert_eq!(order, ["dropped", "send:text/plain;charset=utf-8", "finished"]);
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [100.0, 360.0],
+                kind: PointerCtl::Motion,
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .source_events
+                    .iter()
+                    .any(|e| e == "target:text/plain;charset=utf-8")),
+                "the canvas accepts: {:?}",
+                p.source_events
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [100.0, 360.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .source_events
+                    .iter()
+                    .any(|e| e == "finished")),
+                "the drop was read and finished: {:?}",
+                p.source_events
+            );
+            let order: Vec<&str> = p
+                .source_events
+                .iter()
+                .map(String::as_str)
+                .filter(|e| !e.starts_with("target"))
+                .collect();
+            assert_eq!(
+                order,
+                ["dropped", "send:text/plain;charset=utf-8", "finished"]
+            );
             drop(queue);
             let _ = stage.stop();
         }
@@ -2582,7 +3727,18 @@ mod tests {
         /// with its number until its program names it, then with its title; empty once it goes.
         #[test]
         fn the_window_list_follows_titles_and_unmapping() {
-            let Some(Opened { stage, mut queue, mut p, surface, windows, _keep, .. }) = open_window() else { return };
+            let Some(Opened {
+                stage,
+                mut queue,
+                mut p,
+                surface,
+                windows,
+                _keep,
+                ..
+            }) = open_window()
+            else {
+                return;
+            };
             let (tx, rx) = std::sync::mpsc::channel();
             windows.connect(Box::new(move |list| {
                 let _ = tx.send(list.iter().map(|(_, t)| t.to_string()).collect::<Vec<_>>());
@@ -2603,7 +3759,10 @@ mod tests {
                 eprintln!("heard {last:?}");
                 false
             };
-            assert!(heard(&|l| l.len() == 1 && l[0].starts_with("Window ")), "the shown window, by its number");
+            assert!(
+                heard(&|l| l.len() == 1 && l[0].starts_with("Window ")),
+                "the shown window, by its number"
+            );
             let (xdg, toplevel, ..) = &_keep;
             toplevel.set_title("Notes".into());
             surface.commit();
@@ -2632,33 +3791,70 @@ mod tests {
             let (stage_ends, content, dynamics) = lince_wire::channels().expect("rings");
             std::mem::forget(content);
             std::mem::forget(dynamics);
-            let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
-            let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
+            let output = HeadlessOutput {
+                name: "N".into(),
+                width: 1_280,
+                height: 720,
+                period_ns: 16_666_667,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            };
+            let cfg = NullStageConfig {
+                outputs: vec![output],
+                ..NullStageConfig::default()
+            };
             let pid = lince_scene::Pid::generate();
-            let (mut stage, _grants, (socket, notes)) = spawn_null_with(cfg, stage_ends, move |stage| {
-                let graph = stage.add_workspace();
-                let view = stage.add_view(0, graph);
-                stage.set_camera(view, [3_000.0, 2_000.0], 1.0);
-                let notes = stage.add_workspace();
-                stage.set_workspace_camera(notes, [0.0, 0.0], 1.0);
-                let mut places = Places::new([900.0, 600.0]);
-                places.set_saved(notes, vec![("lince.places".into(), [300.0, 100.0], [400.0, 300.0], pid, lince_scene::PlacementFlags::default())]);
-                let p = Programs::new(stage, graph, places, false).expect("the Compositor starts");
-                ((p.socket().expect("a socket"), notes), p)
-            })
-            .expect("the null Stage");
-            let conn = Connection::from_socket(UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect")).expect("a connection");
+            let (mut stage, _grants, (socket, notes)) =
+                spawn_null_with(cfg, stage_ends, move |stage| {
+                    let graph = stage.add_workspace();
+                    let view = stage.add_view(0, graph);
+                    stage.set_camera(view, [3_000.0, 2_000.0], 1.0);
+                    let notes = stage.add_workspace();
+                    stage.set_workspace_camera(notes, [0.0, 0.0], 1.0);
+                    let mut places = Places::new([900.0, 600.0]);
+                    places.set_saved(
+                        notes,
+                        vec![(
+                            "lince.places".into(),
+                            [300.0, 100.0],
+                            [400.0, 300.0],
+                            pid,
+                            lince_scene::PlacementFlags::default(),
+                        )],
+                    );
+                    let p =
+                        Programs::new(stage, graph, places, false).expect("the Compositor starts");
+                    ((p.socket().expect("a socket"), notes), p)
+                })
+                .expect("the null Stage");
+            let conn = Connection::from_socket(
+                UnixStream::connect(std::path::Path::new(&runtime).join(&socket)).expect("connect"),
+            )
+            .expect("a connection");
             let mut queue = conn.new_event_queue();
             let qh = queue.handle();
             conn.display().get_registry(&qh, ());
             let mut p = Program::default();
-            assert!(until(&mut queue, &mut p, |p| p.compositor.is_some() && p.shm.is_some() && p.wm_base.is_some() && p.seat.is_some()), "globals");
-            let (Some(compositor), Some(wm_base), Some(shm), Some(seat)) = (p.compositor.clone(), p.wm_base.clone(), p.shm.clone(), p.seat.clone()) else {
+            assert!(
+                until(&mut queue, &mut p, |p| p.compositor.is_some()
+                    && p.shm.is_some()
+                    && p.wm_base.is_some()
+                    && p.seat.is_some()),
+                "globals"
+            );
+            let (Some(compositor), Some(wm_base), Some(shm), Some(seat)) = (
+                p.compositor.clone(),
+                p.wm_base.clone(),
+                p.shm.clone(),
+                p.seat.clone(),
+            ) else {
                 panic!("globals")
             };
-            // A window of `app_id`: configured, then a 952 × 646 buffer with its 900 × 600 frame at
-            // (26, 23); the Stage shows it once `shown` rows are visible.
-            let open = |queue: &mut EventQueue<Program>, p: &mut Program, stage: &mut StageHandle, app_id: Option<&str>, shown: usize| {
+            let open = |queue: &mut EventQueue<Program>,
+                        p: &mut Program,
+                        stage: &mut StageHandle,
+                        app_id: Option<&str>,
+                        shown: usize| {
                 let surface = compositor.create_surface(&qh, ());
                 let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
                 let toplevel = xdg.get_toplevel(&qh, ());
@@ -2679,51 +3875,102 @@ mod tests {
                 surface.damage_buffer(0, 0, w, h);
                 surface.commit();
                 let deadline = Instant::now() + Duration::from_secs(10);
-                while stage.probe(0).is_none_or(|v| v.visible.len() < shown) && Instant::now() < deadline {
+                while stage.probe(0).is_none_or(|v| v.visible.len() < shown)
+                    && Instant::now() < deadline
+                {
                     let _ = queue.roundtrip(p);
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 (surface, xdg, toplevel, pool, buffer, file)
             };
-            // The pointer over `at` until the program hears it there (a motion that comes before the
-            // frame showing a new window has flipped acts on what the screen showed), then a click.
-            let press = |queue: &mut EventQueue<Program>, p: &mut Program, stage: &mut StageHandle, at: [f64; 2]| {
+            let press = |queue: &mut EventQueue<Program>,
+                         p: &mut Program,
+                         stage: &mut StageHandle,
+                         at: [f64; 2]| {
                 let n = p.pressed.len();
                 let deadline = Instant::now() + Duration::from_secs(10);
                 p.at = None;
                 while p.at.is_none() && Instant::now() < deadline {
-                    stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+                    stage.send(StageCtl::Pointer {
+                        output: 0,
+                        pos: at,
+                        kind: PointerCtl::Motion,
+                    });
                     let _ = queue.roundtrip(p);
                     std::thread::sleep(Duration::from_millis(20));
                     let _ = queue.roundtrip(p);
                 }
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-                assert!(until(queue, p, |p| p.pressed.len() > n), "the press at {at:?} reached a window");
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Press {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Release {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                assert!(
+                    until(queue, p, |p| p.pressed.len() > n),
+                    "the press at {at:?} reached a window"
+                );
                 p.pressed[n]
             };
-            // At the shown view's centre.
             let _first = open(&mut queue, &mut p, &mut stage, None, 1);
             let _pointer = seat.get_pointer(&qh, ());
-            assert_eq!(p.sizes.first(), Some(&(900, 600)), "the size of a window without a saved placement");
-            assert_eq!(press(&mut queue, &mut p, &mut stage, [290.0, 110.0]), (lince_wire::button::LEFT, (126.0, 73.0)), "centred on the view");
-            // Notes shown: nothing of Graph's on it; its saved placement for the app id.
-            stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: notes }));
+            assert_eq!(
+                p.sizes.first(),
+                Some(&(900, 600)),
+                "the size of a window without a saved placement"
+            );
+            assert_eq!(
+                press(&mut queue, &mut p, &mut stage, [290.0, 110.0]),
+                (lince_wire::button::LEFT, (126.0, 73.0)),
+                "centred on the view"
+            );
+            stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
+                view: 0,
+                workspace: notes,
+            }));
             let deadline = Instant::now() + Duration::from_secs(10);
-            while stage.probe(0).is_none_or(|v| !v.visible.is_empty() || v.centre != [0.0, 0.0]) && Instant::now() < deadline {
+            while stage
+                .probe(0)
+                .is_none_or(|v| !v.visible.is_empty() || v.centre != [0.0, 0.0])
+                && Instant::now() < deadline
+            {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert_eq!(stage.probe(0).map(|v| (v.visible.len(), v.centre)), Some((0, [0.0, 0.0])), "Notes shown, Graph's window not on it");
-            // Graph's window lost the keyboard with its workspace, and its program is told so: a
-            // configure of its own, with its size and no longer active (stage DS-91). It is heard
-            // before the next window opens, whose first configure is then the next one.
+            assert_eq!(
+                stage.probe(0).map(|v| (v.visible.len(), v.centre)),
+                Some((0, [0.0, 0.0])),
+                "Notes shown, Graph's window not on it"
+            );
             const ACTIVATED: u32 = 4;
-            assert!(until(&mut queue, &mut p, |p| p.states.last().is_some_and(|s| !s.contains(&ACTIVATED))), "Graph's window is told it is not active: {:?}", p.states.last());
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .states
+                    .last()
+                    .is_some_and(|s| !s.contains(&ACTIVATED))),
+                "Graph's window is told it is not active: {:?}",
+                p.states.last()
+            );
             assert_eq!(p.sizes.last(), Some(&(900, 600)), "with the size it has");
             let sizes = p.sizes.len();
             let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 1);
-            assert_eq!(p.sizes.get(sizes), Some(&(400, 300)), "configured to its saved size");
-            assert_eq!(press(&mut queue, &mut p, &mut stage, [590.0, 210.0]), (lince_wire::button::LEFT, (126.0, 73.0)), "at its saved placement");
+            assert_eq!(
+                p.sizes.get(sizes),
+                Some(&(400, 300)),
+                "configured to its saved size"
+            );
+            assert_eq!(
+                press(&mut queue, &mut p, &mut stage, [590.0, 210.0]),
+                (lince_wire::button::LEFT, (126.0, 73.0)),
+                "at its saved placement"
+            );
             drop(queue);
             let _ = stage.stop();
         }
@@ -2736,29 +3983,91 @@ mod tests {
         fn files_dropped_on_an_element_are_granted_to_it_for_reading() {
             use engine::file_grants::{GrantToken, Mode, Origin};
             use lince_wire::files::{FileMode, FileScope};
-            let Some((Opened { mut stage, mut queue, mut p, qh, surface, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    surface,
+                    _keep,
+                    ..
+                },
+                Some(mut d),
+            )) = open_window_with(true)
+            else {
+                return;
+            };
             let dir = tempfile::tempdir().expect("a folder");
             let file = dir.path().join("a note.md");
             std::fs::write(&file, b"# hi").expect("a file");
             let canonical = file.canonicalize().expect("canonical");
-            // As a file manager sends it: a comment, the file, and an address that is not a file.
-            p.send_bytes = Some(format!("# dragged\r\nfile://{}\r\nhttps://example.com/x\r\n", canonical.display().to_string().replace(' ', "%20")).into_bytes());
-            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            p.send_bytes = Some(
+                format!(
+                    "# dragged\r\nfile://{}\r\nhttps://example.com/x\r\n",
+                    canonical.display().to_string().replace(' ', "%20")
+                )
+                .into_bytes(),
+            );
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else {
+                panic!("a data device manager")
+            };
             let device = ddm.get_data_device(&seat, &qh, ());
             let at = [290.0, 110.0];
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.press_serial.is_some()), "the press reached the program");
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: at,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.press_serial.is_some()),
+                "the press reached the program"
+            );
             let source = ddm.create_data_source(&qh, ());
             source.offer("text/uri-list".into());
             source.set_actions(wl_data_device_manager::DndAction::Copy);
-            device.start_drag(Some(&source), &surface, None, p.press_serial.unwrap_or_default());
+            device.start_drag(
+                Some(&source),
+                &surface,
+                None,
+                p.press_serial.unwrap_or_default(),
+            );
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Over the element, left of the window: the canvas takes the URI list.
-            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Motion });
-            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "target:text/uri-list")), "the canvas accepts: {:?}", p.source_events);
-            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "finished")), "the drop was read and finished: {:?}", p.source_events);
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [95.0, 360.0],
+                kind: PointerCtl::Motion,
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .source_events
+                    .iter()
+                    .any(|e| e == "target:text/uri-list")),
+                "the canvas accepts: {:?}",
+                p.source_events
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [95.0, 360.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .source_events
+                    .iter()
+                    .any(|e| e == "finished")),
+                "the drop was read and finished: {:?}",
+                p.source_events
+            );
             let deadline = Instant::now() + Duration::from_secs(10);
             let mut granted = None;
             while granted.is_none() && Instant::now() < deadline {
@@ -2771,13 +4080,27 @@ mod tests {
             }
             let (item, grants) = granted.expect("the element hears its grant");
             assert_eq!(item, d.item, "granted to the element under the release");
-            assert_eq!(grants.len(), 1, "the file alone: neither the comment nor the web address");
+            assert_eq!(
+                grants.len(),
+                1,
+                "the file alone: neither the comment nor the web address"
+            );
             let g = &grants[0];
-            assert_eq!((&*g.name, g.mode, g.scope), ("a note.md", FileMode::Read, FileScope::File));
-            assert!(!g.source.contains("note"), "a source says nothing of where the file is");
-            let token = GrantToken::parse(g.source.strip_prefix("file:").expect("a file source")).expect("a token");
+            assert_eq!(
+                (&*g.name, g.mode, g.scope),
+                ("a note.md", FileMode::Read, FileScope::File)
+            );
+            assert!(
+                !g.source.contains("note"),
+                "a source says nothing of where the file is"
+            );
+            let token = GrantToken::parse(g.source.strip_prefix("file:").expect("a file source"))
+                .expect("a token");
             let grant = d.table.grant(token).expect("in the engine's table");
-            assert_eq!((grant.path, grant.mode, grant.origin, grant.kept), (canonical, Mode::Read, Origin::Dropped, false));
+            assert_eq!(
+                (grant.path, grant.mode, grant.origin, grant.kept),
+                (canonical, Mode::Read, Origin::Dropped, false)
+            );
             drop(queue);
             let _ = stage.stop();
         }
@@ -2790,32 +4113,62 @@ mod tests {
         #[test]
         fn a_granted_file_dragged_out_of_a_card_drops_into_a_program() {
             use engine::file_grants::{Mode, Origin, Scope};
-            use lince_wire::{CursorShape, DragActions, DragBytes, DragData, HitMap, HitRegion, ItemUpdate, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, hit_flags};
+            use lince_wire::{
+                CursorShape, DragActions, DragBytes, DragData, HitMap, HitRegion, ItemUpdate,
+                NodeRef, PointerKind, ShellRequest, Txn, UiEvent, hit_flags,
+            };
             use std::sync::Arc;
             use std::sync::atomic::Ordering;
-            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    _keep,
+                    ..
+                },
+                Some(mut d),
+            )) = open_window_with(true)
+            else {
+                return;
+            };
             let dir = tempfile::tempdir().expect("a folder");
             let file = dir.path().join("a note.md");
             std::fs::write(&file, b"# a granted note").expect("a file");
-            let token = d.table.mint(&file, Mode::Read, Scope::File, Origin::Picked, false).expect("a grant");
-            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let token = d
+                .table
+                .mint(&file, Mode::Read, Scope::File, Origin::Picked, false)
+                .expect("a grant");
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else {
+                panic!("a data device manager")
+            };
             let _device = ddm.get_data_device(&seat, &qh, ());
-            // The Compositor knows the program's data device before anything is offered to it or
-            // dragged over its window: the request by itself goes out only at the next round trip,
-            // and what reached the window first would find no device to tell — a drag then
-            // enters silently and the program hears motion with no enter.
             assert!(queue.roundtrip(&mut p).is_ok());
             let send = |content: &mut lince_wire::ContentEnds, turn: u64, f: &dyn Fn(&mut Txn)| {
-                let mut txn = Box::new(Txn { turn, ..Default::default() });
+                let mut txn = Box::new(Txn {
+                    turn,
+                    ..Default::default()
+                });
                 f(&mut txn);
                 content.txn_tx.send(txn);
                 content.txn_tx.flush();
             };
-            // Content: the element (pixels 45..145 × 310..410) can be dragged.
             let item = d.item;
-            let map = Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default)]));
-            send(&mut d.content, 1, &|t| t.items.push(ItemUpdate { item, hit: Some(Arc::clone(&map)), ..Default::default() }));
-            // Patience for a loaded machine (the Stage's own null suites wait as long).
+            let map = Arc::new(HitMap::new(vec![HitRegion::rect(
+                [0.0, 0.0, 100.0, 100.0],
+                NodeRef(1),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            )]));
+            send(&mut d.content, 1, &|t| {
+                t.items.push(ItemUpdate {
+                    item,
+                    hit: Some(Arc::clone(&map)),
+                    ..Default::default()
+                })
+            });
             let patience = Duration::from_secs(30);
             let deadline = Instant::now() + patience;
             let mut shown = false;
@@ -2823,18 +4176,29 @@ mod tests {
                 stage.send(StageCtl::Redraw { output: 0 });
                 let (tx, rx) = std::sync::mpsc::channel();
                 stage.send(StageCtl::HitProbe { item, reply: tx });
-                shown = rx.recv_timeout(patience).is_ok_and(|h| !h.maps.is_empty() && h.flipped_turn.iter().all(|&t| t >= 1));
+                shown = rx
+                    .recv_timeout(patience)
+                    .is_ok_and(|h| !h.maps.is_empty() && h.flipped_turn.iter().all(|&t| t >= 1));
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert!(shown, "the drag region reached the screen");
-            // A press on it reaches Content on that region, and Content makes it a drag of the
-            // file's grant.
-            stage.send(StageCtl::Pointer { output: 0, pos: [95.0, 360.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [95.0, 360.0],
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
             let deadline = Instant::now() + patience;
             let mut pressed = None;
             while pressed.is_none() && Instant::now() < deadline {
                 while let Some(e) = d.content.ui_rx.recv() {
-                    if let UiEvent::Pointer { item: on, node, kind: PointerKind::Press { .. }, .. } = e
+                    if let UiEvent::Pointer {
+                        item: on,
+                        node,
+                        kind: PointerKind::Press { .. },
+                        ..
+                    } = e
                         && on == item
                     {
                         pressed = Some(node);
@@ -2842,60 +4206,111 @@ mod tests {
                 }
                 std::thread::sleep(Duration::from_millis(2));
             }
-            assert_eq!(pressed, Some(NodeRef(1)), "the press reached Content on the drag region");
-            let offer = vec![DragData { mime: "text/uri-list".into(), data: DragBytes::Grant(token.source("").into()) }];
-            send(&mut d.content, 2, &|t| t.shell.push(ShellRequest::DragOut { item, node: NodeRef(1), offer: offer.clone(), actions: DragActions { copy: true, move_: false } }));
+            assert_eq!(
+                pressed,
+                Some(NodeRef(1)),
+                "the press reached Content on the drag region"
+            );
+            let offer = vec![DragData {
+                mime: "text/uri-list".into(),
+                data: DragBytes::Grant(token.source("").into()),
+            }];
+            send(&mut d.content, 2, &|t| {
+                t.shell.push(ShellRequest::DragOut {
+                    item,
+                    node: NodeRef(1),
+                    offer: offer.clone(),
+                    actions: DragActions {
+                        copy: true,
+                        move_: false,
+                    },
+                })
+            });
             let deadline = Instant::now() + patience;
             while stage.status.txns.load(Ordering::Relaxed) < 2 && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(2));
             }
-            // Over the window (moving until the drag reaches it): the program is offered the URI
-            // list, and takes it as a copy.
             let deadline = Instant::now() + patience;
             let mut x = 280.0;
             while p.dnd.is_none() && Instant::now() < deadline {
                 x = if x == 280.0 { 290.0 } else { 280.0 };
-                stage.send(StageCtl::Pointer { output: 0, pos: [x, 110.0], kind: PointerCtl::Motion });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [x, 110.0],
+                    kind: PointerCtl::Motion,
+                });
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(20));
             }
             assert!(p.dnd.is_some(), "the drag entered the program");
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Motion,
+            });
             assert_eq!(p.offered, ["text/uri-list"]);
             let (serial, offer) = p.dnd.clone().expect("an offer");
             offer.accept(serial, Some("text/uri-list".into()));
-            offer.set_actions(wl_data_device_manager::DndAction::Copy, wl_data_device_manager::DndAction::Copy);
+            offer.set_actions(
+                wl_data_device_manager::DndAction::Copy,
+                wl_data_device_manager::DndAction::Copy,
+            );
             assert!(queue.roundtrip(&mut p).is_ok());
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.dnd_dropped), "dropped on the program");
-            // The program reads what it was given: the file's URI, then the file.
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.dnd_dropped),
+                "dropped on the program"
+            );
             let (mut read, write) = std::io::pipe().expect("a pipe");
             offer.receive("text/uri-list".into(), write.as_fd());
             assert!(queue.roundtrip(&mut p).is_ok());
-            // The request (with its descriptor) is out: the glue's worker holds the only writer.
             drop(write);
             let mut uri = String::new();
             std::io::Read::read_to_string(&mut read, &mut uri).expect("the URI list");
             let canonical = file.canonicalize().expect("canonical");
-            assert_eq!(uri, format!("file://{}\r\n", canonical.display().to_string().replace(' ', "%20")));
-            let path = uri.trim_end().strip_prefix("file://").expect("a file URI").replace("%20", " ");
-            assert_eq!(std::fs::read(&path).expect("the granted file"), b"# a granted note");
+            assert_eq!(
+                uri,
+                format!(
+                    "file://{}\r\n",
+                    canonical.display().to_string().replace(' ', "%20")
+                )
+            );
+            let path = uri
+                .trim_end()
+                .strip_prefix("file://")
+                .expect("a file URI")
+                .replace("%20", " ");
+            assert_eq!(
+                std::fs::read(&path).expect("the granted file"),
+                b"# a granted note"
+            );
             offer.finish();
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Content: the program kept a copy (DS-65), and the drag never ended on the canvas.
             let deadline = Instant::now() + Duration::from_secs(10);
             let (mut finished, mut on_canvas) = (None, false);
             while finished.is_none() && Instant::now() < deadline {
                 while let Some(e) = d.content.ui_rx.recv() {
                     match e {
-                        UiEvent::DragOutFinished { item: of, action } => finished = Some((of, action)),
+                        UiEvent::DragOutFinished { item: of, action } => {
+                            finished = Some((of, action))
+                        }
                         UiEvent::DragOutEnded { .. } => on_canvas = true,
                         _ => {}
                     }
                 }
                 std::thread::sleep(Duration::from_millis(2));
             }
-            assert_eq!(finished, Some((item, Some(lince_wire::DropAction::Copy))), "the program kept a copy");
+            assert_eq!(
+                finished,
+                Some((item, Some(lince_wire::DropAction::Copy))),
+                "the program kept a copy"
+            );
             assert!(!on_canvas, "a drop on a program is no drop on the canvas");
             drop(queue);
             let _ = stage.stop();
@@ -2916,72 +4331,162 @@ mod tests {
             use std::rc::Rc;
             const TEXT: &str = "text/plain;charset=utf-8";
             let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
-            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
-            let Dropping { item, content: ends, grants, _data, .. } = d;
-            // The program's data device: a drag can only enter a program that has one.
-            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    _keep,
+                    ..
+                },
+                Some(d),
+            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)))
+            else {
+                return;
+            };
+            let Dropping {
+                item,
+                content: ends,
+                grants,
+                _data,
+                ..
+            } = d;
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else {
+                panic!("a data device manager")
+            };
             let _device = ddm.get_data_device(&seat, &qh, ());
-            // The Compositor knows the program's data device before anything is offered to it or
-            // dragged over its window: the request by itself goes out only at the next round trip,
-            // and what reached the window first would find no device to tell — a drag then
-            // enters silently and the program hears motion with no enter.
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
-            // top, with "Buy milk"; it hands back the field's text when the Stage stops.
             let content = std::thread::spawn(move || {
                 let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
                 let field = Rc::new(Cell::new(None));
                 let made = Rc::clone(&field);
-                c.w.add_item(item, "Note", Rc::new(move |w: &mut World, _, root| {
-                    let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 22, 28, 255) };
-                    let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink, FieldBinding::Local, false);
-                    w.set_field_text(f, "Buy milk");
-                    made.set(Some(f));
-                }));
+                c.w.add_item(
+                    item,
+                    "Note",
+                    Rc::new(move |w: &mut World, _, root| {
+                        let ink = TextStyle {
+                            face: 0,
+                            size: 14.0,
+                            line_height: 1.3,
+                            colour: rgba(20, 22, 28, 255),
+                        };
+                        let f = w.field(
+                            root,
+                            LayoutStyle::default()
+                                .w(Sizing::Fill(1.0))
+                                .h(Sizing::Fixed(30.0)),
+                            Visual::NONE,
+                            ink,
+                            FieldBinding::Local,
+                            false,
+                        );
+                        w.set_field_text(f, "Buy milk");
+                        made.set(Some(f));
+                    }),
+                );
                 let c = c.run(ends, None);
-                field.get().and_then(|f| c.w.field_text(f).map(str::to_string))
+                field
+                    .get()
+                    .and_then(|f| c.w.field_text(f).map(str::to_string))
             });
-            let glyphs = |stage: &mut StageHandle| stage.probe(0).map_or(0, |v| v.prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count());
+            let glyphs = |stage: &mut StageHandle| {
+                stage.probe(0).map_or(0, |v| {
+                    v.prims
+                        .iter()
+                        .filter(|p| p.kind_bits() == Kind::Glyph as u32)
+                        .count()
+                })
+            };
             let patience = Duration::from_secs(30);
             let deadline = Instant::now() + patience;
             while glyphs(&mut stage) == 0 && Instant::now() < deadline {
                 stage.send(StageCtl::Redraw { output: 0 });
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert!(glyphs(&mut stage) > 0, "the field's text reached the screen");
-            // A click on the field takes the keyboard, and Ctrl+A selects all its text.
+            assert!(
+                glyphs(&mut stage) > 0,
+                "the field's text reached the screen"
+            );
             let on_text = [65.0, 325.0];
-            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: on_text,
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: on_text,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: on_text,
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
             std::thread::sleep(Duration::from_millis(300));
             for pressed in [true, false] {
-                stage.send(StageCtl::KeyEvent { keysym: 0x61, code: 30, pressed, repeat: false, mods: Mods(Mods::CTRL), text: None, t_dev: lince_wire::now_ns() });
+                stage.send(StageCtl::KeyEvent {
+                    keysym: 0x61,
+                    code: 30,
+                    pressed,
+                    repeat: false,
+                    mods: Mods(Mods::CTRL),
+                    text: None,
+                    t_dev: lince_wire::now_ns(),
+                });
             }
             std::thread::sleep(Duration::from_millis(300));
-            // A press on the selection that travels: Content offers the text as a move, and the
-            // drag goes over the window until the program hears it.
-            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: on_text,
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
             for k in 1..=4 {
-                stage.send(StageCtl::Pointer { output: 0, pos: [on_text[0] + 3.0 * f64::from(k), on_text[1]], kind: PointerCtl::Motion });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [on_text[0] + 3.0 * f64::from(k), on_text[1]],
+                    kind: PointerCtl::Motion,
+                });
             }
             let deadline = Instant::now() + patience;
             let mut x = 280.0;
             while p.dnd.is_none() && Instant::now() < deadline {
                 x = if x == 280.0 { 290.0 } else { 280.0 };
-                stage.send(StageCtl::Pointer { output: 0, pos: [x, 110.0], kind: PointerCtl::Motion });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: [x, 110.0],
+                    kind: PointerCtl::Motion,
+                });
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(20));
             }
             assert!(p.dnd.is_some(), "the drag entered the program");
             assert_eq!(p.offered, [TEXT]);
-            // The program takes it as a move, and it is dropped there.
             let (serial, offer) = p.dnd.clone().expect("an offer");
             offer.accept(serial, Some(TEXT.into()));
-            offer.set_actions(wl_data_device_manager::DndAction::Move, wl_data_device_manager::DndAction::Move);
+            offer.set_actions(
+                wl_data_device_manager::DndAction::Move,
+                wl_data_device_manager::DndAction::Move,
+            );
             assert!(queue.roundtrip(&mut p).is_ok());
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.dnd_dropped), "dropped on the program");
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.dnd_dropped),
+                "dropped on the program"
+            );
             let (mut read, write) = std::io::pipe().expect("a pipe");
             offer.receive(TEXT.into(), write.as_fd());
             assert!(queue.roundtrip(&mut p).is_ok());
@@ -2991,7 +4496,6 @@ mod tests {
             assert_eq!(text, "Buy milk");
             offer.finish();
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Content hears the move and removes the text: the field's glyphs leave the screen.
             let deadline = Instant::now() + patience;
             while glyphs(&mut stage) > 0 && Instant::now() < deadline {
                 stage.send(StageCtl::Redraw { output: 0 });
@@ -2999,7 +4503,11 @@ mod tests {
             }
             drop(queue);
             let _ = stage.stop();
-            assert_eq!(content.join().expect("Content stops"), Some(String::new()), "the field gave its text away");
+            assert_eq!(
+                content.join().expect("Content stops"),
+                Some(String::new()),
+                "the field gave its text away"
+            );
         }
 
         /// Copy and paste between native content and a program, both ways and for both
@@ -3015,50 +4523,118 @@ mod tests {
             use lince_wire::{ContentEnds, ShellRequest, Txn, UiEvent};
             use std::sync::Arc;
             const TEXT: &str = "text/plain;charset=utf-8";
-            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
-            let (Some(ddm), Some(seat), Some(pm)) = (p.ddm.clone(), p.seat.clone(), p.primary_manager.clone()) else { panic!("the data device managers") };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    _keep,
+                    ..
+                },
+                Some(mut d),
+            )) = open_window_with(true)
+            else {
+                return;
+            };
+            let (Some(ddm), Some(seat), Some(pm)) =
+                (p.ddm.clone(), p.seat.clone(), p.primary_manager.clone())
+            else {
+                panic!("the data device managers")
+            };
             let device = ddm.get_data_device(&seat, &qh, ());
             let primary = pm.get_device(&seat, &qh, ());
-            // The Compositor knows the program's data device before anything is offered to it or
-            // dragged over its window: the request by itself goes out only at the next round trip,
-            // and what reached the window first would find no device to tell — a drag then
-            // enters silently and the program hears motion with no enter.
             assert!(queue.roundtrip(&mut p).is_ok());
             let item = d.item;
             let patience = Duration::from_secs(30);
             let mut turn = 0;
             let mut send = |content: &mut ContentEnds, req: ShellRequest| {
                 turn += 1;
-                content.txn_tx.send(Box::new(Txn { turn, shell: vec![req], ..Default::default() }));
+                content.txn_tx.send(Box::new(Txn {
+                    turn,
+                    shell: vec![req],
+                    ..Default::default()
+                }));
                 content.txn_tx.flush();
             };
-            // Content, asked for the data of selection `id`: it hands `data` over.
-            let answer = |content: &mut ContentEnds, send: &mut dyn FnMut(&mut ContentEnds, ShellRequest), id: u32, data: &[u8]| {
+            let answer = |content: &mut ContentEnds,
+                          send: &mut dyn FnMut(&mut ContentEnds, ShellRequest),
+                          id: u32,
+                          data: &[u8]| {
                 let deadline = Instant::now() + patience;
                 loop {
                     while let Some(e) = content.ui_rx.recv() {
                         if let UiEvent::SelectionRequest { id: asked, mime } = e {
-                            assert_eq!((asked, &*mime), (id, TEXT), "Content is asked for that selection as text");
-                            send(content, ShellRequest::SelectionData { id, mime, data: Arc::from(data) });
+                            assert_eq!(
+                                (asked, &*mime),
+                                (id, TEXT),
+                                "Content is asked for that selection as text"
+                            );
+                            send(
+                                content,
+                                ShellRequest::SelectionData {
+                                    id,
+                                    mime,
+                                    data: Arc::from(data),
+                                },
+                            );
                             return;
                         }
                     }
-                    assert!(Instant::now() < deadline, "Content is asked for selection {id}");
+                    assert!(
+                        Instant::now() < deadline,
+                        "Content is asked for selection {id}"
+                    );
                     std::thread::sleep(Duration::from_millis(2));
                 }
             };
-            // Content: a field copied "Buy milk" (its selection 1) and has "milk" selected (2).
-            send(&mut d.content, ShellRequest::SetSelection { id: 1, mimes: vec![TEXT.into()] });
-            send(&mut d.content, ShellRequest::SetPrimary { id: 2, mimes: vec![TEXT.into()] });
-            // The program takes the keyboard with a click on its window: it is offered both.
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.selection.is_some() && p.primary.is_some()), "the program is offered the clipboard and the primary selection");
-            assert_eq!((p.offered.clone(), p.primary_offered.clone()), (vec![TEXT.to_string()], vec![TEXT.to_string()]));
-            // It pastes the clipboard, then middle-clicks: each pipe carries Content's data.
+            send(
+                &mut d.content,
+                ShellRequest::SetSelection {
+                    id: 1,
+                    mimes: vec![TEXT.into()],
+                },
+            );
+            send(
+                &mut d.content,
+                ShellRequest::SetPrimary {
+                    id: 2,
+                    mimes: vec![TEXT.into()],
+                },
+            );
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [290.0, 110.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.selection.is_some()
+                    && p.primary.is_some()),
+                "the program is offered the clipboard and the primary selection"
+            );
+            assert_eq!(
+                (p.offered.clone(), p.primary_offered.clone()),
+                (vec![TEXT.to_string()], vec![TEXT.to_string()])
+            );
             let (mut read, write) = std::io::pipe().expect("a pipe");
-            p.selection.clone().expect("the clipboard's offer").receive(TEXT.into(), write.as_fd());
+            p.selection
+                .clone()
+                .expect("the clipboard's offer")
+                .receive(TEXT.into(), write.as_fd());
             assert!(queue.roundtrip(&mut p).is_ok());
             drop(write);
             answer(&mut d.content, &mut send, 1, b"Buy milk");
@@ -3066,15 +4642,16 @@ mod tests {
             std::io::Read::read_to_string(&mut read, &mut text).expect("the clipboard's text");
             assert_eq!(text, "Buy milk");
             let (mut read, write) = std::io::pipe().expect("a pipe");
-            p.primary.clone().expect("the primary selection's offer").receive(TEXT.into(), write.as_fd());
+            p.primary
+                .clone()
+                .expect("the primary selection's offer")
+                .receive(TEXT.into(), write.as_fd());
             assert!(queue.roundtrip(&mut p).is_ok());
             drop(write);
             answer(&mut d.content, &mut send, 2, b"milk");
             let mut text = String::new();
             std::io::Read::read_to_string(&mut read, &mut text).expect("the selected text");
             assert_eq!(text, "milk");
-            // The program copies and selects (it has the keyboard): the Stage hears who holds
-            // each selection before the program's round trip returns.
             let serial = p.press_serial.expect("the click's serial");
             p.send_bytes = Some(b"copied in a program".to_vec());
             let source = ddm.create_data_source(&qh, ());
@@ -3084,34 +4661,86 @@ mod tests {
             selected.offer(TEXT.into());
             primary.set_selection(Some(&selected), serial);
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Content pastes into the element (Ctrl+V, then a middle click): each paste is
-            // answered with what the program wrote into the glue's pipe.
-            let pasted = |d: &mut Dropping, queue: &mut EventQueue<Program>, p: &mut Program, seq: u64| {
-                let deadline = Instant::now() + patience;
-                loop {
-                    // The program answers its source's `send` while the test waits.
-                    let _ = queue.roundtrip(p);
-                    while let Some(e) = d.content.ui_rx.recv() {
-                        if let UiEvent::Paste { seq: of, item: on, mime, data } = e {
-                            assert_eq!((of, on), (seq, item));
-                            return (mime.to_string(), data.to_vec());
+            let pasted =
+                |d: &mut Dropping, queue: &mut EventQueue<Program>, p: &mut Program, seq: u64| {
+                    let deadline = Instant::now() + patience;
+                    loop {
+                        let _ = queue.roundtrip(p);
+                        while let Some(e) = d.content.ui_rx.recv() {
+                            if let UiEvent::Paste {
+                                seq: of,
+                                item: on,
+                                mime,
+                                data,
+                            } = e
+                            {
+                                assert_eq!((of, on), (seq, item));
+                                return (mime.to_string(), data.to_vec());
+                            }
                         }
+                        assert!(Instant::now() < deadline, "paste {seq} is answered");
+                        std::thread::sleep(Duration::from_millis(5));
                     }
-                    assert!(Instant::now() < deadline, "paste {seq} is answered");
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            };
-            send(&mut d.content, ShellRequest::Paste { item, seq: 77, mimes: Vec::new() });
-            assert_eq!(pasted(&mut d, &mut queue, &mut p, 77), (TEXT.to_string(), b"copied in a program".to_vec()));
-            send(&mut d.content, ShellRequest::PastePrimary { item, seq: 78, mimes: vec!["image/png".into(), TEXT.into()] });
-            assert_eq!(pasted(&mut d, &mut queue, &mut p, 78), (TEXT.to_string(), b"selected in a program".to_vec()));
-            assert!(p.source_events.iter().any(|e| e == &format!("send:{TEXT}")) && p.source_events.iter().any(|e| e == &format!("primary-send:{TEXT}")), "{:?}", p.source_events);
-            // A type the program does not offer: nothing to paste, answered at once.
-            send(&mut d.content, ShellRequest::Paste { item, seq: 79, mimes: vec!["image/png".into()] });
-            assert_eq!(pasted(&mut d, &mut queue, &mut p, 79), (String::new(), Vec::new()));
-            // Native content copies again: the program's source is cancelled.
-            send(&mut d.content, ShellRequest::SetSelection { id: 3, mimes: vec![TEXT.into()] });
-            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "cancelled")), "the program's copy is replaced: {:?}", p.source_events);
+                };
+            send(
+                &mut d.content,
+                ShellRequest::Paste {
+                    item,
+                    seq: 77,
+                    mimes: Vec::new(),
+                },
+            );
+            assert_eq!(
+                pasted(&mut d, &mut queue, &mut p, 77),
+                (TEXT.to_string(), b"copied in a program".to_vec())
+            );
+            send(
+                &mut d.content,
+                ShellRequest::PastePrimary {
+                    item,
+                    seq: 78,
+                    mimes: vec!["image/png".into(), TEXT.into()],
+                },
+            );
+            assert_eq!(
+                pasted(&mut d, &mut queue, &mut p, 78),
+                (TEXT.to_string(), b"selected in a program".to_vec())
+            );
+            assert!(
+                p.source_events.iter().any(|e| e == &format!("send:{TEXT}"))
+                    && p.source_events
+                        .iter()
+                        .any(|e| e == &format!("primary-send:{TEXT}")),
+                "{:?}",
+                p.source_events
+            );
+            send(
+                &mut d.content,
+                ShellRequest::Paste {
+                    item,
+                    seq: 79,
+                    mimes: vec!["image/png".into()],
+                },
+            );
+            assert_eq!(
+                pasted(&mut d, &mut queue, &mut p, 79),
+                (String::new(), Vec::new())
+            );
+            send(
+                &mut d.content,
+                ShellRequest::SetSelection {
+                    id: 3,
+                    mimes: vec![TEXT.into()],
+                },
+            );
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .source_events
+                    .iter()
+                    .any(|e| e == "cancelled")),
+                "the program's copy is replaced: {:?}",
+                p.source_events
+            );
             drop(queue);
             let _ = stage.stop();
         }
@@ -3130,54 +4759,99 @@ mod tests {
             use std::rc::Rc;
             const TEXT: &str = "text/plain;charset=utf-8";
             let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
-            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
-            let Dropping { item, content: ends, grants, _data, .. } = d;
-            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    _keep,
+                    ..
+                },
+                Some(d),
+            )) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts)))
+            else {
+                return;
+            };
+            let Dropping {
+                item,
+                content: ends,
+                grants,
+                _data,
+                ..
+            } = d;
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else {
+                panic!("a data device manager")
+            };
             let device = ddm.get_data_device(&seat, &qh, ());
-            // The Compositor knows the program's data device before anything is offered to it or
-            // dragged over its window: the request by itself goes out only at the next round trip,
-            // and what reached the window first would find no device to tell — a drag then
-            // enters silently and the program hears motion with no enter.
             assert!(queue.roundtrip(&mut p).is_ok());
-            // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
-            // top, with "Buy milk"; it hands back the field's text when the Stage stops.
             let content = std::thread::spawn(move || {
                 let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
                 let field = Rc::new(Cell::new(None));
                 let made = Rc::clone(&field);
-                c.w.add_item(item, "Note", Rc::new(move |w: &mut World, _, root| {
-                    let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 22, 28, 255) };
-                    let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink, FieldBinding::Local, false);
-                    w.set_field_text(f, "Buy milk");
-                    made.set(Some(f));
-                }));
+                c.w.add_item(
+                    item,
+                    "Note",
+                    Rc::new(move |w: &mut World, _, root| {
+                        let ink = TextStyle {
+                            face: 0,
+                            size: 14.0,
+                            line_height: 1.3,
+                            colour: rgba(20, 22, 28, 255),
+                        };
+                        let f = w.field(
+                            root,
+                            LayoutStyle::default()
+                                .w(Sizing::Fill(1.0))
+                                .h(Sizing::Fixed(30.0)),
+                            Visual::NONE,
+                            ink,
+                            FieldBinding::Local,
+                            false,
+                        );
+                        w.set_field_text(f, "Buy milk");
+                        made.set(Some(f));
+                    }),
+                );
                 let c = c.run(ends, None);
-                field.get().and_then(|f| c.w.field_text(f).map(str::to_string))
+                field
+                    .get()
+                    .and_then(|f| c.w.field_text(f).map(str::to_string))
             });
-            let glyphs = |stage: &mut StageHandle| stage.probe(0).map_or(0, |v| v.prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count());
+            let glyphs = |stage: &mut StageHandle| {
+                stage.probe(0).map_or(0, |v| {
+                    v.prims
+                        .iter()
+                        .filter(|p| p.kind_bits() == Kind::Glyph as u32)
+                        .count()
+                })
+            };
             let patience = Duration::from_secs(30);
             let probe = |stage: &mut StageHandle| {
                 let (tx, rx) = std::sync::mpsc::channel();
                 stage.send(StageCtl::HitProbe { item, reply: tx });
                 rx.recv_timeout(patience).expect("the Stage answers")
             };
-            // The field is on the screen with its hit map: a press is tested against the map the
-            // screen shows, so one sent earlier would land on the element's bare body.
             let deadline = Instant::now() + patience;
             loop {
                 stage.send(StageCtl::Redraw { output: 0 });
                 let h = probe(&mut stage);
-                let mapped = h.maps.first().is_some_and(|(turn, map)| !map.is_empty() && h.flipped_turn.first().is_some_and(|flipped| flipped >= turn));
+                let mapped = h.maps.first().is_some_and(|(turn, map)| {
+                    !map.is_empty()
+                        && h.flipped_turn
+                            .first()
+                            .is_some_and(|flipped| flipped >= turn)
+                });
                 if mapped && glyphs(&mut stage) > 0 {
                     break;
                 }
-                assert!(Instant::now() < deadline, "the field and its hit map reached the screen");
+                assert!(
+                    Instant::now() < deadline,
+                    "the field and its hit map reached the screen"
+                );
                 std::thread::sleep(Duration::from_millis(10));
             }
             let before = glyphs(&mut stage);
-            // Content has handled every key and button sent to it so far — its transactions cover
-            // them, what they caused included (the field focused, the copy held) — and, when
-            // asked, the element has the keyboard.
             let settled = |stage: &mut StageHandle, on_item: bool| {
                 let deadline = Instant::now() + patience;
                 loop {
@@ -3192,56 +4866,95 @@ mod tests {
                 }
             };
             let click = |stage: &mut StageHandle, at: [f64; 2]| {
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Motion,
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Press {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Release {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
             };
             let chord = |stage: &mut StageHandle, keysym: u32, code: u32| {
                 for pressed in [true, false] {
-                    stage.send(StageCtl::KeyEvent { keysym, code, pressed, repeat: false, mods: Mods(Mods::CTRL), text: None, t_dev: lince_wire::now_ns() });
+                    stage.send(StageCtl::KeyEvent {
+                        keysym,
+                        code,
+                        pressed,
+                        repeat: false,
+                        mods: Mods(Mods::CTRL),
+                        text: None,
+                        t_dev: lince_wire::now_ns(),
+                    });
                 }
             };
-            // A click on the field takes the keyboard; Ctrl+A selects its text, Ctrl+C copies it.
             let (on_text, on_window) = ([65.0, 325.0], [290.0, 110.0]);
             click(&mut stage, on_text);
             assert!(settled(&mut stage, true), "the field has the keyboard");
             chord(&mut stage, 0x61, 30);
             chord(&mut stage, 0x63, 46);
             assert!(settled(&mut stage, true), "Content handled the copy");
-            // The program takes the keyboard and is offered the field's copy, which it pastes.
             click(&mut stage, on_window);
-            assert!(until(&mut queue, &mut p, |p| p.selection.is_some()), "the program is offered the field's copy");
+            assert!(
+                until(&mut queue, &mut p, |p| p.selection.is_some()),
+                "the program is offered the field's copy"
+            );
             assert_eq!(p.offered, [TEXT]);
             let (mut read, write) = std::io::pipe().expect("a pipe");
-            p.selection.clone().expect("the clipboard's offer").receive(TEXT.into(), write.as_fd());
+            p.selection
+                .clone()
+                .expect("the clipboard's offer")
+                .receive(TEXT.into(), write.as_fd());
             assert!(queue.roundtrip(&mut p).is_ok());
             drop(write);
             let mut text = String::new();
             std::io::Read::read_to_string(&mut read, &mut text).expect("the field's text");
             assert_eq!(text, "Buy milk");
-            // The program copies; back in the field, Ctrl+A and Ctrl+V replace its text.
             p.send_bytes = Some(b"Feed the cat".to_vec());
             let source = ddm.create_data_source(&qh, ());
             source.offer(TEXT.into());
             device.set_selection(Some(&source), p.press_serial.expect("the click's serial"));
             assert!(queue.roundtrip(&mut p).is_ok());
             click(&mut stage, on_text);
-            assert!(settled(&mut stage, true), "the field has the keyboard again");
+            assert!(
+                settled(&mut stage, true),
+                "the field has the keyboard again"
+            );
             chord(&mut stage, 0x61, 30);
             chord(&mut stage, 0x76, 47);
-            // The program answers its source's `send`; the field then shows the pasted text.
             let deadline = Instant::now() + patience;
-            while (glyphs(&mut stage) == before || !p.source_events.iter().any(|e| e.starts_with("send:"))) && Instant::now() < deadline {
+            while (glyphs(&mut stage) == before
+                || !p.source_events.iter().any(|e| e.starts_with("send:")))
+                && Instant::now() < deadline
+            {
                 let _ = queue.roundtrip(&mut p);
                 stage.send(StageCtl::Redraw { output: 0 });
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert!(p.source_events.iter().any(|e| e == &format!("send:{TEXT}")), "the program was asked for its copy: {:?}", p.source_events);
+            assert!(
+                p.source_events.iter().any(|e| e == &format!("send:{TEXT}")),
+                "the program was asked for its copy: {:?}",
+                p.source_events
+            );
             drop(queue);
             let _ = stage.stop();
-            assert_eq!(content.join().expect("Content stops"), Some("Feed the cat".to_string()), "the field took the program's copy");
+            assert_eq!(
+                content.join().expect("Content stops"),
+                Some("Feed the cat".to_string()),
+                "the field took the program's copy"
+            );
         }
-
 
         /// A tiled program is asked for its slot and shown there (stage DS-91): the real Stage on
         /// its null host, the Program's extension with the Compositor and a real Wayland program;
@@ -3257,7 +4970,22 @@ mod tests {
             use lince_wire::{ShellRequest, Txn};
             const TILED: [u32; 4] = [5, 6, 7, 8];
             const ACTIVATED: u32 = 4;
-            let Some((Opened { mut stage, mut queue, mut p, qh, surface, pointer: _pointer, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    qh,
+                    surface,
+                    pointer: _pointer,
+                    _keep,
+                    ..
+                },
+                Some(mut d),
+            )) = open_window_with(true)
+            else {
+                return;
+            };
             let item = d.item;
             let item_box = |stage: &mut StageHandle| {
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -3265,18 +4993,25 @@ mod tests {
                 rx.recv_timeout(Duration::from_secs(30)).ok().flatten()
             };
             let asked = p.sizes.len();
-            // Content: scrolling columns. The element (x −545) takes the first column, the window
-            // the second: 640 × 720 each on the 1,280 × 720 output.
-            d.content.txn_tx.send(Box::new(Txn { turn: 1, shell: vec![ShellRequest::Command { command: command::LAYOUT_COLUMNS }], ..Default::default() }));
+            d.content.txn_tx.send(Box::new(Txn {
+                turn: 1,
+                shell: vec![ShellRequest::Command {
+                    command: command::LAYOUT_COLUMNS,
+                }],
+                ..Default::default()
+            }));
             d.content.txn_tx.flush();
-            assert!(until(&mut queue, &mut p, |p| p.sizes.len() > asked), "the program is configured");
+            assert!(
+                until(&mut queue, &mut p, |p| p.sizes.len() > asked),
+                "the program is configured"
+            );
             assert_eq!(p.sizes[asked..], [(640, 720)], "once, to its slot's size");
             let states = p.states.last().cloned().unwrap_or_default();
-            assert!(TILED.iter().all(|t| states.contains(t)), "a tile on every edge: {states:?}");
-            // Until the program answers nothing moves: the element is where it was.
+            assert!(
+                TILED.iter().all(|t| states.contains(t)),
+                "a tile on every edge: {states:?}"
+            );
             assert_eq!(item_box(&mut stage), Some(([-545.0, 0.0], [100.0, 100.0])));
-            // The program acknowledges and commits a buffer of the size asked, its frame the whole
-            // surface now.
             let (xdg, _, _, _, _) = &_keep;
             xdg.ack_configure(p.configure.expect("the configure's serial"));
             xdg.set_window_geometry(0, 0, 640, 720);
@@ -3289,35 +5024,70 @@ mod tests {
             surface.attach(Some(&buffer), 0, 0);
             surface.damage_buffer(0, 0, w, h);
             surface.commit();
-            // Every member takes its slot: the element the first column, the window the second.
             let deadline = Instant::now() + Duration::from_secs(30);
-            while item_box(&mut stage) != Some(([-320.0, 0.0], [640.0, 720.0])) && Instant::now() < deadline {
+            while item_box(&mut stage) != Some(([-320.0, 0.0], [640.0, 720.0]))
+                && Instant::now() < deadline
+            {
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert_eq!(item_box(&mut stage), Some(([-320.0, 0.0], [640.0, 720.0])), "the element in the first column");
-            // Pixel (700, 100) is 60 px into the second column: the window's surface point (60, 100)
-            // — once a frame that shows the window in its slot has flipped: a press acts on what
-            // the screen shows (a motion does not: it follows the placement at once), and until
-            // then the window is under the pointer where it was. Three flips from here: one may
-            // be of a frame composed before the members were placed.
+            assert_eq!(
+                item_box(&mut stage),
+                Some(([-320.0, 0.0], [640.0, 720.0])),
+                "the element in the first column"
+            );
             let flips = stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
             let deadline = Instant::now() + Duration::from_secs(30);
-            while stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed) < flips + 3 && Instant::now() < deadline {
+            while stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed) < flips + 3
+                && Instant::now() < deadline
+            {
                 stage.send(StageCtl::Redraw { output: 0 });
                 let _ = queue.roundtrip(&mut p);
                 std::thread::sleep(Duration::from_millis(5));
             }
             let n = p.pressed.len();
-            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Motion });
-            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
-            assert!(until(&mut queue, &mut p, |p| p.pressed.len() > n), "the press reached the program");
-            assert_eq!(p.pressed[n], (lince_wire::button::LEFT, (60.0, 100.0)), "the window fills its slot");
-            assert_eq!(p.sizes[asked..], [(640, 720)], "configured once for the transaction");
-            // The keyboard goes to the element: the program is told its window is not active.
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [700.0, 100.0],
+                kind: PointerCtl::Motion,
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [700.0, 100.0],
+                kind: PointerCtl::Press {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            stage.send(StageCtl::Pointer {
+                output: 0,
+                pos: [700.0, 100.0],
+                kind: PointerCtl::Release {
+                    button: lince_wire::button::LEFT,
+                },
+            });
+            assert!(
+                until(&mut queue, &mut p, |p| p.pressed.len() > n),
+                "the press reached the program"
+            );
+            assert_eq!(
+                p.pressed[n],
+                (lince_wire::button::LEFT, (60.0, 100.0)),
+                "the window fills its slot"
+            );
+            assert_eq!(
+                p.sizes[asked..],
+                [(640, 720)],
+                "configured once for the transaction"
+            );
             stage.send(StageCtl::Focus { item });
-            assert!(until(&mut queue, &mut p, |p| p.states.last().is_some_and(|s| !s.contains(&ACTIVATED))), "no longer active: {:?}", p.states.last());
+            assert!(
+                until(&mut queue, &mut p, |p| p
+                    .states
+                    .last()
+                    .is_some_and(|s| !s.contains(&ACTIVATED))),
+                "no longer active: {:?}",
+                p.states.last()
+            );
             assert_eq!(p.sizes.last(), Some(&(640, 720)), "with the same size");
             drop((pool, buffer, file));
             drop(queue);
@@ -3333,36 +5103,89 @@ mod tests {
         fn a_program_that_stops_answering_is_not_responding_and_closing_ends_it() {
             use lince_wire::{ShellRequest, Txn};
             use std::sync::Arc;
-            let Some((Opened { mut stage, mut queue, mut p, windows, _keep, .. }, Some(d))) = open_window_cfg(true, Some(Duration::from_millis(300))) else { return };
+            let Some((
+                Opened {
+                    mut stage,
+                    mut queue,
+                    mut p,
+                    windows,
+                    _keep,
+                    ..
+                },
+                Some(d),
+            )) = open_window_cfg(true, Some(Duration::from_millis(300)))
+            else {
+                return;
+            };
             let seen: Arc<std::sync::Mutex<Vec<Vec<u32>>>> = Arc::default();
             let into = Arc::clone(&seen);
-            windows.connect_not_responding(Box::new(move |list| into.lock().expect("seen").push(list)));
-            let last = || seen.lock().expect("seen").last().cloned().unwrap_or_default();
+            windows.connect_not_responding(Box::new(move |list| {
+                into.lock().expect("seen").push(list)
+            }));
+            let last = || {
+                seen.lock()
+                    .expect("seen")
+                    .last()
+                    .cloned()
+                    .unwrap_or_default()
+            };
             let click = |stage: &mut StageHandle| {
                 let at = [290.0, 110.0];
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
-                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Motion,
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Press {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
+                stage.send(StageCtl::Pointer {
+                    output: 0,
+                    pos: at,
+                    kind: PointerCtl::Release {
+                        button: lince_wire::button::LEFT,
+                    },
+                });
             };
-            // The program hangs; a click on its window pings it, and the deadline passes.
             p.ignore_pings = true;
             click(&mut stage);
-            assert!(until(&mut queue, &mut p, |p| !p.pings.is_empty()), "the click pinged the program");
-            assert!(until(&mut queue, &mut p, |_| !last().is_empty()), "not responding after the deadline");
+            assert!(
+                until(&mut queue, &mut p, |p| !p.pings.is_empty()),
+                "the click pinged the program"
+            );
+            assert!(
+                until(&mut queue, &mut p, |_| !last().is_empty()),
+                "not responding after the deadline"
+            );
             let hung = last();
             assert_eq!(hung.len(), 1, "its one window");
-            // It answers after all.
             let wm = p.wm_base.clone().expect("xdg_wm_base");
             wm.pong(*p.pings.last().expect("a ping"));
-            assert!(until(&mut queue, &mut p, |_| last().is_empty()), "responding again");
-            // Hung again (a second later: input pings a window once a second), and the user
-            // closes it: its program is ended.
+            assert!(
+                until(&mut queue, &mut p, |_| last().is_empty()),
+                "responding again"
+            );
             std::thread::sleep(Duration::from_millis(1_050));
             click(&mut stage);
-            assert!(until(&mut queue, &mut p, |p| p.pings.len() >= 2), "pinged again");
-            assert!(until(&mut queue, &mut p, |_| !last().is_empty()), "not responding again");
-            let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
-            txn.shell.push(ShellRequest::CloseWindows { windows: hung.clone() });
+            assert!(
+                until(&mut queue, &mut p, |p| p.pings.len() >= 2),
+                "pinged again"
+            );
+            assert!(
+                until(&mut queue, &mut p, |_| !last().is_empty()),
+                "not responding again"
+            );
+            let mut txn = Box::new(Txn {
+                turn: 1,
+                ..Default::default()
+            });
+            txn.shell.push(ShellRequest::CloseWindows {
+                windows: hung.clone(),
+            });
             let mut content = d.content;
             content.txn_tx.send(txn);
             content.txn_tx.flush();
@@ -3377,7 +5200,10 @@ mod tests {
             while !last().is_empty() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
             }
-            assert!(last().is_empty(), "an ended program's windows leave the set");
+            assert!(
+                last().is_empty(),
+                "an ended program's windows leave the set"
+            );
             drop(queue);
             let _ = stage.stop();
         }
@@ -3390,18 +5216,42 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
         let list = b"# a comment\r\nfile:///home/someone/a%20note.md\r\nFILE://localhost/tmp/b.txt\r\nfile://elsewhere/c.txt\r\nhttps://example.com/d\r\nfile:///tmp/caf%E9\r\nfile:///tmp/nul%00x\r\nfile:///tmp/bad%zz\r\n\r\nfile:///tmp/cut";
         let paths = dropped_paths(list, false);
-        let expect: Vec<std::path::PathBuf> = vec!["/home/someone/a note.md".into(), "/tmp/b.txt".into(), std::path::PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9")), "/tmp/cut".into()];
+        let expect: Vec<std::path::PathBuf> = vec![
+            "/home/someone/a note.md".into(),
+            "/tmp/b.txt".into(),
+            std::path::PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/caf\xe9")),
+            "/tmp/cut".into(),
+        ];
         assert_eq!(paths, expect);
-        assert_eq!(dropped_paths(list, true), expect[..3], "the last line of a cut list is partial");
+        assert_eq!(
+            dropped_paths(list, true),
+            expect[..3],
+            "the last line of a cut list is partial"
+        );
     }
 
     #[test]
     fn a_drop_takes_the_best_kind_offered() {
         let offered = |t: &[&str]| t.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(drop_choice(&offered(&["text/plain", "image/png", "text/uri-list"])), Some(("text/uri-list".into(), 64 << 10)), "files and URIs first");
-        assert_eq!(drop_choice(&offered(&["TEXT", "image/JPEG"])), Some(("image/JPEG".into(), 64 << 20)), "the type as offered");
-        assert_eq!(drop_choice(&offered(&["UTF8_STRING", "text/html"])), Some(("UTF8_STRING".into(), 16 << 10)));
-        assert_eq!(drop_choice(&offered(&["audio/ogg", "image/svg+xml"])), None, "refused kinds");
+        assert_eq!(
+            drop_choice(&offered(&["text/plain", "image/png", "text/uri-list"])),
+            Some(("text/uri-list".into(), 64 << 10)),
+            "files and URIs first"
+        );
+        assert_eq!(
+            drop_choice(&offered(&["TEXT", "image/JPEG"])),
+            Some(("image/JPEG".into(), 64 << 20)),
+            "the type as offered"
+        );
+        assert_eq!(
+            drop_choice(&offered(&["UTF8_STRING", "text/html"])),
+            Some(("UTF8_STRING".into(), 16 << 10))
+        );
+        assert_eq!(
+            drop_choice(&offered(&["audio/ogg", "image/svg+xml"])),
+            None,
+            "refused kinds"
+        );
     }
 
     #[test]

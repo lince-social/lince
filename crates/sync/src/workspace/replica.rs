@@ -3,39 +3,103 @@
 use super::*;
 use lince_content::style::Dir;
 
-fn bounds(value:&Value)->Option<[f32;4]>{
-    let v=&value["geometry"];
-    let number=|k:&str,i:usize|v[k][i].as_f64().filter(|n|n.is_finite()).map(|n|n as f32);
-    Some([number("position",0)?,number("position",1)?,number("size",0)?,number("size",1)?])
+fn bounds(value: &Value) -> Option<[f32; 4]> {
+    let v = &value["geometry"];
+    let number = |k: &str, i: usize| v[k][i].as_f64().filter(|n| n.is_finite()).map(|n| n as f32);
+    Some([
+        number("position", 0)?,
+        number("position", 1)?,
+        number("size", 0)?,
+        number("size", 1)?,
+    ])
 }
 
-pub(super) fn draw(w:&mut W,root:Node,layout:&Value,change:Node,selection:Node){
-    let elements=rows(layout,"elements");
-    let rects=elements.iter().filter_map(bounds);
-    let [mut left,mut top,mut right,mut bottom]=[f32::INFINITY,f32::INFINITY,f32::NEG_INFINITY,f32::NEG_INFINITY];
-    for [x,y,width,height] in rects{left=left.min(x);top=top.min(y);right=right.max(x+width);bottom=bottom.max(y+height);}
-    if !right.is_finite(){note(w,root,"No permitted elements");return;}
-    let scale=(680./(right-left).max(1.)).min(480./(bottom-top).max(1.)).min(1.);
-    let surface=w.node(root,NodeKind::Box,LayoutStyle{dir:Dir::Free,..LayoutStyle::default().fixed((right-left)*scale,(bottom-top)*scale).clip()},Visual::NONE);
-    for e in elements{
-        let Some([x,y,width,height])=bounds(e)else{continue;};
-        let elem=w.node(surface,NodeKind::Box,LayoutStyle{free_pos:[(x-left)*scale,(y-top)*scale],..LayoutStyle::column().fixed(width*scale,height*scale).pad(3.).clip()},Visual{fill:look::BORDER,..Visual::NONE});
-        let id=string(e,"id").to_owned();let item=id.clone();button(w,elem,&id,move|w|w.set_field_text(selection,&item));
-        let body=&e["component"]["state"];let disabled=rows(layout,"disabled_controls").iter().any(|v|v==&id);
-        match string(body,"kind"){
-            "text"=>note(w,elem,string(body,"text")),
-            "record"=>note(w,elem,string(body,"record")),
-            "button" if !disabled=>{let action=body["action"].clone();button(w,elem,string(body,"label"),move|w|{
-                let command=json!({"operation":"invoke","element":id,"path":[],"event":null,"action":action});w.set_field_text(change,&pretty(&command));
-            });}
-            "area"=>{title(w,elem,"Area");if let Some(rules)=layout["areas"].get(&id){info(w,elem,rules);}}
-            _=>info(w,elem,&e["component"]),
+pub(super) fn draw(w: &mut W, root: Node, layout: &Value, change: Node, selection: Node) {
+    let elements = rows(layout, "elements");
+    let rects = elements.iter().filter_map(bounds);
+    let [mut left, mut top, mut right, mut bottom] = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for [x, y, width, height] in rects {
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + width);
+        bottom = bottom.max(y + height);
+    }
+    if !right.is_finite() {
+        note(w, root, "No permitted elements");
+        return;
+    }
+    let scale = (680. / (right - left).max(1.))
+        .min(480. / (bottom - top).max(1.))
+        .min(1.);
+    let surface = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Free,
+            ..LayoutStyle::default()
+                .fixed((right - left) * scale, (bottom - top) * scale)
+                .clip()
+        },
+        Visual::NONE,
+    );
+    for e in elements {
+        let Some([x, y, width, height]) = bounds(e) else {
+            continue;
+        };
+        let elem = w.node(
+            surface,
+            NodeKind::Box,
+            LayoutStyle {
+                free_pos: [(x - left) * scale, (y - top) * scale],
+                ..LayoutStyle::column()
+                    .fixed(width * scale, height * scale)
+                    .pad(3.)
+                    .clip()
+            },
+            Visual {
+                fill: look::BORDER,
+                ..Visual::NONE
+            },
+        );
+        let id = string(e, "id").to_owned();
+        let item = id.clone();
+        button(w, elem, &id, move |w| w.set_field_text(selection, &item));
+        let body = &e["component"]["state"];
+        let disabled = rows(layout, "disabled_controls").iter().any(|v| v == &id);
+        match string(body, "kind") {
+            "text" => note(w, elem, string(body, "text")),
+            "record" => note(w, elem, string(body, "record")),
+            "button" if !disabled => {
+                let action = body["action"].clone();
+                button(w, elem, string(body, "label"), move |w| {
+                    let command = json!({"operation":"invoke","element":id,"path":[],"event":null,"action":action});
+                    w.set_field_text(change, &pretty(&command));
+                });
+            }
+            "area" => {
+                title(w, elem, "Area");
+                if let Some(rules) = layout["areas"].get(&id) {
+                    info(w, elem, rules);
+                }
+            }
+            _ => info(w, elem, &e["component"]),
         }
     }
 }
 
-pub(super) fn editor(w:&mut W,root:Node,placement:Node,change:Node,status:Signal<Arc<str>>){
-    let editing=toggle(w,root,"Edit a hosted Record",false);
+pub(super) fn editor(
+    w: &mut W,
+    root: Node,
+    placement: Node,
+    change: Node,
+    status: Signal<Arc<str>>,
+) {
+    let editing = toggle(w, root, "Edit a hosted Record", false);
     w.effect(move|w|{
         if !w.get(editing){return;}
         let record=field(w,root,"Hosted Record","",128);

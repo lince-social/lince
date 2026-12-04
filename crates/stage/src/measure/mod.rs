@@ -11,8 +11,8 @@
 //! ```
 //!
 //! Records live in overwrite-oldest rings owned by the thread that writes them; nothing here
-//! allocates or locks on the frame path. All of it is always on; writing JSON is opt-in and
-//! happens after the run.
+//! allocates or locks on the frame path. All of it is built only with the `measure` feature;
+//! writing JSON is opt-in and happens after the run.
 
 use crate::time::Ns;
 use serde::Serialize;
@@ -21,14 +21,7 @@ use serde::Serialize;
 pub use lince_wire::InputSeq;
 
 /// Class of an input, for the histograms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum InputClass {
-    Key,
-    Button,
-    Motion,
-    Wheel,
-    Command,
-}
+pub use crate::input::InputClass;
 
 /// One device event as the Stage saw it.
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -175,7 +168,12 @@ pub struct Ring<T> {
 
 impl<T: Clone> Ring<T> {
     pub fn new(cap: usize) -> Self {
-        Ring { buf: Vec::with_capacity(cap), cap, next: 0, total: 0 }
+        Ring {
+            buf: Vec::with_capacity(cap),
+            cap,
+            next: 0,
+            total: 0,
+        }
     }
 
     #[inline]
@@ -204,7 +202,11 @@ impl<T: Clone> Ring<T> {
 
     /// Records in push order, oldest first.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
-        let split = if self.buf.len() < self.cap { 0 } else { self.next };
+        let split = if self.buf.len() < self.cap {
+            0
+        } else {
+            self.next
+        };
         self.buf[split..].iter().chain(self.buf[..split].iter())
     }
 
@@ -240,7 +242,12 @@ pub struct Hist {
 
 impl Default for Hist {
     fn default() -> Self {
-        Hist { buckets: [0; 256], count: 0, sum_ns: 0, max_ns: 0 }
+        Hist {
+            buckets: [0; 256],
+            count: 0,
+            sum_ns: 0,
+            max_ns: 0,
+        }
     }
 }
 
@@ -251,7 +258,7 @@ impl Hist {
         if us < 8 {
             return us as usize;
         }
-        let e = 63 - us.leading_zeros() as u64; // floor(log2(us)), ≥ 3
+        let e = 63 - us.leading_zeros() as u64;
         let sub = (us >> (e - 3)) & 7;
         (((e - 2) * 8 + sub) as usize).min(255)
     }
@@ -358,7 +365,10 @@ mod tests {
         assert_eq!(r.total(), 10);
         *r.find_recent_mut(4, |&v| v == 7).unwrap() = 70;
         assert_eq!(r.to_vec(), vec![6, 70, 8, 9]);
-        assert!(r.find_recent_mut(2, |&v| v == 6).is_none(), "beyond the search depth");
+        assert!(
+            r.find_recent_mut(2, |&v| v == 6).is_none(),
+            "beyond the search depth"
+        );
         let mut short = Ring::new(8);
         short.push(1u32);
         short.push(2);
@@ -375,7 +385,10 @@ mod tests {
         for p in [0.5, 0.95, 0.99] {
             let exact = (10_000.0 * p) as u64 * 1000;
             let got = h.quantile_ns(p);
-            assert!(got >= exact && got as f64 <= exact as f64 * 1.13, "p{p}: {got} vs {exact}");
+            assert!(
+                got >= exact && got as f64 <= exact as f64 * 1.13,
+                "p{p}: {got} vs {exact}"
+            );
         }
         assert_eq!(h.count(), 10_000);
         assert_eq!(h.max_ns(), 10_000_000);
@@ -384,10 +397,15 @@ mod tests {
     #[test]
     fn histogram_buckets_are_monotonic() {
         let mut last = 0;
-        for us in [0u64, 1, 7, 8, 9, 15, 16, 100, 1_000, 16_667, 1_000_000, 10_000_000] {
+        for us in [
+            0u64, 1, 7, 8, 9, 15, 16, 100, 1_000, 16_667, 1_000_000, 10_000_000,
+        ] {
             let b = Hist::bucket(us * 1000);
             assert!(b >= last, "{us} µs");
-            assert!(Hist::bucket_upper_ns(b) >= us * 1000, "{us} µs: upper bound");
+            assert!(
+                Hist::bucket_upper_ns(b) >= us * 1000,
+                "{us} µs: upper bound"
+            );
             last = b;
         }
     }

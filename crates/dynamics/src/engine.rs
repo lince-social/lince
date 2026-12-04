@@ -27,14 +27,18 @@ use rapier3d as rp;
 #[cfg(not(feature = "f32"))]
 use rapier3d_f64 as rp;
 use rp::dynamics::{
-    CCDSolver, ImpulseJointSet, IntegrationParameters, IslandManager, LockedAxes, MultibodyJointSet, RigidBody, RigidBodyBuilder,
-    RigidBodyHandle, RigidBodySet, RigidBodyType, SoftBodySet,
+    CCDSolver, ImpulseJointSet, IntegrationParameters, IslandManager, LockedAxes,
+    MultibodyJointSet, RigidBody, RigidBodyBuilder, RigidBodyHandle, RigidBodySet, RigidBodyType,
+    SoftBodySet,
 };
-use rp::geometry::{Aabb, BroadPhaseBvh, Collider, ColliderBuilder, ColliderHandle, ColliderSet, HeightFieldFlags, NarrowPhase, SharedShape, SolverFlags, TriMeshFlags};
+use rp::geometry::{
+    Aabb, BroadPhaseBvh, Collider, ColliderBuilder, ColliderHandle, ColliderSet, HeightFieldFlags,
+    NarrowPhase, SharedShape, SolverFlags, TriMeshFlags,
+};
+use rp::math::{Pose as RPose, Real, Rotation, Vector};
 use rp::parry::bounding_volume::BoundingVolume;
 use rp::parry::shape::ShapeType;
 use rp::parry::utils::Array2;
-use rp::math::{Pose as RPose, Real, Rotation, Vector};
 use rp::pipeline::{ActiveHooks, PairFilterContext, PhysicsHooks, PhysicsPipeline, QueryFilter};
 
 /// Rapier scales its tolerances for objects about this many units across (cards are hundreds).
@@ -184,13 +188,23 @@ struct Anchor {
 
 impl Anchor {
     fn at(pose: RPose, step: u64) -> Anchor {
-        Anchor { pose, since: step, moved: u64::MAX, wide: pose, wide_since: step, goes_from: pose }
+        Anchor {
+            pose,
+            since: step,
+            moved: u64::MAX,
+            wide: pose,
+            wide_since: step,
+            goes_from: pose,
+        }
     }
 }
 
 /// How far a body's farthest point lies from its centre: its box's half-diagonal.
 fn reach(colliders: &ColliderSet, rb: &RigidBody) -> f64 {
-    rb.colliders().first().and_then(|c| colliders[*c].shape().as_cuboid()).map_or(0.0, |b| f(b.half_extents.length()))
+    rb.colliders()
+        .first()
+        .and_then(|c| colliders[*c].shape().as_cuboid())
+        .map_or(0.0, |b| f(b.half_extents.length()))
 }
 
 /// A value into rapier's precision.
@@ -276,14 +290,20 @@ impl EngineSettings {
     /// overlapping cards always separate in the plane — with translation along z locked, a
     /// contact whose shallowest axis is z could never be resolved (DECISIONS.md D-08).
     pub(crate) fn depth_half(&self, half: V2) -> f64 {
-        if self.spatial { self.slab * 0.5 } else { half[0].max(half[1]) + 1.0 }
+        if self.spatial {
+            self.slab * 0.5
+        } else {
+            half[0].max(half[1]) + 1.0
+        }
     }
 
     fn locks(&self) -> LockedAxes {
         if self.spatial {
             return LockedAxes::empty();
         }
-        let mut l = LockedAxes::TRANSLATION_LOCKED_Z | LockedAxes::ROTATION_LOCKED_X | LockedAxes::ROTATION_LOCKED_Y;
+        let mut l = LockedAxes::TRANSLATION_LOCKED_Z
+            | LockedAxes::ROTATION_LOCKED_X
+            | LockedAxes::ROTATION_LOCKED_Y;
         if !self.rotation {
             l |= LockedAxes::ROTATION_LOCKED_Z;
         }
@@ -382,7 +402,13 @@ pub enum Engine {
 impl std::fmt::Debug for Engine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Engine::Rapier(_) => if LOCAL_FRAME { "Engine::Rapier(f32)" } else { "Engine::Rapier(f64)" },
+            Engine::Rapier(_) => {
+                if LOCAL_FRAME {
+                    "Engine::Rapier(f32)"
+                } else {
+                    "Engine::Rapier(f64)"
+                }
+            }
             Engine::Planar(_) => "Engine::Planar",
         })
     }
@@ -394,7 +420,11 @@ impl Rapier {
     }
 
     fn point(&self, p: [f64; 3]) -> Vector {
-        Vector::new(r(p[0] - self.origin[0]), r(p[1] - self.origin[1]), r(p[2] - self.origin[2]))
+        Vector::new(
+            r(p[0] - self.origin[0]),
+            r(p[1] - self.origin[1]),
+            r(p[2] - self.origin[2]),
+        )
     }
 
     /// A static shape as a rapier collider without a body (fixed). `None`: not buildable.
@@ -403,23 +433,56 @@ impl Rapier {
             return None;
         }
         let (built, pose) = match shape {
-            StaticShape::Box { centre, rot, half } => (SharedShape::cuboid(r(f64::from(half[0])), r(f64::from(half[1])), r(f64::from(half[2]))), Pose { pos: *centre, rot: *rot, scale: 1.0 }),
-            StaticShape::Mesh { pose, vertices, triangles } => {
+            StaticShape::Box { centre, rot, half } => (
+                SharedShape::cuboid(
+                    r(f64::from(half[0])),
+                    r(f64::from(half[1])),
+                    r(f64::from(half[2])),
+                ),
+                Pose {
+                    pos: *centre,
+                    rot: *rot,
+                    scale: 1.0,
+                },
+            ),
+            StaticShape::Mesh {
+                pose,
+                vertices,
+                triangles,
+            } => {
                 let s = f64::from(pose.scale);
-                let v: Vec<Vector> = vertices.iter().map(|p| Vector::new(r(f64::from(p[0]) * s), r(f64::from(p[1]) * s), r(f64::from(p[2]) * s))).collect();
-                // Contacts take the neighbouring triangles' normals into account, so a card does
-                // not catch on the edges between flat triangles (D-49); two-sided, as a model's
-                // winding is not known.
-                (SharedShape::trimesh_with_flags(v, triangles.to_vec(), TriMeshFlags::FIX_INTERNAL_EDGES_TWO_SIDED).ok()?, Pose { scale: 1.0, ..*pose })
+                let v: Vec<Vector> = vertices
+                    .iter()
+                    .map(|p| {
+                        Vector::new(
+                            r(f64::from(p[0]) * s),
+                            r(f64::from(p[1]) * s),
+                            r(f64::from(p[2]) * s),
+                        )
+                    })
+                    .collect();
+                (
+                    SharedShape::trimesh_with_flags(
+                        v,
+                        triangles.to_vec(),
+                        TriMeshFlags::FIX_INTERNAL_EDGES_TWO_SIDED,
+                    )
+                    .ok()?,
+                    Pose {
+                        scale: 1.0,
+                        ..*pose
+                    },
+                )
             }
-            StaticShape::Heights { origin, step, columns, rows, heights } => {
-                // Contacts meet every `s`-th height only, as far as the surface stays within the
-                // tolerance (D-51): each triangle under a card is a contact test.
+            StaticShape::Heights {
+                origin,
+                step,
+                columns,
+                rows,
+                heights,
+            } => {
                 let (nc0, nr0) = (*columns as usize, *rows as usize);
                 let s = grid_stride(nc0, nr0, heights, self.grid_tolerance);
-                // Rapier's grid lies in its x-z plane with heights along y, rows along z, columns
-                // along x, centred on its origin. A quarter turn about x takes its y to our z and
-                // its z to our −y, so its first row is our last (greatest y).
                 let (nc, nr) = ((nc0 - 1) / s + 1, (nr0 - 1) / s + 1);
                 let mut data: Vec<Real> = vec![r(0.0); nc * nr];
                 for i in 0..nr {
@@ -430,19 +493,42 @@ impl Rapier {
                 let step = step * s as f64;
                 let (sx, sy) = (step * (nc - 1) as f64, step * (nr - 1) as f64);
                 let q = std::f32::consts::FRAC_1_SQRT_2;
-                // Cards lying on a grid rocked on the edges between its triangles and never slept
-                // (D-49): contacts take the neighbouring triangles' normals into account.
-                (SharedShape::heightfield_with_flags(Array2::new(nr, nc, data), Vector::new(r(sx), r(1.0), r(sy)), HeightFieldFlags::FIX_INTERNAL_EDGES), Pose { pos: [origin[0] + sx * 0.5, origin[1] + sy * 0.5, origin[2]], rot: [q, 0.0, 0.0, q], scale: 1.0 })
+                (
+                    SharedShape::heightfield_with_flags(
+                        Array2::new(nr, nc, data),
+                        Vector::new(r(sx), r(1.0), r(sy)),
+                        HeightFieldFlags::FIX_INTERNAL_EDGES,
+                    ),
+                    Pose {
+                        pos: [origin[0] + sx * 0.5, origin[1] + sy * 0.5, origin[2]],
+                        rot: [q, 0.0, 0.0, q],
+                        scale: 1.0,
+                    },
+                )
             }
         };
-        Some(ColliderBuilder::new(built).position(self.to_engine(&pose)).friction(r(self.friction)).restitution(0.0).user_data(u128::from(u32::MAX)).build())
+        Some(
+            ColliderBuilder::new(built)
+                .position(self.to_engine(&pose))
+                .friction(r(self.friction))
+                .restitution(0.0)
+                .user_data(u128::from(u32::MAX))
+                .build(),
+        )
     }
 
     /// The canvas plane's ground rebuilt around the height grids' footprints (D-52): boxes whose
     /// tops lie at z = 0, covering the plane once except under the grids.
     fn rebuild_ground(&mut self) {
         {
-            let Rapier { colliders, islands, bodies, soft, ground_boxes, .. } = self;
+            let Rapier {
+                colliders,
+                islands,
+                bodies,
+                soft,
+                ground_boxes,
+                ..
+            } = self;
             for h in ground_boxes.drain(..) {
                 colliders.remove(h, islands, bodies, soft, true);
             }
@@ -452,22 +538,43 @@ impl Rapier {
         }
         let feet: Vec<[f64; 4]> = self.footprints.values().copied().collect();
         for rect in ground_rects(&feet, GROUND_REACH) {
-            let pose = Pose { pos: [(rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5, -GROUND_DEPTH * 0.5], rot: Pose::IDENTITY_ROT, scale: 1.0 };
-            let co = ColliderBuilder::cuboid(r((rect[2] - rect[0]) * 0.5), r((rect[3] - rect[1]) * 0.5), r(GROUND_DEPTH * 0.5))
-                .position(self.to_engine(&pose))
-                .friction(r(self.friction))
-                .restitution(0.0)
-                .user_data(u128::from(u32::MAX))
-                .build();
+            let pose = Pose {
+                pos: [
+                    (rect[0] + rect[2]) * 0.5,
+                    (rect[1] + rect[3]) * 0.5,
+                    -GROUND_DEPTH * 0.5,
+                ],
+                rot: Pose::IDENTITY_ROT,
+                scale: 1.0,
+            };
+            let co = ColliderBuilder::cuboid(
+                r((rect[2] - rect[0]) * 0.5),
+                r((rect[3] - rect[1]) * 0.5),
+                r(GROUND_DEPTH * 0.5),
+            )
+            .position(self.to_engine(&pose))
+            .friction(r(self.friction))
+            .restitution(0.0)
+            .user_data(u128::from(u32::MAX))
+            .build();
             let h = self.colliders.insert(co);
             self.ground_boxes.push(h);
         }
     }
 
     fn to_engine(&self, p: &Pose) -> RPose {
-        let q = Rotation::from_xyzw(r(p.rot[0] as f64), r(p.rot[1] as f64), r(p.rot[2] as f64), r(p.rot[3] as f64));
+        let q = Rotation::from_xyzw(
+            r(p.rot[0] as f64),
+            r(p.rot[1] as f64),
+            r(p.rot[2] as f64),
+            r(p.rot[3] as f64),
+        );
         let l = f(q.length());
-        let q = if l.is_finite() && l > 1e-9 { q / r(l) } else { Rotation::IDENTITY };
+        let q = if l.is_finite() && l > 1e-9 {
+            q / r(l)
+        } else {
+            Rotation::IDENTITY
+        };
         RPose::from_parts(self.point(p.pos), q)
     }
 
@@ -480,11 +587,15 @@ impl Rapier {
     /// its awake list, stepped with every awake body; a disabled one leaves it, and a fixed body
     /// inserted as fixed never enters it, so a sleeper costs nothing per step.
     fn lone_sleep(&mut self, h: RigidBodyHandle) {
-        let Some(rb) = self.bodies.get_mut(h) else { return };
+        let Some(rb) = self.bodies.get_mut(h) else {
+            return;
+        };
         if !rb.is_dynamic() || Self::is_lone_asleep(rb) {
             return;
         }
-        let Some(&c) = rb.colliders().first() else { return };
+        let Some(&c) = rb.colliders().first() else {
+            return;
+        };
         rb.user_data |= LONE_ASLEEP;
         rb.set_linvel(Vector::ZERO, false);
         rb.set_angvel(Vector::ZERO, false);
@@ -499,9 +610,13 @@ impl Rapier {
             .user_data(co.user_data)
             .active_hooks(co.active_hooks())
             .build();
-        let sb = RigidBodyBuilder::fixed().pose(pose).user_data(STAND_IN | (u128::from(raw_gen) << 32) | u128::from(raw_slot)).build();
+        let sb = RigidBodyBuilder::fixed()
+            .pose(pose)
+            .user_data(STAND_IN | (u128::from(raw_gen) << 32) | u128::from(raw_slot))
+            .build();
         let sh = self.bodies.insert(sb);
-        self.colliders.insert_with_parent(stand_co, sh, &mut self.bodies);
+        self.colliders
+            .insert_with_parent(stand_co, sh, &mut self.bodies);
         self.stand_ins.insert(h, sh);
         self.anchors.remove(&h);
         self.lone_asleep += 1;
@@ -512,7 +627,9 @@ impl Rapier {
     /// awake for at least the time a body must stay still to sleep. False if it was not
     /// sleeping on its own.
     fn lone_wake(&mut self, h: RigidBodyHandle) -> bool {
-        let Some(rb) = self.bodies.get_mut(h) else { return false };
+        let Some(rb) = self.bodies.get_mut(h) else {
+            return false;
+        };
         if !Self::is_lone_asleep(rb) {
             return false;
         }
@@ -521,7 +638,6 @@ impl Rapier {
         rb.wake_up(true);
         let pose = *rb.position();
         self.drop_stand_in(h);
-        // Still only once it has held still again, from where it woke; going nowhere yet.
         self.anchors.insert(h, Anchor::at(pose, self.steps));
         self.lone_asleep -= 1;
         self.seen.woken += 1;
@@ -530,7 +646,10 @@ impl Rapier {
 
     /// Whether the body has held still long enough to sleep (D-49).
     fn is_still(&self, h: RigidBodyHandle) -> bool {
-        self.anchors.get(&h).is_some_and(|a| self.steps - a.since >= self.still_steps || self.steps - a.wide_since >= self.settle_steps)
+        self.anchors.get(&h).is_some_and(|a| {
+            self.steps - a.since >= self.still_steps
+                || self.steps - a.wide_since >= self.settle_steps
+        })
     }
 
     /// After a step (D-49): each awake dynamic body whose centre left its still place by more
@@ -539,7 +658,13 @@ impl Rapier {
     /// test.
     fn lone_track(&mut self, sleep_speed: f64, mover_reach: f64) {
         let still = sleep_speed;
-        let Rapier { islands, bodies, anchors, steps, .. } = self;
+        let Rapier {
+            islands,
+            bodies,
+            anchors,
+            steps,
+            ..
+        } = self;
         for h in islands.active_bodies() {
             let rb = &bodies[h];
             if !rb.is_dynamic() || Self::is_lone_asleep(rb) {
@@ -557,13 +682,14 @@ impl Rapier {
                     a.moved = *steps;
                 }
             }
-            // With a mover reach beyond the still distance, going is the centre travelling that far
-            // from where it last counted as going — not the few units a woken card is squeezed out
-            // of a pile by.
-            if mover_reach > still && f((pose.translation - a.goes_from.translation).length()) > mover_reach {
+            if mover_reach > still
+                && f((pose.translation - a.goes_from.translation).length()) > mover_reach
+            {
                 (a.goes_from, a.moved) = (pose, *steps);
             }
-            if f((pose.translation - a.wide.translation).length()) > SETTLE_REACH * still || f(pose.rotation.angle_between(a.wide.rotation)) > SETTLE_TURN {
+            if f((pose.translation - a.wide.translation).length()) > SETTLE_REACH * still
+                || f(pose.rotation.angle_between(a.wide.rotation)) > SETTLE_TURN
+            {
                 (a.wide, a.wide_since) = (pose, *steps);
             }
         }
@@ -579,7 +705,8 @@ impl Rapier {
         if !self.ground {
             return;
         }
-        let floor = self.lows.values().copied().fold(0.0f64, f64::min) - self.origin[2] - 2.0 * slab;
+        let floor =
+            self.lows.values().copied().fold(0.0f64, f64::min) - self.origin[2] - 2.0 * slab;
         let mut fallen = std::mem::take(&mut self.touched);
         fallen.clear();
         fallen.extend(self.islands.active_bodies().filter(|&h| {
@@ -588,16 +715,31 @@ impl Rapier {
         }));
         fallen.sort_unstable_by_key(|h| h.into_raw_parts());
         for &h in &fallen {
-            let (Some(aabb), Some(rb)) = (self.aabb(h), self.bodies.get(h)) else { continue };
+            let (Some(aabb), Some(rb)) = (self.aabb(h), self.bodies.get(h)) else {
+                continue;
+            };
             let at = *rb.position();
             let height = f(aabb.maxs.z - aabb.mins.z);
             let top = {
-                let q = self.broad.as_query_pipeline(self.narrow.query_dispatcher(), &self.bodies, &self.colliders, QueryFilter::default().exclude_rigid_body(h));
+                let q = self.broad.as_query_pipeline(
+                    self.narrow.query_dispatcher(),
+                    &self.bodies,
+                    &self.colliders,
+                    QueryFilter::default().exclude_rigid_body(h),
+                );
                 let from = Vector::new(at.translation.x, at.translation.y, r(CATCH_RAY));
-                q.cast_ray(&rp::geometry::Ray::new(from, Vector::new(0.0, 0.0, -1.0)), r(2.0 * CATCH_RAY), true).map(|(_, toi)| CATCH_RAY - f(toi))
+                q.cast_ray(
+                    &rp::geometry::Ray::new(from, Vector::new(0.0, 0.0, -1.0)),
+                    r(2.0 * CATCH_RAY),
+                    true,
+                )
+                .map(|(_, toi)| CATCH_RAY - f(toi))
             };
             let z = top.map_or(slab * 0.5, |t| t + height * 0.5 + WAKE_MARGIN);
-            let pose = RPose::from_parts(Vector::new(at.translation.x, at.translation.y, r(z)), at.rotation);
+            let pose = RPose::from_parts(
+                Vector::new(at.translation.x, at.translation.y, r(z)),
+                at.rotation,
+            );
             let rb = &mut self.bodies[h];
             rb.set_position(pose, true);
             rb.set_linvel(Vector::ZERO, true);
@@ -610,9 +752,24 @@ impl Rapier {
 
     fn drop_stand_in(&mut self, h: RigidBodyHandle) {
         if let Some(sh) = self.stand_ins.remove(&h) {
-            let Rapier { bodies, islands, colliders, impulse_joints, multibody_joints, soft, .. } = self;
-            // With its collider (the last argument), or the collider would stay as a static one.
-            bodies.remove(sh, islands, colliders, impulse_joints, multibody_joints, soft, true);
+            let Rapier {
+                bodies,
+                islands,
+                colliders,
+                impulse_joints,
+                multibody_joints,
+                soft,
+                ..
+            } = self;
+            bodies.remove(
+                sh,
+                islands,
+                colliders,
+                impulse_joints,
+                multibody_joints,
+                soft,
+                true,
+            );
         }
     }
 
@@ -620,7 +777,11 @@ impl Rapier {
     fn owner(&self, co: &Collider) -> Option<RigidBodyHandle> {
         let p = co.parent()?;
         let d = self.bodies.get(p)?.user_data;
-        if d & STAND_IN != 0 { Some(RigidBodyHandle::from_raw_parts(d as u32, (d >> 32) as u32)) } else { Some(p) }
+        if d & STAND_IN != 0 {
+            Some(RigidBodyHandle::from_raw_parts(d as u32, (d >> 32) as u32))
+        } else {
+            Some(p)
+        }
     }
 
     /// The body's collider's box now, if it has one.
@@ -638,7 +799,12 @@ impl Rapier {
         let mut touched = std::mem::take(&mut self.touched);
         touched.clear();
         {
-            let q = self.broad.as_query_pipeline(self.narrow.query_dispatcher(), &self.bodies, &self.colliders, QueryFilter::default());
+            let q = self.broad.as_query_pipeline(
+                self.narrow.query_dispatcher(),
+                &self.bodies,
+                &self.colliders,
+                QueryFilter::default(),
+            );
             for b in boxes {
                 for (_, co) in q.intersect_aabb_conservative(*b) {
                     if let Some(p) = self.owner(co)
@@ -684,14 +850,19 @@ impl Rapier {
             if Self::is_lone_asleep(rb) {
                 continue;
             }
-            let Some(&c) = rb.colliders().first() else { continue };
+            let Some(&c) = rb.colliders().first() else {
+                continue;
+            };
             let co = &self.colliders[c];
             let travel = if rb.is_kinematic() {
                 f((rb.next_position().translation - rb.position().translation).length())
             } else if rb.is_dynamic() {
-                let speed = f(rb.linvel().length()) + f(rb.angvel().length()) * reach(&self.colliders, rb);
-                // Fast, and going somewhere: a card vibrating in place wakes nothing.
-                let going = self.anchors.get(&h).is_some_and(|a| a.moved != u64::MAX && self.steps - a.moved < MOVING_STEPS);
+                let speed =
+                    f(rb.linvel().length()) + f(rb.angvel().length()) * reach(&self.colliders, rb);
+                let going = self
+                    .anchors
+                    .get(&h)
+                    .is_some_and(|a| a.moved != u64::MAX && self.steps - a.moved < MOVING_STEPS);
                 if speed < wake_speed || !going {
                     continue;
                 }
@@ -727,18 +898,31 @@ impl Rapier {
                     if !pair.has_any_active_contact() {
                         continue;
                     }
-                    let other = if pair.collider1 == c { pair.collider2 } else { pair.collider1 };
-                    // Static colliders, pinned cards and sleepers wait for nothing.
-                    let Some(p) = self.colliders.get(other).and_then(|co| co.parent()) else { continue };
+                    let other = if pair.collider1 == c {
+                        pair.collider2
+                    } else {
+                        pair.collider1
+                    };
+                    let Some(p) = self.colliders.get(other).and_then(|co| co.parent()) else {
+                        continue;
+                    };
                     let o = &self.bodies[p];
-                    if !o.is_fixed() && !Self::is_lone_asleep(o) && !(o.is_dynamic() && self.is_still(p)) {
-                        // A partner resting on the body (above it, against gravity) will rest on a
-                        // fixed one instead.
+                    if !o.is_fixed()
+                        && !Self::is_lone_asleep(o)
+                        && !(o.is_dynamic() && self.is_still(p))
+                    {
                         let above = |m: &rp::geometry::ContactManifold| {
-                            let n = if pair.collider1 == c { m.data.normal } else { -m.data.normal };
+                            let n = if pair.collider1 == c {
+                                m.data.normal
+                            } else {
+                                -m.data.normal
+                            };
                             f(n.dot(self.up)) > 0.5
                         };
-                        if self.under_load && !pair.manifolds().is_empty() && pair.manifolds().iter().all(above) {
+                        if self.under_load
+                            && !pair.manifolds().is_empty()
+                            && pair.manifolds().iter().all(above)
+                        {
                             continue;
                         }
                         continue 'bodies;
@@ -758,7 +942,11 @@ impl Rapier {
 /// The unit vector against gravity (zero without gravity).
 fn up(gravity: [f64; 3]) -> Vector {
     let l = (gravity[0] * gravity[0] + gravity[1] * gravity[1] + gravity[2] * gravity[2]).sqrt();
-    if l > 0.0 { Vector::new(r(-gravity[0] / l), r(-gravity[1] / l), r(-gravity[2] / l)) } else { Vector::ZERO }
+    if l > 0.0 {
+        Vector::new(r(-gravity[0] / l), r(-gravity[1] / l), r(-gravity[2] / l))
+    } else {
+        Vector::ZERO
+    }
 }
 
 /// The stride at which a height grid is sampled for contacts (D-51): the largest power of two
@@ -767,7 +955,13 @@ fn up(gravity: [f64; 3]) -> Vector {
 pub fn grid_stride(columns: usize, rows: usize, heights: &[f32], tolerance: f64) -> usize {
     let mut best = 1;
     let mut s = 2;
-    while tolerance > 0.0 && columns >= 2 && rows >= 2 && (columns - 1).is_multiple_of(s) && (rows - 1).is_multiple_of(s) && grid_error(columns, rows, heights, s) <= tolerance {
+    while tolerance > 0.0
+        && columns >= 2
+        && rows >= 2
+        && (columns - 1).is_multiple_of(s)
+        && (rows - 1).is_multiple_of(s)
+        && grid_error(columns, rows, heights, s) <= tolerance
+    {
         best = s;
         s *= 2;
     }
@@ -786,8 +980,16 @@ fn grid_error(columns: usize, rows: usize, heights: &[f32], s: usize) -> f64 {
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     let (fx, fy) = ((i - i0) as f64 / s as f64, (j - j0) as f64 / s as f64);
-                    let a = if fx >= fy { h00 + fx * (h10 - h00) + fy * (h11 - h10) } else { h00 + fy * (h01 - h00) + fx * (h11 - h01) };
-                    let b = if fx + fy <= 1.0 { h00 + fx * (h10 - h00) + fy * (h01 - h00) } else { h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fy) * (h10 - h11) };
+                    let a = if fx >= fy {
+                        h00 + fx * (h10 - h00) + fy * (h11 - h10)
+                    } else {
+                        h00 + fy * (h01 - h00) + fx * (h11 - h01)
+                    };
+                    let b = if fx + fy <= 1.0 {
+                        h00 + fx * (h10 - h00) + fy * (h01 - h00)
+                    } else {
+                        h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fy) * (h10 - h11)
+                    };
                     let v = h(i, j);
                     worst = worst.max((a - v).abs()).max((b - v).abs());
                 }
@@ -804,19 +1006,24 @@ fn grid_error(columns: usize, rows: usize, heights: &[f32], s: usize) -> f64 {
 pub fn ground_rects(footprints: &[[f64; 4]], reach: f64) -> Vec<[f64; 4]> {
     let feet: Vec<[f64; 4]> = footprints
         .iter()
-        .map(|f| [f[0].clamp(-reach, reach), f[1].clamp(-reach, reach), f[2].clamp(-reach, reach), f[3].clamp(-reach, reach)])
+        .map(|f| {
+            [
+                f[0].clamp(-reach, reach),
+                f[1].clamp(-reach, reach),
+                f[2].clamp(-reach, reach),
+                f[3].clamp(-reach, reach),
+            ]
+        })
         .filter(|f| f[2] > f[0] && f[3] > f[1])
         .collect();
     let mut xs: Vec<f64> = vec![-reach, reach];
     xs.extend(feet.iter().flat_map(|f| [f[0], f[2]]));
     xs.sort_by(f64::total_cmp);
     xs.dedup();
-    // Footprints by where they start; the ones covering the current slab.
     let mut by_start: Vec<usize> = (0..feet.len()).collect();
     by_start.sort_by(|&a, &b| feet[a][0].total_cmp(&feet[b][0]));
     let (mut next, mut active) = (0usize, Vec::<usize>::new());
     let mut out = Vec::new();
-    // The slab run being built: where it starts, and its free intervals along y.
     let mut run: Option<(f64, Vec<(f64, f64)>)> = None;
     let mut cover: Vec<(f64, f64)> = Vec::new();
     for w in xs.windows(2) {
@@ -860,7 +1067,10 @@ impl Engine {
             let mut plane = Plane::new(DT, s.damping, s.sleep_speed);
             plane.set_iterations(s.iterations);
             plane.set_friction(s.friction);
-            return Engine::Planar(Box::new(Planar { plane, rows: Vec::new() }));
+            return Engine::Planar(Box::new(Planar {
+                plane,
+                rows: Vec::new(),
+            }));
         }
         let params = IntegrationParameters {
             dt: r(DT),
@@ -918,21 +1128,44 @@ impl Engine {
     pub fn set_static(&mut self, id: StaticId, shape: Option<&StaticShape>) {
         let Engine::Rapier(e) = self else { return };
         if let Some(h) = e.statics.remove(&id) {
-            let Rapier { colliders, islands, bodies, soft, .. } = &mut **e;
+            let Rapier {
+                colliders,
+                islands,
+                bodies,
+                soft,
+                ..
+            } = &mut **e;
             colliders.remove(h, islands, bodies, soft, true);
         }
         if let Some(c) = shape.and_then(|s| e.static_collider(s)) {
             let h = e.colliders.insert(c);
             e.statics.insert(id, h);
         }
-        // The ground gives way to height grids, and to level boxes whose top lies on it (a room's
-        // floor), which would only double its contacts (D-52).
         let footprint = match shape {
             _ if !e.statics.contains_key(&id) => None,
-            Some(StaticShape::Heights { origin, step, columns, rows, .. }) => Some([origin[0], origin[1], origin[0] + step * f64::from(columns - 1), origin[1] + step * f64::from(rows - 1)]),
-            Some(StaticShape::Box { centre, rot, half }) if rot[3].abs() >= 1.0 - 1e-6 && (centre[2] + f64::from(half[2])).abs() <= FLOOR_GAP => {
+            Some(StaticShape::Heights {
+                origin,
+                step,
+                columns,
+                rows,
+                ..
+            }) => Some([
+                origin[0],
+                origin[1],
+                origin[0] + step * f64::from(columns - 1),
+                origin[1] + step * f64::from(rows - 1),
+            ]),
+            Some(StaticShape::Box { centre, rot, half })
+                if rot[3].abs() >= 1.0 - 1e-6
+                    && (centre[2] + f64::from(half[2])).abs() <= FLOOR_GAP =>
+            {
                 let (hx, hy) = (f64::from(half[0]), f64::from(half[1]));
-                Some([centre[0] - hx, centre[1] - hy, centre[0] + hx, centre[1] + hy])
+                Some([
+                    centre[0] - hx,
+                    centre[1] - hy,
+                    centre[0] + hx,
+                    centre[1] + hy,
+                ])
             }
             _ => None,
         };
@@ -940,10 +1173,15 @@ impl Engine {
             Some(f) => e.footprints.insert(id, f) != Some(f),
             None => e.footprints.remove(&id).is_some(),
         };
-        // Its lowest point: the grid's lowest height, the floor's bottom (D-57).
         let low = match shape {
             _ if footprint.is_none() => None,
-            Some(StaticShape::Heights { origin, heights, .. }) => heights.iter().copied().reduce(f32::min).map(|h| origin[2] + f64::from(h)),
+            Some(StaticShape::Heights {
+                origin, heights, ..
+            }) => heights
+                .iter()
+                .copied()
+                .reduce(f32::min)
+                .map(|h| origin[2] + f64::from(h)),
             Some(StaticShape::Box { centre, half, .. }) => Some(centre[2] - f64::from(half[2])),
             _ => None,
         };
@@ -955,7 +1193,6 @@ impl Engine {
                 e.lows.remove(&id);
             }
         }
-        // Rebuilt once before the next step, however many grids a sync sends.
         e.ground_stale |= changed && e.ground;
     }
 
@@ -973,7 +1210,16 @@ impl Engine {
 
     /// A new body. `frozen`: a batch's obstacle — never moved by the batch's cards.
     #[allow(clippy::too_many_arguments, reason = "one body's whole description")]
-    pub fn insert(&mut self, s: &EngineSettings, row: Row, motion: Motion, pose: &Pose, half: V2, group: Option<GroupId>, frozen: bool) -> BodyHandle {
+    pub fn insert(
+        &mut self,
+        s: &EngineSettings,
+        row: Row,
+        motion: Motion,
+        pose: &Pose,
+        half: V2,
+        group: Option<GroupId>,
+        frozen: bool,
+    ) -> BodyHandle {
         match self {
             Engine::Planar(p) => {
                 let kind = match (motion, frozen) {
@@ -981,18 +1227,25 @@ impl Engine {
                     (Motion::Dynamic, false) => plane::Kind::Dynamic,
                     (Motion::Kinematic, false) => plane::Kind::Kinematic,
                 };
-                let h = p.plane.insert([pose.pos[0], pose.pos[1]], half, kind, group.map_or(0, |g| g + 1), frozen);
+                let h = p.plane.insert(
+                    [pose.pos[0], pose.pos[1]],
+                    half,
+                    kind,
+                    group.map_or(0, |g| g + 1),
+                    frozen,
+                );
                 let slot = h.slot as usize;
                 if p.rows.len() <= slot {
                     p.rows.resize(slot + 1, 0);
                 }
                 p.rows[slot] = row;
-                BodyHandle { slot: h.slot, generation: h.generation }
+                BodyHandle {
+                    slot: h.slot,
+                    generation: h.generation,
+                }
             }
             Engine::Rapier(e) => {
                 if LOCAL_FRAME && e.bodies.is_empty() {
-                    // Centred where the world's first body appears, on a whole multiple of 1,024
-                    // units so the shift itself is exact.
                     e.origin = pose.pos.map(|v| (v / 1_024.0).round() * 1_024.0);
                 }
                 let builder = match motion {
@@ -1013,8 +1266,6 @@ impl Engine {
                 let act = e.bodies[h].activation_mut();
                 act.normalized_linear_threshold = r(s.sleep_speed / LENGTH_UNIT);
                 if e.lone {
-                    // Rapier never puts a whole island to sleep: each body sleeps on its own
-                    // once still for the usual time (D-49).
                     act.time_until_sleep = Real::MAX;
                 }
                 let co = ColliderBuilder::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half)))
@@ -1022,9 +1273,15 @@ impl Engine {
                     .friction(r(e.friction))
                     .restitution(0.0)
                     .user_data(collider_data(row, group))
-                    .active_hooks(if group.is_some() { ActiveHooks::FILTER_CONTACT_PAIRS } else { ActiveHooks::empty() })
+                    .active_hooks(if group.is_some() {
+                        ActiveHooks::FILTER_CONTACT_PAIRS
+                    } else {
+                        ActiveHooks::empty()
+                    })
                     .build();
-                let Rapier { colliders, bodies, .. } = &mut **e;
+                let Rapier {
+                    colliders, bodies, ..
+                } = &mut **e;
                 colliders.insert_with_parent(co, h, bodies);
                 let (slot, generation) = h.into_raw_parts();
                 BodyHandle { slot, generation }
@@ -1034,7 +1291,10 @@ impl Engine {
 
     pub fn remove(&mut self, h: BodyHandle) {
         match self {
-            Engine::Planar(p) => p.plane.remove(plane::Handle { slot: h.slot, generation: h.generation }),
+            Engine::Planar(p) => p.plane.remove(plane::Handle {
+                slot: h.slot,
+                generation: h.generation,
+            }),
             Engine::Rapier(e) => {
                 let rh = Rapier::h(h);
                 let asleep = e.bodies.get_mut(rh).is_some_and(|rb| {
@@ -1042,22 +1302,40 @@ impl Engine {
                     rb.user_data &= !LONE_ASLEEP;
                     was
                 });
-                // What rested on it wakes; then its stand-in goes with it.
                 e.anchors.remove(&rh);
                 e.lone_wake_around(rh);
                 if asleep {
                     e.lone_asleep -= 1;
                     e.drop_stand_in(rh);
                 }
-                let Rapier { bodies, islands, colliders, impulse_joints, multibody_joints, soft, .. } = &mut **e;
-                bodies.remove(rh, islands, colliders, impulse_joints, multibody_joints, soft, true);
+                let Rapier {
+                    bodies,
+                    islands,
+                    colliders,
+                    impulse_joints,
+                    multibody_joints,
+                    soft,
+                    ..
+                } = &mut **e;
+                bodies.remove(
+                    rh,
+                    islands,
+                    colliders,
+                    impulse_joints,
+                    multibody_joints,
+                    soft,
+                    true,
+                );
             }
         }
     }
 
     #[inline]
     fn ph(h: BodyHandle) -> plane::Handle {
-        plane::Handle { slot: h.slot, generation: h.generation }
+        plane::Handle {
+            slot: h.slot,
+            generation: h.generation,
+        }
     }
 
     /// A body's centre in world units.
@@ -1069,21 +1347,38 @@ impl Engine {
             }
             Engine::Rapier(e) => {
                 let t = e.bodies[Rapier::h(h)].translation();
-                [f(t.x) + e.origin[0], f(t.y) + e.origin[1], f(t.z) + e.origin[2]]
+                [
+                    f(t.x) + e.origin[0],
+                    f(t.y) + e.origin[1],
+                    f(t.z) + e.origin[2],
+                ]
             }
         }
     }
 
     pub fn pose(&self, h: BodyHandle, scale: f64) -> Pose {
         match self {
-            Engine::Planar(_) => Pose { pos: self.translation(h), rot: Pose::IDENTITY_ROT, scale: scale as f32 },
+            Engine::Planar(_) => Pose {
+                pos: self.translation(h),
+                rot: Pose::IDENTITY_ROT,
+                scale: scale as f32,
+            },
             Engine::Rapier(e) => {
                 let p = e.bodies[Rapier::h(h)].position();
                 let t = p.translation;
                 let q = p.rotation.to_array();
                 Pose {
-                    pos: [f(t.x) + e.origin[0], f(t.y) + e.origin[1], f(t.z) + e.origin[2]],
-                    rot: [f(q[0]) as f32, f(q[1]) as f32, f(q[2]) as f32, f(q[3]) as f32],
+                    pos: [
+                        f(t.x) + e.origin[0],
+                        f(t.y) + e.origin[1],
+                        f(t.z) + e.origin[2],
+                    ],
+                    rot: [
+                        f(q[0]) as f32,
+                        f(q[1]) as f32,
+                        f(q[2]) as f32,
+                        f(q[3]) as f32,
+                    ],
                     scale: scale as f32,
                 }
             }
@@ -1095,7 +1390,10 @@ impl Engine {
         match self {
             Engine::Planar(p) => {
                 let v = p.plane.velocity(Self::ph(h));
-                Vel { lin: [v[0] as f32, v[1] as f32, 0.0], ang: [0.0; 3] }
+                Vel {
+                    lin: [v[0] as f32, v[1] as f32, 0.0],
+                    ang: [0.0; 3],
+                }
             }
             Engine::Rapier(e) => {
                 let rb = &e.bodies[Rapier::h(h)];
@@ -1103,7 +1401,10 @@ impl Engine {
                     return Vel::default();
                 }
                 let (l, a) = (rb.linvel(), rb.angvel());
-                Vel { lin: [f(l.x) as f32, f(l.y) as f32, f(l.z) as f32], ang: [f(a.x) as f32, f(a.y) as f32, f(a.z) as f32] }
+                Vel {
+                    lin: [f(l.x) as f32, f(l.y) as f32, f(l.z) as f32],
+                    ang: [f(a.x) as f32, f(a.y) as f32, f(a.z) as f32],
+                }
             }
         }
     }
@@ -1124,7 +1425,10 @@ impl Engine {
             Engine::Planar(p) => p.plane.half(Self::ph(h)),
             Engine::Rapier(e) => {
                 let rb = &e.bodies[Rapier::h(h)];
-                let c = rb.colliders().first().and_then(|c| e.colliders[*c].shape().as_cuboid().map(|c| c.half_extents));
+                let c = rb
+                    .colliders()
+                    .first()
+                    .and_then(|c| e.colliders[*c].shape().as_cuboid().map(|c| c.half_extents));
                 c.map_or([0.0, 0.0], |h| [f(h.x), f(h.y)])
             }
         }
@@ -1133,17 +1437,18 @@ impl Engine {
     /// Places the body; zero velocity is the caller's to set.
     pub fn set_pose(&mut self, h: BodyHandle, pose: &Pose, wake: bool) {
         match self {
-            Engine::Planar(p) => p.plane.set_position(Self::ph(h), [pose.pos[0], pose.pos[1]], wake),
+            Engine::Planar(p) => {
+                p.plane
+                    .set_position(Self::ph(h), [pose.pos[0], pose.pos[1]], wake)
+            }
             Engine::Rapier(e) => {
                 let rh = Rapier::h(h);
                 if wake && e.lone {
-                    // What rested on it where it was may fall.
                     e.lone_wake_around(rh);
                     e.lone_wake(rh);
                 }
                 let at = e.to_engine(pose);
                 e.bodies[rh].set_position(at, wake);
-                // A sleeper placed without waking: its stand-in goes with it.
                 if let Some(&sh) = e.stand_ins.get(&rh) {
                     e.bodies[sh].set_position(at, false);
                 }
@@ -1190,7 +1495,6 @@ impl Engine {
                     Motion::Kinematic => RigidBodyType::KinematicPositionBased,
                 };
                 let rh = Rapier::h(h);
-                // Sleeping on its own is a dynamic body's rest, not a motion of its own.
                 e.lone_wake(rh);
                 e.bodies[rh].set_body_type(ty, true);
             }
@@ -1246,7 +1550,9 @@ impl Engine {
             Engine::Rapier(e) => {
                 let rh = Rapier::h(h);
                 e.lone_wake(rh);
-                let Rapier { islands, bodies, .. } = &mut **e;
+                let Rapier {
+                    islands, bodies, ..
+                } = &mut **e;
                 islands.wake_up(bodies, rh, true);
             }
         }
@@ -1272,35 +1578,54 @@ impl Engine {
             Engine::Planar(p) => p.plane.set_half(Self::ph(h), half),
             Engine::Rapier(e) => {
                 let rh = Rapier::h(h);
-                let Some(&c) = e.bodies[rh].colliders().first() else { return };
-                let grew = e.colliders[c].shape().as_cuboid().is_some_and(|b| half[0] > f(b.half_extents.x) || half[1] > f(b.half_extents.y));
+                let Some(&c) = e.bodies[rh].colliders().first() else {
+                    return;
+                };
+                let grew = e.colliders[c].shape().as_cuboid().is_some_and(|b| {
+                    half[0] > f(b.half_extents.x) || half[1] > f(b.half_extents.y)
+                });
                 let shape = SharedShape::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half)));
                 let before = e.colliders[c].compute_aabb();
                 if e.lone {
-                    // What it rested against where it shrank, and what it grows into (D-49).
                     let after = shape.compute_aabb(e.colliders[c].position());
-                    e.lone_wake_in(&[before.loosened(r(WAKE_MARGIN)), after.loosened(r(WAKE_MARGIN))]);
+                    e.lone_wake_in(&[
+                        before.loosened(r(WAKE_MARGIN)),
+                        after.loosened(r(WAKE_MARGIN)),
+                    ]);
                     e.lone_wake(rh);
                 }
-                // A new collider with the new shape, not the old one reshaped: rapier kept the
-                // contacts of a reshaped collider's pairs as they were, so a box that grew into a
-                // card never pushed it (D-50).
                 let (friction, data, hooks) = {
                     let o = &e.colliders[c];
                     (o.friction(), o.user_data, o.active_hooks())
                 };
-                let Rapier { islands, bodies, colliders, soft, .. } = &mut **e;
+                let Rapier {
+                    islands,
+                    bodies,
+                    colliders,
+                    soft,
+                    ..
+                } = &mut **e;
                 colliders.remove(c, islands, bodies, soft, false);
-                let fresh = ColliderBuilder::new(shape).density(1.0).friction(friction).restitution(0.0).user_data(data).active_hooks(hooks).build();
+                let fresh = ColliderBuilder::new(shape)
+                    .density(1.0)
+                    .friction(friction)
+                    .restitution(0.0)
+                    .user_data(data)
+                    .active_hooks(hooks)
+                    .build();
                 let c = colliders.insert_with_parent(fresh, rh, bodies);
                 islands.wake_up(bodies, rh, true);
                 if grew {
-                    // A box that grows pushes what it meets: the sleeping bodies it now touches
-                    // wake (a fixed body's new shape wakes nothing by itself: D-40).
                     let reach = colliders[c].compute_aabb().loosened(r(1.0));
                     let touched: Vec<RigidBodyHandle> = bodies
                         .iter()
-                        .filter(|(bh, b)| *bh != rh && b.is_sleeping() && b.colliders().first().is_some_and(|o| colliders[*o].compute_aabb().intersects(&reach)))
+                        .filter(|(bh, b)| {
+                            *bh != rh
+                                && b.is_sleeping()
+                                && b.colliders().first().is_some_and(|o| {
+                                    colliders[*o].compute_aabb().intersects(&reach)
+                                })
+                        })
                         .map(|(bh, _)| bh)
                         .collect();
                     for bh in touched {
@@ -1316,7 +1641,9 @@ impl Engine {
     pub fn set_extra_damping(&mut self, s: &EngineSettings, h: BodyHandle, extra: f64) {
         match self {
             Engine::Planar(p) => p.plane.set_extra_damping(Self::ph(h), extra),
-            Engine::Rapier(e) => e.bodies[Rapier::h(h)].set_linear_damping(r(s.damping + extra.max(0.0))),
+            Engine::Rapier(e) => {
+                e.bodies[Rapier::h(h)].set_linear_damping(r(s.damping + extra.max(0.0)))
+            }
         }
     }
 
@@ -1328,10 +1655,16 @@ impl Engine {
                 if let Some(&c) = e.bodies[rh].colliders().first() {
                     let co = &mut e.colliders[c];
                     co.user_data = collider_data(row, group);
-                    co.set_active_hooks(if group.is_some() { ActiveHooks::FILTER_CONTACT_PAIRS } else { ActiveHooks::empty() });
+                    co.set_active_hooks(if group.is_some() {
+                        ActiveHooks::FILTER_CONTACT_PAIRS
+                    } else {
+                        ActiveHooks::empty()
+                    });
                 }
                 e.lone_wake(rh);
-                let Rapier { islands, bodies, .. } = &mut **e;
+                let Rapier {
+                    islands, bodies, ..
+                } = &mut **e;
                 islands.wake_up(bodies, rh, true);
             }
         }
@@ -1339,7 +1672,12 @@ impl Engine {
 
     /// Applies changed settings to every body. Changing between flat and spatial, or the
     /// rotation switch, rebuilds the engine instead (the world does it).
-    pub fn apply_settings(&mut self, old: &EngineSettings, s: &EngineSettings, handles: &[BodyHandle]) {
+    pub fn apply_settings(
+        &mut self,
+        old: &EngineSettings,
+        s: &EngineSettings,
+        handles: &[BodyHandle],
+    ) {
         match self {
             Engine::Planar(p) => {
                 p.plane.set_damping(s.damping);
@@ -1351,7 +1689,12 @@ impl Engine {
                 e.params.contact_softness.natural_frequency = r(s.contact_hz);
                 e.params.static_contact_softness.natural_frequency = r(s.static_hz);
                 e.params.max_ccd_substeps = usize::from(s.ccd);
-                (e.still_steps, e.under_load, e.up, e.settle_steps) = (s.still_steps, s.sleep_under_load, up(s.gravity), s.settle_steps);
+                (e.still_steps, e.under_load, e.up, e.settle_steps) = (
+                    s.still_steps,
+                    s.sleep_under_load,
+                    up(s.gravity),
+                    s.settle_steps,
+                );
                 let damp = old.damping != s.damping;
                 let sleep = old.sleep_speed != s.sleep_speed;
                 if damp || sleep {
@@ -1362,7 +1705,8 @@ impl Engine {
                             rb.set_angular_damping(r(s.damping));
                         }
                         if sleep {
-                            rb.activation_mut().normalized_linear_threshold = r(s.sleep_speed / LENGTH_UNIT);
+                            rb.activation_mut().normalized_linear_threshold =
+                                r(s.sleep_speed / LENGTH_UNIT);
                         }
                     }
                 }
@@ -1377,13 +1721,18 @@ impl Engine {
             Engine::Planar(p) => {
                 for slot in p.plane.awake_slots() {
                     let h = p.plane.handle_of(slot);
-                    out.push((p.rows[slot as usize], BodyHandle { slot: h.slot, generation: h.generation }));
+                    out.push((
+                        p.rows[slot as usize],
+                        BodyHandle {
+                            slot: h.slot,
+                            generation: h.generation,
+                        },
+                    ));
                 }
             }
             Engine::Rapier(e) => {
                 for h in e.islands.active_bodies() {
                     let rb = &e.bodies[h];
-                    // A body put to sleep on its own leaves rapier's active set at its next step.
                     if Rapier::is_lone_asleep(rb) {
                         continue;
                     }
@@ -1397,7 +1746,11 @@ impl Engine {
     pub fn num_active(&self) -> usize {
         match self {
             Engine::Planar(p) => p.plane.num_awake(),
-            Engine::Rapier(e) if e.lone_asleep > 0 => e.islands.active_bodies().filter(|h| !Rapier::is_lone_asleep(&e.bodies[*h])).count(),
+            Engine::Rapier(e) if e.lone_asleep > 0 => e
+                .islands
+                .active_bodies()
+                .filter(|h| !Rapier::is_lone_asleep(&e.bodies[*h]))
+                .count(),
             Engine::Rapier(e) => e.islands.num_active_bodies(),
         }
     }
@@ -1431,7 +1784,11 @@ impl Engine {
     pub fn contact_count(&self) -> usize {
         match self {
             Engine::Planar(p) => p.plane.contact_count(),
-            Engine::Rapier(e) => e.narrow.contact_pairs().filter(|p| p.has_any_active_contact()).count(),
+            Engine::Rapier(e) => e
+                .narrow
+                .contact_pairs()
+                .filter(|p| p.has_any_active_contact())
+                .count(),
         }
     }
 
@@ -1464,9 +1821,19 @@ impl Engine {
         let Engine::Rapier(e) = self else { return None };
         let mut c = Census::default();
         for pair in e.narrow.contact_pairs() {
-            let (Some(c1), Some(c2)) = (e.colliders.get(pair.collider1), e.colliders.get(pair.collider2)) else { continue };
-            // A static collider has no body; a card's (or a sleeper's stand-in's) has one.
-            let fixed = if c1.parent().is_none() { Some(c1) } else if c2.parent().is_none() { Some(c2) } else { None };
+            let (Some(c1), Some(c2)) = (
+                e.colliders.get(pair.collider1),
+                e.colliders.get(pair.collider2),
+            ) else {
+                continue;
+            };
+            let fixed = if c1.parent().is_none() {
+                Some(c1)
+            } else if c2.parent().is_none() {
+                Some(c2)
+            } else {
+                None
+            };
             let w = match fixed.map(|co| co.shape().shape_type()) {
                 None => &mut c.cards,
                 Some(ShapeType::TriMesh) => &mut c.meshes,
@@ -1497,9 +1864,17 @@ impl Engine {
         match self {
             Engine::Planar(p) => p.plane.overlap(Self::ph(h)),
             Engine::Rapier(e) => {
-                let Some(rb) = e.bodies.get(Rapier::h(h)) else { return 0.0 };
-                let Some(&c) = rb.colliders().first() else { return 0.0 };
-                let deepest = e.narrow.contact_pairs_with(c).filter_map(|pair| pair.find_deepest_contact()).fold(0.0f64, |d, (_, contact)| d.max(-f(contact.dist)));
+                let Some(rb) = e.bodies.get(Rapier::h(h)) else {
+                    return 0.0;
+                };
+                let Some(&c) = rb.colliders().first() else {
+                    return 0.0;
+                };
+                let deepest = e
+                    .narrow
+                    .contact_pairs_with(c)
+                    .filter_map(|pair| pair.find_deepest_contact())
+                    .fold(0.0f64, |d, (_, contact)| d.max(-f(contact.dist)));
                 if deepest > plane::SLOP { deepest } else { 0.0 }
             }
         }
@@ -1528,8 +1903,36 @@ impl Engine {
                 }
                 let t1 = std::time::Instant::now();
                 let g = Vector::new(r(s.gravity[0]), r(s.gravity[1]), r(s.gravity[2]));
-                let Rapier { params, pipeline, islands, broad, narrow, bodies, colliders, impulse_joints, multibody_joints, soft, ccd, hooks, .. } = &mut **e;
-                pipeline.step(g, params, islands, broad, narrow, bodies, colliders, impulse_joints, multibody_joints, soft, ccd, &*hooks, &());
+                let Rapier {
+                    params,
+                    pipeline,
+                    islands,
+                    broad,
+                    narrow,
+                    bodies,
+                    colliders,
+                    impulse_joints,
+                    multibody_joints,
+                    soft,
+                    ccd,
+                    hooks,
+                    ..
+                } = &mut **e;
+                pipeline.step(
+                    g,
+                    params,
+                    islands,
+                    broad,
+                    narrow,
+                    bodies,
+                    colliders,
+                    impulse_joints,
+                    multibody_joints,
+                    soft,
+                    ccd,
+                    &*hooks,
+                    &(),
+                );
                 if s.spatial {
                     e.catch_fallen(s.slab);
                 }
@@ -1554,15 +1957,23 @@ mod tests {
     #[test]
     fn a_grid_is_sampled_as_coarsely_as_its_tolerance_allows() {
         let flat = vec![5.0f32; 65 * 65];
-        assert_eq!(grid_stride(65, 65, &flat, 2.0), 64, "a flat grid: its corners");
-        assert_eq!(grid_stride(65, 65, &flat, 0.0), 1, "no tolerance: the full grid");
-        // A bump of 10 at one height: no coarser grid keeps it within 2 units.
+        assert_eq!(
+            grid_stride(65, 65, &flat, 2.0),
+            64,
+            "a flat grid: its corners"
+        );
+        assert_eq!(
+            grid_stride(65, 65, &flat, 0.0),
+            1,
+            "no tolerance: the full grid"
+        );
         let mut bump = flat.clone();
         bump[32 * 65 + 33] = 15.0;
         assert_eq!(grid_stride(65, 65, &bump, 2.0), 1);
         assert_eq!(grid_stride(65, 65, &bump, 20.0), 64);
-        // A plane is exact at any stride; a grid whose cells do not halve keeps its own.
-        let slope: Vec<f32> = (0..9).flat_map(|j| (0..9).map(move |i| (3 * i + 2 * j) as f32)).collect();
+        let slope: Vec<f32> = (0..9)
+            .flat_map(|j| (0..9).map(move |i| (3 * i + 2 * j) as f32))
+            .collect();
         assert_eq!(grid_stride(9, 9, &slope, 0.1), 8);
         assert_eq!(grid_stride(10, 10, &vec![0.0; 100], 2.0), 1);
     }
@@ -1570,13 +1981,20 @@ mod tests {
     #[test]
     fn the_ground_covers_the_plane_once_except_under_the_grids() {
         let reach = 10_000.0;
-        assert_eq!(ground_rects(&[], reach), vec![[-reach, -reach, reach, reach]]);
-        // Two grids side by side and one apart: no rectangle meets a footprint, and together
-        // with the footprints they cover the square's area exactly once.
-        let feet = [[0.0, 0.0, 512.0, 512.0], [512.0, 0.0, 1_024.0, 512.0], [-2_000.0, 3_000.0, -1_000.0, 3_512.0]];
+        assert_eq!(
+            ground_rects(&[], reach),
+            vec![[-reach, -reach, reach, reach]]
+        );
+        let feet = [
+            [0.0, 0.0, 512.0, 512.0],
+            [512.0, 0.0, 1_024.0, 512.0],
+            [-2_000.0, 3_000.0, -1_000.0, 3_512.0],
+        ];
         let rects = ground_rects(&feet, reach);
         let area = |r: &[f64; 4]| (r[2] - r[0]) * (r[3] - r[1]);
-        let overlap = |a: &[f64; 4], b: &[f64; 4]| (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+        let overlap = |a: &[f64; 4], b: &[f64; 4]| {
+            (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0)
+        };
         for (i, r) in rects.iter().enumerate() {
             assert!(r[2] > r[0] && r[3] > r[1], "{r:?}");
             for f in &feet {
@@ -1592,15 +2010,54 @@ mod tests {
     }
 
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true, static_hz: STATIC_HZ, settle_steps: SETTLE_STEPS }
+        EngineSettings {
+            spatial: false,
+            rotation: false,
+            slab: 16.0,
+            damping: 4.0,
+            sleep_speed: 2.0,
+            iterations: 4,
+            gravity: [0.0; 3],
+            friction: FRICTION,
+            lone_sleep: false,
+            wake_speed: LONE_WAKE_SPEED,
+            grid_tolerance: GRID_TOLERANCE,
+            ground: false,
+            mover_reach: 0.0,
+            corrective_speed: CORRECTIVE_SPEED,
+            still_steps: STILL_STEPS,
+            sleep_under_load: false,
+            contact_hz: CONTACT_HZ,
+            ccd: true,
+            static_hz: STATIC_HZ,
+            settle_steps: SETTLE_STEPS,
+        }
     }
 
     #[test]
     fn pose_round_trip() {
         let s = settings();
-        let mut e = Engine::new(&EngineSettings { rotation: true, ..s });
-        let p = Pose { pos: [1.5, -2.25, 0.0], rot: [0.0, 0.0, 0.38268343, 0.9238795], scale: 0.5 };
-        let h = e.insert(&EngineSettings { rotation: true, ..s }, 1, Motion::Dynamic, &p, [10.0, 10.0], None, false);
+        let mut e = Engine::new(&EngineSettings {
+            rotation: true,
+            ..s
+        });
+        let p = Pose {
+            pos: [1.5, -2.25, 0.0],
+            rot: [0.0, 0.0, 0.38268343, 0.9238795],
+            scale: 0.5,
+        };
+        let h = e.insert(
+            &EngineSettings {
+                rotation: true,
+                ..s
+            },
+            1,
+            Motion::Dynamic,
+            &p,
+            [10.0, 10.0],
+            None,
+            false,
+        );
         let q = e.pose(h, 0.5);
         assert_eq!(q.pos, p.pos);
         for k in 0..4 {

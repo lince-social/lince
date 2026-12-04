@@ -14,7 +14,8 @@ pub const HEADER: usize = 12;
 /// Largest payload accepted; anything claiming more is damage.
 pub const MAX_PAYLOAD: usize = 64 << 20;
 
-const CASTAGNOLI: crc::Crc<u32, crc::Table<16>> = crc::Crc::<u32, crc::Table<16>>::new(&crc::CRC_32_ISCSI);
+const CASTAGNOLI: crc::Crc<u32, crc::Table<16>> =
+    crc::Crc::<u32, crc::Table<16>>::new(&crc::CRC_32_ISCSI);
 
 /// CRC-32C over the concatenation of `parts`.
 pub fn crc32c(parts: &[&[u8]]) -> u32 {
@@ -68,7 +69,10 @@ pub struct Frames<'a> {
 
 impl<'a> Frames<'a> {
     pub fn new(buf: &'a [u8], start: usize) -> Frames<'a> {
-        Frames { buf, pos: start.min(buf.len()) }
+        Frames {
+            buf,
+            pos: start.min(buf.len()),
+        }
     }
 
     /// The whole frame at `at`, if there is one.
@@ -98,9 +102,11 @@ impl<'a> Iterator for Frames<'a> {
         let at = self.pos;
         if let Some((payload, next)) = self.frame_at(at) {
             self.pos = next;
-            return Some(Step::Frame { at: at + HEADER, payload });
+            return Some(Step::Frame {
+                at: at + HEADER,
+                payload,
+            });
         }
-        // Look for the next good frame after the damage.
         let mut probe = at + 1;
         while probe + HEADER <= self.buf.len() {
             match self.buf[probe..].windows(4).position(|w| w == MARK) {
@@ -109,7 +115,10 @@ impl<'a> Iterator for Frames<'a> {
                     let candidate = probe + offset;
                     if self.frame_at(candidate).is_some() {
                         self.pos = candidate;
-                        return Some(Step::Skipped { from: at, to: candidate });
+                        return Some(Step::Skipped {
+                            from: at,
+                            to: candidate,
+                        });
                     }
                     probe = candidate + 1;
                 }
@@ -199,9 +208,27 @@ mod tests {
         let second = HEADER + 8;
         buf[second + HEADER + 3] ^= 0x40;
         let steps: Vec<_> = Frames::new(&buf, 0).collect();
-        assert!(matches!(steps[0], Step::Frame { payload: b"aaaaaaaa", .. }));
-        assert_eq!(steps[1], Step::Skipped { from: second, to: 2 * second });
-        assert!(matches!(steps[2], Step::Frame { payload: b"cccccccc", .. }));
+        assert!(matches!(
+            steps[0],
+            Step::Frame {
+                payload: b"aaaaaaaa",
+                ..
+            }
+        ));
+        assert_eq!(
+            steps[1],
+            Step::Skipped {
+                from: second,
+                to: 2 * second
+            }
+        );
+        assert!(matches!(
+            steps[2],
+            Step::Frame {
+                payload: b"cccccccc",
+                ..
+            }
+        ));
     }
 
     #[test]

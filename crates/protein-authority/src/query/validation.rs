@@ -21,7 +21,6 @@ impl ValidationError {
 
 impl fmt::Display for ValidationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Preserve the diagnostic presented to editors by the execution facade.
         write!(
             formatter,
             "encountered unexpected or invalid data: {}",

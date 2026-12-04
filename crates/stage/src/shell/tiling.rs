@@ -35,7 +35,10 @@ use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
 use crate::shell::tabs::TabStripRec;
 use crate::stage::Stage;
-use lince_scene::{Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, SceneOp, TileMode, WidthSpec, WorkspaceValue, WorldPos};
+use lince_scene::{
+    Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, SceneOp, TileMode, WidthSpec,
+    WorkspaceValue, WorldPos,
+};
 use lince_wire::screen::command;
 use std::collections::{HashMap, HashSet};
 
@@ -68,7 +71,12 @@ pub(crate) struct TileRec {
 impl TileRec {
     /// A tile of one member, sharing its column's height by weight.
     pub fn one(row: Row) -> TileRec {
-        TileRec { members: vec![row], active: 0, height: HeightSpec::Auto(1.0), group: 0 }
+        TileRec {
+            members: vec![row],
+            active: 0,
+            height: HeightSpec::Auto(1.0),
+            group: 0,
+        }
     }
 }
 
@@ -127,7 +135,12 @@ impl Default for Strip {
             gap: 0.0,
             columns: Vec::new(),
             zoom: 1.0,
-            presets: vec![WidthSpec::Third, WidthSpec::Half, WidthSpec::TwoThirds, WidthSpec::Full],
+            presets: vec![
+                WidthSpec::Third,
+                WidthSpec::Half,
+                WidthSpec::TwoThirds,
+                WidthSpec::Full,
+            ],
             saved_camera: None,
             strip_x: 0.0,
             focus: None,
@@ -148,7 +161,12 @@ impl Strip {
 
     /// The column and tile that hold `row`.
     pub(crate) fn find(&self, row: Row) -> Option<(usize, usize)> {
-        self.columns.iter().enumerate().find_map(|(c, col)| col.tiles.iter().position(|t| t.members.contains(&row)).map(|t| (c, t)))
+        self.columns.iter().enumerate().find_map(|(c, col)| {
+            col.tiles
+                .iter()
+                .position(|t| t.members.contains(&row))
+                .map(|t| (c, t))
+        })
     }
 
     fn contains(&self, row: Row) -> bool {
@@ -163,7 +181,6 @@ impl Strip {
         let tile = &mut self.columns[c].tiles[t];
         let k = tile.members.iter().position(|&m| m == row).unwrap_or(0);
         tile.members.remove(k);
-        // The member shown stays the one shown; when it is the one that left, the next takes over.
         if k < tile.active {
             tile.active -= 1;
         } else if tile.active >= tile.members.len() {
@@ -183,7 +200,14 @@ impl Strip {
 
     /// The members shown, in order: each tile's active member, column by column.
     fn shown(&self) -> Vec<Row> {
-        self.columns.iter().flat_map(|c| c.tiles.iter().filter_map(|t| t.members.get(t.active).copied())).collect()
+        self.columns
+            .iter()
+            .flat_map(|c| {
+                c.tiles
+                    .iter()
+                    .filter_map(|t| t.members.get(t.active).copied())
+            })
+            .collect()
     }
 }
 
@@ -258,7 +282,6 @@ impl Tiling {
             s.dirty = true;
         }
     }
-
 }
 
 /// The gap a work rectangle of size `usable` allows: at most a quarter of its smaller side.
@@ -286,8 +309,20 @@ pub(crate) fn column_width(spec: WidthSpec, w: f32, g: f32) -> f32 {
 pub(crate) fn tile_heights(tiles: &[HeightSpec], h: f32, g: f32) -> Vec<f32> {
     let n = tiles.len().max(1) as f32;
     let room = (h - 2.0 * g - (n - 1.0) * g).max(1.0);
-    let fixed: f32 = tiles.iter().map(|t| if let HeightSpec::Px(px) = t { *px } else { 0.0 }).sum();
-    let weights: f32 = tiles.iter().map(|t| if let HeightSpec::Auto(w) = t { w.max(0.0) } else { 0.0 }).sum();
+    let fixed: f32 = tiles
+        .iter()
+        .map(|t| if let HeightSpec::Px(px) = t { *px } else { 0.0 })
+        .sum();
+    let weights: f32 = tiles
+        .iter()
+        .map(|t| {
+            if let HeightSpec::Auto(w) = t {
+                w.max(0.0)
+            } else {
+                0.0
+            }
+        })
+        .sum();
     let left = (room - fixed).max(0.0);
     let squeeze = if fixed > room { room / fixed } else { 1.0 };
     tiles
@@ -302,7 +337,13 @@ pub(crate) fn tile_heights(tiles: &[HeightSpec], h: f32, g: f32) -> Vec<f32> {
 
 /// Slots of the shown members of `columns` in `mode` for a work size `usable` (px) and gap `gap`:
 /// (member, strip px x, y, w, h, column or place) and the strip's width.
-pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2], full: &[usize]) -> (Vec<(Row, [f32; 4], usize)>, f32) {
+pub(crate) fn arrange(
+    mode: TileMode,
+    columns: &[Col],
+    gap: f32,
+    usable: [f32; 2],
+    full: &[usize],
+) -> (Vec<(Row, [f32; 4], usize)>, f32) {
     let g = clamp_gap(gap, usable);
     let [w, h] = usable;
     let mut out = Vec::new();
@@ -311,9 +352,20 @@ pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2
         TileMode::Columns => {
             let mut x = g;
             for (k, col) in columns.iter().enumerate() {
-                // A maximised member's column takes the whole width (C2 b).
-                let cw = column_width(if full.contains(&k) { WidthSpec::Full } else { col.width }, w, g);
-                let heights = tile_heights(&col.tiles.iter().map(|t| t.height).collect::<Vec<_>>(), h, g);
+                let cw = column_width(
+                    if full.contains(&k) {
+                        WidthSpec::Full
+                    } else {
+                        col.width
+                    },
+                    w,
+                    g,
+                );
+                let heights = tile_heights(
+                    &col.tiles.iter().map(|t| t.height).collect::<Vec<_>>(),
+                    h,
+                    g,
+                );
                 let mut y = g;
                 for (tile, th) in col.tiles.iter().zip(heights) {
                     if let Some(&m) = tile.members.get(tile.active) {
@@ -326,7 +378,14 @@ pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2
             (out, x.max(w))
         }
         TileMode::Row | TileMode::Column | TileMode::Grid => {
-            let members: Vec<Row> = columns.iter().flat_map(|c| c.tiles.iter().filter_map(|t| t.members.get(t.active).copied())).collect();
+            let members: Vec<Row> = columns
+                .iter()
+                .flat_map(|c| {
+                    c.tiles
+                        .iter()
+                        .filter_map(|t| t.members.get(t.active).copied())
+                })
+                .collect();
             let n = members.len();
             if n == 0 {
                 return (out, w);
@@ -343,7 +402,11 @@ pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2
             let rh = ((h - (rows as f32 + 1.0) * g) / rows as f32).max(1.0);
             for (k, m) in members.into_iter().enumerate() {
                 let (c, r) = (k % cols, k / cols);
-                out.push((m, [g + c as f32 * (cw + g), g + r as f32 * (rh + g), cw, rh], k));
+                out.push((
+                    m,
+                    [g + c as f32 * (cw + g), g + r as f32 * (rh + g), cw, rh],
+                    k,
+                ));
             }
             (out, w)
         }
@@ -365,15 +428,31 @@ pub(crate) fn scroll_to(from: f64, x0: f64, x1: f64, view: f64, extent: f64, g: 
 
 /// The next (`step` 1) or previous (−1) width of `presets` after `now`: the first preset wider
 /// (narrower) than the column is now, round the list.
-pub(crate) fn next_width(presets: &[WidthSpec], now: f32, w: f32, g: f32, step: i32) -> Option<WidthSpec> {
+pub(crate) fn next_width(
+    presets: &[WidthSpec],
+    now: f32,
+    w: f32,
+    g: f32,
+    step: i32,
+) -> Option<WidthSpec> {
     if presets.is_empty() {
         return None;
     }
     let widths: Vec<f32> = presets.iter().map(|p| column_width(*p, w, g)).collect();
     let pick = if step > 0 {
-        widths.iter().enumerate().filter(|(_, x)| **x > now + 0.5).min_by(|a, b| a.1.total_cmp(b.1)).or_else(|| widths.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)))
+        widths
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| **x > now + 0.5)
+            .min_by(|a, b| a.1.total_cmp(b.1))
+            .or_else(|| widths.iter().enumerate().min_by(|a, b| a.1.total_cmp(b.1)))
     } else {
-        widths.iter().enumerate().filter(|(_, x)| **x < now - 0.5).max_by(|a, b| a.1.total_cmp(b.1)).or_else(|| widths.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)))
+        widths
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| **x < now - 0.5)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .or_else(|| widths.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)))
     };
     pick.map(|(k, _)| presets[k])
 }
@@ -382,12 +461,13 @@ pub(crate) fn next_width(presets: &[WidthSpec], now: f32, w: f32, g: f32, step: 
 const NEW_COLUMN: WidthSpec = WidthSpec::Half;
 
 fn new_column(row: Row) -> Col {
-    Col { width: NEW_COLUMN, tiles: vec![TileRec::one(row)] }
+    Col {
+        width: NEW_COLUMN,
+        tiles: vec![TileRec::one(row)],
+    }
 }
 
 impl<H: Host> Stage<H> {
-    // ── what may be tiled ────────────────────────────────────────────────────────────────────
-
     /// Whether `row` takes a slot when its workspace is tiled: a shown element or program window
     /// of the canvas — not a card (its owner places it), a body of a graph, a removed or hidden
     /// row, a compact group's tab strip, nor anything pinned to the screen (a screen workspace is
@@ -395,15 +475,20 @@ impl<H: Host> Stage<H> {
     pub(crate) fn tile_eligible(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.authority[i] == Authority::Physics {
+        if i >= pl.flags.len()
+            || pl.flags[i] & pl_flags::REMOVED != 0
+            || pl.authority[i] == Authority::Physics
+        {
             return false;
         }
         if pl.flags[i] & pl_flags::HIDDEN != 0 && !self.shell.tiling.tab_hidden.contains(&row) {
             return false;
         }
-        // Floating keeps its own geometry above the tiles; minimised is not shown (C2 b); a
-        // scratch item is parked or shown above the tiles (DS-88).
-        if self.shell.tiling.bits(row) & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED | PlacementFlags::SCRATCH) != 0 || self.shell.tiling.strip_rows.contains(&row) {
+        if self.shell.tiling.bits(row)
+            & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED | PlacementFlags::SCRATCH)
+            != 0
+            || self.shell.tiling.strip_rows.contains(&row)
+        {
             return false;
         }
         match pl.content[i] {
@@ -418,18 +503,33 @@ impl<H: Host> Stage<H> {
         let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
             return false;
         };
-        self.shell.tiling.strips.get(&ws).is_some_and(|s| s.tiled() && s.contains(row))
+        self.shell
+            .tiling
+            .strips
+            .get(&ws)
+            .is_some_and(|s| s.tiled() && s.contains(row))
     }
 
     /// A tiled member's own position or natural size changed (an undo's replay): kept for when
     /// tiling lets it go, and its slot taken again (a member shown at its natural size may change).
     /// Whether `row` is a tiled member.
-    pub(crate) fn set_tile_authored(&mut self, row: Row, pos: Option<[f64; 3]>, natural: Option<[f32; 2]>) -> bool {
+    pub(crate) fn set_tile_authored(
+        &mut self,
+        row: Row,
+        pos: Option<[f64; 3]>,
+        natural: Option<[f32; 2]>,
+    ) -> bool {
         if !self.tiled_member(row) {
             return false;
         }
         let ws = self.shell.placements.workspace[row as usize];
-        if let Some(a) = self.shell.tiling.strips.get_mut(&ws).and_then(|s| s.authored.get_mut(&row)) {
+        if let Some(a) = self
+            .shell
+            .tiling
+            .strips
+            .get_mut(&ws)
+            .and_then(|s| s.authored.get_mut(&row))
+        {
             if let Some(p) = pos {
                 a.pos = p;
             }
@@ -455,8 +555,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── loading, replaying, commands ─────────────────────────────────────────────────────────
-
     /// Workspace `ws`'s saved arrangement (the Program's, at load; an undo's replay): its mode,
     /// gap, columns by persistent id (members the Stage does not hold are left out; those it holds
     /// and the arrangement does not list take new columns), zoom, presets and the camera to
@@ -474,15 +572,34 @@ impl<H: Host> Stage<H> {
                 .tiles
                 .iter()
                 .filter_map(|t| {
-                    let members: Vec<Row> = t.members.iter().filter_map(|&p| self.saved.row_of(p)).filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws)).collect();
-                    (!members.is_empty()).then(|| TileRec { active: usize::from(t.active).min(members.len() - 1), members, height: t.height, group: 0 })
+                    let members: Vec<Row> = t
+                        .members
+                        .iter()
+                        .filter_map(|&p| self.saved.row_of(p))
+                        .filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws))
+                        .collect();
+                    (!members.is_empty()).then(|| TileRec {
+                        active: usize::from(t.active).min(members.len() - 1),
+                        members,
+                        height: t.height,
+                        group: 0,
+                    })
                 })
                 .collect();
             if !tiles.is_empty() {
-                columns.push(Col { width: col.width, tiles });
+                columns.push(Col {
+                    width: col.width,
+                    tiles,
+                });
             }
         }
-        let was = self.shell.tiling.strips.get(&ws).map(|s| s.mode).unwrap_or(TileMode::Off);
+        let was = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .map(|s| s.mode)
+            .unwrap_or(TileMode::Off);
         let saved_camera = a.saved_camera.map(|c| {
             let u = c.centre.to_units();
             ([u[0], u[1]], c.zoom, c.rot)
@@ -490,7 +607,11 @@ impl<H: Host> Stage<H> {
         {
             let s = self.shell.tiling.strips.entry(ws).or_default();
             s.gap = self.shell.tiling.gap.unwrap_or(a.gap.max(0.0));
-            s.zoom = if a.zoom.is_finite() && a.zoom > 0.0 { a.zoom } else { 1.0 };
+            s.zoom = if a.zoom.is_finite() && a.zoom > 0.0 {
+                a.zoom
+            } else {
+                1.0
+            };
             if !a.width_presets.is_empty() {
                 s.presets = a.width_presets.iter().copied().take(32).collect();
             }
@@ -499,18 +620,24 @@ impl<H: Host> Stage<H> {
                 s.strip_x = a.strip_x.max(0.0);
                 s.focus = a.focus.and_then(|p| self.saved.row_of(p));
             }
-            // Members leave the old columns; the new ones are taken as given.
-            let old: Vec<Row> = s.columns.iter().flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied())).collect();
+            let old: Vec<Row> = s
+                .columns
+                .iter()
+                .flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied()))
+                .collect();
             s.columns = columns;
             s.dirty = true;
-            let keep: Vec<Row> = s.columns.iter().flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied())).collect();
+            let keep: Vec<Row> = s
+                .columns
+                .iter()
+                .flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied()))
+                .collect();
             let gone: Vec<Row> = old.into_iter().filter(|r| !keep.contains(r)).collect();
             if a.mode != TileMode::Off {
                 s.last_tiled = a.mode;
             }
             if was != TileMode::Off && a.mode != TileMode::Off {
                 s.mode = a.mode;
-                // Rows no longer listed take their own geometry back, then a new column (tick).
                 for r in gone {
                     self.untile_row(ws, r, true);
                 }
@@ -528,7 +655,6 @@ impl<H: Host> Stage<H> {
     /// Tiled view, directional focus and move, the per-item states, compact groups, scratch
     /// items, the switcher); whether `cmd` is one.
     pub(crate) fn tiling_command(&mut self, cmd: u32) -> bool {
-        // The size steps and the tile-height cycle (DS-111).
         if (command::ITEM_WIDTH_SHRINK..=command::ROW_HEIGHT_NEXT).contains(&cmd) {
             self.step_command(cmd);
             return true;
@@ -559,7 +685,12 @@ impl<H: Host> Stage<H> {
             return true;
         };
         let ws = self.shell.views[view as usize].workspace;
-        let mode = self.shell.tiling.strips.get(&ws).map_or(TileMode::Off, |s| s.mode);
+        let mode = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .map_or(TileMode::Off, |s| s.mode);
         match cmd {
             command::LAYOUT_FREE => self.set_tile_mode(ws, TileMode::Off),
             command::LAYOUT_COLUMNS => self.set_tile_mode(ws, TileMode::Columns),
@@ -567,13 +698,33 @@ impl<H: Host> Stage<H> {
             command::LAYOUT_COLUMN => self.set_tile_mode(ws, TileMode::Column),
             command::LAYOUT_GRID => self.set_tile_mode(ws, TileMode::Grid),
             command::TOGGLE_TILING => {
-                let to = if mode == TileMode::Off { self.shell.tiling.strips.get(&ws).map_or(TileMode::Columns, |s| s.last_tiled) } else { TileMode::Off };
+                let to = if mode == TileMode::Off {
+                    self.shell
+                        .tiling
+                        .strips
+                        .get(&ws)
+                        .map_or(TileMode::Columns, |s| s.last_tiled)
+                } else {
+                    TileMode::Off
+                };
                 self.set_tile_mode(ws, to);
             }
-            command::COLUMN_WIDTH_NEXT | command::COLUMN_WIDTH_PREVIOUS => self.step_width(ws, if cmd == command::COLUMN_WIDTH_NEXT { 1 } else { -1 }),
+            command::COLUMN_WIDTH_NEXT | command::COLUMN_WIDTH_PREVIOUS => self.step_width(
+                ws,
+                if cmd == command::COLUMN_WIDTH_NEXT {
+                    1
+                } else {
+                    -1
+                },
+            ),
             command::TILED_VIEW => self.toggle_tiled_view(ws),
-            command::FOCUS_LEFT | command::FOCUS_RIGHT | command::FOCUS_UP | command::FOCUS_DOWN => self.focus_direction(ws, direction(cmd)),
-            command::MOVE_LEFT | command::MOVE_RIGHT | command::MOVE_UP | command::MOVE_DOWN => self.move_direction(ws, direction(cmd)),
+            command::FOCUS_LEFT
+            | command::FOCUS_RIGHT
+            | command::FOCUS_UP
+            | command::FOCUS_DOWN => self.focus_direction(ws, direction(cmd)),
+            command::MOVE_LEFT | command::MOVE_RIGHT | command::MOVE_UP | command::MOVE_DOWN => {
+                self.move_direction(ws, direction(cmd))
+            }
             _ => {}
         }
         true
@@ -581,7 +732,12 @@ impl<H: Host> Stage<H> {
 
     /// The user turns workspace `ws`'s arrangement to `mode`: one saved action.
     fn set_tile_mode(&mut self, ws: u8, mode: TileMode) {
-        let was = self.shell.tiling.strips.get(&ws).map_or(TileMode::Off, |s| s.mode);
+        let was = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .map_or(TileMode::Off, |s| s.mode);
         if was == mode {
             return;
         }
@@ -605,10 +761,17 @@ impl<H: Host> Stage<H> {
     /// the work rectangle starts under it, every member keeps its own geometry aside and takes its
     /// slot, and the canvas shows the strip.
     fn tiling_on(&mut self, ws: u8, mode: TileMode) {
-        // Tiles place the workspace's elements now: none stays a body a drawn Area moves
-        // (DS-130; one branch while there is none).
         self.area_bodies_leave(ws);
-        let camera = self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or_else(|| self.shell.workspaces.get(ws as usize).and_then(|w| w.camera));
+        let camera = self
+            .canvases_of(ws)
+            .first()
+            .map(|&v| self.shell.views[v as usize].camera)
+            .or_else(|| {
+                self.shell
+                    .workspaces
+                    .get(ws as usize)
+                    .and_then(|w| w.camera)
+            });
         let focus = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
             Target::Program(window) => self.window_row(window),
@@ -642,8 +805,6 @@ impl<H: Host> Stage<H> {
         s.mode = TileMode::Off;
         s.slots.clear();
         s.arranged_for = None;
-        // No slots wait for programs any more (DS-91), and the trees kept for them go through
-        // (DS-92).
         self.shell.sizing.release(ws);
         self.release_window_trees(ws);
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
@@ -663,21 +824,33 @@ impl<H: Host> Stage<H> {
                 self.set_camera(v, centre, zoom);
             }
         }
-        if let (Some((centre, zoom, rot)), Some(w)) = (camera, self.shell.workspaces.get_mut(ws as usize)) {
+        if let (Some((centre, zoom, rot)), Some(w)) =
+            (camera, self.shell.workspaces.get_mut(ws as usize))
+        {
             w.camera = Some(crate::shell::view::FlatCamera { centre, zoom, rot });
         }
-        // On a free canvas every member of a compact group shows, at its own place (DS-87).
         self.sync_tabs(ws);
-        // Its drawn Areas reach the elements again, where they are now (DS-130).
         self.shell.area_bodies.mark(ws);
     }
 
     /// Puts `row` back as it was before tiling placed it, and forgets that.
     fn restore_authored(&mut self, ws: u8, row: Row) {
-        let Some(a) = self.shell.tiling.strips.get_mut(&ws).and_then(|s| s.authored.remove(&row)) else {
+        let Some(a) = self
+            .shell
+            .tiling
+            .strips
+            .get_mut(&ws)
+            .and_then(|s| s.authored.remove(&row))
+        else {
             return;
         };
-        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & pl_flags::REMOVED != 0) {
+        if self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::REMOVED != 0)
+        {
             return;
         }
         let pl = &mut self.shell.placements;
@@ -687,13 +860,16 @@ impl<H: Host> Stage<H> {
         pl.refresh_bounds(row);
         let h = pl.half_ext[row as usize];
         if (h[0] - a.half[0]).abs() > 0.005 || (h[1] - a.half[1]).abs() > 0.005 {
-            self.resize_row(row, [2.0 * a.half[0], 2.0 * a.half[1]], [a.pos[0], a.pos[1]]);
+            self.resize_row(
+                row,
+                [2.0 * a.half[0], 2.0 * a.half[1]],
+                [a.pos[0], a.pos[1]],
+            );
         } else {
             self.move_row(row, a.pos[0], a.pos[1]);
         }
         self.shell.placements.half_ext[row as usize][2] = a.half[2];
         self.tile_owner_moved(row);
-        // A program hears it is no longer a tile (DS-91).
         self.window_states_changed(row);
     }
 
@@ -724,8 +900,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── each turn ────────────────────────────────────────────────────────────────────────────
-
     /// Once per turn: each tiled workspace something touched takes its members again, and one
     /// shown on an output whose work rectangle changed is arranged again. Nothing for a workspace
     /// nothing touched.
@@ -733,7 +907,14 @@ impl<H: Host> Stage<H> {
         if self.shell.tiling.strips.is_empty() {
             return;
         }
-        let spaces: Vec<u8> = self.shell.tiling.strips.iter().filter(|(_, s)| s.tiled()).map(|(&w, _)| w).collect();
+        let spaces: Vec<u8> = self
+            .shell
+            .tiling
+            .strips
+            .iter()
+            .filter(|(_, s)| s.tiled())
+            .map(|(&w, _)| w)
+            .collect();
         for ws in spaces {
             self.tiling_look(ws);
         }
@@ -748,8 +929,16 @@ impl<H: Host> Stage<H> {
             return;
         }
         let dirty = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.dirty);
-        let rect = self.output_of_workspace(ws).and_then(|o| self.work_rect(o).map(|r| (o, r)));
-        let moved = rect.is_some() && self.shell.tiling.strips.get(&ws).is_some_and(|s| s.arranged_for != rect);
+        let rect = self
+            .output_of_workspace(ws)
+            .and_then(|o| self.work_rect(o).map(|r| (o, r)));
+        let moved = rect.is_some()
+            && self
+                .shell
+                .tiling
+                .strips
+                .get(&ws)
+                .is_some_and(|s| s.arranged_for != rect);
         if dirty {
             self.reconcile(ws);
         }
@@ -769,16 +958,33 @@ impl<H: Host> Stage<H> {
             return;
         };
         s.dirty = false;
-        let members: Vec<Row> = s.columns.iter().flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied())).collect();
+        let members: Vec<Row> = s
+            .columns
+            .iter()
+            .flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied()))
+            .collect();
         let pl = &self.shell.placements;
-        // A member filling the output by its flags lives in the screen layer meanwhile, and keeps
-        // its tile for its return.
-        let filling = |r: Row| self.shell.tiling.flag_fills.contains_key(&r) && pl.workspace.get(r as usize).is_some_and(|&w| self.screen_canvas(w) == Some(ws));
+        let filling = |r: Row| {
+            self.shell.tiling.flag_fills.contains_key(&r)
+                && pl
+                    .workspace
+                    .get(r as usize)
+                    .is_some_and(|&w| self.screen_canvas(w) == Some(ws))
+        };
         let gone: Vec<(Row, bool)> = members
             .iter()
             .copied()
-            .filter(|&r| !filling(r) && (pl.workspace.get(r as usize) != Some(&ws) || !self.tile_eligible(r)))
-            .map(|r| (r, pl.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)))
+            .filter(|&r| {
+                !filling(r) && (pl.workspace.get(r as usize) != Some(&ws) || !self.tile_eligible(r))
+            })
+            .map(|r| {
+                (
+                    r,
+                    pl.flags
+                        .get(r as usize)
+                        .is_some_and(|f| f & pl_flags::REMOVED == 0),
+                )
+            })
             .collect();
         for (r, keep) in gone {
             self.untile_row(ws, r, keep);
@@ -787,7 +993,12 @@ impl<H: Host> Stage<H> {
             return;
         };
         let s = &self.shell.tiling.strips[&ws];
-        let mut fresh: Vec<Row> = w.z_list.iter().copied().filter(|&r| !s.contains(r) && self.tile_eligible(r)).collect();
+        let mut fresh: Vec<Row> = w
+            .z_list
+            .iter()
+            .copied()
+            .filter(|&r| !s.contains(r) && self.tile_eligible(r))
+            .collect();
         if fresh.is_empty() {
             return;
         }
@@ -800,9 +1011,13 @@ impl<H: Host> Stage<H> {
             });
         }
         let s = self.shell.tiling.strips.get_mut(&ws).expect("strip");
-        let at = s.focus.and_then(|f| s.find(f)).map_or(s.columns.len(), |(c, _)| c + 1);
+        let at = s
+            .focus
+            .and_then(|f| s.find(f))
+            .map_or(s.columns.len(), |(c, _)| c + 1);
         for (k, r) in fresh.into_iter().enumerate() {
-            s.columns.insert((at + k).min(s.columns.len()), new_column(r));
+            s.columns
+                .insert((at + k).min(s.columns.len()), new_column(r));
         }
     }
 
@@ -824,7 +1039,18 @@ impl<H: Host> Stage<H> {
             return;
         };
         let full: Vec<usize> = if s.mode == TileMode::Columns {
-            s.columns.iter().enumerate().filter(|(_, c)| c.tiles.iter().any(|t| t.members.iter().any(|&m| self.shell.tiling.bits(m) & PlacementFlags::MAXIMISED != 0))).map(|(k, _)| k).collect()
+            s.columns
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| {
+                    c.tiles.iter().any(|t| {
+                        t.members
+                            .iter()
+                            .any(|&m| self.shell.tiling.bits(m) & PlacementFlags::MAXIMISED != 0)
+                    })
+                })
+                .map(|(k, _)| k)
+                .collect()
         } else {
             Vec::new()
         };
@@ -845,22 +1071,25 @@ impl<H: Host> Stage<H> {
             }
             s.strip_x = s.strip_x.clamp(0.0, (f64::from(extent) - view_w).max(0.0));
         }
-        // Each program is asked for its slot's size, once (DS-91): a window keeps the size its
-        // program committed, so the slots are shown only when the programs have answered.
         let mut waiting: Vec<(Row, u32)> = Vec::new();
         for &(row, slot, _) in &slots {
             self.keep_authored(ws, row);
-            if !matches!(self.shell.placements.content[row as usize], ContentRef::Window(_)) || self.shell.tiling.flag_fills.contains_key(&row) {
+            if !matches!(
+                self.shell.placements.content[row as usize],
+                ContentRef::Window(_)
+            ) || self.shell.tiling.flag_fills.contains_key(&row)
+            {
                 continue;
             }
             let (_, slot) = self.member_slot(ws, row, slot);
-            let corner = [origin[0] + f64::from(slot[0]), origin[1] + f64::from(slot[1])];
+            let corner = [
+                origin[0] + f64::from(slot[0]),
+                origin[1] + f64::from(slot[1]),
+            ];
             if let Some(serial) = self.ask_window(row, [slot[2], slot[3]], corner) {
                 waiting.push((row, serial));
             }
         }
-        // While a program has not answered no member moves — native ones included — for 150 ms at
-        // most; else every member takes its slot now.
         if !self.hold_layout(ws, waiting) {
             self.place_members(ws);
         }
@@ -869,11 +1098,19 @@ impl<H: Host> Stage<H> {
     /// The part of `slot` (strip px) that `member` takes: all of it, or what its compact group's
     /// tab strip leaves below its band — at most half the tile (DS-87) —, with the band's group,
     /// the strip's row and the band's height.
-    fn member_slot(&self, ws: u8, member: Row, slot: [f32; 4]) -> (Option<(u32, Row, f32)>, [f32; 4]) {
+    fn member_slot(
+        &self,
+        ws: u8,
+        member: Row,
+        slot: [f32; 4],
+    ) -> (Option<(u32, Row, f32)>, [f32; 4]) {
         match self.tab_band(ws, member) {
             Some((group, strip, height)) => {
                 let b = height.clamp(1.0, (slot[3] * 0.5).max(1.0));
-                (Some((group, strip, b)), [slot[0], slot[1] + b, slot[2], (slot[3] - b).max(1.0)])
+                (
+                    Some((group, strip, b)),
+                    [slot[0], slot[1] + b, slot[2], (slot[3] - b).max(1.0)],
+                )
             }
             None => (None, slot),
         }
@@ -886,7 +1123,6 @@ impl<H: Host> Stage<H> {
     /// (DS-87). Called at once when no program has to resize, else when the last one asked has
     /// answered or its time is up (DS-91).
     pub(crate) fn place_members(&mut self, ws: u8) {
-        // The windows that resized early show their new trees and buffers now (DS-92).
         self.release_window_trees(ws);
         let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled()) else {
             return;
@@ -894,12 +1130,11 @@ impl<H: Host> Stage<H> {
         let Some(origin) = s.origin else {
             return;
         };
-        let mut slots: Vec<(Row, [f32; 4], usize)> = s.slots.iter().map(|(&r, &(b, k))| (r, b, k)).collect();
+        let mut slots: Vec<(Row, [f32; 4], usize)> =
+            s.slots.iter().map(|(&r, &(b, k))| (r, b, k)).collect();
         slots.sort_unstable_by_key(|&(r, _, k)| (k, r));
         for (row, slot, _) in slots {
             let (band, slot) = self.member_slot(ws, row, slot);
-            // A member filling the output (or the work rectangle) keeps its slot for its return;
-            // its tab strip waits hidden meanwhile.
             if self.shell.tiling.flag_fills.contains_key(&row) {
                 if let Some((group, ..)) = band {
                     self.tab_strip_shown(group, false);
@@ -908,23 +1143,50 @@ impl<H: Host> Stage<H> {
             }
             if let Some((group, strip, b)) = band {
                 self.tab_strip_shown(group, true);
-                self.place_tiled(strip, [slot[2], b], [origin[0] + f64::from(slot[0] + slot[2] * 0.5), origin[1] + f64::from(slot[1] - b * 0.5)]);
+                self.place_tiled(
+                    strip,
+                    [slot[2], b],
+                    [
+                        origin[0] + f64::from(slot[0] + slot[2] * 0.5),
+                        origin[1] + f64::from(slot[1] - b * 0.5),
+                    ],
+                );
             }
-            if matches!(self.shell.placements.content[row as usize], ContentRef::Window(_)) {
-                // A program's window is never stretched: its own size, from the slot's corner.
+            if matches!(
+                self.shell.placements.content[row as usize],
+                ContentRef::Window(_)
+            ) {
                 self.tile_upright(row);
-                self.window_to_corner(row, [origin[0] + f64::from(slot[0]), origin[1] + f64::from(slot[1])]);
+                self.window_to_corner(
+                    row,
+                    [
+                        origin[0] + f64::from(slot[0]),
+                        origin[1] + f64::from(slot[1]),
+                    ],
+                );
                 continue;
             }
-            let fit = self.shell.tiling.fits.get(&row).copied().unwrap_or_default();
+            let fit = self
+                .shell
+                .tiling
+                .fits
+                .get(&row)
+                .copied()
+                .unwrap_or_default();
             let size = match fit {
                 Fit::Fill => [slot[2], slot[3]],
                 Fit::Natural => {
-                    let own = self.shell.tiling.strips[&ws].authored.get(&row).map_or([slot[2], slot[3]], |a| [2.0 * a.half[0], 2.0 * a.half[1]]);
+                    let own = self.shell.tiling.strips[&ws]
+                        .authored
+                        .get(&row)
+                        .map_or([slot[2], slot[3]], |a| [2.0 * a.half[0], 2.0 * a.half[1]]);
                     [own[0].min(slot[2]), own[1].min(slot[3])]
                 }
             };
-            let centre = [origin[0] + f64::from(slot[0] + size[0] * 0.5), origin[1] + f64::from(slot[1] + size[1] * 0.5)];
+            let centre = [
+                origin[0] + f64::from(slot[0] + size[0] * 0.5),
+                origin[1] + f64::from(slot[1] + size[1] * 0.5),
+            ];
             self.place_tiled(row, size, centre);
         }
         self.sync_tabs(ws);
@@ -938,29 +1200,58 @@ impl<H: Host> Stage<H> {
             pl.resolved[row as usize].scale = 1.0;
             pl.resolved[row as usize].rot = lince_scene::IDENTITY;
             pl.refresh_bounds(row);
-            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
         }
     }
 
     /// The world point at the top-left of output `o`'s work rectangle `rect` under the camera
     /// `ws` has (its canvas's, else the one it keeps): where the strip starts.
     fn strip_origin(&self, ws: u8, o: usize, rect: [f32; 4]) -> [f64; 2] {
-        let cam = self.shell.tiling.strips.get(&ws).and_then(|s| s.saved_camera).map(|(c, z, r)| crate::shell::view::FlatCamera { centre: c, zoom: z, rot: r });
-        let cam = cam.or_else(|| self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera)).unwrap_or_default();
+        let cam = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .and_then(|s| s.saved_camera)
+            .map(|(c, z, r)| crate::shell::view::FlatCamera {
+                centre: c,
+                zoom: z,
+                rot: r,
+            });
+        let cam = cam
+            .or_else(|| {
+                self.canvases_of(ws)
+                    .first()
+                    .map(|&v| self.shell.views[v as usize].camera)
+            })
+            .unwrap_or_default();
         let Some(out) = self.outputs.get(o) else {
             return cam.centre;
         };
         let s = f64::from(out.desc.scale.max(1e-3));
-        let (w, h) = (f64::from(out.desc.width) / s, f64::from(out.desc.height) / s);
+        let (w, h) = (
+            f64::from(out.desc.width) / s,
+            f64::from(out.desc.height) / s,
+        );
         let z = cam.zoom.max(1e-9);
-        [cam.centre[0] + (f64::from(rect[0]) - w * 0.5) / z, cam.centre[1] + (f64::from(rect[1]) - h * 0.5) / z]
+        [
+            cam.centre[0] + (f64::from(rect[0]) - w * 0.5) / z,
+            cam.centre[1] + (f64::from(rect[1]) - h * 0.5) / z,
+        ]
     }
 
     /// Keeps `row`'s own geometry aside, once, before tiling first places it.
     fn keep_authored(&mut self, ws: u8, row: Row) {
         let pl = &self.shell.placements;
         let p = pl.resolved[row as usize];
-        let a = Authored { pos: p.pos, half: pl.half_ext[row as usize], scale: p.scale, rot: p.rot };
+        let a = Authored {
+            pos: p.pos,
+            half: pl.half_ext[row as usize],
+            scale: p.scale,
+            rot: p.rot,
+        };
         if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
             s.authored.entry(row).or_insert(a);
         }
@@ -997,8 +1288,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── the camera on the strip ──────────────────────────────────────────────────────────────
-
     /// The camera centre of canvas view `v` that shows `ws`'s strip from its scroll.
     fn strip_centre(&self, ws: u8, v: u32) -> Option<[f64; 2]> {
         let s = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled())?;
@@ -1008,20 +1297,40 @@ impl<H: Host> Stage<H> {
         let ppl = f64::from(view.px_per_logical);
         let ppu = f64::from(s.zoom) * ppl;
         let t = view.target;
-        let (tx, ty) = (f64::from(t.x0) + f64::from(t.width()) * 0.5, f64::from(t.y0) + f64::from(t.height()) * 0.5);
-        let (ux0, uy_mid) = (f64::from(rect[0]) * ppl, (f64::from(rect[1]) + f64::from(rect[3]) * 0.5) * ppl);
-        Some([origin[0] + s.strip_x + (tx - ux0) / ppu, origin[1] + f64::from(rect[3]) * 0.5 + (ty - uy_mid) / ppu])
+        let (tx, ty) = (
+            f64::from(t.x0) + f64::from(t.width()) * 0.5,
+            f64::from(t.y0) + f64::from(t.height()) * 0.5,
+        );
+        let (ux0, uy_mid) = (
+            f64::from(rect[0]) * ppl,
+            (f64::from(rect[1]) + f64::from(rect[3]) * 0.5) * ppl,
+        );
+        Some([
+            origin[0] + s.strip_x + (tx - ux0) / ppu,
+            origin[1] + f64::from(rect[3]) * 0.5 + (ty - uy_mid) / ppu,
+        ])
     }
 
     /// The canvases of `ws` show its strip: they slide there following its focused member, or are
     /// put there at once when nothing is focused.
     pub(crate) fn follow_strip(&mut self, ws: u8) {
-        let focus = self.shell.tiling.strips.get(&ws).and_then(|s| s.focus).filter(|&r| self.tiled_member(r));
+        let focus = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .and_then(|s| s.focus)
+            .filter(|&r| self.tiled_member(r));
         if let Some(row) = focus {
             self.follow_row(row);
             return;
         }
-        let zoom = self.shell.tiling.strips.get(&ws).map_or(1.0, |s| f64::from(s.zoom));
+        let zoom = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .map_or(1.0, |s| f64::from(s.zoom));
         for v in self.canvases_of(ws) {
             if let Some(c) = self.strip_centre(ws, v) {
                 if let Some(s) = self.seat.slides.get_mut(v as usize) {
@@ -1051,7 +1360,6 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let ws = self.shell.placements.workspace[row as usize];
-        // A member that waits behind its tile's shown member becomes the one shown (DS-87).
         let waiting = self.shell.tiling.strips.get_mut(&ws).and_then(|s| {
             let (c, t) = s.find(row)?;
             let tile = &mut s.columns[c].tiles[t];
@@ -1070,7 +1378,14 @@ impl<H: Host> Stage<H> {
         {
             let view_w = f64::from(rect[2]) / f64::from(s.zoom.max(1e-3));
             let g = f64::from(clamp_gap(s.gap, [rect[2], rect[3]]));
-            s.strip_x = scroll_to(s.strip_x, f64::from(slot[0]), f64::from(slot[0] + slot[2]), view_w, f64::from(s.extent), g);
+            s.strip_x = scroll_to(
+                s.strip_x,
+                f64::from(slot[0]),
+                f64::from(slot[0] + slot[2]),
+                view_w,
+                f64::from(s.extent),
+                g,
+            );
         }
         true
     }
@@ -1084,13 +1399,12 @@ impl<H: Host> Stage<H> {
         let s = self.shell.tiling.strips.get_mut(&ws)?;
         let (_, rect) = s.arranged_for?;
         let view_w = f64::from(rect[2]) / f64::from(s.zoom.max(1e-3));
-        let x = (s.strip_x + centre[0] - rest[0]).clamp(0.0, (f64::from(s.extent) - view_w).max(0.0));
+        let x =
+            (s.strip_x + centre[0] - rest[0]).clamp(0.0, (f64::from(s.extent) - view_w).max(0.0));
         let c = [rest[0] + (x - s.strip_x), rest[1]];
         s.strip_x = x;
         Some((c, f64::from(s.zoom)))
     }
-
-    // ── user actions ─────────────────────────────────────────────────────────────────────────
 
     /// Tiled members a gesture moved or resized as companions go back to their slots.
     pub(crate) fn tiles_disturbed(&mut self, rows: &[Row]) {
@@ -1108,7 +1422,13 @@ impl<H: Host> Stage<H> {
 
     /// The focused member's column (or the first) takes the next or previous width preset.
     fn step_width(&mut self, ws: u8, step: i32) {
-        let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.mode == TileMode::Columns) else {
+        let Some(s) = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .filter(|s| s.mode == TileMode::Columns)
+        else {
             return;
         };
         let Some((_, rect)) = s.arranged_for else {
@@ -1154,7 +1474,13 @@ impl<H: Host> Stage<H> {
     /// column, it goes back to its slot. One saved action when the columns changed.
     pub(crate) fn tile_dropped(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize];
-        let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.mode == TileMode::Columns) else {
+        let Some(s) = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .filter(|s| s.mode == TileMode::Columns)
+        else {
             self.arrange_ws(ws);
             return;
         };
@@ -1162,23 +1488,37 @@ impl<H: Host> Stage<H> {
             return;
         };
         let x = (self.shell.placements.resolved[row as usize].pos[0] - origin[0]) as f32;
-        // Columns' spans as arranged, from any member's slot.
-        let spans: Vec<(f32, f32)> = s.columns.iter().map(|col| col.tiles.iter().filter_map(|t| t.members.get(t.active)).find_map(|m| s.slots.get(m)).map_or((0.0, 0.0), |(b, _)| (b[0], b[0] + b[2]))).collect();
+        let spans: Vec<(f32, f32)> = s
+            .columns
+            .iter()
+            .map(|col| {
+                col.tiles
+                    .iter()
+                    .filter_map(|t| t.members.get(t.active))
+                    .find_map(|m| s.slots.get(m))
+                    .map_or((0.0, 0.0), |(b, _)| (b[0], b[0] + b[2]))
+            })
+            .collect();
         let over_own = spans.get(c0).is_some_and(|&(a, b)| x >= a && x <= b);
         let alone = s.columns[c0].tiles.len() == 1 && s.columns[c0].tiles[0].members.len() == 1;
         if over_own {
             self.arrange_ws(ws);
             return;
         }
-        // Where it goes: before the first column whose middle lies right of the drop.
-        let mut at = spans.iter().position(|&(a, b)| (a + b) * 0.5 > x).unwrap_or(spans.len());
+        let mut at = spans
+            .iter()
+            .position(|&(a, b)| (a + b) * 0.5 > x)
+            .unwrap_or(spans.len());
         let s = self.shell.tiling.strips.get_mut(&ws).expect("strip");
         let width = s.columns[c0].width;
         let col = if alone {
             s.columns.remove(c0)
         } else {
             s.take(row);
-            Col { width, tiles: vec![TileRec::one(row)] }
+            Col {
+                width,
+                tiles: vec![TileRec::one(row)],
+            }
         };
         if alone && at > c0 {
             at -= 1;
@@ -1196,9 +1536,14 @@ impl<H: Host> Stage<H> {
     /// several), in pixels; its own size is untouched. One saved action.
     pub(crate) fn tile_resized(&mut self, row: Row, edges: u8) {
         let ws = self.shell.placements.workspace[row as usize];
-        // What the edge was dragged to: a program window's is the size asked of its program.
         let size = self.wanted_size(row);
-        let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.mode == TileMode::Columns) else {
+        let Some(s) = self
+            .shell
+            .tiling
+            .strips
+            .get_mut(&ws)
+            .filter(|s| s.mode == TileMode::Columns)
+        else {
             self.arrange_ws(ws);
             return;
         };
@@ -1208,7 +1553,9 @@ impl<H: Host> Stage<H> {
         if edges & (crate::input::gesture::edges::LEFT | crate::input::gesture::edges::RIGHT) != 0 {
             s.columns[c].width = WidthSpec::Px(size[0].clamp(1.0, SLOT_LIMIT));
         }
-        if edges & (crate::input::gesture::edges::TOP | crate::input::gesture::edges::BOTTOM) != 0 && s.columns[c].tiles.len() > 1 {
+        if edges & (crate::input::gesture::edges::TOP | crate::input::gesture::edges::BOTTOM) != 0
+            && s.columns[c].tiles.len() > 1
+        {
             s.columns[c].tiles[t].height = HeightSpec::Px(size[1].clamp(1.0, SLOT_LIMIT));
         }
         self.arrange_ws(ws);
@@ -1228,18 +1575,34 @@ impl<H: Host> Stage<H> {
         }
         .filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws))
         .or_else(|| self.shell.tiling.strips.get(&ws).and_then(|s| s.focus));
-        let target = match self.shell.tiling.strips.get(&ws).filter(|s| s.mode == TileMode::Columns) {
+        let target = match self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .filter(|s| s.mode == TileMode::Columns)
+        {
             Some(s) => match from.and_then(|f| s.find(f)) {
                 Some((c, t)) => {
                     if dir[0] != 0 {
                         let c2 = c as i64 + i64::from(dir[0]);
-                        usize::try_from(c2).ok().and_then(|c2| s.columns.get(c2)).and_then(|col| {
-                            let t2 = t.min(col.tiles.len().saturating_sub(1));
-                            col.tiles.get(t2).and_then(|tile| tile.members.get(tile.active)).copied()
-                        })
+                        usize::try_from(c2)
+                            .ok()
+                            .and_then(|c2| s.columns.get(c2))
+                            .and_then(|col| {
+                                let t2 = t.min(col.tiles.len().saturating_sub(1));
+                                col.tiles
+                                    .get(t2)
+                                    .and_then(|tile| tile.members.get(tile.active))
+                                    .copied()
+                            })
                     } else {
                         let t2 = t as i64 + i64::from(dir[1]);
-                        usize::try_from(t2).ok().and_then(|t2| s.columns[c].tiles.get(t2)).and_then(|tile| tile.members.get(tile.active)).copied()
+                        usize::try_from(t2)
+                            .ok()
+                            .and_then(|t2| s.columns[c].tiles.get(t2))
+                            .and_then(|tile| tile.members.get(tile.active))
+                            .copied()
                     }
                 }
                 None => s.shown().first().copied(),
@@ -1255,7 +1618,6 @@ impl<H: Host> Stage<H> {
             ContentRef::None => return,
         };
         self.set_focus(to, true);
-        // The pointer follows a key's focus when the policy says so (DS-113).
         self.focus_warp_to(row);
     }
 
@@ -1270,7 +1632,10 @@ impl<H: Host> Stage<H> {
                 let p = pl.resolved[r as usize].pos;
                 [p[0], p[1]]
             }
-            None => self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera.centre)?,
+            None => self
+                .canvases_of(ws)
+                .first()
+                .map(|&v| self.shell.views[v as usize].camera.centre)?,
         };
         let (dx, dy) = (f64::from(dir[0]), f64::from(dir[1]));
         w.z_list
@@ -1298,7 +1663,9 @@ impl<H: Host> Stage<H> {
             Target::Program(window) => self.window_row(window),
             Target::None => None,
         };
-        let Some(row) = from.filter(|&r| self.tiled_member(r) && self.shell.placements.workspace[r as usize] == ws) else {
+        let Some(row) = from
+            .filter(|&r| self.tiled_member(r) && self.shell.placements.workspace[r as usize] == ws)
+        else {
             return;
         };
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
@@ -1320,7 +1687,10 @@ impl<H: Host> Stage<H> {
             }
             TileMode::Columns => {
                 let t2 = t as i64 + i64::from(dir[1]);
-                match usize::try_from(t2).ok().filter(|&t2| t2 < s.columns[c].tiles.len()) {
+                match usize::try_from(t2)
+                    .ok()
+                    .filter(|&t2| t2 < s.columns[c].tiles.len())
+                {
                     Some(t2) => {
                         s.columns[c].tiles.swap(t, t2);
                         true
@@ -1329,8 +1699,12 @@ impl<H: Host> Stage<H> {
                 }
             }
             _ => {
-                // The flattened order: one tile per place.
-                let order: Vec<(usize, usize)> = s.columns.iter().enumerate().flat_map(|(c, col)| (0..col.tiles.len()).map(move |t| (c, t))).collect();
+                let order: Vec<(usize, usize)> = s
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(c, col)| (0..col.tiles.len()).map(move |t| (c, t)))
+                    .collect();
                 let k = order.iter().position(|&p| p == (c, t)).unwrap_or(0);
                 let n = order.len();
                 let cols = match s.mode {
@@ -1361,17 +1735,19 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
-    // ── per-item states (C2 b) ───────────────────────────────────────────────────────────────
-
     /// A placement's whole flags from the saved scene (the Program, at load and when it places
     /// one): floating, minimised, maximised, fullscreen and windowed fullscreen are applied, and
     /// the Stage may save its changes to them from now on. Nothing is saved.
     pub fn capture_policy(&self, row: Row) -> (Option<Pid>, bool) {
-        (self.saved.pid(row), self.shell.tiling.bits(row) & PlacementFlags::CAPTURE_OK != 0)
+        (
+            self.saved.pid(row),
+            self.shell.tiling.bits(row) & PlacementFlags::CAPTURE_OK != 0,
+        )
     }
 
     pub fn save_capture_policy(&mut self, row: Row, allowed: bool) {
-        let flags = PlacementFlags(self.shell.tiling.bits(row)).with(PlacementFlags::CAPTURE_OK, allowed);
+        let flags =
+            PlacementFlags(self.shell.tiling.bits(row)).with(PlacementFlags::CAPTURE_OK, allowed);
         self.user_flags(row, flags.0);
     }
 
@@ -1393,7 +1769,8 @@ impl<H: Host> Stage<H> {
     /// Whether a program window is in windowed fullscreen (it fills its own tile or box; the
     /// program is told it is fullscreen — the glue's part).
     pub fn windowed_fullscreen(&self, window: lince_wire::WindowId) -> bool {
-        self.window_row(window).is_some_and(|r| self.shell.tiling.bits(r) & PlacementFlags::WINDOWED_FULLSCREEN != 0)
+        self.window_row(window)
+            .is_some_and(|r| self.shell.tiling.bits(r) & PlacementFlags::WINDOWED_FULLSCREEN != 0)
     }
 
     /// `row`'s flags become `bits` (`known`: the scene's whole word), and what they show follows:
@@ -1409,41 +1786,43 @@ impl<H: Host> Stage<H> {
         if changed & PlacementFlags::CAPTURE_OK != 0 {
             match self.shell.placements.content[row as usize] {
                 ContentRef::Native(item) => self.refresh_family_capture(item),
-                ContentRef::Window(id) => { self.set_capture_allowed(row,bits & PlacementFlags::CAPTURE_OK != 0); self.refresh_window_views(id); }
+                ContentRef::Window(id) => {
+                    self.set_capture_allowed(row, bits & PlacementFlags::CAPTURE_OK != 0);
+                    self.refresh_window_views(id);
+                }
                 _ => self.set_capture_allowed(row, bits & PlacementFlags::CAPTURE_OK != 0),
             }
         }
         let ws = self.shell.placements.workspace[row as usize];
-        // A body fixed in the world or freed is a body of its new kind once looked at again
-        // (DS-130).
         if changed & PlacementFlags::WORLD_PINNED != 0 && self.shell.area_bodies.is_body(row) {
             self.area_body_leave(row);
             self.shell.area_bodies.touch(ws);
         }
         if changed & PlacementFlags::MINIMISED != 0 {
             if bits & PlacementFlags::MINIMISED != 0 {
-                // The keyboard does not stay on what is no longer shown: back to what had it.
                 let before = self.seat.before;
                 self.focus_away(row, before);
                 self.set_hidden(row, true);
             } else if !self.held_hidden(row) {
-                // A compact group's waiting member and a parked scratch item stay hidden.
                 self.set_hidden(row, false);
             }
         }
         if changed & PlacementFlags::FLOATING != 0 && bits & PlacementFlags::FLOATING != 0 {
-            // Above the tiles.
             self.restack(row);
         }
-        // A scratch item is parked at once; one that stops being one shows where it was (DS-88).
         if changed & PlacementFlags::SCRATCH != 0 {
             self.scratch_changed(row, bits & PlacementFlags::SCRATCH != 0);
         }
-        // A drawn Area bound to the camera keeps its place relative to the view from now on.
         if changed & PlacementFlags::CAMERA_BOUND != 0 {
             self.camera_bound_changed(row, bits & PlacementFlags::CAMERA_BOUND != 0);
         }
-        let tiled_columns = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.mode == TileMode::Columns) && self.tiled_member(row);
+        let tiled_columns = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .is_some_and(|s| s.mode == TileMode::Columns)
+            && self.tiled_member(row);
         let want = if bits & PlacementFlags::FULLSCREEN != 0 {
             Some(lince_wire::screen::CoverRect::Output)
         } else if bits & PlacementFlags::MAXIMISED != 0 && !tiled_columns {
@@ -1462,7 +1841,6 @@ impl<H: Host> Stage<H> {
         if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
             s.dirty = true;
         }
-        // A program hears its window's new states (DS-91).
         self.window_states_changed(row);
     }
 
@@ -1474,11 +1852,28 @@ impl<H: Host> Stage<H> {
             None
         } else {
             let p = self.shell.placements.resolved[row as usize];
-            Some(Authored { pos: p.pos, half: self.shell.placements.half_ext[row as usize], scale: p.scale, rot: p.rot })
+            Some(Authored {
+                pos: p.pos,
+                half: self.shell.placements.half_ext[row as usize],
+                scale: p.scale,
+                rot: p.rot,
+            })
         };
-        let kept = self.shell.tiling.flag_fills.get(&row).map(|f| (f.authored, f.pin));
+        let kept = self
+            .shell
+            .tiling
+            .flag_fills
+            .get(&row)
+            .map(|f| (f.authored, f.pin));
         let (authored, pin) = kept.unwrap_or((authored, pin));
-        self.shell.tiling.flag_fills.insert(row, FlagFill { rect, authored, pin });
+        self.shell.tiling.flag_fills.insert(
+            row,
+            FlagFill {
+                rect,
+                authored,
+                pin,
+            },
+        );
         self.fill_row(row, Some(rect));
         self.restack(row);
     }
@@ -1502,10 +1897,13 @@ impl<H: Host> Stage<H> {
                 pl.resolved[row as usize].rot = a.rot;
                 pl.resolved[row as usize].pos[2] = a.pos[2];
                 pl.refresh_bounds(row);
-                self.resize_row(row, [2.0 * a.half[0], 2.0 * a.half[1]], [a.pos[0], a.pos[1]]);
+                self.resize_row(
+                    row,
+                    [2.0 * a.half[0], 2.0 * a.half[1]],
+                    [a.pos[0], a.pos[1]],
+                );
             }
             (None, None) => {
-                // A tiled member: back on the canvas, its slot placed at the next arrangement.
                 self.pin_row(row, None);
             }
         }
@@ -1524,7 +1922,13 @@ impl<H: Host> Stage<H> {
             [one] => Some(*one),
             _ => None,
         });
-        let Some(row) = row.filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)) else {
+        let Some(row) = row.filter(|&r| {
+            self.shell
+                .placements
+                .flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        }) else {
             return;
         };
         let old = self.shell.tiling.bits(row);
@@ -1549,11 +1953,12 @@ impl<H: Host> Stage<H> {
         if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
             && let Some(pid) = self.saved.pid(row)
         {
-            self.save_action(vec![SceneOp::SetPlacement { pid, value: PlacementValue::Flags(PlacementFlags(new)) }]);
+            self.save_action(vec![SceneOp::SetPlacement {
+                pid,
+                value: PlacementValue::Flags(PlacementFlags(new)),
+            }]);
         }
     }
-
-    // ── saving ───────────────────────────────────────────────────────────────────────────────
 
     /// The scene's form of `ws`'s arrangement: members by persistent id (a tile with none saved,
     /// and a column with no such tile, are left out).
@@ -1568,12 +1973,26 @@ impl<H: Host> Stage<H> {
                     .iter()
                     .filter_map(|t| {
                         let active = t.members.get(t.active).copied();
-                        let members: Vec<Pid> = t.members.iter().filter_map(|&r| self.saved.pid(r)).collect();
-                        let active = active.and_then(|r| self.saved.pid(r)).and_then(|p| members.iter().position(|&m| m == p)).unwrap_or(0);
-                        (!members.is_empty()).then(|| lince_scene::Tile { members, active: u16::try_from(active).unwrap_or(0), height: t.height })
+                        let members: Vec<Pid> = t
+                            .members
+                            .iter()
+                            .filter_map(|&r| self.saved.pid(r))
+                            .collect();
+                        let active = active
+                            .and_then(|r| self.saved.pid(r))
+                            .and_then(|p| members.iter().position(|&m| m == p))
+                            .unwrap_or(0);
+                        (!members.is_empty()).then(|| lince_scene::Tile {
+                            members,
+                            active: u16::try_from(active).unwrap_or(0),
+                            height: t.height,
+                        })
                     })
                     .collect();
-                (!tiles.is_empty()).then_some(lince_scene::TileColumn { width: col.width, tiles })
+                (!tiles.is_empty()).then_some(lince_scene::TileColumn {
+                    width: col.width,
+                    tiles,
+                })
             })
             .collect();
         Some(Arrangement {
@@ -1583,7 +2002,13 @@ impl<H: Host> Stage<H> {
             strip_x: s.strip_x,
             zoom: s.zoom,
             focus: s.focus.and_then(|r| self.saved.pid(r)),
-            saved_camera: s.saved_camera.map(|(c, zoom, rot)| lince_scene::FlatCamera { centre: WorldPos::from_units([c[0], c[1], 0.0]), zoom, rot }),
+            saved_camera: s
+                .saved_camera
+                .map(|(c, zoom, rot)| lince_scene::FlatCamera {
+                    centre: WorldPos::from_units([c[0], c[1], 0.0]),
+                    zoom,
+                    rot,
+                }),
             width_presets: s.presets.clone(),
         })
     }
@@ -1593,7 +2018,10 @@ impl<H: Host> Stage<H> {
         let (Some(pid), Some(a)) = (self.saved.ws_pid(ws), self.arrangement_of(ws)) else {
             return;
         };
-        self.save_action(vec![SceneOp::SetWorkspace { pid, value: WorkspaceValue::Arrangement(Box::new(a)) }]);
+        self.save_action(vec![SceneOp::SetWorkspace {
+            pid,
+            value: WorkspaceValue::Arrangement(Box::new(a)),
+        }]);
     }
 }
 
@@ -1613,74 +2041,159 @@ mod tests {
 
     #[test]
     fn widths_follow_the_products_rule_and_fill_the_usable_width() {
-        // `05m` §3: 1920 wide, gap 8.
         let w = |s| column_width(s, 1920.0, 8.0);
         assert!((w(WidthSpec::Third) - 629.333).abs() < 0.01);
         assert!((w(WidthSpec::Half) - 948.0).abs() < 0.01);
         assert!((w(WidthSpec::Full) - 1904.0).abs() < 0.01);
         assert_eq!(w(WidthSpec::Px(500.0)), 500.0);
-        // Three thirds and their gaps fill the usable width exactly.
-        let cols: Vec<Col> = (0..3).map(|k| Col { width: WidthSpec::Third, tiles: vec![TileRec::one(k)] }).collect();
+        let cols: Vec<Col> = (0..3)
+            .map(|k| Col {
+                width: WidthSpec::Third,
+                tiles: vec![TileRec::one(k)],
+            })
+            .collect();
         let (slots, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0], &[]);
         assert!((extent - 1920.0).abs() < 0.01);
         assert_eq!(slots[0].1[0], 8.0);
         assert!((slots[2].1[0] + slots[2].1[2] + 8.0 - 1920.0).abs() < 0.01);
-        assert_eq!(slots[0].1[3], 1048.0 - 16.0, "a tile takes the height less the gaps");
-        // Third, half, third: 2,238.7 wide, so the strip scrolls.
+        assert_eq!(
+            slots[0].1[3],
+            1048.0 - 16.0,
+            "a tile takes the height less the gaps"
+        );
         let mut cols = cols;
         cols[1].width = WidthSpec::Half;
         let (_, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0], &[]);
         assert!((extent - 2238.67).abs() < 0.01, "{extent}");
-        assert_eq!(clamp_gap(1000.0, [400.0, 300.0]), 75.0, "at most a quarter of the smaller side");
+        assert_eq!(
+            clamp_gap(1000.0, [400.0, 300.0]),
+            75.0,
+            "at most a quarter of the smaller side"
+        );
     }
 
     #[test]
     fn tiles_share_a_column_by_weight_and_pixels() {
-        let h = tile_heights(&[HeightSpec::Auto(1.0), HeightSpec::Px(200.0), HeightSpec::Auto(3.0)], 1000.0, 10.0);
-        // Room 1000 − 20 − 20 = 960; 200 fixed; 760 by weights 1 : 3.
+        let h = tile_heights(
+            &[
+                HeightSpec::Auto(1.0),
+                HeightSpec::Px(200.0),
+                HeightSpec::Auto(3.0),
+            ],
+            1000.0,
+            10.0,
+        );
         assert_eq!(h, vec![190.0, 200.0, 570.0]);
     }
 
     #[test]
     fn a_row_a_column_and_a_grid_force_equal_slots_and_never_scroll() {
-        let cols: Vec<Col> = (0..5).map(|k| Col { width: WidthSpec::Px(900.0), tiles: vec![TileRec::one(k)] }).collect();
+        let cols: Vec<Col> = (0..5)
+            .map(|k| Col {
+                width: WidthSpec::Px(900.0),
+                tiles: vec![TileRec::one(k)],
+            })
+            .collect();
         let (row, e) = arrange(TileMode::Row, &cols, 0.0, [1000.0, 500.0], &[]);
         assert_eq!((row[4].1, e), ([800.0, 0.0, 200.0, 500.0], 1000.0));
         let (col, _) = arrange(TileMode::Column, &cols, 0.0, [1000.0, 500.0], &[]);
         assert_eq!(col[1].1, [0.0, 100.0, 1000.0, 100.0]);
         let (grid, _) = arrange(TileMode::Grid, &cols, 0.0, [900.0, 600.0], &[]);
-        // Five in a 3 × 2 grid.
         assert_eq!(grid[4].1, [300.0, 300.0, 300.0, 300.0]);
     }
 
     #[test]
     fn the_strip_scrolls_least_to_show_a_column_whole() {
-        // A 1,000 px view over a 3,000 px strip.
-        assert_eq!(scroll_to(0.0, 100.0, 600.0, 1000.0, 3000.0, 8.0), 0.0, "already in view");
-        assert_eq!(scroll_to(0.0, 900.0, 1400.0, 1000.0, 3000.0, 8.0), 408.0, "its right edge and gap come in");
-        assert_eq!(scroll_to(1500.0, 900.0, 1400.0, 1000.0, 3000.0, 8.0), 892.0, "its left edge and gap come in");
-        assert_eq!(scroll_to(0.0, 2600.0, 3100.0, 1000.0, 3000.0, 8.0), 2000.0, "never past the strip's end");
+        assert_eq!(
+            scroll_to(0.0, 100.0, 600.0, 1000.0, 3000.0, 8.0),
+            0.0,
+            "already in view"
+        );
+        assert_eq!(
+            scroll_to(0.0, 900.0, 1400.0, 1000.0, 3000.0, 8.0),
+            408.0,
+            "its right edge and gap come in"
+        );
+        assert_eq!(
+            scroll_to(1500.0, 900.0, 1400.0, 1000.0, 3000.0, 8.0),
+            892.0,
+            "its left edge and gap come in"
+        );
+        assert_eq!(
+            scroll_to(0.0, 2600.0, 3100.0, 1000.0, 3000.0, 8.0),
+            2000.0,
+            "never past the strip's end"
+        );
     }
 
     #[test]
     fn width_presets_step_round_the_list() {
         let p = [WidthSpec::Third, WidthSpec::Half, WidthSpec::TwoThirds];
         let w = 1200.0;
-        assert_eq!(next_width(&p, column_width(WidthSpec::Third, w, 0.0), w, 0.0, 1), Some(WidthSpec::Half));
-        assert_eq!(next_width(&p, column_width(WidthSpec::TwoThirds, w, 0.0), w, 0.0, 1), Some(WidthSpec::Third), "round to the narrowest");
-        assert_eq!(next_width(&p, 700.0, w, 0.0, -1), Some(WidthSpec::Half), "from a dragged width, the next narrower");
+        assert_eq!(
+            next_width(&p, column_width(WidthSpec::Third, w, 0.0), w, 0.0, 1),
+            Some(WidthSpec::Half)
+        );
+        assert_eq!(
+            next_width(&p, column_width(WidthSpec::TwoThirds, w, 0.0), w, 0.0, 1),
+            Some(WidthSpec::Third),
+            "round to the narrowest"
+        );
+        assert_eq!(
+            next_width(&p, 700.0, w, 0.0, -1),
+            Some(WidthSpec::Half),
+            "from a dragged width, the next narrower"
+        );
         assert_eq!(next_width(&[], 10.0, w, 0.0, 1), None);
     }
 
     #[test]
     fn a_member_taken_out_leaves_no_empty_tile_or_column() {
-        let mut s = Strip { columns: vec![new_column(1), Col { width: WidthSpec::Half, tiles: vec![TileRec { members: vec![2, 3], active: 1, height: HeightSpec::Auto(1.0), group: 0 }] }], focus: Some(3), ..Strip::default() };
+        let mut s = Strip {
+            columns: vec![
+                new_column(1),
+                Col {
+                    width: WidthSpec::Half,
+                    tiles: vec![TileRec {
+                        members: vec![2, 3],
+                        active: 1,
+                        height: HeightSpec::Auto(1.0),
+                        group: 0,
+                    }],
+                },
+            ],
+            focus: Some(3),
+            ..Strip::default()
+        };
         assert!(s.take(3));
-        assert_eq!((s.columns[1].tiles[0].members.clone(), s.columns[1].tiles[0].active, s.focus), (vec![2], 0, None));
-        // A member taken from before the one shown leaves that one shown.
-        let mut tabs = Strip { columns: vec![Col { width: WidthSpec::Half, tiles: vec![TileRec { members: vec![4, 5, 6], active: 2, height: HeightSpec::Auto(1.0), group: 0 }] }], ..Strip::default() };
+        assert_eq!(
+            (
+                s.columns[1].tiles[0].members.clone(),
+                s.columns[1].tiles[0].active,
+                s.focus
+            ),
+            (vec![2], 0, None)
+        );
+        let mut tabs = Strip {
+            columns: vec![Col {
+                width: WidthSpec::Half,
+                tiles: vec![TileRec {
+                    members: vec![4, 5, 6],
+                    active: 2,
+                    height: HeightSpec::Auto(1.0),
+                    group: 0,
+                }],
+            }],
+            ..Strip::default()
+        };
         assert!(tabs.take(4));
-        assert_eq!((tabs.columns[0].tiles[0].members.clone(), tabs.columns[0].tiles[0].active), (vec![5, 6], 1));
+        assert_eq!(
+            (
+                tabs.columns[0].tiles[0].members.clone(),
+                tabs.columns[0].tiles[0].active
+            ),
+            (vec![5, 6], 1)
+        );
         assert_eq!(tabs.shown(), vec![6]);
         assert!(s.take(1));
         assert_eq!(s.columns.len(), 1);

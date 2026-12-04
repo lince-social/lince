@@ -9,7 +9,7 @@
 //! the draft as the backend takes it, or its first problem). The backend's own admission rules
 //! and its parser's errors (PC38) are the backend's: they come back when the query is run or saved.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A draft may be this large encoded, this deep and hold this many values (PC11).
 pub const MAX_BYTES: usize = 131_072;
@@ -56,17 +56,74 @@ pub fn start(source: &str) -> Value {
 
 /// The sources, in the dropdown's order (PC13).
 pub const SOURCES: [&str; 20] = [
-    "record", "promise", "decision", "fact", "concept", "lingua", "assertion", "transfer", "transfer_settlement_preview", "transfer_bulk_completion_preview", "auth", "karma", "karma_rule", "timeline", "calendar", "schedule", "entry",
-    "frequency", "recurrence", "nearby",
+    "record",
+    "promise",
+    "decision",
+    "fact",
+    "concept",
+    "lingua",
+    "assertion",
+    "transfer",
+    "transfer_settlement_preview",
+    "transfer_bulk_completion_preview",
+    "auth",
+    "karma",
+    "karma_rule",
+    "timeline",
+    "calendar",
+    "schedule",
+    "entry",
+    "frequency",
+    "recurrence",
+    "nearby",
 ];
 
 /// The properties a Record query sorts by (PC28).
-pub const SORT_FIELDS: [&str; 11] = ["head", "body", "slug", "kind", "quantity", "concept_name", "assignee_name", "start_date", "due_date", "created_at", "updated_at"];
+pub const SORT_FIELDS: [&str; 11] = [
+    "head",
+    "body",
+    "slug",
+    "kind",
+    "quantity",
+    "concept_name",
+    "assignee_name",
+    "start_date",
+    "due_date",
+    "created_at",
+    "updated_at",
+];
 
 /// The properties a Record query may return (PC32).
 pub const FIELDS: [&str; 29] = [
-    "head", "body", "slug", "quantity", "concept", "assertions", "assignees", "estimate_min", "spent_seconds", "running_since", "work_logs", "unit", "organ", "concept_name", "created_at", "updated_at", "created_hlc", "start_date",
-    "due_date", "facts", "promises", "links", "threads", "availability", "extension", "projected", "contact", "conversations", "reference_reads",
+    "head",
+    "body",
+    "slug",
+    "quantity",
+    "concept",
+    "assertions",
+    "assignees",
+    "estimate_min",
+    "spent_seconds",
+    "running_since",
+    "work_logs",
+    "unit",
+    "organ",
+    "concept_name",
+    "created_at",
+    "updated_at",
+    "created_hlc",
+    "start_date",
+    "due_date",
+    "facts",
+    "promises",
+    "links",
+    "threads",
+    "availability",
+    "extension",
+    "projected",
+    "contact",
+    "conversations",
+    "reference_reads",
 ];
 
 /// The data a Record query may include, each with the value it starts with (PC33–PC34).
@@ -74,7 +131,10 @@ pub fn includes() -> [(&'static str, Value); 10] {
     [
         ("facts", json!({"limit": 10})),
         ("promises", json!({"state": []})),
-        ("links", json!({"kinds": ["*"], "direction": "both", "depth": 1})),
+        (
+            "links",
+            json!({"kinds": ["*"], "direction": "both", "depth": 1}),
+        ),
         ("threads", json!({"messages_limit": 50})),
         ("availability", json!(true)),
         ("extension", json!({"namespace": "work"})),
@@ -88,11 +148,47 @@ pub fn includes() -> [(&'static str, Value); 10] {
 /// The conditions a source offers, in the dropdown's order (PC20–PC21).
 pub fn filters(source: &str) -> &'static [&'static str] {
     match source {
-        "record" => &["text_contains", "kind_eq", "slug_eq", "uid_eq", "concept_in", "organ_eq", "file_origin_eq", "organ_in", "quantity_eq", "quantity_lt", "quantity_lte", "quantity_gt", "quantity_gte", "work_date", "relation", "under", "near"],
+        "record" => &[
+            "text_contains",
+            "kind_eq",
+            "slug_eq",
+            "uid_eq",
+            "concept_in",
+            "organ_eq",
+            "file_origin_eq",
+            "organ_in",
+            "quantity_eq",
+            "quantity_lt",
+            "quantity_lte",
+            "quantity_gt",
+            "quantity_gte",
+            "work_date",
+            "relation",
+            "under",
+            "near",
+        ],
         "promise" => &["state_in", "uid_eq"],
-        "schedule" | "calendar" => &["text_contains", "kind_eq", "slug_eq", "uid_eq", "record_eq", "quantity_eq", "quantity_lt", "quantity_lte", "quantity_gt", "quantity_gte"],
+        "schedule" | "calendar" => &[
+            "text_contains",
+            "kind_eq",
+            "slug_eq",
+            "uid_eq",
+            "record_eq",
+            "quantity_eq",
+            "quantity_lt",
+            "quantity_lte",
+            "quantity_gt",
+            "quantity_gte",
+        ],
         "decision" | "auth" | "frequency" | "nearby" => &[],
-        "fact" => &["record_eq", "at_since", "at_before", "classified_in", "cause_kind_eq", "concept_in"],
+        "fact" => &[
+            "record_eq",
+            "at_since",
+            "at_before",
+            "classified_in",
+            "cause_kind_eq",
+            "concept_in",
+        ],
         "timeline" => &["classified_in", "at_since", "at_before"],
         "entry" => &["record_eq", "classified_in"],
         "recurrence" => &["record_eq", "at_since", "at_before"],
@@ -104,8 +200,23 @@ pub fn filters(source: &str) -> &'static [&'static str] {
         "transfer_bulk_completion_preview" => &["uid_eq", "occurrence_in"],
         "karma" => &["kind_eq", "uid_eq", "slug_eq", "status_in"],
         _ => &[
-            "uid_eq", "slug_eq", "concept_in", "record_eq", "state_in", "status_in", "viewer_role_in", "invitation_state_in", "person_eq", "unit_eq", "window_end_before", "window_end_after", "revision_eq", "revision_lt", "revision_lte",
-            "revision_gt", "revision_gte",
+            "uid_eq",
+            "slug_eq",
+            "concept_in",
+            "record_eq",
+            "state_in",
+            "status_in",
+            "viewer_role_in",
+            "invitation_state_in",
+            "person_eq",
+            "unit_eq",
+            "window_end_before",
+            "window_end_after",
+            "revision_eq",
+            "revision_lt",
+            "revision_lte",
+            "revision_gt",
+            "revision_gte",
         ],
     }
 }
@@ -121,7 +232,14 @@ pub fn sorts(source: &str) -> &'static [&'static str] {
         "record" => &SORT_FIELDS,
         "schedule" => &["#task"],
         "transfer" => &["uid", "slug", "head", "revision", "status"],
-        "karma" => &["object_kind", "uid", "slug", "status", "created_at", "updated_at"],
+        "karma" => &[
+            "object_kind",
+            "uid",
+            "slug",
+            "status",
+            "created_at",
+            "updated_at",
+        ],
         _ => &[],
     }
 }
@@ -130,7 +248,14 @@ pub fn sorts(source: &str) -> &'static [&'static str] {
 pub fn groups(source: &str) -> &'static [&'static str] {
     match source {
         "record" => &["total", "kind", "concept"],
-        "fact" => &["total", "concept", "cause_kind", "classification", "day", "month"],
+        "fact" => &[
+            "total",
+            "concept",
+            "cause_kind",
+            "classification",
+            "day",
+            "month",
+        ],
         "timeline" => &["day", "month"],
         _ => &[],
     }
@@ -138,7 +263,15 @@ pub fn groups(source: &str) -> &'static [&'static str] {
 
 /// Whether a source takes a row limit (PC14, PC35).
 pub fn has_limit(source: &str) -> bool {
-    !matches!(source, "auth" | "frequency" | "timeline" | "recurrence" | "transfer_settlement_preview" | "transfer_bulk_completion_preview")
+    !matches!(
+        source,
+        "auth"
+            | "frequency"
+            | "timeline"
+            | "recurrence"
+            | "transfer_settlement_preview"
+            | "transfer_bulk_completion_preview"
+    )
 }
 
 /// A new condition of `key`, with the value it starts with (PC22).
@@ -148,7 +281,12 @@ pub fn condition(key: &str) -> Value {
         "under" => json!({"record": "", "kind": "part-of", "include_self": false}),
         "work_date" => json!({"field": "due", "op": "eq", "value": ""}),
         "near" => json!({"of": "", "meters": 100}),
-        "organ_in" | "state_in" | "occurrence_in" | "status_in" | "viewer_role_in" | "invitation_state_in" => json!([]),
+        "organ_in"
+        | "state_in"
+        | "occurrence_in"
+        | "status_in"
+        | "viewer_role_in"
+        | "invitation_state_in" => json!([]),
         key if key.starts_with("revision_") => json!(0),
         key if key.starts_with("quantity_") => json!("0"),
         _ => json!(""),
@@ -179,7 +317,10 @@ pub fn title(key: &str) -> String {
         _ => {
             let value = key.replace('_', " ");
             let mut chars = value.chars();
-            chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+            chars
+                .next()
+                .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
+                .unwrap_or_default()
         }
     }
 }
@@ -195,7 +336,13 @@ pub fn text(v: &Value) -> String {
 
 /// What a list field's text holds (PC9): split at commas, each value trimmed, empty ones dropped.
 pub fn list(text: &str) -> Value {
-    Value::Array(text.split(',').map(str::trim).filter(|s| !s.is_empty()).map(|s| json!(s)).collect())
+    Value::Array(
+        text.split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| json!(s))
+            .collect(),
+    )
 }
 
 fn bounded(v: &Value, depth: usize, count: &mut usize) -> bool {
@@ -213,7 +360,11 @@ fn bounded(v: &Value, depth: usize, count: &mut usize) -> bool {
 /// Whether a draft may be kept (PC11, PC81): at most 128 KiB encoded, 32 levels deep and 4,096
 /// values, with a source and its filters.
 pub fn storable(q: &Value) -> bool {
-    serde_json::to_vec(q).is_ok_and(|bytes| bytes.len() <= MAX_BYTES) && bounded(q, 0, &mut 0) && q.is_object() && q["source"].is_string() && q["where"].is_array()
+    serde_json::to_vec(q).is_ok_and(|bytes| bytes.len() <= MAX_BYTES)
+        && bounded(q, 0, &mut 0)
+        && q.is_object()
+        && q["source"].is_string()
+        && q["where"].is_array()
 }
 
 /// Whether the query asks for Records one by one (PC59, PC65, PC76): a Record query without
@@ -224,10 +375,33 @@ pub fn plain_records(q: &Value) -> bool {
 
 fn normalize(v: &mut Value, key: &str) -> Result<(), String> {
     if let Value::String(text) = v {
-        if matches!(key, "limit" | "depth" | "messages_limit" | "revision_eq" | "revision_lt" | "revision_lte" | "revision_gt" | "revision_gte" | "past_days" | "future_days") {
-            *v = if text.trim().is_empty() && key == "limit" { Value::Null } else { json!(text.trim().parse::<u64>().map_err(|_| format!("{} must be a whole number", title(key)))?) };
+        if matches!(
+            key,
+            "limit"
+                | "depth"
+                | "messages_limit"
+                | "revision_eq"
+                | "revision_lt"
+                | "revision_lte"
+                | "revision_gt"
+                | "revision_gte"
+                | "past_days"
+                | "future_days"
+        ) {
+            *v = if text.trim().is_empty() && key == "limit" {
+                Value::Null
+            } else {
+                json!(
+                    text.trim()
+                        .parse::<u64>()
+                        .map_err(|_| format!("{} must be a whole number", title(key)))?
+                )
+            };
         } else if key == "meters" {
-            let number = text.trim().parse::<f64>().map_err(|_| "Distance must be a number")?;
+            let number = text
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| "Distance must be a number")?;
             if !number.is_finite() || number < 0.0 {
                 return Err("Distance must be finite and nonnegative".into());
             }
@@ -251,12 +425,18 @@ fn normalize(v: &mut Value, key: &str) -> Result<(), String> {
 }
 
 fn required(v: &Value) -> Result<(), String> {
-    if v.as_str().unwrap_or_default().trim().is_empty() { Err("Complete every condition before running or saving".into()) } else { Ok(()) }
+    if v.as_str().unwrap_or_default().trim().is_empty() {
+        Err("Complete every condition before running or saving".into())
+    } else {
+        Ok(())
+    }
 }
 
 /// Every condition has its values (PC36).
 fn complete(p: &Value, root: bool) -> Result<(), String> {
-    let Some((key, v)) = p.as_object().and_then(|o| o.iter().next()) else { return Ok(()) };
+    let Some((key, v)) = p.as_object().and_then(|o| o.iter().next()) else {
+        return Ok(());
+    };
     match key.as_str() {
         "all" | "any" => {
             let children = v.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -284,7 +464,12 @@ fn complete(p: &Value, root: bool) -> Result<(), String> {
             }
         }
         "near" => required(&v["of"])?,
-        "state_in" | "organ_in" | "occurrence_in" | "status_in" | "viewer_role_in" | "invitation_state_in" => {
+        "state_in"
+        | "organ_in"
+        | "occurrence_in"
+        | "status_in"
+        | "viewer_role_in"
+        | "invitation_state_in" => {
             let values = v.as_array().map(Vec::as_slice).unwrap_or_default();
             if values.is_empty() {
                 return Err("Add at least one value".into());
@@ -293,7 +478,9 @@ fn complete(p: &Value, root: bool) -> Result<(), String> {
                 required(value)?;
             }
         }
-        "uid_eq" | "kind_eq" | "slug_eq" | "concept_in" | "text_contains" | "person_eq" | "unit_eq" | "window_end_before" | "window_end_after" | "at_since" | "at_before" | "classified_in" | "cause_kind_eq" | "record_eq" | "organ_eq" => required(v)?,
+        "uid_eq" | "kind_eq" | "slug_eq" | "concept_in" | "text_contains" | "person_eq"
+        | "unit_eq" | "window_end_before" | "window_end_after" | "at_since" | "at_before"
+        | "classified_in" | "cause_kind_eq" | "record_eq" | "organ_eq" => required(v)?,
         _ => {}
     }
     Ok(())
@@ -303,9 +490,13 @@ fn complete(p: &Value, root: bool) -> Result<(), String> {
 fn options(q: &Value) -> Result<(), String> {
     let source = q["source"].as_str().unwrap_or_default();
     fn check(v: &Value, source: &str, seen: &mut Vec<String>) -> Result<(), String> {
-        let Some((key, child)) = v.as_object().and_then(|o| o.iter().next()) else { return Err("Invalid condition".into()) };
+        let Some((key, child)) = v.as_object().and_then(|o| o.iter().next()) else {
+            return Err("Invalid condition".into());
+        };
         match key.as_str() {
-            "any" if !nested(source) => return Err("This source supports All conditions only".into()),
+            "any" if !nested(source) => {
+                return Err("This source supports All conditions only".into());
+            }
             "all" | "any" => {
                 for child in child.as_array().ok_or("Invalid group")? {
                     check(child, source, seen)?;
@@ -318,9 +509,14 @@ fn options(q: &Value) -> Result<(), String> {
                 check(child, source, seen)?;
             }
             _ => {
-                let window = matches!(source, "schedule" | "calendar") && matches!(key.as_str(), "projection_window" | "rolling_window");
+                let window = matches!(source, "schedule" | "calendar")
+                    && matches!(key.as_str(), "projection_window" | "rolling_window");
                 if !filters(source).contains(&key.as_str()) && !window {
-                    return Err(format!("{} is not supported by {}", title(key), title(source)));
+                    return Err(format!(
+                        "{} is not supported by {}",
+                        title(key),
+                        title(source)
+                    ));
                 }
                 if !nested(source) {
                     if seen.contains(key) {
@@ -344,7 +540,10 @@ fn options(q: &Value) -> Result<(), String> {
             required(&link["kind"])?;
         } else if let Some(field) = order.get("asc").or_else(|| order.get("desc")) {
             let field = field.as_str().unwrap_or_default();
-            let assertion = matches!(source, "record" | "schedule") && field.starts_with('#') && field.len() > 1 && field.len() <= 129;
+            let assertion = matches!(source, "record" | "schedule")
+                && field.starts_with('#')
+                && field.len() > 1
+                && field.len() <= 129;
             if !sorts(source).contains(&field) && !assertion {
                 return Err("This sort property is not supported by the source".into());
             }
@@ -366,7 +565,10 @@ fn options(q: &Value) -> Result<(), String> {
         if !q["fields"].is_null() {
             return Err("Selecting output fields requires Records".into());
         }
-        if q["include"].as_object().is_some_and(|o| o.values().any(|v| !v.is_null() && v != &json!(false))) {
+        if q["include"]
+            .as_object()
+            .is_some_and(|o| o.values().any(|v| !v.is_null() && v != &json!(false)))
+        {
             return Err("Included data requires Records".into());
         }
     }
@@ -446,7 +648,11 @@ pub fn remove(q: &mut Value, path: &str, index: usize) {
 /// place, or `None` at an end (PC18).
 pub fn shift(q: &mut Value, path: &str, index: usize, forward: bool) -> Option<usize> {
     let values = q.pointer_mut(path).and_then(Value::as_array_mut)?;
-    let next = if forward { index + 1 } else { index.checked_sub(1)? };
+    let next = if forward {
+        index + 1
+    } else {
+        index.checked_sub(1)?
+    };
     if next >= values.len() || index >= values.len() {
         return None;
     }
@@ -467,8 +673,16 @@ pub fn negate(q: &mut Value, path: &str) {
 /// Makes the group at `path` match any of its items (`any`), or all (PC15).
 pub fn regroup(q: &mut Value, path: &str, any: bool) {
     if let Some(slot) = q.pointer_mut(path) {
-        let children = slot.get("all").or_else(|| slot.get("any")).cloned().unwrap_or_else(|| json!([]));
-        *slot = if any { json!({ "any": children }) } else { json!({ "all": children }) };
+        let children = slot
+            .get("all")
+            .or_else(|| slot.get("any"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        *slot = if any {
+            json!({ "any": children })
+        } else {
+            json!({ "all": children })
+        };
     }
 }
 
@@ -511,39 +725,56 @@ mod tests {
 
     #[test]
     fn a_new_protein_compiles_and_each_source_starts_as_it_offers() {
-        // PC6: Records, an empty "All" group, limit 100.
         let q = default_query();
         assert_eq!(compile(&q), Ok(q.clone()));
-        // PC14: every source's start is a query that source allows.
         for source in SOURCES {
             let q = start(source);
             assert_eq!(q["source"], source);
             assert!(compile(&q).is_ok(), "{source}: {:?}", compile(&q));
-            assert_eq!(q["limit"].is_null(), !has_limit(source) || matches!(source, "calendar" | "schedule"), "{source}");
+            assert_eq!(
+                q["limit"].is_null(),
+                !has_limit(source) || matches!(source, "calendar" | "schedule"),
+                "{source}"
+            );
         }
         assert_eq!(start("schedule")["order"], json!([{"desc": "#task"}]));
-        assert_eq!(start("calendar")["where"][0]["rolling_window"]["future_days"], 30);
+        assert_eq!(
+            start("calendar")["where"][0]["rolling_window"]["future_days"],
+            30
+        );
     }
 
     #[test]
     fn numbers_typed_as_text_become_numbers_or_name_the_problem() {
-        // PC35, PC36: the limit, an included depth, a distance.
         let mut q = default_query();
         q["limit"] = json!(" 25 ");
         assert_eq!(compile(&q).map(|c| c["limit"].clone()), Ok(json!(25)));
         q["limit"] = json!("");
-        assert_eq!(compile(&q).map(|c| c["limit"].clone()), Ok(Value::Null), "blank means unlimited");
+        assert_eq!(
+            compile(&q).map(|c| c["limit"].clone()),
+            Ok(Value::Null),
+            "blank means unlimited"
+        );
         q["limit"] = json!("many");
         assert_eq!(compile(&q), Err("Limit must be a whole number".into()));
         q["limit"] = json!("0");
-        assert_eq!(compile(&q), Err("Limit must be positive; leave it blank for unlimited rows".into()));
+        assert_eq!(
+            compile(&q),
+            Err("Limit must be positive; leave it blank for unlimited rows".into())
+        );
         q["limit"] = json!(100);
         q["where"] = json!([{"all": [{"near": {"of": "r_home", "meters": "12.5"}}]}]);
-        assert_eq!(compile(&q).map(|c| c["where"][0]["all"][0]["near"]["meters"].clone()), Ok(json!(12.5)));
+        assert_eq!(
+            compile(&q).map(|c| c["where"][0]["all"][0]["near"]["meters"].clone()),
+            Ok(json!(12.5))
+        );
         q["where"][0]["all"][0]["near"]["meters"] = json!("far");
         assert_eq!(compile(&q), Err("Distance must be a number".into()));
         q["where"][0]["all"][0]["near"]["meters"] = json!("-1");
-        assert_eq!(compile(&q), Err("Distance must be finite and nonnegative".into()));
+        assert_eq!(
+            compile(&q),
+            Err("Distance must be finite and nonnegative".into())
+        );
         q["where"] = json!([{"all": []}]);
         q["include"] = json!({"links": {"kinds": ["*"], "direction": "both", "depth": "two"}});
         assert_eq!(compile(&q), Err("Depth must be a whole number".into()));
@@ -551,24 +782,55 @@ mod tests {
 
     #[test]
     fn unfinished_conditions_are_named_before_running() {
-        // PC36: the first that applies.
         let with = |item: Value| {
             let mut q = default_query();
             q["where"] = json!([{ "all": [item] }]);
             compile(&q).err()
         };
         let incomplete = Some("Complete every condition before running or saving".to_string());
-        for key in ["text_contains", "kind_eq", "slug_eq", "uid_eq", "concept_in", "organ_eq", "work_date", "under", "near"] {
+        for key in [
+            "text_contains",
+            "kind_eq",
+            "slug_eq",
+            "uid_eq",
+            "concept_in",
+            "organ_eq",
+            "work_date",
+            "under",
+            "near",
+        ] {
             assert_eq!(with(condition(key)), incomplete, "{key}");
         }
-        assert_eq!(with(condition("relation")), None, "a new relation is complete: assigned-to, any target");
-        assert_eq!(with(json!({"relation": {"kind": "assigned-to", "direction": "out", "other": ""}})), incomplete, "a specific target needs its Record");
-        assert_eq!(with(json!({"work_date": {"field": "due", "op": "exists", "value": ""}})), None, "Exists ignores the date");
-        assert_eq!(with(condition("organ_in")), Some("Add at least one value".into()));
-        assert_eq!(with(json!({"all": []})), Some("Add a condition or remove the empty group".into()));
+        assert_eq!(
+            with(condition("relation")),
+            None,
+            "a new relation is complete: assigned-to, any target"
+        );
+        assert_eq!(
+            with(json!({"relation": {"kind": "assigned-to", "direction": "out", "other": ""}})),
+            incomplete,
+            "a specific target needs its Record"
+        );
+        assert_eq!(
+            with(json!({"work_date": {"field": "due", "op": "exists", "value": ""}})),
+            None,
+            "Exists ignores the date"
+        );
+        assert_eq!(
+            with(condition("organ_in")),
+            Some("Add at least one value".into())
+        );
+        assert_eq!(
+            with(json!({"all": []})),
+            Some("Add a condition or remove the empty group".into())
+        );
         assert_eq!(with(json!({"not": {"kind_eq": " "}})), incomplete);
         assert_eq!(with(json!({"kind_eq": "plain"})), None);
-        assert_eq!(with(condition("quantity_eq")), None, "a quantity starts at 0");
+        assert_eq!(
+            with(condition("quantity_eq")),
+            None,
+            "a quantity starts at 0"
+        );
         let mut q = default_query();
         q["order"] = Value::Array((0..17).map(|_| json!({"asc": "head"})).collect());
         assert_eq!(compile(&q), Err("Use at most 16 sort rules".into()));
@@ -576,21 +838,56 @@ mod tests {
 
     #[test]
     fn a_source_refuses_what_it_does_not_offer() {
-        // PC37.
         let on = |source: &str, f: &dyn Fn(&mut Value)| {
             let mut q = start(source);
             f(&mut q);
             compile(&q).err().unwrap_or_default()
         };
-        assert_eq!(on("fact", &|q| q["where"] = json!([{"any": []}])), "This source supports All conditions only");
-        assert_eq!(on("fact", &|q| q["where"] = json!([{"all": [{"not": {"record_eq": "r_a"}}]}])), "This source does not support Not conditions");
-        assert_eq!(on("fact", &|q| q["where"] = json!([{"all": [{"kind_eq": "plain"}]}])), "Kind is not supported by Fact");
-        assert_eq!(on("fact", &|q| q["where"] = json!([{"all": [{"record_eq": "r_a"}, {"record_eq": "r_b"}]}])), "Use one Record eq condition for this source");
-        assert_eq!(on("fact", &|q| q["order"] = json!([{"link": {"kind": "blocks", "higher": "from"}}])), "Relation sorting requires Records");
-        assert_eq!(on("record", &|q| q["order"] = json!([{"asc": "uid"}])), "This sort property is not supported by the source");
-        assert_eq!(on("record", &|q| q["order"] = json!([{"desc": "#task"}])), "", "a numeric assertion sorts Records");
-        assert_eq!(on("record", &|q| q["aggregate"] = json!({"op": "count", "by": "day"})), "This grouping is not supported by the source");
-        assert_eq!(on("timeline", &|q| q["aggregate"] = json!({"op": "count", "by": "day"})), "Timeline uses sums");
+        assert_eq!(
+            on("fact", &|q| q["where"] = json!([{"any": []}])),
+            "This source supports All conditions only"
+        );
+        assert_eq!(
+            on("fact", &|q| q["where"] =
+                json!([{"all": [{"not": {"record_eq": "r_a"}}]}])),
+            "This source does not support Not conditions"
+        );
+        assert_eq!(
+            on("fact", &|q| q["where"] =
+                json!([{"all": [{"kind_eq": "plain"}]}])),
+            "Kind is not supported by Fact"
+        );
+        assert_eq!(
+            on(
+                "fact",
+                &|q| q["where"] = json!([{"all": [{"record_eq": "r_a"}, {"record_eq": "r_b"}]}])
+            ),
+            "Use one Record eq condition for this source"
+        );
+        assert_eq!(
+            on("fact", &|q| q["order"] =
+                json!([{"link": {"kind": "blocks", "higher": "from"}}])),
+            "Relation sorting requires Records"
+        );
+        assert_eq!(
+            on("record", &|q| q["order"] = json!([{"asc": "uid"}])),
+            "This sort property is not supported by the source"
+        );
+        assert_eq!(
+            on("record", &|q| q["order"] = json!([{"desc": "#task"}])),
+            "",
+            "a numeric assertion sorts Records"
+        );
+        assert_eq!(
+            on("record", &|q| q["aggregate"] =
+                json!({"op": "count", "by": "day"})),
+            "This grouping is not supported by the source"
+        );
+        assert_eq!(
+            on("timeline", &|q| q["aggregate"] =
+                json!({"op": "count", "by": "day"})),
+            "Timeline uses sums"
+        );
         assert_eq!(
             on("record", &|q| {
                 q["aggregate"] = json!({"op": "count", "by": "kind"});
@@ -598,18 +895,41 @@ mod tests {
             }),
             "Remove sorting when using aggregation; the backend orders groups"
         );
-        assert_eq!(on("fact", &|q| q["fields"] = json!(["head"])), "Selecting output fields requires Records");
-        assert_eq!(on("fact", &|q| q["include"] = json!({"facts": {"limit": 10}})), "Included data requires Records");
-        assert_eq!(on("fact", &|q| q["include"] = json!({"availability": false, "facts": null})), "", "data switched off is not included");
-        assert_eq!(on("timeline", &|q| q["limit"] = json!(10)), "This source does not support a row limit");
-        assert_eq!(on("record", &|q| q["where"] = json!(["kind"])), "Invalid condition");
-        assert_eq!(on("record", &|q| q["where"] = json!([{"all": 1}])), "Invalid group");
-        assert_eq!(on("calendar", &|_| {}), "", "a schedule window is no condition of its own");
+        assert_eq!(
+            on("fact", &|q| q["fields"] = json!(["head"])),
+            "Selecting output fields requires Records"
+        );
+        assert_eq!(
+            on("fact", &|q| q["include"] = json!({"facts": {"limit": 10}})),
+            "Included data requires Records"
+        );
+        assert_eq!(
+            on("fact", &|q| q["include"] =
+                json!({"availability": false, "facts": null})),
+            "",
+            "data switched off is not included"
+        );
+        assert_eq!(
+            on("timeline", &|q| q["limit"] = json!(10)),
+            "This source does not support a row limit"
+        );
+        assert_eq!(
+            on("record", &|q| q["where"] = json!(["kind"])),
+            "Invalid condition"
+        );
+        assert_eq!(
+            on("record", &|q| q["where"] = json!([{"all": 1}])),
+            "Invalid group"
+        );
+        assert_eq!(
+            on("calendar", &|_| {}),
+            "",
+            "a schedule window is no condition of its own"
+        );
     }
 
     #[test]
     fn a_draft_too_large_is_not_kept() {
-        // PC11: 128 KiB, 32 levels, 4,096 values.
         let mut q = default_query();
         assert!(storable(&q));
         q["where"] = json!([{"all": [{"text_contains": "x".repeat(MAX_BYTES)}]}]);
@@ -623,18 +943,32 @@ mod tests {
         assert!(!storable(&q), "nested deeper than 32 levels");
         q["where"] = json!([{"all": (0..5_000).map(|_| json!(1)).collect::<Vec<_>>()}]);
         assert!(!storable(&q), "more than 4,096 values");
-        assert!(!storable(&json!({"where": []})) && !storable(&json!({"source": "record"})) && !storable(&json!([])), "a source and its filters");
+        assert!(
+            !storable(&json!({"where": []}))
+                && !storable(&json!({"source": "record"}))
+                && !storable(&json!([])),
+            "a source and its filters"
+        );
     }
 
     #[test]
     fn the_forms_buttons_edit_the_draft_by_path() {
-        // PC16–PC19, PC33.
         let mut q = default_query();
-        assert_eq!(append(&mut q, "/where/0/all", condition("text_contains")), Ok(()));
+        assert_eq!(
+            append(&mut q, "/where/0/all", condition("text_contains")),
+            Ok(())
+        );
         assert_eq!(append(&mut q, "/where/0/all", condition("kind_eq")), Ok(()));
-        assert_eq!(q["where"][0]["all"], json!([{"text_contains": ""}, {"kind_eq": ""}]));
+        assert_eq!(
+            q["where"][0]["all"],
+            json!([{"text_contains": ""}, {"kind_eq": ""}])
+        );
         assert_eq!(shift(&mut q, "/where/0/all", 0, true), Some(1));
-        assert_eq!(shift(&mut q, "/where/0/all", 1, true), None, "moves stop at the ends");
+        assert_eq!(
+            shift(&mut q, "/where/0/all", 1, true),
+            None,
+            "moves stop at the ends"
+        );
         assert_eq!(shift(&mut q, "/where/0/all", 0, false), None);
         assert_eq!(q["where"][0]["all"][0], json!({"kind_eq": ""}));
         negate(&mut q, "/where/0/all/0");
@@ -648,41 +982,103 @@ mod tests {
         remove(&mut q, "/where/0/all", 9);
         assert_eq!(q["where"][0]["all"], json!([{"kind_eq": ""}]));
         for _ in 0..GROUP_MAX - 1 {
-            assert_eq!(append(&mut q, "/where/0/all", json!({"kind_eq": "x"})), Ok(()));
+            assert_eq!(
+                append(&mut q, "/where/0/all", json!({"kind_eq": "x"})),
+                Ok(())
+            );
         }
-        assert_eq!(append(&mut q, "/where/0/all", json!({"kind_eq": "x"})), Err(GROUP_FULL), "PC17");
+        assert_eq!(
+            append(&mut q, "/where/0/all", json!({"kind_eq": "x"})),
+            Err(GROUP_FULL),
+            "PC17"
+        );
         let all = includes();
         include(&mut q, "facts", &all[0].1);
         include(&mut q, "contact", &all[7].1);
         assert!(included(&q, "facts") && included(&q, "contact") && !included(&q, "links"));
         include(&mut q, "facts", &all[0].1);
         include(&mut q, "contact", &all[7].1);
-        assert_eq!((q["include"]["facts"].clone(), q["include"]["contact"].clone()), (Value::Null, json!(false)));
+        assert_eq!(
+            (
+                q["include"]["facts"].clone(),
+                q["include"]["contact"].clone()
+            ),
+            (Value::Null, json!(false))
+        );
         assert_eq!(parent("/where/0/all/3"), Some(("/where/0/all", 3)));
         assert_eq!(parent("/limit"), None);
     }
 
     #[test]
     fn a_stored_query_is_shaped_under_one_root_group() {
-        // PC40, PC65: conditions under one group; a schedule window first.
-        let flat = shaped(json!({"source": "record", "where": [{"kind_eq": "plain"}, {"quantity_gt": "0"}]}));
-        assert_eq!(flat["where"], json!([{"all": [{"kind_eq": "plain"}, {"quantity_gt": "0"}]}]));
+        let flat = shaped(
+            json!({"source": "record", "where": [{"kind_eq": "plain"}, {"quantity_gt": "0"}]}),
+        );
+        assert_eq!(
+            flat["where"],
+            json!([{"all": [{"kind_eq": "plain"}, {"quantity_gt": "0"}]}])
+        );
         let grouped = json!({"source": "record", "where": [{"any": [{"kind_eq": "plain"}]}]});
         assert_eq!(shaped(grouped.clone()), grouped, "one root group stays");
-        let windowed = shaped(json!({"source": "schedule", "where": [{"text_contains": "tea"}, {"rolling_window": {"past_days": 0, "future_days": 7, "timezone": "UTC"}}]}));
-        assert_eq!(windowed["where"], json!([{"rolling_window": {"past_days": 0, "future_days": 7, "timezone": "UTC"}}, {"all": [{"text_contains": "tea"}]}]));
-        assert_eq!(shaped(json!({"source": "record"}))["where"], json!([{"all": []}]));
+        let windowed = shaped(
+            json!({"source": "schedule", "where": [{"text_contains": "tea"}, {"rolling_window": {"past_days": 0, "future_days": 7, "timezone": "UTC"}}]}),
+        );
+        assert_eq!(
+            windowed["where"],
+            json!([{"rolling_window": {"past_days": 0, "future_days": 7, "timezone": "UTC"}}, {"all": [{"text_contains": "tea"}]}])
+        );
+        assert_eq!(
+            shaped(json!({"source": "record"}))["where"],
+            json!([{"all": []}])
+        );
     }
 
     #[test]
     fn names_and_values_read_as_the_form_writes_them() {
-        // PC13, PC20, PC55, PC56.
-        assert_eq!(SOURCES.iter().map(|s| title(s)).collect::<Vec<_>>()[..5], ["Record", "Promise", "Decision", "Fact", "Concept"]);
-        assert_eq!(title("transfer_settlement_preview"), "Transfer settlement preview");
-        assert_eq!(filters("record").iter().map(|f| title(f)).collect::<Vec<_>>()[..5], ["Text contains", "Kind", "Slug", "Identity", "Assertion"]);
-        assert_eq!((title("quantity_lte"), title("under"), title("due_date"), title("uid")), ("Quantity ≤".to_string(), "Within".to_string(), "Due date".to_string(), "Identity".to_string()));
+        assert_eq!(
+            SOURCES.iter().map(|s| title(s)).collect::<Vec<_>>()[..5],
+            ["Record", "Promise", "Decision", "Fact", "Concept"]
+        );
+        assert_eq!(
+            title("transfer_settlement_preview"),
+            "Transfer settlement preview"
+        );
+        assert_eq!(
+            filters("record")
+                .iter()
+                .map(|f| title(f))
+                .collect::<Vec<_>>()[..5],
+            ["Text contains", "Kind", "Slug", "Identity", "Assertion"]
+        );
+        assert_eq!(
+            (
+                title("quantity_lte"),
+                title("under"),
+                title("due_date"),
+                title("uid")
+            ),
+            (
+                "Quantity ≤".to_string(),
+                "Within".to_string(),
+                "Due date".to_string(),
+                "Identity".to_string()
+            )
+        );
         assert_eq!(list(" a, b ,, c "), json!(["a", "b", "c"]));
-        assert_eq!((text(&Value::Null), text(&json!("tea")), text(&json!(2.5)), text(&json!(["a"]))), (String::new(), "tea".to_string(), "2.5".to_string(), "[\"a\"]".to_string()));
+        assert_eq!(
+            (
+                text(&Value::Null),
+                text(&json!("tea")),
+                text(&json!(2.5)),
+                text(&json!(["a"]))
+            ),
+            (
+                String::new(),
+                "tea".to_string(),
+                "2.5".to_string(),
+                "[\"a\"]".to_string()
+            )
+        );
         let long = json!("é".repeat(600));
         let (cut, was) = shown(&long);
         assert!(was && cut.chars().count() == VALUE_CHARS);

@@ -26,8 +26,11 @@
 
 pub mod access;
 pub mod bus;
+pub mod code;
+pub mod columns;
 pub mod content;
 pub mod drag;
+pub mod effect_preview;
 pub mod encode;
 pub mod explain;
 pub mod field_rows;
@@ -35,18 +38,14 @@ pub mod files;
 pub mod gate;
 pub mod harness;
 pub mod held;
-pub mod code;
-pub mod columns;
 pub mod image;
 pub mod jobs;
 pub mod lang;
 pub mod late_face;
-pub mod term;
 pub mod layout;
 pub mod list;
 pub mod markdown;
 pub mod media;
-pub mod effect_preview;
 pub mod over_effect;
 pub mod place;
 pub mod previews;
@@ -59,6 +58,7 @@ pub mod scroll;
 pub mod store;
 pub mod style;
 pub mod template;
+pub mod term;
 pub mod text;
 pub mod theme;
 pub mod tint;
@@ -67,16 +67,19 @@ pub mod world;
 
 /// The plain data types components use, so that they depend on `content` alone (`05x`).
 pub mod vocab {
-    pub use lince_wire::dynamics::{AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, PauseReason, QuantityOp, RecordSet, Rule};
+    pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::dynamics::Pose;
-    pub use lince_wire::screen::{command, layer, CameraOp, CoverRect, PopupSide, ScreenPin, Visible};
+    pub use lince_wire::dynamics::{
+        AreaId, AreaRules, Conflict, Decimal, GraphLayout, Immunity, PauseReason, QuantityOp,
+        RecordSet, Rule,
+    };
+    pub use lince_wire::effects::{EffectDiagnostic, source_revision};
+    pub use lince_wire::files::{FileGrant, FileMode, FileScope};
+    pub use lince_wire::overlay::{OverlayAt, OverlayShape};
+    pub use lince_wire::screen::{
+        CameraOp, CoverRect, PopupSide, ScreenPin, Visible, command, layer,
+    };
     pub use lince_wire::{ItemId, Lod, Mods, WindowId};
     pub use lince_wire::{Placed, SwitchEntry, SwitcherEvent};
-    pub use lince_wire::files::{FileGrant, FileMode, FileScope};
-    pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
-    pub use lince_wire::effects::{source_revision, EffectDiagnostic};
-    pub use lince_wire::overlay::{OverlayAt, OverlayShape};
-    // A Sand's layout rules, and the gate of unvalidated GPU paths a control or a component asks before
-    // it builds what only a gated path draws.
     pub use lince_wire::{container, unvalidated};
 }

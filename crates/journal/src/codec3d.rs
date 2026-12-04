@@ -2,9 +2,12 @@
 //! a terrain effect's, a model's or splat cloud's) and a workspace's lighting, each under tags of
 //! its own in ops and snapshots, so files written before them read as they did.
 
-use lince_scene::{InstanceSpec, LightKind, LightSpec, Lighting, MaterialSpec, Spatial, TerrainEffectSpec, TerrainPreset, Texture};
+use lince_scene::{
+    InstanceSpec, LightKind, LightSpec, Lighting, MaterialSpec, Spatial, TerrainEffectSpec,
+    TerrainPreset, Texture,
+};
 
-use crate::codec::{Codec, Decoded, DecodeError, Reader, Writer};
+use crate::codec::{Codec, DecodeError, Decoded, Reader, Writer};
 
 fn bad(what: &'static str, tag: u8) -> DecodeError {
     DecodeError::Tag { what, tag }
@@ -106,7 +109,10 @@ impl Codec for LightKind {
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(match r.u8()? {
             0 => LightKind::Point,
-            1 => LightKind::Spot { inner: r.f32()?, outer: r.f32()? },
+            1 => LightKind::Spot {
+                inner: r.f32()?,
+                outer: r.f32()?,
+            },
             2 => LightKind::Directional,
             tag => return Err(bad("light kind", tag)),
         })
@@ -124,7 +130,15 @@ impl Codec for LightSpec {
         w.bool(self.enabled);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(LightSpec { kind: r.get()?, dir: r.get()?, colour: r.get()?, intensity: r.f32()?, range: r.f32()?, shadow: r.get()?, enabled: r.bool()? })
+        Ok(LightSpec {
+            kind: r.get()?,
+            dir: r.get()?,
+            colour: r.get()?,
+            intensity: r.f32()?,
+            range: r.f32()?,
+            shadow: r.get()?,
+            enabled: r.bool()?,
+        })
     }
 }
 
@@ -165,7 +179,15 @@ impl Codec for TerrainEffectSpec {
         w.f64(self.falloff);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(TerrainEffectSpec { name: r.text()?, enabled: r.bool()?, preset: r.get()?, amplitude: r.f64()?, radii: [r.f64()?, r.f64()?], rotation: r.f64()?, falloff: r.f64()? })
+        Ok(TerrainEffectSpec {
+            name: r.text()?,
+            enabled: r.bool()?,
+            preset: r.get()?,
+            amplitude: r.f64()?,
+            radii: [r.f64()?, r.f64()?],
+            rotation: r.f64()?,
+            falloff: r.f64()?,
+        })
     }
 }
 
@@ -175,7 +197,10 @@ impl Codec for InstanceSpec {
         w.put(&self.budget);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(InstanceSpec { scale: r.f32()?, budget: r.get()? })
+        Ok(InstanceSpec {
+            scale: r.f32()?,
+            budget: r.get()?,
+        })
     }
 }
 
@@ -212,6 +237,9 @@ impl Codec for Lighting {
         w.f32(self.exposure_ev100);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Lighting { ambient: r.get()?, exposure_ev100: r.f32()? })
+        Ok(Lighting {
+            ambient: r.get()?,
+            exposure_ev100: r.f32()?,
+        })
     }
 }

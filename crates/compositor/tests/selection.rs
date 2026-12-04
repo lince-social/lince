@@ -13,13 +13,19 @@ use wayland_protocols::xdg::shell::client::xdg_surface;
 const KEY_A: u32 = 30;
 const TEXT: &str = "text/plain;charset=utf-8";
 
-fn mapped_window(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, xdg_surface::XdgSurface, SurfaceId) {
+fn mapped_window(
+    h: &mut Harness,
+    c: &mut Client,
+) -> (wl_surface::WlSurface, xdg_surface::XdgSurface, SurfaceId) {
     let (surface, xdg, tl) = c.toplevel();
     std::mem::forget(tl);
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(100, 100, 0xffff_ffff, 1);
@@ -54,28 +60,41 @@ fn clipboard_round_trips() {
     let (_sa, _xa, ida) = mapped_window(&mut h, &mut a);
     let (_sb, _xb, idb) = mapped_window(&mut h, &mut b);
 
-    // Program A copies.
     h.comp.set_keyboard_focus(Some(ida));
     h.deliver(&mut [&mut a, &mut b]);
     let serial = key_serial(&mut h, &mut a, &mut b);
-    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    let src = a
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .expect("ddm")
+        .create_data_source(&a.qh, ());
     src.offer(TEXT.into());
     src.offer("UTF8_STRING".into());
     a.state.source_data = b"hello from A".to_vec();
     dda.set_selection(Some(&src), serial);
     h.roundtrip(&mut [&mut a, &mut b]);
     let changed = h.take().into_iter().find_map(|e| match e {
-        Event::SelectionChanged { kind: SelectionKind::Clipboard, mime_types } => Some(mime_types),
+        Event::SelectionChanged {
+            kind: SelectionKind::Clipboard,
+            mime_types,
+        } => Some(mime_types),
         _ => None,
     });
-    assert_eq!(changed, Some(Some(vec![TEXT.to_string(), "UTF8_STRING".to_string()])));
+    assert_eq!(
+        changed,
+        Some(Some(vec![TEXT.to_string(), "UTF8_STRING".to_string()]))
+    );
 
-    // Program B gets the keyboard, hence the offer, and pastes.
     h.comp.set_keyboard_focus(Some(idb));
     h.deliver(&mut [&mut a, &mut b]);
     let offer = b.state.selection.clone().expect("selection offer");
     use wayland_client::Proxy;
-    assert_eq!(b.state.offers.get(&offer.id()), Some(&vec![TEXT.to_string(), "UTF8_STRING".to_string()]));
+    assert_eq!(
+        b.state.offers.get(&offer.id()),
+        Some(&vec![TEXT.to_string(), "UTF8_STRING".to_string()])
+    );
     let (r, w) = pipe();
     offer.receive(TEXT.into(), w.as_fd());
     drop(w);
@@ -83,17 +102,24 @@ fn clipboard_round_trips() {
     assert_eq!(a.state.source_sends, vec![TEXT.to_string()]);
     assert_eq!(read_all(r), b"hello from A");
 
-    // A native editor copies: the compositor owns the selection; B pastes it.
-    h.comp.set_selection(SelectionKind::Clipboard, vec!["text/plain".into()]);
+    h.comp
+        .set_selection(SelectionKind::Clipboard, vec!["text/plain".into()]);
     h.deliver(&mut [&mut a, &mut b]);
     let offer = b.state.selection.clone().expect("native offer");
-    assert_eq!(b.state.offers.get(&offer.id()), Some(&vec!["text/plain".to_string()]));
+    assert_eq!(
+        b.state.offers.get(&offer.id()),
+        Some(&vec!["text/plain".to_string()])
+    );
     let (r, w) = pipe();
     offer.receive("text/plain".into(), w.as_fd());
     drop(w);
     h.roundtrip(&mut [&mut b, &mut a]);
     let req = h.take().into_iter().find_map(|e| match e {
-        Event::SelectionRequested { kind: SelectionKind::Clipboard, mime_type, fd } => Some((mime_type, fd)),
+        Event::SelectionRequested {
+            kind: SelectionKind::Clipboard,
+            mime_type,
+            fd,
+        } => Some((mime_type, fd)),
         _ => None,
     });
     let (mime, fd) = req.expect("selection requested");
@@ -101,19 +127,30 @@ fn clipboard_round_trips() {
     write_all(fd, b"from a native field");
     assert_eq!(read_all(r), b"from a native field");
 
-    // B copies; the compositor reads it for a native paste.
     let serial = key_serial(&mut h, &mut b, &mut a);
-    let src_b = b.state.g.ddm.as_ref().expect("ddm").create_data_source(&b.qh, ());
+    let src_b = b
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .expect("ddm")
+        .create_data_source(&b.qh, ());
     src_b.offer(TEXT.into());
     b.state.source_data = "B’s text".as_bytes().to_vec();
     ddb.set_selection(Some(&src_b), serial);
     h.roundtrip(&mut [&mut a, &mut b]);
     let (r, w) = pipe();
-    h.comp.request_selection(SelectionKind::Clipboard, TEXT.into(), w).expect("selection available");
+    h.comp
+        .request_selection(SelectionKind::Clipboard, TEXT.into(), w)
+        .expect("selection available");
     h.deliver(&mut [&mut a, &mut b]);
     assert_eq!(read_all(r), "B’s text".as_bytes());
     let (_r, w) = pipe();
-    assert_eq!(h.comp.request_selection(SelectionKind::Clipboard, "image/png".into(), w), Err(SelectionError::Unavailable));
+    assert_eq!(
+        h.comp
+            .request_selection(SelectionKind::Clipboard, "image/png".into(), w),
+        Err(SelectionError::Unavailable)
+    );
 }
 
 #[test]
@@ -128,10 +165,20 @@ fn an_unfocused_program_cannot_take_the_clipboard() {
     let (_sb, _xb, idb) = mapped_window(&mut h, &mut b);
     h.comp.set_keyboard_focus(Some(idb));
     h.deliver(&mut [&mut a, &mut b]);
-    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    let src = a
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .expect("ddm")
+        .create_data_source(&a.qh, ());
     src.offer(TEXT.into());
     dda.set_selection(Some(&src), 1);
     h.roundtrip(&mut [&mut a, &mut b]);
-    assert!(!h.take().iter().any(|e| matches!(e, Event::SelectionChanged { .. })));
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::SelectionChanged { .. }))
+    );
     assert!(b.state.selection.is_none());
 }

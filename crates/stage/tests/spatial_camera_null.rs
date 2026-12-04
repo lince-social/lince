@@ -7,9 +7,9 @@
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::spatial::{CameraProbe, WorldCtl};
-use lince_stage::stage::PointerCtl;
 use lince_wire::screen::command;
 use lince_wire::{ContentEnds, ItemId, Mods, UiEvent, button};
 use lince_world::camera::{Camera, yaw_pitch_orient};
@@ -31,8 +31,15 @@ const XK_A: u32 = 0x61;
 
 /// The colliders of the first tests: the ground, and a wall whose south face is at y = −190.
 fn wall() -> Colliders {
-    let mut c = Colliders { ground: Some(Field::default()), ..Colliders::default() };
-    c.add_box(Obb { centre: DVec3::new(0.0, -200.0, 100.0), rot: Quat::IDENTITY, half: Vec3::new(1000.0, 10.0, 500.0) });
+    let mut c = Colliders {
+        ground: Some(Field::default()),
+        ..Colliders::default()
+    };
+    c.add_box(Obb {
+        centre: DVec3::new(0.0, -200.0, 100.0),
+        rot: Quat::IDENTITY,
+        half: Vec3::new(1000.0, 10.0, 500.0),
+    });
     c.version = 1;
     c
 }
@@ -44,7 +51,11 @@ fn block() -> Colliders {
     for i in -10..=10 {
         for j in -10..=10 {
             for k in -10..=10 {
-                c.add_box(Obb { centre: DVec3::new(i as f64 * 40.0, j as f64 * 40.0, 1000.0 + k as f64 * 40.0), rot: Quat::IDENTITY, half: Vec3::splat(20.0) });
+                c.add_box(Obb {
+                    centre: DVec3::new(i as f64 * 40.0, j as f64 * 40.0, 1000.0 + k as f64 * 40.0),
+                    rot: Quat::IDENTITY,
+                    half: Vec3::splat(20.0),
+                });
             }
         }
     }
@@ -63,10 +74,28 @@ fn start(colliders: Colliders, pos: DVec3) -> (StageHandle, ContentEnds, ItemId)
         let v = s.add_view(0, c);
         s.set_camera(v, [0.0, 0.0], 1.0);
         let r = yaw_pitch_orient(0.0, 0.0);
-        let card = s.add_item(c, Pose { pos: [0.0, -600.0, 150.0], rot: [r.x, r.y, r.z, r.w], scale: 1.0 }, [100.0, 50.0, 10.0], 0xFF30_3030, Authority::Authored).expect("card");
+        let card = s
+            .add_item(
+                c,
+                Pose {
+                    pos: [0.0, -600.0, 150.0],
+                    rot: [r.x, r.y, r.z, r.w],
+                    scale: 1.0,
+                },
+                [100.0, 50.0, 10.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("card");
         let world = s.add_world(World::new(), Meshes::default());
         s.set_colliders(world, Arc::new(colliders));
-        s.set_workspace_spatial(c, Some((world, Camera::from_yaw_pitch(pos, 0.0, 0.0, 1.05, 0.5, 800.0 / 480.0))));
+        s.set_workspace_spatial(
+            c,
+            Some((
+                world,
+                Camera::from_yaw_pitch(pos, 0.0, 0.0, 1.05, 0.5, 800.0 / 480.0),
+            )),
+        );
         s.set_binding(Mods(0), XK_W, Some(command::CAMERA_FORWARD));
         s.set_binding(Mods(0), XK_A, Some(command::CAMERA_LEFT));
         card
@@ -77,7 +106,11 @@ fn start(colliders: Colliders, pos: DVec3) -> (StageHandle, ContentEnds, ItemId)
 
 fn probe(stage: &mut StageHandle) -> CameraProbe {
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::World(WorldCtl::Camera { view: 0, reset: false, reply: tx }));
+    stage.send(StageCtl::World(WorldCtl::Camera {
+        view: 0,
+        reset: false,
+        reply: tx,
+    }));
     rx.recv_timeout(PATIENCE).expect("the Stage answers")
 }
 
@@ -86,11 +119,19 @@ fn camera(stage: &mut StageHandle) -> Camera {
 }
 
 fn key(stage: &mut StageHandle, code: u32, pressed: bool) {
-    stage.send(StageCtl::RawKey { code, pressed, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::RawKey {
+        code,
+        pressed,
+        t_dev: lince_wire::now_ns(),
+    });
 }
 
 fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
-    stage.send(StageCtl::Pointer { output: 0, pos, kind });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos,
+        kind,
+    });
 }
 
 /// Holds `code` for `ms` milliseconds, the pointer over the canvas.
@@ -121,23 +162,36 @@ fn wait_camera(stage: &mut StageHandle, what: &str, pred: impl Fn(&Camera) -> bo
 #[test]
 fn fly_keys_move_the_camera_and_its_sphere_slides_along_a_wall_edit_mode_flies_through() {
     let (mut stage, _content, _card) = start(wall(), DVec3::new(0.0, 0.0, 100.0));
-    // W held long enough to reach the wall (190 units at 400 a second): stopped a radius short.
     hold(&mut stage, &[KEY_W], 900);
     let c = wait_camera(&mut stage, "at the wall", |c| c.pos.y < -150.0);
-    assert!((c.pos.y - (-190.0 + CAMERA_RADIUS as f64)).abs() < 0.05, "a radius short of the wall: {:?}", c.pos);
-    assert!(c.pos.x.abs() < 1e-3 && (c.pos.z - 100.0).abs() < 1e-3, "straight ahead: {:?}", c.pos);
+    assert!(
+        (c.pos.y - (-190.0 + CAMERA_RADIUS as f64)).abs() < 0.05,
+        "a radius short of the wall: {:?}",
+        c.pos
+    );
+    assert!(
+        c.pos.x.abs() < 1e-3 && (c.pos.z - 100.0).abs() < 1e-3,
+        "straight ahead: {:?}",
+        c.pos
+    );
     let p = probe(&mut stage);
     assert!(p.moved > 0 && p.slid > 0 && p.worked >= p.moved, "{p:?}");
+    #[cfg(feature = "measure")]
     assert!(p.ns_p50 > 0 && p.ns_max >= p.ns_p99 as u64, "timed: {p:?}");
-    // Forward and left together: the wall stops the forward part, the camera slides west, never
-    // faster than 400 units a second.
     let t = Instant::now();
     hold(&mut stage, &[KEY_W, KEY_A], 300);
     let s = t.elapsed().as_secs_f64();
     let c = wait_camera(&mut stage, "slid west", |c| c.pos.x < -20.0);
-    assert!((c.pos.y - (-182.0)).abs() < 0.05, "still at the wall: {:?}", c.pos);
-    assert!(-c.pos.x <= 400.0 * (s + 0.06), "never faster than 400 units a second: {:?} in {s} s", c.pos);
-    // Edit mode: no collision, the camera flies through the wall.
+    assert!(
+        (c.pos.y - (-182.0)).abs() < 0.05,
+        "still at the wall: {:?}",
+        c.pos
+    );
+    assert!(
+        -c.pos.x <= 400.0 * (s + 0.06),
+        "never faster than 400 units a second: {:?} in {s} s",
+        c.pos
+    );
     stage.send(StageCtl::EditMode { on: true });
     hold(&mut stage, &[KEY_W], 400);
     wait_camera(&mut stage, "through the wall", |c| c.pos.y < -230.0);
@@ -155,18 +209,23 @@ fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_m
         stage.send(StageCtl::World(WorldCtl::MayLeaveEdit { reply: tx }));
         rx.recv_timeout(PATIENCE).expect("the Stage answers")
     };
-    // Inside the wall (its south face at y = −190, 20 units thick): the first candidate behind the
-    // camera that is clear, 2 radii a step, south of the wall.
     let (mut stage, _content, _card) = start(wall(), DVec3::new(0.0, -200.0, 100.0));
     assert!(ask(&mut stage), "a free candidate: edit mode may end");
     let c = camera(&mut stage);
-    assert!(wall().is_clear(c.pos, CAMERA_RADIUS), "moved clear: {:?}", c.pos);
-    assert!(c.pos.y > -190.0 + CAMERA_RADIUS as f64 - 1e-6 && c.pos.y <= -200.0 + 16.0 * 2.0 * CAMERA_RADIUS as f64, "behind it along the view: {:?}", c.pos);
-    // Asked again, the camera is clear: it stays.
+    assert!(
+        wall().is_clear(c.pos, CAMERA_RADIUS),
+        "moved clear: {:?}",
+        c.pos
+    );
+    assert!(
+        c.pos.y > -190.0 + CAMERA_RADIUS as f64 - 1e-6
+            && c.pos.y <= -200.0 + 16.0 * 2.0 * CAMERA_RADIUS as f64,
+        "behind it along the view: {:?}",
+        c.pos
+    );
     assert!(ask(&mut stage));
     assert_eq!(camera(&mut stage).pos, c.pos);
     stage.stop().expect("clean stop");
-    // Inside the block: nothing free, edit mode stays, the message once.
     let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));
     let before = camera(&mut stage);
     assert!(!ask(&mut stage), "no free candidate: edit mode stays");
@@ -191,7 +250,6 @@ fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_m
 /// hears the product's message instead of the mode's change.
 #[test]
 fn edit_mode_off_tests_the_camera_first() {
-    // Waits for Content's events until `done` says enough, or the patience runs out.
     fn events(content: &mut ContentEnds, mut done: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
         let (deadline, mut seen) = (Instant::now() + PATIENCE, Vec::new());
         loop {
@@ -212,16 +270,28 @@ fn edit_mode_off_tests_the_camera_first() {
     stage.send(StageCtl::EditMode { on: false });
     events(&mut content, |e| matches!(e, UiEvent::Mode { edit: false }));
     let c = camera(&mut stage);
-    assert!(wall().is_clear(c.pos, CAMERA_RADIUS), "moved clear before normal mode: {:?}", c.pos);
+    assert!(
+        wall().is_clear(c.pos, CAMERA_RADIUS),
+        "moved clear before normal mode: {:?}",
+        c.pos
+    );
     stage.stop().expect("clean stop");
     let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));
     stage.send(StageCtl::EditMode { on: true });
     events(&mut content, |e| matches!(e, UiEvent::Mode { edit: true }));
     stage.send(StageCtl::EditMode { on: false });
-    let seen = events(&mut content, |e| matches!(e, UiEvent::CommandRefused { .. }));
-    assert!(seen.iter().any(|e| matches!(e, UiEvent::CommandRefused { reason, .. } if &**reason == NO_CLEAR_POSITION)));
-    assert!(!seen.iter().any(|e| matches!(e, UiEvent::Mode { edit: false })), "edit mode stays: {seen:?}");
-    // Still edit mode: the camera flies through the block freely.
+    let seen = events(&mut content, |e| {
+        matches!(e, UiEvent::CommandRefused { .. })
+    });
+    assert!(seen.iter().any(
+        |e| matches!(e, UiEvent::CommandRefused { reason, .. } if &**reason == NO_CLEAR_POSITION)
+    ));
+    assert!(
+        !seen
+            .iter()
+            .any(|e| matches!(e, UiEvent::Mode { edit: false })),
+        "edit mode stays: {seen:?}"
+    );
     hold(&mut stage, &[KEY_W], 300);
     wait_camera(&mut stage, "flies in edit mode", |c| c.pos.y < -10.0);
     stage.stop().expect("clean stop");
@@ -244,17 +314,22 @@ fn a_blocked_start_opens_edit_mode_with_the_products_message_once() {
                 _ => {}
             }
         }
-        assert!(Instant::now() < deadline, "edit mode opened ({edit}) with the message ({refused})");
+        assert!(
+            Instant::now() < deadline,
+            "edit mode opened ({edit}) with the message ({refused})"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    // In edit mode the camera flies freely; the message came once.
     let c = wait_camera(&mut stage, "flies in edit mode", |c| c.pos.y < -10.0);
     assert!(c.pos.y < -10.0);
     let p = probe(&mut stage);
     assert_eq!(p.blocked_starts, 1, "{p:?}");
     std::thread::sleep(Duration::from_millis(50));
     while let Some(e) = content.ui_rx.recv() {
-        assert!(!matches!(e, UiEvent::CommandRefused { .. }), "the message once: {e:?}");
+        assert!(
+            !matches!(e, UiEvent::CommandRefused { .. }),
+            "the message once: {e:?}"
+        );
     }
     stage.stop().expect("clean stop");
 }
@@ -262,40 +337,87 @@ fn a_blocked_start_opens_edit_mode_with_the_products_message_once() {
 #[test]
 fn a_look_drag_turns_the_camera_at_0_005_radians_a_px() {
     let (mut stage, _content, _card) = start(wall(), DVec3::new(0.0, 0.0, 100.0));
-    pointer(&mut stage, [100.0, 300.0], PointerCtl::Press { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [100.0, 300.0],
+        PointerCtl::Press {
+            button: button::LEFT,
+        },
+    );
     pointer(&mut stage, [200.0, 300.0], PointerCtl::Motion);
-    pointer(&mut stage, [200.0, 300.0], PointerCtl::Release { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [200.0, 300.0],
+        PointerCtl::Release {
+            button: button::LEFT,
+        },
+    );
     let c = wait_camera(&mut stage, "turned", |c| c.right().y > 0.1);
-    // 100 px right: 0.5 rad towards the east, level.
     let yaw = c.right().y.atan2(c.right().x);
-    assert!((yaw - 0.5).abs() < 1e-4 && c.forward().z.abs() < 1e-5, "{yaw} {:?}", c.forward());
-    assert_eq!(c.pos, DVec3::new(0.0, 0.0, 100.0), "looking does not move it");
+    assert!(
+        (yaw - 0.5).abs() < 1e-4 && c.forward().z.abs() < 1e-5,
+        "{yaw} {:?}",
+        c.forward()
+    );
+    assert_eq!(
+        c.pos,
+        DVec3::new(0.0, 0.0, 100.0),
+        "looking does not move it"
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn a_focus_that_follows_docks_the_camera_in_front_of_the_face_and_the_output_rests_after() {
     let (mut stage, _content, card) = start(wall(), DVec3::new(300.0, 400.0, 600.0));
-    assert!(stage.settle(Duration::from_millis(200), PATIENCE), "at rest before");
-    // The call a Tab ends in (`tab_out` → `set_focus(next, follow)`).
+    assert!(
+        stage.settle(Duration::from_millis(200), PATIENCE),
+        "at rest before"
+    );
     stage.send(StageCtl::FocusFollow { item: card });
-    assert!(stage.settle(Duration::from_millis(300), PATIENCE), "the output rests once the camera docked");
+    assert!(
+        stage.settle(Duration::from_millis(300), PATIENCE),
+        "the output rests once the camera docked"
+    );
     let p = probe(&mut stage);
     let c = p.camera.expect("camera");
     assert!(p.following, "{p:?}");
-    // In front of the face (normal +y), looking at it with its up, the face at 80 % of the view.
     let t = (1.05f64 * 0.5).tan();
     let d = (100.0 / (t * 800.0 / 480.0)).max(50.0 / t) / 0.8;
-    assert!((c.pos - DVec3::new(0.0, -600.0 + d, 150.0)).length() < 0.05, "docked: {:?}, d {d}", c.pos);
-    assert!((c.forward() - Vec3::new(0.0, -1.0, 0.0)).length() < 1e-3 && (c.down() - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-3, "{:?} {:?}", c.forward(), c.down());
+    assert!(
+        (c.pos - DVec3::new(0.0, -600.0 + d, 150.0)).length() < 0.05,
+        "docked: {:?}, d {d}",
+        c.pos
+    );
+    assert!(
+        (c.forward() - Vec3::new(0.0, -1.0, 0.0)).length() < 1e-3
+            && (c.down() - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-3,
+        "{:?} {:?}",
+        c.forward(),
+        c.down()
+    );
     let frames = stage.status.frames[0].load(std::sync::atomic::Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(stage.status.frames[0].load(std::sync::atomic::Ordering::Relaxed), frames, "no frame at rest");
-    // The focused card has the keyboard, so `W` is its own (DS-68); a look drag on the background
-    // (a corner: the docked face fills the middle) lets the follow go.
-    pointer(&mut stage, [10.0, 10.0], PointerCtl::Press { button: button::LEFT });
+    assert_eq!(
+        stage.status.frames[0].load(std::sync::atomic::Ordering::Relaxed),
+        frames,
+        "no frame at rest"
+    );
+    pointer(
+        &mut stage,
+        [10.0, 10.0],
+        PointerCtl::Press {
+            button: button::LEFT,
+        },
+    );
     pointer(&mut stage, [20.0, 10.0], PointerCtl::Motion);
-    pointer(&mut stage, [20.0, 10.0], PointerCtl::Release { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [20.0, 10.0],
+        PointerCtl::Release {
+            button: button::LEFT,
+        },
+    );
     let deadline = Instant::now() + PATIENCE;
     while probe(&mut stage).following {
         assert!(Instant::now() < deadline, "the follow let go");

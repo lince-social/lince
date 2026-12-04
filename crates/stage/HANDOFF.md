@@ -1,8 +1,8 @@
 # `lince-stage` — hand-off
 
 The Stage of the interface core: the thread that owns the scene, the frame clocks and every
-GPU submission, and routes all input (design: `.agents/reports/interface-architecture/04c-rendering-core.md`
-C1–C7, C10, C12; `05n` for threads). Two workstreams share the crate (`07-workstreams.md` §2):
+GPU submission, and routes all input (design: `04c-rendering-core.md`
+C1–C7, C10, C12; `05n` for threads). Two workstreams share the crate:
 **Stage · shell** (input, the shell's world model, cards, element properties, hosts, the wire
 contract) and **Stage · render** (GPU, presentation, text, scene encoding, capture, the 3D world).
 Each keeps its own section here. Decisions are in [`DECISIONS.md`](DECISIONS.md) (`D-n` shared,
@@ -172,11 +172,10 @@ the `Image` arms, and `StageStatus::stream_bytes`. Nothing in `shell/**`, `input
 
 ### Building and testing
 
-Inside the development shell, with the shared guard (`07` §3–4):
+Inside the development shell:
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-shell CARGO_BUILD_JOBS=2 \
-  /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
+nix develop .#interface -c cargo \
   test --no-fail-fast -p lince-stage -p lince-wire --lib --test input_null --test shell_null \
   --test elements_null --test host_null --test cards_null --test graph_null --test overlay_null \
   --test keyboard_null --test surfaces_null --test images_null --test null_host --test latency_null \
@@ -193,13 +192,10 @@ something did not happen only after an ordering barrier (a probe round trip, the
 transaction counter), never in a fixed window (DS-37). `settle` is no barrier for what was just
 sent; a turn handles control messages before transactions; a press reads what flipped (wait for
 the map's turn in `flipped_turn`, or stop the output presenting while the input comes); gestures
-whose speed matters go as `HostEvent::Pointer` with device times (DS-64). To prove a suite holds
-under load, `target/next-shell/measure/flaky-1126/scripts/load-runs.sh <runs> <burners> <out>
-name=<binary>[:filter]…` runs copied test binaries through the run guard beside burners in their
-own idle-priority scopes (inside `nix develop`; burners pause while a measuring lock exists).
-`slide_gpu` (shell's GPU test): lavapipe first (`crates/stage/scripts/lavapipe.sh test`), then the
-GPU under `tools/hang-watch.sh`. The latency measurement is an ignored test, run under the
-measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored --nocapture`.
+whose speed matters go as `HostEvent::Pointer` with device times (DS-64).
+`slide_gpu` (shell's GPU test): lavapipe with validation first, then the GPU. The latency
+measurement is an ignored test, built with the `measure` feature:
+`cargo test -p lince-stage --features measure --test latency_null -- --ignored --nocapture`.
 
 ### The port's round (28 November, chunk 5a's shell lines; code and `cargo check` only, nothing run)
 
@@ -323,7 +319,7 @@ run at all; the unit tests beside the code have never run.
      compiled or run under the port's order; a mistake would break the relation view and the
      Kanban for whoever draws an Area.
 
-**For whoever commits hunks through a private index (`07` §5):** do not apply zero-context hunks
+**For whoever commits hunks through a private index:** do not apply zero-context hunks
 with `git apply --cached --unidiff-zero`. It places a pure insertion by its *new-file* line
 number, so with another workstream's earlier hunk of the same file left out, the lines land that
 many lines off in the committed blob while the working tree stays right (three of this round's
@@ -530,7 +526,7 @@ workspace's poses (DS-54's gap). Earlier: render's press scenario in its proof (
 after its text work), so the latency split has a press class on the GPU hosts; render's marks
 encoder (DS-49); Content's `Txn::access` filling (DS-47), `Handlers::navigates` and a World API for
 the gate (DS-52); Elements' gate per TU28; the Program's `group_rows` at load (DS-50); the
-Compositor's nested rerun of `lock-check.sh` (with and without `--confine`) to confirm DS-45 on
+Compositor's nested rerun of its game-input check (with and without confinement) to confirm DS-45 on
 Niri, and `pointer_motion` sending nothing to a surface whose lock is active (DS-45's cases outside
 the Stage). Done by others in round 6: `ProgramEv::Close` → `close_toplevel` (render, d804fd36);
 windows in the selection, the edit panel and the delete dialog (Content and Elements, 0236d481,
@@ -638,7 +634,7 @@ listed, and at rest at a reading zoom every one is asked for at Live. Unit test
 
 **Cost.** `stage-proof pan --one-output --items 5000 --edges 2000 --zoom 0.5 --seconds 10` (a
 reading zoom, so rows are held and promoted), before and after round-robin, three runs each, under
-the measuring lock but beside other agents' builds (no quiet 30 s in 5 min):
+beside other agents' builds (no quiet 30 s in 5 min):
 
 | Host | Compose p50 ms, before / after | Stage thread CPU per frame ms, before / after | Live demands in the run |
 | --- | --- | --- | --- |
@@ -685,8 +681,8 @@ fails at "out to 0.4": rows 4, 5, 11, 12 (the outer columns) Summary beside 6–
 and every `*_null` suite pass, but `ready_null`'s fence test, which flaps on the unfixed code too
 (4 of 8 runs failed before, 1 of 6 after: its wake counter races the frame clock).
 
-**Cost** (release `stage-proof`, before = the same tree with the fix reverted; round-robin under
-the measuring lock, quiet 30 s before the first set):
+**Cost** (release `stage-proof`, before = the same tree with the fix reverted; round-robin,
+quiet 30 s before the first set):
 
 | Scenario, host | Compose p50, before / after | Stage thread CPU per frame ms, before / after | Classifications, demands per run |
 | --- | --- | --- | --- |
@@ -706,11 +702,11 @@ results in `target/parity-camera/measure{,2}/` and `target/parity-camera/lvp/` (
 
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,
 `src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial,titles}.rs`, `src/surfaces.rs`,
-`shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
+`shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`, `titles_null`,
 `atlas_null`, `null_host`'s arena expectation. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-88 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index. Decisions DR-1–DR-88 in [`DECISIONS.md`](DECISIONS.md).
 Also render's: `virtual_gpu_null` (round 11), `spatial_demand_null` (round 12).
 
 **Made in render's files by shell under main's one-off (round 12, 28 November; render paused):**
@@ -730,8 +726,7 @@ no layout waits the cost is that one boolean per latch pass and per tree change.
 is added. Its cost was not measured (testing and measuring were stopped on 28 November).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
-programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
-native performance"). Render's order now: P-11 (direct scan-out, overlay planes), the audit of the
+programs' windows keep their native performance. Render's order now: P-11 (direct scan-out, overlay planes), the audit of the
 program-surface path, program windows in the suite at 60 Hz, then start-up and the rest.
 
 ### What is built
@@ -745,10 +740,10 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | Explicit sync of program buffers (DRM syncobj) | `gpu/syncobj.rs`, `stage/windows.rs` | Done |
 | Overlay views without a background; colour pickers; KMS host GPU API | `stage/compose.rs`, `shaders/prim.wgsl`, `gpu/scanout.rs` | Done (DR-16–DR-18) |
 | Package F foundation: spatial ubershader, World's opaque and ground passes, world layers, WorldBlit, spatial governor, the GPU-aware latch | `stage/spatial.rs`, `gpu/world.rs` | Done (DR-12–DR-15, DR-21–DR-23); splats, shadows, flat splats, camera input, picking not built |
-| **Start-up:** persisted `VkPipelineCache`; the first frame's pipelines only before the first frame, the rest on a `prep-late` thread | `gpu/cache.rs`, `gpu/pipelines.rs`, `gpu/shaders.rs` | New (DR-24); cold and warm not measured yet (`measure.sh startup`) |
+| **Start-up:** persisted `VkPipelineCache`; the first frame's pipelines only before the first frame, the rest on a `prep-late` thread | `gpu/cache.rs`, `gpu/pipelines.rs`, `gpu/shaders.rs` | New (DR-24); cold and warm not measured yet |
 | **Fence deadlines:** each frame's sync file carries its vblank (`SYNC_IOC_SET_DEADLINE`) | `gpu/syncobj.rs`, `stage/compose.rs` | New (DR-25); a no-op on i915 (no `set_deadline` in Linux 6.18) |
 | **Cursor-only commits (P-6):** the cursor plane alone when nothing else changed, at most once per refresh; a refused update is given back | `stage/compose.rs`, `present/clock.rs`, shared `stage/mod.rs` (arming) | New (DR-26); tests `cursor_null`, shell's `host_null` |
-| **The workload suite's fields and scenarios** (frame time at the display, resident and GPU memory, GPU busy share, latency split per input class; images, several programs, pointer pans, wheel zoom, startup, unpaced) | `proof/`, `scripts/measure.sh`, `scripts/summarize.py` | New (DR-27, DR-29); the suite tables themselves not taken yet |
+| **The workload suite's fields and scenarios** (frame time at the display, resident and GPU memory, GPU busy share, latency split per input class; images, several programs, pointer pans, wheel zoom, startup, unpaced) | `proof/` | New (DR-27, DR-29); the suite tables themselves not taken yet |
 | **H1's GPU time:** arrows as shaft and head; glyphs culled before their path; pipelines specialised to the edge and proxy streams; the vertex stage's spills gone | `shaders/prim.wgsl`, `scene/drawlist.rs`, `scene/types.rs`, `gpu/frame.rs`, `gpu/pipelines.rs` | New (DR-28, DR-30), measured below |
 | **The plane step (P-11): direct scan-out** of a fullscreen opaque program (nothing composed); buffers given back only after the display lets them go; the `Host` plane items and `has_cursor_plane` (additive, approved), host-drm's delegation | `stage/compose.rs` (`plane_step`, `direct_candidate`), `stage/windows.rs` (`Planes`), `scene/damage.rs` (`frame_scanned_out`), shared `host/mod.rs`, `crates/host-drm/src/host/mod.rs` | New (DR-31), tested on the null host (`planes_null`) and host-drm's mocks; overlay planes not built |
 | **No per-frame work over every surface:** the `owing` list for frame callbacks and feedback, `copying` and `reading` for shared-memory copies, the foreign set in O(1), a free list for watches | `stage/windows.rs` | New (DR-36), null tests; not measured |
@@ -772,24 +767,24 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Frame callbacks paced on a host that shows at once (DR-52):** a commit that only asks for a callback is answered at a vblank's late latch, once per refresh per output, never at once (the Firefox spin nested: ~90 dones per output frame) | shared `stage/mod.rs` (`arm_dirty`), `stage/windows.rs` (`callbacks_answered`) | New; `callbacks_spin_null` (1,556 dones over 30 refreshes without it); Firefox rerun by the Program pending |
 | **A flat frame's lead counts the GPU's recurring tail (DR-51):** the 98th percentile of the last 60 GPU times, up to half the period | `present/clock.rs` | New; clock unit test; GPU before/after not taken yet |
 | **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
-| **The GPU's clock per frame in measured runs (DR-53):** `FrameRec.gpu_req_mhz` (requested before submission), `gpu_act_mhz` (actual at the fence, 0 once idle), `gpu_throttled` (a power or thermal limit); the proof's `frame_stats.gpu_clock` (on-time against late, a histogram, the late frames); `ambient.py` records the throttle reasons | `gpu/freq.rs`, `gpu/frame.rs`, `measure/mod.rs`, `proof/scenarios.rs`; one line in shared `stage/mod.rs` | New; measured (below): the only late frames started at 100 MHz requested |
+| **The GPU's clock per frame in measured runs (DR-53):** `FrameRec.gpu_req_mhz` (requested before submission), `gpu_act_mhz` (actual at the fence, 0 once idle), `gpu_throttled` (a power or thermal limit); the proof's `frame_stats.gpu_clock` (on-time against late, a histogram, the late frames) | `gpu/freq.rs`, `gpu/frame.rs`, `measure/mod.rs`, `proof/scenarios.rs`; one line in shared `stage/mod.rs` | New; measured (below): the only late frames started at 100 MHz requested |
 | **A hidden workspace keeps up with Dynamics (DR-54):** bodies of a workspace no view shows take each snapshot's newest pose, unblended, undamaged | `stage/compose.rs` (`sample_dynamics`) | New; `hidden_poses_null` |
 | **A callback asked for while a frame is in flight is answered at the next vblank (DR-55):** the flip re-arms when a program callback is owed (DR-52 had starved Firefox inside lince-interface) | shared `stage/mod.rs` (`on_flip`) | New; `callbacks_spin_null` on a host without post-flip `TargetReady` (0 dones before the fix); confirmed by the Program nested (59.4 dones/s) |
 | **The marks stream (DR-56):** selection outlines through their rows' roots and the live rectangle through a Stage root, in a ring form that shades only a 1-device-px border | `scene/streams.rs` (`encode_marks`, `mark_root`, `OUTLINE_STYLE`), `scene/{types,drawlist}.rs` (`DrawCmd::rings`, `CmdClass::Rings`, the cull), `shaders/prim.wgsl`, `stage/compose.rs`; one line in shared `stage/mod.rs` | New; `marks_null`, `marks_gpu` (lavapipe and GPU) |
 | **Table changes written straight into mapped tables while no frame is in flight (DR-57):** no BLORP copy or barriers for a light frame | `gpu/{memory,bindings,frame}.rs`, `scene/table.rs` (`flush_into`), `stage/compose.rs` (`flush_table`) | New; GPU suites on lavapipe and the GPU; measured (below) |
-| **Measurement aids:** the proof's `--program-callback-commit` (a buffer commit and a callback-only commit a frame, Firefox's pattern); the Stage loop's wake-ups by cause (`StageCounters.turns_woken`, `woken_by_*`); `measure.sh` batches `programs-fast` (`FAST_OLD_BIN`) and `programs-prof` (`PERF=`, perf with `--user-callchains`); `keep-bin.sh` `SNAPSHOT=<rev>` | `proof/scenarios.rs`, `bin/stage-proof.rs`, shared `stage/mod.rs`, `scripts/` | New |
+| **Measurement aids:** the proof's `--program-callback-commit` (a buffer commit and a callback-only commit a frame, Firefox's pattern); the Stage loop's wake-ups by cause (`StageCounters.turns_woken`, `woken_by_*`) | `proof/scenarios.rs`, `bin/stage-proof.rs`, shared `stage/mod.rs` | New |
 | **A program window's frames through recorded command buffers (DR-58):** a frame that changed one window and draws it alone replays a command buffer recorded for an equal frame (16 entries keyed by target, buffers, scissor, set generation, destroyed targets, pipelines), rewriting only its view block and commands in the entry's fixed staging region; command buffers begun by their first command; pipeline statistics only when measuring; a whole frame covered by one opaque window draws from the window up; `LINCE_STAGE_FAST_PATH=off` | `gpu/frame.rs` (`fast`, `FastKey`, `ensure_begun`), `gpu/staging.rs` (`fixed`), `gpu/bindings.rs` (`generation`), `gpu/device.rs` (`targets_gone`), `stage/compose.rs` (`covered_from`, the offer), `stage/capture.rs` (`idle_for`) | New; `fast_gpu` (lavapipe with GPU-assisted validation, then the GPU with the hang watcher), every GPU suite; measured (below) |
 | **Wake coalescing (DR-59, under main's one-off):** the Stage is the nested host's one reader of the parent connection (the read guard held only inside `epoll_wait`: `Host::before_block`/`after_wake`; the tap's and the seat's queues dispatched on the Stage, winit pumped after reads; the wl-tap and wl-seat threads gone); the present thread's image wakes the Stage only while it awaits one; the watchdog sleeps on deadlines the Stage arms when it wakes (`watchdog::Deadline`) | shell's `host/{nested,seat,mod}.rs`, `watchdog.rs`, `stage/mod.rs` `run_with`; `gpu/wsi.rs`, `gpu/swapchain.rs` | New; watchdog unit test, the null suites, nested runs; measured (below) |
-| **Measurement aids for the wake work:** the present thread's acquisition times (`AcquireStats`, in the nested host's stats), parent events on purpose (`--parent-noise HZ`, `WaylandTap::noise`), `--lean` (no clock, no statistics: as lince-interface), the watchdog among the program scenario's other threads, `scripts/wakes.py`, `measure.sh programs-wakes` (`WAKE_OLD_BIN`), `StageCounters.fast_replays`/`fast_records` | `gpu/swapchain.rs`, `gpu/wsi.rs`, shell's `host/nested.rs` (one-off), `bin/stage-proof.rs`, `proof/scenarios.rs`, `scripts/` | New |
+| **Measurement aids for the wake work:** the present thread's acquisition times (`AcquireStats`, in the nested host's stats), parent events on purpose (`--parent-noise HZ`, `WaylandTap::noise`), `--lean` (no clock, no statistics: as lince-interface), the watchdog among the program scenario's other threads, `StageCounters.fast_replays`/`fast_records` | `gpu/swapchain.rs`, `gpu/wsi.rs`, shell's `host/nested.rs` (one-off), `bin/stage-proof.rs`, `proof/scenarios.rs` | New |
 | **A frame's completion on one timeline semaphore (DR-60):** every submission signals the frames' timeline at its serial; exported once as a syncobj, it rings one edge-triggered eventfd per armed point (`SYNCOBJ_EVENTFD`), and the Stage reads the value (`vkGetSemaphoreCounterValue`) to complete every frame up to it; the sync file stays for scan-out buffers and as the fallback (`LINCE_STAGE_FENCE_WATCH=sync-file`); no second fence reset; the deadline skipped where the driver ignores it (i915) | `gpu/fence.rs`, `gpu/frame.rs` (`FrameFence`, `SubmitInfo::sync_file`), `gpu/syncobj.rs`, `gpu/device.rs` (`timeline_export`), `stage/gfx.rs`, `stage/compose.rs`, shared `stage/mod.rs` (`InFlight.fd`, `TOK_TIMELINE`, `on_fences`) | New; lavapipe (sync-file path), the GPU on both paths with the hang watcher and the Khronos layer; measured (below) |
 | **No readiness wake for a program buffer (DR-61):** a buffer not ready at its commit is held aside (`PendState::Held`) and looked at again by the next latch; only a fence still pending then joins `epoll` | `stage/windows.rs` (`hold_fence`, `recheck_held`, `SurfaceProbe::held_*`) | New; `ready_null`, lavapipe and the GPU; measured (below) |
 | **Callbacks at the phase of the output's frames (DR-62):** an arm while a program waits for its next frame takes at least the class of the output's last frame; no at-once compose before the vblank whose callbacks were answered (`ArmCtx::paced_until`); `LINCE_STAGE_CALLBACK_PHASE=late`. Fixes the Firefox `--kiosk` 30 Hz lock-in and DR-61's late full-screen frames | shared `stage/mod.rs` (`arm_ctx`), `stage/windows.rs` (`program_frame_due`), `present/clock.rs` | New; `pacing_null` (locks without it in 3 of 3 runs, 57–60 buffers a second with it); on Firefox `--kiosk` nested, no lock-in in 3 runs, 1.15 % dropped |
 | **Dormant cards' titles (DR-63):** a row drawn at Summary or Live that Content has built nothing for shows a stand-in summary — the proxy's box and its stored title in the Stage's own glyphs (the top 2,048 glyph slots and 8 font instances, faces `256 + f` in the atlas), `ROOT_DIRECT` with the Stage's `SCREEN_SIZED` prim flag, 11 px at (4, 2), clipped by a Stage clip per box size — one command at its stacking rank, until Content's summary replaces it. Titles shaped on the raster worker (`TITLE_SET`, 64 a request; 20570952), kept by the Stage (4,096). Made at list rebuilds, let go when no list draws them, text ensured once per label context. Also: `resize_item` re-encodes the proxy stream; the atlas's waiting placements are a row set | `stage/titles.rs`, `text/{titles,raster,exact}.rs`, `scene/{drawlist,types}.rs`, `shaders/prim.wgsl`, `stage/compose.rs`; shared `stage/mod.rs` (the table split, the field, `on_mail`'s titles, `resize_item`, `StageStatus::standin_*`) | New (fdaff08f); `titles_null`, `titles_gpu` (lavapipe, GPU); measured (below) |
 | **Exact-set eviction (DR-64):** a full atlas (`StageConfig::atlas_pages`, 6) evicts the exact set used least recently by no view's context (`begin_frame` stamps them each compose), its cells NONE at once, its room free once the frames before it completed; the batch waits for that room; freed shelves serve any height (split, merge, the top back to the page); entry regions and contexts (past 64) reused; `atlas_evict = false` for before-and-after. **The settle frame after a zoom (DR-65):** the 150 ms wake adds full damage when a view's zoom has settled, so its exact context is taken with nothing else changing | `text/{atlas,exact}.rs`, `stage/compose.rs` (`atlas_begin_frame`, `publish_atlas_stats`); shared `stage/mod.rs` (`StageConfig::atlas_*`, `StageStatus::atlas_*`, `on_timers`) | New (137d16cf); unit tests, `atlas_null`, `atlas_gpu` (lavapipe, GPU); measured (below) |
-| **The press scenario:** `stage-proof press` (100 presses and releases at 10 Hz on the focus card, answered by Content; the latency split's `button` class), `measure.sh press` (headless and nested) | `proof/scenarios.rs`, `bin/stage-proof.rs`, `scripts/measure.sh` | New (c46c08bb); measured (below) |
-| **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
-| **Round 10 — the memory audit (DR-66):** every GPU allocation counted by owner (`gpu/ledger.rs`: staging, arena, tables, atlas, pictures and their uploads, window copies, targets, capture, scan-out, imports, world, the shared blocks' free space), the driver's own by difference from DRM fdinfo, resident memory by mapping group and glibc's heap: the proof's `resources.memory.audit_end`, `LINCE_STAGE_MEMORY_REPORT=<file>` for any embedding, `scripts/memory.py <pid>` from outside, `measure.sh memory` (`MEM_MID_BIN`, `MEM_OLD_BIN`), the ignored `gpu::ledger::tests::the_driver_s_memory_by_step` | `gpu/ledger.rs`, `proof/procfs.rs`, `proof/scenarios.rs`, `scripts/` | 6308f4e7; measured (below) |
-| **Only the GPU's Vulkan driver loaded (DR-67):** the render node's kernel driver names the Mesa driver, its manifest found where the loader documents it looks, given to the loader's direct driver loading; every driver as before when the environment names drivers, nothing matches or no device results; `LINCE_STAGE_VULKAN_DRIVER=loader|<manifest or library>`, `lavapipe.sh` with `LVP_DIRECT=1` | `gpu/loader.rs`, `gpu/device.rs` | 6308f4e7 |
+| **The press scenario:** `stage-proof press` (100 presses and releases at 10 Hz on the focus card, answered by Content; the latency split's `button` class), headless and nested | `proof/scenarios.rs`, `bin/stage-proof.rs` | New (c46c08bb); measured (below) |
+| **Measurement aids:** the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `stage/compose.rs`, `stage/gfx.rs` | New |
+| **Round 10 — the memory audit (DR-66):** every GPU allocation counted by owner (`gpu/ledger.rs`: staging, arena, tables, atlas, pictures and their uploads, window copies, targets, capture, scan-out, imports, world, the shared blocks' free space), the driver's own by difference from DRM fdinfo, resident memory by mapping group and glibc's heap: the proof's `resources.memory.audit_end`, `LINCE_STAGE_MEMORY_REPORT=<file>` for any embedding, the ignored `gpu::ledger::tests::the_driver_s_memory_by_step` | `gpu/ledger.rs`, `proof/procfs.rs`, `proof/scenarios.rs` | 6308f4e7; measured (below) |
+| **Only the GPU's Vulkan driver loaded (DR-67):** the render node's kernel driver names the Mesa driver, its manifest found where the loader documents it looks, given to the loader's direct driver loading; every driver as before when the environment names drivers, nothing matches or no device results; `LINCE_STAGE_VULKAN_DRIVER=loader|<manifest or library>` | `gpu/loader.rs`, `gpu/device.rs` | 6308f4e7 |
 | **A hidden row's new content damages nothing (DR-68)** | shared `stage/mod.rs` | 7962e84e |
 | **The memory cuts:** small buffers and images share blocks the Stage allocates (DR-69, `gpu/heap.rs`); the staging ring 2 MiB at rest, grown and shrunk with its use, pinned at 16 MiB once a 3D world's sets name it (DR-70); first arena blocks of 1 and 2 MiB (DR-71); descriptor sets from pools of four, idle pools freed (DR-72); the nested swapchain at the surface's minimum (DR-73) | `gpu/{heap,memory,staging,frame,bindings,arena,swapchain,textures}.rs`, `scene/alloc.rs`, `stage/compose.rs`, `standin/content.rs`, shared `stage/mod.rs` | 0e005aef; measured (below) |
 | **The start-up caches (DR-74):** the pipeline cache one file per driver and device, checksummed and its Vulkan header checked before the driver sees it; the first frame's SPIR-V cached; both in the directory the program gives (`gpu::cache_file::set_cache_dir`) or `LINCE_STAGE_CACHE_DIR`, nothing kept otherwise | `gpu/{cache_file,cache,shaders}.rs` | 0e005aef, bc1aa533; measured (below) |
@@ -804,7 +799,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **`planes_null` on the virtual clock** (DR-78's pattern; the 2 s waits had failed once under load) | `tests/planes_null.rs` | 035b5832; 17 tests in 0.23 s, 20 of 20 beside ten burners |
 | **Seeded collider arcs follow their owner; the H2 proof seeds its models at their physics level (DR-85)** | `scene/statics.rs`, `proof/h2.rs` | d864adef |
 | **Windows drawing at the display's rate on overlay planes, whatever they say they show; quiet ones leave after 1 s, drawn in the frame that drops the plane; empty subsurfaces do not count (DR-86)** | `stage/compose.rs` (`overlay_candidates`, `overlays_quiet`), `stage/windows.rs` (`animating`, `single_shown`, `rate_only`), shared `stage/mod.rs` (one call) | 42a4e92a; `planes_null` |
-| **The loop's wake-ups attributed:** `woken_by_host_source`, `host_turns_empty`, `woken_rings_with`; lince-interface's record carries every counter (the Program's 2ee940db); `measure.sh programs-interface`, `interface-wakes.py` | shared `stage/mod.rs`, `scripts/` | a235d138, 926eb88a |
+| **The loop's wake-ups attributed:** `woken_by_host_source`, `host_turns_empty`, `woken_rings_with`; lince-interface's record carries every counter (the Program's 2ee940db) | shared `stage/mod.rs` | a235d138, 926eb88a |
 | **winit's notifier thread gone (DR-87, main's one-off in shell's `host/nested.rs`):** lince-interface's wake-ups with Firefox inside 646 → 408 a second, the Stage's 6.9 → 5.8 per program frame | shell's `host/nested.rs` | 926eb88a; measured (below) |
 | **Pictures' level of detail completed (DR-88, main's one-offs in Content and the 3D workstream's `spatial.rs`):** smaller versions after 5 s, JPEG through DCT scaling, a face's projected scale at rest | Content's `image.rs`, `content.rs`; `stage/spatial.rs` | fc76fd71; measured (below) |
 | **Media streams in image slots (the Media workstream, under main's one-off; `crates/av/DECISIONS.md` MD-15–MD-19):** a stream attached to an image slot (`ShellRequest::Stream`) shows the newest frame due on its source's clock at each latch; its frames are copied by `upload_texture` from upload memory the producer filled (one texture per stream, `create_owned`), one damaged rectangle per frame, and the memory returns when the frame completes; nothing shows the slot: nothing is latched, and two seconds later the texture and the memories go | `stage/media.rs` (Media's); one-line hooks in `stage/windows.rs` (`Surfaces::media`, `has_mail`, `record_uploads`, `has_copies`, `requeue_uploads`, `record_uploads_null`, `timed_wake`, `on_uploads`, `surfaces_completed`, `stop_surfaces`, two test arms in `on_surface_ctl`), `stage/compose.rs` (`media_frame` once the views are built), `stage/images.rs` (`chunks`, `chunks_naming`, `damage_image_slot` visible to the module; `drop_image` ends a stream), shared `stage/proto.rs` (`SurfaceCtl::StreamProbe`, `StreamsLost`) | New; `media_null` (7), `media_gpu` on lavapipe with validation and GPU-assisted validation, then on the GPU under the hang watcher; with no stream attached each hook is one branch |
@@ -812,8 +807,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 ### Building, testing, measuring
 
 ```
-G=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-render CARGO_BUILD_JOBS=2 $G render \
+nix develop .#interface -c cargo \
   test -p lince-stage --lib --test cursor_null --test images_null --test capture_null --test text_quiet_null --test spatial_null \
   --test spatial_gpu --test images_gpu --test capture_gpu --test overlay_gpu --test picker_gpu --test scanout_gpu --test surfaces_gpu \
   --test partial_redraw --test text_paths --test callbacks_null --test explicit_sync_null --test planes_null \
@@ -825,24 +819,15 @@ and `test -p lince-host-drm` for the plane step's host side (mocks only; never r
 Run shell's null suites too before committing anything that touches the clock or the cursor
 (`host_null`, `input_null`, … as in shell's section). `clippy -p lince-stage --all-targets` the same
 way. **A new or changed GPU path:** first on lavapipe with validation and GPU-assisted validation
-through `tools/run-guarded.sh` (`VK_DRIVER_FILES=/nix/store/…-mesa-26.1.2/share/vulkan/icd.d/lvp_icd.x86_64.json`,
+(`VK_DRIVER_FILES=/nix/store/…-mesa-26.1.2/share/vulkan/icd.d/lvp_icd.x86_64.json`,
 `VK_LAYER_PATH=/nix/store/…-vulkan-validation-layers-1.4.341.0/share/vulkan/explicit_layer.d`,
 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `VK_LAYER_GPUAV_ENABLE=1`; the validation layer
-prints to standard output, before the JSON), then on the GPU only with the kernel-log hang watcher
-(`target/next-render/prof/run-watched.sh <prefix> <stage-proof arguments>`, or any `measure.sh`
-suite batch). The only validation message expected is naga's `VUID-StandaloneSpirv-None-10684`.
+prints to standard output, before the JSON), then on the GPU only with a kernel-log hang watcher.
+The only validation message expected is naga's `VUID-StandaloneSpirv-None-10684`.
 
-Measurements: `build --release -p lince-stage --bin stage-proof`, then from the repository root
-inside the shell `bash crates/stage/scripts/measure.sh <out dir> "<batch> [batch…]"` — batches
-`suite-2d`, `suite-mix`, `hz`, `h1prof`, `h1ab` / `h1ab2` (before and after, `OLD_BIN=` the
-binary before), `deadline`, `startup`, `programs`, `programs-ab` (frame callbacks at the flip against
-with the frame, one binary), `programs-load` (`LOAD_OLD_BIN`; one program alone and beside a second
-proof drawing H1 back to back), `programs-nested` (a window in Niri), `statics` (`ST_OLD_BIN`,
-`ST_MID_BIN`, the binary: 1, 10, 50 windows), and the older `headless`, `nested`, `variants`, `text`,
-`round`, `h2`, `h2full`. Several batches run under one hold of the lock. It waits at most 10
-minutes for quiet, then measures anyway and writes what was running to `<batches>-busy.txt`.
-`python3 crates/stage/scripts/summarize.py <out dir>` prints median, range and spread per
-figure, and the GPU's clock while awake per run. Useful proof switches: `--unpaced` (frames back
+Measurements (frame, input and turn records, the watchdog and the proof are built with the
+`measure` feature only): `cargo run --release -p lince-stage --features measure --bin stage-proof
+-- <scenario> …`, three runs or more; the proof's JSON gives each figure. Useful proof switches: `--unpaced` (frames back
 to back on a 1 kHz output: the headroom), `--pointer HZ`, `--pictures N:SIDE`, `--producer
 normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
 `LINCE_STAGE_PROBE_VERTEX=1` (a one-pixel scissor: the vertex stage's share),
@@ -851,19 +836,15 @@ normal|slow --producers N`, `--no-grid`, `--items 0 --edges 0`; environment
 program that draws MS after its callback), `--static-windows N`, `--program-size WxH|full`; ANV's shader statistics
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
-**Round 10's components.** Memory: `measure.sh memory` (`BIN` new, `MEM_MID_BIN`, `MEM_OLD_BIN`: H1, the
-pictures, a program window, H1 nested), then
-`python3 /home/user/.claude/jobs/c9fcd6a7/tmp/render-scripts/memsum.py <out>` or read
-`resources.memory.audit_end`; any process from outside with `python3 crates/stage/scripts/memory.py
-<pid>`; any embedding of the Stage with `LINCE_STAGE_MEMORY_REPORT=<file>`; the driver's memory per
-start-up step with the lib test binary's ignored `the_driver_s_memory_by_step` (under
-`tools/hang-watch.sh`, `--ignored --nocapture`). Start-up: `measure.sh startup` (`ST_OLD_BIN`).
+**Round 10's components.** Memory: the proof's `resources.memory.audit_end`; any embedding of the
+Stage with `LINCE_STAGE_MEMORY_REPORT=<file>`; the driver's memory per
+start-up step with the lib test binary's ignored `the_driver_s_memory_by_step` (with the hang
+watcher, `--ignored --nocapture`).
 Caches (DR-74): nothing is kept unless `LINCE_STAGE_CACHE_DIR` or `set_cache_dir` names a
-directory; the scripts use `/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache`, never the user's
-home, and a binary from before DR-74 must be given `LINCE_STAGE_PIPELINE_CACHE=<file>` or `off`
+directory (measurements use a scratch directory, never the user's home), and a binary from before DR-74 must be given `LINCE_STAGE_PIPELINE_CACHE=<file>` or `off`
 (else it writes `~/.cache/lince/stage-pipelines.bin`); `LINCE_STAGE_SHADER_CACHE=off`. Drivers
-(DR-67): `LINCE_STAGE_VULKAN_DRIVER=loader` for every driver, `=<manifest or library>` for one;
-`lavapipe.sh` with `LVP_DIRECT=1` runs lavapipe through the direct path. A release build that says
+(DR-67): `LINCE_STAGE_VULKAN_DRIVER=loader` for every driver, `=<manifest or library>` for one
+(lavapipe's manifest runs it through the direct path). A release build that says
 a wire variant is missing while `check` passes: a stale release artifact of a path crate in
 `target/next-render` (after a snapshot build); `cargo clean -p lince-wire --release` there.
 
@@ -871,11 +852,11 @@ a wire variant is missing while `check` passes: a stale release artifact of a pa
 
 **Round 12** (27 November; one output at 60 Hz, ANV of Mesa 26.1.2; DECISIONS.md DR-84–DR-88 have
 the detail):
-- **The wake-ups per program frame inside lince-interface (DR-87)**, `measure.sh programs-interface` 11:58–12:07
-  under the lock, quiet (capped compiles only, load 6.4–7.3); lince-interface built as `build-measure.sh`
-  does, `bins/lince-interface-r12a` (a clean snapshot of a235d138) against `-r12b` (the same with DR-87);
+- **The wake-ups per program frame inside lince-interface (DR-87)**, 11:58–12:07
+  quiet (capped compiles only, load 6.4–7.3); lince-interface built as for measurements,
+  `bins/lince-interface-r12a` (a clean snapshot of a235d138) against `-r12b` (the same with DR-87);
   a 1920 × 1052 window in Niri, the program inside playing the 1080p60 video; 3 runs each,
-  interleaved, median [range]; `measure/next12-1127/`, `interface-wakes.py`. Firefox windowed: lince-interface
+  interleaved, median [range]; `measure/next12-1127/`. Firefox windowed: lince-interface
   646.2 [644.3–646.4] → **407.7** [407.1–409.8] wake-ups a second, the Stage 414 → **345** (6.91 →
   **5.75** per program frame), winit's notifier 169 → 0, CPU 69.6 → 62.7 ms/s. mpv: 425.0 → **246.6**,
   the Stage 257 → 202 (4.28 → 3.36 per frame), CPU 44.0 → 40.1 ms/s. Niri natively costs Firefox's
@@ -883,7 +864,7 @@ the detail):
   Firefox frame now: the latch 1.0, the parent connection 2.0, the fence 1.0, the program 2.0 (its
   two commits; mpv's one flush 1.0), the rings 0.06 — each a frame's own event.
 - **Pictures' level of detail (DR-88)**, Content's `measure_picture_levels` (release) 12:16–12:20
-  under the lock, quiet; sixteen large sources as 200 × 150 cards; 3 runs, median: a 4,000 × 3,000
+  quiet; sixteen large sources as 200 × 150 cards; 3 runs, median: a 4,000 × 3,000
   JPEG's version 88.9 ms by DCT scaling against 198.9 ms decoded whole; the Stage's picture memory
   4.00 → 19.75 MiB with one zoomed in 8 times → 4.00 MiB 5 s after it came back (before, 19.75 for
   good); 16 versions in 20 s of pan and zoom between 1 and 1.5, one sharper each.
@@ -896,25 +877,25 @@ the detail):
 
 **Round 11** (26 November; one output at 60 Hz, ANV of Mesa 26.1.2; three runs each, median; the
 detail in DECISIONS.md DR-78–DR-81):
-- **ANV's slabs (DR-79)**, `measure.sh slab` 20:39–20:45, quiet, `bins/stage-proof-dr78` with
+- **ANV's slabs (DR-79)**, 20:39–20:45, quiet, `bins/stage-proof-dr78` with
   `ANV_DEBUG` empty against `no-slab`: H1's driver memory 37.45 → **20.16 MiB**, Stage CPU 0.667 →
   **0.585 ms** a frame, compose p50/p99 0.541/0.983 → 0.455/0.743 ms, record 0.256 → 0.138 ms,
   submit 0.106 → 0.118 ms; a program window alone 37.47 → 18.17 MiB, submit 0.091 → 0.098 ms.
   `MMAP_OFFSET` per execbuffer 4.1 → 0 after start-up (H1), 1.8 → 0 (H2).
-- **The driver's compression (CCS)**, `measure.sh ccs` 21:16–21:20, quiet, `INTEL_DEBUG=noccs`
+- **The driver's compression (CCS)**, 21:16–21:20, quiet, `INTEL_DEBUG=noccs`
   process-wide: with 200 pictures the Stage's GPU memory 103.5 → 87.5 MiB, submit 0.250 → 0.108 ms,
   compose p50 0.361 → 0.197 ms, GPU p50 1.706 → 1.561 ms; H1 unchanged.
-- **Host-written pictures (DR-81)**, `measure.sh pictures81` 21:38–21:47, quiet,
+- **Host-written pictures (DR-81)**, 21:38–21:47, quiet,
   `bins/stage-proof-dr81pre` against DR-79's binary: 200 × 256 px, GPU memory 103.5 → **93.5 MiB**,
   request to showing mean/max 92/155 → **15/34 ms**, the worker's CPU 0.369 → 0.413 ms a picture,
   compose p50/p99 0.335/0.675 → **0.201/0.504 ms**, submit 0.238 → 0.115 ms, GPU p50 1.614 →
   1.565 ms; 24 × 1024 px, request to showing 197/348 → **15.5/33 ms**, the worker 3.69 → 5.97 ms a
   picture, memory +2.4 MiB; on time 99.3–99.7 % in every variant.
-- **The virtual clock (DR-78)**, 20:12–20:21, not under the lock, load 10–15 with ten idle-priority
+- **The virtual clock (DR-78)**, 20:12–20:21, not quiet, load 10–15 with ten idle-priority
   burners: the virtual `focus_with_follow` 20 of 20 three times (225 ms a run), DS-64's real-clock
   form 20 of 20 (610 ms), `virtual_gpu_null`'s two tests 20 of 20.
 
-**Round 10: memory and start-up** (`measure.sh "memory startup"`, 26 November 17:56–18:06, quiet;
+**Round 10: memory and start-up** (26 November 17:56–18:06, quiet;
 clean snapshots `bins/stage-proof-dr65` (old), `-dr67` (mid: the ledger and one driver, DR-66/67),
 `-dr75` (new: the cuts and caches, DR-69–DR-74); one output, ANV of Mesa 26.1.2; three runs each,
 median, spread under 2 %; `measure/mem76b-1126/`; DECISIONS.md DR-69's table and DR-74's have the
@@ -934,8 +915,8 @@ driver's own 37.5 (the device's pools about 18, pipelines about 5, command buffe
 pools), the target 8, the atlas 4, the arena 3, staging 2, tables 1.6, free space in shared blocks
 3.4. Not measured here: a terminal-and-editor session and lince-interface's start-up (next steps 1).
 
-**Presses, and Live text quiet with the per-frame clocks** (`measure.sh "press livetext"`, 26
-November 15:39–15:43, quiet by `wait-quiet` with the capped build slice on (two compiles at about
+**Presses, and Live text quiet with the per-frame clocks** (26
+November 15:39–15:43, quiet with the capped build slice on (two compiles at about
 half a core), load 9.6 → 3.0, package 88–92 °C; clean snapshot of c46c08bb, `bins/stage-proof-dr65`,
 against `-dr56`; 60 Hz, three runs each, median [range]; `measure/press65-1126/`):
 - `press` (100 presses on the focus card at 10 Hz, each answered by Content's pressed look; the
@@ -954,14 +935,14 @@ against `-dr56`; 60 Hz, three runs each, median [range]; `measure/press65-1126/`
   at zoom 1 only (DR-64's gap, next steps).
 
 **The atlas over 50 rest zooms (DR-64)** (`atlas_null`'s ignored measurement, 26 November 15:28,
-under the lock, one capped compile, load 5.2, package 96 °C; clean snapshot of 137d16cf,
+one capped compile, load 5.2, package 96 °C; clean snapshot of 137d16cf,
 `bins/atlas-null-dr64`; null host; 400 glyphs of 20 px in Live chunks rested at zooms 1.0–2.96;
 bookkeeping counts, the same on a GPU; `measure/atlas64-1126/`): pages reach the budget of 6
 (24 MiB) at rest 35 and stay there, entries stop at 2,288 KiB, 35 evictions by rest 50, every size's
 54,831 images landed, none refused. With `atlas_evict = false` (the rule before): the same 6 pages,
 entries growing 64 KiB a size to 3,248 KiB, and 17,113 glyph images refused after rest 35 (ladder or
 curves). Run again with `nix develop .#interface -c target/next-render/bins/atlas-null-dr64
---ignored --nocapture measure_the_atlas` under the lock.
+--ignored --nocapture measure_the_atlas` on a quiet machine.
 
 **Dormant cards' titles (DR-63)** (`titles_null`'s ignored measurement, 26 November 14:55–14:58,
 quiet but for the capped build slice, load 2.6, package 96 °C; clean snapshot of fdaff08f,
@@ -972,10 +953,9 @@ at 22.6 ms; the Stage's time in the stand-in work 3.4 ms in all [3.3–4.1], 3.4
 prims; sweeping across them at zoom 0.45, 234 µs [194–239] per list rebuild that re-makes about 160,
 and 20.4 against 19.3 ms of Stage CPU over 2 s with proxies only. Run again with
 `nix develop .#interface -c target/next-render/bins/titles-null-dr63 --ignored --nocapture measure_the_standins`
-under the lock.
+on a quiet machine.
 
-**The frame fence, the readiness wake (DR-60, DR-61)** (`measure.sh "programs-fence programs-held"`,
-26 November 12:17–12:23, **quiet** (only capped compiles); clean snapshots `bins/stage-proof-pre60`
+**The frame fence, the readiness wake (DR-60, DR-61)** (26 November 12:17–12:23, **quiet** (only capped compiles); clean snapshots `bins/stage-proof-pre60`
 (c05f109c), `-dr60` (34e1ca86), `-dr61` (a0be67e7); a 480 × 270 program at its own pace, the canvas
 idle, `--lean`, 60 Hz; three runs each, interleaved, median [range]; `measure/fence60-1126/`):
 
@@ -986,7 +966,7 @@ idle, `--lean`, 60 Hz; three runs each, interleaved, median [range]; `measure/fe
 | Stage turns woken, headless / nested | 5.79 / 6.72 | 5.84 / 6.74 | 5.73 / 6.67 | **4.70 / 5.68** (readiness wakes 1.12 → 0.00) |
 | Stage system calls (strace, headless `--lean`) | 31.8 | **26.5** | 30.7 | **25.6** |
 
-System calls by kind (`measure/syscalls60-1126/`, `syscalls.sh`): ioctl 6.0 → 3.0 (the export's
+System calls by kind (`measure/syscalls60-1126/`, strace): ioctl 6.0 → 3.0 (the export's
 wait, handle-to-fd and two resets and the deadline → `SYNCOBJ_EVENTFD` and `SYNCOBJ_QUERY`),
 `epoll_ctl` 2.5 → 0.8 → 0.0, `close` 2.0 → 1.0. The rest of a frame's 25.6: `timerfd_settime` 11.4
 (the watchdog's deadline, two per blocking turn: next steps), `epoll_pwait` 4.0, `read` 3.1,
@@ -1003,9 +983,9 @@ DR-62 57, 60, 59, 60. On Firefox (the Program's `r9-kiosk`, 3 runs nested at 60 
 1.15 % dropped inside lince-interface against 14.9 % in Niri's own fullscreen path, done→buffer gap p50
 1.7 ms, dones and buffers 60 a second (DR-62's entry has the rest).
 
-**Wake coalescing (DR-59)** (`measure.sh programs-wakes`, 26 November 10:34–10:42, **quiet**;
+**Wake coalescing (DR-59)** (26 November 10:34–10:42, **quiet**;
 nested, a program with a callback-only commit after each buffer, `--lean`; `bins/stage-proof-dr58`
-against `-dr59`; three runs each, interleaved, median; `measure/wakes59-1126/`, `wakes.py`): per
+against `-dr59`; three runs each, interleaved, median; `measure/wakes59-1126/`): per
 program frame the Stage woken 8.6 → 6.9 times (by the host 4.4 → 2.4), the tap and seat threads
 2.0 each → gone, the watchdog 2.1 → 0, the present thread 1.0 → 1.0; readers' wake-ups per parent
 event 3.47 → 0.99; the Stage, present, tap and seat threads' CPU 0.665 → 0.576 ms a frame (the
@@ -1014,10 +994,10 @@ Stage's own 0.380 → 0.409: it now reads). With 500 parent events a second and 
 frames on time 100 % both; the four threads 1.267 → 0.886 ms a frame. DECISIONS.md DR-59 has the
 table.
 
-**The fast path (DR-58)** (`measure.sh programs-fast`, 26 November 09:52–09:57, **not quiet**: an
+**The fast path (DR-58)** (26 November 09:52–09:57, **not quiet**: an
 `engine` compile in the capped build slice; one 480 × 270 program at its own pace, the canvas idle,
 60 Hz; `bins/stage-proof-dr57` against `-dr58`; three runs each, interleaved, median [range];
-`measure/fast58-1126/`, `python3 crates/stage/scripts/wakes.py` for the wake-ups):
+`measure/fast58-1126/`):
 
 | Program-only frame | Stage CPU ms per program frame | compose CPU p50 | stage and record | submit | GPU p50 ms |
 | --- | --- | --- | --- | --- | --- |
@@ -1033,8 +1013,8 @@ tap 2.0, the seat 2.0, the watchdog 2.1 (126 a second); the Stage, present, tap 
 0.695 → 0.639 ms of CPU. What remains of a program frame's compose is the submission (0.095 ms:
 `vkQueueSubmit2` and the fence's sync file, the kernel's). Next: the wake coalescing (DR-59).
 
-**A program-only frame after DR-57, and what wakes the Stage** (`measure.sh programs-fast`, 26
-November 08:31–08:34, **quiet**, the guarded builds capped to one core, package 49–91 °C, CPU at
+**A program-only frame after DR-57, and what wakes the Stage** (26
+November 08:31–08:34, **quiet**, other builds capped to one core, package 49–91 °C, CPU at
 ~1.05 GHz; one 480 × 270 program at its own pace, the canvas idle, 60 Hz; `bins/stage-proof-dr56`
 against `-dr57`; three runs each, interleaved, median [range]; `measure/fast57-1126/`):
 
@@ -1056,8 +1036,7 @@ protocol). Next steps, item 1.
 recording ~23 % (BeginCommandBuffer and reset 5.8 %, the table copy as a BLORP blit 7.0 %, indirect
 draws 8.0 %, `begin_pass` 1.9 %); `vkQueueSubmit2` ~7.5 %.
 
-**Live text with DR-51, twice, not quiet** (`measure.sh "livetext images"` 06:22–06:26 and
-`"livetext programs-prof"` 07:26–07:30, 26 November; lince-interface's compiles ran through both, the
+**Live text with DR-51, twice, not quiet** (06:22–06:26 and 07:26–07:30, 26 November; lince-interface's compiles ran through both, the
 GPU at times PL4-throttled; `bins/stage-proof-dr50` against `-dr52` / `-dr56`; three runs each,
 median [range]; `measure/lt52-1126/`, `measure/lt56-1126/`): before, on time 99.44 % [97.78–100],
 longest late run up to 3, lead p50 ~9.2 ms; after, 100 % [99.44–100], longest late run at most 1,
@@ -1066,8 +1045,7 @@ at 350; the only late frames started at 100 MHz requested (RPS had clocked down 
 `05u` #41's floor. Pictures rows (`images`): 128 of 200 pictures drawn at zoom 0.42 and landed,
 99.78 % on time, GPU p50 1.60 ms.
 
-**The mixed suite, first taken, and Live text exact at rest** (`measure.sh "livetext suite-mix"`,
-26 November 05:28–05:42, **quiet**, load 2.0 → 0.6, package 82 → 95 °C, headless 1920×1080 at
+**The mixed suite, first taken, and Live text exact at rest** (26 November 05:28–05:42, **quiet**, load 2.0 → 0.6, package 82 → 95 °C, headless 1920×1080 at
 60 Hz, measured runs in the CPU-weight-1000 scope, `bins/stage-proof-dr50` (and `-dr49` for the
 before rows), three runs each, median [range]; `target/next-render/measure/mix-1126/`):
 
@@ -1093,10 +1071,10 @@ robin, median [range]; `measure/ensure-1126/`): Markdown, 40 paragraphs, 1 repla
 Content's C-95 37.9 → 14.2. Run again with
 `target/next-render/bins/text-ensure-{before,after} --ignored --nocapture measure_the_text_ensure`.
 
-**Start-up and the 2D suite** (`measure.sh "startup suite-2d"`, 26 November 03:32–03:40, **not
+**Start-up and the 2D suite** (26 November 03:32–03:40, **not
 quiet** (no 30 s without a compiler in 5 minutes), load 4.9 → 0.8, package 99 → 88 °C, headless
 1920×1080 at 60 Hz, binary `bins/stage-proof-dr44b`; three runs each, median [range]; results in
-`target/next-render/measure/suite2-1126/`, summarised by `python3 crates/stage/scripts/summarize.py`):
+`target/next-render/measure/suite2-1126/`):
 
 | Start-up, one output | First frame flipped ms | Stage::new ms | Device ms | Every summary shown ms |
 | --- | --- | --- | --- | --- |
@@ -1117,7 +1095,7 @@ Not quiet (compiles at 4.9 load and the package at 99 °C at the start): the lat
 the text pan are the GPU's at this load; earlier quiet H1 runs were 98.3 % (DR-30). The wheel-zoom
 rows' on-time share counts its sparse frames against every vblank and is not comparable.
 
-**A program-only frame after DR-44** (`measure.sh programs-load`, 26 November 02:30–02:34, **not
+**A program-only frame after DR-44** (26 November 02:30–02:34, **not
 quiet** (no 30 s without a compiler in 5 minutes), load 4.3 → 1.1, package 97 → 74 °C, headless
 1920×1080 at 60 Hz, CPU-weight-1000 scope; three runs each, interleaved, median [range]; results in
 `target/next-render/measure/cull-1126/`):
@@ -1140,7 +1118,7 @@ start, load 6.9 → 1.4, package 98 → 80 °C; `measure/cullb-1126/`):
 | DR-44, culling alone (`dr44`) | 0.135 / 0.160 | 0.462 / 0.389 | | |
 | DR-44 with the filter's start (`dr44b`) | 0.139 / 0.160 | **0.343 / 0.294** | **0.291 / 0.302 / 0.414** | 0.113–0.140 / 0.19–0.47 |
 
-**DR-40's refinement, and DR-36/DR-39 by window count** (`measure.sh programs-load statics`, 26
+**DR-40's refinement, and DR-36/DR-39 by window count** (26
 November 01:37–01:47, **quiet** (no compiler for 30 s), headless 1920×1080 at 60 Hz, measured runs
 in the CPU-weight-1000 scope, load 6.7 → 0.5, package 81–86 °C, the GPU at 350 MHz requested;
 three runs each, interleaved, median [range]; results in `target/next-render/measure/plst-1126/`):
@@ -1163,7 +1141,7 @@ the stream lies below the window, so what lies below is drawn once over the whol
 (next steps).
 
 **Programs at their own pace, frame callbacks at the flip against with the frame (DR-37)**
-(`measure.sh programs-ab`, 26 November 00:20–00:34, headless 1920×1080 at 60 Hz beside the H1
+(26 November 00:20–00:34, headless 1920×1080 at 60 Hz beside the H1
 scene, one binary with all of DR-37–DR-41 but DR-40's refinement; three runs each, interleaved,
 median [range]; **not quiet**: other workstreams' compiles at 7.5 cores, load 8–12, so the panning
 figures carry the Stage's own late frames under that load; runs before the CPU-weight scope):
@@ -1181,7 +1159,7 @@ Commit-to-shown p50 16.2 → 21.3 ms (the lead, DR-37's known cost). A program-o
 each, `programs-load` rep 1): the streams below the window were drawn once per piece of the ring;
 fixed in DR-40's refinement (streams once, exact damage for opaque windows), to be measured.
 
-**H1 at 60 Hz, before and after DR-30** (`measure.sh h1ab2`, 25 November 20:12–20:16, quiet,
+**H1 at 60 Hz, before and after DR-30** (25 November 20:12–20:16, quiet,
 one output 1920×1080, three runs each interleaved, median [range]; CPU 3.0–3.4 GHz, package
 87–100 °C, the GPU at 350–650 MHz when awake):
 
@@ -1194,7 +1172,7 @@ The vertex stage alone (one-pixel scissor, unpaced): GPU p50 0.44 ms of 1.10. Th
 (no cards, panned, unpaced): 0.36 ms, the same with or without the grid's lines — its fill is a
 third of H1's frame.
 
-**H1's profile and the first changes** (`measure.sh h1prof`, `h1ab`, 19:19 and 19:46, three runs;
+**H1's profile and the first changes** (19:19 and 19:46, three runs;
 the 19:19 batch was not quiet: another workstream's clippy at 100 % of a core): 5.95 M fragments per
 frame on 2.07 Mpx before; arrows 1.9 M and 0.53 ms of 2.7 ms (at 350 MHz), labels 0.87 M and
 0.5 ms. Arrows as shaft and head and glyphs culled first (DR-28): 5.10 M fragments, GPU p50
@@ -1202,7 +1180,7 @@ frame on 2.07 Mpx before; arrows 1.9 M and 0.53 ms of 2.7 ms (at 350 MHz), label
 instructions with 38 spills and 79 fills to 1,991 with none; the edge pipeline's vertex stage is
 509 instructions and its fragment stage 46; the proxies' 550 and 125.
 
-**H1 by refresh rate** (`measure.sh hz`, 19:49–19:52, three runs, two outputs, edge-split binary):
+**H1 by refresh rate** (19:49–19:52, three runs, two outputs, edge-split binary):
 60 Hz 97.5 % on time [96.8–97.5], never two late in a row; 120 Hz 89.3 % [86.0–90.8], at most 3 in a
 row; 144 Hz 69.1 % [67.5–75.4]. Every late frame is the GPU's: the GPU runs at 350 MHz when awake
 at these duties (H1's frame is 0.84 ms at its full clock in the best unpaced run), and the lead is
@@ -1259,7 +1237,7 @@ stepped test flake was fixed by shell's DS-82. The queue now:
    could go only if completions were handled lazily with the GPU's own timestamps feeding the lead
    (D-47, DR-51): a design change, measured first. On the KMS host the parent's two become one flip.
    **From the Media workstream (28 November; main's note for render's next round):** a playing
-   stream wakes the Stage five times a video frame (the GPU's headless host, under the lock:
+   stream wakes the Stage five times a video frame (the GPU's headless host, quiet:
    5.0 a frame at 24–30 frames a second, 4.0 at 60, 0.4 ms of Stage CPU a frame in all;
    `crates/av/DECISIONS.md`, "Slice 2"). Two of the five are one need. `stage/media.rs`
    `media_arm` cannot ask for "a frame for vblank V": for a frame due after the next vblank it
@@ -1282,7 +1260,7 @@ stepped test flake was fixed by shell's DS-82. The queue now:
    items; FB_DAMAGE_CLIPS from the frame's damage; the open list (Unsupported-buffer notice, thumb
    chains below 0.5×, 15 Hz callbacks below 0.25×, the `round` batch once CAP_SYS_NICE is granted, a
    capture view's exact context, rings in spatial views); lince-interface's start-up and a
-   terminal-and-editor session's memory (`LINCE_STAGE_MEMORY_REPORT`, `scripts/memory.py`).
+   terminal-and-editor session's memory (`LINCE_STAGE_MEMORY_REPORT`).
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
 dr37, dr41, dr42, dr44, dr44b, dr49, dr50, dr51 (a tree build), dr52, dr56, dr57 (clean snapshots
@@ -1291,18 +1269,15 @@ of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; `titles-null-dr6
 inside `nix develop`, they link the shell's libraries); `stage-proof-dr65` (c46c08bb),
 `stage-proof-dr67` (6308f4e7), `stage-proof-dr75` (0e005aef), `stage-proof-dr78` (d8e271c8),
 `stage-proof-dr81pre` (851069f9 with DR-81's change, before its commit), `stage-proof-r12a`/`-r12b` and
-`lince-interface-r12a`/`-r12b` (a235d138, and the same with DR-87; lince-interface stripped, built as
-`build-measure.sh` does, its own data directory in `INTERFACE_DATA`); each with its record, by
-`scripts/keep-bin.sh <binary> <name>`, `SNAPSHOT=<rev>` for a snapshot build). A snapshot is a
+`lince-interface-r12a`/`-r12b` (a235d138, and the same with DR-87; lince-interface stripped, built
+for measurements, its own data directory in `INTERFACE_DATA`); each with its record). A snapshot is a
 `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix
 flake.lock crates institute/assets/fonts/Lato` extracted under
 `/home/user/.claude/jobs/c9fcd6a7/tmp/snap-render/<rev>/` (never under `target/`), its files
 touched, built with `nix develop` from the repository and `--manifest-path <snapshot>/Cargo.toml`
 into `target/next-render`; delete its source once nothing builds from it. Real-GPU test binaries
-run with the hang watcher through `target/next-render/prof/test-watched.sh <prefix> <binary>` or
-`tools/hang-watch.sh <binary> --test-threads 1`. GPU paths go through `bash
-crates/stage/scripts/lavapipe.sh proof|test …` (under `tools/run-guarded.sh`; the script is not
-executable, so through `bash`) first. Test binaries now land in
+run with a kernel-log hang watcher (`--test-threads 1`). GPU paths go through lavapipe with
+validation first. Test binaries now land in
 `target/next-render/<profile>/build/lince-stage/<hash>/out/` (`cargo test --no-run` prints the
 path), and a snapshot build of the same commit writes the same path.
 
@@ -1310,13 +1285,13 @@ path), and a snapshot build of the same commit writes the same path.
 
 - **Null suites that time real frames flake at a load of about 15** (26 November): `workspaces_null`,
   `input_null`'s focus slide, `frames_null`'s occluded terminal and shell's watchdog unit test each
-  failed once and passed on rerun (`workspaces_null` fails as often with DR-62's switch off). The
-  guards run tests at idle priority, so a loaded machine can stall the Stage thread for 100 ms and
+  failed once and passed on rerun (`workspaces_null` fails as often with DR-62's switch off). Tests
+  run at idle priority then, so a loaded machine can stall the Stage thread for 100 ms and
   more (`pacing_null`'s trace showed a flip handled that late). `pacing_null` takes the best of three
   runs for that reason; the others assume wall-clock timing a loaded machine breaks (shell's to look
   at when it next touches them).
 - strace makes the `program` scenario with callback-only commits too slow to count (frames do not
-  grow with the run's length; nested, Content misses bring-up): `syscalls.sh` counts headless
+  grow with the run's length; nested, Content misses bring-up): count system calls on headless
   `--lean` runs without them.
 - At 120 Hz and above, H1 misses 10–30 % on this GPU (figures above); cheaper frames, a raised GPU
   priority (CAP_SYS_NICE) or adaptive two-frame pipelining (+1 period of latency) are the options
@@ -1324,7 +1299,6 @@ path), and a snapshot build of the same commit writes the same path.
 - **Known cost of DR-23:** a spatial view's lead is about 12.3 ms in H2 (it was about 8).
 - A spatial view's layer is sized at first use and not remade when its view is resized.
 - The floor proxy of the H2 room is coplanar with the ground plane (z = 0) (World's).
-- `tools/wait-quiet.sh` counted only `rustc` until the coordinator's fix of 25 November evening.
 - `surfaces_gpu` needs a DRM device node, so it fails on lavapipe by design. (`partial_redraw`'s
   count of 5 partial frames of 6 is fixed, 92a63e53: its first key could come with Content's
   answer to the focus and bring-up's last patches, over the damage's rectangle limit, and was drawn
@@ -1346,8 +1320,6 @@ path), and a snapshot build of the same commit writes the same path.
   the clock from the test thread while the Stage may be in a turn (a probe is answered mid-turn); a
   test that advances it directly (to test a jump) gets up to four repeat turns at the same time from
   the next step, not exactness.
-- `measure.sh`: never put an apostrophe in a `${VAR:?message}` (round 12: one swallowed the
-  `programs-interface` batch's set-up up to the next quote, and the first hold measured nothing).
 - Measured binaries from before DR-79 run with ANV's slabs unless given `ANV_DEBUG=no-slab`; from
   DR-79 the proof sets it itself (`ANV_DEBUG=` with no value keeps the slabs, for before-and-after
   runs).
@@ -1386,7 +1358,7 @@ picking, `install.rs` records Worlds, `flat.rs` flat clouds, `memory.rs` the mem
 `effect.rs` F5's effects), `src/gpu/world.rs` and `src/gpu/world/` (`effect.rs` F5's GPU side),
 `src/proof/flat_splats.rs`, `src/proof/h2_fly.rs`, `tests/world_gpu.rs`, `tests/spatial_*`, and the
 world's shaders (`crates/world/shaders`). The rest of the Stage's GPU code is render's; edits there are exact and
-agreed through main (`07` §2). Decisions DW-1… in [`DECISIONS.md`](DECISIONS.md); the World crate's
+agreed through main. Decisions DW-1… in [`DECISIONS.md`](DECISIONS.md); the World crate's
 own state and its next steps are in `crates/world/HANDOFF.md`.
 
 **Made in render's and shared files, with the coordinator's approval (26 November):**
@@ -1412,7 +1384,7 @@ its submission (851069f9, for lavapipe).
 | A resized spatial view gets a layer of its size; the old one and the order buffers naming its depth retired past their frames | `stage/spatial.rs` | built; DW-4 |
 | A flip handled after the next vblank's latch still gets that vblank while the frame fits; the queue rule takes the GPU estimate capped like the lead (H2's frameless vblanks) | render's `present/clock.rs` (agreed, 76a87016) | built; 3 clock tests, render's null suites; measured below; DW-7 |
 | A frame that missed its vblank on the GPU leads the next frames of its class (the flat pan's pairs at the GPU's lowest clock) | render's `present/clock.rs`, `stage/mod.rs` `frame_completed` (agreed, 76a87016) | built; clock test; measured below (no pairs occurred); DW-8 |
-| The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built; render adds them to `summarize.py` |
+| The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built |
 | The shadow maps a frame redraws counted in the tier it chooses | `stage/spatial.rs` | built (cc693185); unit test; measured below (no fewer late frames; lower tiers): **off by default** until calibrated (`LINCE_STAGE_SHADOWS_IN_CHOOSE=on`); DW-10 |
 | A cloud's flat image as one Surface prim at its placement's stacking rank (a Stage surface slot; the drawlist's `stage_row` lookup; the row's box its footprint; a gone cloud's layer retired) | `stage/spatial/flat.rs`; render's `scene/drawlist.rs`, `compose.rs` `build` call, `windows.rs` slots (agreed) | built (9341ae95); `world_gpu` stacking checks on lavapipe and the GPU; DW-11 |
 | `Stage::set_flat(view)`: leave 3D on a view, the World kept (the Program's workspace switch) | `stage/spatial.rs` | built (e1938aa0); `spatial_records_null`; DW-9 |
@@ -1426,7 +1398,7 @@ its submission (851069f9, for lavapipe).
 | The camera's controller on shell's DS-68 input: fly 400 u/s, turn 1.5 rad/s, look 0.005 rad/logical px, pitch ±1.5, dt to the frame's presentation (≤ 50 ms); the 8-unit sphere slides on the World's colliders in normal mode (push-out → last clear → C9.6's 32 candidates → edit mode with the product's message, once); no flight while a model imports; the wheel dollies; a focus that follows docks the camera in front of the face (and the output rests after it) | `stage/spatial/camera.rs`; shell's `follow_row` (one-off) | built (2e992506, 53a69fa3); unit tests, `spatial_camera_null`; `h2-fly` measured below; DW-18 |
 | Picking in 3D: the camera's ray, the nearest face seen from the front that takes the point (shell's per-content dispatch), unless static geometry is nearer; a model selects its placement; else the background under the ray | `stage/spatial/pick.rs`; shell's `hit_with`/`hit_content` (one-off) | built (53a69fa3); unit tests, `spatial_pick_null`; measured below; DW-19 |
 | A records World's buffers sized once from its records (every tile the field reaches, the stitched index sets); a growth makes again only the buffers that must grow | `stage/spatial.rs`, `install.rs`, `gpu/world.rs` | built (b18792c5, 3d802eaa); `world_gpu` growth and heavy room on lavapipe and the GPU; DW-20 |
-| The governor's rates calibrated on this GPU by a fit of flight frames (`LINCE_STAGE_GOVERNOR_LOG=1`, `fit-governor.py`) | `stage/spatial.rs`; `crates/world/scripts/fit-governor.py` | built (3d802eaa, 42cb2820); DW-10 remeasured below; DW-21 |
+| The governor's rates calibrated on this GPU by a fit of flight frames (`LINCE_STAGE_GOVERNOR_LOG=1`) | `stage/spatial.rs` | built (3d802eaa, 42cb2820); DW-10 remeasured below; DW-21 |
 | The governor reads the GPU's clock: the prediction scales by the cost of the clock the frame will start at against the usual one (the median of the last 128), never below 1 for the choice; κ learns at the usual clock (`LINCE_STAGE_GOVERNOR_CLOCK=off` for before-and-after) | `stage/spatial.rs`, `stage/spatial/clock.rs` | built (767bdeda); unit tests; measured below; DW-22 |
 | A records World's clouds in the flat views of its workspace, at their placements' rows (a sync each flat compose; a World only flat views show keeps buffers sized to what it holds) | `stage/spatial/flat.rs`, `install.rs`; World `records.rs` | built (a18f30c5); `spatial_records_null`, `world_gpu` on lavapipe and the GPU; DW-23 |
 | Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
@@ -1440,38 +1412,22 @@ its submission (851069f9, for lavapipe).
 
 ### Building, testing, measuring
 
-As render's section, in `target/next-world` with `world` as the workstream:
+As render's section:
 `test -p lince-stage --lib --test spatial_null`, `test -p lince-world`, `clippy -p lince-stage -p
 lince-world --all-targets`; the GPU tests (`--test world_gpu --test spatial_gpu --no-run`, then
-`crates/stage/scripts/lavapipe.sh test <binary>` under `tools/run-guarded.sh world`).
-Round 5's holds, each from the repository root inside the development shell with binaries from
-clean snapshots (`crates/world/scripts/snapshot.sh <rev> <name> <cargo args>`, which refuses below
-40 GB free): `measure-h2.sh <out> "h2-fly@fly:"` (the controller; `SECONDS_PACED` the flight),
-`measure-pick.sh <out>` (a pick's cost, null host), `measure-landing.sh <out>` (the heavy room on
-the GPU and the pick), `measure-calibration.sh <out>` (the room, then two flights with the governor's
-terms), then `python3 crates/world/scripts/fit-governor.py <out>/cal-*-records.json`. Switches:
+each binary on lavapipe with validation first). Switches:
 `LINCE_STAGE_WORLD_LOG=1` (buffers made or grown, clouds' buffers, model landings, with the time),
 `LINCE_STAGE_GOVERNOR_LOG=1` (the governor's terms per frame; `h2-fly --records` writes them).
 `LINCE_STAGE_SPLATS=off` and `LINCE_STAGE_SHADOWS=off` leave splats or shadows out;
 `LINCE_STAGE_SPLAT_LOG=1` reports each splat result and the residency's fill on standard error.
-H2 under the lock: `bash crates/world/scripts/measure-h2.sh <out dir> "<name>:<environment>" …`
-(BIN defaults to `target/next-world/bins/stage-proof`, kept with its tree); summarised by
-`python3 crates/stage/scripts/summarize.py <out dir>`. A variant `flat-splats@<name>:<env>` runs
-the flat scenario in the same hold; `REPS`, `B2B=0`, `SECONDS_PACED`, `SECONDS_FLAT`; `BURNER=1`
-loads the capped build slice like a build during the hold. Switches: `LINCE_STAGE_LATE_FLIP=off`
-(DW-7), `LINCE_STAGE_LATE_HOLD=off` (DW-8). A 3D workspace's first frame (DW-26):
-`BIN=target/next-world/bins/world-gpu-<rev> bash crates/world/scripts/measure-memory.sh <out>
-"before:LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off" "after:"` (a switch into the
-heavy room and the heavy room at the session's start, interleaved; `TESTS`, `REPS`), summarised by
-`python3 crates/world/scripts/summarize-memory.py <out>`; `LINCE_STAGE_WORLD_LOG=1` reports each
+H2 switches: `LINCE_STAGE_LATE_FLIP=off`
+(DW-7), `LINCE_STAGE_LATE_HOLD=off` (DW-8). A 3D workspace's first frame (DW-26): before with
+`LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off`; `LINCE_STAGE_WORLD_LOG=1` reports each
 memory job asked and landed with its time on the worker and on the Stage thread.
-F5 (DW-28, DW-29): `crates/world/scripts/measure-effects.sh <out> [variant…]` takes the lock, runs
-the calibration (`CAL` runs of `LIB`, default `bins/stage-lib-dw28`:
-`measure_cost_at_the_lowest_clock`) and then measure-h2.sh's variants in the same hold, e.g.
-`"h2-fly@fly4:LINCE_PROOF_EFFECTS=4"` (H2 flown with an effect on four faces, `LINCE_PROOF_EFFECT_OPS`
-operations a pixel, 200 by default) and `"flat-splats@flatfx:LINCE_PROOF_SCENE=effects"` (four
-480 × 270 cards with effects in the flat view, still then panned); summarised by
-`python3 crates/world/scripts/summarize-effects.py <out>`. Switches: `LINCE_STAGE_EFFECT_LOG=1`
+F5 (DW-28, DW-29): the calibration is the lib test `measure_cost_at_the_lowest_clock`; H2 flown
+with an effect on four faces is `LINCE_PROOF_EFFECTS=4` (`LINCE_PROOF_EFFECT_OPS`
+operations a pixel, 200 by default), and `LINCE_PROOF_SCENE=effects` gives four
+480 × 270 cards with effects in the flat view. Switches: `LINCE_STAGE_EFFECT_LOG=1`
 (each slice: tiles, worst case, estimate, room, budget, its GPU time), `LINCE_STAGE_EFFECT_COST=<ns
 an op>,<ns a px>,<ns a tile>,<ns an image>`, `LINCE_STAGE_EFFECT_ROOM=off` (only the 2 ms bound:
 lavapipe, whose own frames take longer than a period, and before-and-after runs).
@@ -1579,7 +1535,7 @@ view's order buffer), the imported file 2.72 MB → 0; on the GPU the process's 
 its next allocations).
 
 One hold (26 November 14:00–14:04, quiet but for one capped rustc in the idle build slice, load
-4.0, GPU 9 % busy; binaries from clean snapshots, trees beside them; `crates/world/scripts/measure-room.sh`;
+4.0, GPU 9 % busy; binaries from clean snapshots, trees beside them;
 results in `target/next-world/measure/round4-1126/`):
 
 | | Before | After |
@@ -1590,7 +1546,7 @@ results in `target/next-world/measure/round4-1126/`):
 | A hill of ten tiles behind a still camera, 30 s (W-71; 2 runs each, one binary, `LINCE_STAGE_TILE_BOUNDS=loose` for before) | 150 tiles built, 76–79 colliders' versions | **0 and 0** |
 
 The Program's room on the GPU (698d23eb's fixture in lince-interface built from a clean snapshot of
-09c2e20d, `window.sh --room --seconds 10` inside `tools/hang-watch.sh`, 3 runs, no hang): the first
+09c2e20d, the room for 10 s in a window with the hang watcher, 3 runs, no hang): the first
 frame 388–958 ms after start (the first run cold), presented 13–40 ms later, GPU 5.9–9.2 ms; the
 frame that carried the tiles' and indices' uploads (3.0 MB, inside one frame's 4 MiB allowance) GPU
 2.1–2.6 ms; 4 frames in the whole 10 s (nothing moves: no work at rest), none late, none skipped.
@@ -1611,8 +1567,8 @@ with the hang watcher (no hang); results in `target/next-world/measure/`:
 
 **Round 6 (the 3D workstream's sixth agent, 26 November night).** Binaries from clean snapshots, GPU
 paths on lavapipe with validation and GPU-assisted validation first, every GPU run with the hang
-watcher (no hang); a passive sampler beside each H2 run (`crates/world/scripts/gpu-clients.py`: the
-GPU's clock and every DRM client's engine time each millisecond; `gpu-spikes.py` joins them with the
+watcher (no hang); a passive sampler beside each H2 run (the
+GPU's clock and every DRM client's engine time each millisecond, joined with the
 frame records); results in `target/next-world/measure/`:
 
 | | Figure | Conditions |
@@ -1628,8 +1584,8 @@ frame records); results in `target/next-world/measure/`:
 **Round 7 (the 3D workstream's seventh agent, 26 November late evening).** DW-26, before
 (`LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off`) and after in one binary from a clean
 snapshot of 8afd70cc, three runs each interleaved, 20:52–21:01, quiet (two capped rustc builds),
-load 6.7 → 4.0, package 73–76 °C, hang watcher armed (no hang); `crates/world/scripts/measure-memory.sh`
-and `summarize-memory.py`; results in `target/next-world/measure/dw26-1126/`:
+load 6.7 → 4.0, package 73–76 °C, hang watcher armed (no hang); results in
+`target/next-world/measure/dw26-1126/`:
 
 | | Before | After |
 | --- | --- | --- |
@@ -1643,7 +1599,7 @@ With the layer and shadow images device-only (`=buffers`) a switch's first frame
 submit again (late in 1 of 3): images stay mapped. The worker made 5 jobs and 99.7 MB a switch, the
 longest 14.3 ms; nothing was made on the Stage thread.
 
-U13 (DW-27; 21:10, the lock held, quiet, load 7.8, in-crate `measure_u13` from a clean snapshot of
+U13 (DW-27; 21:10, quiet, load 7.8, in-crate `measure_u13` from a clean snapshot of
 18c36368, three runs of five, `target/next-world/measure/u13-1126/`): 1.0–1.7 × 10⁻³ ns an operation
 and pixel (single renders up to 2.7 × 10⁻³); a 3,208-operation program's 256² tile 0.24–0.33 ms. The
 scheduler should take 7 × 10⁻³ ns until a calibration at the lowest clock (DW-22's 2.4×).
@@ -1744,12 +1700,11 @@ the clock with one composed frame per frame latched, one wake for a frame not ye
 at rest, no wake-ups at rest, a new layout, `DropImage`, a lost device and the Stage stopping);
 `tests/media_gpu.rs` (texels exact, a damaged rectangle copied alone, alpha, rest, drop);
 `crates/av/tests/stage_null.rs` (a real GIF through its media thread and the null Stage on one
-virtual clock). Build and run as the other suites, in `target/next-media` with `media` as the
-workstream (`crates/av/scripts/cargo.sh test -p lince-stage --test media_null`); the GPU test
-first through `scripts/lavapipe.sh test <binary>`, then under `tools/hang-watch.sh` with
-`LINCE_STAGE_CACHE_DIR` set.
+virtual clock). Build and run as the other suites (`cargo test -p lince-stage --test
+media_null`); the GPU test first on lavapipe with validation, then on the GPU with the hang
+watcher and `LINCE_STAGE_CACHE_DIR` set.
 
-**Measured** (28 November, the GPU's headless host, under the lock and the hang watcher; all of
+**Measured** (28 November, the GPU's headless host, quiet, with the hang watcher; all of
 it in `crates/av/DECISIONS.md`, "Measurements"). With no stream attached the hooks cost nothing
 that shows: H1 (`h1-synthetic --seconds 10 --one-output`, binaries from clean snapshots of the
 commit before the hooks and of the hooks' commit, three interleaved runs each) composes in
@@ -1845,7 +1800,7 @@ its name to `VALIDATED`. The rows below describe the paths as written ("validate
 `effect-inputs`, `effect-readback`. Each passed its test in `tests/gated_gpu.rs` (one per path,
 written for this; `WorldCtl::Readback` was added for the readback's), and `effect-inputs` and
 `effect-readback` also the GPU tests of `gpu/world/effect.rs`: first on lavapipe (Mesa 26.1.2,
-`scripts/lavapipe.sh`: validation layer 1.4.341 with GPU-assisted validation, no error but naga's
+validation layer 1.4.341 with GPU-assisted validation, no error but naga's
 10684), then on the Intel Iris Xe (TGL GT2, Mesa 26.3.1 ANV) under the hang watcher, with no hang.
 Every other GPU test (`*_gpu`, `partial_redraw`, `text_paths`, `media_gpu` among them) passes on
 both drivers with the gate open and with the new defaults, except `surfaces_gpu`, which fails on
@@ -1856,7 +1811,7 @@ the same test binaries with the gate open — `glyph_weight_gpu`, `gated_gpu`, `
 `titles_gpu`, `text_paths`, `picker_gpu`, `images_gpu`, `world_gpu` (28 tests) — passed first on
 lavapipe (Mesa 26.1.2, validation layer 1.4.341 with GPU-assisted validation, no error but naga's
 10684), then on the Intel Iris Xe (TGL GT2, Mesa 26.3.1 ANV, the loader confirming the device),
-off-screen, each binary under `tools/hang-watch.sh`: all passed, no GPU hang, nothing in the
+off-screen, each binary with the hang watcher: all passed, no GPU hang, nothing in the
 kernel log. `glyph_weight_gpu` measured the same ink on both (413.1 against 241.1).
 
 **On by default since 29 November (later):** `preview-lines` (row below). From one snapshot of
@@ -1869,7 +1824,7 @@ Kanban, the Relation Castle, the Square and the Command Castle, the views that c
 On lavapipe with validation and GPU-assisted validation: no error but naga's 10684; the case's
 pictures byte for byte those taken with the gate open for the plan (`new/store-preview-lines/`).
 On the Intel Iris Xe (Mesa 26.3.1 ANV), off-screen, each binary and the case under
-`tools/hang-watch.sh`: the same results, no GPU hang, nothing in the kernel log. The one failure
+the hang watcher: the same results, no GPU hang, nothing in the kernel log. The one failure
 on both drivers is `partial_redraw::packed_summaries_draw_the_same_image` (193 commands where at
 most 4 are expected): the gate also opens `shadow`, as described under "Held back"; it passes
 with the gate closed.
@@ -1881,7 +1836,7 @@ snapshot of `9def57ce`, with the gate open: the Stage's `atlas_gpu`, `gated_gpu`
 On lavapipe (Mesa 26.1.2, validation layer 1.4.341 with GPU-assisted validation): all passed, no
 error but naga's 10684; the store case's pictures byte for byte the plan's gate-open captures
 (`new/store-preview-text/`). On the Intel Iris Xe (Mesa 26.3.1 ANV, `VK_DRIVER_FILES` the Intel
-ICD), off-screen, display variables unset, each binary and case under `tools/hang-watch.sh`: the
+ICD), off-screen, display variables unset, each binary and case with the hang watcher: the
 same results, no GPU hang, nothing in the kernel log. Then with the new defaults (the gate
 closed, both paths on) the wire's and the Stage's unit tests, `partial_redraw`, `preview_gpu`,
 `text_paths`, `atlas_gpu`, `gated_gpu` and `glyph_weight_gpu` on lavapipe with validation.

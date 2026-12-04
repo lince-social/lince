@@ -55,8 +55,11 @@ fn ownership_error(data_dir: &Path) -> io::Error {
 /// The lock file and the socket's path for `data_dir`: named by a hash of the directory's real
 /// path, in the private control directory.
 fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
-    fs::create_dir_all(data_dir).map_err(|e| path_error(e, "create the data directory", data_dir))?;
-    let canonical = data_dir.canonicalize().map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
+    fs::create_dir_all(data_dir)
+        .map_err(|e| path_error(e, "create the data directory", data_dir))?;
+    let canonical = data_dir
+        .canonicalize()
+        .map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
     let mut hash = DefaultHasher::new();
     canonical.hash(&mut hash);
     let directory = control_directory(&canonical)?;
@@ -68,9 +71,13 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600).custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+        options
+            .mode(0o600)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
     }
-    let lock = options.open(&lock_path).map_err(|e| path_error(e, "open the instance lock", &lock_path))?;
+    let lock = options
+        .open(&lock_path)
+        .map_err(|e| path_error(e, "open the instance lock", &lock_path))?;
     Ok((lock, endpoint))
 }
 
@@ -80,16 +87,22 @@ fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
 fn control_directory(_: &Path) -> io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     let uid = rustix::process::geteuid().as_raw();
-    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     let path = base.join(format!("lince-ui-{uid}"));
     match fs::DirBuilder::new().mode(0o700).create(&path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(path_error(e, "create the private control directory", &path)),
     }
-    let metadata = fs::symlink_metadata(&path).map_err(|e| path_error(e, "inspect the private control directory", &path))?;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|e| path_error(e, "inspect the private control directory", &path))?;
     if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Lince control directory must be private and owned by this user"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Lince control directory must be private and owned by this user",
+        ));
     }
     Ok(path)
 }
@@ -101,7 +114,10 @@ fn control_directory(data_dir: &Path) -> io::Result<PathBuf> {
 }
 
 fn path_error(error: io::Error, operation: &'static str, path: &Path) -> io::Error {
-    io::Error::new(error.kind(), format!("Cannot {operation} at {}: {error}", path.display()))
+    io::Error::new(
+        error.kind(),
+        format!("Cannot {operation} at {}: {error}", path.display()),
+    )
 }
 
 #[cfg(unix)]
@@ -145,7 +161,9 @@ mod listening {
 
     impl std::fmt::Debug for Instance {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.debug_struct("Instance").field("endpoint", &self.endpoint).finish_non_exhaustive()
+            f.debug_struct("Instance")
+                .field("endpoint", &self.endpoint)
+                .finish_non_exhaustive()
         }
     }
 
@@ -172,7 +190,6 @@ mod listening {
 
     impl Drop for Instance {
         fn drop(&mut self) {
-            // The listener sleeps in `accept`: a connection of our own wakes it to see the flag.
             self.stop.store(true, Ordering::Relaxed);
             let _ = UnixStream::connect(&self.endpoint);
             if let Some(join) = self.join.take() {
@@ -215,12 +232,22 @@ mod listening {
             Err(TryLockError::WouldBlock) => return Err(ownership_error(data_dir)),
             Err(TryLockError::Error(e)) => return Err(e),
         }
-        let listener = listen(&endpoint).map_err(|e| path_error(e, "listen for a second launch", &endpoint))?;
+        let listener = listen(&endpoint)
+            .map_err(|e| path_error(e, "listen for a second launch", &endpoint))?;
         let link = Arc::new(Mutex::new(Link::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let (thread_link, thread_stop) = (Arc::clone(&link), Arc::clone(&stop));
-        let join = std::thread::Builder::new().name("instance".into()).stack_size(256 << 10).spawn(move || serve(&listener, &thread_link, &thread_stop))?;
-        Ok(Claim::Owned(Instance { _lock: lock, endpoint, link, stop, join: Some(join) }))
+        let join = std::thread::Builder::new()
+            .name("instance".into())
+            .stack_size(256 << 10)
+            .spawn(move || serve(&listener, &thread_link, &thread_stop))?;
+        Ok(Claim::Owned(Instance {
+            _lock: lock,
+            endpoint,
+            link,
+            stop,
+            join: Some(join),
+        }))
     }
 
     /// The listener's thread: each connection that sends the request is answered and shows Lince.
@@ -267,7 +294,11 @@ mod listening {
         stream.write_all(SHOW)?;
         let mut answer = [0u8; SHOWN.len()];
         stream.read_exact(&mut answer)?;
-        if &answer == SHOWN { Ok(()) } else { Err(io::Error::other("Invalid Lince control reply")) }
+        if &answer == SHOWN {
+            Ok(())
+        } else {
+            Err(io::Error::other("Invalid Lince control reply"))
+        }
     }
 
     fn request_existing_owner(endpoint: &Path) -> io::Result<()> {
@@ -287,30 +318,43 @@ mod listening {
         #[test]
         fn a_second_claim_shows_the_owner_and_the_directory_is_free_once_it_ends() {
             let directory = tempfile::tempdir().expect("a directory");
-            let Claim::Owned(first) = claim(directory.path()).expect("claimed") else { panic!("a fresh directory has no owner") };
-            // The request is answered before the owner said what it does, and kept for it.
-            assert!(matches!(claim(directory.path()).expect("asked"), Claim::Shown));
+            let Claim::Owned(first) = claim(directory.path()).expect("claimed") else {
+                panic!("a fresh directory has no owner")
+            };
+            assert!(matches!(
+                claim(directory.path()).expect("asked"),
+                Claim::Shown
+            ));
             assert!(first.link.lock().expect("the link").pending);
             let shown = Arc::new(AtomicBool::new(false));
             let seen = Arc::clone(&shown);
             first.on_show(move || seen.store(true, Ordering::Relaxed));
-            assert!(shown.load(Ordering::Relaxed), "the request that waited runs");
-            // A session and a headless process are refused while the owner lives.
+            assert!(
+                shown.load(Ordering::Relaxed),
+                "the request that waited runs"
+            );
             assert!(claim_session(directory.path()).is_err());
             assert!(super::super::claim_headless(directory.path()).is_err());
-            // Another directory has its own owner.
             let other = tempfile::tempdir().expect("a directory");
-            assert!(matches!(claim(other.path()).expect("claimed"), Claim::Owned(_)));
+            assert!(matches!(
+                claim(other.path()).expect("claimed"),
+                Claim::Owned(_)
+            ));
             let endpoint = first.endpoint.clone();
             drop(first);
             assert!(!endpoint.exists());
-            assert!(matches!(claim(directory.path()).expect("claimed again"), Claim::Owned(_)));
+            assert!(matches!(
+                claim(directory.path()).expect("claimed again"),
+                Claim::Owned(_)
+            ));
         }
 
         #[test]
         fn a_request_that_is_not_show_is_not_answered() {
             let directory = tempfile::tempdir().expect("a directory");
-            let Claim::Owned(first) = claim(directory.path()).expect("claimed") else { panic!("a fresh directory has no owner") };
+            let Claim::Owned(first) = claim(directory.path()).expect("claimed") else {
+                panic!("a fresh directory has no owner")
+            };
             let mut stream = UnixStream::connect(&first.endpoint).expect("connected");
             stream.write_all(b"quit\n").expect("sent");
             let mut byte = [0u8; 1];

@@ -1,46 +1,10 @@
 // non-lean-yet
-// Scope: mod lingua, mod directory, const MARKDOWN_EXTENSION, const MISSING_TICKS_BEFORE_DELETE.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 153, 241, 243,
-//   276, 285, 296, 315, 336, 354, 359, 362, 370, 381, 390, 414, 415, 421, 430, 432, 435, 437, 464,
-//   472, 488, 489, 501, 509, 518, 520, 551, 629, 631, 633, 634, 635, 657, 677, 685, 695, 700, 715,
-//   725, 769, 770, 774, 799, 804, 820, 821, 831, 832, 833, 834, 881, 1010, 1012, 1013, 1014, 1045,
-//   1050, 1058, 1090, 1092, 1101, 1127, 1216, 1217, 1218, 1219, 1228, 1309, 1393, 1395, 1419, 1453,
-//   1454, 1484.
-// - [review: §3 Ownership] Check that these inputs can be borrowed without changing ownership
-//   semantics. Sites spawn_watch:dir → &Path (1347), spawn_watch:organ_uid → &str (1348).
-// - [Clippy: clippy::allow_attributes] Use a reasoned expect when the diagnostic reliably fires.
-//   Sites 661.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   343, 354, 359.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 1393, 1453.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 192, 209,
-//   343, 375, 503, 706, 840, 1161, 1169, 1252, 1259.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 19.
-// - [Clippy probe: clippy::expect_used] Check the stated invariant and handle reachable failures.
-//   Sites 161, 656, 912, 921.
-// - [Clippy probe: clippy::if_not_else] unnecessary boolean `not` operation. Sites 263.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 343, 354, 359.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or(<a>)` on an `Option` value.
-//   Sites 1083.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 102, 1363.
-// - [Clippy probe: clippy::missing_panics_doc] State the panic conditions for exported functions.
-//   Sites 909, 918.
-// - [Clippy probe: clippy::needless_borrow] this expression creates a reference which is
-//   immediately dereferenced by the compiler. Sites 450.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   19, 21, 22, 26, 51, 58, 64, 65, 66, 67, 68, 69, 73, 74, 75, 102, 909, 918, 1345, 1361, 1363,
-//   1424, 1507.
 
-mod lingua;
 mod directory;
+mod lingua;
 mod watch;
-pub use directory::{DirectorySync, Request, Status};
 pub(crate) use directory::require_origin;
+pub use directory::{DirectorySync, Request, Status};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -220,7 +184,10 @@ impl Engine {
         let mut report = FileSyncReport::default();
         let config = match binding {
             Some(item) => Some(item.export_config()),
-            None => store::records::get_extension(&self.store.pool, organ_uid, "lince.file_sync").await?,
+            None => {
+                store::records::get_extension(&self.store.pool, organ_uid, "lince.file_sync")
+                    .await?
+            }
         };
         if let Some(uid) = config
             .as_ref()
@@ -229,7 +196,9 @@ impl Engine {
         {
             self.file_sync_protein(uid).await?;
         }
-        if let Some(item) = binding && !dir.exists() {
+        if let Some(item) = binding
+            && !dir.exists()
+        {
             let tracked: bool = store::sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM file_sync_baseline WHERE organ_uid=? AND directory=?)",
             )
@@ -238,22 +207,30 @@ impl Engine {
             .fetch_one(&self.store.pool)
             .await?;
             if tracked {
-                return Err(EngineError::Consequence("The sync directory is missing".into()));
+                return Err(EngineError::Consequence(
+                    "The sync directory is missing".into(),
+                ));
             }
         }
         std::fs::create_dir_all(dir).map_err(EngineError::Io)?;
         if binding.is_some() && dir.canonicalize()? != dir {
-            return Err(EngineError::Consequence("The sync directory now resolves to a different path".into()));
+            return Err(EngineError::Consequence(
+                "The sync directory now resolves to a different path".into(),
+            ));
         }
         let formats = configured_formats(config.as_ref());
         if formats.contains(&FileFormat::Lingua) {
-            return self.lingua_sync_pass(dir, organ_uid, config.as_ref(), &mut state.lingua, binding).await;
+            return self
+                .lingua_sync_pass(dir, organ_uid, config.as_ref(), &mut state.lingua, binding)
+                .await;
         }
         let origin = binding.map(|item| item.uid.as_str());
         let baseline_key = binding.map(DirectorySync::baseline_key);
         if let Some(key) = &baseline_key {
             if !state.markdown_loaded {
-                for (path, raw) in store::file_sync_baselines::load(&self.store.pool, organ_uid, key).await? {
+                for (path, raw) in
+                    store::file_sync_baselines::load(&self.store.pool, organ_uid, key).await?
+                {
                     state.known.insert(path.into(), serde_json::from_str(&raw)?);
                 }
                 state.saved = state.known.clone();
@@ -510,17 +487,19 @@ impl Engine {
                     }
                 }
             } else if let Some(origin) = origin {
-                let outcome = self.act(
-                    Action::CreateRecordDraft {
-                        draft: crate::record_creation::Draft {
-                            head: stem.clone(),
-                            body,
-                            file_origin: Some(origin.to_owned()),
-                            ..Default::default()
+                let outcome = self
+                    .act(
+                        Action::CreateRecordDraft {
+                            draft: crate::record_creation::Draft {
+                                head: stem.clone(),
+                                body,
+                                file_origin: Some(origin.to_owned()),
+                                ..Default::default()
+                            },
                         },
-                    },
-                    None,
-                ).await?;
+                        None,
+                    )
+                    .await?;
                 let Some(uid) = outcome.created else { continue };
                 uid
             } else {
@@ -577,12 +556,17 @@ impl Engine {
                 .await?;
         }
 
-        let matched = self.selected_records(organ_uid, config.as_ref(), origin).await?;
+        let matched = self
+            .selected_records(organ_uid, config.as_ref(), origin)
+            .await?;
         let mut owned = HashSet::new();
         if binding.is_none() {
             let all;
             let ownership_rows = if configured_filter(config.as_ref()).is_some()
-                || config.as_ref().and_then(|v| v["protein"].as_str()).is_some()
+                || config
+                    .as_ref()
+                    .and_then(|v| v["protein"].as_str())
+                    .is_some()
             {
                 all = self.selected_records(organ_uid, None, origin).await?;
                 &all
@@ -599,11 +583,15 @@ impl Engine {
         }
 
         if binding.is_some() {
-            let by_uid: HashMap<_, _> = state.known.iter()
-                .map(|(path, known)| (known.uid.clone(), path.clone())).collect();
-            desired = desired.into_iter().map(|(path, desired)| {
-                (by_uid.get(&desired.uid).cloned().unwrap_or(path), desired)
-            }).collect();
+            let by_uid: HashMap<_, _> = state
+                .known
+                .iter()
+                .map(|(path, known)| (known.uid.clone(), path.clone()))
+                .collect();
+            desired = desired
+                .into_iter()
+                .map(|(path, desired)| (by_uid.get(&desired.uid).cloned().unwrap_or(path), desired))
+                .collect();
         }
 
         for entry in std::fs::read_dir(dir).map_err(EngineError::Io)? {
@@ -627,15 +615,20 @@ impl Engine {
             if configured && !desired.contains_key(&path) {
                 watch::pace(1).await;
                 let keep = match (origin, state.known.get(&path)) {
-                    (Some(origin), Some(known)) => store::records::routing(&self.store.pool, &known.uid)
-                        .await?.is_some_and(|row| row.file_origin.as_deref() == Some(origin)),
+                    (Some(origin), Some(known)) => {
+                        store::records::routing(&self.store.pool, &known.uid)
+                            .await?
+                            .is_some_and(|row| row.file_origin.as_deref() == Some(origin))
+                    }
                     _ => owned.contains(&path),
                 };
                 if keep {
                     report.conflicts.push(FileConflict {
                         path: path.display().to_string(),
-                        reason: "this Record is not selected by this folder's filter — kept rather \
-                                 than deleted".to_string(),
+                        reason:
+                            "this Record is not selected by this folder's filter — kept rather \
+                                 than deleted"
+                                .to_string(),
                     });
                 } else {
                     std::fs::remove_file(&path).map_err(EngineError::Io)?;
@@ -656,7 +649,9 @@ impl Engine {
             }
         }
         state.known.retain(|path, _| {
-            desired.contains_key(path) || pending_delete.contains(path) || owned.contains(path)
+            desired.contains_key(path)
+                || pending_delete.contains(path)
+                || owned.contains(path)
                 || (binding.is_some() && path.is_file())
         });
 
@@ -689,17 +684,36 @@ impl Engine {
             );
         }
 
-        if let Some(key) = &baseline_key && state.saved != state.known {
+        if let Some(key) = &baseline_key
+            && state.saved != state.known
+        {
             let mut tx = store::write_tx(&self.store.pool).await?;
             for (path, known) in &state.known {
-                if state.saved.get(path) == Some(known) { continue; }
+                if state.saved.get(path) == Some(known) {
+                    continue;
+                }
                 store::file_sync_baselines::save_on(
-                    &mut tx, organ_uid, key, &path.to_string_lossy(), &serde_json::to_string(known)?,
-                ).await?;
+                    &mut tx,
+                    organ_uid,
+                    key,
+                    &path.to_string_lossy(),
+                    &serde_json::to_string(known)?,
+                )
+                .await?;
             }
-            for path in state.saved.keys().filter(|path| !state.known.contains_key(*path)) {
-                store::sqlx::query("DELETE FROM file_sync_baseline WHERE organ_uid=? AND directory=? AND path=?")
-                    .bind(organ_uid).bind(key).bind(path.to_string_lossy().as_ref()).execute(&mut *tx).await?;
+            for path in state
+                .saved
+                .keys()
+                .filter(|path| !state.known.contains_key(*path))
+            {
+                store::sqlx::query(
+                    "DELETE FROM file_sync_baseline WHERE organ_uid=? AND directory=? AND path=?",
+                )
+                .bind(organ_uid)
+                .bind(key)
+                .bind(path.to_string_lossy().as_ref())
+                .execute(&mut *tx)
+                .await?;
             }
             tx.commit().await?;
             state.saved.clone_from(&state.known);
@@ -708,11 +722,17 @@ impl Engine {
         self.file_sync_conflicts
             .lock()
             .expect("file sync conflicts")
-            .insert(origin.unwrap_or(organ_uid).to_string(), report.conflicts.clone());
+            .insert(
+                origin.unwrap_or(organ_uid).to_string(),
+                report.conflicts.clone(),
+            );
         Ok(report)
     }
 
-    #[allow(clippy::too_many_arguments, reason = "File sync passes source identity, edit state, and write policy separately")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "File sync passes source identity, edit state, and write policy separately"
+    )]
     async fn apply_file_edits(
         &self,
         uid: &str,
@@ -1011,7 +1031,9 @@ impl Engine {
         origin: Option<&str>,
     ) -> Result<Vec<store::records::RecordRow>, EngineError> {
         let origin_filter = protein::Predicate::FileOriginEq(
-            origin.unwrap_or(nucleus::sync::PERSONAL_FILE_ORIGIN).to_owned(),
+            origin
+                .unwrap_or(nucleus::sync::PERSONAL_FILE_ORIGIN)
+                .to_owned(),
         );
         if let Some(uid) = config
             .and_then(|value| value.get("protein"))
@@ -1027,7 +1049,10 @@ impl Engine {
             )));
             return Ok(protein::select_records(&self.store, &query, None).await?);
         }
-        let mut filter = vec![origin_filter, protein::Predicate::OrganEq(organ_uid.to_string())];
+        let mut filter = vec![
+            origin_filter,
+            protein::Predicate::OrganEq(organ_uid.to_string()),
+        ];
         if let Some(extra) = configured_filter(config) {
             filter.push(extra);
         }
@@ -1245,9 +1270,7 @@ impl Engine {
             let Some(uid) = mention.uid else {
                 continue;
             };
-            if !pending.contains(&uid)
-                && !store::records::exists(&self.store.pool, &uid).await?
-            {
+            if !pending.contains(&uid) && !store::records::exists(&self.store.pool, &uid).await? {
                 return Ok(Err(format!(
                     "[[{}|{uid}]] in the body points at no Record here — a link is its uid, \
                      never its title, so nothing was retargeted by name",
@@ -1325,13 +1348,22 @@ fn configured_formats(config: Option<&serde_json::Value>) -> Vec<FileFormat> {
     out
 }
 
-async fn scan_disk(dir: &Path, extension: &'static str, recursive: bool) -> Result<HashMap<PathBuf, String>, EngineError> {
+async fn scan_disk(
+    dir: &Path,
+    extension: &'static str,
+    recursive: bool,
+) -> Result<HashMap<PathBuf, String>, EngineError> {
     let root = dir.to_owned();
-    tokio::task::spawn_blocking(move || read_directory(root, extension, recursive)).await
+    tokio::task::spawn_blocking(move || read_directory(root, extension, recursive))
+        .await
         .map_err(|error| std::io::Error::other(error.to_string()))?
 }
 
-fn read_directory(root: PathBuf, extension: &str, recursive: bool) -> Result<HashMap<PathBuf, String>, EngineError> {
+fn read_directory(
+    root: PathBuf,
+    extension: &str,
+    recursive: bool,
+) -> Result<HashMap<PathBuf, String>, EngineError> {
     let mut out = HashMap::new();
     let mut pending = vec![root];
     while let Some(directory) = pending.pop() {
@@ -1341,7 +1373,8 @@ fn read_directory(root: PathBuf, extension: &str, recursive: bool) -> Result<Has
             let path = entry.path();
             if recursive && kind.is_dir() {
                 pending.push(path);
-            } else if kind.is_file() && path.extension().and_then(|e| e.to_str()) == Some(extension) {
+            } else if kind.is_file() && path.extension().and_then(|e| e.to_str()) == Some(extension)
+            {
                 let body = std::fs::read_to_string(&path)?;
                 out.insert(path, body);
             }
@@ -1408,15 +1441,29 @@ pub fn spawn_watch(
     organ_uid: String,
     interval: std::time::Duration,
 ) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(watch::run(engine, dir, organ_uid, interval, None, std::future::pending::<()>()))
+    tokio::spawn(watch::run(
+        engine,
+        dir,
+        organ_uid,
+        interval,
+        None,
+        std::future::pending::<()>(),
+    ))
 }
 
 pub const DEFAULT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
-pub fn default_interval_secs() -> u64 { DEFAULT_INTERVAL.as_secs() }
+pub fn default_interval_secs() -> u64 {
+    DEFAULT_INTERVAL.as_secs()
+}
 
 fn configured_interval(config: &serde_json::Value) -> std::time::Duration {
-    std::time::Duration::from_secs(config["interval_secs"].as_u64().unwrap_or_else(default_interval_secs).clamp(1, 86400))
+    std::time::Duration::from_secs(
+        config["interval_secs"]
+            .as_u64()
+            .unwrap_or_else(default_interval_secs)
+            .clamp(1, 86400),
+    )
 }
 
 pub async fn spawn_configured_watchers(
@@ -1439,7 +1486,8 @@ fn desired_watch(config: Option<serde_json::Value>) -> Option<(PathBuf, std::tim
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let path = config.get("path").and_then(|v| v.as_str()).unwrap_or("");
-    (enabled && !path.trim().is_empty()).then(|| (PathBuf::from(path), configured_interval(&config)))
+    (enabled && !path.trim().is_empty())
+        .then(|| (PathBuf::from(path), configured_interval(&config)))
 }
 
 fn configured_filter(config: Option<&serde_json::Value>) -> Option<protein::Predicate> {
@@ -1486,9 +1534,12 @@ async fn reconcile_one(
     organ_uid: &str,
     running: &mut HashMap<String, OrganWatch>,
 ) -> Result<(), EngineError> {
-    let config = store::records::get_extension(&engine.store.pool, organ_uid, "lince.file_sync").await?;
+    let config =
+        store::records::get_extension(&engine.store.pool, organ_uid, "lince.file_sync").await?;
     let desired = desired_watch(config);
-    if running.get(organ_uid).is_some_and(|worker| Some(&worker.settings) == desired.as_ref() && !worker.task.is_finished()) {
+    if running.get(organ_uid).is_some_and(|worker| {
+        Some(&worker.settings) == desired.as_ref() && !worker.task.is_finished()
+    }) {
         return Ok(());
     }
     if let Some(worker) = running.remove(organ_uid) {
@@ -1496,8 +1547,22 @@ async fn reconcile_one(
     }
     if let Some(settings) = desired {
         let (stop, stopped) = tokio::sync::oneshot::channel();
-        let task = tokio::spawn(watch::run(engine.clone(), settings.0.clone(), organ_uid.to_owned(), settings.1, None, stopped));
-        running.insert(organ_uid.to_owned(), OrganWatch { settings, stop, task });
+        let task = tokio::spawn(watch::run(
+            engine.clone(),
+            settings.0.clone(),
+            organ_uid.to_owned(),
+            settings.1,
+            None,
+            stopped,
+        ));
+        running.insert(
+            organ_uid.to_owned(),
+            OrganWatch {
+                settings,
+                stop,
+                task,
+            },
+        );
     }
     Ok(())
 }
@@ -1505,8 +1570,10 @@ async fn reconcile_one(
 async fn configured_organs(engine: &Engine) -> Result<Vec<(String, String)>, EngineError> {
     Ok(store::sqlx::query_as(
         "SELECT e.record_uid, e.fds FROM record_extension e JOIN record r ON r.uid=e.record_uid
-         WHERE e.namespace='lince.file_sync' AND r.kind='organ' AND r.deleted_at IS NULL"
-    ).fetch_all(&engine.store.pool).await?)
+         WHERE e.namespace='lince.file_sync' AND r.kind='organ' AND r.deleted_at IS NULL",
+    )
+    .fetch_all(&engine.store.pool)
+    .await?)
 }
 
 async fn reconcile_all(

@@ -78,10 +78,23 @@ pub struct Patch {
 /// A change of a result's membership: operations, never whole lists (`02b` §4.2).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ListOp {
-    Insert { at: u32, key: RowKey, row: Option<Box<Row>> },
-    Remove { at: u32 },
-    Move { from: u32, to: u32 },
-    Splice { at: u32, remove: u32, insert: Arc<[RowKey]> },
+    Insert {
+        at: u32,
+        key: RowKey,
+        row: Option<Box<Row>>,
+    },
+    Remove {
+        at: u32,
+    },
+    Move {
+        from: u32,
+        to: u32,
+    },
+    Splice {
+        at: u32,
+        remove: u32,
+        insert: Arc<[RowKey]>,
+    },
 }
 
 /// The first answer of a subscription, or a resynchronisation.
@@ -174,23 +187,52 @@ impl Progress {
 pub enum Receipt {
     /// The edit is in the journal (saved locally); its applied result follows.
     MutationJournaled { id: MutationId },
-    Mutation { id: MutationId, result: Result<MutationOk, Arc<str>> },
+    Mutation {
+        id: MutationId,
+        result: Result<MutationOk, Arc<str>>,
+    },
     /// Text operations of a session are on disk up to `through`.
-    Journaled { record: RecordId, field: FieldId, through: u64 },
+    Journaled {
+        record: RecordId,
+        field: FieldId,
+        through: u64,
+    },
     /// ... and on every replica.
-    Synced { record: RecordId, field: FieldId, through: u64 },
+    Synced {
+        record: RecordId,
+        field: FieldId,
+        through: u64,
+    },
     /// The Cell could not save this batch of text operations.
-    TextFailed { record: RecordId, field: FieldId, through: u64, reason: Arc<str> },
+    TextFailed {
+        record: RecordId,
+        field: FieldId,
+        through: u64,
+        reason: Arc<str>,
+    },
     /// The latest draft of a session, before which input is held (R19).
-    Draft { record: RecordId, field: FieldId, text: Arc<str> },
+    Draft {
+        record: RecordId,
+        field: FieldId,
+        text: Arc<str>,
+    },
     /// What became of a file save.
-    Saved { id: MutationId, outcome: SaveOutcome },
+    Saved {
+        id: MutationId,
+        outcome: SaveOutcome,
+    },
     /// A run ([`Request::Run`]) finished, with its reply, or failed with why. An action can
     /// answer with data this way too: its receipt is then accepted with the reply (C-122).
-    Done { id: MutationId, result: Result<Option<Reply>, Arc<str>> },
+    Done {
+        id: MutationId,
+        result: Result<Option<Reply>, Arc<str>>,
+    },
     /// A run ended by Stop before it finished, with what it had when the work keeps a partial
     /// result (a simulation's report so far).
-    Stopped { id: MutationId, partial: Option<Reply> },
+    Stopped {
+        id: MutationId,
+        partial: Option<Reply>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -214,26 +256,50 @@ pub struct RemoteOp {
 #[non_exhaustive]
 pub enum Body {
     Receipt(Receipt),
-    TextOps { record: RecordId, field: FieldId, ops: Arc<[RemoteOp]> },
+    TextOps {
+        record: RecordId,
+        field: FieldId,
+        ops: Arc<[RemoteOp]>,
+    },
     /// The marks other editing sessions hold in a text now, as bytes of the text the messages
     /// before this one made: the whole list, replacing the one before (an empty list clears
     /// them). Sent in the order of [`Body::TextOps`], so a list always follows the remote text
     /// it was measured in (`remote_cursors`).
-    RemoteCursors { record: RecordId, field: FieldId, cursors: Arc<[crate::remote_cursors::RemoteCursor]> },
+    RemoteCursors {
+        record: RecordId,
+        field: FieldId,
+        cursors: Arc<[crate::remote_cursors::RemoteCursor]>,
+    },
     Snapshot(Box<Snapshot>),
     Delta(Box<Delta>),
     /// Latest-only: the title of a dormant item's Record.
-    Summary { record: RecordId, title: Arc<str>, rev: u64 },
+    Summary {
+        record: RecordId,
+        title: Arc<str>,
+        rev: u64,
+    },
     /// The backend closed a subscription (permissions revoked, logged out).
-    Closed { sub: SubId, reason: Arc<str> },
+    Closed {
+        sub: SubId,
+        reason: Arc<str>,
+    },
     /// The groups of a subscription's result, replaced whole, sent with the snapshot or delta
     /// that changed them (the backend arranges; Content groups itself only without one).
-    Groups { sub: SubId, groups: Arc<Groups> },
+    Groups {
+        sub: SubId,
+        groups: Arc<Groups>,
+    },
     /// The bytes of a resource Content asked for ([`Request::Fetch`]), shared, or why not.
-    Fetched { id: FetchId, result: Result<Arc<[u8]>, Arc<str>> },
+    Fetched {
+        id: FetchId,
+        result: Result<Arc<[u8]>, Arc<str>>,
+    },
     /// Latest-only (lane 3): how far run `id` got. The Program sends at most one a display
     /// period for each run (C-122).
-    Progress { id: MutationId, progress: Progress },
+    Progress {
+        id: MutationId,
+        progress: Progress,
+    },
 }
 
 /// A message with the emit order the backend assigned (lanes 1 and 2 share it, B2).
@@ -266,47 +332,109 @@ pub struct PlanarTransition {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Request {
-    Subscribe { sub: SubId, query: Arc<str>, demand: SubDemand },
-    SetDemand { sub: SubId, demand: SubDemand },
-    Unsubscribe { sub: SubId },
-    Resync { sub: SubId },
-    Mutate { id: MutationId, record: RecordId, field: FieldId, value: Value, base_rev: u64 },
+    Subscribe {
+        sub: SubId,
+        query: Arc<str>,
+        demand: SubDemand,
+    },
+    SetDemand {
+        sub: SubId,
+        demand: SubDemand,
+    },
+    Unsubscribe {
+        sub: SubId,
+    },
+    Resync {
+        sub: SubId,
+    },
+    Mutate {
+        id: MutationId,
+        record: RecordId,
+        field: FieldId,
+        value: Value,
+        base_rev: u64,
+    },
     /// One edit of an Area's rule (`05f` §8: quantity and concepts in one edit): the quantity
     /// change was already applied as an overlay under the same id.
-    Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64, planar: Option<PlanarTransition> },
-    TextOps { record: RecordId, field: FieldId, from: u64, ops: Arc<[crate::text::session::TextOp]> },
-    Summaries { records: Arc<[RecordId]>, watch: bool },
+    Change {
+        id: MutationId,
+        record: RecordId,
+        quantity: Option<(FieldId, Value)>,
+        assert: Arc<[String]>,
+        retract: Arc<[String]>,
+        assign: Arc<[String]>,
+        unassign: Arc<[String]>,
+        base_rev: u64,
+        planar: Option<PlanarTransition>,
+    },
+    TextOps {
+        record: RecordId,
+        field: FieldId,
+        from: u64,
+        ops: Arc<[crate::text::session::TextOp]>,
+    },
+    Summaries {
+        records: Arc<[RecordId]>,
+        watch: bool,
+    },
     /// A new Record with these values; its receipt carries the mutation id.
-    Create { id: MutationId, values: Vec<(FieldId, Value)> },
+    Create {
+        id: MutationId,
+        values: Vec<(FieldId, Value)>,
+    },
     /// Deletes a Record (`05y` §6 "Delete this Record": the Record, not only its card).
-    Delete { id: MutationId, record: RecordId },
+    Delete {
+        id: MutationId,
+        record: RecordId,
+    },
     /// What is not a field write (an assertion, a thread message, an ontology change, a call):
     /// an engine action as JSON, which the Program translates. Answered like a mutation, with
     /// the Record it made in the receipt.
-    Action { id: MutationId, record: Option<RecordId>, action: Arc<str> },
+    Action {
+        id: MutationId,
+        record: Option<RecordId>,
+        action: Arc<str>,
+    },
     /// The bytes of a resource a Record names (a stored file or blob, a URL), at most
     /// `max_bytes` (64 MiB local, 4 MiB remote: 01 §7.5). Answered with [`Body::Fetched`].
-    Fetch { id: FetchId, source: Arc<str>, max_bytes: u64 },
+    Fetch {
+        id: FetchId,
+        source: Arc<str>,
+        max_bytes: u64,
+    },
     /// What asked for it is gone: the answer is no longer wanted.
-    CancelFetch { id: FetchId },
+    CancelFetch {
+        id: FetchId,
+    },
     /// Replaces a file whole (`05u` #40). `target` is a file source as `Fetch` takes it
     /// (`files/<path>`, `file:<grant>`, `file:<grant>/<path>`: opaque text, never parsed and
     /// never a path of the machine). Written only if the file on disk still holds the bytes it
     /// was opened with: `expect` is their XXH3-64 (seed 0, [`file_stamp`]); `None` creates the file
     /// and is refused if it exists. At most 64 MiB. Answered with [`Receipt::Saved`].
-    SaveFile { id: MutationId, target: Arc<str>, bytes: Arc<[u8]>, expect: Option<u64> },
+    SaveFile {
+        id: MutationId,
+        target: Arc<str>,
+        bytes: Arc<[u8]>,
+        expect: Option<u64>,
+    },
     /// Long work the user can Stop (`02b` §5.1 `Run`, `02f` §15 "Background work"): a preview,
     /// an analysis, an import, a simulation, a reading. `spec` is the component's typed request as
     /// text (its contract with the Program, like an action's JSON), on `record` if it concerns
     /// one. The Program runs it off its own loop (never awaited in line, so a `Stop` is never
     /// queued behind it), sends [`Body::Progress`] at most once a display period, and ends it
     /// with [`Receipt::Done`] (a refusal may come as [`Receipt::Mutation`]'s error) (C-122).
-    Run { id: MutationId, record: Option<RecordId>, spec: Arc<str> },
+    Run {
+        id: MutationId,
+        record: Option<RecordId>,
+        spec: Arc<str>,
+    },
     /// The user pressed Stop, or what showed run `id` went away (`01`: anything the interface
     /// offers to Stop must stop quickly): the work ends at its next check, at most about 10 ms
     /// of work apart, and the Program answers [`Receipt::Stopped`] at once — or
     /// [`Receipt::Done`] if it finished first.
-    Stop { id: MutationId },
+    Stop {
+        id: MutationId,
+    },
 }
 
 /// Optional Program routing for native items attached to another Cell. The Program returns
@@ -315,7 +443,9 @@ pub type RouteRequest = dyn Fn(Option<&str>, Request) -> Option<Request>;
 pub struct CellRoute(pub std::rc::Rc<RouteRequest>);
 
 impl std::fmt::Debug for CellRoute {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("CellRoute") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CellRoute")
+    }
 }
 
 /// What became of a [`Request::SaveFile`].
@@ -390,18 +520,29 @@ pub struct BusEnds {
 
 impl std::fmt::Debug for BusEnds {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BusEnds").field("rx", &self.rx).finish_non_exhaustive()
+        f.debug_struct("BusEnds")
+            .field("rx", &self.rx)
+            .finish_non_exhaustive()
     }
 }
 
 /// A bus ring into Content: the producer's `Sender::send` never blocks and wakes Content's
 /// thread (the same wake its `UiEvent` ring uses). The Program makes it from
 /// `ContentEnds::wake` before moving the ends to Content's thread.
-pub fn bus_ring(wake: &Arc<lince_wire::Wake>, capacity: usize) -> (lince_wire::Sender<Envelope>, lince_wire::Receiver<Envelope>) {
+pub fn bus_ring(
+    wake: &Arc<lince_wire::Wake>,
+    capacity: usize,
+) -> (lince_wire::Sender<Envelope>, lince_wire::Receiver<Envelope>) {
     lince_wire::mailbox(capacity, Some(wake.clone()))
 }
 
 /// A ring of assistive-technology actions into Content, on Content's wake (like [`bus_ring`]).
-pub fn access_ring(wake: &Arc<lince_wire::Wake>, capacity: usize) -> (lince_wire::Sender<accesskit::ActionRequest>, lince_wire::Receiver<accesskit::ActionRequest>) {
+pub fn access_ring(
+    wake: &Arc<lince_wire::Wake>,
+    capacity: usize,
+) -> (
+    lince_wire::Sender<accesskit::ActionRequest>,
+    lince_wire::Receiver<accesskit::ActionRequest>,
+) {
     lince_wire::mailbox(capacity, Some(wake.clone()))
 }

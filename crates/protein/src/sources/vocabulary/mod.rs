@@ -35,6 +35,5 @@ async fn selected_family(
 }
 
 fn row_limit(limit: Option<usize>) -> usize {
-    // Catalogue limits are applied after admitting the first matching row.
     limit.unwrap_or(usize::MAX).max(1)
 }

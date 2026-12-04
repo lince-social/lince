@@ -45,7 +45,9 @@ fn take_id(w: &mut World) -> ItemId {
         let i = f.iter().position(|&(_, t)| t != now)?;
         Some(f.swap_remove(i).0)
     });
-    reused.or_else(|| w.alloc_item()).unwrap_or_else(screen::next_item)
+    reused
+        .or_else(|| w.alloc_item())
+        .unwrap_or_else(screen::next_item)
 }
 
 /// How a popup is shown.
@@ -78,20 +80,35 @@ fn listen(w: &mut World) {
 /// Opens a popup for control `anchor`: its item is declared and built now with `build`, and the
 /// Stage is asked to place it. `on_close` runs once when it closes, whatever closes it. `None`
 /// when the control is gone.
-pub fn open(w: &mut World, anchor: NodeIdx, def: PopupDef, build: Builder, on_close: Option<OnClose>) -> Option<ItemId> {
+pub fn open(
+    w: &mut World,
+    anchor: NodeIdx,
+    def: PopupDef,
+    build: Builder,
+    on_close: Option<OnClose>,
+) -> Option<ItemId> {
     listen(w);
     let anchor_item = w.rows.item[anchor as usize];
-    // A control inside an open popup keeps that popup and what is below it; anything else closes
-    // every open popup first.
-    let keep = OPEN.with(|o| o.borrow().iter().position(|p| p.popup == anchor_item).map_or(0, |i| i + 1));
+    let keep = OPEN.with(|o| {
+        o.borrow()
+            .iter()
+            .position(|p| p.popup == anchor_item)
+            .map_or(0, |i| i + 1)
+    });
     close_from(w, keep);
-    // Nothing is declared for a control that has no region (gone, or not laid out yet).
     w.region_of(anchor)?;
     let popup = take_id(w);
-    // Its placement, made by the Stage with no round trip and laid out at its size at once; the
-    // Stage moves it into the screen of its control's output when it places it there (workspace
-    // 0 only names a workspace that exists).
-    w.declare(popup, &def.title, build, DeclareAt { workspace: 0, pose: Pose::flat(0.0, 0.0), size: def.size, layer: def.layer });
+    w.declare(
+        popup,
+        &def.title,
+        build,
+        DeclareAt {
+            workspace: 0,
+            pose: Pose::flat(0.0, 0.0),
+            size: def.size,
+            layer: def.layer,
+        },
+    );
     w.build_item(popup);
     if !w.popup(popup, anchor, def.size, def.side, def.layer) {
         w.remove_item(popup);
@@ -99,7 +116,13 @@ pub fn open(w: &mut World, anchor: NodeIdx, def: PopupDef, build: Builder, on_cl
         FREE.with(|f| f.borrow_mut().push((popup, w.now_ns)));
         return None;
     }
-    OPEN.with(|o| o.borrow_mut().push(Open { popup, anchor_item, on_close }));
+    OPEN.with(|o| {
+        o.borrow_mut().push(Open {
+            popup,
+            anchor_item,
+            on_close,
+        })
+    });
     Some(popup)
 }
 
@@ -154,8 +177,6 @@ pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
         stack.extend(w.rows.children(n));
         wrap(w, n, &f, &wrapped);
     }
-    // A control made after this call is given the popup's `Escape` when the keyboard comes to
-    // it. The effect ends with the scope that called (the popup's rows, or the part that asked).
     let (f2, known) = (f.clone(), wrapped.clone());
     w.effect(move |w| {
         let Some(n) = w.focus_tracked() else { return };
@@ -165,13 +186,19 @@ pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
             }
         });
     });
-    // The item's root: the topmost row above `root` (a popup is still being built when this runs).
-    let Some(item) = w.rows.item.get(root as usize).copied() else { return };
+    let Some(item) = w.rows.item.get(root as usize).copied() else {
+        return;
+    };
     let mut item_root = root;
-    while let Some(p) = w.rows.parent.get(item_root as usize).copied().filter(|p| *p != item_root && w.rows.is_live(*p)) {
+    while let Some(p) = w
+        .rows
+        .parent
+        .get(item_root as usize)
+        .copied()
+        .filter(|p| *p != item_root && w.rows.is_live(*p))
+    {
         item_root = p;
     }
-    // Whoever built `root` going (the popup's rows, or the part that asked) ends it.
     let alive = Rc::new(Cell::new(true));
     let a = alive.clone();
     w.on_cleanup(move |_| a.set(false));
@@ -199,7 +226,9 @@ type Wrapped = Rc<RefCell<rustc_hash::FxHashMap<NodeIdx, KeyHandler>>>;
 /// Puts `Escape` → `f` before the own keys of control `n`, if it is focusable and does not carry
 /// it already.
 fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped) {
-    let Some(h) = w.rows.handlers.get_mut(&n) else { return };
+    let Some(h) = w.rows.handlers.get_mut(&n) else {
+        return;
+    };
     if !h.focusable {
         return;
     }

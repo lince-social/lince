@@ -6,11 +6,10 @@
 
 use bytemuck::{Pod, Zeroable};
 
-// The records other threads write, and the numbers they name, are part of the contract with
-// Content: they live in `lince-wire` and are re-exported here.
-pub use lince_wire::gpu::{BLOCK_PRIMS, BLOCK_SHIFT, FontInstGpu, GlyphInfo, Kind, MAX_BLOCKS, MAX_FONT_INST, NONE, Prim, Style, StyleId, premul_rgba8, prim_flags};
-
-// ── two transform levels ──────────────────────────────────────────────────────────────────────
+pub use lince_wire::gpu::{
+    BLOCK_PRIMS, BLOCK_SHIFT, FontInstGpu, GlyphInfo, Kind, MAX_BLOCKS, MAX_FONT_INST, NONE, Prim,
+    Style, StyleId, premul_rgba8, prim_flags,
+};
 
 /// Root transform: one per placement and per Stage-owned element. 80 bytes. Written only by the
 /// Stage, through the `roots` table.
@@ -61,7 +60,13 @@ impl InnerGpu {
     pub const IDENTITY_XF: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
     pub fn identity(root: u32) -> Self {
-        InnerGpu { xf: Self::IDENTITY_XF, opacity: 1.0, flags: 0, root, _pad: 0 }
+        InnerGpu {
+            xf: Self::IDENTITY_XF,
+            opacity: 1.0,
+            flags: 0,
+            root,
+            _pad: 0,
+        }
     }
 }
 
@@ -86,7 +91,14 @@ pub mod stage_prim_flags {
     pub const SCREEN_SIZED: u32 = 32;
 
     const _: () = assert!(
-        SCREEN_SIZED & (prim_flags::ROOT_DIRECT | prim_flags::OPAQUE | prim_flags::OVER_EFFECT | prim_flags::ARROW_A | prim_flags::ARROW_B) == 0 && SCREEN_SIZED < 128,
+        SCREEN_SIZED
+            & (prim_flags::ROOT_DIRECT
+                | prim_flags::OPAQUE
+                | prim_flags::OVER_EFFECT
+                | prim_flags::ARROW_A
+                | prim_flags::ARROW_B)
+            == 0
+            && SCREEN_SIZED < 128,
         "a bit of the seven no shared prim flag uses"
     );
 }
@@ -132,7 +144,14 @@ impl SurfaceGpu {
 
     /// A record naming texture `tex` of `size` with `levels` mip levels.
     pub fn new(tex: u32, flags: u32, size: [u32; 2], levels: u32, uv_xf: [f32; 6]) -> SurfaceGpu {
-        SurfaceGpu { tex: (tex & 0xFFFF) | (flags << 16), alpha: 1.0, size: (size[0] & 0xFFFF) | (size[1] << 16), levels: levels.max(1), uv_xf, _pad: [0; 2] }
+        SurfaceGpu {
+            tex: (tex & 0xFFFF) | (flags << 16),
+            alpha: 1.0,
+            size: (size[0] & 0xFFFF) | (size[1] << 16),
+            levels: levels.max(1),
+            uv_xf,
+            _pad: [0; 2],
+        }
     }
 
     /// The texture index, without the flags.
@@ -151,8 +170,6 @@ pub mod surface_flags {
     /// blend mode None (host-drm's H-25), whatever its alpha channel holds.
     pub const OPAQUE: u32 = 2;
 }
-
-// ── view uniform ──────────────────────────────────────────────────────────────────────────────
 
 /// One per view per frame, written into the frame's staging slice. 256 bytes.
 #[repr(C)]
@@ -212,8 +229,6 @@ pub mod view_flags {
     pub const PREVIEW_TEXT: u32 = 128;
 }
 
-// ── glyph tables ──────────────────────────────────────────────────────────────────────────────
-
 /// One rasterised glyph image in an atlas page. 16 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable, Default)]
@@ -238,8 +253,6 @@ impl RasterEntry {
 
 /// Sub-pixel bins per glyph in an exact raster set (C6.1).
 pub const EXACT_BINS: u32 = 4;
-
-// ── arena addressing ──────────────────────────────────────────────────────────────────────────
 
 /// A draw command: exactly `VkDrawIndirectCommand`. 16 bytes.
 #[repr(C)]
@@ -292,26 +305,46 @@ impl DrawCmd {
 
     #[inline]
     pub fn quads(block: u16, first: u32, count: u32) -> Self {
-        DrawCmd { vertex_count: 4, instance_count: count, first_vertex: 0, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+        DrawCmd {
+            vertex_count: 4,
+            instance_count: count,
+            first_vertex: 0,
+            first_instance: ((block as u32) << BLOCK_SHIFT) | first,
+        }
     }
 
     /// A run of the proxy stream: Stage-encoded boxes, drawn by the pipeline specialised to them
     /// (DR-30).
     #[inline]
     pub fn rects(block: u16, first: u32, count: u32) -> Self {
-        DrawCmd { vertex_count: 4, instance_count: count, first_vertex: CLASS_FIRST_RECTS, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+        DrawCmd {
+            vertex_count: 4,
+            instance_count: count,
+            first_vertex: CLASS_FIRST_RECTS,
+            first_instance: ((block as u32) << BLOCK_SHIFT) | first,
+        }
     }
 
     /// The Stage's edge stream: each Edge prim as its shaft and its head (DR-28).
     #[inline]
     pub fn edges(block: u16, first: u32, count: u32) -> Self {
-        DrawCmd { vertex_count: EDGE_STRIP_VERTICES, instance_count: count, first_vertex: EDGE_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+        DrawCmd {
+            vertex_count: EDGE_STRIP_VERTICES,
+            instance_count: count,
+            first_vertex: EDGE_STRIP_FIRST,
+            first_instance: ((block as u32) << BLOCK_SHIFT) | first,
+        }
     }
 
     /// The marks stream: each `Rect` as its border alone, in logical px of the output (DR-56).
     #[inline]
     pub fn rings(block: u16, first: u32, count: u32) -> Self {
-        DrawCmd { vertex_count: RING_STRIP_VERTICES, instance_count: count, first_vertex: RING_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+        DrawCmd {
+            vertex_count: RING_STRIP_VERTICES,
+            instance_count: count,
+            first_vertex: RING_STRIP_FIRST,
+            first_instance: ((block as u32) << BLOCK_SHIFT) | first,
+        }
     }
 }
 
@@ -339,6 +372,9 @@ mod tests {
         let c = DrawCmd::quads(3, 17, 5);
         assert_eq!(c.first_instance >> BLOCK_SHIFT, 3);
         assert_eq!(c.first_instance & (BLOCK_PRIMS - 1), 17);
-        assert_eq!((c.vertex_count, c.instance_count, c.first_vertex), (4, 5, 0));
+        assert_eq!(
+            (c.vertex_count, c.instance_count, c.first_vertex),
+            (4, 5, 0)
+        );
     }
 }

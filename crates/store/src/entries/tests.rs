@@ -41,8 +41,6 @@ async fn concurrent_captures_with_one_request_commit_once() -> Result<(), StoreE
         actor_uid: None,
     };
 
-    // Queue both attempts on the sole connection. With replay outside the
-    // transaction, both queued reads would finish before either write begins.
     let mut connection = pool.acquire().await?;
     let sequence: i64 = query_scalar("SELECT value FROM commit_sequence WHERE id = 1")
         .fetch_one(&mut *connection)

@@ -99,8 +99,6 @@ fn folder(pid: Pid) -> String {
     }
 }
 
-// Keep the workspace directory open throughout. Replacing an ancestor with a link
-// between read and rename cannot redirect either operation.
 fn directory(root: &Path, pid: Pid) -> io::Result<File> {
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut dir = openat(CWD, root, flags, Mode::empty())?;
@@ -288,8 +286,6 @@ fn finish(w: &mut World, pid: Pid, result: io::Result<Config>) {
             Config::inactive()
         }
     };
-    // The file is authoritative. The scene also keeps the physics setting for
-    // its other consumers and for scenes created before workspace files existed.
     if workspace.physics != config.physics.enabled {
         workspace.physics = config.physics.enabled;
         sh.adder.record(vec![SceneOp::SetWorkspace {
@@ -353,16 +349,10 @@ impl lince_insight::influence::Rules for Report {
         _: u8,
         _: lince_wire::ItemId,
     ) -> Option<std::rc::Rc<lince_insight::influence::Evaluation>> {
-        // No evaluation has been delivered until the Stage publishes DynContentEvent::Influence.
         None
     }
 
-    fn change(
-        &self,
-        w: &mut World,
-        canvas: u8,
-        change: lince_insight::influence::RuleChange,
-    ) {
+    fn change(&self, w: &mut World, canvas: u8, change: lince_insight::influence::RuleChange) {
         use lince_insight::influence::RuleChange;
         let Some(sh) = w.ext::<Shared>() else { return };
         let pid = sh
@@ -377,7 +367,6 @@ impl lince_insight::influence::Rules for Report {
             RuleChange::PauseWorkspace(value) => Change::Pause(value),
             RuleChange::MaxPending(value @ 1..=64) => Change::Pending(value as u8),
             RuleChange::MaxRepeats(value @ 2..=16) => Change::Repeats(value as u8),
-            // Area controls are only offered for an Area in a delivered evaluation.
             _ => return,
         };
         request(w, &sh, pid, change);

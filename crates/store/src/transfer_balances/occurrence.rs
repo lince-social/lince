@@ -85,7 +85,6 @@ impl Occurrences {
             let quantity: f64 = row.get("quantity");
             let occurrence = Occurrence {
                 uid: row.get("uid"),
-                // The former JSON projection represented non-finite quantities as null.
                 quantity: if quantity.is_finite() { quantity } else { 0.0 },
                 due: row.get("window_end"),
                 promise: row.get("promise_uid"),

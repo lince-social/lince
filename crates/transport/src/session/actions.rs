@@ -64,7 +64,6 @@ impl Session {
     /// Trusted local connections receive a challenge with signing disabled.
     pub async fn initialize_action_intent(&mut self) -> ServerMessage {
         if matches!(self.action_intent, ActionIntents::Pending) {
-            // Record the attempt before awaiting so even a cancelled attempt gets one challenge path.
             self.action_intent = ActionIntents::Unavailable;
             if let Some(subject) = self.subject.as_deref() {
                 self.action_intent = match self.engine.begin_action_intent_session(subject).await {

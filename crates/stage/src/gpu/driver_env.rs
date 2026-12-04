@@ -90,7 +90,10 @@ pub fn remove_from(cmd: &mut std::process::Command) {
 /// The settings in effect for this process's driver, for records: each variable the Stage
 /// knows with its value now (`None` when unset).
 pub fn in_effect() -> Vec<(&'static str, Option<String>)> {
-    SETTINGS.iter().map(|&(name, _)| (name, std::env::var(name).ok())).collect()
+    SETTINGS
+        .iter()
+        .map(|&(name, _)| (name, std::env::var(name).ok()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -99,20 +102,30 @@ mod tests {
 
     #[test]
     fn nothing_is_set_while_other_threads_run_and_a_launched_program_never_inherits_it() {
-        // A test binary has more than one thread: the environment is left alone.
-        let other = std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_millis(200)));
-        assert!(matches!(set_for_process(), Err(NotSet::Threads(Some(n))) if n > 1), "refused with threads");
+        let other =
+            std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_millis(200)));
+        assert!(
+            matches!(set_for_process(), Err(NotSet::Threads(Some(n))) if n > 1),
+            "refused with threads"
+        );
         other.join().expect("thread");
-        // As a process that set it would have: the variable, inherited by a program it launches
-        // (here given to the command, as inheritance would), is taken out of that program's
-        // environment; another of the user's variables is kept.
         let _ = SET.set(vec!["ANV_DEBUG"]);
-        assert_eq!(names(), ["ANV_DEBUG"], "what the Stage set, for spawners without a `Command`");
+        assert_eq!(
+            names(),
+            ["ANV_DEBUG"],
+            "what the Stage set, for spawners without a `Command`"
+        );
         let mut cmd = std::process::Command::new("/bin/sh");
-        cmd.args(["-c", "echo ${ANV_DEBUG-unset} ${OTHER-unset}"]).env("ANV_DEBUG", "no-slab").env("OTHER", "kept");
+        cmd.args(["-c", "echo ${ANV_DEBUG-unset} ${OTHER-unset}"])
+            .env("ANV_DEBUG", "no-slab")
+            .env("OTHER", "kept");
         remove_from(&mut cmd);
         let out = cmd.output().expect("a launched program");
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "unset kept", "the launched program's environment");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "unset kept",
+            "the launched program's environment"
+        );
         assert_eq!(in_effect().len(), SETTINGS.len());
     }
 }

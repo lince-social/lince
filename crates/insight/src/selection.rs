@@ -22,7 +22,11 @@ pub struct Selection {
 impl Selection {
     /// Made once, in the scope that outlives every page.
     pub fn install(w: &mut World) -> Rc<Selection> {
-        let s = Rc::new(Selection { items: w.signal(Vec::new()), edit: w.signal(false), hovered: w.signal(None) });
+        let s = Rc::new(Selection {
+            items: w.signal(Vec::new()),
+            edit: w.signal(false),
+            hovered: w.signal(None),
+        });
         let heard = s.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::Selection { items, .. } => w.set(heard.items, items.clone()),
@@ -33,8 +37,9 @@ impl Selection {
                 }
             }
             ShellEvent::Tooltip { item, on: true, .. } => w.set(heard.hovered, Some(*item)),
-            // Left: only if no other control was entered since.
-            ShellEvent::Tooltip { item, on: false, .. } => {
+            ShellEvent::Tooltip {
+                item, on: false, ..
+            } => {
                 if w.peek(heard.hovered).flatten() == Some(*item) {
                     w.set(heard.hovered, None);
                 }

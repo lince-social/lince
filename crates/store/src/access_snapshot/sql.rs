@@ -8,7 +8,6 @@ pub(super) struct BoundedSql {
     pub read: &'static str,
 }
 
-// Keep each row byte expression shared between preflight and payload queries.
 macro_rules! bounded_sql {
     ($from:literal, $bytes:expr, $columns:literal, $order:literal $(,)?) => {
         $crate::access_snapshot::sql::bounded_sql!($from, $bytes, $columns => $columns, $order)
@@ -39,7 +38,6 @@ macro_rules! bounded_sql {
     };
 }
 
-// SQLite measures text in bytes after the BLOB cast. NULL accounts for zero bytes.
 macro_rules! row_bytes {
     ($first:literal $(, $field:literal)* $(; $fixed:literal)? $(,)?) => {
         concat!(

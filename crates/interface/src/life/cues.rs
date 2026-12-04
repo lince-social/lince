@@ -25,11 +25,17 @@ const VIEW: &str = "cues";
 pub fn install(life: &Life) {
     life.set_speech(Speech {
         speak: Rc::new(|w: &mut World, text: &str, _voice: &str, _volume: u8| {
-            let command = Command { owner: OWNER.into(), view: VIEW.into(), microphone: None, speaker: None, op: Operation::Read { text: text.into() } };
-            let body = serde_json::to_string(&command).map_err(|e| Arc::<str>::from(e.to_string()))?;
+            let command = Command {
+                owner: OWNER.into(),
+                view: VIEW.into(),
+                microphone: None,
+                speaker: None,
+                op: Operation::Read { text: text.into() },
+            };
+            let body =
+                serde_json::to_string(&command).map_err(|e| Arc::<str>::from(e.to_string()))?;
             Ok(w.run(None, None, &format!("{INPUT}{body}")))
         }),
-        // The Cell has one voice: nothing to choose from besides it.
         voices: Rc::new(|_: &mut World| Ok(Vec::new())),
     });
 }

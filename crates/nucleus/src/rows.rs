@@ -66,10 +66,18 @@ impl Row {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ListOp {
-    Insert { at: u32, key: RowKey },
-    Remove { at: u32 },
+    Insert {
+        at: u32,
+        key: RowKey,
+    },
+    Remove {
+        at: u32,
+    },
     /// Remove the key at `from`, then insert it at `to`.
-    Move { from: u32, to: u32 },
+    Move {
+        from: u32,
+        to: u32,
+    },
     /// Remove `remove` keys at `at`, then insert `insert` there. A whole reorder
     /// is sent as one splice of the entire list.
     Splice {

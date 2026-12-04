@@ -78,7 +78,6 @@ pub fn reading_page(text: &str, page: usize, char_limit: usize) -> (&str, bool) 
                 break;
             }
         }
-        // The end comes from a complete scalar in `remaining`.
         let (part, next) = remaining.split_at(end);
         if index == page {
             return (part, !next.is_empty());
@@ -108,7 +107,6 @@ pub fn truncate<'a>(text: &'a str, width: f32, measure: impl Fn(&str) -> f32) ->
         .collect();
     let mut low = 0;
     let mut high = boundaries.len();
-    // Low is an index into the nonempty boundary list. High is exclusive.
     while low + 1 < high {
         let middle = low.midpoint(high);
         if measure(&text[..boundaries[middle]]) <= remaining {

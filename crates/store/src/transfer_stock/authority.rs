@@ -69,7 +69,6 @@ pub(super) async fn require_only_writer(
     .fetch_all(connection)
     .await?;
     for (payload, expiry) in history {
-        // Keep considering a historical grant when its expiry cannot be parsed.
         if DateTime::parse_from_rfc3339(&expiry).is_ok_and(|expiry| expiry <= now()) {
             continue;
         }

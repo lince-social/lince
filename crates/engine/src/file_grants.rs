@@ -311,21 +311,30 @@ impl FileGrants {
         kept: bool,
     ) -> Result<GrantToken, EngineError> {
         let canonical = match mode {
-            // A file to create: its folder resolved, its own name free.
             Mode::Create => new_file(path, scope)?,
             Mode::Read | Mode::ReadWrite => {
                 let canonical = path.canonicalize().map_err(unreadable)?;
                 let metadata = std::fs::metadata(&canonical).map_err(unreadable)?;
                 match scope {
-                    Scope::File if !metadata.is_file() => return Err(refused("This is not a file")),
-                    Scope::Folder if !metadata.is_dir() => return Err(refused("This is not a folder")),
+                    Scope::File if !metadata.is_file() => {
+                        return Err(refused("This is not a file"));
+                    }
+                    Scope::Folder if !metadata.is_dir() => {
+                        return Err(refused("This is not a folder"));
+                    }
                     Scope::File | Scope::Folder => {}
                 }
                 canonical
             }
         };
         let token = GrantToken::random()?;
-        let grant = Grant { path: canonical, mode, scope, origin, kept };
+        let grant = Grant {
+            path: canonical,
+            mode,
+            scope,
+            origin,
+            kept,
+        };
         self.inner
             .grants
             .lock()
@@ -351,25 +360,40 @@ impl FileGrants {
         origin: Origin,
     ) -> Result<(), EngineError> {
         let canonical = match mode {
-            // Still to create: its name must still be free. Once its save made the file, the
-            // Program keeps it as read-write ([`FileGrants::set_on_created`]).
             Mode::Create => new_file(path, scope)?,
             Mode::Read | Mode::ReadWrite => {
                 let canonical = path.canonicalize().map_err(unreadable)?;
                 let metadata = std::fs::metadata(&canonical).map_err(unreadable)?;
                 match scope {
-                    Scope::File if !metadata.is_file() => return Err(refused("This is not a file")),
-                    Scope::Folder if !metadata.is_dir() => return Err(refused("This is not a folder")),
+                    Scope::File if !metadata.is_file() => {
+                        return Err(refused("This is not a file"));
+                    }
+                    Scope::Folder if !metadata.is_dir() => {
+                        return Err(refused("This is not a folder"));
+                    }
                     Scope::File | Scope::Folder => {}
                 }
                 canonical
             }
         };
-        let mut grants = self.inner.grants.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut grants = self
+            .inner
+            .grants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if grants.contains_key(&token) {
             return Err(refused("This file grant is already in use"));
         }
-        grants.insert(token, Grant { path: canonical, mode, scope, origin, kept: true });
+        grants.insert(
+            token,
+            Grant {
+                path: canonical,
+                mode,
+                scope,
+                origin,
+                kept: true,
+            },
+        );
         Ok(())
     }
 
@@ -377,7 +401,12 @@ impl FileGrants {
     /// read-write from then on): the Program keeps that grant's record read-write, so a restart
     /// restores it with its file. Runs on the saving thread, after the save.
     pub fn set_on_created(&self, f: impl Fn(GrantToken) + Send + Sync + 'static) {
-        *self.inner.on_created.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(f));
+        *self
+            .inner
+            .on_created
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(f));
     }
 
     /// Withdraws a grant; later requests through its token are refused. False if it was unknown.
@@ -412,26 +441,31 @@ impl FileGrants {
                 if create {
                     std::fs::create_dir_all(&files).map_err(unreadable)?;
                 }
-                // Wherever `files` leads (it may be a link to another disk): the root is where.
                 let path = files.canonicalize().map_err(unreadable)?;
-                Ok(Root { path, mode: Mode::ReadWrite, scope: Scope::Folder })
+                Ok(Root {
+                    path,
+                    mode: Mode::ReadWrite,
+                    scope: Scope::Folder,
+                })
             }
             Place::Granted(token) => {
                 let grant = self.grant(token).ok_or_else(|| refused(UNKNOWN))?;
-                // A granted folder must still be itself: not replaced by a link to elsewhere.
                 if grant.scope == Scope::Folder
                     && grant.path.canonicalize().map_err(unreadable)? != grant.path
                 {
                     return Err(refused(OUTSIDE));
                 }
-                Ok(Root { path: grant.path, mode: grant.mode, scope: grant.scope })
+                Ok(Root {
+                    path: grant.path,
+                    mode: grant.mode,
+                    scope: grant.scope,
+                })
             }
         }
     }
 
     /// The file a read of `path` inside `root` opens, resolved and inside the grant.
     fn resolve_read(root: &Root, path: &str) -> Result<PathBuf, EngineError> {
-        // A file still to be created is not there to read, whatever may lie at its name.
         if root.mode == Mode::Create {
             return Err(refused(NOT_FOUND));
         }
@@ -443,26 +477,39 @@ impl FileGrants {
             }
             Scope::File => return Err(refused("A granted file has no path inside it")),
             Scope::Folder => {
-                let resolved = root.path.join(inside(path)?).canonicalize().map_err(unreadable)?;
+                let resolved = root
+                    .path
+                    .join(inside(path)?)
+                    .canonicalize()
+                    .map_err(unreadable)?;
                 let within = resolved.starts_with(&root.path) && resolved != root.path;
                 (resolved, within)
             }
         };
-        if within { Ok(resolved) } else { Err(refused(OUTSIDE)) }
+        if within {
+            Ok(resolved)
+        } else {
+            Err(refused(OUTSIDE))
+        }
     }
 
     /// Where a save of `path` inside `root` writes, resolved and inside the grant: an existing
     /// file through its links, a new one in its (existing) folder.
     fn resolve_write(root: &Root, path: &str) -> Result<Target, EngineError> {
         if root.mode == Mode::Create {
-            // Its one name, in its folder as it was resolved: not a folder replaced by a link.
-            let (Some(folder), Some(name), true) = (root.path.parent(), root.path.file_name(), path.is_empty()) else {
+            let (Some(folder), Some(name), true) =
+                (root.path.parent(), root.path.file_name(), path.is_empty())
+            else {
                 return Err(refused(OUTSIDE));
             };
             if folder.canonicalize().map_err(unreadable)? != folder {
                 return Err(refused(OUTSIDE));
             }
-            return Ok(Target { folder: folder.to_path_buf(), name: name.to_os_string(), path: root.path.clone() });
+            return Ok(Target {
+                folder: folder.to_path_buf(),
+                name: name.to_os_string(),
+                path: root.path.clone(),
+            });
         }
         if root.mode != Mode::ReadWrite {
             return Err(refused("This file was granted for reading only"));
@@ -478,9 +525,9 @@ impl FileGrants {
                 let (Some(folder), Some(name)) = (candidate.parent(), candidate.file_name()) else {
                     return Err(refused(OUTSIDE));
                 };
-                let folder = folder
-                    .canonicalize()
-                    .map_err(|error| refused(format!("The folder to save in cannot be used: {error}")))?;
+                let folder = folder.canonicalize().map_err(|error| {
+                    refused(format!("The folder to save in cannot be used: {error}"))
+                })?;
                 folder.join(name)
             }
             Err(error) => return Err(unreadable(error)),
@@ -489,10 +536,15 @@ impl FileGrants {
             Scope::File => resolved == root.path,
             Scope::Folder => resolved.starts_with(&root.path) && resolved != root.path,
         };
-        let (Some(folder), Some(name), true) = (resolved.parent(), resolved.file_name(), within) else {
+        let (Some(folder), Some(name), true) = (resolved.parent(), resolved.file_name(), within)
+        else {
             return Err(refused(OUTSIDE));
         };
-        Ok(Target { folder: folder.to_path_buf(), name: name.to_os_string(), path: resolved })
+        Ok(Target {
+            folder: folder.to_path_buf(),
+            name: name.to_os_string(),
+            path: resolved,
+        })
     }
 
     /// Reads a file source, at most `limit` bytes. Blocking.
@@ -520,9 +572,17 @@ impl FileGrants {
 
     /// Replaces a file source whole with `bytes`, if the file on disk hashes to `expect` (`None`:
     /// creates it, refused if it exists). Blocking: it writes and flushes.
-    pub(crate) fn save_blocking(&self, source: &str, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
+    pub(crate) fn save_blocking(
+        &self,
+        source: &str,
+        bytes: &[u8],
+        expect: Option<u64>,
+    ) -> SaveOutcome {
         if bytes.len() as u64 > FILE_LIMIT {
-            return SaveOutcome::Refused(format!("The file is larger than {} MiB", FILE_LIMIT >> 20));
+            return SaveOutcome::Refused(format!(
+                "The file is larger than {} MiB",
+                FILE_LIMIT >> 20
+            ));
         }
         let target = place(source).and_then(|(place, path)| {
             let root = self.root(place, true)?;
@@ -541,10 +601,13 @@ impl FileGrants {
             return SaveOutcome::Refused("The file has not been created yet".into());
         }
         let outcome = create_exclusive(&target, bytes);
-        // Made: from now on the grant is read-write for that one file, and the Program hears it.
         if let (SaveOutcome::Accepted { .. }, Place::Granted(token)) = (&outcome, place) {
             let made = {
-                let mut grants = self.inner.grants.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut grants = self
+                    .inner
+                    .grants
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
                 match grants.get_mut(&token) {
                     Some(grant) if grant.mode == Mode::Create => {
                         grant.mode = Mode::ReadWrite;
@@ -553,7 +616,13 @@ impl FileGrants {
                     _ => false,
                 }
             };
-            let hook = self.inner.on_created.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let hook = self
+                .inner
+                .on_created
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
             if made && let Some(hook) = hook {
                 hook(token);
             }
@@ -563,7 +632,11 @@ impl FileGrants {
 
     /// The lock that orders saves of one file.
     fn save_turn(&self, path: &Path) -> Arc<Mutex<()>> {
-        let mut saving = self.inner.saving.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut saving = self
+            .inner
+            .saving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(turn) = saving.get(path).and_then(Weak::upgrade) {
             return turn;
         }
@@ -619,17 +692,23 @@ fn temporary(folder: &Path, name: &OsStr) -> io::Result<(PathBuf, File)> {
     let mut attempts = 0;
     loop {
         let mut random = [0u8; 6];
-        getrandom::fill(&mut random).map_err(|_| io::Error::other("Secure randomness unavailable"))?;
+        getrandom::fill(&mut random)
+            .map_err(|_| io::Error::other("Secure randomness unavailable"))?;
         let mut file_name = OsString::from(".");
         file_name.push(name);
         file_name.push(format!(
             ".lince-save-{}.tmp",
-            random.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+            random
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
         ));
         let path = folder.join(file_name);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => return Ok((path, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && attempts < 8 => attempts += 1,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && attempts < 8 => {
+                attempts += 1
+            }
             Err(error) => return Err(error),
         }
     }
@@ -637,7 +716,6 @@ fn temporary(folder: &Path, name: &OsStr) -> io::Result<(PathBuf, File)> {
 
 /// The save itself, under the file's turn.
 fn replace(target: &Target, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
-    // What is on disk now.
     let permissions = match open_existing(&target.path) {
         Ok(file) => {
             let metadata = match file.metadata() {
@@ -666,7 +744,6 @@ fn replace(target: &Target, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
         Err(error) if is_link_loop(&error) => return SaveOutcome::Refused(OUTSIDE.into()),
         Err(error) => return SaveOutcome::Failed(error.to_string()),
     };
-    // A temporary file beside it, written and flushed, with the file's permissions.
     let (temporary, mut file) = match temporary(&target.folder, &target.name) {
         Ok(created) => created,
         Err(error) => return SaveOutcome::Failed(error.to_string()),
@@ -680,21 +757,27 @@ fn replace(target: &Target, bytes: &[u8], expect: Option<u64>) -> SaveOutcome {
         let _ = std::fs::remove_file(&temporary);
         return SaveOutcome::Failed(error.to_string());
     }
-    // The rename made durable: the folder flushed. The file is replaced either way; a folder
-    // that cannot be flushed (rare: an I/O error) is reported, not undone.
     if let Err(error) = sync_folder(&target.folder) {
         tracing::warn!(%error, "A saved file's folder could not be flushed");
     }
-    SaveOutcome::Accepted { hash: content_hash(bytes) }
+    SaveOutcome::Accepted {
+        hash: content_hash(bytes),
+    }
 }
 
 /// A create-only grant's first save: the file made exclusively (`O_CREAT | O_EXCL`, so nothing
 /// that appeared at the name meanwhile — a file, a link, which is not followed — is touched),
 /// written and flushed, the folder flushed. A write that fails takes the new file away again.
 fn create_exclusive(target: &Target, bytes: &[u8]) -> SaveOutcome {
-    let mut file = match OpenOptions::new().write(true).create_new(true).open(&target.path) {
+    let mut file = match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target.path)
+    {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return SaveOutcome::Changed(EXISTS.into()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return SaveOutcome::Changed(EXISTS.into());
+        }
         Err(error) => return SaveOutcome::Failed(error.to_string()),
     };
     if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
@@ -706,7 +789,9 @@ fn create_exclusive(target: &Target, bytes: &[u8]) -> SaveOutcome {
     if let Err(error) = sync_folder(&target.folder) {
         tracing::warn!(%error, "A new file's folder could not be flushed");
     }
-    SaveOutcome::Accepted { hash: content_hash(bytes) }
+    SaveOutcome::Accepted {
+        hash: content_hash(bytes),
+    }
 }
 
 fn is_link_loop(error: &io::Error) -> bool {

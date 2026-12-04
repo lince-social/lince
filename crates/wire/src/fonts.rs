@@ -28,7 +28,9 @@ pub struct Face {
 
 /// The scripts the late face stands in for, as OpenType script tags: whoever shapes names its
 /// family as the fallback of each (the old theme's list for the CJK face).
-pub const LATE_SCRIPTS: &[[u8; 4]] = &[*b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh"];
+pub const LATE_SCRIPTS: &[[u8; 4]] = &[
+    *b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh",
+];
 
 /// Whether `c` is a character the late face is for: Hangul Jamo, the CJK blocks from the
 /// radicals to the unified ideographs (kana, bopomofo and CJK punctuation between them), Hangul
@@ -74,7 +76,10 @@ impl FontDb {
     /// Adds a face; returns its id. Only while the database is being built: the late face's id
     /// is the one after the last face added.
     pub fn push(&mut self, face: Face) -> FaceId {
-        debug_assert!(self.late.get().is_none(), "a face added after the late face was set");
+        debug_assert!(
+            self.late.get().is_none(),
+            "a face added after the late face was set"
+        );
         self.faces.push(face);
         (self.faces.len() - 1) as FaceId
     }
@@ -109,15 +114,32 @@ mod tests {
     use super::*;
 
     fn face(upem: u16) -> Face {
-        Face { data: Arc::new(Vec::new()), index: 0, units_per_em: upem }
+        Face {
+            data: Arc::new(Vec::new()),
+            index: 0,
+            units_per_em: upem,
+        }
     }
 
     #[test]
     fn only_text_with_the_late_faces_characters_needs_it() {
-        for text in ["", "plain", "São Paulo, αβγ, Привет", "→ ✓ €", "\u{0E01}\u{0E32}"] {
+        for text in [
+            "",
+            "plain",
+            "São Paulo, αβγ, Привет",
+            "→ ✓ €",
+            "\u{0E01}\u{0E32}",
+        ] {
             assert!(!needs_late_face(text), "{text}");
         }
-        for text in ["日本語", "a かな b", "한국어", "ｆｕｌｌ", "x\u{3001}y", "\u{20000}"] {
+        for text in [
+            "日本語",
+            "a かな b",
+            "한국어",
+            "ｆｕｌｌ",
+            "x\u{3001}y",
+            "\u{20000}",
+        ] {
             assert!(needs_late_face(text), "{text}");
         }
     }
@@ -133,7 +155,14 @@ mod tests {
         assert!(db.set_late(face(1024)));
         assert!(!db.set_late(face(500)), "the first face stays");
         assert_eq!(db.face(2).map(|f| f.units_per_em), Some(1024));
-        assert_eq!(copy.face(2).map(|f| f.units_per_em), Some(1024), "a clone made before sees it");
-        assert_eq!((db.face(1).map(|f| f.units_per_em), db.face(3).is_none()), (Some(2048), true));
+        assert_eq!(
+            copy.face(2).map(|f| f.units_per_em),
+            Some(1024),
+            "a clone made before sees it"
+        );
+        assert_eq!(
+            (db.face(1).map(|f| f.units_per_em), db.face(3).is_none()),
+            (Some(2048), true)
+        );
     }
 }

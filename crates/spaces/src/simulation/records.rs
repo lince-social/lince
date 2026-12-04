@@ -1,5 +1,11 @@
-use super::{Castle, Command, PREFIX, Operation as Op, editing::text, sections::entry};
-use lince_content::{reactive::RtExt, rows::{NodeIdx, Role, Semantics}, runs::RunState, style::{LayoutStyle, Sizing}, world::{FieldBinding, World}};
+use super::{Castle, Command, Operation as Op, PREFIX, editing::text, sections::entry};
+use lince_content::{
+    reactive::RtExt,
+    rows::{NodeIdx, Role, Semantics},
+    runs::RunState,
+    style::{LayoutStyle, Sizing},
+    world::{FieldBinding, World},
+};
 use lince_controls::look;
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -10,7 +16,14 @@ const WIDTH: f32 = 460.;
 /// The captured value shown before "Show full captured value".
 const PREVIEW: usize = 512;
 /// The fields a change edits, in the old order: the button, the captured key.
-const FIELDS: [(&str, &str); 6] = [("Title", "head"), ("Description", "body"), ("Quantity", "quantity"), ("Appointment", "work"), ("Slug", "slug"), ("Relation", "assertions")];
+const FIELDS: [(&str, &str); 6] = [
+    ("Title", "head"),
+    ("Description", "body"),
+    ("Quantity", "quantity"),
+    ("Appointment", "work"),
+    ("Slug", "slug"),
+    ("Relation", "assertions"),
+];
 
 /// The old Record changes form (`records_ui::Form`): the field chosen, the change being updated
 /// (none: a new one), and what its editors hold.
@@ -32,13 +45,30 @@ pub(super) struct RecordForm {
 }
 impl Default for RecordForm {
     fn default() -> Self {
-        Self { field: 0, selected: None, value: String::new(), start: String::new(), due: String::new(), estimate: String::new(), predicate: "related".into(), object: String::new(), quantity: String::new(), unit: String::new(), after: "0".into(), horizon: "720".into(), expanded: false }
+        Self {
+            field: 0,
+            selected: None,
+            value: String::new(),
+            start: String::new(),
+            due: String::new(),
+            estimate: String::new(),
+            predicate: "related".into(),
+            object: String::new(),
+            quantity: String::new(),
+            unit: String::new(),
+            after: "0".into(),
+            horizon: "720".into(),
+            expanded: false,
+        }
     }
 }
 
 /// A number of hours as milliseconds (the old `milliseconds`).
 fn milliseconds(hours: &str) -> Result<u64, String> {
-    let h: f64 = hours.trim().parse().map_err(|_| "Choose a finite nonnegative number of hours".to_string())?;
+    let h: f64 = hours
+        .trim()
+        .parse()
+        .map_err(|_| "Choose a finite nonnegative number of hours".to_string())?;
     let ms = h * 3_600_000.;
     if !ms.is_finite() || ms < 0. || ms > i64::MAX as f64 {
         return Err("Choose a finite nonnegative number of hours".into());
@@ -49,7 +79,6 @@ fn milliseconds(hours: &str) -> Result<u64, String> {
 /// Milliseconds since 1970 as the old `to_rfc3339` wrote them (UTC).
 fn rfc3339(ms: i64) -> String {
     let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
-    // Civil from days (H. Hinnant).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -59,8 +88,17 @@ fn rfc3339(ms: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    let (h, mi, s, milli) = (rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000);
-    if milli == 0 { format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}+00:00") } else { format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{milli:03}+00:00") }
+    let (h, mi, s, milli) = (
+        rest / 3_600_000,
+        rest / 60_000 % 60,
+        rest / 1000 % 60,
+        rest % 1000,
+    );
+    if milli == 0 {
+        format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}+00:00")
+    } else {
+        format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{milli:03}+00:00")
+    }
 }
 
 impl Castle {
@@ -81,7 +119,10 @@ impl Castle {
         let work = &record["work"];
         form.start = text(&work["start"]);
         form.due = text(&work["due"]);
-        form.estimate = work["estimate_min"].as_f64().map(|v| v.to_string()).unwrap_or_default();
+        form.estimate = work["estimate_min"]
+            .as_f64()
+            .map(|v| v.to_string())
+            .unwrap_or_default();
         form.predicate = "related".into();
         form.object.clear();
         form.quantity.clear();
@@ -90,17 +131,45 @@ impl Castle {
 
     /// A captioned editor of the form: the 13 px caption beside a 460 wide editor in its own
     /// row (four lines for a description), kept in the form as it is typed.
-    fn record_input(self: &Rc<Self>, w: &mut World, parent: NodeIdx, name: &str, value: &str, lines: bool, keep: fn(&mut RecordForm, String)) {
+    fn record_input(
+        self: &Rc<Self>,
+        w: &mut World,
+        parent: NodeIdx,
+        name: &str,
+        value: &str,
+        lines: bool,
+        keep: fn(&mut RecordForm, String),
+    ) {
         let line = Castle::row(w, parent);
         if !lines {
             let c = self.clone();
-            self.line_editor(w, line, name, CAPTION, WIDTH, value, 65_536, move |_, v| keep(&mut c.record_form.borrow_mut(), v));
+            self.line_editor(w, line, name, CAPTION, WIDTH, value, 65_536, move |_, v| {
+                keep(&mut c.record_form.borrow_mut(), v)
+            });
             return;
         }
         look::label(w, line, CAPTION, look::INK, name);
         let height = 4. * super::controls::EDITOR_TEXT * 1.2 + 2. * super::controls::LINE_PAD;
-        let f = w.field(line, LayoutStyle::default().w(Sizing::Fixed(WIDTH)).h(Sizing::Fixed(height)).pad_xy(super::controls::LINE_PAD, 0.).clip(), Castle::editor_visual(), look::text(super::controls::EDITOR_TEXT, look::INK), FieldBinding::Local, true);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+        let f = w.field(
+            line,
+            LayoutStyle::default()
+                .w(Sizing::Fixed(WIDTH))
+                .h(Sizing::Fixed(height))
+                .pad_xy(super::controls::LINE_PAD, 0.)
+                .clip(),
+            Castle::editor_visual(),
+            look::text(super::controls::EDITOR_TEXT, look::INK),
+            FieldBinding::Local,
+            true,
+        );
+        w.semantics(
+            f,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(name.into()),
+                ..Default::default()
+            },
+        );
         if let Some(field) = w.fields.get_mut(&f) {
             field.field.max_chars = 262_144;
         }
@@ -109,7 +178,10 @@ impl Castle {
         }
         let c = self.clone();
         w.effect(move |w| {
-            let text = w.field_value(f).map(|(v, _)| v.to_string()).unwrap_or_default();
+            let text = w
+                .field_value(f)
+                .map(|(v, _)| v.to_string())
+                .unwrap_or_default();
             keep(&mut c.record_form.borrow_mut(), text);
         });
     }
@@ -123,45 +195,112 @@ impl Castle {
     pub(super) fn records(self: &Rc<Self>, w: &mut World, parent: NodeIdx, scenario: &Value) {
         let open = w.peek(self.records_open).unwrap_or(false);
         let c = self.clone();
-        Castle::button(w, parent, if open { "Hide Record changes" } else { "Record changes" }, move |w| w.set(c.records_open, !open));
+        Castle::button(
+            w,
+            parent,
+            if open {
+                "Hide Record changes"
+            } else {
+                "Record changes"
+            },
+            move |w| w.set(c.records_open, !open),
+        );
         if !open {
             return;
         }
         let record = self.draft.borrow().record.clone();
         let line = Castle::row(w, parent);
-        self.line_editor(w, line, "Record UID or slug", CAPTION, WIDTH, &record, 65_536, |c, v| c.draft.borrow_mut().record = v);
-        self.buttons(w, parent, &[("Capture Record from base", Op::Capture), ("Capture fresh current base", Op::Recapture)]);
+        self.line_editor(
+            w,
+            line,
+            "Record UID or slug",
+            CAPTION,
+            WIDTH,
+            &record,
+            65_536,
+            |c, v| c.draft.borrow_mut().record = v,
+        );
+        self.buttons(
+            w,
+            parent,
+            &[
+                ("Capture Record from base", Op::Capture),
+                ("Capture fresh current base", Op::Recapture),
+            ],
+        );
         let proposal = &scenario["proposal"];
         let Some(records) = proposal["records"].as_array() else {
-            look::label(w, parent, CAPTION, look::INK, "Capture a base to try edits without saving them to your live Records.");
+            look::label(
+                w,
+                parent,
+                CAPTION,
+                look::INK,
+                "Capture a base to try edits without saving them to your live Records.",
+            );
             return;
         };
-        // How the captured Records stand in the live Cell.
-        let selected = records.iter().filter_map(|r| Some((r["uid"].as_str()?.into(), r["revision"].as_i64()?))).collect();
+        let selected = records
+            .iter()
+            .filter_map(|r| Some((r["uid"].as_str()?.into(), r["revision"].as_i64()?)))
+            .collect();
         if let Ok(spec) = serde_json::to_string(&Command::Observe { records: selected }) {
             let id = w.run(Some(self.item), None, &format!("{PREFIX}{spec}"));
-            let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(CAPTION, look::INK), move |w| {
-                let Some(s) = w.run_state(id) else { return "Checking captured Records against the live Cell".into() };
-                if let RunState::Failed(reason) = s {
-                    return reason.clone();
-                }
-                s.progress().and_then(|p| p.note.clone()).unwrap_or_else(|| "Checking captured Records against the live Cell".into())
-            });
-            w.semantics(n, Semantics { role: Role::Label, name: Some("Original Record revisions".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            let n = w.bound_label(
+                parent,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(CAPTION, look::INK),
+                move |w| {
+                    let Some(s) = w.run_state(id) else {
+                        return "Checking captured Records against the live Cell".into();
+                    };
+                    if let RunState::Failed(reason) = s {
+                        return reason.clone();
+                    }
+                    s.progress()
+                        .and_then(|p| p.note.clone())
+                        .unwrap_or_else(|| "Checking captured Records against the live Cell".into())
+                },
+            );
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Original Record revisions".into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
+            );
             w.on_cleanup(move |w| w.forget_run(id));
         }
-        look::label(w, parent, CAPTION, look::INK, &format!("Captured base · {}", proposal["base_ms"].as_i64().map(rfc3339).unwrap_or_default()));
+        look::label(
+            w,
+            parent,
+            CAPTION,
+            look::INK,
+            &format!(
+                "Captured base · {}",
+                proposal["base_ms"]
+                    .as_i64()
+                    .map(rfc3339)
+                    .unwrap_or_default()
+            ),
+        );
         let row = Castle::row(w, parent);
         for r in records {
             let (c, uid, record) = (self.clone(), text(&r["uid"]), r.clone());
-            Castle::button(w, row, &text(&r["head"]).chars().take(40).collect::<String>(), move |w| {
-                c.draft.borrow_mut().record = uid.clone();
-                let c2 = c.clone();
-                c.record_form(w, |f| {
-                    f.selected = None;
-                    c2.fill(f, &record);
-                });
-            });
+            Castle::button(
+                w,
+                row,
+                &text(&r["head"]).chars().take(40).collect::<String>(),
+                move |w| {
+                    c.draft.borrow_mut().record = uid.clone();
+                    let c2 = c.clone();
+                    c.record_form(w, |f| {
+                        f.selected = None;
+                        c2.fill(f, &record);
+                    });
+                },
+            );
         }
         let row = Castle::row(w, parent);
         for (i, (label, _)) in FIELDS.iter().enumerate() {
@@ -181,7 +320,9 @@ impl Castle {
         }
         let form = self.record_form.borrow().clone();
         let key = FIELDS[form.field].1;
-        let captured = records.iter().find(|r| r["uid"] == record.as_str() || r["slug"] == record.as_str());
+        let captured = records
+            .iter()
+            .find(|r| r["uid"] == record.as_str() || r["slug"] == record.as_str());
         if let Some(r) = captured {
             let original = match key {
                 "quantity" => (self.types.amount_text)(&r[key]).unwrap_or_default(),
@@ -189,42 +330,130 @@ impl Castle {
                 _ => text(&r[key]),
             };
             let long = original.chars().count() > PREVIEW;
-            let preview: String = if form.expanded { original.clone() } else { original.chars().take(PREVIEW).collect() };
-            look::paragraph(w, parent, CAPTION, look::INK, &format!("Captured value\n{preview}"));
+            let preview: String = if form.expanded {
+                original.clone()
+            } else {
+                original.chars().take(PREVIEW).collect()
+            };
+            look::paragraph(
+                w,
+                parent,
+                CAPTION,
+                look::INK,
+                &format!("Captured value\n{preview}"),
+            );
             if long {
                 let c = self.clone();
-                Castle::button(w, parent, if form.expanded { "Collapse captured value" } else { "Show full captured value" }, move |w| c.record_form(w, |f| f.expanded = !f.expanded));
+                Castle::button(
+                    w,
+                    parent,
+                    if form.expanded {
+                        "Collapse captured value"
+                    } else {
+                        "Show full captured value"
+                    },
+                    move |w| c.record_form(w, |f| f.expanded = !f.expanded),
+                );
             }
         }
         match key {
             "work" => {
-                self.record_input(w, parent, "Proposed start (date or timestamp; empty clears)", &form.start, false, |f, v| f.start = v);
-                self.record_input(w, parent, "Proposed due (date or timestamp; empty clears)", &form.due, false, |f, v| f.due = v);
-                self.record_input(w, parent, "Estimated minutes (empty clears)", &form.estimate, false, |f, v| f.estimate = v);
+                self.record_input(
+                    w,
+                    parent,
+                    "Proposed start (date or timestamp; empty clears)",
+                    &form.start,
+                    false,
+                    |f, v| f.start = v,
+                );
+                self.record_input(
+                    w,
+                    parent,
+                    "Proposed due (date or timestamp; empty clears)",
+                    &form.due,
+                    false,
+                    |f, v| f.due = v,
+                );
+                self.record_input(
+                    w,
+                    parent,
+                    "Estimated minutes (empty clears)",
+                    &form.estimate,
+                    false,
+                    |f, v| f.estimate = v,
+                );
             }
             "assertions" => {
-                self.record_input(w, parent, "Predicate", &form.predicate, false, |f, v| f.predicate = v);
-                self.record_input(w, parent, "Object Record UID or slug (optional)", &form.object, false, |f, v| f.object = v);
-                self.record_input(w, parent, "Exact relation quantity (optional)", &form.quantity, false, |f, v| f.quantity = v);
-                self.record_input(w, parent, "Unit (optional)", &form.unit, false, |f, v| f.unit = v);
+                self.record_input(w, parent, "Predicate", &form.predicate, false, |f, v| {
+                    f.predicate = v
+                });
+                self.record_input(
+                    w,
+                    parent,
+                    "Object Record UID or slug (optional)",
+                    &form.object,
+                    false,
+                    |f, v| f.object = v,
+                );
+                self.record_input(
+                    w,
+                    parent,
+                    "Exact relation quantity (optional)",
+                    &form.quantity,
+                    false,
+                    |f, v| f.quantity = v,
+                );
+                self.record_input(w, parent, "Unit (optional)", &form.unit, false, |f, v| {
+                    f.unit = v
+                });
             }
-            _ => self.record_input(w, parent, "Proposed value", &form.value, key == "body", |f, v| f.value = v),
+            _ => self.record_input(
+                w,
+                parent,
+                "Proposed value",
+                &form.value,
+                key == "body",
+                |f, v| f.value = v,
+            ),
         }
-        self.record_input(w, parent, "Apply in this simulation after hours", &form.after, false, |f, v| f.after = v);
+        self.record_input(
+            w,
+            parent,
+            "Apply in this simulation after hours",
+            &form.after,
+            false,
+            |f, v| f.after = v,
+        );
         let row = Castle::row(w, parent);
         let c = self.clone();
-        Castle::button(w, row, if form.selected.is_some() { "Update proposed change" } else { "Add proposed change" }, move |w| c.apply_change(w));
+        Castle::button(
+            w,
+            row,
+            if form.selected.is_some() {
+                "Update proposed change"
+            } else {
+                "Add proposed change"
+            },
+            move |w| c.apply_change(w),
+        );
         let c = self.clone();
-        Castle::button(w, row, "New change", move |w| c.record_form(w, |f| {
-            f.selected = None;
-            f.after = "0".into();
-        }));
+        Castle::button(w, row, "New change", move |w| {
+            c.record_form(w, |f| {
+                f.selected = None;
+                f.after = "0".into();
+            })
+        });
         for change in proposal["changes"].as_array().into_iter().flatten() {
             let row = Castle::row(w, parent);
             let id = text(&change["id"]);
             let hours = change["after_ms"].as_f64().unwrap_or(0.) / 3_600_000.;
             let (c, chosen) = (self.clone(), change.clone());
-            Castle::button(w, row, &format!("{id} · {} · {hours} hours", text(&change["record"])), move |w| c.select_change(w, &chosen));
+            Castle::button(
+                w,
+                row,
+                &format!("{id} · {} · {hours} hours", text(&change["record"])),
+                move |w| c.select_change(w, &chosen),
+            );
             let (c, gone) = (self.clone(), id.clone());
             Castle::button(w, row, "Remove", move |w| {
                 let ok = c.apply(w, |s| {
@@ -237,21 +466,37 @@ impl Castle {
             });
             for (label, later) in [("Move earlier", false), ("Move later", true)] {
                 let (c, id) = (self.clone(), id.clone());
-                Castle::button(w, row, label, move |w| c.edit(w, |s| {
-                    let changes = entry(&mut s["proposal"], "changes")?;
-                    let i = changes.iter().position(|ch| ch["id"] == id.as_str()).ok_or("Change is missing")?;
-                    let j = if later { i.checked_add(1).filter(|j| *j < changes.len()) } else { i.checked_sub(1) };
-                    if let Some(j) = j {
-                        let at = changes[i]["after_ms"].clone();
-                        changes[i]["after_ms"] = changes[j]["after_ms"].clone();
-                        changes[j]["after_ms"] = at;
-                        changes.swap(i, j);
-                    }
-                    Ok(())
-                }));
+                Castle::button(w, row, label, move |w| {
+                    c.edit(w, |s| {
+                        let changes = entry(&mut s["proposal"], "changes")?;
+                        let i = changes
+                            .iter()
+                            .position(|ch| ch["id"] == id.as_str())
+                            .ok_or("Change is missing")?;
+                        let j = if later {
+                            i.checked_add(1).filter(|j| *j < changes.len())
+                        } else {
+                            i.checked_sub(1)
+                        };
+                        if let Some(j) = j {
+                            let at = changes[i]["after_ms"].clone();
+                            changes[i]["after_ms"] = changes[j]["after_ms"].clone();
+                            changes[j]["after_ms"] = at;
+                            changes.swap(i, j);
+                        }
+                        Ok(())
+                    })
+                });
             }
         }
-        self.record_input(w, parent, "Simulation window in hours", &form.horizon, false, |f, v| f.horizon = v);
+        self.record_input(
+            w,
+            parent,
+            "Simulation window in hours",
+            &form.horizon,
+            false,
+            |f, v| f.horizon = v,
+        );
         let c = self.clone();
         Castle::button(w, parent, "Set simulation window", move |w| {
             let hours = c.record_form.borrow().horizon.clone();
@@ -276,7 +521,10 @@ impl Castle {
             ("property", "slug") => 4,
             ("property", "assertion") => 5,
             _ => {
-                w.set(self.note, "Edit this advanced property through the scenario JSON".into());
+                w.set(
+                    self.note,
+                    "Edit this advanced property through the scenario JSON".into(),
+                );
                 return;
             }
         };
@@ -294,7 +542,10 @@ impl Castle {
                     let v = &edit_of(&change)["value"];
                     f.start = text(&v["start"]);
                     f.due = text(&v["due"]);
-                    f.estimate = v["estimate_min"].as_f64().map(|v| v.to_string()).unwrap_or_default();
+                    f.estimate = v["estimate_min"]
+                        .as_f64()
+                        .map(|v| v.to_string())
+                        .unwrap_or_default();
                 }
                 _ => {
                     let m = &edit_of(&change)["mutation"];

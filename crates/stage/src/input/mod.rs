@@ -13,6 +13,17 @@ pub mod gesture;
 pub mod held;
 pub mod hits;
 pub mod keyboard;
+#[cfg(feature = "measure")]
 pub mod latency;
 pub mod programs;
 pub mod route;
+
+/// Class of an input: what a host reports (`HostEvent::Input`) and how the Stage routes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum InputClass {
+    Key,
+    Button,
+    Motion,
+    Wheel,
+    Command,
+}

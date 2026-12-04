@@ -33,16 +33,34 @@ impl Sim {
         let shared = Arc::clone(&storage.disk);
         let (core, recovered) = JournalCore::open(storage, config, now).expect("open");
         let writer = core.storage().snapshot_writer();
-        (Sim { core, disk: shared, writer, syncs: VecDeque::new(), snapshot: None, now, max_sync_ms }, recovered)
+        (
+            Sim {
+                core,
+                disk: shared,
+                writer,
+                syncs: VecDeque::new(),
+                snapshot: None,
+                now,
+                max_sync_ms,
+            },
+            recovered,
+        )
     }
 
     fn take(&mut self, tick: Tick, at: Nanos, rng: &mut Rng) {
         for task in tick.syncs {
-            let ends = self.syncs.back().map_or(0, |(e, _, _)| *e).max(at + rng.below(self.max_sync_ms.max(1)) * MS);
+            let ends = self
+                .syncs
+                .back()
+                .map_or(0, |(e, _, _)| *e)
+                .max(at + rng.below(self.max_sync_ms.max(1)) * MS);
             self.syncs.push_back((ends, at, task));
         }
         if let Some(job) = tick.snapshot {
-            assert!(self.snapshot.is_none(), "a second snapshot while one is being written");
+            assert!(
+                self.snapshot.is_none(),
+                "a second snapshot while one is being written"
+            );
             self.snapshot = Some(job);
         }
     }
@@ -52,13 +70,17 @@ impl Sim {
         loop {
             let due = self.core.due();
             let sync = self.syncs.front().map(|(e, _, _)| *e);
-            let Some(next) = [due, sync].into_iter().flatten().min().filter(|t| *t <= to) else { break };
+            let Some(next) = [due, sync].into_iter().flatten().min().filter(|t| *t <= to) else {
+                break;
+            };
             let at = next.max(self.now);
             self.now = at;
             if sync == Some(next) {
                 let (ends, started, task) = self.syncs.pop_front().expect("sync");
                 let result = task.run.run();
-                self.core.finish_sync(task.id, result, Duration::from_nanos(ends - started), at).expect("sync ends");
+                self.core
+                    .finish_sync(task.id, result, Duration::from_nanos(ends - started), at)
+                    .expect("sync ends");
             } else {
                 let tick = self.core.tick(at, at / MS).expect("tick");
                 self.take(tick, at, rng);
@@ -76,7 +98,10 @@ impl Sim {
 
     /// Ends every task as if the threads had time to finish.
     fn settle(&mut self, rng: &mut Rng) {
-        while !self.syncs.is_empty() || self.snapshot.is_some() || self.core.due().is_some_and(|d| d <= self.now + 100 * MS) {
+        while !self.syncs.is_empty()
+            || self.snapshot.is_some()
+            || self.core.due().is_some_and(|d| d <= self.now + 100 * MS)
+        {
             let to = self.now + 10 * MS;
             self.advance(to, rng);
             if let Some(job) = self.snapshot.take() {
@@ -89,9 +114,16 @@ impl Sim {
 
     /// Writes a snapshot job and reports it, removing what it made unnecessary.
     fn finish(&mut self, job: SnapshotJob) {
-        self.writer.write(job.seq, &job.encode()).expect("write snapshot");
-        let cleanup = self.core.finish_snapshot(job.seq, Ok(()), self.now).expect("finish");
-        self.writer.remove(&cleanup.snapshots, &cleanup.segments).expect("remove");
+        self.writer
+            .write(job.seq, &job.encode())
+            .expect("write snapshot");
+        let cleanup = self
+            .core
+            .finish_snapshot(job.seq, Ok(()), self.now)
+            .expect("finish");
+        self.writer
+            .remove(&cleanup.snapshots, &cleanup.segments)
+            .expect("remove");
     }
 
     fn image(&self) -> MemDisk {
@@ -102,13 +134,19 @@ impl Sim {
 /// A batch that always writes something: a new workspace, applied to `live`.
 fn first_batch(live: &mut Scene) -> Batch {
     let pid = Pid(live.workspaces.len() as u128 + 1);
-    let op = SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: lince_scene::model::Workspace::new(pid, "w", 0), settings: vec![] }));
+    let op = SceneOp::AddWorkspace(Box::new(NewWorkspace {
+        workspace: lince_scene::model::Workspace::new(pid, "w", 0),
+        settings: vec![],
+    }));
     live.apply(&op).expect("a new workspace applies");
     Batch::one(op)
 }
 
 fn config() -> Config {
-    Config { autosave: Duration::from_secs(2), ..Config::default() }
+    Config {
+        autosave: Duration::from_secs(2),
+        ..Config::default()
+    }
 }
 
 /// The main crash-injection test: crashes of the machine at random moments, across three lives
@@ -129,7 +167,10 @@ fn a_crash_loses_at_most_50ms_and_recovers_a_prefix() {
         let mut group = 0;
         for life in 0..3 {
             let (mut sim, recovered) = Sim::open(disk.clone(), config(), now, 20);
-            assert_eq!(recovered.scene, live, "trial {trial} life {life}: reopening changed the scene");
+            assert_eq!(
+                recovered.scene, live,
+                "trial {trial} life {life}: reopening changed the scene"
+            );
             for _ in 0..50 + rng.below(400) {
                 let dt = rng.below(40) * MS + rng.below(MS);
                 sim.advance(now + dt, &mut rng);
@@ -142,7 +183,11 @@ fn a_crash_loses_at_most_50ms_and_recovers_a_prefix() {
                 }
                 let (pushed, result) = sim.core.push(now, now / MS, &batch);
                 result.expect("append");
-                assert!(pushed.rejected.is_empty(), "the shadow refused what the live scene took: {:?}", pushed.rejected);
+                assert!(
+                    pushed.rejected.is_empty(),
+                    "the shadow refused what the live scene took: {:?}",
+                    pushed.rejected
+                );
                 assert_eq!(sim.core.scene(), &live);
                 history.push((now, live.clone()));
             }
@@ -151,34 +196,55 @@ fn a_crash_loses_at_most_50ms_and_recovers_a_prefix() {
             now = crash_at;
             let image = sim.image();
             drop(sim);
-            // The process alone dies: nothing it wrote is lost.
             let after_kill = recover(&MemStorage::new(image.process_crash())).expect("recover");
-            assert_eq!(&after_kill.scene, &history.last().expect("history").1, "trial {trial} life {life}: a process crash lost a batch");
-            // The machine dies.
+            assert_eq!(
+                &after_kill.scene,
+                &history.last().expect("history").1,
+                "trial {trial} life {life}: a process crash lost a batch"
+            );
             disk = image.crash(&mut rng);
             crashes += 1;
             let recovered = recover(&MemStorage::new(disk.clone())).expect("recover");
-            assert!(recovered.notices.is_empty(), "trial {trial} life {life}: an ordinary crash raised {:?}", recovered.notices);
+            assert!(
+                recovered.notices.is_empty(),
+                "trial {trial} life {life}: an ordinary crash raised {:?}",
+                recovered.notices
+            );
             torn += usize::from(recovered.torn_tail);
             snapshots_used += usize::from(recovered.snapshot_seq.is_some());
             let k = history
                 .iter()
                 .rposition(|(_, s)| *s == recovered.scene)
                 .unwrap_or_else(|| panic!("trial {trial} life {life}: the recovered scene is no prefix of what was saved"));
-            let required = history.iter().rposition(|(t, _)| *t + 50 * MS <= crash_at).unwrap_or(0);
-            assert!(k >= required, "trial {trial} life {life}: a batch older than 50 ms was lost ({k} < {required})");
+            let required = history
+                .iter()
+                .rposition(|(t, _)| *t + 50 * MS <= crash_at)
+                .unwrap_or(0);
+            assert!(
+                k >= required,
+                "trial {trial} life {life}: a batch older than 50 ms was lost ({k} < {required})"
+            );
             if k + 1 < history.len() {
                 let lost_from = history[k + 1].0;
                 worst_loss_ms = worst_loss_ms.max((crash_at - lost_from) as f64 / MS as f64);
             }
             history.truncate(k + 1);
-            recovered.scene.check().expect("recovered scene is consistent");
+            recovered
+                .scene
+                .check()
+                .expect("recovered scene is consistent");
             live = recovered.scene;
         }
     }
     assert!(worst_loss_ms <= 50.0, "lost an edit {worst_loss_ms} ms old");
-    assert!(torn > crashes / 10, "the test rarely tore a write ({torn} of {crashes})");
-    assert!(snapshots_used > crashes / 4, "recovery rarely started from a snapshot ({snapshots_used} of {crashes})");
+    assert!(
+        torn > crashes / 10,
+        "the test rarely tore a write ({torn} of {crashes})"
+    );
+    assert!(
+        snapshots_used > crashes / 4,
+        "recovery rarely started from a snapshot ({snapshots_used} of {crashes})"
+    );
 }
 
 /// Without a crash, a replayed copy equals the live scene, however many snapshots were taken,
@@ -196,7 +262,11 @@ fn replay_equals_the_live_scene() {
         sim.core.push(now, 0, &batch).1.expect("append");
     }
     sim.settle(&mut rng);
-    assert!(sim.core.stats().snapshots >= 10, "only {} snapshots", sim.core.stats().snapshots);
+    assert!(
+        sim.core.stats().snapshots >= 10,
+        "only {} snapshots",
+        sim.core.stats().snapshots
+    );
     let disk = sim.image();
     let listing = MemStorage::new(disk.clone()).list().expect("list");
     assert!(listing.snapshots.len() <= 2, "{listing:?}");
@@ -225,15 +295,26 @@ fn damage_is_survived_and_reported() {
         }
         sim.settle(&mut rng);
         let mut disk = sim.image();
-        let prefix = if rng.chance(0.5) { "journal-" } else { "snapshot-" };
+        let prefix = if rng.chance(0.5) {
+            "journal-"
+        } else {
+            "snapshot-"
+        };
         for _ in 0..1 + rng.below(3) {
             disk.rot(&mut rng, prefix);
         }
         let recovered = recover(&MemStorage::new(disk)).expect("recover");
-        recovered.scene.check().unwrap_or_else(|e| panic!("trial {trial}: {e}"));
+        recovered
+            .scene
+            .check()
+            .unwrap_or_else(|e| panic!("trial {trial}: {e}"));
         reported += usize::from(!recovered.notices.is_empty());
     }
-    assert!(reported > 100, "damage went unreported in {} of 150 trials", 150 - reported);
+    assert!(
+        reported > 100,
+        "damage went unreported in {} of 150 trials",
+        150 - reported
+    );
 }
 
 /// The newest snapshot unreadable: recovery takes the one before it and the journal since,
@@ -248,10 +329,15 @@ fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
             let batch = random_batch(&mut rng, &mut live, round * 100 + g + 1);
             sim.core.push(round * 10 * MS, 0, &batch).1.expect("append");
         }
-        let (sync, job) = sim.core.start_snapshot(round * 10 * MS, 0).expect("snapshot");
+        let (sync, job) = sim
+            .core
+            .start_snapshot(round * 10 * MS, 0)
+            .expect("snapshot");
         if let Some(task) = sync {
             let result = task.run.run();
-            sim.core.finish_sync(task.id, result, Duration::ZERO, round * 10 * MS).expect("sync");
+            sim.core
+                .finish_sync(task.id, result, Duration::ZERO, round * 10 * MS)
+                .expect("sync");
         }
         sim.finish(job.expect("a job"));
     }
@@ -262,16 +348,27 @@ fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
     sim.core.sync_now(&|| 40 * MS).expect("sync");
     let disk = sim.image();
     let mut storage = MemStorage::new(disk);
-    let newest = *storage.list().expect("list").snapshots.last().expect("snapshots");
-    // Damage the header of the newest snapshot.
+    let newest = *storage
+        .list()
+        .expect("list")
+        .snapshots
+        .last()
+        .expect("snapshots");
     let mut bytes = storage.read_snapshot(newest).expect("read");
     bytes[20] ^= 0xFF;
     storage.remove_snapshot(newest).expect("remove");
-    storage.snapshot_writer().write(newest, &bytes).expect("write back");
+    storage
+        .snapshot_writer()
+        .write(newest, &bytes)
+        .expect("write back");
     let recovered = recover(&MemStorage::new(storage.snapshot_of_disk())).expect("recover");
     assert_eq!(recovered.scene, live);
     assert!(recovered.snapshot_seq.is_some_and(|s| s < newest));
-    assert!(recovered.notices.iter().any(|n| n.contains("unreadable")), "{:?}", recovered.notices);
+    assert!(
+        recovered.notices.iter().any(|n| n.contains("unreadable")),
+        "{:?}",
+        recovered.notices
+    );
 }
 
 /// A snapshot whose write fails costs nothing: the journal keeps everything and tries again.
@@ -280,13 +377,29 @@ fn a_failed_snapshot_is_retried_and_loses_nothing() {
     let mut rng = Rng::new(9);
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
     let mut live = Scene::new();
-    sim.core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
     sim.advance(1_000 * MS, &mut rng);
     let tick = sim.core.tick(3_000 * MS, 0).expect("tick");
     let job = tick.snapshot.expect("autosave after 2 s");
-    assert!(sim.core.finish_snapshot(job.seq, Err(std::io::Error::other("disk full")), 3_000 * MS).is_err());
-    assert_eq!(sim.core.due(), Some(3_000 * MS + 2_000 * MS), "retried one autosave interval later");
-    assert_eq!(recover(&MemStorage::new(sim.image())).expect("recover").scene, live);
+    assert!(
+        sim.core
+            .finish_snapshot(job.seq, Err(std::io::Error::other("disk full")), 3_000 * MS)
+            .is_err()
+    );
+    assert_eq!(
+        sim.core.due(),
+        Some(3_000 * MS + 2_000 * MS),
+        "retried one autosave interval later"
+    );
+    assert_eq!(
+        recover(&MemStorage::new(sim.image()))
+            .expect("recover")
+            .scene,
+        live
+    );
 }
 
 /// A snapshot that takes longer than its deadline is reported once.
@@ -294,7 +407,10 @@ fn a_failed_snapshot_is_retried_and_loses_nothing() {
 fn a_slow_snapshot_is_reported_once() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
     let mut live = Scene::new();
-    sim.core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
     let (_, job) = sim.core.start_snapshot(0, 0).expect("start");
     let job = job.expect("job");
     assert!(!sim.core.tick(4_999 * MS, 0).expect("tick").overrun);
@@ -310,17 +426,34 @@ fn a_slow_snapshot_is_reported_once() {
 fn appends_go_on_while_a_sync_runs() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
     let mut live = Scene::new();
-    sim.core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
     let tick = sim.core.tick(20 * MS, 0).expect("tick");
     assert_eq!(tick.syncs.len(), 1);
     let before = sim.image().total_bytes();
-    sim.core.push(25 * MS, 0, &first_batch(&mut live)).1.expect("append");
-    assert!(sim.image().total_bytes() > before, "written while the sync is in flight");
-    assert!(sim.core.due().is_none_or(|d| d >= 1_000 * MS), "no second sync while one is in flight");
+    sim.core
+        .push(25 * MS, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
+    assert!(
+        sim.image().total_bytes() > before,
+        "written while the sync is in flight"
+    );
+    assert!(
+        sim.core.due().is_none_or(|d| d >= 1_000 * MS),
+        "no second sync while one is in flight"
+    );
     let task = tick.syncs.into_iter().next().expect("task");
     let result = task.run.run();
-    sim.core.finish_sync(task.id, result, Duration::from_millis(30), 50 * MS).expect("ends");
-    assert!(sim.core.due().is_some_and(|d| d <= 50 * MS), "the next sync is due at once: its entry is 25 ms old");
+    sim.core
+        .finish_sync(task.id, result, Duration::from_millis(30), 50 * MS)
+        .expect("ends");
+    assert!(
+        sim.core.due().is_some_and(|d| d <= 50 * MS),
+        "the next sync is due at once: its entry is 25 ms old"
+    );
 }
 
 /// Entries of a kind this version does not know are skipped with a notice; the rest applies.
@@ -328,9 +461,14 @@ fn appends_go_on_while_a_sync_runs() {
 fn an_unknown_op_is_skipped_with_a_notice() {
     let mut storage = MemStorage::new(MemDisk::default());
     let w = Pid(5);
-    storage.begin_segment(1, &frame::segment_header(1)).expect("segment");
+    storage
+        .begin_segment(1, &frame::segment_header(1))
+        .expect("segment");
     let mut bytes = Vec::new();
-    let add = SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: lince_scene::model::Workspace::new(w, "w", 0), settings: vec![] }));
+    let add = SceneOp::AddWorkspace(Box::new(NewWorkspace {
+        workspace: lince_scene::model::Workspace::new(w, "w", 0),
+        settings: vec![],
+    }));
     let start = frame::begin(&mut bytes);
     put_entry(&mut Writer { buf: &mut bytes }, 1, 0, 0, true, &add);
     frame::end(&mut bytes, start);
@@ -345,7 +483,10 @@ fn an_unknown_op_is_skipped_with_a_notice() {
         w.text("from a newer version");
     }
     frame::end(&mut bytes, start);
-    let rename = SceneOp::SetWorkspace { pid: w, value: lince_scene::op::WorkspaceValue::Name("renamed".into()) };
+    let rename = SceneOp::SetWorkspace {
+        pid: w,
+        value: lince_scene::op::WorkspaceValue::Name("renamed".into()),
+    };
     let start = frame::begin(&mut bytes);
     put_entry(&mut Writer { buf: &mut bytes }, 3, 0, 0, true, &rename);
     frame::end(&mut bytes, start);
@@ -363,17 +504,27 @@ fn slow_syncs_shorten_the_commit_delay() {
     let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
     assert_eq!(sim.core.commit_delay(), Duration::from_millis(20));
     let mut live = Scene::new();
-    sim.core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
     let task = sim.core.begin_sync().expect("sync").expect("task");
     let result = task.run.run();
-    sim.core.finish_sync(task.id, result, Duration::from_millis(25), 25 * MS).expect("ends");
+    sim.core
+        .finish_sync(task.id, result, Duration::from_millis(25), 25 * MS)
+        .expect("ends");
     let delay = sim.core.commit_delay();
-    assert!(delay <= Duration::from_millis(13), "{delay:?} after a 25 ms sync");
+    assert!(
+        delay <= Duration::from_millis(13),
+        "{delay:?} after a 25 ms sync"
+    );
 }
 
 #[test]
 fn shared_disk_is_used() {
-    // The simulated disk is shared between the storage and the test, as the crash test assumes.
     let (sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
-    assert!(sim.image().total_bytes() > 0, "the first segment's header is on the shared disk");
+    assert!(
+        sim.image().total_bytes() > 0,
+        "the first segment's header is on the shared disk"
+    );
 }

@@ -35,13 +35,19 @@ impl<H: Host> Stage<H> {
     pub(crate) fn grant_items(&mut self) {
         let first = self.items.len() as ItemId;
         for _ in 0..ITEM_BLOCK {
-            self.items.push(ItemContent { row: NO_ROW, ..Default::default() });
+            self.items.push(ItemContent {
+                row: NO_ROW,
+                ..Default::default()
+            });
         }
         let g = &mut self.screen.grants;
         g.started = true;
         g.unused += ITEM_BLOCK;
         g.blocks += 1;
-        self.send_ui(UiEvent::ItemBlock { first, count: ITEM_BLOCK });
+        self.send_ui(UiEvent::ItemBlock {
+            first,
+            count: ITEM_BLOCK,
+        });
     }
 
     /// The first block, when the loop first runs.
@@ -53,8 +59,16 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::Declare`: the placement of an element Content declares itself, made at
     /// once; or, for an id declared before, the same element placed anew.
-    pub fn declare_item(&mut self, item: ItemId, workspace: u8, pose: Pose, size: [f32; 2], layer: u8) {
-        let sized = size.iter().all(|s| s.is_finite() && *s > 0.0) && pose.pos.iter().all(|p| p.is_finite());
+    pub fn declare_item(
+        &mut self,
+        item: ItemId,
+        workspace: u8,
+        pose: Pose,
+        size: [f32; 2],
+        layer: u8,
+    ) {
+        let sized = size.iter().all(|s| s.is_finite() && *s > 0.0)
+            && pose.pos.iter().all(|p| p.is_finite());
         let Some(it) = self.items.get(item as usize) else {
             self.counters.requests_ignored += 1;
             return;
@@ -68,11 +82,16 @@ impl<H: Host> Stage<H> {
             return;
         }
         let half = [size[0] * 0.5, size[1] * 0.5, 0.0];
-        let Some(row) = self.shell.add_placement(workspace, pose, half, 0, Authority::Authored) else {
+        let Some(row) = self
+            .shell
+            .add_placement(workspace, pose, half, 0, Authority::Authored)
+        else {
             self.counters.requests_ignored += 1;
             return;
         };
-        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.tables
+            .roots
+            .write(row, self.shell.placements.root(row));
         let it = &mut self.items[item as usize];
         it.row = row;
         it.size_serial = 1;
@@ -87,8 +106,19 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::DeclareBeside`: [`Stage::declare_item`] in the workspace element `beside` is
     /// in, else in `workspace`.
-    pub fn declare_item_beside(&mut self, item: ItemId, beside: ItemId, workspace: u8, pose: Pose, size: [f32; 2], layer: u8) {
-        let ws = self.item_row(beside).and_then(|r| self.shell.placements.workspace.get(r as usize).copied()).unwrap_or(workspace);
+    pub fn declare_item_beside(
+        &mut self,
+        item: ItemId,
+        beside: ItemId,
+        workspace: u8,
+        pose: Pose,
+        size: [f32; 2],
+        layer: u8,
+    ) {
+        let ws = self
+            .item_row(beside)
+            .and_then(|r| self.shell.placements.workspace.get(r as usize).copied())
+            .unwrap_or(workspace);
         self.declare_item(item, ws, pose, size, layer);
     }
 
@@ -97,7 +127,6 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.item_row(item) else {
             return;
         };
-        // An element removed before (DS-36) is a new one now.
         self.shell.placements.flags[row as usize] &= !crate::shell::placements::pl_flags::REMOVED;
         if self.shell.placements.workspace[row as usize] != workspace {
             self.move_row_to_workspace(row, workspace);
@@ -107,14 +136,11 @@ impl<H: Host> Stage<H> {
             self.resize_item(item, size);
         }
         self.move_item(item, pose.pos[0], pose.pos[1]);
-        // A body a drawn Area holds rests where and as large as it was declared again (DS-130).
         self.area_body_placed(row);
-        // A pinned element is placed by its pin, inside the usable rectangle (DS-46).
         if self.row_pin(row).is_some() {
             self.place_pinned(row);
         }
         self.set_layer(item, layer);
-        // Shown again unless its visibility is a rule of its own (edit mode, revealed).
         match self.screen_visible(item) {
             None | Some(Visible::Shown(_)) => self.set_visible(item, Visible::Shown(true)),
             Some(_) => {}
@@ -123,20 +149,23 @@ impl<H: Host> Stage<H> {
 
     /// Moves a placement into another workspace, on top of it, damaging where it was and where it
     /// goes.
-    pub(crate) fn move_row_to_workspace(&mut self, row: crate::shell::placements::Row, workspace: u8) {
+    pub(crate) fn move_row_to_workspace(
+        &mut self,
+        row: crate::shell::placements::Row,
+        workspace: u8,
+    ) {
         let h = self.shell.placements.half_ext[row as usize];
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
-        // A body a drawn Area holds belongs to its workspace's world: it leaves it, and the two
-        // workspaces are looked at again at the end of the turn (DS-130).
         self.area_body_leave(row);
         let from = self.shell.placements.workspace[row as usize];
         self.damage_row(row, &b);
         if self.shell.move_to_workspace(row, workspace) {
             self.damage_row(row, &b);
             self.shell.area_bodies.touch(from);
-            // An owner may bring a drawn Area with it; anything else only joins those there.
             match self.shell.placements.content[row as usize] {
-                ContentRef::Native(item) if self.is_owner(item) => self.shell.area_bodies.mark(workspace),
+                ContentRef::Native(item) if self.is_owner(item) => {
+                    self.shell.area_bodies.mark(workspace)
+                }
                 _ => self.shell.area_bodies.touch(workspace),
             }
         }

@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn fixture, fn allowed, fn record, fn user.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use std::{sync::Arc, time::Duration};
 
@@ -45,7 +43,8 @@ pub(crate) async fn fixture() -> State {
             engine,
             lanes: Arc::new(cell::LaneHub::new()),
             wire: Arc::new(tokio::sync::RwLock::new(None)),
-            fiote: None, speech: None,
+            fiote: None,
+            speech: None,
             information: None,
         },
         auth: Arc::new(auth::Auth::default()),
@@ -1314,9 +1313,17 @@ async fn facade_serves_apis_without_the_html_frontend() {
     let client = reqwest::Client::new();
     for path in ["/", "/records/example", "/licenses/datastar", "/credits"] {
         let response = client.get(format!("{origin}{path}")).send().await.unwrap();
-        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::NOT_FOUND,
+            "{path}"
+        );
     }
-    let response = client.get(format!("{origin}/session")).send().await.unwrap();
+    let response = client
+        .get(format!("{origin}/session"))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::OK);
     assert_eq!(response.json::<Value>().await.unwrap()["ready"], false);
 }

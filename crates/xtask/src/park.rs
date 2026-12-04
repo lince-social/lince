@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: fn dispatch, fn release.
-// BeautifulRust (baseline lines):
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input.
-//
-// Park is Lince's one interface as the desktop session: `lince --park` and `lince --park-nested`
-// start it (`lince_interface::product`). The interface's own checks are the driver's
-// (`cargo xtask test-interface`, `lince drive`).
 
 use std::ffi::OsString;
 
@@ -27,7 +20,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
                     "--features",
                     "instinct",
                 ],
-                // The interface itself: its library, the development program and their tests.
                 vec![
                     "check",
                     "--locked",
@@ -37,7 +29,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
                     "--bins",
                     "--tests",
                 ],
-                // One running Lince per data directory: the claims Park and the window make.
                 vec![
                     "test",
                     "--locked",
@@ -70,8 +61,6 @@ pub fn dispatch(arguments: &[OsString]) -> Result<()> {
             command.args(&arguments[1..]);
             checked(&mut command)
         }
-        // The same session inside the running desktop, in a window: `--park-outputs N`,
-        // `--park-duration N` and `-- PROGRAM ARGUMENTS` pass through.
         Some("nested") => {
             let mut command = cargo_command();
             command.args([

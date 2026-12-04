@@ -57,7 +57,19 @@ pub struct NullStageConfig {
 impl Default for NullStageConfig {
     /// One output of 800 × 480 at 240 Hz; the UI face; the real clock.
     fn default() -> Self {
-        NullStageConfig { outputs: vec![HeadlessOutput { name: "N".into(), width: 800, height: 480, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }], stage: StageConfig::default(), fonts: None, clock: None }
+        NullStageConfig {
+            outputs: vec![HeadlessOutput {
+                name: "N".into(),
+                width: 800,
+                height: 480,
+                period_ns: 4_166_667,
+                scale: 1.0,
+                phase_offset_ns: 0,
+            }],
+            stage: StageConfig::default(),
+            fonts: None,
+            clock: None,
+        }
     }
 }
 
@@ -115,14 +127,27 @@ impl StageHandle {
     pub fn settle(&self, quiet: Duration, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let outputs = self.outputs;
-        let all_idle = |s: &StageStatus| (0..outputs).all(|o| s.idle[o].load(std::sync::atomic::Ordering::Relaxed)) && s.text_quiet.load(std::sync::atomic::Ordering::Relaxed);
+        let all_idle = |s: &StageStatus| {
+            (0..outputs).all(|o| s.idle[o].load(std::sync::atomic::Ordering::Relaxed))
+                && s.text_quiet.load(std::sync::atomic::Ordering::Relaxed)
+        };
         loop {
             if !self.wait_until(deadline.saturating_duration_since(Instant::now()), all_idle) {
                 return false;
             }
-            let before: u64 = self.status.frames.iter().map(|f| f.load(std::sync::atomic::Ordering::Relaxed)).sum();
+            let before: u64 = self
+                .status
+                .frames
+                .iter()
+                .map(|f| f.load(std::sync::atomic::Ordering::Relaxed))
+                .sum();
             std::thread::sleep(quiet);
-            let after: u64 = self.status.frames.iter().map(|f| f.load(std::sync::atomic::Ordering::Relaxed)).sum();
+            let after: u64 = self
+                .status
+                .frames
+                .iter()
+                .map(|f| f.load(std::sync::atomic::Ordering::Relaxed))
+                .sum();
             if before == after && all_idle(&self.status) {
                 return true;
             }
@@ -136,7 +161,12 @@ impl StageHandle {
     /// `UiEvent::Stop` to Content and `DynCmd::Stop` to Dynamics.
     pub fn stop(mut self) -> Result<StageReport, String> {
         self.ctl.send(StageCtl::Stop);
-        let report = self.join.take().ok_or("already stopped")?.join().map_err(|_| "stage thread panicked".to_string())??;
+        let report = self
+            .join
+            .take()
+            .ok_or("already stopped")?
+            .join()
+            .map_err(|_| "stage thread panicked".to_string())??;
         if let Some(r) = self.raster_join.take() {
             let _ = r.join();
         }
@@ -159,17 +189,27 @@ impl Drop for StageHandle {
 /// Starts a Stage with no GPU on its own thread. `setup` runs on the Stage thread before the loop
 /// starts — build workspaces, views and items there — and its result is returned with the grants
 /// Content needs to write its prims and tables.
-pub fn spawn_null<R, F>(cfg: NullStageConfig, ends: StageEnds, setup: F) -> Result<(StageHandle, ContentGrants, R), String>
+pub fn spawn_null<R, F>(
+    cfg: NullStageConfig,
+    ends: StageEnds,
+    setup: F,
+) -> Result<(StageHandle, ContentGrants, R), String>
 where
     R: Send + 'static,
     F: FnOnce(&mut Stage<NullHost>) -> R + Send + 'static,
 {
-    spawn_null_with(cfg, ends, move |stage| (setup(stage), crate::surfaces::NoExtension))
+    spawn_null_with(cfg, ends, move |stage| {
+        (setup(stage), crate::surfaces::NoExtension)
+    })
 }
 
 /// [`spawn_null`] with a protocol front end in the loop: `setup` also returns the extension the
 /// Stage runs with (`Stage::run_with`), made on the Stage thread.
-pub fn spawn_null_with<R, E, F>(cfg: NullStageConfig, ends: StageEnds, setup: F) -> Result<(StageHandle, ContentGrants, R), String>
+pub fn spawn_null_with<R, E, F>(
+    cfg: NullStageConfig,
+    ends: StageEnds,
+    setup: F,
+) -> Result<(StageHandle, ContentGrants, R), String>
 where
     R: Send + 'static,
     E: crate::surfaces::StageExtension<NullHost> + 'static,
@@ -192,7 +232,17 @@ where
     let raster_stats = ThreadStats::new();
     let raster_join = std::thread::Builder::new()
         .name("raster".into())
-        .spawn(move || raster::run(fonts, RasterLinks { wake: raster_wake, rx: raster_req_rx, tx: raster_done_tx }, raster_stats))
+        .spawn(move || {
+            raster::run(
+                fonts,
+                RasterLinks {
+                    wake: raster_wake,
+                    rx: raster_req_rx,
+                    tx: raster_done_tx,
+                },
+                raster_stats,
+            )
+        })
         .map_err(io)?;
 
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(ContentGrants, R), String>>();
@@ -203,11 +253,14 @@ where
     let join = std::thread::Builder::new()
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
-            // A test's virtual clock before the host and the Stage read any time (DS-82).
             if clock.is_some() {
                 lince_wire::time::test_clock::install(clock);
             }
-            let built = NullHost::new(&outputs).map_err(|e| e.to_string()).and_then(|host| Stage::new_null(host, links, stage_cfg, ss, st).map_err(|e| e.to_string()));
+            let built = NullHost::new(&outputs)
+                .map_err(|e| e.to_string())
+                .and_then(|host| {
+                    Stage::new_null(host, links, stage_cfg, ss, st).map_err(|e| e.to_string())
+                });
             let (mut stage, grants) = match built {
                 Ok(v) => v,
                 Err(e) => {
@@ -219,9 +272,8 @@ where
             if ready_tx.send(Ok((grants, r))).is_err() {
                 return Err("the caller went away".into());
             }
-            // A Stage that panics still stops the raster worker, so a failing test fails instead
-            // of hanging in the handle's drop.
-            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stage.run_with(&mut ext)));
+            let run =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stage.run_with(&mut ext)));
             stage.shutdown();
             stage.flush_links();
             match run {
@@ -235,5 +287,16 @@ where
         Ok(Err(e)) => return Err(e),
         Err(_) => return Err("the stage thread did not start".into()),
     };
-    Ok((StageHandle { ctl, outputs: cfg.outputs.len(), status, stats, join: Some(join), raster_join: Some(raster_join) }, grants, r))
+    Ok((
+        StageHandle {
+            ctl,
+            outputs: cfg.outputs.len(),
+            status,
+            stats,
+            join: Some(join),
+            raster_join: Some(raster_join),
+        },
+        grants,
+        r,
+    ))
 }

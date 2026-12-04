@@ -86,7 +86,10 @@ pub type RecordRow = Rc<dyn Fn(&mut World, NodeIdx, RecordId)>;
 /// What the components share apart from any item's rows.
 struct Shared {
     /// Owns the state that outlives items (the clock's second).
-    #[expect(dead_code, reason = "the components' kept state is made under it as they land")]
+    #[expect(
+        dead_code,
+        reason = "the components' kept state is made under it as they land"
+    )]
     scope: ScopeId,
     clock: Rc<clock::Clock>,
     /// The Program's time-zone database (`UtcOnly` until it gives one).
@@ -117,10 +120,18 @@ impl Life {
         let clock = w.within(scope, clock::Clock::new);
         let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
         let castles = Rc::new(castle::Store::default());
-        // The cue service of every clock (TC82–TC87): its signals live in the components' scope.
         let cues = w.within(scope, |w| castle::cues::Cues::new(w, clock.clone()));
         castles.set_cues(cues);
-        Life { shared: Rc::new(Shared { scope, clock, zones, castles, karmas: Rc::new(karma::Store::default()), frequencies: Rc::new(frequency::Store::default()) }) }
+        Life {
+            shared: Rc::new(Shared {
+                scope,
+                clock,
+                zones,
+                castles,
+                karmas: Rc::new(karma::Store::default()),
+                frequencies: Rc::new(frequency::Store::default()),
+            }),
+        }
     }
 
     /// The shared second (a test replaces its wall clock with [`clock::Clock::set_source`]).
@@ -144,6 +155,7 @@ impl Life {
 
     /// The projection preview a listening Area hosts (TC62): `(world, anchor, area)`, for the
     /// Program to install under `lince_component_hosts::ProjectionPreview`.
+    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
     pub fn projection_preview(&self) -> Rc<dyn Fn(&mut World, NodeIdx, ItemId)> {
         castle::preview::listener()
     }
@@ -151,9 +163,20 @@ impl Life {
     /// The builder of an item of `kind`.
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
-            Kind::TimeCastle(def) => castle::castle(self.shared.castles.clone(), self.shared.clock.clone(), self.shared.zones.clone(), def),
-            Kind::Karma(def) => karma::karma(self.shared.karmas.clone(), self.shared.clock.clone(), def),
-            Kind::Frequency(def) => frequency::frequency(self.shared.frequencies.clone(), self.shared.clock.clone(), def),
+            Kind::TimeCastle(def) => castle::castle(
+                self.shared.castles.clone(),
+                self.shared.clock.clone(),
+                self.shared.zones.clone(),
+                def,
+            ),
+            Kind::Karma(def) => {
+                karma::karma(self.shared.karmas.clone(), self.shared.clock.clone(), def)
+            }
+            Kind::Frequency(def) => frequency::frequency(
+                self.shared.frequencies.clone(),
+                self.shared.clock.clone(),
+                def,
+            ),
         }
     }
 
@@ -171,8 +194,17 @@ impl Life {
     /// The schedule source and the work order the clock's query editor ran (TC88–TC90), after its
     /// `castle::EDIT_SCHEDULE_SOURCE` event: a Protein's filters as JSON text (empty: every
     /// Record), its assertion sorts ("#task desc, …") and the source's name.
-    pub fn set_castle_schedule(&self, w: &mut World, item: ItemId, source: Arc<str>, order: Arc<str>, name: Arc<str>) {
-        self.shared.castles.set_schedule(w, item, source, order, name);
+    pub fn set_castle_schedule(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        source: Arc<str>,
+        order: Arc<str>,
+        name: Arc<str>,
+    ) {
+        self.shared
+            .castles
+            .set_schedule(w, item, source, order, name);
     }
 
     /// A message on a Time Castle's status line (why its source editor's query was not taken).

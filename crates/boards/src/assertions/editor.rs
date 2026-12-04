@@ -15,7 +15,9 @@
 //! caret, re-issued as it changes (the older one cancelled); Tab or Enter take the highlighted
 //! one, Down and Up move the highlight, Escape hides the list until the text changes (E23–E30).
 
-use super::{completion_query, rows_query, syntax, Complete, COMPLETIONS, COMPLETION_FIELDS, ROW_FIELDS};
+use super::{
+    COMPLETION_FIELDS, COMPLETIONS, Complete, ROW_FIELDS, completion_query, rows_query, syntax,
+};
 use crate::kit;
 use crate::outbox::{Action, Outbox, Outcome};
 use lince_content::bus::{FieldId, RecordId, Request, RowKey, SubDemand, SubId};
@@ -62,8 +64,14 @@ enum Chip {
 /// shows it, once known) or removed (and the row that shows it again after an undo).
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
-    Add { entry: syntax::Entry, row: Option<RecordId> },
-    Remove { entry: syntax::Entry, row: Option<RecordId> },
+    Add {
+        entry: syntax::Entry,
+        row: Option<RecordId>,
+    },
+    Remove {
+        entry: syntax::Entry,
+        row: Option<RecordId>,
+    },
 }
 
 /// Why a change was sent: typed or pressed, or undoing or redoing a step.
@@ -152,16 +160,42 @@ impl State {
 
     /// The chip text of a confirmed row (E9, E11).
     fn row_text(&self, w: &mut World, r: RecordId) -> String {
-        let pred = self.text(w, r, self.f.predicate).or_else(|| self.text(w, r, self.f.predicate_id)).unwrap_or_default();
-        let (t, a, q, u) = (self.text(w, r, self.f.target), self.text(w, r, self.f.address), self.text(w, r, self.f.amount), self.text(w, r, self.f.unit));
-        syntax::chip_text(&pred, t.as_deref(), a.as_deref(), q.as_deref(), u.as_deref())
+        let pred = self
+            .text(w, r, self.f.predicate)
+            .or_else(|| self.text(w, r, self.f.predicate_id))
+            .unwrap_or_default();
+        let (t, a, q, u) = (
+            self.text(w, r, self.f.target),
+            self.text(w, r, self.f.address),
+            self.text(w, r, self.f.amount),
+            self.text(w, r, self.f.unit),
+        );
+        syntax::chip_text(
+            &pred,
+            t.as_deref(),
+            a.as_deref(),
+            q.as_deref(),
+            u.as_deref(),
+        )
     }
 
     /// The entry a confirmed row stands for, to add it again (an undone removal, E41).
     fn row_entry(&self, w: &World, r: RecordId) -> syntax::Entry {
-        let t = |f: Option<FieldId>| f.map(|f| w.store.peek(r, f).display().to_string()).filter(|s| !s.is_empty());
+        let t = |f: Option<FieldId>| {
+            f.map(|f| w.store.peek(r, f).display().to_string())
+                .filter(|s| !s.is_empty())
+        };
         let pinned = t(self.f.predicate_id);
-        syntax::Entry { concept: t(self.f.predicate).or_else(|| pinned.clone()).unwrap_or_default(), pinned, target: t(self.f.target), address: t(self.f.address), amount: t(self.f.amount), unit: t(self.f.unit) }
+        syntax::Entry {
+            concept: t(self.f.predicate)
+                .or_else(|| pinned.clone())
+                .unwrap_or_default(),
+            pinned,
+            target: t(self.f.target),
+            address: t(self.f.address),
+            amount: t(self.f.amount),
+            unit: t(self.f.unit),
+        }
     }
 
     /// Whether a confirmed row shows this added entry.
@@ -172,7 +206,9 @@ impl State {
             Some(p) => &*pid == p.as_str(),
             None => &*pred == e.concept.as_str() || &*pid == e.concept.as_str(),
         };
-        concept_ok && self.text(w, r, self.f.target).as_deref() == e.target.as_deref() && self.text(w, r, self.f.amount).as_deref() == e.amount.as_deref()
+        concept_ok
+            && self.text(w, r, self.f.target).as_deref() == e.target.as_deref()
+            && self.text(w, r, self.f.amount).as_deref() == e.amount.as_deref()
     }
 
     fn saved(&self) -> Option<&Saved> {
@@ -187,8 +223,21 @@ impl State {
 fn fields(w: &World) -> (Fields, Fields2) {
     let id = |n: &str| w.schema.id(n);
     (
-        Fields { predicate: id("predicate"), predicate_id: id("predicate_id"), target: id("target"), address: id("address"), amount: id("amount"), unit: id("unit_name") },
-        Fields2 { name: id("name"), original: id("original_name"), concept_id: id("concept_id"), slug: id("slug"), head: id("head") },
+        Fields {
+            predicate: id("predicate"),
+            predicate_id: id("predicate_id"),
+            target: id("target"),
+            address: id("address"),
+            amount: id("amount"),
+            unit: id("unit_name"),
+        },
+        Fields2 {
+            name: id("name"),
+            original: id("original_name"),
+            concept_id: id("concept_id"),
+            slug: id("slug"),
+            head: id("head"),
+        },
     )
 }
 
@@ -199,7 +248,6 @@ fn fields(w: &World) -> (Fields, Fields2) {
 pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool, String)> {
     let b = text.as_bytes();
     let caret = caret.min(b.len());
-    // Word boundaries, respecting quotes, by one pass over the text.
     let mut words: Vec<(usize, usize)> = Vec::new();
     let (mut start, mut quoted) = (None::<usize>, false);
     for (i, c) in text.char_indices() {
@@ -224,12 +272,14 @@ pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool
     if first == '^' || first == '-' || first.is_ascii_digit() {
         return None;
     }
-    let typed: String = text[s..caret].trim_start_matches(['#', '@']).replace('"', "").trim().to_lowercase();
+    let typed: String = text[s..caret]
+        .trim_start_matches(['#', '@'])
+        .replace('"', "")
+        .trim()
+        .to_lowercase();
     if first != '@' {
         return Some((s, e, Complete::Concepts, false, typed));
     }
-    // An "@" after a quantity is a unit; otherwise a target (E24). Walk back to the concept
-    // that owns this word: a ":" met first means a quantity came between.
     let before = &text[..s];
     let seg = before.rfind([',', ';', '\n']).map_or(0, |i| i + 1);
     let mut unit = false;
@@ -243,7 +293,17 @@ pub fn word_at(text: &str, caret: usize) -> Option<(usize, usize, Complete, bool
             _ => {}
         }
     }
-    Some((s, e, if unit { Complete::Concepts } else { Complete::Records }, unit, typed))
+    Some((
+        s,
+        e,
+        if unit {
+            Complete::Concepts
+        } else {
+            Complete::Records
+        },
+        unit,
+        typed,
+    ))
 }
 
 /// An assertion editor in saved mode under `parent` (embeddable in a Record's card or form).
@@ -255,7 +315,16 @@ pub fn editor(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>
 fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>, gap: f32) {
     if !w.store.subs.contains_key(&def.sub) {
         let ids: Vec<FieldId> = ROW_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
-        w.subscribe(def.sub, rows_query(def.record), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+        w.subscribe(
+            def.sub,
+            rows_query(def.record),
+            SubDemand {
+                live: true,
+                window: 0..u32::MAX,
+                fields: ids.into(),
+                keys_only: false,
+            },
+        );
     }
     let hidden = w.signal(Vec::<(RowKey, u64, syntax::Entry, Tag)>::new());
     let sub = def.sub;
@@ -263,11 +332,28 @@ fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>,
         let keys = w.sub_keys(sub);
         let h = w.get(hidden);
         let s = w.store.subs.get(&sub);
-        keys.into_iter().filter(|k| !h.iter().any(|x| x.0 == *k)).map(|k| (k, s.and_then(|s| s.records.get(&k).copied()).unwrap_or(k))).collect::<Vec<_>>()
+        keys.into_iter()
+            .filter(|k| !h.iter().any(|x| x.0 == *k))
+            .map(|k| (k, s.and_then(|s| s.records.get(&k).copied()).unwrap_or(k)))
+            .collect::<Vec<_>>()
     });
-    let saved = Saved { record: def.record, sub, outbox, pending: w.signal(Vec::new()), hidden, rows, undo: RefCell::new(Vec::new()), redo: RefCell::new(Vec::new()) };
+    let saved = Saved {
+        record: def.record,
+        sub,
+        outbox,
+        pending: w.signal(Vec::new()),
+        hidden,
+        rows,
+        undo: RefCell::new(Vec::new()),
+        redo: RefCell::new(Vec::new()),
+    };
     let st = state(w, Src::Saved(saved), def.completion);
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap),
+        Visual::NONE,
+    );
     kit::label(w, col, 13.0, kit::INK, "Assertions");
     if !def.editable {
         read_only(w, col, &st);
@@ -279,11 +365,26 @@ fn editor_in(w: &mut World, parent: NodeIdx, def: EditorDef, outbox: Rc<Outbox>,
 
 /// A saved-mode editor of `record` for a host with no subscriptions to give (the Record card,
 /// the full Record view): its queries are of Content's own range and end with the host's scope.
-pub fn hosted(w: &mut World, parent: NodeIdx, record: RecordId, editable: bool, outbox: Rc<Outbox>) {
+pub fn hosted(
+    w: &mut World,
+    parent: NodeIdx,
+    record: RecordId,
+    editable: bool,
+    outbox: Rc<Outbox>,
+) {
     let (sub, completion) = (w.own_sub(), w.own_sub());
-    // In a Record's card or full view the old editor's caption, box, suggestions and notice were
-    // rows of the property's own container, which had no gap: the box right under its caption.
-    editor_in(w, parent, EditorDef { record, sub, completion, editable }, outbox, 0.0);
+    editor_in(
+        w,
+        parent,
+        EditorDef {
+            record,
+            sub,
+            completion,
+            editable,
+        },
+        outbox,
+        0.0,
+    );
     w.on_cleanup(move |w| {
         for s in [sub, completion] {
             if w.store.subs.remove(&s).is_some() {
@@ -319,7 +420,12 @@ impl Draft {
         if w.fields.get(&input).is_some_and(|f| f.field.is_composing()) {
             return Err(Arc::from(COMPOSING));
         }
-        let mut all: Vec<syntax::Entry> = w.peek(self.d().entries).unwrap_or_default().into_iter().map(|(_, e)| e).collect();
+        let mut all: Vec<syntax::Entry> = w
+            .peek(self.d().entries)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, e)| e)
+            .collect();
         let text = kit::field_text(w, input);
         if !text.is_empty() {
             match syntax::parse(&text) {
@@ -342,7 +448,10 @@ impl Draft {
 
     /// The chips now, tracked: a host narrows what it finds by them (E43).
     pub fn entries(&self, w: &mut World) -> Vec<syntax::Entry> {
-        w.get(self.d().entries).into_iter().map(|(_, e)| e).collect()
+        w.get(self.d().entries)
+            .into_iter()
+            .map(|(_, e)| e)
+            .collect()
     }
 
     /// While the host creates its Record ("Creating…"), the input takes nothing (E44).
@@ -362,9 +471,18 @@ impl Draft {
 /// them ([`Draft::take`]); nothing is sent.
 pub fn draft(w: &mut World, parent: NodeIdx) -> Rc<Draft> {
     let completion = w.own_sub();
-    let d = DraftSt { entries: w.signal(Vec::new()), next: Cell::new(1), disabled: w.signal(false) };
+    let d = DraftSt {
+        entries: w.signal(Vec::new()),
+        next: Cell::new(1),
+        disabled: w.signal(false),
+    };
     let st = state(w, Src::Draft(d), completion);
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
     kit::label(w, col, 13.0, kit::INK, "Assertions");
     body(w, col, &st);
     w.on_cleanup(move |w| {
@@ -377,38 +495,78 @@ pub fn draft(w: &mut World, parent: NodeIdx) -> Rc<Draft> {
 
 fn state(w: &mut World, src: Src, completion: SubId) -> Rc<State> {
     let (f, names) = fields(w);
-    Rc::new(State { src, completion, f, names, notice: w.signal(Arc::from("")), popup: w.signal(None), highlight: w.signal(0), input: Cell::new(lince_content::rows::NIL), dismissed: RefCell::new(None), asked: RefCell::new(None) })
+    Rc::new(State {
+        src,
+        completion,
+        f,
+        names,
+        notice: w.signal(Arc::from("")),
+        popup: w.signal(None),
+        highlight: w.signal(0),
+        input: Cell::new(lince_content::rows::NIL),
+        dismissed: RefCell::new(None),
+        asked: RefCell::new(None),
+    })
 }
 
 /// E3: one line per assertion, "#predicate: quantity → object".
 fn read_only(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let s = st.clone();
-    kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, kit::INK, "Assertions", move |w| {
-        let Some(sv) = s.saved() else { return Arc::from("") };
-        let rows = w.read(sv.rows);
-        let lines: Vec<String> = rows
-            .into_iter()
-            .map(|(_, r)| {
-                let pred = s.text(w, r, s.f.predicate).unwrap_or_default();
-                let mut l = format!("#{pred}");
-                if let Some(q) = s.text(w, r, s.f.amount) {
-                    l.push_str(&format!(": {q}"));
-                }
-                if let Some(t) = s.text(w, r, s.f.target).or_else(|| s.text(w, r, s.f.address)) {
-                    l.push_str(&format!(" → {t}"));
-                }
-                l
-            })
-            .collect();
-        lines.join("\n").into()
-    });
+    kit::value_label(
+        w,
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        13.0,
+        kit::INK,
+        "Assertions",
+        move |w| {
+            let Some(sv) = s.saved() else {
+                return Arc::from("");
+            };
+            let rows = w.read(sv.rows);
+            let lines: Vec<String> = rows
+                .into_iter()
+                .map(|(_, r)| {
+                    let pred = s.text(w, r, s.f.predicate).unwrap_or_default();
+                    let mut l = format!("#{pred}");
+                    if let Some(q) = s.text(w, r, s.f.amount) {
+                        l.push_str(&format!(": {q}"));
+                    }
+                    if let Some(t) = s
+                        .text(w, r, s.f.target)
+                        .or_else(|| s.text(w, r, s.f.address))
+                    {
+                        l.push_str(&format!(" → {t}"));
+                    }
+                    l
+                })
+                .collect();
+            lines.join("\n").into()
+        },
+    );
 }
 
 /// The chip box, the input, the suggestions and the notice (E5–E8).
 fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
-    // The product's flow: a 1 px accent outline with 6 px corners and no fill, 4 px padding.
-    // The chips and the input flow in one wrapping row, 4 px apart, centred on each line.
-    let bx = w.node(col, NodeKind::Box, LayoutStyle { min: [0.0, 36.0], ..LayoutStyle::wrap().w(Sizing::Fill(1.0)).pad(4.0).gaps(4.0, 4.0).align(Align::Start, Align::Centre) }, Visual { fill: 0, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
+    let bx = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle {
+            min: [0.0, 36.0],
+            ..LayoutStyle::wrap()
+                .w(Sizing::Fill(1.0))
+                .pad(4.0)
+                .gaps(4.0, 4.0)
+                .align(Align::Start, Align::Centre)
+        },
+        Visual {
+            fill: 0,
+            border: 1.0,
+            border_colour: kit::ACCENT,
+            radius: 6.0,
+            shadow: None,
+        },
+    );
     let chips = bx;
     let tail = Rc::new(std::cell::Cell::new(None));
     let s = st.clone();
@@ -419,19 +577,45 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         tail.clone(),
         move |w| match &s.src {
             Src::Saved(sv) => {
-                let mut v: Vec<Chip> = w.read(sv.rows).into_iter().map(|(k, _)| Chip::Row(k)).collect();
-                v.extend(w.get(sv.pending).into_iter().map(|(id, _, _)| Chip::Pending(id)));
+                let mut v: Vec<Chip> = w
+                    .read(sv.rows)
+                    .into_iter()
+                    .map(|(k, _)| Chip::Row(k))
+                    .collect();
+                v.extend(
+                    w.get(sv.pending)
+                        .into_iter()
+                        .map(|(id, _, _)| Chip::Pending(id)),
+                );
                 v
             }
-            Src::Draft(d) => w.get(d.entries).into_iter().map(|(id, _)| Chip::Draft(id)).collect(),
+            Src::Draft(d) => w
+                .get(d.entries)
+                .into_iter()
+                .map(|(id, _)| Chip::Draft(id))
+                .collect(),
         },
         move |w, parent, chip| chip_rows(w, parent, chip, &s2),
     );
-    // The input, always last (E5, E6): at least 100 × 28, taking the rest of its line, as tall as
-    // its text, never scrolling; it takes line breaks — pasted, or typed with Shift+Enter — and a
-    // line break separates assertions as a comma does.
-    let input = w.field(bx, LayoutStyle { min: [100.0, 28.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0) }, Visual::NONE, kit::text(16.0, kit::INK), lince_content::world::FieldBinding::Local, true);
-    w.semantics(input, Semantics { role: Role::TextInput, name: Some("Assertions".into()), ..Default::default() });
+    let input = w.field(
+        bx,
+        LayoutStyle {
+            min: [100.0, 28.0],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0)
+        },
+        Visual::NONE,
+        kit::text(16.0, kit::INK),
+        lince_content::world::FieldBinding::Local,
+        true,
+    );
+    w.semantics(
+        input,
+        Semantics {
+            role: Role::TextInput,
+            name: Some("Assertions".into()),
+            ..Default::default()
+        },
+    );
     if let Some(fs) = w.fields.get_mut(&input) {
         fs.field.max_chars = INPUT_MAX;
     }
@@ -440,41 +624,51 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let s = st.clone();
     kit::on_submit(w, input, move |w| add(w, &s));
     let s = st.clone();
-    w.rows.handlers.entry(input).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
-        if completion_key(w, &s, n, ks, mods) {
-            return true;
-        }
-        // Enter adds what is typed (E15), once: not on key repeat, and not while an input method
-        // composes (the key is the method's). With Shift it breaks the line (E6), which the
-        // field does itself.
-        if ks == keysym::RETURN && !mods.has(Mods::SHIFT) && !mods.has(Mods::CTRL) && !mods.has(Mods::ALT) {
-            if w.fields.get(&n).is_some_and(|f| f.field.is_composing()) {
-                return false;
+    w.rows.handlers.entry(input).or_default().key_mods =
+        Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
+            if completion_key(w, &s, n, ks, mods) {
+                return true;
             }
-            if !repeat {
-                add(w, &s);
+            if ks == keysym::RETURN
+                && !mods.has(Mods::SHIFT)
+                && !mods.has(Mods::CTRL)
+                && !mods.has(Mods::ALT)
+            {
+                if w.fields.get(&n).is_some_and(|f| f.field.is_composing()) {
+                    return false;
+                }
+                if !repeat {
+                    add(w, &s);
+                }
+                return true;
             }
-            return true;
-        }
-        false
-    }));
-    w.rows.handlers.entry(input).or_default().tooltip = Some(Arc::from("Assertions: #planned, #depends-on @project, #cost: 12.5 @unit. Enter adds; Shift+Enter breaks the line; Tab completes."));
-    // E44: a draft's host disables the input while it creates its Record.
+            false
+        }));
+    w.rows.handlers.entry(input).or_default().tooltip = Some(Arc::from(
+        "Assertions: #planned, #depends-on @project, #cost: 12.5 @unit. Enter adds; Shift+Enter breaks the line; Tab completes.",
+    ));
     if let Src::Draft(d) = &st.src {
         let disabled = d.disabled;
         w.effect(move |w| {
             let off = w.get(disabled);
-            w.semantics(input, Semantics { role: Role::TextInput, name: Some("Assertions".into()), disabled: off, ..Default::default() });
+            w.semantics(
+                input,
+                Semantics {
+                    role: Role::TextInput,
+                    name: Some("Assertions".into()),
+                    disabled: off,
+                    ..Default::default()
+                },
+            );
         });
     }
-    // Completion follows the field's text and caret (E23).
     let s = st.clone();
     w.effect(move |w| {
-        let Some((text, caret)) = w.field_value(input) else { return };
+        let Some((text, caret)) = w.field_value(input) else {
+            return;
+        };
         w.untrack(|w| follow(w, &s, &text, caret));
     });
-    // The suggestions, then the notice line (E8), each there only while it shows something, as
-    // the product's (hidden, they took no room). They are the column's last rows.
     suggestions(w, col, st);
     let s = st.clone();
     let shown = w.memo(move |w| !w.get(s.notice).is_empty());
@@ -484,8 +678,20 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
             return;
         }
         let s = s.clone();
-        let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(s.notice));
-        w.semantics(note, Semantics { role: Role::Label, name: Some("notice".into()), ..Default::default() });
+        let note = w.bound_label(
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            kit::text(13.0, kit::INK),
+            move |w| w.get(s.notice),
+        );
+        w.semantics(
+            note,
+            Semantics {
+                role: Role::Label,
+                name: Some("notice".into()),
+                ..Default::default()
+            },
+        );
     });
 }
 
@@ -494,35 +700,100 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
 /// 6 px corners and its "×" show while the pointer is over it or the keyboard is on its "×". Its
 /// text follows its cells: a renamed target updates it in place (E11).
 fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> NodeIdx {
-    let rest = Visual { fill: 0, border: 1.0, border_colour: 0, radius: 6.0, shadow: None };
-    let row = w.owner_node(parent, NodeKind::Box, LayoutStyle { padding: [5.0, 2.0, 5.0, 2.0], ..LayoutStyle::row().gap(3.0).align(Align::Start, Align::Centre) }, rest);
+    let rest = Visual {
+        fill: 0,
+        border: 1.0,
+        border_colour: 0,
+        radius: 6.0,
+        shadow: None,
+    };
+    let row = w.owner_node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [5.0, 2.0, 5.0, 2.0],
+            ..LayoutStyle::row()
+                .gap(3.0)
+                .align(Align::Start, Align::Centre)
+        },
+        rest,
+    );
     let s = st.clone();
-    let t = w.bound_label(row, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| match (chip, &s.src) {
-        (Chip::Row(k), Src::Saved(sv)) => {
-            let r = w.store.subs.get(&sv.sub).and_then(|x| x.records.get(&k).copied()).unwrap_or(k);
-            s.row_text(w, r).into()
-        }
-        (Chip::Pending(id), Src::Saved(sv)) => w.get(sv.pending).into_iter().find(|(x, _, _)| *x == id).map_or_else(String::new, |(_, e, _)| entry_chip(&e)).into(),
-        (Chip::Draft(id), Src::Draft(d)) => w.get(d.entries).into_iter().find(|(x, _)| *x == id).map_or_else(String::new, |(_, e)| entry_chip(&e)).into(),
-        _ => Arc::from(""),
-    });
-    w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+    let t = w.bound_label(
+        row,
+        LayoutStyle::default(),
+        kit::text(16.0, kit::INK),
+        move |w| match (chip, &s.src) {
+            (Chip::Row(k), Src::Saved(sv)) => {
+                let r = w
+                    .store
+                    .subs
+                    .get(&sv.sub)
+                    .and_then(|x| x.records.get(&k).copied())
+                    .unwrap_or(k);
+                s.row_text(w, r).into()
+            }
+            (Chip::Pending(id), Src::Saved(sv)) => w
+                .get(sv.pending)
+                .into_iter()
+                .find(|(x, _, _)| *x == id)
+                .map_or_else(String::new, |(_, e, _)| entry_chip(&e))
+                .into(),
+            (Chip::Draft(id), Src::Draft(d)) => w
+                .get(d.entries)
+                .into_iter()
+                .find(|(x, _)| *x == id)
+                .map_or_else(String::new, |(_, e)| entry_chip(&e))
+                .into(),
+            _ => Arc::from(""),
+        },
+    );
+    w.semantics(
+        t,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
     if matches!(chip, Chip::Row(_) | Chip::Draft(_)) {
         let (over_chip, over_x) = (w.signal(false), w.signal(false));
-        let x = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(20.0, 24.0).align(Align::Centre, Align::Centre), Visual::NONE);
-        let active = w.memo(move |w| w.get(over_chip) || w.get(over_x) || w.focus_tracked() == Some(x));
-        w.bound_label(x, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| Arc::from(if w.read(active) { "×" } else { "" }));
+        let x = w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle::default()
+                .fixed(20.0, 24.0)
+                .align(Align::Centre, Align::Centre),
+            Visual::NONE,
+        );
+        let active =
+            w.memo(move |w| w.get(over_chip) || w.get(over_x) || w.focus_tracked() == Some(x));
+        w.bound_label(
+            x,
+            LayoutStyle::default(),
+            kit::text(16.0, kit::INK),
+            move |w| Arc::from(if w.read(active) { "×" } else { "" }),
+        );
         let s = st.clone();
-        lince_controls::look::make_button(w, x, Some("Remove this assertion".into()), move |w| remove(w, &s, chip));
+        lince_controls::look::make_button(w, x, Some("Remove this assertion".into()), move |w| {
+            remove(w, &s, chip)
+        });
         w.on_hover(row, move |w, _, on| w.set(over_chip, on));
         w.on_hover(x, move |w, _, on| w.set(over_x, on));
         w.effect(move |w| {
             let on = w.read(active);
-            w.set_visual(row, Visual { border_colour: if on { kit::ACCENT } else { 0 }, ..rest });
+            w.set_visual(
+                row,
+                Visual {
+                    border_colour: if on { kit::ACCENT } else { 0 },
+                    ..rest
+                },
+            );
         });
-        // E41: with the keyboard on a chip, Ctrl+Z undoes and Ctrl+Shift+Z redoes.
         let s = st.clone();
-        w.rows.handlers.entry(x).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _r| undo_key(w, &s, ks, mods)));
+        w.rows.handlers.entry(x).or_default().key_mods =
+            Some(Rc::new(move |w: &mut World, _n, ks, mods, _r| {
+                undo_key(w, &s, ks, mods)
+            }));
     }
     row
 }
@@ -531,12 +802,21 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
 /// ("#c_…") when one was taken from completion.
 fn entry_chip(e: &syntax::Entry) -> String {
     let concept = e.pinned.clone().unwrap_or_else(|| e.concept.clone());
-    syntax::chip_text(&concept, e.target.as_deref(), e.address.as_deref(), e.amount.as_deref(), e.unit.as_deref())
+    syntax::chip_text(
+        &concept,
+        e.target.as_deref(),
+        e.address.as_deref(),
+        e.amount.as_deref(),
+        e.unit.as_deref(),
+    )
 }
 
 /// An entry as a JSON object (a draft's host, [`Draft::take_json`]).
 pub fn entry_json(e: &syntax::Entry) -> String {
-    let opt = |v: &Option<String>| v.as_deref().map_or(serde_json::Value::Null, serde_json::Value::from);
+    let opt = |v: &Option<String>| {
+        v.as_deref()
+            .map_or(serde_json::Value::Null, serde_json::Value::from)
+    };
     serde_json::json!({ "concept": e.concept, "pinned": opt(&e.pinned), "target": opt(&e.target), "address": opt(&e.address), "amount": opt(&e.amount), "unit": opt(&e.unit) }).to_string()
 }
 
@@ -569,7 +849,10 @@ fn add(w: &mut World, st: &Rc<State>) {
     match &st.src {
         Src::Saved(sv) => {
             if !w.operation_allowed(OP_ASSERT) {
-                w.set(st.notice, Arc::from("Adding assertions is not available in this step"));
+                w.set(
+                    st.notice,
+                    Arc::from("Adding assertions is not available in this step"),
+                );
                 return;
             }
             let mut p = w.peek(sv.pending).unwrap_or_default();
@@ -606,9 +889,20 @@ fn add(w: &mut World, st: &Rc<State>) {
 fn remove(w: &mut World, st: &Rc<State>, chip: Chip) {
     match (&st.src, chip) {
         (Src::Saved(sv), Chip::Row(key)) => {
-            let r = w.store.subs.get(&sv.sub).and_then(|s| s.records.get(&key).copied()).unwrap_or(key);
+            let r = w
+                .store
+                .subs
+                .get(&sv.sub)
+                .and_then(|s| s.records.get(&key).copied())
+                .unwrap_or(key);
             let entry = st.row_entry(w, r);
-            let id = sv.outbox.send(w, Action::Retract { record: sv.record, assertion: r });
+            let id = sv.outbox.send(
+                w,
+                Action::Retract {
+                    record: sv.record,
+                    assertion: r,
+                },
+            );
             let mut h = w.peek(sv.hidden).unwrap_or_default();
             h.push((key, id, entry, Tag::New));
             w.set(sv.hidden, h);
@@ -617,7 +911,12 @@ fn remove(w: &mut World, st: &Rc<State>, chip: Chip) {
             if w.peek(d.disabled).unwrap_or(false) {
                 return;
             }
-            let all: Vec<_> = w.peek(d.entries).unwrap_or_default().into_iter().filter(|(x, _)| *x != id).collect();
+            let all: Vec<_> = w
+                .peek(d.entries)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(x, _)| *x != id)
+                .collect();
             w.set(d.entries, all);
         }
         _ => {}
@@ -633,23 +932,51 @@ fn undo_key(w: &mut World, st: &Rc<State>, ks: u32, mods: Mods) -> bool {
     }
     let Some(sv) = st.saved() else { return false };
     let redo = mods.has(Mods::SHIFT);
-    let step = if redo { sv.redo.borrow_mut().pop() } else { sv.undo.borrow_mut().pop() };
-    let Some(step) = step else { return true };
-    // Undoing an add, or redoing a remove, retracts; the others add the entry again.
-    let (entry, retract) = match (&step, redo) {
-        (Step::Add { entry, row }, false) | (Step::Remove { entry, row }, true) => (entry.clone(), *row),
-        (Step::Add { entry, .. }, true) | (Step::Remove { entry, .. }, false) => (entry.clone(), None),
+    let step = if redo {
+        sv.redo.borrow_mut().pop()
+    } else {
+        sv.undo.borrow_mut().pop()
     };
-    let tag = if redo { Tag::Redo(step.clone()) } else { Tag::Undo(step.clone()) };
-    let retracting = matches!((&step, redo), (Step::Add { .. }, false) | (Step::Remove { .. }, true));
+    let Some(step) = step else { return true };
+    let (entry, retract) = match (&step, redo) {
+        (Step::Add { entry, row }, false) | (Step::Remove { entry, row }, true) => {
+            (entry.clone(), *row)
+        }
+        (Step::Add { entry, .. }, true) | (Step::Remove { entry, .. }, false) => {
+            (entry.clone(), None)
+        }
+    };
+    let tag = if redo {
+        Tag::Redo(step.clone())
+    } else {
+        Tag::Undo(step.clone())
+    };
+    let retracting = matches!(
+        (&step, redo),
+        (Step::Add { .. }, false) | (Step::Remove { .. }, true)
+    );
     if retracting {
         let Some(r) = retract else {
-            // The row is not known (its add was never shown): the step is kept.
-            if redo { sv.redo.borrow_mut().push(step) } else { sv.undo.borrow_mut().push(step) }
+            if redo {
+                sv.redo.borrow_mut().push(step)
+            } else {
+                sv.undo.borrow_mut().push(step)
+            }
             return true;
         };
-        let key = w.store.subs.get(&sv.sub).and_then(|s| s.records.iter().find(|(_, x)| **x == r).map(|(k, _)| *k)).unwrap_or(r);
-        let id = sv.outbox.send(w, Action::Retract { record: sv.record, assertion: r });
+        let key = w
+            .store
+            .subs
+            .get(&sv.sub)
+            .and_then(|s| s.records.iter().find(|(_, x)| **x == r).map(|(k, _)| *k))
+            .unwrap_or(r);
+        let id = sv.outbox.send(
+            w,
+            Action::Retract {
+                record: sv.record,
+                assertion: r,
+            },
+        );
         let mut h = w.peek(sv.hidden).unwrap_or_default();
         h.push((key, id, entry, tag));
         w.set(sv.hidden, h);
@@ -687,11 +1014,20 @@ fn receipts(w: &mut World, st: &Rc<State>) {
                 }
                 (Some(Outcome::Accepted(_)) | None, Some(r)) => match tag {
                     Tag::New => {
-                        sv.undo.borrow_mut().push(Step::Add { entry: e, row: Some(r) });
+                        sv.undo.borrow_mut().push(Step::Add {
+                            entry: e,
+                            row: Some(r),
+                        });
                         sv.redo.borrow_mut().clear();
                     }
-                    Tag::Undo(_) => sv.redo.borrow_mut().push(Step::Remove { entry: e, row: Some(r) }),
-                    Tag::Redo(_) => sv.undo.borrow_mut().push(Step::Add { entry: e, row: Some(r) }),
+                    Tag::Undo(_) => sv.redo.borrow_mut().push(Step::Remove {
+                        entry: e,
+                        row: Some(r),
+                    }),
+                    Tag::Redo(_) => sv.undo.borrow_mut().push(Step::Add {
+                        entry: e,
+                        row: Some(r),
+                    }),
                 },
                 _ => keep.push((id, e, tag)),
             }
@@ -711,11 +1047,20 @@ fn receipts(w: &mut World, st: &Rc<State>) {
                 }
                 _ if !keys.contains(&k) => match tag {
                     Tag::New => {
-                        sv.undo.borrow_mut().push(Step::Remove { entry: e, row: None });
+                        sv.undo.borrow_mut().push(Step::Remove {
+                            entry: e,
+                            row: None,
+                        });
                         sv.redo.borrow_mut().clear();
                     }
-                    Tag::Undo(_) => sv.redo.borrow_mut().push(Step::Add { entry: e, row: None }),
-                    Tag::Redo(_) => sv.undo.borrow_mut().push(Step::Remove { entry: e, row: None }),
+                    Tag::Undo(_) => sv.redo.borrow_mut().push(Step::Add {
+                        entry: e,
+                        row: None,
+                    }),
+                    Tag::Redo(_) => sv.undo.borrow_mut().push(Step::Remove {
+                        entry: e,
+                        row: None,
+                    }),
                 },
                 _ => still.push((k, id, e, tag)),
             }
@@ -742,21 +1087,24 @@ fn receipts(w: &mut World, st: &Rc<State>) {
     });
 }
 
-// ── completion ───────────────────────────────────────────────────────────────────────────────
-
 fn close_popup(w: &mut World, st: &State) {
     st.asked.borrow_mut().take();
     if w.peek(st.popup).flatten().is_some() {
         w.set(st.popup, None);
     }
     if w.store.subs.remove(&st.completion).is_some() {
-        w.store.out.push(Request::Unsubscribe { sub: st.completion });
+        w.store
+            .out
+            .push(Request::Unsubscribe { sub: st.completion });
     }
 }
 
 /// Hides the list until the text changes (Escape, a taken suggestion).
 fn dismiss(w: &mut World, st: &State) {
-    let text: Arc<str> = w.field_text(st.input.get()).map(Arc::from).unwrap_or_else(|| Arc::from(""));
+    let text: Arc<str> = w
+        .field_text(st.input.get())
+        .map(Arc::from)
+        .unwrap_or_else(|| Arc::from(""));
     *st.dismissed.borrow_mut() = Some(text);
     close_popup(w, st);
 }
@@ -779,32 +1127,69 @@ fn follow(w: &mut World, st: &State, text: &Arc<str>, caret: usize) {
         if w.store.subs.contains_key(&sub) {
             w.store.out.push(Request::Unsubscribe { sub });
         }
-        let ids: Vec<FieldId> = COMPLETION_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
-        w.subscribe(sub, completion_query(kind, &typed), SubDemand { live: true, window: 0..COMPLETIONS, fields: ids.into(), keys_only: false });
+        let ids: Vec<FieldId> = COMPLETION_FIELDS
+            .iter()
+            .filter_map(|n| w.schema.id(n))
+            .collect();
+        w.subscribe(
+            sub,
+            completion_query(kind, &typed),
+            SubDemand {
+                live: true,
+                window: 0..COMPLETIONS,
+                fields: ids.into(),
+                keys_only: false,
+            },
+        );
         *st.asked.borrow_mut() = Some(ask);
         w.set(st.highlight, 0);
     }
-    w.set(st.popup, Some(Popup { kind, unit, start, end }));
+    w.set(
+        st.popup,
+        Some(Popup {
+            kind,
+            unit,
+            start,
+            end,
+        }),
+    );
 }
 
 /// The completions shown: (label, what is inserted).
 fn options(w: &mut World, st: &State) -> Vec<(Arc<str>, String)> {
-    let Some(p) = w.get(st.popup) else { return Vec::new() };
+    let Some(p) = w.get(st.popup) else {
+        return Vec::new();
+    };
     let sub = st.completion;
-    let keys: Vec<RowKey> = w.sub_keys(sub).into_iter().take(COMPLETIONS as usize).collect();
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let keys: Vec<RowKey> = w
+        .sub_keys(sub)
+        .into_iter()
+        .take(COMPLETIONS as usize)
+        .collect();
+    let recs = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
     let n = st.names;
     let mut out = Vec::new();
     for k in keys {
         let r = recs.get(&k).copied().unwrap_or(k);
-        let t = |w: &mut World, f: Option<FieldId>| f.map(|f| w.cell(r, f).display()).unwrap_or_default();
+        let t = |w: &mut World, f: Option<FieldId>| {
+            f.map(|f| w.cell(r, f).display()).unwrap_or_default()
+        };
         match p.kind {
             Complete::Records => {
                 let (slug, head) = (t(w, n.slug), t(w, n.head));
                 if slug.is_empty() {
                     continue;
                 }
-                let label = if head.is_empty() { format!("@{slug} · {slug} · #{r}") } else { format!("@{slug} · {head}") };
+                let label = if head.is_empty() {
+                    format!("@{slug} · {slug} · #{r}")
+                } else {
+                    format!("@{slug} · {head}")
+                };
                 out.push((label.into(), format!("@{}", syntax::show_name(&slug))));
             }
             Complete::Concepts => {
@@ -813,7 +1198,13 @@ fn options(w: &mut World, st: &State) -> Vec<(Arc<str>, String)> {
                     continue;
                 }
                 let label = format!("#{name} · {orig} · {id}");
-                let insert = if p.unit { format!("@{}", syntax::show_name(&name)) } else if id.is_empty() { format!("#{}", syntax::show_name(&name)) } else { format!("#{} ^{id}", syntax::show_name(&name)) };
+                let insert = if p.unit {
+                    format!("@{}", syntax::show_name(&name))
+                } else if id.is_empty() {
+                    format!("#{}", syntax::show_name(&name))
+                } else {
+                    format!("#{} ^{id}", syntax::show_name(&name))
+                };
                 out.push((label.into(), insert));
             }
         }
@@ -824,15 +1215,25 @@ fn options(w: &mut World, st: &State) -> Vec<(Arc<str>, String)> {
 /// Takes completion `i`: only the word at the caret (and one space after it) is replaced by it
 /// and a space; the caret goes after it; the list hides until the next change (E28, E30).
 fn take(w: &mut World, st: &State, i: usize) {
-    let Some(p) = w.peek(st.popup).flatten() else { return };
-    let Some((_, insert)) = w.untrack(|w| options(w, st)).into_iter().nth(i) else { return };
+    let Some(p) = w.peek(st.popup).flatten() else {
+        return;
+    };
+    let Some((_, insert)) = w.untrack(|w| options(w, st)).into_iter().nth(i) else {
+        return;
+    };
     let input = st.input.get();
     {
         let World { fields, text, .. } = &mut *w;
         if let Some(fs) = fields.get_mut(&input) {
             let t = fs.field.text();
-            let end = if t[p.end..].starts_with(' ') { p.end + 1 } else { p.end };
-            let _ = fs.field.apply_splice(text, p.start, end - p.start, &format!("{insert} "));
+            let end = if t[p.end..].starts_with(' ') {
+                p.end + 1
+            } else {
+                p.end
+            };
+            let _ = fs
+                .field
+                .apply_splice(text, p.start, end - p.start, &format!("{insert} "));
         }
     }
     w.field_changed(input);
@@ -878,7 +1279,6 @@ fn completion_key(w: &mut World, st: &Rc<State>, _n: NodeIdx, ks: u32, mods: Mod
 /// least 28 px tall, 4 px padding, a 14 px label, the highlighted one on the accent; at most
 /// 220 px tall, scrolling. A click takes any.
 fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
-    // The list exists while there are suggestions (it keeps its scroll while they change).
     let s = st.clone();
     let any = w.memo(move |w| !options(w, &s).is_empty());
     let s = st.clone();
@@ -886,7 +1286,15 @@ fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         if !w.read(any) {
             return;
         }
-        let slot = w.node(col, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
+        let slot = w.node(
+            col,
+            NodeKind::Scroll,
+            LayoutStyle {
+                max: [f32::INFINITY, 220.0],
+                ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y()
+            },
+            Visual::NONE,
+        );
         let s = s.clone();
         w.effect(move |w| {
             let opts = options(w, &s);
@@ -894,9 +1302,22 @@ fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
             for (i, (label, _)) in opts.into_iter().enumerate() {
                 let s2 = s.clone();
                 let fill = if i == hl { kit::ACCENT } else { 0 };
-                let b = w.node(slot, NodeKind::Box, LayoutStyle { min: [0.0, 28.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0) }, Visual { fill, ..kit::button_visual() });
+                let b = w.node(
+                    slot,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        min: [0.0, 28.0],
+                        ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0)
+                    },
+                    Visual {
+                        fill,
+                        ..kit::button_visual()
+                    },
+                );
                 w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
-                lince_controls::look::make_button(w, b, Some(label.clone()), move |w| take(w, &s2, i));
+                lince_controls::look::make_button(w, b, Some(label.clone()), move |w| {
+                    take(w, &s2, i)
+                });
             }
         });
     });
@@ -908,21 +1329,45 @@ mod tests {
 
     #[test]
     fn the_word_at_the_caret_and_what_it_completes() {
-        assert_eq!(word_at("#dep", 4).map(|x| (x.0, x.1, x.2, x.4)), Some((0, 4, Complete::Concepts, "dep".into())));
-        assert_eq!(word_at("#planned @pro", 13).map(|x| (x.2, x.3, x.4)), Some((Complete::Records, false, "pro".into())));
-        assert_eq!(word_at("#cost: 12 @k", 12).map(|x| (x.2, x.3)), Some((Complete::Concepts, true)), "an @ after a quantity is a unit");
+        assert_eq!(
+            word_at("#dep", 4).map(|x| (x.0, x.1, x.2, x.4)),
+            Some((0, 4, Complete::Concepts, "dep".into()))
+        );
+        assert_eq!(
+            word_at("#planned @pro", 13).map(|x| (x.2, x.3, x.4)),
+            Some((Complete::Records, false, "pro".into()))
+        );
+        assert_eq!(
+            word_at("#cost: 12 @k", 12).map(|x| (x.2, x.3)),
+            Some((Complete::Concepts, true)),
+            "an @ after a quantity is a unit"
+        );
         assert_eq!(word_at("#cost: 12", 9), None, "numbers get no completion");
         assert_eq!(word_at("#x ^c_1", 7), None);
-        assert_eq!(word_at("#\"saved geo", 11).map(|x| (x.0, x.4)), Some((0, "saved geo".into())), "a quoted term stays one word");
+        assert_eq!(
+            word_at("#\"saved geo", 11).map(|x| (x.0, x.4)),
+            Some((0, "saved geo".into())),
+            "a quoted term stays one word"
+        );
         assert_eq!(word_at("#a, @sl", 7).map(|x| x.2), Some(Complete::Records));
     }
 
     #[test]
     fn a_draft_chip_shows_the_exact_concept_when_one_was_taken() {
-        let e = syntax::Entry { concept: "planned".into(), pinned: Some("c_9".into()), target: None, address: None, amount: Some("2".into()), unit: None };
+        let e = syntax::Entry {
+            concept: "planned".into(),
+            pinned: Some("c_9".into()),
+            target: None,
+            address: None,
+            amount: Some("2".into()),
+            unit: None,
+        };
         assert_eq!(entry_chip(&e), "#c_9: 2");
         let typed = syntax::Entry { pinned: None, ..e };
         assert_eq!(entry_chip(&typed), "#planned: 2");
-        assert_eq!(entry_json(&typed), r#"{"concept":"planned","pinned":null,"target":null,"address":null,"amount":"2","unit":null}"#);
+        assert_eq!(
+            entry_json(&typed),
+            r#"{"concept":"planned","pinned":null,"target":null,"address":null,"amount":"2","unit":null}"#
+        );
     }
 }

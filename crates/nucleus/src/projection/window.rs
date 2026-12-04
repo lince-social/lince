@@ -153,7 +153,6 @@ impl Window {
 
 fn start_of_date(zone: Tz, date: NaiveDate) -> Option<i64> {
     let midnight = date.and_time(NaiveTime::MIN);
-    // Search past a midnight gap and prefer the earlier occurrence in a fold.
     (0..MIDNIGHT_SEARCH_MINUTES).find_map(|minute| {
         zone.from_local_datetime(&(midnight + TimeDelta::minutes(minute)))
             .earliest()

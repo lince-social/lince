@@ -41,7 +41,11 @@ pub struct AxisRule {
 
 impl Default for AxisRule {
     fn default() -> Self {
-        AxisRule { sizing: Sizing::Fixed, min: 1.0, max: LIMIT }
+        AxisRule {
+            sizing: Sizing::Fixed,
+            min: 1.0,
+            max: LIMIT,
+        }
     }
 }
 
@@ -58,7 +62,11 @@ impl AxisRule {
             Sizing::Fit => content,
             Sizing::Fill => available,
         };
-        if size.is_finite() { size.clamp(self.min, self.max.max(self.min)) } else { self.min }
+        if size.is_finite() {
+            size.clamp(self.min, self.max.max(self.min))
+        } else {
+            self.min
+        }
     }
 }
 
@@ -91,18 +99,31 @@ pub enum Overflow {
 
 impl Overflow {
     fn word(self) -> &'static str {
-        match self { Self::Visible => "visible", Self::Clip => "clip", Self::Scroll => "scroll" }
+        match self {
+            Self::Visible => "visible",
+            Self::Clip => "clip",
+            Self::Scroll => "scroll",
+        }
     }
 
     fn parse(word: &str) -> Option<Self> {
-        match word { "visible" => Some(Self::Visible), "clip" => Some(Self::Clip), "scroll" => Some(Self::Scroll), _ => None }
+        match word {
+            "visible" => Some(Self::Visible),
+            "clip" => Some(Self::Clip),
+            "scroll" => Some(Self::Scroll),
+            _ => None,
+        }
     }
 }
 
 fn combined(axes: [Overflow; 2]) -> Overflow {
-    if axes.contains(&Overflow::Scroll) { Overflow::Scroll }
-    else if axes.contains(&Overflow::Clip) { Overflow::Clip }
-    else { Overflow::Visible }
+    if axes.contains(&Overflow::Scroll) {
+        Overflow::Scroll
+    } else if axes.contains(&Overflow::Clip) {
+        Overflow::Clip
+    } else {
+        Overflow::Visible
+    }
 }
 
 /// The layout rules of one item.
@@ -124,14 +145,24 @@ pub struct LayoutRules {
 impl Default for LayoutRules {
     /// A fixed box that keeps its members where they are.
     fn default() -> Self {
-        LayoutRules { axes: [AxisRule::default(); 2], flow: Flow::Free, columns: 1, padding: 0.0, gap: 0.0, overflow: [Overflow::Visible; 2] }
+        LayoutRules {
+            axes: [AxisRule::default(); 2],
+            flow: Flow::Free,
+            columns: 1,
+            padding: 0.0,
+            gap: 0.0,
+            overflow: [Overflow::Visible; 2],
+        }
     }
 }
 
 impl LayoutRules {
     pub fn valid(&self) -> bool {
         let within = |v: f32| v.is_finite() && (0.0..=LIMIT).contains(&v);
-        self.axes.iter().all(AxisRule::valid) && (1..=MAX_COLUMNS).contains(&self.columns) && within(self.padding) && within(self.gap)
+        self.axes.iter().all(AxisRule::valid)
+            && (1..=MAX_COLUMNS).contains(&self.columns)
+            && within(self.padding)
+            && within(self.gap)
     }
 
     /// The rules as one line of text, for a saved setting.
@@ -152,7 +183,14 @@ impl LayoutRules {
             };
             format!("{sizing},{},{}", a.min, a.max)
         };
-        format!("v1 flow={flow} columns={} padding={} gap={} overflow={overflow} overflow_axes={x},{y} width={} height={}", self.columns, self.padding, self.gap, axis(&self.axes[0]), axis(&self.axes[1]))
+        format!(
+            "v1 flow={flow} columns={} padding={} gap={} overflow={overflow} overflow_axes={x},{y} width={} height={}",
+            self.columns,
+            self.padding,
+            self.gap,
+            axis(&self.axes[0]),
+            axis(&self.axes[1])
+        )
     }
 
     /// The rules a saved line holds, if it reads and they are valid. Words it does not know are
@@ -164,7 +202,10 @@ impl LayoutRules {
     /// Earlier Kanban placements stored their authored axis rules in the blueprint
     /// and only their combined overflow in the scene. Recover the two original
     /// axes when the saved combined value still agrees with them.
-    pub fn from_text_with_overflow(text: &str, authored: Option<[Overflow; 2]>) -> Option<LayoutRules> {
+    pub fn from_text_with_overflow(
+        text: &str,
+        authored: Option<[Overflow; 2]>,
+    ) -> Option<LayoutRules> {
         let mut words = text.split_whitespace();
         if words.next()? != "v1" {
             return None;
@@ -180,10 +221,16 @@ impl LayoutRules {
                 "fill" => Sizing::Fill,
                 _ => return None,
             };
-            Some(AxisRule { sizing, min: parts.next()?.parse().ok()?, max: parts.next()?.parse().ok()? })
+            Some(AxisRule {
+                sizing,
+                min: parts.next()?.parse().ok()?,
+                max: parts.next()?.parse().ok()?,
+            })
         };
         for word in words {
-            let Some((key, value)) = word.split_once('=') else { continue };
+            let Some((key, value)) = word.split_once('=') else {
+                continue;
+            };
             match key {
                 "flow" => {
                     rules.flow = match value {
@@ -211,7 +258,9 @@ impl LayoutRules {
         }
         rules.overflow = axes.unwrap_or_else(|| {
             let old = legacy.unwrap_or_default();
-            authored.filter(|pair| combined(*pair) == old).unwrap_or([old; 2])
+            authored
+                .filter(|pair| combined(*pair) == old)
+                .unwrap_or([old; 2])
         });
         rules.valid().then_some(rules)
     }
@@ -223,23 +272,85 @@ mod tests {
 
     #[test]
     fn rules_read_back_from_their_text_and_what_is_wrong_is_refused() {
-        let rules = LayoutRules { axes: [AxisRule { sizing: Sizing::Fill, min: 48.0, max: 900.5 }, AxisRule { sizing: Sizing::Fit, min: 1.0, max: LIMIT }], flow: Flow::Grid, columns: 3, padding: 12.0, gap: 6.5, overflow: [Overflow::Clip, Overflow::Scroll] };
+        let rules = LayoutRules {
+            axes: [
+                AxisRule {
+                    sizing: Sizing::Fill,
+                    min: 48.0,
+                    max: 900.5,
+                },
+                AxisRule {
+                    sizing: Sizing::Fit,
+                    min: 1.0,
+                    max: LIMIT,
+                },
+            ],
+            flow: Flow::Grid,
+            columns: 3,
+            padding: 12.0,
+            gap: 6.5,
+            overflow: [Overflow::Clip, Overflow::Scroll],
+        };
         assert_eq!(LayoutRules::from_text(&rules.to_text()), Some(rules));
-        assert_eq!(LayoutRules::from_text(&LayoutRules::default().to_text()), Some(LayoutRules::default()));
-        // What a line leaves out is the default; a word it does not know is skipped.
-        assert_eq!(LayoutRules::from_text("v1 flow=row later=1"), Some(LayoutRules { flow: Flow::Row, ..LayoutRules::default() }));
-        for bad in ["", "v2 flow=row", "v1 flow=spiral", "v1 columns=0", "v1 columns=129", "v1 padding=-1", "v1 gap=NaN", "v1 width=fixed,10,5", "v1 height=fit,0,10", "v1 width=fill,1"] {
+        assert_eq!(
+            LayoutRules::from_text(&LayoutRules::default().to_text()),
+            Some(LayoutRules::default())
+        );
+        assert_eq!(
+            LayoutRules::from_text("v1 flow=row later=1"),
+            Some(LayoutRules {
+                flow: Flow::Row,
+                ..LayoutRules::default()
+            })
+        );
+        for bad in [
+            "",
+            "v2 flow=row",
+            "v1 flow=spiral",
+            "v1 columns=0",
+            "v1 columns=129",
+            "v1 padding=-1",
+            "v1 gap=NaN",
+            "v1 width=fixed,10,5",
+            "v1 height=fit,0,10",
+            "v1 width=fill,1",
+        ] {
             assert_eq!(LayoutRules::from_text(bad), None, "{bad}");
         }
     }
 
     #[test]
     fn an_axis_takes_its_own_size_its_contents_or_the_room_left_inside_its_bounds() {
-        let a = AxisRule { sizing: Sizing::Fixed, min: 50.0, max: 200.0 };
+        let a = AxisRule {
+            sizing: Sizing::Fixed,
+            min: 50.0,
+            max: 200.0,
+        };
         assert_eq!(a.resolve(120.0, 10.0, 999.0), 120.0);
         assert_eq!(a.resolve(20.0, 10.0, 999.0), 50.0);
-        assert_eq!(AxisRule { sizing: Sizing::Fit, ..a }.resolve(120.0, 300.0, 999.0), 200.0);
-        assert_eq!(AxisRule { sizing: Sizing::Fill, ..a }.resolve(120.0, 300.0, 90.0), 90.0);
-        assert_eq!(AxisRule { sizing: Sizing::Fill, ..a }.resolve(120.0, 300.0, f32::NAN), 50.0);
+        assert_eq!(
+            AxisRule {
+                sizing: Sizing::Fit,
+                ..a
+            }
+            .resolve(120.0, 300.0, 999.0),
+            200.0
+        );
+        assert_eq!(
+            AxisRule {
+                sizing: Sizing::Fill,
+                ..a
+            }
+            .resolve(120.0, 300.0, 90.0),
+            90.0
+        );
+        assert_eq!(
+            AxisRule {
+                sizing: Sizing::Fill,
+                ..a
+            }
+            .resolve(120.0, 300.0, f32::NAN),
+            50.0
+        );
     }
 }

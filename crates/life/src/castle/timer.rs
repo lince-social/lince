@@ -34,8 +34,10 @@ pub const MAX_TIMESTAMP_BYTES: usize = 64;
 /// The longest interval id, in bytes (WT9).
 pub const MAX_ID_BYTES: usize = 160;
 /// The standalone rules' refusal (WT9).
-pub const STANDALONE_REFUSAL: &str = "Use timestamps with a timezone, an end after the start, and at most one running entry.";
-const TIP: &str = "Timestamp with timezone, e.g. 2026-09-19T09:00:00-03:00. Enter or leave the entry to save.";
+pub const STANDALONE_REFUSAL: &str =
+    "Use timestamps with a timezone, an end after the start, and at most one running entry.";
+const TIP: &str =
+    "Timestamp with timezone, e.g. 2026-09-19T09:00:00-03:00. Enter or leave the entry to save.";
 
 /// One work interval: RFC 3339 timestamps; no end: running.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +57,8 @@ pub struct TimerDef {
 /// A work log's intervals from its JSON (`[{"id","start","end"}]`); entries without an id are left
 /// out, as the backend refuses them.
 pub fn parse_logs(json: &str) -> Vec<Interval> {
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json) else {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json)
+    else {
         return Vec::new();
     };
     items
@@ -63,7 +66,11 @@ pub fn parse_logs(json: &str) -> Vec<Interval> {
         .filter_map(|v| {
             let id = v.get("id")?.as_str()?;
             let s = |k: &str| v.get(k).and_then(serde_json::Value::as_str).map(Arc::from);
-            Some(Interval { id: id.into(), start: s("start").unwrap_or_else(|| Arc::from("")), end: s("end") })
+            Some(Interval {
+                id: id.into(),
+                start: s("start").unwrap_or_else(|| Arc::from("")),
+                end: s("end"),
+            })
         })
         .collect()
 }
@@ -75,7 +82,9 @@ fn instant(s: &str) -> Option<i64> {
 /// How long an interval has run at `now` (WT21): an unreadable start counts nothing, an unreadable
 /// end counts as running, a start in the future counts 0.
 pub fn duration(i: &Interval, now: i64) -> i64 {
-    let Some(start) = instant(&i.start) else { return 0 };
+    let Some(start) = instant(&i.start) else {
+        return 0;
+    };
     let end = i.end.as_deref().and_then(instant).unwrap_or(now);
     (end - start).max(0)
 }
@@ -101,7 +110,10 @@ pub fn valid(logs: &[Interval]) -> bool {
     let mut ids: Vec<&str> = logs.iter().map(|i| &*i.id).collect();
     ids.sort_unstable();
     let unique = ids.windows(2).all(|w| w[0] != w[1]);
-    let bytes: usize = logs.iter().map(|i| i.id.len() + i.start.len() + i.end.as_deref().map_or(0, str::len)).sum();
+    let bytes: usize = logs
+        .iter()
+        .map(|i| i.id.len() + i.start.len() + i.end.as_deref().map_or(0, str::len))
+        .sum();
     unique
         && logs.len() <= MAX_LOGS
         && bytes <= 1 << 20
@@ -111,7 +123,10 @@ pub fn valid(logs: &[Interval]) -> bool {
                 && i.id.len() <= MAX_ID_BYTES
                 && i.start.len() <= MAX_TIMESTAMP_BYTES
                 && instant(&i.start).is_some()
-                && i.end.as_deref().is_none_or(|e| e.len() <= MAX_TIMESTAMP_BYTES && instant(e).is_some_and(|e| instant(&i.start).is_some_and(|s| e >= s)))
+                && i.end.as_deref().is_none_or(|e| {
+                    e.len() <= MAX_TIMESTAMP_BYTES
+                        && instant(e).is_some_and(|e| instant(&i.start).is_some_and(|s| e >= s))
+                })
         })
 }
 
@@ -121,7 +136,16 @@ pub fn timestamp(ms: i64, offset_ms: i64) -> String {
     let (y, mo, d) = civil::civil_from_days(local.div_euclid(civil::DAY));
     let (h, mi, s) = civil::hms(ms, offset_ms);
     let o = offset_ms / 60_000;
-    let zone = if o == 0 { "Z".to_string() } else { format!("{}{:02}:{:02}", if o < 0 { '-' } else { '+' }, o.abs() / 60, o.abs() % 60) };
+    let zone = if o == 0 {
+        "Z".to_string()
+    } else {
+        format!(
+            "{}{:02}:{:02}",
+            if o < 0 { '-' } else { '+' },
+            o.abs() / 60,
+            o.abs() % 60
+        )
+    };
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}{zone}")
 }
 
@@ -154,7 +178,10 @@ impl Kept {
     }
 
     pub fn settings(&self, w: &World) -> TimerDef {
-        TimerDef { reference: w.peek(self.reference).unwrap_or_default(), logs: w.peek(self.local).map(|l| (*l).clone()).unwrap_or_default() }
+        TimerDef {
+            reference: w.peek(self.reference).unwrap_or_default(),
+            logs: w.peek(self.local).map(|l| (*l).clone()).unwrap_or_default(),
+        }
     }
 
     fn next_id(&self, now: i64) -> Arc<str> {
@@ -190,10 +217,23 @@ pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let col = look::column(w, parent, 8.0);
     look::label(w, col, look::SMALL, MUTED, "Stopwatch Record · optional");
     let initial = k.ref_text.borrow().clone();
-    let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(0.85)).h(Sizing::Fixed(32.0)).pad(4.0), "Stopwatch Record · optional", &initial, 1024);
-    look::tip(w, field, "Optional Record slug or identity. Leave blank for a standalone stopwatch.", false);
-    // Each change of the text starts a new lookup (WT10); a blank field is the standalone stopwatch
-    // (WT14). The query belongs to the clock's item: it pauses with it.
+    let field = look::input(
+        w,
+        col,
+        LayoutStyle::default()
+            .w(Sizing::Fill(0.85))
+            .h(Sizing::Fixed(32.0))
+            .pad(4.0),
+        "Stopwatch Record · optional",
+        &initial,
+        1024,
+    );
+    look::tip(
+        w,
+        field,
+        "Optional Record slug or identity. Leave blank for a standalone stopwatch.",
+        false,
+    );
     let item = cx.item;
     let k1 = k.clone();
     w.effect(move |w| {
@@ -202,9 +242,25 @@ pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
         w.untrack(|w| {
             w.set(k1.reference, Arc::from(r));
             if !r.is_empty() {
-                let fields: Vec<_> = ["head", "work_logs", "spent_seconds", "running_since"].iter().filter_map(|f| w.schema.id(f)).collect();
-                let q = LifeQuery::WorkLog { reference: r.into() }.to_query();
-                w.open_query(item, k1.sub, q, SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+                let fields: Vec<_> = ["head", "work_logs", "spent_seconds", "running_since"]
+                    .iter()
+                    .filter_map(|f| w.schema.id(f))
+                    .collect();
+                let q = LifeQuery::WorkLog {
+                    reference: r.into(),
+                }
+                .to_query();
+                w.open_query(
+                    item,
+                    k1.sub,
+                    q,
+                    SubDemand {
+                        live: true,
+                        window: 0..u32::MAX,
+                        fields: fields.into(),
+                        keys_only: false,
+                    },
+                );
             }
         });
     });
@@ -218,7 +274,9 @@ pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
             return Target::Standalone;
         }
         let keys = w.sub_keys(k3.sub);
-        let Some(s) = w.store.subs.get(&k3.sub) else { return Target::Loading };
+        let Some(s) = w.store.subs.get(&k3.sub) else {
+            return Target::Loading;
+        };
         if s.rev == 0 {
             return Target::Loading;
         }
@@ -227,7 +285,18 @@ pub(crate) fn tab(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
             None => Target::Missing,
         }
     });
-    body(w, col, k, cx.clock.clone(), cx.offset, target, Parts { top: true, list: true });
+    body(
+        w,
+        col,
+        k,
+        cx.clock.clone(),
+        cx.offset,
+        target,
+        Parts {
+            top: true,
+            list: true,
+        },
+    );
 }
 
 /// Which parts of the stopwatch a host shows.
@@ -238,7 +307,15 @@ struct Parts {
 }
 
 /// The total, the button, the status and the intervals, for a target (WT4–WT24).
-fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: lince_content::reactive::Memo<Option<i64>>, target: lince_content::reactive::Memo<Target>, parts: Parts) {
+fn body(
+    w: &mut World,
+    col: NodeIdx,
+    k: Rc<Kept>,
+    clock: Rc<Clock>,
+    offset: lince_content::reactive::Memo<Option<i64>>,
+    target: lince_content::reactive::Memo<Target>,
+    parts: Parts,
+) {
     let k0 = k.clone();
     let logs = w.memo(move |w| -> Rc<Vec<Interval>> {
         match w.read(target) {
@@ -252,50 +329,94 @@ fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: linc
         return intervals(w, col, k, clock, offset, target, logs);
     }
     let c1 = clock.clone();
-    let total = w.bound_label(col, LayoutStyle::default(), look::text(24.0, INK), move |w| {
-        let l = w.read(logs);
-        // Only a running interval needs the second (WT5).
-        let now = if l.iter().any(running) { c1.second(w) * SECOND } else { c1.now_ms() };
-        format!("Total {}", hms(total(&l, now))).into()
-    });
-    w.semantics(total, Semantics { role: Role::Label, name: Some("Total".into()), ..Default::default() });
+    let total = w.bound_label(
+        col,
+        LayoutStyle::default(),
+        look::text(24.0, INK),
+        move |w| {
+            let l = w.read(logs);
+            let now = if l.iter().any(running) {
+                c1.second(w) * SECOND
+            } else {
+                c1.now_ms()
+            };
+            format!("Total {}", hms(total(&l, now))).into()
+        },
+    );
+    w.semantics(
+        total,
+        Semantics {
+            role: Role::Label,
+            name: Some("Total".into()),
+            ..Default::default()
+        },
+    );
     let k1 = k.clone();
     let (k2, c2) = (k.clone(), clock.clone());
-    // The old stopwatch button: square, 112 × 32, its word 16 px in the middle.
-    let button = w.node(col, NodeKind::Box, LayoutStyle::row().fixed(112.0, 32.0).align(Align::Centre, Align::Centre), Visual { radius: 0.0, ..look::button_visual() });
-    w.bound_label(button, LayoutStyle::default(), look::text(16.0, INK), move |w| {
-        let shown = w.get(k1.pending).unwrap_or_else(|| w.read(is_running));
-        if shown { look::tr(look::Tr::Pause).into() } else { look::tr(look::Tr::Start).into() }
-    });
+    let button = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(112.0, 32.0)
+            .align(Align::Centre, Align::Centre),
+        Visual {
+            radius: 0.0,
+            ..look::button_visual()
+        },
+    );
+    w.bound_label(
+        button,
+        LayoutStyle::default(),
+        look::text(16.0, INK),
+        move |w| {
+            let shown = w.get(k1.pending).unwrap_or_else(|| w.read(is_running));
+            if shown {
+                look::tr(look::Tr::Pause).into()
+            } else {
+                look::tr(look::Tr::Start).into()
+            }
+        },
+    );
     look::make_button(w, button, Some("Start".into()), move |w| {
         let off = w.untrack(|w| w.read(offset)).unwrap_or(0);
         let (t, l) = w.untrack(|w| (w.read(target), w.read(logs)));
         let item = w.rows.item[col as usize];
         start_or_pause(w, &k2, &c2, off, t, l, item);
     });
-    // The status (WT7, WT10, WT12–WT14): a message, else where the intervals are.
     let k3 = k.clone();
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, MUTED), move |w| {
-        let msg = w.get(k3.status);
-        if !msg.is_empty() {
-            return msg;
-        }
-        match w.read(target) {
-            Target::Standalone => "Standalone stopwatch".into(),
-            Target::Loading => "Loading Record".into(),
-            Target::Missing => "Record not found; clear its reference for standalone timing".into(),
-            Target::Record(_) => "Record work log".into(),
-        }
-    });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("stopwatch status".into()), live: Some(Live::Polite), ..Default::default() });
-    // A new target forgets the last message.
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(12.0, MUTED),
+        move |w| {
+            let msg = w.get(k3.status);
+            if !msg.is_empty() {
+                return msg;
+            }
+            match w.read(target) {
+                Target::Standalone => "Standalone stopwatch".into(),
+                Target::Loading => "Loading Record".into(),
+                Target::Missing => {
+                    "Record not found; clear its reference for standalone timing".into()
+                }
+                Target::Record(_) => "Record work log".into(),
+            }
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("stopwatch status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     let k4 = k.clone();
     w.effect(move |w| {
         let _ = w.read(target);
         w.untrack(|w| w.set(k4.status, Arc::from("")));
     });
-    // The intervals, newest first, a running one on top (WT16), and the new-entry box (WT17); hidden
-    // while a reference loads or was not found (WT24).
     if !parts.list {
         return;
     }
@@ -314,87 +435,196 @@ fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: linc
 /// The ordered intervals: a running one first, then newest first by start.
 fn ordered(l: &[Interval]) -> Vec<Interval> {
     let mut v = l.to_vec();
-    v.sort_by(|a, b| running(b).cmp(&running(a)).then_with(|| instant(&b.start).cmp(&instant(&a.start))).then_with(|| b.id.cmp(&a.id)));
+    v.sort_by(|a, b| {
+        running(b)
+            .cmp(&running(a))
+            .then_with(|| instant(&b.start).cmp(&instant(&a.start)))
+            .then_with(|| b.id.cmp(&a.id))
+    });
     v
 }
 
 /// The list of intervals (WT16–WT21, WT23 changed: only rows in view exist) and the "New entry" box.
-fn intervals(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: lince_content::reactive::Memo<Option<i64>>, target: lince_content::reactive::Memo<Target>, logs: lince_content::reactive::Memo<Rc<Vec<Interval>>>) {
+fn intervals(
+    w: &mut World,
+    col: NodeIdx,
+    k: Rc<Kept>,
+    clock: Rc<Clock>,
+    offset: lince_content::reactive::Memo<Option<i64>>,
+    target: lince_content::reactive::Memo<Target>,
+    logs: lince_content::reactive::Memo<Rc<Vec<Interval>>>,
+) {
     let rows = w.memo(move |w| Rc::new(ordered(&w.read(logs))));
     let (k1, c1) = (k.clone(), clock.clone());
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).max_w(344.0).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: ACCENT, radius: 4.0, ..Visual::NONE });
-        let iv = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(rows).get(i).cloned()
-        });
-        let head = look::row(w, row, 8.0);
-        let c = c1.clone();
-        let d = w.bound_label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), move |w| {
-            let Some(i) = w.read(iv) else { return Arc::from("") };
-            if instant(&i.start).is_none() {
-                return Arc::from("Current · 00:00:00");
-            }
-            // Only a running interval needs the second.
-            let now = if running(&i) && i.end.is_none() { c.second(w) * SECOND } else { c.now_ms() };
-            if i.end.is_none() { format!("Current · {}", hms(duration(&i, now))).into() } else { hms(duration(&i, now)).into() }
-        });
-        let _ = d;
-        let k2 = k1.clone();
-        look::button(w, head, "Delete this time entry", move |w| {
-            if let Some(i) = w.untrack(|w| w.read(iv)) {
-                let t = w.untrack(|w| w.read(target));
-                delete(w, &k2, t, &i);
-            }
-        });
-        // The two fields: saved on Enter or on leaving them (WT18 changed).
-        for (name, is_end) in [("Start", false), ("End (blank while running)", true)] {
-            let f = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0), name, "", MAX_TIMESTAMP_BYTES);
-            look::tip(w, f, TIP, false);
-            w.effect(move |w| {
-                let v = w.read(iv).map(|i| if is_end { i.end.unwrap_or_default() } else { i.start });
-                w.untrack(|w| w.set_field_text(f, v.as_deref().unwrap_or("")));
+    let build: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .max_w(344.0)
+                    .pad(6.0)
+                    .gap(4.0),
+                Visual {
+                    border: 1.0,
+                    border_colour: ACCENT,
+                    radius: 4.0,
+                    ..Visual::NONE
+                },
+            );
+            let iv = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.read(rows).get(i).cloned()
             });
-            let k3 = k1.clone();
-            let save = move |w: &mut World| {
-                let Some(i) = w.untrack(|w| w.read(iv)) else { return };
-                let text = look::field_text(w, f);
-                let mut n = i.clone();
-                if is_end {
-                    n.end = (!text.is_empty()).then(|| Arc::from(text.as_str()));
-                } else {
-                    n.start = Arc::from(text.as_str());
-                }
-                if n != i {
+            let head = look::row(w, row, 8.0);
+            let c = c1.clone();
+            let d = w.bound_label(
+                head,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(13.0, INK),
+                move |w| {
+                    let Some(i) = w.read(iv) else {
+                        return Arc::from("");
+                    };
+                    if instant(&i.start).is_none() {
+                        return Arc::from("Current · 00:00:00");
+                    }
+                    let now = if running(&i) && i.end.is_none() {
+                        c.second(w) * SECOND
+                    } else {
+                        c.now_ms()
+                    };
+                    if i.end.is_none() {
+                        format!("Current · {}", hms(duration(&i, now))).into()
+                    } else {
+                        hms(duration(&i, now)).into()
+                    }
+                },
+            );
+            let _ = d;
+            let k2 = k1.clone();
+            look::button(w, head, "Delete this time entry", move |w| {
+                if let Some(i) = w.untrack(|w| w.read(iv)) {
                     let t = w.untrack(|w| w.read(target));
-                    set(w, &k3, t, n, Some(i));
-                }
-            };
-            let save2 = save.clone();
-            look::on_submit(w, f, save);
-            let was = Rc::new(Cell::new(false));
-            w.effect(move |w| {
-                let focused = w.focus_tracked() == Some(f);
-                if was.replace(focused) && !focused {
-                    w.untrack(|w| save2(w));
+                    delete(w, &k2, t, &i);
                 }
             });
-        }
-        w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-        row
-    });
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).gap(6.0), Visual::NONE, lince_content::list::ListDef { count: 0, row_h: 104.0, estimate: None }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("time entries".into()), ..Default::default() });
+            for (name, is_end) in [("Start", false), ("End (blank while running)", true)] {
+                let f = look::input(
+                    w,
+                    row,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
+                    name,
+                    "",
+                    MAX_TIMESTAMP_BYTES,
+                );
+                look::tip(w, f, TIP, false);
+                w.effect(move |w| {
+                    let v = w.read(iv).map(|i| {
+                        if is_end {
+                            i.end.unwrap_or_default()
+                        } else {
+                            i.start
+                        }
+                    });
+                    w.untrack(|w| w.set_field_text(f, v.as_deref().unwrap_or("")));
+                });
+                let k3 = k1.clone();
+                let save = move |w: &mut World| {
+                    let Some(i) = w.untrack(|w| w.read(iv)) else {
+                        return;
+                    };
+                    let text = look::field_text(w, f);
+                    let mut n = i.clone();
+                    if is_end {
+                        n.end = (!text.is_empty()).then(|| Arc::from(text.as_str()));
+                    } else {
+                        n.start = Arc::from(text.as_str());
+                    }
+                    if n != i {
+                        let t = w.untrack(|w| w.read(target));
+                        set(w, &k3, t, n, Some(i));
+                    }
+                };
+                let save2 = save.clone();
+                look::on_submit(w, f, save);
+                let was = Rc::new(Cell::new(false));
+                w.effect(move |w| {
+                    let focused = w.focus_tracked() == Some(f);
+                    if was.replace(focused) && !focused {
+                        w.untrack(|w| save2(w));
+                    }
+                });
+            }
+            w.semantics(
+                row,
+                Semantics {
+                    role: Role::ListItem,
+                    ..Default::default()
+                },
+            );
+            row
+        });
+    let list = w.list(
+        col,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(240.0))
+            .gap(6.0),
+        Visual::NONE,
+        lince_content::list::ListDef {
+            count: 0,
+            row_h: 104.0,
+            estimate: None,
+        },
+        build,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("time entries".into()),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
         let n = w.read(rows).len() as u32;
         w.set_list_count(list, n);
     });
-    // "New entry" (WT17): Enter in either field, or leaving it, saves; a blank end makes it running.
-    let boxed = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).max_w(344.0).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: look::BORDER, radius: 4.0, ..Visual::NONE });
+    let boxed = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .max_w(344.0)
+            .pad(6.0)
+            .gap(4.0),
+        Visual {
+            border: 1.0,
+            border_colour: look::BORDER,
+            radius: 4.0,
+            ..Visual::NONE
+        },
+    );
     look::label(w, boxed, 13.0, INK, "New entry");
     let fs = Rc::new(Cell::new((0u32, 0u32)));
-    let start_f = look::input(w, boxed, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0), "Start", "", MAX_TIMESTAMP_BYTES);
-    let end_f = look::input(w, boxed, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0), "End (blank while running)", "", MAX_TIMESTAMP_BYTES);
+    let start_f = look::input(
+        w,
+        boxed,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
+        "Start",
+        "",
+        MAX_TIMESTAMP_BYTES,
+    );
+    let end_f = look::input(
+        w,
+        boxed,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0),
+        "End (blank while running)",
+        "",
+        MAX_TIMESTAMP_BYTES,
+    );
     fs.set((start_f, end_f));
     for f in [start_f, end_f] {
         look::tip(w, f, TIP, false);
@@ -405,7 +635,11 @@ fn intervals(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset:
                 return;
             }
             let t = w.untrack(|w| w.read(target));
-            let n = Interval { id: k6.next_id(c6.now_ms()), start: s.as_str().into(), end: (!e.is_empty()).then(|| Arc::from(e.as_str())) };
+            let n = Interval {
+                id: k6.next_id(c6.now_ms()),
+                start: s.as_str().into(),
+                end: (!e.is_empty()).then(|| Arc::from(e.as_str())),
+            };
             if set(w, &k6, t, n, None) {
                 w.set_field_text(start_f, "");
                 w.set_field_text(end_f, "");
@@ -430,7 +664,10 @@ fn set(w: &mut World, k: &Rc<Kept>, t: Target, n: Interval, old: Option<Interval
     match t {
         Target::Standalone => {
             let mut l = w.peek(k.local).map(|l| (*l).clone()).unwrap_or_default();
-            match old.as_ref().and_then(|o| l.iter().position(|i| i.id == o.id)) {
+            match old
+                .as_ref()
+                .and_then(|o| l.iter().position(|i| i.id == o.id))
+            {
                 Some(p) => l[p] = n,
                 None => l.push(n),
             }
@@ -443,7 +680,15 @@ fn set(w: &mut World, k: &Rc<Kept>, t: Target, n: Interval, old: Option<Interval
             true
         }
         Target::Record(r) => {
-            let id = w.action(Some(r), &LifeAction::WorkLog { id: n.id.clone(), start: n.start.clone(), end: n.end.clone() }.json());
+            let id = w.action(
+                Some(r),
+                &LifeAction::WorkLog {
+                    id: n.id.clone(),
+                    start: n.start.clone(),
+                    end: n.end.clone(),
+                }
+                .json(),
+            );
             w.set(k.status, Arc::from("Saving"));
             receipt(w, k, id);
             true
@@ -453,7 +698,10 @@ fn set(w: &mut World, k: &Rc<Kept>, t: Target, n: Interval, old: Option<Interval
             false
         }
         Target::Missing => {
-            w.set(k.status, Arc::from("Record not found; clear its reference to edit standalone time"));
+            w.set(
+                k.status,
+                Arc::from("Record not found; clear its reference to edit standalone time"),
+            );
             false
         }
     }
@@ -469,7 +717,10 @@ fn delete(w: &mut World, k: &Rc<Kept>, t: Target, i: &Interval) {
             w.set(k.status, Arc::from("Saved locally"));
         }
         Target::Record(r) => {
-            let id = w.action(Some(r), &LifeAction::DeleteWorkLog { id: i.id.clone() }.json());
+            let id = w.action(
+                Some(r),
+                &LifeAction::DeleteWorkLog { id: i.id.clone() }.json(),
+            );
             w.set(k.status, Arc::from("Saving"));
             receipt(w, k, id);
         }
@@ -490,22 +741,32 @@ fn receipt(w: &mut World, k: &Rc<Kept>, id: lince_content::bus::MutationId) {
     });
 }
 
-fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, target: Target, logs: Rc<Vec<Interval>>, item: lince_content::vocab::ItemId) {
+fn start_or_pause(
+    w: &mut World,
+    k: &Rc<Kept>,
+    clock: &Rc<Clock>,
+    offset: i64,
+    target: Target,
+    logs: Rc<Vec<Interval>>,
+    item: lince_content::vocab::ItemId,
+) {
     let now = clock.now_ms();
     let on = logs.iter().any(running);
-    // WT25: what the tutorial confirms, reported once the change stands.
     let op = if on { OP_STOP } else { OP_START };
     match target {
         Target::Standalone => {
             let mut l = (*logs).clone();
             if on {
-                // Close it; its end never before its start, even if the clock went back (WT7).
                 for i in l.iter_mut().filter(|i| running(i)) {
                     let start = instant(&i.start).unwrap_or(now);
                     i.end = Some(timestamp(now.max(start), offset).into());
                 }
             } else {
-                l.push(Interval { id: k.next_id(now), start: timestamp(now, offset).into(), end: None });
+                l.push(Interval {
+                    id: k.next_id(now),
+                    start: timestamp(now, offset).into(),
+                    end: None,
+                });
             }
             if !valid(&l) {
                 return w.set(k.status, Arc::from(STANDALONE_REFUSAL));
@@ -515,7 +776,10 @@ fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, t
             w.report_operation(item, op);
         }
         Target::Loading => w.set(k.status, Arc::from("Wait for the selected Record to load")),
-        Target::Missing => w.set(k.status, Arc::from("Record not found; clear its reference for standalone timing")),
+        Target::Missing => w.set(
+            k.status,
+            Arc::from("Record not found; clear its reference for standalone timing"),
+        ),
         Target::Record(r) => {
             let id = w.action(Some(r), &LifeAction::Timer { running: !on }.json());
             w.set(k.pending, Some(!on));
@@ -542,50 +806,95 @@ fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, t
 /// "Pause", and a status line, for `record`, whose `work_logs` the host's query reads. Built under
 /// the caller's row; what it keeps lives in the caller's scope.
 pub fn field(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId) -> NodeIdx {
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).max_w(280.0).gap(4.0), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .max_w(280.0)
+            .gap(4.0),
+        Visual::NONE,
+    );
     look::label(w, col, 13.0, INK, "Work timer");
-    hosted(clock, w, col, record, Parts { top: true, list: false });
+    hosted(
+        clock,
+        w,
+        col,
+        record,
+        Parts {
+            top: true,
+            list: false,
+        },
+    );
     col
 }
 
 /// The work-log list of a Record view (WT16–WT21; the Record view's RV44–RV45): its intervals and the
 /// "New entry" box, for `record`.
 pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId) -> NodeIdx {
-    // The old Record card's work-log editor (`protein_area/property_actions.rs` at 51684cbe): one
-    // log at a time — Previous, "i / N" or "New work log", Next; "Start" and "End" captioned 14
-    // px over one-line editors; the Delete icon. As tall as its parts, not a list's fixed height.
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
+        Visual::NONE,
+    );
     let k = Kept::new(w, 0, &TimerDef::default());
     let target = Target::Record(record);
     let logs = w.memo(move |w| Rc::new(record_logs(w, record)));
     let at = w.signal(0usize);
     let pager = look::row(w, col, 8.0);
     pager_button(w, pager, Icon::Previous, "Previous work log", at, logs, -1);
-    w.bound_label(pager, LayoutStyle::default(), look::text(look::BODY, INK), move |w| {
-        let n = w.read(logs).len();
-        let i = w.get(at).min(n);
-        if i == n { Arc::from("New work log") } else { Arc::from(format!("{} / {n}", i + 1)) }
-    });
+    w.bound_label(
+        pager,
+        LayoutStyle::default(),
+        look::text(look::BODY, INK),
+        move |w| {
+            let n = w.read(logs).len();
+            let i = w.get(at).min(n);
+            if i == n {
+                Arc::from("New work log")
+            } else {
+                Arc::from(format!("{} / {n}", i + 1))
+            }
+        },
+    );
     pager_button(w, pager, Icon::Next, "Next work log", at, logs, 1);
     let mut fields = Vec::new();
-    for (caption, tip) in [("Start", "Timestamp with timezone, for example 2026-09-13T09:00:00-03:00"), ("End", "Timestamp with timezone; blank keeps this log running")] {
+    for (caption, tip) in [
+        (
+            "Start",
+            "Timestamp with timezone, for example 2026-09-13T09:00:00-03:00",
+        ),
+        (
+            "End",
+            "Timestamp with timezone; blank keeps this log running",
+        ),
+    ] {
         look::label(w, col, look::BODY, INK, caption);
-        let f = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(28.0), caption, "", MAX_TIMESTAMP_BYTES);
+        let f = look::input(
+            w,
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(28.0),
+            caption,
+            "",
+            MAX_TIMESTAMP_BYTES,
+        );
         look::tip(w, f, tip, false);
         fields.push(f);
     }
     let (start_f, end_f) = (fields[0], fields[1]);
-    // The fields show the log the pager is on (blank for a new one).
     w.effect(move |w| {
         let l = w.read(logs);
         let i = w.get(at).min(l.len());
         let shown = l.get(i).cloned();
         w.untrack(|w| {
             w.set_field_text(start_f, shown.as_ref().map_or("", |s| &*s.start));
-            w.set_field_text(end_f, shown.as_ref().and_then(|s| s.end.as_deref()).unwrap_or(""));
+            w.set_field_text(
+                end_f,
+                shown.as_ref().and_then(|s| s.end.as_deref()).unwrap_or(""),
+            );
         });
     });
-    // Enter in either field, or leaving it, saves: the log the pager is on, or a new one.
     for f in [start_f, end_f] {
         let (k1, c1) = (k.clone(), clock.clone());
         let save = move |w: &mut World| {
@@ -595,13 +904,21 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
             let end = (!e.is_empty()).then(|| Arc::from(e.as_str()));
             match l.get(i) {
                 Some(old) => {
-                    let n = Interval { id: old.id.clone(), start: s.as_str().into(), end };
+                    let n = Interval {
+                        id: old.id.clone(),
+                        start: s.as_str().into(),
+                        end,
+                    };
                     if n != *old {
                         set(w, &k1, target, n, Some(old.clone()));
                     }
                 }
                 None if !s.is_empty() => {
-                    let n = Interval { id: k1.next_id(c1.now_ms()), start: s.as_str().into(), end };
+                    let n = Interval {
+                        id: k1.next_id(c1.now_ms()),
+                        start: s.as_str().into(),
+                        end,
+                    };
                     set(w, &k1, target, n, None);
                 }
                 None => {}
@@ -619,13 +936,18 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
     }
     let row = look::row(w, col, 8.0);
     let k2 = k.clone();
-    icon::icon_button(w, row, Icon::Delete, "Remove the selected work log", move |w| {
-        let l = w.untrack(|w| w.read(logs));
-        if let Some(i) = l.get(w.peek(at).unwrap_or(0)) {
-            delete(w, &k2, target, i);
-        }
-    });
-    // What a refused change says, taking no room while there is nothing (the column's last row).
+    icon::icon_button(
+        w,
+        row,
+        Icon::Delete,
+        "Remove the selected work log",
+        move |w| {
+            let l = w.untrack(|w| w.read(logs));
+            if let Some(i) = l.get(w.peek(at).unwrap_or(0)) {
+                delete(w, &k2, target, i);
+            }
+        },
+    );
     let k3 = k.clone();
     w.effect(move |w| {
         let said = w.get(k3.status);
@@ -633,15 +955,36 @@ pub fn logs(clock: &Rc<Clock>, w: &mut World, parent: NodeIdx, record: RecordId)
             return;
         }
         w.untrack(|w| {
-            let status = w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, MUTED), &said);
-            w.semantics(status, Semantics { role: Role::Label, name: Some("work log status".into()), live: Some(Live::Polite), ..Default::default() });
+            let status = w.label(
+                col,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(12.0, MUTED),
+                &said,
+            );
+            w.semantics(
+                status,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("work log status".into()),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
+            );
         });
     });
     col
 }
 
 /// The work-log pager's Previous (`step` −1) or Next (+1): through the logs and then the new one.
-fn pager_button(w: &mut World, parent: NodeIdx, glyph: Icon, name: &str, at: Signal<usize>, logs: lince_content::reactive::Memo<Rc<Vec<Interval>>>, step: isize) {
+fn pager_button(
+    w: &mut World,
+    parent: NodeIdx,
+    glyph: Icon,
+    name: &str,
+    at: Signal<usize>,
+    logs: lince_content::reactive::Memo<Rc<Vec<Interval>>>,
+    step: isize,
+) {
     icon::icon_button(w, parent, glyph, name, move |w| {
         let n = w.untrack(|w| w.read(logs)).len();
         let i = w.peek(at).unwrap_or(0).min(n) as isize + step;
@@ -652,7 +995,6 @@ fn pager_button(w: &mut World, parent: NodeIdx, glyph: Icon, name: &str, at: Sig
 fn hosted(clock: &Rc<Clock>, w: &mut World, col: NodeIdx, record: RecordId, parts: Parts) {
     let k = Kept::new(w, 0, &TimerDef::default());
     let target = w.memo(move |_| Target::Record(record));
-    // Timestamps typed here keep their own offsets; the backend stamps Start with its own now.
     let offset = w.memo(|_| Some(0));
     body(w, col, k, clock.clone(), offset, target, parts);
 }

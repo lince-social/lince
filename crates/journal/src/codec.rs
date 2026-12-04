@@ -127,7 +127,11 @@ impl<'a> Reader<'a> {
 
     /// Fails unless every byte was consumed.
     pub fn finish(&self) -> Decoded<()> {
-        if self.remaining() == 0 { Ok(()) } else { Err(DecodeError::Trailing) }
+        if self.remaining() == 0 {
+            Ok(())
+        } else {
+            Err(DecodeError::Trailing)
+        }
     }
 
     fn take(&mut self, n: usize) -> Decoded<&'a [u8]> {
@@ -207,7 +211,9 @@ impl<'a> Reader<'a> {
 
     pub fn text(&mut self) -> Decoded<Text> {
         let raw = self.bytes()?;
-        std::str::from_utf8(raw).map(Text::from).map_err(|_| DecodeError::Utf8)
+        std::str::from_utf8(raw)
+            .map(Text::from)
+            .map_err(|_| DecodeError::Utf8)
     }
 
     pub fn get<T: Codec>(&mut self) -> Decoded<T> {
@@ -246,8 +252,6 @@ pub fn decode<T: Codec>(bytes: &[u8]) -> Decoded<T> {
 fn bad(what: &'static str, tag: u8) -> DecodeError {
     DecodeError::Tag { what, tag }
 }
-
-// ── primitives and small composites ──────────────────────────────────────────────────────────
 
 impl Codec for Pid {
     fn put(&self, w: &mut Writer<'_>) {
@@ -352,7 +356,10 @@ impl Codec for WorldPos {
         }
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(WorldPos { cell: [r.ivar()?, r.ivar()?, r.ivar()?], offset: [r.f64()?, r.f64()?, r.f64()?] })
+        Ok(WorldPos {
+            cell: [r.ivar()?, r.ivar()?, r.ivar()?],
+            offset: [r.f64()?, r.f64()?, r.f64()?],
+        })
     }
 }
 
@@ -363,7 +370,11 @@ impl Codec for Pin {
         w.f32(self.scale);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Pin { anchor: r.get()?, offset: r.get()?, scale: r.f32()? })
+        Ok(Pin {
+            anchor: r.get()?,
+            offset: r.get()?,
+            scale: r.f32()?,
+        })
     }
 }
 
@@ -376,7 +387,11 @@ impl Codec for PinV1 {
         w.f32(self.0.scale);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(PinV1(Pin { anchor: r.get()?, offset: [0.0, 0.0], scale: r.f32()? }))
+        Ok(PinV1(Pin {
+            anchor: r.get()?,
+            offset: [0.0, 0.0],
+            scale: r.f32()?,
+        }))
     }
 }
 
@@ -398,7 +413,10 @@ impl Codec for Visibility {
             1 => Visibility::Always,
             2 => Visibility::EditMode,
             3 => Visibility::OnDemand,
-            4 => Visibility::Reveal { trigger: r.pid()?, hide_ms: u32::try_from(r.var()?).map_err(|_| DecodeError::Length)? },
+            4 => Visibility::Reveal {
+                trigger: r.pid()?,
+                hide_ms: u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?,
+            },
             tag => return Err(bad("visibility", tag)),
         })
     }
@@ -448,14 +466,26 @@ impl Codec for Content {
         Ok(match r.u8()? {
             0 => Content::Empty,
             1 => Content::Native { kind: r.text()? },
-            2 => Content::Record { record: r.text()?, owner: r.get()? },
+            2 => Content::Record {
+                record: r.text()?,
+                owner: r.get()?,
+            },
             3 => Content::Area,
-            4 => Content::Program { app_id: r.text()?, command: r.get()? },
-            5 => Content::Portal { workspace: r.pid()? },
+            4 => Content::Program {
+                app_id: r.text()?,
+                command: r.get()?,
+            },
+            5 => Content::Portal {
+                workspace: r.pid()?,
+            },
             6 => Content::Model { source: r.text()? },
             7 => Content::Splat { source: r.text()? },
             8 => Content::Light,
-            9 => Content::Member { owner: r.pid()?, key: r.var()?, record: r.text()? },
+            9 => Content::Member {
+                owner: r.pid()?,
+                key: r.var()?,
+                record: r.text()?,
+            },
             tag => return Err(bad("content", tag)),
         })
     }
@@ -571,7 +601,11 @@ impl Codec for FlatCamera {
         w.f32(self.rot);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(FlatCamera { centre: r.get()?, zoom: r.f64()?, rot: r.f32()? })
+        Ok(FlatCamera {
+            centre: r.get()?,
+            zoom: r.f64()?,
+            rot: r.f32()?,
+        })
     }
 }
 
@@ -596,7 +630,12 @@ impl Codec for Cameras {
         Ok(Cameras {
             dim,
             flat: r.get()?,
-            spatial: SpatialCamera { pos: r.get()?, orient: r.get()?, fov_y: r.f32()?, near: r.f32()? },
+            spatial: SpatialCamera {
+                pos: r.get()?,
+                orient: r.get()?,
+                fov_y: r.f32()?,
+                near: r.f32()?,
+            },
         })
     }
 }
@@ -607,7 +646,10 @@ impl Codec for View3d {
         w.f64(self.selection_depth);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(View3d { working_plane: r.f64()?, selection_depth: r.f64()? })
+        Ok(View3d {
+            working_plane: r.f64()?,
+            selection_depth: r.f64()?,
+        })
     }
 }
 
@@ -664,7 +706,11 @@ impl Codec for Tile {
             1 => HeightSpec::Px(r.f32()?),
             tag => return Err(bad("height", tag)),
         };
-        Ok(Tile { members, active, height })
+        Ok(Tile {
+            members,
+            active,
+            height,
+        })
     }
 }
 
@@ -674,7 +720,10 @@ impl Codec for TileColumn {
         w.put(&self.tiles);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(TileColumn { width: r.get()?, tiles: r.get()? })
+        Ok(TileColumn {
+            width: r.get()?,
+            tiles: r.get()?,
+        })
     }
 }
 
@@ -799,7 +848,14 @@ impl Codec for Area {
             2 => Reach::Shape { radius: r.f32()? },
             tag => return Err(bad("reach", tag)),
         };
-        Ok(Area { pid, shape, reach, depth: r.get()?, right_edge_outside: r.bool()?, enabled: r.bool()? })
+        Ok(Area {
+            pid,
+            shape,
+            reach,
+            depth: r.get()?,
+            right_edge_outside: r.bool()?,
+            enabled: r.bool()?,
+        })
     }
 }
 
@@ -811,7 +867,12 @@ impl Codec for Group {
         w.put(&self.orientation);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Group { pid: r.pid()?, parent: r.get()?, name: r.get()?, orientation: r.get()? })
+        Ok(Group {
+            pid: r.pid()?,
+            parent: r.get()?,
+            name: r.get()?,
+            orientation: r.get()?,
+        })
     }
 }
 
@@ -844,7 +905,10 @@ impl Codec for Output {
         w.put(&self.history);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Output { workspace: r.get()?, history: r.get()? })
+        Ok(Output {
+            workspace: r.get()?,
+            history: r.get()?,
+        })
     }
 }
 
@@ -903,13 +967,15 @@ fn value_at(r: &mut Reader<'_>, depth: usize) -> Decoded<Value> {
                 return Err(DecodeError::Depth);
             }
             let n = r.count(2)?;
-            Value::List((0..n).map(|_| value_at(r, depth + 1)).collect::<Decoded<Arc<[Value]>>>()?)
+            Value::List(
+                (0..n)
+                    .map(|_| value_at(r, depth + 1))
+                    .collect::<Decoded<Arc<[Value]>>>()?,
+            )
         }
         tag => return Err(bad("value", tag)),
     })
 }
-
-// ── ops ──────────────────────────────────────────────────────────────────────────────────────
 
 impl Codec for ZAt {
     fn put(&self, w: &mut Writer<'_>) {
@@ -952,7 +1018,6 @@ impl Codec for PlacementValue {
                 w.put(v);
             }
             PlacementValue::Pin(v) => {
-                // Tag 5 is the pin without offset (read only).
                 w.u8(11);
                 w.put(v);
             }
@@ -993,7 +1058,9 @@ impl Codec for PlacementValue {
             3 => PlacementValue::Depth(r.f32()?),
             4 => PlacementValue::Orientation(r.get()?),
             5 => PlacementValue::Pin(r.get::<Option<PinV1>>()?.map(|p| p.0)),
-            6 => PlacementValue::Flags(PlacementFlags(u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?)),
+            6 => PlacementValue::Flags(PlacementFlags(
+                u32::try_from(r.var()?).map_err(|_| DecodeError::Length)?,
+            )),
             7 => PlacementValue::Group(r.get()?),
             8 => PlacementValue::Room(r.get()?),
             9 => PlacementValue::Content(r.get()?),
@@ -1066,7 +1133,6 @@ impl Codec for SceneOp {
                 w.put(value);
             }
             SceneOp::AddPlacement(np) => {
-                // Tag 4 is the first placement layout (read only).
                 w.u8(17);
                 w.put(&np.placement);
                 w.put(&np.at);
@@ -1129,7 +1195,6 @@ impl Codec for SceneOp {
                 w.text(key);
                 w.put(value);
             }
-            // The 3D records (J-24).
             SceneOp::SetMaterial(m) => {
                 w.u8(18);
                 w.put(m);
@@ -1143,7 +1208,10 @@ impl Codec for SceneOp {
                 w.pid(*pid);
                 w.put(spatial);
             }
-            SceneOp::SetLighting { workspace, lighting } => {
+            SceneOp::SetLighting {
+                workspace,
+                lighting,
+            } => {
                 w.u8(21);
                 w.pid(*workspace);
                 w.put(lighting);
@@ -1152,27 +1220,69 @@ impl Codec for SceneOp {
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
         Ok(match r.u8()? {
-            1 => SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: r.get()?, settings: r.get()? })),
+            1 => SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: r.get()?,
+                settings: r.get()?,
+            })),
             2 => SceneOp::RemoveWorkspace(r.pid()?),
-            3 => SceneOp::SetWorkspace { pid: r.pid()?, value: r.get()? },
-            4 => SceneOp::AddPlacement(Box::new(NewPlacement { placement: placement_v1(r)?, at: r.get()?, area: r.get()?, settings: r.get()? })),
-            17 => SceneOp::AddPlacement(Box::new(NewPlacement { placement: r.get()?, at: r.get()?, area: r.get()?, settings: r.get()? })),
+            3 => SceneOp::SetWorkspace {
+                pid: r.pid()?,
+                value: r.get()?,
+            },
+            4 => SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: placement_v1(r)?,
+                at: r.get()?,
+                area: r.get()?,
+                settings: r.get()?,
+            })),
+            17 => SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: r.get()?,
+                at: r.get()?,
+                area: r.get()?,
+                settings: r.get()?,
+            })),
             5 => SceneOp::RemovePlacement(r.pid()?),
-            6 => SceneOp::SetPlacement { pid: r.pid()?, value: r.get()? },
-            7 => SceneOp::Stack { pid: r.pid()?, workspace: r.pid()?, at: r.get()? },
+            6 => SceneOp::SetPlacement {
+                pid: r.pid()?,
+                value: r.get()?,
+            },
+            7 => SceneOp::Stack {
+                pid: r.pid()?,
+                workspace: r.pid()?,
+                at: r.get()?,
+            },
             8 => SceneOp::SetArea(r.get()?),
-            9 => SceneOp::AddGroup { group: r.get()?, settings: r.get()? },
+            9 => SceneOp::AddGroup {
+                group: r.get()?,
+                settings: r.get()?,
+            },
             10 => SceneOp::RemoveGroup(r.pid()?),
             11 => SceneOp::SetGroup(r.get()?),
-            12 => SceneOp::AddRoom { room: r.get()?, settings: r.get()? },
+            12 => SceneOp::AddRoom {
+                room: r.get()?,
+                settings: r.get()?,
+            },
             13 => SceneOp::RemoveRoom(r.pid()?),
             14 => SceneOp::SetRoom(r.get()?),
-            15 => SceneOp::SetOutput { key: r.text()?, output: r.get()? },
-            16 => SceneOp::Setting { pid: r.pid()?, key: r.text()?, value: r.get()? },
+            15 => SceneOp::SetOutput {
+                key: r.text()?,
+                output: r.get()?,
+            },
+            16 => SceneOp::Setting {
+                pid: r.pid()?,
+                key: r.text()?,
+                value: r.get()?,
+            },
             18 => SceneOp::SetMaterial(r.get()?),
             19 => SceneOp::RemoveMaterial(r.pid()?),
-            20 => SceneOp::SetSpatial { pid: r.pid()?, spatial: r.get()? },
-            21 => SceneOp::SetLighting { workspace: r.pid()?, lighting: r.get()? },
+            20 => SceneOp::SetSpatial {
+                pid: r.pid()?,
+                spatial: r.get()?,
+            },
+            21 => SceneOp::SetLighting {
+                workspace: r.pid()?,
+                lighting: r.get()?,
+            },
             tag => return Err(bad("op", tag)),
         })
     }
@@ -1205,7 +1315,14 @@ impl Entry {
 }
 
 /// Encodes an entry from its parts without building an [`Entry`].
-pub fn put_entry(w: &mut Writer<'_>, seq: u64, time_ms: u64, group: UndoGroup, end: bool, op: &SceneOp) {
+pub fn put_entry(
+    w: &mut Writer<'_>,
+    seq: u64,
+    time_ms: u64,
+    group: UndoGroup,
+    end: bool,
+    op: &SceneOp,
+) {
     w.var(seq);
     w.var(time_ms);
     w.var(group);
@@ -1218,7 +1335,13 @@ impl Codec for Entry {
         put_entry(w, self.seq, self.time_ms, self.group, self.end, &self.op);
     }
     fn get(r: &mut Reader<'_>) -> Decoded<Self> {
-        Ok(Entry { seq: r.var()?, time_ms: r.var()?, group: r.var()?, end: r.u8()? & 1 == 1, op: r.get()? })
+        Ok(Entry {
+            seq: r.var()?,
+            time_ms: r.var()?,
+            group: r.var()?,
+            end: r.u8()? & 1 == 1,
+            op: r.get()?,
+        })
     }
 }
 
@@ -1229,7 +1352,8 @@ mod tests {
 
     #[test]
     fn nested_values_stop_at_their_depth() {
-        let nest = |levels: usize| (0..levels).fold(Value::Int(1), |v, _| Value::List(Arc::from(vec![v])));
+        let nest =
+            |levels: usize| (0..levels).fold(Value::Int(1), |v, _| Value::List(Arc::from(vec![v])));
         let encode = |v: &Value| {
             let mut buf = Vec::new();
             Writer { buf: &mut buf }.put(v);
@@ -1237,8 +1361,10 @@ mod tests {
         };
         let ok = nest(MAX_VALUE_DEPTH);
         assert_eq!(Reader::new(&encode(&ok)).get::<Value>(), Ok(ok));
-        assert_eq!(Reader::new(&encode(&nest(MAX_VALUE_DEPTH + 1))).get::<Value>(), Err(DecodeError::Depth));
-        // A hostile file: a million list tags, each holding one more, fails without recursing.
+        assert_eq!(
+            Reader::new(&encode(&nest(MAX_VALUE_DEPTH + 1))).get::<Value>(),
+            Err(DecodeError::Depth)
+        );
         let mut deep = Vec::new();
         for _ in 0..1_000_000 {
             deep.extend_from_slice(&[7, 1]);
@@ -1271,7 +1397,6 @@ mod tests {
                 let op = random_op(&mut rng, &scene);
                 let bytes = encode(&op);
                 assert_eq!(decode::<SceneOp>(&bytes).as_ref(), Ok(&op));
-                // Every strict prefix fails: none decodes as a complete op of the same bytes.
                 for cut in [0, bytes.len() / 2, bytes.len() - 1] {
                     assert!(decode::<SceneOp>(&bytes[..cut]).is_err());
                 }
@@ -1298,9 +1423,20 @@ mod tests {
 
     #[test]
     fn the_first_placement_layout_is_still_read() {
-        // A placement and a pin as the first layout wrote them: no offset, visibility or layer.
-        let mut p = Placement::new(Pid(5), Pid(1), Content::Native { kind: "card".into() }, WorldPos::from_units([1.0, 2.0, 0.0]), [320.0, 96.0]);
-        p.pin = Some(Pin { anchor: [0.0, 1.0], offset: [0.0, 0.0], scale: 1.5 });
+        let mut p = Placement::new(
+            Pid(5),
+            Pid(1),
+            Content::Native {
+                kind: "card".into(),
+            },
+            WorldPos::from_units([1.0, 2.0, 0.0]),
+            [320.0, 96.0],
+        );
+        p.pin = Some(Pin {
+            anchor: [0.0, 1.0],
+            offset: [0.0, 0.0],
+            scale: 1.5,
+        });
         let v1 = |w: &mut Writer<'_>, p: &Placement| {
             w.pid(p.pid);
             w.pid(p.workspace);
@@ -1325,30 +1461,67 @@ mod tests {
             w.put(&Vec::<(Text, Value)>::new());
         }
         let op = decode::<SceneOp>(&bytes).expect("an old AddPlacement");
-        assert_eq!(op, SceneOp::AddPlacement(Box::new(NewPlacement { placement: p.clone(), at: ZAt::Top, area: None, settings: Vec::new() })));
+        assert_eq!(
+            op,
+            SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement: p.clone(),
+                at: ZAt::Top,
+                area: None,
+                settings: Vec::new()
+            }))
+        );
         let mut bytes = Vec::new();
         {
             let mut w = Writer { buf: &mut bytes };
             w.u8(5);
-            w.put(&Some(PinV1(Pin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 })));
+            w.put(&Some(PinV1(Pin {
+                anchor: [0.5, 0.5],
+                offset: [0.0, 0.0],
+                scale: 2.0,
+            })));
         }
-        assert_eq!(decode::<PlacementValue>(&bytes), Ok(PlacementValue::Pin(Some(Pin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 }))));
-        // Today's layout carries all of it.
-        p.pin = Some(Pin { anchor: [0.0, 1.0], offset: [16.0, -64.0], scale: 1.0 });
-        p.visibility = Visibility::Reveal { trigger: Pid(6), hide_ms: 800 };
+        assert_eq!(
+            decode::<PlacementValue>(&bytes),
+            Ok(PlacementValue::Pin(Some(Pin {
+                anchor: [0.5, 0.5],
+                offset: [0.0, 0.0],
+                scale: 2.0
+            })))
+        );
+        p.pin = Some(Pin {
+            anchor: [0.0, 1.0],
+            offset: [16.0, -64.0],
+            scale: 1.0,
+        });
+        p.visibility = Visibility::Reveal {
+            trigger: Pid(6),
+            hide_ms: 800,
+        };
         p.layer = 2;
         assert_eq!(decode::<Placement>(&encode(&p)), Ok(p));
     }
 
     #[test]
     fn an_unknown_op_keeps_its_entry_header() {
-        let entry = Entry { seq: 42, time_ms: 7, group: 3, end: true, op: SceneOp::RemovePlacement(Pid(9)) };
+        let entry = Entry {
+            seq: 42,
+            time_ms: 7,
+            group: 3,
+            end: true,
+            op: SceneOp::RemovePlacement(Pid(9)),
+        };
         let mut bytes = encode(&entry);
         let tag_at = bytes.len() - 17;
         bytes[tag_at] = 200;
         let (seq, _, group, end, op) = Entry::decode_parts(&bytes).expect("header");
         assert_eq!((seq, group, end), (42, 3, true));
-        assert_eq!(op, Err(DecodeError::Tag { what: "op", tag: 200 }));
+        assert_eq!(
+            op,
+            Err(DecodeError::Tag {
+                what: "op",
+                tag: 200
+            })
+        );
     }
 
     #[test]

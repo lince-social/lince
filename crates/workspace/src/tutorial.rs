@@ -7,7 +7,6 @@
 //! the Stage's (`World::highlight`, stage DS-41), and so is `Ctrl+Shift+Escape`, caught in
 //! the session scope before anything else can take it.
 
-use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SMALL};
 use crate::model::{Model, Op};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{RtExt, Signal};
@@ -15,6 +14,7 @@ use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, World};
+use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -40,7 +40,8 @@ pub enum Found {
 }
 
 /// The status line of a ready step whose target is found once, missing, or doubled (TU22–TU24).
-pub const FOUND: &str = "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.";
+pub const FOUND: &str =
+    "Try the highlighted action, or use Next to perform it. Skip leaves it unchanged.";
 pub const MISSING: &str = "The intended control is unavailable. Interaction is released. Next can prepare the sample again; Skip or Close is always available.";
 pub const DOUBLED: &str = "More than one control matches this step. Interaction is released. Choose Free, Skip or Close; guidance will resume when the target is unique.";
 
@@ -48,11 +49,15 @@ pub const DOUBLED: &str = "More than one control matches this step. Interaction 
 /// only a target found exactly once is highlighted). One pass over the rows' semantics.
 pub fn find(w: &World, t: &Target) -> Found {
     let mut found = None;
-    // A step names its control in English; a control that shows a label of the catalogue has the
-    // name in the interface's language.
     let shown = look::tr_text(&t.name);
     for (&n, s) in &w.rows.semantics {
-        if s.role != t.role || !w.rows.is_live(n) || !w.items.get(&w.rows.item[n as usize]).is_some_and(|it| it.is_live()) {
+        if s.role != t.role
+            || !w.rows.is_live(n)
+            || !w
+                .items
+                .get(&w.rows.item[n as usize])
+                .is_some_and(|it| it.is_live())
+        {
             continue;
         }
         let named = match &s.name {
@@ -82,7 +87,12 @@ pub struct TutorialState {
 
 impl TutorialState {
     pub fn new(w: &mut World) -> TutorialState {
-        TutorialState { found: w.signal(Found::None), highlighted: std::cell::Cell::new(None), retried: std::cell::Cell::new(None), scrolled: std::cell::Cell::new(None) }
+        TutorialState {
+            found: w.signal(Found::None),
+            highlighted: std::cell::Cell::new(None),
+            retried: std::cell::Cell::new(None),
+            scrolled: std::cell::Cell::new(None),
+        }
     }
 }
 
@@ -148,7 +158,10 @@ pub enum TutorialOp {
     /// Start the lesson at handbook page `page` in `mode` (TU1, TU11: the card's "Start another
     /// page", keeping the running lesson's mode; the palette's practice rows, in Free). A running
     /// lesson is discarded first (TU2); the Program resolves the page.
-    Start { page: Arc<str>, mode: Mode },
+    Start {
+        page: Arc<str>,
+        mode: Mode,
+    },
     Mode(Mode),
     Close,
     Perform,
@@ -166,13 +179,48 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle { padding: [INSET; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
-        let holder = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(0.48)) }, Visual::NONE);
+        w.set_layout(
+            root,
+            LayoutStyle {
+                padding: [INSET; 4],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+            },
+        );
+        let holder = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                max: [WIDTH, f32::INFINITY],
+                ..LayoutStyle::column().w(Sizing::Fill(0.48))
+            },
+            Visual::NONE,
+        );
         let m = model.clone();
         w.effect(move |w| {
             let Some(l) = w.get(m.lesson) else { return };
-            let card = w.node(holder, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 720.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0).scroll_y() }, look::floating_visual());
-            w.semantics(card, Semantics { role: Role::Group, name: Some("Tutorial".into()), ..Default::default() });
+            let card = w.node(
+                holder,
+                NodeKind::Scroll,
+                LayoutStyle {
+                    max: [f32::INFINITY, 720.0],
+                    ..LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .pad(12.0)
+                        .gap(8.0)
+                        .scroll_y()
+                },
+                look::floating_visual(),
+            );
+            w.semantics(
+                card,
+                Semantics {
+                    role: Role::Group,
+                    name: Some("Tutorial".into()),
+                    ..Default::default()
+                },
+            );
             look::block_input(w, card);
             let op = |m: &Rc<Model>, o: TutorialOp| {
                 let m = m.clone();
@@ -183,8 +231,18 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             look::button(w, top, "Assisted", op(&m, TutorialOp::Mode(Mode::Assisted)));
             look::button(w, top, look::tr(look::Tr::Close), op(&m, TutorialOp::Close));
             look::label(w, card, 16.0, INK, &l.title);
-            let mode = if l.mode == Mode::Free { "Free" } else { "Assisted" };
-            look::paragraph(w, card, SMALL, MUTED, &format!("{mode} · disposable practice. Close offers Keep or Discard."));
+            let mode = if l.mode == Mode::Free {
+                "Free"
+            } else {
+                "Assisted"
+            };
+            look::paragraph(
+                w,
+                card,
+                SMALL,
+                MUTED,
+                &format!("{mode} · disposable practice. Close offers Keep or Discard."),
+            );
             if let Some(intro) = &l.intro {
                 look::paragraph(w, card, SMALL, MUTED, intro);
             }
@@ -196,26 +254,53 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
                 return;
             }
             let ins = look::paragraph(w, card, BODY, INK, &l.instructions);
-            w.semantics(ins, Semantics { role: Role::Label, name: Some("Practice instructions".into()), ..Default::default() });
-            // A step with a target, on the practice workspace, says how it stands (TU22–TU24); the
-            // Program's line otherwise.
+            w.semantics(
+                ins,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Practice instructions".into()),
+                    ..Default::default()
+                },
+            );
             let line: Arc<str> = match (l.target.as_ref().filter(|_| l.practice), w.get(found)) {
                 (None, _) => l.status.clone(),
                 (Some(_), Found::Once(_)) => Arc::from(FOUND),
                 (Some(_), Found::None) => Arc::from(MISSING),
                 (Some(_), Found::Many) => Arc::from(DOUBLED),
             };
-            let st = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &line);
-            w.semantics(st, Semantics { role: Role::Label, name: Some("Tutorial status".into()), live: Some(Live::Polite), ..Default::default() });
-            // One button per line: the card is narrow (TU6).
+            let st = w.label(
+                card,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(SMALL, MUTED),
+                &line,
+            );
+            w.semantics(
+                st,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Tutorial status".into()),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
+            );
             let row = look::column(w, card, 4.0);
             if l.can_perform {
-                look::button(w, row, "Perform this sample action", op(&m, TutorialOp::Perform));
+                look::button(
+                    w,
+                    row,
+                    "Perform this sample action",
+                    op(&m, TutorialOp::Perform),
+                );
             }
             look::button(w, row, look::tr(look::Tr::Next), op(&m, TutorialOp::Next));
             look::button(w, row, "Skip", op(&m, TutorialOp::Skip));
             if let Some(p) = &l.next_page {
-                look::button(w, row, &format!("Continue: {p}"), op(&m, TutorialOp::Continue));
+                look::button(
+                    w,
+                    row,
+                    &format!("Continue: {p}"),
+                    op(&m, TutorialOp::Continue),
+                );
             }
             if l.can_retry {
                 look::button(w, row, look::tr(look::Tr::Retry), op(&m, TutorialOp::Retry));
@@ -231,37 +316,105 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
 /// The "Start another page" pane (TU11): its name and warning, then one button per handbook page
 /// in a list of at most [`PAGES_MAX_H`] that builds only the rows in view; a page starts in the
 /// running lesson's mode (TU11: "Continue and Start another page keep the current mode").
-fn start_another(w: &mut World, card: NodeIdx, m: &Rc<Model>, pages: Rc<Vec<LessonPage>>, mode: Mode) {
-    let pane = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-    w.semantics(pane, Semantics { role: Role::Group, name: Some(START_ANOTHER.into()), ..Default::default() });
+fn start_another(
+    w: &mut World,
+    card: NodeIdx,
+    m: &Rc<Model>,
+    pages: Rc<Vec<LessonPage>>,
+    mode: Mode,
+) {
+    let pane = w.node(
+        card,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        pane,
+        Semantics {
+            role: Role::Group,
+            name: Some(START_ANOTHER.into()),
+            ..Default::default()
+        },
+    );
     look::label(w, pane, SMALL, INK, START_ANOTHER);
     look::paragraph(w, pane, SMALL, MUTED, START_WARNING);
     let (p, m) = (pages.clone(), m.clone());
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [4.0, 0.0, 4.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(PAGE_ROW_H)).align(Align::Start, Align::Centre) }, Visual::NONE);
-        let label = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, ACCENT), "");
-        // One computation per row: each time it shows another page.
+        let row = w.owner_node(
+            list,
+            NodeKind::Box,
+            LayoutStyle {
+                padding: [4.0, 0.0, 4.0, 0.0],
+                ..LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(PAGE_ROW_H))
+                    .align(Align::Start, Align::Centre)
+            },
+            Visual::NONE,
+        );
+        let label = w.label(
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, ACCENT),
+            "",
+        );
         let p2 = p.clone();
         w.effect(move |w| {
             let i = w.get(index) as usize;
             w.untrack(|w| {
-                let title = p2.get(i).map_or_else(|| Arc::from(""), |pg| pg.title.clone());
+                let title = p2
+                    .get(i)
+                    .map_or_else(|| Arc::from(""), |pg| pg.title.clone());
                 w.set_text(label, title.clone());
-                w.semantics(row, Semantics { role: Role::Button, name: Some(title), set: Some((i as u32 + 1, p2.len() as u32)), ..Default::default() });
+                w.semantics(
+                    row,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(title),
+                        set: Some((i as u32 + 1, p2.len() as u32)),
+                        ..Default::default()
+                    },
+                );
             });
         });
         let (p3, m2) = (p.clone(), m.clone());
-        w.on_click(row, Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-            let i = w.peek(index).unwrap_or(0) as usize;
-            if let Some(pg) = p3.get(i) {
-                m2.push(Op::Tutorial(TutorialOp::Start { page: pg.page.clone(), mode }));
-            }
-        })));
+        w.on_click(
+            row,
+            Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+                let i = w.peek(index).unwrap_or(0) as usize;
+                if let Some(pg) = p3.get(i) {
+                    m2.push(Op::Tutorial(TutorialOp::Start {
+                        page: pg.page.clone(),
+                        mode,
+                    }));
+                }
+            })),
+        );
         w.rows.handlers.entry(row).or_default().focusable = true;
         row
     });
     let n = pages.len();
     let h = (n as f32 * PAGE_ROW_H).min(PAGES_MAX_H);
-    let list = w.list(pane, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(h)), Visual::NONE, ListDef { count: n as u32, row_h: PAGE_ROW_H, estimate: None }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Handbook pages".into()), ..Default::default() });
+    let list = w.list(
+        pane,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(h)),
+        Visual::NONE,
+        ListDef {
+            count: n as u32,
+            row_h: PAGE_ROW_H,
+            estimate: None,
+        },
+        build,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Handbook pages".into()),
+            ..Default::default()
+        },
+    );
 }

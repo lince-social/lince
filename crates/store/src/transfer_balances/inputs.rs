@@ -17,7 +17,6 @@ use crate::{
     transfer_loans::{self, Adjustment},
 };
 
-// Transfer, exchange or source Promise, Person, Record.
 type Target = (String, String, String, String);
 type Targets<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, &'a str)>>;
 type Key<'a> = (&'a str, &'a str, &'a str);

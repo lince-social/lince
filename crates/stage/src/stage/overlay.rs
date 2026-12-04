@@ -25,7 +25,10 @@
 use super::{OutputState, Stage};
 use crate::geom::{DRect, IRect};
 use crate::host::Host;
-use crate::scene::overlay::{self, LABEL_LINE_PX, LabelAt, LabelRec, MAX_LABEL_GLYPHS, MAX_STREAM_PRIMS, Segment, VolumeAt, VolumeRec};
+use crate::scene::overlay::{
+    self, LABEL_LINE_PX, LabelAt, LabelRec, MAX_LABEL_GLYPHS, MAX_STREAM_PRIMS, Segment, VolumeAt,
+    VolumeRec,
+};
 use crate::scene::types::{Kind, Prim, prim_flags, stage_prim_flags};
 use crate::shell::Shell;
 use crate::shell::placements::{NO_ROW, Row, pl_flags};
@@ -50,23 +53,17 @@ pub(super) fn text_landed(shell: &Shell, outputs: &mut [OutputState], rows: &[Ro
             continue;
         }
         for &v in &ws.shown_by {
-            if let Some(out) = shell.views.get(v as usize).and_then(|view| outputs.get_mut(view.output as usize)) {
+            if let Some(out) = shell
+                .views
+                .get(v as usize)
+                .and_then(|view| outputs.get_mut(view.output as usize))
+            {
                 out.damage.add_full();
                 out.dirty = true;
             }
         }
     }
 }
-
-// ── shadows (DR-103) ─────────────────────────────────────────────────────────────────────────
-//
-// The user's shadow radius (`Stage::appearance`, DR-91) as a shadow under every item and window:
-// one `Shadow` prim per row of a workspace, in a stream encoded with the proxies (stacking order,
-// sizes) and when the radius changes; a draw list draws a row's shadow as one command before the
-// row's own (`DrawList::build`), and a row's damage is grown by the shadow's reach
-// (`scene::overlay::shadow_pad_px`). **Gated** (`unvalidated::path::SHADOW`): with the gate closed
-// the radius wanted is 0, no stream is encoded, no list gets a command and no damage grows.
-// Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
 
 impl<H: Host> Stage<H> {
     /// The whole shadow radius to draw now: the user's, rounded; 0 for none (a radius under half
@@ -76,7 +73,11 @@ impl<H: Host> Stage<H> {
             return 0;
         }
         let r = self.appearance().shadow_radius;
-        if r.is_finite() { r.round().clamp(0.0, overlay::SHADOW_RADIUS_MAX as f32) as u32 } else { 0 }
+        if r.is_finite() {
+            r.round().clamp(0.0, overlay::SHADOW_RADIUS_MAX as f32) as u32
+        } else {
+            0
+        }
     }
 
     /// Whether workspace `wsi`'s shadow stream must be encoded again: the radius wanted is not
@@ -97,10 +98,17 @@ impl<H: Host> Stage<H> {
         self.scratch_prims.clear();
         if want != 0 {
             let style = overlay::shadow_style_id(want);
-            // The radius's style, written whenever a stream is encoded with it: the same bytes
-            // every time, so a published style never changes (G1).
-            if self.styles.write(style.0, &overlay::shadow_style(want)).is_ok() {
-                overlay::encode_shadows(&self.shell.placements, &self.shell.workspaces[wsi].z_list, style, &mut self.scratch_prims);
+            if self
+                .styles
+                .write(style.0, &overlay::shadow_style(want))
+                .is_ok()
+            {
+                overlay::encode_shadows(
+                    &self.shell.placements,
+                    &self.shell.workspaces[wsi].z_list,
+                    style,
+                    &mut self.scratch_prims,
+                );
             } else {
                 want = 0;
             }
@@ -113,7 +121,6 @@ impl<H: Host> Stage<H> {
                 o.shadow_radius = want;
                 o.shadow_extent = overlay::shadow_extent(want);
             }
-            // A radius no stream has: `shadows_stale` asks again at the next frame.
             None => self.shell.workspaces[wsi].overlay.shadow_radius = u32::MAX,
         }
         if want != had {
@@ -139,13 +146,26 @@ impl<H: Host> Stage<H> {
     /// drawn in `workspace`, or else in the workspace of the first item they name, or else in the
     /// owner's; the owner's shapes in any other workspace go. Nothing is kept while the gate of
     /// unvalidated GPU paths is closed.
-    pub(crate) fn set_overlay_of(&mut self, owner: ItemId, workspace: Option<u8>, shapes: Vec<OverlayShape>) {
+    pub(crate) fn set_overlay_of(
+        &mut self,
+        owner: ItemId,
+        workspace: Option<u8>,
+        shapes: Vec<OverlayShape>,
+    ) {
         if !enabled() {
             return;
         }
-        let workspace_of = |s: &Self, item: ItemId| s.item_row(item).and_then(|r| s.shell.placements.workspace.get(r as usize).copied());
+        let workspace_of = |s: &Self, item: ItemId| {
+            s.item_row(item)
+                .and_then(|r| s.shell.placements.workspace.get(r as usize).copied())
+        };
         let target = workspace
-            .or_else(|| shapes.iter().find_map(OverlayShape::first_item).and_then(|i| workspace_of(self, i)))
+            .or_else(|| {
+                shapes
+                    .iter()
+                    .find_map(OverlayShape::first_item)
+                    .and_then(|i| workspace_of(self, i))
+            })
             .or_else(|| workspace_of(self, owner))
             .map(usize::from)
             .filter(|&w| w < self.shell.workspaces.len() && !shapes.is_empty());
@@ -197,36 +217,55 @@ impl<H: Host> Stage<H> {
     /// cameras are set and before the frame is judged quiet: its damage belongs to this frame.
     /// One branch while the overlay holds nothing.
     pub(super) fn overlay_tick(&mut self, wsi: usize) {
-        if self.shell.workspaces.get(wsi).is_none_or(|ws| ws.overlay.is_empty()) {
+        if self
+            .shell
+            .workspaces
+            .get(wsi)
+            .is_none_or(|ws| ws.overlay.is_empty())
+        {
             return;
         }
         let (mut segments, mut points, mut boxes) = {
             let o = &mut self.shell.workspaces[wsi].overlay;
-            (std::mem::take(&mut o.segments), std::mem::take(&mut o.points), std::mem::take(&mut o.boxes))
+            (
+                std::mem::take(&mut o.segments),
+                std::mem::take(&mut o.points),
+                std::mem::take(&mut o.boxes),
+            )
         };
         {
             let ws = &self.shell.workspaces[wsi];
             let pl = &self.shell.placements;
             let items = &self.items;
-            // An item's row, if it is a live placement of this workspace.
             let row_of = |item: ItemId| -> Option<Row> {
-                let row = items.get(item as usize).map(|i| i.row).filter(|&r| r != NO_ROW)?;
+                let row = items
+                    .get(item as usize)
+                    .map(|i| i.row)
+                    .filter(|&r| r != NO_ROW)?;
                 let i = row as usize;
-                (pl.workspace.get(i).copied() == Some(wsi as u8) && pl.flags.get(i).is_some_and(|f| f & pl_flags::REMOVED == 0) && i < pl.resolved.len() && i < pl.half_ext.len()).then_some(row)
+                (pl.workspace.get(i).copied() == Some(wsi as u8)
+                    && pl.flags.get(i).is_some_and(|f| f & pl_flags::REMOVED == 0)
+                    && i < pl.resolved.len()
+                    && i < pl.half_ext.len())
+                .then_some(row)
             };
-            overlay::resolve(pl, &ws.z_list, &ws.overlay.sets, &row_of, &mut segments, &mut points);
-            // A volume shows in a 3D view only: in a flat one the face is all there is to see.
+            overlay::resolve(
+                pl,
+                &ws.z_list,
+                &ws.overlay.sets,
+                &row_of,
+                &mut segments,
+                &mut points,
+            );
             if ws.spatial.is_some() {
                 overlay::resolve_volumes(pl, &ws.overlay.sets, &row_of, &mut boxes);
             } else {
                 boxes.clear();
             }
         }
-        // The watched drawn Area's force arrows (`stage::area_watch`), with the lines.
         self.area_watch_lines(wsi, &mut segments);
-        // Never 0 (a fresh overlay's): `fingerprint` sets the lowest bit, which the volumes' part
-        // leaves alone.
-        let print = overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);
+        let print =
+            overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);
         let (dirty, encoded, labels, volumes) = {
             let o = &self.shell.workspaces[wsi].overlay;
             (o.dirty, o.encoded, o.labels.len(), o.volumes.len())
@@ -247,9 +286,14 @@ impl<H: Host> Stage<H> {
     /// Encodes both streams of workspace `wsi` from its lines and labels as they are now. A label
     /// whose text is not shaped yet is asked for and left out until the answer. Published prims
     /// are never modified: each stream is a fresh range, the old one retired (G1).
-    fn overlay_encode(&mut self, wsi: usize, segments: &[Segment], points: &[LabelAt], boxes: &[VolumeAt], print: u64) {
-        // What was drawn and what will be: the workspace whole (a set replaced, an outlined item
-        // moved — rare beside a label following its arrow, which re-encodes nothing).
+    fn overlay_encode(
+        &mut self,
+        wsi: usize,
+        segments: &[Segment],
+        points: &[LabelAt],
+        boxes: &[VolumeAt],
+        print: u64,
+    ) {
         self.damage_workspace(wsi as u8);
         let mut labels = std::mem::take(&mut self.shell.workspaces[wsi].overlay.labels);
         let mut line_root = self.shell.workspaces[wsi].overlay.line_root;
@@ -261,17 +305,20 @@ impl<H: Host> Stage<H> {
         } else if line_root == 0 {
             line_root = self.titles.overlay_roots.take().unwrap_or(0);
         }
-        // One record per label, in order: labels past the new count give their roots back.
         for rec in labels.iter().skip(points.len()) {
             if rec.root != 0 {
                 self.titles.overlay_roots.give(rec.root);
             }
         }
         labels.truncate(points.len());
-        labels.resize(points.len(), LabelRec { root: 0, at: [0.0; 2], px: [0.0; 4] });
-        // The volumes: the old ones' roots go back, each new one takes three (one whose roots
-        // cannot be had, or whose placement's root is not finite, keeps a record with no roots
-        // and draws nothing).
+        labels.resize(
+            points.len(),
+            LabelRec {
+                root: 0,
+                at: [0.0; 2],
+                px: [0.0; 4],
+            },
+        );
         let mut volumes = std::mem::take(&mut self.shell.workspaces[wsi].overlay.volumes);
         for rec in volumes.drain(..) {
             for root in rec.roots {
@@ -284,7 +331,11 @@ impl<H: Host> Stage<H> {
             let from = self.shell.placements.root(v.row);
             let mut roots = [0u32; 3];
             if let Some(written) = overlay::volume_roots(&from, v.size[1], v.depth) {
-                let taken = [self.titles.overlay_roots.take(), self.titles.overlay_roots.take(), self.titles.overlay_roots.take()];
+                let taken = [
+                    self.titles.overlay_roots.take(),
+                    self.titles.overlay_roots.take(),
+                    self.titles.overlay_roots.take(),
+                ];
                 if let [Some(a), Some(b), Some(c)] = taken {
                     roots = [a, b, c];
                     for k in 0..3 {
@@ -296,7 +347,13 @@ impl<H: Host> Stage<H> {
                     }
                 }
             }
-            volumes.push(VolumeRec { row: v.row, roots, from, size: v.size, depth: v.depth });
+            volumes.push(VolumeRec {
+                row: v.row,
+                roots,
+                from,
+                size: v.size,
+                depth: v.depth,
+            });
         }
 
         let mut uses: Vec<(u32, Vec<u32>)> = Vec::new();
@@ -304,12 +361,13 @@ impl<H: Host> Stage<H> {
         let (mut waiting, mut failed) = (false, false);
         let mut text_row = None;
         let glyph_flags = prim_flags::ROOT_DIRECT | stage_prim_flags::SCREEN_SIZED;
-        // The under stream (arrow labels) first, then the over stream (lines, other labels).
         for under in [true, false] {
             self.scratch_prims.clear();
             if !under && line_root != 0 {
                 let origin = overlay::origin_of(segments);
-                self.tables.roots.write(line_root, overlay::overlay_root(origin[0], origin[1]));
+                self.tables
+                    .roots
+                    .write(line_root, overlay::overlay_root(origin[0], origin[1]));
                 overlay::encode_segments(segments, origin, line_root, &mut self.scratch_prims);
             }
             if !under {
@@ -328,7 +386,6 @@ impl<H: Host> Stage<H> {
                     rec.root = self.titles.overlay_roots.take().unwrap_or(0);
                 }
                 if rec.root == 0 {
-                    // No root left (`OVERLAY_ROOTS`): this label is not drawn.
                     continue;
                 }
                 self.titles.want(&p.text);
@@ -346,7 +403,13 @@ impl<H: Host> Stage<H> {
                     if self.scratch_prims.len() >= MAX_STREAM_PRIMS {
                         break;
                     }
-                    self.scratch_prims.push(Prim { a: [x0 + x, y0 + y, f32::from_bits(slot), f32::from_bits(fi)], colour: p.colour, style: Prim::pack_style(Kind::Glyph, glyph_flags, 0), node: rec.root, clip: 0 });
+                    self.scratch_prims.push(Prim {
+                        a: [x0 + x, y0 + y, f32::from_bits(slot), f32::from_bits(fi)],
+                        colour: p.colour,
+                        style: Prim::pack_style(Kind::Glyph, glyph_flags, 0),
+                        node: rec.root,
+                        clip: 0,
+                    });
                 }
                 for (fi, slots) in glyph_uses.iter() {
                     match uses.iter_mut().find(|u| u.0 == *fi) {
@@ -361,16 +424,25 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 rec.at = p.at;
-                rec.px = [x0 - 2.0, y0 - 2.0, x0 + width + 2.0, y0 + LABEL_LINE_PX + 2.0];
-                self.tables.roots.write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
+                rec.px = [
+                    x0 - 2.0,
+                    y0 - 2.0,
+                    x0 + width + 2.0,
+                    y0 + LABEL_LINE_PX + 2.0,
+                ];
+                self.tables
+                    .roots
+                    .write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
                 text_row.get_or_insert(p.row);
             }
-            let old = if under { self.shell.workspaces[wsi].overlay.under } else { self.shell.workspaces[wsi].overlay.over };
+            let old = if under {
+                self.shell.workspaces[wsi].overlay.under
+            } else {
+                self.shell.workspaces[wsi].overlay.over
+            };
             match self.publish_stream(old) {
                 Some(stream) if under => self.shell.workspaces[wsi].overlay.under = stream,
                 Some(stream) => self.shell.workspaces[wsi].overlay.over = stream,
-                // No room in the Stage's arena now: the old range stays and the next frame tries
-                // again.
                 None => failed = true,
             }
         }
@@ -378,7 +450,10 @@ impl<H: Host> Stage<H> {
             self.titles.overlay_roots.give(root);
         }
         self.ask_titles();
-        let uses: GlyphUses = uses.into_iter().map(|(fi, s)| (fi, s.into_boxed_slice())).collect();
+        let uses: GlyphUses = uses
+            .into_iter()
+            .map(|(fi, s)| (fi, s.into_boxed_slice()))
+            .collect();
         let o = &mut self.shell.workspaces[wsi].overlay;
         o.labels = labels;
         o.volumes = volumes;
@@ -389,7 +464,6 @@ impl<H: Host> Stage<H> {
         o.uses = Arc::new(uses);
         o.ensured.clear();
         o.text_row = text_row;
-        // The lists name the streams' ranges.
         for k in 0..self.shell.workspaces[wsi].shown_by.len() {
             let v = self.shell.workspaces[wsi].shown_by[k] as usize;
             self.shell.views[v].list_dirty = true;
@@ -408,7 +482,9 @@ impl<H: Host> Stage<H> {
             }
             self.overlay_damage_label(wsi, rec.at, rec.px);
             self.overlay_damage_label(wsi, p.at, rec.px);
-            self.tables.roots.write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
+            self.tables
+                .roots
+                .write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
             self.shell.workspaces[wsi].overlay.labels[k].at = p.at;
         }
     }
@@ -455,8 +531,20 @@ impl<H: Host> Stage<H> {
             if out.damage.current.is_full() {
                 continue;
             }
-            let p = view.device_rect(&DRect { x0: at[0], y0: at[1], x1: at[0], y1: at[1] }, 2);
-            let s = if view.px_per_logical.is_finite() { view.px_per_logical.clamp(0.25, 16.0) } else { 1.0 };
+            let p = view.device_rect(
+                &DRect {
+                    x0: at[0],
+                    y0: at[1],
+                    x1: at[0],
+                    y1: at[1],
+                },
+                2,
+            );
+            let s = if view.px_per_logical.is_finite() {
+                view.px_per_logical.clamp(0.25, 16.0)
+            } else {
+                1.0
+            };
             let r = IRect {
                 x0: p.x0.saturating_add((px[0] * s).floor() as i32),
                 y0: p.y0.saturating_add((px[1] * s).floor() as i32),
@@ -490,8 +578,18 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             self.shell.workspaces[wsi].overlay.ensured.push(ctx);
-            self.text.ensure(ctx, &uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
-            if uses.iter().any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s))) {
+            self.text.ensure(
+                ctx,
+                &uses,
+                row,
+                &mut self.tables.exact_base,
+                &mut self.tables.raster_entries,
+                &mut self.raster_scratch,
+            );
+            if uses
+                .iter()
+                .any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s)))
+            {
                 self.text.wait_for_curves(row);
             }
             asked = true;

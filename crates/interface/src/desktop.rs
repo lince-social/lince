@@ -56,7 +56,16 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Self; 8] = [Self::Clipboard, Self::WindowList, Self::WindowControl, Self::OutputControl, Self::Capture, Self::InputMethod, Self::DesktopControl, Self::Launch];
+    pub const ALL: [Self; 8] = [
+        Self::Clipboard,
+        Self::WindowList,
+        Self::WindowControl,
+        Self::OutputControl,
+        Self::Capture,
+        Self::InputMethod,
+        Self::DesktopControl,
+        Self::Launch,
+    ];
 }
 
 /// A program to start: an executable, literal arguments and a working directory.
@@ -78,9 +87,16 @@ impl Description {
             && self.program.len() <= 4096
             && !self.program.contains('\0')
             && self.capabilities.len() <= Capability::ALL.len()
-            && self.capabilities.iter().enumerate().all(|(index, capability)| !self.capabilities[..index].contains(capability))
+            && self
+                .capabilities
+                .iter()
+                .enumerate()
+                .all(|(index, capability)| !self.capabilities[..index].contains(capability))
             && self.arguments.len() <= 4096
-            && self.arguments.iter().all(|argument| !argument.contains('\0'))
+            && self
+                .arguments
+                .iter()
+                .all(|argument| !argument.contains('\0'))
             && self.arguments.iter().map(String::len).sum::<usize>() <= 262_144
     }
 
@@ -90,7 +106,11 @@ impl Description {
         self.valid()
             && self.arguments.len() <= 64
             && self.arguments.iter().all(|argument| argument.len() <= 4096)
-            && self.directory.as_ref().is_none_or(|directory| directory.is_absolute() && directory.as_os_str().len() <= 4096 && !directory.to_string_lossy().contains('\0'))
+            && self.directory.as_ref().is_none_or(|directory| {
+                directory.is_absolute()
+                    && directory.as_os_str().len() <= 4096
+                    && !directory.to_string_lossy().contains('\0')
+            })
     }
 }
 
@@ -211,14 +231,27 @@ impl Action {
     /// Whether the command runs again while its key is held (`commands::repeating` marks it for
     /// the Stage, DS-118).
     pub fn repeats(self) -> bool {
-        matches!(self, Self::BrightnessDown | Self::BrightnessUp | Self::VolumeDown | Self::VolumeUp)
+        matches!(
+            self,
+            Self::BrightnessDown | Self::BrightnessUp | Self::VolumeDown | Self::VolumeUp
+        )
     }
 
     /// Whether the command may be allowed while the session is locked.
     pub fn lockable(self) -> bool {
         matches!(
             self,
-            Self::BrightnessDown | Self::BrightnessUp | Self::VolumeDown | Self::VolumeUp | Self::VolumeMute | Self::MicrophoneMute | Self::MediaPlayPause | Self::MediaNext | Self::MediaPrevious | Self::DisplayOff | Self::DisplayOn
+            Self::BrightnessDown
+                | Self::BrightnessUp
+                | Self::VolumeDown
+                | Self::VolumeUp
+                | Self::VolumeMute
+                | Self::MicrophoneMute
+                | Self::MediaPlayPause
+                | Self::MediaNext
+                | Self::MediaPrevious
+                | Self::DisplayOff
+                | Self::DisplayOn
         )
     }
 
@@ -247,9 +280,17 @@ impl Command {
             return Err("Use an executable, up to 64 literal arguments of at most 4096 bytes, and an absolute working directory.".into());
         }
         if self.allow_when_locked && !action.lockable() {
-            return Err("Only hardware, display-power and media controls can be allowed while locked.".into());
+            return Err(
+                "Only hardware, display-power and media controls can be allowed while locked."
+                    .into(),
+            );
         }
-        if self.command.capabilities.iter().any(|capability| Some(*capability) != action.capability()) {
+        if self
+            .command
+            .capabilities
+            .iter()
+            .any(|capability| Some(*capability) != action.capability())
+        {
             return Err("Only screenshot commands may request capture access, and only display-power commands may request output-control access.".into());
         }
         Ok(())
@@ -263,7 +304,11 @@ pub struct External(pub BTreeMap<Action, Command>);
 
 impl External {
     pub fn validate(&self) -> Result<(), String> {
-        self.0.iter().try_for_each(|(action, command)| command.validate(*action).map_err(|error| format!("{}: {error}", action.label())))
+        self.0.iter().try_for_each(|(action, command)| {
+            command
+                .validate(*action)
+                .map_err(|error| format!("{}: {error}", action.label()))
+        })
     }
 
     /// The program of `action` now: the chosen one, or the built-in screenshot command; the
@@ -331,7 +376,14 @@ pub fn screenshot(action: Action, directory: &str, show_pointer: bool) -> Option
     };
     Some(Description {
         program: "bash".into(),
-        arguments: vec!["-c".into(), format!("{SAVE_SCRIPT}{COPY_SCRIPT}"), "lince-screenshot".into(), mode.into(), directory.into(), show_pointer.to_string()],
+        arguments: vec![
+            "-c".into(),
+            format!("{SAVE_SCRIPT}{COPY_SCRIPT}"),
+            "lince-screenshot".into(),
+            mode.into(),
+            directory.into(),
+            show_pointer.to_string(),
+        ],
         directory: None,
         capabilities: vec![Capability::Capture],
     })
@@ -349,8 +401,14 @@ pub struct PointerSettings {
 
 impl PointerSettings {
     pub fn validate(&self) -> Result<(), String> {
-        if self.acceleration.is_some_and(|speed| !speed.is_finite() || !(-1.0..=1.0).contains(&speed)) {
-            return Err("Pointer acceleration must be a finite number from -1 to 1, or the device default.".into());
+        if self
+            .acceleration
+            .is_some_and(|speed| !speed.is_finite() || !(-1.0..=1.0).contains(&speed))
+        {
+            return Err(
+                "Pointer acceleration must be a finite number from -1 to 1, or the device default."
+                    .into(),
+            );
         }
         Ok(())
     }
@@ -404,7 +462,10 @@ impl Settings {
         self.external.validate()?;
         for program in Program::ALL {
             if self.program(program).is_some_and(|value| !value.bounded()) {
-                return Err(format!("{} needs an executable name, up to 64 literal arguments, and an optional absolute working directory.", program.label()));
+                return Err(format!(
+                    "{} needs an executable name, up to 64 literal arguments, and an optional absolute working directory.",
+                    program.label()
+                ));
             }
         }
         Ok(())
@@ -423,13 +484,24 @@ impl Settings {
         use std::io::Read;
         let path = data.join(FILE);
         let mut bytes = Vec::new();
-        match std::fs::File::open(&path).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes)) {
+        match std::fs::File::open(&path)
+            .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes))
+        {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Settings::default(), None),
-            Err(e) => (Settings::default(), Some(format!("{}: {e}", path.display()))),
-            Ok(n) if n as u64 > MAX_BYTES => (Settings::default(), Some(format!("{}: larger than 1 MiB", path.display()))),
+            Err(e) => (
+                Settings::default(),
+                Some(format!("{}: {e}", path.display())),
+            ),
+            Ok(n) if n as u64 > MAX_BYTES => (
+                Settings::default(),
+                Some(format!("{}: larger than 1 MiB", path.display())),
+            ),
             Ok(_) => match Settings::parse(&bytes) {
                 Ok(settings) => (settings, None),
-                Err(e) => (Settings::default(), Some(format!("{}: {e}", path.display()))),
+                Err(e) => (
+                    Settings::default(),
+                    Some(format!("{}: {e}", path.display())),
+                ),
             },
         }
     }
@@ -446,8 +518,12 @@ impl Settings {
         }
         Some(match (self.program(program), program) {
             (Some(chosen), _) => Ok(chosen.clone()),
-            // No terminal chosen: the one `TERM` names when it is a program, else Ghostty.
-            (None, Program::Terminal) => Ok(Description { program: terminal_program(std::env::var_os("TERM"), std::env::var_os("PATH")), arguments: Vec::new(), directory: None, capabilities: Vec::new() }),
+            (None, Program::Terminal) => Ok(Description {
+                program: terminal_program(std::env::var_os("TERM"), std::env::var_os("PATH")),
+                arguments: Vec::new(),
+                directory: None,
+                capabilities: Vec::new(),
+            }),
             (None, _) => Err(NOT_CHOSEN.into()),
         })
     }
@@ -459,7 +535,9 @@ pub fn document(data: &Path) -> Result<serde_json::Map<String, serde_json::Value
     use std::io::Read;
     let path = data.join(FILE);
     let mut bytes = Vec::new();
-    match std::fs::File::open(&path).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes)) {
+    match std::fs::File::open(&path)
+        .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes))
+    {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::Map::new()),
         Err(e) => Err(format!("{}: {e}", path.display())),
         Ok(n) if n as u64 > MAX_BYTES => Err(format!("{}: larger than 1 MiB", path.display())),
@@ -471,12 +549,18 @@ pub fn document(data: &Path) -> Result<serde_json::Map<String, serde_json::Value
 /// changes the document's keys and every other key stays as it is. What results must pass the
 /// rules ([`Settings::parse`]), or nothing is written. Written beside the file, flushed and
 /// renamed over it, one writer at a time; never on the Content thread. The settings as written.
-pub fn update(data: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<Settings, String> {
+pub fn update(
+    data: &Path,
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> Result<Settings, String> {
     static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut doc = document(data)?;
     edit(&mut doc);
-    let bytes = serde_json::to_vec_pretty(&serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    let bytes =
+        serde_json::to_vec_pretty(&serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
     let settings = Settings::parse(&bytes)?;
     std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
     let (path, tmp) = (data.join(FILE), data.join(format!("{FILE}.tmp")));
@@ -503,14 +587,21 @@ pub fn update(data: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_
 /// the file's devices when the document has none. The same rules check them
 /// (`input_settings::decode`); a file that does not read changes nothing. The file's `outputs`
 /// are the displays' (`desktop_settings::apply_displays`).
-pub fn with_park_input(mut input: crate::input_settings::InputSettings, data: &Path) -> crate::input_settings::InputSettings {
+pub fn with_park_input(
+    mut input: crate::input_settings::InputSettings,
+    data: &Path,
+) -> crate::input_settings::InputSettings {
     use std::io::Read;
     let mut bytes = Vec::new();
-    let read = std::fs::File::open(data.join(FILE)).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes));
+    let read = std::fs::File::open(data.join(FILE))
+        .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes));
     if !read.is_ok_and(|n| n as u64 <= MAX_BYTES) {
         return input;
     }
-    let Ok(serde_json::Value::Object(file)) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return input };
+    let Ok(serde_json::Value::Object(file)) = serde_json::from_slice::<serde_json::Value>(&bytes)
+    else {
+        return input;
+    };
     let mut doc = serde_json::Map::new();
     if input.keyboard.is_none()
         && let Some(keyboard) = file.get("keyboard")
@@ -548,10 +639,21 @@ pub fn starts_program(id: &str) -> bool {
 /// `path`), else Ghostty.
 fn terminal_program(term: Option<std::ffi::OsString>, path: Option<std::ffi::OsString>) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let executable = |path: &Path| path.metadata().is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0);
+    let executable = |path: &Path| {
+        path.metadata()
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+    };
     term.and_then(|term| term.into_string().ok())
         .filter(|term| !term.is_empty())
-        .filter(|term| if term.contains('/') { executable(Path::new(term)) } else { path.as_ref().is_some_and(|path| std::env::split_paths(path).any(|directory| executable(&directory.join(term)))) })
+        .filter(|term| {
+            if term.contains('/') {
+                executable(Path::new(term))
+            } else {
+                path.as_ref().is_some_and(|path| {
+                    std::env::split_paths(path).any(|directory| executable(&directory.join(term)))
+                })
+            }
+        })
         .unwrap_or_else(|| "ghostty".into())
 }
 
@@ -574,11 +676,25 @@ pub fn lock_flag(w: &World) -> Option<Arc<AtomicBool>> {
 
 /// Installs the desktop's settings in Content; in a desktop session (`session`) the start-up
 /// program runs now. `problem` is why the settings file did not read.
-pub fn install(w: &mut World, settings: Settings, problem: Option<String>, socket: Option<String>, x_display: Option<u32>, session: bool) {
+pub fn install(
+    w: &mut World,
+    settings: Settings,
+    problem: Option<String>,
+    socket: Option<String>,
+    x_display: Option<u32>,
+    session: bool,
+) {
     if let Some(problem) = problem {
-        w.notices.push(Arc::from(format!("The desktop settings were not read: {problem}")));
+        w.notices.push(Arc::from(format!(
+            "The desktop settings were not read: {problem}"
+        )));
     }
-    let desktop = Rc::new(Desktop { settings, socket, x_display, locked: Arc::default() });
+    let desktop = Rc::new(Desktop {
+        settings,
+        socket,
+        x_display,
+        locked: Arc::default(),
+    });
     w.set_ext(desktop.clone());
     if session && let Some(ready) = desktop.settings.program(Program::Startup).cloned() {
         start(w, &desktop, Program::Startup.label(), ready);
@@ -589,8 +705,15 @@ pub fn install(w: &mut World, settings: Settings, problem: Option<String>, socke
 /// commands start the programs they name from now on. The compositor's socket, Xwayland's display
 /// and the lock flag stay as they are.
 pub fn replace(w: &mut World, settings: Settings) {
-    let Some(old) = w.ext::<Desktop>() else { return };
-    w.set_ext(Rc::new(Desktop { settings, socket: old.socket.clone(), x_display: old.x_display, locked: old.locked.clone() }));
+    let Some(old) = w.ext::<Desktop>() else {
+        return;
+    };
+    w.set_ext(Rc::new(Desktop {
+        settings,
+        socket: old.socket.clone(),
+        x_display: old.x_display,
+        locked: old.locked.clone(),
+    }));
 }
 
 /// Runs table command `id` when it starts a program; false for any other command. What stops it
@@ -599,8 +722,13 @@ pub fn run(w: &mut World, id: &str) -> bool {
     if !starts_program(id) {
         return false;
     }
-    let Some(desktop) = w.ext::<Desktop>() else { return true };
-    match desktop.settings.command(id, desktop.locked.load(Ordering::Relaxed)) {
+    let Some(desktop) = w.ext::<Desktop>() else {
+        return true;
+    };
+    match desktop
+        .settings
+        .command(id, desktop.locked.load(Ordering::Relaxed))
+    {
         Some(Ok(program)) => start(w, &desktop, id, program),
         Some(Err(why)) => w.notices.push(Arc::from(why)),
         None => {}
@@ -611,20 +739,37 @@ pub fn run(w: &mut World, id: &str) -> bool {
 /// Starts `program` as a client of the Stage's compositor, on a thread of its own that then waits
 /// for it to end (a child is never left unreaped); `what` names it if it does not start.
 fn start(w: &mut World, desktop: &Desktop, what: &str, program: Description) {
-    let Some(socket) = desktop.socket.clone() else { return w.notices.push(Arc::from(NO_COMPOSITOR)) };
+    let Some(socket) = desktop.socket.clone() else {
+        return w.notices.push(Arc::from(NO_COMPOSITOR));
+    };
     let (x_display, poster, what) = (desktop.x_display, w.poster(), what.to_string());
     let name = program.program.clone();
-    let spawned = std::thread::Builder::new().name("program".into()).stack_size(256 << 10).spawn(move || {
-        let mut command = crate::launch::direct(&program.program, &program.arguments, program.directory.as_deref(), &socket, x_display);
-        match crate::launch::at_base(|| command.spawn()) {
-            Ok(mut child) => {
-                let _ = child.wait();
+    let spawned = std::thread::Builder::new()
+        .name("program".into())
+        .stack_size(256 << 10)
+        .spawn(move || {
+            let mut command = crate::launch::direct(
+                &program.program,
+                &program.arguments,
+                program.directory.as_deref(),
+                &socket,
+                x_display,
+            );
+            match crate::launch::at_base(|| command.spawn()) {
+                Ok(mut child) => {
+                    let _ = child.wait();
+                }
+                Err(e) => poster.post(move |w: &mut World| {
+                    w.notices.push(Arc::from(format!(
+                        "{what}: {} did not start ({e})",
+                        program.program
+                    )))
+                }),
             }
-            Err(e) => poster.post(move |w: &mut World| w.notices.push(Arc::from(format!("{what}: {} did not start ({e})", program.program)))),
-        }
-    });
+        });
     if let Err(e) = spawned {
-        w.notices.push(Arc::from(format!("{name} did not start ({e})")));
+        w.notices
+            .push(Arc::from(format!("{name} did not start ({e})")));
     }
 }
 
@@ -633,7 +778,19 @@ mod tests {
     use super::*;
 
     fn command() -> Command {
-        Command { command: Description { program: "chosen-program".into(), arguments: vec![String::new(), "$(echo literal)".into(), "line\nvalue".into()], directory: Some("/tmp".into()), capabilities: Vec::new() }, allow_when_locked: false }
+        Command {
+            command: Description {
+                program: "chosen-program".into(),
+                arguments: vec![
+                    String::new(),
+                    "$(echo literal)".into(),
+                    "line\nvalue".into(),
+                ],
+                directory: Some("/tmp".into()),
+                capabilities: Vec::new(),
+            },
+            allow_when_locked: false,
+        }
     }
 
     #[test]
@@ -643,7 +800,10 @@ mod tests {
             external.0.insert(action, command());
         }
         let encoded = serde_json::to_vec(&external).unwrap();
-        assert_eq!(serde_json::from_slice::<External>(&encoded).unwrap(), external);
+        assert_eq!(
+            serde_json::from_slice::<External>(&encoded).unwrap(),
+            external
+        );
         for action in Action::ALL {
             assert!(external.command(action, false).is_ok());
             assert!(external.command(action, true).is_err());
@@ -659,13 +819,23 @@ mod tests {
             for capability in Capability::ALL {
                 let mut candidate = command();
                 candidate.command.capabilities.push(capability);
-                assert_eq!(candidate.validate(action).is_ok(), action.capability() == Some(capability));
+                assert_eq!(
+                    candidate.validate(action).is_ok(),
+                    action.capability() == Some(capability)
+                );
             }
         }
-        for action in [Action::Editor, Action::ScreenshotScreen, Action::ScreenshotRegion] {
+        for action in [
+            Action::Editor,
+            Action::ScreenshotScreen,
+            Action::ScreenshotRegion,
+        ] {
             let mut candidate = command();
             candidate.allow_when_locked = true;
-            assert!(candidate.validate(action).is_err(), "never allowed while locked");
+            assert!(
+                candidate.validate(action).is_err(),
+                "never allowed while locked"
+            );
         }
         let mut candidate = command();
         candidate.command.directory = Some("relative".into());
@@ -681,14 +851,26 @@ mod tests {
     #[test]
     fn brightness_and_volume_repeat_and_nothing_else() {
         let repeating: Vec<Action> = Action::ALL.into_iter().filter(|a| a.repeats()).collect();
-        assert_eq!(repeating, [Action::BrightnessDown, Action::BrightnessUp, Action::VolumeDown, Action::VolumeUp]);
+        assert_eq!(
+            repeating,
+            [
+                Action::BrightnessDown,
+                Action::BrightnessUp,
+                Action::VolumeDown,
+                Action::VolumeUp
+            ]
+        );
     }
 
     #[test]
     fn every_action_is_a_table_command() {
         let table = crate::commands::table();
         for action in Action::ALL {
-            assert!(table.iter().any(|c| &*c.id == action.id()), "{}", action.id());
+            assert!(
+                table.iter().any(|c| &*c.id == action.id()),
+                "{}",
+                action.id()
+            );
             assert_eq!(Action::of_command(action.id()), Some(action));
         }
         for id in ["launch.terminal", "launch.launcher", "session.lock"] {
@@ -703,20 +885,51 @@ mod tests {
             "terminal":{"program":"foot","arguments":["-e","fish"]},
             "external":{"volume-up":{"command":{"program":"wpctl","arguments":["set-volume","@DEFAULT_AUDIO_SINK@","5%+"]},"allow_when_locked":true}}}"#;
         let s = Settings::parse(text).unwrap();
-        assert_eq!((s.pointer.tap, s.pointer.acceleration), (Some(false), Some(0.5)));
-        assert_eq!(s.command("launch.terminal", false).unwrap().unwrap().program, "foot");
-        assert_eq!(s.command("hardware.volume-up", true).unwrap().unwrap().program, "wpctl");
-        assert_eq!(s.command("launch.terminal", true), Some(Err(WHILE_LOCKED.into())));
-        assert_eq!(s.command("launch.launcher", false), Some(Err(NOT_CHOSEN.into())));
+        assert_eq!(
+            (s.pointer.tap, s.pointer.acceleration),
+            (Some(false), Some(0.5))
+        );
+        assert_eq!(
+            s.command("launch.terminal", false)
+                .unwrap()
+                .unwrap()
+                .program,
+            "foot"
+        );
+        assert_eq!(
+            s.command("hardware.volume-up", true)
+                .unwrap()
+                .unwrap()
+                .program,
+            "wpctl"
+        );
+        assert_eq!(
+            s.command("launch.terminal", true),
+            Some(Err(WHILE_LOCKED.into()))
+        );
+        assert_eq!(
+            s.command("launch.launcher", false),
+            Some(Err(NOT_CHOSEN.into()))
+        );
         assert_eq!(s.command("view.overview", false), None);
-        // A screenshot has a built-in command; a chosen one takes its place.
         let shot = s.command("capture.region", false).unwrap().unwrap();
-        assert_eq!((shot.program.as_str(), shot.arguments[3].as_str(), shot.capabilities.as_slice()), ("bash", "region", &[Capability::Capture][..]));
-        assert_eq!(s.command("capture.screen", true), Some(Err(WHILE_LOCKED.into())));
-        // What does not pass the rules is refused whole.
+        assert_eq!(
+            (
+                shot.program.as_str(),
+                shot.arguments[3].as_str(),
+                shot.capabilities.as_slice()
+            ),
+            ("bash", "region", &[Capability::Capture][..])
+        );
+        assert_eq!(
+            s.command("capture.screen", true),
+            Some(Err(WHILE_LOCKED.into()))
+        );
         assert!(Settings::parse(br#"{"pointer":{"acceleration":2.0}}"#).is_err());
         assert!(Settings::parse(br#"{"lock":{"program":""}}"#).is_err());
-        assert!(Settings::parse(br#"{"launcher":{"program":"x","directory":"relative"}}"#).is_err());
+        assert!(
+            Settings::parse(br#"{"launcher":{"program":"x","directory":"relative"}}"#).is_err()
+        );
         assert_eq!(Settings::parse(b"{}").unwrap(), Settings::default());
     }
 
@@ -736,8 +949,23 @@ mod tests {
         let before = input.clone();
         PointerSettings::default().apply(&mut input);
         assert_eq!(input, before, "nothing chosen changes nothing");
-        PointerSettings { tap: Some(false), natural_scroll: Some(true), left_handed: Some(true), acceleration: Some(-0.25) }.apply(&mut input);
-        assert_eq!((input.tap, input.natural_scroll, input.natural_scroll_mouse, input.left_handed, input.accel_speed), (Some(false), Some(true), Some(true), Some(true), Some(-0.25)));
+        PointerSettings {
+            tap: Some(false),
+            natural_scroll: Some(true),
+            left_handed: Some(true),
+            acceleration: Some(-0.25),
+        }
+        .apply(&mut input);
+        assert_eq!(
+            (
+                input.tap,
+                input.natural_scroll,
+                input.natural_scroll_mouse,
+                input.left_handed,
+                input.accel_speed
+            ),
+            (Some(false), Some(true), Some(true), Some(true), Some(-0.25))
+        );
         assert_eq!(input.accel_profile, before.accel_profile);
     }
 
@@ -749,9 +977,19 @@ mod tests {
         std::fs::write(&program, b"#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = Some(dir.path().as_os_str().to_owned());
-        assert_eq!(terminal_program(Some("myterm".into()), path.clone()), "myterm");
-        assert_eq!(terminal_program(Some("xterm-256color".into()), path.clone()), "ghostty", "a terminfo name is no program");
-        assert_eq!(terminal_program(Some(program.clone().into_os_string()), None), program.to_string_lossy());
+        assert_eq!(
+            terminal_program(Some("myterm".into()), path.clone()),
+            "myterm"
+        );
+        assert_eq!(
+            terminal_program(Some("xterm-256color".into()), path.clone()),
+            "ghostty",
+            "a terminfo name is no program"
+        );
+        assert_eq!(
+            terminal_program(Some(program.clone().into_os_string()), None),
+            program.to_string_lossy()
+        );
         assert_eq!(terminal_program(None, path), "ghostty");
     }
 }

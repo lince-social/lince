@@ -18,7 +18,7 @@
 //!
 //! Content knows the slots its own defaults use ([`slot`]); the others are the caller's.
 
-use crate::rows::{dirty, NodeIdx};
+use crate::rows::{NodeIdx, dirty};
 use crate::style::rgba;
 use crate::world::World;
 use lince_wire::ItemId;
@@ -134,7 +134,10 @@ impl Default for Theme {
     /// The product's dark theme ("Lince Dark"), so that a World nobody gave a theme draws as the
     /// product does. The shared controls check these values against the product's tokens.
     fn default() -> Self {
-        let mut t = Theme { colours: [0; SLOTS], numbers: [0.0; SLOTS] };
+        let mut t = Theme {
+            colours: [0; SLOTS],
+            numbers: [0.0; SLOTS],
+        };
         const COLOURS: [(u8, [u8; 4]); 19] = [
             (0, [18, 18, 20, 255]),
             (1, [248, 250, 252, 255]),
@@ -193,7 +196,11 @@ impl Theme {
     /// The colour `c` stands for: itself when it is a literal.
     #[inline]
     pub fn colour(&self, c: u32) -> u32 {
-        if is_reference(c) { self.referenced(c) } else { c }
+        if is_reference(c) {
+            self.referenced(c)
+        } else {
+            c
+        }
     }
 
     #[cold]
@@ -214,7 +221,11 @@ impl Theme {
     /// The length `v` stands for: itself when it is not a reference ([`length`]).
     #[inline]
     pub fn length(&self, v: f32) -> f32 {
-        if v < 0.0 { self.numbers[((-v - 1.0) as usize).min(SLOTS - 1)] } else { v }
+        if v < 0.0 {
+            self.numbers[((-v - 1.0) as usize).min(SLOTS - 1)]
+        } else {
+            v
+        }
     }
 
     /// The size `v` stands for ([`size`], [`size_plus`]): itself when it is not a reference.
@@ -225,7 +236,12 @@ impl Theme {
         }
         let x = (SIZE_REF - v).round() as usize;
         let (a, b) = (x % 64, x / 64);
-        self.numbers[a] + if b > 0 { self.numbers[(b - 1).min(SLOTS - 1)] } else { 0.0 }
+        self.numbers[a]
+            + if b > 0 {
+                self.numbers[(b - 1).min(SLOTS - 1)]
+            } else {
+                0.0
+            }
     }
 
     /// What every authored gap is multiplied by.
@@ -246,7 +262,11 @@ impl Theme {
 }
 
 fn ratio(v: f32, base: f32) -> f32 {
-    if v.is_finite() && v >= 0.0 { v / base } else { 1.0 }
+    if v.is_finite() && v >= 0.0 {
+        v / base
+    } else {
+        1.0
+    }
 }
 
 /// Applies `f` to each of the four channels of `a` and `b`.
@@ -384,7 +404,6 @@ impl World {
     fn rescope(&mut self, item: ItemId, scope: u16) {
         let mut nodes: Vec<NodeIdx> = Vec::new();
         match self.items.get(&item).map(|it| it.root) {
-            // Declared, not built: no rows yet.
             Some(root) if root == crate::rows::NIL || !self.rows.is_live(root) => return,
             Some(root) => {
                 let mut stack = vec![root];
@@ -396,8 +415,10 @@ impl World {
                     stack.extend(self.rows.children(n));
                 }
             }
-            // Rows of no declared item (made directly): found by a walk of every row.
-            None => nodes.extend((0..self.rows.len() as NodeIdx).filter(|&n| self.rows.is_live(n) && self.rows.item[n as usize] == item)),
+            None => nodes.extend(
+                (0..self.rows.len() as NodeIdx)
+                    .filter(|&n| self.rows.is_live(n) && self.rows.item[n as usize] == item),
+            ),
         }
         for &n in &nodes {
             let i = n as usize;
@@ -407,7 +428,11 @@ impl World {
                 td.style = self.styles.rescope_text(td.style, scope);
             }
         }
-        let all = Restyle { paint: true, layout: true, text: true };
+        let all = Restyle {
+            paint: true,
+            layout: true,
+            text: true,
+        };
         for &n in &nodes {
             self.restyle_row(n, all);
         }
@@ -437,9 +462,19 @@ impl World {
             self.restyle_row(n, change);
         }
         self.restyle_fields(changes, None);
-        // Summaries (an item drawn zoomed out) are drawn with their item's Sand colours.
-        let changed: Vec<u16> = changes.iter().filter(|(_, c)| c.any()).map(|(s, _)| *s).collect();
-        let summaries: Vec<ItemId> = self.items.iter().filter(|(id, it)| it.summary.is_some() && changed.contains(&self.styles.scope_of(**id))).map(|(id, _)| *id).collect();
+        let changed: Vec<u16> = changes
+            .iter()
+            .filter(|(_, c)| c.any())
+            .map(|(s, _)| *s)
+            .collect();
+        let summaries: Vec<ItemId> = self
+            .items
+            .iter()
+            .filter(|(id, it)| {
+                it.summary.is_some() && changed.contains(&self.styles.scope_of(**id))
+            })
+            .map(|(id, _)| *id)
+            .collect();
         for id in summaries {
             if let Some(it) = self.items.get_mut(&id) {
                 it.summary_dirty = true;
@@ -466,7 +501,8 @@ impl World {
             {
                 td.layout = None;
             }
-            self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+            self.rows
+                .mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
             self.layout_dirty.insert(item);
             self.hit_dirty.insert(item);
         }
@@ -478,7 +514,12 @@ impl World {
         if self.fields.is_empty() {
             return;
         }
-        let fields: Vec<NodeIdx> = self.fields.keys().copied().filter(|&n| self.rows.is_live(n)).collect();
+        let fields: Vec<NodeIdx> = self
+            .fields
+            .keys()
+            .copied()
+            .filter(|&n| self.rows.is_live(n))
+            .collect();
         for n in fields {
             let item = self.rows.item[n as usize];
             if only.is_some_and(|o| o != item) {
@@ -490,11 +531,17 @@ impl World {
                     continue;
                 }
             }
-            let Some(authored) = self.styles.field_src.get(&n).copied() else { continue };
-            let style = self.styles.resolved_text(self.styles.scope_of(item), authored);
+            let Some(authored) = self.styles.field_src.get(&n).copied() else {
+                continue;
+            };
+            let style = self
+                .styles
+                .resolved_text(self.styles.scope_of(item), authored);
             let rows = {
                 let World { fields, text, .. } = &mut *self;
-                let Some(fs) = fields.get_mut(&n) else { continue };
+                let Some(fs) = fields.get_mut(&n) else {
+                    continue;
+                };
                 if fs.field.style == style {
                     continue;
                 }
@@ -505,7 +552,6 @@ impl World {
                 fs.rows.is_some()
             };
             if rows {
-                // A multi-line field: its paragraphs are rows of their own.
                 crate::field_rows::sync(self, n);
             } else {
                 self.rows.mark(n, dirty::MEASURE);
@@ -532,10 +578,19 @@ mod tests {
         assert!(!is_reference(0));
         assert!(!is_reference(rgba(1, 2, 3, 1)));
         assert_eq!(t.colour(colour(slot::INK)), rgba(248, 250, 252, 255));
-        assert_eq!(t.colour(mixed(slot::INK, slot::SURFACE, 0)), t.colour(colour(slot::INK)));
-        assert_eq!(t.colour(mixed(slot::INK, slot::SURFACE, 15)), t.colour(colour(slot::SURFACE)));
+        assert_eq!(
+            t.colour(mixed(slot::INK, slot::SURFACE, 0)),
+            t.colour(colour(slot::INK))
+        );
+        assert_eq!(
+            t.colour(mixed(slot::INK, slot::SURFACE, 15)),
+            t.colour(colour(slot::SURFACE))
+        );
         assert_eq!(t.colour(faded(colour(slot::INK), 0)), 0);
-        assert_eq!(t.colour(faded(colour(slot::SURFACE), 255)), rgba(18, 18, 20, 255));
+        assert_eq!(
+            t.colour(faded(colour(slot::SURFACE), 255)),
+            rgba(18, 18, 20, 255)
+        );
         assert_eq!(t.colour(0xFF11_2233), 0xFF11_2233);
         assert_eq!(t.length(length(31)), 1.0);
         assert_eq!(t.length(6.0), 6.0);
@@ -544,10 +599,40 @@ mod tests {
     #[test]
     fn a_change_of_theme_restyles_rows_in_place() {
         let mut w = crate::world::tests::world();
-        let root = w.rows.alloc(crate::rows::NodeKind::Box, 1, Default::default(), Default::default());
-        let boxed = w.node(root, crate::rows::NodeKind::Box, LayoutStyle::column().pad(8.0).gap(4.0), Visual { fill: colour(slot::SURFACE), border_colour: colour(slot::ACCENT), border: 1.0, radius: length(30), shadow: None });
-        let label = w.label(boxed, LayoutStyle::default(), TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: colour(slot::INK) }, "a");
-        let (vid, lid, tid) = (w.rows.vstyle[boxed as usize], w.rows.lstyle[boxed as usize], w.rows.text_style(label).expect("a text"));
+        let root = w.rows.alloc(
+            crate::rows::NodeKind::Box,
+            1,
+            Default::default(),
+            Default::default(),
+        );
+        let boxed = w.node(
+            root,
+            crate::rows::NodeKind::Box,
+            LayoutStyle::column().pad(8.0).gap(4.0),
+            Visual {
+                fill: colour(slot::SURFACE),
+                border_colour: colour(slot::ACCENT),
+                border: 1.0,
+                radius: length(30),
+                shadow: None,
+            },
+        );
+        let label = w.label(
+            boxed,
+            LayoutStyle::default(),
+            TextStyle {
+                face: 0,
+                size: 14.0,
+                line_height: 1.3,
+                colour: colour(slot::INK),
+            },
+            "a",
+        );
+        let (vid, lid, tid) = (
+            w.rows.vstyle[boxed as usize],
+            w.rows.lstyle[boxed as usize],
+            w.rows.text_style(label).expect("a text"),
+        );
         assert_eq!(w.styles.v(vid).fill, rgba(18, 18, 20, 255));
         assert_eq!(w.styles.t(tid).colour, rgba(248, 250, 252, 255));
         let mut light = Theme::default();
@@ -557,20 +642,28 @@ mod tests {
         light.numbers[slot::FONT_SIZE as usize] = 32.0;
         light.numbers[30] = 9.0;
         w.set_theme(light.clone());
-        // The rows keep their ids; the tables hold the new values.
-        assert_eq!((w.rows.vstyle[boxed as usize], w.rows.lstyle[boxed as usize], w.rows.text_style(label)), (vid, lid, Some(tid)));
+        assert_eq!(
+            (
+                w.rows.vstyle[boxed as usize],
+                w.rows.lstyle[boxed as usize],
+                w.rows.text_style(label)
+            ),
+            (vid, lid, Some(tid))
+        );
         assert_eq!(w.styles.v(vid).fill, rgba(248, 250, 252, 255));
         assert_eq!(w.styles.v(vid).radius, 9.0);
         assert_eq!(w.styles.l(lid).padding, [16.0; 4]);
         assert_eq!(w.styles.l(lid).gap, [4.0, 4.0]);
         assert_eq!(w.styles.t(tid).size, 28.0);
         assert_eq!(w.styles.t(tid).colour, rgba(18, 18, 20, 255));
-        // An item's own theme: its rows move to styles of their own, the others keep theirs.
         let mut own = light;
         own.colours[slot::SURFACE as usize] = rgba(1, 2, 3, 255);
         w.set_item_theme(1, Some((7, own)));
         assert_ne!(w.rows.vstyle[boxed as usize], vid);
-        assert_eq!(w.styles.v(w.rows.vstyle[boxed as usize]).fill, rgba(1, 2, 3, 255));
+        assert_eq!(
+            w.styles.v(w.rows.vstyle[boxed as usize]).fill,
+            rgba(1, 2, 3, 255)
+        );
         assert_eq!(w.styles.v(vid).fill, rgba(248, 250, 252, 255));
         w.set_item_theme(1, None);
         assert_eq!(w.rows.vstyle[boxed as usize], vid);

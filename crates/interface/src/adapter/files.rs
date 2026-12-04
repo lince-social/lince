@@ -32,14 +32,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use engine::file_grants::{FileGrants, GrantToken, Mode, Scope as GrantScope};
-use lince_editor::files::Scope;
 use lince_content::term::{Cell, Grid, TermShared};
-use lince_files::runs::{doc, place, Ask, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found, FoundEntry, Listing, Mailbox, OpDone, OutputView, Playback, Ticket, OUTPUT_END, OUTPUT_FOLLOWING, OUTPUT_LOADING, OUTPUT_PAUSED};
+use lince_editor::files::Scope;
+use lince_files::runs::{
+    Ask, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found,
+    FoundEntry, Listing, Mailbox, OUTPUT_END, OUTPUT_FOLLOWING, OUTPUT_LOADING, OUTPUT_PAUSED,
+    OpDone, OutputView, Playback, Ticket, doc, place,
+};
 use transport::command::{Event, Request, Response, Run as HostRun};
 use transport::terminal::commands::CommandHost;
 
-use super::runs::{Outcome, RunCtx, Work};
 use super::rows::Interner;
+use super::runs::{Outcome, RunCtx, Work};
 use crate::bus::{FetchId, MutationId, Progress, RecordId, Reply};
 
 const UNKNOWN: &str = "This file grant is unknown or was withdrawn";
@@ -60,7 +64,10 @@ struct Resolved {
 /// folder's.
 fn resolve(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     let (root, rel) = (place::root_of(at), place::rel_of(at));
-    let token = root.strip_prefix("file:").and_then(GrantToken::parse).ok_or(UNKNOWN)?;
+    let token = root
+        .strip_prefix("file:")
+        .and_then(GrantToken::parse)
+        .ok_or(UNKNOWN)?;
     let grant = grants.grant(token).ok_or(UNKNOWN)?;
     if grant.scope != GrantScope::Folder {
         return Err("This grant is one file, not a folder".into());
@@ -69,18 +76,29 @@ fn resolve(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
         return Err("The name is not a path inside its folder".into());
     }
     let scope = Scope::open(&grant.path)?;
-    // A granted folder must still be itself: not replaced by a link to elsewhere.
     if scope.path != grant.path {
         return Err(OUTSIDE.into());
     }
-    let path = if rel.is_empty() { scope.path.clone() } else { scope.path.join(rel) };
-    Ok(Resolved { scope, path, writable: grant.mode == Mode::ReadWrite })
+    let path = if rel.is_empty() {
+        scope.path.clone()
+    } else {
+        scope.path.join(rel)
+    };
+    Ok(Resolved {
+        scope,
+        path,
+        writable: grant.mode == Mode::ReadWrite,
+    })
 }
 
 /// [`resolve`], for a change of files.
 fn writable(grants: &FileGrants, at: &str) -> Result<Resolved, String> {
     let resolved = resolve(grants, at)?;
-    if resolved.writable { Ok(resolved) } else { Err(READ_ONLY.into()) }
+    if resolved.writable {
+        Ok(resolved)
+    } else {
+        Err(READ_ONLY.into())
+    }
 }
 
 /// Sets the flag of blocking work when the run that waits for it is dropped (stopped).
@@ -94,7 +112,9 @@ impl Drop for Cancel {
 
 /// Blocking work of a run, on the runtime's blocking threads; its flag is set when the run is
 /// stopped, and it then returns at its next check.
-async fn blocking<T: Send + 'static>(work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static) -> Result<T, Arc<str>> {
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce(&AtomicBool) -> Result<T, String> + Send + 'static,
+) -> Result<T, Arc<str>> {
     let flag = Arc::new(AtomicBool::new(false));
     let _cancel = Cancel(Arc::clone(&flag));
     match tokio::task::spawn_blocking(move || work(&flag)).await {
@@ -109,17 +129,37 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce(&AtomicBool) -> Result<T,
 fn entry(e: &lince_editor::explorer::Entry) -> Option<Entry> {
     let name = e.path.file_name()?.to_str()?;
     let meta = std::fs::symlink_metadata(&e.path).ok();
-    let modified_ms = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
-    Some(Entry { name: Arc::from(name), directory: e.directory, link: e.link, size: meta.map_or(0, |m| m.len()), modified_ms })
+    let modified_ms = meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as i64);
+    Some(Entry {
+        name: Arc::from(name),
+        directory: e.directory,
+        link: e.link,
+        size: meta.map_or(0, |m| m.len()),
+        modified_ms,
+    })
 }
 
 /// Folders first, then by name.
 fn sort(entries: &mut [Entry]) {
-    entries.sort_by(|a, b| b.directory.cmp(&a.directory).then_with(|| a.name.cmp(&b.name)));
+    entries.sort_by(|a, b| {
+        b.directory
+            .cmp(&a.directory)
+            .then_with(|| a.name.cmp(&b.name))
+    });
 }
 
 /// A folder's entries; what was read so far is the run's partial result at most every 50 ms.
-fn list(grants: &FileGrants, dir: &str, ignored: bool, ctx: &RunCtx, cancel: &AtomicBool) -> Result<Listing, String> {
+fn list(
+    grants: &FileGrants,
+    dir: &str,
+    ignored: bool,
+    ctx: &RunCtx,
+    cancel: &AtomicBool,
+) -> Result<Listing, String> {
     let at = resolve(grants, dir)?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut truncated = false;
@@ -131,7 +171,15 @@ fn list(grants: &FileGrants, dir: &str, ignored: bool, ctx: &RunCtx, cancel: &At
             shown = Instant::now();
             let mut so_far = entries.clone();
             sort(&mut so_far);
-            ctx.progress(Progress { done: so_far.len() as u64, total: 0, note: None, partial: Some(Reply::new(Listing { entries: so_far, truncated: false })) });
+            ctx.progress(Progress {
+                done: so_far.len() as u64,
+                total: 0,
+                note: None,
+                partial: Some(Reply::new(Listing {
+                    entries: so_far,
+                    truncated: false,
+                })),
+            });
         }
         !cancel.load(Ordering::Acquire)
     })?;
@@ -140,7 +188,13 @@ fn list(grants: &FileGrants, dir: &str, ignored: bool, ctx: &RunCtx, cancel: &At
 }
 
 /// The entries under `roots` whose path contains `query`: at most 1,000 in all.
-fn search(grants: &FileGrants, roots: &[Arc<str>], query: &str, ignored: bool, cancel: &AtomicBool) -> Result<Found, String> {
+fn search(
+    grants: &FileGrants,
+    roots: &[Arc<str>],
+    query: &str,
+    ignored: bool,
+    cancel: &AtomicBool,
+) -> Result<Found, String> {
     const MOST: usize = 1_000;
     let mut found = Found::default();
     for (i, root) in roots.iter().enumerate() {
@@ -152,8 +206,21 @@ fn search(grants: &FileGrants, roots: &[Arc<str>], query: &str, ignored: bool, c
                 found.truncated = true;
                 return Ok(found);
             }
-            let Some(path) = e.path.strip_prefix(&at.scope.path).ok().and_then(|p| p.to_str()).filter(|p| place::valid_rel(p)) else { continue };
-            found.entries.push(FoundEntry { root: i as u32, path: Arc::from(path), directory: e.directory, link: e.link });
+            let Some(path) = e
+                .path
+                .strip_prefix(&at.scope.path)
+                .ok()
+                .and_then(|p| p.to_str())
+                .filter(|p| place::valid_rel(p))
+            else {
+                continue;
+            };
+            found.entries.push(FoundEntry {
+                root: i as u32,
+                path: Arc::from(path),
+                directory: e.directory,
+                link: e.link,
+            });
         }
     }
     Ok(found)
@@ -161,7 +228,12 @@ fn search(grants: &FileGrants, roots: &[Arc<str>], query: &str, ignored: bool, c
 
 /// A path under a granted folder as a path inside it.
 fn inside(scope: &Scope, path: &std::path::Path) -> Result<Arc<str>, String> {
-    path.strip_prefix(&scope.path).ok().and_then(|p| p.to_str()).filter(|p| place::valid_rel(p)).map(Arc::from).ok_or_else(|| OUTSIDE.to_string())
+    path.strip_prefix(&scope.path)
+        .ok()
+        .and_then(|p| p.to_str())
+        .filter(|p| place::valid_rel(p))
+        .map(Arc::from)
+        .ok_or_else(|| OUTSIDE.to_string())
 }
 
 /// One change of files, inside grants made for reading and writing.
@@ -189,16 +261,27 @@ fn change(grants: &FileGrants, op: FileOp) -> Result<OpDone, String> {
             let at = writable(grants, &entry)?;
             let going = at.scope.entry(&at.path)?;
             let ticket = at.scope.trash(&going)?;
-            Ok(OpDone::Trashed { ticket: Ticket { root: Arc::from(place::root_of(&entry)), original: inside(&at.scope, &ticket.original)?, stored: inside(&at.scope, &ticket.stored)? } })
+            Ok(OpDone::Trashed {
+                ticket: Ticket {
+                    root: Arc::from(place::root_of(&entry)),
+                    original: inside(&at.scope, &ticket.original)?,
+                    stored: inside(&at.scope, &ticket.stored)?,
+                },
+            })
         }
         FileOp::Restore { ticket } => {
             if !place::valid_rel(&ticket.original) || !place::valid_rel(&ticket.stored) {
                 return Err("This deletion cannot be undone".into());
             }
             let at = writable(grants, &ticket.root)?;
-            let stored = lince_editor::operations::TrashTicket { original: at.scope.path.join(&*ticket.original), stored: at.scope.path.join(&*ticket.stored) };
+            let stored = lince_editor::operations::TrashTicket {
+                original: at.scope.path.join(&*ticket.original),
+                stored: at.scope.path.join(&*ticket.stored),
+            };
             at.scope.restore_trash(&stored)?;
-            Ok(OpDone::Restored { place: place::join(&ticket.root, &ticket.original) })
+            Ok(OpDone::Restored {
+                place: place::join(&ticket.root, &ticket.original),
+            })
         }
     }
 }
@@ -210,12 +293,16 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
     let reply = Reply::new(Arc::clone(&mailbox));
     let tell = |changes: Vec<Change>| {
         if mailbox.put(changes) {
-            ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
+            ctx.progress(Progress {
+                done: 0,
+                total: 0,
+                note: None,
+                partial: Some(reply.clone()),
+            });
         }
     };
     let woken = Arc::new(tokio::sync::Notify::new());
     let wake = Arc::clone(&woken);
-    // Resolving and watching touch the file system: off the runtime's own threads.
     let (mut watching, by_path, problem) = blocking(move |_| {
         let mut watching = lince_editor::watch::Watch::new(move || wake.notify_one())?;
         let mut by_path: HashMap<PathBuf, Arc<str>> = HashMap::new();
@@ -234,8 +321,12 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
         Ok((watching, by_path, limited.or(problem)))
     })
     .await?;
-    // The mailbox exists for the component from the start.
-    ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
+    ctx.progress(Progress {
+        done: 0,
+        total: 0,
+        note: None,
+        partial: Some(reply.clone()),
+    });
     if let Some(why) = problem {
         tell(vec![Change::Unavailable(Arc::from(why))]);
     }
@@ -246,7 +337,6 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
         if changes.rescan {
             out.push(Change::Rescan);
         } else {
-            // A changed entry concerns its folder; a changed folder, itself too.
             let mut dirs: BTreeSet<&Arc<str>> = BTreeSet::new();
             for path in &changes.paths {
                 dirs.extend(by_path.get(path));
@@ -264,7 +354,8 @@ async fn watch(grants: FileGrants, dirs: Vec<Arc<str>>, ctx: RunCtx) -> Outcome 
 /// The Operation's catalogue (`lince_files::operation::CATALOGUE`, the palette's too) as
 /// the Protein the Cell watches: every Record's slug and head. `None` for another query.
 pub(super) fn catalogue(query: &str) -> Option<Arc<str>> {
-    (query == lince_files::operation::CATALOGUE).then(|| Arc::from(r#"{"source":"record","fields":["uid","head","slug"],"limit":null}"#))
+    (query == lince_files::operation::CATALOGUE)
+        .then(|| Arc::from(r#"{"source":"record","fields":["uid","head","slug"],"limit":null}"#))
 }
 
 /// What a saved Command's runs work with: the Cell's command host and engine, and the Command's uid.
@@ -275,28 +366,57 @@ struct Commands {
 }
 
 fn info(run: &HostRun) -> CommandRunInfo {
-    CommandRunInfo { id: Arc::from(run.id.as_str()), script: Arc::from(run.script.as_str()), cwd: Arc::from(run.cwd.as_str()), started_ms: run.started_ms, finished_ms: run.finished_ms, exit_code: run.exit_code, error: run.error.as_deref().map(Arc::from) }
+    CommandRunInfo {
+        id: Arc::from(run.id.as_str()),
+        script: Arc::from(run.script.as_str()),
+        cwd: Arc::from(run.cwd.as_str()),
+        started_ms: run.started_ms,
+        finished_ms: run.finished_ms,
+        exit_code: run.exit_code,
+        error: run.error.as_deref().map(Arc::from),
+    }
 }
 
 impl Commands {
     async fn request(&self, request: Request) -> Result<Response, Arc<str>> {
-        self.host.request(&self.engine, request).await.map_err(Arc::from)
+        self.host
+            .request(&self.engine, request)
+            .await
+            .map_err(Arc::from)
     }
 
     async fn start(self, script: Arc<str>, cwd: Arc<str>) -> Outcome {
-        match self.request(Request::Run { command: self.command.clone(), script: script.to_string(), cwd: cwd.to_string() }).await? {
+        match self
+            .request(Request::Run {
+                command: self.command.clone(),
+                script: script.to_string(),
+                cwd: cwd.to_string(),
+            })
+            .await?
+        {
             Response::Started { run } => Ok(Some(Reply::new(info(&run)))),
             _ => Err(Arc::from("The Command did not start")),
         }
     }
 
     async fn stop(self, run: Arc<str>) -> Outcome {
-        self.request(Request::Stop { command: self.command.clone(), run: run.to_string() }).await.map(|_| None)
+        self.request(Request::Stop {
+            command: self.command.clone(),
+            run: run.to_string(),
+        })
+        .await
+        .map(|_| None)
     }
 
     /// Text pasted into a run under way, as its input (the old run view's paste).
     async fn input(self, run: Arc<str>, text: Arc<str>) -> Outcome {
-        self.request(Request::Input { command: self.command.clone(), run: run.to_string(), data_base64: base64_encode(text.as_bytes()) }).await.map(|_| None)
+        self.request(Request::Input {
+            command: self.command.clone(),
+            run: run.to_string(),
+            data_base64: base64_encode(text.as_bytes()),
+        })
+        .await
+        .map(|_| None)
     }
 
     /// The Command's retained runs, again at each change the host reports; a history equal to
@@ -304,22 +424,33 @@ impl Commands {
     async fn history(self, ctx: RunCtx) -> Outcome {
         let mailbox: Arc<Mailbox<Vec<CommandRunInfo>>> = Arc::default();
         let reply = Reply::new(Arc::clone(&mailbox));
-        // Watching starts before the first read, so a change between them is not missed.
-        let mut changes = self.host.observe(&self.command, None).map_err(Arc::<str>::from)?;
+        let mut changes = self
+            .host
+            .observe(&self.command, None)
+            .map_err(Arc::<str>::from)?;
         let mut last: Option<Vec<CommandRunInfo>> = None;
         loop {
-            let Response::History { runs } = self.request(Request::History { command: self.command.clone() }).await? else {
+            let Response::History { runs } = self
+                .request(Request::History {
+                    command: self.command.clone(),
+                })
+                .await?
+            else {
                 return Err(Arc::from("The Command's runs could not be read"));
             };
             let runs: Vec<CommandRunInfo> = runs.iter().map(info).collect();
             if last.as_ref() != Some(&runs) {
                 last = Some(runs.clone());
                 if mailbox.put([runs]) {
-                    ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
+                    ctx.progress(Progress {
+                        done: 0,
+                        total: 0,
+                        note: None,
+                        partial: Some(reply.clone()),
+                    });
                 }
             }
             if !changes.changed().await {
-                // The host went: nothing more will come.
                 return Ok(None);
             }
         }
@@ -331,7 +462,10 @@ impl Commands {
     /// are the run's partial result from the first moment; the progress note says how the reading
     /// stands. It goes on until it is stopped, so a finished run can be read again.
     async fn output(self, run: Arc<str>, ctx: RunCtx) -> Outcome {
-        let blank = Cell::blank(lince_components::terminal::FG, lince_components::terminal::BG);
+        let blank = Cell::blank(
+            lince_components::terminal::FG,
+            lince_components::terminal::BG,
+        );
         let shared = TermShared::new(Grid::new(OUTPUT_SIZE.0, OUTPUT_SIZE.1, blank));
         let playback: Arc<Playback> = Arc::default();
         let asked = Arc::new(tokio::sync::Notify::new());
@@ -339,21 +473,31 @@ impl Commands {
             let asked = Arc::clone(&asked);
             move || asked.notify_one()
         });
-        let reply = Reply::new(OutputView { screen: Arc::clone(&shared), playback: Arc::clone(&playback) });
-        let say = |note: &str| ctx.progress(Progress { done: 0, total: 0, note: Some(Arc::from(note)), partial: Some(reply.clone()) });
+        let reply = Reply::new(OutputView {
+            screen: Arc::clone(&shared),
+            playback: Arc::clone(&playback),
+        });
+        let say = |note: &str| {
+            ctx.progress(Progress {
+                done: 0,
+                total: 0,
+                note: Some(Arc::from(note)),
+                partial: Some(reply.clone()),
+            })
+        };
         say(OUTPUT_LOADING);
-        let mut changes = self.host.observe(&self.command, Some(&*run)).map_err(Arc::<str>::from)?;
+        let mut changes = self
+            .host
+            .observe(&self.command, Some(&*run))
+            .map_err(Arc::<str>::from)?;
         let mut vt = lince_components::terminal::Vt::new();
         let mut grid = Grid::new(OUTPUT_SIZE.0, OUTPUT_SIZE.1, blank);
         let mut offset = 0u64;
-        // Following reads every page; otherwise only the pages asked for are read.
         let (mut follow, mut complete, mut pages) = (true, false, 0u32);
         loop {
             for ask in playback.take() {
                 match ask {
                     Ask::Start => {
-                        // An empty screen of the size the journal starts with: a new emulator on
-                        // the same screen, reset, its history erased (RIS, `CSI 3 J`, `CSI 2 J`).
                         vt = lince_components::terminal::Vt::new();
                         let shift = grid.resize(OUTPUT_SIZE.0, OUTPUT_SIZE.1);
                         vt.fit(&grid, shift);
@@ -369,14 +513,28 @@ impl Commands {
                 }
             }
             while !complete && (follow || pages > 0) {
-                let Response::Output { events, next_offset, complete: whole } = self.request(Request::Read { command: self.command.clone(), run: run.to_string(), offset }).await? else {
+                let Response::Output {
+                    events,
+                    next_offset,
+                    complete: whole,
+                } = self
+                    .request(Request::Read {
+                        command: self.command.clone(),
+                        run: run.to_string(),
+                        offset,
+                    })
+                    .await?
+                else {
                     return Err(Arc::from("The run's output could not be read"));
                 };
                 for event in &events {
                     match event {
                         Event::Output { data_base64 } => vt.feed(&mut grid, &base64(data_base64)),
                         Event::Resize { cols, rows } => {
-                            let shift = grid.resize((*cols).clamp(1, lince_content::term::MAX_SIDE), (*rows).clamp(1, lince_content::term::MAX_SIDE));
+                            let shift = grid.resize(
+                                (*cols).clamp(1, lince_content::term::MAX_SIDE),
+                                (*rows).clamp(1, lince_content::term::MAX_SIDE),
+                            );
                             vt.fit(&grid, shift);
                         }
                         Event::Started { .. } | Event::Finished { .. } => {}
@@ -387,11 +545,9 @@ impl Commands {
                 let advanced = next_offset != offset;
                 offset = next_offset;
                 complete = whole;
-                // Nothing more for now, or the user asked for something else meanwhile.
                 if !advanced || playback.waiting() {
                     break;
                 }
-                // A long journal is read in pages: the runtime's other tasks get their turn.
                 tokio::task::yield_now().await;
             }
             if complete {
@@ -400,13 +556,17 @@ impl Commands {
             if playback.waiting() {
                 continue;
             }
-            say(if complete { OUTPUT_END } else if follow { OUTPUT_FOLLOWING } else { OUTPUT_PAUSED });
-            // What comes next: the user asks, or a followed run under way writes more.
+            say(if complete {
+                OUTPUT_END
+            } else if follow {
+                OUTPUT_FOLLOWING
+            } else {
+                OUTPUT_PAUSED
+            });
             tokio::select! {
                 () = asked.notified() => {}
                 alive = changes.changed(), if follow && !complete => {
                     if !alive {
-                        // The host went: nothing more will come.
                         return Ok(Some(reply.clone()));
                     }
                 }
@@ -423,9 +583,16 @@ fn base64_encode(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let n = chunk.iter().enumerate().fold(0u32, |n, (k, &b)| n | u32::from(b) << (16 - 8 * k));
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (k, &b)| n | u32::from(b) << (16 - 8 * k));
         for k in 0..4 {
-            out.push(if k <= chunk.len() { char::from(ABC[(n >> (18 - 6 * k) & 63) as usize]) } else { '=' });
+            out.push(if k <= chunk.len() {
+                char::from(ABC[(n >> (18 - 6 * k) & 63) as usize])
+            } else {
+                '='
+            });
         }
     }
     out
@@ -456,10 +623,25 @@ fn base64(text: &str) -> Vec<u8> {
 }
 
 /// A new Command Record titled `head`; the reply names it as Content does.
-async fn command_new(engine: Arc<engine::Engine>, interner: Arc<std::sync::Mutex<Interner>>, head: Arc<str>) -> Outcome {
-    let action = engine::actions::Action::CreateRecord { slug: None, kind: nucleus::RecordKind::Command, head: head.to_string(), body: String::new(), quantity: 0.0 };
-    let outcome = engine.act(action, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
-    let uid = outcome.created.ok_or_else(|| Arc::<str>::from("The Command was not created"))?;
+async fn command_new(
+    engine: Arc<engine::Engine>,
+    interner: Arc<std::sync::Mutex<Interner>>,
+    head: Arc<str>,
+) -> Outcome {
+    let action = engine::actions::Action::CreateRecord {
+        slug: None,
+        kind: nucleus::RecordKind::Command,
+        head: head.to_string(),
+        body: String::new(),
+        quantity: 0.0,
+    };
+    let outcome = engine
+        .act(action, None)
+        .await
+        .map_err(|e| Arc::<str>::from(e.to_string()))?;
+    let uid = outcome
+        .created
+        .ok_or_else(|| Arc::<str>::from("The Command was not created"))?;
     let id: RecordId = super::lock(&interner).id(&uid);
     Ok(Some(Reply::new(Created(id))))
 }
@@ -475,9 +657,16 @@ mod docs {
     /// What is asked of a document.
     pub enum Ask {
         Info,
-        Layout { section: u32, width: u32 },
+        Layout {
+            section: u32,
+            width: u32,
+        },
         /// A strip, as a PNG.
-        Tile { section: u32, width: u32, index: u32 },
+        Tile {
+            section: u32,
+            width: u32,
+            index: u32,
+        },
     }
 
     pub enum Answer {
@@ -508,13 +697,14 @@ mod docs {
         let job = match worker.as_ref() {
             Some(tx) => match tx.send(job) {
                 Ok(()) => return,
-                // The worker ended: another is started.
                 Err(mpsc::SendError(job)) => job,
             },
             None => job,
         };
         let (tx, rx) = mpsc::channel();
-        let started = std::thread::Builder::new().name("documents".into()).spawn(move || run(&rx));
+        let started = std::thread::Builder::new()
+            .name("documents".into())
+            .spawn(move || run(&rx));
         match started {
             Ok(_) => {
                 let _ = tx.send(job);
@@ -522,7 +712,9 @@ mod docs {
             }
             Err(e) => {
                 *worker = None;
-                let _ = job.reply.send(Err(format!("The document reader could not start: {e}")));
+                let _ = job
+                    .reply
+                    .send(Err(format!("The document reader could not start: {e}")));
             }
         }
     }
@@ -534,7 +726,6 @@ mod docs {
                 Ok(job) => job,
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
-                    // Ending is decided under the lock a sender holds, so no job is left behind.
                     let mut worker = WORKER.lock().unwrap_or_else(PoisonError::into_inner);
                     match rx.try_recv() {
                         Ok(job) => job,
@@ -550,12 +741,27 @@ mod docs {
         }
     }
 
-    fn answer(open: &mut Vec<(Arc<str>, lince_document::Reader)>, job: &Job) -> Result<Answer, String> {
+    fn answer(
+        open: &mut Vec<(Arc<str>, lince_document::Reader)>,
+        job: &Job,
+    ) -> Result<Answer, String> {
         let at = match open.iter().position(|(s, _)| *s == job.source) {
             Some(i) => i,
             None => {
-                let bytes = job.runtime.block_on(job.engine.fetch_bytes(None, &job.source, lince_document::MAX_FILE_BYTES)).map_err(|e| e.to_string())?;
-                let title = job.source.rsplit('/').next().filter(|n| !n.is_empty() && !n.starts_with("file:")).unwrap_or("Document");
+                let bytes = job
+                    .runtime
+                    .block_on(job.engine.fetch_bytes(
+                        None,
+                        &job.source,
+                        lince_document::MAX_FILE_BYTES,
+                    ))
+                    .map_err(|e| e.to_string())?;
+                let title = job
+                    .source
+                    .rsplit('/')
+                    .next()
+                    .filter(|n| !n.is_empty() && !n.starts_with("file:"))
+                    .unwrap_or("Document");
                 let reader = lince_document::Reader::from_bytes(bytes.to_vec(), title)?;
                 if open.len() >= OPEN {
                     open.remove(0);
@@ -564,17 +770,32 @@ mod docs {
                 open.len() - 1
             }
         };
-        // The one used last stays longest.
         let entry = open.remove(at);
         open.push(entry);
         let reader = &mut open.last_mut().ok_or("The document is not open")?.1;
         Ok(match job.ask {
-            Ask::Info => Answer::Info(DocInfo { title: Arc::from(reader.info.title.as_str()), sections: reader.info.sections.len() as u32, pdf: reader.info.is_pdf() }),
+            Ask::Info => Answer::Info(DocInfo {
+                title: Arc::from(reader.info.title.as_str()),
+                sections: reader.info.sections.len() as u32,
+                pdf: reader.info.is_pdf(),
+            }),
             Ask::Layout { section, width } => {
                 let layout = reader.layout(section as usize, width)?;
-                Answer::Layout(DocLayout { section, width: layout.width, height: layout.height })
+                Answer::Layout(DocLayout {
+                    section,
+                    width: layout.width,
+                    height: layout.height,
+                })
             }
-            Ask::Tile { section, width, index } => Answer::Tile(Arc::from(png(&reader.tile(section as usize, width, index)?)?)),
+            Ask::Tile {
+                section,
+                width,
+                index,
+            } => Answer::Tile(Arc::from(png(&reader.tile(
+                section as usize,
+                width,
+                index,
+            )?)?)),
         })
     }
 
@@ -583,16 +804,36 @@ mod docs {
         use image::ImageEncoder;
         use image::codecs::png::{CompressionType, FilterType, PngEncoder};
         let mut out = Vec::with_capacity(tile.rgba.len() / 4);
-        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter).write_image(&tile.rgba, tile.width, tile.height, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+        PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
+            .write_image(
+                &tile.rgba,
+                tile.width,
+                tile.height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .map_err(|e| e.to_string())?;
         Ok(out)
     }
 }
 
 /// Asks the documents' worker, from the Cell's runtime.
-async fn ask_document(engine: Arc<engine::Engine>, source: Arc<str>, ask: docs::Ask) -> Result<docs::Answer, Arc<str>> {
+async fn ask_document(
+    engine: Arc<engine::Engine>,
+    source: Arc<str>,
+    ask: docs::Ask,
+) -> Result<docs::Answer, Arc<str>> {
     let (reply, answer) = tokio::sync::oneshot::channel();
-    docs::send(docs::Job { source, ask, engine, runtime: tokio::runtime::Handle::current(), reply });
-    answer.await.map_err(|_| Arc::<str>::from("The document reader stopped"))?.map_err(Arc::from)
+    docs::send(docs::Job {
+        source,
+        ask,
+        engine,
+        runtime: tokio::runtime::Handle::current(),
+        reply,
+    });
+    answer
+        .await
+        .map_err(|_| Arc::<str>::from("The document reader stopped"))?
+        .map_err(Arc::from)
 }
 
 async fn document_info(engine: Arc<engine::Engine>, source: Arc<str>) -> Outcome {
@@ -602,7 +843,12 @@ async fn document_info(engine: Arc<engine::Engine>, source: Arc<str>) -> Outcome
     }
 }
 
-async fn document_layout(engine: Arc<engine::Engine>, source: Arc<str>, section: u32, width: u32) -> Outcome {
+async fn document_layout(
+    engine: Arc<engine::Engine>,
+    source: Arc<str>,
+    section: u32,
+    width: u32,
+) -> Outcome {
     match ask_document(engine, source, docs::Ask::Layout { section, width }).await? {
         docs::Answer::Layout(layout) => Ok(Some(Reply::new::<DocLayout>(layout))),
         _ => Err(Arc::from("The page could not be laid out")),
@@ -612,11 +858,26 @@ async fn document_layout(engine: Arc<engine::Engine>, source: Arc<str>, section:
 /// The work of a Files run on files.
 fn work(run: FilesRun, grants: FileGrants, ctx: RunCtx) -> Work {
     match run {
-        FilesRun::List { dir, ignored } => Box::pin(async move { blocking(move |cancel| list(&grants, &dir, ignored, &ctx, cancel)).await.map(|l| Some(Reply::new(l))) }),
-        FilesRun::Search { roots, query, ignored } => Box::pin(async move { blocking(move |cancel| search(&grants, &roots, &query, ignored, cancel)).await.map(|f| Some(Reply::new(f))) }),
-        FilesRun::Op(op) => Box::pin(async move { blocking(move |_| change(&grants, op)).await.map(|d| Some(Reply::new(d))) }),
+        FilesRun::List { dir, ignored } => Box::pin(async move {
+            blocking(move |cancel| list(&grants, &dir, ignored, &ctx, cancel))
+                .await
+                .map(|l| Some(Reply::new(l)))
+        }),
+        FilesRun::Search {
+            roots,
+            query,
+            ignored,
+        } => Box::pin(async move {
+            blocking(move |cancel| search(&grants, &roots, &query, ignored, cancel))
+                .await
+                .map(|f| Some(Reply::new(f)))
+        }),
+        FilesRun::Op(op) => Box::pin(async move {
+            blocking(move |_| change(&grants, op))
+                .await
+                .map(|d| Some(Reply::new(d)))
+        }),
         FilesRun::Watch { dirs } => Box::pin(watch(grants, dirs, ctx)),
-        // A Command's runs are started with the Cell's command host (`files_run`).
         _ => Box::pin(async { Err(Arc::from("this run needs its Command")) }),
     }
 }
@@ -624,7 +885,12 @@ fn work(run: FilesRun, grants: FileGrants, ctx: RunCtx) -> Work {
 impl super::Adapter {
     /// Starts the run `spec` asks for when it is one of the Files components' (C-122): its own task,
     /// never awaited here, so a Stop is never queued behind it. False for another component's spec.
-    pub(super) fn files_run(&mut self, id: MutationId, record: Option<RecordId>, spec: &str) -> bool {
+    pub(super) fn files_run(
+        &mut self,
+        id: MutationId,
+        record: Option<RecordId>,
+        spec: &str,
+    ) -> bool {
         let run = match FilesRun::parse(spec) {
             None => return false,
             Some(Err(why)) => {
@@ -636,20 +902,38 @@ impl super::Adapter {
         let engine = Arc::clone(&self.runtime.engine);
         if let FilesRun::CommandNew { head } = run {
             let interner = Arc::clone(&self.interner);
-            self.runs.start(id, false, move |_ctx| Box::pin(command_new(engine, interner, head)));
+            self.runs.start(id, false, move |_ctx| {
+                Box::pin(command_new(engine, interner, head))
+            });
         } else if let FilesRun::DocInfo { source } = run {
-            self.runs.start(id, false, move |_ctx| Box::pin(document_info(engine, source)));
-        } else if let FilesRun::DocLayout { source, section, width } = run {
-            self.runs.start(id, false, move |_ctx| Box::pin(document_layout(engine, source, section, width)));
+            self.runs.start(id, false, move |_ctx| {
+                Box::pin(document_info(engine, source))
+            });
+        } else if let FilesRun::DocLayout {
+            source,
+            section,
+            width,
+        } = run
+        {
+            self.runs.start(id, false, move |_ctx| {
+                Box::pin(document_layout(engine, source, section, width))
+            });
         } else if run.of_command() {
-            // A Command's run is about its Record.
-            let Some(command) = record.and_then(|r| super::lock(&self.interner).uid(r).map(|u| u.to_string())) else {
+            let Some(command) =
+                record.and_then(|r| super::lock(&self.interner).uid(r).map(|u| u.to_string()))
+            else {
                 self.receipt(id, Err(Arc::from("A Command's run needs its Record")));
                 return true;
             };
-            let commands = Commands { host: self.runtime.commands.clone(), engine, command };
+            let commands = Commands {
+                host: self.runtime.commands.clone(),
+                engine,
+                command,
+            };
             self.runs.start(id, false, move |ctx| match run {
-                FilesRun::CommandStart { script, cwd } => Box::pin(commands.start(script, cwd)) as Work,
+                FilesRun::CommandStart { script, cwd } => {
+                    Box::pin(commands.start(script, cwd)) as Work
+                }
                 FilesRun::CommandStop { run } => Box::pin(commands.stop(run)),
                 FilesRun::CommandInput { run, text } => Box::pin(commands.input(run, text)),
                 FilesRun::CommandOutput { run } => Box::pin(commands.output(run, ctx)),
@@ -657,7 +941,8 @@ impl super::Adapter {
             });
         } else {
             let grants = engine.file_grants.clone();
-            self.runs.start(id, false, move |ctx| work(run, grants, ctx));
+            self.runs
+                .start(id, false, move |ctx| work(run, grants, ctx));
         }
         true
     }
@@ -667,12 +952,28 @@ impl super::Adapter {
     /// A document's strip (`doc::tile_source`) as its picture's bytes, in a fetch's turn; false
     /// for another source.
     pub(super) fn files_fetch(&mut self, id: FetchId, source: &str) -> bool {
-        let Some((section, width, index, document)) = doc::parse_tile(source) else { return false };
-        let (engine, answers, turns) = (Arc::clone(&self.runtime.engine), self.fetched.clone(), Arc::clone(&self.fetching));
+        let Some((section, width, index, document)) = doc::parse_tile(source) else {
+            return false;
+        };
+        let (engine, answers, turns) = (
+            Arc::clone(&self.runtime.engine),
+            self.fetched.clone(),
+            Arc::clone(&self.fetching),
+        );
         let document: Arc<str> = Arc::from(document);
         let task = tokio::spawn(async move {
             let _turn = turns.acquire_owned().await;
-            let result = match ask_document(engine, document, docs::Ask::Tile { section, width, index }).await {
+            let result = match ask_document(
+                engine,
+                document,
+                docs::Ask::Tile {
+                    section,
+                    width,
+                    index,
+                },
+            )
+            .await
+            {
                 Ok(docs::Answer::Tile(bytes)) => Ok(bytes),
                 Ok(_) => Err(Arc::from("The page could not be drawn")),
                 Err(why) => Err(why),
@@ -690,7 +991,10 @@ mod tests {
     use engine::file_grants::Origin;
 
     fn grant(grants: &FileGrants, dir: &std::path::Path, mode: Mode) -> String {
-        grants.mint(dir, mode, GrantScope::Folder, Origin::Picked, false).expect("a grant").source("")
+        grants
+            .mint(dir, mode, GrantScope::Folder, Origin::Picked, false)
+            .expect("a grant")
+            .source("")
     }
 
     /// A folder's entries come back sorted, folders first, without what `.gitignore` names and
@@ -712,15 +1016,62 @@ mod tests {
         let listing = lince_editor::explorer::list(&at.scope, &at.path, false).expect("a listing");
         let mut entries: Vec<Entry> = listing.entries.iter().filter_map(entry).collect();
         sort(&mut entries);
-        assert_eq!(entries.iter().map(|e| (&*e.name, e.directory, e.size)).collect::<Vec<_>>(), [("src", true, entries[0].size), (".gitignore", false, 6), ("b.txt", false, 2)]);
-        let found = search(&grants, &[Arc::from(root.as_str())], "B.T", false, &cancel).expect("a search");
-        assert_eq!(found.entries, [FoundEntry { root: 0, path: "b.txt".into(), directory: false, link: false }]);
-        assert!(resolve(&grants, &format!("{root}/../x")).is_err(), "a path that leaves the folder");
-        assert!(resolve(&grants, "file:00000000000000000000000000000000").is_err(), "an unknown grant");
+        assert_eq!(
+            entries
+                .iter()
+                .map(|e| (&*e.name, e.directory, e.size))
+                .collect::<Vec<_>>(),
+            [
+                ("src", true, entries[0].size),
+                (".gitignore", false, 6),
+                ("b.txt", false, 2)
+            ]
+        );
+        let found =
+            search(&grants, &[Arc::from(root.as_str())], "B.T", false, &cancel).expect("a search");
+        assert_eq!(
+            found.entries,
+            [FoundEntry {
+                root: 0,
+                path: "b.txt".into(),
+                directory: false,
+                link: false
+            }]
+        );
+        assert!(
+            resolve(&grants, &format!("{root}/../x")).is_err(),
+            "a path that leaves the folder"
+        );
+        assert!(
+            resolve(&grants, "file:00000000000000000000000000000000").is_err(),
+            "an unknown grant"
+        );
         assert!(resolve(&grants, "/etc").is_err(), "a path is not a place");
-        let file = grants.mint(&dir.path().join("b.txt"), Mode::Read, GrantScope::File, Origin::Picked, false).expect("a file's grant").source("");
-        assert!(resolve(&grants, &file).is_err(), "a file's grant is not a folder");
-        assert_eq!(change(&grants, FileOp::NewFolder { dir: root.as_str().into(), name: "docs".into() }), Err(READ_ONLY.into()), "a grant for reading changes nothing");
+        let file = grants
+            .mint(
+                &dir.path().join("b.txt"),
+                Mode::Read,
+                GrantScope::File,
+                Origin::Picked,
+                false,
+            )
+            .expect("a file's grant")
+            .source("");
+        assert!(
+            resolve(&grants, &file).is_err(),
+            "a file's grant is not a folder"
+        );
+        assert_eq!(
+            change(
+                &grants,
+                FileOp::NewFolder {
+                    dir: root.as_str().into(),
+                    name: "docs".into()
+                }
+            ),
+            Err(READ_ONLY.into()),
+            "a grant for reading changes nothing"
+        );
     }
 
     #[test]
@@ -729,7 +1080,6 @@ mod tests {
         assert_eq!(base64("aGVsbG8"), b"hello");
         assert_eq!(base64("AAEC/w=="), [0, 1, 2, 255]);
         assert!(base64("").is_empty());
-        // A paste's input is written padded, and reads back the same.
         assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
         assert_eq!(base64_encode(&[0, 1, 2, 255]), "AAEC/w==");
         assert_eq!(base64_encode(b"abc"), "YWJj");
@@ -746,20 +1096,91 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let grants = FileGrants::default();
         let root: Arc<str> = grant(&grants, dir.path(), Mode::ReadWrite).into();
-        let made = change(&grants, FileOp::NewFolder { dir: root.clone(), name: "docs".into() }).expect("a folder");
-        assert_eq!(made, OpDone::Created { place: place::join(&root, "docs") });
-        let file = change(&grants, FileOp::NewFile { dir: place::join(&root, "docs"), name: "a.txt".into() }).expect("a file");
-        assert_eq!(file, OpDone::Created { place: place::join(&root, "docs/a.txt") });
-        assert!(change(&grants, FileOp::NewFile { dir: place::join(&root, "docs"), name: "a.txt".into() }).is_err(), "nothing is overwritten");
-        let renamed = change(&grants, FileOp::Move { entry: place::join(&root, "docs/a.txt"), to: place::join(&root, "docs/b.txt") }).expect("a rename");
-        assert_eq!(renamed, OpDone::Moved { from: place::join(&root, "docs/a.txt"), to: place::join(&root, "docs/b.txt") });
+        let made = change(
+            &grants,
+            FileOp::NewFolder {
+                dir: root.clone(),
+                name: "docs".into(),
+            },
+        )
+        .expect("a folder");
+        assert_eq!(
+            made,
+            OpDone::Created {
+                place: place::join(&root, "docs")
+            }
+        );
+        let file = change(
+            &grants,
+            FileOp::NewFile {
+                dir: place::join(&root, "docs"),
+                name: "a.txt".into(),
+            },
+        )
+        .expect("a file");
+        assert_eq!(
+            file,
+            OpDone::Created {
+                place: place::join(&root, "docs/a.txt")
+            }
+        );
+        assert!(
+            change(
+                &grants,
+                FileOp::NewFile {
+                    dir: place::join(&root, "docs"),
+                    name: "a.txt".into()
+                }
+            )
+            .is_err(),
+            "nothing is overwritten"
+        );
+        let renamed = change(
+            &grants,
+            FileOp::Move {
+                entry: place::join(&root, "docs/a.txt"),
+                to: place::join(&root, "docs/b.txt"),
+            },
+        )
+        .expect("a rename");
+        assert_eq!(
+            renamed,
+            OpDone::Moved {
+                from: place::join(&root, "docs/a.txt"),
+                to: place::join(&root, "docs/b.txt")
+            }
+        );
         assert!(dir.path().join("docs/b.txt").is_file() && !dir.path().join("docs/a.txt").exists());
-        let OpDone::Trashed { ticket } = change(&grants, FileOp::Trash { entry: place::join(&root, "docs/b.txt") }).expect("a deletion") else { panic!("a ticket") };
+        let OpDone::Trashed { ticket } = change(
+            &grants,
+            FileOp::Trash {
+                entry: place::join(&root, "docs/b.txt"),
+            },
+        )
+        .expect("a deletion") else {
+            panic!("a ticket")
+        };
         assert_eq!((&*ticket.root, &*ticket.original), (&*root, "docs/b.txt"));
-        assert!(ticket.stored.starts_with(".lince-trash/") && !dir.path().join("docs/b.txt").exists());
+        assert!(
+            ticket.stored.starts_with(".lince-trash/") && !dir.path().join("docs/b.txt").exists()
+        );
         let back = change(&grants, FileOp::Restore { ticket }).expect("the undo");
-        assert_eq!(back, OpDone::Restored { place: place::join(&root, "docs/b.txt") });
+        assert_eq!(
+            back,
+            OpDone::Restored {
+                place: place::join(&root, "docs/b.txt")
+            }
+        );
         assert!(dir.path().join("docs/b.txt").is_file());
-        assert!(change(&grants, FileOp::Trash { entry: root.clone() }).is_err(), "a root is never deleted");
+        assert!(
+            change(
+                &grants,
+                FileOp::Trash {
+                    entry: root.clone()
+                }
+            )
+            .is_err(),
+            "a root is never deleted"
+        );
     }
 }

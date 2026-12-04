@@ -70,7 +70,9 @@ impl Engine {
                     interval_secs,
                 } => {
                     if interval_secs.is_some_and(|seconds| !(5..=300).contains(&seconds)) {
-                        return Err(EngineError::Consequence("Choose a peer check interval between 5 and 300 seconds".into()));
+                        return Err(EngineError::Consequence(
+                            "Choose a peer check interval between 5 and 300 seconds".into(),
+                        ));
                     }
                     let uid = self.resolve(&target).await?;
                     if store::organs::contact(&self.store.pool, &uid)
@@ -82,8 +84,14 @@ impl Engine {
                                 .into(),
                         ));
                     }
-                    store::organs::set_sync_schedule(&self.store.pool, &uid, sync_out, sync_in, interval_secs)
-                        .await?;
+                    store::organs::set_sync_schedule(
+                        &self.store.pool,
+                        &uid,
+                        sync_out,
+                        sync_in,
+                        interval_secs,
+                    )
+                    .await?;
                     outcome.facts = self
                         .annotate(
                             uid,

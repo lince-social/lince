@@ -8,6 +8,7 @@ homepage.workspace = true
 description = "Lince pure core: primitives, expression engine, graphs, frequency math. No IO, no SQL, DST-testable alone."
 
 [features]
+measure = ["lince-instrumentation/measure"]
 default = ["optimization-solver", "shader-compiler"]
 optimization-solver = ["dep:microlp"]
 shader-compiler = ["lince-wgsl/compiler"]

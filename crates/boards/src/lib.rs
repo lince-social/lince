@@ -37,8 +37,8 @@ pub mod queries;
 pub mod threads;
 
 use lince_content::bus::SubId;
-use lince_content::vocab::ItemId;
 use lince_content::reactive::{RtExt, ScopeId};
+use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -46,7 +46,43 @@ use std::rc::Rc;
 
 /// Fields the boards read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id).
-pub const FIELDS: [&str; 35] = ["source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name", "concept_id", "origin", "source_record", "author_name", "message_state", "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas", "language", "preferred", "personal", "privacy", "parts", "plan", "tool", "transcript", "mentions", "delivery", "delivery_error"];
+pub const FIELDS: [&str; 35] = [
+    "source",
+    "message",
+    "occurrences",
+    "last_seen",
+    "predicate",
+    "predicate_id",
+    "target",
+    "address",
+    "amount",
+    "unit_name",
+    "role",
+    "name",
+    "original_name",
+    "concept_id",
+    "origin",
+    "source_record",
+    "author_name",
+    "message_state",
+    "visibility",
+    "concept_count",
+    "organ_count",
+    "permanent",
+    "parents",
+    "linguas",
+    "language",
+    "preferred",
+    "personal",
+    "privacy",
+    "parts",
+    "plan",
+    "tool",
+    "transcript",
+    "mentions",
+    "delivery",
+    "delivery_error",
+];
 
 /// What a native item of the boards is.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,13 +139,31 @@ impl Boards {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
         let outbox = Rc::new(outbox::Outbox::new());
-        // Today as a day count: the Program sets the local date (`set_today`); until then UTC's.
-        let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
-        let env = w.within(scope, |w| Rc::new(calendar::Env { today: w.signal(utc), areas: w.signal(Vec::new()) }));
+        let utc = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| (d.as_secs() / 86_400) as i32);
+        let env = w.within(scope, |w| {
+            Rc::new(calendar::Env {
+                today: w.signal(utc),
+                areas: w.signal(Vec::new()),
+            })
+        });
         let drafts = Rc::new(threads::drafts::Drafts::new(w, scope));
         let calls = Rc::new(communication::CallState::new(w, scope));
         kit::follow_shown(w);
-        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default(), drafts, calls }) }
+        Boards {
+            shared: Rc::new(Shared {
+                scope,
+                notices: RefCell::new(FxHashMap::default()),
+                views: RefCell::new(FxHashMap::default()),
+                outbox,
+                env,
+                calendars: Default::default(),
+                ontologies: Default::default(),
+                drafts,
+                calls,
+            }),
+        }
     }
 
     /// Every thread's unsent message (T84): the Program saves [`threads::drafts::Drafts::saved`]
@@ -137,7 +191,12 @@ impl Boards {
 
     /// The view state of an assertion view, kept apart from its rows (A41: the chosen assertion is
     /// saved with the workspace).
-    pub fn assertion_view(&self, w: &mut World, item: ItemId, def: &assertions::view::ViewDef) -> Rc<assertions::view::State> {
+    pub fn assertion_view(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        def: &assertions::view::ViewDef,
+    ) -> Rc<assertions::view::State> {
         if let Some(s) = self.shared.views.borrow().get(&item) {
             return s.clone();
         }
@@ -156,8 +215,15 @@ impl Boards {
         w.peek(state.query)
     }
 
-    pub fn set_assertion_query(&self, w: &mut World, item: ItemId, query: std::sync::Arc<str>) -> bool {
-        let Some(state) = self.shared.views.borrow().get(&item).cloned() else { return false };
+    pub fn set_assertion_query(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        query: std::sync::Arc<str>,
+    ) -> bool {
+        let Some(state) = self.shared.views.borrow().get(&item).cloned() else {
+            return false;
+        };
         state.take_query(w, query);
         true
     }
@@ -174,9 +240,16 @@ impl Boards {
     }
 
     /// A calendar's view state (its settings to save: [`calendar::State::saved`]).
-    pub fn calendar(&self, w: &mut World, item: ItemId, def: &calendar::CalendarDef) -> Rc<calendar::State> {
+    pub fn calendar(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        def: &calendar::CalendarDef,
+    ) -> Rc<calendar::State> {
         let today = w.peek(self.shared.env.today).unwrap_or(0);
-        self.shared.calendars.get_or_make(w, item, |w| calendar::State::new(w, def, today))
+        self.shared
+            .calendars
+            .get_or_make(w, item, |w| calendar::State::new(w, def, today))
     }
 
     /// The builder of an item of `kind`.
@@ -214,7 +287,10 @@ impl Boards {
                 communication::call_window(w, item, root, b.shared.calls.clone(), b.outbox());
             }),
             Kind::Ontology(d) => Rc::new(move |w: &mut World, item, root| {
-                let st = b.shared.ontologies.get_or_make(w, item, ontology::State::new);
+                let st = b
+                    .shared
+                    .ontologies
+                    .get_or_make(w, item, ontology::State::new);
                 ontology::ontology(w, item, root, d, st, b.outbox());
             }),
         }

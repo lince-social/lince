@@ -1,20 +1,4 @@
 // non-lean-yet
-// Scope: static QUIET, const LOG_INFO, enum LogEntry, fn set_quiet.
-// BeautifulRust (baseline lines):
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   set_quiet:enabled (18).
-// - [Clippy: clippy::allow_attributes] Use a reasoned expect when the diagnostic reliably fires.
-//   Sites 12.
-// - [Clippy: clippy::exhaustive_enums] Review whether public API evolution requires non_exhaustive.
-//   Sites 13.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 22.
-// - [Clippy: clippy::print_stdout] Check CLI, Cargo, fixture, or library output contract before
-//   changing output. Sites 41.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 13.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 13, 14,
-//   15, 18, 22, 39, 45.
 
 use std::{
     io::{Error, ErrorKind},

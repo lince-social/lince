@@ -90,7 +90,6 @@ impl Startup {
         let window = sample_rate / 2;
         let mut remaining = samples;
         while !remaining.is_empty() {
-            // A partial window is retained only while its sample rate stays the same.
             let (part, rest) =
                 remaining.split_at((window - self.window.len()).min(remaining.len()));
             self.window.extend_from_slice(part);

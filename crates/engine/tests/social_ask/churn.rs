@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: struct DelayedAnswer, struct NoRequest, fn
-//   unfinished_forwarded_question_reopens_with_local_partial_answers_without_new_work, fn
-//   late_contact_answers_require_the_original_pin_and_current_consent.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 68, 83, 124, 231, 248, 342.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 17, 194.
 
 use super::*;
 use nucleus::social::ask::Reply;
@@ -431,5 +424,6 @@ async fn contact_selection_stays_bounded_amid_five_hundred_stored_contacts_and_e
     assert_eq!((current.0, current.1, current.2), saved);
     assert_eq!(current.3, "completed");
     assert_eq!(current.4, "[]");
+    #[cfg(feature = "measure")]
     eprintln!("contact-selection stored_contacts=500 selected=3 elapsed={elapsed:?}");
 }

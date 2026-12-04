@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn capture, fn engine, fn setup.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::allow_attributes] Use a reasoned expect when the diagnostic reliably
-//   fires. Sites 428.
 
 #![cfg(test)]
 
@@ -431,7 +427,10 @@ async fn a_rule_can_re_arm_a_task_without_carrying_an_amount() {
     assert_eq!(level(&e, &task).await, "-1");
 }
 
-#[allow(clippy::too_many_arguments, reason = "The fixture names each rule input independently for the test callers")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The fixture names each rule input independently for the test callers"
+)]
 async fn conditional_rule(
     e: &Engine,
     target: &str,

@@ -80,8 +80,6 @@ impl<H: Host> Stage<H> {
         self.shell.tiling.tab_hidden.contains(&row) || self.scratch_parked(row)
     }
 
-    // ── which members show ───────────────────────────────────────────────────────────────────
-
     /// Workspace `ws`'s compact groups as its tiles are now: in a tiled workspace the members
     /// that are not their tile's shown one hide and the shown ones show; in a free one every
     /// member shows. Content hears each group that formed or changed and each that ended, and a
@@ -123,33 +121,60 @@ impl<H: Host> Stage<H> {
         let focus = self.focus_row();
         for (m, shown) in hide {
             self.tab_hide(m);
-            // The keyboard never stays on a member that waits hidden: the shown one takes it.
             if focus == Some(m)
                 && let Some(to) = self.target_of(shown)
             {
                 self.set_focus(to, false);
             }
         }
-        let told: Vec<u32> = self.shell.tiling.groups_told.iter().filter(|(_, t)| t.0 == ws).map(|(&g, _)| g).collect();
+        let told: Vec<u32> = self
+            .shell
+            .tiling
+            .groups_told
+            .iter()
+            .filter(|(_, t)| t.0 == ws)
+            .map(|(&g, _)| g)
+            .collect();
         for g in told {
             if !now.iter().any(|n| n.0 == g) {
                 self.tab_group_ended(ws, g);
             }
         }
         for (group, members, active) in now {
-            if self.shell.tiling.groups_told.get(&group).is_some_and(|t| t.1 == members && t.2 == active) {
+            if self
+                .shell
+                .tiling
+                .groups_told
+                .get(&group)
+                .is_some_and(|t| t.1 == members && t.2 == active)
+            {
                 continue;
             }
             let placed: Vec<Placed> = members.iter().filter_map(|&r| self.placed(r)).collect();
-            self.send_ui(UiEvent::TileGroup { workspace: ws, group, members: placed, active: active as u32 });
-            self.shell.tiling.groups_told.insert(group, (ws, members, active));
+            self.send_ui(UiEvent::TileGroup {
+                workspace: ws,
+                group,
+                members: placed,
+                active: active as u32,
+            });
+            self.shell
+                .tiling
+                .groups_told
+                .insert(group, (ws, members, active));
         }
     }
 
     /// `row` waits hidden behind its tile's shown member. A row something else hid already is left
     /// alone: it leaves the tile at the next look.
     fn tab_hide(&mut self, row: Row) {
-        if self.shell.tiling.tab_hidden.contains(&row) || self.shell.placements.flags.get(row as usize).is_none_or(|f| f & pl_flags::HIDDEN != 0) {
+        if self.shell.tiling.tab_hidden.contains(&row)
+            || self
+                .shell
+                .placements
+                .flags
+                .get(row as usize)
+                .is_none_or(|f| f & pl_flags::HIDDEN != 0)
+        {
             return;
         }
         self.shell.tiling.tab_hidden.insert(row);
@@ -162,10 +187,17 @@ impl<H: Host> Stage<H> {
         if !self.shell.tiling.tab_hidden.remove(&row) {
             return;
         }
-        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & pl_flags::REMOVED != 0) {
+        if self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::REMOVED != 0)
+        {
             return;
         }
-        if self.shell.tiling.bits(row) & PlacementFlags::MINIMISED != 0 || self.scratch_parked(row) {
+        if self.shell.tiling.bits(row) & PlacementFlags::MINIMISED != 0 || self.scratch_parked(row)
+        {
             return;
         }
         self.show_row(row);
@@ -175,13 +207,16 @@ impl<H: Host> Stage<H> {
     /// and dismissed.
     fn tab_group_ended(&mut self, ws: u8, group: u32) {
         self.shell.tiling.groups_told.remove(&group);
-        self.send_ui(UiEvent::TileGroup { workspace: ws, group, members: Vec::new(), active: 0 });
+        self.send_ui(UiEvent::TileGroup {
+            workspace: ws,
+            group,
+            members: Vec::new(),
+            active: 0,
+        });
         if let Some(rec) = self.shell.tiling.tab_strips.remove(&group) {
             self.drop_tab_strip(rec);
         }
     }
-
-    // ── the band ─────────────────────────────────────────────────────────────────────────────
 
     /// `ShellRequest::TabStrip`: element `item` is kept in a band `height` px tall at the top of
     /// compact group `group`'s tile — as wide as the tile, in the group's workspace, the shown
@@ -190,7 +225,13 @@ impl<H: Host> Stage<H> {
     /// positive.
     pub fn set_tab_strip(&mut self, item: ItemId, group: u32, height: f32) {
         let ws = self.shell.tiling.groups_told.get(&group).map(|t| t.0);
-        let row = self.item_row(item).filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0));
+        let row = self.item_row(item).filter(|&r| {
+            self.shell
+                .placements
+                .flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        });
         let (Some(ws), Some(row)) = (ws, row) else {
             self.counters.requests_ignored += 1;
             return;
@@ -199,8 +240,14 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return;
         }
-        // The group's earlier strip goes, and the element leaves any other group's band.
-        let old: Vec<u32> = self.shell.tiling.tab_strips.iter().filter(|(g, t)| (**g == group) != (t.item == item)).map(|(&g, _)| g).collect();
+        let old: Vec<u32> = self
+            .shell
+            .tiling
+            .tab_strips
+            .iter()
+            .filter(|(g, t)| (**g == group) != (t.item == item))
+            .map(|(&g, _)| g)
+            .collect();
         for g in old {
             if let Some(rec) = self.shell.tiling.tab_strips.remove(&g) {
                 self.shell.tiling.strip_rows.remove(&rec.row);
@@ -209,7 +256,6 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        // It is a canvas row of the group's workspace, in no tile of its own.
         self.unpin_from_window(row);
         if self.is_screen_workspace(self.shell.placements.workspace[row as usize]) {
             self.pin_row(row, None);
@@ -217,7 +263,15 @@ impl<H: Host> Stage<H> {
         if self.shell.placements.workspace[row as usize] != ws {
             self.move_row_to_workspace(row, ws);
         }
-        self.shell.tiling.tab_strips.insert(group, TabStripRec { item, row, height, hid: false });
+        self.shell.tiling.tab_strips.insert(
+            group,
+            TabStripRec {
+                item,
+                row,
+                height,
+                hid: false,
+            },
+        );
         self.shell.tiling.strip_rows.insert(row);
         self.leave_tiles(row);
         self.set_row_visible(row, Visible::Shown(true));
@@ -246,7 +300,10 @@ impl<H: Host> Stage<H> {
         }
         let rec = self.shell.tiling.tab_strips.get(&group)?;
         let f = *self.shell.placements.flags.get(rec.row as usize)?;
-        if f & pl_flags::REMOVED != 0 || (f & pl_flags::HIDDEN != 0 && !rec.hid) || self.item_row(rec.item) != Some(rec.row) {
+        if f & pl_flags::REMOVED != 0
+            || (f & pl_flags::HIDDEN != 0 && !rec.hid)
+            || self.item_row(rec.item) != Some(rec.row)
+        {
             return None;
         }
         Some((group, rec.row, rec.height))
@@ -266,8 +323,6 @@ impl<H: Host> Stage<H> {
         self.set_hidden(rec.row, !shown);
     }
 
-    // ── commands ─────────────────────────────────────────────────────────────────────────────
-
     /// The compact-group commands (`command::TAB_*`) on the tile of the element or window with
     /// the keyboard (else the strip's focus) in the workspace the pointer's output shows.
     pub(crate) fn tab_command(&mut self, cmd: u32) {
@@ -275,10 +330,19 @@ impl<H: Host> Stage<H> {
             return;
         };
         let ws = self.shell.views[view as usize].workspace;
-        let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.mode != TileMode::Off) else {
+        let Some(s) = self
+            .shell
+            .tiling
+            .strips
+            .get(&ws)
+            .filter(|s| s.mode != TileMode::Off)
+        else {
             return;
         };
-        let from = self.focus_row().filter(|&r| s.find(r).is_some()).or(s.focus);
+        let from = self
+            .focus_row()
+            .filter(|&r| s.find(r).is_some())
+            .or(s.focus);
         let Some((row, (c, t))) = from.and_then(|r| s.find(r).map(|at| (r, at))) else {
             return;
         };
@@ -293,7 +357,6 @@ impl<H: Host> Stage<H> {
                 }
                 tile.active = (tile.active + if cmd == command::TAB_NEXT { 1 } else { n - 1 }) % n;
                 let shown = tile.members[tile.active];
-                // Which member shows is the tile's focus: not a saved action by itself.
                 self.arrange_ws(ws);
                 if let Some(to) = self.target_of(shown) {
                     self.set_focus(to, true);
@@ -302,15 +365,25 @@ impl<H: Host> Stage<H> {
             }
             command::TAB_JOIN_LEFT | command::TAB_JOIN_RIGHT => {
                 let step: i64 = if cmd == command::TAB_JOIN_LEFT { -1 } else { 1 };
-                // The tile it joins, named by the member it shows.
                 let target = if mode == TileMode::Columns {
-                    usize::try_from(c as i64 + step).ok().and_then(|c2| s.columns.get(c2)).and_then(|col| col.tiles.get(t.min(col.tiles.len().saturating_sub(1))))
+                    usize::try_from(c as i64 + step)
+                        .ok()
+                        .and_then(|c2| s.columns.get(c2))
+                        .and_then(|col| col.tiles.get(t.min(col.tiles.len().saturating_sub(1))))
                 } else {
-                    let order: Vec<&TileRec> = s.columns.iter().flat_map(|col| col.tiles.iter()).collect();
-                    let k = s.columns[..c].iter().map(|col| col.tiles.len()).sum::<usize>() + t;
-                    usize::try_from(k as i64 + step).ok().and_then(|k2| order.get(k2).copied())
+                    let order: Vec<&TileRec> =
+                        s.columns.iter().flat_map(|col| col.tiles.iter()).collect();
+                    let k = s.columns[..c]
+                        .iter()
+                        .map(|col| col.tiles.len())
+                        .sum::<usize>()
+                        + t;
+                    usize::try_from(k as i64 + step)
+                        .ok()
+                        .and_then(|k2| order.get(k2).copied())
                 };
-                let Some(target) = target.and_then(|tile| tile.members.get(tile.active).copied()) else {
+                let Some(target) = target.and_then(|tile| tile.members.get(tile.active).copied())
+                else {
                     return;
                 };
                 s.take(row);
@@ -328,14 +401,24 @@ impl<H: Host> Stage<H> {
                 }
                 let width = s.columns[c].width;
                 s.take(row);
-                s.columns.insert(c + 1, Col { width, tiles: vec![TileRec::one(row)] });
+                s.columns.insert(
+                    c + 1,
+                    Col {
+                        width,
+                        tiles: vec![TileRec::one(row)],
+                    },
+                );
             }
             command::TAB_MOVE_EARLIER | command::TAB_MOVE_LATER => {
                 let tile = &mut s.columns[c].tiles[t];
                 let Some(k) = tile.members.iter().position(|&m| m == row) else {
                     return;
                 };
-                let k2 = if cmd == command::TAB_MOVE_EARLIER { k.checked_sub(1) } else { Some(k + 1).filter(|&k2| k2 < tile.members.len()) };
+                let k2 = if cmd == command::TAB_MOVE_EARLIER {
+                    k.checked_sub(1)
+                } else {
+                    Some(k + 1).filter(|&k2| k2 < tile.members.len())
+                };
                 let Some(k2) = k2 else {
                     return;
                 };
@@ -355,14 +438,19 @@ impl<H: Host> Stage<H> {
                 tile.active = 0;
                 let width = s.columns[c].width;
                 for (k, m) in rest.into_iter().enumerate() {
-                    s.columns.insert(c + 1 + k, Col { width, tiles: vec![TileRec::one(m)] });
+                    s.columns.insert(
+                        c + 1 + k,
+                        Col {
+                            width,
+                            tiles: vec![TileRec::one(m)],
+                        },
+                    );
                 }
             }
             _ => return,
         }
         s.focus = Some(row);
         self.arrange_ws(ws);
-        // The member that had the keyboard keeps it, shown, its column in view.
         match self.target_of(row) {
             Some(to) => self.set_focus(to, true),
             None => {
@@ -382,30 +470,65 @@ impl<H: Host> Stage<H> {
         if !matches!(cmd, command::TAB_GROUP | command::TAB_ADD) {
             return false;
         }
-        let refuse = |s: &mut Self, reason: &str| s.send_ui(lince_wire::UiEvent::CommandRefused { command: cmd, reason: reason.into() });
-        let strip = self.canvas_view(self.seat.output).map(|v| self.shell.views[v as usize].workspace).and_then(|ws| self.shell.tiling.strips.get(&ws)).filter(|s| s.mode != TileMode::Off);
+        let refuse = |s: &mut Self, reason: &str| {
+            s.send_ui(lince_wire::UiEvent::CommandRefused {
+                command: cmd,
+                reason: reason.into(),
+            })
+        };
+        let strip = self
+            .canvas_view(self.seat.output)
+            .map(|v| self.shell.views[v as usize].workspace)
+            .and_then(|ws| self.shell.tiling.strips.get(&ws))
+            .filter(|s| s.mode != TileMode::Off);
         let Some(s) = strip else {
-            refuse(self, "Compact presentation is available while the workspace is tiled.");
+            refuse(
+                self,
+                "Compact presentation is available while the workspace is tiled.",
+            );
             return true;
         };
-        let chosen: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| s.find(r).is_some()).collect();
-        let target = self.focus_row().filter(|&r| s.find(r).is_some()).or_else(|| chosen.first().copied());
+        let chosen: Vec<Row> = self
+            .seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .filter(|&r| s.find(r).is_some())
+            .collect();
+        let target = self
+            .focus_row()
+            .filter(|&r| s.find(r).is_some())
+            .or_else(|| chosen.first().copied());
         let Some((target, (c, t))) = target.and_then(|r| s.find(r).map(|at| (r, at))) else {
-            refuse(self, "Choose an eligible non-floating item outside a compact group.");
+            refuse(
+                self,
+                "Choose an eligible non-floating item outside a compact group.",
+            );
             return true;
         };
         let grouped = s.columns[c].tiles[t].members.len() > 1;
         if cmd == command::TAB_GROUP && grouped {
-            refuse(self, "Choose an eligible non-floating item outside a compact group.");
+            refuse(
+                self,
+                "Choose an eligible non-floating item outside a compact group.",
+            );
             return true;
         }
         if cmd == command::TAB_ADD && !grouped {
             refuse(self, "The original item is no longer in a compact group.");
             return true;
         }
-        let members: Vec<Placed> = chosen.into_iter().filter(|&r| r != target && !s.columns[c].tiles[t].members.contains(&r)).filter_map(|r| self.placed(r)).collect();
+        let members: Vec<Placed> = chosen
+            .into_iter()
+            .filter(|&r| r != target && !s.columns[c].tiles[t].members.contains(&r))
+            .filter_map(|r| self.placed(r))
+            .collect();
         let (Some(into), false) = (self.placed(target), members.is_empty()) else {
-            refuse(self, "Select the other tiled items of this workspace to put in the group.");
+            refuse(
+                self,
+                "Select the other tiled items of this workspace to put in the group.",
+            );
             return true;
         };
         self.join_tile(&members, into);
@@ -422,8 +545,18 @@ impl<H: Host> Stage<H> {
             return;
         };
         let ws = self.shell.placements.workspace[target as usize];
-        let rows: Vec<Row> = members.iter().filter_map(|&m| self.placed_row(m)).filter(|&r| r != target).collect();
-        let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.mode != TileMode::Off && s.find(target).is_some()) else {
+        let rows: Vec<Row> = members
+            .iter()
+            .filter_map(|&m| self.placed_row(m))
+            .filter(|&r| r != target)
+            .collect();
+        let Some(s) = self
+            .shell
+            .tiling
+            .strips
+            .get_mut(&ws)
+            .filter(|s| s.mode != TileMode::Off && s.find(target).is_some())
+        else {
             self.counters.requests_ignored += 1;
             return;
         };

@@ -24,30 +24,50 @@ pub(super) struct State {
 }
 
 fn pin(p: &Pin) -> view::Pin {
-    view::Pin { document: p.document.as_str().into(), part: p.part.as_str().into(), revision: p.revision.as_str().into() }
+    view::Pin {
+        document: p.document.as_str().into(),
+        part: p.part.as_str().into(),
+        revision: p.revision.as_str().into(),
+    }
 }
 
 fn kind(k: &DefinitionKind) -> view::Kind {
     match k {
         DefinitionKind::Part => view::Kind::Part,
-        DefinitionKind::Material { grade } => view::Kind::Material { grade: grade.as_str().into() },
-        DefinitionKind::Unit { symbol } => view::Kind::Unit { symbol: symbol.as_str().into() },
+        DefinitionKind::Material { grade } => view::Kind::Material {
+            grade: grade.as_str().into(),
+        },
+        DefinitionKind::Unit { symbol } => view::Kind::Unit {
+            symbol: symbol.as_str().into(),
+        },
     }
 }
 
 /// The document's definitions with their pins, in its order: what "Inspect" counts through.
 fn locals(scene: &Scene) -> Vec<(&str, Pin)> {
-    scene.parts.iter().filter_map(|p| Some((p.name.as_str(), p.pin(&scene.document).ok()?))).collect()
+    scene
+        .parts
+        .iter()
+        .filter_map(|p| Some((p.name.as_str(), p.pin(&scene.document).ok()?)))
+        .collect()
 }
 
 /// The section as shown.
 pub(super) fn view(s: &Session) -> view::View {
-    let Some(scene) = &s.scene else { return view::View::default() };
+    let Some(scene) = &s.scene else {
+        return view::View::default();
+    };
     let state = &s.library;
     let source = state.source.as_ref().map(|c| view::Source {
         document: c.document.as_str().into(),
         revision: c.revision.as_str().into(),
-        available: c.available().map(|row| view::Entry { name: row.name.as_deref().unwrap_or_default().into(), pin: pin(&row.pin) }).collect(),
+        available: c
+            .available()
+            .map(|row| view::Entry {
+                name: row.name.as_deref().unwrap_or_default().into(),
+                pin: pin(&row.pin),
+            })
+            .collect(),
     });
     let review = state.reviewed.as_ref().map(|(_, r)| view::Review {
         items: r
@@ -60,7 +80,9 @@ pub(super) fn view(s: &Session) -> view::View {
                 status: match &i.status {
                     Status::BringIn => view::Status::BringIn,
                     Status::Reuse => view::Status::Reuse,
-                    Status::Unavailable(reason) => view::Status::Unavailable(reason.as_str().into()),
+                    Status::Unavailable(reason) => {
+                        view::Status::Unavailable(reason.as_str().into())
+                    }
                 },
                 conflicts: i.conflicts.iter().map(pin).collect(),
             })
@@ -68,16 +90,43 @@ pub(super) fn view(s: &Session) -> view::View {
         complete: r.complete(),
         applied: state.applied,
     });
-    let local = locals(scene).into_iter().map(|(name, p)| view::Entry { name: name.into(), pin: pin(&p) }).collect();
-    let inspected = state.local.as_ref().and_then(|p| scene.definition(p).map(|d| (p, d))).map(|(p, d)| view::Inspected {
-        name: d.name.as_str().into(),
-        kind: kind(&d.intrinsic),
-        pin: pin(p),
-        requires: d.requires.iter().filter_map(|dep| scene.definition(dep).map(|child| (child.name.as_str().into(), kind(&child.intrinsic), pin(dep)))).collect(),
-        can_require: s.selected.as_ref().and_then(|h| scene.slot(h)).is_some_and(|slot| slot.source.is_none() && slot.pin(&scene.document) != *p),
-        local_only: d.local_only,
-    });
-    view::View { source, review, local, inspected }
+    let local = locals(scene)
+        .into_iter()
+        .map(|(name, p)| view::Entry {
+            name: name.into(),
+            pin: pin(&p),
+        })
+        .collect();
+    let inspected = state
+        .local
+        .as_ref()
+        .and_then(|p| scene.definition(p).map(|d| (p, d)))
+        .map(|(p, d)| view::Inspected {
+            name: d.name.as_str().into(),
+            kind: kind(&d.intrinsic),
+            pin: pin(p),
+            requires: d
+                .requires
+                .iter()
+                .filter_map(|dep| {
+                    scene
+                        .definition(dep)
+                        .map(|child| (child.name.as_str().into(), kind(&child.intrinsic), pin(dep)))
+                })
+                .collect(),
+            can_require: s
+                .selected
+                .as_ref()
+                .and_then(|h| scene.slot(h))
+                .is_some_and(|slot| slot.source.is_none() && slot.pin(&scene.document) != *p),
+            local_only: d.local_only,
+        });
+    view::View {
+        source,
+        review,
+        local,
+        inspected,
+    }
 }
 
 fn forget_source(state: &mut State) {
@@ -86,20 +135,29 @@ fn forget_source(state: &mut State) {
     state.applied = false;
 }
 
-pub(super) fn run(s: &mut Session, action: &view::Action, folder: Option<Folder>) -> Result<String, String> {
+pub(super) fn run(
+    s: &mut Session,
+    action: &view::Action,
+    folder: Option<Folder>,
+) -> Result<String, String> {
     let scene = s.scene.as_mut().ok_or(view::NO_DESTINATION)?;
     match action {
         view::Action::Browse => {
             forget_source(&mut s.library);
             let folder = folder.ok_or(NO_FOLDER)?;
-            let source = Catalog::open(&folder.path).map_err(|e| view::source_unavailable(&e.to_string()))?;
+            let source = Catalog::open(&folder.path)
+                .map_err(|e| view::source_unavailable(&e.to_string()))?;
             let count = source.available().count();
             s.library.source = Some(source);
             Ok(view::choose(count))
         }
         view::Action::Review(place) => {
             let source = s.library.source.as_ref().ok_or(view::BROWSE_FIRST)?;
-            let chosen = source.available().nth(*place).map(|row| row.pin.clone()).ok_or(view::NO_DEFINITION)?;
+            let chosen = source
+                .available()
+                .nth(*place)
+                .map(|row| row.pin.clone())
+                .ok_or(view::NO_DEFINITION)?;
             let review = match source.preview(&chosen, scene) {
                 Ok(review) => review,
                 Err(e) => {
@@ -110,7 +168,12 @@ pub(super) fn run(s: &mut Session, action: &view::Action, folder: Option<Folder>
             let complete = review.complete();
             s.library.reviewed = Some((chosen, review));
             s.library.applied = false;
-            Ok(if complete { view::REVIEW } else { view::REVIEW_INCOMPLETE }.into())
+            Ok(if complete {
+                view::REVIEW
+            } else {
+                view::REVIEW_INCOMPLETE
+            }
+            .into())
         }
         view::Action::Import => {
             let source = s.library.source.as_ref().ok_or(view::BROWSE_FIRST)?;
@@ -132,7 +195,11 @@ pub(super) fn run(s: &mut Session, action: &view::Action, folder: Option<Folder>
             Ok(view::imported(count, reused))
         }
         view::Action::Inspect(place) => {
-            let chosen = locals(scene).into_iter().nth(*place).map(|(_, p)| p).ok_or(view::NO_DEFINITION)?;
+            let chosen = locals(scene)
+                .into_iter()
+                .nth(*place)
+                .map(|(_, p)| p)
+                .ok_or(view::NO_DEFINITION)?;
             s.library.local = Some(chosen);
             Ok(view::INSPECTING.into())
         }
@@ -145,7 +212,10 @@ pub(super) fn run(s: &mut Session, action: &view::Action, folder: Option<Folder>
                     view::PLACED
                 }
                 view::Action::Require => {
-                    scene.require_definition(s.selected.as_ref().ok_or(view::SELECT_FIRST)?, chosen)?;
+                    scene.require_definition(
+                        s.selected.as_ref().ok_or(view::SELECT_FIRST)?,
+                        chosen,
+                    )?;
                     view::REQUIRED
                 }
                 view::Action::SetLocalOnly(local) => {

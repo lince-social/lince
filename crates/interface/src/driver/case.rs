@@ -49,7 +49,12 @@ pub struct Target {
 
 impl fmt::Display for Target {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} “{}”", self.role.map_or("control", role_word), self.name)?;
+        write!(
+            f,
+            "{} “{}”",
+            self.role.map_or("control", role_word),
+            self.name
+        )?;
         if let Some(n) = self.nth {
             write!(f, " #{n}")?;
         }
@@ -226,10 +231,18 @@ pub struct Fixture {
 #[derive(Clone, Debug, PartialEq)]
 pub enum KarmaFixture {
     /// `rule "slug" "Name" "Condition" "Threshold" "Consequence"`.
-    Rule { slug: String, name: String, fields: [String; 3] },
+    Rule {
+        slug: String,
+        name: String,
+        fields: [String; 3],
+    },
     /// `frequency "slug" "Name" "Cadence"`: beating from the program's start (a cadence such as
     /// `1 day`, as the Frequency Castle's form takes it).
-    Frequency { slug: String, name: String, cadence: String },
+    Frequency {
+        slug: String,
+        name: String,
+        cadence: String,
+    },
 }
 
 /// A step with where it is written.
@@ -328,12 +341,16 @@ impl Reader {
 
     fn number<T: std::str::FromStr>(&mut self, what: &str) -> Result<T, String> {
         let w = self.bare(what)?;
-        w.parse().map_err(|_| format!("{what}: {w} is not a number"))
+        w.parse()
+            .map_err(|_| format!("{what}: {w} is not a number"))
     }
 
     /// Takes the next word when it is this bare word.
     fn word(&mut self, word: &str) -> bool {
-        let is = self.words.front().is_some_and(|(w, quoted)| !quoted && w == word);
+        let is = self
+            .words
+            .front()
+            .is_some_and(|(w, quoted)| !quoted && w == word);
         if is {
             self.words.pop_front();
         }
@@ -351,7 +368,12 @@ impl Reader {
         let word = self.bare("a role (button, field, combo, label, …)")?;
         let role = role_of(&word).ok_or_else(|| format!("{word} is not a role: use button, field, combo, label, group, check, list, row, image, slider, dialog, tabs, tab, window or any"))?;
         let name = self.text("the control's name")?;
-        let mut target = Target { role, name, nth: None, within: None };
+        let mut target = Target {
+            role,
+            name,
+            nth: None,
+            within: None,
+        };
         if let Some((w, false)) = self.words.front()
             && let Some(n) = w.strip_prefix('#')
         {
@@ -369,7 +391,9 @@ impl Reader {
     }
 
     fn state(&mut self) -> Result<State, String> {
-        let Some((word, false)) = self.words.front().cloned() else { return Ok(State::Shown) };
+        let Some((word, false)) = self.words.front().cloned() else {
+            return Ok(State::Shown);
+        };
         self.words.pop_front();
         Ok(match word.as_str() {
             "shown" => State::Shown,
@@ -389,46 +413,105 @@ impl Reader {
             "painted" => State::Painted,
             "count" => State::Count(self.number("a count")?),
             "box" => {
-                let b = [self.number("x")?, self.number("y")?, self.number("the width")?, self.number("the height")?];
-                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                let b = [
+                    self.number("x")?,
+                    self.number("y")?,
+                    self.number("the width")?,
+                    self.number("the height")?,
+                ];
+                let within = if self.word("within") {
+                    self.number("the tolerance")?
+                } else {
+                    0.5
+                };
                 State::Box(b, within)
             }
             "left" | "top" | "width" | "height" => {
-                let which = ["left", "top", "width", "height"].iter().position(|w| *w == word).unwrap_or(0);
+                let which = ["left", "top", "width", "height"]
+                    .iter()
+                    .position(|w| *w == word)
+                    .unwrap_or(0);
                 let value = self.number("logical px")?;
-                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                let within = if self.word("within") {
+                    self.number("the tolerance")?
+                } else {
+                    0.5
+                };
                 State::Measure(which, value, within)
             }
             "above" => {
                 let other = self.target()?;
-                let gap = if self.word("gap") { self.number("the gap")? } else { 0.0 };
-                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                let gap = if self.word("gap") {
+                    self.number("the gap")?
+                } else {
+                    0.0
+                };
+                let within = if self.word("within") {
+                    self.number("the tolerance")?
+                } else {
+                    0.5
+                };
                 State::Above(other, gap, within)
             }
-            other => return Err(format!("{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N")),
+            other => {
+                return Err(format!(
+                    "{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N"
+                ));
+            }
         })
     }
 }
 
 fn size(text: &str) -> Result<[u32; 2], String> {
     let (w, h) = text.split_once('x').ok_or("the output is written WxH")?;
-    let n = |s: &str| s.parse::<u32>().ok().filter(|n| (64..=16_384).contains(n)).ok_or_else(|| format!("{s} is not an output size (64 to 16384)"));
+    let n = |s: &str| {
+        s.parse::<u32>()
+            .ok()
+            .filter(|n| (64..=16_384).contains(n))
+            .ok_or_else(|| format!("{s} is not an output size (64 to 16384)"))
+    };
     Ok([n(w)?, n(h)?])
 }
 
 /// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
-    let stem = Path::new(path).file_stem().map_or_else(|| "case".to_string(), |s| s.to_string_lossy().into_owned());
-    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), karma: Vec::new(), steps: Vec::new(), go_on: false };
+    let stem = Path::new(path)
+        .file_stem()
+        .map_or_else(|| "case".to_string(), |s| s.to_string_lossy().into_owned());
+    let mut case = Case {
+        name: stem,
+        path: path.to_string(),
+        covers: Vec::new(),
+        tags: Vec::new(),
+        size: [1_600, 900],
+        scale: 1.0,
+        timeout: 5.0,
+        records: Vec::new(),
+        karma: Vec::new(),
+        steps: Vec::new(),
+        go_on: false,
+    };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
         let at = |e: String| format!("{path}:{line}: {e}");
-        let mut r = Reader { words: words(raw).map_err(at)?.into() };
-        let Some((verb, quoted)) = r.words.pop_front() else { continue };
+        let mut r = Reader {
+            words: words(raw).map_err(at)?.into(),
+        };
+        let Some((verb, quoted)) = r.words.pop_front() else {
+            continue;
+        };
         if quoted {
-            return Err(at(format!("a line starts with a step's word, not the text \"{verb}\"")));
+            return Err(at(format!(
+                "a line starts with a step's word, not the text \"{verb}\""
+            )));
         }
-        let head = |case: &Case| if case.steps.is_empty() { Ok(()) } else { Err(format!("{verb} belongs before the first step")) };
+        let head = |case: &Case| {
+            if case.steps.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("{verb} belongs before the first step"))
+            }
+        };
         let step = match verb.as_str() {
             "case" => {
                 head(&case).map_err(at)?;
@@ -478,16 +561,34 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     Some((_, true)) => r.text("the Record's body").map_err(at)?,
                     _ => String::new(),
                 };
-                let slug = if r.word("slug") { Some(r.text("the Record's slug").map_err(at)?) } else { None };
-                let quantity = if r.word("quantity") { r.number::<f64>("the quantity").map_err(at)? } else { 0.0 };
-                case.records.push(Fixture { kind, title, body, slug, quantity });
+                let slug = if r.word("slug") {
+                    Some(r.text("the Record's slug").map_err(at)?)
+                } else {
+                    None
+                };
+                let quantity = if r.word("quantity") {
+                    r.number::<f64>("the quantity").map_err(at)?
+                } else {
+                    0.0
+                };
+                case.records.push(Fixture {
+                    kind,
+                    title,
+                    body,
+                    slug,
+                    quantity,
+                });
                 None
             }
             "rule" => {
                 head(&case).map_err(at)?;
                 let slug = r.text("the rule's slug").map_err(at)?;
                 let name = r.text("the rule's name").map_err(at)?;
-                let fields = [r.text("its condition").map_err(at)?, r.text("its threshold").map_err(at)?, r.text("its consequence").map_err(at)?];
+                let fields = [
+                    r.text("its condition").map_err(at)?,
+                    r.text("its threshold").map_err(at)?,
+                    r.text("its consequence").map_err(at)?,
+                ];
                 case.karma.push(KarmaFixture::Rule { slug, name, fields });
                 None
             }
@@ -496,7 +597,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 let slug = r.text("the frequency's slug").map_err(at)?;
                 let name = r.text("the frequency's name").map_err(at)?;
                 let cadence = r.text("its cadence, such as \"1 day\"").map_err(at)?;
-                case.karma.push(KarmaFixture::Frequency { slug, name, cadence });
+                case.karma.push(KarmaFixture::Frequency {
+                    slug,
+                    name,
+                    cadence,
+                });
                 None
             }
             "click" => Some(Step::Click(r.target().map_err(at)?, false)),
@@ -504,7 +609,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             "hover" => Some(Step::Hover(r.target().map_err(at)?)),
             "drag" => {
                 let target = r.target().map_err(at)?;
-                let from = if r.word("from") { Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?]) } else { None };
+                let from = if r.word("from") {
+                    Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?])
+                } else {
+                    None
+                };
                 let mut path = Vec::new();
                 while r.word("to") {
                     path.push([r.number("x").map_err(at)?, r.number("y").map_err(at)?]);
@@ -516,16 +625,25 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "wheel" => {
                 let target = r.target().map_err(at)?;
-                let point = if r.word("at") { Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?]) } else { None };
+                let point = if r.word("at") {
+                    Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?])
+                } else {
+                    None
+                };
                 let steps: f32 = r.number("the wheel's steps").map_err(at)?;
                 if !steps.is_finite() || steps.abs() > 1_000.0 {
                     return Err(at("wheel: between -1000 and 1000 steps".into()));
                 }
                 Some(Step::Wheel(target, point, steps))
             }
-            "key" => Some(Step::Key(r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?)),
+            "key" => Some(Step::Key(
+                r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?,
+            )),
             "type" => Some(Step::Type(r.text("the text to type").map_err(at)?)),
-            "choose" => Some(Step::Choose(r.target().map_err(at)?, r.text("the choice").map_err(at)?)),
+            "choose" => Some(Step::Choose(
+                r.target().map_err(at)?,
+                r.text("the choice").map_err(at)?,
+            )),
             "expect" => {
                 let target = r.target().map_err(at)?;
                 Some(Step::Expect(target, r.state().map_err(at)?))
@@ -539,12 +657,24 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                     }
                     "gone" => Some(Step::Gone(r.target().map_err(at)?)),
                     "rest" => Some(Step::Rest),
-                    other => return Err(at(format!("wait {other}: use wait for, wait gone or wait rest"))),
+                    other => {
+                        return Err(at(format!(
+                            "wait {other}: use wait for, wait gone or wait rest"
+                        )));
+                    }
                 }
             }
-            "sleep" => Some(Step::Sleep(r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0))),
-            "settle" => Some(Step::Settle(if r.words.is_empty() { 3.0 } else { r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 120.0) })),
-            "place" => Some(Step::Place(r.text("the store's name of a kind").map_err(at)?)),
+            "sleep" => Some(Step::Sleep(
+                r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0),
+            )),
+            "settle" => Some(Step::Settle(if r.words.is_empty() {
+                3.0
+            } else {
+                r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 120.0)
+            })),
+            "place" => Some(Step::Place(
+                r.text("the store's name of a kind").map_err(at)?,
+            )),
             "emit" => {
                 let name = r.text("the event's name").map_err(at)?;
                 let payload = if r.word("item") {
@@ -558,23 +688,42 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 };
                 Some(Step::Emit(name, payload))
             }
-            "retitle" => Some(Step::Retitle(r.text("the Record's title").map_err(at)?, r.text("its new title").map_err(at)?)),
+            "retitle" => Some(Step::Retitle(
+                r.text("the Record's title").map_err(at)?,
+                r.text("its new title").map_err(at)?,
+            )),
             "create" => {
                 let title = r.text("the Record's title").map_err(at)?;
                 let body = match r.words.front() {
                     Some((_, true)) => r.text("the Record's body").map_err(at)?,
                     _ => String::new(),
                 };
-                let quantity = if r.word("quantity") { Some(r.number::<f64>("the quantity").map_err(at)?) } else { None };
+                let quantity = if r.word("quantity") {
+                    Some(r.number::<f64>("the quantity").map_err(at)?)
+                } else {
+                    None
+                };
                 Some(Step::Create(title, body, quantity))
             }
-            "command" => Some(Step::Command(r.text("the command's path, such as \"/edit/toggle\"").map_err(at)?)),
-            "drop" => Some(Step::Drop(r.text("the data's type, such as \"text/uri-list\"").map_err(at)?, r.text("the data").map_err(at)?)),
+            "command" => Some(Step::Command(
+                r.text("the command's path, such as \"/edit/toggle\"")
+                    .map_err(at)?,
+            )),
+            "drop" => Some(Step::Drop(
+                r.text("the data's type, such as \"text/uri-list\"")
+                    .map_err(at)?,
+                r.text("the data").map_err(at)?,
+            )),
             "usable" => {
                 if r.word("all") {
                     Some(Step::Usable(None))
                 } else {
-                    Some(Step::Usable(Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?, r.number("the width").map_err(at)?, r.number("the height").map_err(at)?])))
+                    Some(Step::Usable(Some([
+                        r.number("x").map_err(at)?,
+                        r.number("y").map_err(at)?,
+                        r.number("the width").map_err(at)?,
+                        r.number("the height").map_err(at)?,
+                    ])))
                 }
             }
             "edit" => match r.bare("on or off").map_err(at)?.as_str() {
@@ -584,7 +733,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             },
             "camera" => {
                 let centre = [r.number("x").map_err(at)?, r.number("y").map_err(at)?];
-                let zoom = if r.word("zoom") { r.number::<f64>("the zoom").map_err(at)? } else { 1.0 };
+                let zoom = if r.word("zoom") {
+                    r.number::<f64>("the zoom").map_err(at)?
+                } else {
+                    1.0
+                };
                 if !(zoom > 0.0 && zoom.is_finite()) {
                     return Err(at("the zoom is above 0".into()));
                 }
@@ -592,7 +745,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
             }
             "snapshot" => {
                 let name = r.text("the picture's name").map_err(at)?;
-                if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                if name.is_empty()
+                    || !name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                {
                     return Err(at("a picture's name is letters, digits, - and _".into()));
                 }
                 Some(Step::Snapshot(name))
@@ -604,7 +761,10 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 let (mut budget, mut limit) = (20.0, 8_192);
                 loop {
                     if r.word("budget") {
-                        budget = r.number::<f64>("milliseconds").map_err(at)?.clamp(1.0, 1_000.0);
+                        budget = r
+                            .number::<f64>("milliseconds")
+                            .map_err(at)?
+                            .clamp(1.0, 1_000.0);
                     } else if r.word("limit") {
                         limit = r.number::<usize>("a count").map_err(at)?.clamp(1, 32_768);
                     } else {
@@ -618,7 +778,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
         };
         r.done().map_err(at)?;
         if let Some(step) = step {
-            case.steps.push(Line { line, text: raw.trim().to_string(), step });
+            case.steps.push(Line {
+                line,
+                text: raw.trim().to_string(),
+                step,
+            });
         }
     }
     if case.steps.is_empty() {
@@ -644,49 +808,176 @@ mod tests {
             "# A sample.\ncase sample\ncovers one two\noutput 360x640 scale 1.25\nrecord plain \"A \\\"quoted\\\" title\"\n\nclick button \"Add a condition\"\nwait for combo \"Condition\" #2 in \"Protein Castle\" value \"Kind\"\nexpect group \"Edit panel\" above group \"Controls\" gap 8 within 0.1\nkey Shift+Tab\nemit \"edit-query\" item \"Relation Castle\"\nwait gone button \"Kind\"\n",
         )
         .expect("the case reads");
-        assert_eq!((case.name.as_str(), case.size, case.scale), ("sample", [360, 640], 1.25));
+        assert_eq!(
+            (case.name.as_str(), case.size, case.scale),
+            ("sample", [360, 640], 1.25)
+        );
         assert_eq!(case.covers, ["one", "two"]);
-        assert_eq!(case.records, [Fixture { kind: "plain".into(), title: "A \"quoted\" title".into(), body: String::new(), slug: None, quantity: 0.0 }]);
-        let button = |name: &str| Target { role: Some(Role::Button), name: name.into(), nth: None, within: None };
-        assert_eq!(case.steps[0].step, Step::Click(button("Add a condition"), false));
+        assert_eq!(
+            case.records,
+            [Fixture {
+                kind: "plain".into(),
+                title: "A \"quoted\" title".into(),
+                body: String::new(),
+                slug: None,
+                quantity: 0.0
+            }]
+        );
+        let button = |name: &str| Target {
+            role: Some(Role::Button),
+            name: name.into(),
+            nth: None,
+            within: None,
+        };
+        assert_eq!(
+            case.steps[0].step,
+            Step::Click(button("Add a condition"), false)
+        );
         assert_eq!(case.steps[0].line, 7);
-        assert_eq!(case.steps[1].step, Step::Expect(Target { role: Some(Role::ComboBox), name: "Condition".into(), nth: Some(2), within: Some("Protein Castle".into()) }, State::Value("Kind".into())));
-        let group = |name: &str| Target { role: Some(Role::Group), name: name.into(), nth: None, within: None };
-        assert_eq!(case.steps[2].step, Step::Expect(group("Edit panel"), State::Above(group("Controls"), 8.0, 0.1)));
+        assert_eq!(
+            case.steps[1].step,
+            Step::Expect(
+                Target {
+                    role: Some(Role::ComboBox),
+                    name: "Condition".into(),
+                    nth: Some(2),
+                    within: Some("Protein Castle".into())
+                },
+                State::Value("Kind".into())
+            )
+        );
+        let group = |name: &str| Target {
+            role: Some(Role::Group),
+            name: name.into(),
+            nth: None,
+            within: None,
+        };
+        assert_eq!(
+            case.steps[2].step,
+            Step::Expect(
+                group("Edit panel"),
+                State::Above(group("Controls"), 8.0, 0.1)
+            )
+        );
         assert_eq!(case.steps[3].step, Step::Key("Shift+Tab".into()));
-        assert_eq!(case.steps[4].step, Step::Emit("edit-query".into(), Payload::Item("Relation Castle".into())));
+        assert_eq!(
+            case.steps[4].step,
+            Step::Emit("edit-query".into(), Payload::Item("Relation Castle".into()))
+        );
         assert_eq!(case.steps[5].step, Step::Gone(button("Kind")));
-        let renamed = parse("r.case", "retitle \"Lifecycle cedar\" \"Lifecycle cedar updated\"\n").expect("a retitle");
-        assert_eq!(renamed.steps[0].step, Step::Retitle("Lifecycle cedar".into(), "Lifecycle cedar updated".into()));
-        let measured = parse("m.case", "expect group \"Edit panel\" width 420 within 0.1\n").expect("a measure");
-        assert_eq!(measured.steps[0].step, Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1)));
-        let moved = parse("o.case", "wait for label \"Assistant request status\" in \"Fiotes\" other \"\"\n").expect("another text");
-        assert_eq!(moved.steps[0].step, Step::Expect(Target { role: Some(Role::Label), name: "Assistant request status".into(), nth: None, within: Some("Fiotes".into()) }, State::Other(String::new())));
-        let dragged = parse("d.case", "drag group \"Drawing surface\" from 68 80 to 128 130 to 568 100\n").expect("a drag");
-        assert_eq!(dragged.steps[0].step, Step::Drag(group("Drawing surface"), Some([68.0, 80.0]), vec![[128.0, 130.0], [568.0, 100.0]]));
-        assert!(parse("d.case", "drag group \"Drawing surface\"\n").is_err(), "a drag goes somewhere");
-        let wheeled = parse("w.case", "wheel group \"Edit panel\" 12\nwheel group \"Edit panel\" at 410 600 -3\n").expect("a wheel");
-        assert_eq!(wheeled.steps[0].step, Step::Wheel(group("Edit panel"), None, 12.0));
-        assert_eq!(wheeled.steps[1].step, Step::Wheel(group("Edit panel"), Some([410.0, 600.0]), -3.0));
-        let room = parse("s.case", "record plain \"Room\" slug \"room\" quantity 3\nkey Tab\n").expect("a slug and a quantity");
-        assert_eq!(room.records, [Fixture { kind: "plain".into(), title: "Room".into(), body: String::new(), slug: Some("room".into()), quantity: 3.0 }]);
+        let renamed = parse(
+            "r.case",
+            "retitle \"Lifecycle cedar\" \"Lifecycle cedar updated\"\n",
+        )
+        .expect("a retitle");
+        assert_eq!(
+            renamed.steps[0].step,
+            Step::Retitle("Lifecycle cedar".into(), "Lifecycle cedar updated".into())
+        );
+        let measured = parse(
+            "m.case",
+            "expect group \"Edit panel\" width 420 within 0.1\n",
+        )
+        .expect("a measure");
+        assert_eq!(
+            measured.steps[0].step,
+            Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1))
+        );
+        let moved = parse(
+            "o.case",
+            "wait for label \"Assistant request status\" in \"Fiotes\" other \"\"\n",
+        )
+        .expect("another text");
+        assert_eq!(
+            moved.steps[0].step,
+            Step::Expect(
+                Target {
+                    role: Some(Role::Label),
+                    name: "Assistant request status".into(),
+                    nth: None,
+                    within: Some("Fiotes".into())
+                },
+                State::Other(String::new())
+            )
+        );
+        let dragged = parse(
+            "d.case",
+            "drag group \"Drawing surface\" from 68 80 to 128 130 to 568 100\n",
+        )
+        .expect("a drag");
+        assert_eq!(
+            dragged.steps[0].step,
+            Step::Drag(
+                group("Drawing surface"),
+                Some([68.0, 80.0]),
+                vec![[128.0, 130.0], [568.0, 100.0]]
+            )
+        );
+        assert!(
+            parse("d.case", "drag group \"Drawing surface\"\n").is_err(),
+            "a drag goes somewhere"
+        );
+        let wheeled = parse(
+            "w.case",
+            "wheel group \"Edit panel\" 12\nwheel group \"Edit panel\" at 410 600 -3\n",
+        )
+        .expect("a wheel");
+        assert_eq!(
+            wheeled.steps[0].step,
+            Step::Wheel(group("Edit panel"), None, 12.0)
+        );
+        assert_eq!(
+            wheeled.steps[1].step,
+            Step::Wheel(group("Edit panel"), Some([410.0, 600.0]), -3.0)
+        );
+        let room = parse(
+            "s.case",
+            "record plain \"Room\" slug \"room\" quantity 3\nkey Tab\n",
+        )
+        .expect("a slug and a quantity");
+        assert_eq!(
+            room.records,
+            [Fixture {
+                kind: "plain".into(),
+                title: "Room".into(),
+                body: String::new(),
+                slug: Some("room".into()),
+                quantity: 3.0
+            }]
+        );
         let karma = parse("k.case", "rule \"tidy\" \"Tidy\" \"@room\" \">0\" \"@room = -1\"\nfrequency \"daily\" \"Daily\" \"1 day\"\nkey Tab\n").expect("a rule and a frequency");
         assert_eq!(
             karma.karma,
-            [KarmaFixture::Rule { slug: "tidy".into(), name: "Tidy".into(), fields: ["@room".into(), ">0".into(), "@room = -1".into()] }, KarmaFixture::Frequency { slug: "daily".into(), name: "Daily".into(), cadence: "1 day".into() }]
+            [
+                KarmaFixture::Rule {
+                    slug: "tidy".into(),
+                    name: "Tidy".into(),
+                    fields: ["@room".into(), ">0".into(), "@room = -1".into()]
+                },
+                KarmaFixture::Frequency {
+                    slug: "daily".into(),
+                    name: "Daily".into(),
+                    cadence: "1 day".into()
+                }
+            ]
         );
     }
 
     #[test]
     fn a_wrong_line_is_named_with_its_file_and_line() {
-        let e = parse("x.case", "click button \"A\"\npress button \"B\"\n").expect_err("an unknown step");
+        let e = parse("x.case", "click button \"A\"\npress button \"B\"\n")
+            .expect_err("an unknown step");
         assert!(e.starts_with("x.case:2: press is not a step"), "{e}");
         let e = parse("x.case", "click knob \"A\"\n").expect_err("an unknown role");
         assert!(e.starts_with("x.case:1: knob is not a role"), "{e}");
         let e = parse("x.case", "click button \"A\nkey Tab\n").expect_err("an open text");
         assert!(e.contains("not closed"), "{e}");
-        let e = parse("x.case", "click button \"A\"\noutput 10x10\n").expect_err("the head after a step");
+        let e = parse("x.case", "click button \"A\"\noutput 10x10\n")
+            .expect_err("the head after a step");
         assert!(e.contains("before the first step"), "{e}");
-        assert!(parse("x.case", "# nothing\n").is_err(), "a case without steps");
+        assert!(
+            parse("x.case", "# nothing\n").is_err(),
+            "a case without steps"
+        );
     }
 }

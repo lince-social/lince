@@ -106,7 +106,11 @@ mod tests {
         assert_eq!(item.drawn_level(Lod::Summary), Lod::Proxy);
         item.summary_chunk = Some(Chunk::default());
         assert_eq!(item.drawn_level(Lod::Summary), Lod::Summary);
-        assert_eq!(item.drawn_level(Lod::Live), Lod::Summary, "Live chunks have not arrived: Summary until then");
+        assert_eq!(
+            item.drawn_level(Lod::Live),
+            Lod::Summary,
+            "Live chunks have not arrived: Summary until then"
+        );
         item.chunks.push(Chunk::default());
         assert_eq!(item.drawn_level(Lod::Live), Lod::Live);
         assert_eq!(item.drawn_level(Lod::Proxy), Lod::Proxy);
@@ -116,9 +120,24 @@ mod tests {
     #[test]
     fn spans_are_per_view() {
         let mut item = ItemContent::default();
-        item.set_span(Span { view: 0, first: 5, count: 1, level: Lod::Summary });
-        item.set_span(Span { view: 2, first: 9, count: 3, level: Lod::Live });
-        item.set_span(Span { view: 0, first: 6, count: 1, level: Lod::Summary });
+        item.set_span(Span {
+            view: 0,
+            first: 5,
+            count: 1,
+            level: Lod::Summary,
+        });
+        item.set_span(Span {
+            view: 2,
+            first: 9,
+            count: 3,
+            level: Lod::Live,
+        });
+        item.set_span(Span {
+            view: 0,
+            first: 6,
+            count: 1,
+            level: Lod::Summary,
+        });
         assert_eq!(item.spans.len(), 2);
         assert_eq!(item.span_for(0).unwrap().first, 6);
         item.clear_span(0);

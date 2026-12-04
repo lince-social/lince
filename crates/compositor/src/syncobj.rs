@@ -15,7 +15,9 @@ use smithay::reexports::wayland_protocols::wp::linux_drm_syncobj::v1::server::{
 };
 use smithay::reexports::wayland_server::backend::{ClientId as WlClientId, ObjectId};
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, Weak};
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, Weak,
+};
 use smithay::wayland::compositor::{self, BufferAssignment, Cacheable, HookId, SurfaceAttributes};
 use smithay::wayland::dmabuf::get_dmabuf;
 
@@ -60,8 +62,6 @@ impl Cacheable for SyncCached {
     }
 
     fn merge_into(self, into: &mut Self, _dh: &DisplayHandle) {
-        // The state merged into was never delivered (delivery takes the points out of the current
-        // state): if a newer commit replaces its buffer, that buffer is released unused.
         if self.acquire.is_some() || self.release.is_some() {
             if let Some(old) = into.release.take() {
                 into.unused.push(old.point);
@@ -77,7 +77,10 @@ impl SyncCached {
     /// Takes what the commit that just applied carries for the Stage.
     pub(crate) fn take_delivery(&mut self) -> (Option<ExplicitSync>, Vec<SyncPoint>) {
         let sync = match (self.acquire.take(), self.release.take()) {
-            (Some(a), Some(r)) => Some(ExplicitSync { acquire: a.point, release: r.point }),
+            (Some(a), Some(r)) => Some(ExplicitSync {
+                acquire: a.point,
+                release: r.point,
+            }),
             _ => None,
         };
         (sync, std::mem::take(&mut self.unused))
@@ -86,13 +89,20 @@ impl SyncCached {
 
 /// Whether a file descriptor is a DRM syncobj (the kernel names their files `syncobj_file`).
 fn is_syncobj(fd: &OwnedFd) -> bool {
-    std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())).is_ok_and(|p| p.as_os_str() == "anon_inode:syncobj_file")
+    std::fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+        .is_ok_and(|p| p.as_os_str() == "anon_inode:syncobj_file")
 }
 
 /// The protocol's rules, checked when the surface commits (before the state applies).
 fn check_commit(_: &mut State, _: &DisplayHandle, surface: &WlSurface) {
     compositor::with_states(surface, |states| {
-        let Some(sync_surface) = states.data_map.get::<SyncSurfaceCell>().and_then(|c| c.0.lock().ok()?.clone()) else { return };
+        let Some(sync_surface) = states
+            .data_map
+            .get::<SyncSurfaceCell>()
+            .and_then(|c| c.0.lock().ok()?.clone())
+        else {
+            return;
+        };
         let new_buffer = {
             let mut attrs = states.cached_state.get::<SurfaceAttributes>();
             match attrs.pending().buffer.as_ref() {
@@ -107,12 +117,20 @@ fn check_commit(_: &mut State, _: &DisplayHandle, surface: &WlSurface) {
             (None, None, None) => None,
             (_, _, None) => Some((E::NoBuffer, "timeline points without a new buffer")),
             (None, _, Some(_)) => Some((E::NoAcquirePoint, "a buffer without an acquire point")),
-            (Some(_), None, Some(_)) => Some((E::NoReleasePoint, "a buffer without a release point")),
+            (Some(_), None, Some(_)) => {
+                Some((E::NoReleasePoint, "a buffer without a release point"))
+            }
             (Some(a), Some(r), Some(b)) => {
                 if a.timeline == r.timeline && r.point.point <= a.point.point {
-                    Some((E::ConflictingPoints, "the release point is not after the acquire point on one timeline"))
+                    Some((
+                        E::ConflictingPoints,
+                        "the release point is not after the acquire point on one timeline",
+                    ))
                 } else if get_dmabuf(b).is_err() {
-                    Some((E::UnsupportedBuffer, "explicit synchronization needs a dmabuf buffer"))
+                    Some((
+                        E::UnsupportedBuffer,
+                        "explicit synchronization needs a dmabuf buffer",
+                    ))
                 } else {
                     None
                 }
@@ -125,26 +143,55 @@ fn check_commit(_: &mut State, _: &DisplayHandle, surface: &WlSurface) {
 }
 
 impl GlobalDispatch<WpLinuxDrmSyncobjManagerV1, SyncobjGlobal> for State {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, resource: New<WpLinuxDrmSyncobjManagerV1>, _: &SyncobjGlobal, init: &mut DataInit<'_, Self>) {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<WpLinuxDrmSyncobjManagerV1>,
+        _: &SyncobjGlobal,
+        init: &mut DataInit<'_, Self>,
+    ) {
         init.init(resource, ());
     }
 }
 
 impl Dispatch<WpLinuxDrmSyncobjManagerV1, ()> for State {
-    fn request(_: &mut Self, _: &Client, manager: &WpLinuxDrmSyncobjManagerV1, request: wp_linux_drm_syncobj_manager_v1::Request, _: &(), _: &DisplayHandle, init: &mut DataInit<'_, Self>) {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        manager: &WpLinuxDrmSyncobjManagerV1,
+        request: wp_linux_drm_syncobj_manager_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
         use wp_linux_drm_syncobj_manager_v1::Request as R;
         match request {
             R::GetSurface { id, surface } => {
                 let taken = compositor::with_states(&surface, |states| {
-                    states.data_map.insert_if_missing_threadsafe(SyncSurfaceCell::default);
-                    states.data_map.get::<SyncSurfaceCell>().is_some_and(|c| c.0.lock().is_ok_and(|g| g.as_ref().is_some_and(|s| s.is_alive())))
+                    states
+                        .data_map
+                        .insert_if_missing_threadsafe(SyncSurfaceCell::default);
+                    states.data_map.get::<SyncSurfaceCell>().is_some_and(|c| {
+                        c.0.lock()
+                            .is_ok_and(|g| g.as_ref().is_some_and(|s| s.is_alive()))
+                    })
                 });
                 if taken {
-                    manager.post_error(wp_linux_drm_syncobj_manager_v1::Error::SurfaceExists, "the surface already has a synchronization object");
+                    manager.post_error(
+                        wp_linux_drm_syncobj_manager_v1::Error::SurfaceExists,
+                        "the surface already has a synchronization object",
+                    );
                     return;
                 }
                 let hook = compositor::add_pre_commit_hook::<State, _>(&surface, check_commit);
-                let obj = init.init(id, SyncSurfaceData { surface: surface.downgrade(), hook: Mutex::new(Some(hook)) });
+                let obj = init.init(
+                    id,
+                    SyncSurfaceData {
+                        surface: surface.downgrade(),
+                        hook: Mutex::new(Some(hook)),
+                    },
+                );
                 compositor::with_states(&surface, |states| {
                     if let Some(c) = states.data_map.get::<SyncSurfaceCell>()
                         && let Ok(mut g) = c.0.lock()
@@ -155,7 +202,10 @@ impl Dispatch<WpLinuxDrmSyncobjManagerV1, ()> for State {
             }
             R::ImportTimeline { id, fd } => {
                 if !is_syncobj(&fd) {
-                    manager.post_error(wp_linux_drm_syncobj_manager_v1::Error::InvalidTimeline, "not a DRM syncobj");
+                    manager.post_error(
+                        wp_linux_drm_syncobj_manager_v1::Error::InvalidTimeline,
+                        "not a DRM syncobj",
+                    );
                     return;
                 }
                 init.init(id, TimelineData(Arc::new(fd)));
@@ -167,23 +217,59 @@ impl Dispatch<WpLinuxDrmSyncobjManagerV1, ()> for State {
 }
 
 impl Dispatch<WpLinuxDrmSyncobjTimelineV1, TimelineData> for State {
-    fn request(_: &mut Self, _: &Client, _: &WpLinuxDrmSyncobjTimelineV1, _: wp_linux_drm_syncobj_timeline_v1::Request, _: &TimelineData, _: &DisplayHandle, _: &mut DataInit<'_, Self>) {}
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WpLinuxDrmSyncobjTimelineV1,
+        _: wp_linux_drm_syncobj_timeline_v1::Request,
+        _: &TimelineData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
 }
 
 impl Dispatch<WpLinuxDrmSyncobjSurfaceV1, SyncSurfaceData> for State {
-    fn request(_: &mut Self, _: &Client, obj: &WpLinuxDrmSyncobjSurfaceV1, request: wp_linux_drm_syncobj_surface_v1::Request, data: &SyncSurfaceData, _: &DisplayHandle, _: &mut DataInit<'_, Self>) {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        obj: &WpLinuxDrmSyncobjSurfaceV1,
+        request: wp_linux_drm_syncobj_surface_v1::Request,
+        data: &SyncSurfaceData,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
         use wp_linux_drm_syncobj_surface_v1::Request as R;
         let (timeline, hi, lo, acquire) = match request {
-            R::SetAcquirePoint { timeline, point_hi, point_lo } => (timeline, point_hi, point_lo, true),
-            R::SetReleasePoint { timeline, point_hi, point_lo } => (timeline, point_hi, point_lo, false),
+            R::SetAcquirePoint {
+                timeline,
+                point_hi,
+                point_lo,
+            } => (timeline, point_hi, point_lo, true),
+            R::SetReleasePoint {
+                timeline,
+                point_hi,
+                point_lo,
+            } => (timeline, point_hi, point_lo, false),
             _ => return,
         };
         let Ok(surface) = data.surface.upgrade() else {
-            obj.post_error(wp_linux_drm_syncobj_surface_v1::Error::NoSurface, "the surface was destroyed");
+            obj.post_error(
+                wp_linux_drm_syncobj_surface_v1::Error::NoSurface,
+                "the surface was destroyed",
+            );
             return;
         };
-        let Some(fd) = timeline.data::<TimelineData>().map(|t| t.0.clone()) else { return };
-        let point = Point { point: SyncPoint { timeline: fd, point: (u64::from(hi) << 32) | u64::from(lo) }, timeline: timeline.id() };
+        let Some(fd) = timeline.data::<TimelineData>().map(|t| t.0.clone()) else {
+            return;
+        };
+        let point = Point {
+            point: SyncPoint {
+                timeline: fd,
+                point: (u64::from(hi) << 32) | u64::from(lo),
+            },
+            timeline: timeline.id(),
+        };
         compositor::with_states(&surface, |states| {
             let mut cached = states.cached_state.get::<SyncCached>();
             if acquire {
@@ -194,13 +280,19 @@ impl Dispatch<WpLinuxDrmSyncobjSurfaceV1, SyncSurfaceData> for State {
         });
     }
 
-    fn destroyed(_: &mut Self, _: WlClientId, _: &WpLinuxDrmSyncobjSurfaceV1, data: &SyncSurfaceData) {
-        let Ok(surface) = data.surface.upgrade() else { return };
+    fn destroyed(
+        _: &mut Self,
+        _: WlClientId,
+        _: &WpLinuxDrmSyncobjSurfaceV1,
+        data: &SyncSurfaceData,
+    ) {
+        let Ok(surface) = data.surface.upgrade() else {
+            return;
+        };
         if let Some(hook) = data.hook.lock().ok().and_then(|mut h| h.take()) {
             compositor::remove_pre_commit_hook(&surface, hook);
         }
         compositor::with_states(&surface, |states| {
-            // Points set since the last commit are dropped with the object.
             let mut cached = states.cached_state.get::<SyncCached>();
             let pending = cached.pending();
             pending.acquire = None;

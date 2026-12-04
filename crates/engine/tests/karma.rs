@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn engine, fn plain, fn append_updates_cache_and_is_idempotent.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

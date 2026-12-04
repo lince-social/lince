@@ -113,15 +113,34 @@ pub(crate) struct Kept {
 impl Kept {
     pub fn new(w: &mut World) -> Kept {
         let regions = [w.signal(Regions::default()), w.signal(Regions::default())];
-        Kept { list: w.signal(Rc::new(Vec::new())), placed: RefCell::new(Vec::new()), arranged: Cell::new(None), points: RefCell::new(Vec::new()), select: RefCell::new(None), regions, hovered: RefCell::new(None) }
+        Kept {
+            list: w.signal(Rc::new(Vec::new())),
+            placed: RefCell::new(Vec::new()),
+            arranged: Cell::new(None),
+            points: RefCell::new(Vec::new()),
+            select: RefCell::new(None),
+            regions,
+            hovered: RefCell::new(None),
+        }
     }
 
     /// The bands drawn in `layer` (0: the dial's, 1: the seam's), each with the points along it:
     /// with "Cards: on hover" (`on`) their hover regions follow, made again only when one has
     /// come, gone or moved four pixels.
-    pub fn set_regions(&self, w: &mut World, layer: usize, hits: &[(RowKey, Vec<[f32; 2]>)], on: bool) {
+    pub fn set_regions(
+        &self,
+        w: &mut World,
+        layer: usize,
+        hits: &[(RowKey, Vec<[f32; 2]>)],
+        on: bool,
+    ) {
         let new = if on { regions(hits) } else { Vec::new() };
-        let same = w.peek(self.regions[layer]).is_some_and(|old| old.len() == new.len() && old.iter().zip(&new).all(|(a, b)| a.0 == b.0 && (a.1[0] - b.1[0]).abs() < MOVED && (a.1[1] - b.1[1]).abs() < MOVED));
+        let same = w.peek(self.regions[layer]).is_some_and(|old| {
+            old.len() == new.len()
+                && old.iter().zip(&new).all(|(a, b)| {
+                    a.0 == b.0 && (a.1[0] - b.1[0]).abs() < MOVED && (a.1[1] - b.1[1]).abs() < MOVED
+                })
+        });
         if !same {
             w.set(self.regions[layer], Rc::new(new));
         }
@@ -137,7 +156,9 @@ impl Kept {
 
     /// The hover card goes, and what waited to close it.
     pub fn unhover(&self, w: &mut World) {
-        let Some(h) = self.hovered.borrow_mut().take() else { return };
+        let Some(h) = self.hovered.borrow_mut().take() else {
+            return;
+        };
         if let Some(t) = h.leaving {
             w.cancel_timer(t);
         }
@@ -179,7 +200,13 @@ pub fn card(e: &Entry, b: &Band, now: i64, offset_ms: i64, aperture_ms: i64, col
     if b.past {
         when.push_str(" · past");
     }
-    Card { key: e.key, record: e.record, title: e.title.clone(), when: when.into(), colour }
+    Card {
+        key: e.key,
+        record: e.record,
+        title: e.title.clone(),
+        when: when.into(),
+        colour,
+    }
 }
 
 /// Where a band's string starts: an instant on the dial, and whether that instant goes with the
@@ -218,7 +245,6 @@ fn floats(mode: Mode, cards: Cards) -> bool {
 /// again), and where their strings start (also when the seam is, for the cards that go with the
 /// cursor). `dial` is the dial's node.
 pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) {
-    // A press on a card selects its entry (TC43), for as long as this build of the clock lives.
     let c = cx.clone();
     let select: Select = Rc::new(move |w: &mut World, key| {
         let es = w.untrack(|w| w.read(c.entries));
@@ -229,14 +255,12 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
     *cx.k.floating.select.borrow_mut() = Some(select.clone());
     let k = cx.k.clone();
     w.on_cleanup(move |_| {
-        // Only its own: a newer build of the clock may have put its own there already.
         let mut current = k.floating.select.borrow_mut();
         if current.as_ref().is_some_and(|s| Rc::ptr_eq(s, &select)) {
             *current = None;
         }
     });
     let (dial_at, seam_at, shape) = (m.dial, m.seam, m.shape);
-    // Who the cards are, what they say and how they are arranged.
     let c = cx.clone();
     w.effect(move |w| {
         let at = w.read(dial_at);
@@ -259,13 +283,27 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
         for b in bands.iter().take(MAX_CARDS) {
             let e = &es[b.entry];
             edge = edge.max(g.radius() + face::lane_offset(&lk, b.lane) + lk.band * 0.5);
-            list.push(card(e, b, at, offset, sh.3, face::band_colour(&lk, e.order, sel == Some(e.key), b.past)));
+            list.push(card(
+                e,
+                b,
+                at,
+                offset,
+                sh.3,
+                face::band_colour(&lk, e.order, sel == Some(e.key), b.past),
+            ));
         }
-        // Clear of the face with its bands; strings in each point's colour.
-        let layout = AnchoredLayout { node: w.inner_slot(dial), centre: g.centre(), radius: edge, clearance: CLEARANCE, reach: REACH, gap: GAP, slide, string: Some(Default::default()) };
+        let layout = AnchoredLayout {
+            node: w.inner_slot(dial),
+            centre: g.centre(),
+            radius: edge,
+            clearance: CLEARANCE,
+            reach: REACH,
+            gap: GAP,
+            slide,
+            string: Some(Default::default()),
+        };
         w.untrack(|w| place(w, &c, list, layout));
     });
-    // Where each string starts, in the dial's node.
     let c = cx.clone();
     w.effect(move |w| {
         let at = w.read(dial_at);
@@ -278,10 +316,16 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
         let past = w.get(c.k.past);
         let sel = w.get(c.k.selected).map(|s| s.0);
         let drawn = entries::bands(&es, at, at + sh.3, past);
-        // The seam's moment is read only while a card goes with the cursor.
-        let follows = drawn.iter().take(MAX_CARDS).any(|b| anchor(&es[b.entry], b, at, at, sh.3).1);
+        let follows = drawn
+            .iter()
+            .take(MAX_CARDS)
+            .any(|b| anchor(&es[b.entry], b, at, at, sh.3).1);
         let now = if follows { w.read(seam_at) } else { at };
-        let bands = if now == at { drawn } else { entries::bands(&es, now, now + sh.3, past) };
+        let bands = if now == at {
+            drawn
+        } else {
+            entries::bands(&es, now, now + sh.3, past)
+        };
         let g = geometry(sh, at, offset);
         let lk = Look::themed(w, c.item);
         let mut points: Vec<CardPoint> = bands
@@ -290,8 +334,18 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
             .map(|b| {
                 let e = &es[b.entry];
                 let (instant, _) = anchor(e, b, at, now, sh.3);
-                let colour = face::fade(face::band_colour(&lk, e.order, sel == Some(e.key), b.past), 0.45);
-                CardPoint { key: e.key, at: g.polar(g.dial_angle(sh.1, instant, offset), g.radius() + face::lane_offset(&lk, b.lane)), colour }
+                let colour = face::fade(
+                    face::band_colour(&lk, e.order, sel == Some(e.key), b.past),
+                    0.45,
+                );
+                CardPoint {
+                    key: e.key,
+                    at: g.polar(
+                        g.dial_angle(sh.1, instant, offset),
+                        g.radius() + face::lane_offset(&lk, b.lane),
+                    ),
+                    colour,
+                }
             })
             .collect();
         points.sort_unstable_by_key(|p| p.key);
@@ -311,16 +365,27 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
         w.arrange(cx.item, Arrangement::Anchored(layout));
         k.arranged.set(Some(layout));
     }
-    // A literal: the Stage draws a card's summary in it (the effect that calls this follows the theme).
     let face_colour = Look::themed(w, cx.item).face;
     let mut placed = k.placed.borrow_mut();
-    let gone: Vec<RowKey> = placed.iter().copied().filter(|key| !list.iter().any(|c| c.key == *key)).collect();
+    let gone: Vec<RowKey> = placed
+        .iter()
+        .copied()
+        .filter(|key| !list.iter().any(|c| c.key == *key))
+        .collect();
     placed.retain(|key| !gone.contains(key));
     let new: Vec<SpawnRow> = list
         .iter()
         .enumerate()
         .filter(|(_, c)| !placed.contains(&c.key))
-        .map(|(i, c)| SpawnRow { key: c.key, record: c.record, order: i as u32, group: [NO_GROUP; 2], size: SIZE, title: c.name(), colour: face_colour })
+        .map(|(i, c)| SpawnRow {
+            key: c.key,
+            record: c.record,
+            order: i as u32,
+            group: [NO_GROUP; 2],
+            size: SIZE,
+            title: c.name(),
+            colour: face_colour,
+        })
         .collect();
     placed.extend(new.iter().map(|r| r.key));
     drop(placed);
@@ -333,15 +398,56 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
 
 /// A card's rows (TC39) under `root`: a bar in its band's colour, then its title over its time,
 /// each wrapped at about 200 px; face-coloured, 6 px corners. Gives the card's body.
-fn rows(w: &mut World, root: NodeIdx, colour: impl Fn(&mut World) -> u32 + 'static, title: impl FnMut(&mut World) -> Arc<str> + 'static, when: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-    let body = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0, 6.0, 7.0, 6.0], gap: [5.0, 0.0], ..LayoutStyle::row() }, Visual { fill: face::FACE, radius: 6.0, ..Visual::NONE });
-    let bar = w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(2.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+fn rows(
+    w: &mut World,
+    root: NodeIdx,
+    colour: impl Fn(&mut World) -> u32 + 'static,
+    title: impl FnMut(&mut World) -> Arc<str> + 'static,
+    when: impl FnMut(&mut World) -> Arc<str> + 'static,
+) -> NodeIdx {
+    let body = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [4.0, 6.0, 7.0, 6.0],
+            gap: [5.0, 0.0],
+            ..LayoutStyle::row()
+        },
+        Visual {
+            fill: face::FACE,
+            radius: 6.0,
+            ..Visual::NONE
+        },
+    );
+    let bar = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fixed(2.0))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     w.effect(move |w| {
         let colour = colour(w);
-        w.set_visual(bar, Visual { fill: colour, radius: 1.0, ..Visual::NONE });
+        w.set_visual(
+            bar,
+            Visual {
+                fill: colour,
+                radius: 1.0,
+                ..Visual::NONE
+            },
+        );
     });
-    let col = w.node(body, NodeKind::Box, LayoutStyle::column().pad(1.0), Visual::NONE);
-    let wrap = LayoutStyle { max: [WRAP, f32::INFINITY], ..LayoutStyle::default() };
+    let col = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::column().pad(1.0),
+        Visual::NONE,
+    );
+    let wrap = LayoutStyle {
+        max: [WRAP, f32::INFINITY],
+        ..LayoutStyle::default()
+    };
     w.bound_label(col, wrap, look::text(TEXT, INK), title);
     w.bound_label(col, wrap, look::text(TEXT, MUTED), when);
     body
@@ -353,21 +459,28 @@ fn rows(w: &mut World, root: NodeIdx, colour: impl Fn(&mut World) -> u32 + 'stat
 fn builder(k: Rc<super::Kept>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let owner = w.items.get(&item).and_then(|i| i.owner);
-        let key = owner.and_then(|o| k.floating.placed.borrow().iter().copied().find(|key| w.item_of_row(o, *key) == Some(item)));
+        let key = owner.and_then(|o| {
+            k.floating
+                .placed
+                .borrow()
+                .iter()
+                .copied()
+                .find(|key| w.item_of_row(o, *key) == Some(item))
+        });
         let Some(key) = key else { return };
         let list = k.floating.list;
         let me = w.memo(move |w| w.get(list).iter().find(|c| c.key == key).cloned());
-        // The item is as wide and as tall as its body; the body is the card (an item's root
-        // stands for its placement, so the button is a row inside it).
         w.set_layout(root, LayoutStyle::default().w(Sizing::Fit).h(Sizing::Fit));
         let body = rows(
             w,
             root,
             move |w| w.read(me).map_or(face::EVENTS, |c| c.colour),
-            move |w| w.read(me).map_or_else(|| Arc::from(""), |c| c.title.clone()),
+            move |w| {
+                w.read(me)
+                    .map_or_else(|| Arc::from(""), |c| c.title.clone())
+            },
             move |w| w.read(me).map_or_else(|| Arc::from(""), |c| c.when.clone()),
         );
-        // A press selects its entry (TC43); its name is "{title} {time}".
         let k2 = k.clone();
         look::make_button(w, body, None, move |w| {
             let select = k2.floating.select.borrow().clone();
@@ -377,7 +490,14 @@ fn builder(k: Rc<super::Kept>) -> Builder {
         });
         w.effect(move |w| {
             let name = w.read(me).map(|c| c.name());
-            w.semantics(body, Semantics { role: Role::Button, name, ..Default::default() });
+            w.semantics(
+                body,
+                Semantics {
+                    role: Role::Button,
+                    name,
+                    ..Default::default()
+                },
+            );
         });
     })
 }
@@ -386,7 +506,12 @@ fn builder(k: Rc<super::Kept>) -> Builder {
 /// the dial's node `dial`, the seam's on the face `frame` — each showing its band's card while
 /// the pointer is over it. A press on one selects its band (it lies within 12 px of it, TC57).
 pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, dial: NodeIdx, frame: NodeIdx) {
-    let free = LayoutStyle { dir: lince_content::style::Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    let free = LayoutStyle {
+        dir: lince_content::style::Dir::Free,
+        ..LayoutStyle::default()
+    }
+    .w(Sizing::Fill(1.0))
+    .h(Sizing::Fill(1.0));
     for (layer, parent) in [dial, frame].into_iter().enumerate() {
         let host = w.node(parent, NodeKind::Box, free, Visual::NONE);
         let c = cx.clone();
@@ -394,24 +519,35 @@ pub(super) fn hovering(w: &mut World, cx: &Rc<Ctx>, dial: NodeIdx, frame: NodeId
             let regions = w.get(c.k.floating.regions[layer]);
             w.untrack(|w| {
                 for &(key, at) in regions.iter() {
-                    let region = w.node(host, NodeKind::Box, LayoutStyle { free_pos: [at[0] - NEAR, at[1] - NEAR], ..LayoutStyle::default() }.fixed(2.0 * NEAR, 2.0 * NEAR), Visual::NONE);
+                    let region = w.node(
+                        host,
+                        NodeKind::Box,
+                        LayoutStyle {
+                            free_pos: [at[0] - NEAR, at[1] - NEAR],
+                            ..LayoutStyle::default()
+                        }
+                        .fixed(2.0 * NEAR, 2.0 * NEAR),
+                        Visual::NONE,
+                    );
                     let c1 = c.clone();
                     w.on_hover(region, move |w, node, on| hover(w, &c1, key, node, on));
                     let c2 = c.clone();
-                    w.on_click(region, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
-                        let select = c2.k.floating.select.borrow().clone();
-                        if let Some(select) = select {
-                            select(w, key);
-                        }
-                        if let Some(f) = c2.frame {
-                            w.set_focus(Some(f));
-                        }
-                    })));
+                    w.on_click(
+                        region,
+                        lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
+                            let select = c2.k.floating.select.borrow().clone();
+                            if let Some(select) = select {
+                                select(w, key);
+                            }
+                            if let Some(f) = c2.frame {
+                                w.set_focus(Some(f));
+                            }
+                        })),
+                    );
                 }
             });
         });
     }
-    // The card goes with the build of the clock that showed it.
     let k = cx.k.clone();
     w.on_cleanup(move |w| k.floating.unhover(w));
 }
@@ -421,7 +557,6 @@ fn hover(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx, on: bool) {
     let k = &cx.k.floating;
     let shown = k.hovered.borrow().as_ref().map(|h| (h.key, h.leaving));
     match (on, shown) {
-        // Back over the band whose card shows: it stays.
         (true, Some((shown, leaving))) if shown == key => {
             if let Some(t) = leaving {
                 w.cancel_timer(t);
@@ -434,11 +569,15 @@ fn hover(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx, on: bool) {
             k.unhover(w);
             show(w, cx, key, region);
         }
-        // It left the band whose card shows: the card goes in 250 ms, unless it comes back.
         (false, Some((shown, None))) if shown == key => {
             let c = cx.clone();
             let t = w.after(LINGER_NS, move |w| {
-                let due = c.k.floating.hovered.borrow().as_ref().is_some_and(|h| h.key == key && h.leaving.is_some());
+                let due =
+                    c.k.floating
+                        .hovered
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|h| h.key == key && h.leaving.is_some());
                 if due {
                     if let Some(h) = c.k.floating.hovered.borrow_mut().as_mut() {
                         h.leaving = None;
@@ -456,39 +595,76 @@ fn hover(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx, on: bool) {
 
 /// Shows band `key`'s card below the region the pointer is over (TC44).
 fn show(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx) {
-    // Not while a menu is open: a card would close it.
     if !popup::open_popups().is_empty() {
         return;
     }
     let es = w.untrack(|w| w.read(cx.entries));
-    let (a, past) = (w.peek(cx.k.aperture).unwrap_or(crate::civil::HOUR), w.peek(cx.k.past).unwrap_or(true));
+    let (a, past) = (
+        w.peek(cx.k.aperture).unwrap_or(crate::civil::HOUR),
+        w.peek(cx.k.past).unwrap_or(true),
+    );
     let offset = w.untrack(|w| w.read(cx.offset)).unwrap_or(0);
     let now = cx.clock.now_ms();
     let bands = entries::bands(&es, now, now + a, past);
-    let Some(b) = bands.iter().find(|b| es[b.entry].key == key) else { return };
+    let Some(b) = bands.iter().find(|b| es[b.entry].key == key) else {
+        return;
+    };
     let e = &es[b.entry];
     let selected = w.peek(cx.k.selected).flatten().is_some_and(|s| s.0 == key);
     let lk = w.untrack(|w| Look::themed(w, cx.item));
-    let info = card(e, b, now, offset, a, face::band_colour(&lk, e.order, selected, b.past));
+    let info = card(
+        e,
+        b,
+        now,
+        offset,
+        a,
+        face::band_colour(&lk, e.order, selected, b.past),
+    );
     let name = info.name();
     let title = name.to_string();
     let build: Builder = Rc::new(move |w: &mut World, item, root| {
-        // It never takes the pointer: the band under it stays hovered.
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
         w.set_layout(root, LayoutStyle::default().w(Sizing::Fit).h(Sizing::Fit));
         let (colour, title, when) = (info.colour, info.title.clone(), info.when.clone());
-        let body = rows(w, root, move |_| colour, move |_| title.clone(), move |_| when.clone());
-        w.semantics(body, Semantics { role: Role::Group, name: Some(name.clone()), ..Default::default() });
+        let body = rows(
+            w,
+            root,
+            move |_| colour,
+            move |_| title.clone(),
+            move |_| when.clone(),
+        );
+        w.semantics(
+            body,
+            Semantics {
+                role: Role::Group,
+                name: Some(name.clone()),
+                ..Default::default()
+            },
+        );
     });
     let k = cx.k.clone();
     let on_close: popup::OnClose = Rc::new(move |_: &mut World| {
-        // Dismissed, or its region went: nothing is shown any more.
         k.floating.hovered.borrow_mut().take();
     });
-    if let Some(popup) = popup::open(w, region, PopupDef { title, size: SIZE, side: PopupSide::Below, layer: layer::TOOLTIP }, build, Some(on_close)) {
-        *cx.k.floating.hovered.borrow_mut() = Some(Hovered { key, popup, leaving: None });
+    if let Some(popup) = popup::open(
+        w,
+        region,
+        PopupDef {
+            title,
+            size: SIZE,
+            side: PopupSide::Below,
+            layer: layer::TOOLTIP,
+        },
+        build,
+        Some(on_close),
+    ) {
+        *cx.k.floating.hovered.borrow_mut() = Some(Hovered {
+            key,
+            popup,
+            leaving: None,
+        });
     }
 }
 
@@ -501,7 +677,23 @@ mod tests {
     const T0: i64 = 1_795_773_600_000;
 
     fn timed(from: i64, until: Option<i64>) -> Entry {
-        Entry { key: 1, record: 1001, title: "Review".into(), category: Category::Timed, origin: Origin::Manual, preview: false, from_ms: from, until_ms: until, queue: None, quantity: "-1".into(), estimate_min: None, dates: (None, None), intended_ms: None, rule: None, order: 0 }
+        Entry {
+            key: 1,
+            record: 1001,
+            title: "Review".into(),
+            category: Category::Timed,
+            origin: Origin::Manual,
+            preview: false,
+            from_ms: from,
+            until_ms: until,
+            queue: None,
+            quantity: "-1".into(),
+            estimate_min: None,
+            dates: (None, None),
+            intended_ms: None,
+            rule: None,
+            order: 0,
+        }
     }
 
     fn band_of(e: &Entry, now: i64) -> Band {
@@ -512,24 +704,38 @@ mod tests {
     fn a_card_says_its_title_and_its_time() {
         let e = timed(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE));
         let c = card(&e, &band_of(&e, T0), T0, 0, HOUR, 7);
-        assert_eq!((&*c.title, &*c.when, c.colour, &*c.name()), ("Review", "10:20 – 10:30", 7, "Review 10:20 – 10:30"));
-        // TC39: a projection preview and a past point say so.
-        let preview = Entry { preview: true, ..e.clone() };
-        assert_eq!(&*card(&preview, &band_of(&preview, T0), T0, 0, HOUR, 7).when, "10:20 – 10:30 · projected");
+        assert_eq!(
+            (&*c.title, &*c.when, c.colour, &*c.name()),
+            ("Review", "10:20 – 10:30", 7, "Review 10:20 – 10:30")
+        );
+        let preview = Entry {
+            preview: true,
+            ..e.clone()
+        };
+        assert_eq!(
+            &*card(&preview, &band_of(&preview, T0), T0, 0, HOUR, 7).when,
+            "10:20 – 10:30 · projected"
+        );
         let past = timed(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE));
-        assert_eq!(&*card(&past, &band_of(&past, T0), T0, 0, HOUR, 7).when, "09:30 – 09:55 · past");
+        assert_eq!(
+            &*card(&past, &band_of(&past, T0), T0, 0, HOUR, 7).when,
+            "09:30 – 09:55 · past"
+        );
     }
 
     #[test]
     fn hover_regions_cover_a_band_from_its_end() {
-        // A straight band 100 px long: its end, then every 16 px back; its start is within reach
-        // of the last (4 px beyond its centre).
         let r = regions(&[(7, vec![[0.0, 0.0], [100.0, 0.0]])]);
-        assert_eq!(r.iter().map(|x| x.1[0]).collect::<Vec<_>>(), [100.0, 84.0, 68.0, 52.0, 36.0, 20.0, 4.0]);
+        assert_eq!(
+            r.iter().map(|x| x.1[0]).collect::<Vec<_>>(),
+            [100.0, 84.0, 68.0, 52.0, 36.0, 20.0, 4.0]
+        );
         assert!(r.iter().all(|x| x.0 == 7 && x.1[1] == 0.0));
-        // The step carries over a joint; a point is one region; nothing drawn, none.
         let bent = regions(&[(1, vec![[0.0, 10.0], [0.0, 0.0], [10.0, 0.0]])]);
-        assert_eq!(bent.iter().map(|x| x.1).collect::<Vec<_>>(), [[10.0, 0.0], [0.0, 6.0]]);
+        assert_eq!(
+            bent.iter().map(|x| x.1).collect::<Vec<_>>(),
+            [[10.0, 0.0], [0.0, 6.0]]
+        );
         assert_eq!(regions(&[(2, vec![[5.0, 5.0]])]), [(2, [5.0, 5.0])]);
         assert!(regions(&[(3, Vec::new())]).is_empty());
     }
@@ -537,18 +743,40 @@ mod tests {
     #[test]
     fn a_string_starts_where_its_band_is_not_clipped() {
         let anchored = |e: &Entry, now: i64| anchor(e, &band_of(e, now), T0, now, HOUR);
-        // Resting on the dial: its middle. A point: itself.
-        assert_eq!(anchored(&timed(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), T0), (T0 + 25 * MINUTE, false));
-        assert_eq!(anchored(&timed(T0 + 20 * MINUTE, None), T0), (T0 + 20 * MINUTE, false));
-        // Running: its end. Reaching past the aperture: its start. Neither moves as time passes.
+        assert_eq!(
+            anchored(&timed(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), T0),
+            (T0 + 25 * MINUTE, false)
+        );
+        assert_eq!(
+            anchored(&timed(T0 + 20 * MINUTE, None), T0),
+            (T0 + 20 * MINUTE, false)
+        );
         let running = timed(T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE));
         assert_eq!(anchored(&running, T0), (T0 + 5 * MINUTE, false));
-        assert_eq!(anchored(&running, T0 + 2 * MINUTE), (T0 + 5 * MINUTE, false));
-        assert_eq!(anchored(&timed(T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), T0), (T0 + 50 * MINUTE, false));
-        // What goes with the cursor: a past point, queued work, a band over the whole dial.
-        assert_eq!(anchored(&timed(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), T0 + MINUTE), (T0 + MINUTE, true));
-        let queued = Entry { queue: Some((10 * MINUTE, 20 * MINUTE)), ..timed(0, None) };
-        assert_eq!(anchored(&queued, T0 + MINUTE), (T0 + 21 * MINUTE, true), "the middle of where the queue puts it now");
-        assert_eq!(anchored(&timed(T0 - 10 * MINUTE, Some(T0 + 3 * HOUR)), T0 + MINUTE), (T0 + 31 * MINUTE, true));
+        assert_eq!(
+            anchored(&running, T0 + 2 * MINUTE),
+            (T0 + 5 * MINUTE, false)
+        );
+        assert_eq!(
+            anchored(&timed(T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), T0),
+            (T0 + 50 * MINUTE, false)
+        );
+        assert_eq!(
+            anchored(&timed(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), T0 + MINUTE),
+            (T0 + MINUTE, true)
+        );
+        let queued = Entry {
+            queue: Some((10 * MINUTE, 20 * MINUTE)),
+            ..timed(0, None)
+        };
+        assert_eq!(
+            anchored(&queued, T0 + MINUTE),
+            (T0 + 21 * MINUTE, true),
+            "the middle of where the queue puts it now"
+        );
+        assert_eq!(
+            anchored(&timed(T0 - 10 * MINUTE, Some(T0 + 3 * HOUR)), T0 + MINUTE),
+            (T0 + 31 * MINUTE, true)
+        );
     }
 }

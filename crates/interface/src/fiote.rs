@@ -7,8 +7,8 @@ use crate::{
     store,
 };
 use lince_content::{reactive::RtExt, vocab::ItemId, world::World};
-use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_fiote_castle::session::Panel;
+use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use std::{
     path::Path,
     rc::Rc,
@@ -139,9 +139,17 @@ impl lince_boards::threads::ThreadAgent for ThreadAgent {
 /// What placing a Fiote Castle adds (the old `AddFiote` and `open_fiote`): its Area of influence,
 /// 880 × 660, named "Fiote Castle", and the Castle `title` covering it, one group. The Area does
 /// nothing to what is near it; in edit mode its outline and name show around the Castle.
-pub(crate) fn placed(title: &str, settings: crate::saving::Settings) -> (Vec<NewItem>, lince_scene::Group) {
+pub(crate) fn placed(
+    title: &str,
+    settings: crate::saving::Settings,
+) -> (Vec<NewItem>, lince_scene::Group) {
     use lince_workspace::areas::{Outline, Spec};
-    let group = lince_scene::Group { pid: Pid::generate(), parent: None, name: Some(ENTRY.name.into()), orientation: None };
+    let group = lince_scene::Group {
+        pid: Pid::generate(),
+        parent: None,
+        name: Some(ENTRY.name.into()),
+        orientation: None,
+    };
     let mut spec = Spec::new(Outline::Square);
     spec.name = ENTRY.name.into();
     let mut area = new_placement(Content::Area, [0., 0.], SIZE, ENTRY.name);
@@ -151,12 +159,26 @@ pub(crate) fn placed(title: &str, settings: crate::saving::Settings) -> (Vec<New
     let mut castle = new_placement(Content::Native { kind: KIND.into() }, [0., 0.], SIZE, title);
     castle.group = Some(group.pid);
     let items = vec![
-        NewItem { placement: area, area: Some(record), settings: crate::areas::settings_of(&spec) },
-        NewItem { placement: castle, area: None, settings },
+        NewItem {
+            placement: area,
+            area: Some(record),
+            settings: crate::areas::settings_of(&spec),
+        },
+        NewItem {
+            placement: castle,
+            area: None,
+            settings,
+        },
     ];
     (items, group)
 }
-pub(crate) fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, account: bool) {
+pub(crate) fn open(
+    w: &mut World,
+    record: &str,
+    thread: &str,
+    source: Option<&Text>,
+    account: bool,
+) {
     let mut settings = fields(record, thread);
     if account {
         settings.push(("fiote.open".into(), Value::Text("account".into())));
@@ -198,8 +220,8 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
         },
     ))));
     let ids = uids.clone();
-    w.set_ext(Rc::new(lince_fiote_castle::session::Conversations(Rc::new(
-        move |w, parent, item, uid, thread, changed,catalog| {
+    w.set_ext(Rc::new(lince_fiote_castle::session::Conversations(
+        Rc::new(move |w, parent, item, uid, thread, changed, catalog| {
             let Some(view) = w.ext::<lince_component_hosts::ThreadsWithCatalog>() else {
                 return;
             };
@@ -213,13 +235,24 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 (intern(uid), (!thread.is_empty()).then(|| intern(thread)))
             };
             let catalog_ids = ids.clone();
-            let catalog=Rc::new(move|w:&mut World|{
-                let tabs=catalog(w);
-                let mut ids=catalog_ids.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut intern=|id:&str|match &source{Some(s)=>ids.scoped_id(s,id),None=>ids.id(id)};
-                tabs.into_iter().filter(|(t,..)|nucleus::valid_uid(t,"r")).map(|(thread,task,title,working)|lince_component_hosts::ConversationTab{
-                    thread:intern(&thread),task:nucleus::valid_uid(&task,"r").then(||intern(&task)),title,working,
-                }).collect()
+            let catalog = Rc::new(move |w: &mut World| {
+                let tabs = catalog(w);
+                let mut ids = catalog_ids.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut intern = |id: &str| match &source {
+                    Some(s) => ids.scoped_id(s, id),
+                    None => ids.id(id),
+                };
+                tabs.into_iter()
+                    .filter(|(t, ..)| nucleus::valid_uid(t, "r"))
+                    .map(
+                        |(thread, task, title, working)| lince_component_hosts::ConversationTab {
+                            thread: intern(&thread),
+                            task: nucleus::valid_uid(&task, "r").then(|| intern(&task)),
+                            title,
+                            working,
+                        },
+                    )
+                    .collect()
             });
             let ids = ids.clone();
             (view.0)(
@@ -236,10 +269,11 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                     if let Some(uid) = uid {
                         changed(w, uid.to_string());
                     }
-                }),catalog,
+                }),
+                catalog,
             );
-        },
-    ))));
+        }),
+    )));
     character::install(w, data);
     w.set_ext(Rc::new(lince_component_hosts::FioteBalloon(Rc::new(
         lince_fiote_castle::character::balloon,

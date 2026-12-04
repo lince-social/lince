@@ -22,7 +22,11 @@ impl ContentGeometry {
     /// Size of the content space `L`: the buffer turned back and divided by the scale.
     pub fn content_size(&self) -> [i32; 2] {
         let s = self.scale.max(1);
-        let [w, h] = if self.transform.swaps_axes() { [self.buffer[1], self.buffer[0]] } else { self.buffer };
+        let [w, h] = if self.transform.swaps_axes() {
+            [self.buffer[1], self.buffer[0]]
+        } else {
+            self.buffer
+        };
         [w / s, h / s]
     }
 
@@ -40,19 +44,27 @@ impl ContentGeometry {
     fn src_rect(&self) -> RectF {
         self.src.unwrap_or_else(|| {
             let [w, h] = self.content_size();
-            RectF { x: 0.0, y: 0.0, w: f64::from(w), h: f64::from(h) }
+            RectF {
+                x: 0.0,
+                y: 0.0,
+                w: f64::from(w),
+                h: f64::from(h),
+            }
         })
     }
 
     /// A rectangle of buffer pixels as surface-local logical units, clipped to the surface.
     pub fn buffer_to_surface(&self, r: Rect) -> Option<Rect> {
         let r = r.intersection(&Rect::new(0, 0, self.buffer[0], self.buffer[1]))?;
-        // buffer → content: undo the transform inside the buffer, then divide by the scale.
         let t = inverse(self.transform);
         let rb = transform_rect_in(t, r, self.buffer);
         let s = f64::from(self.scale.max(1));
-        let c = [f64::from(rb.x) / s, f64::from(rb.y) / s, f64::from(rb.x + rb.w) / s, f64::from(rb.y + rb.h) / s];
-        // content → surface: crop to src, stretch to the surface size.
+        let c = [
+            f64::from(rb.x) / s,
+            f64::from(rb.y) / s,
+            f64::from(rb.x + rb.w) / s,
+            f64::from(rb.y + rb.h) / s,
+        ];
         let src = self.src_rect();
         let [sw, sh] = self.surface_size();
         if src.w <= 0.0 || src.h <= 0.0 {
@@ -83,7 +95,6 @@ impl ContentGeometry {
         let x1 = (src.x + f64::from(r.x + r.w) * kx) * s;
         let y1 = (src.y + f64::from(r.y + r.h) * ky) * s;
         let scaled = covering(x0, y0, x1, y1);
-        // content (scaled up) → buffer: apply the transform inside the scaled content area.
         let [cw, ch] = self.content_size();
         let area = [cw * self.scale.max(1), ch * self.scale.max(1)];
         let rb = transform_rect_in(self.transform, scaled, area);
@@ -149,7 +160,11 @@ pub fn inverse(t: Transform) -> Transform {
 /// `wl_output.transform` defines it. The result lives in the transformed area.
 pub fn transform_rect_in(t: Transform, r: Rect, area: [i32; 2]) -> Rect {
     let [aw, ah] = area;
-    let (w, h) = if t.swaps_axes() { (r.h, r.w) } else { (r.w, r.h) };
+    let (w, h) = if t.swaps_axes() {
+        (r.h, r.w)
+    } else {
+        (r.w, r.h)
+    };
     let (x, y) = match t {
         Transform::Normal => (r.x, r.y),
         Transform::Rotate90 => (ah - r.y - r.h, r.x),
@@ -168,7 +183,9 @@ pub fn transform_rect_in(t: Transform, r: Rect, area: [i32; 2]) -> Rect {
 pub fn collect_damage(rects: impl IntoIterator<Item = Rect>, extent: Rect) -> Damage {
     let mut out: Vec<Rect> = Vec::new();
     for r in rects {
-        let Some(r) = r.intersection(&extent) else { continue };
+        let Some(r) = r.intersection(&extent) else {
+            continue;
+        };
         if r == extent {
             return Damage::Full;
         }
@@ -181,7 +198,11 @@ pub fn collect_damage(rects: impl IntoIterator<Item = Rect>, extent: Rect) -> Da
             return Damage::Full;
         }
     }
-    if out.is_empty() { Damage::None } else { Damage::Rects(out) }
+    if out.is_empty() {
+        Damage::None
+    } else {
+        Damage::Rects(out)
+    }
 }
 
 #[cfg(test)]
@@ -189,16 +210,36 @@ mod tests {
     use super::*;
 
     fn plain(buffer: [i32; 2], scale: i32, transform: Transform) -> ContentGeometry {
-        ContentGeometry { buffer, scale, transform, src: None, dst: None }
+        ContentGeometry {
+            buffer,
+            scale,
+            transform,
+            src: None,
+            dst: None,
+        }
     }
 
     #[test]
     fn surface_size_follows_scale_transform_and_viewport() {
-        assert_eq!(plain([200, 100], 1, Transform::Normal).surface_size(), [200, 100]);
-        assert_eq!(plain([200, 100], 2, Transform::Normal).surface_size(), [100, 50]);
-        assert_eq!(plain([200, 100], 1, Transform::Rotate90).surface_size(), [100, 200]);
+        assert_eq!(
+            plain([200, 100], 1, Transform::Normal).surface_size(),
+            [200, 100]
+        );
+        assert_eq!(
+            plain([200, 100], 2, Transform::Normal).surface_size(),
+            [100, 50]
+        );
+        assert_eq!(
+            plain([200, 100], 1, Transform::Rotate90).surface_size(),
+            [100, 200]
+        );
         let mut g = plain([200, 100], 1, Transform::Normal);
-        g.src = Some(RectF { x: 10.0, y: 10.0, w: 50.0, h: 40.0 });
+        g.src = Some(RectF {
+            x: 10.0,
+            y: 10.0,
+            w: 50.0,
+            h: 40.0,
+        });
         assert_eq!(g.surface_size(), [50, 40]);
         g.dst = Some([500, 400]);
         assert_eq!(g.surface_size(), [500, 400]);
@@ -215,9 +256,14 @@ mod tests {
     #[test]
     fn scale_rounds_outwards() {
         let g = plain([100, 80], 2, Transform::Normal);
-        // one buffer pixel at (1, 1) touches surface pixel (0, 0)
-        assert_eq!(g.buffer_to_surface(Rect::new(1, 1, 1, 1)), Some(Rect::new(0, 0, 1, 1)));
-        assert_eq!(g.surface_to_buffer(Rect::new(3, 4, 5, 6)), Some(Rect::new(6, 8, 10, 12)));
+        assert_eq!(
+            g.buffer_to_surface(Rect::new(1, 1, 1, 1)),
+            Some(Rect::new(0, 0, 1, 1))
+        );
+        assert_eq!(
+            g.surface_to_buffer(Rect::new(3, 4, 5, 6)),
+            Some(Rect::new(6, 8, 10, 12))
+        );
     }
 
     #[test]
@@ -241,64 +287,115 @@ mod tests {
 
     #[test]
     fn rotate90_puts_the_surface_origin_at_the_buffer_top_right() {
-        // As Weston's `weston_transformed_coord` and Smithay define transform 90: surface point
-        // (x, y) is buffer point (surface_height - y, x).
         let g = plain([60, 120], 1, Transform::Rotate90);
         assert_eq!(g.surface_size(), [120, 60]);
-        assert_eq!(g.surface_to_buffer(Rect::new(0, 0, 1, 1)), Some(Rect::new(59, 0, 1, 1)));
+        assert_eq!(
+            g.surface_to_buffer(Rect::new(0, 0, 1, 1)),
+            Some(Rect::new(59, 0, 1, 1))
+        );
     }
 
     #[test]
     fn viewport_crop_and_stretch() {
         let mut g = plain([200, 200], 1, Transform::Normal);
-        g.src = Some(RectF { x: 100.0, y: 100.0, w: 100.0, h: 100.0 });
+        g.src = Some(RectF {
+            x: 100.0,
+            y: 100.0,
+            w: 100.0,
+            h: 100.0,
+        });
         g.dst = Some([50, 50]);
-        // the buffer's top-left quarter is cropped away
         assert_eq!(g.buffer_to_surface(Rect::new(0, 0, 100, 100)), None);
-        assert_eq!(g.buffer_to_surface(Rect::new(100, 100, 2, 2)), Some(Rect::new(0, 0, 1, 1)));
-        assert_eq!(g.surface_to_buffer(Rect::new(0, 0, 50, 50)), Some(Rect::new(100, 100, 100, 100)));
+        assert_eq!(
+            g.buffer_to_surface(Rect::new(100, 100, 2, 2)),
+            Some(Rect::new(0, 0, 1, 1))
+        );
+        assert_eq!(
+            g.surface_to_buffer(Rect::new(0, 0, 50, 50)),
+            Some(Rect::new(100, 100, 100, 100))
+        );
     }
 
     #[test]
     fn the_source_rectangle_is_given_in_buffer_pixels() {
-        // No viewport, or a source covering the content: the whole buffer.
-        assert_eq!(plain([1920, 1088], 1, Transform::Normal).buffer_source(), None);
+        assert_eq!(
+            plain([1920, 1088], 1, Transform::Normal).buffer_source(),
+            None
+        );
         let mut g = plain([200, 100], 2, Transform::Normal);
-        g.src = Some(RectF { x: 0.0, y: 0.0, w: 100.0, h: 50.0 });
+        g.src = Some(RectF {
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 50.0,
+        });
         assert_eq!(g.buffer_source(), None);
-        // A decoder's 1920 × 1088 buffer cropped to its 1080 visible rows, shown at 1280 × 720.
         let mut v = plain([1920, 1088], 1, Transform::Normal);
-        v.src = Some(RectF { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 });
+        v.src = Some(RectF {
+            x: 0.0,
+            y: 0.0,
+            w: 1920.0,
+            h: 1080.0,
+        });
         v.dst = Some([1280, 720]);
         assert_eq!(v.buffer_source(), Some([0.0, 0.0, 1920.0, 1080.0]));
-        // At scale 2 the source is in logical units: twice as many buffer pixels.
-        g.src = Some(RectF { x: 10.0, y: 5.0, w: 20.5, h: 10.0 });
+        g.src = Some(RectF {
+            x: 10.0,
+            y: 5.0,
+            w: 20.5,
+            h: 10.0,
+        });
         assert_eq!(g.buffer_source(), Some([20.0, 10.0, 41.0, 20.0]));
-        // Rotated 90°: the surface's top-left is the buffer's top-right.
         let mut r = plain([60, 120], 1, Transform::Rotate90);
-        r.src = Some(RectF { x: 0.0, y: 0.0, w: 10.0, h: 20.0 });
+        r.src = Some(RectF {
+            x: 0.0,
+            y: 0.0,
+            w: 10.0,
+            h: 20.0,
+        });
         assert_eq!(r.buffer_source(), Some([40.0, 0.0, 20.0, 10.0]));
-        let whole = r.surface_to_buffer(Rect::new(0, 0, 10, 20)).map(|b| [b.x, b.y, b.w, b.h].map(f64::from));
-        assert_eq!(r.buffer_source().map(|s| s.map(f64::round)), whole.map(|w| w.map(f64::round)), "agrees with the damage mapping");
+        let whole = r
+            .surface_to_buffer(Rect::new(0, 0, 10, 20))
+            .map(|b| [b.x, b.y, b.w, b.h].map(f64::from));
+        assert_eq!(
+            r.buffer_source().map(|s| s.map(f64::round)),
+            whole.map(|w| w.map(f64::round)),
+            "agrees with the damage mapping"
+        );
     }
 
     #[test]
     fn a_region_becomes_rectangles_covering_exactly_it() {
         use crate::types::{Region, RegionOp};
-        let area = |v: &[Rect]| v.iter().map(|r| i64::from(r.w) * i64::from(r.h)).sum::<i64>();
-        // A window opaque but for its rounded corners' 8 × 8 squares at the top.
-        let r = Region { ops: vec![RegionOp::Add(Rect::new(0, 0, 900, 600)), RegionOp::Subtract(Rect::new(0, 0, 8, 8)), RegionOp::Subtract(Rect::new(892, 0, 8, 8))] };
+        let area = |v: &[Rect]| {
+            v.iter()
+                .map(|r| i64::from(r.w) * i64::from(r.h))
+                .sum::<i64>()
+        };
+        let r = Region {
+            ops: vec![
+                RegionOp::Add(Rect::new(0, 0, 900, 600)),
+                RegionOp::Subtract(Rect::new(0, 0, 8, 8)),
+                RegionOp::Subtract(Rect::new(892, 0, 8, 8)),
+            ],
+        };
         let rects = r.rects();
         assert_eq!(area(&rects), 900 * 600 - 2 * 64);
         for (x, y) in [(0, 0), (7, 7), (895, 3)] {
-            assert!(!rects.iter().any(|q| q.contains(f64::from(x), f64::from(y))), "({x}, {y}) is cut away");
+            assert!(
+                !rects.iter().any(|q| q.contains(f64::from(x), f64::from(y))),
+                "({x}, {y}) is cut away"
+            );
         }
         assert!(rects.iter().any(|q| q.contains(450.0, 300.0)));
-        // A subtraction outside changes nothing; an empty region is none.
-        let r = Region { ops: vec![RegionOp::Add(Rect::new(10, 10, 5, 5)), RegionOp::Subtract(Rect::new(100, 100, 5, 5))] };
+        let r = Region {
+            ops: vec![
+                RegionOp::Add(Rect::new(10, 10, 5, 5)),
+                RegionOp::Subtract(Rect::new(100, 100, 5, 5)),
+            ],
+        };
         assert_eq!(r.rects(), vec![Rect::new(10, 10, 5, 5)]);
         assert!(Region::default().rects().is_empty());
-        // Too many pieces: the smallest go, so the result never covers more than the region.
         let mut ops = vec![RegionOp::Add(Rect::new(0, 0, 1000, 1000))];
         ops.extend((0..40).map(|i| RegionOp::Subtract(Rect::new(i * 24 + 2, i * 24 + 2, 3, 3))));
         let rects = Region { ops }.rects();
@@ -310,10 +407,23 @@ mod tests {
     fn damage_collapses_to_full() {
         let extent = Rect::new(0, 0, 100, 100);
         assert_eq!(collect_damage([], extent), Damage::None);
-        assert_eq!(collect_damage([Rect::new(-10, -10, 200, 200)], extent), Damage::Full);
+        assert_eq!(
+            collect_damage([Rect::new(-10, -10, 200, 200)], extent),
+            Damage::Full
+        );
         let many = (0..20).map(|i| Rect::new(i * 4, 0, 2, 2));
         assert_eq!(collect_damage(many, extent), Damage::Full);
-        let d = collect_damage([Rect::new(0, 0, 10, 10), Rect::new(2, 2, 3, 3), Rect::new(50, 50, 5, 5)], extent);
-        assert_eq!(d, Damage::Rects(vec![Rect::new(0, 0, 10, 10), Rect::new(50, 50, 5, 5)]));
+        let d = collect_damage(
+            [
+                Rect::new(0, 0, 10, 10),
+                Rect::new(2, 2, 3, 3),
+                Rect::new(50, 50, 5, 5),
+            ],
+            extent,
+        );
+        assert_eq!(
+            d,
+            Damage::Rects(vec![Rect::new(0, 0, 10, 10), Rect::new(50, 50, 5, 5)])
+        );
     }
 }

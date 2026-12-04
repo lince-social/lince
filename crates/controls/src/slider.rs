@@ -24,7 +24,11 @@ pub const HEIGHT: f32 = 36.0;
 /// The thumb's diameter.
 pub const THUMB: f32 = 16.0;
 /// The old `Square` outline of the track and of the readout: 1 px of "Accent".
-const OUTLINE: Visual = Visual { border: look::LINE, border_colour: look::ACCENT, ..Visual::NONE };
+const OUTLINE: Visual = Visual {
+    border: look::LINE,
+    border_colour: look::ACCENT,
+    ..Visual::NONE
+};
 /// Most steps the Stage rounds a drag to; a finer range is dragged continuously and snapped here.
 pub const MAX_STEPS: f64 = 10_000.0;
 const PAGE_UP: u32 = 0xff55;
@@ -44,7 +48,13 @@ pub struct SliderDef {
 
 impl SliderDef {
     pub fn new(start: f64, end: f64, step: f64, decimals: u8, suffix: &str) -> SliderDef {
-        SliderDef { start, end, step, decimals, suffix: suffix.into() }
+        SliderDef {
+            start,
+            end,
+            step,
+            decimals,
+            suffix: suffix.into(),
+        }
     }
 
     /// Finite bounds with the end above the start, a positive step no finer than the decimals
@@ -82,7 +92,11 @@ impl SliderDef {
 
     /// Where `v` lies along the range, 0–1.
     pub fn fraction(&self, v: f64) -> f64 {
-        if self.end > self.start { ((v - self.start) / (self.end - self.start)).clamp(0.0, 1.0) } else { 0.0 }
+        if self.end > self.start {
+            ((v - self.start) / (self.end - self.start)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 
     /// The value at fraction `f` of the range, snapped (`None` for an invalid range).
@@ -94,50 +108,120 @@ impl SliderDef {
     /// [`MAX_STEPS`] equal ones, so the thumb stops where the value can be; else 0 (continuous).
     pub fn drag_steps(&self) -> u32 {
         let n = (self.end - self.start) / self.step;
-        if n.is_finite() && (1.0..=MAX_STEPS).contains(&n) && (n - n.round()).abs() < 1e-6 { n.round() as u32 } else { 0 }
+        if n.is_finite() && (1.0..=MAX_STEPS).contains(&n) && (n - n.round()).abs() < 1e-6 {
+            n.round() as u32
+        } else {
+            0
+        }
     }
 }
 
 /// A slider titled `title` (its accessible name) over `def`, showing and setting `value`. The
 /// value is snapped at once; an invalid range builds nothing and returns `None`. Returns the track.
-pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value: Signal<f64>) -> Option<NodeIdx> {
+pub fn slider(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    def: SliderDef,
+    value: Signal<f64>,
+) -> Option<NodeIdx> {
     let first = w.untrack(|w| w.get(value));
     let snapped = def.snap(first).or_else(|| def.snap(def.start))?;
     if snapped != first {
         w.set(value, snapped);
     }
     let def = Rc::new(def);
-    // The old track and readout were each a `Square`: a 1 px accent outline around the box, outside
-    // it. Here the line is the box's border, one px more each side (the box inside keeps the old
-    // size), and the gap between them one px less each side, so they sit where the old ones showed.
-    let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0 - 2.0 * look::LINE).align(Align::Start, Align::Centre), Visual::NONE);
-    // The track: the thumb between the filled and the empty part of the line. The thumb has its
-    // own node, which the Stage moves while it drags (it travels the track's width: at 0 its left
-    // edge on the start, at 1 its right edge on the end, where the parts' weights put it too).
-    let mut tl = LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE));
+    let row = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(12.0 - 2.0 * look::LINE)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let mut tl = LayoutStyle {
+        dir: Dir::Free,
+        ..LayoutStyle::default()
+    }
+    .w(Sizing::Fill(1.0))
+    .h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE));
     tl.min[0] = 80.0 + 2.0 * look::LINE;
     let track = w.node(row, NodeKind::Box, tl, OUTLINE);
-    let line = w.node(track, NodeKind::Box, LayoutStyle { free_pos: [0.0, (HEIGHT - THUMB) * 0.5], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre) }, Visual::NONE);
+    let line = w.node(
+        track,
+        NodeKind::Box,
+        LayoutStyle {
+            free_pos: [0.0, (HEIGHT - THUMB) * 0.5],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(THUMB))
+                .align(Align::Start, Align::Centre)
+        },
+        Visual::NONE,
+    );
     let part = |w: &mut World, colour: u32| {
-        let p = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(0.5)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre), Visual::NONE);
-        w.node(p, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(2.0)), Visual { fill: colour, ..Visual::NONE });
+        let p = w.node(
+            line,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(0.5))
+                .h(Sizing::Fixed(THUMB))
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        w.node(
+            p,
+            NodeKind::Box,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(2.0)),
+            Visual {
+                fill: colour,
+                ..Visual::NONE
+            },
+        );
         p
     };
-    // The old slider's line was one colour, "Canvas grid", on both sides of the thumb.
     let filled = part(w, TRACK);
-    let thumb = w.owner_node(line, NodeKind::Box, LayoutStyle::default().fixed(THUMB, THUMB), Visual { fill: INK, radius: THUMB * 0.5, ..Visual::NONE });
-    // `part` appended the filled part before the thumb; the empty part goes after it.
+    let thumb = w.owner_node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(THUMB, THUMB),
+        Visual {
+            fill: INK,
+            radius: THUMB * 0.5,
+            ..Visual::NONE
+        },
+    );
     let empty = part(w, TRACK);
     let d = def.clone();
     w.effect(move |w| {
         let f = d.fraction(w.get(value)) as f32;
-        // Weights never reach zero, so both parts keep a defined share.
         let (a, b) = (f.max(1e-4), (1.0 - f).max(1e-4));
-        w.set_layout(filled, LayoutStyle::column().w(Sizing::Fill(a)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
-        w.set_layout(empty, LayoutStyle::column().w(Sizing::Fill(b)).h(Sizing::Fixed(THUMB)).align(Align::Start, Align::Centre));
+        w.set_layout(
+            filled,
+            LayoutStyle::column()
+                .w(Sizing::Fill(a))
+                .h(Sizing::Fixed(THUMB))
+                .align(Align::Start, Align::Centre),
+        );
+        w.set_layout(
+            empty,
+            LayoutStyle::column()
+                .w(Sizing::Fill(b))
+                .h(Sizing::Fixed(THUMB))
+                .align(Align::Start, Align::Centre),
+        );
     });
-    // A slider with its value, range and step for assistive technology (SL12).
-    w.semantics(track, Semantics { role: Role::Slider, name: Some(title.into()), ..Default::default() });
+    w.semantics(
+        track,
+        Semantics {
+            role: Role::Slider,
+            name: Some(title.into()),
+            ..Default::default()
+        },
+    );
     let d = def.clone();
     w.effect(move |w| {
         let v = w.get(value);
@@ -170,13 +254,11 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
         }
         true
     });
-    // A wheel step down (positive) lowers the value.
-    let wheel: lince_content::rows::WheelHandler = Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
-        let s = if steps[1] != 0.0 { steps[1] } else { steps[0] };
-        nudge(w, -(s as f64) * step, None);
-    });
-    // A drag: the value under the pointer, from the press to the release; the track takes the
-    // keyboard at the press.
+    let wheel: lince_content::rows::WheelHandler =
+        Rc::new(move |w: &mut World, _n, steps: [f32; 2]| {
+            let s = if steps[1] != 0.0 { steps[1] } else { steps[0] };
+            nudge(w, -(s as f64) * step, None);
+        });
     let d = def.clone();
     let dragged: ValueHandler = Rc::new(move |w: &mut World, _n, f: [f32; 2], _phase| {
         w.set_focus(Some(track));
@@ -190,13 +272,48 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
     h.focusable = true;
     h.key = Some(key);
     h.wheel = Some(wheel);
-    h.value = Some((ValueSpec { axes: [true, false], steps: [def.drag_steps(), 0], thumb: Some(thumb) }, dragged));
+    h.value = Some((
+        ValueSpec {
+            axes: [true, false],
+            steps: [def.drag_steps(), 0],
+            thumb: Some(thumb),
+        },
+        dragged,
+    ));
     w.hit_dirty.insert(w.rows.item[track as usize]);
-    // The readout.
-    let outline = w.node(row, NodeKind::Box, LayoutStyle::row().h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE)), OUTLINE);
-    let rb = w.node(outline, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::LINE, border_colour: look::TRACK, ..Visual::NONE });
+    let outline = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row().h(Sizing::Fixed(HEIGHT + 2.0 * look::LINE)),
+        OUTLINE,
+    );
+    let rb = w.node(
+        outline,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [8.0, 0.0, 8.0, 0.0],
+            min: [68.0, 0.0],
+            ..LayoutStyle::row()
+                .h(Sizing::Fixed(HEIGHT))
+                .align(Align::Centre, Align::Centre)
+        },
+        Visual {
+            fill: SURFACE,
+            border: look::LINE,
+            border_colour: look::TRACK,
+            ..Visual::NONE
+        },
+    );
     let d = def.clone();
-    look::value_label(w, rb, LayoutStyle::default(), 16.0, INK, &format!("{title} value"), move |w| d.format(w.get(value)).into());
+    look::value_label(
+        w,
+        rb,
+        LayoutStyle::default(),
+        16.0,
+        INK,
+        &format!("{title} value"),
+        move |w| d.format(w.get(value)).into(),
+    );
     Some(track)
 }
 
@@ -206,28 +323,66 @@ mod tests {
 
     #[test]
     fn ranges_snap_to_steps_and_support_decimal_precision() {
-        // SL3, SL4 (the product's `ranges_snap_to_steps_and_support_decimal_precision`).
         let int = SliderDef::new(0.0, 100.0, 5.0, 0, "");
-        for (input, expected) in [(-5.0, 0.0), (2.0, 0.0), (3.0, 5.0), (98.0, 100.0), (110.0, 100.0)] {
+        for (input, expected) in [
+            (-5.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 5.0),
+            (98.0, 100.0),
+            (110.0, 100.0),
+        ] {
             assert_eq!(int.snap(input), Some(expected), "{input}");
         }
         let float = SliderDef::new(-1.0, 1.0, 0.01, 2, "");
         assert_eq!(float.snap(0.126), Some(0.13));
         assert_eq!(float.snap(-0.126), Some(-0.13));
         assert_eq!(int.snap(f64::NAN), None);
-        for bad in [SliderDef { step: 0.0, ..int.clone() }, SliderDef { end: 0.0, ..int.clone() }, SliderDef { start: f64::NEG_INFINITY, ..int.clone() }, SliderDef { decimals: 7, ..int.clone() }, SliderDef::new(0.0, 1.0, 0.001, 2, "")] {
+        for bad in [
+            SliderDef {
+                step: 0.0,
+                ..int.clone()
+            },
+            SliderDef {
+                end: 0.0,
+                ..int.clone()
+            },
+            SliderDef {
+                start: f64::NEG_INFINITY,
+                ..int.clone()
+            },
+            SliderDef {
+                decimals: 7,
+                ..int.clone()
+            },
+            SliderDef::new(0.0, 1.0, 0.001, 2, ""),
+        ] {
             assert!(!bad.valid(), "{bad:?}");
         }
-        // The end is reachable even off the step grid.
-        assert_eq!(SliderDef { end: 99.0, ..int.clone() }.snap(99.0), Some(99.0));
-        // A drag's fraction: snapped like any value; the Stage rounds to the range's steps when
-        // they divide it, else drags continuously.
+        assert_eq!(
+            SliderDef {
+                end: 99.0,
+                ..int.clone()
+            }
+            .snap(99.0),
+            Some(99.0)
+        );
         assert_eq!(int.at(0.52), Some(50.0));
         assert_eq!(int.at(1.4), Some(100.0));
         assert_eq!(int.drag_steps(), 20);
         assert_eq!(float.drag_steps(), 200);
-        assert_eq!(SliderDef { end: 99.0, ..int.clone() }.drag_steps(), 0);
-        assert_eq!(SliderDef::new(0.0, 1.0, 1e-6, 6, "").drag_steps(), 0, "too fine: continuous");
+        assert_eq!(
+            SliderDef {
+                end: 99.0,
+                ..int.clone()
+            }
+            .drag_steps(),
+            0
+        );
+        assert_eq!(
+            SliderDef::new(0.0, 1.0, 1e-6, 6, "").drag_steps(),
+            0,
+            "too fine: continuous"
+        );
         assert_eq!(SliderDef::new(0.0, 100.0, 1.0, 0, "%").format(50.0), "50%");
         assert_eq!(float.format(0.5), "0.50");
     }

@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn assertion_conditions_keep_same_named_record_and_concept_distinct, fn
-//   saved_collections_and_reviews_can_exceed_sixteen_mib.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 21.
 
 #![cfg(test)]
 

@@ -30,12 +30,19 @@ struct Expansion(RefCell<HashSet<Arc<str>>>);
 
 /// Whether the section `key` is open now.
 pub fn is_open(w: &World, key: &str) -> bool {
-    w.ext::<Expansion>().is_some_and(|e| e.0.borrow().contains(key))
+    w.ext::<Expansion>()
+        .is_some_and(|e| e.0.borrow().contains(key))
 }
 
 /// A section titled `title` under `parent`, kept open or closed by `key`; `build` makes its body
 /// under the node it is given each time the section opens. Returns the section's column.
-pub fn accordion(w: &mut World, parent: NodeIdx, key: &str, title: &str, build: impl Fn(&mut World, NodeIdx) + 'static) -> NodeIdx {
+pub fn accordion(
+    w: &mut World,
+    parent: NodeIdx,
+    key: &str,
+    title: &str,
+    build: impl Fn(&mut World, NodeIdx) + 'static,
+) -> NodeIdx {
     let kept = match w.ext::<Expansion>() {
         Some(e) => e,
         None => {
@@ -46,10 +53,37 @@ pub fn accordion(w: &mut World, parent: NodeIdx, key: &str, title: &str, build: 
     };
     let key: Arc<str> = Arc::from(key);
     let open = w.signal(kept.0.borrow().contains(&key));
-    let section = w.node(parent, NodeKind::Box, look::column_layout().gap(PAD), Visual::NONE);
-    let header = w.node(section, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(PAD).gap(PAD).align(Align::Start, Align::Centre), Visual { fill: look::PANEL, ..look::button_visual() });
-    w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(TITLE, INK), title);
-    w.bound_label(header, LayoutStyle::default(), look::text(TITLE, INK), move |w| Arc::from(if w.get(open) { "−" } else { "+" }));
+    let section = w.node(
+        parent,
+        NodeKind::Box,
+        look::column_layout().gap(PAD),
+        Visual::NONE,
+    );
+    let header = w.node(
+        section,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .pad(PAD)
+            .gap(PAD)
+            .align(Align::Start, Align::Centre),
+        Visual {
+            fill: look::PANEL,
+            ..look::button_visual()
+        },
+    );
+    w.label(
+        header,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(TITLE, INK),
+        title,
+    );
+    w.bound_label(
+        header,
+        LayoutStyle::default(),
+        look::text(TITLE, INK),
+        move |w| Arc::from(if w.get(open) { "−" } else { "+" }),
+    );
     look::make_button(w, header, Some(Arc::from(title)), move |w| {
         let o = !w.peek(open).unwrap_or(false);
         if o {
@@ -59,7 +93,6 @@ pub fn accordion(w: &mut World, parent: NodeIdx, key: &str, title: &str, build: 
         }
         w.set(open, o);
     });
-    // The header says whether its section is open.
     w.effect(move |w| {
         let o = w.get(open);
         if let Some(sem) = w.rows.semantics.get_mut(&header) {
@@ -67,7 +100,6 @@ pub fn accordion(w: &mut World, parent: NodeIdx, key: &str, title: &str, build: 
         }
         w.sem_dirty.insert(header);
     });
-    // The body exists only while the section is open, so a closed one takes no room.
     let mut body_style = look::column_layout().gap(PAD);
     body_style.padding[0] = PAD;
     w.effect(move |w| {

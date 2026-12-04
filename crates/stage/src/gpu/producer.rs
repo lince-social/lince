@@ -11,7 +11,13 @@ use crate::surfaces::{DmabufDesc, DmabufPlane, drm_format};
 use ash::vk;
 use std::os::fd::{FromRawFd, OwnedFd};
 
-const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
+const RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
+    aspect_mask: vk::ImageAspectFlags::COLOR,
+    base_mip_level: 0,
+    level_count: 1,
+    base_array_layer: 0,
+    layer_count: 1,
+};
 /// Side of the moving block a frame draws over its background, in texels.
 pub const BLOCK: u32 = 64;
 
@@ -45,7 +51,12 @@ pub struct SyntheticProducer {
 
 impl std::fmt::Debug for SyntheticProducer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SyntheticProducer").field("width", &self.width).field("height", &self.height).field("modifier", &self.modifier).field("buffers", &self.slots.len()).finish()
+        f.debug_struct("SyntheticProducer")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("modifier", &self.modifier)
+            .field("buffers", &self.slots.len())
+            .finish()
     }
 }
 
@@ -63,51 +74,113 @@ impl SyntheticProducer {
     }
 
     fn create(width: u32, height: u32, n: usize, capture: bool) -> GpuResult<SyntheticProducer> {
-        let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false })?;
+        let gpu = Gpu::new(DeviceConfig {
+            wsi: false,
+            validation: false,
+        })?;
         if !gpu.shared.info.dmabuf_import {
             return Err(GpuError::Missing("dmabuf export".into()));
         }
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let format = vk::Format::B8G8R8A8_UNORM;
-        // Single-plane modifiers that copies can write and the Stage can sample.
-        let mut wanted = vk::FormatFeatureFlags::TRANSFER_DST | vk::FormatFeatureFlags::SAMPLED_IMAGE;
+        let mut wanted =
+            vk::FormatFeatureFlags::TRANSFER_DST | vk::FormatFeatureFlags::SAMPLED_IMAGE;
         let mut usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED;
         if capture {
-            wanted |= vk::FormatFeatureFlags::TRANSFER_SRC | vk::FormatFeatureFlags::COLOR_ATTACHMENT;
+            wanted |=
+                vk::FormatFeatureFlags::TRANSFER_SRC | vk::FormatFeatureFlags::COLOR_ATTACHMENT;
             usage |= vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::COLOR_ATTACHMENT;
         }
-        let verified = if capture { super::capture::verify_capture_formats(&shared) } else { super::textures::verify_formats(&shared) };
-        let mods: Vec<u64> = verified.get(&drm_format::ARGB8888).map(|v| v.iter().filter(|m| m.planes == 1).map(|m| m.modifier).collect()).unwrap_or_default();
+        let verified = if capture {
+            super::capture::verify_capture_formats(&shared)
+        } else {
+            super::textures::verify_formats(&shared)
+        };
+        let mods: Vec<u64> = verified
+            .get(&drm_format::ARGB8888)
+            .map(|v| {
+                v.iter()
+                    .filter(|m| m.planes == 1)
+                    .map(|m| m.modifier)
+                    .collect()
+            })
+            .unwrap_or_default();
         let mut list_props = vk::DrmFormatModifierPropertiesListEXT::default();
         let mut props = vk::FormatProperties2::default().push_next(&mut list_props);
         // SAFETY: plain query on this device's physical device.
-        unsafe { shared.instance.get_physical_device_format_properties2(shared.pdev, format, &mut props) };
-        let mut all = vec![vk::DrmFormatModifierPropertiesEXT::default(); list_props.drm_format_modifier_count as usize];
-        let mut list_props = vk::DrmFormatModifierPropertiesListEXT::default().drm_format_modifier_properties(&mut all);
+        unsafe {
+            shared
+                .instance
+                .get_physical_device_format_properties2(shared.pdev, format, &mut props)
+        };
+        let mut all = vec![
+            vk::DrmFormatModifierPropertiesEXT::default();
+            list_props.drm_format_modifier_count as usize
+        ];
+        let mut list_props = vk::DrmFormatModifierPropertiesListEXT::default()
+            .drm_format_modifier_properties(&mut all);
         let mut props = vk::FormatProperties2::default().push_next(&mut list_props);
         // SAFETY: as above; `all` has room for every entry.
-        unsafe { shared.instance.get_physical_device_format_properties2(shared.pdev, format, &mut props) };
-        let usable: Vec<u64> = mods.into_iter().filter(|m| all.iter().any(|p| p.drm_format_modifier == *m && p.drm_format_modifier_tiling_features.contains(wanted))).collect();
+        unsafe {
+            shared
+                .instance
+                .get_physical_device_format_properties2(shared.pdev, format, &mut props)
+        };
+        let usable: Vec<u64> = mods
+            .into_iter()
+            .filter(|m| {
+                all.iter().any(|p| {
+                    p.drm_format_modifier == *m
+                        && p.drm_format_modifier_tiling_features.contains(wanted)
+                })
+            })
+            .collect();
         if usable.is_empty() {
-            return Err(GpuError::Missing("a single-plane ARGB8888 modifier for export".into()));
+            return Err(GpuError::Missing(
+                "a single-plane ARGB8888 modifier for export".into(),
+            ));
         }
 
-        let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
+        let pool_info = vk::CommandPoolCreateInfo::default()
+            .queue_family_index(shared.queue_family)
+            .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
         // SAFETY: valid create info; destroyed in Drop.
-        let pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
-        let block = super::Buffer::with_owner(&gpu, (BLOCK * BLOCK * 4) as u64, vk::BufferUsageFlags::TRANSFER_SRC, super::memory::MemoryKind::HostWrite, super::ledger::Owner::ProofPrograms)?;
+        let pool =
+            unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        let block = super::Buffer::with_owner(
+            &gpu,
+            (BLOCK * BLOCK * 4) as u64,
+            vk::BufferUsageFlags::TRANSFER_SRC,
+            super::memory::MemoryKind::HostWrite,
+            super::ledger::Owner::ProofPrograms,
+        )?;
         let fence_fd = ash::khr::external_fence_fd::Device::new(&shared.instance, dev);
         let mem_fd = ash::khr::external_memory_fd::Device::new(&shared.instance, dev);
         let drm = ash::ext::image_drm_format_modifier::Device::new(&shared.instance, dev);
-        let mut this = SyntheticProducer { gpu: gpu.clone(), pool, slots: Vec::new(), block, width, height, modifier: 0, fence_fd };
+        let mut this = SyntheticProducer {
+            gpu: gpu.clone(),
+            pool,
+            slots: Vec::new(),
+            block,
+            width,
+            height,
+            modifier: 0,
+            fence_fd,
+        };
         for _ in 0..n {
-            let mut list = vk::ImageDrmFormatModifierListCreateInfoEXT::default().drm_format_modifiers(&usable);
-            let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+            let mut list = vk::ImageDrmFormatModifierListCreateInfoEXT::default()
+                .drm_format_modifiers(&usable);
+            let mut external = vk::ExternalMemoryImageCreateInfo::default()
+                .handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
             let info = vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(format)
-                .extent(vk::Extent3D { width, height, depth: 1 })
+                .extent(vk::Extent3D {
+                    width,
+                    height,
+                    depth: 1,
+                })
                 .mip_levels(1)
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
@@ -122,12 +195,22 @@ impl SyntheticProducer {
             // SAFETY: a live image of this device.
             let req = unsafe { dev.get_image_memory_requirements(image) };
             let ty = (0..shared.mem_props.memory_type_count)
-                .find(|&i| req.memory_type_bits & (1 << i) != 0 && shared.mem_props.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+                .find(|&i| {
+                    req.memory_type_bits & (1 << i) != 0
+                        && shared.mem_props.memory_types[i as usize]
+                            .property_flags
+                            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                })
                 .or_else(|| (0..32).find(|&i| req.memory_type_bits & (1 << i) != 0))
                 .ok_or(GpuError::Missing("memory for an exported image".into()))?;
-            let mut export = vk::ExportMemoryAllocateInfo::default().handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+            let mut export = vk::ExportMemoryAllocateInfo::default()
+                .handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
             let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
-            let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty).push_next(&mut export).push_next(&mut dedicated);
+            let alloc = vk::MemoryAllocateInfo::default()
+                .allocation_size(req.size)
+                .memory_type_index(ty)
+                .push_next(&mut export)
+                .push_next(&mut dedicated);
             // SAFETY: valid allocate info for this device.
             let memory = match unsafe { dev.allocate_memory(&alloc, None) } {
                 Ok(m) => m,
@@ -141,32 +224,76 @@ impl SyntheticProducer {
             unsafe { dev.bind_image_memory(image, memory, 0) }.ctx("vkBindImageMemory (export)")?;
             let mut mod_props = vk::ImageDrmFormatModifierPropertiesEXT::default();
             // SAFETY: the image was created with DRM format modifier tiling.
-            unsafe { drm.get_image_drm_format_modifier_properties(image, &mut mod_props) }.ctx("vkGetImageDrmFormatModifierPropertiesEXT")?;
+            unsafe { drm.get_image_drm_format_modifier_properties(image, &mut mod_props) }
+                .ctx("vkGetImageDrmFormatModifierPropertiesEXT")?;
             this.modifier = mod_props.drm_format_modifier;
-            let sub = vk::ImageSubresource { aspect_mask: vk::ImageAspectFlags::MEMORY_PLANE_0_EXT, mip_level: 0, array_layer: 0 };
+            let sub = vk::ImageSubresource {
+                aspect_mask: vk::ImageAspectFlags::MEMORY_PLANE_0_EXT,
+                mip_level: 0,
+                array_layer: 0,
+            };
             // SAFETY: plane 0 of a DRM-modifier image.
             let layout = unsafe { dev.get_image_subresource_layout(image, sub) };
-            let get = vk::MemoryGetFdInfoKHR::default().memory(memory).handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+            let get = vk::MemoryGetFdInfoKHR::default()
+                .memory(memory)
+                .handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
             // SAFETY: the memory was allocated exportable as a dmabuf.
             let raw = unsafe { mem_fd.get_memory_fd(&get) }.ctx("vkGetMemoryFdKHR")?;
             // SAFETY: a fresh fd the call handed to us.
             let fd = unsafe { OwnedFd::from_raw_fd(raw) };
-            let alloc_cb = vk::CommandBufferAllocateInfo::default().command_pool(pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1);
+            let alloc_cb = vk::CommandBufferAllocateInfo::default()
+                .command_pool(pool)
+                .level(vk::CommandBufferLevel::PRIMARY)
+                .command_buffer_count(1);
             // SAFETY: the pool is live.
-            let cb = unsafe { dev.allocate_command_buffers(&alloc_cb) }.ctx("vkAllocateCommandBuffers")?[0];
-            let mut exp = vk::ExportFenceCreateInfo::default().handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+            let cb = unsafe { dev.allocate_command_buffers(&alloc_cb) }
+                .ctx("vkAllocateCommandBuffers")?[0];
+            let mut exp = vk::ExportFenceCreateInfo::default()
+                .handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
             // SAFETY: valid create info; SYNC_FD export was verified at device selection.
-            let fence = unsafe { dev.create_fence(&vk::FenceCreateInfo::default().push_next(&mut exp), None) }.ctx("vkCreateFence")?;
-            this.slots.push(Slot { image, memory, fd, offset: layout.offset as u32, stride: layout.row_pitch as u32, cb, fence, used: false, _counted: super::ledger::Counted::new(super::ledger::Owner::ProofPrograms, req.size) });
+            let fence = unsafe {
+                dev.create_fence(&vk::FenceCreateInfo::default().push_next(&mut exp), None)
+            }
+            .ctx("vkCreateFence")?;
+            this.slots.push(Slot {
+                image,
+                memory,
+                fd,
+                offset: layout.offset as u32,
+                stride: layout.row_pitch as u32,
+                cb,
+                fence,
+                used: false,
+                _counted: super::ledger::Counted::new(
+                    super::ledger::Owner::ProofPrograms,
+                    req.size,
+                ),
+            });
         }
         Ok(this)
     }
 
     /// The description of buffer `i`, as linux-dmabuf hands it to the compositor.
     pub fn desc(&self, i: usize) -> GpuResult<DmabufDesc> {
-        let s = self.slots.get(i).ok_or(GpuError::Exhausted("producer buffers"))?;
-        let fd = s.fd.try_clone().map_err(|e| GpuError::Platform(format!("dup: {e}")))?;
-        Ok(DmabufDesc { fourcc: drm_format::ARGB8888, width: self.width, height: self.height, modifier: self.modifier, y_inverted: false, planes: vec![DmabufPlane { fd, offset: s.offset, stride: s.stride }] })
+        let s = self
+            .slots
+            .get(i)
+            .ok_or(GpuError::Exhausted("producer buffers"))?;
+        let fd =
+            s.fd.try_clone()
+                .map_err(|e| GpuError::Platform(format!("dup: {e}")))?;
+        Ok(DmabufDesc {
+            fourcc: drm_format::ARGB8888,
+            width: self.width,
+            height: self.height,
+            modifier: self.modifier,
+            y_inverted: false,
+            planes: vec![DmabufPlane {
+                fd,
+                offset: s.offset,
+                stride: s.stride,
+            }],
+        })
     }
 
     pub fn buffers(&self) -> usize {
@@ -177,13 +304,24 @@ impl SyntheticProducer {
     /// colour at `at`, and `extra` further full clears to make the frame slower on the GPU.
     /// Returns the sync file that signals when the rendering has finished. The buffer must
     /// have been released by the compositor (or never committed).
-    pub fn render(&mut self, i: usize, colour: [f32; 4], block: [f32; 4], at: [u32; 2], extra: u32) -> GpuResult<OwnedFd> {
+    pub fn render(
+        &mut self,
+        i: usize,
+        colour: [f32; 4],
+        block: [f32; 4],
+        at: [u32; 2],
+        extra: u32,
+    ) -> GpuResult<OwnedFd> {
         let shared = self.gpu.shared.clone();
         let dev = &shared.device;
         let family = shared.queue_family;
-        // The block's texels: BGRA bytes of `block`.
         if let Some(base) = self.block.mapped() {
-            let px = [(block[2] * 255.0).round() as u8, (block[1] * 255.0).round() as u8, (block[0] * 255.0).round() as u8, (block[3] * 255.0).round() as u8];
+            let px = [
+                (block[2] * 255.0).round() as u8,
+                (block[1] * 255.0).round() as u8,
+                (block[0] * 255.0).round() as u8,
+                (block[3] * 255.0).round() as u8,
+            ];
             let n = (BLOCK * BLOCK) as usize;
             // SAFETY: the mapping is BLOCK² · 4 bytes; the previous copy out of it completed
             // (the compositor released the buffer it went into, after the frame that sampled it).
@@ -196,10 +334,23 @@ impl SyntheticProducer {
             return Err(GpuError::Exhausted("producer buffers"));
         };
         let cb = s.cb;
-        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-        let old = if s.used { vk::ImageLayout::GENERAL } else { vk::ImageLayout::UNDEFINED };
-        let src_family = if s.used { vk::QUEUE_FAMILY_FOREIGN_EXT } else { vk::QUEUE_FAMILY_IGNORED };
-        let dst_family = if s.used { family } else { vk::QUEUE_FAMILY_IGNORED };
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        let old = if s.used {
+            vk::ImageLayout::GENERAL
+        } else {
+            vk::ImageLayout::UNDEFINED
+        };
+        let src_family = if s.used {
+            vk::QUEUE_FAMILY_FOREIGN_EXT
+        } else {
+            vk::QUEUE_FAMILY_IGNORED
+        };
+        let dst_family = if s.used {
+            family
+        } else {
+            vk::QUEUE_FAMILY_IGNORED
+        };
         let acquire = [vk::ImageMemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::NONE)
             .dst_stage_mask(vk::PipelineStageFlags2::CLEAR | vk::PipelineStageFlags2::COPY)
@@ -229,22 +380,57 @@ impl SyntheticProducer {
         let bx = at[0].min(self.width.saturating_sub(BLOCK));
         let by = at[1].min(self.height.saturating_sub(BLOCK));
         let region = [vk::BufferImageCopy::default()
-            .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
-            .image_offset(vk::Offset3D { x: bx as i32, y: by as i32, z: 0 })
-            .image_extent(vk::Extent3D { width: BLOCK.min(self.width), height: BLOCK.min(self.height), depth: 1 })];
+            .image_subresource(vk::ImageSubresourceLayers {
+                aspect_mask: vk::ImageAspectFlags::COLOR,
+                mip_level: 0,
+                base_array_layer: 0,
+                layer_count: 1,
+            })
+            .image_offset(vk::Offset3D {
+                x: bx as i32,
+                y: by as i32,
+                z: 0,
+            })
+            .image_extent(vk::Extent3D {
+                width: BLOCK.min(self.width),
+                height: BLOCK.min(self.height),
+                depth: 1,
+            })];
         // SAFETY: the command buffer's previous submission completed (its buffer was released
         // after the compositor sampled it, which was after this device's fence signalled), so it
         // may be reset; every handle recorded is alive; the image is ours between acquire and
         // release.
         unsafe {
-            dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&acquire));
+            dev.begin_command_buffer(cb, &begin)
+                .ctx("vkBeginCommandBuffer")?;
+            dev.cmd_pipeline_barrier2(
+                cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&acquire),
+            );
             for _ in 0..=extra {
-                dev.cmd_clear_color_image(cb, s.image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &clear, &[RANGE]);
-                dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().memory_barriers(&between));
+                dev.cmd_clear_color_image(
+                    cb,
+                    s.image,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    &clear,
+                    &[RANGE],
+                );
+                dev.cmd_pipeline_barrier2(
+                    cb,
+                    &vk::DependencyInfo::default().memory_barriers(&between),
+                );
             }
-            dev.cmd_copy_buffer_to_image(cb, self.block.handle, s.image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &region);
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&release));
+            dev.cmd_copy_buffer_to_image(
+                cb,
+                self.block.handle,
+                s.image,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &region,
+            );
+            dev.cmd_pipeline_barrier2(
+                cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&release),
+            );
             dev.end_command_buffer(cb).ctx("vkEndCommandBuffer")?;
         }
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(cb)];
@@ -256,12 +442,14 @@ impl SyntheticProducer {
             unsafe { dev.queue_submit2(*q, &submit, s.fence) }.ctx("vkQueueSubmit2")?;
         }
         s.used = true;
-        let get = vk::FenceGetFdInfoKHR::default().fence(s.fence).handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+        let get = vk::FenceGetFdInfoKHR::default()
+            .fence(s.fence)
+            .handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
         // SAFETY: the fence has a pending signal operation, which SYNC_FD export requires.
         let raw = unsafe { self.fence_fd.get_fence_fd(&get) }.ctx("vkGetFenceFdKHR")?;
         if raw < 0 {
-            // Already signalled: an fd that is readable at once.
-            return rustix::event::eventfd(1, rustix::event::EventfdFlags::CLOEXEC).map_err(|e| GpuError::Platform(format!("eventfd: {e}")));
+            return rustix::event::eventfd(1, rustix::event::EventfdFlags::CLOEXEC)
+                .map_err(|e| GpuError::Platform(format!("eventfd: {e}")));
         }
         // SAFETY: a fresh sync file the call handed to us.
         Ok(unsafe { OwnedFd::from_raw_fd(raw) })
@@ -277,7 +465,13 @@ impl SyntheticProducer {
         let dev = &shared.device;
         let family = shared.queue_family;
         let (w, h) = (self.width, self.height);
-        let buffer = super::Buffer::with_owner(&self.gpu, w as u64 * h as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, super::memory::MemoryKind::HostRead, super::ledger::Owner::ProofPrograms)?;
+        let buffer = super::Buffer::with_owner(
+            &self.gpu,
+            w as u64 * h as u64 * 4,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            super::memory::MemoryKind::HostRead,
+            super::ledger::Owner::ProofPrograms,
+        )?;
         let Some(s) = self.slots.get_mut(i) else {
             return Err(GpuError::Exhausted("producer buffers"));
         };
@@ -302,23 +496,47 @@ impl SyntheticProducer {
             .image(s.image)
             .subresource_range(RANGE)];
         let region = [vk::BufferImageCopy::default()
-            .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
-            .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })];
+            .image_subresource(vk::ImageSubresourceLayers {
+                aspect_mask: vk::ImageAspectFlags::COLOR,
+                mip_level: 0,
+                base_array_layer: 0,
+                layer_count: 1,
+            })
+            .image_extent(vk::Extent3D {
+                width: w,
+                height: h,
+                depth: 1,
+            })];
         let cb = s.cb;
-        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
         // SAFETY: the slot's command buffer is idle (this test path waits for every submission);
         // the image was written and released by the other device before this call; the buffer
         // holds w × h × 4 bytes.
         unsafe {
-            dev.begin_command_buffer(cb, &begin).ctx("vkBeginCommandBuffer")?;
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&acquire));
-            dev.cmd_copy_image_to_buffer(cb, s.image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, buffer.handle, &region);
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&release));
+            dev.begin_command_buffer(cb, &begin)
+                .ctx("vkBeginCommandBuffer")?;
+            dev.cmd_pipeline_barrier2(
+                cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&acquire),
+            );
+            dev.cmd_copy_image_to_buffer(
+                cb,
+                s.image,
+                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                buffer.handle,
+                &region,
+            );
+            dev.cmd_pipeline_barrier2(
+                cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&release),
+            );
             dev.end_command_buffer(cb).ctx("vkEndCommandBuffer")?;
             let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(cb)];
             let submit = [vk::SubmitInfo2::default().command_buffer_infos(&cbs)];
             let q = shared.queue.lock().unwrap_or_else(|p| p.into_inner());
-            dev.queue_submit2(*q, &submit, vk::Fence::null()).ctx("vkQueueSubmit2")?;
+            dev.queue_submit2(*q, &submit, vk::Fence::null())
+                .ctx("vkQueueSubmit2")?;
             dev.queue_wait_idle(*q).ctx("vkQueueWaitIdle")?;
         }
         s.used = true;

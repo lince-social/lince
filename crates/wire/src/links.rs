@@ -5,7 +5,9 @@ use crate::dynamics::{DynCmd, DynContentEvent, DynEvent};
 use crate::event::{FreeMsg, UiEvent};
 use crate::gpu::{FontInstGpu, GlyphInfo, Style};
 use crate::mapped::{BlockGrant, TableWriter};
-use crate::sync::{Receiver, Sender, SnapshotPublisher, SnapshotReader, Wake, mailbox, snapshot_slot};
+use crate::sync::{
+    Receiver, Sender, SnapshotPublisher, SnapshotReader, Wake, mailbox, snapshot_slot,
+};
 use crate::txn::Txn;
 use crate::watchdog::Heartbeat;
 use std::sync::Arc;
@@ -83,15 +85,38 @@ pub fn channels() -> std::io::Result<(StageEnds, ContentEnds, DynamicsEnds)> {
     let (dyn_cmd, cmd_rx) = mailbox::<DynCmd>(DYN_RING, Some(dyn_wake.clone()));
     let (evt_tx, dyn_evt) = mailbox::<DynEvent>(DYN_RING, Some(stage_wake.clone()));
     let (dyn_tx, content_rx) = mailbox::<DynCmd>(DYN_CONTENT_RING, Some(dyn_wake.clone()));
-    let (content_tx, dyn_rx) = mailbox::<DynContentEvent>(DYN_CONTENT_RING, Some(content_wake.clone()));
-    // Snapshots do not wake the Stage: it samples them when it composes, and its clock keeps
-    // composing while a world is awake. Leaving rest is announced by `DynEvent::Awake`.
+    let (content_tx, dyn_rx) =
+        mailbox::<DynContentEvent>(DYN_CONTENT_RING, Some(content_wake.clone()));
     let (publisher, reader) = snapshot_slot();
     let heartbeat = Heartbeat::new("content");
     Ok((
-        StageEnds { wake: stage_wake, txn_rx, ui_tx, free_tx, snapshots: reader, dyn_cmd, dyn_evt, content_heartbeat: heartbeat.clone() },
-        ContentEnds { wake: content_wake, ui_rx, free_rx, txn_tx, dyn_rx, dyn_tx, heartbeat },
-        DynamicsEnds { wake: dyn_wake, cmd_rx, content_rx, evt_tx, content_tx, snapshots: publisher },
+        StageEnds {
+            wake: stage_wake,
+            txn_rx,
+            ui_tx,
+            free_tx,
+            snapshots: reader,
+            dyn_cmd,
+            dyn_evt,
+            content_heartbeat: heartbeat.clone(),
+        },
+        ContentEnds {
+            wake: content_wake,
+            ui_rx,
+            free_rx,
+            txn_tx,
+            dyn_rx,
+            dyn_tx,
+            heartbeat,
+        },
+        DynamicsEnds {
+            wake: dyn_wake,
+            cmd_rx,
+            content_rx,
+            evt_tx,
+            content_tx,
+            snapshots: publisher,
+        },
     ))
 }
 

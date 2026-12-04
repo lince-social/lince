@@ -22,19 +22,31 @@ fn palette(colours: [u32; 3]) -> Palette {
         [full(r), full(g), full(b), a]
     }
     let [land, ink, accent] = colours.map(straight);
-    // As the old map's palette: the land and the colour mixed in linear light (the old renderer
-    // took the linear values and wrote them to an sRGB target), so the water is the old blue.
     fn linear(c: u8) -> f64 {
         let c = f64::from(c) / 255.0;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     }
     fn encoded(l: f64) -> u8 {
-        let c = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+        let c = if l <= 0.003_130_8 {
+            l * 12.92
+        } else {
+            1.055 * l.powf(1.0 / 2.4) - 0.055
+        };
         (c.clamp(0.0, 1.0) * 255.0).round() as u8
     }
     let mix = |b: [u8; 4], t: u16| {
         let t = f64::from(t) / 100.0;
-        std::array::from_fn(|i| if i == 3 { 255 } else { encoded(linear(land[i]) * (1.0 - t) + linear(b[i]) * t) })
+        std::array::from_fn(|i| {
+            if i == 3 {
+                255
+            } else {
+                encoded(linear(land[i]) * (1.0 - t) + linear(b[i]) * t)
+            }
+        })
     };
     Palette {
         land,
@@ -101,7 +113,7 @@ impl Maps {
         camera: Camera,
         size: [u32; 2],
         colours: [u32; 3],
-        route:Arc<Vec<lince_map::Coordinate>>,
+        route: Arc<Vec<lince_map::Coordinate>>,
         store: Arc<TileStore>,
         ctx: RunCtx,
     ) -> Result<(), Arc<str>> {
@@ -167,13 +179,17 @@ impl Maps {
         ctx: RunCtx,
     ) -> Outcome {
         let answer = match task {
-            Task::Feed(scope)=>return super::feed::watch(engine,scope,ctx).await,
+            Task::Feed(scope) => return super::feed::watch(engine, scope, ctx).await,
             Task::Paint {
                 camera,
                 size,
-                colours,route,
+                colours,
+                route,
             } => {
-                if route.len()>50_000 || !route.iter().all(|p|p.valid()){return Err("Invalid route overlay".into());}let route=Arc::new(route);
+                if route.len() > 50_000 || !route.iter().all(|p| p.valid()) {
+                    return Err("Invalid route overlay".into());
+                }
+                let route = Arc::new(route);
                 if !camera.valid() || size.iter().any(|&v| v == 0 || v > 2048) {
                     return Err("Invalid map viewport".into());
                 }

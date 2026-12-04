@@ -154,6 +154,9 @@ mod tests {
         assert_ne!(key(IDENTITY_DOMAIN, b"r_a", 1), key_of("r_a"));
         assert_ne!(key(CONTENT_DOMAIN, b"r_a", 0), key_of("r_a"));
         assert_eq!(mix(0), 0);
-        assert_eq!(key_of("").0, mix((FNV_OFFSET ^ 0x49).wrapping_mul(FNV_PRIME)));
+        assert_eq!(
+            key_of("").0,
+            mix((FNV_OFFSET ^ 0x49).wrapping_mul(FNV_PRIME))
+        );
     }
 }

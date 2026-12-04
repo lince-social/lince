@@ -1,11 +1,13 @@
 //! Demeter Castle drafts, exact quantities and plan edits. A rejected entry
 //! remains editable without replacing the last valid plan configuration.
-use super::{catalog, Command, DemeterCastle, Operation, Reply};
+use super::{Command, DemeterCastle, Operation, Reply, catalog};
 use engine::demeter::OfferDraft;
 use nucleus::{
     DecimalValue,
-    demeter::{self, Bounds, FoodBound, Forecast, NutrientBound, Period, Profile, ReferenceGroup,
-              Requirements, Stock, Unit, production},
+    demeter::{
+        self, Bounds, FoodBound, Forecast, NutrientBound, Period, Profile, ReferenceGroup,
+        Requirements, Stock, Unit, production,
+    },
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -107,20 +109,50 @@ pub(super) fn requirements(state: &DemeterCastle) -> Result<Requirements, String
     Ok(r)
 }
 
-fn changed_field(values: &BTreeMap<String, String>, initial: &BTreeMap<String, String>, name: &str) -> bool {
-    values.get(name).is_some_and(|v| initial.get(name).is_some_and(|old| old != v))
+fn changed_field(
+    values: &BTreeMap<String, String>,
+    initial: &BTreeMap<String, String>,
+    name: &str,
+) -> bool {
+    values
+        .get(name)
+        .is_some_and(|v| initial.get(name).is_some_and(|old| old != v))
 }
 
 fn semantic_field(key: &str) -> bool {
-    key.starts_with("nutrient:") || key.starts_with("share:") || key.starts_with("food:")
-        || key.contains("|production:") || matches!(key, "name" | "start" | "days" | "currency"
-            | "age" | "weight" | "height" | "activity" | "energy" | "volume" | "horizon" | "meals")
+    key.starts_with("nutrient:")
+        || key.starts_with("share:")
+        || key.starts_with("food:")
+        || key.contains("|production:")
+        || matches!(
+            key,
+            "name"
+                | "start"
+                | "days"
+                | "currency"
+                | "age"
+                | "weight"
+                | "height"
+                | "activity"
+                | "energy"
+                | "volume"
+                | "horizon"
+                | "meals"
+        )
 }
 
 fn read_bounds(s: &DemeterCastle, lower: &str, upper: &str) -> Result<Bounds, String> {
-    let bounds = Bounds { lower: read_optional(s, lower)?, upper: read_optional(s, upper)? };
-    if bounds.lower.is_some_and(DecimalValue::is_negative) || bounds.upper.is_some_and(DecimalValue::is_negative)
-        || bounds.lower.zip(bounds.upper).is_some_and(|(a,b)| a.exact_numeric_cmp(b).is_gt()) {
+    let bounds = Bounds {
+        lower: read_optional(s, lower)?,
+        upper: read_optional(s, upper)?,
+    };
+    if bounds.lower.is_some_and(DecimalValue::is_negative)
+        || bounds.upper.is_some_and(DecimalValue::is_negative)
+        || bounds
+            .lower
+            .zip(bounds.upper)
+            .is_some_and(|(a, b)| a.exact_numeric_cmp(b).is_gt())
+    {
         return Err("Bounds must be nonnegative and minimum cannot exceed maximum".into());
     }
     Ok(bounds)
@@ -128,22 +160,37 @@ fn read_bounds(s: &DemeterCastle, lower: &str, upper: &str) -> Result<Bounds, St
 
 fn share_fraction(s: &DemeterCastle, field: &str) -> Result<DecimalValue, String> {
     let percent = read_number(s, field)?;
-    if percent.is_negative() || percent.exact_numeric_cmp(DecimalValue::from_integer(100)).is_gt() {
+    if percent.is_negative()
+        || percent
+            .exact_numeric_cmp(DecimalValue::from_integer(100))
+            .is_gt()
+    {
         return Err(format!("{field}: enter a percentage from 0 to 100"));
     }
     let mut mantissa = percent.mantissa();
     let mut scale = percent.scale() + 2;
-    while scale > 0 && mantissa % 10 == 0 { mantissa /= 10; scale -= 1; }
+    while scale > 0 && mantissa % 10 == 0 {
+        mantissa /= 10;
+        scale -= 1;
+    }
     DecimalValue::from_mantissa(scale, mantissa).map_err(|e| format!("{field}: {e}"))
 }
 
 fn optional_integer(s: &DemeterCastle, field: &str) -> Result<Option<u32>, String> {
-    if text(s, field).trim().is_empty() { Ok(None) } else { integer(s, field).map(Some) }
+    if text(s, field).trim().is_empty() {
+        Ok(None)
+    } else {
+        integer(s, field).map(Some)
+    }
 }
 
 fn check_window(from: &str, until: Option<&str>) -> Result<(), String> {
     let start = demeter::date(from)?;
-    if until.map(demeter::date).transpose()?.is_some_and(|end| end < start) {
+    if until
+        .map(demeter::date)
+        .transpose()?
+        .is_some_and(|end| end < start)
+    {
         return Err("Availability cannot follow expiry".into());
     }
     Ok(())
@@ -151,13 +198,20 @@ fn check_window(from: &str, until: Option<&str>) -> Result<(), String> {
 
 fn stock_lot(s: &DemeterCastle, food: String, prefix: &str) -> Result<Stock, String> {
     let grams = read_number(s, &format!("{prefix}:grams"))?;
-    if grams.is_negative() { return Err("Usable grams cannot be negative".into()); }
+    if grams.is_negative() {
+        return Err("Usable grams cannot be negative".into());
+    }
     let from = text(s, &format!("{prefix}:from")).trim();
     let until = text(s, &format!("{prefix}:until")).trim();
     let expires = (!until.is_empty()).then_some(until);
     check_window(from, expires)?;
-    Ok(Stock { id: nucleus::new_uid("r"), food, usable_g: grams,
-        available_on: from.to_owned(), expires_on: expires.map(str::to_owned) })
+    Ok(Stock {
+        id: nucleus::new_uid("r"),
+        food,
+        usable_g: grams,
+        available_on: from.to_owned(),
+        expires_on: expires.map(str::to_owned),
+    })
 }
 
 pub(super) fn capture(
@@ -166,15 +220,24 @@ pub(super) fn capture(
     initial: &BTreeMap<String, String>,
     bounds: &Requirements,
 ) -> Result<(), String> {
-    let edited = values.iter().any(|(k,v)| state.drafts.get(k).or_else(|| initial.get(k)) != Some(v));
-    // The initial values also supply the untouched members of paired fields if
-    // the caller sends just the edited controls.
-    for (k,v) in initial { state.drafts.entry(k.clone()).or_insert_with(|| v.clone()); }
-    for (k,v) in values {
-        if state.drafts.get(k) != Some(v) { state.drafts.insert(k.clone(),v.clone()); }
+    let edited = values
+        .iter()
+        .any(|(k, v)| state.drafts.get(k).or_else(|| initial.get(k)) != Some(v));
+    for (k, v) in initial {
+        state.drafts.entry(k.clone()).or_insert_with(|| v.clone());
     }
-    if edited { state.edit_version = state.edit_version.saturating_add(1); }
-    if initial.keys().any(|k| semantic_field(k) && changed_field(&state.drafts, initial, k)) {
+    for (k, v) in values {
+        if state.drafts.get(k) != Some(v) {
+            state.drafts.insert(k.clone(), v.clone());
+        }
+    }
+    if edited {
+        state.edit_version = state.edit_version.saturating_add(1);
+    }
+    if initial
+        .keys()
+        .any(|k| semantic_field(k) && changed_field(&state.drafts, initial, k))
+    {
         state.changed = true;
         state.stale = true;
     }
@@ -203,7 +266,8 @@ pub(super) fn capture(
         }
     }
     if let Some(group) = config.profile.as_ref().map(|p| p.group)
-        && state.drafts.contains_key("age") {
+        && state.drafts.contains_key("age")
+    {
         config.profile = Some(Profile {
             age: integer(state, "age")?
                 .try_into()
@@ -242,7 +306,10 @@ pub(super) fn capture(
             share_changed = true;
         }
         if share.lower.exact_numeric_cmp(share.upper).is_gt() {
-            return Err(format!("{}: minimum energy share exceeds maximum", share.nutrient));
+            return Err(format!(
+                "{}: minimum energy share exceeds maximum",
+                share.nutrient
+            ));
         }
     }
     if share_changed {
@@ -276,10 +343,7 @@ pub(super) fn capture(
             config.foods[index] = food;
         }
         if state.drafts.contains_key(&key(state, "production:start")) {
-            if let Some(index) = config.production
-                .iter()
-                .position(|c| &c.food == selected)
-            {
+            if let Some(index) = config.production.iter().position(|c| &c.food == selected) {
                 let mut choice = config.production[index].clone();
                 choice.start_on = text(state, "production:start").into();
                 choice.yield_override_g = read_optional(state, "production:yield")?;
@@ -298,9 +362,13 @@ pub(super) fn capture(
                     })
                     .collect::<Result<_, _>>()?;
                 demeter::date(&choice.start_on)?;
-                if choice.yield_override_g.is_some_and(|v| !v.is_positive()) || !choice.usable_yield.is_positive()
-                    || choice.cost_per_usable_g.is_negative() {
-                    return Err("Production yield must be positive and cost must be nonnegative".into());
+                if choice.yield_override_g.is_some_and(|v| !v.is_positive())
+                    || !choice.usable_yield.is_positive()
+                    || choice.cost_per_usable_g.is_negative()
+                {
+                    return Err(
+                        "Production yield must be positive and cost must be nonnegative".into(),
+                    );
                 }
                 if choice.season_months.iter().any(|m| !(1..=12).contains(m)) {
                     return Err("Use month numbers from 1 to 12".into());
@@ -352,7 +420,9 @@ pub(super) fn capture(
         state.config = config;
     }
     state.budget_ms = budget_ms;
-    if let Some(search) = search { state.search.clone_from(search); }
+    if let Some(search) = search {
+        state.search.clone_from(search);
+    }
     Ok(())
 }
 
@@ -360,7 +430,10 @@ pub(super) fn profile_mode(current: &mut DemeterCastle, enabled: bool) -> Result
     let mut state = current.clone();
     if enabled {
         if state.config.profile.is_none() {
-            let mut profile = DemeterCastle::default().config.profile.ok_or("The default adult profile is unavailable")?;
+            let mut profile = DemeterCastle::default()
+                .config
+                .profile
+                .ok_or("The default adult profile is unavailable")?;
             if let Ok(age) = integer(&state, "age") {
                 if let Ok(age) = age.try_into() {
                     profile.age = age;
@@ -422,7 +495,10 @@ pub(super) fn profile_mode(current: &mut DemeterCastle, enabled: bool) -> Result
     Ok(())
 }
 
-pub(super) fn operation(current: &mut DemeterCastle, operation: &Operation) -> Result<Option<(Command, Reply)>, String> {
+pub(super) fn operation(
+    current: &mut DemeterCastle,
+    operation: &Operation,
+) -> Result<Option<(Command, Reply)>, String> {
     let mut state = current.clone();
     let selected = state.selected_food.clone();
     match operation {
@@ -490,8 +566,13 @@ pub(super) fn operation(current: &mut DemeterCastle, operation: &Operation) -> R
                     .then(|| text(&state, "offer:until").into()),
                 max_packages: read_optional(&state, "offer:limit")?,
             };
-            if draft.price.is_negative() || !draft.package_g.is_positive() || !draft.usable_yield.is_positive()
-                || draft.max_packages.is_some_and(|n| n.is_negative() || n.rescale(0).is_none()) {
+            if draft.price.is_negative()
+                || !draft.package_g.is_positive()
+                || !draft.usable_yield.is_positive()
+                || draft
+                    .max_packages
+                    .is_some_and(|n| n.is_negative() || n.rescale(0).is_none())
+            {
                 return Err("Use a nonnegative price, positive package and yield, and a whole package limit".into());
             }
             demeter::date(&draft.observed_on)?;
@@ -576,9 +657,15 @@ pub(super) fn operation(current: &mut DemeterCastle, operation: &Operation) -> R
             let per = read_number(&state, "resource:per")?;
             let capacity = read_number(&state, "resource:capacity")?;
             if !per.is_positive() || capacity.is_negative() {
-                return Err("Resource use must be positive and capacity must be nonnegative".into());
+                return Err(
+                    "Resource use must be positive and capacity must be nonnegative".into(),
+                );
             }
-            let choice = state.config.production.iter_mut().find(|c| c.food == food)
+            let choice = state
+                .config
+                .production
+                .iter_mut()
+                .find(|c| c.food == food)
                 .ok_or("Choose a production process first")?;
             choice.resources_per_unit.insert(name.clone(), per);
             choice.resource_capacity.insert(name, capacity);

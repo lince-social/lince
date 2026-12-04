@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: impl Engine.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 78, 87.
-// - [review: §3 Ownership] Check that these inputs can be borrowed without changing ownership
-//   semantics. Sites saved_location_page:generation → &str (10).
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 71, 138.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 71, 138.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use serde_json::Value;
@@ -24,7 +13,16 @@ impl Engine {
         bounds: [f64; 4],
         actor: Option<&str>,
     ) -> Result<ActionOutcome, EngineError> {
+        #[cfg(feature = "measure")]
         let started = std::time::Instant::now();
+        #[cfg(feature = "measure")]
+        let timed = |mut data: serde_json::Value| {
+            data["query_micros"] =
+                (started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64).into();
+            data
+        };
+        #[cfg(not(feature = "measure"))]
+        let timed = |data: serde_json::Value| data;
         let invalid = |message: &str| EngineError::Consequence(message.into());
         if generation.is_empty()
             || generation.len() > 128
@@ -80,9 +78,9 @@ impl Engine {
                 .collect();
             if page.is_empty() {
                 return Ok(ActionOutcome {
-                    data: Some(
-                        json!({"features":[],"next_after":null,"generation":generation,"scope":scope,"query_micros":started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64}),
-                    ),
+                    data: Some(timed(
+                        json!({"features":[],"next_after":null,"generation":generation,"scope":scope}),
+                    )),
                     ..Default::default()
                 });
             }
@@ -147,9 +145,9 @@ impl Engine {
         }
         let next = last.map(|uid| format!("{scope}:{uid}"));
         Ok(ActionOutcome {
-            data: Some(
-                json!({"features":features,"next_after":next,"generation":generation,"scope":scope,"page_size":128,"query_micros":started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64}),
-            ),
+            data: Some(timed(
+                json!({"features":features,"next_after":next,"generation":generation,"scope":scope,"page_size":128}),
+            )),
             ..Default::default()
         })
     }

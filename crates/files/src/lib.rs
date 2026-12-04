@@ -73,7 +73,16 @@ impl std::fmt::Debug for Files {
 impl Files {
     /// Installs the components into Content's state.
     pub fn install(_w: &mut World) -> Files {
-        Files { shared: Rc::new(Shared { explorers: Rc::default(), operations: Rc::default(), commands: Rc::default(), castles: Rc::default(), documents: Rc::default(), chooser: Rc::default() }) }
+        Files {
+            shared: Rc::new(Shared {
+                explorers: Rc::default(),
+                operations: Rc::default(),
+                commands: Rc::default(),
+                castles: Rc::default(),
+                documents: Rc::default(),
+                chooser: Rc::default(),
+            }),
+        }
     }
 
     /// The Program's commands, which an Operation Sand lists after `/` and runs by path.
@@ -97,7 +106,13 @@ impl Files {
     /// text is placed at once, a file or a link opens the chooser; refused, with why, while a
     /// choice is open. `at`: where it was dropped, in the world of the canvas, when known: what
     /// is placed goes there.
-    pub fn dropped(&self, w: &mut World, workspace: u8, what: drop::Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
+    pub fn dropped(
+        &self,
+        w: &mut World,
+        workspace: u8,
+        what: drop::Dropped,
+        at: Option<[f64; 2]>,
+    ) -> Result<(), &'static str> {
         drop::dropped(w, &self.shared.chooser, workspace, what, at)
     }
 
@@ -111,7 +126,11 @@ impl Files {
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::Explorer(def) => explorer::explorer(self.shared.explorers.clone(), def),
-            Kind::Operation(def) => operation::operation(self.shared.operations.clone(), self.shared.commands.clone(), def),
+            Kind::Operation(def) => operation::operation(
+                self.shared.operations.clone(),
+                self.shared.commands.clone(),
+                def,
+            ),
             Kind::Command(def) => command::command(self.shared.castles.clone(), def),
             Kind::Document(def) => document::document(self.shared.documents.clone(), def),
         }
@@ -120,7 +139,12 @@ impl Files {
     /// What item `item` saves with the workspace, when it is one of the components' with kept state.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
         let s = &self.shared;
-        s.explorers.settings(w, item).map(Kind::Explorer).or_else(|| s.castles.settings(w, item).map(Kind::Command)).or_else(|| s.documents.settings(w, item).map(Kind::Document)).or_else(|| s.operations.settings(w, item).map(Kind::Operation))
+        s.explorers
+            .settings(w, item)
+            .map(Kind::Explorer)
+            .or_else(|| s.castles.settings(w, item).map(Kind::Command))
+            .or_else(|| s.documents.settings(w, item).map(Kind::Document))
+            .or_else(|| s.operations.settings(w, item).map(Kind::Operation))
     }
 
     /// An item was closed: its kept state goes. The Program then removes the item.

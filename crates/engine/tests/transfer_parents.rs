@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn create, fn view, fn reparent.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -94,7 +92,7 @@ fn reparent(
         expected_revision: child.revision,
         request_id: request.into(),
         draft: TransferDraftRevisionInput {
-                        public_history: None,
+            public_history: None,
             creator: engine_person.uid.clone(),
             slug: None,
             head: "Moved child".into(),

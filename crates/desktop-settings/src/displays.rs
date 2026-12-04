@@ -37,49 +37,132 @@ pub const COLOUR_MODE: &str = "Colour mode: SDR sRGB. It is the only colour mode
 /// One display: what it shows now, and the editor of what is chosen for it.
 fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> NodeIdx {
     let col = look::column(w, parent, 4.0);
-    let Some(kept) = sh.displays.get(name) else { return col };
+    let Some(kept) = sh.displays.get(name) else {
+        return col;
+    };
     let (rows, key) = (sh.display_rows, name.clone());
-    look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, INK, &format!("Display {name}"), move |w| {
-        let line = w.with(rows, |all| all.iter().find(|r| r.name == key).map(|r| r.summary()));
-        Arc::from(line.unwrap_or_default())
-    });
+    look::value_label(
+        w,
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        SMALL,
+        INK,
+        &format!("Display {name}"),
+        move |w| {
+            let line = w.with(rows, |all| {
+                all.iter().find(|r| r.name == key).map(|r| r.summary())
+            });
+            Arc::from(line.unwrap_or_default())
+        },
+    );
     let form = &kept.form;
-    ui::text(w, col, form, 0, "Scale (0.5–4; empty: the display's own)", 70.0, 6);
-    ui::text(w, col, form, 1, "Position (x, y of its top-left corner; empty: side by side)", 120.0, 24);
-    ui::flag(w, col, form, 0, &["Adaptive sync: on where the display can", "Adaptive sync: On", "Adaptive sync: Off"]);
-    ui::text(w, col, form, 2, "Magnification (1–4 in steps of 0.25; empty: none)", 70.0, 5);
-    // The display's mode: listed, tried for a while, then kept or put back. It is no part of
-    // the draft above and is never saved: the Stage's deadline puts the mode before back unless
-    // "Keep" is chosen in time.
-    // The field is the display's tried mode ([`crate::model::Trial`]): "Try" shows it on this
-    // display alone, "Preview arrangement" with everything else.
+    ui::text(
+        w,
+        col,
+        form,
+        0,
+        "Scale (0.5–4; empty: the display's own)",
+        70.0,
+        6,
+    );
+    ui::text(
+        w,
+        col,
+        form,
+        1,
+        "Position (x, y of its top-left corner; empty: side by side)",
+        120.0,
+        24,
+    );
+    ui::flag(
+        w,
+        col,
+        form,
+        0,
+        &[
+            "Adaptive sync: on where the display can",
+            "Adaptive sync: On",
+            "Adaptive sync: Off",
+        ],
+    );
+    ui::text(
+        w,
+        col,
+        form,
+        2,
+        "Magnification (1–4 in steps of 0.25; empty: none)",
+        70.0,
+        5,
+    );
     if let Some(trial) = sh.trials.get(name) {
-        let mode_row = ui::text(w, col, &trial.form, 0, &format!("Mode of display {name} (such as 1920x1080@60; empty: as it is)"), 140.0, 24);
+        let mode_row = ui::text(
+            w,
+            col,
+            &trial.form,
+            0,
+            &format!("Mode of display {name} (such as 1920x1080@60; empty: as it is)"),
+            140.0,
+            24,
+        );
         for caption in ["Modes", "Try", "Keep", "Revert"] {
             let (send, name, tried) = (sh.clone(), name.clone(), trial.clone());
-            ui::button(w, mode_row, caption, &format!("{caption}: the mode of display {name}"), move |w| {
-                let ask = match caption {
-                    "Modes" => ModeAsk::List,
-                    "Try" => ModeAsk::Try(tried.form.peek(w).text(0).to_string()),
-                    "Keep" => ModeAsk::Keep,
-                    _ => ModeAsk::Revert,
-                };
-                send.send(w, Change::Mode { name: name.clone(), ask });
-            });
+            ui::button(
+                w,
+                mode_row,
+                caption,
+                &format!("{caption}: the mode of display {name}"),
+                move |w| {
+                    let ask = match caption {
+                        "Modes" => ModeAsk::List,
+                        "Try" => ModeAsk::Try(tried.form.peek(w).text(0).to_string()),
+                        "Keep" => ModeAsk::Keep,
+                        _ => ModeAsk::Revert,
+                    };
+                    send.send(
+                        w,
+                        Change::Mode {
+                            name: name.clone(),
+                            ask,
+                        },
+                    );
+                },
+            );
         }
-        // Tried with the arrangement only, never alone and never saved.
         let tried_row = look::wrap_row(w, col);
-        look::label(w, tried_row, SMALL, look::MUTED, "In a previewed arrangement:");
-        ui::flag(w, tried_row, &trial.form, 0, &["Turn this display off: No", "Turn this display off: Yes"]);
-        // Upright, 90° clockwise, upside down, 270° clockwise: each press goes to the next.
+        look::label(
+            w,
+            tried_row,
+            SMALL,
+            look::MUTED,
+            "In a previewed arrangement:",
+        );
+        ui::flag(
+            w,
+            tried_row,
+            &trial.form,
+            0,
+            &["Turn this display off: No", "Turn this display off: Yes"],
+        );
         ui::flag(w, tried_row, &trial.form, 1, &Turn::CAPTIONS);
     }
-    // The colour mode is stated, not chosen: every display host composes and shows SDR sRGB,
-    // so that is the one mode a display offers here (the old page's HDR10 needs a picture
-    // composed in another colour space, which no host has).
     look::label(w, col, SMALL, look::MUTED, COLOUR_MODE);
     let (send, name) = (sh.clone(), name.clone());
-    ui::actions(w, col, &kept, sh.status[Section::Displays.index()], &format!("display {name}"), move |w, choice| send.send(w, Change::Display { name: name.clone(), choice }));
+    ui::actions(
+        w,
+        col,
+        &kept,
+        sh.status[Section::Displays.index()],
+        &format!("display {name}"),
+        move |w, choice| {
+            send.send(
+                w,
+                Change::Display {
+                    name: name.clone(),
+                    choice,
+                },
+            )
+        },
+    );
     col
 }
 
@@ -89,10 +172,21 @@ pub fn heads(w: &World, sh: &Shared) -> Result<Vec<Head>, String> {
     let rows = w.peek(sh.display_rows).unwrap_or_default();
     let mut heads = Vec::with_capacity(rows.len());
     for row in rows.iter().filter(|r| r.live.is_some()) {
-        let (Some(choice), Some(trial)) = (sh.displays.get(&row.name), sh.trials.get(&row.name)) else { continue };
-        let choice = choice.parse(w).map_err(|why| format!("{}: {why}", row.name))?;
-        let trial = trial.parse(w).map_err(|why| format!("{}: {why}", row.name))?;
-        heads.push(Head { name: row.name.clone(), choice, trial });
+        let (Some(choice), Some(trial)) = (sh.displays.get(&row.name), sh.trials.get(&row.name))
+        else {
+            continue;
+        };
+        let choice = choice
+            .parse(w)
+            .map_err(|why| format!("{}: {why}", row.name))?;
+        let trial = trial
+            .parse(w)
+            .map_err(|why| format!("{}: {why}", row.name))?;
+        heads.push(Head {
+            name: row.name.clone(),
+            choice,
+            trial,
+        });
     }
     if heads.is_empty() {
         return Err("No display is connected.".into());
@@ -104,15 +198,19 @@ pub fn heads(w: &World, sh: &Shared) -> Result<Vec<Head>, String> {
 /// previewed, kept or put back.
 fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let row = look::wrap_row(w, parent);
-    for caption in ["Identify displays", "Test arrangement", "Preview arrangement", "Keep arrangement", "Revert arrangement"] {
+    for caption in [
+        "Identify displays",
+        "Test arrangement",
+        "Preview arrangement",
+        "Keep arrangement",
+        "Revert arrangement",
+    ] {
         let s = sh.clone();
         look::button(w, row, caption, move |w| {
             let action = match caption {
                 "Identify displays" => DisplayAction::Identify,
                 "Keep arrangement" => DisplayAction::Keep,
                 "Revert arrangement" => DisplayAction::Revert,
-                // The drafts are read when the button is pressed; one that breaks a rule is
-                // said in the status line and nothing is asked.
                 _ => match heads(w, &s) {
                     Ok(heads) if caption == "Test arrangement" => DisplayAction::Test(heads),
                     Ok(heads) => DisplayAction::Preview(heads),
@@ -122,13 +220,18 @@ fn together(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
             s.send(w, Change::Arrangement(action));
         });
     }
-    // The old display editor's "Refresh": every display's draft and what is tried for it back to
-    // what is saved, the settings read again.
     let all = sh.clone();
-    ui::reload(w, row, sh, Section::Displays, look::tr(look::Tr::Refresh), move |w| {
-        all.displays.cancel(w);
-        all.trials.cancel(w);
-    });
+    ui::reload(
+        w,
+        row,
+        sh,
+        Section::Displays,
+        look::tr(look::Tr::Refresh),
+        move |w| {
+            all.displays.cancel(w);
+            all.trials.cancel(w);
+        },
+    );
     row
 }
 
@@ -144,17 +247,34 @@ pub fn displays(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
         })
     };
     ui::section(w, parent, sh, Section::Displays, summary, move |w, body| {
-        look::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, look::MUTED, "Display settings availability", move |w| {
-            Arc::from(if w.get(notes).physical {
-                "A display's scale, position, adaptive sync and magnification are saved and apply at once."
-            } else {
-                "In a window the displays belong to the desktop that shows it. What is saved here applies when Lince is the desktop, from its next start."
-            })
-        });
-        ui::note(w, body, "A mode, a display turned off and a turned picture (90° or 270° clockwise, or upside down) are only tried: they show for 15 seconds and everything goes back by itself unless you choose Keep; kept, they last until the session ends and are never saved. \"Preview arrangement\" tries every display's draft at once; \"Keep arrangement\" also saves each display's scale, position and adaptive sync. The last display that is on cannot be turned off. A quarter turn and a half turn are each tried from an upright picture: keep it upright first to go from one to the other. A display whose hardware cannot turn its picture says so, and nothing changes.");
+        look::value_label(
+            w,
+            body,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            SMALL,
+            look::MUTED,
+            "Display settings availability",
+            move |w| {
+                Arc::from(if w.get(notes).physical {
+                    "A display's scale, position, adaptive sync and magnification are saved and apply at once."
+                } else {
+                    "In a window the displays belong to the desktop that shows it. What is saved here applies when Lince is the desktop, from its next start."
+                })
+            },
+        );
+        ui::note(
+            w,
+            body,
+            "A mode, a display turned off and a turned picture (90° or 270° clockwise, or upside down) are only tried: they show for 15 seconds and everything goes back by itself unless you choose Keep; kept, they last until the session ends and are never saved. \"Preview arrangement\" tries every display's draft at once; \"Keep arrangement\" also saves each display's scale, position and adaptive sync. The last display that is on cannot be turned off. A quarter turn and a half turn are each tried from an upright picture: keep it upright first to go from one to the other. A display whose hardware cannot turn its picture says so, and nothing changes.",
+        );
         together(w, body, &s);
         let list = look::column(w, body, 8.0);
         let (listed, built) = (s.clone(), s.clone());
-        look::keyed(w, list, move |w| w.get(listed.displays.keys), move |w, p, name: &Arc<str>| display(w, p, &built, name));
+        look::keyed(
+            w,
+            list,
+            move |w| w.get(listed.displays.keys),
+            move |w, p, name: &Arc<str>| display(w, p, &built, name),
+        );
     })
 }

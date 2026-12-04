@@ -1,6 +1,6 @@
 # transport, and package D of the backend boundary: hand-off
 
-Owner: the Backend boundary workstream (package D of `05-staged-plan.md`). Its
+Owner: the Backend boundary workstream (package D). Its
 decisions, with the reasons and the measured figures, are in [DECISIONS-BUS.md](DECISIONS-BUS.md);
 this file says where things stand and how to continue. The workstream's paths are `crates/transport`,
 `crates/engine`, `crates/protein`, `crates/cell`, `crates/store` and `crates/nucleus`, plus the
@@ -60,21 +60,16 @@ Not run yet in this checkout: `cargo test -p lince-cell` (the Cell opens the edi
 
 ## Build, test, measure
 
-Every cargo command goes through the shared guard (the measuring lock, `07` §4), inside the
-development shell, with this workstream's target directory:
+Inside the development shell (`nix develop .#interface`):
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/lince/target/next-backend \
-  CARGO_BUILD_JOBS=2 \
-  RUSTC_WORKSPACE_WRAPPER=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh \
-  /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh backend \
-  test -p transport --tests
+cargo test -p transport --tests
 ```
 
 The same with `-p nucleus --lib`, `-p protein --lib`, `-p engine --lib collab_guard edit_journal`.
-D4's figures: `test -p transport --test revisioned_rows -- --nocapture`. D6's per-keystroke
-benchmarks are ignored tests, run under the measuring lock:
-`test -p transport --test text_edit_cost -- --ignored --nocapture`.
+D4's figures: `cargo test -p transport --test revisioned_rows -- --nocapture`. D6's per-keystroke
+benchmarks are ignored tests, built only with `--features measure`:
+`cargo test -p transport --features measure --test text_edit_cost -- --ignored --nocapture`.
 
 ## Open questions and known issues
 
@@ -275,8 +270,8 @@ Also parked, from the round's brief: a signal for live call presence.
      ML code out of a build that turns it off. The peer network (iroh) is the Cell's sync, so the
      likely network candidates are only `iroh-relay`'s server, `rmcp`'s server and
      `openidconnect`.
-   - Default features must keep the product's behaviour. Show which builds drop what by running
-     `crates/interface/scripts/memory-code.py` on each binary.
+   - Default features must keep the product's behaviour. Show which builds drop what by comparing
+     each binary's code size by crate.
 5. **The engine's command runner** (`crates/engine/src/commands/runner.rs`, `commands.rs`, and
    one line in `crates/interface/src/main.rs`; `25b06612`).
    - **What changed.** `engine::commands::set_child_env(fn(&mut std::process::Command)) -> bool`
@@ -394,10 +389,8 @@ None of round 6's code has run. Through the guard (the command is under "Build, 
   `sqlx-sqlite-worker` used first); the Cell runtime's arena about 7 MB of C; 55 threads at rest,
   the backend's about 25: `iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`,
   `sqlx-sqlite-worker` ×4, `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`.
-- **Method:** `crates/interface/scripts/memory-audit.sh` (three runs, under the lock: resident at
-  rest, the C heap by thread with `memory-heaps.py`, threads at rest). The script takes the lock
-  as `program`: run a copy that takes it as `backend`, or ask `main`. Never the owner's data or
-  config.
+- **Method:** lince-interface's memory audit (P-57; three runs: resident at rest, the C heap
+  by thread, threads at rest). Never the owner's data or config.
 - **The audit samples 10 s after start, and the trim comes 30 s after the last release.**
   Sample again after 40 s of rest, or it still shows four connections.
 - **Expected at rest, to confirm:** `sqlx-sqlite-worker` ×1 (was ×4) and less SQLite heap; no
@@ -451,9 +444,8 @@ round-4 figures at its end).
   wake-ups a second before the gate, **1.3–1.4 after** (no statement, 0.3 ms CPU a second;
   target under 5). Local discovery is off in the development Cell (expired setting), so the
   bound endpoint and everything else share the 1.4; mDNS when on is not measured yet.
-  Re-measure: build `test -p lince-cell --test idle --no-run`, copy the binary out of the target
-  directory, then `crates/cell/scripts/measure-idle.sh <out> name=<binary>[:ENV=VALUE,…]…`
-  inside the development shell (it takes and releases the lock itself).
+  Re-measure with `cargo test -p lince-cell --features measure --test idle -- --ignored
+  --nocapture --test-threads=1` inside the development shell, networking off.
 - **The sync runner gate** (`cell::sync_runner`): its pass is gated on `Engine::social_has_work`
   like every peer worker; with nobody to sync with it waits for a change (at most
   `pace::IDLE_CEILING`). The loop is generic over the pass (`sync_runner::run`), so its rests
@@ -545,14 +537,12 @@ wake-ups/s and no CPU; starting a program 0.99 ms with another thread stalled 0.
 **Build, test, measure.**
 
 ```
-# transport (target/next-backend, the guard; see "Build, test, measure" above)
-test -p transport --features terminal --lib -- terminal::pty
-# lince-interface: the Program's profile overrides (crates/interface/scripts/build-measure.sh), guard "backend"
-test --bin lince-interface -- adapter::terminal
+cargo test -p transport --features terminal --lib -- terminal::pty
+cargo test -p lince-interface --bin lince-interface -- adapter::terminal
 ```
 
-Measurements (ignored tests; under the measuring lock, the binaries run directly inside the
-development shell, one at a time): `adapter::terminal::tests::key_to_echo_latency`,
+Measurements (ignored tests, built only with `--features measure`; the binaries run directly
+inside the development shell, one at a time): `adapter::terminal::tests::key_to_echo_latency`,
 `flood_throughput_and_bounded_memory`, `idle_terminals_do_not_wake` (lince-interface unit tests,
 `--ignored --nocapture --test-threads=1`), and `terminal::pty::tests::spawn_cost_from_a_big_process`
 (transport's library tests).

@@ -81,7 +81,7 @@ Stage's turn and anchored cards, hover cards, the peek, the tint, the running-ba
 last run on the committed code on 28 November at 10:27: 73 in this crate pass (38 unit; 17 + 6 + 6 + 2 on the
 stage double; 1 + 1 + 2 on the real Stage's null host); clippy clean on this crate (`--no-deps`). Life's 11
 adapter tests in lince-interface (4 against a real Cell) last passed on 28 November at 01:24, with the cards already
-in the crate. Measured under the lock: a fixed cursor's tick is 41.7 µs, the same as a moving cursor's — the
+in the crate. Measured: a fixed cursor's tick is 41.7 µs, the same as a moving cursor's — the
 countdowns, and at the seam's steps the seam — where it was 77.2 µs, drawing the dial again about every 1.7 s
 (`DECISIONS.md`, "Measurements (28 November, round 3)"). The commit's own tree was checked from a snapshot for
 this crate (`cargo check -p lince-life --tests --examples`); lince-interface was not checked on it — it names
@@ -102,12 +102,7 @@ deleted: the next agent's first build is a full one.
 
 ## Build, test, measure
 
-- Build and test only through the guard: `crates/life/scripts/cargo.sh test -p lince-life`
-  (dev shell, `target/next-life`, two jobs, the shared measuring-lock guard; `ENGINE=1` adds the
-  engine's compiler wrapper for `lince-interface`).
-- A commit's own tree is checked in one snapshot directory with `target/next-life-snap` only (07 §4: a
-  snapshot never shares a target directory with the shared tree), `cargo check` of the packages the
-  commit touches; delete `target/next-life-snap` when a round ends.
+- Build and test: `cargo test -p lince-life` (inside the dev shell).
 - Tests on the stage double use `tests/common/mod.rs`: the field catalogue, a fake wall clock
   (`FakeClock`, `pass` moves it and runs Content's timers), snapshot and patch helpers;
   `tests/null_stage.rs` (the Time Castle), `tests/castle_cards_null_stage.rs` (its cards placed by the
@@ -116,18 +111,14 @@ deleted: the next agent's first build is a full one.
   changed. `castle_cards_null_stage.rs` asks the Stage thread about its own state through a small
   extension (a socket pair wakes it; no dependency added). A run's answers are fed as `Body::Progress`
   and `Receipt::{Done, Stopped}` (`tests/karma_sim.rs`).
-- Clippy for this crate alone: `crates/life/scripts/cargo.sh clippy -p lince-life --no-deps
+- Clippy for this crate alone: `cargo clippy -p lince-life --no-deps
   --tests --examples` (without `--no-deps` it also lints the crates it depends on, with other workstreams'
   uncommitted work).
 - A test that tells the Stage a turn uses a monotonic clock that runs with its fake wall clock
   (`tests/common`: `setup` calls `Clock::set_mono`; `mono_ns`), or every seam step would see the two step
   apart and tell the turn again.
-- Measure: `crates/life/scripts/cargo.sh build -p lince-life --profile fast --example
-  measure`, record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
-  sha256sum` into `target/next-life/fast/examples/measure.tree`), then `crates/life/scripts/measure.sh`
-  (takes the lock with `take-lock.sh`, waits for quiet, three runs with the ambient conditions,
-  releases; `LIVE=<lince-interface's test binary>` also runs the real-Cell tests three times in the same
-  hold). Every block of ticks covers the same two minutes of the same schedule, so settings compare on
+- Measure: `cargo run -p lince-life --profile fast --example measure`, three runs with the
+  ambient conditions noted; the real-Cell tests below give the live figures. Every block of ticks covers the same two minutes of the same schedule, so settings compare on
   the same work; p10 is a tick with no seam step. Figures in `DECISIONS.md`, "Measurements".
 
 ## API
@@ -201,7 +192,7 @@ deleted: the next agent's first build is a full one.
   to their count); a reading following the data. They wait on events only (tasks beginning and ending on
   the Cell's runtime, receipts, a round trip through the adapter's loop) and assert no duration. Each
   prints what it measured:
-  `ENGINE=1 crates/life/scripts/cargo.sh test -p lince-interface --bin lince-interface adapter::life -- --nocapture --test-threads=1`.
+  `cargo test -p lince-interface --bin lince-interface adapter::life -- --nocapture --test-threads=1`.
 
 ## Round 4's Program side (`crates/interface`)
 
@@ -253,8 +244,8 @@ deleted: the next agent's first build is a full one.
 
 ## Next steps
 
-1. **Run what round 4 wrote** (nothing was run): `crates/life/scripts/cargo.sh test -p lince-life`,
-   then `ENGINE=1 crates/life/scripts/cargo.sh test -p lince-interface --bin lince-interface adapter::life`. Expect
+1. **Run what round 4 wrote** (nothing was run): `cargo test -p lince-life`,
+   then `cargo test -p lince-interface --bin lince-interface adapter::life`. Expect
    failures where a test's expectation was written without running it; the code's intent is in PARITY's
    status table and LF-33–LF-42.
 2. Both castles and the Frequency Castle in the running program (round 3's step 1, never done).

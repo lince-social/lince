@@ -36,7 +36,10 @@ pub struct RepeatInfo {
 impl Default for RepeatInfo {
     /// The usual desktop values: 600 ms, then 25 per second.
     fn default() -> Self {
-        RepeatInfo { rate_hz: 25, delay_ms: 600 }
+        RepeatInfo {
+            rate_hz: 25,
+            delay_ms: 600,
+        }
     }
 }
 
@@ -107,7 +110,12 @@ pub struct Keyboard {
 
 impl std::fmt::Debug for Keyboard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Keyboard").field("serial", &self.serial).field("masks", &self.masks()).field("held", &self.held).field("repeat", &self.repeat).finish_non_exhaustive()
+        f.debug_struct("Keyboard")
+            .field("serial", &self.serial)
+            .field("masks", &self.masks())
+            .field("held", &self.held)
+            .field("repeat", &self.repeat)
+            .finish_non_exhaustive()
     }
 }
 
@@ -149,8 +157,19 @@ impl Keyboard {
     /// a host gives a keymap.
     pub fn new() -> Keyboard {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let mut k = Keyboard { ctx, compiled: None, serial: 0, compose_table: None, compose: None, held: Vec::new(), repeat: RepeatInfo::default(), repeating: None };
-        if let Some(keymap) = xkb::Keymap::new_from_names(&k.ctx, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS) {
+        let mut k = Keyboard {
+            ctx,
+            compiled: None,
+            serial: 0,
+            compose_table: None,
+            compose: None,
+            held: Vec::new(),
+            repeat: RepeatInfo::default(),
+            repeating: None,
+        };
+        if let Some(keymap) =
+            xkb::Keymap::new_from_names(&k.ctx, "", "", "", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
+        {
             let text: Arc<str> = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1).into();
             k.install(keymap, text);
         }
@@ -160,7 +179,12 @@ impl Keyboard {
     fn install(&mut self, keymap: xkb::Keymap, text: Arc<str>) {
         let state = xkb::State::new(&keymap);
         let idx = mod_idx(&keymap);
-        self.compiled = Some(Compiled { keymap, state, text, idx });
+        self.compiled = Some(Compiled {
+            keymap,
+            state,
+            text,
+            idx,
+        });
         self.serial += 1;
         self.held.clear();
         self.repeating = None;
@@ -173,7 +197,13 @@ impl Keyboard {
     /// that reports modifiers sends them after a new keymap.
     pub fn set_keymap(&mut self, text: &str) -> Result<(), KeymapError> {
         let text = text.trim_end_matches('\0');
-        let keymap = xkb::Keymap::new_from_string(&self.ctx, text.to_string(), xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(KeymapError)?;
+        let keymap = xkb::Keymap::new_from_string(
+            &self.ctx,
+            text.to_string(),
+            xkb::KEYMAP_FORMAT_TEXT_V1,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .ok_or(KeymapError)?;
         self.install(keymap, text.into());
         Ok(())
     }
@@ -181,9 +211,23 @@ impl Keyboard {
     /// Replaces the keymap with the one of these XKB names (layouts, variants and options, comma
     /// separated; empty: the system's default for that name), as `set_keymap` does. Fails when
     /// the system has no such layout.
-    pub fn set_names(&mut self, layout: &str, variant: &str, options: &str) -> Result<(), KeymapError> {
+    pub fn set_names(
+        &mut self,
+        layout: &str,
+        variant: &str,
+        options: &str,
+    ) -> Result<(), KeymapError> {
         let options = (!options.is_empty()).then(|| options.to_string());
-        let keymap = xkb::Keymap::new_from_names(&self.ctx, "", "", layout, variant, options, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(KeymapError)?;
+        let keymap = xkb::Keymap::new_from_names(
+            &self.ctx,
+            "",
+            "",
+            layout,
+            variant,
+            options,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .ok_or(KeymapError)?;
         let text: Arc<str> = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1).into();
         self.install(keymap, text);
         Ok(())
@@ -191,7 +235,9 @@ impl Keyboard {
 
     /// The keymap as XKB text, with its serial (changes with every keymap). `None` without one.
     pub fn keymap(&self) -> Option<(u64, Arc<str>)> {
-        self.compiled.as_ref().map(|c| (self.serial, c.text.clone()))
+        self.compiled
+            .as_ref()
+            .map(|c| (self.serial, c.text.clone()))
     }
 
     pub fn serial(&self) -> u64 {
@@ -216,7 +262,11 @@ impl Keyboard {
         let Some(c) = &self.compiled else {
             return [false; 3];
         };
-        [c.state.led_name_is_active(xkb::LED_NAME_CAPS), c.state.led_name_is_active(xkb::LED_NAME_NUM), c.state.led_name_is_active(xkb::LED_NAME_SCROLL)]
+        [
+            c.state.led_name_is_active(xkb::LED_NAME_CAPS),
+            c.state.led_name_is_active(xkb::LED_NAME_NUM),
+            c.state.led_name_is_active(xkb::LED_NAME_SCROLL),
+        ]
     }
 
     /// The effective modifiers as `Mods`.
@@ -224,9 +274,18 @@ impl Keyboard {
         let Some(c) = &self.compiled else {
             return Mods::default();
         };
-        let on = |i: xkb::ModIndex| i != xkb::MOD_INVALID && c.state.mod_index_is_active(i, xkb::STATE_MODS_EFFECTIVE);
+        let on = |i: xkb::ModIndex| {
+            i != xkb::MOD_INVALID && c.state.mod_index_is_active(i, xkb::STATE_MODS_EFFECTIVE)
+        };
         let mut m = 0;
-        for (i, bit) in [(c.idx.shift, Mods::SHIFT), (c.idx.ctrl, Mods::CTRL), (c.idx.alt, Mods::ALT), (c.idx.logo, Mods::SUPER), (c.idx.caps, Mods::CAPS_LOCK), (c.idx.num, Mods::NUM_LOCK)] {
+        for (i, bit) in [
+            (c.idx.shift, Mods::SHIFT),
+            (c.idx.ctrl, Mods::CTRL),
+            (c.idx.alt, Mods::ALT),
+            (c.idx.logo, Mods::SUPER),
+            (c.idx.caps, Mods::CAPS_LOCK),
+            (c.idx.num, Mods::NUM_LOCK),
+        ] {
             if on(i) {
                 m |= bit;
             }
@@ -239,7 +298,8 @@ impl Keyboard {
     pub fn set_masks(&mut self, masks: [u32; 4]) -> bool {
         let before = self.masks();
         if let Some(c) = self.compiled.as_mut() {
-            c.state.update_mask(masks[0], masks[1], masks[2], 0, 0, masks[3]);
+            c.state
+                .update_mask(masks[0], masks[1], masks[2], 0, 0, masks[3]);
         }
         self.masks() != before
     }
@@ -258,24 +318,60 @@ impl Keyboard {
             }
         }
         let Some(c) = self.compiled.as_mut() else {
-            return Resolved { keysym: 0, code, pressed, mods: Mods::default(), text: None, masks: [0; 4] };
+            return Resolved {
+                keysym: 0,
+                code,
+                pressed,
+                mods: Mods::default(),
+                text: None,
+                masks: [0; 4],
+            };
         };
         let kc = xkb::Keycode::new(code + 8);
         let mut keysym = c.state.key_get_one_sym(kc).raw();
-        let mut text = if pressed { printable(c.state.key_get_utf8(kc)) } else { None };
-        c.state.update_key(kc, if pressed { xkb::KeyDirection::Down } else { xkb::KeyDirection::Up });
+        let mut text = if pressed {
+            printable(c.state.key_get_utf8(kc))
+        } else {
+            None
+        };
+        c.state.update_key(
+            kc,
+            if pressed {
+                xkb::KeyDirection::Down
+            } else {
+                xkb::KeyDirection::Up
+            },
+        );
         if pressed && compose {
             let (sym, typed) = self.compose_feed(keysym, text);
             keysym = sym;
             text = typed;
         }
-        Resolved { keysym, code, pressed, mods: self.mods(), text, masks: self.masks() }
+        Resolved {
+            keysym,
+            code,
+            pressed,
+            mods: self.mods(),
+            text,
+            masks: self.masks(),
+        }
     }
 
     /// Feeds a pressed keysym to the compose state: what the key types afterwards.
-    fn compose_feed(&mut self, keysym: Keysym, text: Option<Box<str>>) -> (Keysym, Option<Box<str>>) {
+    fn compose_feed(
+        &mut self,
+        keysym: Keysym,
+        text: Option<Box<str>>,
+    ) -> (Keysym, Option<Box<str>>) {
         if self.compose.is_none() {
-            let table = self.compose_table.get_or_insert_with(|| xkb::compose::Table::new_from_locale(&self.ctx, &locale(), xkb::compose::COMPILE_NO_FLAGS).ok());
+            let table = self.compose_table.get_or_insert_with(|| {
+                xkb::compose::Table::new_from_locale(
+                    &self.ctx,
+                    &locale(),
+                    xkb::compose::COMPILE_NO_FLAGS,
+                )
+                .ok()
+            });
             if let Some(t) = table.as_ref() {
                 self.compose = Some(xkb::compose::State::new(t, xkb::compose::STATE_NO_FLAGS));
             }
@@ -284,7 +380,6 @@ impl Keyboard {
             return (keysym, text);
         };
         if cs.feed(xkb::Keysym::new(keysym)) == xkb::compose::FeedResult::Ignored {
-            // Modifier keys do not take part in sequences.
             return (keysym, text);
         }
         match cs.status() {
@@ -296,7 +391,6 @@ impl Keyboard {
                 (sym, typed)
             }
             xkb::compose::Status::Cancelled => {
-                // The key that broke the sequence types nothing (libxkbcommon's advice).
                 cs.reset();
                 (keysym, None)
             }
@@ -326,17 +420,20 @@ impl Keyboard {
     pub fn release_all(&mut self) -> Vec<Resolved> {
         let held = std::mem::take(&mut self.held);
         self.repeating = None;
-        held.into_iter().map(|code| self.key(code, false, false)).collect()
+        held.into_iter()
+            .map(|code| self.key(code, false, false))
+            .collect()
     }
-
-    // ── repeat ──────────────────────────────────────────────────────────────────────────────
 
     /// A press at `t` of a key that goes to native content: it repeats after the delay if the
     /// keymap says it repeats and repeat is on, in place of the key that repeated before. A key
     /// that does not repeat (a modifier) leaves the repeat as it was: holding `a` and pressing
     /// Shift keeps repeating, now `A`.
     pub fn arm_repeat(&mut self, code: u32, t: Ns) {
-        let repeats = self.compiled.as_ref().is_some_and(|c| c.keymap.key_repeats(xkb::Keycode::new(code + 8)));
+        let repeats = self
+            .compiled
+            .as_ref()
+            .is_some_and(|c| c.keymap.key_repeats(xkb::Keycode::new(code + 8)));
         if repeats && self.repeat.rate_hz > 0 {
             self.repeating = Some((code, t + u64::from(self.repeat.delay_ms) * 1_000_000));
         }
@@ -361,13 +458,22 @@ impl Keyboard {
             return None;
         }
         let period = 1_000_000_000 / u64::from(self.repeat.rate_hz.max(1));
-        // A Stage that fell behind does not burst: the next repeat is a period from now at least.
         self.repeating = Some((code, (due + period).max(now + period / 2)));
         let c = self.compiled.as_ref()?;
         let kc = xkb::Keycode::new(code + 8);
         let keysym = c.state.key_get_one_sym(kc).raw();
         let text = printable(c.state.key_get_utf8(kc));
-        Some((Resolved { keysym, code, pressed: true, mods: self.mods(), text, masks: self.masks() }, due))
+        Some((
+            Resolved {
+                keysym,
+                code,
+                pressed: true,
+                mods: self.mods(),
+                text,
+                masks: self.masks(),
+            },
+            due,
+        ))
     }
 }
 
@@ -375,7 +481,6 @@ impl Keyboard {
 mod tests {
     use super::*;
 
-    // evdev codes
     const KEY_A: u32 = 30;
     const KEY_LEFTSHIFT: u32 = 42;
     const KEY_CAPSLOCK: u32 = 58;
@@ -384,8 +489,18 @@ mod tests {
     fn us() -> Keyboard {
         let mut k = Keyboard::new();
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let km = xkb::Keymap::new_from_names(&ctx, "evdev", "pc105", "us", "", None, xkb::KEYMAP_COMPILE_NO_FLAGS).expect("the us keymap compiles");
-        k.set_keymap(&km.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).expect("from text");
+        let km = xkb::Keymap::new_from_names(
+            &ctx,
+            "evdev",
+            "pc105",
+            "us",
+            "",
+            None,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .expect("the us keymap compiles");
+        k.set_keymap(&km.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1))
+            .expect("from text");
         k
     }
 
@@ -417,7 +532,6 @@ mod tests {
         k.key(KEY_A, false, false);
         let up = k.key(KEY_LEFTSHIFT, false, false);
         assert_eq!(up.masks, [0, 0, 0, 0]);
-        // Caps Lock locks.
         k.key(KEY_CAPSLOCK, true, false);
         let caps = k.key(KEY_CAPSLOCK, false, false);
         assert_ne!(caps.masks[2], 0, "locked after the release");
@@ -438,9 +552,19 @@ mod tests {
     #[test]
     fn the_hosts_masks_override_the_state_and_report_a_change() {
         let mut k = us();
-        let locked_caps = k.compiled.as_ref().map(|c| 1u32 << c.idx.caps).expect("keymap");
-        assert!(k.set_masks([0, 0, locked_caps, 0]), "Caps Lock was turned on elsewhere");
-        assert!(!k.set_masks([0, 0, locked_caps, 0]), "the same masks change nothing");
+        let locked_caps = k
+            .compiled
+            .as_ref()
+            .map(|c| 1u32 << c.idx.caps)
+            .expect("keymap");
+        assert!(
+            k.set_masks([0, 0, locked_caps, 0]),
+            "Caps Lock was turned on elsewhere"
+        );
+        assert!(
+            !k.set_masks([0, 0, locked_caps, 0]),
+            "the same masks change nothing"
+        );
         assert_eq!(k.key(KEY_A, true, false).text.as_deref(), Some("A"));
     }
 
@@ -459,24 +583,40 @@ mod tests {
     fn a_dead_key_and_a_letter_compose_for_native_content() {
         let mut k = Keyboard::new();
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        // US international: the apostrophe key is dead_acute.
-        let Some(km) = xkb::Keymap::new_from_names(&ctx, "evdev", "pc105", "us", "intl", None, xkb::KEYMAP_COMPILE_NO_FLAGS) else {
+        let Some(km) = xkb::Keymap::new_from_names(
+            &ctx,
+            "evdev",
+            "pc105",
+            "us",
+            "intl",
+            None,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        ) else {
             return;
         };
-        k.set_keymap(&km.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1)).expect("from text");
-        // Compose tables come from the locale; use one that has them.
-        k.compose_table = Some(xkb::compose::Table::new_from_locale(&k.ctx, std::ffi::OsStr::new("en_US.UTF-8"), xkb::compose::COMPILE_NO_FLAGS).ok());
+        k.set_keymap(&km.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1))
+            .expect("from text");
+        k.compose_table = Some(
+            xkb::compose::Table::new_from_locale(
+                &k.ctx,
+                std::ffi::OsStr::new("en_US.UTF-8"),
+                xkb::compose::COMPILE_NO_FLAGS,
+            )
+            .ok(),
+        );
         if k.compose_table.as_ref().is_some_and(Option::is_none) {
             return;
         }
         const KEY_APOSTROPHE: u32 = 40;
         const KEY_E: u32 = 18;
         let dead = k.key(KEY_APOSTROPHE, true, true);
-        assert_eq!(dead.text, None, "a dead key starts a sequence and types nothing");
+        assert_eq!(
+            dead.text, None,
+            "a dead key starts a sequence and types nothing"
+        );
         k.key(KEY_APOSTROPHE, false, true);
         let e = k.key(KEY_E, true, true);
         assert_eq!(e.text.as_deref(), Some("é"));
-        // A program would get the raw key: without compose the dead key's sequence is not fed.
         k.reset_compose();
         assert_eq!(k.key(KEY_E, true, false).text.as_deref(), Some("e"));
     }
@@ -484,7 +624,10 @@ mod tests {
     #[test]
     fn repeat_waits_the_delay_then_keeps_the_rate_and_stops_at_the_release() {
         let mut k = us();
-        k.repeat = RepeatInfo { rate_hz: 50, delay_ms: 400 };
+        k.repeat = RepeatInfo {
+            rate_hz: 50,
+            delay_ms: 400,
+        };
         let t0 = 1_000_000_000;
         k.key(KEY_A, true, true);
         k.arm_repeat(KEY_A, t0);
@@ -492,10 +635,13 @@ mod tests {
         assert!(k.take_repeat(t0 + 399_000_000).is_none());
         let (r, due) = k.take_repeat(t0 + 400_000_000).expect("first repeat");
         assert_eq!((r.text.as_deref(), due), (Some("a"), t0 + 400_000_000));
-        assert_eq!(k.repeat_due(), Some(t0 + 420_000_000), "20 ms later at 50 Hz");
+        assert_eq!(
+            k.repeat_due(),
+            Some(t0 + 420_000_000),
+            "20 ms later at 50 Hz"
+        );
         k.key(KEY_A, false, true);
         assert_eq!(k.repeat_due(), None);
-        // Modifiers do not repeat.
         k.key(KEY_LEFTSHIFT, true, true);
         k.arm_repeat(KEY_LEFTSHIFT, t0);
         assert_eq!(k.repeat_due(), None);
@@ -507,7 +653,13 @@ mod tests {
         k.key(KEY_LEFTSHIFT, true, false);
         k.key(KEY_A, true, false);
         let released = k.release_all();
-        assert_eq!(released.iter().map(|r| (r.code, r.pressed)).collect::<Vec<_>>(), vec![(KEY_LEFTSHIFT, false), (KEY_A, false)]);
+        assert_eq!(
+            released
+                .iter()
+                .map(|r| (r.code, r.pressed))
+                .collect::<Vec<_>>(),
+            vec![(KEY_LEFTSHIFT, false), (KEY_A, false)]
+        );
         assert_eq!(k.masks(), [0, 0, 0, 0]);
         assert!(!k.is_held(KEY_A));
     }

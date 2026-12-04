@@ -26,7 +26,9 @@
 
 use std::sync::OnceLock;
 
-use rustix::thread::{CapabilitySet, CapabilitySets, capabilities, clear_ambient_capability_set, set_capabilities};
+use rustix::thread::{
+    CapabilitySet, CapabilitySets, capabilities, clear_ambient_capability_set, set_capabilities,
+};
 
 /// A thread's capability sets, as `/proc/<pid>/status` shows them (bit `n` is capability `n`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,8 +45,12 @@ impl Sets {
     pub fn parse(status: &str) -> Sets {
         let mut s = Sets::default();
         for line in status.lines() {
-            let Some((key, value)) = line.split_once(':') else { continue };
-            let Ok(bits) = u64::from_str_radix(value.trim(), 16) else { continue };
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let Ok(bits) = u64::from_str_radix(value.trim(), 16) else {
+                continue;
+            };
             match key {
                 "CapInh" => s.inheritable = bits,
                 "CapPrm" => s.permitted = bits,
@@ -63,7 +69,9 @@ impl Sets {
 
     /// The sets of process `pid` (its main thread).
     pub fn of_process(pid: u32) -> std::io::Result<Sets> {
-        Ok(Sets::parse(&std::fs::read_to_string(format!("/proc/{pid}/status"))?))
+        Ok(Sets::parse(&std::fs::read_to_string(format!(
+            "/proc/{pid}/status"
+        ))?))
     }
 
     /// Whether `CAP_SYS_NICE` is in the effective set: this thread may raise priorities.
@@ -108,14 +116,26 @@ static START: OnceLock<Start> = OnceLock::new();
 pub fn clear_inherited() -> Start {
     let before = Sets::of_this_thread();
     let threads = std::fs::read_dir("/proc/self/task").map_or(0, Iterator::count);
-    // The ambient set first: a capability also leaves it when it leaves the inheritable set.
     let ambient_cleared = clear_ambient_capability_set().is_ok();
     let inheritable_cleared = match capabilities(None) {
         Ok(sets) if sets.inheritable.is_empty() => true,
-        Ok(sets) => set_capabilities(None, CapabilitySets { inheritable: CapabilitySet::empty(), ..sets }).is_ok(),
+        Ok(sets) => set_capabilities(
+            None,
+            CapabilitySets {
+                inheritable: CapabilitySet::empty(),
+                ..sets
+            },
+        )
+        .is_ok(),
         Err(_) => false,
     };
-    let start = Start { before, after: Sets::of_this_thread(), threads, ambient_cleared, inheritable_cleared };
+    let start = Start {
+        before,
+        after: Sets::of_this_thread(),
+        threads,
+        ambient_cleared,
+        inheritable_cleared,
+    };
     let _ = START.set(start);
     start
 }
@@ -133,21 +153,35 @@ pub struct Child {
 /// none should hold a capability or a raised priority (P-66, P-67).
 pub fn children() -> Vec<Child> {
     let me = std::process::id();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for entry in dir.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else { continue };
-        // `pid (comm) state ppid …`: the name may hold spaces and parentheses; after the last ')'
-        // the fields are separated by spaces, the parent's id first after the state, the nice
-        // value the 17th (field 19 of the line).
-        let Some((open, close)) = stat.find('(').zip(stat.rfind(')')) else { continue };
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        let Some((open, close)) = stat.find('(').zip(stat.rfind(')')) else {
+            continue;
+        };
         let fields: Vec<&str> = stat[close + 1..].split_whitespace().collect();
         if fields.get(1).and_then(|p| p.parse::<u32>().ok()) != Some(me) {
             continue;
         }
         let nice = fields.get(16).and_then(|n| n.parse().ok()).unwrap_or(0);
-        out.push(Child { pid, name: stat[open + 1..close].to_string(), nice, sets: Sets::of_process(pid).unwrap_or_default() });
+        out.push(Child {
+            pid,
+            name: stat[open + 1..close].to_string(),
+            nice,
+            sets: Sets::of_process(pid).unwrap_or_default(),
+        });
     }
     out.sort_unstable_by_key(|c| c.pid);
     out
@@ -167,7 +201,9 @@ pub fn record() -> serde_json::Value {
             "inheritable_cleared": s.inheritable_cleared,
             "passed_on": now.passes_on(),
         }),
-        None => serde_json::json!({ "sys_nice_now": now.sys_nice(), "now": now.record(), "cleared": false }),
+        None => {
+            serde_json::json!({ "sys_nice_now": now.sys_nice(), "now": now.record(), "cleared": false })
+        }
     }
 }
 
@@ -176,8 +212,6 @@ pub fn children_record(children: &[Child]) -> serde_json::Value {
     serde_json::json!(children.iter().map(|c| serde_json::json!({ "pid": c.pid, "name": c.name, "nice": c.nice, "capabilities": c.sets.record(), "holds_none": c.sets.is_empty() })).collect::<Vec<_>>())
 }
 
-// The imports sit in each test: `tests/children.rs` builds this file without libtest, where the
-// tests are left out but the module is not.
 #[cfg(test)]
 mod tests {
     #[test]
@@ -185,7 +219,15 @@ mod tests {
         use super::Sets;
         let text = "Name:\tsh\nCapInh:\t0000000800000000\nCapPrm:\t0000000000800000\nCapEff:\t0000000000800000\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000800000\nNoNewPrivs:\t0\n";
         let s = Sets::parse(text);
-        assert_eq!(s, Sets { inheritable: 1 << 35, permitted: 1 << 23, effective: 1 << 23, ambient: 1 << 23 });
+        assert_eq!(
+            s,
+            Sets {
+                inheritable: 1 << 35,
+                permitted: 1 << 23,
+                effective: 1 << 23,
+                ambient: 1 << 23
+            }
+        );
         assert!(s.sys_nice(), "CAP_SYS_NICE is bit 23");
         assert!(s.passes_on() && !s.is_empty());
         assert_eq!(Sets::parse(""), Sets::default());
@@ -195,13 +237,28 @@ mod tests {
     #[test]
     fn this_threads_sets_and_a_childs_are_read_back() {
         use super::{Sets, children};
-        assert_eq!(Sets::of_this_thread().permitted, Sets::of_process(std::process::id()).expect("this process's status").permitted);
-        let mut child = std::process::Command::new("sleep").arg("5").spawn().expect("a child");
+        assert_eq!(
+            Sets::of_this_thread().permitted,
+            Sets::of_process(std::process::id())
+                .expect("this process's status")
+                .permitted
+        );
+        let mut child = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .expect("a child");
         let found = children();
         let _ = child.kill();
         let _ = child.wait();
-        let c = found.iter().find(|c| c.pid == child.id()).expect("the child is listed");
+        let c = found
+            .iter()
+            .find(|c| c.pid == child.id())
+            .expect("the child is listed");
         assert_eq!(c.name, "sleep");
-        assert_eq!(c.nice, rustix::process::getpriority_process(None).expect("this thread's nice value"), "it started at this thread's nice value");
+        assert_eq!(
+            c.nice,
+            rustix::process::getpriority_process(None).expect("this thread's nice value"),
+            "it started at this thread's nice value"
+        );
     }
 }

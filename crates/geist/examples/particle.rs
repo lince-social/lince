@@ -1,10 +1,4 @@
 // non-lean-yet
-// Scope: fn trajectories, fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 6, 9.
-// - [Clippy: clippy::expect_used] Check the stated invariant and handle reachable failures. Sites
-//   41.
 
 use geist::{Config, Transition, WorldModel};
 

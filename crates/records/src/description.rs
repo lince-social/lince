@@ -91,14 +91,25 @@ pub struct DescDef {
 pub fn look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(16.0, kit::SAND_INK),
-        mono: TextStyle { face: w.mono_face, size: 14.0, line_height: 1.35, colour: kit::SAND_INK },
+        mono: TextStyle {
+            face: w.mono_face,
+            size: 14.0,
+            line_height: 1.35,
+            colour: kit::SAND_INK,
+        },
         strong: kit::SAND_INK,
         emphasis: kit::SAND_INK,
         link: kit::ACCENT,
         code: kit::SAND_INK,
         muted: kit::MUTED,
-        // Half way between the text and the surface, at 15 %: the old faint grey.
-        code_fill: lince_controls::look::faded(lince_controls::look::mixed(lince_controls::theme::Token::Ink, lince_controls::theme::Token::Surface, 8), 38),
+        code_fill: lince_controls::look::faded(
+            lince_controls::look::mixed(
+                lince_controls::theme::Token::Ink,
+                lince_controls::theme::Token::Surface,
+                8,
+            ),
+            38,
+        ),
         rule: kit::ACCENT,
     }
 }
@@ -119,7 +130,9 @@ fn changed_bytes(a: &str, b: &str) -> usize {
         start += 1;
     }
     let (mut end, rest) = (0, n - start);
-    while end + 64 <= rest && a[a.len() - end - 64..a.len() - end] == b[b.len() - end - 64..b.len() - end] {
+    while end + 64 <= rest
+        && a[a.len() - end - 64..a.len() - end] == b[b.len() - end - 64..b.len() - end]
+    {
         end += 64;
     }
     while end < rest && a[a.len() - 1 - end] == b[b.len() - 1 - end] {
@@ -136,10 +149,14 @@ type Cut = (Arc<str>, Arc<[Block]>);
 /// again only around its change (`markdown::recut`, Content's C-126: blocks outside the change keep
 /// their ids, so only the changed blocks get new rows): here and now when the change is small, on
 /// the worker when it is large. One job at a time; the newest text wins.
-fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut World) -> bool + 'static) -> Signal<Arc<[Block]>> {
+fn blocks(
+    w: &mut World,
+    record: RecordId,
+    body: FieldId,
+    wanted: impl Fn(&mut World) -> bool + 'static,
+) -> Signal<Arc<[Block]>> {
     let out: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
     let job: Rc<std::cell::Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
-    // The newest cut that landed.
     let last: Rc<RefCell<Option<Cut>>> = Rc::default();
     w.effect(move |w| {
         if !wanted(w) {
@@ -151,7 +168,6 @@ fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut W
         }
         let before = last.borrow().clone();
         let inline = match &before {
-            // The body as it was cut: nothing to do.
             Some((src, _)) if **src == *t => return,
             Some((src, _)) => changed_bytes(src, &t) <= INLINE_CHANGE_BYTES,
             None => t.len() <= markdown::INLINE_PARSE_BYTES,
@@ -170,11 +186,14 @@ fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut W
             }
         } else {
             let (j2, l2, t2) = (job.clone(), last.clone(), t.clone());
-            let id = w.job(move || cut(&t), move |w: &mut World, b: Arc<[Block]>| {
-                j2.set(None);
-                *l2.borrow_mut() = Some((t2, b.clone()));
-                w.set_always(out, b);
-            });
+            let id = w.job(
+                move || cut(&t),
+                move |w: &mut World, b: Arc<[Block]>| {
+                    j2.set(None);
+                    *l2.borrow_mut() = Some((t2, b.clone()));
+                    w.set_always(out, b);
+                },
+            );
             job.set(Some(id));
         }
     });
@@ -184,43 +203,94 @@ fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut W
 /// A description of `def.record` under `parent`, in the mode `mode` holds (view state the host
 /// keeps). Returns its column.
 pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mode>) -> NodeIdx {
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-    w.semantics(col, Semantics { role: Role::Group, name: Some("Description".into()), ..Default::default() });
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some("Description".into()),
+            ..Default::default()
+        },
+    );
     let Some(body) = w.schema.id("body") else {
         return col;
     };
     let record = def.record;
     if def.save_state {
-        kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::MUTED, "Description save state", move |w| Arc::from(w.save_status_tracked(record, body).label()));
+        kit::value_label(
+            w,
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            12.0,
+            kit::MUTED,
+            "Description save state",
+            move |w| Arc::from(w.save_status_tracked(record, body).label()),
+        );
     }
-    // The modes: one group, the current one selected (DE5, DE10 changed).
-    // The old controls: a wrapping row, 6 px apart; each a button in the buttons' frame, 7 × 5 px
-    // inside, at least 30 px tall, its 14 px label in the card's text colour. The mode shown takes
-    // a light accent fill ([`CHOSEN`]), as chosen buttons do now, and is told to assistive
-    // technology.
-    let tabs = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0), Visual::NONE);
-    w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Description mode".into()), ..Default::default() });
+    let tabs = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        tabs,
+        Semantics {
+            role: Role::TabList,
+            name: Some("Description mode".into()),
+            ..Default::default()
+        },
+    );
     for m in Mode::ALL {
-        let b = w.node(tabs, NodeKind::Box, LayoutStyle::row().pad_xy(7.0, 5.0).min_h(30.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), kit::button_visual(0));
-        w.label(b, LayoutStyle::default(), kit::text(14.0, kit::SAND_INK), m.label());
-        w.on_click(b, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| w.set(mode, m))));
+        let b = w.node(
+            tabs,
+            NodeKind::Box,
+            LayoutStyle::row().pad_xy(7.0, 5.0).min_h(30.0).align(
+                lince_content::style::Align::Start,
+                lince_content::style::Align::Centre,
+            ),
+            kit::button_visual(0),
+        );
+        w.label(
+            b,
+            LayoutStyle::default(),
+            kit::text(14.0, kit::SAND_INK),
+            m.label(),
+        );
+        w.on_click(
+            b,
+            lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| w.set(mode, m))),
+        );
         w.rows.handlers.entry(b).or_default().focusable = true;
         kit::tip(w, b, m.label());
         w.effect(move |w| {
             let on = w.get(mode) == m;
             w.set_visual(b, mode_visual(on));
-            w.semantics(b, Semantics { role: Role::Tab, name: Some(m.label().into()), selected: Some(on), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Tab,
+                    name: Some(m.label().into()),
+                    selected: Some(on),
+                    ..Default::default()
+                },
+            );
         });
     }
-    // "Transclude…" (DE5, DE69), where the body can be edited: each press opens another panel
-    // under the description. The item's embedded Records start their chain at this Record.
     let transclude = Rc::new(crate::body::Panels::new(w));
     if def.editable {
         if let Some(draw) = w.ext::<lince_component_hosts::DrawingDescription>() {
             (draw.0)(w, col, tabs, record);
         }
         let t = transclude.clone();
-        let b = kit::plain_button(w, tabs, "Transclude…", 14.0, "Transclude…", move |w| t.add(w));
+        let b = kit::plain_button(w, tabs, "Transclude…", 14.0, "Transclude…", move |w| {
+            t.add(w)
+        });
         w.set_layout(b, LayoutStyle::default().pad_xy(7.0, 5.0).min_h(30.0));
         w.set_visual(b, kit::button_visual(0));
         kit::tip(w, b, "Transclude…");
@@ -238,36 +308,101 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
             }
         }) as markdown::TaskFn
     });
-    // The parts, rebuilt only when the mode changes (the editor keeps its text: it is the
-    // session's, DE9) or the body crosses the short/long line.
-    let content = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+    let content = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0),
+        Visual::NONE,
+    );
     let long = w.memo(move |w| w.get(blocks).len() > SHORT_BLOCKS);
     w.effect(move |w| {
         let m = w.get(mode);
         let is_long = w.read(long);
         if m.shows_editor() {
             if def.editable {
-                // The old editor: the editors' border, 6 px inside, 14 px text (DE2).
-                let scroll = w.node(content, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(def.editor_h)).scroll_y(), kit::editor_visual());
-                let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, kit::text(14.0, kit::SAND_INK), FieldBinding::Cell { record, field: body }, true);
-                w.semantics(f, Semantics { role: Role::TextInput, name: Some("Description".into()), ..Default::default() });
+                let scroll = w.node(
+                    content,
+                    NodeKind::Scroll,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(def.editor_h))
+                        .scroll_y(),
+                    kit::editor_visual(),
+                );
+                let f = w.field(
+                    scroll,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+                    Visual::NONE,
+                    kit::text(14.0, kit::SAND_INK),
+                    FieldBinding::Cell {
+                        record,
+                        field: body,
+                    },
+                    true,
+                );
+                w.semantics(
+                    f,
+                    Semantics {
+                        role: Role::TextInput,
+                        name: Some("Description".into()),
+                        ..Default::default()
+                    },
+                );
                 if let Some(fs) = w.fields.get_mut(&f) {
                     fs.field.max_chars = BODY_MAX;
                 }
             } else {
-                // A read-only description shows its source as plain text (DE6).
-                let t = w.bound_label(content, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::SAND_INK), move |w| w.cell(record, body).display());
-                w.semantics(t, Semantics { role: Role::Label, name: Some("Description source".into()), ..Default::default() });
+                let t = w.bound_label(
+                    content,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    kit::text(14.0, kit::SAND_INK),
+                    move |w| w.cell(record, body).display(),
+                );
+                w.semantics(
+                    t,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Description source".into()),
+                        ..Default::default()
+                    },
+                );
             }
         }
         if m.shows_render() {
-            let holder = w.node(content, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-            w.semantics(holder, Semantics { role: Role::Group, name: Some("Rendered description".into()), ..Default::default() });
+            let holder = w.node(
+                content,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)),
+                Visual::NONE,
+            );
+            w.semantics(
+                holder,
+                Semantics {
+                    role: Role::Group,
+                    name: Some("Rendered description".into()),
+                    ..Default::default()
+                },
+            );
             if is_long {
-                w.markdown_list(holder, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LONG_HEIGHT.max(def.editor_h))), Visual::NONE, blocks, look, on_task.clone());
+                w.markdown_list(
+                    holder,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(LONG_HEIGHT.max(def.editor_h))),
+                    Visual::NONE,
+                    blocks,
+                    look,
+                    on_task.clone(),
+                );
             } else {
-                // A column of blocks keyed by id: an edit rebuilds only the blocks it changed.
-                let column = w.node(holder, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(look.body.size * 0.45), Visual::NONE);
+                let column = w.node(
+                    holder,
+                    NodeKind::Box,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .gap(look.body.size * 0.45),
+                    Visual::NONE,
+                );
                 let on_task = on_task.clone();
                 kit::keyed(
                     w,
@@ -277,7 +412,9 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
                         let shown = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
                         match shown.iter().find(|b| b.id == id) {
                             Some(b) => w.md_block(parent, b, &look, on_task.clone()),
-                            None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
+                            None => {
+                                w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE)
+                            }
                         }
                     },
                 );
@@ -296,10 +433,18 @@ mod tests {
 
     #[test]
     fn the_mode_shown_takes_a_light_accent_fill() {
-        // As the other chosen buttons: the accent, faded, a theme reference; the frame unchanged.
-        assert_eq!(mode_visual(true).fill, lince_controls::look::faded(lince_controls::look::ACCENT, 72));
+        assert_eq!(
+            mode_visual(true).fill,
+            lince_controls::look::faded(lince_controls::look::ACCENT, 72)
+        );
         assert_eq!(mode_visual(false).fill, 0);
-        assert_eq!(Visual { fill: 0, ..mode_visual(true) }, mode_visual(false));
+        assert_eq!(
+            Visual {
+                fill: 0,
+                ..mode_visual(true)
+            },
+            mode_visual(false)
+        );
     }
 
     #[test]
@@ -308,11 +453,23 @@ mod tests {
         assert_eq!(changed_bytes("abc", "abc"), 0);
         assert_eq!(changed_bytes("abc", "abxc"), 1, "a byte typed");
         assert_eq!(changed_bytes("abxc", "abc"), 1, "a byte removed");
-        assert_eq!(changed_bytes("aaa", "aaaa"), 1, "the common start and end never overlap");
+        assert_eq!(
+            changed_bytes("aaa", "aaaa"),
+            1,
+            "the common start and end never overlap"
+        );
         let long = "x".repeat(1_000);
         let edited = format!("{}yy{}", &long[..500], &long[500..]);
-        assert_eq!(changed_bytes(&long, &edited), 2, "an edit in the middle of a long text");
-        assert_eq!(changed_bytes(&long, &"z".repeat(1_000)), 1_000, "everything replaced");
+        assert_eq!(
+            changed_bytes(&long, &edited),
+            2,
+            "an edit in the middle of a long text"
+        );
+        assert_eq!(
+            changed_bytes(&long, &"z".repeat(1_000)),
+            1_000,
+            "everything replaced"
+        );
         assert_eq!(changed_bytes("", &long), 1_000);
     }
 }

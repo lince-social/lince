@@ -15,6 +15,9 @@ path = "src/lib.rs"
 name = "drm-probe"
 path = "src/bin/drm-probe.rs"
 
+[features]
+measure = ["lince-stage/measure"]
+
 [dependencies]
 # the Host trait and the Stage's input types
 lince-stage = { path = "../stage" }

@@ -7,9 +7,7 @@ use std::{
 
 use serde_json::Value;
 
-use super::{
-    Axes, Delta, GroupCell, Row, RowKey, Snapshot, arrange::GroupState, diff::apply_list,
-};
+use super::{Axes, Delta, GroupCell, Row, RowKey, Snapshot, arrange::GroupState, diff::apply_list};
 
 /// A delta did not apply to the revision held. Apply nothing more until a
 /// fresh snapshot arrives: ask the Cell to resynchronise.

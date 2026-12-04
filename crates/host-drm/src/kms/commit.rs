@@ -37,13 +37,37 @@ pub struct CommitFlags {
 
 impl CommitFlags {
     /// A frame or a cursor move: non-blocking, with an event. Never blocks the Stage.
-    pub const FLIP: CommitFlags = CommitFlags { event: true, nonblock: true, allow_modeset: false, test_only: false, async_flip: false };
+    pub const FLIP: CommitFlags = CommitFlags {
+        event: true,
+        nonblock: true,
+        allow_modeset: false,
+        test_only: false,
+        async_flip: false,
+    };
     /// A direct buffer's flip for a program that accepts tearing: at once, with an event.
-    pub const FLIP_ASYNC: CommitFlags = CommitFlags { event: true, nonblock: true, allow_modeset: false, test_only: false, async_flip: true };
+    pub const FLIP_ASYNC: CommitFlags = CommitFlags {
+        event: true,
+        nonblock: true,
+        allow_modeset: false,
+        test_only: false,
+        async_flip: true,
+    };
     /// A mode set on the helper thread: blocking, with an event that gives the first vblank.
-    pub const MODESET: CommitFlags = CommitFlags { event: true, nonblock: false, allow_modeset: true, test_only: false, async_flip: false };
+    pub const MODESET: CommitFlags = CommitFlags {
+        event: true,
+        nonblock: false,
+        allow_modeset: true,
+        test_only: false,
+        async_flip: false,
+    };
     /// A check of a mode set.
-    pub const TEST_MODESET: CommitFlags = CommitFlags { event: false, nonblock: false, allow_modeset: true, test_only: true, async_flip: false };
+    pub const TEST_MODESET: CommitFlags = CommitFlags {
+        event: false,
+        nonblock: false,
+        allow_modeset: true,
+        test_only: true,
+        async_flip: false,
+    };
 
     /// The ioctl's flags. The kernel refuses an event on a test commit, so a test drops it.
     pub fn bits(self) -> u32 {
@@ -115,9 +139,15 @@ impl PlaneProps {
             crtc_rect: [n("CRTC_X")?, n("CRTC_Y")?, n("CRTC_W")?, n("CRTC_H")?],
             in_fence_fd: p.props.id("IN_FENCE_FD"),
             fb_damage_clips: p.props.id("FB_DAMAGE_CLIPS"),
-            rotation: p.props.id("rotation").zip(p.props.enum_value("rotation", "rotate-0")),
+            rotation: p
+                .props
+                .id("rotation")
+                .zip(p.props.enum_value("rotation", "rotate-0")),
             alpha: p.props.id("alpha"),
-            blend: p.props.id("pixel blend mode").zip(p.props.enum_value("pixel blend mode", "Pre-multiplied")),
+            blend: p
+                .props
+                .id("pixel blend mode")
+                .zip(p.props.enum_value("pixel blend mode", "Pre-multiplied")),
             blend_none: p.props.enum_value("pixel blend mode", "None"),
         })
     }
@@ -149,11 +179,19 @@ pub struct OutputProps {
 }
 
 impl OutputProps {
-    pub fn resolve(conn: &Connector, crtc: &Crtc, primary: &Plane, cursor: Option<&Plane>) -> Result<OutputProps, MissingProp> {
+    pub fn resolve(
+        conn: &Connector,
+        crtc: &Crtc,
+        primary: &Plane,
+        cursor: Option<&Plane>,
+    ) -> Result<OutputProps, MissingProp> {
         Ok(OutputProps {
             connector: conn.id,
             conn_crtc_id: need(&conn.props, conn.id, "CRTC_ID")?,
-            conn_link_status: conn.props.id("link-status").zip(conn.props.enum_value("link-status", "Good")),
+            conn_link_status: conn
+                .props
+                .id("link-status")
+                .zip(conn.props.enum_value("link-status", "Good")),
             crtc: crtc.id,
             crtc_mode_id: need(&crtc.props, crtc.id, "MODE_ID")?,
             crtc_active: need(&crtc.props, crtc.id, "ACTIVE")?,
@@ -162,7 +200,6 @@ impl OutputProps {
             crtc_degamma_lut: crtc.props.id("DEGAMMA_LUT"),
             crtc_ctm: crtc.props.id("CTM"),
             primary: PlaneProps::resolve(primary)?,
-            // An output works without a cursor plane whose properties are odd.
             cursor: cursor.and_then(|c| PlaneProps::resolve(c).ok()),
         })
     }
@@ -172,7 +209,11 @@ impl OutputProps {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorPlane {
     /// Show `fb` (`size` px) with its top-left corner at `pos` (device px; may be negative).
-    Show { fb: u32, pos: [i32; 2], size: [u32; 2] },
+    Show {
+        fb: u32,
+        pos: [i32; 2],
+        size: [u32; 2],
+    },
     Hide,
 }
 
@@ -211,14 +252,21 @@ impl AtomicRequest {
 
     /// Sets a property; a later value for the same pair replaces the earlier one.
     pub fn set(&mut self, object: u32, prop: u32, value: u64) {
-        match self.entries.iter_mut().find(|(o, p, _)| *o == object && *p == prop) {
+        match self
+            .entries
+            .iter_mut()
+            .find(|(o, p, _)| *o == object && *p == prop)
+        {
             Some(e) => e.2 = value,
             None => self.entries.push((object, prop, value)),
         }
     }
 
     pub fn get(&self, object: u32, prop: u32) -> Option<u64> {
-        self.entries.iter().find(|(o, p, _)| *o == object && *p == prop).map(|e| e.2)
+        self.entries
+            .iter()
+            .find(|(o, p, _)| *o == object && *p == prop)
+            .map(|e| e.2)
     }
 
     pub fn entries(&self) -> &[(u32, u32, u64)] {
@@ -261,23 +309,43 @@ impl AtomicRequest {
         let (w, h) = size;
         self.set(plane.id, plane.fb_id, u64::from(fb));
         self.set(plane.id, plane.crtc_id, u64::from(crtc));
-        for (prop, v) in plane.src.iter().zip([0, 0, u64::from(w) << 16, u64::from(h) << 16]) {
+        for (prop, v) in plane
+            .src
+            .iter()
+            .zip([0, 0, u64::from(w) << 16, u64::from(h) << 16])
+        {
             self.set(plane.id, *prop, v);
         }
-        for (prop, v) in plane.crtc_rect.iter().zip([0, 0, u64::from(w), u64::from(h)]) {
+        for (prop, v) in plane
+            .crtc_rect
+            .iter()
+            .zip([0, 0, u64::from(w), u64::from(h)])
+        {
             self.set(plane.id, *prop, v);
         }
     }
 
     /// Shows `src` (buffer px: x, y, w, h) of `fb` on `plane` at `dst` (CRTC px: x, y, w, h),
     /// scaled when the sizes differ.
-    pub fn plane_rect(&mut self, plane: &PlaneProps, crtc: u32, fb: u32, src: [u32; 4], dst: [i32; 4]) {
+    pub fn plane_rect(
+        &mut self,
+        plane: &PlaneProps,
+        crtc: u32,
+        fb: u32,
+        src: [u32; 4],
+        dst: [i32; 4],
+    ) {
         self.set(plane.id, plane.fb_id, u64::from(fb));
         self.set(plane.id, plane.crtc_id, u64::from(crtc));
         for (prop, v) in plane.src.iter().zip(src.map(|x| u64::from(x) << 16)) {
             self.set(plane.id, *prop, v);
         }
-        for (prop, v) in plane.crtc_rect.iter().zip([signed(dst[0]), signed(dst[1]), dst[2].max(0) as u64, dst[3].max(0) as u64]) {
+        for (prop, v) in plane.crtc_rect.iter().zip([
+            signed(dst[0]),
+            signed(dst[1]),
+            dst[2].max(0) as u64,
+            dst[3].max(0) as u64,
+        ]) {
             self.set(plane.id, *prop, v);
         }
     }
@@ -297,10 +365,14 @@ impl AtomicRequest {
     /// on a plane without the property, which blends pre-multiplied.
     pub fn plane_blend(&mut self, plane: &PlaneProps, opaque: bool) {
         if let Some((prop, premultiplied)) = plane.blend {
-            self.set(plane.id, prop, match (opaque, plane.blend_none) {
-                (true, Some(none)) => none,
-                _ => premultiplied,
-            });
+            self.set(
+                plane.id,
+                prop,
+                match (opaque, plane.blend_none) {
+                    (true, Some(none)) => none,
+                    _ => premultiplied,
+                },
+            );
         }
     }
 
@@ -313,7 +385,14 @@ impl AtomicRequest {
     /// The full state of an enabled output: routing, mode, active, VRR, cleared colour
     /// management, the primary plane over the whole mode with a reset rotation, alpha and blend.
     /// The cursor plane is left to [`AtomicRequest::cursor`]. Commit with `allow_modeset`.
-    pub fn enable_output(&mut self, o: &OutputProps, mode_blob: u32, fb: u32, size: (u32, u32), vrr: bool) {
+    pub fn enable_output(
+        &mut self,
+        o: &OutputProps,
+        mode_blob: u32,
+        fb: u32,
+        size: (u32, u32),
+        vrr: bool,
+    ) {
         self.set(o.connector, o.conn_crtc_id, u64::from(o.crtc));
         if let Some((prop, good)) = o.conn_link_status {
             self.set(o.connector, prop, good);
@@ -323,7 +402,10 @@ impl AtomicRequest {
         if let Some(p) = o.crtc_vrr_enabled {
             self.set(o.crtc, p, u64::from(vrr));
         }
-        for p in [o.crtc_gamma_lut, o.crtc_degamma_lut, o.crtc_ctm].into_iter().flatten() {
+        for p in [o.crtc_gamma_lut, o.crtc_degamma_lut, o.crtc_ctm]
+            .into_iter()
+            .flatten()
+        {
             self.set(o.crtc, p, 0);
         }
         let pp = &o.primary;
@@ -337,7 +419,6 @@ impl AtomicRequest {
         if let Some((prop, premul)) = pp.blend {
             self.set(pp.id, prop, premul);
         }
-        // No stale damage or fence from an earlier master's state.
         if let Some(prop) = pp.fb_damage_clips {
             self.set(pp.id, prop, 0);
         }
@@ -360,7 +441,13 @@ impl AtomicRequest {
     /// A frame: the new framebuffer on the primary plane, the render-finished fence as
     /// `IN_FENCE_FD` (the kernel waits for it; the Stage never does) and the damage clips blob
     /// (0 or absent: everything changed).
-    pub fn flip(&mut self, o: &OutputProps, fb: u32, in_fence: Option<i32>, damage_blob: Option<u32>) {
+    pub fn flip(
+        &mut self,
+        o: &OutputProps,
+        fb: u32,
+        in_fence: Option<i32>,
+        damage_blob: Option<u32>,
+    ) {
         let pp = &o.primary;
         self.set(pp.id, pp.fb_id, u64::from(fb));
         if let (Some(prop), Some(fd)) = (pp.in_fence_fd, in_fence) {
@@ -381,10 +468,19 @@ impl AtomicRequest {
             CursorPlane::Show { fb, pos, size } => {
                 self.set(cp.id, cp.fb_id, u64::from(fb));
                 self.set(cp.id, cp.crtc_id, u64::from(o.crtc));
-                for (prop, v) in cp.src.iter().zip([0, 0, u64::from(size[0]) << 16, u64::from(size[1]) << 16]) {
+                for (prop, v) in
+                    cp.src
+                        .iter()
+                        .zip([0, 0, u64::from(size[0]) << 16, u64::from(size[1]) << 16])
+                {
                     self.set(cp.id, *prop, v);
                 }
-                for (prop, v) in cp.crtc_rect.iter().zip([signed(pos[0]), signed(pos[1]), u64::from(size[0]), u64::from(size[1])]) {
+                for (prop, v) in cp.crtc_rect.iter().zip([
+                    signed(pos[0]),
+                    signed(pos[1]),
+                    u64::from(size[0]),
+                    u64::from(size[1]),
+                ]) {
                     self.set(cp.id, *prop, v);
                 }
             }
@@ -400,7 +496,12 @@ pub fn damage_clips(rects: &[[i32; 4]], size: (u32, u32)) -> Option<Vec<u8>> {
     let (w, h) = (size.0 as i32, size.1 as i32);
     let mut b = Vec::with_capacity(rects.len() * 16);
     for r in rects {
-        let (x1, y1, x2, y2) = (r[0].clamp(0, w), r[1].clamp(0, h), r[2].clamp(0, w), r[3].clamp(0, h));
+        let (x1, y1, x2, y2) = (
+            r[0].clamp(0, w),
+            r[1].clamp(0, h),
+            r[2].clamp(0, w),
+            r[3].clamp(0, h),
+        );
         if x2 <= x1 || y2 <= y1 {
             continue;
         }
@@ -417,17 +518,52 @@ pub(crate) mod tests {
     use crate::kms::model::{Connection, Mode, Prop, PropKind};
 
     fn prop(id: u32, name: &str) -> Prop {
-        Prop { id, name: name.into(), value: 0, kind: PropKind::Range { min: 0, max: u64::MAX }, immutable: false, atomic: false }
+        Prop {
+            id,
+            name: name.into(),
+            value: 0,
+            kind: PropKind::Range {
+                min: 0,
+                max: u64::MAX,
+            },
+            immutable: false,
+            atomic: false,
+        }
     }
 
     pub(crate) fn plane_props(base: u32, extras: bool) -> Props {
-        let mut v: Vec<Prop> = ["FB_ID", "CRTC_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H"].iter().enumerate().map(|(i, n)| prop(base + i as u32, n)).collect();
+        let mut v: Vec<Prop> = [
+            "FB_ID", "CRTC_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W",
+            "CRTC_H",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| prop(base + i as u32, n))
+        .collect();
         if extras {
             v.push(prop(base + 20, "IN_FENCE_FD"));
             v.push(prop(base + 21, "FB_DAMAGE_CLIPS"));
-            v.push(Prop { id: base + 22, name: "rotation".into(), value: 1, kind: PropKind::Bitmask(vec![("rotate-0".into(), 0), ("rotate-90".into(), 1)]), immutable: false, atomic: false });
+            v.push(Prop {
+                id: base + 22,
+                name: "rotation".into(),
+                value: 1,
+                kind: PropKind::Bitmask(vec![("rotate-0".into(), 0), ("rotate-90".into(), 1)]),
+                immutable: false,
+                atomic: false,
+            });
             v.push(prop(base + 23, "alpha"));
-            v.push(Prop { id: base + 24, name: "pixel blend mode".into(), value: 0, kind: PropKind::Enum(vec![("None".into(), 2), ("Pre-multiplied".into(), 0), ("Coverage".into(), 1)]), immutable: false, atomic: false });
+            v.push(Prop {
+                id: base + 24,
+                name: "pixel blend mode".into(),
+                value: 0,
+                kind: PropKind::Enum(vec![
+                    ("None".into(), 2),
+                    ("Pre-multiplied".into(), 0),
+                    ("Coverage".into(), 1),
+                ]),
+                immutable: false,
+                atomic: false,
+            });
         }
         Props(v)
     }
@@ -444,23 +580,62 @@ pub(crate) mod tests {
             modes: Vec::<Mode>::new(),
             encoders: vec![],
             encoder: 0,
-            props: Props(vec![prop(1000, "CRTC_ID"), Prop { id: 1001, name: "link-status".into(), value: 0, kind: PropKind::Enum(vec![("Good".into(), 0), ("Bad".into(), 1)]), immutable: false, atomic: false }]),
+            props: Props(vec![
+                prop(1000, "CRTC_ID"),
+                Prop {
+                    id: 1001,
+                    name: "link-status".into(),
+                    value: 0,
+                    kind: PropKind::Enum(vec![("Good".into(), 0), ("Bad".into(), 1)]),
+                    immutable: false,
+                    atomic: false,
+                },
+            ]),
         };
-        let crtc = Crtc { id: 100, index: 0, mode: None, props: Props(vec![prop(2000, "MODE_ID"), prop(2001, "ACTIVE"), prop(2002, "VRR_ENABLED"), prop(2003, "GAMMA_LUT"), prop(2004, "DEGAMMA_LUT"), prop(2005, "CTM")]) };
-        let mut primary = crate::kms::assign::tests::plane(200, crate::kms::model::PlaneKind::Primary, 1, 0);
+        let crtc = Crtc {
+            id: 100,
+            index: 0,
+            mode: None,
+            props: Props(vec![
+                prop(2000, "MODE_ID"),
+                prop(2001, "ACTIVE"),
+                prop(2002, "VRR_ENABLED"),
+                prop(2003, "GAMMA_LUT"),
+                prop(2004, "DEGAMMA_LUT"),
+                prop(2005, "CTM"),
+            ]),
+        };
+        let mut primary =
+            crate::kms::assign::tests::plane(200, crate::kms::model::PlaneKind::Primary, 1, 0);
         primary.props = plane_props(3000, true);
-        let mut cursor = crate::kms::assign::tests::plane(201, crate::kms::model::PlaneKind::Cursor, 1, 0);
+        let mut cursor =
+            crate::kms::assign::tests::plane(201, crate::kms::model::PlaneKind::Cursor, 1, 0);
         cursor.props = plane_props(4000, false);
         OutputProps::resolve(&conn, &crtc, &primary, Some(&cursor)).expect("resolves")
     }
 
     #[test]
     fn flags_follow_the_kernels_rules() {
-        assert_eq!(CommitFlags::FLIP.bits(), FLAG_PAGE_FLIP_EVENT | FLAG_NONBLOCK);
-        assert_eq!(CommitFlags::MODESET.bits(), FLAG_PAGE_FLIP_EVENT | FLAG_ALLOW_MODESET);
-        // A test commit may not ask for an event.
-        assert_eq!(CommitFlags { event: true, ..CommitFlags::TEST_MODESET }.bits(), FLAG_TEST_ONLY | FLAG_ALLOW_MODESET);
-        assert_eq!(CommitFlags::FLIP_ASYNC.bits(), FLAG_PAGE_FLIP_EVENT | FLAG_NONBLOCK | FLAG_PAGE_FLIP_ASYNC);
+        assert_eq!(
+            CommitFlags::FLIP.bits(),
+            FLAG_PAGE_FLIP_EVENT | FLAG_NONBLOCK
+        );
+        assert_eq!(
+            CommitFlags::MODESET.bits(),
+            FLAG_PAGE_FLIP_EVENT | FLAG_ALLOW_MODESET
+        );
+        assert_eq!(
+            CommitFlags {
+                event: true,
+                ..CommitFlags::TEST_MODESET
+            }
+            .bits(),
+            FLAG_TEST_ONLY | FLAG_ALLOW_MODESET
+        );
+        assert_eq!(
+            CommitFlags::FLIP_ASYNC.bits(),
+            FLAG_PAGE_FLIP_EVENT | FLAG_NONBLOCK | FLAG_PAGE_FLIP_ASYNC
+        );
     }
 
     #[test]
@@ -471,7 +646,11 @@ pub(crate) mod tests {
         assert_eq!(r.get(200, 3000), Some(77), "FB_ID");
         assert_eq!(r.get(200, 3020), Some(42), "IN_FENCE_FD");
         assert_eq!(r.get(200, 3021), Some(9), "FB_DAMAGE_CLIPS");
-        assert_eq!(r.len(), 3, "a flip changes no routing, mode or plane geometry");
+        assert_eq!(
+            r.len(),
+            3,
+            "a flip changes no routing, mode or plane geometry"
+        );
         assert!(!r.touches(o.crtc) && !r.touches(o.connector));
     }
 
@@ -480,7 +659,11 @@ pub(crate) mod tests {
         let o = output_props();
         let mut r = AtomicRequest::new();
         r.flip(&o, 78, None, None);
-        assert_eq!(r.get(200, 3020), None, "no IN_FENCE_FD: the buffer is complete");
+        assert_eq!(
+            r.get(200, 3020),
+            None,
+            "no IN_FENCE_FD: the buffer is complete"
+        );
         assert_eq!(r.get(200, 3021), Some(0), "damage 0: everything changed");
     }
 
@@ -524,10 +707,21 @@ pub(crate) mod tests {
     fn the_cursor_plane_takes_signed_positions_and_hides() {
         let o = output_props();
         let mut r = AtomicRequest::new();
-        r.cursor(&o, CursorPlane::Show { fb: 5, pos: [-3, 700], size: [64, 64] });
+        r.cursor(
+            &o,
+            CursorPlane::Show {
+                fb: 5,
+                pos: [-3, 700],
+                size: [64, 64],
+            },
+        );
         assert_eq!(r.get(201, 4000), Some(5));
         assert_eq!(r.get(201, 4001), Some(100));
-        assert_eq!(r.get(201, 4006), Some((-3i64) as u64), "CRTC_X may be negative");
+        assert_eq!(
+            r.get(201, 4006),
+            Some((-3i64) as u64),
+            "CRTC_X may be negative"
+        );
         assert_eq!(r.get(201, 4007), Some(700));
         assert_eq!(r.get(201, 4004), Some(64 << 16));
         let mut h = AtomicRequest::new();
@@ -551,16 +745,35 @@ pub(crate) mod tests {
 
     #[test]
     fn damage_clips_are_clipped_and_empty_ones_dropped() {
-        let b = damage_clips(&[[10, 20, 110, 70], [-5, -5, 5, 5], [50, 50, 50, 90], [1900, 1000, 2000, 1200]], (1920, 1080)).expect("some");
-        let v: Vec<i32> = b.chunks(4).map(|c| i32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+        let b = damage_clips(
+            &[
+                [10, 20, 110, 70],
+                [-5, -5, 5, 5],
+                [50, 50, 50, 90],
+                [1900, 1000, 2000, 1200],
+            ],
+            (1920, 1080),
+        )
+        .expect("some");
+        let v: Vec<i32> = b
+            .chunks(4)
+            .map(|c| i32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
         assert_eq!(v, vec![10, 20, 110, 70, 0, 0, 5, 5, 1900, 1000, 1920, 1080]);
         assert_eq!(damage_clips(&[[5, 5, 5, 9]], (100, 100)), None);
     }
 
     #[test]
     fn missing_required_properties_are_named() {
-        let mut p = crate::kms::assign::tests::plane(9, crate::kms::model::PlaneKind::Primary, 1, 0);
+        let mut p =
+            crate::kms::assign::tests::plane(9, crate::kms::model::PlaneKind::Primary, 1, 0);
         p.props = Props(vec![prop(1, "FB_ID")]);
-        assert_eq!(PlaneProps::resolve(&p), Err(MissingProp { object: 9, name: "CRTC_ID" }));
+        assert_eq!(
+            PlaneProps::resolve(&p),
+            Err(MissingProp {
+                object: 9,
+                name: "CRTC_ID"
+            })
+        );
     }
 }

@@ -169,7 +169,6 @@ impl Expr {
             Self::Ref(slug) => r.call("quantity", &[Value::Ref(slug.clone())])?,
             Self::Fn(name, args) => {
                 if name == HAS_ASSERTION {
-                    // Directly constructed expressions can contain the token separator.
                     let arguments = assertion_references(args)?
                         .flat_map(|reference| reference.split('|'))
                         .map(|reference| Value::Ref(reference.into()))

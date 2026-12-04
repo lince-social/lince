@@ -7,6 +7,9 @@ repository.workspace = true
 homepage.workspace = true
 description = "Lince storage: the only crate that speaks SQL. Schema, migrations, typed repositories."
 
+[features]
+measure = ["nucleus/measure"]
+
 [dependencies]
 nucleus = { workspace = true }
 async-trait = { workspace = true }
@@ -26,3 +29,6 @@ sha2 = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lince-instrumentation = { workspace = true, features = ["measure"] }

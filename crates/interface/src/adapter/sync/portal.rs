@@ -35,7 +35,6 @@ pub(super) async fn capture(
     session(Some(engine), sources).await.map(|_| ())
 }
 
-
 async fn session(
     engine: Option<&Arc<engine::Engine>>,
     sources: &[nucleus::location::SourceLease],

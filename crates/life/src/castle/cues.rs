@@ -67,7 +67,13 @@ pub fn of_entry(e: &Entry, sound: &SoundDef) -> Option<Cue> {
         (Some(rule), Some(at)) => Key::Occurrence(rule.clone(), at),
         _ => Key::Record(e.record, e.from_ms),
     };
-    Some(Cue { key, at_ms: e.from_ms, title: e.title.clone(), projected: e.preview || e.origin == Origin::Projection, sound: sound.clone() })
+    Some(Cue {
+        key,
+        at_ms: e.from_ms,
+        title: e.title.clone(),
+        projected: e.preview || e.origin == Origin::Projection,
+        sound: sound.clone(),
+    })
 }
 
 /// The cues of a clock's entries.
@@ -81,7 +87,9 @@ pub fn blip(rate: u32) -> Vec<f32> {
     (0..count)
         .map(|i| {
             let t = i as f32 / rate.max(1) as f32;
-            let envelope = (std::f32::consts::PI * i as f32 / count as f32).sin().powi(2);
+            let envelope = (std::f32::consts::PI * i as f32 / count as f32)
+                .sin()
+                .powi(2);
             (std::f32::consts::TAU * BLIP_HZ * t).sin() * envelope * 0.18
         })
         .collect()
@@ -118,7 +126,9 @@ impl Queue {
 
     /// Whether `clock` still holds the occurrence `key` at `at_ms`.
     pub fn holds(&self, clock: ItemId, key: &Key, at_ms: i64) -> bool {
-        self.held.get(&clock).is_some_and(|h| h.cues.iter().any(|c| c.at_ms == at_ms && c.key == *key))
+        self.held
+            .get(&clock)
+            .is_some_and(|h| h.cues.iter().any(|c| c.at_ms == at_ms && c.key == *key))
     }
 
     /// The start of the earliest cue after `now` that has not sounded.
@@ -127,7 +137,10 @@ impl Queue {
             .values()
             .filter_map(|h| {
                 let start = h.cues.partition_point(|c| c.at_ms <= now);
-                h.cues[start..].iter().find(|c| c.sound.mode != SoundMode::Off && !self.played.contains(&c.key)).map(|c| c.at_ms)
+                h.cues[start..]
+                    .iter()
+                    .find(|c| c.sound.mode != SoundMode::Off && !self.played.contains(&c.key))
+                    .map(|c| c.at_ms)
             })
             .min()
     }
@@ -140,7 +153,6 @@ impl Queue {
         let mut due = BTreeMap::<(i64, Key), (ItemId, Cue)>::new();
         for (&clock, h) in &mut self.held {
             if now < h.last_ms {
-                // The wall clock went back: nothing is due, and nothing sounds twice.
                 h.last_ms = now;
                 continue;
             }
@@ -148,14 +160,19 @@ impl Queue {
             let start = h.cues.partition_point(|c| c.at_ms <= from);
             let end = h.cues.partition_point(|c| c.at_ms <= now);
             for cue in &h.cues[start..end] {
-                if cue.sound.mode == SoundMode::Off || now.saturating_sub(cue.at_ms) > LATE_MS || self.played.contains(&cue.key) {
+                if cue.sound.mode == SoundMode::Off
+                    || now.saturating_sub(cue.at_ms) > LATE_MS
+                    || self.played.contains(&cue.key)
+                {
                     continue;
                 }
                 due.entry((cue.at_ms, cue.key.clone()))
                     .and_modify(|(held_by, before)| {
                         let volume = before.sound.volume.max(cue.sound.volume);
                         let projected = before.projected && cue.projected;
-                        if cue.sound.mode == SoundMode::Speak && before.sound.mode != SoundMode::Speak {
+                        if cue.sound.mode == SoundMode::Speak
+                            && before.sound.mode != SoundMode::Speak
+                        {
                             *before = cue.clone();
                             *held_by = clock;
                         }
@@ -238,7 +255,10 @@ pub struct Cues {
 
 impl std::fmt::Debug for Cues {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Cues").field("armed", &self.timer.get().is_some()).field("waiting", &self.waiting.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Cues")
+            .field("armed", &self.timer.get().is_some())
+            .field("waiting", &self.waiting.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -274,7 +294,10 @@ impl Cues {
             return Arc::from("system voice");
         }
         match w.get(self.voices) {
-            Some(vs) => vs.iter().find(|v| &*v.id == id).map_or_else(|| Arc::from(id), |v| v.name.clone()),
+            Some(vs) => vs
+                .iter()
+                .find(|v| &*v.id == id)
+                .map_or_else(|| Arc::from(id), |v| v.name.clone()),
             None => Arc::from(id),
         }
     }
@@ -289,9 +312,15 @@ impl Cues {
     pub fn refresh(self: &Rc<Self>, w: &mut World, clock: ItemId, cues: Vec<Cue>) {
         let now = self.clock.now_ms();
         self.queue.borrow_mut().refresh(clock, now, cues);
-        let gone = |s: &Spoken| s.clock == Some(clock) && !self.queue.borrow().holds(clock, &s.key, s.at_ms);
+        let gone = |s: &Spoken| {
+            s.clock == Some(clock) && !self.queue.borrow().holds(clock, &s.key, s.at_ms)
+        };
         self.waiting.borrow_mut().retain(|s| !gone(s));
-        let stop = self.speaking.borrow().as_ref().is_some_and(|(s, _)| gone(s));
+        let stop = self
+            .speaking
+            .borrow()
+            .as_ref()
+            .is_some_and(|(s, _)| gone(s));
         if stop {
             self.stop_speaking(w);
         }
@@ -304,7 +333,11 @@ impl Cues {
             return;
         }
         self.waiting.borrow_mut().retain(|s| s.clock != Some(clock));
-        let stop = self.speaking.borrow().as_ref().is_some_and(|(s, _)| s.clock == Some(clock));
+        let stop = self
+            .speaking
+            .borrow()
+            .as_ref()
+            .is_some_and(|(s, _)| s.clock == Some(clock));
         if stop {
             self.stop_speaking(w);
         }
@@ -315,7 +348,14 @@ impl Cues {
     pub fn test(self: &Rc<Self>, w: &mut World, sound: &SoundDef) {
         w.set(self.error, Arc::from(""));
         if sound.mode == SoundMode::Speak {
-            self.waiting.borrow_mut().push_back(Spoken { clock: None, key: Key::Record(0, 0), at_ms: 0, text: Arc::from(TEST_TITLE), voice: sound.voice.clone(), volume: sound.volume });
+            self.waiting.borrow_mut().push_back(Spoken {
+                clock: None,
+                key: Key::Record(0, 0),
+                at_ms: 0,
+                text: Arc::from(TEST_TITLE),
+                voice: sound.voice.clone(),
+                volume: sound.volume,
+            });
             self.pump(w);
         } else {
             self.play_blip(w, sound.volume);
@@ -333,16 +373,25 @@ impl Cues {
                     w.set(self.error, Arc::from(""));
                     w.set(self.voices, Some(Rc::new(vs)));
                 }
-                Some(Err(why)) => w.set(self.error, Arc::from(format!("Title speech is unavailable: {why}"))),
-                None => w.set(self.error, Arc::from("Title speech is unavailable: no speech output is installed")),
+                Some(Err(why)) => w.set(
+                    self.error,
+                    Arc::from(format!("Title speech is unavailable: {why}")),
+                ),
+                None => w.set(
+                    self.error,
+                    Arc::from("Title speech is unavailable: no speech output is installed"),
+                ),
             }
             return Arc::from(current);
         };
         let at = voices.iter().position(|v| &*v.id == current);
         match at {
-            // The system voice, or a voice that is no longer listed: the first.
-            None => voices.first().map_or_else(|| Arc::from(""), |v| v.id.clone()),
-            Some(i) => voices.get(i + 1).map_or_else(|| Arc::from(""), |v| v.id.clone()),
+            None => voices
+                .first()
+                .map_or_else(|| Arc::from(""), |v| v.id.clone()),
+            Some(i) => voices
+                .get(i + 1)
+                .map_or_else(|| Arc::from(""), |v| v.id.clone()),
         }
     }
 
@@ -352,10 +401,13 @@ impl Cues {
             w.cancel_timer(t);
         }
         let now = self.clock.now_ms();
-        let Some(next) = self.queue.borrow().next_ms(now) else { return };
+        let Some(next) = self.queue.borrow().next_ms(now) else {
+            return;
+        };
         let wait_ms = next.saturating_sub(now).clamp(1, LONGEST_WAIT_MS) as u64;
         let me = self.clone();
-        self.timer.set(Some(w.after(wait_ms * 1_000_000, move |w| me.tick(w))));
+        self.timer
+            .set(Some(w.after(wait_ms * 1_000_000, move |w| me.tick(w))));
     }
 
     fn tick(self: &Rc<Self>, w: &mut World) {
@@ -366,8 +418,19 @@ impl Cues {
                 SoundMode::Off => {}
                 SoundMode::Blip => self.play_blip(w, cue.sound.volume),
                 SoundMode::Speak => {
-                    let text: Arc<str> = if cue.projected { Arc::from(format!("Projected. {}", cue.title)) } else { cue.title.clone() };
-                    self.waiting.borrow_mut().push_back(Spoken { clock: Some(clock), key: cue.key, at_ms: cue.at_ms, text, voice: cue.sound.voice, volume: cue.sound.volume });
+                    let text: Arc<str> = if cue.projected {
+                        Arc::from(format!("Projected. {}", cue.title))
+                    } else {
+                        cue.title.clone()
+                    };
+                    self.waiting.borrow_mut().push_back(Spoken {
+                        clock: Some(clock),
+                        key: cue.key,
+                        at_ms: cue.at_ms,
+                        text,
+                        voice: cue.sound.voice,
+                        volume: cue.sound.volume,
+                    });
                 }
             }
         }
@@ -376,10 +439,17 @@ impl Cues {
     }
 
     fn play_blip(&self, w: &mut World, volume: u8) {
-        let cue = lince_component_hosts::Cue { samples: self.blip.clone(), rate: BLIP_RATE, gain: f32::from(volume.min(100)) / 100.0 };
+        let cue = lince_component_hosts::Cue {
+            samples: self.blip.clone(),
+            rate: BLIP_RATE,
+            gain: f32::from(volume.min(100)) / 100.0,
+        };
         match lince_component_hosts::SoundCue::play(w, &cue) {
             Ok(()) => w.set(self.error, Arc::from("")),
-            Err(why) => w.set(self.error, Arc::from(format!("Interface sound is unavailable: {why}"))),
+            Err(why) => w.set(
+                self.error,
+                Arc::from(format!("Interface sound is unavailable: {why}")),
+            ),
         }
     }
 
@@ -389,15 +459,23 @@ impl Cues {
             if self.speaking.borrow().is_some() {
                 return;
             }
-            let Some(next) = self.waiting.borrow_mut().pop_front() else { return };
-            let speech = self.speech.borrow().clone();
-            let Some(speech) = speech else {
-                // No speech: one report, and the titles that wait are dropped with this one.
-                self.waiting.borrow_mut().clear();
-                w.set(self.error, Arc::from("Title speech is unavailable: no speech output is installed"));
+            let Some(next) = self.waiting.borrow_mut().pop_front() else {
                 return;
             };
-            if !next.voice.is_empty() && w.peek(self.voices).flatten().is_some_and(|vs| !vs.iter().any(|v| v.id == next.voice)) {
+            let speech = self.speech.borrow().clone();
+            let Some(speech) = speech else {
+                self.waiting.borrow_mut().clear();
+                w.set(
+                    self.error,
+                    Arc::from("Title speech is unavailable: no speech output is installed"),
+                );
+                return;
+            };
+            if !next.voice.is_empty()
+                && w.peek(self.voices)
+                    .flatten()
+                    .is_some_and(|vs| !vs.iter().any(|v| v.id == next.voice))
+            {
                 w.set(self.error, Arc::from("The selected voice is unavailable"));
                 continue;
             }
@@ -406,20 +484,30 @@ impl Cues {
                     *self.speaking.borrow_mut() = Some((next, run));
                     let me = self.clone();
                     w.on_run_end(run, move |w, state| {
-                        let ours = me.speaking.borrow().as_ref().is_some_and(|(_, r)| *r == run);
+                        let ours = me
+                            .speaking
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|(_, r)| *r == run);
                         if !ours {
                             return;
                         }
                         *me.speaking.borrow_mut() = None;
                         match state {
-                            RunState::Failed(why) => w.set(me.error, Arc::from(format!("Title speech is unavailable: {why}"))),
+                            RunState::Failed(why) => w.set(
+                                me.error,
+                                Arc::from(format!("Title speech is unavailable: {why}")),
+                            ),
                             _ => w.set(me.error, Arc::from("")),
                         }
                         me.pump(w);
                     });
                     return;
                 }
-                Err(why) => w.set(self.error, Arc::from(format!("Title speech is unavailable: {why}"))),
+                Err(why) => w.set(
+                    self.error,
+                    Arc::from(format!("Title speech is unavailable: {why}")),
+                ),
             }
         }
     }
@@ -439,15 +527,34 @@ mod tests {
     use super::*;
 
     fn cue(key: u64, at_ms: i64, mode: SoundMode) -> Cue {
-        Cue { key: Key::Record(key, 0), at_ms, title: Arc::from("x"), projected: false, sound: SoundDef { mode, ..SoundDef::default() } }
+        Cue {
+            key: Key::Record(key, 0),
+            at_ms,
+            title: Arc::from("x"),
+            projected: false,
+            sound: SoundDef {
+                mode,
+                ..SoundDef::default()
+            },
+        }
     }
 
     #[test]
     fn loading_is_silent_and_two_clocks_sound_an_occurrence_once() {
         let mut q = Queue::default();
-        q.refresh(1, 1000, vec![cue(1, 500, SoundMode::Speak), cue(2, 2000, SoundMode::Speak)]);
+        q.refresh(
+            1,
+            1000,
+            vec![
+                cue(1, 500, SoundMode::Speak),
+                cue(2, 2000, SoundMode::Speak),
+            ],
+        );
         q.refresh(2, 1000, vec![cue(2, 2001, SoundMode::Speak)]);
-        assert!(q.due(1000).is_empty(), "what was past when the clock loaded is silent");
+        assert!(
+            q.due(1000).is_empty(),
+            "what was past when the clock loaded is silent"
+        );
         assert_eq!(q.due(2001).len(), 1);
         q.refresh(1, 2000, vec![cue(2, 2000, SoundMode::Speak)]);
         assert!(q.due(2001).is_empty(), "a refresh does not sound it again");
@@ -457,7 +564,11 @@ mod tests {
     fn simultaneous_titles_keep_their_order_and_blips_are_one() {
         for (mode, count) in [(SoundMode::Speak, 3), (SoundMode::Blip, 1)] {
             let mut q = Queue::default();
-            q.refresh(1, 1000, vec![cue(3, 2000, mode), cue(1, 2000, mode), cue(2, 2000, mode)]);
+            q.refresh(
+                1,
+                1000,
+                vec![cue(3, 2000, mode), cue(1, 2000, mode), cue(2, 2000, mode)],
+            );
             let due = q.due(2000);
             assert_eq!(due.len(), count);
             assert_eq!(due[0].1.key, Key::Record(1, 0));
@@ -488,7 +599,15 @@ mod tests {
         q.refresh(2, 1000, vec![real]);
         let due = q.due(2000);
         assert_eq!(due.len(), 1);
-        assert_eq!((due[0].0, due[0].1.sound.mode, due[0].1.sound.volume, due[0].1.projected), (2, SoundMode::Speak, 90, false));
+        assert_eq!(
+            (
+                due[0].0,
+                due[0].1.sound.mode,
+                due[0].1.sound.volume,
+                due[0].1.projected
+            ),
+            (2, SoundMode::Speak, 90, false)
+        );
     }
 
     #[test]

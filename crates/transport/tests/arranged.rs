@@ -65,7 +65,13 @@ fn apply(mirror: &mut Mirror, messages: &[ServerMessage]) {
 /// then horizontal group, then the query's order; "Unset" last.
 fn product_order(rows: &[Value]) -> Vec<String> {
     let due = |row: &Value| row["due_date"].as_str().map(str::to_owned);
-    let quantity = |row: &Value| row["quantity"].as_str().unwrap_or_default().parse::<f64>().unwrap();
+    let quantity = |row: &Value| {
+        row["quantity"]
+            .as_str()
+            .unwrap_or_default()
+            .parse::<f64>()
+            .unwrap()
+    };
     let mut indexed: Vec<(usize, &Value)> = rows.iter().enumerate().collect();
     indexed.sort_by(|(left_index, left), (right_index, right)| {
         let vertical = match (due(left), due(right)) {
@@ -89,7 +95,14 @@ async fn a_grouped_page_is_cut_from_the_grouped_order_and_follows_changes() {
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let mut ids = Vec::new();
     for index in 0..30 {
-        ids.push(create(&engine, &format!("Grouped {index:02}"), f64::from(index % 3)).await);
+        ids.push(
+            create(
+                &engine,
+                &format!("Grouped {index:02}"),
+                f64::from(index % 3),
+            )
+            .await,
+        );
     }
     for (index, id) in ids.iter().enumerate() {
         if index % 4 != 3 {
@@ -128,16 +141,29 @@ async fn a_grouped_page_is_cut_from_the_grouped_order_and_follows_changes() {
         .await;
     apply(&mut mirror, &replies);
     let mut whole = query.clone();
-    whole.fields = Some(vec!["uid".into(), "head".into(), "quantity".into(), "due_date".into()]);
+    whole.fields = Some(vec![
+        "uid".into(),
+        "head".into(),
+        "quantity".into(),
+        "due_date".into(),
+    ]);
     let rows = protein::execute(&engine.store, &whole).await.unwrap();
     let order = product_order(&rows);
     let keys: Vec<_> = order.iter().map(|uid| key_of(uid)).collect();
-    assert_eq!(mirror.keys(), keys.as_slice(), "every key in the grouped order");
+    assert_eq!(
+        mirror.keys(),
+        keys.as_slice(),
+        "every key in the grouped order"
+    );
     let page: Vec<_> = mirror
         .rows()
         .map(|row| row.id.as_deref().unwrap().to_owned())
         .collect();
-    assert_eq!(page, order[..10], "the first page is cut from the grouped order");
+    assert_eq!(
+        page,
+        order[..10],
+        "the first page is cut from the grouped order"
+    );
     let axes = mirror.axes().unwrap();
     let vertical: Vec<_> = axes
         .vertical
@@ -149,7 +175,14 @@ async fn a_grouped_page_is_cut_from_the_grouped_order_and_follows_changes() {
         .collect();
     assert_eq!(
         vertical,
-        ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "Unset"]
+        [
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+            "2026-12-04",
+            "2026-12-05",
+            "Unset"
+        ]
     );
     let unset = axes.vertical.as_ref().unwrap().groups[5].id;
     let missing = ids[3].as_str();
@@ -161,13 +194,21 @@ async fn a_grouped_page_is_cut_from_the_grouped_order_and_follows_changes() {
         panic!("one delta: {replies:?}");
     };
     assert!(!delta.list.is_empty(), "the card moves to its new group");
-    assert!(delta.groups.as_ref().is_some_and(|groups| !groups.cells.is_empty()));
+    assert!(
+        delta
+            .groups
+            .as_ref()
+            .is_some_and(|groups| !groups.cells.is_empty())
+    );
     apply(&mut mirror, &replies);
     let rows = protein::execute(&engine.store, &whole).await.unwrap();
     let keys: Vec<_> = product_order(&rows).iter().map(|uid| key_of(uid)).collect();
     assert_eq!(mirror.keys(), keys.as_slice());
     let first_group = mirror.axes().unwrap().vertical.as_ref().unwrap().groups[0].id;
-    assert_eq!(mirror.group(key_of(missing)).unwrap().vertical, Some(first_group));
+    assert_eq!(
+        mirror.group(key_of(missing)).unwrap().vertical,
+        Some(first_group)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -209,7 +250,11 @@ async fn nearest_date_order_takes_today_as_a_parameter_and_answers_with_moves() 
             .map(|key| ids.iter().position(|id| key_of(id) == *key).unwrap())
             .collect()
     };
-    assert_eq!(order(&mirror), [3, 1, 0, 2, 4], "a day either side; the earlier first");
+    assert_eq!(
+        order(&mirror),
+        [3, 1, 0, 2, 4],
+        "a day either side; the earlier first"
+    );
     let replies = session
         .handle(ClientMessage::Arrange {
             id: "dated".into(),

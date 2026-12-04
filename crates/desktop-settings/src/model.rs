@@ -23,7 +23,18 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 10] = [Section::Displays, Section::Keyboard, Section::Pointer, Section::Tablets, Section::Focus, Section::Gestures, Section::Overview, Section::External, Section::Programs, Section::Opening];
+    pub const ALL: [Section; 10] = [
+        Section::Displays,
+        Section::Keyboard,
+        Section::Pointer,
+        Section::Tablets,
+        Section::Focus,
+        Section::Gestures,
+        Section::Overview,
+        Section::External,
+        Section::Programs,
+        Section::Opening,
+    ];
 
     /// Its place in the per-section arrays.
     pub fn index(self) -> usize {
@@ -93,7 +104,11 @@ impl Draft {
 
     /// Text field `i` as a whole number from `low` to `high`; `rule` is said otherwise.
     fn whole(&self, i: usize, low: u32, high: u32, rule: &str) -> Result<u32, String> {
-        self.text(i).parse::<u32>().ok().filter(|n| (low..=high).contains(n)).ok_or_else(|| rule.to_string())
+        self.text(i)
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (low..=high).contains(n))
+            .ok_or_else(|| rule.to_string())
     }
 }
 
@@ -135,23 +150,43 @@ pub struct Focus {
 
 impl Default for Focus {
     fn default() -> Self {
-        Focus { click: true, pointer_follow: false, warp: false }
+        Focus {
+            click: true,
+            pointer_follow: false,
+            warp: false,
+        }
     }
 }
 
 impl Focus {
     pub fn summary(&self) -> String {
-        format!("Click: {} · pointer focus: {} · cursor warp: {}", on(self.click), on(self.pointer_follow), on(self.warp))
+        format!(
+            "Click: {} · pointer focus: {} · cursor warp: {}",
+            on(self.click),
+            on(self.pointer_follow),
+            on(self.warp)
+        )
     }
 }
 
 impl Setting for Focus {
     fn draft(&self) -> Draft {
-        Draft { texts: Vec::new(), flags: vec![u8::from(self.click), u8::from(self.pointer_follow), u8::from(self.warp)] }
+        Draft {
+            texts: Vec::new(),
+            flags: vec![
+                u8::from(self.click),
+                u8::from(self.pointer_follow),
+                u8::from(self.warp),
+            ],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
-        Ok(Focus { click: d.flag(0) == 1, pointer_follow: d.flag(1) == 1, warp: d.flag(2) == 1 })
+        Ok(Focus {
+            click: d.flag(0) == 1,
+            pointer_follow: d.flag(1) == 1,
+            warp: d.flag(2) == 1,
+        })
     }
 }
 
@@ -168,28 +203,68 @@ pub struct Keyboard {
 
 impl Default for Keyboard {
     fn default() -> Self {
-        Keyboard { layout: String::new(), variant: String::new(), options: String::new(), repeat_rate: 25, repeat_delay_ms: 500 }
+        Keyboard {
+            layout: String::new(),
+            variant: String::new(),
+            options: String::new(),
+            repeat_rate: 25,
+            repeat_delay_ms: 500,
+        }
     }
 }
 
 impl Keyboard {
     pub fn summary(&self) -> String {
-        let layout = if self.layout.is_empty() { "the system's" } else { self.layout.as_str() };
-        let variant = if self.variant.is_empty() { String::new() } else { format!(" ({})", self.variant) };
-        let options = if self.options.is_empty() { String::new() } else { format!(" · options: {}", self.options) };
-        let repeat = if self.repeat_rate == 0 { "off".to_string() } else { format!("{} keys/s after {} ms", self.repeat_rate, self.repeat_delay_ms) };
+        let layout = if self.layout.is_empty() {
+            "the system's"
+        } else {
+            self.layout.as_str()
+        };
+        let variant = if self.variant.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", self.variant)
+        };
+        let options = if self.options.is_empty() {
+            String::new()
+        } else {
+            format!(" · options: {}", self.options)
+        };
+        let repeat = if self.repeat_rate == 0 {
+            "off".to_string()
+        } else {
+            format!(
+                "{} keys/s after {} ms",
+                self.repeat_rate, self.repeat_delay_ms
+            )
+        };
         format!("Layout: {layout}{variant}{options} · repeat: {repeat}")
     }
 }
 
 impl Setting for Keyboard {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.layout.clone(), self.variant.clone(), self.options.clone(), self.repeat_rate.to_string(), self.repeat_delay_ms.to_string()], flags: Vec::new() }
+        Draft {
+            texts: vec![
+                self.layout.clone(),
+                self.variant.clone(),
+                self.options.clone(),
+                self.repeat_rate.to_string(),
+                self.repeat_delay_ms.to_string(),
+            ],
+            flags: Vec::new(),
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
         const RULE: &str = "Keyboard repeat needs a rate of 0–100 and a delay of 0–5000 ms.";
-        Ok(Keyboard { layout: d.text(0).to_string(), variant: d.text(1).to_string(), options: d.text(2).to_string(), repeat_rate: d.whole(3, 0, 100, RULE)?, repeat_delay_ms: d.whole(4, 0, 5000, RULE)? })
+        Ok(Keyboard {
+            layout: d.text(0).to_string(),
+            variant: d.text(1).to_string(),
+            options: d.text(2).to_string(),
+            repeat_rate: d.whole(3, 0, 100, RULE)?,
+            repeat_delay_ms: d.whole(4, 0, 5000, RULE)?,
+        })
     }
 }
 
@@ -206,14 +281,28 @@ pub struct Pointer {
 impl Pointer {
     pub fn summary(&self) -> String {
         let choice = |v: Option<bool>| v.map_or("device default", on);
-        let speed = self.acceleration.map_or_else(|| "device default".to_string(), |s| s.to_string());
-        format!("Tap to click: {} · natural scrolling: {} · left-handed: {} · acceleration: {speed}", choice(self.tap), choice(self.natural_scroll), choice(self.left_handed))
+        let speed = self
+            .acceleration
+            .map_or_else(|| "device default".to_string(), |s| s.to_string());
+        format!(
+            "Tap to click: {} · natural scrolling: {} · left-handed: {} · acceleration: {speed}",
+            choice(self.tap),
+            choice(self.natural_scroll),
+            choice(self.left_handed)
+        )
     }
 }
 
 impl Setting for Pointer {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.acceleration.map(|s| s.to_string()).unwrap_or_default()], flags: vec![tri(self.tap), tri(self.natural_scroll), tri(self.left_handed)] }
+        Draft {
+            texts: vec![self.acceleration.map(|s| s.to_string()).unwrap_or_default()],
+            flags: vec![
+                tri(self.tap),
+                tri(self.natural_scroll),
+                tri(self.left_handed),
+            ],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
@@ -221,7 +310,12 @@ impl Setting for Pointer {
             "" => None,
             text => Some(text.parse::<f64>().ok().filter(|s| s.is_finite() && (-1.0..=1.0).contains(s)).ok_or("Pointer acceleration must be a finite number from -1 to 1, or empty for the device default.")?),
         };
-        Ok(Pointer { tap: of_tri(d.flag(0)), natural_scroll: of_tri(d.flag(1)), left_handed: of_tri(d.flag(2)), acceleration })
+        Ok(Pointer {
+            tap: of_tri(d.flag(0)),
+            natural_scroll: of_tri(d.flag(1)),
+            left_handed: of_tri(d.flag(2)),
+            acceleration,
+        })
     }
 }
 
@@ -236,23 +330,48 @@ pub struct Overview {
 
 impl Default for Overview {
     fn default() -> Self {
-        Overview { hover_delay_ms: 400, edge_scroll: 50 }
+        Overview {
+            hover_delay_ms: 400,
+            edge_scroll: 50,
+        }
     }
 }
 
 impl Overview {
     pub fn summary(&self) -> String {
-        format!("File hover: {} ms · edge scroll: {}% of viewport/s", self.hover_delay_ms, self.edge_scroll)
+        format!(
+            "File hover: {} ms · edge scroll: {}% of viewport/s",
+            self.hover_delay_ms, self.edge_scroll
+        )
     }
 }
 
 impl Setting for Overview {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.hover_delay_ms.to_string(), self.edge_scroll.to_string()], flags: Vec::new() }
+        Draft {
+            texts: vec![
+                self.hover_delay_ms.to_string(),
+                self.edge_scroll.to_string(),
+            ],
+            flags: Vec::new(),
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
-        Ok(Overview { hover_delay_ms: d.whole(0, 100, 2000, "The file drag hover delay is a whole number from 100 to 2000 ms.")?, edge_scroll: d.whole(1, 0, 100, "The edge scroll speed is a whole number from 0 to 100.")? })
+        Ok(Overview {
+            hover_delay_ms: d.whole(
+                0,
+                100,
+                2000,
+                "The file drag hover delay is a whole number from 100 to 2000 ms.",
+            )?,
+            edge_scroll: d.whole(
+                1,
+                0,
+                100,
+                "The edge scroll speed is a whole number from 0 to 100.",
+            )?,
+        })
     }
 }
 
@@ -268,23 +387,49 @@ pub struct Gestures {
 
 impl Default for Gestures {
     fn default() -> Self {
-        Gestures { enabled: true, sensitivity: 100, threshold: 96 }
+        Gestures {
+            enabled: true,
+            sensitivity: 100,
+            threshold: 96,
+        }
     }
 }
 
 impl Gestures {
     pub fn summary(&self) -> String {
-        format!("{} · sensitivity: {}% · threshold: {}", if self.enabled { "Enabled" } else { "Disabled" }, self.sensitivity, self.threshold)
+        format!(
+            "{} · sensitivity: {}% · threshold: {}",
+            if self.enabled { "Enabled" } else { "Disabled" },
+            self.sensitivity,
+            self.threshold
+        )
     }
 }
 
 impl Setting for Gestures {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.sensitivity.to_string(), self.threshold.to_string()], flags: vec![u8::from(self.enabled)] }
+        Draft {
+            texts: vec![self.sensitivity.to_string(), self.threshold.to_string()],
+            flags: vec![u8::from(self.enabled)],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
-        Ok(Gestures { enabled: d.flag(0) == 1, sensitivity: d.whole(0, 10, 800, "Gesture sensitivity is a whole number from 10 to 800.")?, threshold: d.whole(1, 16, 400, "The gesture threshold is a whole number from 16 to 400.")? })
+        Ok(Gestures {
+            enabled: d.flag(0) == 1,
+            sensitivity: d.whole(
+                0,
+                10,
+                800,
+                "Gesture sensitivity is a whole number from 10 to 800.",
+            )?,
+            threshold: d.whole(
+                1,
+                16,
+                400,
+                "The gesture threshold is a whole number from 16 to 400.",
+            )?,
+        })
     }
 }
 
@@ -304,16 +449,40 @@ pub struct Tablet {
 impl Tablet {
     pub fn summary(&self) -> String {
         let output = self.output.as_deref().unwrap_or("its own output");
-        let calibration = if self.calibration.is_some() { "calibrated" } else { "not calibrated" };
-        format!("{}: mapped to {output} · {calibration} · {} tool button mappings", self.device, self.buttons.len())
+        let calibration = if self.calibration.is_some() {
+            "calibrated"
+        } else {
+            "not calibrated"
+        };
+        format!(
+            "{}: mapped to {output} · {calibration} · {} tool button mappings",
+            self.device,
+            self.buttons.len()
+        )
     }
 }
 
 impl Setting for Tablet {
     fn draft(&self) -> Draft {
-        let calibration = self.calibration.map(|c| c.iter().map(f32::to_string).collect::<Vec<_>>().join(" ")).unwrap_or_default();
-        let buttons = self.buttons.iter().map(|(from, to)| format!("{from}={to}")).collect::<Vec<_>>().join(", ");
-        Draft { texts: vec![self.device.clone(), self.output.clone().unwrap_or_default(), calibration, buttons], flags: Vec::new() }
+        let calibration = self
+            .calibration
+            .map(|c| c.iter().map(f32::to_string).collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        let buttons = self
+            .buttons
+            .iter()
+            .map(|(from, to)| format!("{from}={to}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Draft {
+            texts: vec![
+                self.device.clone(),
+                self.output.clone().unwrap_or_default(),
+                calibration,
+                buttons,
+            ],
+            flags: Vec::new(),
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
@@ -324,16 +493,39 @@ impl Setting for Tablet {
         let calibration = match d.text(2) {
             "" => None,
             text => {
-                let values: Vec<f32> = text.split([' ', ',']).filter(|s| !s.is_empty()).map(str::parse::<f32>).collect::<Result<_, _>>().map_err(|_| "Calibration is six numbers: a b c d e f.".to_string())?;
-                Some(<[f32; 6]>::try_from(values).map_err(|_| "Calibration is six numbers: a b c d e f.".to_string())?)
+                let values: Vec<f32> = text
+                    .split([' ', ','])
+                    .filter(|s| !s.is_empty())
+                    .map(str::parse::<f32>)
+                    .collect::<Result<_, _>>()
+                    .map_err(|_| "Calibration is six numbers: a b c d e f.".to_string())?;
+                Some(
+                    <[f32; 6]>::try_from(values)
+                        .map_err(|_| "Calibration is six numbers: a b c d e f.".to_string())?,
+                )
             }
         };
         let mut buttons = Vec::new();
-        for pair in d.text(3).split(',').map(str::trim).filter(|s| !s.is_empty()) {
-            let parsed = pair.split_once('=').and_then(|(from, to)| Some((from.trim().parse::<u32>().ok()?, to.trim().parse::<u32>().ok()?)));
+        for pair in d
+            .text(3)
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let parsed = pair.split_once('=').and_then(|(from, to)| {
+                Some((
+                    from.trim().parse::<u32>().ok()?,
+                    to.trim().parse::<u32>().ok()?,
+                ))
+            });
             buttons.push(parsed.ok_or_else(|| "Tool buttons are pairs of Linux button codes, such as 331=332, separated by commas.".to_string())?);
         }
-        Ok(Tablet { device, output: Some(d.text(1).to_string()).filter(|s| !s.is_empty()), calibration, buttons })
+        Ok(Tablet {
+            device,
+            output: Some(d.text(1).to_string()).filter(|s| !s.is_empty()),
+            calibration,
+            buttons,
+        })
     }
 }
 
@@ -396,12 +588,18 @@ impl Command {
 
 impl Setting for Command {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.program.clone(), self.arguments.join("\n"), self.directory.clone()], flags: vec![u8::from(self.allow_when_locked)] }
+        Draft {
+            texts: vec![
+                self.program.clone(),
+                self.arguments.join("\n"),
+                self.directory.clone(),
+            ],
+            flags: vec![u8::from(self.allow_when_locked)],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
         let program = d.text(0).to_string();
-        // One argument per line, each taken as it is typed: spaces inside a line belong to it.
         let arguments: Vec<String> = match d.texts.get(1).map(String::as_str).unwrap_or("") {
             "" => Vec::new(),
             text => text.split('\n').map(str::to_string).collect(),
@@ -409,7 +607,12 @@ impl Setting for Command {
         if program.is_empty() && (!arguments.is_empty() || !d.text(2).is_empty()) {
             return Err("Name the program to run, or clear its arguments and working directory to choose none.".into());
         }
-        Ok(Command { program, arguments, directory: d.text(2).to_string(), allow_when_locked: d.flag(0) == 1 })
+        Ok(Command {
+            program,
+            arguments,
+            directory: d.text(2).to_string(),
+            allow_when_locked: d.flag(0) == 1,
+        })
     }
 }
 
@@ -452,18 +655,38 @@ pub struct DisplayChoice {
 
 impl Setting for DisplayChoice {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.scale.map(|s| s.to_string()).unwrap_or_default(), self.position.map(|[x, y]| format!("{x}, {y}")).unwrap_or_default(), self.magnification.map(|m| m.to_string()).unwrap_or_default()], flags: vec![tri(self.adaptive_sync)] }
+        Draft {
+            texts: vec![
+                self.scale.map(|s| s.to_string()).unwrap_or_default(),
+                self.position
+                    .map(|[x, y]| format!("{x}, {y}"))
+                    .unwrap_or_default(),
+                self.magnification
+                    .map(|m| m.to_string())
+                    .unwrap_or_default(),
+            ],
+            flags: vec![tri(self.adaptive_sync)],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
         let scale = match d.text(0) {
             "" => None,
-            text => Some(text.parse::<f32>().ok().filter(|s| (0.5..=4.0).contains(s)).ok_or("The scale is a number from 0.5 to 4, or empty for the display's own.")?),
+            text => Some(
+                text.parse::<f32>()
+                    .ok()
+                    .filter(|s| (0.5..=4.0).contains(s))
+                    .ok_or(
+                        "The scale is a number from 0.5 to 4, or empty for the display's own.",
+                    )?,
+            ),
         };
         let position = match d.text(1) {
             "" => None,
             text => {
-                let point = text.split_once(',').and_then(|(x, y)| Some([x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?]));
+                let point = text.split_once(',').and_then(|(x, y)| {
+                    Some([x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?])
+                });
                 Some(point.ok_or("The position is two whole numbers, such as 1920, 0, or empty for side by side.")?)
             }
         };
@@ -471,7 +694,12 @@ impl Setting for DisplayChoice {
             "" => None,
             text => Some(text.parse::<f32>().ok().filter(|m| (1.0..=4.0).contains(m) && (m * 4.0).fract() == 0.0).ok_or("The magnification is a number from 1 to 4 in steps of 0.25, or empty for none.")?),
         };
-        Ok(DisplayChoice { scale, position, adaptive_sync: of_tri(d.flag(0)), magnification })
+        Ok(DisplayChoice {
+            scale,
+            position,
+            adaptive_sync: of_tri(d.flag(0)),
+            magnification,
+        })
     }
 }
 
@@ -488,7 +716,12 @@ pub struct DisplayRow {
 impl DisplayRow {
     pub fn summary(&self) -> String {
         match self.live {
-            Some((w, h, mhz, scale)) => format!("{}: {w} × {h} at {}.{:03} Hz · scale {scale}", self.name, mhz / 1000, mhz % 1000),
+            Some((w, h, mhz, scale)) => format!(
+                "{}: {w} × {h} at {}.{:03} Hz · scale {scale}",
+                self.name,
+                mhz / 1000,
+                mhz % 1000
+            ),
             None => format!("{}: not connected", self.name),
         }
     }
@@ -517,10 +750,25 @@ pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
         None => (text.trim(), None),
     };
     let (width, height) = size.trim().split_once(['x', 'X', '×']).ok_or(WHY)?;
-    let side = |s: &str| s.trim().parse::<u32>().ok().filter(|v| (1..=16_384).contains(v)).ok_or(WHY);
+    let side = |s: &str| {
+        s.trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|v| (1..=16_384).contains(v))
+            .ok_or(WHY)
+    };
     let rate = match rate {
         None => None,
-        Some(rate) => Some(rate.trim().trim_end_matches("Hz").trim().parse::<f64>().ok().filter(|hz| hz.is_finite() && (1.0..=1000.0).contains(hz)).map(|hz| (hz * 1000.0).round() as u32).ok_or(WHY)?),
+        Some(rate) => Some(
+            rate.trim()
+                .trim_end_matches("Hz")
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|hz| hz.is_finite() && (1.0..=1000.0).contains(hz))
+                .map(|hz| (hz * 1000.0).round() as u32)
+                .ok_or(WHY)?,
+        ),
     };
     Ok((side(width)?, side(height)?, rate))
 }
@@ -541,7 +789,12 @@ pub enum Turn {
 
 impl Turn {
     /// The turns in the order the editor's choice goes through them, each with its caption.
-    pub const CAPTIONS: [&'static str; 4] = ["Picture: upright", "Picture: turned 90° clockwise", "Picture: upside down (half a turn)", "Picture: turned 270° clockwise"];
+    pub const CAPTIONS: [&'static str; 4] = [
+        "Picture: upright",
+        "Picture: turned 90° clockwise",
+        "Picture: upside down (half a turn)",
+        "Picture: turned 270° clockwise",
+    ];
 
     /// Its place in [`Turn::CAPTIONS`].
     pub fn index(self) -> u8 {
@@ -579,7 +832,10 @@ pub struct Trial {
 
 impl Setting for Trial {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.mode.clone()], flags: vec![u8::from(self.off), self.turn.index()] }
+        Draft {
+            texts: vec![self.mode.clone()],
+            flags: vec![u8::from(self.off), self.turn.index()],
+        }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
@@ -587,7 +843,11 @@ impl Setting for Trial {
         if !mode.is_empty() {
             parse_mode(&mode)?;
         }
-        Ok(Trial { mode, off: d.flag(0) == 1, turn: Turn::at(d.flag(1)) })
+        Ok(Trial {
+            mode,
+            off: d.flag(0) == 1,
+            turn: Turn::at(d.flag(1)),
+        })
     }
 }
 
@@ -631,13 +891,25 @@ pub enum Change {
     /// The preference of the device with this identity, removed.
     ForgetTablet(String),
     /// The external command of action `id`; one not chosen removes it.
-    External { id: Arc<str>, command: Command },
+    External {
+        id: Arc<str>,
+        command: Command,
+    },
     /// Session program `id`; one not chosen removes it.
-    Program { id: Arc<str>, command: Command },
-    Display { name: Arc<str>, choice: DisplayChoice },
+    Program {
+        id: Arc<str>,
+        command: Command,
+    },
+    Display {
+        name: Arc<str>,
+        choice: DisplayChoice,
+    },
     /// What the display editor asks about the mode of the display of this name. Nothing of it
     /// is saved: a mode is tried, then kept for the session or put back.
-    Mode { name: Arc<str>, ask: ModeAsk },
+    Mode {
+        name: Arc<str>,
+        ask: ModeAsk,
+    },
     /// What the display editor asks about the displays together: Identify, and an arrangement
     /// tested, previewed with a deadline, kept or put back.
     Arrangement(DisplayAction),
@@ -659,7 +931,9 @@ impl Change {
             Change::Tablet(_) | Change::ForgetTablet(_) => Section::Tablets,
             Change::External { .. } => Section::External,
             Change::Program { .. } => Section::Programs,
-            Change::Display { .. } | Change::Mode { .. } | Change::Arrangement(_) => Section::Displays,
+            Change::Display { .. } | Change::Mode { .. } | Change::Arrangement(_) => {
+                Section::Displays
+            }
             Change::Opening(_) => Section::Opening,
             Change::Reload => return None,
         })
@@ -672,26 +946,83 @@ mod tests {
 
     #[test]
     fn every_value_reads_back_from_its_own_draft() {
-        let focus = Focus { click: false, pointer_follow: true, warp: true };
+        let focus = Focus {
+            click: false,
+            pointer_follow: true,
+            warp: true,
+        };
         assert_eq!(Focus::of(&focus.draft()), Ok(focus));
-        let keyboard = Keyboard { layout: "us,br".into(), variant: ",abnt2".into(), options: "caps:escape".into(), repeat_rate: 35, repeat_delay_ms: 300 };
+        let keyboard = Keyboard {
+            layout: "us,br".into(),
+            variant: ",abnt2".into(),
+            options: "caps:escape".into(),
+            repeat_rate: 35,
+            repeat_delay_ms: 300,
+        };
         assert_eq!(Keyboard::of(&keyboard.draft()), Ok(keyboard));
-        let pointer = Pointer { tap: Some(false), natural_scroll: Some(true), left_handed: None, acceleration: Some(-0.25) };
+        let pointer = Pointer {
+            tap: Some(false),
+            natural_scroll: Some(true),
+            left_handed: None,
+            acceleration: Some(-0.25),
+        };
         assert_eq!(Pointer::of(&pointer.draft()), Ok(pointer));
-        assert_eq!(Pointer::of(&Pointer::default().draft()), Ok(Pointer::default()));
-        let overview = Overview { hover_delay_ms: 900, edge_scroll: 30 };
+        assert_eq!(
+            Pointer::of(&Pointer::default().draft()),
+            Ok(Pointer::default())
+        );
+        let overview = Overview {
+            hover_delay_ms: 900,
+            edge_scroll: 30,
+        };
         assert_eq!(Overview::of(&overview.draft()), Ok(overview));
-        let gestures = Gestures { enabled: false, sensitivity: 250, threshold: 40 };
+        let gestures = Gestures {
+            enabled: false,
+            sensitivity: 250,
+            threshold: 40,
+        };
         assert_eq!(Gestures::of(&gestures.draft()), Ok(gestures));
-        let tablet = Tablet { device: "Wacom One 056a:037a".into(), output: Some("DP-1".into()), calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.5]), buttons: vec![(331, 332), (332, 331)] };
+        let tablet = Tablet {
+            device: "Wacom One 056a:037a".into(),
+            output: Some("DP-1".into()),
+            calibration: Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.5]),
+            buttons: vec![(331, 332), (332, 331)],
+        };
         assert_eq!(Tablet::of(&tablet.draft()), Ok(tablet));
-        let command = Command { program: "wpctl".into(), arguments: vec!["set-volume".into(), "@DEFAULT_AUDIO_SINK@".into(), "5% +".into(), String::new()], directory: "/tmp".into(), allow_when_locked: true };
+        let command = Command {
+            program: "wpctl".into(),
+            arguments: vec![
+                "set-volume".into(),
+                "@DEFAULT_AUDIO_SINK@".into(),
+                "5% +".into(),
+                String::new(),
+            ],
+            directory: "/tmp".into(),
+            allow_when_locked: true,
+        };
         assert_eq!(Command::of(&command.draft()), Ok(command));
-        assert_eq!(Command::of(&Command::default().draft()), Ok(Command::default()));
-        let display = DisplayChoice { scale: Some(1.5), position: Some([-1920, 0]), adaptive_sync: Some(false), magnification: Some(2.25) };
+        assert_eq!(
+            Command::of(&Command::default().draft()),
+            Ok(Command::default())
+        );
+        let display = DisplayChoice {
+            scale: Some(1.5),
+            position: Some([-1920, 0]),
+            adaptive_sync: Some(false),
+            magnification: Some(2.25),
+        };
         assert_eq!(DisplayChoice::of(&display.draft()), Ok(display));
-        for turn in [Turn::Upright, Turn::Quarter, Turn::Half, Turn::ThreeQuarters] {
-            let trial = Trial { mode: "1920x1080@60".into(), off: true, turn };
+        for turn in [
+            Turn::Upright,
+            Turn::Quarter,
+            Turn::Half,
+            Turn::ThreeQuarters,
+        ] {
+            let trial = Trial {
+                mode: "1920x1080@60".into(),
+                off: true,
+                turn,
+            };
             assert_eq!(Trial::of(&trial.draft()), Ok(trial));
             assert_eq!(Turn::at(turn.index()), turn);
         }
@@ -719,13 +1050,20 @@ mod tests {
         let mut d = Pointer::default().draft();
         d.texts[0] = "2".into();
         assert!(Pointer::of(&d).is_err());
-        let mut d = Tablet { device: "pen".into(), ..Tablet::default() }.draft();
+        let mut d = Tablet {
+            device: "pen".into(),
+            ..Tablet::default()
+        }
+        .draft();
         d.texts[2] = "1 0 0 0 1".into();
         assert!(Tablet::of(&d).is_err());
         d.texts[2].clear();
         d.texts[3] = "331".into();
         assert!(Tablet::of(&d).is_err());
-        assert!(Tablet::of(&Tablet::default().draft()).is_err(), "a preference names its device");
+        assert!(
+            Tablet::of(&Tablet::default().draft()).is_err(),
+            "a preference names its device"
+        );
         let mut d = Command::default().draft();
         d.texts[1] = "--flag".into();
         assert!(Command::of(&d).is_err(), "arguments need a program");
@@ -739,7 +1077,11 @@ mod tests {
 
     #[test]
     fn a_command_reads_as_one_line() {
-        let c = Command { program: "grim".into(), arguments: vec!["-o".into(), "my file.png".into()], ..Command::default() };
+        let c = Command {
+            program: "grim".into(),
+            arguments: vec!["-o".into(), "my file.png".into()],
+            ..Command::default()
+        };
         assert_eq!(c.line(), "grim -o \"my file.png\"");
     }
 }

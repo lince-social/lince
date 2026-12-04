@@ -4,7 +4,10 @@
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
-use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, ShellRequest, TabOut, Txn, UiEvent, hit_flags};
+use lince_wire::{
+    ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, ShellRequest, TabOut,
+    Txn, UiEvent, hit_flags,
+};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -19,24 +22,62 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        // Made in another order than they read, so the order is the screen's.
-        let c = s.add_item(ws, Pose::flat(0.0, 100.0), [50.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("c");
-        let b = s.add_item(ws, Pose::flat(200.0, -100.0), [50.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("b");
-        let a = s.add_item(ws, Pose::flat(-200.0, -100.0), [50.0, 30.0, 0.0], 0xFF20_2020, Authority::Authored).expect("a");
+        let c = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 100.0),
+                [50.0, 30.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("c");
+        let b = s
+            .add_item(
+                ws,
+                Pose::flat(200.0, -100.0),
+                [50.0, 30.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("b");
+        let a = s
+            .add_item(
+                ws,
+                Pose::flat(-200.0, -100.0),
+                [50.0, 30.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("a");
         [a, b, c]
     })
     .expect("stage");
-    let field = |n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 60.0], NodeRef(n), 1, hit_flags::CLICK | hit_flags::FOCUSABLE | hit_flags::TEXT, CursorShape::Text)]));
+    let field = |n: u32| {
+        Arc::new(HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 100.0, 60.0],
+            NodeRef(n),
+            1,
+            hit_flags::CLICK | hit_flags::FOCUSABLE | hit_flags::TEXT,
+            CursorShape::Text,
+        )]))
+    };
     send(&mut content, 1, |t| {
         for (k, &item) in items.iter().enumerate() {
-            t.items.push(ItemUpdate { item, hit: Some(field(10 * (k as u32 + 1))), ..Default::default() });
+            t.items.push(ItemUpdate {
+                item,
+                hit: Some(field(10 * (k as u32 + 1))),
+                ..Default::default()
+            });
         }
     });
     let deadline = Instant::now() + PATIENCE;
     loop {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: items[0], reply: tx });
+        stage.send(StageCtl::HitProbe {
+            item: items[0],
+            reply: tx,
+        });
         let p = rx.recv_timeout(PATIENCE).expect("probe");
         if !p.maps.is_empty() && p.flipped_turn.iter().all(|&turn| turn >= 1) {
             break;
@@ -50,7 +91,10 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
 }
 
 fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
-    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    let mut txn = Box::new(Txn {
+        turn,
+        ..Default::default()
+    });
     f(&mut txn);
     content.txn_tx.send(txn);
     content.txn_tx.flush();
@@ -79,9 +123,17 @@ fn applied(stage: &mut StageHandle, content: &mut ContentEnds, before: u64) -> V
 
 /// Content reports that `Tab` (`back`: `Shift+Tab`) left `item`'s controls; returns where the
 /// keyboard went, as Content hears it: the element focused, and whether at its last control.
-fn tab(stage: &mut StageHandle, content: &mut ContentEnds, turn: u64, item: ItemId, back: bool) -> Vec<UiEvent> {
+fn tab(
+    stage: &mut StageHandle,
+    content: &mut ContentEnds,
+    turn: u64,
+    item: ItemId,
+    back: bool,
+) -> Vec<UiEvent> {
     let before = stage.status.txns.load(std::sync::atomic::Ordering::Relaxed);
-    send(content, turn, |t| t.tab_out = Some(TabOut { item, back, seq: 0 }));
+    send(content, turn, |t| {
+        t.tab_out = Some(TabOut { item, back, seq: 0 })
+    });
     applied(stage, content, before)
 }
 
@@ -91,7 +143,12 @@ fn focus(stage: &mut StageHandle, item: ItemId) {
     stage.send(StageCtl::Focus { item });
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item, reply: tx });
-    assert_eq!(rx.recv_timeout(PATIENCE).expect("the Stage answers").focus_item, Some(item));
+    assert_eq!(
+        rx.recv_timeout(PATIENCE)
+            .expect("the Stage answers")
+            .focus_item,
+        Some(item)
+    );
 }
 
 fn entered(heard: &[UiEvent]) -> Option<(ItemId, bool)> {
@@ -105,27 +162,63 @@ fn entered(heard: &[UiEvent]) -> Option<(ItemId, bool)> {
 fn tab_and_shift_tab_move_the_keyboard_between_elements_in_reading_order_and_the_gate_narrows_it() {
     let (mut stage, mut content, [a, b, c]) = start();
     focus(&mut stage, a);
-    // Tab past a's last control: b, by keyboard, from its first control.
     let heard = tab(&mut stage, &mut content, 2, a, false);
-    assert!(heard.iter().any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == a)), "{heard:?}");
-    assert!(heard.iter().any(|e| matches!(e, UiEvent::Focus { item, gained: true, by_keyboard: true } if *item == b)), "{heard:?}");
+    assert!(
+        heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Focus { item, gained: false, .. } if *item == a)),
+        "{heard:?}"
+    );
+    assert!(
+        heard.iter().any(
+            |e| matches!(e, UiEvent::Focus { item, gained: true, by_keyboard: true } if *item == b)
+        ),
+        "{heard:?}"
+    );
     assert_eq!(entered(&heard), Some((b, false)));
-    // Then c below, then around to a.
-    assert_eq!(entered(&tab(&mut stage, &mut content, 3, b, false)), Some((c, false)));
-    assert_eq!(entered(&tab(&mut stage, &mut content, 4, c, false)), Some((a, false)));
-    // Shift+Tab past a's first control: c, at its last control; then b.
-    assert_eq!(entered(&tab(&mut stage, &mut content, 5, a, true)), Some((c, true)));
-    assert_eq!(entered(&tab(&mut stage, &mut content, 6, c, true)), Some((b, true)));
-    // A report for an element that no longer has the keyboard is stale: nothing moves.
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 3, b, false)),
+        Some((c, false))
+    );
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 4, c, false)),
+        Some((a, false))
+    );
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 5, a, true)),
+        Some((c, true))
+    );
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 6, c, true)),
+        Some((b, true))
+    );
     let heard = tab(&mut stage, &mut content, 7, a, false);
-    assert!(!heard.iter().any(|e| matches!(e, UiEvent::Focus { .. } | UiEvent::FocusEnter { .. })), "{heard:?}");
-    // The tutorial's gate lists a and c: Tab visits only them.
+    assert!(
+        !heard
+            .iter()
+            .any(|e| matches!(e, UiEvent::Focus { .. } | UiEvent::FocusEnter { .. })),
+        "{heard:?}"
+    );
     let before = stage.status.txns.load(std::sync::atomic::Ordering::Relaxed);
-    send(&mut content, 8, |t| t.shell.push(ShellRequest::Gate { allow: Some(vec![(a, None), (c, None)]) }));
+    send(&mut content, 8, |t| {
+        t.shell.push(ShellRequest::Gate {
+            allow: Some(vec![(a, None), (c, None)]),
+        })
+    });
     applied(&mut stage, &mut content, before);
     focus(&mut stage, a);
-    assert_eq!(entered(&tab(&mut stage, &mut content, 9, a, false)), Some((c, false)), "b is skipped");
-    assert_eq!(entered(&tab(&mut stage, &mut content, 10, c, false)), Some((a, false)));
-    assert_eq!(entered(&tab(&mut stage, &mut content, 11, a, true)), Some((c, true)));
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 9, a, false)),
+        Some((c, false)),
+        "b is skipped"
+    );
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 10, c, false)),
+        Some((a, false))
+    );
+    assert_eq!(
+        entered(&tab(&mut stage, &mut content, 11, a, true)),
+        Some((c, true))
+    );
     stage.stop().expect("clean stop");
 }

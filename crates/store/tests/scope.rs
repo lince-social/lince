@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn no_links, fn op, fn only_named_columns_travel, fn a_delete_rides_under_every_scope.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 31, 43, 82, 147, 199, 229.
 
 use store::sync_ops::{LinkScope, OpRow, narrow_ops_to_scope};
 

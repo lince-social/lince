@@ -38,10 +38,13 @@ pub mod kanban;
 mod plane;
 use super::Stage;
 use crate::host::Host;
+use crate::shell::DynState;
 use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
 use crate::shell::placements::{Authority, Pose, Row};
-use crate::shell::DynState;
-use lince_wire::{AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, Force, ForceKind, ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings};
+use lince_wire::{
+    AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, Force, ForceKind,
+    ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -143,14 +146,35 @@ pub(crate) struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { kanban: kanban::Watch::default(), lifted_layout_rows: HashMap::new(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new(), watch: Default::default() }
+        Cards {
+            kanban: kanban::Watch::default(),
+            lifted_layout_rows: HashMap::new(),
+            owners: HashMap::new(),
+            owner_of: HashMap::new(),
+            window_sources: HashMap::new(),
+            bound: HashMap::new(),
+            worlds: Vec::new(),
+            configured: HashMap::new(),
+            next_area: FIRST_AREA,
+            next_batch: 1,
+            batches: HashMap::new(),
+            held: HashMap::new(),
+            hold_targets: HashMap::new(),
+            resize_targets: Vec::new(),
+            watch: Default::default(),
+        }
     }
 }
 
 impl Cards {
     /// The Area of `owner`'s first drawn Area, if it has one (`super::area_watch`).
     pub(crate) fn drawn_area_of(&self, owner: ItemId) -> Option<AreaId> {
-        self.owners.get(&owner)?.areas.iter().find(|(_, _, def)| def.drawn.is_some()).map(|(_, id, _)| *id)
+        self.owners
+            .get(&owner)?
+            .areas
+            .iter()
+            .find(|(_, _, def)| def.drawn.is_some())
+            .map(|(_, id, _)| *id)
     }
 }
 
@@ -164,12 +188,22 @@ impl Cards {
     /// placement needs, once; `None` for a card that already is a member, or not a card.
     pub(crate) fn make_member(&mut self, item: ItemId) -> Option<NewMember> {
         let owner = *self.owner_of.get(&item)?;
-        let c = self.owners.get_mut(&owner)?.cards.iter_mut().find(|c| c.item == item)?;
+        let c = self
+            .owners
+            .get_mut(&owner)?
+            .cards
+            .iter_mut()
+            .find(|c| c.item == item)?;
         if c.member {
             return None;
         }
         c.member = true;
-        Some(NewMember { owner, key: c.key, title: c.title.clone(), colour: c.colour })
+        Some(NewMember {
+            owner,
+            key: c.key,
+            title: c.title.clone(),
+            colour: c.colour,
+        })
     }
 
     /// A member card's placement was taken away (an undo, DS-84): the card is derived again and
@@ -177,24 +211,55 @@ impl Cards {
     /// member card.
     pub(crate) fn unmake_member(&mut self, item: ItemId) -> Option<ItemId> {
         let owner = *self.owner_of.get(&item)?;
-        let c = self.owners.get_mut(&owner)?.cards.iter_mut().find(|c| c.item == item && c.member)?;
+        let c = self
+            .owners
+            .get_mut(&owner)?
+            .cards
+            .iter_mut()
+            .find(|c| c.item == item && c.member)?;
         c.member = false;
         Some(owner)
     }
 
     /// The card of `owner`'s result row `key`, if it is spawned.
     pub(crate) fn card(&self, owner: ItemId, key: u64) -> Option<ItemId> {
-        self.owners.get(&owner)?.cards.iter().find(|c| c.key == key).map(|c| c.item)
+        self.owners
+            .get(&owner)?
+            .cards
+            .iter()
+            .find(|c| c.key == key)
+            .map(|c| c.item)
     }
 }
 
 fn new_owner() -> Owner {
-    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), layout_rows: Vec::new(), cards: Vec::new(), graph: None, areas: Vec::new(), points: HashMap::new(), sides: HashMap::new(), strings: Vec::new() }
+    Owner {
+        arrangement: Arrangement::grid(3, 220.0, 16.0),
+        layout_rows: Vec::new(),
+        cards: Vec::new(),
+        graph: None,
+        areas: Vec::new(),
+        points: HashMap::new(),
+        sides: HashMap::new(),
+        strings: Vec::new(),
+    }
 }
 
 /// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
 fn body(pose: Pose, size: [f32; 2], member: bool, record: u64, area: AreaId) -> BodySpec {
-    BodySpec { pose, size: [f64::from(size[0]), f64::from(size[1])], kind: if member { BodyKind::Pinned } else { BodyKind::Dynamic }, group: None, record: Some(record), source: Some(area), flags: 0 }
+    BodySpec {
+        pose,
+        size: [f64::from(size[0]), f64::from(size[1])],
+        kind: if member {
+            BodyKind::Pinned
+        } else {
+            BodyKind::Dynamic
+        },
+        group: None,
+        record: Some(record),
+        source: Some(area),
+        flags: 0,
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -204,21 +269,26 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
-        // An owner is never a body a drawn Area moves: its cards would stay behind (DS-130).
         self.area_body_leave_item(owner);
         let ws = self.shell.placements.workspace[owner_row as usize];
         let mut spawned = Vec::with_capacity(rows.len());
         let mut fresh = Vec::new();
         for r in rows {
-            let card = Card { order: r.order, group: r.group, size: r.size };
-            // The Area a card of this spawn belongs to (DS-57): stable per Record.
+            let card = Card {
+                order: r.order,
+                group: r.group,
+                size: r.size,
+            };
             let area = match mode {
                 SpawnMode::InAreas { areas } => self.pick_area(owner, areas, r.record),
                 _ => None,
             };
-            // Already placed for this owner: the same item, with the row's new order and group; it
-            // keeps its Area, or takes one now.
-            if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.key == r.key)) {
+            if let Some(c) = self
+                .cards
+                .owners
+                .get_mut(&owner)
+                .and_then(|o| o.cards.iter_mut().find(|c| c.key == r.key))
+            {
                 c.card.order = r.order;
                 c.card.group = r.group;
                 c.title = r.title.clone();
@@ -233,16 +303,41 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             }
-            // A member the Program bound: it stays where the user left it.
             if let Some(item) = self.cards.bound.remove(&(owner, r.key)) {
-                self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: true, title: r.title.clone(), colour: r.colour, record: r.record, area: None });
-                // In a graph layout a member is a pinned body where the user put it.
+                self.cards
+                    .owners
+                    .entry(owner)
+                    .or_insert_with(new_owner)
+                    .cards
+                    .push(CardRec {
+                        key: r.key,
+                        item,
+                        card,
+                        member: true,
+                        title: r.title.clone(),
+                        colour: r.colour,
+                        record: r.record,
+                        area: None,
+                    });
                 if let Some(g) = self.cards.owners.get(&owner).and_then(|o| o.graph)
                     && let Some(row) = self.item_row(item)
                 {
                     let h = self.shell.placements.half_ext[row as usize];
-                    let b = BodySpec { group: self.shell.groups.of(row), ..body(self.shell.placements.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], true, r.record, g.area) };
-                    self.links.dyn_cmd.send(DynCmd::AddBody { world: g.world, row, body: b });
+                    let b = BodySpec {
+                        group: self.shell.groups.of(row),
+                        ..body(
+                            self.shell.placements.resolved[row as usize],
+                            [2.0 * h[0], 2.0 * h[1]],
+                            true,
+                            r.record,
+                            g.area,
+                        )
+                    };
+                    self.links.dyn_cmd.send(DynCmd::AddBody {
+                        world: g.world,
+                        row,
+                        body: b,
+                    });
                 }
                 self.cards.owner_of.insert(item, owner);
                 spawned.push((r.key, item));
@@ -252,11 +347,31 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let half = [r.size[0].max(1.0) * 0.5, r.size[1].max(1.0) * 0.5, 0.0];
-            let Some(item) = self.add_item_quiet(ws, Pose::flat(0.0, 0.0), half, r.colour, Authority::Authored) else {
+            let Some(item) = self.add_item_quiet(
+                ws,
+                Pose::flat(0.0, 0.0),
+                half,
+                r.colour,
+                Authority::Authored,
+            ) else {
                 self.counters.requests_ignored += 1;
                 continue;
             };
-            self.cards.owners.entry(owner).or_insert_with(new_owner).cards.push(CardRec { key: r.key, item, card, member: false, title: r.title.clone(), colour: r.colour, record: r.record, area });
+            self.cards
+                .owners
+                .entry(owner)
+                .or_insert_with(new_owner)
+                .cards
+                .push(CardRec {
+                    key: r.key,
+                    item,
+                    card,
+                    member: false,
+                    title: r.title.clone(),
+                    colour: r.colour,
+                    record: r.record,
+                    area,
+                });
             self.cards.owner_of.insert(item, owner);
             spawned.push((r.key, item));
             fresh.push(item);
@@ -264,8 +379,11 @@ impl<H: Host> Stage<H> {
                 self.set_row_title(row, &r.title);
             }
         }
-        self.links.ui_tx.send(UiEvent::Spawned { owner, batch, items: spawned });
-        // Then the boxes the new cards are laid out for, at their targets.
+        self.links.ui_tx.send(UiEvent::Spawned {
+            owner,
+            batch,
+            items: spawned,
+        });
         let graph = self.cards.owners.get(&owner).and_then(|o| o.graph);
         match graph {
             Some(g) => self.spawn_bodies(owner, g, &fresh, mode),
@@ -295,13 +413,17 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let h = self.shell.placements.half_ext[row as usize];
-            let record = self.cards.owners.get(&owner).and_then(|o| o.cards.iter().find(|c| c.item == item)).map_or(0, |c| c.record);
+            let record = self
+                .cards
+                .owners
+                .get(&owner)
+                .and_then(|o| o.cards.iter().find(|c| c.item == item))
+                .map_or(0, |c| c.record);
             rows.push((item, row));
             sizes.push([2.0 * h[0], 2.0 * h[1]]);
             records.push(record);
         }
         let mut seeds = graph_seeds([p[0], p[1]], &sizes, clearance);
-        // In named Areas: each card from the centre of its Area, spread like a small spiral there.
         if let SpawnMode::InAreas { areas } = mode {
             for (k, seed) in seeds.iter_mut().enumerate() {
                 if let Some(c) = self.in_area_seed(owner, areas, records[k]) {
@@ -314,23 +436,44 @@ impl<H: Host> Stage<H> {
         for (k, &(item, row)) in rows.iter().enumerate() {
             self.move_item(item, seeds[k][0], seeds[k][1]);
             self.shell.placements.authority[row as usize] = Authority::Physics;
-            bodies.push((row, body(Pose::flat(seeds[k][0], seeds[k][1]), sizes[k], false, records[k], g.area)));
+            bodies.push((
+                row,
+                body(
+                    Pose::flat(seeds[k][0], seeds[k][1]),
+                    sizes[k],
+                    false,
+                    records[k],
+                    g.area,
+                ),
+            ));
         }
         match *mode {
             SpawnMode::AfterPhysics { ticks } => {
-                // Hidden until Dynamics publishes them at rest (`DynEvent::Placed`).
                 for &(_, row) in &rows {
                     self.set_hidden(row, true);
                 }
                 let batch = self.cards.next_batch;
                 self.cards.next_batch += 1;
                 self.cards.batches.insert(batch, owner);
-                let ticks = if ticks == 0 { SpawnMode::DEFAULT_TICKS } else { ticks.min(SpawnMode::MAX_TICKS) };
-                self.links.dyn_cmd.send(DynCmd::SettleBatch { world: g.world, batch, bodies, ticks });
+                let ticks = if ticks == 0 {
+                    SpawnMode::DEFAULT_TICKS
+                } else {
+                    ticks.min(SpawnMode::MAX_TICKS)
+                };
+                self.links.dyn_cmd.send(DynCmd::SettleBatch {
+                    world: g.world,
+                    batch,
+                    bodies,
+                    ticks,
+                });
             }
             _ => {
                 for (row, body) in bodies {
-                    self.links.dyn_cmd.send(DynCmd::AddBody { world: g.world, row, body });
+                    self.links.dyn_cmd.send(DynCmd::AddBody {
+                        world: g.world,
+                        row,
+                        body,
+                    });
                 }
             }
         }
@@ -343,26 +486,39 @@ impl<H: Host> Stage<H> {
         let p = self.shell.placements.resolved[row as usize];
         let h = self.shell.placements.half_ext[row as usize];
         let s = f64::from(p.scale);
-        Some(([p.pos[0] - f64::from(h[0]) * s, p.pos[1] - f64::from(h[1]) * s], s))
+        Some((
+            [
+                p.pos[0] - f64::from(h[0]) * s,
+                p.pos[1] - f64::from(h[1]) * s,
+            ],
+            s,
+        ))
     }
 
     /// An Area inside the owner as Dynamics holds it.
     fn inner_area(&self, owner: ItemId, def: &AreaDef) -> Option<AreaSpec> {
         let (tl, s) = self.owner_frame(owner)?;
         let [x, y, w, h] = def.rect.map(f64::from);
-        let mut spec = AreaSpec::rect([tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s], [w * 0.5 * s, h * 0.5 * s]);
-        // Columns side by side: a card on the shared edge is in the left one only.
+        let mut spec = AreaSpec::rect(
+            [tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s],
+            [w * 0.5 * s, h * 0.5 * s],
+        );
         spec.exclude_right_edge = true;
         spec.sort = def.sort;
         if def.attract {
-            spec.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Simple, strength: ATTRACTION, target: None });
+            spec.forces.push(Force {
+                kind: ForceKind::Attract,
+                law: ForceLaw::Simple,
+                strength: ATTRACTION,
+                target: None,
+            });
         }
-        // A shield (a composition's own Area isolates it, CC11).
         spec.immunity = def.immunity;
-        // An Area the user drew: its shape, reach, forces, scale, depth and filter.
         if let Some(drawn) = &def.drawn {
             drawn.apply(&mut spec, s);
-            if let Some(excluded) = self.kanban_edge(owner) { spec.exclude_right_edge = excluded; }
+            if let Some(excluded) = self.kanban_edge(owner) {
+                spec.exclude_right_edge = excluded;
+            }
         }
         Some(spec)
     }
@@ -374,10 +530,14 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
-        // An owner (an Area element is one) is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let world = self.ensure_world(self.shell.placements.workspace[owner_row as usize]);
-        let old = self.cards.owners.get_mut(&owner).map(|o| std::mem::take(&mut o.areas)).unwrap_or_default();
+        let old = self
+            .cards
+            .owners
+            .get_mut(&owner)
+            .map(|o| std::mem::take(&mut o.areas))
+            .unwrap_or_default();
         let mut next = Vec::with_capacity(areas.len());
         for def in areas {
             let known = old.iter().find(|(k, ..)| *k == def.key).map(|(_, a, _)| *a);
@@ -387,10 +547,19 @@ impl<H: Host> Stage<H> {
                 a
             });
             if let Some(spec) = self.inner_area(owner, def) {
-                self.links.dyn_cmd.send(DynCmd::SetArea { world, area, spec: Box::new(spec) });
+                self.links.dyn_cmd.send(DynCmd::SetArea {
+                    world,
+                    area,
+                    spec: Box::new(spec),
+                });
             }
             if known.is_none() {
-                self.links.ui_tx.send(UiEvent::AreaOf { item: owner, key: def.key, world, area });
+                self.links.ui_tx.send(UiEvent::AreaOf {
+                    item: owner,
+                    key: def.key,
+                    world,
+                    area,
+                });
             }
             next.push((def.key, area, def.clone()));
         }
@@ -401,23 +570,36 @@ impl<H: Host> Stage<H> {
         }
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         o.areas = next;
-        // A card whose Area left takes another of the owner's, by its Record (DS-57); a grid or
-        // groups owner lays its cards out in their Areas' new rectangles.
-        let lost: Vec<(usize, u64)> = o.cards.iter().enumerate().filter(|(_, c)| c.area.is_some_and(|a| !o.areas.iter().any(|(_, id, _)| *id == a))).map(|(k, c)| (k, c.record)).collect();
+        let lost: Vec<(usize, u64)> = o
+            .cards
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                c.area
+                    .is_some_and(|a| !o.areas.iter().any(|(_, id, _)| *id == a))
+            })
+            .map(|(k, c)| (k, c.record))
+            .collect();
         let in_areas = o.cards.iter().any(|c| c.area.is_some());
         for (k, record) in lost {
             let area = self.pick_area(owner, &[], record);
-            if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.get_mut(k)) {
+            if let Some(c) = self
+                .cards
+                .owners
+                .get_mut(&owner)
+                .and_then(|o| o.cards.get_mut(k))
+            {
                 c.area = area;
             }
         }
         if in_areas {
             self.place_cards(owner);
         }
-        // A drawn Area came, went or changed: who it makes a body is looked at again at the end
-        // of the turn (DS-130). Columns, bins and shields mark nothing.
-        if areas.iter().any(|d| d.drawn.is_some()) || old.iter().any(|(_, _, d)| d.drawn.is_some()) {
-            self.shell.area_bodies.mark(self.shell.placements.workspace[owner_row as usize]);
+        if areas.iter().any(|d| d.drawn.is_some()) || old.iter().any(|(_, _, d)| d.drawn.is_some())
+        {
+            self.shell
+                .area_bodies
+                .mark(self.shell.placements.workspace[owner_row as usize]);
         }
     }
 
@@ -426,8 +608,6 @@ impl<H: Host> Stage<H> {
     pub(crate) fn owner_moved(&mut self, owner: ItemId) {
         self.cancel_kanban_owner(owner);
         self.publish_card_plane(owner);
-        // A container's members take their places again; a member takes the place it was
-        // dropped at (DS-123).
         self.layout_moved(owner);
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
@@ -439,20 +619,33 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         for (_, area, def) in &areas {
-            if let (Some(spec), Some(g)) = (self.inner_area(owner, def), self.item_row(owner).map(|r| WorldId::from(self.shell.placements.workspace[r as usize]))) {
-                self.links.dyn_cmd.send(DynCmd::SetArea { world: g, area: *area, spec: Box::new(spec) });
+            if let (Some(spec), Some(g)) = (
+                self.inner_area(owner, def),
+                self.item_row(owner)
+                    .map(|r| WorldId::from(self.shell.placements.workspace[r as usize])),
+            ) {
+                self.links.dyn_cmd.send(DynCmd::SetArea {
+                    world: g,
+                    area: *area,
+                    spec: Box::new(spec),
+                });
             }
         }
         if let (Some(g), Some(l)) = (graph, layout)
             && let Some(spec) = self.graph_area(owner, l)
         {
-            self.links.dyn_cmd.send(DynCmd::SetArea { world: g.world, area: g.area, spec: Box::new(spec) });
+            self.links.dyn_cmd.send(DynCmd::SetArea {
+                world: g.world,
+                area: g.area,
+                spec: Box::new(spec),
+            });
         }
-        // A drawn Area that moved or changed size reaches other items now (DS-130).
         if areas.iter().any(|(_, _, d)| d.drawn.is_some())
             && let Some(row) = self.item_row(owner)
         {
-            self.shell.area_bodies.mark(self.shell.placements.workspace[row as usize]);
+            self.shell
+                .area_bodies
+                .mark(self.shell.placements.workspace[row as usize]);
         }
         self.place_cards(owner);
     }
@@ -468,7 +661,13 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.item_row(item) {
             self.set_row_title(row, &title);
         }
-        if let Some(c) = self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get_mut(o)).and_then(|o| o.cards.iter_mut().find(|c| c.item == item)) {
+        if let Some(c) = self
+            .cards
+            .owner_of
+            .get(&item)
+            .and_then(|o| self.cards.owners.get_mut(o))
+            .and_then(|o| o.cards.iter_mut().find(|c| c.item == item))
+        {
             c.title = title;
             c.colour = colour;
         }
@@ -476,9 +675,18 @@ impl<H: Host> Stage<H> {
             && self.shell.placements.summary_colour[row as usize] != colour
         {
             self.shell.placements.summary_colour[row as usize] = colour;
-            self.tables.roots.write(row, self.shell.placements.root(row));
-            self.shell.workspaces[self.shell.placements.workspace[row as usize] as usize].proxies.dirty = true;
-            let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
+            self.shell.workspaces[self.shell.placements.workspace[row as usize] as usize]
+                .proxies
+                .dirty = true;
+            let b = crate::geom::Rect::from_xywh(
+                0.0,
+                0.0,
+                2.0 * self.shell.placements.half_ext[row as usize][0],
+                2.0 * self.shell.placements.half_ext[row as usize][1],
+            );
             self.damage_row(row, &b);
         }
     }
@@ -499,18 +707,25 @@ impl<H: Host> Stage<H> {
             w.proxies.dirty = true;
         }
         let h = self.shell.placements.half_ext[row as usize];
-        self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+        self.damage_row(
+            row,
+            &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+        );
     }
 
     /// The Area of `owner` a card of `record` belongs to under `SpawnMode::InAreas`: one of the
     /// named Areas (all of the owner's when none is named), the same one for the same Record.
     fn pick_area(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<AreaId> {
         let o = self.cards.owners.get(&owner)?;
-        let pool: Vec<AreaId> = o.areas.iter().map(|(_, a, _)| *a).filter(|a| areas.is_empty() || areas.contains(a)).collect();
+        let pool: Vec<AreaId> = o
+            .areas
+            .iter()
+            .map(|(_, a, _)| *a)
+            .filter(|a| areas.is_empty() || areas.contains(a))
+            .collect();
         if pool.is_empty() {
             return None;
         }
-        // A stable choice per Record: SplitMix64 of its key.
         let mut z = record.wrapping_add(0x9E37_79B9_7F4A_7C15);
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -520,17 +735,31 @@ impl<H: Host> Stage<H> {
     /// Where `SpawnMode::InAreas` starts a graph's card: the centre of the Area it belongs to.
     fn in_area_seed(&self, owner: ItemId, areas: &[AreaId], record: u64) -> Option<[f64; 2]> {
         let area = self.pick_area(owner, areas, record)?;
-        let (_, _, def) = self.cards.owners.get(&owner)?.areas.iter().find(|(_, a, _)| *a == area)?;
+        let (_, _, def) = self
+            .cards
+            .owners
+            .get(&owner)?
+            .areas
+            .iter()
+            .find(|(_, a, _)| *a == area)?;
         let (tl, s) = self.owner_frame(owner)?;
-        Some([tl[0] + (f64::from(def.rect[0]) + f64::from(def.rect[2]) * 0.5) * s, tl[1] + (f64::from(def.rect[1]) + f64::from(def.rect[3]) * 0.5) * s])
+        Some([
+            tl[0] + (f64::from(def.rect[0]) + f64::from(def.rect[2]) * 0.5) * s,
+            tl[1] + (f64::from(def.rect[1]) + f64::from(def.rect[3]) * 0.5) * s,
+        ])
     }
 
     /// A batch Dynamics placed: its cards are shown (their poses came with the snapshot).
     pub(crate) fn batch_placed(&mut self, batch: BatchId, rows: &[Row]) {
         self.cards.batches.remove(&batch);
         for &row in rows {
-            // A card removed while its batch settled stays hidden (DS-36).
-            if self.shell.placements.flags.get(row as usize).is_some_and(|f| f & crate::shell::placements::pl_flags::REMOVED == 0) {
+            if self
+                .shell
+                .placements
+                .flags
+                .get(row as usize)
+                .is_some_and(|f| f & crate::shell::placements::pl_flags::REMOVED == 0)
+            {
                 self.set_hidden(row, false);
             }
         }
@@ -545,12 +774,24 @@ impl<H: Host> Stage<H> {
         }
         if !self.cards.worlds[i] {
             self.cards.worlds[i] = true;
-            let settings = self.cards.configured.get(&workspace).cloned().unwrap_or_default();
-            self.links.dyn_cmd.send(DynCmd::World { world: WorldId::from(workspace), settings });
+            let settings = self
+                .cards
+                .configured
+                .get(&workspace)
+                .cloned()
+                .unwrap_or_default();
+            self.links.dyn_cmd.send(DynCmd::World {
+                world: WorldId::from(workspace),
+                settings,
+            });
         }
         if let Some(ws) = self.shell.workspaces.get_mut(i)
             && ws.dynamics == DynState::Off
-            && self.cards.configured.get(&workspace).is_none_or(|settings| settings.physics)
+            && self
+                .cards
+                .configured
+                .get(&workspace)
+                .is_none_or(|settings| settings.physics)
         {
             ws.dynamics = DynState::Settled;
         }
@@ -585,7 +826,10 @@ impl<H: Host> Stage<H> {
         {
             ws.dynamics = DynState::Settled;
         }
-        self.links.dyn_cmd.send(DynCmd::World { world: WorldId::from(workspace), settings });
+        self.links.dyn_cmd.send(DynCmd::World {
+            world: WorldId::from(workspace),
+            settings,
+        });
     }
 
     /// The owner's own Area: centred on it, its box as the shape, the graph layout on, its own
@@ -595,7 +839,10 @@ impl<H: Host> Stage<H> {
         let p = self.shell.placements.resolved[row as usize];
         let h = self.shell.placements.half_ext[row as usize];
         let s = f64::from(p.scale);
-        let mut spec = AreaSpec::rect([p.pos[0], p.pos[1]], [f64::from(h[0]) * s, f64::from(h[1]) * s]);
+        let mut spec = AreaSpec::rect(
+            [p.pos[0], p.pos[1]],
+            [f64::from(h[0]) * s, f64::from(h[1]) * s],
+        );
         spec.graph = Some(layout);
         spec.own_cards_only = true;
         spec.reach = Reach::Unlimited;
@@ -622,9 +869,18 @@ impl<H: Host> Stage<H> {
         let Some(spec) = self.graph_area(owner, layout) else {
             return;
         };
-        self.links.dyn_cmd.send(DynCmd::SetArea { world, area, spec: Box::new(spec) });
+        self.links.dyn_cmd.send(DynCmd::SetArea {
+            world,
+            area,
+            spec: Box::new(spec),
+        });
         if known.is_none() {
-            self.links.ui_tx.send(UiEvent::AreaOf { item: owner, key: 0, world, area });
+            self.links.ui_tx.send(UiEvent::AreaOf {
+                item: owner,
+                key: 0,
+                world,
+                area,
+            });
         }
         let g = GraphOwner { world, area };
         let mut bodies = Vec::new();
@@ -645,9 +901,21 @@ impl<H: Host> Stage<H> {
             if !member {
                 pl.authority[row as usize] = Authority::Physics;
             }
-            // A grouped card never collides with its group (DS-50).
-            let b = BodySpec { group: self.shell.groups.of(row), ..body(pl.resolved[row as usize], [2.0 * h[0], 2.0 * h[1]], member, record, area) };
-            self.links.dyn_cmd.send(DynCmd::AddBody { world, row, body: b });
+            let b = BodySpec {
+                group: self.shell.groups.of(row),
+                ..body(
+                    pl.resolved[row as usize],
+                    [2.0 * h[0], 2.0 * h[1]],
+                    member,
+                    record,
+                    area,
+                )
+            };
+            self.links.dyn_cmd.send(DynCmd::AddBody {
+                world,
+                row,
+                body: b,
+            });
         }
         self.send_links(workspace);
     }
@@ -677,7 +945,13 @@ impl<H: Host> Stage<H> {
     /// bodies (R28), once.
     pub(crate) fn send_links(&mut self, workspace: u8) {
         let world = WorldId::from(workspace);
-        if !self.cards.worlds.get(workspace as usize).copied().unwrap_or(false) {
+        if !self
+            .cards
+            .worlds
+            .get(workspace as usize)
+            .copied()
+            .unwrap_or(false)
+        {
             return;
         }
         let Some(ws) = self.shell.workspaces.get(workspace as usize) else {
@@ -688,19 +962,31 @@ impl<H: Host> Stage<H> {
             let Some(owner) = owner else {
                 continue;
             };
-            if self.cards.owners.get(owner).is_none_or(|o| o.graph.is_none()) {
+            if self
+                .cards
+                .owners
+                .get(owner)
+                .is_none_or(|o| o.graph.is_none())
+            {
                 continue;
             }
             links.extend(set.iter().map(|e| (e.a.min(e.b), e.a.max(e.b))));
         }
         links.sort_unstable();
         links.dedup();
-        self.links.dyn_cmd.send(DynCmd::SetLinks { world, links: links.into() });
+        self.links.dyn_cmd.send(DynCmd::SetLinks {
+            world,
+            links: links.into(),
+        });
     }
 
     /// An owner's edge set changed (`ShellRequest::SetEdges`): a graph owner's become links.
     pub(crate) fn graph_edges_changed(&mut self, owner: ItemId) {
-        if self.cards.owners.get(&owner).is_some_and(|o| o.graph.is_some())
+        if self
+            .cards
+            .owners
+            .get(&owner)
+            .is_some_and(|o| o.graph.is_some())
             && let Some(row) = self.item_row(owner)
         {
             self.send_links(self.shell.placements.workspace[row as usize]);
@@ -717,10 +1003,16 @@ impl<H: Host> Stage<H> {
     /// Whether the placement is a card of a graph owner: its layout's, never the user's to pin
     /// to the screen, tile or send to another workspace.
     pub(crate) fn is_graph_card(&self, row: Row) -> bool {
-        let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
+        let Some(crate::shell::placements::ContentRef::Native(item)) =
+            self.shell.placements.content.get(row as usize).copied()
+        else {
             return false;
         };
-        self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| o.graph.is_some())
+        self.cards
+            .owner_of
+            .get(&item)
+            .and_then(|o| self.cards.owners.get(o))
+            .is_some_and(|o| o.graph.is_some())
     }
 
     /// Where the drawn Areas of `workspace` that are on can move or sort items (DS-130): a box
@@ -729,10 +1021,17 @@ impl<H: Host> Stage<H> {
     pub(crate) fn drawn_reaches(&self, workspace: u8) -> Vec<Option<[f64; 4]>> {
         let mut out = Vec::new();
         for (&owner, o) in &self.cards.owners {
-            if !o.areas.iter().any(|(_, _, def)| def.drawn.as_ref().is_some_and(|d| d.active)) {
+            if !o
+                .areas
+                .iter()
+                .any(|(_, _, def)| def.drawn.as_ref().is_some_and(|d| d.active))
+            {
                 continue;
             }
-            if self.item_row(owner).is_none_or(|row| self.shell.placements.workspace[row as usize] != workspace) {
+            if self
+                .item_row(owner)
+                .is_none_or(|row| self.shell.placements.workspace[row as usize] != workspace)
+            {
                 continue;
             }
             let Some((tl, s)) = self.owner_frame(owner) else {
@@ -743,7 +1042,12 @@ impl<H: Host> Stage<H> {
                     continue;
                 };
                 let [x, y, w, h] = def.rect.map(f64::from);
-                out.push(crate::shell::area_bodies::reach_box([tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s], [w * 0.5 * s, h * 0.5 * s], drawn.reach, s));
+                out.push(crate::shell::area_bodies::reach_box(
+                    [tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s],
+                    [w * 0.5 * s, h * 0.5 * s],
+                    drawn.reach,
+                    s,
+                ));
             }
         }
         out
@@ -754,7 +1058,9 @@ impl<H: Host> Stage<H> {
     pub(crate) fn body_enrolled(&mut self, row: Row, body: BodySpec) {
         let world = self.ensure_world(self.shell.placements.workspace[row as usize]);
         self.shell.placements.authority[row as usize] = Authority::Physics;
-        self.links.dyn_cmd.send(DynCmd::AddBody { world, row, body });
+        self.links
+            .dyn_cmd
+            .send(DynCmd::AddBody { world, row, body });
     }
 
     /// Such an element stops being a body (DS-130): an authored placement again — once the
@@ -773,19 +1079,28 @@ impl<H: Host> Stage<H> {
 
     /// The Stage put such a body somewhere itself: Dynamics places it there, at rest.
     pub(crate) fn body_placed(&mut self, row: Row) {
-        self.links.dyn_cmd.send(DynCmd::Move { row, pose: self.shell.placements.resolved[row as usize] });
+        self.links.dyn_cmd.send(DynCmd::Move {
+            row,
+            pose: self.shell.placements.resolved[row as usize],
+        });
     }
 
     /// The Record such a body shows changed (`Stage::set_item_record`).
     pub(crate) fn body_record(&mut self, row: Row, record: Option<u64>) {
-        self.links.dyn_cmd.send(DynCmd::SetBody { row, change: lince_wire::BodyChange::Record(record) });
+        self.links.dyn_cmd.send(DynCmd::SetBody {
+            row,
+            change: lince_wire::BodyChange::Record(record),
+        });
     }
 
     /// A graph card's collision group in Dynamics (`05al` §7, DS-50): members of one group never
     /// collide with each other. Nothing for a placement that is not a body.
     pub(crate) fn set_body_group(&mut self, row: Row, group: Option<lince_wire::GroupId>) {
         if self.is_graph_body(row) {
-            self.links.dyn_cmd.send(DynCmd::SetBody { row, change: lince_wire::BodyChange::Group(group) });
+            self.links.dyn_cmd.send(DynCmd::SetBody {
+                row,
+                change: lince_wire::BodyChange::Group(group),
+            });
         }
     }
 
@@ -796,7 +1111,10 @@ impl<H: Host> Stage<H> {
             return;
         }
         let pose = self.shell.placements.resolved[row as usize];
-        let was = std::mem::replace(&mut self.shell.placements.authority[row as usize], Authority::Held);
+        let was = std::mem::replace(
+            &mut self.shell.placements.authority[row as usize],
+            Authority::Held,
+        );
         self.cards.held.insert(row, was);
         self.links.dyn_cmd.send(DynCmd::Hold { row, target: pose });
     }
@@ -804,7 +1122,9 @@ impl<H: Host> Stage<H> {
     /// A held card's newest target; sent once per Stage turn.
     pub(crate) fn hold_moved(&mut self, row: Row) {
         if self.cards.held.contains_key(&row) {
-            self.cards.hold_targets.insert(row, self.shell.placements.resolved[row as usize]);
+            self.cards
+                .hold_targets
+                .insert(row, self.shell.placements.resolved[row as usize]);
         }
     }
 
@@ -843,7 +1163,10 @@ impl<H: Host> Stage<H> {
     /// A graph card's box changed size by a gesture: its collider follows.
     pub(crate) fn body_resized(&mut self, row: Row) {
         let h = self.shell.placements.half_ext[row as usize];
-        self.links.dyn_cmd.send(DynCmd::Resize { row, size: [f64::from(2.0 * h[0]), f64::from(2.0 * h[1])] });
+        self.links.dyn_cmd.send(DynCmd::Resize {
+            row,
+            size: [f64::from(2.0 * h[0]), f64::from(2.0 * h[1])],
+        });
     }
 
     /// `ShellRequest::Despawn`: the rows left the result; their cards go.
@@ -862,15 +1185,12 @@ impl<H: Host> Stage<H> {
         let graph = o.graph.is_some();
         for item in gone {
             self.cards.owner_of.remove(&item);
-            // A frame callback for a card that goes is dropped (DS-34).
             self.frames.forget(item);
             if let Some(row) = self.item_row(item) {
                 if graph {
                     self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
                 }
                 self.set_hidden(row, true);
-                // Its row goes back to the table at the next tick (DS-60); a body's once Dynamics
-                // says no snapshot names it any more (DS-67).
                 if graph {
                     self.recycle_after_body(row, item);
                 } else {
@@ -888,7 +1208,6 @@ impl<H: Host> Stage<H> {
         self.clear_kanban_edge(item);
         self.forget_card_plane(item);
         self.cards.bound.retain(|_, i| *i != item);
-        // An element a drawn Area made a body leaves the world with it (DS-130).
         if let Some(row) = self.item_row(item)
             && self.shell.area_bodies.forget(row, item)
         {
@@ -898,7 +1217,11 @@ impl<H: Host> Stage<H> {
             self.cards.resize_targets.retain(|&r| r != row);
         }
         if let Some(owner) = self.cards.owner_of.remove(&item) {
-            let graph = self.cards.owners.get(&owner).is_some_and(|o| o.graph.is_some());
+            let graph = self
+                .cards
+                .owners
+                .get(&owner)
+                .is_some_and(|o| o.graph.is_some());
             if let Some(o) = self.cards.owners.get_mut(&owner) {
                 o.cards.retain(|c| c.item != item);
             }
@@ -934,10 +1257,10 @@ impl<H: Host> Stage<H> {
         self.cards.batches.retain(|_, owner| *owner != item);
         if let Some(row) = self.item_row(item) {
             self.send_links(self.shell.placements.workspace[row as usize]);
-            // Its drawn Areas went with it: the items they made bodies are looked at again
-            // (DS-130).
             if o.areas.iter().any(|(_, _, d)| d.drawn.is_some()) {
-                self.shell.area_bodies.mark(self.shell.placements.workspace[row as usize]);
+                self.shell
+                    .area_bodies
+                    .mark(self.shell.placements.workspace[row as usize]);
             }
         }
         cards
@@ -959,7 +1282,6 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::Arrange`: how the owner's cards are laid out from now on.
     pub fn arrange_cards(&mut self, owner: ItemId, arrangement: Arrangement) {
-        // An owner is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         let layout = match &arrangement {
@@ -970,31 +1292,56 @@ impl<H: Host> Stage<H> {
             Arrangement::Container(rules) | Arrangement::Plane { rules, .. } => Some(*rules),
             _ => None,
         };
-        let new_width = match &arrangement { Arrangement::Plane { card_width, .. } => *card_width, _ => None };
-        let old_width = match &o.arrangement { Arrangement::Plane { card_width, .. } => *card_width, _ => None };
+        let new_width = match &arrangement {
+            Arrangement::Plane { card_width, .. } => *card_width,
+            _ => None,
+        };
+        let old_width = match &o.arrangement {
+            Arrangement::Plane { card_width, .. } => *card_width,
+            _ => None,
+        };
         let was_plane = matches!(o.arrangement, Arrangement::Plane { .. });
         let plane = matches!(arrangement, Arrangement::Plane { .. });
         let old_layout = if container.is_none() || was_plane != plane || old_width != new_width {
             std::mem::take(&mut o.layout_rows)
-        } else { Vec::new() };
+        } else {
+            Vec::new()
+        };
         let leaving: Vec<_> = if was_plane && !plane {
-            o.cards.iter().filter(|c| !c.member).map(|c|c.item).collect()
-        } else { Vec::new() };
+            o.cards
+                .iter()
+                .filter(|c| !c.member)
+                .map(|c| c.item)
+                .collect()
+        } else {
+            Vec::new()
+        };
         o.arrangement = arrangement;
-        // An owner that is no longer anchored loses its strings, and its hidden cards show.
-        let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) { Vec::new() } else { std::mem::take(&mut o.strings) };
-        let cards: Vec<ItemId> = if strings.is_empty() { Vec::new() } else { o.cards.iter().map(|c| c.item).collect() };
+        let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) {
+            Vec::new()
+        } else {
+            std::mem::take(&mut o.strings)
+        };
+        let cards: Vec<ItemId> = if strings.is_empty() {
+            Vec::new()
+        } else {
+            o.cards.iter().map(|c| c.item).collect()
+        };
         self.drop_strings(owner, strings);
         for item in leaving {
             if let Some(row) = self.item_row(item) {
                 let pos = self.shell.placements.resolved[row as usize].pos;
                 let half = self.shell.placements.half_ext[row as usize];
-                self.place_row_box(row, Pose::flat(pos[0],pos[1]), half);
-                self.set_hidden(row,false);
+                self.place_row_box(row, Pose::flat(pos[0], pos[1]), half);
+                self.set_hidden(row, false);
             }
         }
-        if !old_layout.is_empty() { self.layout_result_rows(owner, &old_layout, &[]); }
-        if let Some(rules) = container { self.set_layout_rules(owner, Some(rules)); }
+        if !old_layout.is_empty() {
+            self.layout_result_rows(owner, &old_layout, &[]);
+        }
+        if let Some(rules) = container {
+            self.set_layout_rules(owner, Some(rules));
+        }
         for item in cards {
             if let Some(row) = self.item_row(item) {
                 self.set_hidden(row, false);
@@ -1010,24 +1357,33 @@ impl<H: Host> Stage<H> {
 
     /// A card reported its natural size: its line may grow and the cards below slide.
     pub(crate) fn card_natural_size(&mut self, item: ItemId, size: [f32; 2]) {
-        // A container's member that fits its content takes the new size (DS-123).
         self.layout_natural(item);
         let Some(&owner) = self.cards.owner_of.get(&item) else {
             return;
         };
-        let graph = self.cards.owners.get(&owner).is_some_and(|o| o.graph.is_some());
-        if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.item == item)) {
+        let graph = self
+            .cards
+            .owners
+            .get(&owner)
+            .is_some_and(|o| o.graph.is_some());
+        if let Some(c) = self
+            .cards
+            .owners
+            .get_mut(&owner)
+            .and_then(|o| o.cards.iter_mut().find(|c| c.item == item))
+        {
             if c.card.size == size {
                 return;
             }
             c.card.size = size;
         }
         if graph {
-            // The box follows the content; the collider follows the box (C13: neighbours move
-            // away by exactly the growth).
             self.resize_item(item, size);
             if let Some(row) = self.item_row(item) {
-                self.links.dyn_cmd.send(DynCmd::Resize { row, size: [f64::from(size[0]), f64::from(size[1])] });
+                self.links.dyn_cmd.send(DynCmd::Resize {
+                    row,
+                    size: [f64::from(size[0]), f64::from(size[1])],
+                });
             }
             return;
         }
@@ -1036,13 +1392,21 @@ impl<H: Host> Stage<H> {
 
     /// A window Record is excluded until the actual window is known and grants capture.
     /// Restored Records default to excluded because their old surface no longer exists.
-    pub fn capture_window_source(&mut self, item:ItemId, source:Option<u32>) {
-        self.cards.window_sources.insert(item,source);
+    pub fn capture_window_source(&mut self, item: ItemId, source: Option<u32>) {
+        self.cards.window_sources.insert(item, source);
         self.refresh_family_capture(item);
     }
-    pub(crate) fn refresh_window_views(&mut self, window:u32) {
-        let views:Vec<_>=self.cards.window_sources.iter().filter(|(_,source)| **source==Some(window)).map(|(&item,_)|item).collect();
-        for item in views { self.refresh_family_capture(item); }
+    pub(crate) fn refresh_window_views(&mut self, window: u32) {
+        let views: Vec<_> = self
+            .cards
+            .window_sources
+            .iter()
+            .filter(|(_, source)| **source == Some(window))
+            .map(|(&item, _)| item)
+            .collect();
+        for item in views {
+            self.refresh_family_capture(item);
+        }
     }
 
     /// Every owner in a card's layout must permit capture before its content can appear.
@@ -1050,38 +1414,64 @@ impl<H: Host> Stage<H> {
         let mut pending = vec![root];
         let mut visited = std::collections::HashSet::new();
         while let Some(item) = pending.pop() {
-            if !visited.insert(item) { continue; }
-            let Some(row) = self.item_row(item) else { continue };
+            if !visited.insert(item) {
+                continue;
+            }
+            let Some(row) = self.item_row(item) else {
+                continue;
+            };
             let mut cursor = item;
             let mut depth = 0;
             let allowed = loop {
-                let Some(r) = self.item_row(cursor) else { break false };
-                if !self.capture_policy(r).1 { break false; }
-                if let Some(source)=self.cards.window_sources.get(&cursor) {
-                    let granted=source.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && self.capture_policy(w.row).1);
-                    if !granted {break false;}
+                let Some(r) = self.item_row(cursor) else {
+                    break false;
+                };
+                if !self.capture_policy(r).1 {
+                    break false;
                 }
-                let Some(owner) = self.cards.owner_of.get(&cursor) else { break true };
+                if let Some(source) = self.cards.window_sources.get(&cursor) {
+                    let granted = source
+                        .and_then(|w| self.surfaces.windows.get(w as usize))
+                        .is_some_and(|w| w.mapped && self.capture_policy(w.row).1);
+                    if !granted {
+                        break false;
+                    }
+                }
+                let Some(owner) = self.cards.owner_of.get(&cursor) else {
+                    break true;
+                };
                 depth += 1;
-                if depth >= 64 { break false; }
+                if depth >= 64 {
+                    break false;
+                }
                 cursor = *owner;
             };
             self.set_capture_allowed(row, allowed);
             if let Some(children) = self.cards.owners.get(&item) {
                 pending.extend(children.cards.iter().map(|c| c.item));
             }
-            pending.extend(self.cards.bound.iter().filter(|((owner, _), _)| *owner == item).map(|(_, id)| *id));
+            pending.extend(
+                self.cards
+                    .bound
+                    .iter()
+                    .filter(|((owner, _), _)| *owner == item)
+                    .map(|(_, id)| *id),
+            );
         }
     }
 
     /// The Program binds a saved Member placement (an ordinary item it made) to `(owner, key)`
     /// before the row arrives: Spawn returns it instead of making a card.
     pub fn bind_member(&mut self, owner: ItemId, key: u64, item: ItemId) {
-        // A card is its owner's: no drawn Area keeps it as a body of its own (DS-130).
         self.area_body_leave_item(item);
         self.cards.owner_of.insert(item, owner);
         self.refresh_family_capture(item);
-        if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.key == key)) {
+        if let Some(c) = self
+            .cards
+            .owners
+            .get_mut(&owner)
+            .and_then(|o| o.cards.iter_mut().find(|c| c.key == key))
+        {
             c.item = item;
             c.member = true;
             self.cards.owner_of.insert(item, owner);
@@ -1103,7 +1493,6 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
     /// whole. A side is kept while its card keeps a point.
     pub fn set_card_anchors(&mut self, owner: ItemId, points: &[lince_wire::CardPoint]) {
-        // An owner is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         o.points = points.iter().map(|p| (p.key, (p.at, p.colour))).collect();
@@ -1114,39 +1503,59 @@ impl<H: Host> Stage<H> {
 
     /// Whether `row` is a card of an owner whose cards rest beside its points.
     pub(crate) fn is_anchored_card(&self, row: Row) -> bool {
-        let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
+        let Some(crate::shell::placements::ContentRef::Native(item)) =
+            self.shell.placements.content.get(row as usize).copied()
+        else {
             return false;
         };
-        self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
+        self.cards
+            .owner_of
+            .get(&item)
+            .and_then(|o| self.cards.owners.get(o))
+            .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
     }
 
     /// The user dropped `row` (a move's end): an anchored card rests from now on on the side of
     /// its point it was dropped on, and its owner's cards take their places again. Nothing is
     /// saved and it is no member (TC42, TC46).
     pub(crate) fn card_dropped(&mut self, row: Row) {
-        let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
+        let Some(crate::shell::placements::ContentRef::Native(item)) =
+            self.shell.placements.content.get(row as usize).copied()
+        else {
             return;
         };
         let Some(&owner) = self.cards.owner_of.get(&item) else {
             return;
         };
-        let Some(Arrangement::Anchored(layout)) = self.cards.owners.get(&owner).map(|o| o.arrangement.clone()) else {
+        let Some(Arrangement::Anchored(layout)) =
+            self.cards.owners.get(&owner).map(|o| o.arrangement.clone())
+        else {
             return;
         };
-        let (Some((tl, s)), Some(o)) = (self.owner_frame(owner), self.cards.owners.get(&owner)) else {
+        let (Some((tl, s)), Some(o)) = (self.owner_frame(owner), self.cards.owners.get(&owner))
+        else {
             return;
         };
         let Some(key) = o.cards.iter().find(|c| c.item == item).map(|c| c.key) else {
             return;
         };
         if let Some(&(at, _)) = o.points.get(&key) {
-            let xf = if layout.node == 0 { None } else { self.nodes.composed(layout.node) };
-            let at = xf.as_ref().map_or(at, |x| crate::scene::nodes::apply(x, at));
+            let xf = if layout.node == 0 {
+                None
+            } else {
+                self.nodes.composed(layout.node)
+            };
+            let at = xf
+                .as_ref()
+                .map_or(at, |x| crate::scene::nodes::apply(x, at));
             let p = self.shell.placements.resolved[row as usize].pos;
-            // From the point to where the card lies, in the owner's space, then in the node's (the
-            // transpose turns a direction back through a turn and a uniform scale).
-            let d = [((p[0] - tl[0]) / s) as f32 - at[0], ((p[1] - tl[1]) / s) as f32 - at[1]];
-            let d = xf.as_ref().map_or(d, |x| [x[0] * d[0] + x[1] * d[1], x[2] * d[0] + x[3] * d[1]]);
+            let d = [
+                ((p[0] - tl[0]) / s) as f32 - at[0],
+                ((p[1] - tl[1]) / s) as f32 - at[1],
+            ];
+            let d = xf.as_ref().map_or(d, |x| {
+                [x[0] * d[0] + x[1] * d[1], x[2] * d[0] + x[3] * d[1]]
+            });
             let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
             if l > 1e-3
                 && let Some(o) = self.cards.owners.get_mut(&owner)
@@ -1160,8 +1569,12 @@ impl<H: Host> Stage<H> {
     /// Something of `item`'s inner nodes changed: when it is an owner whose cards rest beside
     /// points of one of its nodes, they follow the node. One map lookup for any other item.
     pub(crate) fn anchors_follow(&mut self, item: ItemId) {
-        if self.cards.owners.get(&item).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(l) if l.node != 0)) {
-            // The node carries its cards: they go with it, a sliding one's slide too (DS-122).
+        if self
+            .cards
+            .owners
+            .get(&item)
+            .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(l) if l.node != 0))
+        {
             let was = std::mem::replace(&mut self.shell.slides.riding, true);
             self.place_cards(item);
             self.shell.slides.riding = was;
@@ -1171,9 +1584,13 @@ impl<H: Host> Stage<H> {
     /// `item` moves under the pointer: when its cards rest beside its points, they move with it
     /// in the same turn (a few dozen cards at most). One map lookup for any other item.
     pub(crate) fn anchors_ride(&mut self, item: ItemId) {
-        // What is inside a container goes with it (DS-123).
         self.layout_ride(item);
-        if self.cards.owners.get(&item).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_))) {
+        if self
+            .cards
+            .owners
+            .get(&item)
+            .is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
+        {
             let was = std::mem::replace(&mut self.shell.slides.riding, true);
             self.place_cards(item);
             self.shell.slides.riding = was;
@@ -1187,21 +1604,34 @@ impl<H: Host> Stage<H> {
     fn place_anchored(&mut self, owner: ItemId, layout: lince_wire::AnchoredLayout) {
         use crate::scene::nodes::apply;
         use crate::stage::input::Grab;
-        let (Some((tl, s)), Some(owner_row)) = (self.owner_frame(owner), self.item_row(owner)) else {
+        let (Some((tl, s)), Some(owner_row)) = (self.owner_frame(owner), self.item_row(owner))
+        else {
             return;
         };
         let ws = self.shell.placements.workspace[owner_row as usize];
-        let xf = if layout.node == 0 { None } else { self.nodes.composed(layout.node) };
+        let xf = if layout.node == 0 {
+            None
+        } else {
+            self.nodes.composed(layout.node)
+        };
         let to_owner = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
-        let turned = |v: [f32; 2]| xf.as_ref().map_or(v, |x| [x[0] * v[0] + x[2] * v[1], x[1] * v[0] + x[3] * v[1]]);
-        let k = xf.as_ref().map_or(1.0, |x| (x[0] * x[0] + x[1] * x[1]).sqrt());
+        let turned = |v: [f32; 2]| {
+            xf.as_ref().map_or(v, |x| {
+                [x[0] * v[0] + x[2] * v[1], x[1] * v[0] + x[3] * v[1]]
+            })
+        };
+        let k = xf
+            .as_ref()
+            .map_or(1.0, |x| (x[0] * x[0] + x[1] * x[1]).sqrt());
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
-        let mut cards: Vec<(u64, ItemId, [f32; 2])> = o.cards.iter().map(|c| (c.key, c.item, c.card.size)).collect();
+        let mut cards: Vec<(u64, ItemId, [f32; 2])> = o
+            .cards
+            .iter()
+            .map(|c| (c.key, c.item, c.card.size))
+            .collect();
         cards.sort_unstable_by_key(|c| c.0);
-        // The cards that have a point (item, size, point in the owner's space, colour), and the
-        // ones that have none.
         let mut with: Vec<(ItemId, [f32; 2], [f32; 2], u32)> = Vec::new();
         let mut without: Vec<ItemId> = Vec::new();
         let mut list: Vec<AnchoredCard> = Vec::new();
@@ -1209,13 +1639,23 @@ impl<H: Host> Stage<H> {
             match o.points.get(&key) {
                 Some(&(at, colour)) => {
                     let at = to_owner(at);
-                    list.push(AnchoredCard { at, size, side: o.sides.get(&key).map(|&d| turned(d)) });
+                    list.push(AnchoredCard {
+                        at,
+                        size,
+                        side: o.sides.get(&key).map(|&d| turned(d)),
+                    });
                     with.push((item, size, at, colour));
                 }
                 None => without.push(item),
             }
         }
-        let rule = AnchoredRule { centre: to_owner(layout.centre), radius: layout.radius * k, clearance: layout.clearance, reach: layout.reach, gap: layout.gap };
+        let rule = AnchoredRule {
+            centre: to_owner(layout.centre),
+            radius: layout.radius * k,
+            clearance: layout.clearance,
+            reach: layout.reach,
+            gap: layout.gap,
+        };
         let centres = anchored(&rule, &list);
         let world = |p: [f32; 2]| [tl[0] + f64::from(p[0]) * s, tl[1] + f64::from(p[1]) * s];
         for item in without {
@@ -1228,9 +1668,9 @@ impl<H: Host> Stage<H> {
             let Some(row) = self.item_row(item) else {
                 continue;
             };
-            // A card that was hidden appears at its place; one in view slides there when the
-            // layout says so, unless its owner is carrying it (DS-122).
-            let appears = self.shell.placements.flags[row as usize] & crate::shell::placements::pl_flags::HIDDEN != 0;
+            let appears = self.shell.placements.flags[row as usize]
+                & crate::shell::placements::pl_flags::HIDDEN
+                != 0;
             self.set_hidden(row, false);
             let h = self.shell.placements.half_ext[row as usize];
             if (2.0 * h[0] - size[0]).abs() > 0.01 || (2.0 * h[1] - size[1]).abs() > 0.01 {
@@ -1252,18 +1692,34 @@ impl<H: Host> Stage<H> {
             if let Some(style) = layout.string
                 && let Some(point) = self.string_row(owner, ws, n, world(at))
             {
-                edges.push(crate::shell::EdgeRec { a: point, b: row, style, colour, flags: 0 });
+                edges.push(crate::shell::EdgeRec {
+                    a: point,
+                    b: row,
+                    style,
+                    colour,
+                    flags: 0,
+                });
             }
         }
-        // The strings: one edge per card with a point; the ends no longer used hide. Moved ends
-        // damaged their strings themselves; a string that comes or goes redraws the workspace.
         let used = edges.len();
-        let spare: Vec<Row> = self.cards.owners.get(&owner).map_or(Vec::new(), |o| o.strings.iter().skip(used).copied().collect());
-        let had = self.shell.workspaces.get(ws as usize).and_then(|w| w.edge_sets.iter().find(|(k, _)| *k == Some(Self::strings_key(owner)))).map_or(0, |(_, e)| e.len());
+        let spare: Vec<Row> = self.cards.owners.get(&owner).map_or(Vec::new(), |o| {
+            o.strings.iter().skip(used).copied().collect()
+        });
+        let had = self
+            .shell
+            .workspaces
+            .get(ws as usize)
+            .and_then(|w| {
+                w.edge_sets
+                    .iter()
+                    .find(|(k, _)| *k == Some(Self::strings_key(owner)))
+            })
+            .map_or(0, |(_, e)| e.len());
         for row in spare {
             self.set_hidden(row, true);
         }
-        self.shell.set_edge_set(ws, Some(Self::strings_key(owner)), edges);
+        self.shell
+            .set_edge_set(ws, Some(Self::strings_key(owner)), edges);
         if had != used {
             self.damage_workspace(ws);
         }
@@ -1278,16 +1734,33 @@ impl<H: Host> Stage<H> {
                 self.set_hidden(row, false);
                 let at = self.shell.placements.resolved[row as usize].pos;
                 if at[0] != p[0] || at[1] != p[1] {
-                    // The string where it was and where it is now.
-                    super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+                    super::compose::damage_edges_in(
+                        &self.shell,
+                        &mut self.outputs,
+                        row,
+                        self.edge_width,
+                    );
                     self.move_row(row, p[0], p[1]);
-                    super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+                    super::compose::damage_edges_in(
+                        &self.shell,
+                        &mut self.outputs,
+                        row,
+                        self.edge_width,
+                    );
                 }
                 row
             }
             None => {
-                let row = self.shell.add_placement(ws, Pose::flat(p[0], p[1]), [0.0, 0.0, 0.0], 0, Authority::Authored)?;
-                self.tables.roots.write(row, self.shell.placements.root(row));
+                let row = self.shell.add_placement(
+                    ws,
+                    Pose::flat(p[0], p[1]),
+                    [0.0, 0.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )?;
+                self.tables
+                    .roots
+                    .write(row, self.shell.placements.root(row));
                 self.cards.owners.get_mut(&owner)?.strings.push(row);
                 row
             }
@@ -1301,17 +1774,25 @@ impl<H: Host> Stage<H> {
             return;
         };
         let ws = self.shell.placements.workspace[first as usize];
-        self.shell.set_edge_set(ws, Some(Self::strings_key(owner)), Vec::new());
+        self.shell
+            .set_edge_set(ws, Some(Self::strings_key(owner)), Vec::new());
         self.damage_workspace(ws);
         for row in rows {
             self.shell.free_row(row);
-            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
         }
     }
 
     pub(crate) fn is_layout_result(&self, owner: ItemId, item: ItemId) -> bool {
-        self.cards.owner_of.get(&item) == Some(&owner) && self.cards.owners.get(&owner).is_some_and(|o|
-            matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. }) && o.layout_rows.contains(&item))
+        self.cards.owner_of.get(&item) == Some(&owner)
+            && self.cards.owners.get(&owner).is_some_and(|o| {
+                matches!(
+                    o.arrangement,
+                    Arrangement::Container(_) | Arrangement::Plane { .. }
+                ) && o.layout_rows.contains(&item)
+            })
     }
 
     /// A card leaving a scrolled column is picked up at its visible pose.
@@ -1319,16 +1800,28 @@ impl<H: Host> Stage<H> {
     pub(crate) fn lift_result_rows(&mut self, row: Row) {
         let mut owners = std::collections::BTreeSet::new();
         let mut reserved = None;
-        let rows = std::iter::once(row).chain(self.seat.moving.iter().map(|r| r.0))
+        let rows = std::iter::once(row)
+            .chain(self.seat.moving.iter().map(|r| r.0))
             .chain(self.seat.resizing.iter().map(|r| r.0));
         for row in rows {
-            let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else { continue };
-            let Some(&owner) = self.cards.owner_of.get(&item) else { continue };
-            if !self.cards.owners.get(&owner).is_some_and(|o| matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. })) { continue; }
+            let Some(crate::shell::placements::ContentRef::Native(item)) =
+                self.shell.placements.content.get(row as usize).copied()
+            else {
+                continue;
+            };
+            let Some(&owner) = self.cards.owner_of.get(&item) else {
+                continue;
+            };
+            if !self.cards.owners.get(&owner).is_some_and(|o| {
+                matches!(
+                    o.arrangement,
+                    Arrangement::Container(_) | Arrangement::Plane { .. }
+                )
+            }) {
+                continue;
+            }
             if let Some(offset) = self.layout_result_offset(owner, item) {
                 if self.holds_kanban_layout(item) {
-                    // The column keeps its spacing and scroll range. Only the
-                    // drawn placement and its clip follow the spatial pointer.
                     reserved = Some(item);
                     continue;
                 }
@@ -1336,13 +1829,18 @@ impl<H: Host> Stage<H> {
                 owners.insert(owner);
             }
         }
-        for owner in owners { self.place_cards(owner); }
-        if let Some(item) = reserved { self.layout_clips(item); }
+        for owner in owners {
+            self.place_cards(owner);
+        }
+        if let Some(item) = reserved {
+            self.layout_clips(item);
+        }
     }
 
     pub(crate) fn drop_result_rows(&mut self) {
         let rows = std::mem::take(&mut self.cards.lifted_layout_rows);
-        let owners: std::collections::BTreeSet<_> = rows.values().map(|(owner, _)| *owner).collect();
+        let owners: std::collections::BTreeSet<_> =
+            rows.values().map(|(owner, _)| *owner).collect();
         for owner in owners {
             self.place_cards(owner);
             self.restore_free_result_offsets(owner, &rows);
@@ -1356,30 +1854,42 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
-        if matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. }) {
-            if self.layout_reflowing() { return; }
-            let mut order: Vec<_> = o.cards.iter()
+        if matches!(
+            o.arrangement,
+            Arrangement::Container(_) | Arrangement::Plane { .. }
+        ) {
+            if self.layout_reflowing() {
+                return;
+            }
+            let mut order: Vec<_> = o
+                .cards
+                .iter()
                 .filter(|c| !c.member && !self.cards.lifted_layout_rows.contains_key(&c.item))
-                .map(|c| (c.card.order, c.key, c.item)).collect();
+                .map(|c| (c.card.order, c.key, c.item))
+                .collect();
             order.sort_unstable();
             let rows: Vec<_> = order.into_iter().map(|(_, _, item)| item).collect();
             if rows != o.layout_rows {
-                let o = self.cards.owners.get_mut(&owner).expect("the owner of these rows");
+                let o = self
+                    .cards
+                    .owners
+                    .get_mut(&owner)
+                    .expect("the owner of these rows");
                 let previous = std::mem::replace(&mut o.layout_rows, rows.clone());
                 self.layout_result_rows(owner, &previous, &rows);
             }
             return;
         }
-        // Cards beside the owner's points have their own rule (DS-93).
         if let Arrangement::Anchored(layout) = o.arrangement {
             self.place_anchored(owner, layout);
             return;
         }
-        // Members keep where the user left them; derived cards fill the arrangement — the
-        // owner's box, or each card's Area's rectangle (DS-57), one arrangement per Area.
         let mut parts: Vec<(Option<AreaId>, [f32; 2], Vec<&CardRec>)> = Vec::new();
         for c in o.cards.iter().filter(|c| !c.member) {
-            let (key, origin) = match c.area.and_then(|a| o.areas.iter().find(|(_, id, _)| *id == a)) {
+            let (key, origin) = match c
+                .area
+                .and_then(|a| o.areas.iter().find(|(_, id, _)| *id == a))
+            {
                 Some((_, id, def)) => (Some(*id), [def.rect[0], def.rect[1]]),
                 None => (None, [0.0, 0.0]),
             };
@@ -1390,21 +1900,29 @@ impl<H: Host> Stage<H> {
         }
         let mut targets: Vec<(ItemId, [f32; 2], [f32; 2])> = Vec::new();
         for (_, origin, cards) in &parts {
-            let slots = arrange(&o.arrangement, &cards.iter().map(|c| c.card).collect::<Vec<Card>>());
+            let slots = arrange(
+                &o.arrangement,
+                &cards.iter().map(|c| c.card).collect::<Vec<Card>>(),
+            );
             for (c, slot) in cards.iter().zip(slots) {
                 if let Some(slot) = slot {
-                    targets.push((c.item, [origin[0] + slot.centre[0], origin[1] + slot.centre[1]], slot.size));
+                    targets.push((
+                        c.item,
+                        [origin[0] + slot.centre[0], origin[1] + slot.centre[1]],
+                        slot.size,
+                    ));
                 }
             }
         }
-        // The owner's space: its box's top-left corner, at its scale (owners are not rotated).
         let pl = &self.shell.placements;
         let p = pl.resolved[owner_row as usize];
         let h = pl.half_ext[owner_row as usize];
         let s = p.scale as f64;
         let tl = [p.pos[0] - h[0] as f64 * s, p.pos[1] - h[1] as f64 * s];
         for (item, centre, size) in targets {
-            if self.holds_kanban_plane(item) { continue; }
+            if self.holds_kanban_plane(item) {
+                continue;
+            }
             let Some(row) = self.item_row(item) else {
                 continue;
             };
@@ -1412,7 +1930,11 @@ impl<H: Host> Stage<H> {
             if (cur[0] * 2.0 - size[0]).abs() > 0.01 || (cur[1] * 2.0 - size[1]).abs() > 0.01 {
                 self.resize_item(item, size);
             }
-            self.move_item(item, tl[0] + centre[0] as f64 * s, tl[1] + centre[1] as f64 * s);
+            self.move_item(
+                item,
+                tl[0] + centre[0] as f64 * s,
+                tl[1] + centre[1] as f64 * s,
+            );
         }
     }
 }

@@ -1,16 +1,24 @@
 //! What every board test shares: a headless Content over the stage double, the Program's field
 //! catalogue, and helpers that feed the store as the backend would.
 
-#![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
+#![allow(
+    dead_code,
+    reason = "each test binary uses a different part of the helpers"
+)]
 
-use lince_content::bus::{Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Row, Snapshot, Value};
-use lince_content::harness::{headless_content, StageDouble};
-use lince_content::text::face_from_bytes;
 use lince_boards::Boards;
+use lince_content::bus::{
+    Body, Delta, Envelope, FieldCatalogue, ListOp, Patch, Receipt, Row, Snapshot, Value,
+};
+use lince_content::harness::{StageDouble, headless_content};
+use lince_content::text::face_from_bytes;
 use smallvec::SmallVec;
 use std::sync::Arc;
 
-pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+pub const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 /// The Program's interim field numbering (`crates/interface/src/fields.rs`), and the boards' fields (`lince_boards::FIELDS`) numbered after them.
 pub const FIELDS: [(&str, u32); 53] = [
@@ -74,7 +82,11 @@ pub fn catalogue() -> FieldCatalogue {
 }
 
 pub fn field(name: &str) -> u32 {
-    FIELDS.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).expect("a known field")
+    FIELDS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, id)| *id)
+        .expect("a known field")
 }
 
 /// A stage double over one 1920 × 1080 output, with the catalogue and the boards installed.
@@ -90,38 +102,94 @@ pub fn setup() -> (StageDouble, Boards) {
 
 /// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
-    let mut v: SmallVec<[(u32, Value); 8]> = values.iter().map(|(n, x)| (field(n), x.clone())).collect();
+    let mut v: SmallVec<[(u32, Value); 8]> =
+        values.iter().map(|(n, x)| (field(n), x.clone())).collect();
     v.sort_by_key(|x| x.0);
-    Row { key: record, record, rev: 1, values: v }
+    Row {
+        key: record,
+        record,
+        rev: 1,
+        values: v,
+    }
 }
 
 /// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Snapshot(Box::new(Snapshot { sub, rev, total: n, keys: Arc::from(keys), window: 0..n, rows: Arc::from(rows) })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub,
+            rev,
+            total: n,
+            keys: Arc::from(keys),
+            window: 0..n,
+            rows: Arc::from(rows),
+        })),
+    });
 }
 
 /// A change of one field of one Record, as a delta of subscription `sub` from `base` to the next
 /// revision.
-pub fn patch(d: &mut StageDouble, sub: u32, base: u64, total: u32, record: u64, name: &str, value: Value) {
+pub fn patch(
+    d: &mut StageDouble,
+    sub: u32,
+    base: u64,
+    total: u32,
+    record: u64,
+    name: &str,
+    value: Value,
+) {
     let rev = base + 1;
-    let p = Patch { record, rev, field: field(name), value };
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: SmallVec::new(), patches: smallvec::smallvec![p] })) });
+    let p = Patch {
+        record,
+        rev,
+        field: field(name),
+        value,
+    };
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: SmallVec::new(),
+            patches: smallvec::smallvec![p],
+        })),
+    });
 }
 
 /// Membership operations of subscription `sub` from `base` to `rev`.
 pub fn ops(d: &mut StageDouble, sub: u32, base: u64, rev: u64, total: u32, list: Vec<ListOp>) {
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Delta(Box::new(Delta { sub, base, rev, total, list: list.into_iter().collect(), patches: SmallVec::new() })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Delta(Box::new(Delta {
+            sub,
+            base,
+            rev,
+            total,
+            list: list.into_iter().collect(),
+            patches: SmallVec::new(),
+        })),
+    });
 }
 
 /// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
-        None => Ok(lince_content::bus::MutationOk { record_rev: stamp, warnings: Vec::new(), created: None }),
+        None => Ok(lince_content::bus::MutationOk {
+            record_rev: stamp,
+            warnings: Vec::new(),
+            created: None,
+        }),
         Some(r) => Err(Arc::from(r)),
     };
-    d.c.bus.push_back(Envelope { stamp, body: Body::Receipt(Receipt::Mutation { id, result }) });
+    d.c.bus.push_back(Envelope {
+        stamp,
+        body: Body::Receipt(Receipt::Mutation { id, result }),
+    });
 }
 
 /// Computations run while Content handles what is queued, to rest.

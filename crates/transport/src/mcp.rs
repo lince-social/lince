@@ -141,7 +141,6 @@ async fn authorize(
     };
     let supplied = supplied.as_bytes();
     let expected = access.authorization.0.as_bytes();
-    // Compare every byte for equal-length headers, regardless of where they differ.
     if authorization.next().is_some()
         || supplied.len() != expected.len()
         || supplied

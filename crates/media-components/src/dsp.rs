@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: enum Distortion, struct Effects.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use serde::{Deserialize, Serialize};
 

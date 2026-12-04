@@ -39,7 +39,13 @@ fn candidates(env: Option<PathBuf>, exe: Option<&Path>) -> Vec<PathBuf> {
     if let Some(prefix) = exe.and_then(Path::parent).and_then(Path::parent) {
         out.push(prefix.join("share/lince/fonts").join(FILE));
     }
-    out.push(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts")).join(FILE));
+    out.push(
+        Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../institute/assets/fonts"
+        ))
+        .join(FILE),
+    );
     out
 }
 
@@ -50,7 +56,10 @@ fn read(path: &Path) -> Result<Face, String> {
         return Err("not a file".into());
     }
     if meta.len() > MAX_BYTES {
-        return Err(format!("{} bytes: more than a font file's {MAX_BYTES}", meta.len()));
+        return Err(format!(
+            "{} bytes: more than a font file's {MAX_BYTES}",
+            meta.len()
+        ));
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     face_from_bytes(Arc::new(bytes), 0)
@@ -76,10 +85,15 @@ fn load_from(paths: &[PathBuf]) -> Result<Face, String> {
 /// Reads the face: Content's loader, run once on a worker.
 fn load() -> Option<Face> {
     let exe = std::env::current_exe().ok();
-    match load_from(&candidates(std::env::var_os(ENV).map(PathBuf::from), exe.as_deref())) {
+    match load_from(&candidates(
+        std::env::var_os(ENV).map(PathBuf::from),
+        exe.as_deref(),
+    )) {
         Ok(face) => Some(face),
         Err(why) => {
-            eprintln!("lince-interface: the CJK face was not loaded, Han, Kana and Hangul text shows boxes ({why})");
+            eprintln!(
+                "lince-interface: the CJK face was not loaded, Han, Kana and Hangul text shows boxes ({why})"
+            );
             None
         }
     }
@@ -96,13 +110,26 @@ mod tests {
 
     #[test]
     fn the_variable_comes_first_then_the_installation_then_the_repository() {
-        let all = candidates(Some(PathBuf::from("/tmp/a.otf")), Some(Path::new("/opt/lince/bin/lince-interface")));
+        let all = candidates(
+            Some(PathBuf::from("/tmp/a.otf")),
+            Some(Path::new("/opt/lince/bin/lince-interface")),
+        );
         assert_eq!(all.len(), 3);
         assert_eq!(all[0], PathBuf::from("/tmp/a.otf"));
-        assert_eq!(all[1], PathBuf::from("/opt/lince/share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf"));
-        assert!(all[2].ends_with("institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf"));
-        // An empty variable and a program with no directory above it leave the repository.
-        assert_eq!(candidates(Some(PathBuf::new()), Some(Path::new("lince-interface"))).len(), 1);
+        assert_eq!(
+            all[1],
+            PathBuf::from(
+                "/opt/lince/share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf"
+            )
+        );
+        assert!(
+            all[2]
+                .ends_with("institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf")
+        );
+        assert_eq!(
+            candidates(Some(PathBuf::new()), Some(Path::new("lince-interface"))).len(),
+            1
+        );
     }
 
     #[test]
@@ -111,7 +138,10 @@ mod tests {
         assert!(read(&dir).is_err(), "a directory");
         let missing = dir.join("lince-interface-no-such-font.otf");
         let e = load_from(&[missing.clone(), dir.clone()]).expect_err("neither is a font");
-        assert!(e.contains(&missing.display().to_string()) && e.contains("; "), "{e}");
+        assert!(
+            e.contains(&missing.display().to_string()) && e.contains("; "),
+            "{e}"
+        );
     }
 
     #[test]

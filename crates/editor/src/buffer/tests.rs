@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn an_intermediate_truncated_disk_write_cannot_erase_unrelated_local_edits, fn
-//   a_bounded_window_keeps_complete_lines_editable, fn
-//   saving_invalidates_an_older_disk_comparison_even_without_further_typing, fn
-//   stale_background_comparisons_are_retried_without_losing_typing.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use super::*;
 

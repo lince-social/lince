@@ -18,9 +18,15 @@
 //! the next is ready is taken back and merged into it, so nothing that moved is lost and the
 //! settled snapshot always arrives (DECISIONS.md D-04).
 
-use lince_wire::{AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId, WorldSettings};
 use crate::world::{Outbox, Restart, Tuning, World, WorldCmd};
-use lince_wire::{DynamicsEnds, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, mailbox, merge_unread, now_ns, snapshot_slot};
+use lince_wire::{
+    AreaId, BatchId, DynCmd, DynContentEvent, DynEvent, Pose, Row, TICK_NS, Vel, WorldId,
+    WorldSettings,
+};
+use lince_wire::{
+    DynamicsEnds, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, mailbox,
+    merge_unread, now_ns, snapshot_slot,
+};
 use rustc_hash::FxHashMap;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -47,14 +53,23 @@ pub struct Links {
 
 impl std::fmt::Debug for Links {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Links").field("sources", &self.sources.len()).finish_non_exhaustive()
+        f.debug_struct("Links")
+            .field("sources", &self.sources.len())
+            .finish_non_exhaustive()
     }
 }
 
 impl Links {
     /// The rings of `lince_wire::channels()`.
     pub fn from_wire(ends: DynamicsEnds) -> Links {
-        Links { wake: ends.wake, sources: vec![ends.cmd_rx, ends.content_rx], stage: Some(ends.evt_tx), content: Some(ends.content_tx), snapshots: ends.snapshots, stats: None }
+        Links {
+            wake: ends.wake,
+            sources: vec![ends.cmd_rx, ends.content_rx],
+            stage: Some(ends.evt_tx),
+            content: Some(ends.content_tx),
+            snapshots: ends.snapshots,
+            stats: None,
+        }
     }
 }
 
@@ -78,8 +93,20 @@ pub fn local_links() -> (Links, LocalEnds) {
     let (content_tx, content) = mailbox(LOCAL_RING, None);
     let (publisher, snapshots) = snapshot_slot();
     (
-        Links { wake, sources: vec![rx], stage: Some(stage_tx), content: Some(content_tx), snapshots: publisher, stats: None },
-        LocalEnds { cmd, stage, content, snapshots },
+        Links {
+            wake,
+            sources: vec![rx],
+            stage: Some(stage_tx),
+            content: Some(content_tx),
+            snapshots: publisher,
+            stats: None,
+        },
+        LocalEnds {
+            cmd,
+            stage,
+            content,
+            snapshots,
+        },
     )
 }
 
@@ -129,7 +156,10 @@ pub struct Report {
 
 /// Starts the thread.
 pub fn spawn(config: Config, links: Links) -> std::thread::JoinHandle<Report> {
-    std::thread::Builder::new().name("dynamics".into()).spawn(move || run(config, links)).expect("spawn the dynamics thread")
+    std::thread::Builder::new()
+        .name("dynamics".into())
+        .spawn(move || run(config, links))
+        .expect("spawn the dynamics thread")
 }
 
 struct Slot {
@@ -181,8 +211,16 @@ impl SlotTrace {
         for (k, n) in &self.commands {
             cmds.push_str(&format!(" {k}={n}"));
         }
-        let heats: Vec<String> = world.heats().map(|(a, h, n)| format!("{a}:{h:.3}/{n}")).collect();
-        let seen = world.seen().map_or(String::new(), |s| format!(" deep={} deepest={:.1} fastest={:.1} restless={}", s.deep, s.deepest, s.fastest, s.restless));
+        let heats: Vec<String> = world
+            .heats()
+            .map(|(a, h, n)| format!("{a}:{h:.3}/{n}"))
+            .collect();
+        let seen = world.seen().map_or(String::new(), |s| {
+            format!(
+                " deep={} deepest={:.1} fastest={:.1} restless={}",
+                s.deep, s.deepest, s.fastest, s.restless
+            )
+        });
         eprintln!(
             "dynamics-trace world={id} {what} wall={:.2}s since-wake={:.2}s tick={} sim={:.2}s steps={} step-mean={:.3}ms step-max={:.3}ms apply-max={:.3}ms late={} heat=[{}] awake={} contacts={}{seen} restarts:{} commands:{}",
             now_ns.saturating_sub(base) as f64 / 1e9,
@@ -190,7 +228,11 @@ impl SlotTrace {
             world.tick(),
             world.tick() as f64 * TICK_NS as f64 / 1e9,
             self.steps,
-            if self.steps > 0 { self.step_ns as f64 / self.steps as f64 / 1e6 } else { 0.0 },
+            if self.steps > 0 {
+                self.step_ns as f64 / self.steps as f64 / 1e6
+            } else {
+                0.0
+            },
             self.step_ns_max as f64 / 1e6,
             self.apply_ns_max as f64 / 1e6,
             self.late,
@@ -198,7 +240,11 @@ impl SlotTrace {
             world.stats().awake,
             world.contact_count(),
             if causes.is_empty() { " none" } else { &causes },
-            if cmds.is_empty() { " none".to_string() } else { cmds },
+            if cmds.is_empty() {
+                " none".to_string()
+            } else {
+                cmds
+            },
         );
         self.steps = 0;
         self.step_ns = 0;
@@ -242,11 +288,31 @@ impl Router {
     fn route(&mut self, cmd: DynCmd) -> bool {
         match cmd {
             DynCmd::Stop => return true,
-            DynCmd::Wake => self.worlds.values_mut().for_each(|s| s.inbox.push(WorldCmd::Wake)),
-            DynCmd::Settle => self.worlds.values_mut().for_each(|s| s.inbox.push(WorldCmd::Settle)),
+            DynCmd::Wake => self
+                .worlds
+                .values_mut()
+                .for_each(|s| s.inbox.push(WorldCmd::Wake)),
+            DynCmd::Settle => self
+                .worlds
+                .values_mut()
+                .for_each(|s| s.inbox.push(WorldCmd::Settle)),
             DynCmd::Hold { row, target } => self.by_row(row, WorldCmd::Hold { row, target }),
-            DynCmd::Release { row } => self.by_row(row, WorldCmd::Release { row, vel: None, cancel: false }),
-            DynCmd::Cancel { row } => self.by_row(row, WorldCmd::Release { row, vel: None, cancel: true }),
+            DynCmd::Release { row } => self.by_row(
+                row,
+                WorldCmd::Release {
+                    row,
+                    vel: None,
+                    cancel: false,
+                },
+            ),
+            DynCmd::Cancel { row } => self.by_row(
+                row,
+                WorldCmd::Release {
+                    row,
+                    vel: None,
+                    cancel: true,
+                },
+            ),
             DynCmd::World { world, settings } => match self.worlds.get_mut(&world) {
                 Some(s) => s.inbox.push(WorldCmd::Settings(settings)),
                 None => {
@@ -255,7 +321,19 @@ impl Router {
                     if let Some(t) = self.tuning {
                         w.set_tuning(t);
                     }
-                    self.worlds.insert(world, Slot { world: w, settings, inbox: Vec::new(), awake: false, next_t: 0, label: 0, last_step_ns: 0, trace: SlotTrace::default() });
+                    self.worlds.insert(
+                        world,
+                        Slot {
+                            world: w,
+                            settings,
+                            inbox: Vec::new(),
+                            awake: false,
+                            next_t: 0,
+                            label: 0,
+                            last_step_ns: 0,
+                            trace: SlotTrace::default(),
+                        },
+                    );
                 }
             },
             DynCmd::DropWorld { world } => {
@@ -283,7 +361,12 @@ impl Router {
                     self.push(Some(world), WorldCmd::SetArea { area, spec });
                 }
             }
-            DynCmd::SetCardPlane { world, area, frame, spec } => {
+            DynCmd::SetCardPlane {
+                world,
+                area,
+                frame,
+                spec,
+            } => {
                 if self.worlds.contains_key(&world) {
                     self.area_world.insert(area, world);
                     self.push(Some(world), WorldCmd::SetCardPlane { area, frame, spec });
@@ -293,40 +376,67 @@ impl Router {
                 let w = self.area_world.remove(&area);
                 self.push(w, WorldCmd::RemoveArea { area });
             }
-            DynCmd::PlanarDrop { world, drop } => self.push(Some(world), WorldCmd::PlanarDrop(drop)),
-            DynCmd::SetRules { world, area, rules } => self.push(Some(world), WorldCmd::SetRules { area, rules }),
-            DynCmd::SetLinks { world, links } => self.push(Some(world), WorldCmd::SetLinks { links }),
-            DynCmd::SettleBatch { world, batch, bodies, ticks } => {
+            DynCmd::PlanarDrop { world, drop } => {
+                self.push(Some(world), WorldCmd::PlanarDrop(drop))
+            }
+            DynCmd::SetRules { world, area, rules } => {
+                self.push(Some(world), WorldCmd::SetRules { area, rules })
+            }
+            DynCmd::SetLinks { world, links } => {
+                self.push(Some(world), WorldCmd::SetLinks { links })
+            }
+            DynCmd::SettleBatch {
+                world,
+                batch,
+                bodies,
+                ticks,
+            } => {
                 if self.worlds.contains_key(&world) {
                     self.batch_world.insert(batch, world);
                     for (row, _) in &bodies {
                         self.row_world.insert(*row, world);
                     }
-                    self.push(Some(world), WorldCmd::SettleBatch { batch, bodies, ticks });
+                    self.push(
+                        Some(world),
+                        WorldCmd::SettleBatch {
+                            batch,
+                            bodies,
+                            ticks,
+                        },
+                    );
                 }
             }
             DynCmd::CancelBatch { batch } => {
                 let w = self.batch_world.remove(&batch);
                 self.push(w, WorldCmd::CancelBatch { batch });
             }
-            DynCmd::Explain { row, query } => match self.row_world.get(&row).copied().filter(|w| self.worlds.contains_key(w)) {
+            DynCmd::Explain { row, query } => match self
+                .row_world
+                .get(&row)
+                .copied()
+                .filter(|w| self.worlds.contains_key(w))
+            {
                 Some(w) => self.push(Some(w), WorldCmd::Explain { row, query }),
                 None => self.unexplained.push((row, query)),
             },
-            DynCmd::Receipt { world, record, accepted } => self.push(Some(world), WorldCmd::Receipt { record, accepted }),
+            DynCmd::Receipt {
+                world,
+                record,
+                accepted,
+            } => self.push(Some(world), WorldCmd::Receipt { record, accepted }),
             DynCmd::Resume { area } => {
                 let w = self.area_world.get(&area).copied();
                 self.push(w, WorldCmd::Resume { area });
             }
-            DynCmd::SetStatic { world, id, shape } => self.push(Some(world), WorldCmd::SetStatic { id, shape }),
-            // Its world steps once, so a snapshot carries the forces even while everything rests.
+            DynCmd::SetStatic { world, id, shape } => {
+                self.push(Some(world), WorldCmd::SetStatic { id, shape })
+            }
             DynCmd::Watch { area } => {
                 self.watch = area;
                 self.watch_changed = true;
                 let w = area.and_then(|a| self.area_world.get(&a).copied());
                 self.push(w, WorldCmd::Wake);
             }
-            // A command this build does not know (wire's enum is non-exhaustive).
             _ => {}
         }
         false
@@ -352,20 +462,25 @@ fn run(config: Config, mut links: Links) -> Report {
         s.register();
     }
     let mut report = Report::default();
-    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning, unexplained: Vec::new(), watch: None, watch_changed: false };
-    // The watched Area's forces in the last snapshot published: a snapshot whose forces differ is
-    // published even when no pose changed.
+    let mut r = Router {
+        worlds: BTreeMap::new(),
+        row_world: FxHashMap::default(),
+        area_world: FxHashMap::default(),
+        batch_world: FxHashMap::default(),
+        record_log: config.record_log,
+        tuning: config.tuning,
+        unexplained: Vec::new(),
+        watch: None,
+        watch_changed: false,
+    };
     let mut sent_forces: Vec<(Row, [f32; 2])> = Vec::new();
     let mut out = Outbox::default();
     let mut rows: Vec<(Row, Pose, Vel)> = Vec::new();
     let mut scratch: Vec<(Row, Pose, Vel)> = Vec::new();
-    // Rows whose bodies a world dropped (`RemoveBody` applied from its inbox), told to the Stage as
-    // `DynEvent::Removed` after the next snapshot published once they went (shell's DS-67).
     let mut removed: Vec<Row> = Vec::new();
     let base = now_ns();
     let mut grid_tick: u64 = 0;
     let mut resting = true;
-    // `LINCE_DYNAMICS_TRACE`: a line per awake world each second, and one when it rests.
     let trace = std::env::var_os("LINCE_DYNAMICS_TRACE").is_some_and(|v| !v.is_empty() && v != "0");
     let mut trace_next = 0u64;
     loop {
@@ -375,7 +490,6 @@ fn run(config: Config, mut links: Links) -> Report {
         if let Some(t) = &mut links.content {
             t.flush();
         }
-        // Commands, ring by ring, each in order.
         let mut stop = false;
         for rx in &mut links.sources {
             while let Some(c) = rx.recv() {
@@ -386,16 +500,18 @@ fn run(config: Config, mut links: Links) -> Report {
             break;
         }
         for (row, query) in r.unexplained.drain(..) {
-            out.content.push(DynContentEvent::Influence { row, query, lines: Box::default() });
+            out.content.push(DynContentEvent::Influence {
+                row,
+                query,
+                lines: Box::default(),
+            });
         }
 
-        // Worlds.
         let now = now_ns();
         let mut stepped = false;
         let mut label = 0;
         for (id, slot) in r.worlds.iter_mut() {
             if !slot.world.settings().physics {
-                // No stepping: commands apply at once; membership follows moves.
                 for cmd in slot.inbox.drain(..) {
                     if trace {
                         slot.trace.command(cmd.kind());
@@ -471,7 +587,6 @@ fn run(config: Config, mut links: Links) -> Report {
             trace_next = now + 1_000_000_000;
         }
 
-        // One snapshot of everything that changed.
         if stepped {
             let settled = r.worlds.values().all(|s| !s.awake);
             rows.clear();
@@ -482,19 +597,22 @@ fn run(config: Config, mut links: Links) -> Report {
             }
             rows.sort_unstable_by_key(|e| e.0);
             let mut snap = links.snapshots.buffer();
-            // The buffer's own (empty) vector becomes the next tick's collection buffer.
             std::mem::swap(&mut snap.poses, &mut rows);
             if let Some(unread) = links.snapshots.reclaim_unread() {
                 report.reclaimed += 1;
                 let rw = &r.row_world;
-                merge_unread(&mut snap.poses, &unread.poses, |row| rw.contains_key(&row), &mut scratch);
+                merge_unread(
+                    &mut snap.poses,
+                    &unread.poses,
+                    |row| rw.contains_key(&row),
+                    &mut scratch,
+                );
                 links.snapshots.recycle(unread);
             }
             grid_tick = grid_tick.max(label.saturating_sub(base) / TICK_NS);
             snap.tick = grid_tick;
             snap.t_ns = label;
             snap.settled = settled;
-            // The watched Area's own forces at this tick (nothing computed while none is watched).
             snap.forces.clear();
             if let Some(a) = r.watch
                 && let Some(slot) = r.area_world.get(&a).and_then(|w| r.worlds.get(w))
@@ -507,7 +625,6 @@ fn run(config: Config, mut links: Links) -> Report {
             }
             let leaving_rest = resting && !settled;
             if settled && resting && snap.poses.is_empty() && !forces_new {
-                // Nothing changed and nothing moves: the reader already has the final state.
                 links.snapshots.recycle(snap);
             } else {
                 links.snapshots.publish(snap);
@@ -517,12 +634,10 @@ fn run(config: Config, mut links: Links) -> Report {
                     out.stage.insert(0, DynEvent::Awake);
                 }
             }
-            // The bodies dropped so far are in no snapshot from now on: the one just published (or
-            // recycled empty) was drained after their worlds dropped them, and an unread one was
-            // merged into it without rows no world holds. The Stage may give their rows back
-            // (shell's DS-67, made under main's one-off).
             if !removed.is_empty() {
-                out.stage.push(DynEvent::Removed { rows: std::mem::take(&mut removed).into() });
+                out.stage.push(DynEvent::Removed {
+                    rows: std::mem::take(&mut removed).into(),
+                });
             }
         }
         for e in out.stage.drain(..) {
@@ -539,12 +654,18 @@ fn run(config: Config, mut links: Links) -> Report {
             s.worked();
         }
 
-        // Batches, in slices of 8 steps, while the next tick is not due and no command waits.
         loop {
-            if !r.worlds.values().any(|s| s.world.has_batches()) || links.sources.iter().any(|rx| !rx.is_empty()) {
+            if !r.worlds.values().any(|s| s.world.has_batches())
+                || links.sources.iter().any(|rx| !rx.is_empty())
+            {
                 break;
             }
-            let next_due = r.worlds.values().filter(|s| s.awake).map(|s| s.next_t).min();
+            let next_due = r
+                .worlds
+                .values()
+                .filter(|s| s.awake)
+                .map(|s| s.next_t)
+                .min();
             if next_due.is_some_and(|t| now_ns() + BATCH_MARGIN_NS >= t) {
                 break;
             }
@@ -561,8 +682,12 @@ fn run(config: Config, mut links: Links) -> Report {
             }
         }
 
-        // Sleep until the next tick, or park.
-        let next_due = r.worlds.values().filter(|s| s.awake).map(|s| s.next_t).min();
+        let next_due = r
+            .worlds
+            .values()
+            .filter(|s| s.awake)
+            .map(|s| s.next_t)
+            .min();
         let batches_left = r.worlds.values().any(|s| s.world.has_batches());
         match next_due {
             Some(t) => {
@@ -575,9 +700,9 @@ fn run(config: Config, mut links: Links) -> Report {
             None => {
                 links.wake.arm();
                 if links.sources.iter().all(|rx| rx.is_empty()) {
-                    let spilled = links.stage.as_ref().is_some_and(|t| t.spilled() > 0) || links.content.as_ref().is_some_and(|t| t.spilled() > 0);
+                    let spilled = links.stage.as_ref().is_some_and(|t| t.spilled() > 0)
+                        || links.content.as_ref().is_some_and(|t| t.spilled() > 0);
                     if spilled {
-                        // An event waits for room: look again soon, but only while it waits.
                         std::thread::park_timeout(Duration::from_nanos(RETRY_NS));
                     } else {
                         std::thread::park();
@@ -597,7 +722,12 @@ fn run(config: Config, mut links: Links) -> Report {
         slot.world.all_poses(&mut poses);
         report.final_poses.push((*id, slot.world.tick(), poses));
         if config.record_log {
-            report.logs.push(WorldLog { world: *id, settings: slot.settings.clone(), log: slot.world.take_log(), final_tick: slot.world.tick() });
+            report.logs.push(WorldLog {
+                world: *id,
+                settings: slot.settings.clone(),
+                log: slot.world.take_log(),
+                final_tick: slot.world.tick(),
+            });
         }
     }
     report
@@ -630,7 +760,11 @@ mod tests {
     fn a_late_wake_catches_up_two_steps_unless_steps_run_long() {
         assert_eq!(catch_up_steps(0), 2);
         assert_eq!(catch_up_steps(TICK_NS / 4), 2);
-        assert_eq!(catch_up_steps(TICK_NS / 2 + 1), 1, "a step longer than half a tick");
+        assert_eq!(
+            catch_up_steps(TICK_NS / 2 + 1),
+            1,
+            "a step longer than half a tick"
+        );
         assert_eq!(catch_up_steps(3 * TICK_NS), 1);
     }
 
@@ -638,6 +772,9 @@ mod tests {
     fn the_grid() {
         assert_eq!(grid_at_or_after(1_000, 1_000), 1_000);
         assert_eq!(grid_at_or_after(1_000, 1_001), 1_000 + TICK_NS);
-        assert_eq!(grid_at_or_after(1_000, 1_000 + 3 * TICK_NS), 1_000 + 3 * TICK_NS);
+        assert_eq!(
+            grid_at_or_after(1_000, 1_000 + 3 * TICK_NS),
+            1_000 + 3 * TICK_NS
+        );
     }
 }

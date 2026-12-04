@@ -29,13 +29,24 @@ pub struct TitleShaper {
 
 impl std::fmt::Debug for TitleShaper {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TitleShaper").field("cached", &self.cache.len()).field("shaped", &self.shaped).finish_non_exhaustive()
+        f.debug_struct("TitleShaper")
+            .field("cached", &self.cache.len())
+            .field("shaped", &self.shaped)
+            .finish_non_exhaustive()
     }
 }
 
 impl TitleShaper {
     pub fn new(db: Arc<FontDb>) -> TitleShaper {
-        TitleShaper { db, shaper: None, line: ShapedLine::default(), cache: HashMap::new(), tick: 0, shaped: 0, late: false }
+        TitleShaper {
+            db,
+            shaper: None,
+            line: ShapedLine::default(),
+            cache: HashMap::new(),
+            tick: 0,
+            shaped: 0,
+            late: false,
+        }
     }
 
     /// Titles kept now.
@@ -47,14 +58,13 @@ impl TitleShaper {
     /// and width. From the cache when it was shaped before.
     pub fn shape(&mut self, req: &TitleReq) -> ShapedTitle {
         self.tick += 1;
-        // The late face came since the last title (one atomic load until then): the shaper takes
-        // it, and the titles kept that hold its characters are shaped again when asked for.
         if !self.late && self.db.late().is_some() {
             self.late = true;
             if let Some(shaper) = &mut self.shaper {
                 shaper.take_late();
             }
-            self.cache.retain(|key, _| !lince_wire::fonts::needs_late_face(&key.0));
+            self.cache
+                .retain(|key, _| !lince_wire::fonts::needs_late_face(&key.0));
         }
         let key = (req.text.clone(), req.face, req.size.to_bits());
         if let Some((title, used)) = self.cache.get_mut(&key) {
@@ -65,19 +75,44 @@ impl TitleShaper {
             Some(s) => s,
             None => match Shaper::new(self.db.clone()) {
                 Ok(s) => self.shaper.insert(s),
-                // No fonts to shape with: an empty title (the Stage draws the box alone).
-                Err(_) => return ShapedTitle { text: req.text.clone(), size: req.size, ..Default::default() },
+                Err(_) => {
+                    return ShapedTitle {
+                        text: req.text.clone(),
+                        size: req.size,
+                        ..Default::default()
+                    };
+                }
             },
         };
         shaper.shape_line(&req.text, req.face, req.size, &mut self.line);
-        let glyphs: Vec<TitleGlyph> = self.line.glyphs.iter().map(|g| TitleGlyph { face: g.face, gid: g.gid, x: g.x, y: g.y, bbox: glyph_bbox(&self.db, g.face, g.gid) }).collect();
+        let glyphs: Vec<TitleGlyph> = self
+            .line
+            .glyphs
+            .iter()
+            .map(|g| TitleGlyph {
+                face: g.face,
+                gid: g.gid,
+                x: g.x,
+                y: g.y,
+                bbox: glyph_bbox(&self.db, g.face, g.gid),
+            })
+            .collect();
         let mut upem: Vec<(FaceId, u16)> = Vec::new();
         for g in &glyphs {
             if !upem.iter().any(|u| u.0 == g.face) {
-                upem.push((g.face, self.db.face(g.face).map_or(1000, |f| f.units_per_em)));
+                upem.push((
+                    g.face,
+                    self.db.face(g.face).map_or(1000, |f| f.units_per_em),
+                ));
             }
         }
-        let title = ShapedTitle { text: req.text.clone(), size: req.size, glyphs, width: self.line.width, upem };
+        let title = ShapedTitle {
+            text: req.text.clone(),
+            size: req.size,
+            glyphs,
+            width: self.line.width,
+            upem,
+        };
         self.shaped += 1;
         if self.cache.len() >= TITLE_CACHE {
             self.evict();
@@ -101,7 +136,11 @@ mod tests {
     use crate::text::font::ui_font_db;
 
     fn req(text: &str, size: f32) -> TitleReq {
-        TitleReq { text: text.into(), face: 0, size }
+        TitleReq {
+            text: text.into(),
+            face: 0,
+            size,
+        }
     }
 
     #[test]
@@ -110,9 +149,21 @@ mod tests {
         let a = s.shape(&req("Groceries", 14.0));
         assert_eq!(a.glyphs.len(), 9, "{a:?}");
         assert!(a.width > 0.0);
-        assert!(a.glyphs.windows(2).all(|w| w[1].x > w[0].x), "pen positions advance along the line");
-        assert!(a.glyphs.iter().all(|g| g.bbox[2] > g.bbox[0] && g.bbox[3] > g.bbox[1]), "every letter has an outline");
-        assert_eq!(a.upem, vec![(0, 2000)], "the one face's units per em (Lato's)");
+        assert!(
+            a.glyphs.windows(2).all(|w| w[1].x > w[0].x),
+            "pen positions advance along the line"
+        );
+        assert!(
+            a.glyphs
+                .iter()
+                .all(|g| g.bbox[2] > g.bbox[0] && g.bbox[3] > g.bbox[1]),
+            "every letter has an outline"
+        );
+        assert_eq!(
+            a.upem,
+            vec![(0, 2000)],
+            "the one face's units per em (Lato's)"
+        );
         let b = s.shape(&req("Groceries", 14.0));
         assert_eq!((a, s.shaped), (b, 1), "shaped once, then from the cache");
         let c = s.shape(&req("Groceries", 20.0));
@@ -126,11 +177,14 @@ mod tests {
         let t0 = std::time::Instant::now();
         for i in 0..TITLE_CACHE + 500 {
             s.shape(&req(&format!("Card {i}"), 14.0));
-            // One title asked for all along stays.
             s.shape(&req("Kept", 14.0));
         }
         let per = t0.elapsed().as_secs_f64() * 1e6 / (TITLE_CACHE + 500) as f64;
-        eprintln!("{} titles shaped, {} kept, {per:.1} µs a title (debug build)", s.shaped, s.cached());
+        eprintln!(
+            "{} titles shaped, {} kept, {per:.1} µs a title (debug build)",
+            s.shaped,
+            s.cached()
+        );
         assert!(s.cached() <= TITLE_CACHE);
         let shaped = s.shaped;
         s.shape(&req("Kept", 14.0));

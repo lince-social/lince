@@ -6,13 +6,16 @@
 //! controller with `Camera3dCtl::Take`.
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
-use lince_stage::input::camera3d::{CameraInput, Camera3dCtl};
+use lince_stage::input::camera3d::{Camera3dCtl, CameraInput};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::shell::workspaces::WorkspacesCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{HitProbe, PadGesture, PointerCtl};
 use lince_wire::screen::command;
-use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ImeState, ItemUpdate, Mods, NodeRef, TabOut, Txn, UiEvent, button, hit_flags};
+use lince_wire::{
+    ContentEnds, CursorShape, HitMap, HitRegion, ImeState, ItemUpdate, Mods, NodeRef, TabOut, Txn,
+    UiEvent, button, hit_flags,
+};
 use lince_world::camera::Camera;
 use lince_world::math::DVec3;
 use lince_world::records::WorkspaceRecords;
@@ -53,10 +56,38 @@ fn start() -> (StageHandle, ContentEnds, u8, u8, u32) {
         let f = s.add_workspace();
         let v = s.add_view(0, c);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let card = s.add_item(c, Pose::flat(0.0, 0.0), [100.0, 50.0, 10.0], 0xFF30_3030, Authority::Authored).expect("card");
-        s.add_item(f, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF30_3030, Authority::Authored).expect("flat card");
+        let card = s
+            .add_item(
+                c,
+                Pose::flat(0.0, 0.0),
+                [100.0, 50.0, 10.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("card");
+        s.add_item(
+            f,
+            Pose::flat(0.0, 0.0),
+            [100.0, 50.0, 0.0],
+            0xFF30_3030,
+            Authority::Authored,
+        )
+        .expect("flat card");
         let world = s.world_install(c, WorkspaceRecords::default());
-        s.set_workspace_spatial(c, Some((world, Camera::from_yaw_pitch(DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 800.0 / 480.0))));
+        s.set_workspace_spatial(
+            c,
+            Some((
+                world,
+                Camera::from_yaw_pitch(
+                    DVec3::new(0.0, 1500.0, 1800.0),
+                    0.0,
+                    -0.7,
+                    1.05,
+                    0.5,
+                    800.0 / 480.0,
+                ),
+            )),
+        );
         s.set_binding(Mods(0), XK_W, Some(command::CAMERA_FORWARD));
         s.set_binding(Mods(0), XK_D, Some(command::CAMERA_RIGHT));
         s.set_binding(Mods(0), XK_LEFT, Some(command::CAMERA_TURN_LEFT));
@@ -74,40 +105,42 @@ fn take(stage: &mut StageHandle) -> (CameraInput, bool) {
 }
 
 fn key(stage: &mut StageHandle, code: u32, pressed: bool) {
-    stage.send(StageCtl::RawKey { code, pressed, t_dev: lince_wire::now_ns() });
+    stage.send(StageCtl::RawKey {
+        code,
+        pressed,
+        t_dev: lince_wire::now_ns(),
+    });
 }
 
 fn pointer(stage: &mut StageHandle, pos: [f64; 2], kind: PointerCtl) {
-    stage.send(StageCtl::Pointer { output: 0, pos, kind });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos,
+        kind,
+    });
 }
 
 #[test]
 fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_their_release() {
     let (mut stage, mut content, _c, _f, card) = start();
     pointer(&mut stage, [400.0, 240.0], PointerCtl::Motion);
-    // W and D held: forward and right; the take says since when.
     let t0 = lince_wire::now_ns();
     key(&mut stage, KEY_W, true);
     key(&mut stage, KEY_D, true);
     let (input, active) = take(&mut stage);
     assert_eq!((input.held, active), (FORWARD | RIGHT, true));
     assert!(input.since >= t0, "since the first key went down");
-    // W let go: right alone; the next take is since the last.
     key(&mut stage, KEY_W, false);
     let (input2, _) = take(&mut stage);
     assert_eq!(input2.held, RIGHT);
     assert!(input2.since > input.since);
-    // D let go after Shift went down: the release clears it whatever the modifiers.
     key(&mut stage, KEY_LEFTSHIFT, true);
     key(&mut stage, KEY_D, false);
     key(&mut stage, KEY_LEFTSHIFT, false);
     let (input, active) = take(&mut stage);
     assert_eq!((input.held, active), (0, false));
-    // The arrow turns.
     key(&mut stage, KEY_LEFT, true);
     assert_eq!(take(&mut stage).0.held, TURN_LEFT);
-    // An element takes the keyboard: what was held lets go; a text field of it has the keyboard
-    // (Content reports its input method), and W is the field's (DS-75).
     stage.send(StageCtl::Focus { item: card });
     let (input, active) = take(&mut stage);
     assert_eq!((input.held, active), (0, false));
@@ -115,7 +148,11 @@ fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_t
     field_focused(&mut stage, &mut content, card, true);
     key(&mut stage, KEY_W, true);
     key(&mut stage, KEY_W, false);
-    assert_eq!(take(&mut stage).0.held, 0, "a focused field types its own W");
+    assert_eq!(
+        take(&mut stage).0.held,
+        0,
+        "a focused field types its own W"
+    );
     wait_heard_w(&mut content, card);
     stage.stop().expect("clean stop");
 }
@@ -123,12 +160,26 @@ fn held_commands_are_the_cameras_unless_a_field_has_the_keyboard_and_let_go_at_t
 /// Content reports that a text field of `item` has the keyboard (`Txn::ime`: its input-method
 /// state), or that none has; returns once the Stage holds it.
 fn field_focused(stage: &mut StageHandle, content: &mut ContentEnds, item: u32, on: bool) {
-    let ime = on.then(|| ImeState { item, node: 0, caret: [4.0, 4.0, 1.0, 16.0], surrounding: Some(("".into(), 0, 0)), multiline: false, secret: false });
-    content.txn_tx.send(Box::new(Txn { turn: 1, ime: Some(ime.clone()), ..Default::default() }));
+    let ime = on.then(|| ImeState {
+        item,
+        node: 0,
+        caret: [4.0, 4.0, 1.0, 16.0],
+        surrounding: Some(("".into(), 0, 0)),
+        multiline: false,
+        secret: false,
+    });
+    content.txn_tx.send(Box::new(Txn {
+        turn: 1,
+        ime: Some(ime.clone()),
+        ..Default::default()
+    }));
     content.txn_tx.flush();
     let deadline = Instant::now() + PATIENCE;
     while hit_probe(stage, item).ime != ime {
-        assert!(Instant::now() < deadline, "the Stage took the input-method state");
+        assert!(
+            Instant::now() < deadline,
+            "the Stage took the input-method state"
+        );
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -159,59 +210,115 @@ fn wait_heard_w(content: &mut ContentEnds, item: u32) {
 fn after_tab_reaches_a_card_in_3d_w_flies_and_a_focused_field_keeps_its_w() {
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
-    // Two cards of 800 × 600 side by side in a workspace shown in 3D: Live faces (DS-58's order).
     let (mut stage, _grants, (a, b)) = spawn_null(NullStageConfig::default(), ends, |s| {
         let c = s.add_workspace();
         let v = s.add_view(0, c);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let a = s.add_item(c, Pose::flat(-500.0, 0.0), [400.0, 300.0, 10.0], 0xFF30_3030, Authority::Authored).expect("a");
-        let b = s.add_item(c, Pose::flat(500.0, 0.0), [400.0, 300.0, 10.0], 0xFF30_3030, Authority::Authored).expect("b");
+        let a = s
+            .add_item(
+                c,
+                Pose::flat(-500.0, 0.0),
+                [400.0, 300.0, 10.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("a");
+        let b = s
+            .add_item(
+                c,
+                Pose::flat(500.0, 0.0),
+                [400.0, 300.0, 10.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("b");
         let world = s.world_install(c, WorkspaceRecords::default());
-        s.set_workspace_spatial(c, Some((world, Camera::from_yaw_pitch(DVec3::new(0.0, 1500.0, 1800.0), 0.0, -0.7, 1.05, 0.5, 800.0 / 480.0))));
+        s.set_workspace_spatial(
+            c,
+            Some((
+                world,
+                Camera::from_yaw_pitch(
+                    DVec3::new(0.0, 1500.0, 1800.0),
+                    0.0,
+                    -0.7,
+                    1.05,
+                    0.5,
+                    800.0 / 480.0,
+                ),
+            )),
+        );
         s.set_binding(Mods(0), XK_W, Some(command::CAMERA_FORWARD));
         (a, b)
     })
     .expect("stage");
-    // Each card takes the keyboard (a focusable control over it).
-    let focusable = || Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 800.0, 600.0], NodeRef(1), 1, hit_flags::CLICK | hit_flags::FOCUSABLE, CursorShape::Default)]));
-    let mut txn = Box::new(Txn { turn: 1, ..Default::default() });
-    txn.items.push(ItemUpdate { item: a, hit: Some(focusable()), ..Default::default() });
-    txn.items.push(ItemUpdate { item: b, hit: Some(focusable()), ..Default::default() });
+    let focusable = || {
+        Arc::new(HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 800.0, 600.0],
+            NodeRef(1),
+            1,
+            hit_flags::CLICK | hit_flags::FOCUSABLE,
+            CursorShape::Default,
+        )]))
+    };
+    let mut txn = Box::new(Txn {
+        turn: 1,
+        ..Default::default()
+    });
+    txn.items.push(ItemUpdate {
+        item: a,
+        hit: Some(focusable()),
+        ..Default::default()
+    });
+    txn.items.push(ItemUpdate {
+        item: b,
+        hit: Some(focusable()),
+        ..Default::default()
+    });
     content.txn_tx.send(txn);
     content.txn_tx.flush();
     pointer(&mut stage, [400.0, 240.0], PointerCtl::Motion);
-    // The keyboard on A; Tab passes its last control: the Stage moves it to B, the camera docking.
     let deadline = Instant::now() + PATIENCE;
     stage.send(StageCtl::Focus { item: a });
     loop {
-        let tab = Box::new(Txn { turn: 2, tab_out: Some(TabOut { item: a, back: false, seq: 0 }), ..Default::default() });
+        let tab = Box::new(Txn {
+            turn: 2,
+            tab_out: Some(TabOut {
+                item: a,
+                back: false,
+                seq: 0,
+            }),
+            ..Default::default()
+        });
         content.txn_tx.send(tab);
         content.txn_tx.flush();
         std::thread::sleep(Duration::from_millis(5));
         if hit_probe(&mut stage, b).focus_item == Some(b) {
             break;
         }
-        // Not yet: the faces were not classified Live yet (the first frames of the view in 3D).
         assert!(Instant::now() < deadline, "Tab reached B");
         stage.send(StageCtl::Focus { item: a });
     }
-    // W flies the camera; B hears nothing of it.
     key(&mut stage, KEY_W, true);
     let (input, active) = take(&mut stage);
-    assert_eq!((input.held, active), (FORWARD, true), "W flies with a card focused");
+    assert_eq!(
+        (input.held, active),
+        (FORWARD, true),
+        "W flies with a card focused"
+    );
     key(&mut stage, KEY_W, false);
     assert_eq!(take(&mut stage).0.held, 0, "let go at its release");
     hit_probe(&mut stage, b);
     while let Some(e) = content.ui_rx.recv() {
-        assert!(!matches!(e, UiEvent::Key { keysym: XK_W, .. }), "the card heard no W: {e:?}");
+        assert!(
+            !matches!(e, UiEvent::Key { keysym: XK_W, .. }),
+            "the card heard no W: {e:?}"
+        );
     }
-    // A text field of B has the keyboard: W is the field's.
     field_focused(&mut stage, &mut content, b, true);
     key(&mut stage, KEY_W, true);
     key(&mut stage, KEY_W, false);
     assert_eq!(take(&mut stage).0.held, 0, "a focused field keeps its W");
     wait_heard_w(&mut content, b);
-    // The field lets go of the keyboard (B still has it): W flies again.
     field_focused(&mut stage, &mut content, b, false);
     key(&mut stage, KEY_W, true);
     assert_eq!(take(&mut stage).0.held, FORWARD, "W flies again");
@@ -220,39 +327,91 @@ fn after_tab_reaches_a_card_in_3d_w_flies_and_a_focused_field_keeps_its_w() {
 }
 
 #[test]
-fn a_drag_on_a_canvas_in_3d_looks_the_wheel_and_a_pinch_are_steps_and_a_flat_canvas_pans_as_before() {
+fn a_drag_on_a_canvas_in_3d_looks_the_wheel_and_a_pinch_are_steps_and_a_flat_canvas_pans_as_before()
+{
     let (mut stage, _content, _c, f, _card) = start();
-    // A drag on the background: look, in device px, cleared by each take.
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Press { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Press {
+            button: button::LEFT,
+        },
+    );
     pointer(&mut stage, [130.0, 410.0], PointerCtl::Motion);
     let (input, active) = take(&mut stage);
     assert_eq!((input.look, active), ([30.0, 10.0], true));
     pointer(&mut stage, [140.0, 410.0], PointerCtl::Motion);
     assert_eq!(take(&mut stage).0.look, [10.0, 0.0]);
-    pointer(&mut stage, [140.0, 410.0], PointerCtl::Release { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [140.0, 410.0],
+        PointerCtl::Release {
+            button: button::LEFT,
+        },
+    );
     let (input, active) = take(&mut stage);
     assert_eq!((input.look, active), ([0.0, 0.0], false), "the drag ended");
-    assert_eq!(stage.probe(0).expect("probe").centre, [0.0, 0.0], "the canvas in 3D did not pan");
-    // A wheel step down, and a pinch to 1.2: one step towards the user, one away.
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Wheel { steps: [0.0, 1.0] });
+    assert_eq!(
+        stage.probe(0).expect("probe").centre,
+        [0.0, 0.0],
+        "the canvas in 3D did not pan"
+    );
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Wheel { steps: [0.0, 1.0] },
+    );
     assert_eq!(take(&mut stage).0.wheel, 1.0);
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Gesture(PadGesture::PinchBegin { fingers: 2 }));
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Gesture(PadGesture::PinchUpdate { delta: [0.0, 0.0], scale: 1.2, rotation: 0.0 }));
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Gesture(PadGesture::PinchEnd { cancelled: false }));
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Gesture(PadGesture::PinchBegin { fingers: 2 }),
+    );
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Gesture(PadGesture::PinchUpdate {
+            delta: [0.0, 0.0],
+            scale: 1.2,
+            rotation: 0.0,
+        }),
+    );
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Gesture(PadGesture::PinchEnd { cancelled: false }),
+    );
     let w = take(&mut stage).0.wheel;
     assert!((w + 1.0).abs() < 1e-5, "{w}");
     assert_eq!(stage.probe(0).expect("probe").zoom, 1.0, "nothing zoomed");
-    // On a flat canvas the same drag pans, and the controller has nothing.
-    stage.send(StageCtl::Workspaces(WorkspacesCtl::Show { view: 0, workspace: f }));
-    pointer(&mut stage, [100.0, 400.0], PointerCtl::Press { button: button::LEFT });
+    stage.send(StageCtl::Workspaces(WorkspacesCtl::Show {
+        view: 0,
+        workspace: f,
+    }));
+    pointer(
+        &mut stage,
+        [100.0, 400.0],
+        PointerCtl::Press {
+            button: button::LEFT,
+        },
+    );
     pointer(&mut stage, [130.0, 410.0], PointerCtl::Motion);
-    pointer(&mut stage, [130.0, 410.0], PointerCtl::Release { button: button::LEFT });
+    pointer(
+        &mut stage,
+        [130.0, 410.0],
+        PointerCtl::Release {
+            button: button::LEFT,
+        },
+    );
     let deadline = Instant::now() + PATIENCE;
     while stage.probe(0).expect("probe").centre == [0.0, 0.0] {
         assert!(Instant::now() < deadline, "the flat canvas panned");
         std::thread::sleep(Duration::from_millis(1));
     }
     let (input, active) = take(&mut stage);
-    assert_eq!((input.held, input.look, input.wheel, active), (0, [0.0, 0.0], 0.0, false));
+    assert_eq!(
+        (input.held, input.look, input.wheel, active),
+        (0, [0.0, 0.0], 0.0, false)
+    );
     stage.stop().expect("clean stop");
 }

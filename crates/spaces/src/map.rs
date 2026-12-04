@@ -19,14 +19,46 @@ use std::{
 pub const PREFIX: &str = "spaces.map.settings ";
 /// The libraries and data the map is made with.
 pub const CREDITS: crate::parts::Credits = &[
-    ("Galileo", "Maxim Gritsenko and contributors", include_str!("../../map/licenses/galileo-MIT.txt")),
-    ("Natural Earth", "Tom Patterson, Nathaniel Vaughn Kelso and contributors", include_str!("../../map/licenses/natural-earth.txt")),
-    ("PMTiles for Rust", "Luke Seelenbinder, Yuri Astrakhan and contributors", include_str!("../../map/licenses/pmtiles-MIT.txt")),
-    ("GeoZero", "Pirmin Kalberer and contributors", include_str!("../../map/licenses/geozero-MIT.txt")),
-    ("GeoJSON for Rust", "GeoRust contributors", include_str!("../../map/licenses/geojson-MIT.txt")),
-    ("OpenStreetMap", "OpenStreetMap contributors", include_str!("../../map/licenses/ODbL.txt")),
-    ("ESA WorldCover", "ESA WorldCover consortium", include_str!("../../map/licenses/ESA-WorldCover.txt")),
-    ("wgpu", "gfx-rs developers", include_str!("../../map/licenses/wgpu-MIT.txt")),
+    (
+        "Galileo",
+        "Maxim Gritsenko and contributors",
+        include_str!("../../map/licenses/galileo-MIT.txt"),
+    ),
+    (
+        "Natural Earth",
+        "Tom Patterson, Nathaniel Vaughn Kelso and contributors",
+        include_str!("../../map/licenses/natural-earth.txt"),
+    ),
+    (
+        "PMTiles for Rust",
+        "Luke Seelenbinder, Yuri Astrakhan and contributors",
+        include_str!("../../map/licenses/pmtiles-MIT.txt"),
+    ),
+    (
+        "GeoZero",
+        "Pirmin Kalberer and contributors",
+        include_str!("../../map/licenses/geozero-MIT.txt"),
+    ),
+    (
+        "GeoJSON for Rust",
+        "GeoRust contributors",
+        include_str!("../../map/licenses/geojson-MIT.txt"),
+    ),
+    (
+        "OpenStreetMap",
+        "OpenStreetMap contributors",
+        include_str!("../../map/licenses/ODbL.txt"),
+    ),
+    (
+        "ESA WorldCover",
+        "ESA WorldCover consortium",
+        include_str!("../../map/licenses/ESA-WorldCover.txt"),
+    ),
+    (
+        "wgpu",
+        "gfx-rs developers",
+        include_str!("../../map/licenses/wgpu-MIT.txt"),
+    ),
 ];
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Source {
@@ -126,7 +158,6 @@ impl Editor {
                         w.set_field_text(p.fields[i], value);
                     }
                 }
-                // Remap retained references before allowing the next save.
                 let old = p.snapshot.borrow().clone();
                 let remap = |source: &Source| {
                     if let Source::Saved(idx) = source {
@@ -208,9 +239,7 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         "Maximum data zoom",
         "Downloaded map storage limit (MiB)",
     ]
-    .map(|name| {
-        crate::parts::field(w, parent, name, "", 2048)
-    });
+    .map(|name| crate::parts::field(w, parent, name, "", 2048));
     let p = Rc::new(Editor {
         item,
         fields,
@@ -287,11 +316,16 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
             );
         }
         let p = panel.clone();
-        crate::parts::button(w, parent, if p.online.get() {
+        crate::parts::button(
+            w,
+            parent,
+            if p.online.get() {
                 "External downloads: on"
             } else {
                 "External downloads: off"
-            }, false, move |w| {
+            },
+            false,
+            move |w| {
                 p.online.set(!p.online.get());
                 w.notify(p.changed.id);
             },
@@ -325,7 +359,13 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
             w.stop(id);
         }
     });
-    look::paragraph(w, parent, crate::parts::CAPTION, look::INK, "Zooming downloads missing detail automatically when external downloads are on. Local tiles are used first. The overview always works offline.");
+    look::paragraph(
+        w,
+        parent,
+        crate::parts::CAPTION,
+        look::INK,
+        "Zooming downloads missing detail automatically when external downloads are on. Local tiles are used first. The overview always works offline.",
+    );
     let status = p.status;
     look::status(w, parent, "Map sources", move |w| {
         if let Some(state) = w.get(job).and_then(|id| w.run_state(id)) {

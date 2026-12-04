@@ -141,7 +141,17 @@ impl What {
     /// Long work: an analysis, a path search, a check against evidence, asking around. The others
     /// are short questions.
     pub fn long(self) -> bool {
-        matches!(self, What::Analyze | What::ContactPaths | What::ClaimCheck | What::ClaimCheckSnapshot | What::RemotePreview | What::RemoteStart | What::RemoteVerify | What::RecipeRecompute)
+        matches!(
+            self,
+            What::Analyze
+                | What::ContactPaths
+                | What::ClaimCheck
+                | What::ClaimCheckSnapshot
+                | What::RemotePreview
+                | What::RemoteStart
+                | What::RemoteVerify
+                | What::RecipeRecompute
+        )
     }
 }
 
@@ -156,14 +166,19 @@ pub struct TrustRun {
 impl TrustRun {
     /// The run's spec, as `World::run` sends it.
     pub fn spec(&self) -> String {
-        json!({ "trust": self.what.name(), "arg": self.arg, "form": self.form.to_json() }).to_string()
+        json!({ "trust": self.what.name(), "arg": self.arg, "form": self.form.to_json() })
+            .to_string()
     }
 
     /// The Trust run a spec names, if it is one (the adapter's side).
     pub fn parse(spec: &str) -> Option<TrustRun> {
         let v: J = serde_json::from_str(spec).ok()?;
         let what = What::parse(v.get("trust")?.as_str()?)?;
-        Some(TrustRun { what, arg: v.get("arg").cloned().unwrap_or(J::Null), form: Form::from_json(v.get("form")?) })
+        Some(TrustRun {
+            what,
+            arg: v.get("arg").cloned().unwrap_or(J::Null),
+            form: Form::from_json(v.get("form")?),
+        })
     }
 }
 
@@ -182,10 +197,18 @@ mod tests {
         form.texts[T::Subject as usize] = "r_subject".into();
         form.flags[F::Receiving as usize] = 1;
         for &what in What::ALL {
-            let run = TrustRun { what, arg: json!({ "record": "r_1", "withdrawn": true }), form: form.clone() };
+            let run = TrustRun {
+                what,
+                arg: json!({ "record": "r_1", "withdrawn": true }),
+                form: form.clone(),
+            };
             assert_eq!(TrustRun::parse(&run.spec()), Some(run), "{}", what.name());
         }
-        assert_eq!(TrustRun::parse(r#"{"life":"ask","what":"x","form":{}}"#), None, "another component's run");
+        assert_eq!(
+            TrustRun::parse(r#"{"life":"ask","what":"x","form":{}}"#),
+            None,
+            "another component's run"
+        );
         assert_eq!(TrustRun::parse(r#"{"trust":"Nothing","form":{}}"#), None);
         assert!(What::Analyze.long() && !What::Context.long());
     }

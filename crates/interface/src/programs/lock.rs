@@ -75,7 +75,13 @@ impl Programs {
     /// The locker made a surface for `output`.
     pub(super) fn lock_surface(&mut self, surface: SurfaceId, output: OutputId) {
         self.comp.set_surface_outputs(surface, &[output]);
-        self.lock.surfaces.insert(surface, Shown { output, window: None });
+        self.lock.surfaces.insert(
+            surface,
+            Shown {
+                output,
+                window: None,
+            },
+        );
     }
 
     /// A lock surface has its first picture: it is shown over its output.
@@ -86,23 +92,32 @@ impl Programs {
 
     /// The Stage workspace the output of a lock surface shows now.
     fn lock_workspace<H: Host>(&self, stage: &Stage<H>, output: OutputId) -> Option<u8> {
-        self.outputs.iter().position(|o| *o == output).and_then(|o| stage.shown_workspace(o))
+        self.outputs
+            .iter()
+            .position(|o| *o == output)
+            .and_then(|o| stage.shown_workspace(o))
     }
 
     /// Maps a lock surface as a window that fills its output, above the rest, with the keyboard.
     fn lock_show<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
-        let Some(shown) = self.lock.surfaces.get(&surface).copied() else { return };
+        let Some(shown) = self.lock.surfaces.get(&surface).copied() else {
+            return;
+        };
         if shown.window.is_some() {
             return;
         }
-        let Some(ws) = self.lock_workspace(stage, shown.output) else { return };
+        let Some(ws) = self.lock_workspace(stage, shown.output) else {
+            return;
+        };
         let entries = self.comp.window_tree(surface);
         if entries.is_empty() {
             return;
         }
         let (size, tree) = window_tree(&entries, None);
         let centre = stage.workspace_camera(ws).map_or([0.0, 0.0], |(c, _)| c);
-        let Some(id) = stage.map_window(ws, Pose::flat(centre[0], centre[1]), size, &tree) else { return };
+        let Some(id) = stage.map_window(ws, Pose::flat(centre[0], centre[1]), size, &tree) else {
+            return;
+        };
         if let Some(row) = stage.window_row(id) {
             stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
         }
@@ -111,7 +126,6 @@ impl Programs {
         if let Some(shown) = self.lock.surfaces.get_mut(&surface) {
             shown.window = Some((id, ws));
         }
-        // The locker reads the password: the keyboard is its own.
         stage.set_focus(Target::Program(id), false);
     }
 
@@ -120,7 +134,13 @@ impl Programs {
         if !self.lock.pending {
             return;
         }
-        let covered = !self.outputs.is_empty() && self.outputs.iter().all(|o| self.lock.surfaces.values().any(|s| s.output == *o && s.window.is_some()));
+        let covered = !self.outputs.is_empty()
+            && self.outputs.iter().all(|o| {
+                self.lock
+                    .surfaces
+                    .values()
+                    .any(|s| s.output == *o && s.window.is_some())
+            });
         if covered {
             self.lock.pending = false;
             self.comp.confirm_lock();
@@ -154,8 +174,15 @@ impl Programs {
 
     /// A lock surface's tree changed (a subsurface, a new size); false when `root` is no lock
     /// surface.
-    pub(super) fn lock_tree<H: Host>(&mut self, stage: &mut Stage<H>, root: SurfaceId, entries: &[comp::WindowSurface]) -> bool {
-        let Some(shown) = self.lock.surfaces.get(&root) else { return false };
+    pub(super) fn lock_tree<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        root: SurfaceId,
+        entries: &[comp::WindowSurface],
+    ) -> bool {
+        let Some(shown) = self.lock.surfaces.get(&root) else {
+            return false;
+        };
         if let Some((id, _)) = shown.window {
             let (size, tree) = window_tree(entries, None);
             stage.set_window_tree(id, size, &tree);
@@ -165,8 +192,15 @@ impl Programs {
 
     /// The root and the frame of a shown lock surface, for input the Stage routes to its window
     /// (a lock surface has no frame of its own: the whole surface).
-    pub(super) fn lock_window(&self, surface: SurfaceId) -> Option<(SurfaceId, Option<comp::Rect>)> {
-        self.lock.surfaces.get(&surface).filter(|s| s.window.is_some()).map(|_| (surface, None))
+    pub(super) fn lock_window(
+        &self,
+        surface: SurfaceId,
+    ) -> Option<(SurfaceId, Option<comp::Rect>)> {
+        self.lock
+            .surfaces
+            .get(&surface)
+            .filter(|s| s.window.is_some())
+            .map(|_| (surface, None))
     }
 
     /// While a lock shows, each turn: a lock surface whose output shows another workspace now is
@@ -175,7 +209,18 @@ impl Programs {
         if self.lock.surfaces.is_empty() {
             return;
         }
-        let moved: Vec<SurfaceId> = self.lock.surfaces.iter().filter(|(_, s)| s.window.is_some_and(|(_, ws)| self.lock_workspace(stage, s.output).is_some_and(|now| now != ws))).map(|(surface, _)| *surface).collect();
+        let moved: Vec<SurfaceId> = self
+            .lock
+            .surfaces
+            .iter()
+            .filter(|(_, s)| {
+                s.window.is_some_and(|(_, ws)| {
+                    self.lock_workspace(stage, s.output)
+                        .is_some_and(|now| now != ws)
+                })
+            })
+            .map(|(surface, _)| *surface)
+            .collect();
         for surface in moved {
             self.lock_unmapped(stage, surface);
             self.lock_show(stage, surface);
@@ -202,7 +247,14 @@ impl Programs {
         if self.lock.surfaces.is_empty() || self.lock.keyboard.is_some() || !self.comp.is_locked() {
             return;
         }
-        if let Some(id) = self.lock.surfaces.values().filter_map(|s| s.window).map(|(id, _)| id).min() {
+        if let Some(id) = self
+            .lock
+            .surfaces
+            .values()
+            .filter_map(|s| s.window)
+            .map(|(id, _)| id)
+            .min()
+        {
             stage.set_focus(Target::Program(id), false);
         }
     }
@@ -216,7 +268,13 @@ mod tests {
     fn a_surface_is_a_lock_surface_once_the_locker_made_it() {
         let mut lock = Lock::default();
         assert!(!lock.is_surface(SurfaceId(7)));
-        lock.surfaces.insert(SurfaceId(7), Shown { output: OutputId(0), window: None });
+        lock.surfaces.insert(
+            SurfaceId(7),
+            Shown {
+                output: OutputId(0),
+                window: None,
+            },
+        );
         assert!(lock.is_surface(SurfaceId(7)));
         assert!(!lock.pending);
     }

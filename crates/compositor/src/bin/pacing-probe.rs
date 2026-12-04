@@ -17,7 +17,9 @@
 use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
-use wayland_client::protocol::{wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface};
+use wayland_client::protocol::{
+    wl_buffer, wl_callback, wl_compositor, wl_registry, wl_shm, wl_shm_pool, wl_surface,
+};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -55,8 +57,20 @@ fn monotonic_ns() -> u64 {
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
-    fn event(p: &mut Self, reg: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, version } = event {
+    fn event(
+        p: &mut Self,
+        reg: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name,
+            interface,
+            version,
+        } = event
+        {
             match interface.as_str() {
                 "wl_compositor" => p.compositor = Some(reg.bind(name, version.min(4), qh, ())),
                 "wl_shm" => p.shm = Some(reg.bind(name, 1, qh, ())),
@@ -69,7 +83,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
 }
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
-    fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        _: &mut Self,
+        wm: &xdg_wm_base::XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_wm_base::Event::Ping { serial } = event {
             wm.pong(serial);
         }
@@ -77,7 +98,14 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
 }
 
 impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
-    fn event(p: &mut Self, _: &xdg_surface::XdgSurface, event: xdg_surface::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let xdg_surface::Event::Configure { serial } = event {
             let (w, h) = p.configured.map(|(_, w, h)| (w, h)).unwrap_or((0, 0));
             p.configured = Some((serial, w, h));
@@ -86,7 +114,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
 }
 
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Probe {
-    fn event(p: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        event: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
             xdg_toplevel::Event::Configure { width, height, .. } => {
                 let serial = p.configured.map(|(s, ..)| s).unwrap_or(0);
@@ -99,7 +134,14 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Probe {
 }
 
 impl Dispatch<wl_callback::WlCallback, ()> for Probe {
-    fn event(p: &mut Self, _: &wl_callback::WlCallback, event: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_callback::Event::Done { .. } = event {
             p.frame_due = true;
             p.callback_at = monotonic_ns();
@@ -108,7 +150,14 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
 }
 
 impl Dispatch<wl_buffer::WlBuffer, usize> for Probe {
-    fn event(p: &mut Self, _: &wl_buffer::WlBuffer, event: wl_buffer::Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &wl_buffer::WlBuffer,
+        event: wl_buffer::Event,
+        i: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_buffer::Event::Release = event {
             p.busy[*i] = false;
         }
@@ -116,7 +165,14 @@ impl Dispatch<wl_buffer::WlBuffer, usize> for Probe {
 }
 
 impl Dispatch<wp_presentation::WpPresentation, ()> for Probe {
-    fn event(p: &mut Self, _: &wp_presentation::WpPresentation, event: wp_presentation::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        p: &mut Self,
+        _: &wp_presentation::WpPresentation,
+        event: wp_presentation::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wp_presentation::Event::ClockId { clk_id } = event {
             p.clock = Some(clk_id);
         }
@@ -124,16 +180,37 @@ impl Dispatch<wp_presentation::WpPresentation, ()> for Probe {
 }
 
 impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, usize> for Probe {
-    fn event(p: &mut Self, _: &wp_presentation_feedback::WpPresentationFeedback, event: wp_presentation_feedback::Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
-        let Some(f) = p.frames.get_mut(*i) else { return };
+    fn event(
+        p: &mut Self,
+        _: &wp_presentation_feedback::WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        i: &usize,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(f) = p.frames.get_mut(*i) else {
+            return;
+        };
         match event {
-            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, refresh, seq_hi, seq_lo, flags } => {
+            wp_presentation_feedback::Event::Presented {
+                tv_sec_hi,
+                tv_sec_lo,
+                tv_nsec,
+                refresh,
+                seq_hi,
+                seq_lo,
+                flags,
+            } => {
                 let secs = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
                 let flags = match flags {
                     WEnum::Value(k) => k.bits(),
                     WEnum::Unknown(b) => b,
                 };
-                f.presented = Some((secs * 1_000_000_000 + u64::from(tv_nsec), (u64::from(seq_hi) << 32) | u64::from(seq_lo), flags));
+                f.presented = Some((
+                    secs * 1_000_000_000 + u64::from(tv_nsec),
+                    (u64::from(seq_hi) << 32) | u64::from(seq_lo),
+                    flags,
+                ));
                 if refresh > 0 {
                     p.refresh_ns = refresh;
                 }
@@ -186,8 +263,15 @@ fn main() {
     let mut p = Probe::default();
     queue.roundtrip(&mut p).expect("registry");
     queue.roundtrip(&mut p).expect("globals");
-    let (Some(compositor), Some(shm), Some(wm), Some(presentation)) = (p.compositor.clone(), p.shm.clone(), p.wm.clone(), p.presentation.clone()) else {
-        eprintln!("pacing-probe: wl_compositor, wl_shm, xdg_wm_base and wp_presentation are needed");
+    let (Some(compositor), Some(shm), Some(wm), Some(presentation)) = (
+        p.compositor.clone(),
+        p.shm.clone(),
+        p.wm.clone(),
+        p.presentation.clone(),
+    ) else {
+        eprintln!(
+            "pacing-probe: wl_compositor, wl_shm, xdg_wm_base and wp_presentation are needed"
+        );
         std::process::exit(2);
     };
     if p.clock.is_some_and(|c| c != 1) {
@@ -203,20 +287,30 @@ fn main() {
         queue.blocking_dispatch(&mut p).expect("configure");
     }
     let (serial, cw, ch) = p.configured.unwrap_or((0, 0, 0));
-    // A size given on the command line is kept (the same work under every compositor);
-    // otherwise the compositor's.
     if cw > 0 && ch > 0 && !fixed {
         (w, h) = (cw, ch);
     }
     xdg.ack_configure(serial);
     let stride = w * 4;
     let size = (stride * h) as usize;
-    let fd = rustix::fs::memfd_create("pacing-probe", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
+    let fd =
+        rustix::fs::memfd_create("pacing-probe", rustix::fs::MemfdFlags::CLOEXEC).expect("memfd");
     rustix::fs::ftruncate(&fd, (size * BUFFERS) as u64).expect("pool size");
     let file = std::fs::File::from(fd);
     let pool = shm.create_pool(file.as_fd(), (size * BUFFERS) as i32, &qh, ());
-    let buffers: Vec<wl_buffer::WlBuffer> = (0..BUFFERS).map(|i| pool.create_buffer((i * size) as i32, w, h, stride, wl_shm::Format::Xrgb8888, &qh, i)).collect();
-    // Fill every buffer once.
+    let buffers: Vec<wl_buffer::WlBuffer> = (0..BUFFERS)
+        .map(|i| {
+            pool.create_buffer(
+                (i * size) as i32,
+                w,
+                h,
+                stride,
+                wl_shm::Format::Xrgb8888,
+                &qh,
+                i,
+            )
+        })
+        .collect();
     let gray = vec![0x30u8; size];
     for i in 0..BUFFERS {
         std::os::unix::fs::FileExt::write_all_at(&file, &gray, (i * size) as u64).expect("fill");
@@ -229,54 +323,103 @@ fn main() {
     let mut skipped_busy = 0u32;
     while started.elapsed() < Duration::from_secs_f64(seconds) && !p.closed {
         if p.frame_due {
-            let Some(b) = (0..BUFFERS).map(|k| (n + k) % BUFFERS).find(|&k| !p.busy[k]) else {
+            let Some(b) = (0..BUFFERS)
+                .map(|k| (n + k) % BUFFERS)
+                .find(|&k| !p.busy[k])
+            else {
                 skipped_busy += 1;
                 queue.blocking_dispatch(&mut p).expect("dispatch");
                 continue;
             };
             p.frame_due = false;
-            // A band that moves down one step a frame, in a colour that changes each frame.
             let y = (n as i32 * 8) % (h - band + 1).max(1);
             row.fill((n % 200) as u8 + 40);
-            std::os::unix::fs::FileExt::write_all_at(&file, &row, (b * size + (y * stride) as usize) as u64).expect("draw");
+            std::os::unix::fs::FileExt::write_all_at(
+                &file,
+                &row,
+                (b * size + (y * stride) as usize) as u64,
+            )
+            .expect("draw");
             surface.attach(Some(&buffers[b]), 0, 0);
             surface.damage_buffer(0, y, w, band);
             surface.frame(&qh, ());
             presentation.feedback(&surface, &qh, p.frames.len());
             p.busy[b] = true;
-            p.frames.push(Frame { callback: p.callback_at, committed: monotonic_ns(), presented: None, discarded: false });
+            p.frames.push(Frame {
+                callback: p.callback_at,
+                committed: monotonic_ns(),
+                presented: None,
+                discarded: false,
+            });
             surface.commit();
             n += 1;
         }
         conn.flush().expect("flush");
         queue.blocking_dispatch(&mut p).expect("dispatch");
     }
-    // Feedback for the last frames.
     let end = Instant::now() + Duration::from_millis(300);
-    while Instant::now() < end && p.frames.iter().rev().take(3).any(|f| f.presented.is_none() && !f.discarded) {
+    while Instant::now() < end
+        && p.frames
+            .iter()
+            .rev()
+            .take(3)
+            .any(|f| f.presented.is_none() && !f.discarded)
+    {
         let _ = queue.roundtrip(&mut p);
     }
-    // Every frame, for matching missed refreshes against the compositor's own frames:
-    // callback, commit and presentation times (CLOCK_MONOTONIC ns), the vblank counter, discarded.
     if let Some(path) = &frames_out {
         let mut csv = String::from("callback_ns,committed_ns,presented_ns,seq,discarded\n");
         for f in &p.frames {
             let (t, seq) = f.presented.map_or((0, 0), |(t, s, _)| (t, s));
-            csv.push_str(&format!("{},{},{},{},{}\n", f.callback, f.committed, t, seq, u8::from(f.discarded)));
+            csv.push_str(&format!(
+                "{},{},{},{},{}\n",
+                f.callback,
+                f.committed,
+                t,
+                seq,
+                u8::from(f.discarded)
+            ));
         }
         if let Err(e) = std::fs::write(path, csv) {
             eprintln!("pacing-probe: {path}: {e}");
         }
     }
-    let refresh = if p.refresh_ns > 0 { f64::from(p.refresh_ns) } else { 16_666_667.0 };
-    let presented: Vec<(u64, u64, u64, u32)> = p.frames.iter().filter_map(|f| f.presented.map(|(t, s, fl)| (f.committed, t, s, fl))).collect();
-    let mut intervals: Vec<f64> = presented.windows(2).map(|w| (w[1].1 as f64 - w[0].1 as f64) / 1e6).collect();
-    let missed: u64 = presented.windows(2).map(|w| w[1].2.saturating_sub(w[0].2).saturating_sub(1)).sum();
-    let late = intervals.iter().filter(|&&i| i > 1.5 * refresh / 1e6).count();
-    let mut latency: Vec<f64> = presented.iter().map(|(c, t, ..)| (*t as f64 - *c as f64) / 1e6).collect();
+    let refresh = if p.refresh_ns > 0 {
+        f64::from(p.refresh_ns)
+    } else {
+        16_666_667.0
+    };
+    let presented: Vec<(u64, u64, u64, u32)> = p
+        .frames
+        .iter()
+        .filter_map(|f| f.presented.map(|(t, s, fl)| (f.committed, t, s, fl)))
+        .collect();
+    let mut intervals: Vec<f64> = presented
+        .windows(2)
+        .map(|w| (w[1].1 as f64 - w[0].1 as f64) / 1e6)
+        .collect();
+    let missed: u64 = presented
+        .windows(2)
+        .map(|w| w[1].2.saturating_sub(w[0].2).saturating_sub(1))
+        .sum();
+    let late = intervals
+        .iter()
+        .filter(|&&i| i > 1.5 * refresh / 1e6)
+        .count();
+    let mut latency: Vec<f64> = presented
+        .iter()
+        .map(|(c, t, ..)| (*t as f64 - *c as f64) / 1e6)
+        .collect();
     let discarded = p.frames.iter().filter(|f| f.discarded).count();
-    let span = presented.last().zip(presented.first()).map_or(0.0, |(l, f)| (l.1 - f.1) as f64 / 1e9);
-    let fps = if span > 0.0 { (presented.len() - 1) as f64 / span } else { 0.0 };
+    let span = presented
+        .last()
+        .zip(presented.first())
+        .map_or(0.0, |(l, f)| (l.1 - f.1) as f64 / 1e9);
+    let fps = if span > 0.0 {
+        (presented.len() - 1) as f64 / span
+    } else {
+        0.0
+    };
     let zero_copy = presented.iter().filter(|p| p.3 & 0x8 != 0).count();
     println!(
         "{{\"label\":\"{label}\",\"size\":[{w},{h}],\"seconds\":{seconds},\"committed\":{},\"presented\":{},\"discarded\":{discarded},\"fps\":{fps:.2},\"refresh_ms\":{:.3},\

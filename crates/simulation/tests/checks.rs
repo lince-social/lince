@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn run, fn limit, fn case, fn
-//   check_schedules_leave_domain_events_and_final_state_unchanged.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -151,7 +148,12 @@ fn check_schedules_leave_domain_events_and_final_state_unchanged() {
             );
             assert_eq!(result.result.coverage[0].kind, kind);
             if result.result.final_state != baseline.result.final_state {
-                panic!("{name}: final state {:?}, baseline {:?}; evidence retained in {}", result.result.final_state, baseline.result.final_state, directory.keep().display());
+                panic!(
+                    "{name}: final state {:?}, baseline {:?}; evidence retained in {}",
+                    result.result.final_state,
+                    baseline.result.final_state,
+                    directory.keep().display()
+                );
             }
             assert_eq!(result.result.steps, baseline.result.steps, "{name}");
             let bundle = simulation::artifacts::load(&result.directory).unwrap();

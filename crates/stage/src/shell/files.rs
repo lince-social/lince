@@ -63,9 +63,14 @@ pub struct FileGesture {
 #[derive(Debug)]
 pub enum FilesCtl {
     /// [`Stage::take_file_gestures`].
-    Take { reply: std::sync::mpsc::Sender<Vec<FileGesture>> },
+    Take {
+        reply: std::sync::mpsc::Sender<Vec<FileGesture>>,
+    },
     /// [`Stage::file_granted`].
-    Granted { requester: ItemId, grants: Vec<FileGrant> },
+    Granted {
+        requester: ItemId,
+        grants: Vec<FileGrant>,
+    },
     /// [`Stage::file_refused`].
     Refused { requester: ItemId, reason: Box<str> },
 }
@@ -105,17 +110,38 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::FilePicker`: picker element `picker` opened for component `requester`. It is
     /// shown in the screen layer of the output that shows the requester, above every other element
     /// but the call UI, and takes the keys, until its session ends.
-    pub fn open_file_picker(&mut self, picker: ItemId, requester: ItemId, name: Box<str>, mode: FileMode, scope: FileScope, keep: bool) {
+    pub fn open_file_picker(
+        &mut self,
+        picker: ItemId,
+        requester: ItemId,
+        name: Box<str>,
+        mode: FileMode,
+        scope: FileScope,
+        keep: bool,
+    ) {
         let (Some(row), Some(asking)) = (self.item_row(picker), self.item_row(requester)) else {
             self.counters.requests_ignored += 1;
             return;
         };
         self.screen.files.sessions.retain(|s| s.picker != picker);
-        self.screen.files.sessions.push(Session { picker, requester, name, mode, scope, keep, confirmed: None });
-        // Pinned to the screen (centred, unless Content pinned it already), of the requester's
-        // output.
+        self.screen.files.sessions.push(Session {
+            picker,
+            requester,
+            name,
+            mode,
+            scope,
+            keep,
+            confirmed: None,
+        });
         if self.row_pin(row).is_none() {
-            self.pin_row(row, Some(ScreenPin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 1.0 }));
+            self.pin_row(
+                row,
+                Some(ScreenPin {
+                    anchor: [0.5, 0.5],
+                    offset: [0.0, 0.0],
+                    scale: 1.0,
+                }),
+            );
         }
         let s = self.screen_for(asking);
         if self.shell.placements.workspace[row as usize] != s {
@@ -147,7 +173,8 @@ impl<H: Host> Stage<H> {
     /// A press on a native control: one on a `PICK` region of an open picker waits for its
     /// release.
     pub(crate) fn pick_pressed(&mut self, item: ItemId, node: NodeRef, flags: u32) {
-        self.screen.files.pressed = (flags & hit_flags::PICK != 0 && self.is_picker(item)).then_some((item, node));
+        self.screen.files.pressed =
+            (flags & hit_flags::PICK != 0 && self.is_picker(item)).then_some((item, node));
     }
 
     /// The release of a press on a native control: a click (`click`) on the `PICK` control the
@@ -161,7 +188,13 @@ impl<H: Host> Stage<H> {
 
     /// A key routed to native item `item`: `Return` or the keypad's `Enter` pressed (not a repeat)
     /// while an open picker takes the keys is a confirm gesture.
-    pub(crate) fn pick_key(&mut self, item: Option<ItemId>, keysym: u32, pressed: bool, repeat: bool) {
+    pub(crate) fn pick_key(
+        &mut self,
+        item: Option<ItemId>,
+        keysym: u32,
+        pressed: bool,
+        repeat: bool,
+    ) {
         if pressed
             && !repeat
             && (keysym == RETURN || keysym == KP_ENTER)
@@ -190,14 +223,28 @@ impl<H: Host> Stage<H> {
         let Some(it) = self.items.get(item as usize) else {
             return false;
         };
-        let picks = |m: &lince_wire::HitMap| m.regions().iter().any(|r| r.target == node && r.flags & hit_flags::PICK != 0);
-        let shown = self.item_row(item).and_then(|r| self.output_of_workspace(self.shell.placements.workspace[r as usize])).and_then(|o| self.outputs.get(o)).and_then(|out| it.hits.for_flipped(out.flipped_turn));
+        let picks = |m: &lince_wire::HitMap| {
+            m.regions()
+                .iter()
+                .any(|r| r.target == node && r.flags & hit_flags::PICK != 0)
+        };
+        let shown = self
+            .item_row(item)
+            .and_then(|r| self.output_of_workspace(self.shell.placements.workspace[r as usize]))
+            .and_then(|o| self.outputs.get(o))
+            .and_then(|out| it.hits.for_flipped(out.flipped_turn));
         it.hits.newest().is_some_and(|m| picks(m)) || shown.is_some_and(|m| picks(m))
     }
 
     fn confirm_pick(&mut self, picker: ItemId) {
         let now = now_ns();
-        if let Some(s) = self.screen.files.sessions.iter_mut().find(|s| s.picker == picker) {
+        if let Some(s) = self
+            .screen
+            .files
+            .sessions
+            .iter_mut()
+            .find(|s| s.picker == picker)
+        {
             s.confirmed = Some(now);
         }
     }
@@ -206,18 +253,38 @@ impl<H: Host> Stage<H> {
     /// picker, once per gesture; the choice then waits for the Program.
     pub fn file_picked(&mut self, picker: ItemId, paths: Vec<PathBuf>) {
         let now = now_ns();
-        let Some(s) = self.screen.files.sessions.iter_mut().find(|s| s.picker == picker) else {
+        let Some(s) = self
+            .screen
+            .files
+            .sessions
+            .iter_mut()
+            .find(|s| s.picker == picker)
+        else {
             self.screen.files.refused += 1;
             return;
         };
-        let fresh = s.confirmed.take().is_some_and(|t| now.saturating_sub(t) <= PICK_WINDOW_NS);
+        let fresh = s
+            .confirmed
+            .take()
+            .is_some_and(|t| now.saturating_sub(t) <= PICK_WINDOW_NS);
         if !fresh || paths.is_empty() {
             self.screen.files.refused += 1;
             return;
         }
         let s = s.clone();
-        let kept = s.keep && self.item_row(s.requester).is_some_and(|r| self.row_pin(r).is_some());
-        self.screen.files.gestures.push(FileGesture { requester: s.requester, name: s.name, paths, mode: s.mode, scope: s.scope, origin: FileOrigin::Picked, kept });
+        let kept = s.keep
+            && self
+                .item_row(s.requester)
+                .is_some_and(|r| self.row_pin(r).is_some());
+        self.screen.files.gestures.push(FileGesture {
+            requester: s.requester,
+            name: s.name,
+            paths,
+            mode: s.mode,
+            scope: s.scope,
+            origin: FileOrigin::Picked,
+            kept,
+        });
     }
 
     /// The choices the user made since the last call, for the Program: it mints a grant for each
@@ -229,13 +296,19 @@ impl<H: Host> Stage<H> {
     /// The Program minted `grants` for component `requester`: Content hears
     /// `UiEvent::FileGranted`, in order with the input that led to it.
     pub fn file_granted(&mut self, requester: ItemId, grants: Vec<FileGrant>) {
-        self.send_ui(UiEvent::FileGranted { item: requester, grants });
+        self.send_ui(UiEvent::FileGranted {
+            item: requester,
+            grants,
+        });
     }
 
     /// The Program could not grant what the user chose for `requester` (unreadable, not a file,
     /// not a folder): Content hears `UiEvent::FileRefused`.
     pub fn file_refused(&mut self, requester: ItemId, reason: Box<str>) {
-        self.send_ui(UiEvent::FileRefused { item: requester, reason });
+        self.send_ui(UiEvent::FileRefused {
+            item: requester,
+            reason,
+        });
     }
 
     /// The topmost native element at device point `pos` of output `o`: where a drop onto the
@@ -259,11 +332,18 @@ impl<H: Host> Stage<H> {
             let Some(w) = self.shell.workspaces.get(ws) else {
                 continue;
             };
-            let below: usize = w.z_list.iter().filter(|&&r| r != row && self.row_layer(r) < layer::CALL).count();
+            let below: usize = w
+                .z_list
+                .iter()
+                .filter(|&&r| r != row && self.row_layer(r) < layer::CALL)
+                .count();
             if self.shell.placements.z_rank[row as usize] as usize != below {
                 self.shell.place_in_stack(row, below);
                 let h = self.shell.placements.half_ext[row as usize];
-                self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+                self.damage_row(
+                    row,
+                    &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+                );
             }
         }
     }

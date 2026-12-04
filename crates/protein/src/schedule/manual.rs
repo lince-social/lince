@@ -66,7 +66,6 @@ pub(super) fn entries(
             "all-day"
         };
         let uid = row["uid"].as_str().unwrap_or_default();
-        // Admitted occurrences still need the original Record row after manual publication.
         let mut row = row.clone();
         add("protein-schedule-manual-row-copies", 1);
         row["record_uid"] = json!(uid);

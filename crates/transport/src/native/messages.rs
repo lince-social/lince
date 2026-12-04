@@ -258,7 +258,6 @@ impl State {
 
     pub(super) async fn interrupt_messages(&mut self) -> Result<(), String> {
         let mut errors = Vec::new();
-        // Keep each stream registered until the asynchronous close returns.
         while let Some((uid, _)) = self.messages.first_key_value() {
             let uid = uid.clone();
             if let Err(error) = self.finish_message(&uid, MessageState::Interrupted).await {

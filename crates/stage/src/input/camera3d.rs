@@ -51,7 +51,10 @@ pub struct CameraInput {
 pub enum Camera3dCtl {
     /// [`Stage::take_camera_input`] at the Stage's now, and [`Stage::camera_input_active`] before
     /// the take.
-    Take { view: u32, reply: mpsc::Sender<(CameraInput, bool)> },
+    Take {
+        view: u32,
+        reply: mpsc::Sender<(CameraInput, bool)>,
+    },
 }
 
 /// The seat's input for one canvas in 3D at a time: the one under the pointer when it came.
@@ -71,7 +74,11 @@ pub(crate) struct Camera3dInput {
 
 /// `keysym` with ASCII capitals folded to lower case.
 fn fold(keysym: Keysym) -> Keysym {
-    if (0x41..=0x5a).contains(&keysym) { keysym + 0x20 } else { keysym }
+    if (0x41..=0x5a).contains(&keysym) {
+        keysym + 0x20
+    } else {
+        keysym
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -85,14 +92,23 @@ impl<H: Host> Stage<H> {
     fn camera_input_for(&mut self, view: u32) -> &mut Camera3dInput {
         let c = &mut self.seat.camera3d;
         if c.view != Some(view) {
-            *c = Camera3dInput { view: Some(view), since: now_ns(), ..Camera3dInput::default() };
+            *c = Camera3dInput {
+                view: Some(view),
+                since: now_ns(),
+                ..Camera3dInput::default()
+            };
         }
         c
     }
 
     /// The output showing canvas `view` composes for its controller (a frame in 3D is whole).
     fn camera_wants_frame(&mut self, view: u32) {
-        if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
+        if let Some(o) = self
+            .shell
+            .views
+            .get(view as usize)
+            .map(|v| v.output as usize)
+        {
             self.damage_output(o);
             self.arm_dirty(now_ns());
         }
@@ -184,13 +200,24 @@ impl<H: Host> Stage<H> {
             if self.seat.camera3d.view == Some(view) {
                 self.seat.camera3d = Camera3dInput::default();
             }
-            return CameraInput { since: now, ..CameraInput::default() };
+            return CameraInput {
+                since: now,
+                ..CameraInput::default()
+            };
         }
         let c = &mut self.seat.camera3d;
         if c.view != Some(view) {
-            return CameraInput { since: now, ..CameraInput::default() };
+            return CameraInput {
+                since: now,
+                ..CameraInput::default()
+            };
         }
-        let taken = CameraInput { held: c.held, look: c.look, wheel: c.wheel, since: c.since };
+        let taken = CameraInput {
+            held: c.held,
+            look: c.look,
+            wheel: c.wheel,
+            since: c.since,
+        };
         c.look = [0.0; 2];
         c.wheel = 0.0;
         c.since = now;

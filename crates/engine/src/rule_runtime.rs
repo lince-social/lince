@@ -1,31 +1,4 @@
 // non-lean-yet
-// Scope: mod dependencies, const VALUE_DEPENDENCY_LIMIT, fn execution_checkpoint, struct RuleIndex.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 115, 118, 168,
-//   220, 222, 244, 409, 424, 425, 519, 521, 567, 568, 609, 627, 694, 718, 727, 732, 742, 757, 759,
-//   782, 784, 785, 825, 827, 830, 839, 840, 841, 877, 902, 907, 909, 922, 934, 940, 942, 952, 961,
-//   963, 966, 1030, 1074, 1219, 1226, 1257, 1269.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 742, 1177.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   111, 406, 511.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 379, 463.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 463.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 877, 1074.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 111, 406, 511, 796, 817, 856.
-// - [Clippy probe: clippy::manual_is_multiple_of] manual implementation of `.is_multiple_of()`.
-//   Sites 252.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 742, 1177.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 80.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 31, 43.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   31, 43, 44, 45, 46, 47, 56, 80.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -36,10 +9,10 @@ use nucleus::karma::{
     TriggerSource,
 };
 use nucleus::{Cause, Fact, NewFact};
-use store::sqlx::Row;
 use store::karma::frequencies::{
     self, ActivateFrequencyInput, CreateFrequencyInput, FrequencyMutationCommit,
 };
+use store::sqlx::Row;
 
 use crate::karma_runtime::KarmaDeadlineDirectorConfig;
 use crate::{Engine, EngineError};
@@ -51,7 +24,9 @@ const VALUE_DEPENDENCY_LIMIT: usize = 4;
 pub(crate) async fn execution_checkpoint(evaluation: bool) -> Result<(), EngineError> {
     if let Some(control) = nucleus::execution::current().and_then(|execution| execution.control()) {
         control.wait_running().await;
-        control.checkpoint(evaluation).map_err(EngineError::ExecutionLimit)?;
+        control
+            .checkpoint(evaluation)
+            .map_err(EngineError::ExecutionLimit)?;
     }
     Ok(())
 }
@@ -91,7 +66,9 @@ pub fn frequency_pulse(uid: &str) -> bool {
 pub(crate) fn startup_pulse(uid: &str) -> bool {
     RULE_EVENT
         .try_with(|event| {
-            event.id.strip_prefix("startup:")
+            event
+                .id
+                .strip_prefix("startup:")
                 .and_then(|identity| identity.split_once(':'))
                 .is_some_and(|(cell, _)| cell == uid)
         })
@@ -113,11 +90,13 @@ impl Engine {
     ) -> Result<Vec<Fact>, EngineError> {
         if boot_id.is_empty()
             || boot_id.len() > 128
-            || !boot_id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
-            })
+            || !boot_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         {
-            return Err(invalid("Use a startup identity of 1–128 letters, digits, hyphens or underscores"));
+            return Err(invalid(
+                "Use a startup identity of 1–128 letters, digits, hyphens or underscores",
+            ));
         }
         if !self.karma_device_execution().await?.executing {
             return Ok(Vec::new());
@@ -143,12 +122,15 @@ impl Engine {
                             for fact in &facts {
                                 let _ = self.bus.send(fact.clone());
                             }
-                            let roots = facts.iter()
+                            let roots = facts
+                                .iter()
                                 .map(|fact| (fact.record_uid.clone(), fact.uid.clone()))
                                 .collect::<BTreeMap<_, _>>();
                             result.extend(facts);
                             for (record, parent) in roots {
-                                result.extend(self.run_rule_reactions(vec![record], parent, now).await?);
+                                result.extend(
+                                    self.run_rule_reactions(vec![record], parent, now).await?,
+                                );
                             }
                         }
                         Err(error) if error.is_retryable_store_error() => return Err(error),
@@ -160,24 +142,48 @@ impl Engine {
                     }
                 }
                 Ok(result)
-            }).await
-        }).await
+            })
+            .await
+        })
+        .await
     }
 
-    pub(crate) async fn check_control_quantities(&self, cell: &str, control: &nucleus::execution::control::Control, uid: &str, now: DateTime<Utc>) -> Result<(), EngineError> {
-        let Some(record) = store::records::get(&self.store.pool, uid).await? else { return Ok(()) };
-        let unit = record.unit_uid.map(|uid| nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Unit, uid))
-            .transpose().map_err(|error| invalid(error.to_string()))?;
-        let mut quantity = nucleus::simulation::Quantity { value: record.quantity, unit };
-        control.check_quantity(cell, uid, &quantity).map_err(EngineError::ExecutionLimit)?;
+    pub(crate) async fn check_control_quantities(
+        &self,
+        cell: &str,
+        control: &nucleus::execution::control::Control,
+        uid: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), EngineError> {
+        let Some(record) = store::records::get(&self.store.pool, uid).await? else {
+            return Ok(());
+        };
+        let unit = record
+            .unit_uid
+            .map(|uid| nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Unit, uid))
+            .transpose()
+            .map_err(|error| invalid(error.to_string()))?;
+        let mut quantity = nucleus::simulation::Quantity {
+            value: record.quantity,
+            unit,
+        };
+        control
+            .check_quantity(cell, uid, &quantity)
+            .map_err(EngineError::ExecutionLimit)?;
         if control.checks_available(cell, uid) {
-            for adjustment in store::transfer_loans::adjustments(&self.store.pool, now.timestamp_millis()).await? {
+            for adjustment in
+                store::transfer_loans::adjustments(&self.store.pool, now.timestamp_millis()).await?
+            {
                 if adjustment.record == uid {
-                    if adjustment.unit_changed { return Ok(()) }
+                    if adjustment.unit_changed {
+                        return Ok(());
+                    }
                     quantity.value = store::exact::sum_exact([quantity.value, adjustment.delta])?;
                 }
             }
-            control.check_available_quantity(cell, uid, &quantity).map_err(EngineError::ExecutionLimit)?;
+            control
+                .check_available_quantity(cell, uid, &quantity)
+                .map_err(EngineError::ExecutionLimit)?;
         }
         Ok(())
     }
@@ -218,7 +224,11 @@ impl Engine {
                     .await?
                     .ok_or_else(|| invalid("rule Frequency is missing"))?;
                 match handle.active_activation_hash {
-                    Some(hash) => format!("frequency:{uid}:{}:{}", hash.as_str(), due.timestamp_millis()),
+                    Some(hash) => format!(
+                        "frequency:{uid}:{}:{}",
+                        hash.as_str(),
+                        due.timestamp_millis()
+                    ),
                     None => format!("frequency:{uid}:{}", due.timestamp_millis()),
                 }
             }
@@ -248,11 +258,16 @@ impl Engine {
         for fact in &facts {
             let _ = self.bus.send(fact.clone());
         }
-        let roots: BTreeMap<_, _> = facts.iter().map(|fact| (fact.record_uid.clone(), fact.uid.clone())).collect();
+        let roots: BTreeMap<_, _> = facts
+            .iter()
+            .map(|fact| (fact.record_uid.clone(), fact.uid.clone()))
+            .collect();
         for (record, parent) in roots {
             facts.extend(self.run_rule_reactions(vec![record], parent, now).await?);
         }
-        if store::karma_schedules::refresh(&self.store.pool, now).await? { self.notify_karma_deadline_change(); }
+        if store::karma_schedules::refresh(&self.store.pool, now).await? {
+            self.notify_karma_deadline_change();
+        }
         Ok(facts)
     }
 
@@ -325,27 +340,49 @@ impl Engine {
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
-        let audience_only = consequences.iter().all(|effect| matches!(effect, nucleus::karma::Consequence::AdvanceAudience { .. }));
-        if !audience_only && self.transfer_rule_anchor(consequences, actor).await?.is_none() {
+        let audience_only = consequences
+            .iter()
+            .all(|effect| matches!(effect, nucleus::karma::Consequence::AdvanceAudience { .. }));
+        if !audience_only
+            && self
+                .transfer_rule_anchor(consequences, actor)
+                .await?
+                .is_none()
+        {
             self.require_permission(actor, "record:update").await?;
         }
         if consequences.iter().any(|effect| {
             matches!(
                 effect,
-                nucleus::karma::Consequence::InvokeCommand { .. } | nucleus::karma::Consequence::RunCommand { .. }
+                nucleus::karma::Consequence::InvokeCommand { .. }
+                    | nucleus::karma::Consequence::RunCommand { .. }
             )
         }) {
             self.require_permission(actor, "organ:update").await?;
         }
         if let Some(condition) = condition {
-            self.karma_condition_records(condition.parsed().map_err(|error| invalid(error.to_string()))?, actor).await?;
+            self.karma_condition_records(
+                condition
+                    .parsed()
+                    .map_err(|error| invalid(error.to_string()))?,
+                actor,
+            )
+            .await?;
         }
         for consequence in consequences.iter() {
-            if let nucleus::karma::Consequence::RunAction {action}=consequence {
-                let action: crate::actions::Action=serde_json::from_str(action)?;
-                if matches!(action,crate::actions::Action::AssertRecord{..}|crate::actions::Action::RetractAssertion{..}|crate::actions::Action::RetractRecord{..}|crate::actions::Action::SetQuantityExact{..}) {
-                    self.authorize_action(&action,actor).await?;
-                } else {self.require_permission(actor,"organ:update").await?;}
+            if let nucleus::karma::Consequence::RunAction { action } = consequence {
+                let action: crate::actions::Action = serde_json::from_str(action)?;
+                if matches!(
+                    action,
+                    crate::actions::Action::AssertRecord { .. }
+                        | crate::actions::Action::RetractAssertion { .. }
+                        | crate::actions::Action::RetractRecord { .. }
+                        | crate::actions::Action::SetQuantityExact { .. }
+                ) {
+                    self.authorize_action(&action, actor).await?;
+                } else {
+                    self.require_permission(actor, "organ:update").await?;
+                }
             }
             if let nucleus::karma::Consequence::AdvanceAudience { plan, commitment } = consequence {
                 self.validate_audience_rule(plan, commitment, actor).await?;
@@ -369,7 +406,8 @@ impl Engine {
         self.access_scope(true, async {
             let _guard = self.rule_execution.lock().await;
             crate::as_one_firing(self.run_rule_reactions(changed, event_id, now)).await
-        }).await
+        })
+        .await
     }
 
     pub(crate) async fn run_rule_reactions(
@@ -471,7 +509,8 @@ impl Engine {
         self.access_scope(true, async {
             let _guard = self.rule_execution.lock().await;
             crate::as_one_firing(self.process_rule_occurrences_inner(now)).await
-        }).await
+        })
+        .await
     }
 
     async fn process_rule_occurrences_inner(
@@ -531,7 +570,11 @@ impl Engine {
             if active {
                 let event = RuleEvent {
                     attempt: 0,
-                    id: format!("frequency:{uid}:{}:{}", activation_hash.as_str(), occurrence.logical_at.as_millis()),
+                    id: format!(
+                        "frequency:{uid}:{}:{}",
+                        activation_hash.as_str(),
+                        occurrence.logical_at.as_millis()
+                    ),
                     frequency: Some(uid.to_string()),
                     at: DateTime::from_timestamp_millis(occurrence.logical_at.as_millis())
                         .ok_or_else(|| invalid("invalid occurrence time"))?,
@@ -547,10 +590,15 @@ impl Engine {
                             for fact in &facts {
                                 let _ = self.bus.send(fact.clone());
                             }
-                            let roots: BTreeMap<_, _> = facts.iter().map(|fact| (fact.record_uid.clone(), fact.uid.clone())).collect();
+                            let roots: BTreeMap<_, _> = facts
+                                .iter()
+                                .map(|fact| (fact.record_uid.clone(), fact.uid.clone()))
+                                .collect();
                             result.extend(facts);
                             for (record, parent) in roots {
-                                result.extend(self.run_rule_reactions(vec![record], parent, now).await?);
+                                result.extend(
+                                    self.run_rule_reactions(vec![record], parent, now).await?,
+                                );
                             }
                         }
                         Err(error @ EngineError::ExecutionLimit(_)) => return Err(error),
@@ -578,25 +626,49 @@ impl Engine {
             store::sqlx::query("UPDATE karma_rule_progress SET next_sequence = ? WHERE singleton = 1 AND next_sequence = ?")
                 .bind(sequence + 1).bind(sequence).execute(&self.store.pool).await?;
         }
-        if store::karma_schedules::refresh(&self.store.pool, now).await? { self.notify_karma_deadline_change(); }
+        if store::karma_schedules::refresh(&self.store.pool, now).await? {
+            self.notify_karma_deadline_change();
+        }
         Ok(result)
     }
 
-    pub(crate) async fn recover_schedule_retries(&self, now: DateTime<Utc>) -> Result<Vec<Fact>, EngineError> {
+    pub(crate) async fn recover_schedule_retries(
+        &self,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<Fact>, EngineError> {
         let values = store::sqlx::query("SELECT * FROM karma_schedule_boundary WHERE current = 1 AND status = 'pending' AND attempt > 0 ORDER BY intended_at_ms, uid")
             .fetch_all(&self.store.pool).await?;
         let mut facts = Vec::new();
         for value in values {
             let uid: String = value.get("rule_uid");
-            let Some(rule) = store::recurrence::get(&self.store.pool, &uid).await? else { continue };
-            if Some(rule.revision) != value.get::<Option<i64>, _>("rule_revision") || rule.is_paused() { continue }
-            let event = RuleEvent { id: value.get("event_id"), frequency: value.get("frequency_uid"), at: DateTime::from_timestamp_millis(value.get("intended_at_ms")).ok_or_else(|| invalid("Invalid scheduled occurrence date"))?, attempt: value.get("attempt") };
+            let Some(rule) = store::recurrence::get(&self.store.pool, &uid).await? else {
+                continue;
+            };
+            if Some(rule.revision) != value.get::<Option<i64>, _>("rule_revision")
+                || rule.is_paused()
+            {
+                continue;
+            }
+            let event = RuleEvent {
+                id: value.get("event_id"),
+                frequency: value.get("frequency_uid"),
+                at: DateTime::from_timestamp_millis(value.get("intended_at_ms"))
+                    .ok_or_else(|| invalid("Invalid scheduled occurrence date"))?,
+                attempt: value.get("attempt"),
+            };
             match Box::pin(self.execute_rule_event(&rule, &event, now)).await {
                 Ok(applied) => {
-                    for fact in &applied { let _ = self.bus.send(fact.clone()); }
-                    let roots: BTreeMap<_, _> = applied.iter().map(|fact| (fact.record_uid.clone(), fact.uid.clone())).collect();
+                    for fact in &applied {
+                        let _ = self.bus.send(fact.clone());
+                    }
+                    let roots: BTreeMap<_, _> = applied
+                        .iter()
+                        .map(|fact| (fact.record_uid.clone(), fact.uid.clone()))
+                        .collect();
                     facts.extend(applied);
-                    for (record, parent) in roots { facts.extend(self.run_rule_reactions(vec![record], parent, now).await?); }
+                    for (record, parent) in roots {
+                        facts.extend(self.run_rule_reactions(vec![record], parent, now).await?);
+                    }
                 }
                 Err(error @ EngineError::ExecutionLimit(_)) => return Err(error),
                 Err(error) if error.is_retryable_store_error() => return Err(error),
@@ -635,10 +707,25 @@ impl Engine {
         event: &RuleEvent,
         now: DateTime<Utc>,
     ) -> Result<Vec<Fact>, EngineError> {
-        let context = crate::commands::QueryContext { rule_uid: rule.uid.clone(), revision: rule.revision, event: event.clone() };
-        let result = crate::commands::QUERY_CONTEXT.scope(context, crate::karma_transfers::scope(rule.actor_uid.as_deref(), self.execute_rule_event_with_reads(rule, event, now))).await;
+        let context = crate::commands::QueryContext {
+            rule_uid: rule.uid.clone(),
+            revision: rule.revision,
+            event: event.clone(),
+        };
+        let result = crate::commands::QUERY_CONTEXT
+            .scope(
+                context,
+                crate::karma_transfers::scope(
+                    rule.actor_uid.as_deref(),
+                    self.execute_rule_event_with_reads(rule, event, now),
+                ),
+            )
+            .await;
         match result {
-            Err(EngineError::Conflict { code: "karma_query_pending", .. }) => Ok(Vec::new()),
+            Err(EngineError::Conflict {
+                code: "karma_query_pending",
+                ..
+            }) => Ok(Vec::new()),
             other => other,
         }
     }
@@ -652,7 +739,8 @@ impl Engine {
         let mut evidence = self.capture_rule_evidence(rule).await;
         if let Some(inputs) = &mut evidence.inputs
             && let Some(frequency) = &event.frequency
-            && !inputs.contains(frequency) {
+            && !inputs.contains(frequency)
+        {
             inputs.push(frequency.clone());
         }
         crate::karma_history::CAPTURE
@@ -688,7 +776,17 @@ impl Engine {
         if current.is_none_or(|current| current.is_paused() || current.revision != rule.revision) {
             return Ok(Vec::new());
         }
-        if !store::karma_schedules::admit(&self.store.pool, &rule.uid, event.frequency.as_deref(), event.at.timestamp_millis(), now).await? { return Ok(Vec::new()) }
+        if !store::karma_schedules::admit(
+            &self.store.pool,
+            &rule.uid,
+            event.frequency.as_deref(),
+            event.at.timestamp_millis(),
+            now,
+        )
+        .await?
+        {
+            return Ok(Vec::new());
+        }
         let consumed: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM karma_rule_application WHERE event_id = ? AND rule_uid = ? AND rule_revision = ? AND (attempt = ? OR status = 'applied'))")
             .bind(&event.id).bind(&rule.uid).bind(rule.revision).bind(event.attempt).fetch_one(&self.store.pool).await?;
         if consumed {
@@ -702,10 +800,12 @@ impl Engine {
             }
         }
         let stage = self.transfer_stage_evaluation(rule, now).await?;
-        if stage.is_some() && let Some(execution) = nucleus::execution::current()
+        if stage.is_some()
+            && let Some(execution) = nucleus::execution::current()
             && let Some(control) = execution.control()
             && let Some(cell) = execution.cell()
-            && let Some(origin) = store::karma_stages::for_rule(&self.store.pool, &rule.uid).await? {
+            && let Some(origin) = store::karma_stages::for_rule(&self.store.pool, &rule.uid).await?
+        {
             control.link_effect(cell, &event.id, &origin.occurrence);
         }
         execution_checkpoint(true).await?;
@@ -715,7 +815,8 @@ impl Engine {
             rule.actor_uid.as_deref(),
         ))
         .await?;
-        self.authorize_karma_rule(rule, rule.actor_uid.as_deref()).await?;
+        self.authorize_karma_rule(rule, rule.actor_uid.as_deref())
+            .await?;
         let carried = match &rule.condition {
             None => None,
             Some(condition) => match RULE_EVENT
@@ -738,10 +839,16 @@ impl Engine {
         };
         let mut transfer_effects = Vec::with_capacity(rule.consequences.len());
         for consequence in &rule.consequences {
-            let mut prepared = self.prepare_transfer_effect(consequence, carried, rule.actor_uid.as_deref()).await?;
-            if let Some(original) = &stage && let Some(prepared) = &mut prepared {
+            let mut prepared = self
+                .prepare_transfer_effect(consequence, carried, rule.actor_uid.as_deref())
+                .await?;
+            if let Some(original) = &stage
+                && let Some(prepared) = &mut prepared
+            {
                 if prepared.transfer != original.transfer || prepared.person != original.person {
-                    return Err(invalid("A guarded stage must retain its Transfer and acting Person"));
+                    return Err(invalid(
+                        "A guarded stage must retain its Transfer and acting Person",
+                    ));
                 }
                 let level = prepared.level;
                 *prepared = original.clone();
@@ -751,15 +858,36 @@ impl Engine {
         }
         let mut command_snapshots = Vec::with_capacity(rule.consequences.len());
         for consequence in &rule.consequences {
-            command_snapshots.push(match consequence { nucleus::karma::Consequence::InvokeCommand { command } => Some(self.command_snapshot(command, rule.actor_uid.as_deref()).await?), _ => None });
+            command_snapshots.push(match consequence {
+                nucleus::karma::Consequence::InvokeCommand { command } => Some(
+                    self.command_snapshot(command, rule.actor_uid.as_deref())
+                        .await?,
+                ),
+                _ => None,
+            });
         }
         let signer = self.signer.lock().await.clone();
         let mut tx = store::write_tx(&self.store.pool).await?;
-        let changes_quantity = rule.consequences.iter().any(|consequence| matches!(consequence, nucleus::karma::Consequence::SetQuantity { .. } | nucleus::karma::Consequence::AddQuantity { .. }));
+        let changes_quantity = rule.consequences.iter().any(|consequence| {
+            matches!(
+                consequence,
+                nucleus::karma::Consequence::SetQuantity { .. }
+                    | nucleus::karma::Consequence::AddQuantity { .. }
+            )
+        });
         let checkpoint = if changes_quantity {
-            self.require_permission_on(&mut tx, rule.actor_uid.as_deref(), "record:update").await?;
-            self.record_checkpoint_on(&mut tx, rule.actor_uid.as_deref(), vec![rule.record_uid.clone()], protein::authority::Operation::Update).await?
-        } else { None };
+            self.require_permission_on(&mut tx, rule.actor_uid.as_deref(), "record:update")
+                .await?;
+            self.record_checkpoint_on(
+                &mut tx,
+                rule.actor_uid.as_deref(),
+                vec![rule.record_uid.clone()],
+                protein::authority::Operation::Update,
+            )
+            .await?
+        } else {
+            None
+        };
         let inserted = store::sqlx::query("INSERT OR IGNORE INTO karma_rule_application(event_id, rule_uid, rule_revision, status, reason, at, intended_at, frequency_uid, attempt) VALUES (?, ?, ?, 'applied', NULL, ?, ?, ?, ?)")
             .bind(&event.id).bind(&rule.uid).bind(rule.revision).bind(now.to_rfc3339()).bind(event.at.to_rfc3339()).bind(&event.frequency).bind(event.attempt).execute(&mut *tx).await?;
         if inserted.rows_affected() == 0 {
@@ -768,26 +896,75 @@ impl Engine {
         let mut facts = Vec::new();
         let mut changes = Vec::new();
         let occurrence = nucleus::simulation::RuleOccurrence {
-            rule_uid: rule.uid.clone(), revision: rule.revision.try_into().map_err(|_| invalid("negative Rule revision"))?, event_id: event.id.clone(),
-            frequency: event.frequency.as_ref().map(|uid| nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Frequency, uid)).transpose().map_err(|error| invalid(error.to_string()))?,
+            rule_uid: rule.uid.clone(),
+            revision: rule
+                .revision
+                .try_into()
+                .map_err(|_| invalid("negative Rule revision"))?,
+            event_id: event.id.clone(),
+            frequency: event
+                .frequency
+                .as_ref()
+                .map(|uid| {
+                    nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Frequency, uid)
+                })
+                .transpose()
+                .map_err(|error| invalid(error.to_string()))?,
             intended_at_ms: Some(event.at.timestamp_millis()),
         };
         let execution = nucleus::execution::current();
         let control = execution.as_ref().and_then(|execution| execution.control());
-        let scheduled = if let Some(cell) = execution.as_ref().filter(|_| control.is_some()).and_then(|execution| execution.cell()) {
-            let work:Option<String> = store::sqlx::query_scalar("SELECT fds FROM record_extension WHERE record_uid = ? AND namespace = 'work'")
-                .bind(&rule.record_uid).fetch_optional(&mut *tx).await?;
-            let work = work.map(|raw| serde_json::from_str::<serde_json::Value>(&raw)).transpose();
+        let scheduled = if let Some(cell) = execution
+            .as_ref()
+            .filter(|_| control.is_some())
+            .and_then(|execution| execution.cell())
+        {
+            let work: Option<String> = store::sqlx::query_scalar(
+                "SELECT fds FROM record_extension WHERE record_uid = ? AND namespace = 'work'",
+            )
+            .bind(&rule.record_uid)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let work = work
+                .map(|raw| serde_json::from_str::<serde_json::Value>(&raw))
+                .transpose();
             let range = work.map_err(|error| error.to_string()).and_then(|work| {
                 let work = work.unwrap_or_else(|| serde_json::json!({}));
-                crate::private_work::WorkMetadata::time_range(&work, Some(event.at.timestamp_millis()))
+                crate::private_work::WorkMetadata::time_range(
+                    &work,
+                    Some(event.at.timestamp_millis()),
+                )
             });
             match range {
-                Ok(Some(time)) => Some(nucleus::simulation::RecordedSchedule { cell:cell.into(), occurrence:occurrence.clone(), record:nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Record, rule.record_uid.clone()).map_err(|error| invalid(error.to_string()))?, observed_at_ms:now.timestamp_millis(), time:Some(time), unavailable:false }),
+                Ok(Some(time)) => Some(nucleus::simulation::RecordedSchedule {
+                    cell: cell.into(),
+                    occurrence: occurrence.clone(),
+                    record: nucleus::karma::TypedUid::new(
+                        nucleus::karma::ReferenceKind::Record,
+                        rule.record_uid.clone(),
+                    )
+                    .map_err(|error| invalid(error.to_string()))?,
+                    observed_at_ms: now.timestamp_millis(),
+                    time: Some(time),
+                    unavailable: false,
+                }),
                 Ok(None) => None,
-                Err(_) => Some(nucleus::simulation::RecordedSchedule { cell:cell.into(), occurrence:occurrence.clone(), record:nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Record, rule.record_uid.clone()).map_err(|error| invalid(error.to_string()))?, observed_at_ms:now.timestamp_millis(), time:None, unavailable:true }),
+                Err(_) => Some(nucleus::simulation::RecordedSchedule {
+                    cell: cell.into(),
+                    occurrence: occurrence.clone(),
+                    record: nucleus::karma::TypedUid::new(
+                        nucleus::karma::ReferenceKind::Record,
+                        rule.record_uid.clone(),
+                    )
+                    .map_err(|error| invalid(error.to_string()))?,
+                    observed_at_ms: now.timestamp_millis(),
+                    time: None,
+                    unavailable: true,
+                }),
             }
-        } else { None };
+        } else {
+            None
+        };
         for (position, consequence) in rule.consequences.iter().enumerate() {
             use nucleus::karma::Consequence;
             let current = store::sqlx::query("SELECT quantity_mantissa, quantity_scale, unit_uid FROM record WHERE uid = ? AND deleted_at IS NULL")
@@ -842,7 +1019,8 @@ impl Engine {
                     None
                 }
                 _ => {
-                    let request_id = format!("{}:{}:{}:{position}", event.id, rule.uid, rule.revision);
+                    let request_id =
+                        format!("{}:{}:{}:{position}", event.id, rule.uid, rule.revision);
                     queue_effect_tx(&mut tx, &request_id, "consequence", serde_json::json!({"consequence": consequence, "carried": carried, "actor": rule.actor_uid, "rule": rule.uid, "revision": rule.revision, "occurrence": occurrence, "transfer_evaluation": transfer_effects[position], "request_id": request_id}), &rule.record_uid, now).await?;
                     None
                 }
@@ -863,12 +1041,30 @@ impl Engine {
                         .await?
                 {
                     if control.is_some() {
-                        let unit = unit.map(|uid| nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Unit, uid)).transpose().map_err(|error| invalid(error.to_string()))?;
+                        let unit = unit
+                            .map(|uid| {
+                                nucleus::karma::TypedUid::new(
+                                    nucleus::karma::ReferenceKind::Unit,
+                                    uid,
+                                )
+                            })
+                            .transpose()
+                            .map_err(|error| invalid(error.to_string()))?;
                         changes.push(nucleus::simulation::RuleChange {
-                            record: nucleus::karma::TypedUid::new(nucleus::karma::ReferenceKind::Record, rule.record_uid.clone()).map_err(|error| invalid(error.to_string()))?,
+                            record: nucleus::karma::TypedUid::new(
+                                nucleus::karma::ReferenceKind::Record,
+                                rule.record_uid.clone(),
+                            )
+                            .map_err(|error| invalid(error.to_string()))?,
                             fact: fact.uid.clone().try_into().map_err(invalid)?,
-                            before: nucleus::simulation::Quantity { value: current, unit: unit.clone() },
-                            after: nucleus::simulation::Quantity { value: store::exact::sum_exact([current, delta])?, unit },
+                            before: nucleus::simulation::Quantity {
+                                value: current,
+                                unit: unit.clone(),
+                            },
+                            after: nucleus::simulation::Quantity {
+                                value: store::exact::sum_exact([current, delta])?,
+                                unit,
+                            },
                         });
                     }
                     facts.push(fact);
@@ -876,18 +1072,50 @@ impl Engine {
             }
         }
         crate::karma_history::persist(&mut tx, rule, event).await?;
-        if let Some(checkpoint) = checkpoint { checkpoint.finish(&mut tx, BTreeSet::from([protein::authority::Property::Quantity])).await?; }
-        tx.commit().await?;
-        if let Some(control) = &control && let Some(schedule) = scheduled {
-            control.record_schedule(schedule).map_err(EngineError::ExecutionLimit)?;
+        if let Some(checkpoint) = checkpoint {
+            checkpoint
+                .finish(
+                    &mut tx,
+                    BTreeSet::from([protein::authority::Property::Quantity]),
+                )
+                .await?;
         }
-        if let Some(control) = control && let Some(cell) = execution.as_ref().and_then(|execution| execution.cell()) {
-            let consequences = rule.consequences.iter().map(|consequence| serde_json::to_value(consequence).map(|value| value["kind"].as_str().unwrap_or("consequence").to_owned())).collect::<Result<Vec<_>, _>>().map_err(EngineError::Json)?;
-            control.record(nucleus::simulation::RuleStep { cell: cell.to_owned(), occurrence, changes, transfer_changes: Vec::new(), consequences, at_ms: now.timestamp_millis(), virtual_ms: control.now_ms() }).map_err(EngineError::ExecutionLimit)?;
+        tx.commit().await?;
+        if let Some(control) = &control
+            && let Some(schedule) = scheduled
+        {
+            control
+                .record_schedule(schedule)
+                .map_err(EngineError::ExecutionLimit)?;
+        }
+        if let Some(control) = control
+            && let Some(cell) = execution.as_ref().and_then(|execution| execution.cell())
+        {
+            let consequences = rule
+                .consequences
+                .iter()
+                .map(|consequence| {
+                    serde_json::to_value(consequence)
+                        .map(|value| value["kind"].as_str().unwrap_or("consequence").to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(EngineError::Json)?;
+            control
+                .record(nucleus::simulation::RuleStep {
+                    cell: cell.to_owned(),
+                    occurrence,
+                    changes,
+                    transfer_changes: Vec::new(),
+                    consequences,
+                    at_ms: now.timestamp_millis(),
+                    virtual_ms: control.now_ms(),
+                })
+                .map_err(EngineError::ExecutionLimit)?;
             let changed: BTreeSet<_> = facts.iter().map(|fact| fact.record_uid.as_str()).collect();
             for uid in changed {
                 if control.checks_available(cell, uid) {
-                    self.check_control_quantities(cell, &control, uid, now).await?;
+                    self.check_control_quantities(cell, &control, uid, now)
+                        .await?;
                 }
             }
         }

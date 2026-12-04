@@ -26,7 +26,10 @@ pub async fn outbox_due(pool: &SqlitePool) -> Result<Vec<OutboxRow>, StoreError>
 /// Reads the oldest pending entries for up to four recipients after the cursor.
 /// Seek to the next recipient using the index so a disconnected peer with a
 /// large backlog cannot monopolize the pass.
-pub async fn outbox_window(pool: &SqlitePool, after: Option<&str>) -> Result<Vec<OutboxRow>, StoreError> {
+pub async fn outbox_window(
+    pool: &SqlitePool,
+    after: Option<&str>,
+) -> Result<Vec<OutboxRow>, StoreError> {
     let mut cursor = after.unwrap_or("").to_owned();
     let mut rows = Vec::new();
     for _ in 0..4 {
@@ -34,12 +37,20 @@ pub async fn outbox_window(pool: &SqlitePool, after: Option<&str>) -> Result<Vec
             "SELECT contact_organ FROM sync_outbox WHERE contact_organ > ? ORDER BY contact_organ LIMIT 1"
         ).bind(&cursor).fetch_optional(pool).await?;
         if next.is_none() && rows.is_empty() && after.is_some() {
-            next = sqlx::query_scalar("SELECT contact_organ FROM sync_outbox ORDER BY contact_organ LIMIT 1")
-                .fetch_optional(pool).await?;
+            next = sqlx::query_scalar(
+                "SELECT contact_organ FROM sync_outbox ORDER BY contact_organ LIMIT 1",
+            )
+            .fetch_optional(pool)
+            .await?;
         }
-        let Some(contact) = next else { break; };
-        let page: Vec<OutboxRow> = query_as("SELECT * FROM sync_outbox WHERE contact_organ=? ORDER BY seq LIMIT 64")
-            .bind(&contact).fetch_all(pool).await?;
+        let Some(contact) = next else {
+            break;
+        };
+        let page: Vec<OutboxRow> =
+            query_as("SELECT * FROM sync_outbox WHERE contact_organ=? ORDER BY seq LIMIT 64")
+                .bind(&contact)
+                .fetch_all(pool)
+                .await?;
         rows.extend(page);
         cursor = contact;
     }
@@ -88,7 +99,6 @@ pub async fn outbox_clear_contact(
     Ok(())
 }
 
-// Every related operation can be sought through the (table, uid, field) index.
 const RELATED: &str = "FROM (
     SELECT 'record' AS tbl, ?1 AS uid
     UNION ALL SELECT 'fact', uid FROM fact WHERE record_uid=?1
@@ -104,8 +114,11 @@ pub async fn enqueue_record_for_contact(
     record_uid: &str,
 ) -> Result<usize, StoreError> {
     let mut tx = crate::write_tx(pool).await?;
-    let scanned: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {RELATED}")))
-        .bind(record_uid).fetch_one(&mut *tx).await?;
+    let scanned: i64 =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {RELATED}")))
+            .bind(record_uid)
+            .fetch_one(&mut *tx)
+            .await?;
     enqueue_record_for_contact_tx(&mut tx, contact_organ, record_uid).await?;
     tx.commit().await?;
     Ok(scanned as usize)

@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: struct Prepared, fn action, fn prepare, fn query.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use super::*;
 use nucleus::{

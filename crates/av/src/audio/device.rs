@@ -40,9 +40,19 @@ pub trait Backend: Send {
     /// The names of the input devices.
     fn inputs(&mut self) -> Result<Vec<String>, AudioError>;
     /// Opens the output named `name` (`None`: the system's default) and starts it.
-    fn open_output(&mut self, name: Option<&str>, render: RenderFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError>;
+    fn open_output(
+        &mut self,
+        name: Option<&str>,
+        render: RenderFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError>;
     /// Opens the input named `name` (`None`: the system's default) and starts it.
-    fn open_input(&mut self, name: Option<&str>, capture: CaptureFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError>;
+    fn open_input(
+        &mut self,
+        name: Option<&str>,
+        capture: CaptureFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError>;
 }
 
 /// Frames the null output asks for at a time: 10 ms.
@@ -76,7 +86,9 @@ pub struct Null {
 
 impl std::fmt::Debug for Null {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Null").field("manual", &self.pump.is_some()).finish()
+        f.debug_struct("Null")
+            .field("manual", &self.pump.is_some())
+            .finish()
     }
 }
 
@@ -88,20 +100,34 @@ pub struct Pump {
 
 impl std::fmt::Debug for Pump {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Pump").field("outputs", &self.outputs()).field("inputs", &self.inputs()).finish()
+        f.debug_struct("Pump")
+            .field("outputs", &self.outputs())
+            .field("inputs", &self.inputs())
+            .finish()
     }
 }
 
 impl Null {
     /// A null device that runs by itself.
     pub fn paced() -> Null {
-        Null { pump: None, next: Arc::default(), input_rate: RATE }
+        Null {
+            pump: None,
+            next: Arc::default(),
+            input_rate: RATE,
+        }
     }
 
     /// A null device a test drives, whose input captures at `input_rate`.
     pub fn manual(input_rate: u32) -> (Null, Pump) {
         let slots = Arc::new(Mutex::new(Pumped::default()));
-        (Null { pump: Some(slots.clone()), next: Arc::default(), input_rate }, Pump { slots })
+        (
+            Null {
+                pump: Some(slots.clone()),
+                next: Arc::default(),
+                input_rate,
+            },
+            Pump { slots },
+        )
     }
 }
 
@@ -218,11 +244,28 @@ impl Backend for Null {
         Ok(Vec::new())
     }
 
-    fn open_output(&mut self, _name: Option<&str>, mut render: RenderFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError> {
+    fn open_output(
+        &mut self,
+        _name: Option<&str>,
+        mut render: RenderFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         if let Some(slots) = &self.pump {
-            slots.lock().map_err(|_| AudioError::Busy)?.outputs.push(Slot { id, call: render, failed });
-            return Ok(Box::new(ManualStream { slots: slots.clone(), id, rate: RATE }));
+            slots
+                .lock()
+                .map_err(|_| AudioError::Busy)?
+                .outputs
+                .push(Slot {
+                    id,
+                    call: render,
+                    failed,
+                });
+            return Ok(Box::new(ManualStream {
+                slots: slots.clone(),
+                id,
+                rate: RATE,
+            }));
         }
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
@@ -236,7 +279,6 @@ impl Backend for Null {
                     let now = Instant::now();
                     match next.checked_duration_since(now) {
                         Some(wait) => std::thread::sleep(wait),
-                        // Far behind (the machine slept): start again from now.
                         None if now.duration_since(next) > NULL_PERIOD * 10 => next = now,
                         None => {}
                     }
@@ -244,23 +286,49 @@ impl Backend for Null {
                 }
             })
             .map_err(|e| AudioError::Device(e.to_string()))?;
-        Ok(Box::new(PacedStream { stop, thread: Some(thread) }))
+        Ok(Box::new(PacedStream {
+            stop,
+            thread: Some(thread),
+        }))
     }
 
-    fn open_input(&mut self, _name: Option<&str>, capture: CaptureFn, failed: FailFn) -> Result<Box<dyn Stream>, AudioError> {
+    fn open_input(
+        &mut self,
+        _name: Option<&str>,
+        capture: CaptureFn,
+        failed: FailFn,
+    ) -> Result<Box<dyn Stream>, AudioError> {
         let Some(slots) = &self.pump else {
             return Err(AudioError::Unavailable("No microphone available".into()));
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        slots.lock().map_err(|_| AudioError::Busy)?.inputs.push(Slot { id, call: capture, failed });
-        Ok(Box::new(ManualStream { slots: slots.clone(), id, rate: self.input_rate }))
+        slots
+            .lock()
+            .map_err(|_| AudioError::Busy)?
+            .inputs
+            .push(Slot {
+                id,
+                call: capture,
+                failed,
+            });
+        Ok(Box::new(ManualStream {
+            slots: slots.clone(),
+            id,
+            rate: self.input_rate,
+        }))
     }
 }
 
 /// A tone for tests: `frames` samples of a sine at `hz`, at `rate`, continuing from sample
 /// `from`.
 pub fn tone(hz: f32, rate: u32, from: u64, frames: usize) -> Vec<f32> {
-    (0..frames).map(|i| ((from + i as u64) as f64 * f64::from(hz) * std::f64::consts::TAU / f64::from(rate)).sin() as f32 * 0.5).collect()
+    (0..frames)
+        .map(|i| {
+            ((from + i as u64) as f64 * f64::from(hz) * std::f64::consts::TAU / f64::from(rate))
+                .sin() as f32
+                * 0.5
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -274,13 +342,25 @@ mod tests {
         assert!(pump.render(4).is_empty(), "no output open");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let sink = asked.clone();
-        let out = null.open_output(None, Box::new(move |buf, _| sink.lock().expect("lock").push(buf.len())), Box::new(|_| {})).expect("an output");
+        let out = null
+            .open_output(
+                None,
+                Box::new(move |buf, _| sink.lock().expect("lock").push(buf.len())),
+                Box::new(|_| {}),
+            )
+            .expect("an output");
         assert_eq!((out.rate(), pump.outputs()), (RATE, 1));
         assert_eq!(pump.render(480).len(), 960);
         assert_eq!(*asked.lock().expect("lock"), vec![960]);
         let heard = Arc::new(Mutex::new(Vec::new()));
         let sink = heard.clone();
-        let input = null.open_input(None, Box::new(move |s| sink.lock().expect("lock").extend_from_slice(s)), Box::new(|_| {})).expect("an input");
+        let input = null
+            .open_input(
+                None,
+                Box::new(move |s| sink.lock().expect("lock").extend_from_slice(s)),
+                Box::new(|_| {}),
+            )
+            .expect("an input");
         assert_eq!(input.rate(), 16_000);
         pump.capture(&tone(440.0, 16_000, 0, 160));
         assert_eq!(heard.lock().expect("lock").len(), 160);
@@ -291,6 +371,10 @@ mod tests {
     #[test]
     fn a_paced_null_device_has_no_microphone() {
         let mut null = Null::paced();
-        assert!(matches!(null.open_input(None, Box::new(|_| {}), Box::new(|_| {})).err(), Some(AudioError::Unavailable(_))));
+        assert!(matches!(
+            null.open_input(None, Box::new(|_| {}), Box::new(|_| {}))
+                .err(),
+            Some(AudioError::Unavailable(_))
+        ));
     }
 }

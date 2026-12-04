@@ -24,7 +24,7 @@ use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, ScopeId};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::vocab::{ItemId, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
 use rustc_hash::FxHashMap;
@@ -66,20 +66,33 @@ pub fn binding(schema: &str, field: &str) -> String {
 /// The schema's identity and the field's id of a binding; none for text that is not one.
 pub fn parts(binding: &str) -> Option<(&str, &str)> {
     let (schema, field) = binding.strip_prefix("schema:")?.split_once(':')?;
-    let plain = |s: &str| !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let plain = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 128
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
     (plain(schema) && plain(field)).then_some((schema, field))
 }
 
 /// An Area's columns as saved: a JSON list of bindings.
 pub fn to_json(columns: &[Arc<str>]) -> String {
-    serde_json::Value::Array(columns.iter().map(|c| serde_json::Value::String(c.to_string())).collect()).to_string()
+    serde_json::Value::Array(
+        columns
+            .iter()
+            .map(|c| serde_json::Value::String(c.to_string()))
+            .collect(),
+    )
+    .to_string()
 }
 
 /// The columns of saved text: its bindings in order, at most [`MAX`], none twice; anything else
 /// in it is left out.
 pub fn from_json(saved: &str) -> Vec<Arc<str>> {
     let mut out: Vec<Arc<str>> = Vec::new();
-    let Ok(serde_json::Value::Array(list)) = serde_json::from_str(saved) else { return out };
+    let Ok(serde_json::Value::Array(list)) = serde_json::from_str(saved) else {
+        return out;
+    };
     for b in list.iter().filter_map(serde_json::Value::as_str) {
         if out.len() < MAX && parts(b).is_some() && !out.iter().any(|c| &**c == b) {
             out.push(Arc::from(b));
@@ -98,7 +111,14 @@ fn set(w: &mut World, area: ItemId, columns: Vec<Arc<str>>) {
     let saved: Arc<str> = to_json(&columns).into();
     Columns::set(w, area, columns);
     let (name, scope) = (w.rt.event_name(COLUMNS_CHANGED), w.rt.root());
-    w.emit(scope, name, Rc::new(ColumnsChanged { owner: area, columns: saved }));
+    w.emit(
+        scope,
+        name,
+        Rc::new(ColumnsChanged {
+            owner: area,
+            columns: saved,
+        }),
+    );
 }
 
 /// Adds `binding` to the Area's columns: one already there changes nothing (RX72).
@@ -148,12 +168,23 @@ pub struct ColumnStore {
 impl ColumnStore {
     /// The subscription of `card`'s schema rows and the state of its column `binding`, made the
     /// first time under the card's kept scope: they go when the card does.
-    fn state(self: &Rc<Self>, w: &mut World, card: ItemId, record: RecordId, binding: &str, field: &str) -> (SubId, Rc<ExtState>) {
-        let found = self.cards.borrow().get(&card).filter(|c| c.record == record && w.rt.scope_alive(c.scope)).cloned();
+    fn state(
+        self: &Rc<Self>,
+        w: &mut World,
+        card: ItemId,
+        record: RecordId,
+        binding: &str,
+        field: &str,
+    ) -> (SubId, Rc<ExtState>) {
+        let found = self
+            .cards
+            .borrow()
+            .get(&card)
+            .filter(|c| c.record == record && w.rt.scope_alive(c.scope))
+            .cloned();
         let c = match found {
             Some(c) => c,
             None => {
-                // A card that shows another Record now: what was kept for the earlier one goes.
                 if let Some(old) = self.cards.borrow_mut().remove(&card)
                     && w.rt.scope_alive(old.scope)
                 {
@@ -162,7 +193,12 @@ impl ColumnStore {
                 }
                 let parent = w.kept_scope(card);
                 let scope = w.new_scope_in(parent);
-                let c = Rc::new(Card { scope, record, sub: w.own_sub(), states: RefCell::default() });
+                let c = Rc::new(Card {
+                    scope,
+                    record,
+                    sub: w.own_sub(),
+                    states: RefCell::default(),
+                });
                 self.cards.borrow_mut().insert(card, c.clone());
                 let store = Rc::downgrade(self);
                 w.within(scope, |w| {
@@ -198,25 +234,62 @@ enum Shown {
 }
 
 /// Builds the column `binding` of the card `card` for `record` under `cell` (RX70–RX72).
-pub fn column(w: &mut World, cell: NodeIdx, card: ItemId, record: RecordId, binding: &str, store: &Rc<ColumnStore>) {
-    let col = w.node(cell, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual::NONE);
+pub fn column(
+    w: &mut World,
+    cell: NodeIdx,
+    card: ItemId,
+    record: RecordId,
+    binding: &str,
+    store: &Rc<ColumnStore>,
+) {
+    let col = w.node(
+        cell,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0),
+        Visual::NONE,
+    );
     let Some((schema, field)) = parts(binding) else {
         kit::label(w, col, 13.0, kit::DANGER, FIELD_UNAVAILABLE);
         return;
     };
     let (sub, st) = store.state(w, card, record, binding, field);
     let cells = Cells::of(w);
-    // The card's query of its Record's schemas: one for all its columns, the same text every
-    // time, so only the first column of a card that is built opens (or resumes) it.
-    w.open_query(card, sub, RecordQuery::Extensions { record: Some(record) }.to_query(), cells.demand());
+    w.open_query(
+        card,
+        sub,
+        RecordQuery::Extensions {
+            record: Some(record),
+        }
+        .to_query(),
+        cells.demand(),
+    );
     let schema: Arc<str> = Arc::from(schema);
     let shown: Memo<Shown> = w.memo(move |w| {
         let keys = w.sub_keys(sub);
-        let answered = w.store.subs.get(&sub).is_some_and(|s| s.rev > 0 || s.closed.is_some());
-        let rows: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
-        let row = rows.into_iter().find(|r| cells.schema.and_then(|f| ext::schema_of(&w.cell(*r, f))).is_some_and(|s| s.uid == *schema));
+        let answered = w
+            .store
+            .subs
+            .get(&sub)
+            .is_some_and(|s| s.rev > 0 || s.closed.is_some());
+        let rows: Vec<RecordId> = keys
+            .iter()
+            .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+            .collect();
+        let row = rows.into_iter().find(|r| {
+            cells
+                .schema
+                .and_then(|f| ext::schema_of(&w.cell(*r, f)))
+                .is_some_and(|s| s.uid == *schema)
+        });
         match row {
-            Some(r) if cells.values.and_then(|f| ext::values_of(&w.cell(r, f))).is_some_and(|v| v.attached) => Shown::Row(r),
+            Some(r)
+                if cells
+                    .values
+                    .and_then(|f| ext::values_of(&w.cell(r, f)))
+                    .is_some_and(|v| v.attached) =>
+            {
+                Shown::Row(r)
+            }
             Some(_) => Shown::Unavailable,
             None if answered => Shown::Unavailable,
             None => Shown::Loading,
@@ -229,8 +302,20 @@ pub fn column(w: &mut World, cell: NodeIdx, card: ItemId, record: RecordId, bind
         w.untrack(|w| match shown {
             Shown::Row(row) => ext::form(w, card, body, row, cells, &s),
             Shown::Unavailable => {
-                let n = w.label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), UNAVAILABLE);
-                w.semantics(n, Semantics { role: Role::Label, name: Some(UNAVAILABLE.into()), ..Default::default() });
+                let n = w.label(
+                    body,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    kit::text(13.0, kit::MUTED),
+                    UNAVAILABLE,
+                );
+                w.semantics(
+                    n,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some(UNAVAILABLE.into()),
+                        ..Default::default()
+                    },
+                );
             }
             Shown::Loading => {
                 kit::label(w, body, 13.0, kit::MUTED, kit::tr(kit::Tr::Loading));
@@ -266,7 +351,11 @@ impl Adder {
 /// "Add extension column…" under `parent`, for the Area whose item is `area` (RX3): it opens the
 /// panel, or closes the one it opened.
 pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
-    let st = Rc::new(Adder { area, button: Cell::new(parent), open: Cell::new(None) });
+    let st = Rc::new(Adder {
+        area,
+        button: Cell::new(parent),
+        open: Cell::new(None),
+    });
     let s = st.clone();
     let b = kit::button(w, parent, ADD, move |w| {
         if s.open.get().is_some_and(popup::is_open) {
@@ -283,7 +372,18 @@ pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
                 w.set_focus(Some(b));
             }
         });
-        let p = popup::open(w, s.button.get(), PopupDef { title: TITLE.to_string(), size: SIZE, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+        let p = popup::open(
+            w,
+            s.button.get(),
+            PopupDef {
+                title: TITLE.to_string(),
+                size: SIZE,
+                side: PopupSide::Below,
+                layer: layer::MENU,
+            },
+            build,
+            Some(on_close),
+        );
         s.open.set(p);
     });
     st.button.set(b);
@@ -296,27 +396,55 @@ pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
 /// and every field that is not archived of every schema, one continuous list.
 fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
     let area = st.area;
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(8.0)
+            .gap(6.0)
+            .clip(),
+        kit::popup_visual(),
+    );
     kit::title(w, col, TITLE);
     let cells = Cells::of(w);
     let sub = w.own_sub();
-    w.open_query(item, sub, RecordQuery::Extensions { record: None }.to_query(), cells.demand());
-    // Every field a column can show.
+    w.open_query(
+        item,
+        sub,
+        RecordQuery::Extensions { record: None }.to_query(),
+        cells.demand(),
+    );
     let all: Memo<Vec<Entry>> = w.memo(move |w| {
         let keys = w.sub_keys(sub);
-        let rows: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+        let rows: Vec<RecordId> = keys
+            .iter()
+            .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+            .collect();
         let mut out = Vec::new();
         for r in rows {
-            let Some(schema) = cells.schema.and_then(|f| ext::schema_of(&w.cell(r, f))).filter(|s| !s.uid.is_empty()) else { continue };
-            let name = cells.name.map(|f| w.cell(r, f).display()).unwrap_or_default();
+            let Some(schema) = cells
+                .schema
+                .and_then(|f| ext::schema_of(&w.cell(r, f)))
+                .filter(|s| !s.uid.is_empty())
+            else {
+                continue;
+            };
+            let name = cells
+                .name
+                .map(|f| w.cell(r, f).display())
+                .unwrap_or_default();
             for f in schema.fields.iter().filter(|f| !f.archived) {
-                out.push(Entry { binding: Arc::from(binding(&schema.uid, &f.id)), label: Arc::from(format!("{name} · {} · {}", f.name, f.kind.label())) });
+                out.push(Entry {
+                    binding: Arc::from(binding(&schema.uid, &f.id)),
+                    label: Arc::from(format!("{name} · {} · {}", f.name, f.kind.label())),
+                });
             }
         }
         out
     });
     let message = w.signal(None::<Arc<str>>);
-    // The Area's columns now, each with its removal.
     let columns = Columns::of(w, area);
     let current = kit::column(w, col, 2.0);
     w.effect(move |w| {
@@ -328,67 +456,146 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
         w.untrack(|w| {
             kit::label(w, current, 12.0, kit::MUTED, "Columns of this Area");
             for b in now.iter() {
-                let label = known.iter().find(|e| e.binding == *b).map_or_else(|| b.clone(), |e| e.label.clone());
+                let label = known
+                    .iter()
+                    .find(|e| e.binding == *b)
+                    .map_or_else(|| b.clone(), |e| e.label.clone());
                 let row = kit::row(w, current, 8.0);
-                w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), &label);
+                w.label(
+                    row,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    kit::text(13.0, kit::INK),
+                    &label,
+                );
                 let b = b.clone();
-                kit::named_button(w, row, kit::tr(kit::Tr::Remove), &format!("Remove column {label}"), move |w| remove(w, area, &b));
+                kit::named_button(
+                    w,
+                    row,
+                    kit::tr(kit::Tr::Remove),
+                    &format!("Remove column {label}"),
+                    move |w| remove(w, area, &b),
+                );
             }
         });
     });
     let filter = kit::input(w, col, "Find field", 256);
     let matching: Memo<Vec<Entry>> = w.memo(move |w| {
-        let text = w.field_value(filter).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default();
+        let text = w
+            .field_value(filter)
+            .map(|(t, _)| t.trim().to_lowercase())
+            .unwrap_or_default();
         let all = w.read(all);
-        if text.is_empty() { all } else { all.into_iter().filter(|e| e.label.to_lowercase().contains(&text)).collect() }
+        if text.is_empty() {
+            all
+        } else {
+            all.into_iter()
+                .filter(|e| e.label.to_lowercase().contains(&text))
+                .collect()
+        }
     });
     let s = st.clone();
-    let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let entry = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(matching).get(i).cloned()
+    let rows: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let entry = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.read(matching).get(i).cloned()
+            });
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(ROW_H))
+                    .pad(4.0),
+                Visual::NONE,
+            );
+            let label = move |w: &mut World| -> Arc<str> {
+                let Some(e) = w.read(entry) else {
+                    return Arc::from("");
+                };
+                if w.get(columns).iter().any(|c| *c == e.binding) {
+                    Arc::from(format!("✓ {}", e.label))
+                } else {
+                    e.label
+                }
+            };
+            let s2 = s.clone();
+            kit::text_button(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(14.0, kit::INK),
+                label,
+                move |w| {
+                    let Some(e) = w.untrack(|w| w.read(entry)) else {
+                        return;
+                    };
+                    match add(w, area, &e.binding) {
+                        Ok(()) => s2.close(w),
+                        Err(why) => w.set(message, Some(Arc::from(why))),
+                    }
+                },
+            );
+            row
         });
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(4.0), Visual::NONE);
-        let label = move |w: &mut World| -> Arc<str> {
-            let Some(e) = w.read(entry) else { return Arc::from("") };
-            if w.get(columns).iter().any(|c| *c == e.binding) { Arc::from(format!("✓ {}", e.label)) } else { e.label }
-        };
-        let s2 = s.clone();
-        kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), label, move |w| {
-            let Some(e) = w.untrack(|w| w.read(entry)) else { return };
-            // A choice adds the column and closes the panel (RX3).
-            match add(w, area, &e.binding) {
-                Ok(()) => s2.close(w),
-                Err(why) => w.set(message, Some(Arc::from(why))),
-            }
-        });
-        row
-    });
-    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    let mut ll = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0));
     ll.max[1] = 300.0;
-    let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, rows);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Fields".into()), ..Default::default() });
+    let list = w.list(
+        col,
+        ll,
+        Visual::NONE,
+        ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        rows,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Fields".into()),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
         let n = w.read(matching).len() as u32;
         w.untrack(|w| w.set_list_count(list, n));
     });
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| {
-        // Tracked reads first: a computation hears only what it read.
-        let said = w.get(message);
-        let none = w.read(matching).is_empty();
-        let _ = w.sub_keys(sub);
-        if let Some(m) = said {
-            return m;
-        }
-        match w.store.subs.get(&sub) {
-            Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_default(),
-            Some(s) if s.rev == 0 => Arc::from("Loading schemas and fields…"),
-            None => Arc::from("Loading schemas and fields…"),
-            Some(_) if none => Arc::from("No fields match. Create a schema in the Extension Editor to define fields."),
-            _ => Arc::from(""),
-        }
-    });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("Fields status".into()), live: Some(Live::Polite), ..Default::default() });
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::MUTED),
+        move |w| {
+            let said = w.get(message);
+            let none = w.read(matching).is_empty();
+            let _ = w.sub_keys(sub);
+            if let Some(m) = said {
+                return m;
+            }
+            match w.store.subs.get(&sub) {
+                Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_default(),
+                Some(s) if s.rev == 0 => Arc::from("Loading schemas and fields…"),
+                None => Arc::from("Loading schemas and fields…"),
+                Some(_) if none => Arc::from(
+                    "No fields match. Create a schema in the Extension Editor to define fields.",
+                ),
+                _ => Arc::from(""),
+            }
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("Fields status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     popup::escape_closes(w, root, Rc::new(move |w: &mut World| s.close(w)));
     w.set_focus(Some(filter));
@@ -403,7 +610,16 @@ mod tests {
         let b = binding("r_01JABCDEFGHJKMNPQRSTVWXYZ0", "f_aisle");
         assert_eq!(b, "schema:r_01JABCDEFGHJKMNPQRSTVWXYZ0:f_aisle");
         assert_eq!(parts(&b), Some(("r_01JABCDEFGHJKMNPQRSTVWXYZ0", "f_aisle")));
-        for bad in ["", "schema:", "schema:r_S", "schema::f", "schema:r_S:", "field:r_S:f", "schema:r S:f", "schema:r_S:f:g"] {
+        for bad in [
+            "",
+            "schema:",
+            "schema:r_S",
+            "schema::f",
+            "schema:r_S:",
+            "field:r_S:f",
+            "schema:r S:f",
+            "schema:r_S:f:g",
+        ] {
             assert_eq!(parts(bad), None, "{bad}");
         }
     }
@@ -414,9 +630,15 @@ mod tests {
         let saved = to_json(&columns);
         assert_eq!(saved, r#"["schema:r_S:f_a","schema:r_T:f_b"]"#);
         assert_eq!(from_json(&saved), columns);
-        assert_eq!(from_json(r#"["schema:r_S:f_a","schema:r_S:f_a","head",7,"schema:r_T:f_b"]"#), columns, "none twice, bindings only");
+        assert_eq!(
+            from_json(r#"["schema:r_S:f_a","schema:r_S:f_a","head",7,"schema:r_T:f_b"]"#),
+            columns,
+            "none twice, bindings only"
+        );
         assert!(from_json("not json").is_empty() && from_json(r#"{"a":1}"#).is_empty());
-        let many: Vec<Arc<str>> = (0..40).map(|i| Arc::from(binding("r_S", &format!("f_{i}")))).collect();
+        let many: Vec<Arc<str>> = (0..40)
+            .map(|i| Arc::from(binding("r_S", &format!("f_{i}"))))
+            .collect();
         assert_eq!(from_json(&to_json(&many)).len(), MAX, "RX72: at most 32");
     }
 }

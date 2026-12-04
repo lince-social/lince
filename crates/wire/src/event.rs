@@ -45,7 +45,11 @@ pub enum SwitcherEvent {
     /// the one that shows the chosen entry's workspace when no output shows it). Sent again while
     /// the session is open when its entries change — one went, or can no longer be shown — with
     /// the entries and the choice as they then stand: a refresh of the list.
-    Opened { entries: Vec<SwitchEntry>, selected: u32, output: u8 },
+    Opened {
+        entries: Vec<SwitchEntry>,
+        selected: u32,
+        output: u8,
+    },
     /// Another entry of the open session is chosen.
     Moved { selected: u32 },
     /// The session ended: `chosen` was shown and has the keyboard, or nothing changed (`Escape`,
@@ -106,11 +110,19 @@ pub enum PointerKind {
     /// Only inside regions that asked for it ([`crate::hit::hit_flags::WANTS_MOTION`]).
     Motion,
     /// `clicks`: 1, 2 or 3 (counted on the Stage: ≤ 400 ms and ≤ 4 px apart).
-    Press { button: u32, clicks: u8 },
-    Release { button: u32 },
+    Press {
+        button: u32,
+        clicks: u8,
+    },
+    Release {
+        button: u32,
+    },
     /// A wheel or touchpad scroll over a region that scrolls: `delta` in logical px, `steps` in
     /// wheel steps (fractional for fine steps).
-    Wheel { delta: [f32; 2], steps: [f32; 2] },
+    Wheel {
+        delta: [f32; 2],
+        steps: [f32; 2],
+    },
     /// The press was taken over by a shell gesture (a drag that moves the item): forget it.
     Cancel,
 }
@@ -165,20 +177,54 @@ pub enum UiEvent {
     /// `text` is what the key types, from the keymap and the compose state, which live on the
     /// Stage: dead keys and compose sequences complete there (R8), and one key may yield several
     /// code points. Content uses `text` and never maps keysyms to characters itself.
-    Key { seq: InputSeq, item: ItemId, keysym: Keysym, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, time: Ns },
+    Key {
+        seq: InputSeq,
+        item: ItemId,
+        keysym: Keysym,
+        code: u32,
+        pressed: bool,
+        repeat: bool,
+        mods: Mods,
+        text: Option<Box<str>>,
+        time: Ns,
+    },
     /// An input-method event for the focused native field, in the same ordered stream as keys
     /// (02e §10.2). The Stage plays the text-input side of the protocol.
-    Ime { seq: InputSeq, item: ItemId, ev: ImeEvent, time: Ns },
+    Ime {
+        seq: InputSeq,
+        item: ItemId,
+        ev: ImeEvent,
+        time: Ns,
+    },
     /// A pointer event on a native control. For a press, `node` and `bind_gen` are those of the
     /// region the user saw: Content acts only if the node exists with that generation, else drops
     /// the press and its release (C12.3). `local` is in the region's node space.
-    Pointer { seq: InputSeq, source: PointerSource, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], mods: Mods, pen: Option<PenSample>, time: Ns },
+    Pointer {
+        seq: InputSeq,
+        source: PointerSource,
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        kind: PointerKind,
+        local: [f32; 2],
+        mods: Mods,
+        pen: Option<PenSample>,
+        time: Ns,
+    },
     /// Pen or touch samples inside a [`crate::hit::hit_flags::WANTS_SAMPLES`] region: not
     /// coalesced, one batch per Content turn.
-    PenSamples { item: ItemId, node: NodeRef, samples: Vec<PenSample> },
+    PenSamples {
+        item: ItemId,
+        node: NodeRef,
+        samples: Vec<PenSample>,
+    },
     /// The Stage moved keyboard focus onto (`gained`) or away from a native item (a click, a
     /// binding, a workspace switch).
-    Focus { item: ItemId, gained: bool, by_keyboard: bool },
+    Focus {
+        item: ItemId,
+        gained: bool,
+        by_keyboard: bool,
+    },
     /// The keyboard came to `item` by `Tab` from another element (`Txn::tab_out`, stage DS-58):
     /// focus its first focusable control, or its last when it came by `Shift+Tab` (`from_end`).
     /// Follows the `Focus` that gives it the keyboard.
@@ -187,7 +233,11 @@ pub enum UiEvent {
     /// changes (the toolbar's "Focus" / "Unfocus": the old focus control's caption).
     KeyboardHeld { on: bool },
     /// A binding whose command Content runs.
-    Command { seq: InputSeq, item: Option<ItemId>, command: u32 },
+    Command {
+        seq: InputSeq,
+        item: Option<ItemId>,
+        command: u32,
+    },
     /// A placement crossed Areas of Influence (from Dynamics, translated to the item).
     Area { item: ItemId, change: AreaChange },
     /// What the views ask of an item's content: the maximum level over all views. `moving`: the
@@ -195,15 +245,29 @@ pub enum UiEvent {
     /// zoom, a glide) or the item's placement did (a layout, physics). False for a reveal or a
     /// visibility change, a workspace switch, a pin, a newly declared element, an output resize,
     /// or an item shown again where it was (stage DS-31).
-    Demand { item: ItemId, level: Lod, scale: f32, moving: bool },
+    Demand {
+        item: ItemId,
+        level: Lod,
+        scale: f32,
+        moving: bool,
+    },
     /// The box an item is laid out for, in logical px. Content states the serial it laid out for
     /// in `ItemUpdate::size_serial`; until content for the newest serial arrives the Stage draws
     /// the old chunks, anchored (02c §6.2).
-    Configure { item: ItemId, size_serial: u32, size: [f32; 2], px_per_logical: f32 },
+    Configure {
+        item: ItemId,
+        size_serial: u32,
+        size: [f32; 2],
+        px_per_logical: f32,
+    },
     /// The offset of a Stage-owned scroll node changed (the wheel, a drag, an anchoring
     /// adjustment). Coalesced: only the newest per node is delivered. Content uses it to bring
     /// rows into existence ahead of the viewport, never to move what is drawn.
-    Scroll { item: ItemId, slot: u32, offset: [f32; 2] },
+    Scroll {
+        item: ItemId,
+        slot: u32,
+        offset: [f32; 2],
+    },
     /// A program — or a native element that pastes — asks for native selection `id`
     /// (`ShellRequest::SetSelection`, `SetPrimary`) as `mime`, one of the types it offers: answer
     /// with one `ShellRequest::SelectionData` (stage DS-90).
@@ -213,13 +277,26 @@ pub enum UiEvent {
     /// a worker, at most 64 MiB. An empty `mime` with no data: nothing to paste (the selection is
     /// empty or offers none of the types asked, its owner did not answer in time, or the data is
     /// larger). `seq` is the input that asked.
-    Paste { seq: InputSeq, item: ItemId, mime: Box<str>, data: Arc<[u8]> },
+    Paste {
+        seq: InputSeq,
+        item: ItemId,
+        mime: Box<str>,
+        data: Arc<[u8]>,
+    },
     /// An assistive technology acts on a node (02f §16.2).
-    Access { item: ItemId, node: NodeRef, action: AccessAction },
+    Access {
+        item: ItemId,
+        node: NodeRef,
+        action: AccessAction,
+    },
     /// A further arena block for Content's allocator (answer to [`crate::ShellRequest::NeedBlock`]).
     Block { index: u16, grant: BlockGrant },
     /// The cards of a `ShellRequest::Spawn` exist: `(row key, item)` for each.
-    Spawned { owner: ItemId, batch: u32, items: Vec<(u64, ItemId)> },
+    Spawned {
+        owner: ItemId,
+        batch: u32,
+        items: Vec<(u64, ItemId)>,
+    },
     /// A `ShellRequest::Image` for `slot` was refused: a side above the device's limit (at most
     /// [`crate::gpu::slots::MAX_IMAGE_SIDE`]), malformed pixels, or no GPU memory or texture
     /// slot for it. The slot is left empty (its prims draw nothing); Content may retry smaller.
@@ -231,9 +308,17 @@ pub enum UiEvent {
     TextureFailed { id: Box<str>, why: Box<str> },
     /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
     /// Content can send it rules (`DynCmd::SetRules`) and resume it.
-    AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },
+    AreaOf {
+        item: ItemId,
+        key: u32,
+        world: crate::dynamics::WorldId,
+        area: crate::dynamics::AreaId,
+    },
     /// The named face was withdrawn before its owner was removed.
-    CardPlaneGone { item: ItemId, area: crate::dynamics::AreaId },
+    CardPlaneGone {
+        item: ItemId,
+        area: crate::dynamics::AreaId,
+    },
     /// Edit mode changed (by `ShellRequest::SetEditMode` or by the Stage).
     Mode { edit: bool },
     /// A press landed outside a popup's chain and its anchor: the popup was closed. Also sent when
@@ -242,21 +327,38 @@ pub enum UiEvent {
     /// element is hidden and its pin dropped (stage DS-74).
     PopupDismissed { popup: ItemId },
     /// A `TOOLTIP` region was dwelt on or reached by keyboard (`on`), or left.
-    Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },
+    Tooltip {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        on: bool,
+        by_keyboard: bool,
+    },
     /// The pointer entered (`on`) or left a `HOVER` region; sent once each, when the hovered
     /// `HOVER` region changes (a press, a drag or a scroll under a still pointer changes nothing).
-    Hover { item: ItemId, node: NodeRef, bind_gen: u32, on: bool },
+    Hover {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        on: bool,
+    },
     /// Delete these items: the selection the Stage gathered when the user pressed `Delete` (the
     /// binding of `screen::command::DELETE_SELECTION`) or the command ran. The delete dialog asks;
     /// what the user confirms comes back as `ShellRequest::Remove` (stage DS-35, DS-36).
     /// `windows`: the program windows selected, in the order selected; the dialog's Delete closes
     /// them (`ShellRequest::CloseWindows`).
-    DeleteRequest { items: Vec<ItemId>, windows: Vec<WindowId> },
+    DeleteRequest {
+        items: Vec<ItemId>,
+        windows: Vec<WindowId>,
+    },
     /// The selection changed (`05al` §2): its items in the order they were selected, empty when it
     /// was cleared. For the edit panel: no element needs to know it is selected (stage DS-35).
     /// `windows`: the program windows selected, in the order selected (a window is selected by
     /// `Ctrl` + right click or by moving it in edit mode).
-    Selection { items: Vec<ItemId>, windows: Vec<WindowId> },
+    Selection {
+        items: Vec<ItemId>,
+        windows: Vec<WindowId>,
+    },
     /// A Stage command ([`crate::screen::command`]) was refused, for the user to read: `reason`
     /// names the rule that failed ("Select at least two items to group them.").
     CommandRefused { command: u32, reason: Box<str> },
@@ -265,7 +367,13 @@ pub enum UiEvent {
     /// newest fraction, `End` at the release with the final one. Each axis 0–1 along the track's
     /// x and y; an axis the control does not follow is 0. Between `Begin` and `End` the thumb is
     /// the Stage's to move; Content acts only if the node exists with `bind_gen` (C12.3).
-    Value { item: ItemId, node: NodeRef, bind_gen: u32, fraction: [f32; 2], phase: ValuePhase },
+    Value {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        fraction: [f32; 2],
+        phase: ValuePhase,
+    },
     /// Item ids Content may give the elements it declares itself (`ShellRequest::Declare`: a
     /// popup, a toast, a tooltip), `first .. first + count`, so the handler that opens one builds
     /// it at once and the next key finds its rows (`05d` §7). Sent when the Stage starts and again
@@ -278,7 +386,11 @@ pub enum UiEvent {
     /// workspace an output's canvas shows changes, at most once per Stage turn, newest only (the
     /// zoom percentage, CC17). An element on that canvas, or pinned to the screen over it, shows
     /// this zoom.
-    CanvasZoom { workspace: u8, output: u8, zoom: f64 },
+    CanvasZoom {
+        workspace: u8,
+        output: u8,
+        zoom: f64,
+    },
     /// Output `output`'s canvas shows workspace `workspace` (the Stage's index; the Program maps it
     /// to its saved workspace): sent when the Stage starts and whenever the workspace an output's
     /// canvas shows changes, whoever changed it — the Program (`Stage::set_view_workspace`), a
@@ -291,30 +403,48 @@ pub enum UiEvent {
     /// `time` is a vblank of `output`: the newest one when the request was answered at once, else
     /// the flip (or the vblank that showed nothing new) that answered it; `time + interval` is the
     /// next one (stage DS-34).
-    Frame { item: ItemId, output: u8, time: Ns, interval: Ns },
+    Frame {
+        item: ItemId,
+        output: u8,
+        time: Ns,
+        interval: Ns,
+    },
     /// Shut down: finish the turn and exit.
     Stop,
     /// Files the user granted component `item` in the interface's picker (`05u` #40): the sources
     /// to fetch and save through, none naming a path (stage DS-42).
-    FileGranted { item: ItemId, grants: Vec<crate::files::FileGrant> },
+    FileGranted {
+        item: ItemId,
+        grants: Vec<crate::files::FileGrant>,
+    },
     /// What the user chose for component `item` could not be granted (unreadable, not a file).
     FileRefused { item: ItemId, reason: Box<str> },
     /// The drag of `item`'s content (`ShellRequest::DragOut`) ended without a program taking it:
     /// cancelled, or the glue could not start it (`None`), or on the canvas (`Some`: where, and the
     /// element there, for a native drop) (stage DS-43). A release over a program window ends with
     /// [`UiEvent::DragOutFinished`] instead.
-    DragOutEnded { item: ItemId, dropped: Option<crate::drag::DropAt> },
+    DragOutEnded {
+        item: ItemId,
+        dropped: Option<crate::drag::DropAt>,
+    },
     /// The drag of `item`'s content was released over a program window, and the program finished
     /// with it: `Some(Move)` — it took the content away, so Content removes what moved, as at a
     /// move's end; `Some(Copy)` — it kept a copy; `None` — it gave up, or the source went (stage
     /// DS-65). Each `DragOut` ends with exactly one of this and `DragOutEnded`.
-    DragOutFinished { item: ItemId, action: Option<crate::drag::DropAction> },
+    DragOutFinished {
+        item: ItemId,
+        action: Option<crate::drag::DropAction>,
+    },
     /// Where a move between previews of `item` (`ShellRequest::PreviewDrag`) is: `over`, the live
     /// preview under the pointer (any element's; none between them), and `at`, the pointer in
     /// `item`'s space (logical px), for edge scrolling (OV33). Sent when the drag starts and
     /// whenever either changes, at most once per Stage turn, newest only; a list scrolling under a
     /// still pointer changes `over` (stage DS-81).
-    PreviewDrag { item: ItemId, over: Option<crate::drag::PreviewAt>, at: [f32; 2] },
+    PreviewDrag {
+        item: ItemId,
+        over: Option<crate::drag::PreviewAt>,
+        at: [f32; 2],
+    },
     /// The move between previews of `item` that carried element `carry` ended, exactly once per
     /// `ShellRequest::PreviewDrag`. `moved`: released over this preview of another workspace, and
     /// the move was asked of the Program, which may still refuse it (`CommandRefused` with
@@ -322,7 +452,11 @@ pub enum UiEvent {
     /// workspace, cancelled (`Escape`, the output resized, its canvas switched workspace, another
     /// element took the keyboard, `carry` or `item` went or hid), or not honoured (no press held).
     /// The follower is hidden (stage DS-81).
-    PreviewDragEnded { item: ItemId, carry: ItemId, moved: Option<crate::drag::PreviewAt> },
+    PreviewDragEnded {
+        item: ItemId,
+        carry: ItemId,
+        moved: Option<crate::drag::PreviewAt>,
+    },
     /// The check of an effect's program finished (F5, `04c` C8; the 3D workstream's W-76; stage
     /// DS-83): `effect` is the effect as the Program names it (its record) and `revision` the
     /// source checked, as `effects::source_revision` names it (a hash of the text, so an editor
@@ -330,14 +464,23 @@ pub enum UiEvent {
     /// image is ready. Otherwise every finding, each with its line and column where known; a program
     /// shown before keeps running. Content hands it to the components: the code editor showing that
     /// revision of the effect's source marks the lines, and drops a report for an older revision.
-    EffectChecked { effect: u64, revision: u64, diagnostics: Vec<crate::effects::EffectDiagnostic> },
+    EffectChecked {
+        effect: u64,
+        revision: u64,
+        diagnostics: Vec<crate::effects::EffectDiagnostic>,
+    },
     /// A compact group — a tile of workspace `workspace` with several members, one shown, as tabs
     /// (`05m` §3; stage DS-87): its members in order and the index of the one shown. Sent when a
     /// group forms and whenever its members, their order or the shown one change; `members` empty:
     /// the group ended (a tab strip placed for it is hidden, with `PopupDismissed`). `group` names
     /// it while it lasts. For the element that shows the tabs (`ShellRequest::TabStrip`); the
     /// group works without one.
-    TileGroup { workspace: u8, group: u32, members: Vec<Placed>, active: u32 },
+    TileGroup {
+        workspace: u8,
+        group: u32,
+        members: Vec<Placed>,
+        active: u32,
+    },
     /// The most-recently-used switcher's session (stage DS-89).
     Switcher(SwitcherEvent),
     /// The scratch items (stage DS-88): every element and program window marked as
@@ -348,7 +491,12 @@ pub enum UiEvent {
     /// What the Stage holds of the placement of the element Content follows
     /// (`ShellRequest::Subject`): its saved flags (`lince_scene::PlacementFlags`), whether it or
     /// another selected element is in a group, and whether every selected element is in its group.
-    Subject { item: ItemId, flags: u32, grouped: bool, one_group: bool },
+    Subject {
+        item: ItemId,
+        flags: u32,
+        grouped: bool,
+        one_group: bool,
+    },
 }
 
 /// Where a value drag is (`UiEvent::Value`).
@@ -364,7 +512,10 @@ pub enum ValuePhase {
 pub enum ImeEvent {
     /// Text being composed: shown in place, not yet part of the field. `cursor` is a byte range
     /// in `text`; `None` hides the caret.
-    Preedit { text: Box<str>, cursor: Option<(u32, u32)> },
+    Preedit {
+        text: Box<str>,
+        cursor: Option<(u32, u32)>,
+    },
     /// Text to insert at the caret, replacing any preedit (`insert_text`, R9).
     Commit { text: Box<str> },
     /// Delete `before` bytes before and `after` bytes after the caret.
@@ -388,7 +539,10 @@ pub enum AccessAction {
 #[non_exhaustive]
 pub enum FreeMsg {
     /// An arena range no frame draws any more, with the glyph list of its chunk.
-    Chunk { range: ArenaRange, glyph_uses: Option<GlyphUses> },
+    Chunk {
+        range: ArenaRange,
+        glyph_uses: Option<GlyphUses>,
+    },
     /// An inner-node slot no frame reads any more.
     Inner(u32),
     /// A clip slot no frame reads any more.

@@ -95,10 +95,32 @@ pub(crate) struct Kept {
 
 impl Kept {
     pub(crate) fn make(w: &mut World, item: ItemId, def: &IdeDef, docs: Rc<DocStore>) -> Kept {
-        let roots: Vec<Root> = def.roots.iter().filter(|r| place::is_place(&r.source)).take(MAX_ROOTS).cloned().collect();
-        let tabs: Vec<Tab> = def.tabs.iter().filter(|t| place::is_place(&t.source)).take(MAX_TABS).cloned().collect();
-        let active = def.active.clone().filter(|a| tabs.iter().any(|t| t.source == *a)).or_else(|| tabs.first().map(|t| t.source.clone()));
-        let tools: BTreeMap<Arc<str>, LangTools> = def.tools.iter().filter(|(l, t)| l.len() <= 64 && t.valid()).take(32).cloned().collect();
+        let roots: Vec<Root> = def
+            .roots
+            .iter()
+            .filter(|r| place::is_place(&r.source))
+            .take(MAX_ROOTS)
+            .cloned()
+            .collect();
+        let tabs: Vec<Tab> = def
+            .tabs
+            .iter()
+            .filter(|t| place::is_place(&t.source))
+            .take(MAX_TABS)
+            .cloned()
+            .collect();
+        let active = def
+            .active
+            .clone()
+            .filter(|a| tabs.iter().any(|t| t.source == *a))
+            .or_else(|| tabs.first().map(|t| t.source.clone()));
+        let tools: BTreeMap<Arc<str>, LangTools> = def
+            .tools
+            .iter()
+            .filter(|(l, t)| l.len() <= 64 && t.valid())
+            .take(32)
+            .cloned()
+            .collect();
         let k = Kept {
             item,
             face: def.face,
@@ -107,9 +129,17 @@ impl Kept {
             active: w.signal(active),
             roots: w.signal(Rc::new(roots)),
             ignored: w.signal(def.ignored),
-            autosave: w.signal(if matches!(def.autosave, 2 | 5) { def.autosave } else { 0 }),
+            autosave: w.signal(if matches!(def.autosave, 2 | 5) {
+                def.autosave
+            } else {
+                0
+            }),
             tools: w.signal(Rc::new(tools)),
-            status: w.signal(Arc::from(if tabs.is_empty() { "Open a file, or add a folder and choose one · Ctrl+S saves · Ctrl+Z undoes" } else { "" })),
+            status: w.signal(Arc::from(if tabs.is_empty() {
+                "Open a file, or add a folder and choose one · Ctrl+S saves · Ctrl+Z undoes"
+            } else {
+                ""
+            })),
             panel: w.signal(Panel::None),
             closing: w.signal(None),
             close_wait: w.signal(None),
@@ -132,9 +162,12 @@ impl Kept {
             find_text: RefCell::new(Arc::from("")),
             replace_text: RefCell::new(Arc::from("")),
             line_text: RefCell::new(Arc::from("1")),
-            sidebar: Cell::new(if def.sidebar == 0 { SIDEBAR } else { f32::from(def.sidebar).clamp(SIDEBAR_MIN, SIDEBAR_MAX) }),
+            sidebar: Cell::new(if def.sidebar == 0 {
+                SIDEBAR
+            } else {
+                f32::from(def.sidebar).clamp(SIDEBAR_MIN, SIDEBAR_MAX)
+            }),
         };
-        // The files it showed are read again through their grants.
         for t in &tabs {
             k.document(w, t);
         }
@@ -143,7 +176,14 @@ impl Kept {
 
     /// The document of tab `t`, opened through its grant the first time.
     fn document(&self, w: &mut World, t: &Tab) -> Rc<RefCell<Doc>> {
-        let def = EditorDef { doc: t.source.clone(), text: Arc::from(""), syntax: Syntax::for_name(&t.name), tab: 4, face: self.face, size: TEXT_SIZE };
+        let def = EditorDef {
+            doc: t.source.clone(),
+            text: Arc::from(""),
+            syntax: Syntax::for_name(&t.name),
+            tab: 4,
+            face: self.face,
+            size: TEXT_SIZE,
+        };
         self.docs.open_file(w, &def, t.source.clone())
     }
 
@@ -155,7 +195,10 @@ impl Kept {
             active: w.peek(self.active).flatten(),
             ignored: w.peek(self.ignored).unwrap_or(false),
             autosave: w.peek(self.autosave).unwrap_or(0),
-            tools: w.peek(self.tools).map(|t| t.iter().map(|(l, t)| (l.clone(), t.clone())).collect()).unwrap_or_default(),
+            tools: w
+                .peek(self.tools)
+                .map(|t| t.iter().map(|(l, t)| (l.clone(), t.clone())).collect())
+                .unwrap_or_default(),
             face: self.face,
             sidebar: self.sidebar.get().round() as u16,
         }
@@ -164,7 +207,11 @@ impl Kept {
     /// The active tab and its document.
     pub(crate) fn current(&self, w: &World) -> Option<(Tab, Rc<RefCell<Doc>>)> {
         let source = w.peek(self.active).flatten()?;
-        let tab = w.peek(self.tabs)?.iter().find(|t| t.source == source).cloned()?;
+        let tab = w
+            .peek(self.tabs)?
+            .iter()
+            .find(|t| t.source == source)
+            .cloned()?;
         let doc = self.docs.doc(&source)?;
         Some((tab, doc))
     }
@@ -177,7 +224,6 @@ impl Kept {
         for (_, (_, id)) in self.timers.borrow_mut().drain() {
             w.cancel_timer(id);
         }
-        // Drafts of files still unsaved stay beside the workspace: that is what they are for.
         for (_, (_, id)) in self.draft_timers.borrow_mut().drain() {
             w.cancel_timer(id);
         }
@@ -211,14 +257,16 @@ pub(crate) fn open(w: &mut World, k: &Rc<Kept>, source: Arc<str>, name: Arc<str>
         if tabs.len() >= MAX_TABS {
             return say(w, k, "At most 16 tabs can be open");
         }
-        let tab = Tab { source: source.clone(), name };
+        let tab = Tab {
+            source: source.clone(),
+            name,
+        };
         k.document(w, &tab);
         let mut next = (*tabs).clone();
         next.push(tab);
         w.set(k.tabs, Rc::new(next));
     }
     activate(w, k, source);
-    // The tutorial's name for a file shown in a tab (`World::report_operation`).
     w.report_operation(k.item, "open a file");
 }
 
@@ -238,7 +286,11 @@ pub(crate) fn cycle(w: &mut World, k: &Rc<Kept>, back: bool) {
     if tabs.is_empty() {
         return;
     }
-    let at = w.peek(k.active).flatten().and_then(|a| tabs.iter().position(|t| t.source == a)).unwrap_or(0);
+    let at = w
+        .peek(k.active)
+        .flatten()
+        .and_then(|a| tabs.iter().position(|t| t.source == a))
+        .unwrap_or(0);
     let next = (at + if back { tabs.len() - 1 } else { 1 }) % tabs.len();
     activate(w, k, tabs[next].source.clone());
 }
@@ -260,7 +312,9 @@ fn close_now(w: &mut World, k: &Rc<Kept>, source: &str) {
     next.remove(at);
     let shown = w.peek(k.active).flatten();
     if shown.as_deref() == Some(source) {
-        let to = next.get(at.min(next.len().saturating_sub(1))).map(|t| t.source.clone());
+        let to = next
+            .get(at.min(next.len().saturating_sub(1)))
+            .map(|t| t.source.clone());
         w.set(k.active, to);
     }
     w.set(k.tabs, Rc::new(next));
@@ -272,8 +326,6 @@ fn close_now(w: &mut World, k: &Rc<Kept>, source: &str) {
         w.cancel_timer(id);
     }
     lang::closed(w, k, source);
-    // A file closed without unsaved edits needs no draft; one still unsaved in another editor
-    // keeps its draft, and this IDE only stops following it.
     if k.docs.doc(source).is_some_and(|d| d.borrow().dirty()) {
         if let Some((_, id)) = k.draft_timers.borrow_mut().remove(source) {
             w.cancel_timer(id);
@@ -295,7 +347,10 @@ pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
         if source == from {
             return Some(Arc::from(to));
         }
-        source.strip_prefix(from).filter(|rest| rest.starts_with('/')).map(|rest| Arc::from(format!("{to}{rest}")))
+        source
+            .strip_prefix(from)
+            .filter(|rest| rest.starts_with('/'))
+            .map(|rest| Arc::from(format!("{to}{rest}")))
     };
     let tabs = w.peek(k.tabs).unwrap_or_default();
     if tabs.iter().any(|t| relocate(&t.source).is_some()) {
@@ -305,19 +360,19 @@ pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
                 next.push(t.clone());
                 continue;
             };
-            // The document is one text for every editor of it: the first to hear moves it.
             if k.docs.doc(&new).is_none() {
                 editor::moved(&k.docs, &t.source, new.clone());
             }
-            // What was kept by the old place goes: timers, the draft (a file still unsaved gets
-            // one by its new place), what a language server found.
             if let Some((_, id)) = k.timers.borrow_mut().remove(&t.source) {
                 w.cancel_timer(id);
             }
             drop_draft(w, k, &t.source);
             lang::closed(w, k, &t.source);
-            // A renamed file shows its new name.
-            let name: Arc<str> = if &*t.source == from && !place::name_of(&new).is_empty() { Arc::from(place::name_of(&new)) } else { t.name.clone() };
+            let name: Arc<str> = if &*t.source == from && !place::name_of(&new).is_empty() {
+                Arc::from(place::name_of(&new))
+            } else {
+                t.name.clone()
+            };
             next.push(Tab { source: new, name });
         }
         if let Some(shown) = w.peek(k.active).flatten().and_then(|a| relocate(&a)) {
@@ -329,7 +384,14 @@ pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
 
 /// Asks the Program to drop the draft kept for `source`.
 fn send_drop(w: &mut World, k: &Kept, source: &str) {
-    let id = w.run(Some(k.item), None, &IdeRun::DraftDrop { file: Arc::from(source) }.spec());
+    let id = w.run(
+        Some(k.item),
+        None,
+        &IdeRun::DraftDrop {
+            file: Arc::from(source),
+        }
+        .spec(),
+    );
     w.on_run_end(id, move |w, _| w.forget_run(id));
 }
 
@@ -347,7 +409,16 @@ fn drop_draft(w: &mut World, k: &Kept, source: &str) {
 fn forget_found(w: &mut World, k: &Kept, source: &str) {
     let found = w.peek(k.found).unwrap_or_default();
     if found.iter().any(|d| &*d.file == source) {
-        w.set(k.found, Rc::new(found.iter().filter(|d| &*d.file != source).cloned().collect::<Vec<Draft>>()));
+        w.set(
+            k.found,
+            Rc::new(
+                found
+                    .iter()
+                    .filter(|d| &*d.file != source)
+                    .cloned()
+                    .collect::<Vec<Draft>>(),
+            ),
+        );
         send_drop(w, k, source);
     }
 }
@@ -360,17 +431,30 @@ fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
     };
     let rope = {
         let d = doc.borrow();
-        // A text over the limit is not kept: saving it is the only protection.
         if !d.dirty() || d.revision != revision || d.rope.len_bytes() > MAX_DRAFT_BYTES {
             return;
         }
         d.rope.clone()
     };
-    let name = w.peek(k.tabs).and_then(|t| t.iter().find(|t| t.source == *source).map(|t| t.name.clone())).unwrap_or_else(|| Arc::from(place::name_of(source)));
+    let name = w
+        .peek(k.tabs)
+        .and_then(|t| {
+            t.iter()
+                .find(|t| t.source == *source)
+                .map(|t| t.name.clone())
+        })
+        .unwrap_or_else(|| Arc::from(place::name_of(source)));
     let file = source.clone();
     let (k2, s2) = (k.clone(), source.clone());
     w.job(
-        move || IdeRun::DraftSave { file, name, text: Arc::from(rope.to_string()) }.spec(),
+        move || {
+            IdeRun::DraftSave {
+                file,
+                name,
+                text: Arc::from(rope.to_string()),
+            }
+            .spec()
+        },
         move |w: &mut World, spec: String| {
             let id = w.run(Some(k2.item), None, &spec);
             k2.drafted.borrow_mut().insert(s2, revision);
@@ -397,7 +481,9 @@ fn draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, unsaved: bool, revision
         k2.draft_timers.borrow_mut().remove(&s2);
         write_draft(w, &k2, &s2, revision);
     });
-    k.draft_timers.borrow_mut().insert(source.clone(), (revision, id));
+    k.draft_timers
+        .borrow_mut()
+        .insert(source.clone(), (revision, id));
 }
 
 /// "Recover drafts": each draft found at start opens in a tab (its file's own, when it is open),
@@ -414,11 +500,12 @@ pub(crate) fn recover(w: &mut World, k: &Rc<Kept>) {
     for d in found.iter() {
         let tabs = w.peek(k.tabs).unwrap_or_default();
         if !tabs.iter().any(|t| t.source == d.file) && tabs.len() >= MAX_TABS {
-            // No room for its tab: it stays kept for the next "Recover drafts".
             left.push(d.clone());
             continue;
         }
-        k.restoring.borrow_mut().insert(d.file.clone(), d.text.clone());
+        k.restoring
+            .borrow_mut()
+            .insert(d.file.clone(), d.text.clone());
         open(w, k, d.file.clone(), d.name.clone());
         taken += 1;
     }
@@ -426,8 +513,18 @@ pub(crate) fn recover(w: &mut World, k: &Rc<Kept>) {
     w.set(k.found, Rc::new(left));
     let n = w.peek(k.restore_rev).unwrap_or(0);
     w.set(k.restore_rev, n + 1);
-    let more = if waits > 0 { format!(" · {waits} more wait for a free tab") } else { String::new() };
-    say(w, k, &format!("Recovered {taken} unsaved draft(s): save each, or use Save as… where the original file is no longer granted{more}"));
+    let more = if waits > 0 {
+        format!(" · {waits} more wait for a free tab")
+    } else {
+        String::new()
+    };
+    say(
+        w,
+        k,
+        &format!(
+            "Recovered {taken} unsaved draft(s): save each, or use Save as… where the original file is no longer granted{more}"
+        ),
+    );
 }
 
 /// "Close tab": a file with unsaved edits that nothing else shows asks first.
@@ -459,7 +556,6 @@ pub(crate) fn close_answer(w: &mut World, k: &Rc<Kept>, save: Option<bool>) {
         Some(true) => {
             if let Some(doc) = k.docs.doc(&source) {
                 editor::save(w, &doc);
-                // Closed when the save lands; a refused save leaves the tab and says why.
                 w.set(k.close_wait, Some(source));
             }
         }
@@ -474,7 +570,6 @@ fn revert_and_close(w: &mut World, k: &Rc<Kept>, source: Arc<str>) {
     };
     let (k2, d2) = (k.clone(), doc.clone());
     editor::read_disk(w, &doc, move |w, got| {
-        // A file that is gone has nothing to go back to: the document goes with the tab.
         if let Ok(disk) = got {
             editor::use_disk(w, &d2, &disk);
         } else if !d2.borrow().others(k2.item) {
@@ -498,7 +593,11 @@ pub(crate) fn discard(w: &mut World, k: &Rc<Kept>) {
     let armed = k.discard.borrow().as_deref() == Some(&*tab.source);
     if !armed {
         *k.discard.borrow_mut() = Some(tab.source);
-        return say(w, k, "Unsaved edits. Save first, or press Discard… again to drop this file's edits in every editor that shows it.");
+        return say(
+            w,
+            k,
+            "Unsaved edits. Save first, or press Discard… again to drop this file's edits in every editor that shows it.",
+        );
     }
     revert_and_close(w, k, tab.source);
 }
@@ -544,7 +643,10 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
             let roots = w.peek(k.roots).unwrap_or_default();
             if roots.len() < MAX_ROOTS && !roots.iter().any(|r| r.source == source) {
                 let mut next = (*roots).clone();
-                next.push(Root { source: source.clone(), name });
+                next.push(Root {
+                    source: source.clone(),
+                    name,
+                });
                 w.set(k.roots, Rc::new(next));
             }
         } else if g.mode == FileMode::Create {
@@ -554,13 +656,29 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
             let Some(doc) = k.docs.doc(&old) else {
                 continue;
             };
-            say(w, k, lince_content::lang::tr(lince_content::lang::Token::Saving));
+            say(
+                w,
+                k,
+                lince_content::lang::tr(lince_content::lang::Token::Saving),
+            );
             let (k2, to) = (k.clone(), source.clone());
             editor::save_as(w, &k.docs, &doc, source, move |w, result| match result {
                 Ok(()) => {
-                    // The tab follows its document to the new file.
                     let tabs = w.peek(k2.tabs).unwrap_or_default();
-                    let next: Vec<Tab> = tabs.iter().filter(|t| t.source != to).map(|t| if t.source == old { Tab { source: to.clone(), name: name.clone() } } else { t.clone() }).collect();
+                    let next: Vec<Tab> = tabs
+                        .iter()
+                        .filter(|t| t.source != to)
+                        .map(|t| {
+                            if t.source == old {
+                                Tab {
+                                    source: to.clone(),
+                                    name: name.clone(),
+                                }
+                            } else {
+                                t.clone()
+                            }
+                        })
+                        .collect();
                     w.set(k2.tabs, Rc::new(next));
                     if w.peek(k2.active).flatten().as_deref() == Some(&*old) {
                         w.set(k2.active, Some(to.clone()));
@@ -595,7 +713,11 @@ pub(crate) fn refresh(w: &mut World, k: &Rc<Kept>) {
                 say(w, &k2, "The file on disk is what was read");
             } else if dirty {
                 editor::mark_conflict(w, &d2);
-                say(w, &k2, "The file changed on disk under your edits: review it, then keep one version");
+                say(
+                    w,
+                    &k2,
+                    "The file changed on disk under your edits: review it, then keep one version",
+                );
             } else {
                 editor::use_disk(w, &d2, &disk);
                 say(w, &k2, "Read again from disk");
@@ -611,7 +733,6 @@ fn disk_changed(w: &mut World, k: &Rc<Kept>, file: &str) {
     let Some(doc) = k.docs.doc(file) else {
         return;
     };
-    // Its own save is what changed the file; a stamp not worked out yet has nothing to compare.
     if doc.borrow().saving() || doc.borrow().disk_stamp().is_none() {
         return;
     }
@@ -685,12 +806,14 @@ pub(crate) fn seek(w: &mut World, k: &Kept) {
     let at = {
         let d = doc.borrow();
         let lines = d.rope.len_lines();
-        // A text still on its way has fewer lines than the match's.
         if d.disk_stamp().is_none() && lines <= line as usize {
             None
         } else {
             let l = (line as usize).min(lines.saturating_sub(1));
-            Some(d.rope.line_to_char(l) + (col as usize).min(editor::line_text(&d.rope, l).chars().count()))
+            Some(
+                d.rope.line_to_char(l)
+                    + (col as usize).min(editor::line_text(&d.rope, l).chars().count()),
+            )
         }
     };
     if let Some(at) = at {
@@ -747,7 +870,6 @@ fn arm(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, want: bool, revision: u64
 /// picker's answers, closes a tab when its save lands, saves by itself, and follows its files on
 /// disk.
 pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
-    // The picker's answers.
     let k1 = k.clone();
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
         ShellEvent::FileGranted { item, grants } if *item == k1.item => granted(w, &k1, grants),
@@ -759,7 +881,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         }
         _ => {}
     }));
-    // "Save and close": the tab goes when its file holds the edits.
     let k1 = k.clone();
     w.effect(move |w| {
         let Some(source) = w.get(k1.close_wait) else {
@@ -779,12 +900,10 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             if !dirty && !conflict {
                 close_now(w, &k2, &source);
             } else if !saving {
-                // The save was refused: the tab stays, and the editor's line says why.
                 w.set(k2.close_wait, None);
             }
         });
     });
-    // Autosave: a file is saved this long after its last edit.
     let k1 = k.clone();
     w.effect(move |w| {
         let seconds = w.get(k1.autosave);
@@ -799,13 +918,15 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
                 let p = editor::pulse(w, &doc);
                 w.get(p);
                 let d = doc.borrow();
-                (d.dirty() && !d.conflict() && !d.saving() && d.file.is_some(), d.revision)
+                (
+                    d.dirty() && !d.conflict() && !d.saving() && d.file.is_some(),
+                    d.revision,
+                )
             };
             let k2 = k1.clone();
             w.untrack(|w| arm(w, &k2, &t.source, want, revision, seconds));
         }
     });
-    // The files in tabs are watched on disk for as long as they are.
     let k1 = k.clone();
     w.effect(move |w| {
         let tabs = w.get(k1.tabs);
@@ -815,7 +936,8 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
                 w.forget_run(id);
             }
             let files: Vec<Arc<str>> = tabs.iter().map(|t| t.source.clone()).collect();
-            let id = (!files.is_empty()).then(|| w.run(Some(k2.item), None, &IdeRun::Watch { files }.spec()));
+            let id = (!files.is_empty())
+                .then(|| w.run(Some(k2.item), None, &IdeRun::Watch { files }.spec()));
             w.set(k2.watch, id);
         });
     });
@@ -827,20 +949,26 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         let Some(state) = w.run_state(id) else {
             return;
         };
-        let changed: Vec<Arc<str>> = state.progress().and_then(|p| p.partial.as_ref()).and_then(|r| r.get::<Arc<Mailbox<Arc<str>>>>()).map(|m| m.take()).unwrap_or_default();
+        let changed: Vec<Arc<str>> = state
+            .progress()
+            .and_then(|p| p.partial.as_ref())
+            .and_then(|r| r.get::<Arc<Mailbox<Arc<str>>>>())
+            .map(|m| m.take())
+            .unwrap_or_default();
         let k2 = k1.clone();
         w.untrack(|w| {
             for file in changed {
                 disk_changed(w, &k2, &file);
             }
-            // Without a watch, "Refresh" and a refused save still find a changed file.
             if let RunState::Failed(why) = &state {
-                say(w, &k2, &format!("File watching failed: {why}. Use Refresh."));
+                say(
+                    w,
+                    &k2,
+                    &format!("File watching failed: {why}. Use Refresh."),
+                );
             }
         });
     });
-    // A save of the file that shows landed (the button, Ctrl+S in the text, autosave): the
-    // tutorial hears "save a file".
     let k1 = k.clone();
     let mut seen: Option<(Arc<str>, u64)> = None;
     w.effect(move |w| {
@@ -863,8 +991,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             });
         }
     });
-    // Recovery drafts: a file's unsaved text is kept beside the workspace a moment after its last
-    // edit, and its draft is dropped when the file holds the edits.
     let k1 = k.clone();
     w.effect(move |w| {
         let tabs = w.get(k1.tabs);
@@ -878,7 +1004,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
                 let d = doc.borrow();
                 (d.dirty() && !d.loading(), d.revision)
             };
-            // A draft that waits to be put back is not this file's to drop yet.
             if k1.restoring.borrow().contains_key(&t.source) {
                 continue;
             }
@@ -886,11 +1011,15 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             w.untrack(|w| draft(w, &k2, &t.source, unsaved, revision));
         }
     });
-    // A recovered draft replaces its tab's text once the file's first read has ended.
     let k1 = k.clone();
     w.effect(move |w| {
         w.get(k1.restore_rev);
-        let waiting: Vec<(Arc<str>, Arc<str>)> = k1.restoring.borrow().iter().map(|(s, t)| (s.clone(), t.clone())).collect();
+        let waiting: Vec<(Arc<str>, Arc<str>)> = k1
+            .restoring
+            .borrow()
+            .iter()
+            .map(|(s, t)| (s.clone(), t.clone()))
+            .collect();
         for (source, text) in waiting {
             let Some(doc) = k1.docs.doc(&source) else {
                 continue;
@@ -905,19 +1034,20 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
                 k2.restoring.borrow_mut().remove(&source);
                 let (len, same) = {
                     let d = doc.borrow();
-                    (d.rope.len_chars(), d.rope.len_bytes() == text.len() && d.rope.to_string() == *text)
+                    (
+                        d.rope.len_chars(),
+                        d.rope.len_bytes() == text.len() && d.rope.to_string() == *text,
+                    )
                 };
                 if !same {
                     editor::replace(w, &doc, k2.item, 0..len, &text);
                 }
-                // The draft on disk is this file's from now on: dropped when the file holds it.
                 k2.drafted.borrow_mut().insert(source.clone(), 0);
                 let n = w.peek(k2.restore_rev).unwrap_or(0);
                 w.set(k2.restore_rev, n + 1);
             });
         }
     });
-    // The drafts an earlier run left are asked for once.
     let id = w.run(Some(k.item), None, &IdeRun::Drafts.spec());
     let k1 = k.clone();
     w.on_run_end(id, move |w, state| {
@@ -930,7 +1060,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         }
         w.forget_run(id);
     });
-    // What is saved with the workspace has a revision, so the Program reads it only when it moved.
     let k1 = k.clone();
     w.effect(move |w| {
         w.with(k1.roots, |_| ());

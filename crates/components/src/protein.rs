@@ -18,14 +18,14 @@
 
 pub mod panel;
 
-use crate::card::{self, CardDef, Fit, Mode, Property, Show, MUTED};
+use crate::card::{self, CardDef, Fit, MUTED, Mode, Property, Show};
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::place::{Arrangement, SpawnMode, SpawnRow};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{AreaRules, GraphLayout, ItemId, RecordSet};
 use lince_content::view_state::PerItem;
+use lince_content::vocab::{AreaRules, GraphLayout, ItemId, RecordSet};
 use lince_content::world::{Builder, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -78,11 +78,30 @@ pub struct ProteinDef {
 /// The event a Time Castle emits when an entry is selected; its payload is the Record (`u64`).
 pub const RECORD_SELECTED: &str = "Record selected";
 /// Why a selection is not followed while the Area's Records have unsaved edits (Life's TC61).
-pub const UNSAVED_EDITS: &str = "Save the current Record edits before selecting another occurrence.";
+pub const UNSAVED_EDITS: &str =
+    "Save the current Record edits before selecting another occurrence.";
 
 impl ProteinDef {
     pub fn new(title: &str, query: &str, sub: SubId) -> ProteinDef {
-        ProteinDef { title: title.into(), query: query.into(), sub, card: CardDef::default(), columns: 1, gap: 16.0, group_x: None, group_y: None, spawn: SpawnMode::AtSource, view: View::Cards, arrows: false, listen_record_selection: false, record_cards: false, closest_date: false, effects: false, enabled: true, colour: None }
+        ProteinDef {
+            title: title.into(),
+            query: query.into(),
+            sub,
+            card: CardDef::default(),
+            columns: 1,
+            gap: 16.0,
+            group_x: None,
+            group_y: None,
+            spawn: SpawnMode::AtSource,
+            view: View::Cards,
+            arrows: false,
+            listen_record_selection: false,
+            record_cards: false,
+            closest_date: false,
+            effects: false,
+            enabled: true,
+            colour: None,
+        }
     }
 }
 
@@ -144,14 +163,66 @@ pub struct Presentation {
 /// The presentations "Present as" offers: Title Sand, Text Sand, Description Castle, Task Castle
 /// and Record Castle.
 pub fn presets() -> Vec<Presentation> {
-    let sand = |name: &str, field: &str| Presentation { name: name.into(), card: CardDef { width: 240.0, properties: vec![Property { size: [216.0, if field == "body" { 100.0 } else { 40.0 }], fit: Fit::GrowDown, ..Property::text(field) }], delete: false }, record_cards: false };
-    let task: Vec<Property> = ["head", "body", "quantity", "assignees", "start_date", "due_date", "estimate_min"].iter().map(|f| if matches!(*f, "assignees") { Property::text(f) } else { Property::text(f).edit() }).collect();
+    let sand = |name: &str, field: &str| Presentation {
+        name: name.into(),
+        card: CardDef {
+            width: 240.0,
+            properties: vec![Property {
+                size: [216.0, if field == "body" { 100.0 } else { 40.0 }],
+                fit: Fit::GrowDown,
+                ..Property::text(field)
+            }],
+            delete: false,
+        },
+        record_cards: false,
+    };
+    let task: Vec<Property> = [
+        "head",
+        "body",
+        "quantity",
+        "assignees",
+        "start_date",
+        "due_date",
+        "estimate_min",
+    ]
+    .iter()
+    .map(|f| {
+        if matches!(*f, "assignees") {
+            Property::text(f)
+        } else {
+            Property::text(f).edit()
+        }
+    })
+    .collect();
     vec![
         sand("Title Sand", "head"),
         sand("Text Sand", "body"),
-        Presentation { name: "Description Castle".into(), card: CardDef { width: 320.0, properties: vec![Property::text("head"), Property::text("body").fit(Fit::GrowDown)], delete: false }, record_cards: false },
-        Presentation { name: "Task Castle".into(), card: CardDef { width: 320.0, properties: task, delete: false }, record_cards: false },
-        Presentation { name: "Record Castle".into(), card: CardDef::default(), record_cards: true },
+        Presentation {
+            name: "Description Castle".into(),
+            card: CardDef {
+                width: 320.0,
+                properties: vec![
+                    Property::text("head"),
+                    Property::text("body").fit(Fit::GrowDown),
+                ],
+                delete: false,
+            },
+            record_cards: false,
+        },
+        Presentation {
+            name: "Task Castle".into(),
+            card: CardDef {
+                width: 320.0,
+                properties: task,
+                delete: false,
+            },
+            record_cards: false,
+        },
+        Presentation {
+            name: "Record Castle".into(),
+            card: CardDef::default(),
+            record_cards: true,
+        },
     ]
 }
 
@@ -216,7 +287,10 @@ fn property_from(v: &serde_json::Value) -> Option<Property> {
         p.mode = Mode::Edit;
     }
     if let (Some(x), Some(y)) = (v["size"][0].as_f64(), v["size"][1].as_f64()) {
-        p.size = [(x as f32).clamp(SIDE.0, SIDE.1), (y as f32).clamp(SIDE.0, SIDE.1)];
+        p.size = [
+            (x as f32).clamp(SIDE.0, SIDE.1),
+            (y as f32).clamp(SIDE.0, SIDE.1),
+        ];
     }
     p.fit = match v["fit"].as_str() {
         Some("clip") => Fit::Clip,
@@ -235,7 +309,9 @@ fn property_from(v: &serde_json::Value) -> Option<Property> {
 /// Gives `def` the settings [`to_json`] wrote; what is missing or does not read keeps its value,
 /// a number out of range takes the nearest allowed. False when `saved` is not such settings.
 pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(saved) else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(saved) else {
+        return false;
+    };
     if !v.is_object() {
         return false;
     }
@@ -245,7 +321,15 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
         Some("cards") => def.view = View::Cards,
         _ => {}
     }
-    for (key, slot) in [("arrows", &mut def.arrows), ("listen", &mut def.listen_record_selection), ("record", &mut def.record_cards), ("nearest", &mut def.closest_date), ("effects", &mut def.effects), ("enabled", &mut def.enabled), ("delete", &mut def.card.delete)] {
+    for (key, slot) in [
+        ("arrows", &mut def.arrows),
+        ("listen", &mut def.listen_record_selection),
+        ("record", &mut def.record_cards),
+        ("nearest", &mut def.closest_date),
+        ("effects", &mut def.effects),
+        ("enabled", &mut def.enabled),
+        ("delete", &mut def.card.delete),
+    ] {
         if let Some(b) = v[key].as_bool() {
             *slot = b;
         }
@@ -260,7 +344,13 @@ pub fn apply_json(def: &mut ProteinDef, saved: &str) -> bool {
         def.card.width = (n as f32).clamp(WIDTH.0, WIDTH.1);
     }
     if let Some(group) = v["group"].as_array() {
-        let axis = |i: usize| group.get(i).and_then(|g| g.as_str()).filter(|g| !g.is_empty()).map(Arc::<str>::from);
+        let axis = |i: usize| {
+            group
+                .get(i)
+                .and_then(|g| g.as_str())
+                .filter(|g| !g.is_empty())
+                .map(Arc::<str>::from)
+        };
         def.group_x = axis(0);
         def.group_y = axis(1);
     }
@@ -313,10 +403,17 @@ impl Areas {
         if let Some(a) = w.ext::<Areas>() {
             return a;
         }
-        let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
+        let utc = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| (d.as_secs() / 86_400) as i32);
         let root = w.rt.root();
         let (today, changes) = w.within(root, |w| (w.signal(utc), w.signal(0u32)));
-        let a = Rc::new(Areas { bound: PerItem::default(), today, changes, views: RefCell::new(None) });
+        let a = Rc::new(Areas {
+            bound: PerItem::default(),
+            today,
+            changes,
+            views: RefCell::new(None),
+        });
         w.set_ext(a.clone());
         a
     }
@@ -348,7 +445,8 @@ impl Areas {
             return;
         }
         let (today, views) = (a.today, a.views.borrow().clone());
-        a.bound.get_or_make(w, item, |w| bind(w, item, def, today, views));
+        a.bound
+            .get_or_make(w, item, |w| bind(w, item, def, today, views));
         let n = w.peek(a.changes).unwrap_or(0);
         w.set(a.changes, n.wrapping_add(1));
     }
@@ -356,13 +454,19 @@ impl Areas {
     /// Takes the Protein's binding from `item`: its cards and arrows go and its query ends.
     pub fn unbind(w: &mut World, item: ItemId) {
         let a = Areas::of(w);
-        let Some(b) = a.bound.get(w, item) else { return };
+        let Some(b) = a.bound.get(w, item) else {
+            return;
+        };
         let keys: Vec<RowKey> = b.placed.borrow_mut().rows.drain().map(|(k, _)| k).collect();
         a.bound.forget(w, item);
         w.despawn(item, keys);
         w.set_edges_coloured(item, &[]);
         w.set_overlay(item, None, Vec::new());
-        if w.store.subs.get(&b.sub).is_some_and(|s| s.owner == Some(item)) {
+        if w.store
+            .subs
+            .get(&b.sub)
+            .is_some_and(|s| s.owner == Some(item))
+        {
             w.unsubscribe(b.sub);
         }
         let n = w.peek(a.changes).unwrap_or(0);
@@ -381,14 +485,17 @@ impl Areas {
 
     /// Changes Area `item`'s definition; true when it changed. Its binding is made again.
     pub fn edit(w: &mut World, item: ItemId, f: impl FnOnce(&mut ProteinDef)) -> bool {
-        let Some(sig) = Areas::def(w, item) else { return false };
-        let Some(before) = w.peek(sig) else { return false };
+        let Some(sig) = Areas::def(w, item) else {
+            return false;
+        };
+        let Some(before) = w.peek(sig) else {
+            return false;
+        };
         let mut now = before.clone();
         f(&mut now);
         if now == before {
             return false;
         }
-        // What the change did, by the names a lesson's step waits for (`World::report_operation`).
         if now.card != before.card || now.record_cards != before.record_cards {
             w.report_operation(item, "present Record properties");
         }
@@ -409,8 +516,12 @@ impl Areas {
     /// Shows Area `item`'s cards as `p`; the presentation it had is kept for
     /// [`Areas::undo_presentation`]. False when nothing changed.
     pub fn present(w: &mut World, item: ItemId, p: &Presentation) -> bool {
-        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else { return false };
-        let Some(before) = w.peek(b.def) else { return false };
+        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
+            return false;
+        };
+        let Some(before) = w.peek(b.def) else {
+            return false;
+        };
         if !Areas::edit(w, item, |d| {
             d.card = p.card.clone();
             d.record_cards = p.record_cards;
@@ -421,15 +532,23 @@ impl Areas {
         if history.len() == HISTORY {
             history.remove(0);
         }
-        history.push(Presentation { name: "".into(), card: before.card, record_cards: before.record_cards });
+        history.push(Presentation {
+            name: "".into(),
+            card: before.card,
+            record_cards: before.record_cards,
+        });
         w.set(b.undoable, history.len() as u32);
         true
     }
 
     /// "Undo presentation": the presentation Area `item` had before the last [`Areas::present`].
     pub fn undo_presentation(w: &mut World, item: ItemId) -> bool {
-        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else { return false };
-        let Some(p) = b.history.borrow_mut().pop() else { return false };
+        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
+            return false;
+        };
+        let Some(p) = b.history.borrow_mut().pop() else {
+            return false;
+        };
         let left = b.history.borrow().len() as u32;
         w.set(b.undoable, left);
         Areas::edit(w, item, |d| {
@@ -450,7 +569,9 @@ impl Areas {
     /// What Area `item` says of its query, tracked: why a selection was not followed, "Stopped",
     /// "Loading…", "Closed · rejoin the view", or its results' count.
     pub fn status(w: &mut World, item: ItemId) -> Arc<str> {
-        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else { return "Stopped".into() };
+        let Some(b) = w.ext::<Areas>().and_then(|a| a.bound.get(w, item)) else {
+            return "Stopped".into();
+        };
         let said = w.get(b.notice);
         if !said.is_empty() {
             return said;
@@ -505,8 +626,15 @@ fn order_groups(vals: Vec<Value>) -> Vec<Arc<str>> {
 }
 
 fn group_of(titles: &[Arc<str>], v: &Value) -> u32 {
-    let t: Arc<str> = if matches!(v, Value::None) { "Unset".into() } else { v.display() };
-    titles.iter().position(|x| *x == t).map_or(u32::MAX, |i| i as u32)
+    let t: Arc<str> = if matches!(v, Value::None) {
+        "Unset".into()
+    } else {
+        v.display()
+    };
+    titles
+        .iter()
+        .position(|x| *x == t)
+        .map_or(u32::MAX, |i| i as u32)
 }
 
 /// The builder of a Protein Area item. Its data binding is made the first time it is built; with
@@ -521,30 +649,61 @@ pub fn protein_area(def: ProteinDef) -> Builder {
 /// its rows, and makes the binding too if the binder never ran.
 pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Binder) {
     let d2 = def.clone();
-    let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
+    let binder: lince_content::world::Binder =
+        Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
-        // The old Protein Area was an Area of influence: its own colour at its opacity, edged by
-        // the same colour at half of it, its caption ("name · No force") on a plate at its
-        // top-left corner; the cards inside keep their Sand frame.
         let (fill, edge) = def.colour.map_or((AREA_FILL, AREA_EDGE), |c| (c, half(c)));
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual { fill, border: 1.0, border_colour: edge, ..Visual::NONE });
-        let t = w.label(col, LayoutStyle::default().pad_xy(2.0, 1.0), card::text(CAPTION, card::ACCENT), &format!("{} · No force", def.title));
-        w.set_visual(t, Visual { fill: crate::look::PANEL, ..Visual::NONE });
-        w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
-        // Input only on the outline band, the title and the controls: the interior is canvas
-        // (a press there pans or starts a selection).
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(4.0),
+            Visual {
+                fill,
+                border: 1.0,
+                border_colour: edge,
+                ..Visual::NONE
+            },
+        );
+        let t = w.label(
+            col,
+            LayoutStyle::default().pad_xy(2.0, 1.0),
+            card::text(CAPTION, card::ACCENT),
+            &format!("{} · No force", def.title),
+        );
+        w.set_visual(
+            t,
+            Visual {
+                fill: crate::look::PANEL,
+                ..Visual::NONE
+            },
+        );
+        w.semantics(
+            t,
+            Semantics {
+                role: Role::Label,
+                ..Default::default()
+            },
+        );
         if let Some(it) = w.items.get_mut(&item) {
             it.body = lince_content::world::BodyHit::Band(12.0);
         }
         w.rows.handlers.entry(t).or_default().drag = true;
-        // The data binding lives as long as the Area, not only its rows (C-50): its query, the
-        // placements it makes and their arrows go on while its own box is not shown.
         Areas::bind(w, item, &def);
-        let Some(live) = Areas::def(w, item) else { return };
-        // The Area's own controls, built by the component that owns them (Records: "Configure
-        // Protein", "Configure color rules", its settings), when the Program installed it;
-        // built again only when the Area starts or stops drawing its Records' links.
-        let inner = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(card::CARD_PAD).gap(4.0), Visual::NONE);
+        let Some(live) = Areas::def(w, item) else {
+            return;
+        };
+        let inner = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .pad(card::CARD_PAD)
+                .gap(4.0),
+            Visual::NONE,
+        );
         let controls = w.node(inner, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
         let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
         w.effect(move |w| {
@@ -555,10 +714,21 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
                 }
             });
         });
-        let status = w.bound_label(inner, LayoutStyle::default(), card::text(12.0, MUTED), move |w| Areas::status(w, item));
-        w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-        // A projection preview selected in the Area's event scope (Life's TC62) is shown by the
-        // component that owns it, against the status line, while the Area listens for selections.
+        let status = w.bound_label(
+            inner,
+            LayoutStyle::default(),
+            card::text(12.0, MUTED),
+            move |w| Areas::status(w, item),
+        );
+        w.semantics(
+            status,
+            Semantics {
+                role: Role::Label,
+                name: Some("status".into()),
+                live: Some(lince_content::rows::Live::Polite),
+                ..Default::default()
+            },
+        );
         if def.listen_record_selection
             && let Some(preview) = w.ext::<lince_component_hosts::ProjectionPreview>()
         {
@@ -585,7 +755,13 @@ struct Bound {
 /// The Area's data binding, made once per Area in its kept scope: its definition as a signal,
 /// and the binding of that definition, made again whenever it changes — what the definition
 /// before placed goes first; a stopped Area asks nothing and places nothing.
-fn bind(w: &mut World, item: ItemId, def: &ProteinDef, today: Signal<i32>, views: Option<Rc<card::ViewStore>>) -> Bound {
+fn bind(
+    w: &mut World,
+    item: ItemId,
+    def: &ProteinDef,
+    today: Signal<i32>,
+    views: Option<Rc<card::ViewStore>>,
+) -> Bound {
     let sub = def.sub;
     let notice = w.signal(Arc::<str>::from(""));
     let live = w.signal(def.clone());
@@ -607,8 +783,11 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef, today: Signal<i32>, views
                 w.set_overlay(item, None, Vec::new());
             }
             if !def.enabled {
-                // Stopped: its own query ends; one the Program opened stays the Program's.
-                if w.store.subs.get(&sub).is_some_and(|s| s.owner == Some(item)) {
+                if w.store
+                    .subs
+                    .get(&sub)
+                    .is_some_and(|s| s.owner == Some(item))
+                {
                     w.unsubscribe(sub);
                 }
                 return;
@@ -616,7 +795,14 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef, today: Signal<i32>, views
             run(w, item, &def, notice, today, views.clone(), p.clone());
         });
     });
-    Bound { notice, def: live, sub, placed, history: RefCell::default(), undoable }
+    Bound {
+        notice,
+        def: live,
+        sub,
+        placed,
+        history: RefCell::default(),
+        undoable,
+    }
 }
 
 /// What a card offers under its fields.
@@ -633,24 +819,58 @@ struct CardActions {
 
 /// A button of a card's actions: the old card's buttons, a 14 px caption in the accent border,
 /// padded 8 × 5, at least 30 high.
-fn action_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad_xy(ACTION_PAD[0], ACTION_PAD[1]).min_h(ACTIONS_H).align(Align::Start, Align::Centre), crate::look::button_visual());
-    w.label(b, LayoutStyle::default(), card::text(ACTION_TEXT, card::INK), label);
+fn action_button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .pad_xy(ACTION_PAD[0], ACTION_PAD[1])
+            .min_h(ACTIONS_H)
+            .align(Align::Start, Align::Centre),
+        crate::look::button_visual(),
+    );
+    w.label(
+        b,
+        LayoutStyle::default(),
+        card::text(ACTION_TEXT, card::INK),
+        label,
+    );
     w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
     w.rows.handlers.entry(b).or_default().focusable = true;
-    w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), ..Default::default() });
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::Button,
+            name: Some(label.into()),
+            ..Default::default()
+        },
+    );
     b
 }
 
 /// A Record card with its Record's actions inside its frame, as the old Record Castle row (a
 /// Kanban column's card): the Record card's shape, then "Record actions".
 pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
-    // The dates are edited in the card's own properties, as the old card's.
-    let actions = CardActions { record_cards: true, simulate: true, effects: false, delete: false, dates: [false, false] };
+    let actions = CardActions {
+        record_cards: true,
+        simulate: true,
+        effects: false,
+        delete: false,
+        dates: [false, false],
+    };
     Rc::new(move |w: &mut World, item, root| {
-        // As tall as its content: the column's layout sizes its line by it.
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let Some(record) = w.items.get(&item).and_then(|i| i.record) else { return };
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
+        let Some(record) = w.items.get(&item).and_then(|i| i.record) else {
+            return;
+        };
         let frame = card::record_card_body(w, root, record, &views);
         card_actions(w, frame, record, &actions);
     })
@@ -661,12 +881,24 @@ pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
 /// (`protein_area/rows.rs` at `51684cbe`); the Program opens them on that Organ's Record, through
 /// the Organ connection. "Simulate" was a local Record's only.
 pub fn remote_card_actions(w: &mut World, frame: NodeIdx, record: RecordId) {
-    let actions = CardActions { record_cards: true, simulate: false, effects: true, delete: false, dates: [false, false] };
+    let actions = CardActions {
+        record_cards: true,
+        simulate: false,
+        effects: true,
+        delete: false,
+        dates: [false, false],
+    };
     card_actions(w, frame, record, &actions);
 }
 
 /// A button of a card's actions that asks the Program for a component on the card's Record.
-fn event_button(w: &mut World, parent: NodeIdx, label: &str, event: &'static str, record: RecordId) -> NodeIdx {
+fn event_button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    event: &'static str,
+    record: RecordId,
+) -> NodeIdx {
     action_button(w, parent, label, move |w| {
         let (name, root) = (w.rt.event_name(event), w.rt.root());
         w.emit(root, name, Rc::new(record));
@@ -678,19 +910,41 @@ fn event_button(w: &mut World, parent: NodeIdx, label: &str, event: &'static str
 /// date field the card edits (Boards' picker, when the Program installed it); "Delete this
 /// Record" when the Area offers it.
 fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions) {
-    // A Record card's actions are a wrapping row under the title "Record actions" (16 px); a
-    // template card's are its row of buttons.
-    // The title on a line of its own, the buttons from the left under it (the old section's 6
-    // between lines).
     let holder = if a.record_cards {
-        let h = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(ACTION_GAP[1]), Visual::NONE);
-        w.label(h, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(ACTIONS_TITLE, card::INK), "Record actions");
+        let h = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .gap(ACTION_GAP[1]),
+            Visual::NONE,
+        );
+        w.label(
+            h,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            card::text(ACTIONS_TITLE, card::INK),
+            "Record actions",
+        );
         h
     } else {
         root
     };
-    let row = w.node(holder, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ACTION_GAP[0], ACTION_GAP[1]), Visual::NONE);
-    w.semantics(row, Semantics { role: Role::Group, name: Some("Record actions".into()), ..Default::default() });
+    let row = w.node(
+        holder,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(ACTION_GAP[0], ACTION_GAP[1]),
+        Visual::NONE,
+    );
+    w.semantics(
+        row,
+        Semantics {
+            role: Role::Group,
+            name: Some("Record actions".into()),
+            ..Default::default()
+        },
+    );
     if a.record_cards {
         if a.simulate {
             event_button(w, row, "Simulate", SIMULATE, record);
@@ -705,7 +959,12 @@ fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions)
     if let Some(picker) = w.ext::<lince_component_hosts::DatePicker>() {
         for (due, shown) in a.dates.iter().enumerate() {
             if *shown {
-                w.label(row, LayoutStyle::default().pad(3.0), card::text(12.0, MUTED), if due == 1 { "Due" } else { "Start" });
+                w.label(
+                    row,
+                    LayoutStyle::default().pad(3.0),
+                    card::text(12.0, MUTED),
+                    if due == 1 { "Due" } else { "Start" },
+                );
                 (picker.0)(w, row, record, due == 1);
             }
         }
@@ -720,19 +979,28 @@ fn card_actions(w: &mut World, root: NodeIdx, record: RecordId, a: &CardActions)
 /// The binding of one definition: the query, membership as placement operations, groups, the
 /// date order, the match-only filter and the arrows among members. Everything it makes belongs
 /// to the computation that called it, and goes when the definition changes.
-fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, today: Signal<i32>, views: Option<Rc<card::ViewStore>>, placed: Rc<RefCell<Placed>>) {
+fn run(
+    w: &mut World,
+    item: ItemId,
+    def: &ProteinDef,
+    notice: Signal<Arc<str>>,
+    today: Signal<i32>,
+    views: Option<Rc<card::ViewStore>>,
+    placed: Rc<RefCell<Placed>>,
+) {
     let sub = def.sub;
-    // Record cards are built by the Record card's own shape; without its view state (a program
-    // that installed none) the Area shows template cards.
-    // A relation view shows Record cards in "Title only", as the old relation Castle did
-    // (turning relations on turned Record cards on).
     let title_only = def.view == View::Relation;
-    let views = if def.record_cards || title_only { views } else { None };
-    // The subscription: every member's keys; full rows for what the cards show (C13: summary
-    // fields for every member, full rows for Live members — the window is the whole result
-    // until the backend splits it). A Record card shows every field: no field named asks for
-    // them all.
-    let mut fields: Vec<FieldId> = def.card.properties.iter().filter_map(|p| w.schema.id(&p.field)).collect();
+    let views = if def.record_cards || title_only {
+        views
+    } else {
+        None
+    };
+    let mut fields: Vec<FieldId> = def
+        .card
+        .properties
+        .iter()
+        .filter_map(|p| w.schema.id(&p.field))
+        .collect();
     for g in [&def.group_x, &def.group_y].into_iter().flatten() {
         fields.extend(w.schema.id(g));
     }
@@ -742,31 +1010,52 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     fields.extend(due);
     fields.sort_unstable();
     fields.dedup();
-    // A "Title only" card needs its title (and the links its arrows follow): no more.
     if views.is_some() && !title_only {
         fields.clear();
     }
     let keys_only = def.view == View::MatchOnly;
-    // The query belongs to the Area (C-45, C-50): live while the Area exists, whether its own
-    // box is shown or not, ended when it is closed; one the Program opened stays the Program's.
-    let demand = SubDemand { live: true, window: 0..u32::MAX, fields: fields.clone().into(), keys_only };
-    // The same query asked with other fields (a property added to the cards) is issued again.
-    if w.store.subs.get(&sub).is_some_and(|s| s.owner == Some(item) && s.query == def.query && s.demand != demand) {
+    let demand = SubDemand {
+        live: true,
+        window: 0..u32::MAX,
+        fields: fields.clone().into(),
+        keys_only,
+    };
+    if w.store
+        .subs
+        .get(&sub)
+        .is_some_and(|s| s.owner == Some(item) && s.query == def.query && s.demand != demand)
+    {
         w.unsubscribe(sub);
     }
     w.hold_query(item, sub, def.query.clone(), demand.clone());
     if def.listen_record_selection {
-        // A selection made elsewhere in the event scope (a Time Castle's entry): the Area shows
-        // that one Record — its query re-issued as `record {id}`, which the Program answers by
-        // the Record's id — unless one of its Records has edits not yet saved (Life's TC60–TC61).
         let name = w.rt.event_name(RECORD_SELECTED);
-        // What a card can edit: its own fields, and a Record's title, body and quantity.
         let mut edited = fields.clone();
-        edited.extend(["head", "body", "quantity"].iter().filter_map(|f| w.schema.id(f)));
+        edited.extend(
+            ["head", "body", "quantity"]
+                .iter()
+                .filter_map(|f| w.schema.id(f)),
+        );
         w.listen(name, move |w, msg| {
-            let Some(record) = msg.payload.downcast_ref::<u64>().copied() else { return };
-            let records: Vec<RecordId> = w.store.subs.get(&sub).map(|s| s.keys.iter().map(|k| s.records.get(k).copied().unwrap_or(*k)).collect()).unwrap_or_default();
-            let unsaved = records.iter().any(|r| edited.iter().any(|f| w.save_status(*r, *f) != lince_content::text::session::SaveStatus::Clean));
+            let Some(record) = msg.payload.downcast_ref::<u64>().copied() else {
+                return;
+            };
+            let records: Vec<RecordId> = w
+                .store
+                .subs
+                .get(&sub)
+                .map(|s| {
+                    s.keys
+                        .iter()
+                        .map(|k| s.records.get(k).copied().unwrap_or(*k))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let unsaved = records.iter().any(|r| {
+                edited.iter().any(|f| {
+                    w.save_status(*r, *f) != lince_content::text::session::SaveStatus::Clean
+                })
+            });
             if unsaved {
                 w.set(notice, Arc::from(UNSAVED_EDITS));
                 return;
@@ -775,23 +1064,38 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             w.hold_query(item, sub, format!("record {record}").into(), demand.clone());
         });
     }
-    let tpl = if views.is_none() { Some(card::compile_bare(w, &def.card, None)) } else { None };
+    let tpl = if views.is_none() {
+        Some(card::compile_bare(w, &def.card, None))
+    } else {
+        None
+    };
     let fit_height = def.view != View::Relation;
     let tinted = def.arrows || def.view == View::Relation;
     let columns = lince_content::columns::Columns::of(w, item);
-    let edits = |field: &str| views.is_some() || def.card.properties.iter().any(|p| &*p.field == field && p.mode == Mode::Edit);
-    let actions = CardActions { record_cards: views.is_some(), simulate: true, effects: def.effects, delete: def.card.delete, dates: [edits("start_date"), edits("due_date")] };
+    let edits = |field: &str| {
+        views.is_some()
+            || def
+                .card
+                .properties
+                .iter()
+                .any(|p| &*p.field == field && p.mode == Mode::Edit)
+    };
+    let actions = CardActions {
+        record_cards: views.is_some(),
+        simulate: true,
+        effects: def.effects,
+        delete: def.card.delete,
+        dates: [edits("start_date"), edits("due_date")],
+    };
     let card_views = views.clone();
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
-        // In a grid, as tall as its content: the card reports its natural height and the Stage's
-        // arrangement sizes its line by it (`05y` §4, C-43). In a relation view the card keeps
-        // the size it was spawned with: a body that changes size as it is built would stir the
-        // layout every time a card comes into view.
         if fit_height {
-            w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+            w.set_layout(
+                root,
+                LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+            );
         }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
-            // The card's actions are inside its frame, after its properties, as the old card's.
             let (frame, inst) = match (&card_views, tpl) {
                 (Some(_), _) if title_only => {
                     card::record_card_title(w, root, r, item);
@@ -808,8 +1112,6 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 }
                 (None, None) => (root, None),
             };
-            // Colours another component gives this Area's cards (the relation colour rules): the
-            // card's own come back when its Record is no longer named.
             if tinted && let Some(inst) = inst {
                 let tints = lince_content::tint::Tints::of(w, item);
                 let mut shown = lince_content::template::InstanceTint::default();
@@ -821,38 +1123,46 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                     }
                 });
             }
-            // What the card offers on its Record.
             card_actions(w, frame, r, &actions);
-            // Columns another component adds to this Area's cards (Records' extension columns): one
-            // cell per binding under the card, filled by the component that owns them. A relation
-            // view's card, which otherwise keeps its size, grows to hold them.
             w.effect(move |w| {
                 let bindings = w.get(columns);
                 if bindings.is_empty() {
                     return;
                 }
-                let Some(column) = w.ext::<lince_component_hosts::ExtensionColumn>() else { return };
+                let Some(column) = w.ext::<lince_component_hosts::ExtensionColumn>() else {
+                    return;
+                };
                 w.untrack(|w| {
                     if !fit_height {
-                        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+                        w.set_layout(
+                            root,
+                            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+                        );
                     }
                     for binding in bindings.iter() {
-                        let cell = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(COLUMN_H)).scroll_y(), Visual::NONE);
+                        let cell = w.node(
+                            root,
+                            NodeKind::Scroll,
+                            LayoutStyle::column()
+                                .w(Sizing::Fill(1.0))
+                                .h(Sizing::Fixed(COLUMN_H))
+                                .scroll_y(),
+                            Visual::NONE,
+                        );
                         (column.0)(w, cell, it, r, binding);
                     }
                 });
             });
         }
     });
-    let (gx, gy) = (def.group_x.as_ref().and_then(|g| w.schema.id(g)), def.group_y.as_ref().and_then(|g| w.schema.id(g)));
+    let (gx, gy) = (
+        def.group_x.as_ref().and_then(|g| w.schema.id(g)),
+        def.group_y.as_ref().and_then(|g| w.schema.id(g)),
+    );
     let head = w.schema.id("head");
     let links = w.schema.id("links");
-    // Membership → placements: operations, never the whole result.
     let p2 = placed.clone();
     let def2 = def.clone();
-    // Cards are spawned at the template's natural size (no data needed) with their row of
-    // actions, so the batch settles them at the size they are built at: no Resize when they are.
-    // A Record card's height is its content's: it is spawned at an estimate.
     let card_size = if views.is_some() && title_only {
         TITLE_CARD
     } else if views.is_some() {
@@ -863,9 +1173,12 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
     };
     w.effect(move |w| {
         let keys = w.sub_keys(sub);
-        let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-        // "Nearest to today first": by each member's due date against the local date, followed
-        // as either changes (a date edited, local midnight).
+        let records: FxHashMap<RowKey, RecordId> = w
+            .store
+            .subs
+            .get(&sub)
+            .map(|s| s.records.clone())
+            .unwrap_or_default();
         let keys = match due {
             Some(f) if def2.view != View::MatchOnly => {
                 let day = w.get(today);
@@ -881,27 +1194,59 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             let rec = |k: RowKey| records.get(&k).copied().unwrap_or(k);
             if def2.view == View::MatchOnly {
                 let set = RecordSet::from_query_order(keys.iter().map(|k| rec(*k)));
-                w.set_area_rules(item, 0, Some(AreaRules { entry: None, leaving: None, enabled: true, filter: Some(Arc::new(set)) }));
+                w.set_area_rules(
+                    item,
+                    0,
+                    Some(AreaRules {
+                        entry: None,
+                        leaving: None,
+                        enabled: true,
+                        filter: Some(Arc::new(set)),
+                    }),
+                );
                 return;
             }
-            // Groups on two axes: the backend's when it arranges the result (package D5);
-            // computed here from the rows' fields only without one.
             let backend = w.store.subs.get(&sub).and_then(|s| s.groups.clone());
             let (xs, ys) = match &backend {
                 Some(g) => (g.x.clone(), g.y.clone()),
                 None => (
-                    gx.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
-                    gy.map(|f| order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())).unwrap_or_default(),
+                    gx.map(|f| {
+                        order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())
+                    })
+                    .unwrap_or_default(),
+                    gy.map(|f| {
+                        order_groups(keys.iter().map(|k| w.store.peek(rec(*k), f)).collect())
+                    })
+                    .unwrap_or_default(),
                 ),
             };
-            let cells: FxHashMap<RowKey, [u32; 2]> = backend.as_ref().map(|g| g.cells.iter().copied().collect()).unwrap_or_default();
+            let cells: FxHashMap<RowKey, [u32; 2]> = backend
+                .as_ref()
+                .map(|g| g.cells.iter().copied().collect())
+                .unwrap_or_default();
             let mut p = p2.borrow_mut();
             let grouped = gx.is_some() || gy.is_some() || backend.is_some();
             if !p.arranged || p.groups != (xs.clone(), ys.clone()) {
                 let arrangement = match def2.view {
                     View::Relation => Arrangement::Graph(GraphLayout::default()),
-                    _ if grouped => Arrangement::Groups { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, x: xs.clone(), y: ys.clone(), x_rightward: true, y_downward: true },
-                    _ => Arrangement::Grid { columns: def2.columns.clamp(1, 32), card_width: def2.card.width, gap: def2.gap, inset: 12.0, min_height: 48.0, max_height: 4000.0 },
+                    _ if grouped => Arrangement::Groups {
+                        columns: def2.columns.clamp(1, 32),
+                        card_width: def2.card.width,
+                        gap: def2.gap,
+                        inset: 12.0,
+                        x: xs.clone(),
+                        y: ys.clone(),
+                        x_rightward: true,
+                        y_downward: true,
+                    },
+                    _ => Arrangement::Grid {
+                        columns: def2.columns.clamp(1, 32),
+                        card_width: def2.card.width,
+                        gap: def2.gap,
+                        inset: 12.0,
+                        min_height: 48.0,
+                        max_height: 4000.0,
+                    },
                 };
                 w.arrange(item, arrangement);
                 p.groups = (xs.clone(), ys.clone());
@@ -916,27 +1261,44 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 let group = match cells.get(&k) {
                     Some(c) => *c,
                     None if backend.is_some() => [u32::MAX, u32::MAX],
-                    None => [gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))), gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f)))],
+                    None => [
+                        gx.map_or(u32::MAX, |f| group_of(&xs, &w.store.peek(r, f))),
+                        gy.map_or(u32::MAX, |f| group_of(&ys, &w.store.peek(r, f))),
+                    ],
                 };
                 match p.rows.get(&k) {
                     None => {
-                        let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
-                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: card_size, title, colour: w.theme().colour(crate::look::CARD) });
+                        let title =
+                            head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
+                        spawn.push(SpawnRow {
+                            key: k,
+                            record: r,
+                            order: i as u32,
+                            group,
+                            size: card_size,
+                            title,
+                            colour: w.theme().colour(crate::look::CARD),
+                        });
                     }
-                    Some(&(o, g)) if o != i as u32 || g != group => moved.push((k, i as u32, group)),
+                    Some(&(o, g)) if o != i as u32 || g != group => {
+                        moved.push((k, i as u32, group))
+                    }
                     _ => {}
                 }
                 p.rows.insert(k, (i as u32, group));
             }
-            let gone: Vec<RowKey> = p.rows.keys().copied().filter(|k| !seen.contains_key(k)).collect();
+            let gone: Vec<RowKey> = p
+                .rows
+                .keys()
+                .copied()
+                .filter(|k| !seen.contains_key(k))
+                .collect();
             for k in &gone {
                 p.rows.remove(k);
             }
             drop(p);
             w.despawn(item, gone);
             w.reorder(item, moved);
-            // A relation view's cards are settled by a real step with collisions before they
-            // are shown (`05u` #32): the graph layout places them (0 ticks: the default 120).
             let mode = match (&def2.view, &def2.spawn) {
                 (View::Relation, SpawnMode::AtSource) => SpawnMode::AfterPhysics { ticks: 0 },
                 (_, m) => m.clone(),
@@ -944,36 +1306,46 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             w.spawn(item, spawn, mode, card_builder.clone());
         });
     });
-    // Arrows between linked members, once their items exist (`05y` §7, C13).
     if def.arrows || def.view == View::Relation {
         let p3 = placed.clone();
         w.effect(move |w| {
             let keys = w.sub_keys(sub);
             let _ = w.placed_signal();
             let Some(lf) = links else { return };
-            // An arrow nobody coloured is drawn in the theme's colours, resolved when the arrows
-            // are handed over: handed over again when the theme changes.
             w.track_theme();
-            // A link another component coloured (the relation colour rules) is drawn in that colour.
             let tints = lince_content::tint::Tints::of(w, item);
             let tints = w.get(tints);
-            let (pairs, labels): (Vec<(ItemId, ItemId, u32)>, Vec<lince_content::vocab::OverlayShape>) = w.untrack(|w| {
-                let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-                let by_record: FxHashMap<RecordId, RowKey> = records.iter().map(|(k, r)| (*r, *k)).collect();
+            let (pairs, labels): (
+                Vec<(ItemId, ItemId, u32)>,
+                Vec<lince_content::vocab::OverlayShape>,
+            ) = w.untrack(|w| {
+                let records: FxHashMap<RowKey, RecordId> = w
+                    .store
+                    .subs
+                    .get(&sub)
+                    .map(|s| s.records.clone())
+                    .unwrap_or_default();
+                let by_record: FxHashMap<RecordId, RowKey> =
+                    records.iter().map(|(k, r)| (*r, *k)).collect();
                 let mut out = Vec::new();
                 let mut labels = Vec::new();
                 for &k in &keys {
                     let r = records.get(&k).copied().unwrap_or(k);
                     if let Value::Ids(ids) = w.store.peek(r, lf) {
                         for to in ids.iter() {
-                            // Only links whose two ends are members (R28).
-                            if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
+                            if let (Some(a), Some(b)) = (
+                                w.item_of_row(item, k),
+                                by_record.get(to).and_then(|kb| w.item_of_row(item, *kb)),
+                            ) {
                                 let colour = tints.links.get(&(r, *to)).copied();
                                 out.push((a, b, colour.unwrap_or(crate::look::BORDER)));
-                                // The relation's name on the arrow (the old Relation Castle's
-                                // arrow label), where the link runs this way round: once a link.
                                 if let Some(name) = tints.names.get(&(r, *to)) {
-                                    labels.push(lince_content::vocab::OverlayShape::EdgeLabel { a, b, text: name.clone(), colour: colour.unwrap_or(crate::look::MUTED) });
+                                    labels.push(lince_content::vocab::OverlayShape::EdgeLabel {
+                                        a,
+                                        b,
+                                        text: name.clone(),
+                                        colour: colour.unwrap_or(crate::look::MUTED),
+                                    });
                                 }
                             }
                         }
@@ -983,8 +1355,6 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             });
             let _ = p3.borrow().rows.len();
             w.set_edges_coloured(item, &pairs);
-            // Drawn by the Stage at each arrow's middle (`World::set_overlay`); nothing shows
-            // while the Stage draws no overlays.
             w.set_overlay(item, None, labels);
         });
     }
@@ -996,11 +1366,20 @@ mod tests {
 
     #[test]
     fn the_nearest_date_comes_first_and_undated_rows_last() {
-        let rows = [(1, Value::None), (2, Value::Date(110)), (3, Value::Date(95)), (4, Value::Date(100)), (5, Value::Date(105)), (6, Value::Text("soon".into()))];
-        // Today is day 100: the day itself, then five days either side (the earlier date first),
-        // then ten days away; rows without a date keep the query's order.
+        let rows = [
+            (1, Value::None),
+            (2, Value::Date(110)),
+            (3, Value::Date(95)),
+            (4, Value::Date(100)),
+            (5, Value::Date(105)),
+            (6, Value::Text("soon".into())),
+        ];
         assert_eq!(nearest_first(&rows, 100), [4, 3, 5, 2, 1, 6]);
-        assert_eq!(nearest_first(&rows, 111), [2, 5, 4, 3, 1, 6], "another day, another order");
+        assert_eq!(
+            nearest_first(&rows, 111),
+            [2, 5, 4, 3, 1, 6],
+            "another day, another order"
+        );
     }
 
     #[test]
@@ -1016,20 +1395,49 @@ mod tests {
         def.enabled = false;
         def.arrows = true;
         def.listen_record_selection = true;
-        def.card = CardDef { width: 400.0, properties: vec![Property::text("head").square().edit(), Property { size: [200.0, 60.0], ..Property::text("body").fit(Fit::GrowRight).local("none") }], delete: true };
+        def.card = CardDef {
+            width: 400.0,
+            properties: vec![
+                Property::text("head").square().edit(),
+                Property {
+                    size: [200.0, 60.0],
+                    ..Property::text("body").fit(Fit::GrowRight).local("none")
+                },
+            ],
+            delete: true,
+        };
         let mut read = ProteinDef::new("Tasks", DEFAULT_QUERY, 7);
         assert!(apply_json(&mut read, &to_json(&def)));
         assert_eq!(read, def);
-        // What does not read changes nothing; a number out of range takes the nearest allowed.
         assert!(!apply_json(&mut read, "kind_eq: task"));
-        assert!(apply_json(&mut read, r#"{"columns":90,"gap":-3,"width":2,"properties":[]}"#));
-        assert_eq!((read.columns, read.gap, read.card.width, read.card.properties.len()), (32, 0.0, 80.0, 2));
+        assert!(apply_json(
+            &mut read,
+            r#"{"columns":90,"gap":-3,"width":2,"properties":[]}"#
+        ));
+        assert_eq!(
+            (
+                read.columns,
+                read.gap,
+                read.card.width,
+                read.card.properties.len()
+            ),
+            (32, 0.0, 80.0, 2)
+        );
     }
 
     #[test]
     fn the_presentations_offered_are_the_five_of_the_product() {
         let names: Vec<Arc<str>> = presets().into_iter().map(|p| p.name).collect();
-        assert_eq!(names.iter().map(|n| &**n).collect::<Vec<_>>(), ["Title Sand", "Text Sand", "Description Castle", "Task Castle", "Record Castle"]);
+        assert_eq!(
+            names.iter().map(|n| &**n).collect::<Vec<_>>(),
+            [
+                "Title Sand",
+                "Text Sand",
+                "Description Castle",
+                "Task Castle",
+                "Record Castle"
+            ]
+        );
         assert!(presets().last().is_some_and(|p| p.record_cards));
     }
 }

@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: fn face_outputs_require_valid_shapes_and_select_highest_confidence, fn
-//   head_relative_pan_prioritizes_camera_right_and_obeys_neutral_zone, fn
-//   head_relative_pan_stops_and_reanchors_after_loss_or_stale_frames, fn open_landmarks.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 12, 13, 15, 36, 37, 60, 173, 174, 175, 176.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 58, 60, 162.
 
 use std::env::var_os;
 

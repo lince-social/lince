@@ -9,6 +9,7 @@ homepage.workspace = true
 description = "Desktop host contracts, presentation geometry, and performance reporting for Lince."
 
 [features]
+measure = ["lince-instrumentation?/measure"]
 ui = ["dep:bevy_ecs", "wake-timer"]
 wake-timer = ["dep:tokio"]
 backend = ["dep:lince-instrumentation"]

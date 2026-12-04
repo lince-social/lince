@@ -54,7 +54,6 @@ impl RationalRate {
         let divisor = gcd(multiplier, self.denominator);
         let reduced_multiplier = multiplier / divisor;
         let denominator = self.denominator / divisor;
-        // Cancelling the multiplier against the denominator leaves a reduced rate.
         Some(Self {
             numerator: self.numerator.checked_mul(reduced_multiplier)?,
             denominator,

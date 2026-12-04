@@ -28,7 +28,12 @@ impl DRect {
     pub fn inflate_frac(&self, f: f64) -> DRect {
         let dx = (self.x1 - self.x0) * f;
         let dy = (self.y1 - self.y0) * f;
-        DRect { x0: self.x0 - dx, y0: self.y0 - dy, x1: self.x1 + dx, y1: self.y1 + dy }
+        DRect {
+            x0: self.x0 - dx,
+            y0: self.y0 - dy,
+            x1: self.x1 + dx,
+            y1: self.y1 + dy,
+        }
     }
 }
 
@@ -49,7 +54,12 @@ impl IRect {
 
     #[inline]
     pub fn from_size(w: u32, h: u32) -> Self {
-        IRect { x0: 0, y0: 0, x1: w as i32, y1: h as i32 }
+        IRect {
+            x0: 0,
+            y0: 0,
+            x1: w as i32,
+            y1: h as i32,
+        }
     }
 
     #[inline]
@@ -74,7 +84,12 @@ impl IRect {
 
     #[inline]
     pub fn intersect(&self, o: &IRect) -> IRect {
-        IRect { x0: self.x0.max(o.x0), y0: self.y0.max(o.y0), x1: self.x1.min(o.x1), y1: self.y1.min(o.y1) }
+        IRect {
+            x0: self.x0.max(o.x0),
+            y0: self.y0.max(o.y0),
+            x1: self.x1.min(o.x1),
+            y1: self.y1.min(o.y1),
+        }
     }
 
     #[inline]
@@ -90,7 +105,12 @@ impl IRect {
         if o.is_empty() {
             return *self;
         }
-        IRect { x0: self.x0.min(o.x0), y0: self.y0.min(o.y0), x1: self.x1.max(o.x1), y1: self.y1.max(o.y1) }
+        IRect {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
     }
 
     #[inline]
@@ -100,7 +120,12 @@ impl IRect {
 
     #[inline]
     pub fn inflate(&self, d: i32) -> IRect {
-        IRect { x0: self.x0 - d, y0: self.y0 - d, x1: self.x1 + d, y1: self.y1 + d }
+        IRect {
+            x0: self.x0 - d,
+            y0: self.y0 - d,
+            x1: self.x1 + d,
+            y1: self.y1 + d,
+        }
     }
 }
 
@@ -121,7 +146,15 @@ mod tests {
 
     #[test]
     fn split_cell_is_exact_and_in_range() {
-        for &p in &[0.0, 63.999, 64.0, -0.001, -64.0, 1.0e7 + 0.125, -3.0e8 - 17.5] {
+        for &p in &[
+            0.0,
+            63.999,
+            64.0,
+            -0.001,
+            -64.0,
+            1.0e7 + 0.125,
+            -3.0e8 - 17.5,
+        ] {
             let (c, o) = split_cell(p);
             assert!((0.0..64.0).contains(&o), "offset {o} for {p}");
             let back = c as f64 * CELL + o as f64;

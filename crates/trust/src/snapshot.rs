@@ -79,7 +79,11 @@ impl Snapshot {
                 }
                 characters += 1;
             }
-            JsonText { text, characters, pages }
+            JsonText {
+                text,
+                characters,
+                pages,
+            }
         }))
     }
 }
@@ -89,7 +93,10 @@ impl From<Value> for Snapshot {
         if value.is_null() {
             return Self::default();
         }
-        Self(Some(Arc::new(Payload { value, text: std::array::from_fn(|_| OnceLock::new()) })))
+        Self(Some(Arc::new(Payload {
+            value,
+            text: std::array::from_fn(|_| OnceLock::new()),
+        })))
     }
 }
 
@@ -97,7 +104,9 @@ impl Deref for Snapshot {
     type Target = Value;
 
     fn deref(&self) -> &Self::Target {
-        self.0.as_ref().map_or(&Value::Null, |payload| &payload.value)
+        self.0
+            .as_ref()
+            .map_or(&Value::Null, |payload| &payload.value)
     }
 }
 

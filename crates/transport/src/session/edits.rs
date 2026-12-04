@@ -32,8 +32,9 @@ impl Session {
                         },
                         Err(_) => ServerMessage::Error {
                             id: reply,
-                            message: "The edit is saved and will be applied when the Cell starts again"
-                                .into(),
+                            message:
+                                "The edit is saved and will be applied when the Cell starts again"
+                                    .into(),
                             code: Some("edit_deferred".into()),
                         },
                     };

@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn clock_task, fn clock_ready, fn
-//   estimate_edits_refresh_existing_and_future_occurrences_without_replaying_effects, fn
-//   clock_entries.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -230,11 +226,7 @@ fn clock_entries(messages: Vec<cell::ServerMessage>) -> Vec<time_castle::Entry> 
     panic!("The real clock subscription did not produce a snapshot");
 }
 
-fn clock_alerts(
-    queue: &mut sound::Queue,
-    entries: &[time_castle::Entry],
-    now: i64,
-) {
+fn clock_alerts(queue: &mut sound::Queue, entries: &[time_castle::Entry], now: i64) {
     let settings = sound::Settings {
         mode: sound::Mode::Title,
         ..Default::default()
@@ -1196,9 +1188,20 @@ fn priority_ranges_compact_into_the_clock_aperture_and_estimate_crud_refreshes_t
                         future.time.as_ref().unwrap().until_ms,
                         (duration > 0).then_some(base + day + 10 * 60_000 + duration)
                     );
-                    let following = refreshed.iter().find(|entry| entry.record_uid == third
-                        && entry.origin["kind"] == "projection" && entry.time.as_ref().is_some_and(|time| time.from_ms >= base+day && time.from_ms < base+2*day)).unwrap();
-                    assert_eq!(following.time.as_ref().unwrap().from_ms,base+day+10*60_000+duration);
+                    let following = refreshed
+                        .iter()
+                        .find(|entry| {
+                            entry.record_uid == third
+                                && entry.origin["kind"] == "projection"
+                                && entry.time.as_ref().is_some_and(|time| {
+                                    time.from_ms >= base + day && time.from_ms < base + 2 * day
+                                })
+                        })
+                        .unwrap();
+                    assert_eq!(
+                        following.time.as_ref().unwrap().from_ms,
+                        base + day + 10 * 60_000 + duration
+                    );
                 }
                 node.execution.set_time(base + day).unwrap();
                 engine

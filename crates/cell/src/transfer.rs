@@ -1,34 +1,4 @@
 // non-lean-yet
-// Scope: const ENVELOPE_PATH, const PULL_PATH, const PULL_RESULT_PATH, const RECEIPT_PATH.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 123, 124, 125,
-//   126, 127, 130, 407, 694, 897, 898, 899, 900, 901, 904, 1120, 1289.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites
-//   acknowledge_envelope: String (584), prepare_application_attestation: String (680),
-//   prepare_command: String (927), prepare_envelope: String (525), prepare_pull: String (775),
-//   receive_pull_result: String (822).
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 197, 217, 339, 1006, 1240.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 1006.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 843.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 27.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 1166.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 95, 146, 239, 260, 300, 371, 525, 584, 680, 712, 775, 822, 927, 957.
-// - [Clippy probe: clippy::needless_borrow] this expression creates a reference which is
-//   immediately dereferenced by the compiler. Sites 137, 227, 284, 411.
-// - [Clippy probe: clippy::needless_borrows_for_generic_args] the borrowed expression implements
-//   the required traits. Sites 977.
-// - [Clippy probe: clippy::needless_pass_by_value] Borrow the input after checking the caller and
-//   framework contract (Clippy suggests &). Sites 1348, 1352.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 1362.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   27, 28, 29, 30, 31, 32, 33, 37, 38, 39, 43, 50, 51, 52, 53, 58, 59, 60, 70, 76, 77, 78, 82, 89,
-//   95, 146, 239, 260, 300, 371, 420, 525, 584, 680, 712, 775, 822, 927, 957, 1362, 1367.
 
 use std::time::Duration;
 
@@ -204,8 +174,16 @@ pub async fn pull_envelope(
         .await
         .map_err(internal)?
         .ok_or_else(|| (Refusal::Gone, "Transfer delivery is absent".into()))?;
-    if policy.state == "active" && store::visibility::hidden_from_organ(&state.store.pool, &policy.recipient_organ_uid).await.map_err(internal)?.contains(&policy.transfer_uid) {
-        return Err((Refusal::Gone, "Transfer visibility does not allow this Organ".into()));
+    if policy.state == "active"
+        && store::visibility::hidden_from_organ(&state.store.pool, &policy.recipient_organ_uid)
+            .await
+            .map_err(internal)?
+            .contains(&policy.transfer_uid)
+    {
+        return Err((
+            Refusal::Gone,
+            "Transfer visibility does not allow this Organ".into(),
+        ));
     }
     let policy_kind = if policy.state == "revoked" {
         "revoked"
@@ -234,7 +212,12 @@ pub async fn pull_envelope(
         None
     };
     if payload.is_none() && policy.state == "active" {
-        let request_id = format!("transfer-pull:{}", nucleus::fact::sha256_hex(format!("{}:{}:{}", delivery_uid, policy.revision, wire.auth.nonce).as_bytes()));
+        let request_id = format!(
+            "transfer-pull:{}",
+            nucleus::fact::sha256_hex(
+                format!("{}:{}:{}", delivery_uid, policy.revision, wire.auth.nonce).as_bytes()
+            )
+        );
         let _ = state
             .engine
             .enqueue_transfer_delivery(&wire.body.transfer_uid, &delivery_uid, &request_id, now)
@@ -451,8 +434,6 @@ pub async fn receive_command(
 
 pub fn spawn_worker(state: CellRuntime) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        // Every 5 s while there is anything to deliver, pull or retry, as before; with nothing it
-        // waits for a change (crate::pace): whatever queues transfer work announces one.
         let mut changes = state.engine.watch_general_query_changes();
         loop {
             let active = transfers_pending(&state).await;
@@ -473,7 +454,13 @@ pub fn spawn_worker(state: CellRuntime) -> tokio::task::JoinHandle<()> {
                     tracing::warn!(%error, "Transfer application attestation drain failed");
                 }
             }
-            if !crate::pace::rest(&mut changes, active.then_some(Duration::from_secs(5)), Duration::from_millis(250)).await {
+            if !crate::pace::rest(
+                &mut changes,
+                active.then_some(Duration::from_secs(5)),
+                Duration::from_millis(250),
+            )
+            .await
+            {
                 break;
             }
         }
@@ -518,9 +505,10 @@ async fn enqueue_periodic_pulls(state: &CellRuntime) -> Result<(), String> {
 }
 
 async fn drain_envelopes(state: &CellRuntime) -> Result<(), String> {
-    for row in store::transfer_delivery::outbox_due(&state.store.pool, nucleus::execution::now(), 32)
-        .await
-        .map_err(|error| error.to_string())?
+    for row in
+        store::transfer_delivery::outbox_due(&state.store.pool, nucleus::execution::now(), 32)
+            .await
+            .map_err(|error| error.to_string())?
     {
         if !executor_runs_here(state, &row).await? {
             continue;
@@ -572,7 +560,13 @@ async fn push_envelope(
     row: &store::transfer_delivery::DeliveryOutboxRow,
 ) -> Result<u64, String> {
     let (recipient, request) = prepare_envelope(state, row).await?;
-    let receipt = post_to_peer(state, &recipient, engine::wire::TransferVerb::Envelope, &request).await?;
+    let receipt = post_to_peer(
+        state,
+        &recipient,
+        engine::wire::TransferVerb::Envelope,
+        &request,
+    )
+    .await?;
     acknowledge_envelope(state, row, receipt).await
 }
 
@@ -590,7 +584,11 @@ pub async fn prepare_envelope(
     if policy.state != "active" {
         return Err("delivery policy is revoked".into());
     }
-    if store::visibility::hidden_from_organ(&state.store.pool, &policy.recipient_organ_uid).await.map_err(|error| error.to_string())?.contains(&policy.transfer_uid) {
+    if store::visibility::hidden_from_organ(&state.store.pool, &policy.recipient_organ_uid)
+        .await
+        .map_err(|error| error.to_string())?
+        .contains(&policy.transfer_uid)
+    {
         return Err("Transfer visibility does not allow this Organ".into());
     }
     let contact = store::organs::contact(&state.store.pool, &policy.recipient_organ_uid)
@@ -640,8 +638,10 @@ pub async fn acknowledge_envelope(
     row: &store::transfer_delivery::DeliveryOutboxRow,
     receipt: Authenticated<TransferPackageReceiptV1>,
 ) -> Result<u64, String> {
-    let policy = store::transfer_delivery::policy(&state.store.pool, &row.delivery_uid).await
-        .map_err(|error| error.to_string())?.ok_or("delivery policy disappeared")?;
+    let policy = store::transfer_delivery::policy(&state.store.pool, &row.delivery_uid)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or("delivery policy disappeared")?;
     verify_wire(state, &receipt, RECEIPT_PATH, nucleus::execution::now())
         .await
         .map_err(|(_, error)| error)?;
@@ -684,9 +684,13 @@ pub async fn acknowledge_envelope(
 }
 
 async fn drain_commands(state: &CellRuntime) -> Result<(), String> {
-    for row in store::transfer_delivery::remote_commands_due(&state.store.pool, nucleus::execution::now(), 16)
-        .await
-        .map_err(|error| error.to_string())?
+    for row in store::transfer_delivery::remote_commands_due(
+        &state.store.pool,
+        nucleus::execution::now(),
+        16,
+    )
+    .await
+    .map_err(|error| error.to_string())?
     {
         let result = push_command(state, &row).await;
         match result {
@@ -710,10 +714,13 @@ async fn drain_commands(state: &CellRuntime) -> Result<(), String> {
 }
 
 async fn drain_application_attestations(state: &CellRuntime) -> Result<(), String> {
-    for row in
-        store::transfer_delivery::application_attestations_due(&state.store.pool, nucleus::execution::now(), 16)
-            .await
-            .map_err(|error| error.to_string())?
+    for row in store::transfer_delivery::application_attestations_due(
+        &state.store.pool,
+        nucleus::execution::now(),
+        16,
+    )
+    .await
+    .map_err(|error| error.to_string())?
     {
         let result = push_application_attestation(state, &row).await;
         match result {
@@ -767,17 +774,33 @@ pub async fn receive_application_attestation_result(
     state: &CellRuntime,
     wire: Authenticated<ApplicationAttestationResult>,
 ) -> Result<(), CellError> {
-    verify_wire(state, &wire, ATTESTATION_RESULT_PATH, nucleus::execution::now()).await?;
+    verify_wire(
+        state,
+        &wire,
+        ATTESTATION_RESULT_PATH,
+        nucleus::execution::now(),
+    )
+    .await?;
     let binding: Option<(String, String)> = store::sqlx::query_as(
         "SELECT origin_organ_uid, handoff_uid FROM transfer_application_attestation_outbox WHERE attestation_uid = ?",
     ).bind(&wire.body.attestation_uid).fetch_optional(&state.store.pool).await.map_err(internal)?;
-    let (origin, handoff) = binding.ok_or_else(|| forbidden("unknown application attestation result"))?;
-    if wire.auth.sender_organ_uid != origin || wire.body.handoff_uid != handoff || wire.body.state != "accepted" {
-        return Err(forbidden("application attestation result identity mismatch"));
+    let (origin, handoff) =
+        binding.ok_or_else(|| forbidden("unknown application attestation result"))?;
+    if wire.auth.sender_organ_uid != origin
+        || wire.body.handoff_uid != handoff
+        || wire.body.state != "accepted"
+    {
+        return Err(forbidden(
+            "application attestation result identity mismatch",
+        ));
     }
     store::transfer_delivery::application_attestation_mark_sent(
-        &state.store.pool, &wire.body.attestation_uid, nucleus::execution::now(),
-    ).await.map_err(internal)
+        &state.store.pool,
+        &wire.body.attestation_uid,
+        nucleus::execution::now(),
+    )
+    .await
+    .map_err(internal)
 }
 
 async fn push_application_attestation(
@@ -786,12 +809,18 @@ async fn push_application_attestation(
 ) -> Result<(), String> {
     let request = prepare_application_attestation(state, row).await?;
     let wire: Authenticated<ApplicationAttestationResult> = post_to_peer(
-        state, &row.origin_organ_uid, engine::wire::TransferVerb::ApplicationAttestation, &request,
-    ).await?;
+        state,
+        &row.origin_organ_uid,
+        engine::wire::TransferVerb::ApplicationAttestation,
+        &request,
+    )
+    .await?;
     if wire.body.attestation_uid != row.attestation_uid {
         return Err("application attestation result identity mismatch".into());
     }
-    receive_application_attestation_result(state, wire).await.map_err(|(_, error)| error)
+    receive_application_attestation_result(state, wire)
+        .await
+        .map_err(|(_, error)| error)
 }
 
 async fn drain_pulls(state: &CellRuntime) -> Result<(), String> {
@@ -1002,10 +1031,18 @@ pub async fn prepare_command(
         )
         .await
         .map_err(|error| error.to_string())?;
-    if !state.engine.prepare_karma_transfer_command_dispatch(row).await.map_err(|error| error.to_string())? {
+    if !state
+        .engine
+        .prepare_karma_transfer_command_dispatch(row)
+        .await
+        .map_err(|error| error.to_string())?
+    {
         return Err("The Rule's remote command was cancelled before dispatch".into());
     }
-    Ok(Authenticated { auth, body: command })
+    Ok(Authenticated {
+        auth,
+        body: command,
+    })
 }
 
 pub async fn receive_command_result(
@@ -1014,12 +1051,16 @@ pub async fn receive_command_result(
 ) -> Result<CommandResult, CellError> {
     verify_wire(state, &wire, COMMAND_RESULT_PATH, nucleus::execution::now()).await?;
     let row = store::transfer_delivery::remote_command(&state.store.pool, &wire.body.command_uid)
-        .await.map_err(internal)?.ok_or_else(|| forbidden("unknown remote command result"))?;
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| forbidden("unknown remote command result"))?;
     if row.direction != "outgoing" || wire.auth.sender_organ_uid != row.origin_organ_uid {
         return Err(forbidden("origin command result identity mismatch"));
     }
     let result = wire.body;
-    persist_command_result(state, &row, &result).await.map_err(internal)?;
+    persist_command_result(state, &row, &result)
+        .await
+        .map_err(internal)?;
     Ok(result)
 }
 
@@ -1078,9 +1119,20 @@ async fn persist_command_result(
     )
     .await
     .map_err(|error| error.to_string())?;
-    state.engine.complete_journey_location_stop(&row.command_uid, result.accepted).await;
-    if store::karma_commands::get(&state.store.pool, &row.command_uid).await.map_err(|error| error.to_string())?.is_some() {
-        state.engine.refresh_karma_transfer_command_outcomes().await.map_err(|error| error.to_string())?;
+    state
+        .engine
+        .complete_journey_location_stop(&row.command_uid, result.accepted)
+        .await;
+    if store::karma_commands::get(&state.store.pool, &row.command_uid)
+        .await
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
+        state
+            .engine
+            .refresh_karma_transfer_command_outcomes()
+            .await
+            .map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -1091,12 +1143,18 @@ async fn push_command(
 ) -> Result<CommandResult, String> {
     let command = prepare_command(state, row).await?;
     let wire: Authenticated<CommandResult> = post_to_peer(
-        state, &row.origin_organ_uid, engine::wire::TransferVerb::Command, &command,
-    ).await?;
+        state,
+        &row.origin_organ_uid,
+        engine::wire::TransferVerb::Command,
+        &command,
+    )
+    .await?;
     if wire.body.command_uid != row.command_uid {
         return Err("origin command result identity mismatch".into());
     }
-    receive_command_result(state, wire).await.map_err(|(_, error)| error)
+    receive_command_result(state, wire)
+        .await
+        .map_err(|(_, error)| error)
 }
 
 async fn accept_envelope(
@@ -1133,28 +1191,28 @@ async fn accept_envelope(
             "Envelope mode differs from the last signed delivery policy".into(),
         ));
     }
-    let before = state.engine.read_karma_transfer_state(&envelope.transfer_uid, None).await.ok();
+    let before = state
+        .engine
+        .read_karma_transfer_state(&envelope.transfer_uid, None)
+        .await
+        .ok();
     let accepted = match envelope.mode {
-        TransferDeliveryMode::Hosted => {
-            store::transfer_delivery::accept_hosted_snapshot(
-                &state.store.pool,
-                &reference.uid,
-                envelope,
-                now,
-            )
-            .await
-            .map_err(internal)?
-        }
-        TransferDeliveryMode::Replicated => {
-            store::transfer_delivery::accept_replica_envelope(
-                &state.store.pool,
-                &reference.uid,
-                envelope,
-                now,
-            )
-            .await
-            .map_err(internal)?
-        }
+        TransferDeliveryMode::Hosted => store::transfer_delivery::accept_hosted_snapshot(
+            &state.store.pool,
+            &reference.uid,
+            envelope,
+            now,
+        )
+        .await
+        .map_err(internal)?,
+        TransferDeliveryMode::Replicated => store::transfer_delivery::accept_replica_envelope(
+            &state.store.pool,
+            &reference.uid,
+            envelope,
+            now,
+        )
+        .await
+        .map_err(internal)?,
     };
     let (accepted, applied) = match accepted {
         store::transfer_delivery::ReplicaCommit::Applied(reference) => (reference, true),
@@ -1215,15 +1273,51 @@ async fn accept_envelope(
         .await
         .map_err(internal)?;
     }
-    let after = if applied { state.engine.read_karma_transfer_state(&envelope.transfer_uid, None).await.ok() } else { None };
+    let after = if applied {
+        state
+            .engine
+            .read_karma_transfer_state(&envelope.transfer_uid, None)
+            .await
+            .ok()
+    } else {
+        None
+    };
     if applied && after.is_some() && before != after {
-        let parent = envelope.projection["agreement"]["history"].as_array().into_iter().flatten().rev().find(|event| {
-            let Some(person) = event["person"].as_str() else { return false; };
-            let current = after.as_ref().and_then(|state| state.participants.get(person));
-            let original = before.as_ref().and_then(|state| state.participants.get(person));
-            current != original && current.is_some_and(|state| state.guard.change_uid.as_deref().is_some_and(|uid| Some(uid) == event["uid"].as_str()))
-        }).and_then(|event| event["fact"].as_str());
-        state.engine.observe_karma_transfer_projection(&envelope.transfer_uid, &envelope.envelope_uid, parent, now).await.map_err(engine_error)?;
+        let parent = envelope.projection["agreement"]["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .rev()
+            .find(|event| {
+                let Some(person) = event["person"].as_str() else {
+                    return false;
+                };
+                let current = after
+                    .as_ref()
+                    .and_then(|state| state.participants.get(person));
+                let original = before
+                    .as_ref()
+                    .and_then(|state| state.participants.get(person));
+                current != original
+                    && current.is_some_and(|state| {
+                        state
+                            .guard
+                            .change_uid
+                            .as_deref()
+                            .is_some_and(|uid| Some(uid) == event["uid"].as_str())
+                    })
+            })
+            .and_then(|event| event["fact"].as_str());
+        state
+            .engine
+            .observe_karma_transfer_projection(
+                &envelope.transfer_uid,
+                &envelope.envelope_uid,
+                parent,
+                now,
+            )
+            .await
+            .map_err(engine_error)?;
     }
     Ok(())
 }

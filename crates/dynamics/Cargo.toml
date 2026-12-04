@@ -7,7 +7,7 @@ description = "The physics thread of the interface core: rigid bodies, Areas of 
 
 [dependencies]
 # The design's engine (`04c` C10): double precision, the batched SIMD solver (always on since 0.32),
-# no `enhanced-determinism`. Same version as the calibration program (`crates/calibration`).
+# no `enhanced-determinism`.
 rapier3d-f64 = { version = "=0.36.1", default-features = false, features = ["dim3", "f64", "std"], optional = true }
 # `04d` §8 #7, the first fallback if 1,000 bodies miss 4 ms per step: single precision in a
 # workspace-local frame (feature `f32`).
@@ -17,6 +17,7 @@ lince-wire = { path = "../wire" }
 rustc-hash = "=2.1.3"
 
 [features]
+measure = ["lince-wire/measure"]
 # Flat workspaces of unturned cards run on the planar engine; spatial worlds and turned cards on
 # rapier3d-f64 (DECISIONS.md D-27, D-30).
 default = ["f64", "block-solver", "plane"]

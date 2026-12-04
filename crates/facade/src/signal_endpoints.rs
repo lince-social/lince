@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: struct Ingress, fn admit, fn reading, fn ailuros_reading.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 46.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 46.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 46.
-// - [Clippy probe: clippy::manual_let_else] this could be rewritten as `let...else`. Sites 92, 114.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 46.
 
 use std::{
     sync::Arc,
@@ -109,11 +100,20 @@ pub(crate) async fn reading(
             Err(error) => return crate::auth::internal(error).into_response(),
         };
         match volatile {
-            Ok(Some(_)) => return match state.cell.engine.publish_stream_http(&signal, token, submission).await {
-                Ok(retained) => Json(json!({"retained": retained, "storage": "memory"})).into_response(),
-                Err(_) => StatusCode::FORBIDDEN.into_response(),
-            },
-            Ok(None) => {},
+            Ok(Some(_)) => {
+                return match state
+                    .cell
+                    .engine
+                    .publish_stream_http(&signal, token, submission)
+                    .await
+                {
+                    Ok(retained) => {
+                        Json(json!({"retained": retained, "storage": "memory"})).into_response()
+                    }
+                    Err(_) => StatusCode::FORBIDDEN.into_response(),
+                };
+            }
+            Ok(None) => {}
             Err(error) => return crate::auth::internal(error).into_response(),
         }
         state
@@ -146,21 +146,33 @@ pub(crate) async fn ailuros_reading(
     if headers.contains_key(header::AUTHORIZATION) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    receipt_response(state.cell.engine.accept_signal_endpoint_reading(reading).await)
+    receipt_response(
+        state
+            .cell
+            .engine
+            .accept_signal_endpoint_reading(reading)
+            .await,
+    )
 }
 
 pub(crate) async fn ailuros_clock(Extract(state): Extract<State>) -> Response {
     let audience = async {
         let mut connection = state.cell.store.pool.acquire().await?;
         store::signal_endpoints::audience_on(&mut connection).await
-    }.await;
+    }
+    .await;
     match audience {
-        Ok(audience) => Json(json!({"audience":audience,"server_time":nucleus::execution::now().timestamp()})).into_response(),
+        Ok(audience) => {
+            Json(json!({"audience":audience,"server_time":nucleus::execution::now().timestamp()}))
+                .into_response()
+        }
         Err(error) => crate::auth::internal(error).into_response(),
     }
 }
 
-fn receipt_response(result: Result<engine::signal_endpoints::Receipt, engine::EngineError>) -> Response {
+fn receipt_response(
+    result: Result<engine::signal_endpoints::Receipt, engine::EngineError>,
+) -> Response {
     match result {
         Ok(receipt) => Json(receipt).into_response(),
         Err(error) => {

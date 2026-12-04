@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod migration_guard, fn fixture, fn entry, fn current_repository_migrations_are_locked.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

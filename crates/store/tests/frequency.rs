@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn store, fn at, fn daily, fn new.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

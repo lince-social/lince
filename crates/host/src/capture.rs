@@ -1,12 +1,18 @@
 // non-lean-yet
 
 use super::{OutputId, SurfaceId};
-use std::{collections::{BTreeMap, BTreeSet}, sync::{Arc, RwLock, RwLockReadGuard}};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, RwLock, RwLockReadGuard},
+};
 
 pub const MAX_CONTRIBUTORS: usize = 262_144;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Target { Output(OutputId), Window(SurfaceId) }
+pub enum Target {
+    Output(OutputId),
+    Window(SurfaceId),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Session {
@@ -42,7 +48,9 @@ pub struct Demand {
 }
 
 impl Demand {
-    pub fn is_empty(&self) -> bool { self.outputs.is_empty() && self.windows.is_empty() }
+    pub fn is_empty(&self) -> bool {
+        self.outputs.is_empty() && self.windows.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +64,13 @@ pub struct Mapping {
 
 impl From<&super::OutputViewport> for Mapping {
     fn from(output: &super::OutputViewport) -> Self {
-        Self { output: output.id, bounds: output.bounds, usable: output.usable, physical_size: output.physical_size, raster: output.raster }
+        Self {
+            output: output.id,
+            bounds: output.bounds,
+            usable: output.usable,
+            physical_size: output.physical_size,
+            raster: output.raster,
+        }
     }
 }
 
@@ -72,7 +86,11 @@ pub struct PolicyGate(Arc<RwLock<State>>);
 
 impl Default for PolicyGate {
     fn default() -> Self {
-        Self(Arc::new(RwLock::new(State { revision: 1, enforced: false, policy: None })))
+        Self(Arc::new(RwLock::new(State {
+            revision: 1,
+            enforced: false,
+            policy: None,
+        })))
     }
 }
 
@@ -81,7 +99,10 @@ pub struct PolicyRead<'a>(RwLockReadGuard<'a, State>);
 impl PolicyGate {
     pub fn invalidate(&self) {
         if let Ok(mut state) = self.0.write() {
-            state.revision = state.revision.checked_add(1).expect("capture security revision");
+            state.revision = state
+                .revision
+                .checked_add(1)
+                .expect("capture security revision");
             state.enforced = true;
             state.policy = None;
         }
@@ -91,7 +112,10 @@ impl PolicyGate {
         if let Ok(mut state) = self.0.write()
             && (!state.enforced || state.policy.as_ref() != Some(&policy))
         {
-            state.revision = state.revision.checked_add(1).expect("capture security revision");
+            state.revision = state
+                .revision
+                .checked_add(1)
+                .expect("capture security revision");
             state.enforced = true;
             state.policy = Some(policy);
         }
@@ -103,21 +127,39 @@ impl PolicyGate {
 }
 
 impl PolicyRead<'_> {
-    pub fn revision(&self) -> u64 { self.0.revision }
-
-    pub fn knows(&self, surface: SurfaceId) -> bool {
-        !self.0.enforced || self.0.policy.as_ref().is_some_and(|policy| policy.windows.contains_key(&surface))
+    pub fn revision(&self) -> u64 {
+        self.0.revision
     }
 
-    pub fn policy(&self) -> Option<&Policy> { self.0.policy.as_ref() }
+    pub fn knows(&self, surface: SurfaceId) -> bool {
+        !self.0.enforced
+            || self
+                .0
+                .policy
+                .as_ref()
+                .is_some_and(|policy| policy.windows.contains_key(&surface))
+    }
+
+    pub fn policy(&self) -> Option<&Policy> {
+        self.0.policy.as_ref()
+    }
 
     pub fn requires_filter(&self) -> bool {
-        self.0.policy.as_ref().is_some_and(|policy| policy.unresolved_images || !policy.excluded.is_empty() || !policy.private_entities.is_empty() || policy.windows.values().any(|excluded| *excluded))
+        self.0.policy.as_ref().is_some_and(|policy| {
+            policy.unresolved_images
+                || !policy.excluded.is_empty()
+                || !policy.private_entities.is_empty()
+                || policy.windows.values().any(|excluded| *excluded)
+        })
     }
 
     pub fn permits(&self, target: Target) -> bool {
-        if !self.0.enforced { return true; }
-        let Some(policy) = &self.0.policy else { return false; };
+        if !self.0.enforced {
+            return true;
+        }
+        let Some(policy) = &self.0.policy else {
+            return false;
+        };
         match target {
             Target::Window(surface) => policy.windows.get(&surface) == Some(&false),
             Target::Output(_) => true,

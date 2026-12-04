@@ -26,8 +26,14 @@ struct Access(Rc<RefCell<Shared>>);
 
 impl DeviceAccess for Access {
     fn open(&self, path: &Path) -> io::Result<OwnedFd> {
-        let mut shared = self.0.try_borrow_mut().map_err(|_| io::Error::other("the seat is busy (re-entered)"))?;
-        let device = shared.seat.open_device(&path).map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
+        let mut shared = self
+            .0
+            .try_borrow_mut()
+            .map_err(|_| io::Error::other("the seat is busy (re-entered)"))?;
+        let device = shared
+            .seat
+            .open_device(&path)
+            .map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
         let raw = device.as_fd().as_raw_fd();
         shared.devices.insert(raw, device);
         // SAFETY: libseat hands the caller ownership of the fd it opened for the device; it never
@@ -57,7 +63,10 @@ pub struct LibSeat {
 
 impl std::fmt::Debug for LibSeat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LibSeat").field("name", &self.name).field("active", &self.active).finish()
+        f.debug_struct("LibSeat")
+            .field("name", &self.name)
+            .field("active", &self.active)
+            .finish()
     }
 }
 
@@ -66,26 +75,47 @@ impl LibSeat {
     /// front). Fails when no seat manager accepts this process (another compositor controls
     /// the session, or the process does not run on a seat's terminal).
     pub fn open(wait: Duration) -> io::Result<LibSeat> {
-        let events: Rc<RefCell<VecDeque<::libseat::SeatEvent>>> = Rc::new(RefCell::new(VecDeque::new()));
+        let events: Rc<RefCell<VecDeque<::libseat::SeatEvent>>> =
+            Rc::new(RefCell::new(VecDeque::new()));
         let queue = events.clone();
         let seat = ::libseat::Seat::open(move |_seat, event| queue.borrow_mut().push_back(event)).map_err(|e| io::Error::other(format!("libseat could not open the seat ({e}): run on a free virtual terminal, with seatd or logind")))?;
-        let shared = Rc::new(RefCell::new(Shared { seat, devices: HashMap::new() }));
+        let shared = Rc::new(RefCell::new(Shared {
+            seat,
+            devices: HashMap::new(),
+        }));
         let (name, fd) = {
             let mut s = shared.borrow_mut();
             let name = s.seat.name().to_string();
-            let fd = s.seat.get_fd().map(|f| f.as_raw_fd()).map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
+            let fd = s
+                .seat
+                .get_fd()
+                .map(|f| f.as_raw_fd())
+                .map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
             (name, fd)
         };
-        let mut this = LibSeat { shared, events, name, active: false, fd };
+        let mut this = LibSeat {
+            shared,
+            events,
+            name,
+            active: false,
+            fd,
+        };
         let deadline = Instant::now() + wait;
         let mut out = Vec::new();
         while !this.active {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(io::Error::new(io::ErrorKind::TimedOut, "the seat did not become active: is this virtual terminal in front?"));
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "the seat did not become active: is this virtual terminal in front?",
+                ));
             }
             let ms = left.as_millis().min(100) as i32;
-            this.shared.borrow_mut().seat.dispatch(ms).map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
+            this.shared
+                .borrow_mut()
+                .seat
+                .dispatch(ms)
+                .map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
             this.take_events(&mut out);
         }
         Ok(this)
@@ -121,7 +151,11 @@ impl Session for LibSeat {
     }
 
     fn switch_vt(&mut self, vt: u32) -> io::Result<()> {
-        self.shared.borrow_mut().seat.switch_session(vt as i32).map_err(|e| io::Error::from_raw_os_error(i32::from(e)))
+        self.shared
+            .borrow_mut()
+            .seat
+            .switch_session(vt as i32)
+            .map_err(|e| io::Error::from_raw_os_error(i32::from(e)))
     }
 
     fn ack_pause(&mut self) {
@@ -129,7 +163,11 @@ impl Session for LibSeat {
     }
 
     fn dispatch(&mut self, out: &mut Vec<SessionEvent>) -> io::Result<()> {
-        self.shared.borrow_mut().seat.dispatch(0).map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
+        self.shared
+            .borrow_mut()
+            .seat
+            .dispatch(0)
+            .map_err(|e| io::Error::from_raw_os_error(i32::from(e)))?;
         self.take_events(out);
         Ok(())
     }

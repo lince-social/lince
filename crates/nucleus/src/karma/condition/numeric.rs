@@ -29,8 +29,6 @@ pub(super) fn compare(a: DecimalValue, b: DecimalValue) -> Result<Ordering, Cond
     Ok(a.mantissa().cmp(&b.mantissa()))
 }
 
-// Conditions align before checking for a zero divisor. Scripts check for
-// division by zero first, as handled in arithmetic above.
 pub(super) fn remainder(a: DecimalValue, b: DecimalValue) -> Result<DecimalValue, ConditionError> {
     let (a, b) = align(a, b)?;
     if b.is_zero() {

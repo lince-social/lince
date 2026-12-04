@@ -72,7 +72,13 @@ pub struct Router<E> {
 
 impl<E> Default for Router<E> {
     fn default() -> Self {
-        Router { focus: Target::None, previous: Target::None, in_flight: VecDeque::new(), hold: VecDeque::new(), overruns: 0 }
+        Router {
+            focus: Target::None,
+            previous: Target::None,
+            in_flight: VecDeque::new(),
+            hold: VecDeque::new(),
+            overruns: 0,
+        }
     }
 }
 
@@ -109,7 +115,6 @@ impl<E: Clone> Router<E> {
     pub fn route(&mut self, ev: Ordered<E>, now: Ns, out: &mut Vec<Delivery<E>>) {
         if !self.hold.is_empty() {
             if self.hold.len() >= HOLD_CAPACITY {
-                // Content has not answered for 256 events: give up waiting, as at 50 ms.
                 self.give_up(now, out);
             } else {
                 self.hold.push_back(ev);
@@ -125,9 +130,17 @@ impl<E: Clone> Router<E> {
         let to = ev.at.unwrap_or(self.focus);
         if to.is_native() {
             self.in_flight.push_back((ev.clone(), now));
-            out.push(Delivery { to, event: ev, redelivered: false });
+            out.push(Delivery {
+                to,
+                event: ev,
+                redelivered: false,
+            });
         } else if self.in_flight.is_empty() {
-            out.push(Delivery { to, event: ev, redelivered: false });
+            out.push(Delivery {
+                to,
+                event: ev,
+                redelivered: false,
+            });
         } else {
             self.hold.push_back(ev);
         }
@@ -136,19 +149,27 @@ impl<E: Clone> Router<E> {
     /// A transaction was applied: it covers input up to `covers`, and may hand focus away from
     /// native content (`change`: the new target and the last input Content handled under the
     /// old focus). Re-sends what Content will not act on, then releases what waited.
-    pub fn applied(&mut self, covers: InputSeq, change: Option<(Target, InputSeq)>, now: Ns, out: &mut Vec<Delivery<E>>) {
+    pub fn applied(
+        &mut self,
+        covers: InputSeq,
+        change: Option<(Target, InputSeq)>,
+        now: Ns,
+        out: &mut Vec<Delivery<E>>,
+    ) {
         if let Some((to, at_seq)) = change {
             self.set_focus(to);
             let mut keep = VecDeque::with_capacity(self.in_flight.len());
             for (ev, t) in self.in_flight.drain(..) {
-                // Events that follow the focus and came after the hand-off go to the new target.
-                // A press went to the control under the pointer; a change of focus does not move it.
                 if ev.seq > at_seq && ev.at.is_none() {
                     let target = self.focus;
                     if target.is_native() {
                         keep.push_back((ev.clone(), now));
                     }
-                    out.push(Delivery { to: target, event: ev, redelivered: true });
+                    out.push(Delivery {
+                        to: target,
+                        event: ev,
+                        redelivered: true,
+                    });
                 } else {
                     keep.push_back((ev, t));
                 }
@@ -229,7 +250,9 @@ mod tests {
         let mut txns: VecDeque<(u64, Option<(Target, u64)>)> = VecDeque::new();
         let mut content_handed_off = false;
         let mut now = 0;
-        let deliver = |out: &mut Vec<Delivery<u64>>, cq: &mut VecDeque<Ordered<u64>>, acted: &mut Vec<Vec<Target>>| {
+        let deliver = |out: &mut Vec<Delivery<u64>>,
+                       cq: &mut VecDeque<Ordered<u64>>,
+                       acted: &mut Vec<Vec<Target>>| {
             for d in out.drain(..) {
                 match d.to {
                     Target::Native(_) => cq.push_back(d.event),
@@ -242,7 +265,16 @@ mod tests {
             match step {
                 Step::Key => {
                     if next_key <= 3 {
-                        r.route(Ordered { seq: next_key, time: now, at: None, ev: next_key }, now, &mut out);
+                        r.route(
+                            Ordered {
+                                seq: next_key,
+                                time: now,
+                                at: None,
+                                ev: next_key,
+                            },
+                            now,
+                            &mut out,
+                        );
                         next_key += 1;
                     }
                 }
@@ -256,7 +288,6 @@ mod tests {
                                 continue;
                             }
                         }
-                        // Handled (or, after the hand-off, deliberately not acted on): covered.
                         txns.push_back((ev.seq, None));
                     }
                 }
@@ -292,15 +323,26 @@ mod tests {
     fn f1_f2_hold_over_every_interleaving_of_keys_and_a_hand_off_to_a_program() {
         let mut checked = 0;
         for order in orders(9) {
-            // Drain: let every actor finish after the explored prefix.
             let mut full = order.clone();
             for _ in 0..4 {
                 full.extend_from_slice(&[Step::Key, Step::Content, Step::Txn]);
             }
             let acted = run(&full);
-            assert_eq!(acted[1], vec![ITEM], "k1 acts on native content once: {order:?}");
-            assert_eq!(acted[2], vec![PROGRAM], "k2 acts on the program once: {order:?}");
-            assert_eq!(acted[3], vec![PROGRAM], "k3 acts on the program once: {order:?}");
+            assert_eq!(
+                acted[1],
+                vec![ITEM],
+                "k1 acts on native content once: {order:?}"
+            );
+            assert_eq!(
+                acted[2],
+                vec![PROGRAM],
+                "k2 acts on the program once: {order:?}"
+            );
+            assert_eq!(
+                acted[3],
+                vec![PROGRAM],
+                "k3 acts on the program once: {order:?}"
+            );
             checked += 1;
         }
         assert_eq!(checked, 3usize.pow(9));
@@ -311,15 +353,43 @@ mod tests {
         let mut r: Router<&str> = Router::default();
         r.set_focus(ITEM);
         let mut out = Vec::new();
-        r.route(Ordered { seq: 1, time: 0, at: None, ev: "a" }, 0, &mut out);
+        r.route(
+            Ordered {
+                seq: 1,
+                time: 0,
+                at: None,
+                ev: "a",
+            },
+            0,
+            &mut out,
+        );
         assert_eq!(out.len(), 1);
         out.clear();
-        // A click on a program while "a" is unanswered: held, and the key after it too.
-        r.route(Ordered { seq: 2, time: 1, at: Some(PROGRAM), ev: "click" }, 1, &mut out);
-        r.route(Ordered { seq: 3, time: 2, at: None, ev: "b" }, 2, &mut out);
-        assert!(out.is_empty(), "nothing crosses while native input is unanswered");
+        r.route(
+            Ordered {
+                seq: 2,
+                time: 1,
+                at: Some(PROGRAM),
+                ev: "click",
+            },
+            1,
+            &mut out,
+        );
+        r.route(
+            Ordered {
+                seq: 3,
+                time: 2,
+                at: None,
+                ev: "b",
+            },
+            2,
+            &mut out,
+        );
+        assert!(
+            out.is_empty(),
+            "nothing crosses while native input is unanswered"
+        );
         assert_eq!(r.held(), 2);
-        // Content answers "a": the click goes to the program, then "b" to the native focus.
         r.applied(1, None, 3, &mut out);
         let got: Vec<(Target, &str)> = out.iter().map(|d| (d.to, d.event.ev)).collect();
         assert_eq!(got, vec![(PROGRAM, "click"), (ITEM, "b")]);
@@ -330,8 +400,26 @@ mod tests {
         let mut r: Router<u8> = Router::default();
         r.set_focus(ITEM);
         let mut out = Vec::new();
-        r.route(Ordered { seq: 1, time: 0, at: None, ev: 1 }, 0, &mut out);
-        r.route(Ordered { seq: 2, time: 0, at: Some(PROGRAM), ev: 2 }, 0, &mut out);
+        r.route(
+            Ordered {
+                seq: 1,
+                time: 0,
+                at: None,
+                ev: 1,
+            },
+            0,
+            &mut out,
+        );
+        r.route(
+            Ordered {
+                seq: 2,
+                time: 0,
+                at: Some(PROGRAM),
+                ev: 2,
+            },
+            0,
+            &mut out,
+        );
         out.clear();
         assert_eq!(r.deadline(), Some(BARRIER_NS));
         assert!(!r.tick(BARRIER_NS - 1, &mut out));
@@ -346,7 +434,16 @@ mod tests {
         r.set_focus(ITEM);
         let mut out = Vec::new();
         for s in 1..=5 {
-            r.route(Ordered { seq: s, time: 0, at: None, ev: s as u8 }, 0, &mut out);
+            r.route(
+                Ordered {
+                    seq: s,
+                    time: 0,
+                    at: None,
+                    ev: s as u8,
+                },
+                0,
+                &mut out,
+            );
         }
         assert_eq!(out.len(), 5, "keys to native content stream through");
         assert_eq!(r.in_flight(), 5);

@@ -42,7 +42,6 @@ impl OccurrenceRange {
         if observed < first {
             return None;
         }
-        // TimestampMs bounds the difference, and the last boundary is at or before observed.
         let elapsed = observed.as_millis().abs_diff(first.as_millis());
         let interval_ms = interval.get();
         let count = elapsed / interval_ms + 1;

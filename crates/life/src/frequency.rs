@@ -63,11 +63,20 @@ pub const MAX_FIELD_CHARS: usize = 256;
 /// The largest draft saved with a castle, in bytes (F57).
 pub const MAX_DRAFT_BYTES: usize = 262_144;
 
-const DAYS: [(&str, &str); 7] = [("Mon", "monday"), ("Tue", "tuesday"), ("Wed", "wednesday"), ("Thu", "thursday"), ("Fri", "friday"), ("Sat", "saturday"), ("Sun", "sunday")];
+const DAYS: [(&str, &str); 7] = [
+    ("Mon", "monday"),
+    ("Tue", "tuesday"),
+    ("Wed", "wednesday"),
+    ("Thu", "thursday"),
+    ("Fri", "friday"),
+    ("Sat", "saturday"),
+    ("Sun", "sunday"),
+];
 const EMPTY: &str = "No frequencies found. Use + to create one.";
 const ONE_DRAFT: &str = "Save or cancel this draft first";
 const KEPT: &str = "This calendar or parameter-based schedule is kept unchanged when renaming.";
-const QUESTION: &str = "Delete this frequency? Frequencies used by rules, Signals, or Programs cannot be deleted.";
+const QUESTION: &str =
+    "Delete this frequency? Frequencies used by rules, Signals, or Programs cannot be deleted.";
 const EVERY: &str = "Every · e.g. 1 month + 1 day or 1 day + 10s + 100ms";
 const MOVE: &str = "Then move forward to · no selection means any weekday";
 /// The form's texts.
@@ -93,18 +102,35 @@ pub struct FrequencyDef {
 /// An instant in UTC with milliseconds: "2026-11-27T10:00:00.000Z" (F26).
 pub fn utc_millis(ms: i64) -> String {
     let (y, mo, d) = civil::civil_from_days(ms.div_euclid(civil::DAY));
-    format!("{y:04}-{mo:02}-{d:02}T{}.{:03}Z", civil::hh_mm_ss(ms, 0), ms.rem_euclid(1000))
+    format!(
+        "{y:04}-{mo:02}-{d:02}T{}.{:03}Z",
+        civil::hh_mm_ss(ms, 0),
+        ms.rem_euclid(1000)
+    )
 }
 
 /// The time left until a beat (F20): "1d 02h 03m 04s", rounded up to whole seconds, or "Due now".
 pub fn time_left(next_at_ms: i64, now_ms: i64) -> String {
     let s = next_at_ms.saturating_sub(now_ms).max(0).saturating_add(999) / 1000;
-    if s == 0 { "Due now".into() } else { format!("{}d {:02}h {:02}m {:02}s", s / 86_400, s / 3_600 % 24, s / 60 % 60, s % 60) }
+    if s == 0 {
+        "Due now".into()
+    } else {
+        format!(
+            "{}d {:02}h {:02}m {:02}s",
+            s / 86_400,
+            s / 3_600 % 24,
+            s / 60 % 60,
+            s % 60
+        )
+    }
 }
 
 /// A row's second line (F16, F20): "{schedule} | Next: {next}".
 pub fn details(data: &J, now_ms: i64) -> String {
-    let next = match (form::jint(data, "next_at_ms"), data.get("next").and_then(J::as_str)) {
+    let next = match (
+        form::jint(data, "next_at_ms"),
+        data.get("next").and_then(J::as_str),
+    ) {
         (None, _) => "No scheduled beat".to_string(),
         (Some(_), None) => "Date unavailable".to_string(),
         (Some(at), Some(written)) => format!("{written} · {}", time_left(at, now_ms)),
@@ -116,7 +142,10 @@ pub fn details(data: &J, now_ms: i64) -> String {
 /// surrounding spaces ignored.
 pub fn matches(filter: &str, slug: &str, name: &str, status: &str) -> bool {
     let f = filter.trim().to_lowercase();
-    f.is_empty() || format!("{slug} {name} {status}").to_lowercase().contains(&f)
+    f.is_empty()
+        || format!("{slug} {name} {status}")
+            .to_lowercase()
+            .contains(&f)
 }
 
 /// A new frequency's draft (F26): "1 minute" from now.
@@ -153,10 +182,22 @@ impl Kept {
     fn load(&self, w: &mut World, draft: &J, editing: Option<RecordId>) {
         *self.base.borrow_mut() = draft.clone();
         self.editing.set(editing);
-        let field = |i: usize| draft.get("fields").and_then(|f| f.get(i)).and_then(J::as_str).unwrap_or("").to_string();
-        self.texts.set_all(w, &[&field(1), &field(0), &field(2), &field(3)]);
+        let field = |i: usize| {
+            draft
+                .get("fields")
+                .and_then(|f| f.get(i))
+                .and_then(J::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
+        self.texts
+            .set_all(w, &[&field(1), &field(0), &field(2), &field(3)]);
         let chosen = form::jlist(draft, "weekdays");
-        let bits = DAYS.iter().enumerate().filter(|(_, d)| chosen.iter().any(|c| c.as_str() == Some(d.1))).fold(0u8, |b, (i, _)| b | (1 << i));
+        let bits = DAYS
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| chosen.iter().any(|c| c.as_str() == Some(d.1)))
+            .fold(0u8, |b, (i, _)| b | (1 << i));
         w.set(self.days, bits);
         let n = w.peek(self.loaded).unwrap_or(0);
         w.set(self.loaded, n.wrapping_add(1));
@@ -166,9 +207,22 @@ impl Kept {
     fn draft(&self, w: &World) -> J {
         let mut d = self.base.borrow().clone();
         let bits = w.peek(self.days).unwrap_or(0);
-        let days: Vec<&str> = DAYS.iter().enumerate().filter(|(i, _)| bits & (1 << i) != 0).map(|(_, d)| d.1).collect();
+        let days: Vec<&str> = DAYS
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| bits & (1 << i) != 0)
+            .map(|(_, d)| d.1)
+            .collect();
         if let Some(o) = d.as_object_mut() {
-            o.insert("fields".into(), json!([&*self.texts.get(SLUG), &*self.texts.get(NAME), &*self.texts.get(INTERVAL), &*self.texts.get(DATE)]));
+            o.insert(
+                "fields".into(),
+                json!([
+                    &*self.texts.get(SLUG),
+                    &*self.texts.get(NAME),
+                    &*self.texts.get(INTERVAL),
+                    &*self.texts.get(DATE)
+                ]),
+            );
             o.insert("weekdays".into(), json!(days));
         }
         d
@@ -183,7 +237,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("frequency::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("frequency::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
@@ -206,9 +262,12 @@ impl Store {
                 page: w.signal(0),
                 status: w.signal(Arc::<str>::from("")),
             };
-            // F56: a restored draft comes back as it was, its "Next date" included. The frequency
-            // it edits is found again by its row when it is saved.
-            if let Some(draft) = def.draft.as_deref().and_then(|d| serde_json::from_str::<J>(d).ok()).filter(|d| d.get("fields").is_some_and(J::is_array)) {
+            if let Some(draft) = def
+                .draft
+                .as_deref()
+                .and_then(|d| serde_json::from_str::<J>(d).ok())
+                .filter(|d| d.get("fields").is_some_and(J::is_array))
+            {
                 k.load(w, &draft, None);
                 w.set(k.drafting, true);
             }
@@ -219,8 +278,16 @@ impl Store {
     /// The settings to save (F56).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<FrequencyDef> {
         let k = self.kept.get(w, item)?;
-        let draft = w.peek(k.drafting).unwrap_or(false).then(|| Arc::<str>::from(k.draft(w).to_string())).filter(|d| d.len() <= MAX_DRAFT_BYTES);
-        Some(FrequencyDef { sub: k.sub, filter: w.peek(k.filter)?, draft })
+        let draft = w
+            .peek(k.drafting)
+            .unwrap_or(false)
+            .then(|| Arc::<str>::from(k.draft(w).to_string()))
+            .filter(|d| d.len() <= MAX_DRAFT_BYTES);
+        Some(FrequencyDef {
+            sub: k.sub,
+            filter: w.peek(k.filter)?,
+            draft,
+        })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -247,52 +314,130 @@ pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Build
         k.item.set(item);
         let sub = k.sub;
         form::open_rows(w, item, sub, FREQUENCIES, "");
-        let cx = Rc::new(Ctx { k: k.clone(), scope: w.current_scope(), saved: w.rt.event_name(SAVED), fields: form::RowFields::of(w) });
-        // The rows the filter keeps (F23).
+        let cx = Rc::new(Ctx {
+            k: k.clone(),
+            scope: w.current_scope(),
+            saved: w.rt.event_name(SAVED),
+            fields: form::RowFields::of(w),
+        });
         let c = cx.clone();
         let shown = w.memo(move |w| {
             let filter = w.get(c.k.filter);
             let ids = form::row_ids(w, c.k.sub);
-            Rc::new(ids.into_iter().filter(|id| {
-                let r = form::row(w, &c.fields, *id);
-                matches(&filter, &r.slug, &r.name, form::jstr(&r.data, "status"))
-            }).collect::<Vec<RecordId>>())
+            Rc::new(
+                ids.into_iter()
+                    .filter(|id| {
+                        let r = form::row(w, &c.fields, *id);
+                        matches(&filter, &r.slug, &r.name, form::jstr(&r.data, "status"))
+                    })
+                    .collect::<Vec<RecordId>>(),
+            )
         });
-        // The page shown (F24): a page past the last shows the last.
         let k0 = k.clone();
         let paged = w.memo(move |w| {
             let all = w.read(shown);
             let pages = all.len().div_ceil(PAGE_SIZE).max(1);
             let page = w.get(k0.page).min(pages - 1);
-            Paged { page, pages, count: all.len(), ids: all.iter().skip(page * PAGE_SIZE).take(PAGE_SIZE).copied().collect() }
+            Paged {
+                page,
+                pages,
+                count: all.len(),
+                ids: all
+                    .iter()
+                    .skip(page * PAGE_SIZE)
+                    .take(PAGE_SIZE)
+                    .copied()
+                    .collect(),
+            }
         });
-        // The castle's frame (the old castle's: the panel's colour, square corners, no edge), with
-        // the status line under the rest.
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(12.0)
+                .clip(),
+            Visual {
+                fill: look::PANEL,
+                ..Visual::NONE
+            },
+        );
         look::block_input(w, frame);
-        let col = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+        let col = w.node(
+            frame,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(8.0),
+            Visual::NONE,
+        );
         header(w, col, &cx);
-        // One scrolling column: the draft's form first, when there is one (F4), made again when
-        // another draft is loaded; then the list.
-        let scroll = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+        let scroll = w.node(
+            col,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .gap(8.0)
+                .scroll_y(),
+            Visual::NONE,
+        );
         let c = cx.clone();
-        form::part(w, scroll, 8.0, { let k = k.clone(); move |w| w.get(k.drafting).then(|| w.get(k.loaded)) }, move |w, slot, _| draft_form(w, slot, &c));
+        form::part(
+            w,
+            scroll,
+            8.0,
+            {
+                let k = k.clone();
+                move |w| w.get(k.drafting).then(|| w.get(k.loaded))
+            },
+            move |w, slot, _| draft_form(w, slot, &c),
+        );
         list(w, scroll, &cx, paged);
-        // The status line (F5), announced politely (F62 changed): a refused query's reason first;
-        // it takes no room while it says nothing.
         let k1 = k.clone();
         let message = w.memo(move |w| {
             let msg = w.get(k1.status);
             match form::rows_refusal(w, k1.sub) {
-                Some(reason) => Arc::<str>::from(format!("Could not read frequencies: {}", plain(&reason))),
+                Some(reason) => {
+                    Arc::<str>::from(format!("Could not read frequencies: {}", plain(&reason)))
+                }
                 None => msg,
             }
         });
-        form::part(w, frame, 0.0, move |w| Some(w.read(message)).filter(|m| !m.is_empty()), |w, slot, msg| {
-            let line = w.node(slot, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)) }, Visual::NONE);
-            let st = w.label(line, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, INK), &msg);
-            w.semantics(st, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
-        });
+        form::part(
+            w,
+            frame,
+            0.0,
+            move |w| Some(w.read(message)).filter(|m| !m.is_empty()),
+            |w, slot, msg| {
+                let line = w.node(
+                    slot,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        padding: [0.0, 8.0, 0.0, 0.0],
+                        ..LayoutStyle::column().w(Sizing::Fill(1.0))
+                    },
+                    Visual::NONE,
+                );
+                let st = w.label(
+                    line,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    look::text(12.0, INK),
+                    &msg,
+                );
+                w.semantics(
+                    st,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("status".into()),
+                        live: Some(Live::Polite),
+                        ..Default::default()
+                    },
+                );
+            },
+        );
     })
 }
 
@@ -307,17 +452,45 @@ struct Paged {
 }
 
 /// A button of the castle (the old castle's: a bordered box, its title in the body size).
-fn button(w: &mut World, parent: NodeIdx, title: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let l = LayoutStyle { padding: [8.0, 4.0, 8.0, 4.0], min: [0.0, 30.0], ..LayoutStyle::row() };
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    title: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let l = LayoutStyle {
+        padding: [8.0, 4.0, 8.0, 4.0],
+        min: [0.0, 30.0],
+        ..LayoutStyle::row()
+    };
     look::boxed_button(w, parent, l, title, f)
 }
 
 /// An icon button of the castle (the old castle's: `size` px square, the icon in Ink, outlined by
 /// a 1 px accent line, the old square buttons' outline), named `name` and telling `tip`.
-fn icon(w: &mut World, parent: NodeIdx, which: Icon, size: f32, name: &str, tip: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    // The old outline lay outside the `size` square: the line comes on top of it here.
+fn icon(
+    w: &mut World,
+    parent: NodeIdx,
+    which: Icon,
+    size: f32,
+    name: &str,
+    tip: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let outer = size + 2.0 * look::LINE;
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(outer, outer).align(Align::Centre, Align::Centre), Visual { border: look::LINE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .fixed(outer, outer)
+            .align(Align::Centre, Align::Centre),
+        Visual {
+            border: look::LINE,
+            border_colour: look::ACCENT,
+            radius: look::RADIUS,
+            ..Visual::NONE
+        },
+    );
     icon::glyph(w, b, which, size, INK);
     look::make_button(w, b, Some(name.into()), f);
     look::tip(w, b, tip, false);
@@ -326,18 +499,51 @@ fn icon(w: &mut World, parent: NodeIdx, which: Icon, size: f32, name: &str, tip:
 
 /// A caption above a field of the form, then the field, at the form's gap.
 fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &str) {
-    w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), caption);
-    let f = editor(w, parent, Sizing::Fill(1.0), caption, &texts.get(i), MAX_FIELD_CHARS);
+    w.label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(13.0, INK),
+        caption,
+    );
+    let f = editor(
+        w,
+        parent,
+        Sizing::Fill(1.0),
+        caption,
+        &texts.get(i),
+        MAX_FIELD_CHARS,
+    );
     texts.bind(w, f, i);
 }
 
 /// One of the castle's editors (the old castle's: the editor's frame, no padding, its text in the
 /// editors' large size, 36 high inside its line), named `name`.
-fn editor(w: &mut World, parent: NodeIdx, width: Sizing, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
+fn editor(
+    w: &mut World,
+    parent: NodeIdx,
+    width: Sizing,
+    name: &str,
+    initial: &str,
+    max_chars: usize,
+) -> NodeIdx {
     let l = LayoutStyle::default().w(width);
-    let f = w.field(parent, l, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    let f = w.field(
+        parent,
+        l,
+        look::field_visual(),
+        look::text(EDITOR, INK),
+        FieldBinding::Local,
+        false,
+    );
     form::editor_height(w, f, l, 36.0, false);
-    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    w.semantics(
+        f,
+        Semantics {
+            role: Role::TextInput,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;
     }
@@ -351,9 +557,28 @@ fn editor(w: &mut World, parent: NodeIdx, width: Sizing, name: &str, initial: &s
 fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let row = look::row(w, col, 6.0);
-    let title = w.label(row, LayoutStyle::default(), look::text(22.0, INK), "Frequency");
-    w.semantics(title, Semantics { role: Role::Label, name: Some("Frequency".into()), ..Default::default() });
-    let controls = w.node(row, NodeKind::Box, LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
+    let title = w.label(
+        row,
+        LayoutStyle::default(),
+        look::text(22.0, INK),
+        "Frequency",
+    );
+    w.semantics(
+        title,
+        Semantics {
+            role: Role::Label,
+            name: Some("Frequency".into()),
+            ..Default::default()
+        },
+    );
+    let controls = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .gap(6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
     let c = cx.clone();
     w.effect(move |w| {
         let drafting = w.get(c.k.drafting);
@@ -363,31 +588,66 @@ fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
             if drafting {
                 let existing = c.k.base.borrow().get("uid").is_some_and(|u| !u.is_null());
                 let c2 = c.clone();
-                button(w, controls, if existing { look::tr(look::Tr::Save) } else { "Create" }, move |w| save(w, &c2));
+                button(
+                    w,
+                    controls,
+                    if existing {
+                        look::tr(look::Tr::Save)
+                    } else {
+                        "Create"
+                    },
+                    move |w| save(w, &c2),
+                );
                 let k3 = c.k.clone();
-                // F28: the draft closes unsaved.
-                button(w, controls, look::tr(look::Tr::Cancel), move |w| w.set(k3.drafting, false));
+                button(w, controls, look::tr(look::Tr::Cancel), move |w| {
+                    w.set(k3.drafting, false)
+                });
             } else {
                 let k2 = c.k.clone();
-                icon(w, controls, Icon::Plus, 22.0, "New frequency", "New frequency", move |w| {
-                    let draft = new_draft(k2.clock.now_ms());
-                    k2.load(w, &draft, None);
-                    w.set(k2.drafting, true);
-                });
+                icon(
+                    w,
+                    controls,
+                    Icon::Plus,
+                    22.0,
+                    "New frequency",
+                    "New frequency",
+                    move |w| {
+                        let draft = new_draft(k2.clock.now_ms());
+                        k2.load(w, &draft, None);
+                        w.set(k2.drafting, true);
+                    },
+                );
             }
         });
     });
-    // The filter, pushed to the right end of the line.
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    let search = w.node(row, NodeKind::Box, LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre), Visual::NONE);
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    let search = w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .gap(6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
     icon::glyph(w, search, Icon::Search, 17.0, INK);
     let initial = k.filter_text.borrow().clone();
-    let filter = editor(w, search, Sizing::Fixed(230.0), "Filter frequencies", &initial, MAX_FILTER_CHARS);
+    let filter = editor(
+        w,
+        search,
+        Sizing::Fixed(230.0),
+        "Filter frequencies",
+        &initial,
+        MAX_FILTER_CHARS,
+    );
     let k2 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(filter).map(|(t, _)| t).unwrap_or_default();
         w.untrack(|w| {
-            // A new filter goes back to the first page.
             if w.peek(k2.filter).as_deref() != Some(&*t) {
                 w.set(k2.filter, t.clone());
                 w.set(k2.page, 0);
@@ -402,16 +662,22 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let (existing, editable, zone) = {
         let base = k.base.borrow();
-        (base.get("uid").is_some_and(|u| !u.is_null()), base.get("cadence_editable") != Some(&J::Bool(false)), base.get("zone").and_then(J::as_str).map(str::to_string))
+        (
+            base.get("uid").is_some_and(|u| !u.is_null()),
+            base.get("cadence_editable") != Some(&J::Bool(false)),
+            base.get("zone").and_then(J::as_str).map(str::to_string),
+        )
     };
-    // The form's rows sit straight in its column, at the column's gap.
     let col = parent;
-    let title = if existing { "Edit frequency · existing rules keep the same reference" } else { "New frequency" };
+    let title = if existing {
+        "Edit frequency · existing rules keep the same reference"
+    } else {
+        "New frequency"
+    };
     crate::form::title(w, col, title);
     field(w, col, &k.texts, NAME, "Name");
     field(w, col, &k.texts, SLUG, "Slug");
     if !editable {
-        // F43: a schedule the form cannot express is kept as it is when renaming.
         look::paragraph(w, col, 12.0, INK, KEPT);
         return;
     }
@@ -420,7 +686,6 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
     let row = look::row(w, col, 6.0);
     let days = k.days;
     for (i, (label, _)) in DAYS.into_iter().enumerate() {
-        // F35: a chosen day reads "[Mon]"; it also says so (a pressed toggle).
         let b = button(w, row, label, move |w| {
             let now = w.peek(days).unwrap_or(0);
             w.set(days, now ^ (1 << i));
@@ -428,9 +693,24 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
         let caption = w.rows.children(b).next();
         w.effect(move |w| {
             let on = w.get(days) & (1 << i) != 0;
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), checked: Some(on), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(label.into()),
+                    checked: Some(on),
+                    ..Default::default()
+                },
+            );
             if let Some(t) = caption {
-                w.set_text(t, if on { format!("[{label}]").into() } else { label.into() });
+                w.set_text(
+                    t,
+                    if on {
+                        format!("[{label}]").into()
+                    } else {
+                        label.into()
+                    },
+                );
             }
         });
     }
@@ -439,21 +719,41 @@ fn draft_form(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>) {
         None => "Next date · date and time with offset".to_string(),
     };
     field(w, col, &k.texts, DATE, &caption);
-    // F46: while "Next date" still holds the date it was given and the frequency's revision is
-    // unchanged, it follows the scheduler; a date the user typed is never overwritten.
     let Some(id) = k.editing.get() else { return };
     let c = cx.clone();
     w.effect(move |w| {
         let r = form::row(w, &c.fields, id);
-        let Some(now) = r.data.get("edit_date").and_then(J::as_str).map(str::to_string) else { return };
+        let Some(now) = r
+            .data
+            .get("edit_date")
+            .and_then(J::as_str)
+            .map(str::to_string)
+        else {
+            return;
+        };
         let k = c.k.clone();
         w.untrack(|w| {
-            let given = k.base.borrow().get("original_fields").and_then(|f| f.get(3)).and_then(J::as_str).map(str::to_string);
-            let same_revision = k.base.borrow().get("revision").and_then(J::as_i64) == Some(r.revision);
-            if !same_revision || given.as_deref() != Some(&*k.texts.get(DATE)) || given.as_deref() == Some(now.as_str()) {
+            let given = k
+                .base
+                .borrow()
+                .get("original_fields")
+                .and_then(|f| f.get(3))
+                .and_then(J::as_str)
+                .map(str::to_string);
+            let same_revision =
+                k.base.borrow().get("revision").and_then(J::as_i64) == Some(r.revision);
+            if !same_revision
+                || given.as_deref() != Some(&*k.texts.get(DATE))
+                || given.as_deref() == Some(now.as_str())
+            {
                 return;
             }
-            if let Some(f) = k.base.borrow_mut().get_mut("original_fields").and_then(|f| f.get_mut(3)) {
+            if let Some(f) = k
+                .base
+                .borrow_mut()
+                .get_mut("original_fields")
+                .and_then(|f| f.get_mut(3))
+            {
                 *f = J::String(now.clone());
             }
             k.texts.set(w, DATE, &now);
@@ -467,7 +767,10 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
     let k = &cx.k;
     let draft = k.draft(w);
     let slug: Arc<str> = k.texts.trimmed(SLUG).trim_start_matches('@').into();
-    let id = w.action(k.editing.get(), &LifeAction::change(SAVE, draft.clone()).json());
+    let id = w.action(
+        k.editing.get(),
+        &LifeAction::change(SAVE, draft.clone()).json(),
+    );
     say(w, k, look::tr(look::Tr::Saving));
     let c = cx.clone();
     w.on_receipt(id, move |w, result| {
@@ -477,7 +780,6 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
         }
         match result {
             Ok(()) => {
-                // F49: a draft edited during the save stays open.
                 if w.peek(k.drafting).unwrap_or(false) && k.draft(w) == draft {
                     w.set(k.drafting, false);
                 }
@@ -494,32 +796,67 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
 /// keeps its block, moved, not rebuilt); under them the empty message (F6) or the pages.
 fn list(w: &mut World, scroll: NodeIdx, cx: &Rc<Ctx>, paged: Memo<Paged>) {
     let col = look::column(w, scroll, 0.0);
-    w.semantics(col, Semantics { role: Role::List, name: Some("frequencies".into()), ..Default::default() });
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::List,
+            name: Some("frequencies".into()),
+            ..Default::default()
+        },
+    );
     let blocks = look::column(w, col, 8.0);
     let c = cx.clone();
-    look::keyed(w, blocks, move |w| w.read(paged).ids, move |w, parent, id| block(w, parent, &c, *id));
+    look::keyed(
+        w,
+        blocks,
+        move |w| w.read(paged).ids,
+        move |w, parent, id| block(w, parent, &c, *id),
+    );
     let c = cx.clone();
-    form::part(w, col, 0.0, move |w| {
-        let p = w.read(paged);
-        Some(if p.count == 0 { Tail::Empty } else if p.pages > 1 { Tail::Pages(p.page, p.pages) } else { Tail::Nothing })
-    }, move |w, slot, tail| match tail {
-        Tail::Empty => {
-            look::label(w, slot, look::BODY, INK, EMPTY);
-        }
-        Tail::Pages(page, pages) => {
-            let row = w.node(slot, NodeKind::Box, LayoutStyle { padding: [0.0, 8.0, 0.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre) }, Visual::NONE);
-            let k = c.k.clone();
-            if page > 0 {
-                let k = k.clone();
-                button(w, row, "Previous", move |w| w.set(k.page, page - 1));
+    form::part(
+        w,
+        col,
+        0.0,
+        move |w| {
+            let p = w.read(paged);
+            Some(if p.count == 0 {
+                Tail::Empty
+            } else if p.pages > 1 {
+                Tail::Pages(p.page, p.pages)
+            } else {
+                Tail::Nothing
+            })
+        },
+        move |w, slot, tail| match tail {
+            Tail::Empty => {
+                look::label(w, slot, look::BODY, INK, EMPTY);
             }
-            look::label(w, row, 13.0, INK, &format!("Page {} / {pages}", page + 1));
-            if page + 1 < pages {
-                button(w, row, "Next", move |w| w.set(k.page, page + 1));
+            Tail::Pages(page, pages) => {
+                let row = w.node(
+                    slot,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        padding: [0.0, 8.0, 0.0, 0.0],
+                        ..LayoutStyle::row()
+                            .w(Sizing::Fill(1.0))
+                            .gap(6.0)
+                            .align(Align::Start, Align::Centre)
+                    },
+                    Visual::NONE,
+                );
+                let k = c.k.clone();
+                if page > 0 {
+                    let k = k.clone();
+                    button(w, row, "Previous", move |w| w.set(k.page, page - 1));
+                }
+                look::label(w, row, 13.0, INK, &format!("Page {} / {pages}", page + 1));
+                if page + 1 < pages {
+                    button(w, row, "Next", move |w| w.set(k.page, page + 1));
+                }
             }
-        }
-        Tail::Nothing => {}
-    });
+            Tail::Nothing => {}
+        },
+    );
 }
 
 /// What follows the page's frequencies.
@@ -534,8 +871,19 @@ enum Tail {
 /// One frequency's block (F14–F16, F52): made again when its own cells change or the delete
 /// question opens or closes on it; another frequency's change makes nothing here again (F9).
 fn block(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) -> NodeIdx {
-    let b = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-    w.semantics(b, Semantics { role: Role::ListItem, ..Default::default() });
+    let b = w.owner_node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        b,
+        Semantics {
+            role: Role::ListItem,
+            ..Default::default()
+        },
+    );
     let asking = cx.k.asking;
     let deleting = w.memo(move |w| w.get(asking) == Some(id));
     let c = cx.clone();
@@ -557,41 +905,122 @@ fn block(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) -> NodeIdx 
 /// One frequency (F14–F16): its circle, name, slug, "Edit" and "Delete" on one line, then its
 /// schedule and the countdown to its next beat; under them, while it is asked, the delete
 /// question (F52).
-fn frequency_row(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, active: bool, deleting: bool) {
+fn frequency_row(
+    w: &mut World,
+    b: NodeIdx,
+    cx: &Rc<Ctx>,
+    r: &form::Row,
+    active: bool,
+    deleting: bool,
+) {
     let k = &cx.k;
     let id = r.id;
-    let line = w.node(b, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).align(Align::Start, Align::Centre).clip(), Visual::NONE);
-    // The circle is filled while the frequency is active; it says what it means (F15).
-    let circle = w.node(line, NodeKind::Box, LayoutStyle::default().fixed(17.0, 17.0), Visual { fill: if active { INK } else { Visual::NONE.fill }, border: 1.5, border_colour: INK, radius: 8.5, shadow: None });
-    let state = if active { "Active" } else { "Inactive · quantity 0" };
-    w.semantics(circle, Semantics { role: Role::Image, name: Some(state.into()), ..Default::default() });
+    let line = w.node(
+        b,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(6.0)
+            .align(Align::Start, Align::Centre)
+            .clip(),
+        Visual::NONE,
+    );
+    let circle = w.node(
+        line,
+        NodeKind::Box,
+        LayoutStyle::default().fixed(17.0, 17.0),
+        Visual {
+            fill: if active { INK } else { Visual::NONE.fill },
+            border: 1.5,
+            border_colour: INK,
+            radius: 8.5,
+            shadow: None,
+        },
+    );
+    let state = if active {
+        "Active"
+    } else {
+        "Inactive · quantity 0"
+    };
+    w.semantics(
+        circle,
+        Semantics {
+            role: Role::Image,
+            name: Some(state.into()),
+            ..Default::default()
+        },
+    );
     look::tip(w, circle, state, false);
     let title = format!("{} @{}", r.name, r.slug);
-    let name = w.label(line, LayoutStyle::default().clip(), look::text(17.0, INK), &r.name);
-    w.semantics(name, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
-    w.label(line, LayoutStyle::default().clip(), look::text(17.0, INK), &format!("@{}", r.slug));
+    let name = w.label(
+        line,
+        LayoutStyle::default().clip(),
+        look::text(17.0, INK),
+        &r.name,
+    );
+    w.semantics(
+        name,
+        Semantics {
+            role: Role::Label,
+            name: Some(title.as_str().into()),
+            ..Default::default()
+        },
+    );
+    w.label(
+        line,
+        LayoutStyle::default().clip(),
+        look::text(17.0, INK),
+        &format!("@{}", r.slug),
+    );
     let (k1, data) = (k.clone(), r.data.clone());
-    icon(w, line, Icon::Pencil, 17.0, &format!("Edit {}", r.name), look::tr(look::Tr::Edit), move |w| {
-        // F27: one draft at a time.
-        if w.peek(k1.drafting).unwrap_or(false) {
-            return say(w, &k1, ONE_DRAFT);
-        }
-        let Some(mut draft) = data.get("edit").filter(|e| e.is_object()).cloned() else { return say(w, &k1, "This frequency cannot be edited here") };
-        // The calendar's zone names its "Next date" (F42).
-        draft["zone"] = data.get("zone").cloned().unwrap_or(J::Null);
-        k1.load(w, &draft, Some(id));
-        w.set(k1.drafting, true);
-    });
+    icon(
+        w,
+        line,
+        Icon::Pencil,
+        17.0,
+        &format!("Edit {}", r.name),
+        look::tr(look::Tr::Edit),
+        move |w| {
+            if w.peek(k1.drafting).unwrap_or(false) {
+                return say(w, &k1, ONE_DRAFT);
+            }
+            let Some(mut draft) = data.get("edit").filter(|e| e.is_object()).cloned() else {
+                return say(w, &k1, "This frequency cannot be edited here");
+            };
+            draft["zone"] = data.get("zone").cloned().unwrap_or(J::Null);
+            k1.load(w, &draft, Some(id));
+            w.set(k1.drafting, true);
+        },
+    );
     let k2 = k.clone();
-    icon(w, line, Icon::Delete, 17.0, &format!("Delete {}", r.name), look::tr(look::Tr::Delete), move |w| w.set(k2.asking, Some(id)));
-    // F21 changed: the countdown reads the shared second only while this row exists and has a
-    // beat; a row without one never ticks.
+    icon(
+        w,
+        line,
+        Icon::Delete,
+        17.0,
+        &format!("Delete {}", r.name),
+        look::tr(look::Tr::Delete),
+        move |w| w.set(k2.asking, Some(id)),
+    );
     let (k3, data) = (k.clone(), r.data.clone());
-    let ticking = form::jint(&data, "next_at_ms").is_some() && data.get("next").is_some_and(J::is_string);
-    look::value_label(w, b, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, INK, &format!("Schedule of {}", r.name), move |w| {
-        let now = if ticking { k3.clock.second(w) * civil::SECOND } else { 0 };
-        details(&data, now).into()
-    });
+    let ticking =
+        form::jint(&data, "next_at_ms").is_some() && data.get("next").is_some_and(J::is_string);
+    look::value_label(
+        w,
+        b,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        13.0,
+        INK,
+        &format!("Schedule of {}", r.name),
+        move |w| {
+            let now = if ticking {
+                k3.clock.second(w) * civil::SECOND
+            } else {
+                0
+            };
+            details(&data, now).into()
+        },
+    );
     if deleting {
         question(w, b, cx, id);
     }
@@ -620,7 +1049,6 @@ fn question(w: &mut World, b: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
                     w.set(k.asking, None);
                     say(w, &k, "Frequency deleted");
                 }
-                // F55: the question is left open.
                 Err(reason) => say(w, &k, plain(&reason)),
             }
         });
@@ -636,26 +1064,60 @@ mod tests {
     #[test]
     fn a_row_says_its_schedule_and_the_time_to_its_next_beat() {
         let d = json!({"schedule": "Every 1 week + 2 days", "next_at_ms": 93_784_000, "next": "1970-01-02 02:03:04.000 +00:00"});
-        assert_eq!(details(&d, 0), "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · 1d 02h 03m 04s", "F16, F20");
-        assert_eq!(details(&d, 93_783_001), "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · 0d 00h 00m 01s", "rounded up to whole seconds");
-        assert_eq!(details(&d, 93_784_000), "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · Due now", "F22");
-        assert_eq!(details(&json!({"schedule": "Every $period"}), 0), "Every $period | Next: No scheduled beat");
-        assert_eq!(details(&json!({"schedule": "Every 1 day", "next_at_ms": i64::MAX}), 0), "Every 1 day | Next: Date unavailable");
+        assert_eq!(
+            details(&d, 0),
+            "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · 1d 02h 03m 04s",
+            "F16, F20"
+        );
+        assert_eq!(
+            details(&d, 93_783_001),
+            "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · 0d 00h 00m 01s",
+            "rounded up to whole seconds"
+        );
+        assert_eq!(
+            details(&d, 93_784_000),
+            "Every 1 week + 2 days | Next: 1970-01-02 02:03:04.000 +00:00 · Due now",
+            "F22"
+        );
+        assert_eq!(
+            details(&json!({"schedule": "Every $period"}), 0),
+            "Every $period | Next: No scheduled beat"
+        );
+        assert_eq!(
+            details(
+                &json!({"schedule": "Every 1 day", "next_at_ms": i64::MAX}),
+                0
+            ),
+            "Every 1 day | Next: Date unavailable"
+        );
     }
 
     #[test]
     fn the_filter_matches_slug_name_and_status() {
         assert!(matches("  WEEK ", "weekly", "Weekly review", "active"));
-        assert!(matches("paused", "weekly", "Weekly review", "paused"), "F17: the status is never shown, but the filter matches it");
-        assert!(matches("y w", "weekly", "Weekly review", "active") && !matches("monthly", "weekly", "Weekly review", "active"));
+        assert!(
+            matches("paused", "weekly", "Weekly review", "paused"),
+            "F17: the status is never shown, but the filter matches it"
+        );
+        assert!(
+            matches("y w", "weekly", "Weekly review", "active")
+                && !matches("monthly", "weekly", "Weekly review", "active")
+        );
         assert!(matches("", "", "", ""));
     }
 
     #[test]
     fn a_new_draft_is_one_minute_from_now() {
         let d = new_draft(1_795_773_600_123);
-        assert_eq!(d["fields"], json!(["", "", "1 minute", "2026-11-27T10:00:00.123Z"]), "F26");
+        assert_eq!(
+            d["fields"],
+            json!(["", "", "1 minute", "2026-11-27T10:00:00.123Z"]),
+            "F26"
+        );
         assert_eq!(utc_millis(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!((d["cadence_editable"].as_bool(), d["uid"].is_null()), (Some(true), true));
+        assert_eq!(
+            (d["cadence_editable"].as_bool(), d["uid"].is_null()),
+            (Some(true), true)
+        );
     }
 }

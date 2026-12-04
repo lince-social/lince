@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn unicode_and_quoted_concept_terms_round_trip_without_expanding_record_slugs.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 7, 9, 13, 15.
 
 #[test]
 fn unicode_and_quoted_concept_terms_round_trip_without_expanding_record_slugs() {

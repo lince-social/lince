@@ -22,7 +22,7 @@
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
-use lince_content::vocab::{layer, CoverRect, ItemId, Pose, ScreenPin, Visible};
+use lince_content::vocab::{CoverRect, ItemId, Pose, ScreenPin, Visible, layer};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
 use lince_controls::look::{self, BODY, INK, SMALL};
 use std::cell::{Cell, RefCell};
@@ -32,7 +32,11 @@ use std::sync::Arc;
 /// The chooser's stored title, its width and where it is pinned (ED3).
 pub const TITLE: &str = "Choose a Sand";
 pub const WIDTH: f32 = 440.0;
-pub const PIN: ScreenPin = ScreenPin { anchor: [0.0, 0.0], offset: [16.0, 16.0], scale: 1.0 };
+pub const PIN: ScreenPin = ScreenPin {
+    anchor: [0.0, 0.0],
+    offset: [16.0, 16.0],
+    scale: 1.0,
+};
 /// Its title while another program's drag goes on (the old `hovering` panel's).
 pub const RELEASE: &str = "Release to choose a Sand";
 /// The most of the screen it takes: 90 % of the width, 85 % of the height (the old panel's).
@@ -58,7 +62,10 @@ pub const PLACE_DROPPED: &str = "place-dropped";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dropped {
     /// A file, by its grant's place, and its name.
-    File { place: Arc<str>, name: Arc<str> },
+    File {
+        place: Arc<str>,
+        name: Arc<str>,
+    },
     /// An HTTP(S) address.
     Link(Arc<str>),
     Text(Arc<str>),
@@ -97,10 +104,16 @@ impl Shape {
     /// What the chooser says of the shape (ED6).
     pub fn explanation(self) -> &'static str {
         match self {
-            Shape::Image => "Image Sand · PNG, JPEG, GIF and WebP. Display only; no Record is created.",
-            Shape::Document => "Document Viewer Castle · PDF and EPUB, starting at the first page or chapter. Display only; no Record is created.",
+            Shape::Image => {
+                "Image Sand · PNG, JPEG, GIF and WebP. Display only; no Record is created."
+            }
+            Shape::Document => {
+                "Document Viewer Castle · PDF and EPUB, starting at the first page or chapter. Display only; no Record is created."
+            }
             Shape::Model => "3D model · glTF 2.0, GLB or .gcloud. No Record is created.",
-            Shape::Text => "Choose plain or editable text. An editable text Sand takes up to 4096 characters. HTML and code are displayed as text. No Record is created.",
+            Shape::Text => {
+                "Choose plain or editable text. An editable text Sand takes up to 4096 characters. HTML and code are displayed as text. No Record is created."
+            }
         }
     }
 
@@ -110,7 +123,9 @@ impl Shape {
     pub fn unavailable(self, sands: bool, models: bool) -> Option<&'static str> {
         match self {
             Shape::Image if !sands => Some("The Image Sand is not available here yet."),
-            Shape::Model if !models => Some("Importing a 3D model by a drop is not available here yet."),
+            Shape::Model if !models => {
+                Some("Importing a 3D model by a drop is not available here yet.")
+            }
             _ => None,
         }
     }
@@ -118,7 +133,10 @@ impl Shape {
 
 /// What shows a file of this name, by its extension (ED5), or why nothing does.
 pub fn shape(name: &str) -> Result<Shape, String> {
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    let extension = name
+        .rsplit_once('.')
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
     match extension.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" => Ok(Shape::Image),
         "pdf" | "epub" => Ok(Shape::Document),
@@ -157,7 +175,10 @@ pub fn link(text: &str) -> Result<Arc<str>, &'static str> {
     if t.is_empty() || t.len() > MAX_LINK_BYTES || t.contains(['\0', ' ', '\n', '\r']) {
         return Err("The dropped URI exceeds the supported bounds.");
     }
-    let rest = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).ok_or("Drop a local file or an HTTP(S) link.")?;
+    let rest = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+        .ok_or("Drop a local file or an HTTP(S) link.")?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     if host.is_empty() || host.contains('@') {
         return Err("Drop a local file or an HTTP(S) link without credentials.");
@@ -202,13 +223,28 @@ pub type Offer = (String, Choice);
 /// ([`Shape::unavailable`]).
 pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>) {
     match what {
-        // A picture or a document that came as data, without its file: nothing reads it yet.
-        Dropped::File { place, name } if place.is_empty() => (format!("{} What was dropped came as data, without a file: drop the file itself.", shape(name).map_or_else(|why| why, |s| s.explanation().to_string())), Vec::new()),
+        Dropped::File { place, name } if place.is_empty() => (
+            format!(
+                "{} What was dropped came as data, without a file: drop the file itself.",
+                shape(name).map_or_else(|why| why, |s| s.explanation().to_string())
+            ),
+            Vec::new(),
+        ),
         Dropped::File { name, .. } => match shape(name) {
             Ok(s) => match s.unavailable(sands, models) {
                 Some(why) => (format!("{} {why}", s.explanation()), Vec::new()),
                 None => {
-                    let mut offers = vec![(format!("Display as {}", if s == Shape::Text { "plain text in the code editor" } else { s.name() }), Choice::Show(s))];
+                    let mut offers = vec![(
+                        format!(
+                            "Display as {}",
+                            if s == Shape::Text {
+                                "plain text in the code editor"
+                            } else {
+                                s.name()
+                            }
+                        ),
+                        Choice::Show(s),
+                    )];
                     if s == Shape::Text {
                         offers.push(("Use editable text Sand".into(), Choice::EditableText));
                     }
@@ -218,23 +254,42 @@ pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>)
             Err(why) => (why, Vec::new()),
         },
         Dropped::Link(url) => {
-            let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+            let path = url
+                .split(['?', '#'])
+                .next()
+                .unwrap_or(url)
+                .to_ascii_lowercase();
             let mut offers = Vec::new();
             if path.ends_with(".pdf") || path.ends_with(".epub") {
-                offers.push((format!("Display as {}", Shape::Document.name()), Choice::Show(Shape::Document)));
+                offers.push((
+                    format!("Display as {}", Shape::Document.name()),
+                    Choice::Show(Shape::Document),
+                ));
             }
-            // A picture on the web, by the address's extension: the Image Sand shows it.
             if sands && shape(&path) == Ok(Shape::Image) {
-                offers.push((format!("Display as {}", Shape::Image.name()), Choice::Show(Shape::Image)));
+                offers.push((
+                    format!("Display as {}", Shape::Image.name()),
+                    Choice::Show(Shape::Image),
+                ));
             }
             if sands {
                 offers.push(("Use Link Sand".into(), Choice::Link));
             }
-            offers.push(("Keep the address as an editable text Sand".into(), Choice::EditableText));
-            let says = if sands { "A link. Web pages have no embedded viewer: a Link Sand keeps the address and opens it in your browser." } else { "A link. Web pages have no embedded viewer; the Link Sand is not available here yet." };
+            offers.push((
+                "Keep the address as an editable text Sand".into(),
+                Choice::EditableText,
+            ));
+            let says = if sands {
+                "A link. Web pages have no embedded viewer: a Link Sand keeps the address and opens it in your browser."
+            } else {
+                "A link. Web pages have no embedded viewer; the Link Sand is not available here yet."
+            };
             (says.into(), offers)
         }
-        Dropped::Text(_) => ("Text.".into(), vec![("Use editable text Sand".into(), Choice::EditableText)]),
+        Dropped::Text(_) => (
+            "Text.".into(),
+            vec![("Use editable text Sand".into(), Choice::EditableText)],
+        ),
     }
 }
 
@@ -253,7 +308,9 @@ pub struct Chooser {
 
 impl std::fmt::Debug for Chooser {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("drop::Chooser").field("open", &self.item.get().is_some()).finish()
+        f.debug_struct("drop::Chooser")
+            .field("open", &self.item.get().is_some())
+            .finish()
     }
 }
 
@@ -265,8 +322,13 @@ fn send(w: &mut World, what: Dropped, choice: Choice, at: Option<[f64; 2]>) {
 /// Something was dropped on the canvas `workspace` shows (ED1–ED3): dropped text is placed at
 /// once; a file or a link opens the chooser. Refused while a choice is open. `at`: where it was
 /// dropped, in the world of the canvas, when that is known.
-pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
-    // The drag that was going on landed: its chooser gives way to the choice.
+pub fn dropped(
+    w: &mut World,
+    st: &Rc<Chooser>,
+    workspace: u8,
+    what: Dropped,
+    at: Option<[f64; 2]>,
+) -> Result<(), &'static str> {
     if st.hovering.get() {
         close(w, st);
     }
@@ -283,7 +345,6 @@ pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at
     }
     *st.what.borrow_mut() = Some(what);
     open(w, st, workspace);
-    // The tutorial's name for the chooser shown (`World::report_operation`).
     if let Some(item) = st.item.get() {
         w.report_operation(item, "open the file chooser");
     }
@@ -304,9 +365,21 @@ pub fn hovering(w: &mut World, st: &Rc<Chooser>, workspace: u8, on: bool) {
 
 /// Declares the chooser's element: over the whole output, the panel at its top-left.
 fn open(w: &mut World, st: &Rc<Chooser>, workspace: u8) {
-    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    let item = w
+        .alloc_item()
+        .unwrap_or_else(lince_controls::screen::next_item);
     st.item.set(Some(item));
-    w.declare(item, TITLE, chooser(st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [WIDTH, 220.0], layer: layer::PANEL });
+    w.declare(
+        item,
+        TITLE,
+        chooser(st.clone()),
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(0.0, 0.0),
+            size: [WIDTH, 220.0],
+            layer: layer::PANEL,
+        },
+    );
     w.fill(item, Some(CoverRect::Output));
     w.set_visible(item, Visible::Shown(true));
     w.build_item(item);
@@ -317,24 +390,57 @@ fn open(w: &mut World, st: &Rc<Chooser>, workspace: u8) {
 /// Nothing for anything else, or without the Sands.
 fn preview(w: &mut World, st: &Chooser, workspace: u8, what: &Dropped, at: [f64; 2]) {
     let (source, name) = match what {
-        Dropped::File { place, name } if !place.is_empty() && shape(name) == Ok(Shape::Image) => (place.clone(), name.clone()),
-        Dropped::Link(url) if shape(url.split(['?', '#']).next().unwrap_or(url)) == Ok(Shape::Image) => (url.clone(), url.clone()),
+        Dropped::File { place, name } if !place.is_empty() && shape(name) == Ok(Shape::Image) => {
+            (place.clone(), name.clone())
+        }
+        Dropped::Link(url)
+            if shape(url.split(['?', '#']).next().unwrap_or(url)) == Ok(Shape::Image) =>
+        {
+            (url.clone(), url.clone())
+        }
         _ => return,
     };
-    let Some(sands) = w.ext::<lince_component_hosts::DroppedSands>() else { return };
-    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    let Some(sands) = w.ext::<lince_component_hosts::DroppedSands>() else {
+        return;
+    };
+    let item = w
+        .alloc_item()
+        .unwrap_or_else(lince_controls::screen::next_item);
     st.preview.set(Some(item));
     let builder: Builder = Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
-        // The Sand's frame, faded as the rest.
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+        );
         let a = PREVIEW_ALPHA;
-        w.set_visual(root, Visual { fill: look::faded(look::SAND_FILL, a), border: look::SAND_BORDER, border_colour: look::faded(look::SAND_EDGE, a), radius: look::SAND_RADIUS, shadow: None });
+        w.set_visual(
+            root,
+            Visual {
+                fill: look::faded(look::SAND_FILL, a),
+                border: look::SAND_BORDER,
+                border_colour: look::faded(look::SAND_EDGE, a),
+                radius: look::SAND_RADIUS,
+                shadow: None,
+            },
+        );
         (sands.0)(w, root, &source, &name);
     });
-    w.declare(item, PREVIEW_TITLE, builder, DeclareAt { workspace, pose: Pose::flat(at[0], at[1]), size: PREVIEW_SIZE, layer: 0 });
+    w.declare(
+        item,
+        PREVIEW_TITLE,
+        builder,
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(at[0], at[1]),
+            size: PREVIEW_SIZE,
+            layer: 0,
+        },
+    );
     w.set_inert(item);
     w.build_item(item);
 }
@@ -355,8 +461,20 @@ pub fn close(w: &mut World, st: &Chooser) {
 /// A choice's button: the old Castle button the chooser used (`castle_feed::button`): padding
 /// 8 × 4, at least 30 high, the 14 px label from its left; the chooser's column stretches it
 /// across, as Bevy's column did.
-fn choice_button(w: &mut World, parent: NodeIdx, caption: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.label(parent, LayoutStyle::default().pad_xy(look::BUTTON_PAD[0], 4.0).min_h(look::BUTTON_MIN_H), look::text(BODY, INK), caption);
+fn choice_button(
+    w: &mut World,
+    parent: NodeIdx,
+    caption: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.label(
+        parent,
+        LayoutStyle::default()
+            .pad_xy(look::BUTTON_PAD[0], 4.0)
+            .min_h(look::BUTTON_MIN_H),
+        look::text(BODY, INK),
+        caption,
+    );
     w.set_visual(b, look::button_visual());
     look::make_button(w, b, Some(caption.into()), f);
     b
@@ -365,42 +483,89 @@ fn choice_button(w: &mut World, parent: NodeIdx, caption: &str, f: impl Fn(&mut 
 /// The card's layout over an output of `size`: 440 wide at most 90 % of it, at most 85 % of its
 /// height, at the old panel's place (16, 16).
 fn card_layout(size: [f32; 2]) -> LayoutStyle {
-    let max_h = if size[1] > 0.0 { size[1] * MAX_H } else { f32::INFINITY };
-    let width = if size[0] > 0.0 { WIDTH.min(size[0] * MAX_W) } else { WIDTH };
-    LayoutStyle { free_pos: PIN.offset, max: [f32::INFINITY, max_h], overflow: [Overflow::Clip, Overflow::Scroll], ..look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fit).pad(14.0).gap(8.0) }
+    let max_h = if size[1] > 0.0 {
+        size[1] * MAX_H
+    } else {
+        f32::INFINITY
+    };
+    let width = if size[0] > 0.0 {
+        WIDTH.min(size[0] * MAX_W)
+    } else {
+        WIDTH
+    };
+    LayoutStyle {
+        free_pos: PIN.offset,
+        max: [f32::INFINITY, max_h],
+        overflow: [Overflow::Clip, Overflow::Scroll],
+        ..look::column_layout()
+            .w(Sizing::Fixed(width))
+            .h(Sizing::Fit)
+            .pad(14.0)
+            .gap(8.0)
+    }
 }
 
 /// The chooser's builder: what was dropped, what can show it, the choices and Cancel; as tall as
 /// what it says, scrolling past 85 % of the screen. While a drag goes on, only its title.
 fn chooser(st: Rc<Chooser>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        // Over the whole output, the panel at its top-left: only the panel takes the pointer.
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
-        // The old chooser: the panel's colour, square, padding 14, 8 between its parts, each part
-        // as wide as it.
+        w.set_layout(
+            root,
+            LayoutStyle {
+                dir: Dir::Free,
+                ..LayoutStyle::default()
+            }
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        );
         let size = w.untrack(|w| w.item_size(item));
-        let card = w.node(root, NodeKind::Scroll, card_layout(size), look::castle_visual());
+        let card = w.node(
+            root,
+            NodeKind::Scroll,
+            card_layout(size),
+            look::castle_visual(),
+        );
         w.effect(move |w| {
             let l = card_layout(w.item_size(item));
             w.untrack(|w| w.set_layout(card, l));
         });
-        w.semantics(card, Semantics { role: Role::Dialog, name: Some(TITLE.into()), ..Default::default() });
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Dialog,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         if st.hovering.get() {
-            // The old panel while a file hovered: its title alone, taking no pointer.
             let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), RELEASE);
-            w.semantics(title, Semantics { role: Role::Label, name: Some(RELEASE.into()), ..Default::default() });
+            w.semantics(
+                title,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(RELEASE.into()),
+                    ..Default::default()
+                },
+            );
             return;
         }
         look::block_input(w, card);
-        let Some(what) = st.what.borrow().clone() else { return };
+        let Some(what) = st.what.borrow().clone() else {
+            return;
+        };
         let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), TITLE);
-        w.semantics(title, Semantics { role: Role::Label, name: Some(TITLE.into()), ..Default::default() });
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         look::paragraph(w, card, BODY, INK, &crate::explorer::cut(&what.name(), 160));
-        // Whether the Sands are offered (hosted); a dropped picture shows on the canvas
-        // ([`preview`]).
         let sands = w.ext::<lince_component_hosts::DroppedSands>();
         let models = w.ext::<lince_component_hosts::DroppedModels>().is_some();
         let (says, offers) = offers(&what, sands.is_some(), models);
@@ -416,17 +581,19 @@ fn chooser(st: Rc<Chooser>) -> Builder {
             first.get_or_insert(b);
         }
         let s = st.clone();
-        // Cancelling it is an operation the tutorial names (`World::report_operation`).
         let cancel = choice_button(w, card, look::tr(look::Tr::Cancel), move |w| {
             close(w, &s);
             w.report_operation(0, "cancel the file chooser");
         });
-        // Escape cancels wherever the keyboard is in the chooser.
         let s = st.clone();
-        lince_controls::popup::escape_closes(w, card, Rc::new(move |w: &mut World| {
-            close(w, &s);
-            w.report_operation(0, "cancel the file chooser");
-        }));
+        lince_controls::popup::escape_closes(
+            w,
+            card,
+            Rc::new(move |w: &mut World| {
+                close(w, &s);
+                w.report_operation(0, "cancel the file chooser");
+            }),
+        );
         w.set_focus(Some(first.unwrap_or(cancel)));
     })
 }
@@ -445,52 +612,127 @@ mod tests {
         assert!(shape("clip.mp4").is_err());
         assert_eq!(shape("README"), Err("No Sand accepts this file format. Supported: PNG, JPEG, GIF, WebP, PDF, EPUB, GLB, glTF, .gcloud and small text files.".into()));
         assert_eq!(shape("x.zip").unwrap_err().split('.').nth(1), Some("zip"));
-        assert_eq!((mime_extension("image/png"), mime_extension("text/plain; charset=utf-8"), mime_extension("video/mp4")), (Some("png"), Some("txt"), None));
+        assert_eq!(
+            (
+                mime_extension("image/png"),
+                mime_extension("text/plain; charset=utf-8"),
+                mime_extension("video/mp4")
+            ),
+            (Some("png"), Some("txt"), None)
+        );
     }
 
     #[test]
     fn the_chooser_takes_at_most_85_percent_of_the_screens_height_and_90_of_its_width() {
         let l = card_layout([1920.0, 1080.0]);
-        assert_eq!((l.size[0], l.max[1], l.free_pos, l.overflow[1]), (Sizing::Fixed(WIDTH), 918.0, [16.0, 16.0], Overflow::Scroll));
+        assert_eq!(
+            (l.size[0], l.max[1], l.free_pos, l.overflow[1]),
+            (Sizing::Fixed(WIDTH), 918.0, [16.0, 16.0], Overflow::Scroll)
+        );
         assert_eq!(card_layout([400.0, 300.0]).size[0], Sizing::Fixed(360.0));
     }
 
     #[test]
     fn links_and_text_are_checked() {
-        assert_eq!(link(" https://example.org/a.pdf ").as_deref(), Ok("https://example.org/a.pdf"));
-        assert_eq!(link("ftp://example.org/a"), Err("Drop a local file or an HTTP(S) link."));
-        assert_eq!(link("https://user:pw@example.org/"), Err("Drop a local file or an HTTP(S) link without credentials."));
-        assert_eq!(link("https:///x"), Err("Drop a local file or an HTTP(S) link without credentials."));
+        assert_eq!(
+            link(" https://example.org/a.pdf ").as_deref(),
+            Ok("https://example.org/a.pdf")
+        );
+        assert_eq!(
+            link("ftp://example.org/a"),
+            Err("Drop a local file or an HTTP(S) link.")
+        );
+        assert_eq!(
+            link("https://user:pw@example.org/"),
+            Err("Drop a local file or an HTTP(S) link without credentials.")
+        );
+        assert_eq!(
+            link("https:///x"),
+            Err("Drop a local file or an HTTP(S) link without credentials.")
+        );
         assert!(link("").is_err());
-        assert!(text("hello").is_ok() && text("").is_err() && text(&"x".repeat(MAX_TEXT_BYTES + 1)).is_err());
+        assert!(
+            text("hello").is_ok()
+                && text("").is_err()
+                && text(&"x".repeat(MAX_TEXT_BYTES + 1)).is_err()
+        );
     }
 
     #[test]
     fn the_chooser_offers_what_can_be_placed() {
-        let file = |name: &str| Dropped::File { place: "file:0123456789abcdef0123456789abcdef".into(), name: name.into() };
+        let file = |name: &str| Dropped::File {
+            place: "file:0123456789abcdef0123456789abcdef".into(),
+            name: name.into(),
+        };
         let (_, o) = offers(&file("book.pdf"), false, false);
-        assert_eq!(o, vec![("Display as Document Viewer Castle".to_string(), Choice::Show(Shape::Document))]);
+        assert_eq!(
+            o,
+            vec![(
+                "Display as Document Viewer Castle".to_string(),
+                Choice::Show(Shape::Document)
+            )]
+        );
         let (_, o) = offers(&file("notes.txt"), false, false);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Text), Choice::EditableText]);
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::Show(Shape::Text), Choice::EditableText]
+        );
         let (says, o) = offers(&file("photo.png"), false, false);
-        assert!(o.is_empty() && says.ends_with("not available here yet."), "{says}");
-        // With the Sands installed a picture is offered as an Image Sand; a model still waits.
+        assert!(
+            o.is_empty() && says.ends_with("not available here yet."),
+            "{says}"
+        );
         let (_, o) = offers(&file("photo.png"), true, false);
-        assert_eq!(o, vec![("Display as Image Sand".to_string(), Choice::Show(Shape::Image))]);
+        assert_eq!(
+            o,
+            vec![(
+                "Display as Image Sand".to_string(),
+                Choice::Show(Shape::Image)
+            )]
+        );
         let (says, o) = offers(&file("room.glb"), true, false);
-        assert!(o.is_empty() && says.ends_with("not available here yet."), "{says}");
+        assert!(
+            o.is_empty() && says.ends_with("not available here yet."),
+            "{says}"
+        );
         let (_, o) = offers(&file("room.glb"), true, true);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Model)]);
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::Show(Shape::Model)]
+        );
         let (says, o) = offers(&file("clip.mov"), true, true);
         assert!(o.is_empty() && says.contains("no standalone audio or video"));
-        let (_, o) = offers(&Dropped::Link("https://example.org/paper.PDF?x=1".into()), false, false);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Document), Choice::EditableText]);
+        let (_, o) = offers(
+            &Dropped::Link("https://example.org/paper.PDF?x=1".into()),
+            false,
+            false,
+        );
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::Show(Shape::Document), Choice::EditableText]
+        );
         let (_, o) = offers(&Dropped::Link("https://example.org/".into()), false, false);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::EditableText]);
-        // With the Sands: a Link Sand for any address, an Image Sand for a picture's.
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::EditableText]
+        );
         let (_, o) = offers(&Dropped::Link("https://example.org/".into()), true, false);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Link, Choice::EditableText]);
-        let (_, o) = offers(&Dropped::Link("https://example.org/cat.JPEG#x".into()), true, false);
-        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Image), Choice::Link, Choice::EditableText]);
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [Choice::Link, Choice::EditableText]
+        );
+        let (_, o) = offers(
+            &Dropped::Link("https://example.org/cat.JPEG#x".into()),
+            true,
+            false,
+        );
+        assert_eq!(
+            o.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+            [
+                Choice::Show(Shape::Image),
+                Choice::Link,
+                Choice::EditableText
+            ]
+        );
     }
 }

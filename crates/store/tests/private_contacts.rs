@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: struct Fixture, fn create_record, fn fixture_from, fn fixture.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

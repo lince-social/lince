@@ -22,15 +22,15 @@
 //! that workspace (and focuses the item), Escape closes Overview and the Stage gives the keyboard
 //! back.
 
-use lince_controls::look::{self, ACCENT, INK};
 use crate::model::{Model, Op};
 use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{layer, CoverRect, ItemId, Pose, Visible};
+use lince_content::vocab::{CoverRect, ItemId, Pose, Visible, layer};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
+use lince_controls::look::{self, ACCENT, INK};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -100,7 +100,14 @@ impl OverviewSpace {
     /// The rectangle the Stage fits: `content`, else the union of the boxes; `None` when empty.
     pub fn fitted(&self) -> Option<[f64; 4]> {
         self.content.or_else(|| {
-            self.boxes.iter().map(|(_, b)| *b).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+            self.boxes.iter().map(|(_, b)| *b).reduce(|a, b| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            })
         })
     }
 }
@@ -110,10 +117,21 @@ impl OverviewSpace {
 /// [`PREVIEW_MARGIN`] a side, at most at the camera's greatest zoom. (x, y, w, h).
 pub fn fit(content: [f64; 4], size: [f32; 2], b: [f64; 4]) -> [f32; 4] {
     let (w, h) = (f64::from(size[0].max(1.0)), f64::from(size[1].max(1.0)));
-    let (cw, ch) = ((content[2] - content[0]).max(1.0), (content[3] - content[1]).max(1.0));
+    let (cw, ch) = (
+        (content[2] - content[0]).max(1.0),
+        (content[3] - content[1]).max(1.0),
+    );
     let k = ((w / cw).min(h / ch) * (1.0 - 2.0 * PREVIEW_MARGIN)).clamp(ZOOM.0, ZOOM.1);
-    let (cx, cy) = ((content[0] + content[2]) * 0.5, (content[1] + content[3]) * 0.5);
-    [(w * 0.5 + (b[0] - cx) * k) as f32, (h * 0.5 + (b[1] - cy) * k) as f32, ((b[2] - b[0]) * k) as f32, ((b[3] - b[1]) * k) as f32]
+    let (cx, cy) = (
+        (content[0] + content[2]) * 0.5,
+        (content[1] + content[3]) * 0.5,
+    );
+    [
+        (w * 0.5 + (b[0] - cx) * k) as f32,
+        (h * 0.5 + (b[1] - cy) * k) as f32,
+        ((b[2] - b[0]) * k) as f32,
+        ((b[3] - b[1]) * k) as f32,
+    ]
 }
 
 /// An item's name (OV16): control characters removed, at most 160 characters, trimmed; "Item"
@@ -121,7 +139,11 @@ pub fn fit(content: [f64; 4], size: [f32; 2], b: [f64; 4]) -> [f32; 4] {
 pub fn item_name(raw: &str) -> Arc<str> {
     let s: String = raw.chars().filter(|c| !c.is_control()).take(160).collect();
     let t = s.trim();
-    if t.is_empty() { Arc::from("Item") } else { Arc::from(t) }
+    if t.is_empty() {
+        Arc::from("Item")
+    } else {
+        Arc::from(t)
+    }
 }
 
 /// What Overview keeps apart from its rows.
@@ -197,18 +219,30 @@ pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: O
     let bd = match st.backdrop.get() {
         Some(b) => b,
         None => {
-            let b = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
-            let size = w.items.get(&item).map_or([CARD_W + 2.0 * PAD, 600.0], |it| it.size);
-            w.declare(b, BACKDROP, backdrop(model.clone(), st.clone(), monitor), DeclareAt { workspace: st.workspace.get(), pose: Pose::flat(0.0, 0.0), size, layer: layer::PANEL });
-            // Nothing in it is for assistive technology: Overview, above it, says it all.
+            let b = w
+                .alloc_item()
+                .unwrap_or_else(lince_controls::screen::next_item);
+            let size = w
+                .items
+                .get(&item)
+                .map_or([CARD_W + 2.0 * PAD, 600.0], |it| it.size);
+            w.declare(
+                b,
+                BACKDROP,
+                backdrop(model.clone(), st.clone(), monitor),
+                DeclareAt {
+                    workspace: st.workspace.get(),
+                    pose: Pose::flat(0.0, 0.0),
+                    size,
+                    layer: layer::PANEL,
+                },
+            );
             w.set_presentational(b, true);
             w.fill(b, Some(CoverRect::Output));
             st.backdrop.set(Some(b));
             b
         }
     };
-    // The backdrop to the top of the layer, then Overview over it (a layer request puts an element
-    // at its layer's top).
     w.set_layer(bd, layer::PANEL);
     w.set_layer(item, layer::PANEL);
     w.set_visible(bd, Visible::Shown(true));
@@ -247,7 +281,9 @@ pub fn edge(w: &mut World, st: &OverviewState, y: Option<f32>) {
         return;
     };
     let depth = match y {
-        Some(y) if st.open.get() => lince_content::scroll::edge_depth(y, w.rows.lbox[list as usize].h),
+        Some(y) if st.open.get() => {
+            lince_content::scroll::edge_depth(y, w.rows.lbox[list as usize].h)
+        }
         _ => 0.0,
     };
     let speed = edge_speed(w);
@@ -296,11 +332,21 @@ fn drag_card(w: &mut World, st: &OverviewState) -> ItemId {
     if let Some(c) = st.drag_card.get() {
         return c;
     }
-    let c = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    let c = w
+        .alloc_item()
+        .unwrap_or_else(lince_controls::screen::next_item);
     let width = (w.item_size(st.item.get())[0] * 0.8).clamp(1.0, DRAG_CARD_W);
-    w.declare(c, DRAG_CARD, drag_card_builder(text), DeclareAt { workspace: st.workspace.get(), pose: Pose::flat(0.0, 0.0), size: [width, DRAG_CARD_H], layer: layer::MENU });
-    // It follows the pointer: nothing in it for assistive technology, which moves items with the
-    // keyboard instead.
+    w.declare(
+        c,
+        DRAG_CARD,
+        drag_card_builder(text),
+        DeclareAt {
+            workspace: st.workspace.get(),
+            pose: Pose::flat(0.0, 0.0),
+            size: [width, DRAG_CARD_H],
+            layer: layer::MENU,
+        },
+    );
     w.set_presentational(c, true);
     w.build_item(c);
     st.drag_card.set(Some(c));
@@ -313,16 +359,49 @@ fn drag_card_builder(text: Signal<Arc<str>>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).align(Align::Start, Align::Centre), Visual { fill: look::SURFACE, border: 2.0, border_colour: ACCENT, radius: 6.0, ..Visual::NONE });
-        w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| w.get(text));
+        w.set_layout(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(8.0)
+                .align(Align::Start, Align::Centre),
+            Visual {
+                fill: look::SURFACE,
+                border: 2.0,
+                border_colour: ACCENT,
+                radius: 6.0,
+                ..Visual::NONE
+            },
+        );
+        w.bound_label(
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(look::SMALL, INK),
+            move |w| w.get(text),
+        );
     })
 }
 
 /// The look of a card's preview box: none, as the old one (its picture of the workspace only, the
 /// item buttons drawing the boxes around the items), or the target's outline (OV26).
 fn preview_visual(target: bool) -> Visual {
-    if target { Visual { border: TARGET_BORDER, border_colour: ACCENT, ..Visual::NONE } } else { Visual::NONE }
+    if target {
+        Visual {
+            border: TARGET_BORDER,
+            border_colour: ACCENT,
+            ..Visual::NONE
+        }
+    } else {
+        Visual::NONE
+    }
 }
 
 /// Outlines the card of workspace row `card` as the drag's target, or none (OV26).
@@ -346,9 +425,14 @@ fn outline(w: &mut World, st: &OverviewState, card: Option<u32>) {
 fn drag_heard(w: &mut World, st: &OverviewState, m: &Model, name: &str, ev: PreviewDragEvent) {
     match ev {
         PreviewDragEvent::Over { over, at } => {
-            let card = over.filter(|p| Some(p.owner) == st.backdrop.get()).map(|p| p.key);
+            let card = over
+                .filter(|p| Some(p.owner) == st.backdrop.get())
+                .map(|p| p.key);
             if let Some(t) = st.drag_text.get() {
-                let ws = card.and_then(|k| w.peek(m.workspaces).and_then(|rows| rows.iter().find(|r| r.id == k).map(|r| r.name.clone())));
+                let ws = card.and_then(|k| {
+                    w.peek(m.workspaces)
+                        .and_then(|rows| rows.iter().find(|r| r.id == k).map(|r| r.name.clone()))
+                });
                 let text: Arc<str> = match ws {
                     Some(ws) => format!("Move {name} to {ws} · Escape cancels").into(),
                     None => Arc::from(DRAG_ANYWHERE),
@@ -358,8 +442,11 @@ fn drag_heard(w: &mut World, st: &OverviewState, m: &Model, name: &str, ev: Prev
                 }
             }
             outline(w, st, card);
-            // The pointer's height in the list's viewport: near its top or bottom it scrolls.
-            let y = st.list.get().and_then(|l| w.region_of(l)).map(|(_, _, r)| at[1] - r[1]);
+            let y = st
+                .list
+                .get()
+                .and_then(|l| w.region_of(l))
+                .map(|(_, _, r)| at[1] - r[1]);
             edge(w, st, y);
         }
         PreviewDragEvent::Ended { carry, moved } => {
@@ -410,51 +497,140 @@ fn backdrop(model: Rc<Model>, st: Rc<OverviewState>, monitor: Option<u32>) -> Bu
 /// A card's title, the old Overview's workspace row: as wide as the card, its 14 px text in the
 /// interface colour, padding 8 × 5.
 fn title_layout() -> LayoutStyle {
-    LayoutStyle { padding: [8.0, 5.0, 8.0, 5.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) }
+    LayoutStyle {
+        padding: [8.0, 5.0, 8.0, 5.0],
+        ..LayoutStyle::default().w(Sizing::Fill(1.0))
+    }
 }
 /// The old Overview's buttons (its workspace rows and Back): a 1 px line in "Sand border", square
 /// (they kept their own geometry, outside the shared button border and roundness).
-const TITLE_VISUAL: Visual = Visual { fill: 0, border: look::LINE, border_colour: look::SAND_EDGE, radius: 0.0, shadow: None };
+const TITLE_VISUAL: Visual = Visual {
+    fill: 0,
+    border: look::LINE,
+    border_colour: look::SAND_EDGE,
+    radius: 0.0,
+    shadow: None,
+};
 /// A card: as wide as the list, at most [`CARD_W`]; its title 4 above its preview (the old card's
 /// row gap).
 fn card_layout() -> LayoutStyle {
-    LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0) }
+    LayoutStyle {
+        max: [CARD_W, f32::INFINITY],
+        ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0)
+    }
 }
 
-fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: NodeIdx, monitor: Option<u32>, part: Part) {
+fn skeleton(
+    w: &mut World,
+    model: &Rc<Model>,
+    st: &Rc<OverviewState>,
+    root: NodeIdx,
+    monitor: Option<u32>,
+    part: Part,
+) {
     let controls = part == Part::Controls;
-    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PAD).gap(10.0).align(Align::Centre, Align::Start));
-    // The old Overview's background: the panel background.
-    w.set_visual(root, Visual { fill: if controls { 0 } else { look::PANEL }, ..Visual::NONE });
-    // The old header: the title at the output's left, Back at its right, the help line under the
-    // title; the workspaces' column centred below.
-    let head = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre), Visual::NONE);
-    let title = monitor.map_or_else(|| look::tr(look::Tr::ShortcutOverview).to_string(), |n| format!("{} · {} {n}", look::tr(look::Tr::ShortcutOverview), look::tr(look::Tr::OverviewMonitor)));
-    let h = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(24.0, part.ink(INK)), &title);
-    // `look::button`'s layout, so both elements lay it out alike.
-    // Back: the old bordered button, its caption in the interface colour.
-    let back = w.label(head, LayoutStyle::default().pad_xy(8.0, 5.0), look::text(look::BODY, part.ink(INK)), look::tr(look::Tr::Back));
-    // The backdrop takes the same border in no colour, so both lay out alike.
-    w.set_visual(back, if controls { TITLE_VISUAL } else { Visual { border_colour: 0, ..TITLE_VISUAL } });
+    w.set_layout(
+        root,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(PAD)
+            .gap(10.0)
+            .align(Align::Centre, Align::Start),
+    );
+    w.set_visual(
+        root,
+        Visual {
+            fill: if controls { 0 } else { look::PANEL },
+            ..Visual::NONE
+        },
+    );
+    let head = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(12.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
+    let title = monitor.map_or_else(
+        || look::tr(look::Tr::ShortcutOverview).to_string(),
+        |n| {
+            format!(
+                "{} · {} {n}",
+                look::tr(look::Tr::ShortcutOverview),
+                look::tr(look::Tr::OverviewMonitor)
+            )
+        },
+    );
+    let h = w.label(
+        head,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(24.0, part.ink(INK)),
+        &title,
+    );
+    let back = w.label(
+        head,
+        LayoutStyle::default().pad_xy(8.0, 5.0),
+        look::text(look::BODY, part.ink(INK)),
+        look::tr(look::Tr::Back),
+    );
+    w.set_visual(
+        back,
+        if controls {
+            TITLE_VISUAL
+        } else {
+            Visual {
+                border_colour: 0,
+                ..TITLE_VISUAL
+            }
+        },
+    );
     if controls {
-        w.semantics(h, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
+        w.semantics(
+            h,
+            Semantics {
+                role: Role::Label,
+                name: Some(title.as_str().into()),
+                ..Default::default()
+            },
+        );
         let s = st.clone();
-        look::make_button(w, back, Some(look::tr(look::Tr::Back).into()), move |w| close(w, &s));
+        look::make_button(w, back, Some(look::tr(look::Tr::Back).into()), move |w| {
+            close(w, &s)
+        });
     }
     let m1 = model.clone();
-    let help = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(OVERVIEW_HELP, part.ink(INK)), move |w| {
-        let b = w.with(m1.bindings, |b| b.clone());
-        let key = w.with(m1.command_table, |t| t.iter().find(|c| &*c.id == "view.overview").and_then(|c| b.of(c)).map(|c| c.text()));
-        match key {
-            Some(k) => format!("{k} · {}", look::tr(look::Tr::OverviewKeys)).into(),
-            None => look::tr(look::Tr::OverviewKeys).into(),
-        }
-    });
-    // The old list: across the output, the cards (at most [`CARD_W`]) centred in it, 12 apart —
-    // a focused title's ring is not cut at the cards' edges.
-    let list = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(12.0).align(Align::Centre, Align::Start).scroll_y(), Visual::NONE);
-    // One offset for both lists, Content's: the wheel over Overview's moves both, the backdrop's
-    // follows it and takes no input (C-113).
+    let help = w.bound_label(
+        root,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(OVERVIEW_HELP, part.ink(INK)),
+        move |w| {
+            let b = w.with(m1.bindings, |b| b.clone());
+            let key = w.with(m1.command_table, |t| {
+                t.iter()
+                    .find(|c| &*c.id == "view.overview")
+                    .and_then(|c| b.of(c))
+                    .map(|c| c.text())
+            });
+            match key {
+                Some(k) => format!("{k} · {}", look::tr(look::Tr::OverviewKeys)).into(),
+                None => look::tr(look::Tr::OverviewKeys).into(),
+            }
+        },
+    );
+    let list = w.node(
+        root,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(12.0)
+            .align(Align::Centre, Align::Start)
+            .scroll_y(),
+        Visual::NONE,
+    );
     if controls {
         w.share_scroll(st.scroll_group(), list);
         st.list.set(Some(list));
@@ -462,8 +638,22 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         w.follow_scroll(st.scroll_group(), list);
     }
     if controls {
-        w.semantics(help, Semantics { role: Role::Label, name: Some("Overview help".into()), ..Default::default() });
-        w.semantics(list, Semantics { role: Role::List, name: Some(look::tr(look::Tr::Workspaces).into()), ..Default::default() });
+        w.semantics(
+            help,
+            Semantics {
+                role: Role::Label,
+                name: Some("Overview help".into()),
+                ..Default::default()
+            },
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some(look::tr(look::Tr::Workspaces).into()),
+                ..Default::default()
+            },
+        );
     }
     let (m, s) = (model.clone(), st.clone());
     w.effect(move |w| {
@@ -472,10 +662,30 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         if !controls {
             for r in &rows {
                 let card = w.node(list, NodeKind::Box, card_layout(), Visual::NONE);
-                let t = w.label(card, title_layout(), look::text(look::BODY, 0), &card_title(r));
-                // The same border as Overview's own row, drawn in no colour: the layouts agree.
-                w.set_visual(t, Visual { border_colour: 0, ..TITLE_VISUAL });
-                let pv = w.node(card, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), Visual { fill: CANVAS, ..Visual::NONE });
+                let t = w.label(
+                    card,
+                    title_layout(),
+                    look::text(look::BODY, 0),
+                    &card_title(r),
+                );
+                w.set_visual(
+                    t,
+                    Visual {
+                        border_colour: 0,
+                        ..TITLE_VISUAL
+                    },
+                );
+                let pv = w.node(
+                    card,
+                    NodeKind::Box,
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(PREVIEW_H)),
+                    Visual {
+                        fill: CANVAS,
+                        ..Visual::NONE
+                    },
+                );
                 if let Some(sp) = spaces.iter().find(|sp| sp.workspace == r.id) {
                     w.preview(pv, r.id, Some(sp.stage));
                 }
@@ -483,7 +693,6 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             return;
         }
         let items = w.get(m.overview_items);
-        // The preview's width as laid out: the column's, at most a card's.
         let width = (w.item_size(s.item.get())[0] - 2.0 * PAD).clamp(1.0, CARD_W);
         let mut stops: Vec<Vec<NodeIdx>> = Vec::with_capacity(rows.len());
         let mut previews: Vec<(u32, NodeIdx)> = Vec::with_capacity(rows.len());
@@ -491,66 +700,137 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         let mut moved_focus = None;
         for r in &rows {
             let card = w.node(list, NodeKind::Box, card_layout(), Visual::NONE);
-            w.semantics(card, Semantics { role: Role::ListItem, ..Default::default() });
+            w.semantics(
+                card,
+                Semantics {
+                    role: Role::ListItem,
+                    ..Default::default()
+                },
+            );
             let (mm, id, ss) = (m.clone(), r.id, s.clone());
             let t = card_title(r);
             let tb = w.label(card, title_layout(), look::text(look::BODY, INK), &t);
             w.set_visual(tb, TITLE_VISUAL);
             look::make_button(w, tb, Some(t.as_str().into()), move |w| {
-                mm.push(Op::OpenWorkspace { workspace: id, item: None });
+                mm.push(Op::OpenWorkspace {
+                    workspace: id,
+                    item: None,
+                });
                 close(w, &ss);
             });
             let mut card_stops = vec![tb];
-            // The preview's box: the Stage draws the workspace under it (in the backdrop), the
-            // items' buttons over it.
             let space = spaces.iter().find(|sp| sp.workspace == r.id);
             let live = space.is_some();
-            let preview = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), Visual::NONE);
-            // Its outline on a frame of its own under the buttons: a border takes room in its box,
-            // and the buttons must lie where the Stage draws the items.
-            let frame = w.node(preview, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), preview_visual(s.target.get() == Some(r.id)));
+            let preview = w.node(
+                card,
+                NodeKind::Box,
+                LayoutStyle {
+                    dir: Dir::Free,
+                    ..LayoutStyle::default()
+                }
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(PREVIEW_H)),
+                Visual::NONE,
+            );
+            let frame = w.node(
+                preview,
+                NodeKind::Box,
+                LayoutStyle {
+                    dir: Dir::Free,
+                    ..LayoutStyle::default()
+                }
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+                preview_visual(s.target.get() == Some(r.id)),
+            );
             previews.push((r.id, frame));
             let fitted = space.and_then(OverviewSpace::fitted);
             let mut its: Vec<(OverviewItem, [f32; 4])> = items
                 .iter()
                 .filter(|(ws, _)| *ws == r.id)
                 .map(|(_, i)| {
-                    let world = space.and_then(|sp| sp.boxes.iter().find(|(it, _)| *it == i.item)).map(|(_, b)| *b);
+                    let world = space
+                        .and_then(|sp| sp.boxes.iter().find(|(it, _)| *it == i.item))
+                        .map(|(_, b)| *b);
                     let rect = match (fitted, world) {
                         (Some(c), Some(b)) => fit(c, [width, PREVIEW_H], b),
-                        _ => [i.rect[0] * width, i.rect[1] * PREVIEW_H, i.rect[2] * width, i.rect[3] * PREVIEW_H],
+                        _ => [
+                            i.rect[0] * width,
+                            i.rect[1] * PREVIEW_H,
+                            i.rect[2] * width,
+                            i.rect[3] * PREVIEW_H,
+                        ],
                     };
                     (i.clone(), rect)
                 })
                 .collect();
-            its.sort_by(|(_, a), (_, b)| (a[0] + a[2] * 0.5).total_cmp(&(b[0] + b[2] * 0.5)).then((a[1] + a[3] * 0.5).total_cmp(&(b[1] + b[3] * 0.5))));
+            its.sort_by(|(_, a), (_, b)| {
+                (a[0] + a[2] * 0.5)
+                    .total_cmp(&(b[0] + b[2] * 0.5))
+                    .then((a[1] + a[3] * 0.5).total_cmp(&(b[1] + b[3] * 0.5)))
+            });
             for (it, rect) in its {
-                // Transparent over the live preview, its border above it (OV17): the old item
-                // button's Sand border, the accent's 2 px for the focused item.
                 let fill = if live { 0 } else { look::SURFACE };
-                let rest = Visual { fill, border: if it.focused { 2.0 } else { 1.0 }, border_colour: if it.focused { ACCENT } else { look::SAND_EDGE }, ..Visual::NONE };
-                let b = w.node(preview, NodeKind::Box, LayoutStyle { free_pos: [rect[0], rect[1]], ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0)) }, rest);
-                // Under the pointer: tinted over the preview, its border the accent's.
-                look::hover_visual(w, b, rest, Visual { fill: if live { look::HOVER_TINT } else { fill }, border: 2.0, border_colour: ACCENT, ..Visual::NONE });
+                let rest = Visual {
+                    fill,
+                    border: if it.focused { 2.0 } else { 1.0 },
+                    border_colour: if it.focused { ACCENT } else { look::SAND_EDGE },
+                    ..Visual::NONE
+                };
+                let b = w.node(
+                    preview,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        free_pos: [rect[0], rect[1]],
+                        ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0))
+                    },
+                    rest,
+                );
+                look::hover_visual(
+                    w,
+                    b,
+                    rest,
+                    Visual {
+                        fill: if live { look::HOVER_TINT } else { fill },
+                        border: 2.0,
+                        border_colour: ACCENT,
+                        ..Visual::NONE
+                    },
+                );
                 if live {
-                    // The preview shows the item; its name is the button's tooltip (OV15).
                     look::tip(w, b, &it.name, false);
                 } else {
-                    w.label(b, LayoutStyle::default().pad(2.0), look::text(look::SMALL, INK), &it.name);
+                    w.label(
+                        b,
+                        LayoutStyle::default().pad(2.0),
+                        look::text(look::SMALL, INK),
+                        &it.name,
+                    );
                 }
                 let (mm, ss, target) = (m.clone(), s.clone(), it.item);
                 look::make_button(w, b, Some(it.name.clone()), move |w| {
-                    mm.push(Op::OpenWorkspace { workspace: id, item: Some(target) });
+                    mm.push(Op::OpenWorkspace {
+                        workspace: id,
+                        item: Some(target),
+                    });
                     close(w, &ss);
                 });
-                // Dragged onto another card's preview, the item moves to that workspace (OV24–OV32,
-                // stage DS-81): the Stage takes the drag; the floating card follows the pointer.
                 let (s2, s3, m3, name) = (s.clone(), s.clone(), m.clone(), it.name.clone());
-                w.preview_drag(b, Rc::new(move |w: &mut World, _| Some(PreviewDragStart { carry: target, follower: Some(drag_card(w, &s2)) })), Some(Rc::new(move |w: &mut World, _, ev| drag_heard(w, &s3, &m3, &name, ev))));
+                w.preview_drag(
+                    b,
+                    Rc::new(move |w: &mut World, _| {
+                        Some(PreviewDragStart {
+                            carry: target,
+                            follower: Some(drag_card(w, &s2)),
+                        })
+                    }),
+                    Some(Rc::new(move |w: &mut World, _, ev| {
+                        drag_heard(w, &s3, &m3, &name, ev)
+                    })),
+                );
                 if r.active && it.focused {
                     first_focus = Some(b);
                 }
-                // The item a drag moved here takes the keyboard (OV29).
                 if s.moved.get() == Some((it.item, id)) {
                     s.moved.set(None);
                     moved_focus = Some(b);
@@ -565,8 +845,6 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         *s.stops.borrow_mut() = stops.clone();
         *s.previews.borrow_mut() = previews;
         let first_focus = moved_focus.or(first_focus);
-        // The arrows move between titles and along a card (OV19), the list following; Escape
-        // closes (OV5).
         for (ci, card) in stops.iter().enumerate() {
             for (k, &n) in card.iter().enumerate() {
                 let s2 = s.clone();
@@ -592,7 +870,6 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
                 });
             }
         }
-        // The old Overview outlined its focused button however it had the focus.
         for &n in stops.iter().flatten() {
             w.rows.handlers.entry(n).or_default().focus_ring = true;
         }
@@ -608,7 +885,11 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
 /// A card's title (OV11): "N · Name", " · Current" for the active workspace.
 fn card_title(r: &crate::model::WorkspaceRow) -> String {
     let num = r.number.map_or_else(|| "·".to_string(), |n| n.to_string());
-    format!("{num} · {}{}", r.name, if r.active { " · Current" } else { "" })
+    format!(
+        "{num} · {}{}",
+        r.name,
+        if r.active { " · Current" } else { "" }
+    )
 }
 
 #[cfg(test)]
@@ -617,15 +898,22 @@ mod tests {
 
     #[test]
     fn a_box_lies_where_the_stage_fits_the_workspace() {
-        // 2,000 × 1,000 units into 900 × 180: the height limits, 0.162 px a unit (0.18 less 10 %).
         let c = [0.0, 0.0, 2000.0, 1000.0];
         let r = fit(c, [900.0, 180.0], [0.0, 0.0, 1000.0, 1000.0]);
         let close = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
         assert!(close(r, [450.0 - 162.0, 9.0, 162.0, 162.0]), "{r:?}");
-        // A single small item: the camera's greatest zoom (3) holds.
-        let r = fit([0.0, 0.0, 10.0, 10.0], [900.0, 180.0], [0.0, 0.0, 10.0, 10.0]);
+        let r = fit(
+            [0.0, 0.0, 10.0, 10.0],
+            [900.0, 180.0],
+            [0.0, 0.0, 10.0, 10.0],
+        );
         assert!(close(r, [435.0, 75.0, 30.0, 30.0]), "{r:?}");
-        let sp = OverviewSpace { workspace: 1, stage: 2, content: None, boxes: vec![(1, [0.0, 0.0, 10.0, 10.0]), (2, [20.0, -5.0, 30.0, 5.0])] };
+        let sp = OverviewSpace {
+            workspace: 1,
+            stage: 2,
+            content: None,
+            boxes: vec![(1, [0.0, 0.0, 10.0, 10.0]), (2, [20.0, -5.0, 30.0, 5.0])],
+        };
         assert_eq!(sp.fitted(), Some([0.0, -5.0, 30.0, 10.0]));
     }
 }

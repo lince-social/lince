@@ -77,7 +77,6 @@ fn filter_uncovered(query: &mut QueryBuilder<Sqlite>, theirs: &[VectorEntry]) {
         return;
     }
     if theirs.len() > 64 {
-        // A materialized lookup avoids SQLite's expression-depth limit for large vectors.
         let held: std::collections::BTreeMap<_, _> =
             theirs
                 .iter()

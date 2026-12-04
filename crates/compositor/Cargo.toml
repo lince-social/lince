@@ -21,14 +21,14 @@ required-features = ["demo"]
 [[bin]]
 name = "pacing-probe"
 path = "src/bin/pacing-probe.rs"
-required-features = ["demo"]
+required-features = ["demo", "measure"]
 
 # Takes the pointer as a game does (lock or confinement, relative motion) and reports what it got:
 # game input end to end, nested (HANDOFF §7).
 [[bin]]
 name = "lock-probe"
 path = "src/bin/lock-probe.rs"
-required-features = ["demo"]
+required-features = ["demo", "measure"]
 
 # Moves the pointer of a nested compositor through zwlr_virtual_pointer_v1, so checks need neither
 # a real device nor the desktop's own pointer.
@@ -38,6 +38,7 @@ path = "src/bin/virtual-pointer.rs"
 required-features = ["demo"]
 
 [features]
+measure = []
 default = []
 demo = ["dep:wayland-client", "dep:wayland-protocols", "dep:wayland-protocols-wlr"]
 

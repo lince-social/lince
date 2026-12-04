@@ -28,16 +28,18 @@ pub mod world;
 
 /// The dynamics vocabulary of `lince-wire`, for convenience.
 pub use lince_wire::{
-    AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change, Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge,
-    Force, ForceKind, ForceLaw, GraphLayout, GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row,
-    Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings, body_flags,
+    AreaChange, AreaId, AreaRules, AreaSpec, Axis, BatchId, BodyChange, BodyKind, BodySpec, Change,
+    Conflict, DT, Decimal, DynCmd, DynContentEvent, DynEvent, Edge, Force, ForceKind, ForceLaw,
+    GraphLayout, GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot,
+    QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, TICK_HZ, TICK_NS, Vel,
+    WorldId, WorldSettings, body_flags,
 };
-pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 pub use statics::{StaticId, StaticShape};
+pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 pub use world::{BatchReport, Outbox, Restart, StepStats, Tuning, World, WorldCmd};
 
+#[cfg(feature = "f32")]
+pub use rapier3d as rapier;
 /// The physics engine, for tools that inspect it.
 #[cfg(not(feature = "f32"))]
 pub use rapier3d_f64 as rapier;
-#[cfg(feature = "f32")]
-pub use rapier3d as rapier;

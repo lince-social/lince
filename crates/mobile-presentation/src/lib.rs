@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod transfers, mod map_navigation, mod map_view.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 //! The mobile app's presentation: Bevy UI primitives, theme and presentation models
 //! (`crates/mobile`). The desktop interface is `lince-interface` (`crates/interface`).

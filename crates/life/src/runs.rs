@@ -38,17 +38,24 @@ pub struct Ask {
     pub follow: bool,
 }
 
-// A form is plain JSON without floats that are not numbers, so equality is total.
 impl Eq for Ask {}
 
 impl Ask {
     pub fn new(what: &str, form: J) -> Ask {
-        Ask { what: what.into(), form, follow: false }
+        Ask {
+            what: what.into(),
+            form,
+            follow: false,
+        }
     }
 
     /// The same question, answered again as the Cell's data changes.
     pub fn following(what: &str, form: J) -> Ask {
-        Ask { what: what.into(), form, follow: true }
+        Ask {
+            what: what.into(),
+            form,
+            follow: true,
+        }
     }
 }
 
@@ -119,16 +126,32 @@ pub enum SimStop {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SimValue {
     /// A quantity as the Cell writes it; none: unavailable.
-    Quantity { name: Arc<str>, value: Option<Arc<str>> },
+    Quantity {
+        name: Arc<str>,
+        value: Option<Arc<str>>,
+    },
     /// A Transfer's state; `levels`: each Person's agreement level.
-    Transfer { name: Arc<str>, revision: i64, active: bool, published: bool, ready: bool, levels: Vec<(Arc<str>, i64)> },
+    Transfer {
+        name: Arc<str>,
+        revision: i64,
+        active: bool,
+        published: bool,
+        ready: bool,
+        levels: Vec<(Arc<str>, i64)>,
+    },
 }
 
 /// What shows a restriction broken (K92).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SimWitness {
-    Quantity { record: Arc<str>, expected: Arc<str>, found: Arc<str> },
-    RefusedRule { rule: Arc<str> },
+    Quantity {
+        record: Arc<str>,
+        expected: Arc<str>,
+        found: Arc<str>,
+    },
+    RefusedRule {
+        rule: Arc<str>,
+    },
     Other,
 }
 
@@ -189,13 +212,23 @@ impl LifeRun {
                     .iter()
                     .map(|p| json!({ "rule": p.rule, "revision": p.revision, "name": &*p.name, "slug": &*p.slug, "condition": &*p.condition, "threshold": &*p.threshold, "consequence": &*p.consequence }))
                     .collect();
-                let inputs: J = serde_json::from_str(&r.inputs).unwrap_or_else(|_| J::Array(Vec::new()));
-                let copied: J = r.copied.as_deref().and_then(|c| serde_json::from_str(c).ok()).unwrap_or(J::Null);
+                let inputs: J =
+                    serde_json::from_str(&r.inputs).unwrap_or_else(|_| J::Array(Vec::new()));
+                let copied: J = r
+                    .copied
+                    .as_deref()
+                    .and_then(|c| serde_json::from_str(c).ok())
+                    .unwrap_or(J::Null);
                 let records: Vec<&str> = r.records.iter().map(|x| &**x).collect();
                 json!({ "life": "simulate", "proposals": proposals, "span_ms": r.span_ms, "evaluations": r.evaluations, "wall_ms": r.wall_ms, "records": records, "inputs": inputs, "saved_checks": r.saved_checks.as_deref(), "copied": copied }).to_string()
             }
-            LifeRun::Reading { source } => json!({ "life": "reading", "source": &**source }).to_string(),
-            LifeRun::Ask(a) => json!({ "life": "ask", "what": &*a.what, "form": &a.form, "follow": a.follow }).to_string(),
+            LifeRun::Reading { source } => {
+                json!({ "life": "reading", "source": &**source }).to_string()
+            }
+            LifeRun::Ask(a) => {
+                json!({ "life": "ask", "what": &*a.what, "form": &a.form, "follow": a.follow })
+                    .to_string()
+            }
         }
     }
 
@@ -204,8 +237,14 @@ impl LifeRun {
         let v: J = serde_json::from_str(spec).ok()?;
         let text = |o: &J, k: &str| o.get(k).and_then(J::as_str).map(Arc::<str>::from);
         match v.get("life")?.as_str()? {
-            "reading" => Some(LifeRun::Reading { source: text(&v, "source")? }),
-            "ask" => Some(LifeRun::Ask(Ask { what: text(&v, "what")?, form: v.get("form").filter(|f| f.is_object())?.clone(), follow: v.get("follow").and_then(J::as_bool).unwrap_or(false) })),
+            "reading" => Some(LifeRun::Reading {
+                source: text(&v, "source")?,
+            }),
+            "ask" => Some(LifeRun::Ask(Ask {
+                what: text(&v, "what")?,
+                form: v.get("form").filter(|f| f.is_object())?.clone(),
+                follow: v.get("follow").and_then(J::as_bool).unwrap_or(false),
+            })),
             "simulate" => {
                 let proposals = v
                     .get("proposals")?
@@ -223,7 +262,12 @@ impl LifeRun {
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
-                let records = v.get("records")?.as_array()?.iter().map(|r| r.as_str().map(Arc::<str>::from)).collect::<Option<Vec<_>>>()?;
+                let records = v
+                    .get("records")?
+                    .as_array()?
+                    .iter()
+                    .map(|r| r.as_str().map(Arc::<str>::from))
+                    .collect::<Option<Vec<_>>>()?;
                 Some(LifeRun::Simulate(SimRequest {
                     proposals,
                     span_ms: v.get("span_ms")?.as_u64()?,
@@ -232,7 +276,10 @@ impl LifeRun {
                     records,
                     inputs: v.get("inputs").filter(|i| i.is_array())?.to_string().into(),
                     saved_checks: text(&v, "saved_checks"),
-                    copied: v.get("copied").filter(|c| c.is_object()).map(|c| c.to_string().into()),
+                    copied: v
+                        .get("copied")
+                        .filter(|c| c.is_object())
+                        .map(|c| c.to_string().into()),
                 }))
             }
             _ => None,
@@ -268,7 +315,11 @@ mod tests {
         for r in all {
             assert_eq!(LifeRun::parse(&r.spec()), Some(r.clone()), "{}", r.spec());
         }
-        assert_eq!(LifeRun::parse(r#"{"life":"timer","running":true}"#), None, "an action is not a run");
+        assert_eq!(
+            LifeRun::parse(r#"{"life":"timer","running":true}"#),
+            None,
+            "an action is not a run"
+        );
         assert_eq!(LifeRun::parse(r#"{"boards":"search"}"#), None);
         assert_eq!(LifeRun::parse("not json"), None);
     }

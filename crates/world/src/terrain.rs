@@ -84,7 +84,16 @@ impl std::fmt::Debug for Effect {
 impl Effect {
     /// A preset effect with the product's default falloff.
     pub fn preset(preset: Preset, centre: [f64; 2], amplitude: f64, extent: [f64; 2]) -> Effect {
-        Effect { centre, rotation: 0.0, preset, amplitude, extent, falloff: 3.0, formula: None, enabled: true }
+        Effect {
+            centre,
+            rotation: 0.0,
+            preset,
+            amplitude,
+            extent,
+            falloff: 3.0,
+            formula: None,
+            enabled: true,
+        }
     }
 
     /// The radius of the disk outside which the effect is zero.
@@ -116,7 +125,11 @@ impl Effect {
             Preset::Formula => self.formula.as_ref().map_or(0.0, |f| f(u, v)),
         };
         let h = self.amplitude * f * (1.0 - r2).powf(self.falloff);
-        if h.is_finite() { h.clamp(-1.0e6, 1.0e6) } else { 0.0 }
+        if h.is_finite() {
+            h.clamp(-1.0e6, 1.0e6)
+        } else {
+            0.0
+        }
     }
 }
 
@@ -143,7 +156,11 @@ impl Field {
     /// first.
     pub fn tiles(&self) -> Vec<(i32, i32)> {
         let mut set = std::collections::BTreeSet::new();
-        for e in self.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0) {
+        for e in self
+            .effects
+            .iter()
+            .filter(|e| e.enabled && e.amplitude != 0.0)
+        {
             if !effect_tiles(e, &mut set) {
                 break;
             }
@@ -156,15 +173,32 @@ impl Field {
 /// the effects that reach it (a preset's shape stays within its amplitude; a formula's height is
 /// only clamped, so it counts 100,000), at most 100,000.
 fn height_bounds(field: &Field, keys: &[(i32, i32)]) -> Vec<f64> {
-    let live: Vec<&Effect> = field.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0).collect();
+    let live: Vec<&Effect> = field
+        .effects
+        .iter()
+        .filter(|e| e.enabled && e.amplitude != 0.0)
+        .collect();
     keys.iter()
         .map(|&(tx, ty)| {
             let (ax, ay) = (tx as f64 * TILE_SIZE, ty as f64 * TILE_SIZE);
             let reaches = |e: &&&Effect| {
-                let (nx, ny) = (e.centre[0].clamp(ax, ax + TILE_SIZE), e.centre[1].clamp(ay, ay + TILE_SIZE));
+                let (nx, ny) = (
+                    e.centre[0].clamp(ax, ax + TILE_SIZE),
+                    e.centre[1].clamp(ay, ay + TILE_SIZE),
+                );
                 (nx - e.centre[0]).powi(2) + (ny - e.centre[1]).powi(2) < e.reach().powi(2)
             };
-            live.iter().filter(reaches).map(|e| if e.preset == Preset::Formula { 1.0e5 } else { e.amplitude.abs() }).sum::<f64>().min(1.0e5)
+            live.iter()
+                .filter(reaches)
+                .map(|e| {
+                    if e.preset == Preset::Formula {
+                        1.0e5
+                    } else {
+                        e.amplitude.abs()
+                    }
+                })
+                .sum::<f64>()
+                .min(1.0e5)
         })
         .collect()
 }
@@ -172,11 +206,16 @@ fn height_bounds(field: &Field, keys: &[(i32, i32)]) -> Vec<f64> {
 /// Adds the tiles effect `e` reaches to `set`; `false` once the set holds [`MAX_TILES`].
 fn effect_tiles(e: &Effect, set: &mut std::collections::BTreeSet<(i32, i32)>) -> bool {
     let r = e.reach();
-    let (x0, x1) = (((e.centre[0] - r) / TILE_SIZE).floor() as i32, ((e.centre[0] + r) / TILE_SIZE).floor() as i32);
-    let (y0, y1) = (((e.centre[1] - r) / TILE_SIZE).floor() as i32, ((e.centre[1] + r) / TILE_SIZE).floor() as i32);
+    let (x0, x1) = (
+        ((e.centre[0] - r) / TILE_SIZE).floor() as i32,
+        ((e.centre[0] + r) / TILE_SIZE).floor() as i32,
+    );
+    let (y0, y1) = (
+        ((e.centre[1] - r) / TILE_SIZE).floor() as i32,
+        ((e.centre[1] + r) / TILE_SIZE).floor() as i32,
+    );
     for ty in y0..=y1 {
         for tx in x0..=x1 {
-            // The tile's nearest point to the centre must lie inside the disk.
             let (ax, ay) = (tx as f64 * TILE_SIZE, ty as f64 * TILE_SIZE);
             let nx = e.centre[0].clamp(ax, ax + TILE_SIZE);
             let ny = e.centre[1].clamp(ay, ay + TILE_SIZE);
@@ -198,14 +237,27 @@ fn same_effect(a: &Effect, b: &Effect) -> bool {
         (Some(f), Some(g)) => Arc::ptr_eq(f, g),
         _ => false,
     };
-    formula && a.centre == b.centre && a.rotation == b.rotation && a.preset == b.preset && a.amplitude == b.amplitude && a.extent == b.extent && a.falloff == b.falloff && a.enabled == b.enabled
+    formula
+        && a.centre == b.centre
+        && a.rotation == b.rotation
+        && a.preset == b.preset
+        && a.amplitude == b.amplitude
+        && a.extent == b.extent
+        && a.falloff == b.falloff
+        && a.enabled == b.enabled
 }
 
 /// The tiles whose heights may differ between fields `old` and `new` (W-69): those an effect that
 /// is in one and not the other reaches — at its old place and at its new — the effects compared as
 /// multisets, so their order does not matter.
 pub fn changed_tiles(old: &Field, new: &Field) -> std::collections::BTreeSet<(i32, i32)> {
-    let live = |f: &Field| f.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0).cloned().collect::<Vec<Effect>>();
+    let live = |f: &Field| {
+        f.effects
+            .iter()
+            .filter(|e| e.enabled && e.amplitude != 0.0)
+            .cloned()
+            .collect::<Vec<Effect>>()
+    };
     let (old, mut new) = (live(old), live(new));
     let mut changed = Vec::new();
     for e in old {
@@ -283,7 +335,6 @@ pub fn tile_heights(field: &Field, key: (i32, i32)) -> Arc<[f32]> {
 /// that share an edge have identical edge vertices.
 pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
     let o = tile_origin(key);
-    // One sample of border on every side, for normals.
     let b = GRID + 2;
     let mut ext = vec![0.0f64; b * b];
     for j in 0..b {
@@ -307,7 +358,12 @@ pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
             lo = lo.min(hf);
             hi = hi.max(hf);
             let pos = [(i as f64 * STEP) as f32, (j as f64 * STEP) as f32, hf];
-            vertices.push(Vertex { pos, normal: oct_encode(n), uv: [i as f32 / QUADS as f32, j as f32 / QUADS as f32], colour: pack_rgba8([1.0; 4]) });
+            vertices.push(Vertex {
+                pos,
+                normal: oct_encode(n),
+                uv: [i as f32 / QUADS as f32, j as f32 / QUADS as f32],
+                colour: pack_rgba8([1.0; 4]),
+            });
         }
     }
     let mut errors = [0.0f32; LEVELS];
@@ -321,7 +377,8 @@ pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
                 let fx = (i - i0) as f32 / s as f32;
                 let fy = (j - j0) as f32 / s as f32;
                 let h = |a: usize, c: usize| heights[c * GRID + a];
-                let interp = (h(i0, j0) * (1.0 - fx) + h(i1, j0) * fx) * (1.0 - fy) + (h(i0, j1) * (1.0 - fx) + h(i1, j1) * fx) * fy;
+                let interp = (h(i0, j0) * (1.0 - fx) + h(i1, j0) * fx) * (1.0 - fy)
+                    + (h(i0, j1) * (1.0 - fx) + h(i1, j1) * fx) * fy;
                 worst = worst.max((interp - heights[j * GRID + i]).abs());
             }
         }
@@ -330,7 +387,14 @@ pub fn build_tile(field: &Field, key: (i32, i32)) -> Tile {
     if lo > hi {
         (lo, hi) = (0.0, 0.0);
     }
-    Tile { key, heights: heights.into(), min: lo, max: hi, vertices, errors }
+    Tile {
+        key,
+        heights: heights.into(),
+        min: lo,
+        max: hi,
+        vertices,
+        errors,
+    }
 }
 
 /// Triangles of a level (the same for every edge mask).
@@ -357,7 +421,13 @@ pub const STITCHED_INDICES_MAX: usize = {
 /// that edge meets a coarser neighbour), a triangle list over the 65 × 65 grid with front faces
 /// up by the winding rule.
 pub fn stitched_index_sets() -> Vec<Vec<Vec<u32>>> {
-    (0..LEVELS).map(|level| (0..16u8).map(|mask| index_set(level, if level + 1 < LEVELS { mask } else { 0 })).collect()).collect()
+    (0..LEVELS)
+        .map(|level| {
+            (0..16u8)
+                .map(|mask| index_set(level, if level + 1 < LEVELS { mask } else { 0 }))
+                .collect()
+        })
+        .collect()
 }
 
 /// The shared index sets of [`stitched_index_sets`], built once per process and shared by every
@@ -365,7 +435,16 @@ pub fn stitched_index_sets() -> Vec<Vec<Vec<u32>>> {
 /// copied on the Stage thread (1–1.5 ms). The tile jobs build them first, on their worker.
 pub fn stitched_index_sets_shared() -> &'static [[Arc<Vec<u32>>; 16]; LEVELS] {
     static SETS: std::sync::OnceLock<[[Arc<Vec<u32>>; 16]; LEVELS]> = std::sync::OnceLock::new();
-    SETS.get_or_init(|| std::array::from_fn(|level| std::array::from_fn(|mask| Arc::new(index_set(level, if level + 1 < LEVELS { mask as u8 } else { 0 })))))
+    SETS.get_or_init(|| {
+        std::array::from_fn(|level| {
+            std::array::from_fn(|mask| {
+                Arc::new(index_set(
+                    level,
+                    if level + 1 < LEVELS { mask as u8 } else { 0 },
+                ))
+            })
+        })
+    })
 }
 
 fn index_set(level: usize, mask: u8) -> Vec<u32> {
@@ -374,8 +453,8 @@ fn index_set(level: usize, mask: u8) -> Vec<u32> {
     let idx = |i: usize, j: usize| (j * GRID + i) as u32;
     let mut out = Vec::with_capacity(6 * q * q);
     let tri = |a: (usize, usize), b: (usize, usize), c: (usize, usize), out: &mut Vec<u32>| {
-        // Wind so that (b − a) × (c − a) points up (+z) with x east and y south.
-        let cross = (b.0 as i64 - a.0 as i64) * (c.1 as i64 - a.1 as i64) - (b.1 as i64 - a.1 as i64) * (c.0 as i64 - a.0 as i64);
+        let cross = (b.0 as i64 - a.0 as i64) * (c.1 as i64 - a.1 as i64)
+            - (b.1 as i64 - a.1 as i64) * (c.0 as i64 - a.0 as i64);
         if cross == 0 {
             return;
         }
@@ -386,7 +465,6 @@ fn index_set(level: usize, mask: u8) -> Vec<u32> {
         }
     };
     if q <= 2 {
-        // Too small for a ring: plain quads (stitching needs at least three quads a side).
         for qj in 0..q {
             for qi in 0..q {
                 let (i, j) = (qi * s, qj * s);
@@ -396,7 +474,6 @@ fn index_set(level: usize, mask: u8) -> Vec<u32> {
         }
         return out;
     }
-    // Interior: plain quads inside the outer ring.
     for qj in 1..q - 1 {
         for qi in 1..q - 1 {
             let (i, j) = (qi * s, qj * s);
@@ -404,17 +481,13 @@ fn index_set(level: usize, mask: u8) -> Vec<u32> {
             tri((i, j), (i + s, j + s), (i, j + s), &mut out);
         }
     }
-    // The ring, one edge at a time: zip the outer line (every vertex of this level, or every
-    // other one where the neighbour is coarser) with the inner line one step in.
     let n = QUADS;
-    // (outer start, outer direction, inner offset) for north, east, south, west, walking
-    // clockwise on the map (x east, y south).
     type Edge = ((usize, usize), (i64, i64), (i64, i64));
     let edges: [Edge; 4] = [
-        ((0, 0), (1, 0), (0, 1)),   // north: y = 0, x increasing; inner is +y
-        ((n, 0), (0, 1), (-1, 0)),  // east: x = n, y increasing; inner is −x
-        ((n, n), (-1, 0), (0, -1)), // south: y = n, x decreasing; inner is −y
-        ((0, n), (0, -1), (1, 0)),  // west: x = 0, y decreasing; inner is +x
+        ((0, 0), (1, 0), (0, 1)),
+        ((n, 0), (0, 1), (-1, 0)),
+        ((n, n), (-1, 0), (0, -1)),
+        ((0, n), (0, -1), (1, 0)),
     ];
     for (e, (start, dir, inward)) in edges.iter().enumerate() {
         let stride = if mask & (1 << e) != 0 { 2 * s } else { s };
@@ -435,18 +508,26 @@ fn index_set(level: usize, mask: u8) -> Vec<u32> {
                 outer[a + 1] <= inner[b + 1]
             };
             if advance_outer {
-                tri(at(outer[a], 0), at(outer[a + 1], 0), at(inner[b], s), &mut out);
+                tri(
+                    at(outer[a], 0),
+                    at(outer[a + 1], 0),
+                    at(inner[b], s),
+                    &mut out,
+                );
                 a += 1;
             } else {
-                tri(at(outer[a], 0), at(inner[b + 1], s), at(inner[b], s), &mut out);
+                tri(
+                    at(outer[a], 0),
+                    at(inner[b + 1], s),
+                    at(inner[b], s),
+                    &mut out,
+                );
                 b += 1;
             }
         }
     }
     out
 }
-
-// ── demand and residency ───────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
 struct Resident {
@@ -481,7 +562,16 @@ impl Terrain {
     pub fn new(field: Field, material: u16) -> Terrain {
         let candidates = field.tiles();
         let bounds = height_bounds(&field, &candidates);
-        Terrain { field, candidates, bounds, resident: HashMap::new(), version: 1, material, changed_at: HashMap::new(), loose_bounds: false }
+        Terrain {
+            field,
+            candidates,
+            bounds,
+            resident: HashMap::new(),
+            version: 1,
+            material,
+            changed_at: HashMap::new(),
+            loose_bounds: false,
+        }
     }
 
     /// Replaces the field (W-69). Only the tiles an effect that changed reaches — added, removed or
@@ -489,7 +579,13 @@ impl Terrain {
     /// land ([`Terrain::demand_view`] asks for them again, [`Terrain::replace`] swaps them in).
     /// Tiles no effect reaches any more go at once (released at frame `serial`). Returns how many
     /// resident tiles became stale.
-    pub fn set_field(&mut self, field: Field, world: &mut World, meshes: &mut Meshes, serial: u64) -> usize {
+    pub fn set_field(
+        &mut self,
+        field: Field,
+        world: &mut World,
+        meshes: &mut Meshes,
+        serial: u64,
+    ) -> usize {
         let reached = changed_tiles(&self.field, &field);
         self.candidates = field.tiles();
         self.bounds = height_bounds(&field, &self.candidates);
@@ -498,13 +594,22 @@ impl Terrain {
         for &k in &reached {
             self.changed_at.insert(k, self.version);
         }
-        let candidates: std::collections::HashSet<(i32, i32)> = self.candidates.iter().copied().collect();
+        let candidates: std::collections::HashSet<(i32, i32)> =
+            self.candidates.iter().copied().collect();
         self.changed_at.retain(|k, _| candidates.contains(k));
-        let gone: Vec<_> = self.resident.keys().filter(|k| !candidates.contains(k)).copied().collect();
+        let gone: Vec<_> = self
+            .resident
+            .keys()
+            .filter(|k| !candidates.contains(k))
+            .copied()
+            .collect();
         for k in gone {
             self.release(k, world, meshes, serial);
         }
-        self.resident.iter().filter(|(k, r)| !self.accepts(**k, r.version)).count()
+        self.resident
+            .iter()
+            .filter(|(k, r)| !self.accepts(**k, r.version))
+            .count()
     }
 
     /// Whether a tile built from field `version` is current for `key`: no effect reaching it has
@@ -515,7 +620,10 @@ impl Terrain {
 
     /// Resident tiles built from a field that has since changed under them (W-69).
     pub fn stale(&self) -> usize {
-        self.resident.iter().filter(|(k, r)| !self.accepts(**k, r.version)).count()
+        self.resident
+            .iter()
+            .filter(|(k, r)| !self.accepts(**k, r.version))
+            .count()
     }
 
     /// Tiles a spatial view's frustum wants at time `now` (seconds) that are not built yet, or are
@@ -525,16 +633,23 @@ impl Terrain {
         let mut missing = Vec::new();
         for (&key, &bound) in self.candidates.iter().zip(&self.bounds) {
             let o = tile_origin(key);
-            // An unbuilt tile by what its effects can reach: a looser box kept every unbuilt tile
-            // in view, so a tile behind the camera was built, released 2 s later and asked for
-            // again, for ever.
             let bound = if self.loose_bounds { 1.0e5 } else { bound };
-            let (lo, hi) = self.resident.get(&key).map_or((-bound, bound), |r| (r.tile.min as f64, r.tile.max as f64));
-            let centre = DVec3::new(o.x + TILE_SIZE * 0.5, o.y + TILE_SIZE * 0.5, (lo + hi) * 0.5);
+            let (lo, hi) = self
+                .resident
+                .get(&key)
+                .map_or((-bound, bound), |r| (r.tile.min as f64, r.tile.max as f64));
+            let centre = DVec3::new(
+                o.x + TILE_SIZE * 0.5,
+                o.y + TILE_SIZE * 0.5,
+                (lo + hi) * 0.5,
+            );
             let half_z = ((hi - lo) * 0.5).min(1.0e5);
             let radius = (2.0 * (TILE_SIZE * 0.5).powi(2) + half_z * half_z).sqrt() as f32;
             if f.sphere((centre - cam.pos).as_vec3(), radius) {
-                let stale = self.resident.get(&key).is_some_and(|r| self.changed_at.get(&key).is_some_and(|&c| c > r.version));
+                let stale = self
+                    .resident
+                    .get(&key)
+                    .is_some_and(|r| self.changed_at.get(&key).is_some_and(|&c| c > r.version));
                 match self.resident.get_mut(&key) {
                     Some(r) => {
                         r.last_demand = now;
@@ -547,7 +662,9 @@ impl Terrain {
             }
         }
         missing.sort_by(|a, b| {
-            let d = |k: &(i32, i32)| (tile_origin(*k) + DVec3::new(256.0, 256.0, 0.0) - cam.pos).length_squared();
+            let d = |k: &(i32, i32)| {
+                (tile_origin(*k) + DVec3::new(256.0, 256.0, 0.0) - cam.pos).length_squared()
+            };
             d(a).total_cmp(&d(b))
         });
         missing
@@ -555,7 +672,10 @@ impl Terrain {
 
     /// A body above `(x, y)` wants the tile under it (`02e` §11.2: also for collision).
     pub fn demand_point(&mut self, x: f64, y: f64, now: f64) -> Option<(i32, i32)> {
-        let key = ((x / TILE_SIZE).floor() as i32, (y / TILE_SIZE).floor() as i32);
+        let key = (
+            (x / TILE_SIZE).floor() as i32,
+            (y / TILE_SIZE).floor() as i32,
+        );
         if !self.candidates.contains(&key) {
             return None;
         }
@@ -570,7 +690,13 @@ impl Terrain {
 
     /// A finished job built from the current field, for a key with no tile yet: the tile enters
     /// the arena and the world.
-    pub fn insert(&mut self, tile: Tile, world: &mut World, meshes: &mut Meshes, now: f64) -> ObjectId {
+    pub fn insert(
+        &mut self,
+        tile: Tile,
+        world: &mut World,
+        meshes: &mut Meshes,
+        now: f64,
+    ) -> ObjectId {
         let version = self.version;
         self.enter(tile, version, world, meshes, now)
     }
@@ -578,9 +704,23 @@ impl Terrain {
     /// A tile built from field `version` lands (W-69): it enters if it is current for its key and
     /// some effect still reaches it, replacing the tile drawn there (released at frame `serial`)
     /// unless that one is as new. Whether it entered.
-    pub fn replace(&mut self, tile: Tile, version: u64, world: &mut World, meshes: &mut Meshes, now: f64, serial: u64) -> bool {
+    pub fn replace(
+        &mut self,
+        tile: Tile,
+        version: u64,
+        world: &mut World,
+        meshes: &mut Meshes,
+        now: f64,
+        serial: u64,
+    ) -> bool {
         let key = tile.key;
-        if !self.accepts(key, version) || !self.candidates.contains(&key) || self.resident.get(&key).is_some_and(|r| r.version >= version) {
+        if !self.accepts(key, version)
+            || !self.candidates.contains(&key)
+            || self
+                .resident
+                .get(&key)
+                .is_some_and(|r| r.version >= version)
+        {
             return false;
         }
         self.release(key, world, meshes, serial);
@@ -588,21 +728,55 @@ impl Terrain {
         true
     }
 
-    fn enter(&mut self, tile: Tile, version: u64, world: &mut World, meshes: &mut Meshes, now: f64) -> ObjectId {
+    fn enter(
+        &mut self,
+        tile: Tile,
+        version: u64,
+        world: &mut World,
+        meshes: &mut Meshes,
+        now: f64,
+    ) -> ObjectId {
         meshes.ensure_terrain_indices();
         let key = tile.key;
-        // The arena holds the tile's own vertices, which the terrain keeps: moved, not copied (W-74).
         let tile = Arc::new(tile);
         let mesh = meshes.add_terrain_shared(Arc::new(TileVertices(tile.clone())), tile.errors);
-        let obj = Object { kind: ObjectKind::Terrain { key }, pose: Pose::at(tile_origin(key)), mesh, material: self.material, tint: u32::MAX, flags: 0, hidden: false };
+        let obj = Object {
+            kind: ObjectKind::Terrain { key },
+            pose: Pose::at(tile_origin(key)),
+            mesh,
+            material: self.material,
+            tint: u32::MAX,
+            flags: 0,
+            hidden: false,
+        };
         let object = world.add(obj, meshes);
-        self.resident.insert(key, Resident { object, mesh, tile, last_demand: now, version });
+        self.resident.insert(
+            key,
+            Resident {
+                object,
+                mesh,
+                tile,
+                last_demand: now,
+                version,
+            },
+        );
         object
     }
 
     /// Releases tiles nobody asked for in [`RELEASE_AFTER_S`].
-    pub fn release_unused(&mut self, now: f64, world: &mut World, meshes: &mut Meshes, serial: u64) -> usize {
-        let old: Vec<_> = self.resident.iter().filter(|(_, r)| now - r.last_demand > RELEASE_AFTER_S).map(|(k, _)| *k).collect();
+    pub fn release_unused(
+        &mut self,
+        now: f64,
+        world: &mut World,
+        meshes: &mut Meshes,
+        serial: u64,
+    ) -> usize {
+        let old: Vec<_> = self
+            .resident
+            .iter()
+            .filter(|(_, r)| now - r.last_demand > RELEASE_AFTER_S)
+            .map(|(k, _)| *k)
+            .collect();
         for k in &old {
             self.release(*k, world, meshes, serial);
         }
@@ -637,7 +811,10 @@ impl Terrain {
 
     /// Height under `(x, y)`: from the built tile if there is one (what is drawn), else the field.
     pub fn height(&self, x: f64, y: f64) -> f64 {
-        let key = ((x / TILE_SIZE).floor() as i32, (y / TILE_SIZE).floor() as i32);
+        let key = (
+            (x / TILE_SIZE).floor() as i32,
+            (y / TILE_SIZE).floor() as i32,
+        );
         match self.resident.get(&key) {
             Some(r) => {
                 let o = tile_origin(key);
@@ -651,7 +828,10 @@ impl Terrain {
     /// parameters (`WorldViewGpu::holes`).
     pub fn holes(&self, cam_pos: DVec3) -> ([u32; HOLE_WORDS], [f32; 4]) {
         let half = HOLE_WINDOW / 2;
-        let ct = ((cam_pos.x / TILE_SIZE).floor() as i32, (cam_pos.y / TILE_SIZE).floor() as i32);
+        let ct = (
+            (cam_pos.x / TILE_SIZE).floor() as i32,
+            (cam_pos.y / TILE_SIZE).floor() as i32,
+        );
         let corner = (ct.0 - half, ct.1 - half);
         let mut bits = [0u32; HOLE_WORDS];
         for key in self.resident.keys() {
@@ -661,8 +841,12 @@ impl Terrain {
                 bits[bit >> 5] |= 1 << (bit & 31);
             }
         }
-        // z: the window's slot, the first; the Stage gives each spatial view its own (DW-24).
-        let params = [(cam_pos.x - corner.0 as f64 * TILE_SIZE) as f32, (cam_pos.y - corner.1 as f64 * TILE_SIZE) as f32, 0.0, TILE_SIZE as f32];
+        let params = [
+            (cam_pos.x - corner.0 as f64 * TILE_SIZE) as f32,
+            (cam_pos.y - corner.1 as f64 * TILE_SIZE) as f32,
+            0.0,
+            TILE_SIZE as f32,
+        ];
         (bits, params)
     }
 }
@@ -674,35 +858,69 @@ mod tests {
     #[test]
     fn effects_follow_the_product_rule() {
         let hill = Effect::preset(Preset::Hill, [0.0, 0.0], 100.0, [500.0, 500.0]);
-        let valley = Effect { preset: Preset::Valley, ..hill.clone() };
-        for p in [[0.0, 0.0], [250.0, 100.0], [499.0, 0.0], [500.0, 0.0], [800.0, 0.0]] {
+        let valley = Effect {
+            preset: Preset::Valley,
+            ..hill.clone()
+        };
+        for p in [
+            [0.0, 0.0],
+            [250.0, 100.0],
+            [499.0, 0.0],
+            [500.0, 0.0],
+            [800.0, 0.0],
+        ] {
             assert_eq!(hill.height(p[0], p[1]) + valley.height(p[0], p[1]), 0.0);
         }
         assert!((hill.height(0.0, 0.0) - 100.0).abs() < 1e-9);
         assert!(hill.height(499.0, 0.0) < 0.001, "smooth at the rim");
         assert_eq!(hill.height(600.0, 0.0), 0.0);
         let ring = Effect::preset(Preset::Ring, [0.0, 0.0], 50.0, [1000.0, 1000.0]);
-        assert!(ring.height(600.0, 0.0) > ring.height(0.0, 0.0), "a ring peaks at r = 0.6");
+        assert!(
+            ring.height(600.0, 0.0) > ring.height(0.0, 0.0),
+            "a ring peaks at r = 0.6"
+        );
         let f: HeightFn = Arc::new(|x, y| (x * 3.0).sin() * y);
-        let formula = Effect { preset: Preset::Formula, formula: Some(f), ..hill.clone() };
+        let formula = Effect {
+            preset: Preset::Formula,
+            formula: Some(f),
+            ..hill.clone()
+        };
         assert!(formula.height(100.0, 200.0).abs() > 0.0);
-        let turned = Effect { rotation: std::f64::consts::FRAC_PI_2, preset: Preset::Slope, ..hill };
-        // A quarter turn maps +y onto the slope's axis.
+        let turned = Effect {
+            rotation: std::f64::consts::FRAC_PI_2,
+            preset: Preset::Slope,
+            ..hill
+        };
         assert!(turned.height(0.0, 200.0) > 0.0 && turned.height(200.0, 0.0).abs() < 1e-9);
     }
 
     #[test]
     fn tiles_cover_exactly_the_reach_of_effects() {
-        let field = Field { effects: vec![Effect::preset(Preset::Hill, [1280.0, 1280.0], 200.0, [1280.0, 1280.0])] };
+        let field = Field {
+            effects: vec![Effect::preset(
+                Preset::Hill,
+                [1280.0, 1280.0],
+                200.0,
+                [1280.0, 1280.0],
+            )],
+        };
         let tiles = field.tiles();
         assert!(tiles.contains(&(2, 2)));
-        assert!(!tiles.contains(&(-1, -1)), "the far corner of (−1, −1) is outside the disk");
-        // Every point with non-zero height lies in a listed tile.
+        assert!(
+            !tiles.contains(&(-1, -1)),
+            "the far corner of (−1, −1) is outside the disk"
+        );
         let mut rng = crate::math::Rng::new(4);
         for _ in 0..5000 {
-            let (x, y) = (rng.range(-500.0, 3100.0) as f64, rng.range(-500.0, 3100.0) as f64);
+            let (x, y) = (
+                rng.range(-500.0, 3100.0) as f64,
+                rng.range(-500.0, 3100.0) as f64,
+            );
             if field.height(x, y) != 0.0 {
-                let key = ((x / TILE_SIZE).floor() as i32, (y / TILE_SIZE).floor() as i32);
+                let key = (
+                    (x / TILE_SIZE).floor() as i32,
+                    (y / TILE_SIZE).floor() as i32,
+                );
                 assert!(tiles.contains(&key), "{x} {y}");
             }
         }
@@ -713,23 +931,38 @@ mod tests {
         let field = Field {
             effects: vec![
                 Effect::preset(Preset::Hill, [512.0, 300.0], 150.0, [700.0, 500.0]),
-                Effect { rotation: 0.4, ..Effect::preset(Preset::Ring, [900.0, 900.0], 80.0, [600.0, 900.0]) },
+                Effect {
+                    rotation: 0.4,
+                    ..Effect::preset(Preset::Ring, [900.0, 900.0], 80.0, [600.0, 900.0])
+                },
             ],
         };
         let a = build_tile(&field, (0, 0));
         let b = build_tile(&field, (1, 0));
         let c = build_tile(&field, (0, 1));
         for j in 0..GRID {
-            assert_eq!(a.heights[j * GRID + QUADS], b.heights[j * GRID], "east edge row {j}");
-            assert_eq!(a.vertices[j * GRID + QUADS].normal, b.vertices[j * GRID].normal);
+            assert_eq!(
+                a.heights[j * GRID + QUADS],
+                b.heights[j * GRID],
+                "east edge row {j}"
+            );
+            assert_eq!(
+                a.vertices[j * GRID + QUADS].normal,
+                b.vertices[j * GRID].normal
+            );
         }
         for i in 0..GRID {
-            assert_eq!(a.heights[QUADS * GRID + i], c.heights[i], "south edge column {i}");
+            assert_eq!(
+                a.heights[QUADS * GRID + i],
+                c.heights[i],
+                "south edge column {i}"
+            );
         }
         assert!(a.errors.windows(2).all(|e| e[0] <= e[1]), "{:?}", a.errors);
         assert!(a.max > a.min);
-        // The interpolated height agrees with the field at grid points.
-        assert!((a.height_at(8.0 * 10.0, 8.0 * 20.0) as f64 - field.height(80.0, 160.0)).abs() < 1e-3);
+        assert!(
+            (a.height_at(8.0 * 10.0, 8.0 * 20.0) as f64 - field.height(80.0, 160.0)).abs() < 1e-3
+        );
     }
 
     /// Every index set covers the tile exactly once (area 64² in grid units), winds up, and a
@@ -742,14 +975,31 @@ mod tests {
                 assert_eq!(list.len() % 3, 0);
                 let mut area = 0i64;
                 for t in list.as_chunks::<3>().0 {
-                    let p: Vec<(i64, i64)> = t.iter().map(|&v| ((v as usize % GRID) as i64, (v as usize / GRID) as i64)).collect();
-                    let cross = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0);
-                    assert!(cross > 0, "level {level} mask {mask}: triangle {p:?} winds down");
+                    let p: Vec<(i64, i64)> = t
+                        .iter()
+                        .map(|&v| ((v as usize % GRID) as i64, (v as usize / GRID) as i64))
+                        .collect();
+                    let cross = (p[1].0 - p[0].0) * (p[2].1 - p[0].1)
+                        - (p[1].1 - p[0].1) * (p[2].0 - p[0].0);
+                    assert!(
+                        cross > 0,
+                        "level {level} mask {mask}: triangle {p:?} winds down"
+                    );
                     area += cross;
                 }
-                assert_eq!(area, 2 * (QUADS * QUADS) as i64, "level {level} mask {mask}");
-                assert_eq!(list.len() as u32 / 3, if level + 1 < LEVELS && mask != 0 { list.len() as u32 / 3 } else { level_triangles(level) });
-                // Vertices on a stitched edge are multiples of the coarser stride.
+                assert_eq!(
+                    area,
+                    2 * (QUADS * QUADS) as i64,
+                    "level {level} mask {mask}"
+                );
+                assert_eq!(
+                    list.len() as u32 / 3,
+                    if level + 1 < LEVELS && mask != 0 {
+                        list.len() as u32 / 3
+                    } else {
+                        level_triangles(level)
+                    }
+                );
                 if level + 1 < LEVELS {
                     let coarse = 2usize << level;
                     for t in list {
@@ -774,11 +1024,19 @@ mod tests {
 
     #[test]
     fn tiles_come_by_demand_and_go_when_unused() {
-        let field = Field { effects: vec![Effect::preset(Preset::Hill, [1280.0, 1280.0], 200.0, [1280.0, 1280.0])] };
+        let field = Field {
+            effects: vec![Effect::preset(
+                Preset::Hill,
+                [1280.0, 1280.0],
+                200.0,
+                [1280.0, 1280.0],
+            )],
+        };
         let mut world = World::new();
         let mut meshes = Meshes::default();
         let mut t = Terrain::new(field, world.ground_material);
-        let cam = Camera::from_yaw_pitch(DVec3::new(1280.0, 4000.0, 600.0), 0.0, -0.2, 1.0, 0.5, 1.6);
+        let cam =
+            Camera::from_yaw_pitch(DVec3::new(1280.0, 4000.0, 600.0), 0.0, -0.2, 1.0, 0.5, 1.6);
         let wanted = t.demand_view(&cam, 0.0);
         assert!(!wanted.is_empty());
         for key in wanted.iter().take(3) {
@@ -787,12 +1045,19 @@ mod tests {
         }
         assert_eq!(t.resident(), 3);
         let again = t.demand_view(&cam, 1.0);
-        assert_eq!(again.len(), wanted.len() - 3, "built tiles are not asked for again");
-        // Holes: the built tiles are holes in the ground plane.
+        assert_eq!(
+            again.len(),
+            wanted.len() - 3,
+            "built tiles are not asked for again"
+        );
         let (bits, params) = t.holes(cam.pos);
         assert_eq!(bits.iter().map(|w| w.count_ones()).sum::<u32>(), 3);
         assert_eq!(params[2], 0.0, "the first slot");
-        assert_eq!(t.release_unused(2.5, &mut world, &mut meshes, 7), 0, "demanded at 1.0");
+        assert_eq!(
+            t.release_unused(2.5, &mut world, &mut meshes, 7),
+            0,
+            "demanded at 1.0"
+        );
         assert_eq!(t.release_unused(3.5, &mut world, &mut meshes, 7), 3);
         assert_eq!(t.resident(), 0);
     }
@@ -801,18 +1066,39 @@ mod tests {
     /// leave it with the tile.
     #[test]
     fn a_tile_s_vertices_are_moved_into_the_arena_not_copied() {
-        let field = Field { effects: vec![Effect::preset(Preset::Hill, [1280.0, 1280.0], 200.0, [1280.0, 1280.0])] };
+        let field = Field {
+            effects: vec![Effect::preset(
+                Preset::Hill,
+                [1280.0, 1280.0],
+                200.0,
+                [1280.0, 1280.0],
+            )],
+        };
         let mut world = World::new();
         let mut meshes = Meshes::default();
         let mut t = Terrain::new(field, world.ground_material);
         let key = t.field.tiles()[0];
         let object = t.insert(build_tile(&t.field, key), &mut world, &mut meshes, 0.0);
         let tile = t.tile(key).expect("resident").clone();
-        let mesh = meshes.get(world.get(object).expect("object").mesh).expect("mesh").clone();
-        let held = meshes.vertices.get(mesh.vertices.start as usize..mesh.vertices.end as usize).expect("in the arena");
-        assert_eq!(held.as_ptr(), tile.vertices.as_ptr(), "the tile's own vertices");
+        let mesh = meshes
+            .get(world.get(object).expect("object").mesh)
+            .expect("mesh")
+            .clone();
+        let held = meshes
+            .vertices
+            .get(mesh.vertices.start as usize..mesh.vertices.end as usize)
+            .expect("in the arena");
+        assert_eq!(
+            held.as_ptr(),
+            tile.vertices.as_ptr(),
+            "the tile's own vertices"
+        );
         assert_eq!(held.len(), GRID * GRID);
-        assert_eq!(Arc::strong_count(&tile), 3, "the terrain, the arena and this test");
+        assert_eq!(
+            Arc::strong_count(&tile),
+            3,
+            "the terrain, the arena and this test"
+        );
         assert_eq!(t.release_unused(10.0, &mut world, &mut meshes, 3), 1);
         meshes.frames_completed(3);
         assert_eq!(Arc::strong_count(&tile), 1, "both let go");
@@ -827,42 +1113,131 @@ mod tests {
         let b = Effect::preset(Preset::Valley, [20_000.0, 256.0], 150.0, [600.0, 600.0]);
         let mut world = World::new();
         let mut meshes = Meshes::default();
-        let mut t = Terrain::new(Field { effects: vec![a.clone(), b.clone()] }, world.ground_material);
+        let mut t = Terrain::new(
+            Field {
+                effects: vec![a.clone(), b.clone()],
+            },
+            world.ground_material,
+        );
         let all = t.field.tiles();
         for &k in &all {
             let tile = build_tile(&t.field, k);
             t.insert(tile, &mut world, &mut meshes, 0.0);
         }
-        let (of_a, of_b) = (Field { effects: vec![a.clone()] }.tiles(), Field { effects: vec![b.clone()] }.tiles());
+        let (of_a, of_b) = (
+            Field {
+                effects: vec![a.clone()],
+            }
+            .tiles(),
+            Field {
+                effects: vec![b.clone()],
+            }
+            .tiles(),
+        );
         assert_eq!(of_a.len() + of_b.len(), all.len());
-        // The same effects in another order change nothing.
-        assert_eq!(t.set_field(Field { effects: vec![b.clone(), a.clone()] }, &mut world, &mut meshes, 1), 0);
-        // The hill grows: its tiles are stale, the valley's are not; nothing is released yet.
-        let higher = Effect { amplitude: 300.0, ..a.clone() };
+        assert_eq!(
+            t.set_field(
+                Field {
+                    effects: vec![b.clone(), a.clone()]
+                },
+                &mut world,
+                &mut meshes,
+                1
+            ),
+            0
+        );
+        let higher = Effect {
+            amplitude: 300.0,
+            ..a.clone()
+        };
         let v_old = t.version;
-        let stale = t.set_field(Field { effects: vec![higher.clone(), b.clone()] }, &mut world, &mut meshes, 2);
-        assert_eq!((stale, t.stale(), t.resident()), (of_a.len(), of_a.len(), all.len()));
-        assert!(of_b.iter().all(|&k| t.accepts(k, v_old)) && of_a.iter().all(|&k| !t.accepts(k, v_old)));
-        // A view of everything asks for the hill's tiles again, and only those.
-        let cam = Camera::from_yaw_pitch(DVec3::new(10_000.0, 30_000.0, 30_000.0), 0.0, -0.75, 1.4, 0.5, 2.0);
+        let stale = t.set_field(
+            Field {
+                effects: vec![higher.clone(), b.clone()],
+            },
+            &mut world,
+            &mut meshes,
+            2,
+        );
+        assert_eq!(
+            (stale, t.stale(), t.resident()),
+            (of_a.len(), of_a.len(), all.len())
+        );
+        assert!(
+            of_b.iter().all(|&k| t.accepts(k, v_old)) && of_a.iter().all(|&k| !t.accepts(k, v_old))
+        );
+        let cam = Camera::from_yaw_pitch(
+            DVec3::new(10_000.0, 30_000.0, 30_000.0),
+            0.0,
+            -0.75,
+            1.4,
+            0.5,
+            2.0,
+        );
         let mut wanted = t.demand_view(&cam, 1.0);
         wanted.sort();
         assert_eq!(wanted, of_a);
-        // A tile of the hill built from the old field is refused; one from the new replaces it.
         let k = of_a[0];
-        assert!(!t.replace(build_tile(&Field { effects: vec![a.clone(), b.clone()] }, k), v_old, &mut world, &mut meshes, 1.0, 3));
+        assert!(!t.replace(
+            build_tile(
+                &Field {
+                    effects: vec![a.clone(), b.clone()]
+                },
+                k
+            ),
+            v_old,
+            &mut world,
+            &mut meshes,
+            1.0,
+            3
+        ));
         let before = t.tile(k).map(|x| x.max).unwrap();
-        assert!(t.replace(build_tile(&t.field.clone(), k), t.version, &mut world, &mut meshes, 1.0, 3));
-        assert!(t.tile(k).map(|x| x.max).unwrap() > before, "the higher hill");
+        assert!(t.replace(
+            build_tile(&t.field.clone(), k),
+            t.version,
+            &mut world,
+            &mut meshes,
+            1.0,
+            3
+        ));
+        assert!(
+            t.tile(k).map(|x| x.max).unwrap() > before,
+            "the higher hill"
+        );
         assert_eq!((t.stale(), t.resident()), (of_a.len() - 1, all.len()));
-        // The valley moves away: its old tiles go at once (nothing reaches them), its new ones are
-        // wanted; the hill's are untouched.
-        let moved = Effect { centre: [40_000.0, 256.0], ..b.clone() };
-        t.set_field(Field { effects: vec![higher, moved.clone()] }, &mut world, &mut meshes, 4);
+        let moved = Effect {
+            centre: [40_000.0, 256.0],
+            ..b.clone()
+        };
+        t.set_field(
+            Field {
+                effects: vec![higher, moved.clone()],
+            },
+            &mut world,
+            &mut meshes,
+            4,
+        );
         assert_eq!(t.resident(), of_a.len());
         assert!(of_b.iter().all(|k| t.tile(*k).is_none()));
-        assert!(!t.replace(build_tile(&Field { effects: vec![b] }, of_b[0]), t.version, &mut world, &mut meshes, 2.0, 5), "no effect reaches it any more");
-        let of_moved = Field { effects: vec![moved] }.tiles();
-        assert!(of_moved.iter().all(|&k| t.tile(k).is_none() && t.accepts(k, t.version)));
+        assert!(
+            !t.replace(
+                build_tile(&Field { effects: vec![b] }, of_b[0]),
+                t.version,
+                &mut world,
+                &mut meshes,
+                2.0,
+                5
+            ),
+            "no effect reaches it any more"
+        );
+        let of_moved = Field {
+            effects: vec![moved],
+        }
+        .tiles();
+        assert!(
+            of_moved
+                .iter()
+                .all(|&k| t.tile(k).is_none() && t.accepts(k, t.version))
+        );
     }
 }

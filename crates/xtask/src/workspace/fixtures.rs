@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: struct Asset, struct Frame, struct Object, struct Bookmark.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 628, 630.
 
 use std::{fs, path::Path};
 

@@ -14,22 +14,26 @@
 
 use super::Stage;
 use crate::host::Host;
+use crate::host::{CursorImage, CursorUpdate, HostConstraint, HostEvent, OutputDesc};
 use crate::input::camera::{Slide, WHEEL_KEEP_NS, wheel_zoom};
 use crate::input::gesture::{self, Gesture, Mode, Under};
 use crate::input::held::{HeldBack, HeldKey, HeldOld};
 use crate::input::hits::ItemHits;
-use crate::input::latency::{InputTrace, TRACES, Traced};
 use crate::input::keyboard::{KEY_ESCAPE, Keyboard, KeymapError};
-pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
+#[cfg(feature = "measure")]
+use crate::input::latency::{InputTrace, TRACES, Traced};
 use crate::input::programs::confine;
-use crate::input::route::{Delivery, Ordered, Router};
-use crate::host::{CursorImage, CursorUpdate, HostConstraint, HostEvent, OutputDesc};
+pub use crate::input::programs::{PadGesture, PointerConstraint, TouchPhase};
 pub use crate::input::route::Target;
-use crate::measure::InputClass;
+use crate::input::route::{Delivery, Ordered, Router};
+use crate::input::InputClass;
 use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::Lod;
 use crate::time::{Ns, now_ns};
-use lince_wire::{CursorShape, FocusRequest, HitMap, ImeState, InputSeq, ItemId, Mods, NodeRef, PenSample, PointerKind, PointerSource, UiEvent, WindowId, button, hit_flags};
+use lince_wire::{
+    CursorShape, FocusRequest, HitMap, ImeState, InputSeq, ItemId, Mods, NodeRef, PenSample,
+    PointerKind, PointerSource, UiEvent, WindowId, button, hit_flags,
+};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -71,7 +75,13 @@ impl AxisFrame {
 
     /// A plain wheel frame of `steps` per axis.
     pub fn wheel(steps: [f32; 2]) -> AxisFrame {
-        AxisFrame { source: AxisSource::Wheel, delta: [steps[0] * Self::PX_PER_STEP, steps[1] * Self::PX_PER_STEP], steps, stop: [false; 2], inverted: false }
+        AxisFrame {
+            source: AxisSource::Wheel,
+            delta: [steps[0] * Self::PX_PER_STEP, steps[1] * Self::PX_PER_STEP],
+            steps,
+            stop: [false; 2],
+            inverted: false,
+        }
     }
 
     /// Whether the source scrolls in steps.
@@ -82,7 +92,14 @@ impl AxisFrame {
     /// Wheel steps; for a source without steps, the delta in steps of
     /// [`AxisFrame::PX_PER_STEP`] (`05d` §5: touchpads zoom proportionally).
     pub fn step_equiv(&self) -> [f32; 2] {
-        if self.is_wheel() && self.steps != [0.0; 2] { self.steps } else { [self.delta[0] / Self::PX_PER_STEP, self.delta[1] / Self::PX_PER_STEP] }
+        if self.is_wheel() && self.steps != [0.0; 2] {
+            self.steps
+        } else {
+            [
+                self.delta[0] / Self::PX_PER_STEP,
+                self.delta[1] / Self::PX_PER_STEP,
+            ]
+        }
     }
 }
 
@@ -93,17 +110,26 @@ pub const NO_WINDOW: WindowId = WindowId::MAX;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PointerCtl {
     Motion,
-    Press { button: u32 },
-    Release { button: u32 },
+    Press {
+        button: u32,
+    },
+    Release {
+        button: u32,
+    },
     /// Wheel steps along x and y (positive y: towards the user, i.e. scroll down / zoom out):
     /// shorthand for [`AxisFrame::wheel`].
-    Wheel { steps: [f32; 2] },
+    Wheel {
+        steps: [f32; 2],
+    },
     /// A full scroll frame.
     Axis(AxisFrame),
     /// Device motion with its relative deltas (logical px, accelerated and not); `pos` is where
     /// it would put the pointer. A lock keeps the cursor still and a confinement clamps it; the
     /// window under the pointer gets the deltas as `ProgramEv::RelativeMotion`.
-    Relative { delta: [f64; 2], unaccel: [f64; 2] },
+    Relative {
+        delta: [f64; 2],
+        unaccel: [f64; 2],
+    },
     /// A touchpad gesture at the pointer.
     Gesture(PadGesture),
     /// The pointer left every output (a nested host's parent moved it off the windows): hover
@@ -150,9 +176,20 @@ pub enum ProgramCursor {
 pub enum ProgramEv {
     /// A key; `masks` after it.
     #[non_exhaustive]
-    Key { keysym: u32, code: u32, pressed: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
+    Key {
+        keysym: u32,
+        code: u32,
+        pressed: bool,
+        mods: Mods,
+        text: Option<Box<str>>,
+        masks: [u32; 4],
+    },
     #[non_exhaustive]
-    Button { button: u32, pressed: bool, local: [f32; 2] },
+    Button {
+        button: u32,
+        pressed: bool,
+        local: [f32; 2],
+    },
     #[non_exhaustive]
     Motion { local: [f32; 2] },
     /// The pointer left the window: onto the canvas or an element, onto another window (whose
@@ -175,10 +212,18 @@ pub enum ProgramEv {
     /// Relative motion for the window under the pointer (or the one that holds it): logical px,
     /// accelerated and not, with the device time in µs (`pointer_relative_motion`).
     #[non_exhaustive]
-    RelativeMotion { delta: [f64; 2], unaccel: [f64; 2], time_us: u64 },
+    RelativeMotion {
+        delta: [f64; 2],
+        unaccel: [f64; 2],
+        time_us: u64,
+    },
     /// A touch point of this window: it went down on the window and stays its until it lifts.
     #[non_exhaustive]
-    Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
+    Touch {
+        id: u32,
+        phase: TouchPhase,
+        local: [f32; 2],
+    },
     /// The end of one set of touch events for this window (`wl_touch.frame`).
     #[non_exhaustive]
     TouchFrame {},
@@ -189,12 +234,24 @@ pub enum ProgramEv {
     /// event's `window` is the same, or [`NO_WINDOW`] over the canvas), at `world` of the canvas
     /// view of output `output`.
     #[non_exhaustive]
-    DragMotion { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize },
+    DragMotion {
+        over: Option<WindowId>,
+        local: [f32; 2],
+        world: [f64; 2],
+        output: usize,
+    },
     /// The drag's release: where it ends, for a drop on a window or on the canvas at `world`
     /// (`05d` §11). The drag mode ends with it. `item`: off every window, the element the release
     /// lands on, if any (`Stage::item_at`: the Program mints a dropped file's read grant for it).
     #[non_exhaustive]
-    DragRelease { over: Option<WindowId>, local: [f32; 2], world: [f64; 2], output: usize, button: u32, item: Option<ItemId> },
+    DragRelease {
+        over: Option<WindowId>,
+        local: [f32; 2],
+        world: [f64; 2],
+        output: usize,
+        button: u32,
+        item: Option<ItemId>,
+    },
     /// `Escape` during the drag: cancel it. The drag mode ends; the key goes nowhere else.
     #[non_exhaustive]
     DragCancel {},
@@ -203,7 +260,10 @@ pub enum ProgramEv {
     /// follow as for a program's drag. Sent with [`NO_WINDOW`]. If the drag cannot start, the glue
     /// calls `set_program_drag(false)`.
     #[non_exhaustive]
-    CanvasDrag { offer: Arc<[lince_wire::DragData]>, actions: lince_wire::DragActions },
+    CanvasDrag {
+        offer: Arc<[lince_wire::DragData]>,
+        actions: lince_wire::DragActions,
+    },
     /// The user asked to close the window (the delete dialog's Delete for a selected window;
     /// `ShellRequest::CloseWindows`, DS-48): ask its program to close (`close_toplevel`). It may ask
     /// to save first; the window goes when it unmaps.
@@ -215,14 +275,22 @@ pub enum ProgramEv {
     /// `Stage::selection_requested`. Sent with [`NO_WINDOW`], once the glue called
     /// `Stage::share_selections` (DS-90).
     #[non_exhaustive]
-    Selection { primary: bool, mimes: Option<Arc<[Box<str>]>> },
+    Selection {
+        primary: bool,
+        mimes: Option<Arc<[Box<str>]>>,
+    },
     /// Native content pastes what a program holds: ask the program for the clipboard (`primary`:
     /// the primary selection) as `mime` into a pipe (`request_selection`), read the pipe on a
     /// worker — `shell::clipboard::read_within`, at most `limit` bytes — and answer with
     /// `Stage::selection_read(ticket, …)`: the data, or `None` when the program has nothing, the
     /// read fails, passes the limit or runs out of time. Sent with [`NO_WINDOW`] (DS-90).
     #[non_exhaustive]
-    SelectionRead { ticket: u64, primary: bool, mime: Box<str>, limit: usize },
+    SelectionRead {
+        ticket: u64,
+        primary: bool,
+        mime: Box<str>,
+        limit: usize,
+    },
     /// The Stage asks the window's program for a size and tells it its states — a tile's slot, an
     /// edge the user drags, a fill (DS-91): configure the toplevel once with them
     /// (`configure_toplevel`; an X11 window through its window manager), and when the program's
@@ -231,7 +299,11 @@ pub enum ProgramEv {
     /// tree. A window that has what is asked already is answered at once. The Stage never
     /// stretches a window: until the answer it shows at the size it committed.
     #[non_exhaustive]
-    Configure { serial: u32, size: [f32; 2], states: crate::shell::sizing::WindowStates },
+    Configure {
+        serial: u32,
+        size: [f32; 2],
+        states: crate::shell::sizing::WindowStates,
+    },
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -246,14 +318,47 @@ pub struct ProgramInput {
 /// An ordered event as the router carries it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum RoutedEv {
-    Key { keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, masks: [u32; 4] },
-    Press { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2], pen: Option<PenSample> },
-    Release { source: PointerSource, button: u32, node: NodeRef, bind_gen: u32, local: [f32; 2], window_local: [f32; 2], pen: Option<PenSample> },
+    Key {
+        keysym: u32,
+        code: u32,
+        pressed: bool,
+        repeat: bool,
+        mods: Mods,
+        text: Option<Box<str>>,
+        masks: [u32; 4],
+    },
+    Press {
+        source: PointerSource,
+        button: u32,
+        node: NodeRef,
+        bind_gen: u32,
+        local: [f32; 2],
+        window_local: [f32; 2],
+        pen: Option<PenSample>,
+    },
+    Release {
+        source: PointerSource,
+        button: u32,
+        node: NodeRef,
+        bind_gen: u32,
+        local: [f32; 2],
+        window_local: [f32; 2],
+        pen: Option<PenSample>,
+    },
     /// A program's touch point going down or up (ordered like a button).
-    Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
+    Touch {
+        id: u32,
+        phase: TouchPhase,
+        local: [f32; 2],
+    },
     /// A scroll frame: to a program window, or to a native region that asked for the wheel
     /// (`node`, `bind_gen`, `local` in its space).
-    Axis { frame: AxisFrame, local: [f32; 2], node: NodeRef, bind_gen: u32 },
+    Axis {
+        frame: AxisFrame,
+        local: [f32; 2],
+        node: NodeRef,
+        bind_gen: u32,
+    },
 }
 
 /// What the pointer is doing between a press and its release.
@@ -261,28 +366,70 @@ pub(crate) enum RoutedEv {
 pub(crate) enum Grab {
     None,
     /// A press went to a native control: motion and the release follow it (implicit grab).
-    Content { item: ItemId, node: NodeRef, bind_gen: u32, button: u32 },
+    Content {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        button: u32,
+    },
     /// A press went to a program window.
-    Program { window: WindowId, button: u32 },
+    Program {
+        window: WindowId,
+        button: u32,
+    },
     /// The camera follows the pointer: `anchor` (world) stays under it.
-    Pan { view: u32, anchor: [f64; 2] },
+    Pan {
+        view: u32,
+        anchor: [f64; 2],
+    },
     /// A drag on the background of a canvas in 3D turns its camera (DS-68): the motion since
     /// `last` (device px) is the camera's look input.
-    Look { view: u32, last: [f64; 2] },
+    Look {
+        view: u32,
+        last: [f64; 2],
+    },
     /// The item follows the pointer at the offset of the press; `start` is its centre then.
     /// Points are in the world of `view`, the view it was pressed in.
-    Move { row: Row, view: u32, offset: [f64; 2], start: [f64; 2] },
+    Move {
+        row: Row,
+        view: u32,
+        offset: [f64; 2],
+        start: [f64; 2],
+    },
     /// The named edges follow the pointer.
-    Resize { row: Row, view: u32, edges: u8, start: [f64; 2], size: [f32; 2], pos: [f64; 2] },
+    Resize {
+        row: Row,
+        view: u32,
+        edges: u8,
+        start: [f64; 2],
+        size: [f32; 2],
+        pos: [f64; 2],
+    },
     /// A selection press (`Ctrl` + right) from `start` (world), on the row `row` or the
     /// background: a click selects (DS-35); the live rectangle comes later.
-    Select { view: u32, start: [f64; 2], row: Option<Row> },
+    Select {
+        view: u32,
+        start: [f64; 2],
+        row: Option<Row>,
+    },
     /// A value control's track (`hit_flags::VALUE`): the value follows the pointer; `rect` and
     /// `space` are the region's, `last` the fraction last applied.
-    Value { item: ItemId, node: NodeRef, bind_gen: u32, button: u32, track: lince_wire::ValueTrack, rect: [f32; 4], space: u32, last: [f32; 2] },
+    Value {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        button: u32,
+        track: lince_wire::ValueTrack,
+        rect: [f32; 4],
+        space: u32,
+        last: [f32; 2],
+    },
     /// A press on a control of `item` became a move between live previews
     /// (`ShellRequest::PreviewDrag`, DS-81): the rest is in `Seat::preview_drag`.
-    PreviewDrag { item: ItemId, button: u32 },
+    PreviewDrag {
+        item: ItemId,
+        button: u32,
+    },
 }
 
 /// How long a display mode being tried is shown before the mode before it comes back by itself
@@ -367,6 +514,7 @@ pub(crate) struct Seat {
     /// values its screen still shows (C12.3).
     pub held: Vec<HeldBack>,
     /// Inputs with a visible reaction, newest last, for the latency split (`input::latency`).
+    #[cfg(feature = "measure")]
     pub traces: std::collections::VecDeque<InputTrace>,
     /// The canvas workspace and zoom last reported to Content, per output (`UiEvent::CanvasZoom`).
     pub zoom_reported: Vec<(u8, f64)>,
@@ -376,7 +524,8 @@ pub(crate) struct Seat {
     /// radii. Hit testing applies them (a row scrolled out of its viewport is never hit).
     pub clips: std::collections::HashMap<u32, (u32, [f32; 4], [f32; 4])>,
     /// The Stage changed something visible for the input being handled (a camera, a scroll, a
-    /// placement the pointer drags).
+    /// placement the pointer drags): which inputs the latency split traces.
+    #[cfg(feature = "measure")]
     pub reacted: bool,
     /// What the user selected (`05al`, DS-35).
     pub selection: crate::shell::select::Selection,
@@ -470,7 +619,8 @@ pub(crate) struct PointerCache {
 
 impl PointerCache {
     fn covers(&self, pos: [f64; 2]) -> bool {
-        let inside = |r: &[f64; 4]| pos[0] >= r[0] && pos[1] >= r[1] && pos[0] < r[2] && pos[1] < r[3];
+        let inside =
+            |r: &[f64; 4]| pos[0] >= r[0] && pos[1] >= r[1] && pos[0] < r[2] && pos[1] < r[3];
         inside(&self.rect) && !self.above.iter().any(inside)
     }
 }
@@ -506,9 +656,15 @@ pub type HostCursorSent = (usize, Option<CursorShape>, Option<(u64, u64)>);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TouchAt {
     Window(WindowId),
-    Native { item: ItemId, node: NodeRef, bind_gen: u32 },
+    Native {
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+    },
     /// A canvas view, its background or an element's body: the fingers move its camera (DS-53).
-    Canvas { view: u32 },
+    Canvas {
+        view: u32,
+    },
     /// In edit mode, an element's body or edge: the finger moves or resizes it as the left button
     /// does, through the pointer's gesture (DS-61).
     Pointer,
@@ -539,12 +695,40 @@ pub(crate) enum GestureAt {
     /// 1 horizontal, 2 vertical); three fingers horizontally pan the canvas view under the pointer
     /// live (DS-53), vertically slide it to the neighbouring workspace, and four vertically open or
     /// close Overview (DS-55). `speed`: along the decided axis, logical px a second, as of `last`.
-    Kept { fingers: u32, travel: [f32; 2], axis: u8, view: Option<u32>, speed: f32, last: Ns },
+    Kept {
+        fingers: u32,
+        travel: [f32; 2],
+        axis: u8,
+        view: Option<u32>,
+        speed: f32,
+        last: Ns,
+    },
     /// A pinch over the canvas zooms it about the pointer: (view, world point, zoom at the start).
-    Pinch { view: u32, anchor: [f64; 2], zoom0: f64 },
+    Pinch {
+        view: u32,
+        anchor: [f64; 2],
+        zoom0: f64,
+    },
     /// A pinch over a canvas in 3D: its scale as wheel steps for the camera (DS-68), `last` the
     /// scale already given.
-    PinchSpatial { view: u32, last: f32 },
+    PinchSpatial {
+        view: u32,
+        last: f32,
+    },
+}
+
+impl Seat {
+    /// The Stage changed something visible for the input being handled (`moved`): the latency
+    /// split traces it (`measure` feature; nothing without it).
+    #[inline(always)]
+    pub(crate) fn react(&mut self, moved: bool) {
+        #[cfg(feature = "measure")]
+        {
+            self.reacted |= moved;
+        }
+        #[cfg(not(feature = "measure"))]
+        let _ = moved;
+    }
 }
 
 impl Default for Seat {
@@ -584,10 +768,12 @@ impl Default for Seat {
             cursor_images: std::collections::HashMap::new(),
             cursor_sent: Vec::new(),
             held: Vec::new(),
+            #[cfg(feature = "measure")]
             traces: std::collections::VecDeque::new(),
             zoom_reported: Vec::new(),
             value_move: None,
             clips: std::collections::HashMap::new(),
+            #[cfg(feature = "measure")]
             reacted: false,
             selection: Default::default(),
             bindings: Default::default(),
@@ -620,29 +806,55 @@ impl Default for Seat {
 /// Local Hand Camera input can manipulate a flat placement or pan its view. It never delivers
 /// mouse buttons, keys, or touch events to a program or native control.
 #[derive(Clone, Copy, Debug)]
-pub enum HandMotion { Pan([f32;2]), Begin([f32;2]), Move([f32;2]), End([f32;2]), Cancel }
+pub enum HandMotion {
+    Pan([f32; 2]),
+    Begin([f32; 2]),
+    Move([f32; 2]),
+    End([f32; 2]),
+    Cancel,
+}
 
 /// What a hit test found.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Hit {
-    Background { view: u32, world: [f64; 2] },
+    Background {
+        view: u32,
+        world: [f64; 2],
+    },
     /// A native item: its region (if one is under the point) and the point in item space.
     /// `region`: (target, binding generation, flags, point in the region's space, cursor, the
     /// region's inner node).
-    Item { view: u32, world: [f64; 2], row: Row, item: ItemId, region: Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)>, local: [f32; 2] },
-    Window { view: u32, world: [f64; 2], row: Row, window: WindowId, local: [f32; 2] },
+    Item {
+        view: u32,
+        world: [f64; 2],
+        row: Row,
+        item: ItemId,
+        region: Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)>,
+        local: [f32; 2],
+    },
+    Window {
+        view: u32,
+        world: [f64; 2],
+        row: Row,
+        window: WindowId,
+        local: [f32; 2],
+    },
 }
 
 impl Hit {
     fn view(&self) -> u32 {
         match *self {
-            Hit::Background { view, .. } | Hit::Item { view, .. } | Hit::Window { view, .. } => view,
+            Hit::Background { view, .. } | Hit::Item { view, .. } | Hit::Window { view, .. } => {
+                view
+            }
         }
     }
 
     fn world(&self) -> [f64; 2] {
         match *self {
-            Hit::Background { world, .. } | Hit::Item { world, .. } | Hit::Window { world, .. } => world,
+            Hit::Background { world, .. } | Hit::Item { world, .. } | Hit::Window { world, .. } => {
+                world
+            }
         }
     }
 }
@@ -668,13 +880,10 @@ pub struct HitProbe {
 }
 
 impl<H: Host> Stage<H> {
-    // ── geometry ────────────────────────────────────────────────────────────────────────────
-
     /// The canvas view of output `o` under device point `pos`, and the world point there:
     /// what pans and zooms. Overlay views are skipped.
     pub(crate) fn view_at(&self, o: usize, pos: [f64; 2]) -> Option<(u32, [f64; 2])> {
         let out = self.outputs.get(o)?;
-        // The topmost view whose rectangle contains the point (views are listed bottom up).
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
             if view.is_overlay() || !view_contains(view, pos) {
@@ -695,7 +904,10 @@ impl<H: Host> Stage<H> {
     /// workspace hole that shows it does count, DR-110: its items take the pointer through it).
     fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
-        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && (!self.shell.views[v as usize].preview || self.shell.views[v as usize].is_hole()))
+        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| {
+            self.shell.views[v as usize].workspace == ws
+                && (!self.shell.views[v as usize].preview || self.shell.views[v as usize].is_hole())
+        })
     }
 
     /// An overlay view on `output` showing `workspace` (a screen layer: the bell, panels,
@@ -714,15 +926,25 @@ impl<H: Host> Stage<H> {
     /// A world point in the item space of placement `row` (top-left origin, item units).
     pub(crate) fn world_to_item(&self, row: Row, world: [f64; 2]) -> Option<[f32; 2]> {
         let r = self.shell.placements.root(row);
-        let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
-        // Columns of item → world (scale included).
-        let (a, b, c, d) = (r.m0[0] as f64, r.m0[1] as f64, r.m1[0] as f64, r.m1[1] as f64);
+        let origin = [
+            r.cell[0] as f64 * 64.0 + r.off[0] as f64,
+            r.cell[1] as f64 * 64.0 + r.off[1] as f64,
+        ];
+        let (a, b, c, d) = (
+            r.m0[0] as f64,
+            r.m0[1] as f64,
+            r.m1[0] as f64,
+            r.m1[1] as f64,
+        );
         let det = a * d - c * b;
         if det.abs() < 1e-12 {
             return None;
         }
         let (dx, dy) = (world[0] - origin[0], world[1] - origin[1]);
-        Some([((d * dx - c * dy) / det) as f32, ((a * dy - b * dx) / det) as f32])
+        Some([
+            ((d * dx - c * dy) / det) as f32,
+            ((a * dy - b * dx) / det) as f32,
+        ])
     }
 
     /// Hit test at device point `pos` of output `o` (`05d` §1): top to bottom over the visible
@@ -751,38 +973,54 @@ impl<H: Host> Stage<H> {
         self.hit_with(o, pos, false, held)
     }
 
-    fn hit_with(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
+    fn hit_with(
+        &self,
+        o: usize,
+        pos: [f64; 2],
+        wheel: bool,
+        held: Option<&HeldBack>,
+    ) -> Option<Hit> {
         self.hit_skipping(o, pos, wheel, held, None)
     }
 
-    pub(crate) fn card_drop_hit(&self, o: usize, pos: [f64; 2], view: u32, card: Row) -> Option<Hit> {
+    pub(crate) fn card_drop_hit(
+        &self,
+        o: usize,
+        pos: [f64; 2],
+        view: u32,
+        card: Row,
+    ) -> Option<Hit> {
         let held = self.seat.held.get(o).filter(|h| !h.is_empty());
-        self.confined_hit(o, pos).or_else(|| self.hit_skipping(o, pos, false, held, Some((view, card))))
+        self.confined_hit(o, pos)
+            .or_else(|| self.hit_skipping(o, pos, false, held, Some((view, card))))
     }
 
-    fn hit_skipping(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>, skip: Option<(u32, Row)>) -> Option<Hit> {
+    fn hit_skipping(
+        &self,
+        o: usize,
+        pos: [f64; 2],
+        wheel: bool,
+        held: Option<&HeldBack>,
+        skip: Option<(u32, Row)>,
+    ) -> Option<Hit> {
         let out = self.outputs.get(o)?;
-        // While three fingers slide another workspace onto the output, nothing on it takes the
-        // pointer: nothing is half-switched (DS-55).
         if self.shell.switching.slide.is_some_and(|s| s.output == o) {
             return None;
         }
-        // Views top to bottom: an overlay that shows nothing at the point lets it through; a
-        // preview is never hit (DS-76): the element under it takes the press.
         for &v in out.views.iter().rev() {
             let view = &self.shell.views[v as usize];
             if !view_contains(view, pos) || view.preview {
                 continue;
             }
-            // The screen still shows the workspace this view left (C12.3, DS-54): a press acts on
-            // nothing it held — over a canvas, on the new workspace's background.
             if held.is_some_and(|h| h.get(HeldKey::ViewWorkspace(v)).is_some()) {
                 if view.is_overlay() {
                     continue;
                 }
-                return Some(Hit::Background { view: v, world: view_point_with(view, &view.camera, pos) });
+                return Some(Hit::Background {
+                    view: v,
+                    world: view_point_with(view, &view.camera, pos),
+                });
             }
-            // A spatial view picks along its camera's ray (the 3D workstream's DW-19).
             if self.is_spatial(v) {
                 if let Some((_, row)) = skip.filter(|s| s.0 == v) {
                     return Some(self.spatial_hit_inner(o, v, pos, wheel, held, Some(row)));
@@ -798,13 +1036,17 @@ impl<H: Host> Stage<H> {
                 return Some(h);
             }
             if !view.is_overlay() {
-                // Nothing of this canvas at the point: an item of the workspace behind it, where
-                // a hole shows one (render's DR-110) — never in edit mode, which edits the canvas
-                // above; the wheel only where that item takes it, else it zooms this canvas.
                 if self.seat.mode == Mode::Normal
                     && let Some(hv) = self.hole_view_at(o, pos)
                     && let Some(h) = self.hit_in_view(o, hv, self.view_point(hv, pos), wheel, held)
-                    && (!wheel || matches!(h, Hit::Item { region: Some(_), .. } | Hit::Window { .. }))
+                    && (!wheel
+                        || matches!(
+                            h,
+                            Hit::Item {
+                                region: Some(_),
+                                ..
+                            } | Hit::Window { .. }
+                        ))
                 {
                     return Some(h);
                 }
@@ -815,7 +1057,14 @@ impl<H: Host> Stage<H> {
     }
 
     /// The topmost item or window of view `view` at world point `world`, if any.
-    fn hit_in_view(&self, o: usize, view: u32, world: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
+    fn hit_in_view(
+        &self,
+        o: usize,
+        view: u32,
+        world: [f64; 2],
+        wheel: bool,
+        held: Option<&HeldBack>,
+    ) -> Option<Hit> {
         let pl = &self.shell.placements;
         let v = &self.shell.views[view as usize];
         for vr in v.visible.iter().rev() {
@@ -824,12 +1073,11 @@ impl<H: Host> Stage<H> {
             }
             let row = vr.row;
             let i = row as usize;
-            // A removed element is never hit, not even before the frame that hides it (DS-36);
-            // nor a row of the workspace the view left before its next classification (DS-54).
-            if pl.flags[i] & crate::shell::placements::pl_flags::REMOVED != 0 || pl.workspace[i] != v.workspace {
+            if pl.flags[i] & crate::shell::placements::pl_flags::REMOVED != 0
+                || pl.workspace[i] != v.workspace
+            {
                 continue;
             }
-            // A placement the Stage moved since this output's flip is where its screen shows it.
             let shown = match held.and_then(|hb| hb.get(HeldKey::Row(row))) {
                 Some(HeldOld::Row { pose, half }) => Some((pose, half)),
                 _ => None,
@@ -846,7 +1094,11 @@ impl<H: Host> Stage<H> {
                     (local, half)
                 }
                 None => {
-                    if world[0] < pl.bx0[i] || world[0] > pl.bx1[i] || world[1] < pl.by0[i] || world[1] > pl.by1[i] {
+                    if world[0] < pl.bx0[i]
+                        || world[0] > pl.bx1[i]
+                        || world[1] < pl.by0[i]
+                        || world[1] > pl.by1[i]
+                    {
                         continue;
                     }
                     let Some(local) = self.world_to_item(row, world) else {
@@ -858,12 +1110,19 @@ impl<H: Host> Stage<H> {
             if local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1] {
                 continue;
             }
-            // A member the Sand it is inside cuts is hit only where it shows (DS-134; a row has a
-            // placement clip only with the gated clip on).
             if pl.clip[i] != 0 && !self.layout_shows(row, local) {
                 continue;
             }
-            if let Some(hit) = self.hit_content(o, view, world, row, local, self.shell.views[view as usize].level_of(row), wheel, held) {
+            if let Some(hit) = self.hit_content(
+                o,
+                view,
+                world,
+                row,
+                local,
+                self.shell.views[view as usize].level_of(row),
+                wheel,
+                held,
+            ) {
                 return Some(hit);
             }
         }
@@ -873,26 +1132,51 @@ impl<H: Host> Stage<H> {
     /// What row `row` of view `view` takes at item-space point `local` inside its box, by its
     /// content, the row drawn at level `lod` (the flat test and the spatial one share it, DW-19):
     /// `None` where the row lets the point through to what lies below.
-    #[allow(clippy::too_many_arguments, reason = "the inputs of one hit: where, what, at which level, for what")]
-    pub(crate) fn hit_content(&self, o: usize, view: u32, world: [f64; 2], row: Row, local: [f32; 2], lod: Lod, wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
-        if self.shell.placements.flags[row as usize]&crate::shell::placements::pl_flags::PRESENTATION!=0{return None;}
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the inputs of one hit: where, what, at which level, for what"
+    )]
+    pub(crate) fn hit_content(
+        &self,
+        o: usize,
+        view: u32,
+        world: [f64; 2],
+        row: Row,
+        local: [f32; 2],
+        lod: Lod,
+        wheel: bool,
+        held: Option<&HeldBack>,
+    ) -> Option<Hit> {
+        if self.shell.placements.flags[row as usize]
+            & crate::shell::placements::pl_flags::PRESENTATION
+            != 0
+        {
+            return None;
+        }
         let flipped = self.outputs[o].flipped_turn;
         match self.shell.placements.content[row as usize] {
-            // An unmapped window has no program to take input, not even before the frame
-            // that hides it (DS-40): what lies below it is hit.
-            ContentRef::Window(window) if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) => None,
-            ContentRef::Window(window) => Some(Hit::Window { view, world, row, window, local }),
+            ContentRef::Window(window)
+                if !self
+                    .surfaces
+                    .windows
+                    .get(window as usize)
+                    .is_some_and(|w| w.mapped) =>
+            {
+                None
+            }
+            ContentRef::Window(window) => Some(Hit::Window {
+                view,
+                world,
+                row,
+                window,
+                local,
+            }),
             ContentRef::Native(item) => {
-                let map = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped));
-                // An item the view draws below Live shows its summary or its proxy, not the
-                // content its map describes, and an item with no map was never built: either
-                // way it is its body, with no controls on screen (DS-28). It is opaque
-                // wherever its last map takes the pointer, and over its whole box when that
-                // map is empty or absent (an unbuilt or a released card can be picked up at
-                // the overview); a frame, as an Area's band, stays a frame. The wheel passes
-                // over it, so the canvas zooms over a field of cards.
+                let map = self
+                    .items
+                    .get(item as usize)
+                    .and_then(|it| it.hits.for_flipped(flipped));
                 let below_live = lod < Lod::Live;
-                // An open file picker is opaque over its whole box, to the wheel too (DS-42).
                 let picker = self.is_picker(item);
                 let map = match map {
                     Some(map) if !below_live => map,
@@ -901,23 +1185,41 @@ impl<H: Host> Stage<H> {
                             return None;
                         }
                         let body = match map {
-                            Some(map) if !map.is_empty() => self.region_at(map, local, false, held).is_some(),
+                            Some(map) if !map.is_empty() => {
+                                self.region_at(map, local, false, held).is_some()
+                            }
                             _ => true,
                         };
                         if !body {
                             return None;
                         }
-                        return Some(Hit::Item { view, world, row, item, region: None, local });
+                        return Some(Hit::Item {
+                            view,
+                            world,
+                            row,
+                            item,
+                            region: None,
+                            local,
+                        });
                     }
                 };
-                let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
-                // A native item is transparent wherever its hit map has no region: the test
-                // continues down the rows (a relation Area under its cards leaves its interior
-                // to the background; a card is opaque through its body region).
+                let region = if wheel {
+                    self.region_at(map, local, true, None)
+                        .or_else(|| self.region_at(map, local, false, None))
+                } else {
+                    self.region_at(map, local, false, held)
+                };
                 if region.is_none() && !picker {
                     return None;
                 }
-                Some(Hit::Item { view, world, row, item, region, local })
+                Some(Hit::Item {
+                    view,
+                    world,
+                    row,
+                    item,
+                    region,
+                    local,
+                })
             }
             ContentRef::None => None,
         }
@@ -928,46 +1230,64 @@ impl<H: Host> Stage<H> {
     /// flags together (no scan of its regions).
     fn has_edit_body(&self, o: usize, item: ItemId) -> bool {
         let flipped = self.outputs[o].flipped_turn;
-        self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped)).is_some_and(|m| m.flags() & hit_flags::EDIT_BODY != 0)
+        self.items
+            .get(item as usize)
+            .and_then(|it| it.hits.for_flipped(flipped))
+            .is_some_and(|m| m.flags() & hit_flags::EDIT_BODY != 0)
     }
 
     /// Whether a move or resize begun on `hit` grabs a Sand or Castle in edit mode (not an
     /// element with an edit-mode body of its own): its content no longer has the keyboard, as the
     /// old edit mode cleared the focus when it took the press.
     fn edit_grab(&self, o: usize, hit: &Hit) -> bool {
-        self.seat.mode == Mode::Edit && matches!(*hit, Hit::Item { item, .. } if !self.has_edit_body(o, item))
+        self.seat.mode == Mode::Edit
+            && matches!(*hit, Hit::Item { item, .. } if !self.has_edit_body(o, item))
     }
 
     /// The topmost region of `map` under the item-space point `p` (later regions lie above
     /// earlier ones): for the wheel, one that scrolls or asks for it (`WHEEL`); else one that
     /// does not scroll (presses and hover).
-    fn region_at(&self, map: &HitMap, p: [f32; 2], wheel: bool, held: Option<&HeldBack>) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
+    fn region_at(
+        &self,
+        map: &HitMap,
+        p: [f32; 2],
+        wheel: bool,
+        held: Option<&HeldBack>,
+    ) -> Option<(NodeRef, u32, u32, [f32; 2], CursorShape, u32)> {
         let scrolls_held = held.filter(|h| h.has_scrolls());
         use crate::scene::nodes::{apply, invert};
         let nodes = &self.nodes;
-        // Item space → the space of node `slot` (0: the item's own space).
         let into = |slot: u32, p: [f32; 2]| -> Option<[f32; 2]> {
             if slot == 0 {
                 return Some(p);
             }
-            nodes.composed(slot).and_then(|xf| invert(&xf)).map(|inv| apply(&inv, p))
+            nodes
+                .composed(slot)
+                .and_then(|xf| invert(&xf))
+                .map(|inv| apply(&inv, p))
         };
         let edit = self.seat.mode == Mode::Edit;
         for r in map.regions().iter().rev() {
             if r.flags & hit_flags::PASS != 0 {
                 continue;
             }
-            // The element's body in edit mode only: outside it, a gap between controls (DS-38).
             if r.flags & hit_flags::EDIT_BODY != 0 && !edit {
                 continue;
             }
             let scrolls = r.flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0;
-            let takes = if wheel { scrolls || r.flags & hit_flags::WHEEL != 0 } else { !scrolls };
+            let takes = if wheel {
+                scrolls || r.flags & hit_flags::WHEEL != 0
+            } else {
+                !scrolls
+            };
             if !takes {
                 continue;
             }
-            // A scroll region lives in its scroller's viewport space: the scroller's parent.
-            let space = if scrolls { nodes.parent_of(r.node).unwrap_or(0) } else { r.node };
+            let space = if scrolls {
+                nodes.parent_of(r.node).unwrap_or(0)
+            } else {
+                r.node
+            };
             let p = match scrolls_held {
                 Some(h) if space != 0 => self.displayed_point(space, p, h),
                 _ => p,
@@ -985,7 +1305,13 @@ impl<H: Host> Stage<H> {
     /// Whether the item-space point `p` lies inside the clip of region `r` and of every region
     /// enclosing it (`HitRegion::clip`, `parent`): a row of a list is hit only where its viewport —
     /// and any viewport around that one — shows it.
-    fn region_unclipped(&self, map: &HitMap, r: &lince_wire::HitRegion, p: [f32; 2], held: Option<&HeldBack>) -> bool {
+    fn region_unclipped(
+        &self,
+        map: &HitMap,
+        r: &lince_wire::HitRegion,
+        p: [f32; 2],
+        held: Option<&HeldBack>,
+    ) -> bool {
         let mut at = Some(r);
         let mut guard = 0;
         while let Some(reg) = at {
@@ -993,7 +1319,11 @@ impl<H: Host> Stage<H> {
                 return false;
             }
             guard += 1;
-            at = if reg.parent == lince_wire::hit::NO_PARENT || guard > 64 { None } else { map.regions().get(reg.parent as usize) };
+            at = if reg.parent == lince_wire::hit::NO_PARENT || guard > 64 {
+                None
+            } else {
+                map.regions().get(reg.parent as usize)
+            };
         }
         true
     }
@@ -1018,61 +1348,145 @@ impl<H: Host> Stage<H> {
             }
         };
         let r = radii.iter().fold(0.0f32, |a, &b| a.max(b));
-        let shape = if r > 0.0 { lince_wire::HitShape::RRect(r) } else { lince_wire::HitShape::Rect };
-        lince_wire::HitRegion { shape, ..lince_wire::HitRegion::rect(rect, NodeRef(0), 0, 0, CursorShape::Default) }.contains(q)
+        let shape = if r > 0.0 {
+            lince_wire::HitShape::RRect(r)
+        } else {
+            lince_wire::HitShape::Rect
+        };
+        lince_wire::HitRegion {
+            shape,
+            ..lince_wire::HitRegion::rect(rect, NodeRef(0), 0, 0, CursorShape::Default)
+        }
+        .contains(q)
     }
 
-    // ── pointer ─────────────────────────────────────────────────────────────────────────────
-
-    pub fn hand_motion(&mut self, item:ItemId, output:usize, motion:HandMotion) {
-        let mine=self.seat.hand_owner==Some(item);
-        let Some((view,workspace))=self.item_row(item).and_then(|r| {
-            let ws=self.shell.placements.workspace[r as usize];
-            self.shell.views.iter().position(|v| usize::from(v.output)==output && v.workspace==ws && v.kind==crate::shell::view::ViewKind::Canvas).map(|i|(i as u32,ws))
-        }) else { if mine {self.cancel_manipulation();} return };
-        if !self.session_active() || self.is_spatial(view) || self.seat.program_drag || matches!(motion,HandMotion::Cancel) {
-            if mine {self.cancel_manipulation();} return;
+    pub fn hand_motion(&mut self, item: ItemId, output: usize, motion: HandMotion) {
+        let mine = self.seat.hand_owner == Some(item);
+        let Some((view, workspace)) = self.item_row(item).and_then(|r| {
+            let ws = self.shell.placements.workspace[r as usize];
+            self.shell
+                .views
+                .iter()
+                .position(|v| {
+                    usize::from(v.output) == output
+                        && v.workspace == ws
+                        && v.kind == crate::shell::view::ViewKind::Canvas
+                })
+                .map(|i| (i as u32, ws))
+        }) else {
+            if mine {
+                self.cancel_manipulation();
+            }
+            return;
+        };
+        if !self.session_active()
+            || self.is_spatial(view)
+            || self.seat.program_drag
+            || matches!(motion, HandMotion::Cancel)
+        {
+            if mine {
+                self.cancel_manipulation();
+            }
+            return;
         }
-        let v=&self.shell.views[view as usize];
-        let target=v.target;
-        let extent=[f64::from(target.x1-target.x0),f64::from(target.y1-target.y0)];
-        let point=match motion {
+        let v = &self.shell.views[view as usize];
+        let target = v.target;
+        let extent = [
+            f64::from(target.x1 - target.x0),
+            f64::from(target.y1 - target.y0),
+        ];
+        let point = match motion {
             HandMotion::Pan(d) => {
-                if self.seat.grab==Grab::None && d.iter().all(|n| n.is_finite()) {
-                    let ppu=v.px_per_unit().max(0.0001) as f64;
-                    let c=v.camera.centre;let z=v.camera.zoom;
-                    self.user_camera(view,[c[0]+f64::from(d[0])*extent[0]/ppu,c[1]+f64::from(d[1])*extent[1]/ppu],z);
+                if self.seat.grab == Grab::None && d.iter().all(|n| n.is_finite()) {
+                    let ppu = v.px_per_unit().max(0.0001);
+                    let c = v.camera.centre;
+                    let z = v.camera.zoom;
+                    self.user_camera(
+                        view,
+                        [
+                            c[0] + f64::from(d[0]) * extent[0] / ppu,
+                            c[1] + f64::from(d[1]) * extent[1] / ppu,
+                        ],
+                        z,
+                    );
                 }
                 return;
             }
-            HandMotion::Begin(p)|HandMotion::Move(p)|HandMotion::End(p)=>p, HandMotion::Cancel=>return,
+            HandMotion::Begin(p) | HandMotion::Move(p) | HandMotion::End(p) => p,
+            HandMotion::Cancel => return,
         };
-        if !point.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n)) { if mine {self.cancel_manipulation();} return; }
-        let pos=[f64::from(target.x0)+extent[0]*f64::from(point[0]),f64::from(target.y0)+extent[1]*f64::from(point[1])];
+        if !point
+            .iter()
+            .all(|n| n.is_finite() && (0.0..=1.0).contains(n))
+        {
+            if mine {
+                self.cancel_manipulation();
+            }
+            return;
+        }
+        let pos = [
+            f64::from(target.x0) + extent[0] * f64::from(point[0]),
+            f64::from(target.y0) + extent[1] * f64::from(point[1]),
+        ];
         match motion {
-            HandMotion::Begin(_) if self.seat.grab==Grab::None => {
-                if output!=self.seat.output { self.seat.output=output; return; }
-                let Some(hit)=self.hit_displayed(output,pos) else {return};
-                if !self.gate_allows(&hit,Gesture::Move) {return;}
-                let row=match hit {Hit::Item{row,view:v,..}|Hit::Window{row,view:v,..} if v==view=>row,_=>return};
-                if self.shell.placements.workspace[row as usize]!=workspace {return;}
-                let origin=self.shell.placements.resolved[row as usize].pos;
-                let world=hit.world();
-                self.seat.grab=Grab::Move{row,view,offset:[world[0]-origin[0],world[1]-origin[1]],start:[origin[0],origin[1]]};
-                self.seat.hand_owner=Some(item);self.seat.drag_button=0;
-                self.seat.moving=self.companions(output,row);
+            HandMotion::Begin(_) if self.seat.grab == Grab::None => {
+                if output != self.seat.output {
+                    self.seat.output = output;
+                    return;
+                }
+                let Some(hit) = self.hit_displayed(output, pos) else {
+                    return;
+                };
+                if !self.gate_allows(&hit, Gesture::Move) {
+                    return;
+                }
+                let row = match hit {
+                    Hit::Item { row, view: v, .. } | Hit::Window { row, view: v, .. }
+                        if v == view =>
+                    {
+                        row
+                    }
+                    _ => return,
+                };
+                if self.shell.placements.workspace[row as usize] != workspace {
+                    return;
+                }
+                let origin = self.shell.placements.resolved[row as usize].pos;
+                let world = hit.world();
+                self.seat.grab = Grab::Move {
+                    row,
+                    view,
+                    offset: [world[0] - origin[0], world[1] - origin[1]],
+                    start: [origin[0], origin[1]],
+                };
+                self.seat.hand_owner = Some(item);
+                self.seat.drag_button = 0;
+                self.seat.moving = self.companions(output, row);
                 self.lift_result_rows(row);
-                if self.is_graph_body(row) { self.hold_body(row); }
+                if self.is_graph_body(row) {
+                    self.hold_body(row);
+                }
                 for k in 0..self.seat.moving.len() {
-                    let r=self.seat.moving[k].0;
-                    if self.is_graph_body(r) {self.hold_body(r);}
+                    let r = self.seat.moving[k].0;
+                    if self.is_graph_body(r) {
+                        self.hold_body(r);
+                    }
                 }
             }
-            HandMotion::Move(_)|HandMotion::End(_) if mine && matches!(self.seat.grab,Grab::Move{view:v,..} if v==view) => {
-                self.pointer_motion(output,pos,now_ns());
-                if matches!(motion,HandMotion::End(_)) {self.seat.hand_owner=None;self.pointer_release(output,pos,0,now_ns());}
+            HandMotion::Move(_) | HandMotion::End(_)
+                if mine && matches!(self.seat.grab,Grab::Move{view:v,..} if v==view) =>
+            {
+                self.pointer_motion(output, pos, now_ns());
+                if matches!(motion, HandMotion::End(_)) {
+                    self.seat.hand_owner = None;
+                    self.pointer_release(output, pos, 0, now_ns());
+                }
             }
-            _=>if mine {self.cancel_manipulation();},
+            _ => {
+                if mine {
+                    self.cancel_manipulation();
+                }
+            }
         }
     }
 
@@ -1082,9 +1496,19 @@ impl<H: Host> Stage<H> {
         if o >= self.outputs.len() {
             return;
         }
-        if self.seat.hand_owner.is_some() && matches!(kind,PointerCtl::Press {..}|PointerCtl::Leave) { self.cancel_manipulation(); }
-        if self.seat.hand_owner.is_some() && matches!(kind,PointerCtl::Motion|PointerCtl::Relative{..}|PointerCtl::Release{..}) {return;}
-        // A button, the wheel or a gesture acts after the motion that came before it (DS-39).
+        if self.seat.hand_owner.is_some()
+            && matches!(kind, PointerCtl::Press { .. } | PointerCtl::Leave)
+        {
+            self.cancel_manipulation();
+        }
+        if self.seat.hand_owner.is_some()
+            && matches!(
+                kind,
+                PointerCtl::Motion | PointerCtl::Relative { .. } | PointerCtl::Release { .. }
+            )
+        {
+            return;
+        }
         if !matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) {
             self.flush_motion();
         }
@@ -1094,55 +1518,60 @@ impl<H: Host> Stage<H> {
             self.arm_dirty(now_ns());
             return;
         }
-        // Relative motion first: a lock keeps the cursor where it is, a confinement clamps it.
         let pos = match kind {
-            // Absolute motion obeys the window with the pointer as well (DS-40): a host whose
-            // parent compositor reports it on its own may send some before the parent's own
-            // constraint holds.
             PointerCtl::Motion => match self.constrained_motion(o, pos) {
                 Some(p) => p,
                 None => return,
             },
-            PointerCtl::Relative { delta, unaccel } => match self.pointer_relative(o, pos, delta, unaccel, t_dev) {
-                // Relative motion alone, from a host that reports the absolute motion on its own
-                // (the nested host): the program has it, and nothing else moves.
-                Some(p) if o == self.seat.output && p == self.seat.pos => {
-                    self.flush_deliveries();
-                    return;
+            PointerCtl::Relative { delta, unaccel } => {
+                match self.pointer_relative(o, pos, delta, unaccel, t_dev) {
+                    Some(p) if o == self.seat.output && p == self.seat.pos => {
+                        self.flush_deliveries();
+                        return;
+                    }
+                    Some(p) => p,
+                    None => {
+                        self.flush_deliveries();
+                        return;
+                    }
                 }
-                Some(p) => p,
-                None => {
-                    self.flush_deliveries();
-                    return;
-                }
-            },
+            }
             _ => pos,
         };
-        // The user moved the pointer: a warp owed to a focused element is dropped (DS-113).
-        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && (o != self.seat.output || pos != self.seat.pos) {
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. })
+            && (o != self.seat.output || pos != self.seat.pos)
+        {
             self.pointer_moved_by_user();
         }
         self.seat.output = o;
         self.seat.pos = pos;
+        #[cfg(feature = "measure")]
         let (t_stage, seq0, grab0) = (now_ns(), self.input_seq, self.seat.grab);
-        self.seat.reacted = false;
-        // A window that confines the pointer keeps it: the clamped motion is its own, with no hit
-        // test against native content covering the window (DS-45).
-        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && matches!(self.seat.grab, Grab::None | Grab::Program { .. }) && !self.seat.program_drag && self.confined_motion(o, pos, t_dev) {
+        #[cfg(feature = "measure")]
+        {
+            self.seat.reacted = false;
+        }
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. })
+            && matches!(self.seat.grab, Grab::None | Grab::Program { .. })
+            && !self.seat.program_drag
+            && self.confined_motion(o, pos, t_dev)
+        {
             self.arm_dirty(now_ns());
             return;
         }
-        // A motion with no grab: a program's own over its window, at once; the interface's hover
-        // work once per turn (DS-39).
-        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && self.seat.grab == Grab::None && !self.seat.program_drag && self.hover_motion(o, pos, t_dev) {
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. })
+            && self.seat.grab == Grab::None
+            && !self.seat.program_drag
+            && self.hover_motion(o, pos, t_dev)
+        {
             self.arm_dirty(now_ns());
             return;
         }
         if self.seat.program_drag {
-            // A program's drag: motion and the release go to the glue with the target under the
-            // pointer; nothing native happens meanwhile.
             match kind {
-                PointerCtl::Motion | PointerCtl::Relative { .. } => self.drag_event(o, pos, None, t_dev),
+                PointerCtl::Motion | PointerCtl::Relative { .. } => {
+                    self.drag_event(o, pos, None, t_dev)
+                }
                 PointerCtl::Release { button } => self.drag_event(o, pos, Some(button), t_dev),
                 _ => {}
             }
@@ -1153,24 +1582,66 @@ impl<H: Host> Stage<H> {
             PointerCtl::Motion | PointerCtl::Relative { .. } => self.pointer_motion(o, pos, t_dev),
             PointerCtl::Press { button } => self.pointer_press(o, pos, button, t_dev),
             PointerCtl::Release { button } => self.pointer_release(o, pos, button, t_dev),
-            PointerCtl::Wheel { steps } => self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev),
+            PointerCtl::Wheel { steps } => {
+                self.pointer_axis(o, pos, AxisFrame::wheel(steps), t_dev)
+            }
             PointerCtl::Axis(frame) => self.pointer_axis(o, pos, frame, t_dev),
             PointerCtl::Gesture(g) => self.pointer_gesture(o, pos, g, t_dev),
             PointerCtl::Leave => {}
         }
-        // The latency trace: a Stage-only reaction (a pan, a drag, a wheel step) or a press that
-        // went to native content.
+        #[cfg(feature = "measure")]
+        self.trace_pointer(o, kind, t_dev, t_stage, seq0, grab0);
+        self.flush_deliveries();
+        self.arm_dirty(now_ns());
+    }
+
+    /// The pointer input just handled, traced for the latency split if the Stage or Content
+    /// reacted to it visibly.
+    #[cfg(feature = "measure")]
+    fn trace_pointer(
+        &mut self,
+        o: usize,
+        kind: PointerCtl,
+        t_dev: Ns,
+        t_stage: Ns,
+        seq0: InputSeq,
+        grab0: Grab,
+    ) {
         let traced = match kind {
-            PointerCtl::Motion | PointerCtl::Relative { .. } if self.seat.reacted && matches!(grab0, Grab::Pan { .. } | Grab::Look { .. } | Grab::Move { .. } | Grab::Resize { .. }) => Some((InputClass::Motion, true)),
-            PointerCtl::Wheel { .. } | PointerCtl::Axis(_) if self.seat.reacted => Some((InputClass::Wheel, true)),
-            PointerCtl::Press { .. } if self.input_seq > seq0 && matches!(self.seat.grab, Grab::Content { .. }) => Some((InputClass::Button, false)),
+            PointerCtl::Motion | PointerCtl::Relative { .. }
+                if self.seat.reacted
+                    && matches!(
+                        grab0,
+                        Grab::Pan { .. }
+                            | Grab::Look { .. }
+                            | Grab::Move { .. }
+                            | Grab::Resize { .. }
+                    ) =>
+            {
+                Some((InputClass::Motion, true))
+            }
+            PointerCtl::Wheel { .. } | PointerCtl::Axis(_) if self.seat.reacted => {
+                Some((InputClass::Wheel, true))
+            }
+            PointerCtl::Press { .. }
+                if self.input_seq > seq0 && matches!(self.seat.grab, Grab::Content { .. }) =>
+            {
+                Some((InputClass::Button, false))
+            }
             _ => None,
         };
         if let Some((class, stage_only)) = traced {
-            self.trace(InputTrace { seq: self.input_seq, class, stage_only, output: o as u8, t_dev, t_stage, t_routed: now_ns(), t_answered: 0 });
+            self.trace(InputTrace {
+                seq: self.input_seq,
+                class,
+                stage_only,
+                output: o as u8,
+                t_dev,
+                t_stage,
+                t_routed: now_ns(),
+                t_answered: 0,
+            });
         }
-        self.flush_deliveries();
-        self.arm_dirty(now_ns());
     }
 
     /// The window that has the pointer now: the one an implicit grab holds, else the one under it.
@@ -1182,7 +1653,12 @@ impl<H: Host> Stage<H> {
     fn hover_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) -> bool {
         if let Some((window, local)) = self.cached_window_at(o, pos) {
             self.seat.motion_due = None;
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: t_dev });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window,
+                ev: ProgramEv::Motion { local },
+                time: t_dev,
+            });
             return true;
         }
         if self.seat.hover_tested == Some((o, self.status.flips[o].load(Ordering::Relaxed))) {
@@ -1206,8 +1682,6 @@ impl<H: Host> Stage<H> {
     /// none has, as of this frame of the output. The window that had it before gets `Leave`
     /// (DS-40), before anything the new target gets.
     fn note_pointer_target(&mut self, o: usize, hit: Option<&Hit>, t_dev: Ns) {
-        // A window that holds a lock keeps the pointer, whatever lies under the held point now
-        // (DS-73): no leave, no new target.
         if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
             return;
         }
@@ -1218,10 +1692,17 @@ impl<H: Host> Stage<H> {
         if let Some(was) = self.seat.pointer_focus
             && now != Some(was)
         {
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window: was, ev: ProgramEv::Leave {}, time: t_dev });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window: was,
+                ev: ProgramEv::Leave {},
+                time: t_dev,
+            });
         }
         match hit {
-            Some(&Hit::Window { view, row, window, .. }) => {
+            Some(&Hit::Window {
+                view, row, window, ..
+            }) => {
                 self.seat.pointer_focus = Some(window);
                 self.seat.hover_tested = None;
                 self.seat.ptr_cache = self.pointer_cache(o, view, row, window);
@@ -1239,12 +1720,18 @@ impl<H: Host> Stage<H> {
     /// its view's camera unchanged. O(boxes above it), whatever the canvas holds.
     fn cached_window_at(&self, o: usize, pos: [f64; 2]) -> Option<(WindowId, [f32; 2])> {
         let c = self.seat.ptr_cache.as_ref()?;
-        if c.output != o || c.flips != self.status.flips[o].load(Ordering::Relaxed) || !c.covers(pos) {
+        if c.output != o
+            || c.flips != self.status.flips[o].load(Ordering::Relaxed)
+            || !c.covers(pos)
+        {
             return None;
         }
         let pl = &self.shell.placements;
         let i = c.row as usize;
-        if self.window_row(c.window) != Some(c.row) || pl.hidden(c.row) || [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]] != c.bounds {
+        if self.window_row(c.window) != Some(c.row)
+            || pl.hidden(c.row)
+            || [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]] != c.bounds
+        {
             return None;
         }
         let v = &self.shell.views[c.view as usize];
@@ -1258,7 +1745,13 @@ impl<H: Host> Stage<H> {
     /// The cache for window `window` (row `row`) of view `view` on output `o`: its box on the
     /// output and the boxes above it there — O(visible rows) once per frame at most. `None` where
     /// a box is no exact test: a rotated view or window, a spatial view.
-    fn pointer_cache(&self, o: usize, view: u32, row: Row, window: WindowId) -> Option<PointerCache> {
+    fn pointer_cache(
+        &self,
+        o: usize,
+        view: u32,
+        row: Row,
+        window: WindowId,
+    ) -> Option<PointerCache> {
         use crate::geom::DRect;
         let pl = &self.shell.placements;
         let v = &self.shell.views[view as usize];
@@ -1267,17 +1760,32 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let device = |v: &crate::shell::view::View, j: usize| {
-            let r = v.device_rect(&DRect { x0: pl.bx0[j], y0: pl.by0[j], x1: pl.bx1[j], y1: pl.by1[j] }, 0);
+            let r = v.device_rect(
+                &DRect {
+                    x0: pl.bx0[j],
+                    y0: pl.by0[j],
+                    x1: pl.bx1[j],
+                    y1: pl.by1[j],
+                },
+                0,
+            );
             [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64]
         };
-        let meets = |a: &[f64; 4], b: &[f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        let meets =
+            |a: &[f64; 4], b: &[f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
         let t = v.target;
         let own = device(v, i);
-        let rect = [own[0].max(t.x0 as f64), own[1].max(t.y0 as f64), own[2].min(t.x1 as f64), own[3].min(t.y1 as f64)];
+        let rect = [
+            own[0].max(t.x0 as f64),
+            own[1].max(t.y0 as f64),
+            own[2].min(t.x1 as f64),
+            own[3].min(t.y1 as f64),
+        ];
         let mut above = Vec::new();
         let k = v.visible.iter().position(|r| r.row == row)?;
-        // Rows with no content never take the pointer (the tutorial's dim): not above it.
-        let takes = |r: &crate::shell::view::VisRow| r.lod != Lod::Hidden && pl.content[r.row as usize] != ContentRef::None;
+        let takes = |r: &crate::shell::view::VisRow| {
+            r.lod != Lod::Hidden && pl.content[r.row as usize] != ContentRef::None
+        };
         for r in &v.visible[k + 1..] {
             let b = device(v, r.row as usize);
             if takes(r) && meets(&b, &rect) {
@@ -1295,7 +1803,17 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        Some(PointerCache { output: o, window, row, view, rect, above, flips: self.status.flips[o].load(Ordering::Relaxed), bounds: [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]], camera: v.camera })
+        Some(PointerCache {
+            output: o,
+            window,
+            row,
+            view,
+            rect,
+            above,
+            flips: self.status.flips[o].load(Ordering::Relaxed),
+            bounds: [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]],
+            camera: v.camera,
+        })
     }
 
     fn pointer_window(&self, o: usize, pos: [f64; 2]) -> Option<WindowId> {
@@ -1305,8 +1823,6 @@ impl<H: Host> Stage<H> {
         if let Some((window, _)) = self.cached_window_at(o, pos) {
             return Some(window);
         }
-        // No window under the pointer at the last full test, and the screen has not changed
-        // since: the turn's hover work looks again.
         if self.seat.hover_tested == Some((o, self.status.flips[o].load(Ordering::Relaxed))) {
             return None;
         }
@@ -1319,15 +1835,34 @@ impl<H: Host> Stage<H> {
     /// Relative device motion: the window with the pointer gets the deltas; under its lock the
     /// cursor stays (`None`: no motion at all), under its confinement the new point is clamped
     /// into the region. Returns where the pointer goes.
-    fn pointer_relative(&mut self, o: usize, pos: [f64; 2], delta: [f64; 2], unaccel: [f64; 2], t_dev: Ns) -> Option<[f64; 2]> {
-        // A window that locks or confines the pointer has it: no hit test (DS-39).
-        let window = match self.seat.pointer_focus.filter(|w| self.seat.constraints.contains_key(w)) {
+    fn pointer_relative(
+        &mut self,
+        o: usize,
+        pos: [f64; 2],
+        delta: [f64; 2],
+        unaccel: [f64; 2],
+        t_dev: Ns,
+    ) -> Option<[f64; 2]> {
+        let window = match self
+            .seat
+            .pointer_focus
+            .filter(|w| self.seat.constraints.contains_key(w))
+        {
             Some(w) => Some(w),
             None => self.pointer_window(o, self.seat.pos),
         };
         if let Some(w) = window {
-            let ev = ProgramEv::RelativeMotion { delta, unaccel, time_us: t_dev / 1_000 };
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev, time: t_dev });
+            let ev = ProgramEv::RelativeMotion {
+                delta,
+                unaccel,
+                time_us: t_dev / 1_000,
+            };
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window: w,
+                ev,
+                time: t_dev,
+            });
         }
         let Some(w) = window else {
             return Some(pos);
@@ -1352,7 +1887,6 @@ impl<H: Host> Stage<H> {
     /// pointer is its own — motion, buttons and the wheel — whatever native content covers part
     /// of the window (a card above it must not take the pointer, which would end the constraint).
     fn confining_window(&self) -> Option<WindowId> {
-        // No constraint anywhere (almost always): no lookup on the motion path.
         if self.seat.constraints.is_empty() {
             return None;
         }
@@ -1362,7 +1896,10 @@ impl<H: Host> Stage<H> {
 
     /// Whether `window` holds a lock (DS-73): the pointer is its own and does not move.
     fn holds_lock(&self, window: WindowId) -> bool {
-        matches!(self.seat.constraints.get(&window), Some(PointerConstraint::Lock))
+        matches!(
+            self.seat.constraints.get(&window),
+            Some(PointerConstraint::Lock)
+        )
     }
 
     /// A motion to `pos` (clamped into the region already) while a window confines the pointer:
@@ -1375,7 +1912,12 @@ impl<H: Host> Stage<H> {
             return false;
         };
         self.seat.motion_due = None;
-        self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev: ProgramEv::Motion { local }, time: t_dev });
+        self.seat.program.push(ProgramInput {
+            seq: self.input_seq,
+            window: w,
+            ev: ProgramEv::Motion { local },
+            time: t_dev,
+        });
         true
     }
 
@@ -1391,11 +1933,27 @@ impl<H: Host> Stage<H> {
         let world = self.view_point(view, pos);
         let local = self.world_to_item(row, world)?;
         let h = self.shell.placements.half_ext[row as usize];
-        let inside = local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1];
+        let inside =
+            local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1];
         if inside {
-            return Some(Hit::Window { view, world, row, window, local });
+            return Some(Hit::Window {
+                view,
+                world,
+                row,
+                window,
+                local,
+            });
         }
-        self.holds_lock(window).then(|| Hit::Window { view, world, row, window, local: [local[0].clamp(0.0, 2.0 * h[0]), local[1].clamp(0.0, 2.0 * h[1])] })
+        self.holds_lock(window).then(|| Hit::Window {
+            view,
+            world,
+            row,
+            window,
+            local: [
+                local[0].clamp(0.0, 2.0 * h[0]),
+                local[1].clamp(0.0, 2.0 * h[1]),
+            ],
+        })
     }
 
     /// Whether the tutorial's gate lets a press with gesture `g` reach what `hit` found (TU26,
@@ -1415,7 +1973,9 @@ impl<H: Host> Stage<H> {
                 }
                 match allow.iter().find(|(i, _)| *i == item) {
                     Some((_, None)) => true,
-                    Some((_, Some(node))) => g == Gesture::Content && region.is_some_and(|r| r.0 == *node),
+                    Some((_, Some(node))) => {
+                        g == Gesture::Content && region.is_some_and(|r| r.0 == *node)
+                    }
                     None => false,
                 }
             }
@@ -1426,19 +1986,30 @@ impl<H: Host> Stage<H> {
     /// has it (DS-40): `None` under a lock (the cursor stays where it is), the nearest point of the
     /// region under a confinement, else `pos`. O(1): that window's constraint only.
     fn constrained_motion(&self, o: usize, pos: [f64; 2]) -> Option<[f64; 2]> {
-        let Some(w) = self.pointer_program().filter(|_| !self.seat.constraints.is_empty()) else {
+        let Some(w) = self
+            .pointer_program()
+            .filter(|_| !self.seat.constraints.is_empty())
+        else {
             return Some(pos);
         };
         match self.seat.constraints.get(&w) {
             Some(PointerConstraint::Lock) => None,
-            Some(PointerConstraint::Confine { region }) => Some(self.confined_point(o, w, region, pos).unwrap_or(pos)),
+            Some(PointerConstraint::Confine { region }) => {
+                Some(self.confined_point(o, w, region, pos).unwrap_or(pos))
+            }
             None => Some(pos),
         }
     }
 
     /// The point of window `w`'s confinement `region` nearest to `pos` (device px of output `o`),
     /// in device px: `pos` itself when inside. `None` when the window is not shown there.
-    fn confined_point(&self, o: usize, w: WindowId, region: &[[f32; 4]], pos: [f64; 2]) -> Option<[f64; 2]> {
+    fn confined_point(
+        &self,
+        o: usize,
+        w: WindowId,
+        region: &[[f32; 4]],
+        pos: [f64; 2],
+    ) -> Option<[f64; 2]> {
         let row = self.window_row(w)?;
         let view = self.view_of_row(o, row)?;
         let local = self.world_to_item(row, self.view_point(view, pos))?;
@@ -1454,38 +2025,77 @@ impl<H: Host> Stage<H> {
     /// of the output of view `view`: through the placement and the camera.
     fn item_to_device(&self, row: Row, view: u32, q: [f32; 2]) -> [f64; 2] {
         let r = self.shell.placements.root(row);
-        let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
-        let world = [origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64, origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64];
+        let origin = [
+            r.cell[0] as f64 * 64.0 + r.off[0] as f64,
+            r.cell[1] as f64 * 64.0 + r.off[1] as f64,
+        ];
+        let world = [
+            origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64,
+            origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64,
+        ];
         let v = &self.shell.views[view as usize];
         let t = v.target;
         let ppu = v.px_per_unit();
         let (s, c) = (v.camera.rot as f64).sin_cos();
         let (dx, dy) = (world[0] - v.camera.centre[0], world[1] - v.camera.centre[1]);
-        [t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu]
+        [
+            t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu,
+            t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu,
+        ]
     }
 
     /// Window `w`'s confinement on output `o` in device px, as rectangles x0, y0, x1, y1: each
     /// rectangle of `region` (the whole window when it has none) through the placement and the
     /// camera — its bounds when either is rotated — cut to the window's box shown in its view.
-    fn confine_device_rects(&self, o: usize, w: WindowId, region: &[[f32; 4]], out: &mut Vec<[f64; 4]>) {
-        let (Some(row), Some(view)) = (self.window_row(w), self.window_row(w).and_then(|r| self.view_of_row(o, r))) else {
+    fn confine_device_rects(
+        &self,
+        o: usize,
+        w: WindowId,
+        region: &[[f32; 4]],
+        out: &mut Vec<[f64; 4]>,
+    ) {
+        let (Some(row), Some(view)) = (
+            self.window_row(w),
+            self.window_row(w).and_then(|r| self.view_of_row(o, r)),
+        ) else {
             return;
         };
         let h = self.shell.placements.half_ext[row as usize];
         let whole = [[0.0, 0.0, 2.0 * h[0], 2.0 * h[1]]];
         let rects: &[[f32; 4]] = if region.is_empty() { &whole } else { region };
         let bounds = |r: &[f32; 4]| {
-            let corners = [[r[0], r[1]], [r[0] + r[2], r[1]], [r[0], r[1] + r[3]], [r[0] + r[2], r[1] + r[3]]].map(|q| self.item_to_device(row, view, q));
+            let corners = [
+                [r[0], r[1]],
+                [r[0] + r[2], r[1]],
+                [r[0], r[1] + r[3]],
+                [r[0] + r[2], r[1] + r[3]],
+            ]
+            .map(|q| self.item_to_device(row, view, q));
             let x = corners.map(|c| c[0]);
             let y = corners.map(|c| c[1]);
-            [x.iter().copied().fold(f64::INFINITY, f64::min), y.iter().copied().fold(f64::INFINITY, f64::min), x.iter().copied().fold(f64::NEG_INFINITY, f64::max), y.iter().copied().fold(f64::NEG_INFINITY, f64::max)]
+            [
+                x.iter().copied().fold(f64::INFINITY, f64::min),
+                y.iter().copied().fold(f64::INFINITY, f64::min),
+                x.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                y.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            ]
         };
         let shown = bounds(&whole[0]);
         let t = self.shell.views[view as usize].target;
-        let clip = [shown[0].max(t.x0 as f64), shown[1].max(t.y0 as f64), shown[2].min(t.x1 as f64), shown[3].min(t.y1 as f64)];
+        let clip = [
+            shown[0].max(t.x0 as f64),
+            shown[1].max(t.y0 as f64),
+            shown[2].min(t.x1 as f64),
+            shown[3].min(t.y1 as f64),
+        ];
         for r in rects {
             let b = bounds(r);
-            let b = [b[0].max(clip[0]), b[1].max(clip[1]), b[2].min(clip[2]), b[3].min(clip[3])];
+            let b = [
+                b[0].max(clip[0]),
+                b[1].max(clip[1]),
+                b[2].min(clip[2]),
+                b[3].min(clip[3]),
+            ];
             if b[2] > b[0] && b[3] > b[1] {
                 out.push(b);
             }
@@ -1500,7 +2110,10 @@ impl<H: Host> Stage<H> {
         let o = self.seat.output;
         let mut rects = std::mem::take(&mut self.seat.confine_scratch);
         rects.clear();
-        let want = match self.pointer_program().and_then(|w| self.seat.constraints.get(&w).map(|c| (w, c))) {
+        let want = match self
+            .pointer_program()
+            .and_then(|w| self.seat.constraints.get(&w).map(|c| (w, c)))
+        {
             Some((_, PointerConstraint::Lock)) => Some(false),
             Some((w, PointerConstraint::Confine { region })) => {
                 self.confine_device_rects(o, w, region, &mut rects);
@@ -1522,11 +2135,13 @@ impl<H: Host> Stage<H> {
             }
             self.seat.host_constraint = match want {
                 Some(false) => {
-                    self.host.set_pointer_constraint(o, Some(HostConstraint::Lock));
+                    self.host
+                        .set_pointer_constraint(o, Some(HostConstraint::Lock));
                     Some((o, HostConstraintSent::Lock))
                 }
                 Some(true) => {
-                    self.host.set_pointer_constraint(o, Some(HostConstraint::Confine(&rects)));
+                    self.host
+                        .set_pointer_constraint(o, Some(HostConstraint::Confine(&rects)));
                     Some((o, HostConstraintSent::Confine(rects.clone())))
                 }
                 None => None,
@@ -1538,20 +2153,18 @@ impl<H: Host> Stage<H> {
     /// A program's pointer constraint became active (`Some`) or ended (`None`), as the
     /// Compositor reports it (its I-04: while the window has the pointer and the keyboard). The
     /// host's parent pointer follows: locked, or confined to the region shown (DS-39, DS-40).
-    pub fn set_pointer_constraint(&mut self, window: WindowId, constraint: Option<PointerConstraint>) {
+    pub fn set_pointer_constraint(
+        &mut self,
+        window: WindowId,
+        constraint: Option<PointerConstraint>,
+    ) {
         self.seat.ptr_cache = None;
         match constraint {
             Some(c) => {
-                // The Compositor activates a constraint in its dispatch, after this turn's input
-                // was routed and before it goes out: the window's absolute motion still waiting
-                // would reach the program after its `locked` (DS-45). Under a lock it goes; under a
-                // confinement it is clamped into the region.
                 self.constrain_waiting_motion(window, &c);
-                // A lock is active only while the pointer is on its surface (the Compositor's
-                // I-04), and a locked pointer does not move (its I-11): the window has the
-                // pointer, though this Stage's pointer may have gone over native content covering
-                // it in the batch that activated the lock, before it heard of it (DS-73).
-                if matches!(c, PointerConstraint::Lock) && matches!(self.seat.grab, Grab::None | Grab::Program { .. }) {
+                if matches!(c, PointerConstraint::Lock)
+                    && matches!(self.seat.grab, Grab::None | Grab::Program { .. })
+                {
                     self.seat.pointer_focus = Some(window);
                     if let Some((item, node)) = self.seat.hover.take() {
                         self.send_pointer(item, node, 0, PointerKind::Leave, [0.0, 0.0], now_ns());
@@ -1571,7 +2184,10 @@ impl<H: Host> Stage<H> {
     /// no `wl_pointer.motion` while locked), clamped into the region under a confinement.
     fn constrain_waiting_motion(&mut self, window: WindowId, c: &PointerConstraint) {
         match c {
-            PointerConstraint::Lock => self.seat.program.retain(|i| i.window != window || !matches!(i.ev, ProgramEv::Motion { .. } | ProgramEv::Leave { .. })),
+            PointerConstraint::Lock => self.seat.program.retain(|i| {
+                i.window != window
+                    || !matches!(i.ev, ProgramEv::Motion { .. } | ProgramEv::Leave { .. })
+            }),
             PointerConstraint::Confine { region } => {
                 let Some(row) = self.window_row(window) else {
                     return;
@@ -1602,10 +2218,20 @@ impl<H: Host> Stage<H> {
             return;
         }
         if let Some((item, node, bind_gen)) = was {
-            self.send_ui(UiEvent::Hover { item, node, bind_gen, on: false });
+            self.send_ui(UiEvent::Hover {
+                item,
+                node,
+                bind_gen,
+                on: false,
+            });
         }
         if let Some((item, node, bind_gen)) = now {
-            self.send_ui(UiEvent::Hover { item, node, bind_gen, on: true });
+            self.send_ui(UiEvent::Hover {
+                item,
+                node,
+                bind_gen,
+                on: true,
+            });
         }
         self.seat.hover_region = now;
     }
@@ -1614,7 +2240,6 @@ impl<H: Host> Stage<H> {
     /// had the pointer gets `Leave`. A grab keeps everything until its release.
     fn pointer_left(&mut self, t_dev: Ns) {
         self.cancel_kanban_drag();
-        // The pointer leaving interrupts a live rectangle (`05al` §1).
         self.cancel_live_rect();
         if self.seat.grab != Grab::None {
             return;
@@ -1626,14 +2251,17 @@ impl<H: Host> Stage<H> {
         self.reveal_hover(None, now_ns());
         self.tooltip_hover(None);
         self.hover_region(None);
-        // A window that holds a lock keeps the pointer (DS-73): it ends with the keyboard or its
-        // program, not with the host's pointer.
         if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
             return;
         }
         self.seat.cursor = CursorShape::Default;
         if let Some(w) = self.seat.pointer_focus.take() {
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev: ProgramEv::Leave {}, time: t_dev });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window: w,
+                ev: ProgramEv::Leave {},
+                time: t_dev,
+            });
         }
         self.seat.ptr_cache = None;
         self.seat.hover_tested = None;
@@ -1644,14 +2272,11 @@ impl<H: Host> Stage<H> {
     /// implicit grab, a constraint or a cursor, and the host's parent pointer is let go if it held
     /// it (DS-40). The glue clears the constraint before; this is the Stage's own guarantee.
     pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
-        // It leaves the selection (DS-48), and no layout waits for its program (DS-91).
         if let Some(row) = self.window_row(window) {
             self.unselect_row(row);
             self.sizing_forget(row);
         }
-        // The elements pinned to it lose their pin, as a popup its control (DS-74).
         self.window_pins_unmapped(window);
-        // It has no parent any more, and its dialogs belong to none (DS-96).
         self.window_parents_unmapped(window);
         self.seat.constraints.remove(&window);
         self.seat.program_cursors.remove(&window);
@@ -1672,8 +2297,18 @@ impl<H: Host> Stage<H> {
     /// it may ask to save first, and its window goes when it unmaps.
     pub fn close_windows(&mut self, windows: &[WindowId]) {
         for &window in windows {
-            if self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) {
-                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Close {}, time: now_ns() });
+            if self
+                .surfaces
+                .windows
+                .get(window as usize)
+                .is_some_and(|w| w.mapped)
+            {
+                self.seat.program.push(ProgramInput {
+                    seq: self.input_seq,
+                    window,
+                    ev: ProgramEv::Close {},
+                    time: now_ns(),
+                });
             } else {
                 self.counters.requests_ignored += 1;
             }
@@ -1689,7 +2324,6 @@ impl<H: Host> Stage<H> {
             self.end_canvas_drag(None);
             return;
         }
-        // The press that started the drag in the program: its implicit grab is the drag now.
         self.seat.hover = None;
     }
 
@@ -1732,8 +2366,11 @@ impl<H: Host> Stage<H> {
             let w = &self.shell.views[cv as usize];
             let (s2, c2) = (w.camera.rot as f64).sin_cos();
             let k2 = w.px_per_unit().max(1e-12);
-            self.move_row(r, c0[0] + (c2 * dev[0] - s2 * dev[1]) / k2, c0[1] + (s2 * dev[0] + c2 * dev[1]) / k2);
-            // A graph card among them is held in Dynamics: its newest target (DS-62).
+            self.move_row(
+                r,
+                c0[0] + (c2 * dev[0] - s2 * dev[1]) / k2,
+                c0[1] + (s2 * dev[0] + c2 * dev[1]) / k2,
+            );
             self.hold_moved(r);
         }
     }
@@ -1745,10 +2382,20 @@ impl<H: Host> Stage<H> {
     /// factors — the figure is resized as a whole. A companion in another view (pinned to the
     /// screen) is scaled about the same point on screen. Content hears their sizes at most once a
     /// frame period (`flush_configures`). O(companions) per motion.
-    fn resize_companions(&mut self, view: u32, tl0: [f64; 2], size0: [f32; 2], tl1: [f64; 2], size1: [f32; 2]) {
-        let f = [f64::from(size1[0]) / f64::from(size0[0]).max(1e-6), f64::from(size1[1]) / f64::from(size0[1]).max(1e-6)];
-        // Per axis, the point a scaling by f[k] keeps: tl1 = X + (tl0 − X) · f.
-        let fixed = |k: usize| ((1.0 - f[k]).abs() > 1e-9).then(|| (tl1[k] - tl0[k] * f[k]) / (1.0 - f[k]));
+    fn resize_companions(
+        &mut self,
+        view: u32,
+        tl0: [f64; 2],
+        size0: [f32; 2],
+        tl1: [f64; 2],
+        size1: [f32; 2],
+    ) {
+        let f = [
+            f64::from(size1[0]) / f64::from(size0[0]).max(1e-6),
+            f64::from(size1[1]) / f64::from(size0[1]).max(1e-6),
+        ];
+        let fixed =
+            |k: usize| ((1.0 - f[k]).abs() > 1e-9).then(|| (tl1[k] - tl0[k] * f[k]) / (1.0 - f[k]));
         let (fx, fy) = (fixed(0), fixed(1));
         let anchor = [fx.unwrap_or(tl0[0]), fy.unwrap_or(tl0[1])];
         let anchor_dev = self.world_to_device(view, anchor);
@@ -1756,22 +2403,34 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         for i in 0..self.seat.resizing.len() {
             let (r, w, c0, s0) = self.seat.resizing[i];
-            if self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED != 0 {
+            if self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED
+                != 0
+            {
                 continue;
             }
-            let a = if w == view { anchor } else { self.view_point(w, anchor_dev) };
-            // The figure's scaling in the axes of the companion's view: the same as the gesture's
-            // when both views turn alike, else turned by the difference (DS-71).
-            let m = figure_scaling([fx.map_or(1.0, |_| f[0]), fy.map_or(1.0, |_| f[1])], f64::from(self.shell.views[w as usize].camera.rot) - rot);
+            let a = if w == view {
+                anchor
+            } else {
+                self.view_point(w, anchor_dev)
+            };
+            let m = figure_scaling(
+                [fx.map_or(1.0, |_| f[0]), fy.map_or(1.0, |_| f[1])],
+                f64::from(self.shell.views[w as usize].camera.rot) - rot,
+            );
             let d = [c0[0] - a[0], c0[1] - a[1]];
-            let c = [a[0] + m[0][0] * d[0] + m[0][1] * d[1], a[1] + m[1][0] * d[0] + m[1][1] * d[1]];
+            let c = [
+                a[0] + m[0][0] * d[0] + m[0][1] * d[1],
+                a[1] + m[1][0] * d[0] + m[1][1] * d[1],
+            ];
             let (hw, hh) = (f64::from(s0[0]) * 0.5, f64::from(s0[1]) * 0.5);
-            let size = [(2.0 * (m[0][0].abs() * hw + m[0][1].abs() * hh)).max(1.0) as f32, (2.0 * (m[1][0].abs() * hw + m[1][1].abs() * hh)).max(1.0) as f32];
+            let size = [
+                (2.0 * (m[0][0].abs() * hw + m[0][1].abs() * hh)).max(1.0) as f32,
+                (2.0 * (m[1][0].abs() * hw + m[1][1].abs() * hh)).max(1.0) as f32,
+            ];
             match self.shell.placements.content[r as usize] {
                 ContentRef::Native(item) => self.resize_item_quietly(item, size, c, now),
                 _ => self.resize_row(r, size, c),
             }
-            // A graph card among them is held: its newest pose and size (DS-69).
             self.hold_moved(r);
             self.hold_resized(r);
         }
@@ -1789,13 +2448,14 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &old);
         let h = self.shell.placements.half_ext[row as usize];
         self.shell.placements.half_ext[row as usize] = [size[0] * 0.5, size[1] * 0.5, h[2]];
-        // Bounds, the root, the new box's damage and the arrows that end at it.
         self.move_item(item, centre[0], centre[1]);
         self.selected_resized(row);
         if !self.seat.configures.contains(&item) {
             self.seat.configures.push(item);
         }
-        self.seat.configure_at.get_or_insert(now + CONFIGURE_EVERY_NS);
+        self.seat
+            .configure_at
+            .get_or_insert(now + CONFIGURE_EVERY_NS);
     }
 
     /// Tells Content the sizes of the items resized quietly (DS-51): once their frame period has
@@ -1816,7 +2476,12 @@ impl<H: Host> Stage<H> {
             let it = &mut self.items[item as usize];
             it.size_serial += 1;
             let size_serial = it.size_serial;
-            self.links.ui_tx.send(UiEvent::Configure { item, size_serial, size: [2.0 * h[0], 2.0 * h[1]], px_per_logical: 1.0 });
+            self.links.ui_tx.send(UiEvent::Configure {
+                item,
+                size_serial,
+                size: [2.0 * h[0], 2.0 * h[1]],
+                px_per_logical: 1.0,
+            });
         }
     }
 
@@ -1827,7 +2492,10 @@ impl<H: Host> Stage<H> {
         let ppu = v.px_per_unit();
         let (s, c) = (v.camera.rot as f64).sin_cos();
         let (dx, dy) = (w[0] - v.camera.centre[0], w[1] - v.camera.centre[1]);
-        [t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu]
+        [
+            t.x0 as f64 + t.width() as f64 * 0.5 + (c * dx + s * dy) * ppu,
+            t.y0 as f64 + t.height() as f64 * 0.5 + (-s * dx + c * dy) * ppu,
+        ]
     }
 
     /// The rows of view `view`'s workspace whose boxes lie wholly inside world rectangle `r` (x0,
@@ -1835,7 +2503,11 @@ impl<H: Host> Stage<H> {
     /// with no content are not selectable.
     fn rows_inside(&self, view: u32, r: [f64; 4]) -> Vec<Row> {
         let pl = &self.shell.placements;
-        let Some(ws) = self.shell.workspaces.get(self.shell.views[view as usize].workspace as usize) else {
+        let Some(ws) = self
+            .shell
+            .workspaces
+            .get(self.shell.views[view as usize].workspace as usize)
+        else {
             return Vec::new();
         };
         ws.z_list
@@ -1843,11 +2515,16 @@ impl<H: Host> Stage<H> {
             .copied()
             .filter(|&row| {
                 let i = row as usize;
-                if pl.hidden(row) || pl.content[i] == ContentRef::None { return false; }
+                if pl.hidden(row) || pl.content[i] == ContentRef::None {
+                    return false;
+                }
                 if ws.spatial.is_some() {
-                    let [x,y,z] = pl.resolved[i].pos;
-                    return (z-ws.view3d.working_plane).abs() <= ws.view3d.selection_depth*0.5
-                        && x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+                    let [x, y, z] = pl.resolved[i].pos;
+                    return (z - ws.view3d.working_plane).abs() <= ws.view3d.selection_depth * 0.5
+                        && x >= r[0]
+                        && x <= r[2]
+                        && y >= r[1]
+                        && y <= r[3];
                 }
                 pl.bx0[i] >= r[0] && pl.by0[i] >= r[1] && pl.bx1[i] <= r[2] && pl.by1[i] <= r[3]
             })
@@ -1862,13 +2539,41 @@ impl<H: Host> Stage<H> {
         };
         for &v in &w.shown_by {
             let view = &self.shell.views[v as usize];
-            let d = view.device_rect(&crate::geom::DRect { x0: r[0], y0: r[1], x1: r[2], y1: r[3] }, 0);
+            let d = view.device_rect(
+                &crate::geom::DRect {
+                    x0: r[0],
+                    y0: r[1],
+                    x1: r[2],
+                    y1: r[3],
+                },
+                0,
+            );
             let m = 2;
             let strips = [
-                crate::geom::IRect { x0: d.x0 - m, y0: d.y0 - m, x1: d.x1 + m, y1: d.y0 + m },
-                crate::geom::IRect { x0: d.x0 - m, y0: d.y1 - m, x1: d.x1 + m, y1: d.y1 + m },
-                crate::geom::IRect { x0: d.x0 - m, y0: d.y0 - m, x1: d.x0 + m, y1: d.y1 + m },
-                crate::geom::IRect { x0: d.x1 - m, y0: d.y0 - m, x1: d.x1 + m, y1: d.y1 + m },
+                crate::geom::IRect {
+                    x0: d.x0 - m,
+                    y0: d.y0 - m,
+                    x1: d.x1 + m,
+                    y1: d.y0 + m,
+                },
+                crate::geom::IRect {
+                    x0: d.x0 - m,
+                    y0: d.y1 - m,
+                    x1: d.x1 + m,
+                    y1: d.y1 + m,
+                },
+                crate::geom::IRect {
+                    x0: d.x0 - m,
+                    y0: d.y0 - m,
+                    x1: d.x0 + m,
+                    y1: d.y1 + m,
+                },
+                crate::geom::IRect {
+                    x0: d.x1 - m,
+                    y0: d.y0 - m,
+                    x1: d.x1 + m,
+                    y1: d.y1 + m,
+                },
             ];
             let o = view.output as usize;
             let target = view.target;
@@ -1895,8 +2600,20 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::DragOut` (DS-43): Content's press on `node` of `item` became a drag of
     /// content programs may take. Honoured only while the Stage holds that press's implicit grab:
     /// the press ends for Content as a `Cancel`, and the pointer drives the drag as a program's.
-    pub fn drag_out(&mut self, item: ItemId, node: NodeRef, offer: Vec<lince_wire::DragData>, actions: lince_wire::DragActions) {
-        let Grab::Content { item: held, node: pressed, bind_gen, .. } = self.seat.grab else {
+    pub fn drag_out(
+        &mut self,
+        item: ItemId,
+        node: NodeRef,
+        offer: Vec<lince_wire::DragData>,
+        actions: lince_wire::DragActions,
+    ) {
+        let Grab::Content {
+            item: held,
+            node: pressed,
+            bind_gen,
+            ..
+        } = self.seat.grab
+        else {
             self.counters.requests_ignored += 1;
             return;
         };
@@ -1911,7 +2628,15 @@ impl<H: Host> Stage<H> {
         self.seat.program_drag = true;
         self.seat.canvas_drag = Some(item);
         self.seat.cursor = CursorShape::Grabbing;
-        self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev: ProgramEv::CanvasDrag { offer: offer.into(), actions }, time: t });
+        self.seat.program.push(ProgramInput {
+            seq: self.input_seq,
+            window: NO_WINDOW,
+            ev: ProgramEv::CanvasDrag {
+                offer: offer.into(),
+                actions,
+            },
+            time: t,
+        });
     }
 
     /// The drag of native content ended with no program taking it (DS-43): Content hears where.
@@ -1933,7 +2658,10 @@ impl<H: Host> Stage<H> {
         self.seat.canvas_drag_over = None;
         self.seat.cursor = CursorShape::Default;
         if let Some(old) = self.seat.canvas_drop.replace(item) {
-            self.send_ui(UiEvent::DragOutFinished { item: old, action: None });
+            self.send_ui(UiEvent::DragOutFinished {
+                item: old,
+                action: None,
+            });
         }
     }
 
@@ -1955,7 +2683,6 @@ impl<H: Host> Stage<H> {
         };
         if self.seat.cursor != shape {
             self.seat.cursor = shape;
-            // A host with a cursor plane shows it with a commit.
             self.arm_dirty(now_ns());
         }
     }
@@ -1975,20 +2702,16 @@ impl<H: Host> Stage<H> {
     /// One drag event at device point `pos`: the window under it (or none: the canvas), the
     /// world point of the canvas view there; a release ends the drag mode.
     fn drag_event(&mut self, o: usize, pos: [f64; 2], release: Option<u32>, t_dev: Ns) {
-        // The window under the pointer, or off every window the element there (`item_at`).
         let (over, local, under) = match self.hit(o, pos) {
             Some(Hit::Window { window, local, .. }) => (Some(window), local, None),
             Some(Hit::Item { item, .. }) => (None, [0.0, 0.0], Some(item)),
             _ => (None, [0.0, 0.0], None),
         };
         let world = self.view_at(o, pos).map_or([0.0, 0.0], |(_, w)| w);
-        // Resting over a workspace's preview opens that workspace after the hover delay (DS-116).
         match release {
             None => self.drag_over_previews(o, pos),
             Some(_) => self.drag_left_previews(),
         }
-        // A drag of native content onto another window, or off every window: no answer for it
-        // yet, so the grabbing hand (DS-65).
         if self.seat.canvas_drag.is_some() && over != self.seat.canvas_drag_over {
             self.seat.canvas_drag_over = over;
             self.seat.cursor = CursorShape::Grabbing;
@@ -1997,20 +2720,37 @@ impl<H: Host> Stage<H> {
             Some(button) => {
                 self.seat.program_drag = false;
                 self.seat.grab = Grab::None;
-                // Off every window, the element under the release takes the drop (the Program
-                // mints a dropped file's read grant for it).
-                ProgramEv::DragRelease { over, local, world, output: o, button, item: under }
+                ProgramEv::DragRelease {
+                    over,
+                    local,
+                    world,
+                    output: o,
+                    button,
+                    item: under,
+                }
             }
-            None => ProgramEv::DragMotion { over, local, world, output: o },
+            None => ProgramEv::DragMotion {
+                over,
+                local,
+                world,
+                output: o,
+            },
         };
-        self.seat.program.push(ProgramInput { seq: self.input_seq, window: over.unwrap_or(NO_WINDOW), ev, time: t_dev });
-        // A drag of native content that ended on the canvas is a native drop (DS-43); over a
-        // program, the program's, whose end Content hears when it finishes (DS-65).
+        self.seat.program.push(ProgramInput {
+            seq: self.input_seq,
+            window: over.unwrap_or(NO_WINDOW),
+            ev,
+            time: t_dev,
+        });
         if release.is_some() {
             if over.is_some() {
                 self.hold_canvas_drop();
             } else {
-                self.end_canvas_drag(Some(lince_wire::DropAt { over_item: under, world, output: o as u8 }));
+                self.end_canvas_drag(Some(lince_wire::DropAt {
+                    over_item: under,
+                    world,
+                    output: o as u8,
+                }));
             }
         }
     }
@@ -2024,22 +2764,51 @@ impl<H: Host> Stage<H> {
                 && g.kept_by_stage()
                 && self.shell.switching.gestures.enabled
             {
-                Some(GestureAt::Kept { fingers, travel: [0.0; 2], axis: 0, view: self.view_at(o, pos).map(|(v, _)| v), speed: 0.0, last: t_dev })
+                Some(GestureAt::Kept {
+                    fingers,
+                    travel: [0.0; 2],
+                    axis: 0,
+                    view: self.view_at(o, pos).map(|(v, _)| v),
+                    speed: 0.0,
+                    last: t_dev,
+                })
             } else {
                 match self.hit(o, pos) {
                     Some(Hit::Window { window, .. }) => Some(GestureAt::Window(window)),
-                    Some(Hit::Background { view, .. }) if matches!(g, PadGesture::PinchBegin { .. }) && self.is_spatial(view) => Some(GestureAt::PinchSpatial { view, last: 1.0 }),
-                    Some(Hit::Background { view, world }) if matches!(g, PadGesture::PinchBegin { .. }) => Some(GestureAt::Pinch { view, anchor: world, zoom0: self.shell.views[view as usize].camera.zoom }),
+                    Some(Hit::Background { view, .. })
+                        if matches!(g, PadGesture::PinchBegin { .. }) && self.is_spatial(view) =>
+                    {
+                        Some(GestureAt::PinchSpatial { view, last: 1.0 })
+                    }
+                    Some(Hit::Background { view, world })
+                        if matches!(g, PadGesture::PinchBegin { .. }) =>
+                    {
+                        Some(GestureAt::Pinch {
+                            view,
+                            anchor: world,
+                            zoom0: self.shell.views[view as usize].camera.zoom,
+                        })
+                    }
                     _ => None,
                 }
             };
         }
         match self.seat.gesture {
-            Some(GestureAt::Window(window)) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Gesture { gesture: g }, time: t_dev }),
-            Some(GestureAt::Pinch { view, anchor, zoom0 }) => {
+            Some(GestureAt::Window(window)) => self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window,
+                ev: ProgramEv::Gesture { gesture: g },
+                time: t_dev,
+            }),
+            Some(GestureAt::Pinch {
+                view,
+                anchor,
+                zoom0,
+            }) => {
                 if let PadGesture::PinchUpdate { scale, .. } = g {
                     let v = &self.shell.views[view as usize];
-                    let steps = (zoom0 * f64::from(scale.max(1e-3)) / v.camera.zoom).ln() / crate::input::camera::WHEEL_STEP.ln();
+                    let steps = (zoom0 * f64::from(scale.max(1e-3)) / v.camera.zoom).ln()
+                        / crate::input::camera::WHEEL_STEP.ln();
                     let (centre, zoom) = wheel_zoom(v.camera.centre, v.camera.zoom, anchor, steps);
                     self.user_camera(view, centre, zoom);
                 }
@@ -2050,9 +2819,15 @@ impl<H: Host> Stage<H> {
                     self.seat.gesture = Some(GestureAt::PinchSpatial { view, last: scale });
                 }
             }
-            Some(GestureAt::Kept { fingers, travel, axis, view, speed, last }) => {
+            Some(GestureAt::Kept {
+                fingers,
+                travel,
+                axis,
+                view,
+                speed,
+                last,
+            }) => {
                 if let PadGesture::SwipeUpdate { delta } = g {
-                    // The fingers' travel times the user's sensitivity (`05d` §10, DS-121).
                     let k = self.shell.switching.gestures.sensitivity;
                     let delta = [delta[0] * k, delta[1] * k];
                     let t = [travel[0] + delta[0], travel[1] + delta[1]];
@@ -2061,21 +2836,28 @@ impl<H: Host> Stage<H> {
                         0 if t[1].abs() >= SWIPE_DECIDE && t[1].abs() >= 1.5 * t[0].abs() => 2,
                         a => a,
                     };
-                    // The fingers' speed along the swipe, for a fast release (`05u` #33): a pause
-                    // of more than a tenth of a second starts it again.
                     let along = if decided == 1 { delta[0] } else { delta[1] };
                     let dt = t_dev.saturating_sub(last) as f32 * 1e-9;
-                    let speed = if dt > SWIPE_PAUSE_S { 0.0 } else if dt > 0.0 { 0.5 * speed + 0.5 * along / dt } else { speed };
-                    self.seat.gesture = Some(GestureAt::Kept { fingers, travel: t, axis: decided, view, speed, last: t_dev });
+                    let speed = if dt > SWIPE_PAUSE_S {
+                        0.0
+                    } else if dt > 0.0 {
+                        0.5 * speed + 0.5 * along / dt
+                    } else {
+                        speed
+                    };
+                    self.seat.gesture = Some(GestureAt::Kept {
+                        fingers,
+                        travel: t,
+                        axis: decided,
+                        view,
+                        speed,
+                        last: t_dev,
+                    });
                     match (fingers, decided, view) {
-                        // Three fingers across: the canvas follows them, from the start of the
-                        // swipe once the direction is known.
                         (3, 1, Some(v)) => {
                             let dx = if axis == 0 { t[0] } else { delta[0] };
                             self.swipe_pan(v, pos, dx);
                         }
-                        // Three fingers down or up: the canvas slides to the neighbouring
-                        // workspace, following them (DS-55).
                         (3, 2, Some(v)) => self.slide_workspace(v, t[1], speed),
                         _ => {}
                     }
@@ -2084,11 +2866,21 @@ impl<H: Host> Stage<H> {
             None => {}
         }
         if g.is_end() {
-            // A vertical swipe ends: the slide springs to its end; four fingers open or close
-            // Overview past the threshold (`05d` §10).
-            if let Some(GestureAt::Kept { fingers, travel, axis: 2, speed, last, .. }) = self.seat.gesture {
+            if let Some(GestureAt::Kept {
+                fingers,
+                travel,
+                axis: 2,
+                speed,
+                last,
+                ..
+            }) = self.seat.gesture
+            {
                 let cancelled = matches!(g, PadGesture::SwipeEnd { cancelled: true });
-                let speed = if t_dev.saturating_sub(last) as f32 * 1e-9 > SWIPE_PAUSE_S { 0.0 } else { speed };
+                let speed = if t_dev.saturating_sub(last) as f32 * 1e-9 > SWIPE_PAUSE_S {
+                    0.0
+                } else {
+                    speed
+                };
                 match fingers {
                     3 => self.slide_released(cancelled, speed),
                     4 if !cancelled => self.overview_swipe(o, travel[1], speed),
@@ -2106,7 +2898,11 @@ impl<H: Host> Stage<H> {
         let a = self.view_point(v, pos);
         let b = self.view_point(v, [pos[0] + f64::from(dx) * scale, pos[1]]);
         let cam = self.shell.views[v as usize].camera;
-        self.user_camera(v, [cam.centre[0] - (b[0] - a[0]), cam.centre[1] - (b[1] - a[1])], cam.zoom);
+        self.user_camera(
+            v,
+            [cam.centre[0] - (b[0] - a[0]), cam.centre[1] - (b[1] - a[1])],
+            cam.zoom,
+        );
     }
 
     /// A touch point (`StageCtl::Touch`, a host's touch screen): down on a window it is that
@@ -2119,7 +2915,12 @@ impl<H: Host> Stage<H> {
             return;
         }
         if self.seat.program_drag && phase != TouchPhase::Down {
-            self.drag_event(o, pos, (phase == TouchPhase::Up).then_some(button::LEFT), t_dev);
+            self.drag_event(
+                o,
+                pos,
+                (phase == TouchPhase::Up).then_some(button::LEFT),
+                t_dev,
+            );
             self.arm_dirty(now_ns());
             return;
         }
@@ -2128,16 +2929,37 @@ impl<H: Host> Stage<H> {
             TouchPhase::Down => {
                 let at = match self.hit_displayed(o, pos) {
                     Some(Hit::Window { window, .. }) => TouchAt::Window(window),
-                    // A control takes the touch as a press, through the tutorial's gate (DS-52).
-                    Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & TOUCH_CONTROL != 0 => {
-                        if self.gate_allows(&h, Gesture::Content) { TouchAt::Native { item, node, bind_gen } } else { TouchAt::Nothing }
+                    Some(
+                        h @ Hit::Item {
+                            item,
+                            region: Some((node, bind_gen, flags, ..)),
+                            ..
+                        },
+                    ) if flags & TOUCH_CONTROL != 0 => {
+                        if self.gate_allows(&h, Gesture::Content) {
+                            TouchAt::Native {
+                                item,
+                                node,
+                                bind_gen,
+                            }
+                        } else {
+                            TouchAt::Nothing
+                        }
                     }
-                    // In edit mode a finger on an element moves it, at its edges resizes it, as the
-                    // left button does (DS-61) — while the mouse holds nothing and no other finger
-                    // does.
-                    Some(Hit::Item { .. }) if self.seat.mode == Mode::Edit && self.seat.grab == Grab::None && !self.seat.touches.iter().any(|(_, a)| *a == TouchAt::Pointer) => TouchAt::Pointer,
-                    // Anywhere else on a canvas the fingers move the camera (DS-53).
-                    Some(h) if !self.shell.views[h.view() as usize].is_overlay() => TouchAt::Canvas { view: h.view() },
+                    Some(Hit::Item { .. })
+                        if self.seat.mode == Mode::Edit
+                            && self.seat.grab == Grab::None
+                            && !self
+                                .seat
+                                .touches
+                                .iter()
+                                .any(|(_, a)| *a == TouchAt::Pointer) =>
+                    {
+                        TouchAt::Pointer
+                    }
+                    Some(h) if !self.shell.views[h.view() as usize].is_overlay() => {
+                        TouchAt::Canvas { view: h.view() }
+                    }
                     _ => TouchAt::Nothing,
                 };
                 self.seat.touches.retain(|(t, _)| *t != id);
@@ -2153,13 +2975,33 @@ impl<H: Host> Stage<H> {
                 for (tid, at) in std::mem::take(&mut self.seat.touches) {
                     match at {
                         TouchAt::Window(window) => {
-                            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id: tid, phase: TouchPhase::Cancel, local: [0.0, 0.0] }, time: t_dev });
+                            self.seat.program.push(ProgramInput {
+                                seq: self.input_seq,
+                                window,
+                                ev: ProgramEv::Touch {
+                                    id: tid,
+                                    phase: TouchPhase::Cancel,
+                                    local: [0.0, 0.0],
+                                },
+                                time: t_dev,
+                            });
                             if !self.seat.touched.contains(&window) {
                                 self.seat.touched.push(window);
                             }
                         }
-                        TouchAt::Native { item, node, bind_gen } => self.send_pointer_from(PointerSource::Touch(tid), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], t_dev),
-                        // A move or resize ends where it is (and is saved), as when the session goes.
+                        TouchAt::Native {
+                            item,
+                            node,
+                            bind_gen,
+                        } => self.send_pointer_from(
+                            PointerSource::Touch(tid),
+                            item,
+                            node,
+                            bind_gen,
+                            PointerKind::Cancel,
+                            [0.0, 0.0],
+                            t_dev,
+                        ),
                         TouchAt::Pointer => self.pointer_release(o, pos, button::LEFT, t_dev),
                         TouchAt::Canvas { .. } | TouchAt::Nothing => {}
                     }
@@ -2183,35 +3025,77 @@ impl<H: Host> Stage<H> {
                     self.seat.touched.push(window);
                 }
                 if phase == TouchPhase::Motion {
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id, phase, local }, time: t_dev });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Touch { id, phase, local },
+                        time: t_dev,
+                    });
                 } else {
-                    // Down and up are ordered like buttons (the barrier, C12.2).
                     if phase == TouchPhase::Down {
                         self.set_focus(Target::Program(window), false);
                     }
                     self.input_seq += 1;
-                    let ev = Ordered { seq: self.input_seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Touch { id, phase, local } };
+                    let ev = Ordered {
+                        seq: self.input_seq,
+                        time: t_dev,
+                        at: Some(Target::Program(window)),
+                        ev: RoutedEv::Touch { id, phase, local },
+                    };
                     let mut out = std::mem::take(&mut self.seat.deliveries);
                     self.seat.router.route(ev, now, &mut out);
                     self.seat.deliveries = out;
                 }
             }
-            TouchAt::Native { item, node, bind_gen } => {
+            TouchAt::Native {
+                item,
+                node,
+                bind_gen,
+            } => {
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
                 let source = PointerSource::Touch(id);
                 match phase {
-                    TouchPhase::Motion => self.send_pointer_from(source, item, node, bind_gen, PointerKind::Motion, local, t_dev),
+                    TouchPhase::Motion => self.send_pointer_from(
+                        source,
+                        item,
+                        node,
+                        bind_gen,
+                        PointerKind::Motion,
+                        local,
+                        t_dev,
+                    ),
                     TouchPhase::Down | TouchPhase::Up => {
                         if phase == TouchPhase::Down {
                             self.set_focus(Target::Native(item), false);
                         }
                         self.input_seq += 1;
                         let routed = if phase == TouchPhase::Down {
-                            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local: local, pen: None }
+                            RoutedEv::Press {
+                                source,
+                                button: button::LEFT,
+                                node,
+                                bind_gen,
+                                local,
+                                window_local: local,
+                                pen: None,
+                            }
                         } else {
-                            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local: local, pen: None }
+                            RoutedEv::Release {
+                                source,
+                                button: button::LEFT,
+                                node,
+                                bind_gen,
+                                local,
+                                window_local: local,
+                                pen: None,
+                            }
                         };
-                        let ev = Ordered { seq: self.input_seq, time: t_dev, at: Some(Target::Native(item)), ev: routed };
+                        let ev = Ordered {
+                            seq: self.input_seq,
+                            time: t_dev,
+                            at: Some(Target::Native(item)),
+                            ev: routed,
+                        };
                         let mut out = std::mem::take(&mut self.seat.deliveries);
                         self.seat.router.route(ev, now, &mut out);
                         self.seat.deliveries = out;
@@ -2219,13 +3103,11 @@ impl<H: Host> Stage<H> {
                     TouchPhase::Cancel => {}
                 }
             }
-            // Down was taken above; a motion moves the camera, a lift starts the gesture again.
             TouchAt::Canvas { view } => match phase {
                 TouchPhase::Motion => self.canvas_touch(view, id, Some(pos)),
                 TouchPhase::Up => self.canvas_touch(view, id, None),
                 _ => {}
             },
-            // The pointer's gesture follows the finger and ends when it lifts (DS-61).
             TouchAt::Pointer => match phase {
                 TouchPhase::Motion => self.pointer_motion(o, pos, t_dev),
                 TouchPhase::Up => self.pointer_release(o, pos, button::LEFT, t_dev),
@@ -2243,7 +3125,18 @@ impl<H: Host> Stage<H> {
     /// is ignored. Whenever a finger goes down or lifts the gesture starts again from where the
     /// fingers are, so nothing jumps.
     fn canvas_touch(&mut self, view: u32, id: u32, pos: Option<[f64; 2]>) {
-        let mut ct = self.seat.canvas_touch.take().filter(|c| c.view == view).unwrap_or(CanvasTouch { view, points: Vec::new(), anchor: [0.0; 2], dist0: 0.0, zoom0: 1.0 });
+        let mut ct = self
+            .seat
+            .canvas_touch
+            .take()
+            .filter(|c| c.view == view)
+            .unwrap_or(CanvasTouch {
+                view,
+                points: Vec::new(),
+                anchor: [0.0; 2],
+                dist0: 0.0,
+                zoom0: 1.0,
+            });
         let changed = match (ct.points.iter().position(|p| p.0 == id), pos) {
             (Some(k), Some(p)) => {
                 ct.points[k].1 = p;
@@ -2264,7 +3157,10 @@ impl<H: Host> Stage<H> {
         }
         let (mid, dist) = match ct.points.as_slice() {
             [(_, a)] => (*a, 0.0),
-            [(_, a), (_, b), ..] => ([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5], (a[0] - b[0]).hypot(a[1] - b[1])),
+            [(_, a), (_, b), ..] => (
+                [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5],
+                (a[0] - b[0]).hypot(a[1] - b[1]),
+            ),
             [] => return,
         };
         let cam = self.shell.views[view as usize].camera;
@@ -2273,9 +3169,19 @@ impl<H: Host> Stage<H> {
             ct.dist0 = dist;
             ct.zoom0 = cam.zoom;
         } else {
-            let zoom = if ct.dist0 > 1.0 && dist > 0.0 { (ct.zoom0 * dist / ct.dist0).clamp(crate::input::camera::ZOOM_MIN, crate::input::camera::ZOOM_MAX) } else { cam.zoom };
-            // The centre that puts the anchor under the midpoint at this zoom.
-            let at_zero = crate::shell::view::FlatCamera { centre: [0.0, 0.0], zoom, ..cam };
+            let zoom = if ct.dist0 > 1.0 && dist > 0.0 {
+                (ct.zoom0 * dist / ct.dist0).clamp(
+                    crate::input::camera::ZOOM_MIN,
+                    crate::input::camera::ZOOM_MAX,
+                )
+            } else {
+                cam.zoom
+            };
+            let at_zero = crate::shell::view::FlatCamera {
+                centre: [0.0, 0.0],
+                zoom,
+                ..cam
+            };
             let off = view_point_with(&self.shell.views[view as usize], &at_zero, mid);
             let centre = [ct.anchor[0] - off[0], ct.anchor[1] - off[1]];
             if centre != cam.centre || zoom != cam.zoom {
@@ -2288,7 +3194,12 @@ impl<H: Host> Stage<H> {
     /// The end of a set of touch events: each window that got some gets its frame marker.
     pub fn touch_frame(&mut self) {
         for window in std::mem::take(&mut self.seat.touched) {
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::TouchFrame {}, time: now_ns() });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window,
+                ev: ProgramEv::TouchFrame {},
+                time: now_ns(),
+            });
         }
     }
 
@@ -2297,22 +3208,30 @@ impl<H: Host> Stage<H> {
             Grab::Look { view, last } => {
                 self.camera_look(view, [pos[0] - last[0], pos[1] - last[1]]);
                 self.seat.grab = Grab::Look { view, last: pos };
-                self.seat.reacted = true;
+                self.seat.react(true);
             }
             Grab::Pan { view, anchor } => {
-                // Keep the anchor under the pointer.
                 let world = self.view_point(view, pos);
                 let v = &self.shell.views[view as usize];
-                let centre = [v.camera.centre[0] + (anchor[0] - world[0]), v.camera.centre[1] + (anchor[1] - world[1])];
+                let centre = [
+                    v.camera.centre[0] + (anchor[0] - world[0]),
+                    v.camera.centre[1] + (anchor[1] - world[1]),
+                ];
                 let zoom = v.camera.zoom;
                 self.user_camera(view, centre, zoom);
             }
-            Grab::Move { row, view, offset, start } => {
-                if self.move_kanban_plane(row, view, o, pos) { return; }
+            Grab::Move {
+                row,
+                view,
+                offset,
+                start,
+            } => {
+                if self.move_kanban_plane(row, view, o, pos) {
+                    return;
+                }
                 let world = self.view_point(view, pos);
                 self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
                 self.hold_moved(row);
-                // The cards that rest beside its points ride with it (DS-93).
                 if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
                     self.anchors_ride(item);
                 }
@@ -2320,40 +3239,71 @@ impl<H: Host> Stage<H> {
                     self.move_companions(row, view, start);
                 }
             }
-            Grab::Resize { row, view, edges, start, size, pos: p0 } => {
-                {
-                    let world = self.view_point(view, pos);
-                    let s = self.shell.placements.resolved[row as usize].scale.max(1e-6) as f64;
-                    let d = [((world[0] - start[0]) / s) as f32, ((world[1] - start[1]) / s) as f32];
-                    let (shift, new) = gesture::resized(size, edges, d, [48.0, 24.0]);
-                    // New centre: the old top-left plus the shift, plus half the new size.
-                    let tl = [p0[0] - size[0] as f64 * 0.5 * s, p0[1] - size[1] as f64 * 0.5 * s];
-                    let c = [tl[0] + (shift[0] as f64 + new[0] as f64 * 0.5) * s, tl[1] + (shift[1] as f64 + new[1] as f64 * 0.5) * s];
-                    self.resize_row(row, new, c);
-                    self.hold_moved(row);
-                    self.hold_resized(row);
-                    // The rest of the figure is scaled with it (`05al` §6, DS-51).
-                    if !self.seat.resizing.is_empty() {
-                        let tl1 = [tl[0] + shift[0] as f64 * s, tl[1] + shift[1] as f64 * s];
-                        self.resize_companions(view, tl, size, tl1, new);
-                    }
+            Grab::Resize {
+                row,
+                view,
+                edges,
+                start,
+                size,
+                pos: p0,
+            } => {
+                let world = self.view_point(view, pos);
+                let s = self.shell.placements.resolved[row as usize].scale.max(1e-6) as f64;
+                let d = [
+                    ((world[0] - start[0]) / s) as f32,
+                    ((world[1] - start[1]) / s) as f32,
+                ];
+                let (shift, new) = gesture::resized(size, edges, d, [48.0, 24.0]);
+                let tl = [
+                    p0[0] - size[0] as f64 * 0.5 * s,
+                    p0[1] - size[1] as f64 * 0.5 * s,
+                ];
+                let c = [
+                    tl[0] + (shift[0] as f64 + new[0] as f64 * 0.5) * s,
+                    tl[1] + (shift[1] as f64 + new[1] as f64 * 0.5) * s,
+                ];
+                self.resize_row(row, new, c);
+                self.hold_moved(row);
+                self.hold_resized(row);
+                if !self.seat.resizing.is_empty() {
+                    let tl1 = [tl[0] + shift[0] as f64 * s, tl[1] + shift[1] as f64 * s];
+                    self.resize_companions(view, tl, size, tl1, new);
                 }
             }
-            Grab::Content { item, node, bind_gen, .. } => {
-                // The implicit grab: motion goes to the pressed control (drags, sliders).
+            Grab::Content {
+                item,
+                node,
+                bind_gen,
+                ..
+            } => {
                 if let Some(local) = self.item_local_at(o, pos, item) {
                     self.input_seq += 1;
                     let seq = self.input_seq;
-                    self.links.ui_tx.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind: PointerKind::Motion, local, mods: self.seat.mods, pen: None, time: t_dev });
+                    self.links.ui_tx.send(UiEvent::Pointer {
+                        seq,
+                        source: PointerSource::Mouse,
+                        item,
+                        node,
+                        bind_gen,
+                        kind: PointerKind::Motion,
+                        local,
+                        mods: self.seat.mods,
+                        pen: None,
+                        time: t_dev,
+                    });
                 }
             }
             Grab::Program { window, .. } => {
                 if let Some(local) = self.window_local_at(o, pos, window) {
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: t_dev });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Motion { local },
+                        time: t_dev,
+                    });
                 }
             }
             Grab::Select { view, start, .. } => {
-                // Past 4 px a live rectangle: the selection follows it, silently (`05al` §1, §4).
                 if self.seat.select_before.is_some() || !self.released_as_click(pos) {
                     if self.seat.select_before.is_none() {
                         self.seat.select_before = Some(self.seat.selection.rows().to_vec());
@@ -2361,56 +3311,93 @@ impl<H: Host> Stage<H> {
                     }
                     let now = self.view_point(view, pos);
                     let rect = if self.spatial.view(view).is_some() {
-                        let Some(rect) = self.working_rectangle(view,self.seat.press_at,pos) else {return;};
+                        let Some(rect) = self.working_rectangle(view, self.seat.press_at, pos)
+                        else {
+                            return;
+                        };
                         rect
-                    } else { [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])] };
-                    // A group comes whole: one member inside selects all of it (`05al` §1).
+                    } else {
+                        [
+                            start[0].min(now[0]),
+                            start[1].min(now[1]),
+                            start[0].max(now[0]),
+                            start[1].max(now[1]),
+                        ]
+                    };
                     let rows = self.with_groups(&self.rows_inside(view, rect));
                     self.set_selected(&rows);
-                    // Drawn by the marks stream (DS-49).
                     self.set_live_rect(view, Some(rect));
                 }
             }
-            // The follower and the preview under the pointer follow in this turn's tick (DS-81).
             Grab::PreviewDrag { .. } => {}
-            Grab::Value { item, node, bind_gen, button, track, rect, space, last } => {
+            Grab::Value {
+                item,
+                node,
+                bind_gen,
+                button,
+                track,
+                rect,
+                space,
+                last,
+            } => {
                 let q = self.node_local_at(o, pos, item, space);
                 let f = track.fraction(rect, q);
                 if f != last {
-                    self.seat.grab = Grab::Value { item, node, bind_gen, button, track, rect, space, last: f };
+                    self.seat.grab = Grab::Value {
+                        item,
+                        node,
+                        bind_gen,
+                        button,
+                        track,
+                        rect,
+                        space,
+                        last: f,
+                    };
                     self.move_thumb(item, &track, f);
                     self.seat.value_move = Some((item, node, bind_gen, f));
-                    self.seat.reacted = true;
+                    self.seat.react(true);
                 }
             }
             Grab::None => {
                 let hit = self.hit(o, pos);
-                // The newest point is handled now; the program window under it, if any, is cached.
                 self.seat.motion_due = None;
                 self.note_pointer_target(o, hit.as_ref(), t_dev);
-                // Focus follows the pointer onto what it crosses to (DS-113).
                 self.pointer_over(match hit {
                     Some(Hit::Item { row, .. } | Hit::Window { row, .. }) => Some(row),
                     _ => None,
                 });
-                // Elements revealed on hover note where the pointer is; a tooltip region tells Content.
                 let hit_item = match hit {
                     Some(Hit::Item { item, .. }) => Some(item),
                     _ => None,
                 };
                 self.reveal_hover(hit_item, now_ns());
                 let tip = match hit {
-                    Some(Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & hit_flags::TOOLTIP != 0 => Some((item, node, bind_gen)),
+                    Some(Hit::Item {
+                        item,
+                        region: Some((node, bind_gen, flags, ..)),
+                        ..
+                    }) if flags & hit_flags::TOOLTIP != 0 => Some((item, node, bind_gen)),
                     _ => None,
                 };
                 self.tooltip_hover(tip);
                 let hovered = match hit {
-                    Some(Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & hit_flags::HOVER != 0 => Some((item, node, bind_gen)),
+                    Some(Hit::Item {
+                        item,
+                        region: Some((node, bind_gen, flags, ..)),
+                        ..
+                    }) if flags & hit_flags::HOVER != 0 => Some((item, node, bind_gen)),
                     _ => None,
                 };
                 self.hover_region(hovered);
                 let (hover, cursor) = match hit {
-                    Some(Hit::Item { item, region: Some((node, _, flags, _, cursor, _)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
+                    Some(Hit::Item {
+                        item,
+                        region: Some((node, _, flags, _, cursor, _)),
+                        ..
+                    }) => (
+                        (flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)),
+                        cursor,
+                    ),
                     _ => (None, CursorShape::Default),
                 };
                 self.seat.cursor = cursor;
@@ -2423,25 +3410,73 @@ impl<H: Host> Stage<H> {
                         self.send_pointer(item, node, 0, PointerKind::Enter, local, t_dev);
                     }
                     self.seat.hover = hover;
-                } else if let (Some((item, node)), Some(Hit::Item { region: Some((_, _, _, q, _, _)), .. })) = (hover, hit) {
+                } else if let (
+                    Some((item, node)),
+                    Some(Hit::Item {
+                        region: Some((_, _, _, q, _, _)),
+                        ..
+                    }),
+                ) = (hover, hit)
+                {
                     self.send_pointer(item, node, 0, PointerKind::Motion, q, t_dev);
                 }
                 if let Some(Hit::Window { window, local, .. }) = hit {
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: t_dev });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Motion { local },
+                        time: t_dev,
+                    });
                 }
             }
         }
     }
 
-    pub(crate) fn send_pointer(&mut self, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
-        self.send_pointer_from(PointerSource::Mouse, item, node, bind_gen, kind, local, t_dev);
+    pub(crate) fn send_pointer(
+        &mut self,
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        kind: PointerKind,
+        local: [f32; 2],
+        t_dev: Ns,
+    ) {
+        self.send_pointer_from(
+            PointerSource::Mouse,
+            item,
+            node,
+            bind_gen,
+            kind,
+            local,
+            t_dev,
+        );
     }
 
     #[allow(clippy::too_many_arguments, reason = "the fields of one pointer event")]
-    fn send_pointer_from(&mut self, source: PointerSource, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
+    fn send_pointer_from(
+        &mut self,
+        source: PointerSource,
+        item: ItemId,
+        node: NodeRef,
+        bind_gen: u32,
+        kind: PointerKind,
+        local: [f32; 2],
+        t_dev: Ns,
+    ) {
         self.input_seq += 1;
         let seq = self.input_seq;
-        self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind, local, mods: self.seat.mods, pen: None, time: t_dev });
+        self.links.ui_tx.send(UiEvent::Pointer {
+            seq,
+            source,
+            item,
+            node,
+            bind_gen,
+            kind,
+            local,
+            mods: self.seat.mods,
+            pen: None,
+            time: t_dev,
+        });
     }
 
     pub(crate) fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
@@ -2457,17 +3492,15 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
-        // Another button during a move or a resize is swallowed: the gesture keeps the pointer
-        // until the button that began it is released (DS-110).
         if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
             return;
         }
         self.cancel_kanban_drag();
-        // No gesture of this press yet: a move or resize begun otherwise (a program's own) ends at
-        // any release.
         self.seat.drag_button = 0;
-        // A window that confines the pointer takes its presses, whatever covers it (DS-45).
-        let Some(hit) = self.confined_hit(o, pos).or_else(|| self.hit_displayed(o, pos)) else {
+        let Some(hit) = self
+            .confined_hit(o, pos)
+            .or_else(|| self.hit_displayed(o, pos))
+        else {
             return;
         };
         let view = hit.view();
@@ -2477,31 +3510,41 @@ impl<H: Host> Stage<H> {
             Hit::Item { row, local, .. } | Hit::Window { row, local, .. } => {
                 let h = self.shell.placements.half_ext[row as usize];
                 let s = self.shell.placements.resolved[row as usize].scale;
-                // A region that takes presses, text or focus is a control: it keeps its press in
-                // edit mode (DS-29) — on an element of the screen layer or one with an edit-mode
-                // body of its own (the default elements, DS-38). A Sand or Castle on the canvas is
-                // selected and moved by a press anywhere on it in edit mode, as in the old
-                // interface: its list, canvas or field does not take it (in a workspace hole too:
-                // its items are canvas items).
                 let control = matches!(hit, Hit::Item { item, region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0 && (self.shell.views[view as usize].kind == crate::shell::view::ViewKind::Overlay || self.has_edit_body(o, item)));
-                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: self.shell.tiling.strip_rows.contains(&row), window: matches!(hit, Hit::Window { .. }), control }
+                Under::Item {
+                    size: [2.0 * h[0], 2.0 * h[1]],
+                    at: local,
+                    units_per_px: 1.0 / (ppu * s).max(1e-6),
+                    tiled: self.shell.tiling.strip_rows.contains(&row),
+                    window: matches!(hit, Hit::Window { .. }),
+                    control,
+                }
             }
         };
-        // A bound pointer chord drags whatever is under the pointer (DS-110).
-        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under, self.seat.bindings.drag(self.seat.mods, btn));
-        // The tutorial's gate swallows a press on what it does not list, whole (DS-52).
+        let g = gesture::decide(
+            self.seat.mode,
+            btn,
+            self.seat.mods,
+            under,
+            self.seat.bindings.drag(self.seat.mods, btn),
+        );
         if !self.gate_allows(&hit, g) {
             self.counters.inputs_dropped += 1;
             return;
         }
-        // A press on a picker's PICK control waits for its release (DS-42); any other press ends it.
         let pick = match hit {
-            Hit::Item { item, region: Some((node, _, flags, ..)), .. } if btn == button::LEFT => Some((item, node, flags)),
+            Hit::Item {
+                item,
+                region: Some((node, _, flags, ..)),
+                ..
+            } if btn == button::LEFT => Some((item, node, flags)),
             _ => None,
         };
-        self.pick_pressed(pick.map_or(0, |p| p.0), pick.map_or(NodeRef(0), |p| p.1), pick.map_or(0, |p| p.2));
-        // A press ends a wheel zoom's hold on the canvas, and one outside the open popups closes
-        // them.
+        self.pick_pressed(
+            pick.map_or(0, |p| p.0),
+            pick.map_or(NodeRef(0), |p| p.1),
+            pick.map_or(0, |p| p.2),
+        );
         self.seat.wheel_keep = None;
         let hit_item = match hit {
             Hit::Item { item, .. } => Some(item),
@@ -2509,40 +3552,88 @@ impl<H: Host> Stage<H> {
         };
         self.press_dismisses_popups(hit_item);
         self.tooltips_pressed();
-        // What the press does to the selection (`05al` §1, DS-35), before its gesture starts.
         self.seat.press_at = pos;
         let pressed_row = match hit {
             Hit::Item { row, .. } | Hit::Window { row, .. } => Some(row),
             Hit::Background { .. } => None,
         };
-        self.press_selection(g, pressed_row, self.shell.views[view as usize].is_overlay(), btn);
+        self.press_selection(
+            g,
+            pressed_row,
+            self.shell.views[view as usize].is_overlay(),
+            btn,
+        );
         self.input_seq += 1;
         let seq = self.input_seq;
         match (g, hit) {
-            (Gesture::Content, Hit::Item { item, region: Some((node, bind_gen, flags, q, _, space)), .. }) if flags & hit_flags::VALUE != 0 && self.value_track(item, node).is_some() => {
-                // A value control: the press is the Stage's; the value follows the pointer.
+            (
+                Gesture::Content,
+                Hit::Item {
+                    item,
+                    region: Some((node, bind_gen, flags, q, _, space)),
+                    ..
+                },
+            ) if flags & hit_flags::VALUE != 0 && self.value_track(item, node).is_some() => {
                 self.set_focus(Target::Native(item), false);
                 if let Some((track, rect)) = self.value_track(item, node) {
                     let f = track.fraction(rect, q);
-                    self.seat.grab = Grab::Value { item, node, bind_gen, button: btn, track, rect, space, last: f };
+                    self.seat.grab = Grab::Value {
+                        item,
+                        node,
+                        bind_gen,
+                        button: btn,
+                        track,
+                        rect,
+                        space,
+                        last: f,
+                    };
                     self.move_thumb(item, &track, f);
-                    self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: f, phase: lince_wire::ValuePhase::Begin });
+                    self.links.ui_tx.send(UiEvent::Value {
+                        item,
+                        node,
+                        bind_gen,
+                        fraction: f,
+                        phase: lince_wire::ValuePhase::Begin,
+                    });
                 }
             }
-            (Gesture::Content, Hit::Item { item, region, local, .. }) => {
-                // Click-to-focus, decided by the Stage inside the handler of this press (C12.2);
-                // with the policy's click off, only a control that takes text or focus (DS-113).
+            (
+                Gesture::Content,
+                Hit::Item {
+                    item,
+                    region,
+                    local,
+                    ..
+                },
+            ) => {
                 let takes = matches!(region, Some((_, _, flags, ..)) if flags & (hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
                 if self.press_focuses(takes) {
                     self.set_focus(Target::Native(item), false);
                 }
                 let (node, bind_gen, q) = match region {
                     Some((node, bind_gen, _, q, _, _)) => (node, bind_gen, q),
-                    // The item's body, outside every region: the item itself.
                     None => (NodeRef(0), 0, local),
                 };
-                self.seat.grab = Grab::Content { item, node, bind_gen, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node, bind_gen, local: q, window_local: local, pen: None } };
+                self.seat.grab = Grab::Content {
+                    item,
+                    node,
+                    bind_gen,
+                    button: btn,
+                };
+                let ev = Ordered {
+                    seq,
+                    time: t_dev,
+                    at: Some(Target::Native(item)),
+                    ev: RoutedEv::Press {
+                        source: PointerSource::Mouse,
+                        button: btn,
+                        node,
+                        bind_gen,
+                        local: q,
+                        window_local: local,
+                        pen: None,
+                    },
+                };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -2552,10 +3643,25 @@ impl<H: Host> Stage<H> {
                 if self.press_focuses(false) {
                     self.set_focus(Target::Program(window), false);
                 }
-                // The window has the pointer now, even with no motion before the press (DS-40).
                 self.note_pointer_target(o, Some(&hit), t_dev);
-                self.seat.grab = Grab::Program { window, button: btn };
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Press { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local, pen: None } };
+                self.seat.grab = Grab::Program {
+                    window,
+                    button: btn,
+                };
+                let ev = Ordered {
+                    seq,
+                    time: t_dev,
+                    at: Some(Target::Program(window)),
+                    ev: RoutedEv::Press {
+                        source: PointerSource::Mouse,
+                        button: btn,
+                        node: NodeRef(0),
+                        bind_gen: 0,
+                        local,
+                        window_local: local,
+                        pen: None,
+                    },
+                };
                 let now = now_ns();
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
@@ -2566,22 +3672,28 @@ impl<H: Host> Stage<H> {
                 self.camera_looking(view, true);
             }
             (Gesture::Pan, _) => {
-                self.seat.grab = Grab::Pan { view, anchor: hit.world() };
+                self.seat.grab = Grab::Pan {
+                    view,
+                    anchor: hit.world(),
+                };
             }
             (Gesture::Move, Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
                 if btn == button::RIGHT || self.edit_grab(o, &hit) {
-                    // The content's press is cancelled and keyboard focus is cleared (`05d` §3).
                     self.set_focus(Target::None, false);
                 }
                 let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+                self.seat.grab = Grab::Move {
+                    row,
+                    view,
+                    offset: [world[0] - p[0], world[1] - p[1]],
+                    start: [p[0], p[1]],
+                };
                 self.seat.drag_button = btn;
-                // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
-                if btn == button::LEFT { self.kanban_pressed(row, view, seq, pos); }
+                if btn == button::LEFT {
+                    self.kanban_pressed(row, view, seq, pos);
+                }
                 self.lift_result_rows(row);
-                // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
-                // so is every graph card among its companions, which move with it (DS-62).
                 if self.is_graph_body(row) {
                     self.hold_body(row);
                 }
@@ -2592,20 +3704,41 @@ impl<H: Host> Stage<H> {
                     }
                 }
             }
-            (Gesture::Resize(edges), Hit::Item { row, world, .. } | Hit::Window { row, world, .. }) => {
+            (
+                Gesture::Resize(edges),
+                Hit::Item { row, world, .. } | Hit::Window { row, world, .. },
+            ) => {
                 if self.edit_grab(o, &hit) {
                     self.set_focus(Target::None, false);
                 }
                 let h = self.shell.placements.half_ext[row as usize];
                 let p = self.shell.placements.resolved[row as usize].pos;
-                self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
+                self.seat.grab = Grab::Resize {
+                    row,
+                    view,
+                    edges,
+                    start: world,
+                    size: [2.0 * h[0], 2.0 * h[1]],
+                    pos: [p[0], p[1]],
+                };
                 self.seat.drag_button = btn;
-                // The rest of the selection, or its group, is resized as one figure (`05al` §6).
                 let pl = &self.shell.placements;
-                self.seat.resizing = self.companions(o, row).into_iter().map(|(r, v, c0)| (r, v, c0, [2.0 * pl.half_ext[r as usize][0], 2.0 * pl.half_ext[r as usize][1]])).collect();
+                self.seat.resizing = self
+                    .companions(o, row)
+                    .into_iter()
+                    .map(|(r, v, c0)| {
+                        (
+                            r,
+                            v,
+                            c0,
+                            [
+                                2.0 * pl.half_ext[r as usize][0],
+                                2.0 * pl.half_ext[r as usize][1],
+                            ],
+                        )
+                    })
+                    .collect();
                 self.lift_result_rows(row);
-                // Its graph cards are held in Dynamics while it is resized, so the layout does not
-                // move them under the pointer; their colliders follow (DS-69).
                 if self.is_graph_body(row) {
                     self.hold_body(row);
                 }
@@ -2617,16 +3750,22 @@ impl<H: Host> Stage<H> {
                 }
             }
             (Gesture::Select, _) => {
-                self.seat.grab = Grab::Select { view, start: hit.world(), row: pressed_row };
+                self.seat.grab = Grab::Select {
+                    view,
+                    start: hit.world(),
+                    row: pressed_row,
+                };
             }
             _ => {}
         }
     }
 
     pub(crate) fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
-        // The release of a button swallowed during a move or a resize (DS-110); `0` ends the
-        // gesture whatever began it (the pointer left, the session went away).
-        if btn != 0 && self.seat.drag_button != 0 && btn != self.seat.drag_button && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+        if btn != 0
+            && self.seat.drag_button != 0
+            && btn != self.seat.drag_button
+            && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. })
+        {
             return;
         }
         let grab = std::mem::replace(&mut self.seat.grab, Grab::None);
@@ -2634,63 +3773,104 @@ impl<H: Host> Stage<H> {
         let seq = self.input_seq;
         let now = now_ns();
         match grab {
-            Grab::Content { item, node, bind_gen, button } if button == btn => {
-                // A click on a picker's PICK control is a confirm gesture (DS-42).
+            Grab::Content {
+                item,
+                node,
+                bind_gen,
+                button,
+            } if button == btn => {
                 let click = self.released_as_click(pos);
                 self.pick_released(item, node, click);
                 let local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node, bind_gen, local, window_local: local, pen: None } };
+                let ev = Ordered {
+                    seq,
+                    time: t_dev,
+                    at: Some(Target::Native(item)),
+                    ev: RoutedEv::Release {
+                        source: PointerSource::Mouse,
+                        button: btn,
+                        node,
+                        bind_gen,
+                        local,
+                        window_local: local,
+                        pen: None,
+                    },
+                };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
             }
             Grab::Program { window, button } if button == btn => {
                 let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
-                let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Release { source: PointerSource::Mouse, button: btn, node: NodeRef(0), bind_gen: 0, local, window_local: local, pen: None } };
+                let ev = Ordered {
+                    seq,
+                    time: t_dev,
+                    at: Some(Target::Program(window)),
+                    ev: RoutedEv::Release {
+                        source: PointerSource::Mouse,
+                        button: btn,
+                        node: NodeRef(0),
+                        bind_gen: 0,
+                        local,
+                        window_local: local,
+                        pen: None,
+                    },
+                };
                 let mut out = std::mem::take(&mut self.seat.deliveries);
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
-                // The grab ended off the window: what lies under the pointer has it now, and the
-                // window gets `Leave` after its release (DS-40) — unless it confines the pointer,
-                // which keeps it whatever covers the window (DS-45).
-                if self.confining_window() != Some(window) && !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window) {
+                if self.confining_window() != Some(window)
+                    && !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window)
+                {
                     self.flush_deliveries();
                     self.pointer_motion(o, pos, t_dev);
                 }
             }
-            Grab::Value { item, node, bind_gen, button, last, .. } if button == btn => {
+            Grab::Value {
+                item,
+                node,
+                bind_gen,
+                button,
+                last,
+                ..
+            } if button == btn => {
                 self.seat.value_move = None;
-                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
+                self.links.ui_tx.send(UiEvent::Value {
+                    item,
+                    node,
+                    bind_gen,
+                    fraction: last,
+                    phase: lince_wire::ValuePhase::End,
+                });
             }
             Grab::PreviewDrag { button, .. } if button == btn => {
-                // Over a preview of another workspace the move is asked for (DS-81); then what
-                // lies under the pointer has it again.
                 self.preview_drag_released(o, pos);
                 self.flush_deliveries();
                 self.pointer_motion(o, pos, t_dev);
             }
-            Grab::Move { row, view, start, .. } => {
+            Grab::Move {
+                row, view, start, ..
+            } => {
                 if btn == button::LEFT && self.seat.drag_button == btn {
                     self.kanban_released(row, view, o, pos);
                 } else {
                     self.cancel_kanban_drag();
                 }
                 self.counters.gestures_ended += 1;
-                if self.end_kanban_plane(row) { self.drop_result_rows(); return; }
-                // A held graph card joins the layout again, and so do its held companions.
+                if self.end_kanban_plane(row) {
+                    self.drop_result_rows();
+                    return;
+                }
                 self.release_body(row);
                 for k in 0..self.seat.moving.len() {
                     let r = self.seat.moving[k].0;
                     self.release_body(r);
                 }
-                // An owner's Areas and cards follow it.
                 if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
                     && self.is_owner(item)
                 {
                     self.owner_moved(item);
                 }
-                // Saved: one batch and one undo group for the action, its companions with it (`05al`
-                // §5); a derived card becomes a saved member (J-21).
                 let p = self.shell.placements.resolved[row as usize].pos;
                 let mut changed = Vec::new();
                 if p[0] != start[0] || p[1] != start[1] {
@@ -2707,9 +3887,11 @@ impl<H: Host> Stage<H> {
                         changed.push((r, false));
                     }
                 }
-                // Tiled members write no position of their own (W3, DS-85): the dragged one goes
-                // where it was dropped among the columns, the others back to their slots.
-                let tiled: Vec<Row> = changed.iter().map(|c| c.0).filter(|&r| r != row && self.tiled_member(r)).collect();
+                let tiled: Vec<Row> = changed
+                    .iter()
+                    .map(|c| c.0)
+                    .filter(|&r| r != row && self.tiled_member(r))
+                    .collect();
                 changed.retain(|c| !self.tiled_member(c.0));
                 if self.tiled_member(row) {
                     self.tile_dropped(row);
@@ -2718,28 +3900,32 @@ impl<H: Host> Stage<H> {
                 self.placements_changed_by_user(&changed);
                 self.drop_result_rows();
             }
-            Grab::Resize { row, size, pos, edges, .. } => {
+            Grab::Resize {
+                row,
+                size,
+                pos,
+                edges,
+                ..
+            } => {
                 self.counters.gestures_ended += 1;
-                // Content hears the companions' sizes now, if it has not yet (DS-51).
                 self.flush_configures(true);
-                // Its held graph cards join the layout again, at their new sizes (DS-69).
                 self.release_body(row);
                 for k in 0..self.seat.resizing.len() {
                     let r = self.seat.resizing[k].0;
                     self.release_body(r);
                 }
-                // Saved: the figure as one batch and one undo group (`05al` §6).
                 let mut changed = Vec::new();
-                let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(std::mem::take(&mut self.seat.resizing).into_iter().map(|(r, _, c0, s0)| (r, c0, s0)));
+                let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(
+                    std::mem::take(&mut self.seat.resizing)
+                        .into_iter()
+                        .map(|(r, _, c0, s0)| (r, c0, s0)),
+                );
                 let figure: Vec<_> = figure.collect();
-                // The programs of the windows it resized hear their last sizes, no longer resizing
-                // (DS-91).
                 self.flush_window_asks(true);
                 for &(r, ..) in &figure {
                     self.window_states_changed(r);
                 }
                 for (r, p0, s0) in figure {
-                    // A program window's new size is the one asked of its program.
                     let now = self.wanted_size(r);
                     let p = self.shell.placements.resolved[r as usize].pos;
                     if now == s0 && p[0] == p0[0] && p[1] == p0[1] {
@@ -2755,8 +3941,11 @@ impl<H: Host> Stage<H> {
                     }
                     changed.push((r, true));
                 }
-                // A tiled member's resize sizes its column and tile, never itself (L3, DS-85).
-                let tiled: Vec<Row> = changed.iter().map(|c| c.0).filter(|&r| r != row && self.tiled_member(r)).collect();
+                let tiled: Vec<Row> = changed
+                    .iter()
+                    .map(|c| c.0)
+                    .filter(|&r| r != row && self.tiled_member(r))
+                    .collect();
                 changed.retain(|c| !self.tiled_member(c.0));
                 if self.tiled_member(row) {
                     self.tile_resized(row, edges);
@@ -2766,8 +3955,6 @@ impl<H: Host> Stage<H> {
                 self.drop_result_rows();
             }
             Grab::Select { row, view, .. } => {
-                // The live rectangle's end: Content hears the selection once (`05al` §4). A click
-                // selects what was under the press, or clears the selection over the background.
                 self.set_live_rect(view, None);
                 if let Some(before) = self.seat.select_before.take() {
                     if before != self.seat.selection.rows() {
@@ -2775,7 +3962,6 @@ impl<H: Host> Stage<H> {
                     }
                 } else if self.released_as_click(pos) {
                     match row {
-                        // The element and the rest of its group (`05al` §1).
                         Some(r) => {
                             let rows = self.with_groups(&[r]);
                             self.select_rows(&rows);
@@ -2786,13 +3972,14 @@ impl<H: Host> Stage<H> {
             }
             Grab::Look { view, .. } => self.camera_looking(view, false),
             Grab::Pan { .. } => {
-                // In edit mode a click on the background clears the selection (DS-35).
-                if btn == button::LEFT && self.seat.mode == Mode::Edit && self.released_as_click(pos) {
+                if btn == button::LEFT
+                    && self.seat.mode == Mode::Edit
+                    && self.released_as_click(pos)
+                {
                     self.clear_selection();
                 }
             }
             other => {
-                // A release of another button keeps the grab.
                 if other != Grab::None {
                     self.seat.grab = other;
                 }
@@ -2805,10 +3992,12 @@ impl<H: Host> Stage<H> {
     /// the layout; nothing is saved and nothing can be undone.
     fn cancel_manipulation(&mut self) {
         self.cancel_kanban_drag();
-        self.seat.hand_owner=None;
+        self.seat.hand_owner = None;
         let mut rows: Vec<Row> = Vec::new();
         match std::mem::replace(&mut self.seat.grab, Grab::None) {
-            Grab::Move { row, view, start, .. } => {
+            Grab::Move {
+                row, view, start, ..
+            } => {
                 if self.end_kanban_plane(row) {
                     self.counters.gestures_ended += 1;
                     self.drop_result_rows();
@@ -2823,21 +4012,37 @@ impl<H: Host> Stage<H> {
                     self.move_companions(row, view, start);
                 }
                 rows.push(row);
-                rows.extend(std::mem::take(&mut self.seat.moving).into_iter().map(|m| m.0));
+                rows.extend(
+                    std::mem::take(&mut self.seat.moving)
+                        .into_iter()
+                        .map(|m| m.0),
+                );
             }
-            Grab::Resize { row, view, size, pos, .. } => {
+            Grab::Resize {
+                row,
+                view,
+                size,
+                pos,
+                ..
+            } => {
                 self.resize_row(row, size, pos);
                 self.hold_moved(row);
                 self.hold_resized(row);
                 if !self.seat.resizing.is_empty() {
-                    // The figure scaled by one about its own corner: every companion as it began.
                     let s = f64::from(self.shell.placements.resolved[row as usize].scale.max(1e-6));
-                    let tl = [pos[0] - f64::from(size[0]) * 0.5 * s, pos[1] - f64::from(size[1]) * 0.5 * s];
+                    let tl = [
+                        pos[0] - f64::from(size[0]) * 0.5 * s,
+                        pos[1] - f64::from(size[1]) * 0.5 * s,
+                    ];
                     self.resize_companions(view, tl, size, tl, size);
                 }
                 self.flush_configures(true);
                 rows.push(row);
-                rows.extend(std::mem::take(&mut self.seat.resizing).into_iter().map(|m| m.0));
+                rows.extend(
+                    std::mem::take(&mut self.seat.resizing)
+                        .into_iter()
+                        .map(|m| m.0),
+                );
                 self.flush_window_asks(true);
                 for &r in &rows {
                     self.window_states_changed(r);
@@ -2849,7 +4054,7 @@ impl<H: Host> Stage<H> {
             }
         }
         self.counters.gestures_ended += 1;
-        self.seat.reacted = true;
+        self.seat.react(true);
         for &r in &rows {
             self.release_body(r);
         }
@@ -2861,32 +4066,36 @@ impl<H: Host> Stage<H> {
     /// a program gets the frame, the background zooms.
     fn pointer_axis(&mut self, o: usize, pos: [f64; 2], frame: AxisFrame, t_dev: Ns) {
         let now = now_ns();
-        // A started zoom keeps the canvas for 250 ms after its last step; fingers lifting end
-        // the gesture.
-        // A window that confines the pointer takes the wheel, whatever covers it (DS-45).
         let confined = self.confined_hit(o, pos);
-        let kept = self.seat.wheel_keep.filter(|&(_, until)| now < until && confined.is_none()).map(|(v, _)| v);
+        let kept = self
+            .seat
+            .wheel_keep
+            .filter(|&(_, until)| now < until && confined.is_none())
+            .map(|(v, _)| v);
         if frame.stop.iter().any(|&s| s) && frame.delta == [0.0; 2] {
             self.seat.wheel_keep = None;
         }
-        // The topmost item under the pointer decides (`hit_for` with the wheel).
         let hit = confined.or_else(|| self.hit_for(o, pos, true));
         let shift = self.seat.mods.0 & Mods::SHIFT != 0;
         if kept.is_none() {
             match hit {
-                Some(Hit::Item { item, region: Some((_, _, flags, _, _, scroller)), .. }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
+                Some(Hit::Item {
+                    item,
+                    region: Some((_, _, flags, _, _, scroller)),
+                    ..
+                }) if flags & (hit_flags::SCROLL_X | hit_flags::SCROLL_Y) != 0 => {
                     let d = native_scroll(&frame, shift);
                     let mut moved = false;
                     for (axis, &delta) in d.iter().enumerate() {
                         if delta == 0.0 {
                             continue;
                         }
-                        // The region names the scroller node; from it, the nearest scroller outward
-                        // that can still move takes the step. At its limit the wheel stops there.
                         if let Some(slot) = self.nodes.scroller_for(scroller, axis, delta) {
                             self.hold_back_scroll(item, slot);
                             let crate::stage::Stage { nodes, tables, .. } = self;
-                            let mut write = |s: u32, v: crate::scene::types::InnerGpu| tables.inners.write(s, v);
+                            let mut write = |s: u32, v: crate::scene::types::InnerGpu| {
+                                tables.inners.write(s, v)
+                            };
                             nodes.update_scroller(
                                 slot,
                                 |s| {
@@ -2900,24 +4109,41 @@ impl<H: Host> Stage<H> {
                             moved = true;
                         }
                     }
-                    self.seat.reacted |= moved;
+                    self.seat.react(moved);
                     if moved && let Some(row) = self.item_row(item) {
-                        let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
+                        let b = crate::geom::Rect::from_xywh(
+                            0.0,
+                            0.0,
+                            2.0 * self.shell.placements.half_ext[row as usize][0],
+                            2.0 * self.shell.placements.half_ext[row as usize][1],
+                        );
                         self.damage_row(row, &b);
                     }
-                    // At the end it stops; it never turns into a zoom.
                     return;
                 }
-                Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, q, _, _)), .. }) if flags & hit_flags::WHEEL != 0 => {
-                    // The tutorial's gate: only where a press would reach (DS-52); scrollers and the
-                    // zoom navigate and stay.
+                Some(
+                    h @ Hit::Item {
+                        item,
+                        region: Some((node, bind_gen, flags, q, _, _)),
+                        ..
+                    },
+                ) if flags & hit_flags::WHEEL != 0 => {
                     if !self.gate_allows(&h, Gesture::Content) {
                         return;
                     }
-                    // A region that asked for the wheel: to Content, ordered like a press.
                     self.input_seq += 1;
                     let seq = self.input_seq;
-                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Native(item)), ev: RoutedEv::Axis { frame, local: q, node, bind_gen } };
+                    let ev = Ordered {
+                        seq,
+                        time: t_dev,
+                        at: Some(Target::Native(item)),
+                        ev: RoutedEv::Axis {
+                            frame,
+                            local: q,
+                            node,
+                            bind_gen,
+                        },
+                    };
                     let mut out = std::mem::take(&mut self.seat.deliveries);
                     self.seat.router.route(ev, now, &mut out);
                     self.seat.deliveries = out;
@@ -2926,37 +4152,40 @@ impl<H: Host> Stage<H> {
                 Some(Hit::Window { window, local, .. }) => {
                     self.input_seq += 1;
                     let seq = self.input_seq;
-                    let ev = Ordered { seq, time: t_dev, at: Some(Target::Program(window)), ev: RoutedEv::Axis { frame, local, node: NodeRef(0), bind_gen: 0 } };
+                    let ev = Ordered {
+                        seq,
+                        time: t_dev,
+                        at: Some(Target::Program(window)),
+                        ev: RoutedEv::Axis {
+                            frame,
+                            local,
+                            node: NodeRef(0),
+                            bind_gen: 0,
+                        },
+                    };
                     let mut out = std::mem::take(&mut self.seat.deliveries);
                     self.seat.router.route(ev, now, &mut out);
                     self.seat.deliveries = out;
                     return;
                 }
-                // A Sand that scrolls its members (DS-134): the wheel over it, or over a member of
-                // it that takes none, moves them; at its end it stops there, as a scroller does.
                 Some(Hit::Item { item, .. }) if self.layout_scrolls(item) => {
                     let moved = self.layout_scroll_by(item, native_scroll(&frame, shift));
-                    self.seat.reacted |= moved;
+                    self.seat.react(moved);
                     return;
                 }
-                Some(Hit::Item { .. }) => return, // over an item's content that does not scroll: nothing
+                Some(Hit::Item { .. }) => return,
                 _ => {}
             }
         }
-        // Over a Sand that scrolls its members, where nothing took the wheel (its own box may let
-        // the pointer through): its members move and the canvas does not zoom (DS-134). One test
-        // of an empty map while no Sand scrolls.
         if kept.is_none()
             && self.layout_has_scrollers()
             && let Some((view, world)) = self.view_at(o, pos)
             && !self.is_spatial(view)
             && let Some(moved) = self.layout_wheel_in(view, world, native_scroll(&frame, shift))
         {
-            self.seat.reacted |= moved;
+            self.seat.react(moved);
             return;
         }
-        // Zoom around the point under the pointer: × 1.2 per step (proportionally for fine
-        // steps and fingers), wheel up zooms in.
         let steps = frame.step_equiv()[1];
         if steps == 0.0 {
             return;
@@ -2965,10 +4194,9 @@ impl<H: Host> Stage<H> {
             return;
         };
         let view = kept.unwrap_or(view);
-        // Over a canvas in 3D the steps are its camera's (DS-68), the two-finger scroll's too.
         if self.is_spatial(view) {
             self.camera_wheel(view, steps);
-            self.seat.reacted = true;
+            self.seat.react(true);
             return;
         }
         let v = &self.shell.views[view as usize];
@@ -2980,7 +4208,9 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Camera`: a camera action on the canvas that shows element `item` — its own
     /// workspace's, or the canvas under the screen it is pinned to.
     pub fn camera_op_for(&mut self, item: ItemId, op: lince_wire::screen::CameraOp) {
-        let Some(o) = self.item_row(item).and_then(|row| self.output_of_workspace(self.shell.placements.workspace[row as usize])) else {
+        let Some(o) = self.item_row(item).and_then(|row| {
+            self.output_of_workspace(self.shell.placements.workspace[row as usize])
+        }) else {
             self.counters.requests_ignored += 1;
             return;
         };
@@ -2991,29 +4221,66 @@ impl<H: Host> Stage<H> {
     /// parity CC14–CC21); the Program's form. A user camera change: it ends a focus slide.
     pub fn camera_op(&mut self, o: usize, op: lince_wire::screen::CameraOp) {
         use lince_wire::screen::CameraOp;
-        let Some(view) = self.outputs.get(o).and_then(|out| out.views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay())) else {
+        let Some(view) = self.outputs.get(o).and_then(|out| {
+            out.views
+                .iter()
+                .rev()
+                .copied()
+                .find(|&v| !self.shell.views[v as usize].is_overlay())
+        }) else {
             self.counters.requests_ignored += 1;
             return;
         };
         let cam = self.shell.views[view as usize].camera;
-        let zoom = |z: f64| if z.is_finite() { z.clamp(crate::input::camera::ZOOM_MIN, crate::input::camera::ZOOM_MAX) } else { cam.zoom };
+        let zoom = |z: f64| {
+            if z.is_finite() {
+                z.clamp(
+                    crate::input::camera::ZOOM_MIN,
+                    crate::input::camera::ZOOM_MAX,
+                )
+            } else {
+                cam.zoom
+            }
+        };
         match op {
             CameraOp::Recenter => self.user_camera(view, [0.0, 0.0], cam.zoom),
             CameraOp::Zoom(f) => self.user_camera(view, cam.centre, zoom(cam.zoom * f)),
             CameraOp::ZoomTo(z) => self.user_camera(view, cam.centre, zoom(z)),
             CameraOp::ResetZoom => self.user_camera(view, cam.centre, 1.0),
             CameraOp::BringHere => self.bring_here(view),
-            CameraOp::Frame { rect, margin, max_zoom } => {
+            CameraOp::Frame {
+                rect,
+                margin,
+                max_zoom,
+            } => {
                 let v = &self.shell.views[view as usize];
                 let px = f64::from(v.px_per_logical.max(0.01));
-                let size = [f64::from(v.target.x1 - v.target.x0) / px, f64::from(v.target.y1 - v.target.y0) / px];
-                let fit = ((size[0] - 2.0 * margin) / rect[2]).min((size[1] - 2.0 * margin) / rect[3]).min(max_zoom);
-                self.user_camera(view, [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5], zoom(fit));
+                let size = [
+                    f64::from(v.target.x1 - v.target.x0) / px,
+                    f64::from(v.target.y1 - v.target.y0) / px,
+                ];
+                let fit = ((size[0] - 2.0 * margin) / rect[2])
+                    .min((size[1] - 2.0 * margin) / rect[3])
+                    .min(max_zoom);
+                self.user_camera(
+                    view,
+                    [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5],
+                    zoom(fit),
+                );
             }
         }
-        // At rest at once: a centre the zoom does not move is quantised (text on the exact atlas).
         let v = &mut self.shell.views[view as usize];
-        v.set_centre(v.camera.centre, now_ns(), !matches!(op, CameraOp::Zoom(_) | CameraOp::ZoomTo(_) | CameraOp::ResetZoom | CameraOp::Frame { .. }));
+        v.set_centre(
+            v.camera.centre,
+            now_ns(),
+            !matches!(
+                op,
+                CameraOp::Zoom(_)
+                    | CameraOp::ZoomTo(_)
+                    | CameraOp::ResetZoom
+                    | CameraOp::Frame { .. }
+            ),
+        );
     }
 
     /// Every element of the view's canvas workspace — not an owner's card, nothing without a
@@ -3034,16 +4301,28 @@ impl<H: Host> Stage<H> {
             .filter(|&r| {
                 let i = r as usize;
                 let h = pl.half_ext[i];
-                let card = matches!(pl.content[i], ContentRef::Native(item) if self.cards.is_card(item));
-                !pl.hidden(r) && !matches!(pl.content[i], ContentRef::None) && !card && h[0] > 0.0 && h[1] > 0.0 && h[0].is_finite() && h[1].is_finite()
+                let card =
+                    matches!(pl.content[i], ContentRef::Native(item) if self.cards.is_card(item));
+                !pl.hidden(r)
+                    && !matches!(pl.content[i], ContentRef::None)
+                    && !card
+                    && h[0] > 0.0
+                    && h[1] > 0.0
+                    && h[0].is_finite()
+                    && h[1].is_finite()
             })
             .collect();
-        // In the order they were made.
         rows.sort_unstable();
-        let sizes: Vec<[f64; 2]> = rows.iter().map(|&r| {
-            let (h, s) = (pl.half_ext[r as usize], f64::from(pl.resolved[r as usize].scale));
-            [2.0 * f64::from(h[0]) * s, 2.0 * f64::from(h[1]) * s]
-        }).collect();
+        let sizes: Vec<[f64; 2]> = rows
+            .iter()
+            .map(|&r| {
+                let (h, s) = (
+                    pl.half_ext[r as usize],
+                    f64::from(pl.resolved[r as usize].scale),
+                );
+                [2.0 * f64::from(h[0]) * s, 2.0 * f64::from(h[1]) * s]
+            })
+            .collect();
         let offsets = crate::shell::arrange::gather_offsets(&sizes);
         let mut changed = Vec::with_capacity(rows.len());
         for (&row, off) in rows.iter().zip(&offsets) {
@@ -3067,16 +4346,29 @@ impl<H: Host> Stage<H> {
     /// CC17): once per turn, newest only.
     pub(crate) fn report_zoom(&mut self) {
         for o in 0..self.outputs.len() {
-            let Some(view) = self.outputs[o].views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay()) else {
+            let Some(view) = self.outputs[o]
+                .views
+                .iter()
+                .rev()
+                .copied()
+                .find(|&v| !self.shell.views[v as usize].is_overlay())
+            else {
                 continue;
             };
-            let (workspace, zoom) = (self.shell.views[view as usize].workspace, self.shell.views[view as usize].camera.zoom);
+            let (workspace, zoom) = (
+                self.shell.views[view as usize].workspace,
+                self.shell.views[view as usize].camera.zoom,
+            );
             if self.seat.zoom_reported.len() <= o {
                 self.seat.zoom_reported.resize(o + 1, (u8::MAX, f64::NAN));
             }
             if self.seat.zoom_reported[o] != (workspace, zoom) {
                 self.seat.zoom_reported[o] = (workspace, zoom);
-                self.links.ui_tx.send(UiEvent::CanvasZoom { workspace, output: o as u8, zoom });
+                self.links.ui_tx.send(UiEvent::CanvasZoom {
+                    workspace,
+                    output: o as u8,
+                    zoom,
+                });
             }
         }
     }
@@ -3088,16 +4380,14 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.hold_back_camera(view);
-        self.seat.reacted = true;
+        self.seat.react(true);
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
         }
-        // A tiled canvas stays on its strip, which scrolls sideways (DS-85).
         let (centre, zoom) = self.tile_constrain(view, centre).unwrap_or((centre, zoom));
         let now = now_ns();
         let v = &mut self.shell.views[view as usize];
         v.set_zoom(zoom, now);
-        // While the zoom changes the centre is not quantised (it would wobble the pivot).
         v.set_centre(centre, now, false);
         let o = v.output as usize;
         self.outputs[o].damage.add_full();
@@ -3106,13 +4396,11 @@ impl<H: Host> Stage<H> {
 
     /// Moves a placement so its centre is at (x, y): item or window.
     pub(crate) fn move_row(&mut self, row: Row, x: f64, y: f64) {
-        self.seat.reacted = true;
+        self.seat.react(true);
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
             _ => {
-                // The corner a window keeps while its program resizes goes with it (DS-91).
                 self.window_moved(row, x, y);
-                // The windows that belong to it move as far (DS-96).
                 self.window_children_follow(row, x, y);
                 self.hold_back_row(row);
                 let h = self.shell.placements.half_ext[row as usize];
@@ -3122,8 +4410,11 @@ impl<H: Host> Stage<H> {
                 pl.resolved[row as usize].pos[0] = x;
                 pl.resolved[row as usize].pos[1] = y;
                 pl.refresh_bounds(row);
-                self.tables.roots.write(row, self.shell.placements.root(row));
-                self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+                self.tables
+                    .roots
+                    .write(row, self.shell.placements.root(row));
+                self.shell
+                    .mark_placements_changed(self.shell.placements.workspace[row as usize]);
                 self.damage_row(row, &b);
             }
         }
@@ -3133,7 +4424,7 @@ impl<H: Host> Stage<H> {
     /// window's program is asked for the size, the window keeping the size it committed with its
     /// top-left corner where the new box's is (DS-91).
     pub(crate) fn resize_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
-        self.seat.reacted = true;
+        self.seat.react(true);
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => {
                 self.resize_item(item, size);
@@ -3143,19 +4434,24 @@ impl<H: Host> Stage<H> {
             _ => {
                 self.hold_back_row(row);
                 let old = self.shell.placements.half_ext[row as usize];
-                let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * old[0].max(size[0] * 0.5), 2.0 * old[1].max(size[1] * 0.5));
+                let b = crate::geom::Rect::from_xywh(
+                    0.0,
+                    0.0,
+                    2.0 * old[0].max(size[0] * 0.5),
+                    2.0 * old[1].max(size[1] * 0.5),
+                );
                 self.damage_row(row, &b);
                 let pl = &mut self.shell.placements;
                 pl.half_ext[row as usize] = [size[0] * 0.5, size[1] * 0.5, old[2]];
                 pl.resolved[row as usize].pos[0] = centre[0];
                 pl.resolved[row as usize].pos[1] = centre[1];
                 pl.refresh_bounds(row);
-                self.tables.roots.write(row, self.shell.placements.root(row));
+                self.tables
+                    .roots
+                    .write(row, self.shell.placements.root(row));
                 let ws = self.shell.placements.workspace[row as usize];
                 self.shell.mark_placements_changed(ws);
                 self.selected_resized(row);
-                // A row with no content is drawn by its workspace's proxy stream, which carries
-                // its size (the tutorial's dim, DS-41).
                 if self.shell.placements.content[row as usize] == ContentRef::None
                     && let Some(w) = self.shell.workspaces.get_mut(ws as usize)
                 {
@@ -3166,35 +4462,49 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── keys and focus ──────────────────────────────────────────────────────────────────────
-
     /// A resolved key: to the keyboard focus, through the router (F1, F2, the barrier). The
     /// masks it carries are the keyboard's now: after the key, when it came through
     /// [`Stage::raw_key`].
-    #[allow(clippy::too_many_arguments, reason = "the fields of one key event, as the keymap resolved it")]
-    pub(crate) fn key_event(&mut self, keysym: u32, code: u32, pressed: bool, repeat: bool, mods: Mods, text: Option<Box<str>>, t_dev: Ns) -> InputSeq {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the fields of one key event, as the keymap resolved it"
+    )]
+    pub(crate) fn key_event(
+        &mut self,
+        keysym: u32,
+        code: u32,
+        pressed: bool,
+        repeat: bool,
+        mods: Mods,
+        text: Option<Box<str>>,
+        t_dev: Ns,
+    ) -> InputSeq {
+        #[cfg(feature = "measure")]
         let t_stage = now_ns();
         self.seat.mods = mods;
         self.input_seq += 1;
         let seq = self.input_seq;
-        // `Escape` during a program's drag cancels it, and goes nowhere else (`05d` §6 #2).
         if self.seat.program_drag && keysym == KEY_ESCAPE {
             if pressed {
                 self.seat.program_drag = false;
                 self.seat.grab = Grab::None;
-                self.seat.program.push(ProgramInput { seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: t_dev });
+                self.seat.program.push(ProgramInput {
+                    seq,
+                    window: NO_WINDOW,
+                    ev: ProgramEv::DragCancel {},
+                    time: t_dev,
+                });
                 self.end_canvas_drag(None);
             }
             return seq;
         }
-        // `Escape` during a move or a resize puts everything back (DS-110).
-        if keysym == KEY_ESCAPE && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+        if keysym == KEY_ESCAPE && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. })
+        {
             if pressed {
                 self.cancel_manipulation();
             }
             return seq;
         }
-        // `Escape` during a move between previews cancels the move only (OV32, DS-81).
         if self.seat.preview_drag.is_some() && keysym == KEY_ESCAPE {
             if pressed {
                 self.end_preview_drag(None);
@@ -3202,24 +4512,45 @@ impl<H: Host> Stage<H> {
             return seq;
         }
         let masks = self.seat.keyboard.masks();
-        // A capturing or modal shell item takes the keys before the focus (`05d` §6 steps 1, 5).
         let at = self.key_owner().map(Target::Native);
+        #[cfg(feature = "measure")]
         let native = at.is_some() || self.seat.router.focus().is_native();
-        // `Return` while an open picker takes the keys is a confirm gesture (DS-42).
         let to = match at.unwrap_or(self.seat.router.focus()) {
             Target::Native(item) => Some(item),
             _ => None,
         };
         self.pick_key(to, keysym, pressed, repeat);
-        let ev = Ordered { seq, time: t_dev, at, ev: RoutedEv::Key { keysym, code, pressed, repeat, mods, text, masks } };
+        let ev = Ordered {
+            seq,
+            time: t_dev,
+            at,
+            ev: RoutedEv::Key {
+                keysym,
+                code,
+                pressed,
+                repeat,
+                mods,
+                text,
+                masks,
+            },
+        };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
         self.seat.deliveries = out;
         self.flush_deliveries();
-        // A key press for native content (a field) is answered by Content's transaction.
+        #[cfg(feature = "measure")]
         if pressed && native {
             let output = self.seat.output as u8;
-            self.trace(InputTrace { seq, class: InputClass::Key, stage_only: false, output, t_dev, t_stage, t_routed: now_ns(), t_answered: 0 });
+            self.trace(InputTrace {
+                seq,
+                class: InputClass::Key,
+                stage_only: false,
+                output,
+                t_dev,
+                t_stage,
+                t_routed: now_ns(),
+                t_answered: 0,
+            });
         }
         seq
     }
@@ -3228,14 +4559,22 @@ impl<H: Host> Stage<H> {
     /// then to the keyboard focus. A press bound to native content feeds the compose state and
     /// arms the repeat (programs repeat for themselves).
     pub fn raw_key(&mut self, code: u32, pressed: bool, t_dev: Ns) {
-        // A capturing or modal element takes the keys before the focus, as in `key_event`.
         let native = self.key_owner().is_some() || self.seat.router.focus().is_native();
         let r = self.seat.keyboard.key(code, pressed, native);
         if pressed && native {
             self.seat.keyboard.arm_repeat(code, now_ns());
         }
         self.seat.mods = r.mods;
-        self.route_key(InputClass::Key, r.keysym, r.code, r.pressed, false, r.mods, r.text, t_dev);
+        self.route_key(
+            InputClass::Key,
+            r.keysym,
+            r.code,
+            r.pressed,
+            false,
+            r.mods,
+            r.text,
+            t_dev,
+        );
         self.update_leds();
     }
 
@@ -3250,20 +4589,32 @@ impl<H: Host> Stage<H> {
         self.update_leds();
         if let Target::Program(window) = self.seat.router.focus() {
             let masks = self.seat.keyboard.masks();
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Modifiers { masks }, time: now_ns() });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window,
+                ev: ProgramEv::Modifiers { masks },
+                time: now_ns(),
+            });
         }
     }
 
     /// The host lost the keyboard (its window was unfocused): every held key is released to
     /// whoever has the focus, so nothing keeps repeating.
     pub fn host_keyboard_left(&mut self, t_dev: Ns) {
-        // The window losing the keyboard interrupts a live rectangle (`05al` §1), and abandons a
-        // switcher session: the releases below are not the user's choice (DS-89).
         self.cancel_live_rect();
         self.switcher_end(false);
         for r in self.seat.keyboard.release_all() {
             self.seat.mods = r.mods;
-            self.route_key(InputClass::Key, r.keysym, r.code, false, false, r.mods, None, t_dev);
+            self.route_key(
+                InputClass::Key,
+                r.keysym,
+                r.code,
+                false,
+                false,
+                r.mods,
+                None,
+                t_dev,
+            );
         }
     }
 
@@ -3290,7 +4641,10 @@ impl<H: Host> Stage<H> {
     /// Delay and rate of key repeat for native content (a host's repeat information, or the
     /// configuration).
     pub fn set_repeat(&mut self, rate_hz: u32, delay_ms: u32) {
-        self.seat.keyboard.repeat = crate::input::keyboard::RepeatInfo { rate_hz: rate_hz.min(100), delay_ms };
+        self.seat.keyboard.repeat = crate::input::keyboard::RepeatInfo {
+            rate_hz: rate_hz.min(100),
+            delay_ms,
+        };
         if rate_hz == 0 {
             self.seat.keyboard.cancel_repeat();
         }
@@ -3301,9 +4655,15 @@ impl<H: Host> Stage<H> {
     /// programs get it as any new keymap — and the repeat takes the rate and delay. A refusal
     /// changes nothing and says why. A host that gets its keymap from a parent compositor sends
     /// that one again when the parent changes it: these settings are for a session of its own.
-    pub fn set_keyboard_settings(&mut self, settings: &lince_wire::input::KeyboardSettings) -> Result<(), String> {
+    pub fn set_keyboard_settings(
+        &mut self,
+        settings: &lince_wire::input::KeyboardSettings,
+    ) -> Result<(), String> {
         settings.validate()?;
-        self.seat.keyboard.set_names(&settings.layout, &settings.variant, &settings.options).map_err(|_| "This system has no keyboard layout of that name.".to_string())?;
+        self.seat
+            .keyboard
+            .set_names(&settings.layout, &settings.variant, &settings.options)
+            .map_err(|_| "This system has no keyboard layout of that name.".to_string())?;
         self.seat.mods = self.seat.keyboard.mods();
         self.set_repeat(settings.repeat_rate, settings.repeat_delay_ms);
         Ok(())
@@ -3313,7 +4673,10 @@ impl<H: Host> Stage<H> {
     /// the product's rules (`validate_absolute`), then given to the host, which maps each device
     /// to its chosen output, calibrates its points and sends its tool buttons as the chosen ones.
     /// A refusal changes nothing and says why.
-    pub fn set_absolute_preferences(&mut self, prefs: &lince_wire::input::AbsolutePreferences) -> Result<(), String> {
+    pub fn set_absolute_preferences(
+        &mut self,
+        prefs: &lince_wire::input::AbsolutePreferences,
+    ) -> Result<(), String> {
         lince_wire::input::validate_absolute(prefs)?;
         self.host.set_absolute_preferences(prefs);
         Ok(())
@@ -3328,7 +4691,6 @@ impl<H: Host> Stage<H> {
     /// When the input part of the loop must run next: the barrier's deadline or the next key
     /// repeat.
     pub(crate) fn input_deadline(&self) -> Option<Ns> {
-        // The first block of item ids goes out as soon as the loop runs.
         if !self.screen.grants.started {
             return Some(now_ns());
         }
@@ -3336,39 +4698,42 @@ impl<H: Host> Stage<H> {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A held chord whose command repeats (DS-118).
         let d = match (d, self.seat.bindings.held_due()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A revealed element that hides once its delay after the pointer left has passed, and a
-        // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline(), self.shell.spins.next, self.appearance.next, self.sizing_deadline(), self.drag_hover_deadline()].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [
+            self.reveal_deadline(),
+            self.tooltip_deadline(),
+            self.seat.configure_at,
+            self.release_deadline(),
+            self.clipboard_deadline(),
+            self.shell.spins.next,
+            self.appearance.next,
+            self.sizing_deadline(),
+            self.drag_hover_deadline(),
+        ]
+        .into_iter()
+        .fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
-        // A placement on its way to its place is stepped again at its output's next refresh
-        // (DS-122).
         let d = match (d, self.shell.slides.next) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A node on its way to its place is stepped the same way (DS-131).
         let d = match (d, self.shell.eases.next) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A display mode being tried goes back at its deadline (DS-126).
         let d = match (d, self.seat.mode_trial.map(|t| t.deadline)) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // A display arrangement being tried goes back at its deadline (DS-133).
         let d = match (d, self.arrangement_trial()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
-        // Items waiting for room in a ring are retried every millisecond until they fit.
         if self.links.ui_tx.spilled() > 0 || self.links.dyn_cmd.spilled() > 0 {
             let soon = now_ns() + 1_000_000;
             return Some(d.map_or(soon, |d| d.min(soon)));
@@ -3380,31 +4745,57 @@ impl<H: Host> Stage<H> {
     /// slides to the item on a spring and tracks it (`05u` #35).
     pub fn set_focus(&mut self, to: Target, follow: bool) {
         let old = self.seat.router.focus();
-        // Keys go to what takes the keyboard: held camera commands let go (DS-68).
         if to != Target::None {
             self.camera_keys_released();
         }
         if old != to {
-            if matches!(to, Target::Program(_)) { self.cancel_kanban_drag(); }
+            if matches!(to, Target::Program(_)) {
+                self.cancel_kanban_drag();
+            }
             self.seat.before = old;
             self.note_focus_taken(old, to);
-            // A compose sequence never straddles two targets; a repeat ends with its target.
             self.seat.keyboard.reset_compose();
             self.seat.keyboard.cancel_repeat();
             match old {
-                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus { item, gained: false, by_keyboard: follow }),
-                Target::Program(window) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus { gained: false, masks: [0; 4] }, time: now_ns() }),
+                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus {
+                    item,
+                    gained: false,
+                    by_keyboard: follow,
+                }),
+                Target::Program(window) => self.seat.program.push(ProgramInput {
+                    seq: self.input_seq,
+                    window,
+                    ev: ProgramEv::Focus {
+                        gained: false,
+                        masks: [0; 4],
+                    },
+                    time: now_ns(),
+                }),
                 Target::None => {}
             }
             self.seat.router.set_focus(to);
             if (old == Target::None) != (to == Target::None) {
-                self.links.ui_tx.send(UiEvent::KeyboardHeld { on: to != Target::None });
+                self.links.ui_tx.send(UiEvent::KeyboardHeld {
+                    on: to != Target::None,
+                });
             }
             match to {
-                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus { item, gained: true, by_keyboard: follow }),
+                Target::Native(item) => self.links.ui_tx.send(UiEvent::Focus {
+                    item,
+                    gained: true,
+                    by_keyboard: follow,
+                }),
                 Target::Program(window) => {
                     let masks = self.seat.keyboard.masks();
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Focus { gained: true, masks }, time: now_ns() });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Focus {
+                            gained: true,
+                            masks,
+                        },
+                        time: now_ns(),
+                    });
                 }
                 Target::None => {}
             }
@@ -3418,8 +4809,6 @@ impl<H: Host> Stage<H> {
             Target::Program(w) => self.window_row(w),
             Target::None => None,
         };
-        // A tiled member's column scrolls into view and the camera follows it, asked or not
-        // (DS-85).
         let tiled = row.is_some_and(|r| self.tile_focus(r));
         if (follow || tiled)
             && let Some(row) = row
@@ -3440,7 +4829,6 @@ impl<H: Host> Stage<H> {
             if self.shell.views[v as usize].is_overlay() {
                 continue;
             }
-            // A spatial view's camera docks in front of the face instead (DW-18).
             if self.is_spatial(v) {
                 self.follow_row_3d(v, row);
                 continue;
@@ -3449,8 +4837,6 @@ impl<H: Host> Stage<H> {
                 self.seat.slides.resize(v as usize + 1, None);
             }
             let from = self.shell.views[v as usize].camera.centre;
-            // The item centres in the work rectangle: the usable one, less the edit panel at its
-            // left edge while edit mode is on (`05m` §4, §11).
             let to = self.follow_target(v, row);
             self.seat.slides[v as usize] = Some((Slide::new(from, to, now), row));
             let o = self.shell.views[v as usize].output as usize;
@@ -3475,7 +4861,6 @@ impl<H: Host> Stage<H> {
     /// it shows at the centre of the work rectangle. Recomputed every frame, so a zoom, the edit
     /// mode or a usable rectangle that changes moves the camera with it.
     fn follow_target(&self, v: u32, row: Row) -> [f64; 2] {
-        // A tiled member: the strip, scrolled to show its column (DS-85).
         if let Some(c) = self.tile_follow_target(v, row) {
             return c;
         }
@@ -3489,10 +4874,15 @@ impl<H: Host> Stage<H> {
     /// after the views below it took their cameras for the frame — the elements pinned to program
     /// windows are first placed against their windows, when something moved one (DS-74).
     pub(crate) fn slide_centre(&mut self, view: u32, t: Ns) -> Option<[f64; 2]> {
-        if self.screen.pins_due && self.shell.views.get(view as usize).is_some_and(|v| v.is_overlay()) {
+        if self.screen.pins_due
+            && self
+                .shell
+                .views
+                .get(view as usize)
+                .is_some_and(|v| v.is_overlay())
+        {
             self.place_window_pins();
         }
-        // A workspace slide owns the canvas it moves and the strip beside it (DS-55).
         if let Some(c) = self.workspace_slide_centre(view, t) {
             return Some(c);
         }
@@ -3502,13 +4892,15 @@ impl<H: Host> Stage<H> {
         let ppu = self.shell.views[view as usize].px_per_unit();
         let at = slide.at(t);
         let arrived = slide.arrived(t, ppu);
-        // This frame shows it arrive: it rests at the target from now on (`sliding` ends with it),
-        // until the item moves.
         if arrived {
             slide = Slide::rest(to, t);
         }
         self.seat.slides[view as usize] = Some((slide, row));
-        let next = if arrived { [slide.x.to, slide.y.to] } else { at };
+        let next = if arrived {
+            [slide.x.to, slide.y.to]
+        } else {
+            at
+        };
         if next != self.shell.views[view as usize].camera.centre {
             self.hold_back_camera(view);
         }
@@ -3535,24 +4927,23 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── transactions ────────────────────────────────────────────────────────────────────────
-
     /// A transaction's input part (C12.2): hit maps, the focus Content reports, a hand-off of
     /// focus away from native content, the input-method state, and what it covers.
     pub(crate) fn apply_txn_input(&mut self, txn: &lince_wire::Txn) {
-        // Traced inputs this transaction answers.
-        let now = now_ns();
-        for t in self.seat.traces.iter_mut().rev() {
-            if t.stage_only || t.seq > txn.covers_input {
-                continue;
+        #[cfg(feature = "measure")]
+        {
+            let now = now_ns();
+            for t in self.seat.traces.iter_mut().rev() {
+                if t.stage_only || t.seq > txn.covers_input {
+                    continue;
+                }
+                if t.t_answered != 0 {
+                    break;
+                }
+                t.t_answered = now;
             }
-            if t.t_answered != 0 {
-                break;
-            }
-            t.t_answered = now;
         }
         if let Some(focused) = txn.focused {
-            // Content moved focus inside native content: the record follows.
             let to = focused.map_or(Target::None, Target::Native);
             if self.seat.router.focus().is_native() || to.is_native() {
                 let from = self.seat.router.focus();
@@ -3561,7 +4952,6 @@ impl<H: Host> Stage<H> {
                     if !to.is_native() {
                         self.seat.keyboard.cancel_repeat();
                     }
-                    // Content gave another item the keyboard: it remembers where it came from.
                     self.seat.before = from;
                     self.note_focus_taken(from, to);
                 }
@@ -3570,7 +4960,6 @@ impl<H: Host> Stage<H> {
             }
         }
         if txn.focus_change.is_some() {
-            // Focus leaves native content: no sequence or repeat carries over.
             self.seat.keyboard.reset_compose();
             self.seat.keyboard.cancel_repeat();
         }
@@ -3595,9 +4984,10 @@ impl<H: Host> Stage<H> {
             };
         }
         let mut out = std::mem::take(&mut self.seat.deliveries);
-        self.seat.router.applied(txn.covers_input, change, now_ns(), &mut out);
+        self.seat
+            .router
+            .applied(txn.covers_input, change, now_ns(), &mut out);
         self.seat.deliveries = out;
-        // `Tab` left an element's controls: the keyboard goes to the next element (DS-58).
         if let Some(t) = txn.tab_out {
             self.tab_out(t.item, t.back);
         }
@@ -3606,7 +4996,6 @@ impl<H: Host> Stage<H> {
 
     /// A new hit map for an item, from Content's turn `turn`.
     pub(crate) fn push_hit_map(&mut self, item: ItemId, map: Arc<HitMap>, turn: u64) {
-        // An item above a window may take the pointer where it did not: the cache goes (DS-39).
         self.seat.ptr_cache = None;
         let Some(it) = self.items.get_mut(item as usize) else {
             return;
@@ -3624,11 +5013,19 @@ impl<H: Host> Stage<H> {
         if self.seat.two_maps.is_empty() {
             return;
         }
-        let min = self.outputs.iter().map(|o| o.flipped_turn).min().unwrap_or(0);
+        let min = self
+            .outputs
+            .iter()
+            .map(|o| o.flipped_turn)
+            .min()
+            .unwrap_or(0);
         let mut k = 0;
         while k < self.seat.two_maps.len() {
             let item = self.seat.two_maps[k];
-            let dropped = self.items.get_mut(item as usize).and_then(|it| it.hits.drop_older_than(min));
+            let dropped = self
+                .items
+                .get_mut(item as usize)
+                .and_then(|it| it.hits.drop_older_than(min));
             if let Some(m) = dropped {
                 self.retire_hit_map(m);
                 self.seat.two_maps.swap_remove(k);
@@ -3643,29 +5040,17 @@ impl<H: Host> Stage<H> {
     pub(crate) fn input_tick(&mut self) {
         self.flush_motion();
         self.grant_first_items();
-        // A released workspace slide that reached its end is done (DS-55).
         self.slide_tick(now_ns());
-        // Rows of elements removed or despawned in the transactions since go back (DS-60).
         self.recycle_rows();
-        // Tiled workspaces take their members again where something touched them (DS-85).
         self.tiling_tick();
-        // A pointer owed to the element a key command focused goes there (DS-113).
         self.focus_tick();
-        // A drag that rested over a workspace's preview opens that workspace (DS-116).
         self.drag_hover_tick(now_ns());
-        // Layouts that waited long enough for programs to resize take their slots (DS-91).
         self.sizing_tick(now_ns());
-        // Windows that belong to another are where their parents put them (DS-96).
         self.window_children_tick();
-        // The streams of a workspace no view has shown for 2 s go back (DS-66).
         self.release_hidden(now_ns());
-        // A selection's owner that did not answer in time is given up on (DS-90).
         self.clipboard_tick(now_ns());
-        // A display mode tried past its deadline goes back (DS-126).
         self.mode_trial_tick(now_ns());
-        // A display arrangement tried past its deadline goes back (DS-133).
         self.arrangement_trial_tick(now_ns());
-        // An open switcher session whose entries changed tells Content its list again (DS-89).
         self.switcher_tick();
         self.report_zoom();
         self.report_shown();
@@ -3677,18 +5062,14 @@ impl<H: Host> Stage<H> {
             self.seat.deliveries = out;
             self.flush_deliveries();
         }
-        // The held graph card's newest target: one Hold per turn; popups follow their controls,
-        // previews their elements (DS-76).
         self.flush_hold();
         self.place_popups();
         if !self.shell.previews.list.is_empty() {
             self.place_previews();
         }
-        // Workspace holes follow their Areas onto and off the outputs (render's DR-110).
         if !self.shell.holes.list.is_empty() {
             self.place_holes();
         }
-        // A move between previews: its follower and the preview under the pointer (DS-81).
         if self.seat.preview_drag.is_some() {
             self.preview_drag_tick();
         }
@@ -3701,29 +5082,51 @@ impl<H: Host> Stage<H> {
         self.update_reveals(now_ns());
         self.flush_value_move();
         self.flush_configures(false);
-        // The host's parent pointer and cursor follow the window with the pointer (DS-40).
         if !self.seat.constraints.is_empty() || self.seat.host_constraint.is_some() {
             self.sync_host_constraint();
         }
         self.sync_host_cursor();
-        // Pen samples gathered this turn, one batch per region.
         for (item, node, samples) in std::mem::take(&mut self.seat.samples) {
-            self.links.ui_tx.send(UiEvent::PenSamples { item, node, samples });
+            self.links.ui_tx.send(UiEvent::PenSamples {
+                item,
+                node,
+                samples,
+            });
         }
-        // What waited for room in the rings to Content and Dynamics.
         self.links.ui_tx.flush();
         self.links.dyn_cmd.flush();
-        if self.seat.keyboard.repeat_due().is_some_and(|d| now_ns() >= d) {
+        if self
+            .seat
+            .keyboard
+            .repeat_due()
+            .is_some_and(|d| now_ns() >= d)
+        {
             if self.key_owner().is_none() && !self.seat.router.focus().is_native() {
                 self.seat.keyboard.cancel_repeat();
             } else if let Some((r, due)) = self.seat.keyboard.take_repeat(now_ns()) {
-                self.route_key(InputClass::Key, r.keysym, r.code, true, true, r.mods, r.text, due);
+                self.route_key(
+                    InputClass::Key,
+                    r.keysym,
+                    r.code,
+                    true,
+                    true,
+                    r.mods,
+                    r.text,
+                    due,
+                );
             }
         }
-        // A held chord's command again (DS-118): to Content, as the press sent it.
-        if let Some(command) = self.seat.bindings.take_held(now_ns(), self.seat.keyboard.repeat.rate_hz) {
+        if let Some(command) = self
+            .seat
+            .bindings
+            .take_held(now_ns(), self.seat.keyboard.repeat.rate_hz)
+        {
             let seq = self.next_input_seq();
-            self.send_ui(UiEvent::Command { seq, item: None, command });
+            self.send_ui(UiEvent::Command {
+                seq,
+                item: None,
+                command,
+            });
         }
     }
 
@@ -3734,36 +5137,177 @@ impl<H: Host> Stage<H> {
         for d in &out {
             let Ordered { seq, time, ev, .. } = &d.event;
             match (d.to, ev) {
-                (Target::Native(item), RoutedEv::Key { keysym, code, pressed, repeat, mods, text, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Key { seq: *seq, item, keysym: *keysym, code: *code, pressed: *pressed, repeat: *repeat, mods: *mods, text: text.clone(), time: *time });
+                (
+                    Target::Native(item),
+                    RoutedEv::Key {
+                        keysym,
+                        code,
+                        pressed,
+                        repeat,
+                        mods,
+                        text,
+                        ..
+                    },
+                ) => {
+                    self.links.ui_tx.send(UiEvent::Key {
+                        seq: *seq,
+                        item,
+                        keysym: *keysym,
+                        code: *code,
+                        pressed: *pressed,
+                        repeat: *repeat,
+                        mods: *mods,
+                        text: text.clone(),
+                        time: *time,
+                    });
                 }
-                (Target::Native(item), RoutedEv::Press { source, button, node, bind_gen, local, pen, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Press { button: *button, clicks: 1 }, local: *local, mods: self.seat.mods, pen: *pen, time: *time });
+                (
+                    Target::Native(item),
+                    RoutedEv::Press {
+                        source,
+                        button,
+                        node,
+                        bind_gen,
+                        local,
+                        pen,
+                        ..
+                    },
+                ) => {
+                    self.links.ui_tx.send(UiEvent::Pointer {
+                        seq: *seq,
+                        source: *source,
+                        item,
+                        node: *node,
+                        bind_gen: *bind_gen,
+                        kind: PointerKind::Press {
+                            button: *button,
+                            clicks: 1,
+                        },
+                        local: *local,
+                        mods: self.seat.mods,
+                        pen: *pen,
+                        time: *time,
+                    });
                 }
-                (Target::Native(item), RoutedEv::Release { source, button, node, bind_gen, local, pen, .. }) => {
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: *source, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Release { button: *button }, local: *local, mods: self.seat.mods, pen: *pen, time: *time });
+                (
+                    Target::Native(item),
+                    RoutedEv::Release {
+                        source,
+                        button,
+                        node,
+                        bind_gen,
+                        local,
+                        pen,
+                        ..
+                    },
+                ) => {
+                    self.links.ui_tx.send(UiEvent::Pointer {
+                        seq: *seq,
+                        source: *source,
+                        item,
+                        node: *node,
+                        bind_gen: *bind_gen,
+                        kind: PointerKind::Release { button: *button },
+                        local: *local,
+                        mods: self.seat.mods,
+                        pen: *pen,
+                        time: *time,
+                    });
                 }
                 (Target::Native(_), RoutedEv::Touch { .. }) => {}
-                (Target::Native(item), RoutedEv::Axis { frame, local, node, bind_gen }) => {
+                (
+                    Target::Native(item),
+                    RoutedEv::Axis {
+                        frame,
+                        local,
+                        node,
+                        bind_gen,
+                    },
+                ) => {
                     let delta = native_scroll(frame, self.seat.mods.has(Mods::SHIFT));
-                    self.links.ui_tx.send(UiEvent::Pointer { seq: *seq, source: PointerSource::Mouse, item, node: *node, bind_gen: *bind_gen, kind: PointerKind::Wheel { delta, steps: frame.steps }, local: *local, mods: self.seat.mods, pen: None, time: *time });
+                    self.links.ui_tx.send(UiEvent::Pointer {
+                        seq: *seq,
+                        source: PointerSource::Mouse,
+                        item,
+                        node: *node,
+                        bind_gen: *bind_gen,
+                        kind: PointerKind::Wheel {
+                            delta,
+                            steps: frame.steps,
+                        },
+                        local: *local,
+                        mods: self.seat.mods,
+                        pen: None,
+                        time: *time,
+                    });
                 }
                 (Target::Program(window), ev) => {
-                    // Key repeats among re-sent keys are dropped (C12.2); programs repeat for
-                    // themselves, so a repeat is never sent to one.
                     let pe = match ev {
                         RoutedEv::Key { repeat: true, .. } => continue,
-                        RoutedEv::Key { keysym, code, pressed, mods, text, masks, .. } => ProgramEv::Key { keysym: *keysym, code: *code, pressed: *pressed, mods: *mods, text: text.clone(), masks: *masks },
-                        RoutedEv::Press { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: true, local: *window_local },
-                        RoutedEv::Release { button, window_local, .. } => ProgramEv::Button { button: *button, pressed: false, local: *window_local },
-                        RoutedEv::Axis { frame, local, .. } => ProgramEv::Axis { frame: *frame, local: *local },
-                        RoutedEv::Touch { id, phase, local } => ProgramEv::Touch { id: *id, phase: *phase, local: *local },
+                        RoutedEv::Key {
+                            keysym,
+                            code,
+                            pressed,
+                            mods,
+                            text,
+                            masks,
+                            ..
+                        } => ProgramEv::Key {
+                            keysym: *keysym,
+                            code: *code,
+                            pressed: *pressed,
+                            mods: *mods,
+                            text: text.clone(),
+                            masks: *masks,
+                        },
+                        RoutedEv::Press {
+                            button,
+                            window_local,
+                            ..
+                        } => ProgramEv::Button {
+                            button: *button,
+                            pressed: true,
+                            local: *window_local,
+                        },
+                        RoutedEv::Release {
+                            button,
+                            window_local,
+                            ..
+                        } => ProgramEv::Button {
+                            button: *button,
+                            pressed: false,
+                            local: *window_local,
+                        },
+                        RoutedEv::Axis { frame, local, .. } => ProgramEv::Axis {
+                            frame: *frame,
+                            local: *local,
+                        },
+                        RoutedEv::Touch { id, phase, local } => ProgramEv::Touch {
+                            id: *id,
+                            phase: *phase,
+                            local: *local,
+                        },
                     };
-                    self.seat.program.push(ProgramInput { seq: *seq, window, ev: pe, time: *time });
-                    // A release the router held until after the window lost the pointer: the glue
-                    // enters the window for the button, so `Leave` follows it again (DS-40).
-                    if matches!(ev, RoutedEv::Release { source: PointerSource::Mouse, .. }) && self.pointer_program() != Some(window) {
-                        self.seat.program.push(ProgramInput { seq: *seq, window, ev: ProgramEv::Leave {}, time: *time });
+                    self.seat.program.push(ProgramInput {
+                        seq: *seq,
+                        window,
+                        ev: pe,
+                        time: *time,
+                    });
+                    if matches!(
+                        ev,
+                        RoutedEv::Release {
+                            source: PointerSource::Mouse,
+                            ..
+                        }
+                    ) && self.pointer_program() != Some(window)
+                    {
+                        self.seat.program.push(ProgramInput {
+                            seq: *seq,
+                            window,
+                            ev: ProgramEv::Leave {},
+                            time: *time,
+                        });
                     }
                 }
                 (Target::None, _) => self.counters.inputs_dropped += 1,
@@ -3778,7 +5322,11 @@ impl<H: Host> Stage<H> {
     pub fn hit_probe(&self, item: ItemId) -> HitProbe {
         let focus = self.seat.router.focus();
         HitProbe {
-            maps: self.items.get(item as usize).map(|it| it.hits.versions()).unwrap_or_default(),
+            maps: self
+                .items
+                .get(item as usize)
+                .map(|it| it.hits.versions())
+                .unwrap_or_default(),
             flipped_turn: self.outputs.iter().map(|o| o.flipped_turn).collect(),
             ime: self.seat.ime.clone(),
             focus_item: match focus {
@@ -3827,20 +5375,37 @@ impl<H: Host> Stage<H> {
 }
 
 impl<H: Host> Stage<H> {
-    // ── the host's events (02a §1.1; the KMS host's P-1 … P-10, DS-20) ─────────────────────
-
     /// One event a host reported (`Host::poll`), or a test played (`StageCtl::Host`).
     pub(crate) fn host_event(&mut self, ev: HostEvent) {
         let known = |o: usize, n: usize| o < n;
         let n = self.outputs.len();
         match ev {
-            HostEvent::Flip { output, serial, ts } if known(output, n) => self.on_flip(output, serial, ts, false),
-            HostEvent::Presented { output, serial, ts, seq } if known(output, n) => self.on_presented(output, serial, ts, seq),
-            HostEvent::Discarded { output, serial } if known(output, n) => self.on_flip(output, serial, now_ns(), true),
-            HostEvent::TargetReady { output } if known(output, n) => self.outputs[output].dirty = true,
-            HostEvent::Resized { output, width, height } if known(output, n) => self.on_resize(output, width, height),
+            HostEvent::Flip { output, serial, ts } if known(output, n) => {
+                self.on_flip(output, serial, ts, false)
+            }
+            HostEvent::Presented {
+                output,
+                serial,
+                ts,
+                seq,
+            } if known(output, n) => self.on_presented(output, serial, ts, seq),
+            HostEvent::Discarded { output, serial } if known(output, n) => {
+                self.on_flip(output, serial, now_ns(), true)
+            }
+            HostEvent::TargetReady { output } if known(output, n) => {
+                self.outputs[output].dirty = true
+            }
+            HostEvent::Resized {
+                output,
+                width,
+                height,
+            } if known(output, n) => self.on_resize(output, width, height),
             HostEvent::Input { class, code, t_dev } => self.on_input(class, code, t_dev),
-            HostEvent::Key { code, pressed, t_dev } => self.raw_key(code, pressed, t_dev),
+            HostEvent::Key {
+                code,
+                pressed,
+                t_dev,
+            } => self.raw_key(code, pressed, t_dev),
             HostEvent::Modifiers { masks } => self.host_modifiers(masks),
             HostEvent::Keymap => {
                 if let Some(text) = self.host.take_keymap()
@@ -3852,14 +5417,53 @@ impl<H: Host> Stage<H> {
             }
             HostEvent::Repeat { rate_hz, delay_ms } => self.set_repeat(rate_hz, delay_ms),
             HostEvent::KeyboardLeft => self.host_keyboard_left(now_ns()),
-            HostEvent::Pointer { output, pos, kind, t_dev } => self.pointer(output, pos, kind, t_dev),
+            HostEvent::Pointer {
+                output,
+                pos,
+                kind,
+                t_dev,
+            } => self.pointer(output, pos, kind, t_dev),
             HostEvent::Close => self.status.close_requested.store(true, Ordering::Relaxed),
-            HostEvent::Presentable { output, presentable } if known(output, n) => self.host_presentable(output, presentable),
-            HostEvent::OutputChanged { output } if known(output, n) => self.host_output_changed(output),
+            HostEvent::Presentable {
+                output,
+                presentable,
+            } if known(output, n) => self.host_presentable(output, presentable),
+            HostEvent::OutputChanged { output } if known(output, n) => {
+                self.host_output_changed(output)
+            }
             HostEvent::Session { active } => self.host_session(active),
-            HostEvent::Touch { output, id, phase, pos, t_dev } => self.touch(output, id, phase, pos, t_dev),
+            HostEvent::Touch {
+                output,
+                id,
+                phase,
+                pos,
+                t_dev,
+            } => self.touch(output, id, phase, pos, t_dev),
             HostEvent::TouchFrame => self.touch_frame(),
-            HostEvent::Tablet { output, tool, proximity, tip, pos, pressure, tilt, rotation, t_dev } => self.tablet(output, tool, proximity, tip, pos, PenSample { pos: [0.0, 0.0], pressure, tilt, rotation, time: t_dev }),
+            HostEvent::Tablet {
+                output,
+                tool,
+                proximity,
+                tip,
+                pos,
+                pressure,
+                tilt,
+                rotation,
+                t_dev,
+            } => self.tablet(
+                output,
+                tool,
+                proximity,
+                tip,
+                pos,
+                PenSample {
+                    pos: [0.0, 0.0],
+                    pressure,
+                    tilt,
+                    rotation,
+                    time: t_dev,
+                },
+            ),
             HostEvent::Lid { closed } => self.seat.lid_closed = closed,
             _ => self.counters.requests_ignored += 1,
         }
@@ -3890,11 +5494,17 @@ impl<H: Host> Stage<H> {
             return Err("This display is not connected.".into());
         }
         if !lince_wire::magnify::valid(factor) {
-            return Err(format!("A display is magnified between {} and {} times.", lince_wire::magnify::MINIMUM, lince_wire::magnify::MAXIMUM));
+            return Err(format!(
+                "A display is magnified between {} and {} times.",
+                lince_wire::magnify::MINIMUM,
+                lince_wire::magnify::MAXIMUM
+            ));
         }
         self.host.set_magnification(o, factor)?;
         if self.seat.magnification.len() <= o {
-            self.seat.magnification.resize(o + 1, lince_wire::magnify::MINIMUM);
+            self.seat
+                .magnification
+                .resize(o + 1, lince_wire::magnify::MINIMUM);
         }
         self.seat.magnification[o] = factor;
         self.outputs[o].damage.add_full();
@@ -3904,7 +5514,11 @@ impl<H: Host> Stage<H> {
 
     /// The factor output `o` is magnified by (1: not magnified).
     pub fn output_magnification(&self, o: usize) -> f32 {
-        self.seat.magnification.get(o).copied().unwrap_or(lince_wire::magnify::MINIMUM)
+        self.seat
+            .magnification
+            .get(o)
+            .copied()
+            .unwrap_or(lince_wire::magnify::MINIMUM)
     }
 
     /// The output the pointer is on.
@@ -3923,7 +5537,13 @@ impl<H: Host> Stage<H> {
     /// mode before back is armed before the host is asked: kept with [`Stage::keep_output_mode`],
     /// else it goes back by itself (`mode_trial_tick`), whatever the display then shows or fails
     /// to show. One trial at a time. `Err` says why nothing changed.
-    pub fn try_output_mode(&mut self, o: usize, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<crate::host::OutputMode, String> {
+    pub fn try_output_mode(
+        &mut self,
+        o: usize,
+        width: u32,
+        height: u32,
+        refresh_mhz: Option<u32>,
+    ) -> Result<crate::host::OutputMode, String> {
         if self.seat.mode_trial.is_some() || self.seat.arrangement_trial.is_some() {
             return Err("A display mode is being tried: keep it or revert it first.".into());
         }
@@ -3935,14 +5555,26 @@ impl<H: Host> Stage<H> {
             Some(rate) => m.refresh_mhz.abs_diff(rate),
             None => u32::MAX - m.refresh_mhz,
         };
-        let Some(wanted) = modes.iter().filter(|m| m.width == width && m.height == height).min_by_key(nearest).copied() else {
+        let Some(wanted) = modes
+            .iter()
+            .filter(|m| m.width == width && m.height == height)
+            .min_by_key(nearest)
+            .copied()
+        else {
             return Err(format!("This display offers no {width}×{height} mode."));
         };
         if wanted.current {
             return Err("This display shows that mode already.".into());
         }
-        self.seat.mode_trial = Some(ModeTrial { output: o, before: [before.width, before.height, before.refresh_mhz], deadline: now_ns().saturating_add(MODE_TRIAL_NS) });
-        if let Err(why) = self.host.set_output_mode(o, wanted.width, wanted.height, wanted.refresh_mhz) {
+        self.seat.mode_trial = Some(ModeTrial {
+            output: o,
+            before: [before.width, before.height, before.refresh_mhz],
+            deadline: now_ns().saturating_add(MODE_TRIAL_NS),
+        });
+        if let Err(why) =
+            self.host
+                .set_output_mode(o, wanted.width, wanted.height, wanted.refresh_mhz)
+        {
             self.seat.mode_trial = None;
             return Err(why);
         }
@@ -3966,10 +5598,16 @@ impl<H: Host> Stage<H> {
             return Ok(None);
         };
         let [width, height, refresh_mhz] = trial.before;
-        match self.host.set_output_mode(trial.output, width, height, refresh_mhz) {
+        match self
+            .host
+            .set_output_mode(trial.output, width, height, refresh_mhz)
+        {
             Ok(()) => Ok(Some(trial.output)),
             Err(why) => {
-                self.seat.mode_trial = Some(ModeTrial { deadline: now_ns().saturating_add(crate::time::NS_PER_SEC), ..trial });
+                self.seat.mode_trial = Some(ModeTrial {
+                    deadline: now_ns().saturating_add(crate::time::NS_PER_SEC),
+                    ..trial
+                });
                 Err(why)
             }
         }
@@ -3993,7 +5631,10 @@ impl<H: Host> Stage<H> {
         let could = !self.seat.unpresentable[o];
         self.seat.unpresentable[o] = !presentable;
         if !presentable {
-            if matches!(self.outputs[o].clock.state, crate::present::clock::ClockState::Armed { .. }) {
+            if matches!(
+                self.outputs[o].clock.state,
+                crate::present::clock::ClockState::Armed { .. }
+            ) {
                 let action = self.outputs[o].clock.compose_idle();
                 self.apply_timer(o, action);
             }
@@ -4043,11 +5684,11 @@ impl<H: Host> Stage<H> {
         let at_once = std::mem::replace(&mut clock.at_once_when_idle, false);
         let mut action = clock.on_damage(&ctx);
         clock.at_once_when_idle = at_once;
-        // A vblank the item was answered for already answers nothing: the one after it does
-        // (`compose_deferred` re-arms for the next vblank whose latch is still ahead).
         for _ in 0..4 {
             match clock.state {
-                ClockState::Armed { target, .. } if target < not_before => action = clock.compose_deferred(&ctx),
+                ClockState::Armed { target, .. } if target < not_before => {
+                    action = clock.compose_deferred(&ctx)
+                }
                 _ => break,
             }
         }
@@ -4079,8 +5720,11 @@ impl<H: Host> Stage<H> {
             out.clock.phase_known = true;
         }
         let (w, h, scale) = (desc.width, desc.height, desc.scale);
-        // The size is the resize's to apply (damage, views, the pinned elements).
-        out.desc = OutputDesc { width: out.desc.width, height: out.desc.height, ..desc };
+        out.desc = OutputDesc {
+            width: out.desc.width,
+            height: out.desc.height,
+            ..desc
+        };
         if rescaled {
             for k in 0..self.outputs[o].views.len() {
                 let v = self.outputs[o].views[k] as usize;
@@ -4104,7 +5748,9 @@ impl<H: Host> Stage<H> {
     /// where it is (and is saved), a native press is cancelled, a program gets its button back, a
     /// program's drag is cancelled. The host releases held keys and buttons itself.
     pub(crate) fn host_session(&mut self, active: bool) {
-        if !active { self.cancel_kanban_drag(); }
+        if !active {
+            self.cancel_kanban_drag();
+        }
         self.seat.session_inactive = !active;
         if active {
             return;
@@ -4113,38 +5759,81 @@ impl<H: Host> Stage<H> {
         let (o, pos) = (self.seat.output, self.seat.pos);
         match self.seat.grab {
             Grab::Move { .. } | Grab::Resize { .. } => self.pointer_release(o, pos, 0, now),
-            Grab::Content { item, node, bind_gen, .. } => {
+            Grab::Content {
+                item,
+                node,
+                bind_gen,
+                ..
+            } => {
                 self.seat.grab = Grab::None;
                 self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
             }
             Grab::Program { window, button } => {
                 self.seat.grab = Grab::None;
-                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button, pressed: false, local: [0.0, 0.0] }, time: now });
+                self.seat.program.push(ProgramInput {
+                    seq: self.input_seq,
+                    window,
+                    ev: ProgramEv::Button {
+                        button,
+                        pressed: false,
+                        local: [0.0, 0.0],
+                    },
+                    time: now,
+                });
             }
-            Grab::Value { item, node, bind_gen, last, .. } => {
+            Grab::Value {
+                item,
+                node,
+                bind_gen,
+                last,
+                ..
+            } => {
                 self.seat.grab = Grab::None;
                 self.seat.value_move = None;
-                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
+                self.links.ui_tx.send(UiEvent::Value {
+                    item,
+                    node,
+                    bind_gen,
+                    fraction: last,
+                    phase: lince_wire::ValuePhase::End,
+                });
             }
             Grab::Look { view, .. } => {
                 self.camera_looking(view, false);
                 self.seat.grab = Grab::None;
             }
-            // The pointer is cancelled: the move between previews moves nothing (OV31).
             Grab::PreviewDrag { .. } => self.end_preview_drag(None),
             Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
         }
         if self.seat.program_drag {
             self.seat.program_drag = false;
-            self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: now });
+            self.seat.program.push(ProgramInput {
+                seq: self.input_seq,
+                window: NO_WINDOW,
+                ev: ProgramEv::DragCancel {},
+                time: now,
+            });
         }
         if !self.seat.touches.is_empty() && o < self.outputs.len() {
             self.touch(o, 0, TouchPhase::Cancel, pos, now);
         }
         for (_, t) in std::mem::take(&mut self.seat.tools) {
             match t.down {
-                Some(TouchAt::Native { item, node, bind_gen }) => self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now),
-                Some(TouchAt::Window(window)) => self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button: button::LEFT, pressed: false, local: [0.0, 0.0] }, time: now }),
+                Some(TouchAt::Native {
+                    item,
+                    node,
+                    bind_gen,
+                }) => self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now),
+                Some(TouchAt::Window(window)) => self.seat.program.push(ProgramInput {
+                    seq: self.input_seq,
+                    window,
+                    ev: ProgramEv::Button {
+                        button: button::LEFT,
+                        pressed: false,
+                        local: [0.0, 0.0],
+                    },
+                    time: now,
+                }),
                 _ => {}
             }
         }
@@ -4169,7 +5858,11 @@ impl<H: Host> Stage<H> {
         let gone_item = |s: &Self, item: ItemId| s.item_row(item).is_some_and(|r| !s.row_shown(r));
         let gone_window = |s: &Self, w: WindowId| s.window_row(w).is_some_and(|r| !s.row_shown(r));
         match self.seat.grab {
-            Grab::Move { view: v, row, .. } | Grab::Resize { view: v, row, .. } if v == view || !self.row_shown(row) => self.pointer_release(o, pos, 0, now),
+            Grab::Move { view: v, row, .. } | Grab::Resize { view: v, row, .. }
+                if v == view || !self.row_shown(row) =>
+            {
+                self.pointer_release(o, pos, 0, now)
+            }
             Grab::Pan { view: v, .. } if v == view => self.seat.grab = Grab::None,
             Grab::Look { view: v, .. } if v == view => {
                 self.camera_looking(v, false);
@@ -4179,22 +5872,53 @@ impl<H: Host> Stage<H> {
                 self.cancel_live_rect();
                 self.seat.grab = Grab::None;
             }
-            Grab::Content { item, node, bind_gen, .. } if gone_item(self, item) => {
+            Grab::Content {
+                item,
+                node,
+                bind_gen,
+                ..
+            } if gone_item(self, item) => {
                 self.seat.grab = Grab::None;
                 self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
             }
             Grab::Program { window, button } if gone_window(self, window) => {
                 self.seat.grab = Grab::None;
-                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button, pressed: false, local: [0.0, 0.0] }, time: now });
+                self.seat.program.push(ProgramInput {
+                    seq: self.input_seq,
+                    window,
+                    ev: ProgramEv::Button {
+                        button,
+                        pressed: false,
+                        local: [0.0, 0.0],
+                    },
+                    time: now,
+                });
             }
-            Grab::Value { item, node, bind_gen, last, .. } if gone_item(self, item) => {
+            Grab::Value {
+                item,
+                node,
+                bind_gen,
+                last,
+                ..
+            } if gone_item(self, item) => {
                 self.seat.grab = Grab::None;
                 self.seat.value_move = None;
-                self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
+                self.links.ui_tx.send(UiEvent::Value {
+                    item,
+                    node,
+                    bind_gen,
+                    fraction: last,
+                    phase: lince_wire::ValuePhase::End,
+                });
             }
             _ => {}
         }
-        if self.seat.canvas_touch.as_ref().is_some_and(|c| c.view == view) {
+        if self
+            .seat
+            .canvas_touch
+            .as_ref()
+            .is_some_and(|c| c.view == view)
+        {
             self.seat.canvas_touch = None;
         }
         for k in 0..self.seat.touches.len() {
@@ -4202,12 +5926,33 @@ impl<H: Host> Stage<H> {
             let gone = match at {
                 TouchAt::Canvas { view: v } => v == view,
                 TouchAt::Pointer => self.seat.grab == Grab::None,
-                TouchAt::Native { item, node, bind_gen } if gone_item(self, item) => {
-                    self.send_pointer_from(PointerSource::Touch(id), item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
+                TouchAt::Native {
+                    item,
+                    node,
+                    bind_gen,
+                } if gone_item(self, item) => {
+                    self.send_pointer_from(
+                        PointerSource::Touch(id),
+                        item,
+                        node,
+                        bind_gen,
+                        PointerKind::Cancel,
+                        [0.0, 0.0],
+                        now,
+                    );
                     true
                 }
                 TouchAt::Window(window) if gone_window(self, window) => {
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Touch { id, phase: TouchPhase::Cancel, local: [0.0, 0.0] }, time: now });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Touch {
+                            id,
+                            phase: TouchPhase::Cancel,
+                            local: [0.0, 0.0],
+                        },
+                        time: now,
+                    });
                     if !self.seat.touched.contains(&window) {
                         self.seat.touched.push(window);
                     }
@@ -4221,12 +5966,25 @@ impl<H: Host> Stage<H> {
         }
         for k in 0..self.seat.tools.len() {
             let gone = match self.seat.tools[k].1.down {
-                Some(TouchAt::Native { item, node, bind_gen }) if gone_item(self, item) => {
+                Some(TouchAt::Native {
+                    item,
+                    node,
+                    bind_gen,
+                }) if gone_item(self, item) => {
                     self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], now);
                     true
                 }
                 Some(TouchAt::Window(window)) if gone_window(self, window) => {
-                    self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Button { button: button::LEFT, pressed: false, local: [0.0, 0.0] }, time: now });
+                    self.seat.program.push(ProgramInput {
+                        seq: self.input_seq,
+                        window,
+                        ev: ProgramEv::Button {
+                            button: button::LEFT,
+                            pressed: false,
+                            local: [0.0, 0.0],
+                        },
+                        time: now,
+                    });
                     true
                 }
                 _ => false,
@@ -4261,13 +6019,23 @@ impl<H: Host> Stage<H> {
     /// An event for the glue that concerns no window (a selection, DS-90), after the input
     /// routed so far.
     pub(crate) fn tell_glue(&mut self, ev: ProgramEv) {
-        self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev, time: now_ns() });
+        self.seat.program.push(ProgramInput {
+            seq: self.input_seq,
+            window: NO_WINDOW,
+            ev,
+            time: now_ns(),
+        });
     }
 
     /// An event for the glue about program window `window` that is no input (a size asked of it,
     /// DS-91), after the input routed so far.
     pub(crate) fn tell_program(&mut self, window: WindowId, ev: ProgramEv) {
-        self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev, time: now_ns() });
+        self.seat.program.push(ProgramInput {
+            seq: self.input_seq,
+            window,
+            ev,
+            time: now_ns(),
+        });
     }
 
     /// Output `o` is redrawn whole at its next frame.
@@ -4289,12 +6057,22 @@ impl<H: Host> Stage<H> {
         let h = f64::from(out.desc.height) / f64::from(out.desc.scale.max(1e-3));
         let (travel, speed) = (f64::from(travel), f64::from(speed));
         let fast = speed.abs() >= crate::shell::workspaces::FLING_LPX_S && speed * travel > 0.0;
-        if travel == 0.0 || (travel.abs() < self.shell.switching.gestures.commit_travel(h, 1.0) && !fast) {
+        if travel == 0.0
+            || (travel.abs() < self.shell.switching.gestures.commit_travel(h, 1.0) && !fast)
+        {
             return;
         }
-        let command = if travel > 0.0 { lince_wire::screen::command::OPEN_OVERVIEW } else { lince_wire::screen::command::CLOSE_OVERVIEW };
+        let command = if travel > 0.0 {
+            lince_wire::screen::command::OPEN_OVERVIEW
+        } else {
+            lince_wire::screen::command::CLOSE_OVERVIEW
+        };
         self.input_seq += 1;
-        self.links.ui_tx.send(UiEvent::Command { seq: self.input_seq, item: None, command });
+        self.links.ui_tx.send(UiEvent::Command {
+            seq: self.input_seq,
+            item: None,
+            command,
+        });
     }
 
     /// A tablet tool (P-5, C12.4): its tip pressed on a native control presses it with the tool
@@ -4304,7 +6082,15 @@ impl<H: Host> Stage<H> {
     /// programs get tablet events; elsewhere it does nothing yet. Leaving proximity lifts a tip
     /// that was down.
     #[allow(clippy::too_many_arguments, reason = "the fields of one tablet event")]
-    pub fn tablet(&mut self, o: usize, tool: u64, proximity: Option<bool>, tip: Option<bool>, pos: [f64; 2], pen: PenSample) {
+    pub fn tablet(
+        &mut self,
+        o: usize,
+        tool: u64,
+        proximity: Option<bool>,
+        tip: Option<bool>,
+        pos: [f64; 2],
+        pen: PenSample,
+    ) {
         if o >= self.outputs.len() || self.seat.session_inactive {
             return;
         }
@@ -4321,11 +6107,28 @@ impl<H: Host> Stage<H> {
         if tip == Some(true) && state.down.is_none() {
             let (at, samples, slot) = match self.hit_displayed(o, pos) {
                 Some(Hit::Window { window, .. }) => (TouchAt::Window(window), false, 0),
-                // The tutorial's gate (DS-52).
-                Some(h @ Hit::Item { item, region: Some((node, bind_gen, flags, _, _, slot)), .. }) if self.gate_allows(&h, Gesture::Content) => (TouchAt::Native { item, node, bind_gen }, flags & hit_flags::WANTS_SAMPLES != 0, slot),
+                Some(
+                    h @ Hit::Item {
+                        item,
+                        region: Some((node, bind_gen, flags, _, _, slot)),
+                        ..
+                    },
+                ) if self.gate_allows(&h, Gesture::Content) => (
+                    TouchAt::Native {
+                        item,
+                        node,
+                        bind_gen,
+                    },
+                    flags & hit_flags::WANTS_SAMPLES != 0,
+                    slot,
+                ),
                 _ => (TouchAt::Nothing, false, 0),
             };
-            self.seat.tools[k].1 = ToolState { down: Some(at), samples, slot };
+            self.seat.tools[k].1 = ToolState {
+                down: Some(at),
+                samples,
+                slot,
+            };
             self.tool_button(o, pos, at, slot, source, true, pen);
         } else if lift && let Some(at) = state.down {
             self.seat.tools[k].1.down = None;
@@ -4334,21 +6137,46 @@ impl<H: Host> Stage<H> {
             match at {
                 TouchAt::Window(window) => {
                     if let Some(local) = self.window_local_at(o, pos, window) {
-                        self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: pen.time });
+                        self.seat.program.push(ProgramInput {
+                            seq: self.input_seq,
+                            window,
+                            ev: ProgramEv::Motion { local },
+                            time: pen.time,
+                        });
                     }
                 }
-                TouchAt::Native { item, node, bind_gen } => {
+                TouchAt::Native {
+                    item,
+                    node,
+                    bind_gen,
+                } => {
                     let local = self.node_local_at(o, pos, item, state.slot);
                     let sample = PenSample { pos: local, ..pen };
                     if state.samples {
-                        match self.seat.samples.iter_mut().find(|(i, n, _)| *i == item && *n == node) {
+                        match self
+                            .seat
+                            .samples
+                            .iter_mut()
+                            .find(|(i, n, _)| *i == item && *n == node)
+                        {
                             Some((_, _, v)) => v.push(sample),
                             None => self.seat.samples.push((item, node, vec![sample])),
                         }
                     } else {
                         self.input_seq += 1;
                         let seq = self.input_seq;
-                        self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind: PointerKind::Motion, local, mods: self.seat.mods, pen: Some(sample), time: pen.time });
+                        self.links.ui_tx.send(UiEvent::Pointer {
+                            seq,
+                            source,
+                            item,
+                            node,
+                            bind_gen,
+                            kind: PointerKind::Motion,
+                            local,
+                            mods: self.seat.mods,
+                            pen: Some(sample),
+                            time: pen.time,
+                        });
                     }
                 }
                 TouchAt::Canvas { .. } | TouchAt::Pointer | TouchAt::Nothing => {}
@@ -4363,16 +6191,36 @@ impl<H: Host> Stage<H> {
 
     /// A tool's tip went down (`down`) or up on `at`: ordered like a button.
     #[allow(clippy::too_many_arguments, reason = "the parts of one tool press")]
-    fn tool_button(&mut self, o: usize, pos: [f64; 2], at: TouchAt, slot: u32, source: PointerSource, down: bool, pen: PenSample) {
+    fn tool_button(
+        &mut self,
+        o: usize,
+        pos: [f64; 2],
+        at: TouchAt,
+        slot: u32,
+        source: PointerSource,
+        down: bool,
+        pen: PenSample,
+    ) {
         let (target, node, bind_gen, local, window_local, sample) = match at {
             TouchAt::Window(window) => {
                 let local = self.window_local_at(o, pos, window).unwrap_or([0.0, 0.0]);
                 (Target::Program(window), NodeRef(0), 0, local, local, None)
             }
-            TouchAt::Native { item, node, bind_gen } => {
+            TouchAt::Native {
+                item,
+                node,
+                bind_gen,
+            } => {
                 let local = self.node_local_at(o, pos, item, slot);
                 let window_local = self.item_local_at(o, pos, item).unwrap_or([0.0, 0.0]);
-                (Target::Native(item), node, bind_gen, local, window_local, Some(PenSample { pos: local, ..pen }))
+                (
+                    Target::Native(item),
+                    node,
+                    bind_gen,
+                    local,
+                    window_local,
+                    Some(PenSample { pos: local, ..pen }),
+                )
             }
             TouchAt::Canvas { .. } | TouchAt::Pointer | TouchAt::Nothing => return,
         };
@@ -4381,11 +6229,32 @@ impl<H: Host> Stage<H> {
         }
         self.input_seq += 1;
         let routed = if down {
-            RoutedEv::Press { source, button: button::LEFT, node, bind_gen, local, window_local, pen: sample }
+            RoutedEv::Press {
+                source,
+                button: button::LEFT,
+                node,
+                bind_gen,
+                local,
+                window_local,
+                pen: sample,
+            }
         } else {
-            RoutedEv::Release { source, button: button::LEFT, node, bind_gen, local, window_local, pen: sample }
+            RoutedEv::Release {
+                source,
+                button: button::LEFT,
+                node,
+                bind_gen,
+                local,
+                window_local,
+                pen: sample,
+            }
         };
-        let ev = Ordered { seq: self.input_seq, time: pen.time, at: Some(target), ev: routed };
+        let ev = Ordered {
+            seq: self.input_seq,
+            time: pen.time,
+            at: Some(target),
+            ev: routed,
+        };
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.route(ev, now_ns(), &mut out);
         self.seat.deliveries = out;
@@ -4398,7 +6267,10 @@ impl<H: Host> Stage<H> {
         if slot == 0 {
             return p;
         }
-        self.nodes.composed(slot).and_then(|xf| invert(&xf)).map_or(p, |inv| apply(&inv, p))
+        self.nodes
+            .composed(slot)
+            .and_then(|xf| invert(&xf))
+            .map_or(p, |inv| apply(&inv, p))
     }
 
     /// P-7: switches to virtual terminal `vt` (the session scope's binding).
@@ -4425,8 +6297,6 @@ impl<H: Host> Stage<H> {
         !self.seat.session_inactive
     }
 
-    // ── the cursor (P-6, C4 step 7, C7) ─────────────────────────────────────────────────────
-
     /// The image the cursor plane shows for `shape` (`None`: the host's own arrow). The Program
     /// loads them from the cursor theme; the Stage reads no files (I1).
     pub fn set_cursor_image(&mut self, shape: CursorShape, image: Option<CursorImage>) {
@@ -4438,7 +6308,6 @@ impl<H: Host> Stage<H> {
                 self.seat.cursor_images.remove(&shape);
             }
         }
-        // Shown again with the new image on the output the pointer is on.
         if let Some(s) = self.seat.cursor_sent.get_mut(self.seat.output) {
             s.shape = None;
         }
@@ -4452,11 +6321,13 @@ impl<H: Host> Stage<H> {
             return CursorSent::default();
         }
         let pos = Some([self.seat.pos[0] as f32, self.seat.pos[1] as f32]);
-        // A program's own cursor surface with an image (DR-47).
         if let Some(image) = self.pointer_image() {
-            return CursorSent { pos, shape: None, image: Some(image) };
+            return CursorSent {
+                pos,
+                shape: None,
+                image: Some(image),
+            };
         }
-        // A program that hid its cursor while its window has the pointer: none (DS-40).
         let Some(want) = self.pointer_shape() else {
             return CursorSent::default();
         };
@@ -4467,7 +6338,11 @@ impl<H: Host> Stage<H> {
         } else {
             None
         };
-        CursorSent { pos, shape, image: None }
+        CursorSent {
+            pos,
+            shape,
+            image: None,
+        }
     }
 
     /// The program cursor image the pointer shows now (DR-47): while a program window has the
@@ -4478,7 +6353,9 @@ impl<H: Host> Stage<H> {
         let ProgramCursor::Surface(surface) = *self.seat.program_cursors.get(&w)? else {
             return None;
         };
-        self.surfaces.program_cursor_image(surface).map(|(serial, _)| (surface, serial))
+        self.surfaces
+            .program_cursor_image(surface)
+            .map(|(serial, _)| (surface, serial))
     }
 
     /// The shape the pointer shows now (DS-40): while a program window has the pointer, what its
@@ -4507,7 +6384,10 @@ impl<H: Host> Stage<H> {
         if self.seat.host_cursor == Some(want) {
             return;
         }
-        let had_image = self.seat.host_cursor.is_some_and(|h| h.0 == o && h.2.is_some());
+        let had_image = self
+            .seat
+            .host_cursor
+            .is_some_and(|h| h.0 == o && h.2.is_some());
         self.seat.host_cursor = Some(want);
         if !self.host.has_cursor_plane(o) {
             if let Some((surface, _)) = want.2
@@ -4547,26 +6427,44 @@ impl<H: Host> Stage<H> {
         };
         if let Some((surface, _)) = want.image {
             return match self.surfaces.program_cursor_image(surface) {
-                Some((_, i)) if want.image != sent.image || sent.pos.is_none() => CursorUpdate::Image { width: i.width, height: i.height, hotspot: i.hotspot, argb: i.argb.clone(), x, y },
+                Some((_, i)) if want.image != sent.image || sent.pos.is_none() => {
+                    CursorUpdate::Image {
+                        width: i.width,
+                        height: i.height,
+                        hotspot: i.hotspot,
+                        argb: i.argb.clone(),
+                        x,
+                        y,
+                    }
+                }
                 _ => CursorUpdate::Move { x, y },
             };
         }
         match want.shape.and_then(|s| self.seat.cursor_images.get(&s)) {
-            Some(i) if want.shape != sent.shape || sent.pos.is_none() => CursorUpdate::Image { width: i.width, height: i.height, hotspot: i.hotspot, argb: i.argb.clone(), x, y },
+            Some(i) if want.shape != sent.shape || sent.pos.is_none() => CursorUpdate::Image {
+                width: i.width,
+                height: i.height,
+                hotspot: i.hotspot,
+                argb: i.argb.clone(),
+                x,
+                y,
+            },
             _ => CursorUpdate::Move { x, y },
         }
     }
 }
 
 impl<H: Host> Stage<H> {
-    // ── held-back geometry (C12.3 "which geometry", DS-21) ──────────────────────────────────
-
     /// The outputs (bits) with a view of `workspace`.
     fn outputs_showing(&self, workspace: u8) -> u32 {
         let Some(w) = self.shell.workspaces.get(workspace as usize) else {
             return 0;
         };
-        w.shown_by.iter().fold(0, |m, &v| m | 1u32.checked_shl(u32::from(self.shell.views[v as usize].output)).unwrap_or(0))
+        w.shown_by.iter().fold(0, |m, &v| {
+            m | 1u32
+                .checked_shl(u32::from(self.shell.views[v as usize].output))
+                .unwrap_or(0)
+        })
     }
 
     pub(crate) fn hold(&mut self, outputs: u32, key: HeldKey, old: HeldOld) {
@@ -4585,7 +6483,8 @@ impl<H: Host> Stage<H> {
     /// Before the Stage moves or resizes placement `row`: what the screens show is kept until a
     /// frame with the change flips there. A placement the pointer drags is exempt.
     pub(crate) fn hold_back_row(&mut self, row: Row) {
-        if matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) {
+        if matches!(self.seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
+        {
             return;
         }
         let Some(&ws) = self.shell.placements.workspace.get(row as usize) else {
@@ -4596,7 +6495,10 @@ impl<H: Host> Stage<H> {
             return;
         }
         let pl = &self.shell.placements;
-        let old = HeldOld::Row { pose: pl.resolved[row as usize], half: pl.half_ext[row as usize] };
+        let old = HeldOld::Row {
+            pose: pl.resolved[row as usize],
+            half: pl.half_ext[row as usize],
+        };
         self.hold(outputs, HeldKey::Row(row), old);
     }
 
@@ -4616,7 +6518,11 @@ impl<H: Host> Stage<H> {
     pub(crate) fn hold_back_scrolls(&mut self, item: ItemId, props: &[lince_wire::PropPatch]) {
         use lince_wire::PropPatch as P;
         for p in props {
-            if let P::Scroll { slot, .. } | P::ScrollAdjust { slot, .. } | P::ScrollStickEnd { slot, .. } | P::ScrollTo { slot, .. } = *p {
+            if let P::Scroll { slot, .. }
+            | P::ScrollAdjust { slot, .. }
+            | P::ScrollStickEnd { slot, .. }
+            | P::ScrollTo { slot, .. } = *p
+            {
                 self.hold_back_scroll(item, slot);
             }
         }
@@ -4637,7 +6543,11 @@ impl<H: Host> Stage<H> {
             return;
         };
         let (output, camera) = (u32::from(v.output), v.camera);
-        self.hold(1u32.checked_shl(output).unwrap_or(0), HeldKey::Camera(view), HeldOld::Camera(camera));
+        self.hold(
+            1u32.checked_shl(output).unwrap_or(0),
+            HeldKey::Camera(view),
+            HeldOld::Camera(camera),
+        );
     }
 
     /// Frame `serial` flipped on output `o`: what was applied before it was composed is shown.
@@ -4662,11 +6572,17 @@ impl<H: Host> Stage<H> {
         }
         let mut p = p;
         for &s in chain[..n].iter().rev() {
-            let (Some(sc), Some(HeldOld::Scroll(old))) = (self.nodes.scroller(s), held.get(HeldKey::Scroll(s))) else {
+            let (Some(sc), Some(HeldOld::Scroll(old))) =
+                (self.nodes.scroller(s), held.get(HeldKey::Scroll(s)))
+            else {
                 continue;
             };
             let parent = self.nodes.parent_of(s).unwrap_or(0);
-            let to_parent = if parent == 0 { None } else { self.nodes.composed(parent) };
+            let to_parent = if parent == 0 {
+                None
+            } else {
+                self.nodes.composed(parent)
+            };
             let q = match to_parent.and_then(|xf| invert(&xf)) {
                 Some(inv) => apply(&inv, p),
                 None => p,
@@ -4683,21 +6599,38 @@ impl<H: Host> Stage<H> {
 /// a box takes the bounding extent of what the scaling makes of it.
 pub(crate) fn figure_scaling(f: [f64; 2], theta: f64) -> [[f64; 2]; 2] {
     let (s, c) = theta.sin_cos();
-    [[c * c * f[0] + s * s * f[1], c * s * (f[1] - f[0])], [c * s * (f[1] - f[0]), s * s * f[0] + c * c * f[1]]]
+    [
+        [c * c * f[0] + s * s * f[1], c * s * (f[1] - f[0])],
+        [c * s * (f[1] - f[0]), s * s * f[0] + c * c * f[1]],
+    ]
 }
 
 /// Device point `pos` in the world of `view` seen through `camera`.
-fn view_point_with(view: &crate::shell::view::View, camera: &crate::shell::view::FlatCamera, pos: [f64; 2]) -> [f64; 2] {
+fn view_point_with(
+    view: &crate::shell::view::View,
+    camera: &crate::shell::view::FlatCamera,
+    pos: [f64; 2],
+) -> [f64; 2] {
     let t = view.target;
     let ppu = camera.zoom * view.px_per_logical as f64;
-    let (cx, cy) = (t.x0 as f64 + t.width() as f64 * 0.5, t.y0 as f64 + t.height() as f64 * 0.5);
+    let (cx, cy) = (
+        t.x0 as f64 + t.width() as f64 * 0.5,
+        t.y0 as f64 + t.height() as f64 * 0.5,
+    );
     let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
     let (s, c) = (camera.rot as f64).sin_cos();
-    [camera.centre[0] + c * u - s * w, camera.centre[1] + s * u + c * w]
+    [
+        camera.centre[0] + c * u - s * w,
+        camera.centre[1] + s * u + c * w,
+    ]
 }
 
 /// A world point in the item space of a box of half extents `half` at `pose`.
-fn item_point(pose: &crate::shell::placements::Pose, half: [f32; 3], world: [f64; 2]) -> Option<[f32; 2]> {
+fn item_point(
+    pose: &crate::shell::placements::Pose,
+    half: [f32; 3],
+    world: [f64; 2],
+) -> Option<[f32; 2]> {
     let (origin, m0, m1) = crate::shell::placements::frame_of(pose, half);
     let (a, b, c, d) = (m0[0] as f64, m0[1] as f64, m1[0] as f64, m1[1] as f64);
     let det = a * d - c * b;
@@ -4705,20 +6638,28 @@ fn item_point(pose: &crate::shell::placements::Pose, half: [f32; 3], world: [f64
         return None;
     }
     let (dx, dy) = (world[0] - origin[0], world[1] - origin[1]);
-    Some([((d * dx - c * dy) / det) as f32, ((a * dy - b * dx) / det) as f32])
+    Some([
+        ((d * dx - c * dy) / det) as f32,
+        ((a * dy - b * dx) / det) as f32,
+    ])
 }
 
 impl<H: Host> Stage<H> {
-    // ── input-to-frame latency (input::latency) ─────────────────────────────────────────────
-
     /// The value track of control `node` of `item` in the map its output shows, with the
     /// region's rectangle.
-    fn value_track(&self, item: ItemId, node: NodeRef) -> Option<(lince_wire::ValueTrack, [f32; 4])> {
+    fn value_track(
+        &self,
+        item: ItemId,
+        node: NodeRef,
+    ) -> Option<(lince_wire::ValueTrack, [f32; 4])> {
         let o = self.seat.output;
         let flipped = self.outputs.get(o)?.flipped_turn;
         let map = self.items.get(item as usize)?.hits.for_flipped(flipped)?;
         let track = *map.value_of(node)?;
-        let r = map.regions().iter().find(|r| r.target == node && r.flags & hit_flags::VALUE != 0)?;
+        let r = map
+            .regions()
+            .iter()
+            .find(|r| r.target == node && r.flags & hit_flags::VALUE != 0)?;
         Some((track, r.rect))
     }
 
@@ -4732,7 +6673,14 @@ impl<H: Host> Stage<H> {
             return;
         };
         let parent = self.nodes.parent_of(track.thumb).unwrap_or(0);
-        let local = if parent == 0 { Some(own) } else { self.nodes.composed(parent).and_then(|p| invert(&p)).map(|inv| compose(&inv, &own)) };
+        let local = if parent == 0 {
+            Some(own)
+        } else {
+            self.nodes
+                .composed(parent)
+                .and_then(|p| invert(&p))
+                .map(|inv| compose(&inv, &own))
+        };
         let Some(local) = local else {
             return;
         };
@@ -4743,17 +6691,27 @@ impl<H: Host> Stage<H> {
         nodes.set_local(track.thumb, xf, &mut write);
         if let Some(row) = self.item_row(item) {
             let h = self.shell.placements.half_ext[row as usize];
-            self.damage_row(row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
+            self.damage_row(
+                row,
+                &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]),
+            );
         }
     }
 
     /// Sends the newest fraction of a value drag (once per turn).
     pub(crate) fn flush_value_move(&mut self) {
         if let Some((item, node, bind_gen, fraction)) = self.seat.value_move.take() {
-            self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction, phase: lince_wire::ValuePhase::Move });
+            self.links.ui_tx.send(UiEvent::Value {
+                item,
+                node,
+                bind_gen,
+                fraction,
+                phase: lince_wire::ValuePhase::Move,
+            });
         }
     }
 
+    #[cfg(feature = "measure")]
     fn trace(&mut self, t: InputTrace) {
         if self.seat.traces.len() >= TRACES {
             self.seat.traces.pop_front();
@@ -4763,9 +6721,18 @@ impl<H: Host> Stage<H> {
 
     /// Every traced input, oldest first, with where its time went once a frame that shows it has
     /// flipped (`input::latency`).
+    #[cfg(feature = "measure")]
     pub fn input_latency(&self) -> Traced {
-        let recs: Vec<Vec<crate::measure::FrameRec>> = self.outputs.iter().map(|o| o.recs.iter().copied().collect()).collect();
-        self.seat.traces.iter().map(|t| (*t, recs.get(t.output as usize).and_then(|r| t.split(r)))).collect()
+        let recs: Vec<Vec<crate::measure::FrameRec>> = self
+            .outputs
+            .iter()
+            .map(|o| o.recs.iter().copied().collect())
+            .collect();
+        self.seat
+            .traces
+            .iter()
+            .map(|t| (*t, recs.get(t.output as usize).and_then(|r| t.split(r))))
+            .collect()
     }
 }
 
@@ -4790,7 +6757,12 @@ const SWIPE_PAUSE_S: f32 = 0.1;
 
 /// The regions a touch point presses (C12.4): controls. On anything else of a canvas — a body, a
 /// drag handle, the background — fingers move the camera (DS-53).
-const TOUCH_CONTROL: u32 = hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE | hit_flags::VALUE | hit_flags::WANTS_SAMPLES | hit_flags::PICK;
+const TOUCH_CONTROL: u32 = hit_flags::CLICK
+    | hit_flags::TEXT
+    | hit_flags::FOCUSABLE
+    | hit_flags::VALUE
+    | hit_flags::WANTS_SAMPLES
+    | hit_flags::PICK;
 
 /// How often, at most, Content hears the sizes of the companions a resize scales (DS-51): a frame
 /// period at 60 Hz.
@@ -4813,13 +6785,31 @@ mod tests {
     use super::figure_scaling;
 
     fn close(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> bool {
-        a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-12)
+        a.iter()
+            .flatten()
+            .zip(b.iter().flatten())
+            .all(|(x, y)| (x - y).abs() < 1e-12)
     }
 
     #[test]
     fn a_figures_scaling_turns_with_the_views_difference() {
-        assert!(close(figure_scaling([2.0, 0.5], 0.0), [[2.0, 0.0], [0.0, 0.5]]), "views that turn alike");
-        assert!(close(figure_scaling([2.0, 0.5], std::f64::consts::FRAC_PI_2), [[0.5, 0.0], [0.0, 2.0]]), "a quarter turn swaps the axes");
-        assert!(close(figure_scaling([2.0, 1.0], std::f64::consts::FRAC_PI_4), [[1.5, -0.5], [-0.5, 1.5]]), "45°");
+        assert!(
+            close(figure_scaling([2.0, 0.5], 0.0), [[2.0, 0.0], [0.0, 0.5]]),
+            "views that turn alike"
+        );
+        assert!(
+            close(
+                figure_scaling([2.0, 0.5], std::f64::consts::FRAC_PI_2),
+                [[0.5, 0.0], [0.0, 2.0]]
+            ),
+            "a quarter turn swaps the axes"
+        );
+        assert!(
+            close(
+                figure_scaling([2.0, 1.0], std::f64::consts::FRAC_PI_4),
+                [[1.5, -0.5], [-0.5, 1.5]]
+            ),
+            "45°"
+        );
     }
 }

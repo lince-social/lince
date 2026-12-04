@@ -15,18 +15,38 @@ use std::time::{Duration, Instant};
 fn a_held_row_keeps_the_pointers_pose_while_a_physics_row_follows_the_snapshots() {
     let (ends, content, mut dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(content);
-    let (mut stage, _grants, (held, free, rows)) = spawn_null(NullStageConfig::default(), ends, |s| {
-        let ws = s.add_workspace();
-        let v = s.add_view(0, ws);
-        s.set_camera(v, [0.0, 0.0], 1.0);
-        s.set_dynamics(ws, DynState::Settled);
-        let colour = premul_rgba8(90, 90, 90, 255);
-        let held = s.add_item(ws, Pose::flat(-100.0, 0.0), [40.0, 20.0, 0.0], colour, Authority::Held).unwrap();
-        let free = s.add_item(ws, Pose::flat(100.0, 0.0), [40.0, 20.0, 0.0], colour, Authority::Physics).unwrap();
-        (held, free, (s.item_row(held).unwrap(), s.item_row(free).unwrap()))
-    })
-    .expect("stage");
-    // Dynamics publishes both bodies 30 units further right, settled, and says it is awake.
+    let (mut stage, _grants, (held, free, rows)) =
+        spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            let v = s.add_view(0, ws);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_dynamics(ws, DynState::Settled);
+            let colour = premul_rgba8(90, 90, 90, 255);
+            let held = s
+                .add_item(
+                    ws,
+                    Pose::flat(-100.0, 0.0),
+                    [40.0, 20.0, 0.0],
+                    colour,
+                    Authority::Held,
+                )
+                .unwrap();
+            let free = s
+                .add_item(
+                    ws,
+                    Pose::flat(100.0, 0.0),
+                    [40.0, 20.0, 0.0],
+                    colour,
+                    Authority::Physics,
+                )
+                .unwrap();
+            (
+                held,
+                free,
+                (s.item_row(held).unwrap(), s.item_row(free).unwrap()),
+            )
+        })
+        .expect("stage");
     let mut snap = dynamics.snapshots.buffer();
     snap.tick = 1;
     snap.t_ns = lince_stage::time::now_ns();
@@ -41,13 +61,23 @@ fn a_held_row_keeps_the_pointers_pose_while_a_physics_row_follows_the_snapshots(
     let centre = |stage: &mut lince_stage::harness::StageHandle, item| {
         let (tx, rx) = mpsc::channel();
         stage.send(StageCtl::ItemBox { item, reply: tx });
-        rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a box").0
+        rx.recv_timeout(Duration::from_secs(2))
+            .expect("reply")
+            .expect("a box")
+            .0
     };
     let deadline = Instant::now() + Duration::from_secs(5);
     while centre(&mut stage, free)[0] != 130.0 {
-        assert!(Instant::now() < deadline, "the physics row never followed its snapshot");
+        assert!(
+            Instant::now() < deadline,
+            "the physics row never followed its snapshot"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert_eq!(centre(&mut stage, held), [-100.0, 0.0], "the held row stays where the pointer put it");
+    assert_eq!(
+        centre(&mut stage, held),
+        [-100.0, 0.0],
+        "the held row stays where the pointer put it"
+    );
     stage.stop().unwrap();
 }

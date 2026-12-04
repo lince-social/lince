@@ -12,7 +12,9 @@ use lince_stage::scene::types::premul_rgba8;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::StageConfig;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
-use lince_stage::surfaces::{Attach, CaptureDst, CaptureEvent, CaptureTarget, Commit, ShmDesc, TreeSurface, drm_format};
+use lince_stage::surfaces::{
+    Attach, CaptureDst, CaptureEvent, CaptureTarget, Commit, ShmDesc, TreeSurface, drm_format,
+};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -30,18 +32,32 @@ fn shm(w: u32, h: u32, fourcc: u32) -> (CaptureDst, Arc<Mutex<Vec<u8>>>) {
         let mut px = sink.lock().unwrap();
         for row in 0..r[3] as usize {
             let at = ((r[1] as usize + row) * w as usize + r[0] as usize) * 4;
-            px[at..at + r[2] as usize * 4].copy_from_slice(&bytes[row * stride..row * stride + r[2] as usize * 4]);
+            px[at..at + r[2] as usize * 4]
+                .copy_from_slice(&bytes[row * stride..row * stride + r[2] as usize * 4]);
         }
         true
     });
-    (CaptureDst::Shm { width: w, height: h, stride: w * 4, fourcc, write }, pixels)
+    (
+        CaptureDst::Shm {
+            width: w,
+            height: h,
+            stride: w * 4,
+            fourcc,
+            write,
+        },
+        pixels,
+    )
 }
 
 /// RGBA of pixel (x, y) of a picture `w` wide in `fourcc`'s byte order.
 fn rgba(px: &[u8], w: u32, x: u32, y: u32, fourcc: u32) -> [u8; 4] {
     let i = ((y * w + x) * 4) as usize;
     let p = &px[i..i + 4];
-    if fourcc == drm_format::ABGR8888 || fourcc == drm_format::XBGR8888 { [p[0], p[1], p[2], p[3]] } else { [p[2], p[1], p[0], p[3]] }
+    if fourcc == drm_format::ABGR8888 || fourcc == drm_format::XBGR8888 {
+        [p[0], p[1], p[2], p[3]]
+    } else {
+        [p[2], p[1], p[0], p[3]]
+    }
 }
 
 fn near(a: [u8; 4], b: [u8; 4]) -> bool {
@@ -63,14 +79,36 @@ fn wait_answer(stage: &DeviceStage, frame: u64) -> CaptureEvent {
 fn captures_show_what_is_allowed_regions_windows_and_into_dmabufs() {
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
     std::mem::forget(content);
-    let outputs = vec![HeadlessOutput { name: "C".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
-    // Two flat boxes (drawn as proxies, no content needed): red allowed for capture, blue not.
+    let outputs = vec![HeadlessOutput {
+        name: "C".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let red = s.add_item(ws, Pose::flat(-80.0, -30.0), [40.0, 25.0, 0.0], premul_rgba8(RED[0], RED[1], RED[2], 255), Authority::Authored).unwrap();
-        let _blue = s.add_item(ws, Pose::flat(80.0, -30.0), [40.0, 25.0, 0.0], premul_rgba8(BLUE[0], BLUE[1], BLUE[2], 255), Authority::Authored).unwrap();
+        let red = s
+            .add_item(
+                ws,
+                Pose::flat(-80.0, -30.0),
+                [40.0, 25.0, 0.0],
+                premul_rgba8(RED[0], RED[1], RED[2], 255),
+                Authority::Authored,
+            )
+            .unwrap();
+        let _blue = s
+            .add_item(
+                ws,
+                Pose::flat(80.0, -30.0),
+                [40.0, 25.0, 0.0],
+                premul_rgba8(BLUE[0], BLUE[1], BLUE[2], 255),
+                Authority::Authored,
+            )
+            .unwrap();
         let row = s.item_row(red).unwrap();
         s.set_capture_allowed(row, true);
     });
@@ -85,68 +123,173 @@ fn captures_show_what_is_allowed_regions_windows_and_into_dmabufs() {
     assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(10)));
     let screen = stage.snapshot(0).expect("snapshot");
     let (red_at, blue_at) = ((W / 2 - 80, H / 2 - 30), (W / 2 + 80, H / 2 - 30));
-    assert!(near(rgba(&screen, W, blue_at.0, blue_at.1, drm_format::ARGB8888), BLUE), "the private box is on the screen");
+    assert!(
+        near(
+            rgba(&screen, W, blue_at.0, blue_at.1, drm_format::ARGB8888),
+            BLUE
+        ),
+        "the private box is on the screen"
+    );
 
-    // The whole output, into shared memory: red shows, blue is left out (what lies beneath it
-    // shows: the canvas background, as on the screen beside the boxes).
     let (dst, pixels) = shm(W, H, drm_format::XRGB8888);
-    stage.send(StageCtl::Surface(SurfaceCtl::Capture { frame: 1, session: 1, target: CaptureTarget::Output { output: 0, region: None }, dst, damage: vec![[0, 0, W as i32, H as i32]], immediate: true }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Capture {
+        frame: 1,
+        session: 1,
+        target: CaptureTarget::Output {
+            output: 0,
+            region: None,
+        },
+        dst,
+        damage: vec![[0, 0, W as i32, H as i32]],
+        immediate: true,
+    }));
     assert!(matches!(wait_answer(&stage, 1), CaptureEvent::Done { .. }));
     let pic = pixels.lock().unwrap().clone();
-    assert!(near(rgba(&pic, W, red_at.0, red_at.1, drm_format::XRGB8888), RED), "allowed: shown {:?}", rgba(&pic, W, red_at.0, red_at.1, drm_format::XRGB8888));
+    assert!(
+        near(rgba(&pic, W, red_at.0, red_at.1, drm_format::XRGB8888), RED),
+        "allowed: shown {:?}",
+        rgba(&pic, W, red_at.0, red_at.1, drm_format::XRGB8888)
+    );
     let beside = rgba(&screen, W, 250, 120, drm_format::ARGB8888);
-    assert!(near(rgba(&pic, W, blue_at.0, blue_at.1, drm_format::XRGB8888), beside), "private: left out, the background shows: {:?}", rgba(&pic, W, blue_at.0, blue_at.1, drm_format::XRGB8888));
+    assert!(
+        near(
+            rgba(&pic, W, blue_at.0, blue_at.1, drm_format::XRGB8888),
+            beside
+        ),
+        "private: left out, the background shows: {:?}",
+        rgba(&pic, W, blue_at.0, blue_at.1, drm_format::XRGB8888)
+    );
 
-    // A region around the red box, in the other byte order.
     let (rx, ry, rw, rh) = (red_at.0 as i32 - 20, red_at.1 as i32 - 10, 40, 20);
     let (dst, pixels) = shm(rw as u32, rh as u32, drm_format::ABGR8888);
-    stage.send(StageCtl::Surface(SurfaceCtl::Capture { frame: 2, session: 2, target: CaptureTarget::Output { output: 0, region: Some([rx, ry, rw, rh]) }, dst, damage: vec![[0, 0, rw, rh]], immediate: true }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Capture {
+        frame: 2,
+        session: 2,
+        target: CaptureTarget::Output {
+            output: 0,
+            region: Some([rx, ry, rw, rh]),
+        },
+        dst,
+        damage: vec![[0, 0, rw, rh]],
+        immediate: true,
+    }));
     assert!(matches!(wait_answer(&stage, 2), CaptureEvent::Done { .. }));
     let pic = pixels.lock().unwrap().clone();
     for (x, y) in [(0, 0), (20, 10), (39, 19)] {
-        assert!(near(rgba(&pic, rw as u32, x, y, drm_format::ABGR8888), RED), "region ({x}, {y}): {:?}", rgba(&pic, rw as u32, x, y, drm_format::ABGR8888));
+        assert!(
+            near(rgba(&pic, rw as u32, x, y, drm_format::ABGR8888), RED),
+            "region ({x}, {y}): {:?}",
+            rgba(&pic, rw as u32, x, y, drm_format::ABGR8888)
+        );
     }
 
-    // A window of one shared-memory surface (magenta), allowed, at twice its size.
     let (tx, rx_) = mpsc::channel();
-    let tree = vec![TreeSurface { surface: ROOT, offset: [0.0, 0.0], size: [40.0, 20.0] }];
-    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 50.0), size: [40.0, 20.0], tree, reply: tx }));
-    let window = rx_.recv_timeout(Duration::from_secs(2)).unwrap().expect("window");
+    let tree = vec![TreeSurface {
+        surface: ROOT,
+        offset: [0.0, 0.0],
+        size: [40.0, 20.0],
+    }];
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(0.0, 50.0),
+        size: [40.0, 20.0],
+        tree,
+        reply: tx,
+    }));
+    let window = rx_
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .expect("window");
     let magenta: Arc<Vec<u8>> = Arc::new([255u8, 0, 255, 255].repeat(40 * 20));
     let src = magenta.clone();
     let copy = Arc::new(move |r: [i32; 4], dst: &mut [u8], stride: usize| {
         for row in 0..r[3] as usize {
             let from = ((r[1] as usize + row) * 40 + r[0] as usize) * 4;
-            dst[row * stride..row * stride + r[2] as usize * 4].copy_from_slice(&src[from..from + r[2] as usize * 4]);
+            dst[row * stride..row * stride + r[2] as usize * 4]
+                .copy_from_slice(&src[from..from + r[2] as usize * 4]);
         }
         true
     });
     let (tx, rx_) = mpsc::channel();
-    stage.send(StageCtl::Surface(SurfaceCtl::ImportShm { buffer: 3, desc: ShmDesc { width: 40, height: 20, stride: 160, fourcc: drm_format::ARGB8888, bytes_per_pixel: 4, copy }, reply: Some(tx) }));
+    stage.send(StageCtl::Surface(SurfaceCtl::ImportShm {
+        buffer: 3,
+        desc: ShmDesc {
+            width: 40,
+            height: 20,
+            stride: 160,
+            fourcc: drm_format::ARGB8888,
+            bytes_per_pixel: 4,
+            copy,
+        },
+        reply: Some(tx),
+    }));
     rx_.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
-    stage.send(StageCtl::Surface(SurfaceCtl::Commit { surface: ROOT, commit: Commit { serial: 1, attach: Attach::Buffer(3), ..Default::default() } }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Commit {
+        surface: ROOT,
+        commit: Commit {
+            serial: 1,
+            attach: Attach::Buffer(3),
+            ..Default::default()
+        },
+    }));
     assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(10)));
-    stage.send(StageCtl::Surface(SurfaceCtl::AllowWindowCapture { window, allowed: true }));
+    stage.send(StageCtl::Surface(SurfaceCtl::AllowWindowCapture {
+        window,
+        allowed: true,
+    }));
     let (dst, pixels) = shm(80, 40, drm_format::ARGB8888);
-    stage.send(StageCtl::Surface(SurfaceCtl::Capture { frame: 3, session: 3, target: CaptureTarget::Window { root: ROOT }, dst, damage: vec![[0, 0, 80, 40]], immediate: true }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Capture {
+        frame: 3,
+        session: 3,
+        target: CaptureTarget::Window { root: ROOT },
+        dst,
+        damage: vec![[0, 0, 80, 40]],
+        immediate: true,
+    }));
     assert!(matches!(wait_answer(&stage, 3), CaptureEvent::Done { .. }));
     let pic = pixels.lock().unwrap().clone();
     for (x, y) in [(0, 0), (40, 20), (79, 39)] {
-        assert!(near(rgba(&pic, 80, x, y, drm_format::ARGB8888), [255, 0, 255, 255]), "window ({x}, {y}): {:?}", rgba(&pic, 80, x, y, drm_format::ARGB8888));
+        assert!(
+            near(
+                rgba(&pic, 80, x, y, drm_format::ARGB8888),
+                [255, 0, 255, 255]
+            ),
+            "window ({x}, {y}): {:?}",
+            rgba(&pic, 80, x, y, drm_format::ARGB8888)
+        );
     }
     drop(magenta);
 
-    // A client's dmabuf, rendered into directly: the region again.
     match SyntheticProducer::for_capture(rw as u32, rh as u32, 1) {
         Ok(mut producer) => {
             let (tx, rx_) = mpsc::channel();
-            stage.send(StageCtl::Surface(SurfaceCtl::ImportCaptureDmabuf { buffer: 40, desc: producer.desc(0).unwrap(), reply: Some(tx) }));
-            rx_.recv_timeout(Duration::from_secs(2)).unwrap().expect("the capture dmabuf imports");
-            stage.send(StageCtl::Surface(SurfaceCtl::Capture { frame: 4, session: 4, target: CaptureTarget::Output { output: 0, region: Some([rx, ry, rw, rh]) }, dst: CaptureDst::Dmabuf { buffer: 40 }, damage: Vec::new(), immediate: true }));
+            stage.send(StageCtl::Surface(SurfaceCtl::ImportCaptureDmabuf {
+                buffer: 40,
+                desc: producer.desc(0).unwrap(),
+                reply: Some(tx),
+            }));
+            rx_.recv_timeout(Duration::from_secs(2))
+                .unwrap()
+                .expect("the capture dmabuf imports");
+            stage.send(StageCtl::Surface(SurfaceCtl::Capture {
+                frame: 4,
+                session: 4,
+                target: CaptureTarget::Output {
+                    output: 0,
+                    region: Some([rx, ry, rw, rh]),
+                },
+                dst: CaptureDst::Dmabuf { buffer: 40 },
+                damage: Vec::new(),
+                immediate: true,
+            }));
             assert!(matches!(wait_answer(&stage, 4), CaptureEvent::Done { .. }));
             let pic = producer.read(0).expect("read back");
             for (x, y) in [(0, 0), (20, 10), (39, 19)] {
-                assert!(near(rgba(&pic, rw as u32, x, y, drm_format::ARGB8888), RED), "dmabuf ({x}, {y}): {:?}", rgba(&pic, rw as u32, x, y, drm_format::ARGB8888));
+                assert!(
+                    near(rgba(&pic, rw as u32, x, y, drm_format::ARGB8888), RED),
+                    "dmabuf ({x}, {y}): {:?}",
+                    rgba(&pic, rw as u32, x, y, drm_format::ARGB8888)
+                );
             }
         }
         Err(e) => eprintln!("dmabuf part skipped: {e}"),

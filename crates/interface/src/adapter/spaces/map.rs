@@ -1,6 +1,6 @@
 //! Each Cell owns its source revision, verified packs and tile cache.
-mod locate;
 mod feed;
+mod locate;
 mod navigation;
 mod view;
 use super::super::{
@@ -25,7 +25,7 @@ use std::{
 pub(in crate::adapter) struct Maps {
     cache: Option<PathBuf>,
     navigation: Arc<tokio::sync::Mutex<Option<navigation::Service>>>,
-    provider_changed:tokio::sync::watch::Sender<u64>,
+    provider_changed: tokio::sync::watch::Sender<u64>,
     revision: tokio::sync::watch::Sender<u64>,
     renderers: Arc<tokio::sync::Semaphore>,
     state: Arc<tokio::sync::Mutex<Option<State>>>,
@@ -177,7 +177,8 @@ async fn source(
 impl Maps {
     pub(in crate::adapter) fn new(base: Option<PathBuf>) -> Self {
         Self {
-            navigation:Default::default(),provider_changed:tokio::sync::watch::channel(1).0,
+            navigation: Default::default(),
+            provider_changed: tokio::sync::watch::channel(1).0,
             cache: base.map(|p| p.join("maps")),
             state: Default::default(),
             revision: tokio::sync::watch::channel(1).0,
@@ -271,8 +272,6 @@ impl Maps {
             if ctx.stopped() {
                 return Err("Map import cancelled".into());
             }
-            // Saving and advancing the revision form one synchronous commit. A stopped task
-            // cannot leave memory pointing at the configuration preceding a successful rename.
             settings.save_atomic(&cache.join("settings.json"))?;
             state.settings = settings;
             state.store = store;
@@ -285,10 +284,17 @@ impl Maps {
 }
 impl Adapter {
     pub(in crate::adapter) fn map_run(&mut self, id: MutationId, spec: &str) -> bool {
-        if let Some(body)=spec.strip_prefix(lince_spaces::map::navigation::PREFIX){
-            let req=if body.len()<=65536{serde_json::from_str(body).map_err(|e|e.to_string())}else{Err("Map provider request too large".into())};
-            let engine=self.runtime.engine.clone();let maps=self.maps.clone();
-            self.runs.start(id,false,move|ctx|Box::pin(async move{maps.navigate(engine,req?,ctx).await}));
+        if let Some(body) = spec.strip_prefix(lince_spaces::map::navigation::PREFIX) {
+            let req = if body.len() <= 65536 {
+                serde_json::from_str(body).map_err(|e| e.to_string())
+            } else {
+                Err("Map provider request too large".into())
+            };
+            let engine = self.runtime.engine.clone();
+            let maps = self.maps.clone();
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move { maps.navigate(engine, req?, ctx).await })
+            });
             return true;
         }
         if let Some(body) = spec.strip_prefix(lince_spaces::map::castle::VIEW) {

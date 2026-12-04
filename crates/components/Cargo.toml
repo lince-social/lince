@@ -8,6 +8,9 @@ description = "The built-in components of the interface, on the content core."
 # `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a
 # GPU binding or the backend.
 
+[features]
+measure = ["lince-content/measure"]
+
 [dependencies]
 lince-content = { path = "../content" }
 # The old icons and icon buttons, and tooltips (the Custom heading's info, refresh and save).
@@ -22,6 +25,14 @@ ropey.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
+
+[[example]]
+name = "measure"
+required-features = ["measure"]
+
+[[example]]
+name = "load"
+required-features = ["measure"]
 
 [lints]
 workspace = true

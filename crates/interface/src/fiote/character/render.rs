@@ -226,7 +226,6 @@ impl Scenes {
                 if !w.shown() {
                     continue;
                 }
-                // Static fallback is published once for each consumer and again after a resize.
                 if !animate && w.still == Some(edge) {
                     continue;
                 }

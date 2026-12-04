@@ -87,7 +87,6 @@ pub(super) async fn append_remote_transfer_delivery_rows(
 
 impl Reference {
     fn matches(&self, predicate: &Predicate) -> bool {
-        // The database constrains last_transfer_revision to nonnegative integers.
         let revision = self.last_transfer_revision.cast_unsigned();
         match predicate {
             Predicate::UidEq(uid) => *uid == self.transfer_uid,

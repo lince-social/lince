@@ -197,7 +197,6 @@ impl Engine {
                 "Save the plan with automatic shopping enabled first",
             ));
         }
-        // The ordinary authoring actions enforce authority for each artefact.
         self.require_permission(actor, "karma:update").await?;
         self.require_permission(actor, "organ:update").await?;
         self.demeter_term("shopping-for", actor).await?;

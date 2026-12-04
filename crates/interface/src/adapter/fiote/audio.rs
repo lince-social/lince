@@ -186,8 +186,6 @@ impl Voice {
                         "Speak normally for the microphone check"
                     },
                 );
-                // The readiness interval is already validated. The requested interval starts
-                // when the user sees the recording cue.
                 samples.clear();
                 let mut quality = input::Quality::default();
                 while samples.len() < seconds * 16000 {

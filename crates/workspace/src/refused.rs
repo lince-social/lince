@@ -22,7 +22,7 @@ use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing};
-use lince_content::vocab::{layer, ItemId, Pose, ScreenPin, Visible};
+use lince_content::vocab::{ItemId, Pose, ScreenPin, Visible, layer};
 use lince_content::world::{BodyHit, Builder, DeclareAt, TimerId, World};
 use lince_controls::look::{self, BODY, INK};
 use std::cell::{Cell, RefCell};
@@ -44,7 +44,11 @@ pub const DISMISS: &str = "Dismiss";
 pub const SHOW_NS: u64 = 10_000_000_000;
 
 /// Where the notice is pinned: the bottom centre of the usable rectangle, above the toolbar's row.
-pub const PIN: ScreenPin = ScreenPin { anchor: [0.5, 1.0], offset: [0.0, -(toolbar::ROW_H + GAP)], scale: 1.0 };
+pub const PIN: ScreenPin = ScreenPin {
+    anchor: [0.5, 1.0],
+    offset: [0.0, -(toolbar::ROW_H + GAP)],
+    scale: 1.0,
+};
 
 /// What a message offers beside Dismiss: its button's label and what pressing it does.
 #[derive(Clone)]
@@ -75,7 +79,16 @@ pub struct RefusedState {
 
 impl RefusedState {
     pub fn new(w: &mut World) -> RefusedState {
-        RefusedState { item: Cell::new(None), reason: w.signal(Arc::from("")), action: RefCell::new(None), polite: Cell::new(false), told: w.signal(0), workspace: Cell::new(0), timer: Cell::new(None), free: Cell::new(None) }
+        RefusedState {
+            item: Cell::new(None),
+            reason: w.signal(Arc::from("")),
+            action: RefCell::new(None),
+            polite: Cell::new(false),
+            told: w.signal(0),
+            workspace: Cell::new(0),
+            timer: Cell::new(None),
+            free: Cell::new(None),
+        }
     }
 
     /// Whether its time is running (tests).
@@ -96,11 +109,24 @@ pub fn show(w: &mut World, st: &Rc<RefusedState>, m: &Model, reason: Arc<str>) {
 /// Dismiss; it goes [`SHOW_NS`] after the newest message, as a refusal does. A new message
 /// replaces the one shown and its action: whoever wants several lines read together says them as
 /// one text.
-pub fn say(w: &mut World, st: &Rc<RefusedState>, m: &Model, text: Arc<str>, action: Option<NoticeAction>) {
+pub fn say(
+    w: &mut World,
+    st: &Rc<RefusedState>,
+    m: &Model,
+    text: Arc<str>,
+    action: Option<NoticeAction>,
+) {
     tell(w, st, m, text, action, true);
 }
 
-fn tell(w: &mut World, st: &Rc<RefusedState>, m: &Model, reason: Arc<str>, action: Option<NoticeAction>, polite: bool) {
+fn tell(
+    w: &mut World,
+    st: &Rc<RefusedState>,
+    m: &Model,
+    reason: Arc<str>,
+    action: Option<NoticeAction>,
+    polite: bool,
+) {
     *st.action.borrow_mut() = action;
     st.polite.set(polite);
     let told = w.peek(st.told).unwrap_or(0).wrapping_add(1);
@@ -140,11 +166,23 @@ fn open(w: &mut World, st: &Rc<RefusedState>, m: &Model) {
             st.free.set(None);
             id
         }
-        _ => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
+        _ => w
+            .alloc_item()
+            .unwrap_or_else(lince_controls::screen::next_item),
     };
     st.item.set(Some(item));
     st.workspace.set(workspace);
-    w.declare(item, TITLE, notice(st.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::TUTORIAL });
+    w.declare(
+        item,
+        TITLE,
+        notice(st.clone()),
+        DeclareAt {
+            workspace,
+            pose: Pose::flat(0.0, 0.0),
+            size: SIZE,
+            layer: layer::TUTORIAL,
+        },
+    );
     w.pin(item, Some(PIN));
     w.set_visible(item, Visible::Shown(true));
     w.build_item(item);
@@ -168,27 +206,66 @@ fn notice(st: Rc<RefusedState>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let card = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(12.0).gap(12.0).align(Align::Start, Align::Centre), look::floating_visual());
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .pad(12.0)
+                .gap(12.0)
+                .align(Align::Start, Align::Centre),
+            look::floating_visual(),
+        );
         look::block_input(w, card);
         let reason = st.reason;
-        let text = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| w.get(reason));
-        // A refusal is said at once to assistive technology: the user's command did nothing. A
-        // message of the Program's waits until the screen reader is free.
+        let text = w.bound_label(
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            move |w| w.get(reason),
+        );
         let named = st.clone();
         w.effect(move |w| {
             let _ = w.get(named.told);
-            let (name, live) = if named.polite.get() { (NOTICE, Live::Polite) } else { (TITLE, Live::Assertive) };
-            w.semantics(card, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
-            w.semantics(text, Semantics { role: Role::Label, name: Some(name.into()), live: Some(live), ..Default::default() });
+            let (name, live) = if named.polite.get() {
+                (NOTICE, Live::Polite)
+            } else {
+                (TITLE, Live::Assertive)
+            };
+            w.semantics(
+                card,
+                Semantics {
+                    role: Role::Group,
+                    name: Some(name.into()),
+                    ..Default::default()
+                },
+            );
+            w.semantics(
+                text,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(name.into()),
+                    live: Some(live),
+                    ..Default::default()
+                },
+            );
         });
-        // What the newest message offers, in a place of its own, so that it stays before Dismiss
-        // when a later message brings another.
-        let offer = w.node(card, NodeKind::Box, LayoutStyle::row(), lince_content::style::Visual::NONE);
+        let offer = w.node(
+            card,
+            NodeKind::Box,
+            LayoutStyle::row(),
+            lince_content::style::Visual::NONE,
+        );
         let offered = st.clone();
         w.effect(move |w| {
             let _ = w.get(offered.told);
-            let Some(NoticeAction { label, run }) = offered.action.borrow().clone() else { return };
+            let Some(NoticeAction { label, run }) = offered.action.borrow().clone() else {
+                return;
+            };
             let s = offered.clone();
             look::button(w, offer, &label, move |w| {
                 run(w);

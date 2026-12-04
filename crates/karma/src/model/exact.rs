@@ -94,7 +94,6 @@ pub(super) fn parse_canonical_decimal(scale: u8, value: &str) -> Result<i128, Ka
     {
         return Err(decimal_error(scale));
     }
-    // Accumulate negative numbers with their sign so i128::MIN is representable.
     let mantissa = digits
         .try_fold(0_i128, |mantissa, byte| {
             let digit = i128::from(byte - b'0');

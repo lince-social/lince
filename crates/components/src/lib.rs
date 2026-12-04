@@ -86,19 +86,31 @@ impl Components {
     /// Installs the components into Content's state.
     pub fn install(w: &mut World) -> Components {
         let views = Rc::new(card::ViewStore::new(w));
-        // A Protein Area shown as Record cards builds them with the same view state (protein).
         protein::Areas::set_views(w, views.clone());
         let compositions = Rc::new(composition::CompositionStore::default());
         compositions.parts.set_views(views.clone());
         let castles = castles::Castles::new(w);
         let organ = organ::Organ::new(w);
-        Components { views, todos: Rc::new(todo::TodoStore::default()), kanbans: Rc::new(kanban::KanbanStore::default()), docs: Rc::new(editor::DocStore::default()), sessions: Rc::new(terminal::SessionStore::default()), compositions, castles, organ }
+        Components {
+            views,
+            todos: Rc::new(todo::TodoStore::default()),
+            kanbans: Rc::new(kanban::KanbanStore::default()),
+            docs: Rc::new(editor::DocStore::default()),
+            sessions: Rc::new(terminal::SessionStore::default()),
+            compositions,
+            castles,
+            organ,
+        }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with: a Todo's settings
     /// (`05ah` #34), a Kanban's query. `None` for an item whose kind keeps nothing of its own here.
     pub fn settings(&self, w: &World, item: lince_content::vocab::ItemId) -> Option<Kind> {
-        self.todos.settings(w, item).map(Kind::Todo).or_else(|| self.kanbans.settings(w, item).map(Kind::Kanban)).or_else(|| self.docs.picked(item).map(Kind::Editor))
+        self.todos
+            .settings(w, item)
+            .map(Kind::Todo)
+            .or_else(|| self.kanbans.settings(w, item).map(Kind::Kanban))
+            .or_else(|| self.docs.picked(item).map(Kind::Editor))
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
@@ -114,7 +126,13 @@ impl Components {
     /// Declares item `item` of `kind`: a Protein Area's or a Kanban's data binding (its query
     /// and the placements it makes) is made now, so it places its cards even while the item is
     /// shown only as a summary (C-50); other kinds as `w.add_item(item, title, builder(kind))`.
-    pub fn declare(&self, w: &mut World, item: lince_content::vocab::ItemId, title: &str, kind: Kind) {
+    pub fn declare(
+        &self,
+        w: &mut World,
+        item: lince_content::vocab::ItemId,
+        title: &str,
+        kind: Kind,
+    ) {
         match kind {
             Kind::ProteinArea(def) => {
                 let (b, bind) = protein::protein_area_parts(def);
@@ -137,7 +155,6 @@ impl Components {
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
             Kind::Editor(def) => editor::editor_in(def, self.docs.clone()),
             Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
-            // As the old Terminal: the shell starts when "Open shell" is pressed.
             Kind::TerminalCastle(def) => terminal::terminal_castle(self.sessions.clone(), def),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
             Kind::Castles => castles::castles_component(self.castles.clone()),

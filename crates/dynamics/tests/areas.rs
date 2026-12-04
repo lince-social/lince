@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use lince_dynamics::{
-    AreaRules, AreaSpec, Axis, BodySpec, Change, Conflict, Decimal, DynContentEvent, DynEvent, Force, ForceKind, ForceLaw, Immunity, Influence, Outbox,
-    PauseReason, Pose, QuantityOp, Reach, RecordSet, Rule, Sort, WorldCmd, WorldSettings,
+    AreaRules, AreaSpec, Axis, BodySpec, Change, Conflict, Decimal, DynContentEvent, DynEvent,
+    Force, ForceKind, ForceLaw, Immunity, Influence, Outbox, PauseReason, Pose, QuantityOp, Reach,
+    RecordSet, Rule, Sort, WorldCmd, WorldSettings,
 };
 use std::sync::Arc;
 
@@ -16,7 +17,12 @@ fn record_card(w: &mut lince_dynamics::World, row: u32, x: f64, y: f64, record: 
 }
 
 fn rules(entry: Option<Rule>, leaving: Option<Rule>) -> Option<Box<AreaRules>> {
-    Some(Box::new(AreaRules { entry, leaving, enabled: true, filter: None }))
+    Some(Box::new(AreaRules {
+        entry,
+        leaving,
+        enabled: true,
+        filter: None,
+    }))
 }
 
 fn rule(q: Option<i64>, assert: &[&str], retract: &[&str]) -> Rule {
@@ -37,8 +43,23 @@ fn kanban(w: &mut lince_dynamics::World) {
     review.exclude_right_edge = true;
     area(w, 1, todo);
     area(w, 2, review);
-    apply(w, WorldCmd::SetRules { area: 1, rules: rules(Some(rule(Some(1), &["todo"], &[])), Some(rule(Some(0), &[], &["todo"]))) });
-    apply(w, WorldCmd::SetRules { area: 2, rules: rules(Some(rule(Some(-4), &["review"], &[])), None) });
+    apply(
+        w,
+        WorldCmd::SetRules {
+            area: 1,
+            rules: rules(
+                Some(rule(Some(1), &["todo"], &[])),
+                Some(rule(Some(0), &[], &["todo"])),
+            ),
+        },
+    );
+    apply(
+        w,
+        WorldCmd::SetRules {
+            area: 2,
+            rules: rules(Some(rule(Some(-4), &["review"], &[])), None),
+        },
+    );
 }
 
 fn drag(w: &mut lince_dynamics::World, row: u32, from: [f64; 2], to: [f64; 2], n: usize) -> Outbox {
@@ -47,7 +68,12 @@ fn drag(w: &mut lince_dynamics::World, row: u32, from: [f64; 2], to: [f64; 2], n
     all.stage.append(&mut o.stage);
     for k in 1..=n {
         let t = k as f64 / n as f64;
-        let mut o = hold(w, row, from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t);
+        let mut o = hold(
+            w,
+            row,
+            from[0] + (to[0] - from[0]) * t,
+            from[1] + (to[1] - from[1]) * t,
+        );
         all.stage.append(&mut o.stage);
         all.content.append(&mut o.content);
         w.step(&mut all);
@@ -75,8 +101,17 @@ fn appearing_inside_or_drawing_an_area_over_cards_is_not_a_crossing() {
         s.record = Some(7);
         apply(&mut w, WorldCmd::AddBody { row: 10, spec: s })
     };
-    assert!(out.is_empty(), "a card appearing inside an Area does not enter it: {out:?}");
-    let out = apply(&mut w, WorldCmd::SetArea { area: 3, spec: Box::new(AreaSpec::rect([0.0, 0.0], [1_000.0, 1_000.0])) });
+    assert!(
+        out.is_empty(),
+        "a card appearing inside an Area does not enter it: {out:?}"
+    );
+    let out = apply(
+        &mut w,
+        WorldCmd::SetArea {
+            area: 3,
+            spec: Box::new(AreaSpec::rect([0.0, 0.0], [1_000.0, 1_000.0])),
+        },
+    );
     assert!(area_changes(&out).is_empty());
     assert_eq!(w.inside(10), Some(&[1u32, 3][..]));
     assert_eq!(w.record_inside(7), vec![1, 3]);
@@ -88,11 +123,23 @@ fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     kanban(&mut w);
     record_card(&mut w, 10, 0.0, 0.0, 7);
     let out = drag(&mut w, 10, [0.0, 0.0], [800.0, 0.0], 40);
-    // While held: previews only, nothing written.
     let previews = area_changes(&out);
-    assert!(!previews.is_empty() && previews.iter().all(|c| c.held), "{previews:?}");
-    assert!(writes(&out).is_empty(), "nothing is written while the card is held");
-    let out = apply(&mut w, WorldCmd::Release { row: 10, vel: Some([0.0; 3]), cancel: false });
+    assert!(
+        !previews.is_empty() && previews.iter().all(|c| c.held),
+        "{previews:?}"
+    );
+    assert!(
+        writes(&out).is_empty(),
+        "nothing is written while the card is held"
+    );
+    let out = apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 10,
+            vel: Some([0.0; 3]),
+            cancel: false,
+        },
+    );
     let settled = area_changes(&out);
     assert_eq!(settled.len(), 1);
     assert!(!settled[0].held && *settled[0].left == [1] && *settled[0].entered == [2]);
@@ -100,7 +147,11 @@ fn a_kanban_move_by_drag_is_one_change_written_once_on_release() {
     assert_eq!(ws.len(), 1, "one change for the move");
     let c: &Change = ws[0];
     assert_eq!(c.record, 7);
-    assert_eq!(c.quantity, Some(QuantityOp::Set(Decimal::int(-4))), "the value entered wins");
+    assert_eq!(
+        c.quantity,
+        Some(QuantityOp::Set(Decimal::int(-4))),
+        "the value entered wins"
+    );
     assert_eq!(c.retract, vec!["todo".to_string()]);
     assert_eq!(c.assert, vec!["review".to_string()]);
 }
@@ -110,19 +161,37 @@ fn through_and_out_again_writes_nothing_and_escape_writes_nothing() {
     let mut w = world();
     kanban(&mut w);
     record_card(&mut w, 10, 0.0, 0.0, 7);
-    // Into "Review" and back out to where it started.
     let out = drag(&mut w, 10, [0.0, 0.0], [800.0, 0.0], 20);
     assert!(writes(&out).is_empty());
     let mut back = drag(&mut w, 10, [800.0, 0.0], [0.0, 10.0], 20);
-    let rel = apply(&mut w, WorldCmd::Release { row: 10, vel: Some([0.0; 3]), cancel: false });
+    let rel = apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 10,
+            vel: Some([0.0; 3]),
+            cancel: false,
+        },
+    );
     back.content.extend(rel.content);
     back.stage.extend(rel.stage);
-    assert!(writes(&back).is_empty(), "the card ended where it started: nothing for either column");
-    assert!(area_changes(&back).iter().all(|c| c.held), "no settled change");
-    // Escape after dragging into "Review".
+    assert!(
+        writes(&back).is_empty(),
+        "the card ended where it started: nothing for either column"
+    );
+    assert!(
+        area_changes(&back).iter().all(|c| c.held),
+        "no settled change"
+    );
     let out = drag(&mut w, 10, [0.0, 10.0], [800.0, 0.0], 20);
     assert!(writes(&out).is_empty());
-    let out = apply(&mut w, WorldCmd::Release { row: 10, vel: None, cancel: true });
+    let out = apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 10,
+            vel: None,
+            cancel: true,
+        },
+    );
     assert!(writes(&out).is_empty() && area_changes(&out).is_empty());
     assert_eq!(w.inside(10), Some(&[1u32][..]));
 }
@@ -133,10 +202,25 @@ fn a_record_is_inside_while_any_of_its_cards_is() {
     kanban(&mut w);
     record_card(&mut w, 10, -200.0, 0.0, 7);
     record_card(&mut w, 11, 200.0, 0.0, 7);
-    let out = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(-2_000.0, 0.0) });
+    let out = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(-2_000.0, 0.0),
+        },
+    );
     assert_eq!(area_changes(&out).len(), 1, "the card left");
-    assert!(writes(&out).is_empty(), "the Record is still inside through its other card");
-    let out = apply(&mut w, WorldCmd::Move { row: 11, pose: Pose::flat(2_000.0, 2_000.0) });
+    assert!(
+        writes(&out).is_empty(),
+        "the Record is still inside through its other card"
+    );
+    let out = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 11,
+            pose: Pose::flat(2_000.0, 2_000.0),
+        },
+    );
     let ws = writes(&out);
     assert_eq!(ws.len(), 1, "now the Record left Todo");
     assert_eq!(ws[0].quantity, Some(QuantityOp::Set(Decimal::int(0))));
@@ -146,14 +230,40 @@ fn a_record_is_inside_while_any_of_its_cards_is() {
 fn conflicting_rules_suspend_the_areas_involved() {
     let mut w = world();
     kanban(&mut w);
-    // A third Area overlapping "Review" retracts what "Review" asserts.
     area(&mut w, 3, AreaSpec::rect([800.0, 0.0], [100.0, 100.0]));
-    apply(&mut w, WorldCmd::SetRules { area: 3, rules: rules(Some(rule(None, &[], &["review"])), None) });
+    apply(
+        &mut w,
+        WorldCmd::SetRules {
+            area: 3,
+            rules: rules(Some(rule(None, &[], &["review"])), None),
+        },
+    );
     record_card(&mut w, 10, 0.0, 0.0, 7);
-    let out = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(800.0, 0.0) });
+    let out = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(800.0, 0.0),
+        },
+    );
     assert!(writes(&out).is_empty());
-    let s = out.content.iter().find_map(|e| if let DynContentEvent::Suspended { areas, conflict, .. } = e { Some((areas.clone(), conflict.clone())) } else { None });
-    assert_eq!(s, Some((vec![1, 2, 3].into_boxed_slice(), Conflict::Concept("review".into()))));
+    let s = out.content.iter().find_map(|e| {
+        if let DynContentEvent::Suspended {
+            areas, conflict, ..
+        } = e
+        {
+            Some((areas.clone(), conflict.clone()))
+        } else {
+            None
+        }
+    });
+    assert_eq!(
+        s,
+        Some((
+            vec![1, 2, 3].into_boxed_slice(),
+            Conflict::Concept("review".into())
+        ))
+    );
 }
 
 #[test]
@@ -164,13 +274,30 @@ fn repeated_crossings_pause_the_area_and_its_forces_until_resumed() {
     let mut paused = None;
     for k in 0..12 {
         let x = if k % 2 == 0 { 800.0 } else { 0.0 };
-        let out = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(x, 0.0) });
-        // The backend accepts each change at once.
+        let out = apply(
+            &mut w,
+            WorldCmd::Move {
+                row: 10,
+                pose: Pose::flat(x, 0.0),
+            },
+        );
         for c in writes(&out) {
             let rec = c.record;
-            apply(&mut w, WorldCmd::Receipt { record: rec, accepted: true });
+            apply(
+                &mut w,
+                WorldCmd::Receipt {
+                    record: rec,
+                    accepted: true,
+                },
+            );
         }
-        if let Some(p) = out.content.iter().find_map(|e| if let DynContentEvent::Paused { area, reason, .. } = e { Some((*area, *reason)) } else { None }) {
+        if let Some(p) = out.content.iter().find_map(|e| {
+            if let DynContentEvent::Paused { area, reason, .. } = e {
+                Some((*area, *reason))
+            } else {
+                None
+            }
+        }) {
             paused = Some((k, p));
             break;
         }
@@ -178,7 +305,10 @@ fn repeated_crossings_pause_the_area_and_its_forces_until_resumed() {
     }
     let (k, (area, reason)) = paused.expect("an Area was paused");
     assert_eq!(reason, PauseReason::Cycle);
-    assert!(k >= 8, "four applications of one direction are allowed within 10 s: paused at crossing {k}");
+    assert!(
+        k >= 8,
+        "four applications of one direction are allowed within 10 s: paused at crossing {k}"
+    );
     assert!(w.area_paused(area));
     apply(&mut w, WorldCmd::Resume { area });
     assert!(!w.area_paused(area));
@@ -189,23 +319,59 @@ fn a_crossing_waits_for_the_previous_change_of_its_record() {
     let mut w = world();
     kanban(&mut w);
     record_card(&mut w, 10, 0.0, 0.0, 7);
-    let first = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(800.0, 0.0) });
+    let first = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(800.0, 0.0),
+        },
+    );
     assert_eq!(writes(&first).len(), 1);
-    let second = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(0.0, 0.0) });
+    let second = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(0.0, 0.0),
+        },
+    );
     assert!(writes(&second).is_empty(), "waiting for the backend");
-    let after = apply(&mut w, WorldCmd::Receipt { record: 7, accepted: true });
+    let after = apply(
+        &mut w,
+        WorldCmd::Receipt {
+            record: 7,
+            accepted: true,
+        },
+    );
     let ws = writes(&after);
     assert_eq!(ws.len(), 1, "settled once the first change finished");
     assert_eq!(ws[0].assert, vec!["todo".to_string()]);
-    // A refusal suspends the Areas whose rules made the change.
-    let refused = apply(&mut w, WorldCmd::Receipt { record: 7, accepted: false });
-    assert!(refused.content.iter().any(|e| matches!(e, DynContentEvent::Suspended { conflict: Conflict::Refused, .. })));
+    let refused = apply(
+        &mut w,
+        WorldCmd::Receipt {
+            record: 7,
+            accepted: false,
+        },
+    );
+    assert!(refused.content.iter().any(|e| matches!(
+        e,
+        DynContentEvent::Suspended {
+            conflict: Conflict::Refused,
+            ..
+        }
+    )));
 }
 
 fn attract_area(law: ForceLaw, strength: f64, records: &[u64]) -> AreaSpec {
     let mut a = AreaSpec::rect([0.0, 0.0], [200.0, 200.0]);
-    a.forces.push(Force { kind: ForceKind::Attract, law, strength, target: None });
-    a.selector = Some(Arc::new(RecordSet::from_query_order(records.iter().copied())));
+    a.forces.push(Force {
+        kind: ForceKind::Attract,
+        law,
+        strength,
+        target: None,
+    });
+    a.selector = Some(Arc::new(RecordSet::from_query_order(
+        records.iter().copied(),
+    )));
     a
 }
 
@@ -218,8 +384,16 @@ fn simple_attraction_brings_a_matching_card_to_rest_at_the_target() {
     let mut out = Outbox::default();
     settle(&mut w, 6_000, &mut out);
     assert!(w.at_rest());
-    assert!(dist2(pos(&w, 10), [0.0, 0.0, 0.0]) < 10.0, "came to rest at the target: {:?}", pos(&w, 10));
-    assert_eq!(pos(&w, 11), [-3_000.0, 0.0, 0.0], "a Record the filter does not allow is not attracted");
+    assert!(
+        dist2(pos(&w, 10), [0.0, 0.0, 0.0]) < 10.0,
+        "came to rest at the target: {:?}",
+        pos(&w, 10)
+    );
+    assert_eq!(
+        pos(&w, 11),
+        [-3_000.0, 0.0, 0.0],
+        "a Record the filter does not allow is not attracted"
+    );
 }
 
 #[test]
@@ -235,18 +409,23 @@ fn an_area_with_neither_filter_nor_rules_attracts_nothing() {
 
 #[test]
 fn newtonian_attraction_pulls_and_repulsion_pushes_out_of_reach() {
-    // Strength 5,000 at 1,000 units, R = 200: 5,000 × (200/1,000)² = 200 units/s².
     let mut w = world();
     area(&mut w, 1, attract_area(ForceLaw::Newtonian, 5_000.0, &[7]));
     record_card(&mut w, 10, 1_000.0, 0.0, 7);
     steps(&mut w, 240);
-    assert!(pos(&w, 10)[0] < 1_000.0 - 50.0, "pulled in: {:?}", pos(&w, 10));
-    // Far away the pull is weaker than the sleep speed allows: the card rests (DECISIONS.md D-11).
+    assert!(
+        pos(&w, 10)[0] < 1_000.0 - 50.0,
+        "pulled in: {:?}",
+        pos(&w, 10)
+    );
     let mut w = world();
     area(&mut w, 1, attract_area(ForceLaw::Newtonian, 500.0, &[7]));
     record_card(&mut w, 10, 4_000.0, 0.0, 7);
     let mut out = Outbox::default();
-    assert!(settle(&mut w, 600, &mut out) < 600, "a pull of 1.25 units/s² does not keep a card awake");
+    assert!(
+        settle(&mut w, 600, &mut out) < 600,
+        "a pull of 1.25 units/s² does not keep a card awake"
+    );
 
     let mut w = world();
     let mut rep = attract_area(ForceLaw::Simple, 800.0, &[7]);
@@ -256,30 +435,46 @@ fn newtonian_attraction_pulls_and_repulsion_pushes_out_of_reach() {
     record_card(&mut w, 10, 300.0, 0.0, 7);
     let mut out = Outbox::default();
     settle(&mut w, 6_000, &mut out);
-    assert!(pos(&w, 10)[0] > 200.0 + 600.0, "pushed out of reach, where repulsion stops: {:?}", pos(&w, 10));
+    assert!(
+        pos(&w, 10)[0] > 200.0 + 600.0,
+        "pushed out of reach, where repulsion stops: {:?}",
+        pos(&w, 10)
+    );
 }
 
 #[test]
 fn sorting_lays_cards_out_in_a_row_by_record() {
     let mut w = world();
     let mut a = AreaSpec::rect([0.0, 0.0], [600.0, 300.0]);
-    a.sort = Some(Sort { axis: Axis::Horizontal, reversed: false, strength: 400.0 });
+    a.sort = Some(Sort {
+        axis: Axis::Horizontal,
+        reversed: false,
+        strength: 400.0,
+    });
     area(&mut w, 1, a);
     let mut s = |row: u32, x: f64, y: f64, rec: u64| {
         let mut b = BodySpec::card(x, y, 320.0, 96.0);
         b.record = Some(rec);
         add(&mut w, row, b);
     };
-    // Out of place but in order: rigid cards cannot pass through each other to swap.
     s(10, 520.0, 150.0, 30);
     s(11, -500.0, -150.0, 10);
     s(12, 60.0, 120.0, 20);
     let mut out = Outbox::default();
     settle(&mut w, 12_000, &mut out);
     let x = |row| pos(&w, row)[0];
-    assert!((x(11) + 336.0).abs() < 8.0 && (x(12)).abs() < 8.0 && (x(10) - 336.0).abs() < 8.0, "places: {} {} {}", x(11), x(12), x(10));
+    assert!(
+        (x(11) + 336.0).abs() < 8.0 && (x(12)).abs() < 8.0 && (x(10) - 336.0).abs() < 8.0,
+        "places: {} {} {}",
+        x(11),
+        x(12),
+        x(10)
+    );
     for row in [10, 11, 12] {
-        assert!(pos(&w, row)[1].abs() < 8.0, "the other coordinate is the centre's");
+        assert!(
+            pos(&w, row)[1].abs() < 8.0,
+            "the other coordinate is the centre's"
+        );
     }
 }
 
@@ -290,8 +485,19 @@ fn scale_shrinks_a_card_inside_and_its_collider_follows() {
     a.scale = 0.5;
     area(&mut w, 1, a);
     card(&mut w, 10, 2_000.0, 0.0);
-    let out = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(0.0, 0.0) });
-    assert!(out.stage.iter().any(|e| matches!(e, DynEvent::Scale { row: 10, scale } if *scale == 0.5)), "{out:?}");
+    let out = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(0.0, 0.0),
+        },
+    );
+    assert!(
+        out.stage
+            .iter()
+            .any(|e| matches!(e, DynEvent::Scale { row: 10, scale } if *scale == 0.5)),
+        "{out:?}"
+    );
     assert_eq!(w.pose(10).unwrap().scale, 0.5);
     steps(&mut w, 1);
     assert_eq!(w.collider_half(10), Some([70.0, 28.0]));
@@ -312,7 +518,11 @@ fn a_shield_stops_another_areas_pull_on_what_is_inside() {
     shield.immunity = Immunity::None;
     area(&mut w, 2, shield);
     steps(&mut w, 120);
-    assert!(pos(&w, 10)[0] > 10.0, "without the shield it is pulled: {:?}", pos(&w, 10));
+    assert!(
+        pos(&w, 10)[0] > 10.0,
+        "without the shield it is pulled: {:?}",
+        pos(&w, 10)
+    );
 }
 
 #[test]
@@ -329,7 +539,14 @@ fn the_influence_report_says_why() {
     area(&mut w, 3, off);
     record_card(&mut w, 10, 0.0, 0.0, 7);
     let out = apply(&mut w, WorldCmd::Explain { row: 10, query: 99 });
-    let Some(DynContentEvent::Influence { row: 10, query: 99, lines }) = out.content.first() else { panic!("{out:?}") };
+    let Some(DynContentEvent::Influence {
+        row: 10,
+        query: 99,
+        lines,
+    }) = out.content.first()
+    else {
+        panic!("{out:?}")
+    };
     assert_eq!(lines[0].influence, Influence::Immune { shield: 2 });
     assert!(!lines[0].inside);
     assert_eq!(lines[1].influence, Influence::Active);
@@ -342,35 +559,65 @@ fn paused_workspace_rules_stop_forces_and_writes() {
     let mut w = world();
     kanban(&mut w);
     area(&mut w, 5, attract_area(ForceLaw::Simple, 500.0, &[7]));
-    apply(&mut w, WorldCmd::Settings(WorldSettings { rules_paused: true, ..WorldSettings::default() }));
+    apply(
+        &mut w,
+        WorldCmd::Settings(WorldSettings {
+            rules_paused: true,
+            ..WorldSettings::default()
+        }),
+    );
     record_card(&mut w, 10, 3_000.0, 0.0, 7);
     steps(&mut w, 60);
     assert_eq!(pos(&w, 10), [3_000.0, 0.0, 0.0]);
-    let out = apply(&mut w, WorldCmd::Move { row: 10, pose: Pose::flat(800.0, 0.0) });
+    let out = apply(
+        &mut w,
+        WorldCmd::Move {
+            row: 10,
+            pose: Pose::flat(800.0, 0.0),
+        },
+    );
     assert!(writes(&out).is_empty());
 }
 
 #[test]
 fn physics_off_still_works_out_membership_when_items_move() {
     let mut w = world();
-    apply(&mut w, WorldCmd::Settings(WorldSettings { physics: false, ..WorldSettings::default() }));
+    apply(
+        &mut w,
+        WorldCmd::Settings(WorldSettings {
+            physics: false,
+            ..WorldSettings::default()
+        }),
+    );
     kanban(&mut w);
     record_card(&mut w, 10, 0.0, 0.0, 7);
     let out = drag(&mut w, 10, [0.0, 0.0], [800.0, 0.0], 10);
-    assert!(area_changes(&out).iter().all(|c| c.held) && !area_changes(&out).is_empty(), "previews while held");
-    let out = apply(&mut w, WorldCmd::Release { row: 10, vel: None, cancel: false });
+    assert!(
+        area_changes(&out).iter().all(|c| c.held) && !area_changes(&out).is_empty(),
+        "previews while held"
+    );
+    let out = apply(
+        &mut w,
+        WorldCmd::Release {
+            row: 10,
+            vel: None,
+            cancel: false,
+        },
+    );
     assert_eq!(writes(&out).len(), 1);
     assert_eq!(w.tick(), 0, "nothing stepped");
 }
 
 #[test]
 fn a_strong_pull_never_throws_a_card_past_the_speed_cap() {
-    // D-48: an Area's strength is the user's, but what it adds to a card's speed stops at the
-    // layout's cap (1,000 units/s); a Newtonian pull of 100,000 from 1,500 units away would
-    // otherwise reach several thousand units per second before the card arrives.
     let mut w = world();
     let mut a = AreaSpec::rect([0.0, 0.0], [200.0, 200.0]);
-    a.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Newtonian, strength: 100_000.0, target: None });
+    a.forces.push(Force {
+        kind: ForceKind::Attract,
+        law: ForceLaw::Newtonian,
+        strength: 100_000.0,
+        target: None,
+    });
     a.selector = Some(Arc::new(RecordSet::from_query_order(1..2)));
     area(&mut w, 1, a);
     record_card(&mut w, 1, 1_500.0, 0.0, 1);
@@ -382,5 +629,9 @@ fn a_strong_pull_never_throws_a_card_past_the_speed_cap() {
     }
     assert!(top <= 1_000.5, "fastest {top:.1} units/s");
     assert!(top > 900.0, "it still travels at the cap: {top:.1}");
-    assert!(pos(&w, 1)[0].abs() < 1_000.0, "and comes near: {:?}", pos(&w, 1));
+    assert!(
+        pos(&w, 1)[0].abs() < 1_000.0,
+        "and comes near: {:?}",
+        pos(&w, 1)
+    );
 }

@@ -9,12 +9,12 @@
 //! there instead.
 //!
 //! Needs a Vulkan device; without one the test reports that and passes. Run it on lavapipe with
-//! GPU-assisted validation first (`crates/stage/scripts/lavapipe.sh test`).
+//! GPU-assisted validation first.
 
 use lince_content::content::Content;
-use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::rows::NodeKind;
 use lince_content::style::Dir;
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
 use lince_content::world::{Ease, World};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
@@ -52,20 +52,37 @@ fn dump(name: &str, img: &[u8]) {
     for px in img.as_chunks::<4>().0 {
         ppm.extend_from_slice(&[px[2], px[1], px[0]]);
     }
-    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("turned_text_gpu_{name}.ppm")), ppm);
+    let _ = std::fs::write(
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("turned_text_gpu_{name}.ppm")),
+        ppm,
+    );
 }
 
 #[test]
 fn a_turned_owner_node_draws_its_glyphs_turned() {
     let fonts = lince_stage::text::font::ui_font_db().expect("the interface's fonts");
     let (ends, content_ends, _dynamics) = lince_wire::channels().expect("channels");
-    let outputs = vec![HeadlessOutput { name: "turned".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let outputs = vec![HeadlessOutput {
+        name: "turned".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), ends, |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        // A black item of 300 × 300 in the middle of the output.
-        s.add_item(ws, Pose::flat(0.0, 0.0), [150.0, 150.0, 0.0], rgba(0, 0, 0, 255), Authority::Authored).expect("item")
+        s.add_item(
+            ws,
+            Pose::flat(0.0, 0.0),
+            [150.0, 150.0, 0.0],
+            rgba(0, 0, 0, 255),
+            Authority::Authored,
+        )
+        .expect("item")
     });
     let (mut stage, grants, item) = match started {
         Ok(v) => v,
@@ -77,29 +94,67 @@ fn a_turned_owner_node_draws_its_glyphs_turned() {
     };
     let content = std::thread::spawn(move || {
         let mut c = Content::new(grants, fonts).expect("content");
-        c.w.add_item(item, "Lines", Rc::new(|w: &mut World, _, root| {
-            let ink = TextStyle { face: 0, size: 24.0, line_height: 1.2, colour: rgba(255, 255, 255, 255) };
-            let free = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
-            let line = |w: &mut World, at: [f32; 2]| {
-                let n = w.owner_node(free, NodeKind::Box, LayoutStyle { free_pos: at, ..LayoutStyle::row() }.fixed(LINE[0], LINE[1]), Visual::NONE);
-                w.label(n, LayoutStyle::default(), ink, "IIIIIIIIII");
-                n
-            };
-            line(w, [20.0, 10.0]);
-            let turned = line(w, [50.0, 150.0]);
-            // A quarter turn (clockwise) about the node's middle p: q ↦ R q + p − R p.
-            let p = [LINE[0] * 0.5, LINE[1] * 0.5];
-            let xf = [0.0, 1.0, -1.0, 0.0, p[0] + p[1], p[1] - p[0]];
-            let now = w.now_ns;
-            w.ease(turned, Some(Ease { from: xf, to: xf, opacity: [1.0, 1.0], omega: 12.0, epoch: now, reach: 0.0 }));
-        }));
+        c.w.add_item(
+            item,
+            "Lines",
+            Rc::new(|w: &mut World, _, root| {
+                let ink = TextStyle {
+                    face: 0,
+                    size: 24.0,
+                    line_height: 1.2,
+                    colour: rgba(255, 255, 255, 255),
+                };
+                let free = w.node(
+                    root,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        dir: Dir::Free,
+                        ..LayoutStyle::default()
+                    }
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                );
+                let line = |w: &mut World, at: [f32; 2]| {
+                    let n = w.owner_node(
+                        free,
+                        NodeKind::Box,
+                        LayoutStyle {
+                            free_pos: at,
+                            ..LayoutStyle::row()
+                        }
+                        .fixed(LINE[0], LINE[1]),
+                        Visual::NONE,
+                    );
+                    w.label(n, LayoutStyle::default(), ink, "IIIIIIIIII");
+                    n
+                };
+                line(w, [20.0, 10.0]);
+                let turned = line(w, [50.0, 150.0]);
+                let p = [LINE[0] * 0.5, LINE[1] * 0.5];
+                let xf = [0.0, 1.0, -1.0, 0.0, p[0] + p[1], p[1] - p[0]];
+                let now = w.now_ns;
+                w.ease(
+                    turned,
+                    Some(Ease {
+                        from: xf,
+                        to: xf,
+                        opacity: [1.0, 1.0],
+                        omega: 12.0,
+                        epoch: now,
+                        reach: 0.0,
+                    }),
+                );
+            }),
+        );
         c.run(content_ends, None);
     });
-    // The item spans (10, 10)–(310, 310) of the output; the upright line lies in (30, 20)–(230,
-    // 50), the turned one in (155, 65)–(185, 265).
     let deadline = Instant::now() + PATIENCE;
     let (upright, turned, img) = loop {
-        assert!(stage.settle(Duration::from_millis(200), PATIENCE), "comes to rest");
+        assert!(
+            stage.settle(Duration::from_millis(200), PATIENCE),
+            "comes to rest"
+        );
         let img = stage.snapshot(0).expect("a snapshot");
         let (a, b) = (ink(&img, 10..55), ink(&img, 55..310));
         if let (Some(a), Some(b)) = (a, b) {
@@ -113,12 +168,18 @@ fn a_turned_owner_node_draws_its_glyphs_turned() {
     let (uw, uh) = size(upright);
     let (tw, th) = size(turned);
     assert!(uw > 2 * uh, "the line at rest is wide: {uw} × {uh}");
-    // Upright glyphs at the turned pens would make a bar one stem wide (3 px for an "I"): the
-    // turned line is as wide as the line at rest is high, and as long as it is wide, give or
-    // take the rasters' edges.
-    assert!(th > 2 * tw, "the turned line is tall: {tw} × {th} (upright: {uw} × {uh})");
-    assert!(tw.abs_diff(uh) <= 4, "the turned glyphs are turned: {tw} × {th} against {uw} × {uh}");
-    assert!(th.abs_diff(uw) <= 4, "the same length turned: {th} against {uw}");
+    assert!(
+        th > 2 * tw,
+        "the turned line is tall: {tw} × {th} (upright: {uw} × {uh})"
+    );
+    assert!(
+        tw.abs_diff(uh) <= 4,
+        "the turned glyphs are turned: {tw} × {th} against {uw} × {uh}"
+    );
+    assert!(
+        th.abs_diff(uw) <= 4,
+        "the same length turned: {th} against {uw}"
+    );
     stage.stop().expect("clean stop");
     let _ = content.join();
 }

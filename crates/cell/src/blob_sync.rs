@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: fn spawn.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 30, 57, 58, 59.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 59.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   7.
 
 use crate::CellRuntime;
 use std::{
@@ -23,8 +16,6 @@ pub fn spawn(runtime: CellRuntime) -> tokio::task::JoinHandle<()> {
         };
         let mut changes = blobs.watch();
         loop {
-            // A pass steps every unsettled transfer; while one remains it looks again every 5 s,
-            // otherwise only when the transfers change (no wake-up at rest).
             let mut pending = !active.is_empty();
             let wire = runtime.wire.read().await.clone();
             if let Some(wire) = wire

@@ -40,7 +40,10 @@ pub enum CutView {
     /// A spatial view: `height_px` rows at tier 0, device pixels.
     Perspective { camera: Camera, height_px: f32 },
     /// The flat view's image (C9.5): straight down at `px_per_unit`.
-    Ortho { camera: OrthoCamera, px_per_unit: f32 },
+    Ortho {
+        camera: OrthoCamera,
+        px_per_unit: f32,
+    },
 }
 
 impl CutView {
@@ -75,12 +78,27 @@ impl CutParams {
     /// Budgets of every tier from a base budget.
     pub fn new(camera: Camera, height_px: f32, base_budget: u32, tier: usize) -> CutParams {
         let budgets = TIER_BUDGET_FACTOR.map(|f| (base_budget as f32 * f) as u32);
-        CutParams { view: CutView::Perspective { camera, height_px }, budgets, tier: tier.min(TIERS - 1), tolerance_px: 1.0, max_radius_px: 512.0 }
+        CutParams {
+            view: CutView::Perspective { camera, height_px },
+            budgets,
+            tier: tier.min(TIERS - 1),
+            tolerance_px: 1.0,
+            max_radius_px: 512.0,
+        }
     }
 
     /// A flat-view cut: one budget, no tiers.
     pub fn flat(camera: OrthoCamera, px_per_unit: f32, budget: u32) -> CutParams {
-        CutParams { view: CutView::Ortho { camera, px_per_unit }, budgets: [budget; TIERS], tier: 0, tolerance_px: 1.0, max_radius_px: 512.0 }
+        CutParams {
+            view: CutView::Ortho {
+                camera,
+                px_per_unit,
+            },
+            budgets: [budget; TIERS],
+            tier: 0,
+            tolerance_px: 1.0,
+            max_radius_px: 512.0,
+        }
     }
 }
 
@@ -108,28 +126,43 @@ struct Frame {
 fn place(cloud: &SplatCloud, pose: &Pose, cam_pos: DVec3, scale: f32, i: u32) -> Frame {
     let c = cloud.chunk(i);
     let centre = pose.apply(c.centre());
-    Frame { rel: (centre - cam_pos).as_vec3(), radius: c.radius * scale }
+    Frame {
+        rel: (centre - cam_pos).as_vec3(),
+        radius: c.radius * scale,
+    }
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-struct Item(u32 /* error bits */, u32 /* chunk */);
+struct Item(u32, u32);
 
 /// Chooses the cut for `params.tier` and counts every tier.
-pub fn cut(cloud: &SplatCloud, pose: &Pose, params: &CutParams, resident: impl Fn(u32) -> bool) -> Cut {
+pub fn cut(
+    cloud: &SplatCloud,
+    pose: &Pose,
+    params: &CutParams,
+    resident: impl Fn(u32) -> bool,
+) -> Cut {
     let view = params.view;
     let origin = view.origin();
     let frustum = view.frustum();
     let scale = pose.scale.abs().max_element();
     let (focal, near, fwd, ortho) = match view {
-        CutView::Perspective { camera, height_px } => (camera.focal_px(height_px), camera.near, camera.forward(), false),
-        CutView::Ortho { camera, px_per_unit } => (px_per_unit, 1.0, camera.view_rows()[2], true),
+        CutView::Perspective { camera, height_px } => (
+            camera.focal_px(height_px),
+            camera.near,
+            camera.forward(),
+            false,
+        ),
+        CutView::Ortho {
+            camera,
+            px_per_unit,
+        } => (px_per_unit, 1.0, camera.view_rows()[2], true),
     };
     let max_quad = 4.0 * params.max_radius_px * params.max_radius_px;
     let n_chunks = cloud.header.n_chunks as usize;
     let mut out = Cut::default();
     let root = cloud.root();
     let visible = |f: &Frame| frustum.sphere(f.rel, f.radius);
-    // Perspective: pixels per unit at the chunk's distance; orthographic: everywhere the same.
     let px_per_unit = |f: &Frame, nearest: bool| {
         if ortho {
             focal
@@ -164,7 +197,14 @@ pub fn cut(cloud: &SplatCloud, pose: &Pose, params: &CutParams, resident: impl F
     let mut done = [false; TIERS];
     let mut chosen: Option<Vec<u32>> = None;
     let mut chosen_totals = (0u32, 0.0f32);
-    let frontier = |in_cut: &[bool]| in_cut.iter().enumerate().filter(|(_, b)| **b).map(|(i, _)| i as u32).collect::<Vec<u32>>();
+    let frontier = |in_cut: &[bool]| {
+        in_cut
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b)
+            .map(|(i, _)| i as u32)
+            .collect::<Vec<u32>>()
+    };
     while let Some(Item(bits, node)) = heap.pop() {
         if f32::from_bits(bits) <= params.tolerance_px {
             break;
@@ -188,13 +228,20 @@ pub fn cut(cloud: &SplatCloud, pose: &Pose, params: &CutParams, resident: impl F
         if absent {
             continue;
         }
-        let cost_n: i64 = kids.iter().map(|(k, _)| cloud.chunk(*k).n_splats as i64).sum::<i64>() - c.n_splats as i64;
+        let cost_n: i64 = kids
+            .iter()
+            .map(|(k, _)| cloud.chunk(*k).n_splats as i64)
+            .sum::<i64>()
+            - c.n_splats as i64;
         let kid_frags: Vec<f32> = kids.iter().map(|(k, f)| fragments(*k, f)).collect();
         let cost_f: f32 = kid_frags.iter().sum::<f32>() - frag_of[node as usize];
         for t in 0..TIERS {
             if !done[t] && total_n as i64 + cost_n > params.budgets[t] as i64 {
                 done[t] = true;
-                out.per_tier[t] = TierSplats { splats: total_n, fragments: total_f };
+                out.per_tier[t] = TierSplats {
+                    splats: total_n,
+                    fragments: total_f,
+                };
                 if t == params.tier {
                     chosen = Some(frontier(&in_cut));
                     chosen_totals = (total_n, total_f);
@@ -215,7 +262,10 @@ pub fn cut(cloud: &SplatCloud, pose: &Pose, params: &CutParams, resident: impl F
     }
     for t in 0..TIERS {
         if !done[t] {
-            out.per_tier[t] = TierSplats { splats: total_n, fragments: total_f };
+            out.per_tier[t] = TierSplats {
+                splats: total_n,
+                fragments: total_f,
+            };
         }
     }
     let (chunks, (n, f)) = match chosen {
@@ -224,8 +274,15 @@ pub fn cut(cloud: &SplatCloud, pose: &Pose, params: &CutParams, resident: impl F
     };
     out.n = n;
     out.pred_fragments = f;
-    // Splat-weighted median depth of the cut's chunks.
-    let mut depths: Vec<(f32, u32)> = chunks.iter().map(|&i| (place(cloud, pose, origin, scale, i).rel.dot(fwd), cloud.chunk(i).n_splats)).collect();
+    let mut depths: Vec<(f32, u32)> = chunks
+        .iter()
+        .map(|&i| {
+            (
+                place(cloud, pose, origin, scale, i).rel.dot(fwd),
+                cloud.chunk(i).n_splats,
+            )
+        })
+        .collect();
     depths.sort_by(|a, b| a.0.total_cmp(&b.0));
     let half = n / 2;
     let mut acc = 0;
@@ -254,7 +311,8 @@ impl SortTrigger {
             None => true,
             Some((pos, fwd, dist)) => {
                 let angle = fwd.dot(cam.forward()).clamp(-1.0, 1.0).acos();
-                angle > RESORT_ANGLE || (cam.pos - pos).length() as f32 > RESORT_MOVE * dist.max(cam.near)
+                angle > RESORT_ANGLE
+                    || (cam.pos - pos).length() as f32 > RESORT_MOVE * dist.max(cam.near)
             }
         }
     }
@@ -277,24 +335,49 @@ mod tests {
     use super::*;
 
     fn cloud() -> SplatCloud {
-        SplatCloud::from_bytes(&build(random_cloud(60_000, 7), &BuildOptions { leaf_max: 1024, max_depth: 21 })).unwrap()
+        SplatCloud::from_bytes(&build(
+            random_cloud(60_000, 7),
+            &BuildOptions {
+                leaf_max: 1024,
+                max_depth: 21,
+            },
+        ))
+        .unwrap()
     }
 
     #[test]
     fn budgets_bound_every_tier_and_counts_are_nested() {
         let c = cloud();
-        let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 2500.0, 400.0), 0.0, -0.25, 1.0, 0.5, 16.0 / 9.0);
+        let cam = Camera::from_yaw_pitch(
+            DVec3::new(0.0, 2500.0, 400.0),
+            0.0,
+            -0.25,
+            1.0,
+            0.5,
+            16.0 / 9.0,
+        );
         let p = CutParams::new(cam, 1080.0, 20_000, 2);
         let k = cut(&c, &Pose::IDENTITY, &p, |_| true);
         for t in 0..TIERS {
-            assert!(k.per_tier[t].splats <= p.budgets[t], "tier {t}: {} > {}", k.per_tier[t].splats, p.budgets[t]);
+            assert!(
+                k.per_tier[t].splats <= p.budgets[t],
+                "tier {t}: {} > {}",
+                k.per_tier[t].splats,
+                p.budgets[t]
+            );
         }
         assert!(k.per_tier.windows(2).all(|w| w[0].splats >= w[1].splats));
         assert_eq!(k.n, k.per_tier[2].splats);
-        assert_eq!(k.chunks.iter().map(|&i| c.chunk(i).n_splats).sum::<u32>(), k.n);
-        assert!(k.n > p.budgets[2] / 2, "refined close to the budget: {}", k.n);
+        assert_eq!(
+            k.chunks.iter().map(|&i| c.chunk(i).n_splats).sum::<u32>(),
+            k.n
+        );
+        assert!(
+            k.n > p.budgets[2] / 2,
+            "refined close to the budget: {}",
+            k.n
+        );
         assert!(k.pred_fragments > k.n as f32);
-        // No chunk and its ancestor are both in the cut.
         for &i in &k.chunks {
             let mut a = c.chunk(i).parent;
             while a != super::super::format::NONE {
@@ -308,14 +391,39 @@ mod tests {
     #[test]
     fn nothing_outside_the_view_and_refinement_waits_for_residency() {
         let c = cloud();
-        // Looking away from the cloud.
-        let away = Camera::from_yaw_pitch(DVec3::new(0.0, 2500.0, 400.0), std::f32::consts::PI, 0.6, 1.0, 0.5, 1.5);
-        assert_eq!(cut(&c, &Pose::IDENTITY, &CutParams::new(away, 1080.0, 50_000, 0), |_| true).n, 0);
+        let away = Camera::from_yaw_pitch(
+            DVec3::new(0.0, 2500.0, 400.0),
+            std::f32::consts::PI,
+            0.6,
+            1.0,
+            0.5,
+            1.5,
+        );
+        assert_eq!(
+            cut(
+                &c,
+                &Pose::IDENTITY,
+                &CutParams::new(away, 1080.0, 50_000, 0),
+                |_| true
+            )
+            .n,
+            0
+        );
         let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 2500.0, 400.0), 0.0, -0.25, 1.0, 0.5, 1.5);
-        let only_root = cut(&c, &Pose::IDENTITY, &CutParams::new(cam, 1080.0, 50_000, 0), |i| i == c.root());
+        let only_root = cut(
+            &c,
+            &Pose::IDENTITY,
+            &CutParams::new(cam, 1080.0, 50_000, 0),
+            |i| i == c.root(),
+        );
         assert_eq!(only_root.chunks, vec![c.root()]);
         assert!(!only_root.missing.is_empty());
-        let none = cut(&c, &Pose::IDENTITY, &CutParams::new(cam, 1080.0, 50_000, 0), |_| false);
+        let none = cut(
+            &c,
+            &Pose::IDENTITY,
+            &CutParams::new(cam, 1080.0, 50_000, 0),
+            |_| false,
+        );
         assert_eq!(none.missing, vec![c.root()]);
     }
 
@@ -324,8 +432,18 @@ mod tests {
         let c = cloud();
         let far = Camera::from_yaw_pitch(DVec3::new(0.0, 9000.0, 2000.0), 0.0, -0.2, 1.0, 0.5, 1.5);
         let near = Camera::from_yaw_pitch(DVec3::new(0.0, 1800.0, 200.0), 0.0, -0.1, 1.0, 0.5, 1.5);
-        let kf = cut(&c, &Pose::IDENTITY, &CutParams::new(far, 1080.0, 1_000_000, 0), |_| true);
-        let kn = cut(&c, &Pose::IDENTITY, &CutParams::new(near, 1080.0, 1_000_000, 0), |_| true);
+        let kf = cut(
+            &c,
+            &Pose::IDENTITY,
+            &CutParams::new(far, 1080.0, 1_000_000, 0),
+            |_| true,
+        );
+        let kn = cut(
+            &c,
+            &Pose::IDENTITY,
+            &CutParams::new(near, 1080.0, 1_000_000, 0),
+            |_| true,
+        );
         assert!(kn.depth_ref < kf.depth_ref);
         assert!(kn.pred_fragments / kn.n as f32 > kf.pred_fragments / kf.n.max(1) as f32);
     }

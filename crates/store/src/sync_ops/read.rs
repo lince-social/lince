@@ -110,11 +110,9 @@ pub async fn all_by_hlc(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
 
 /// Reads the latest set operation for each stored Record field.
 pub async fn record_field_tips(pool: &SqlitePool) -> Result<Vec<OpRow>, StoreError> {
-    query_as(
-        "SELECT * FROM record_field_tip",
-    )
-    .fetch_all(pool)
-    .await
+    query_as("SELECT * FROM record_field_tip")
+        .fetch_all(pool)
+        .await
 }
 
 /// Current user-visible fields and their winning scalar operations, from one
@@ -134,7 +132,9 @@ pub async fn auditable_record_fields(
                 NOT EXISTS (SELECT 1 FROM record_doc WHERE record_uid=tip.uid)
                 AND NOT EXISTS (SELECT 1 FROM sync_op WHERE tbl='record'
                     AND kind IN ('crdt','snapshot') AND uid=tip.uid)))",
-    ).fetch_all(pool).await
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// Looks up an operation by its local sequence.

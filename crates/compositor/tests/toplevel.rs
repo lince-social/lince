@@ -27,7 +27,12 @@ fn present_info(output: OutputId, ms: u64) -> PresentInfo {
         refresh_ns: 16_666_667,
         variable_refresh: false,
         seq: ms,
-        flags: PresentFlags { vsync: true, hw_clock: true, hw_completion: true, zero_copy: false },
+        flags: PresentFlags {
+            vsync: true,
+            hw_clock: true,
+            hw_completion: true,
+            zero_copy: false,
+        },
     }
 }
 
@@ -35,7 +40,10 @@ fn present_info(output: OutputId, ms: u64) -> PresentInfo {
 fn toplevel_with_shm_buffer_configure_commit_and_frame_callbacks() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
-    assert!(c.state.shm_formats.contains(&0) && c.state.shm_formats.contains(&1), "ARGB and XRGB offered");
+    assert!(
+        c.state.shm_formats.contains(&0) && c.state.shm_formats.contains(&1),
+        "ARGB and XRGB offered"
+    );
 
     let (surface, xdg, toplevel) = c.toplevel();
     toplevel.set_title("Terminal".into());
@@ -44,37 +52,60 @@ fn toplevel_with_shm_buffer_configure_commit_and_frame_callbacks() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
 
-    // The initial commit asks the caller for a configure, with everything the program set.
     let events = h.take();
     let id = newest_surface(&events, c.id).expect("surface created");
     let needs = events.iter().find_map(|e| match e {
-        Event::ToplevelNeedsConfigure { surface, title, app_id, min_size, .. } if *surface == id => {
-            Some((title.clone(), app_id.clone(), *min_size))
-        }
+        Event::ToplevelNeedsConfigure {
+            surface,
+            title,
+            app_id,
+            min_size,
+            ..
+        } if *surface == id => Some((title.clone(), app_id.clone(), *min_size)),
         _ => None,
     });
-    assert_eq!(needs, Some((Some("Terminal".into()), Some("org.example.term".into()), [100, 50])));
-    assert!(events.iter().any(|e| matches!(e, Event::ToplevelCreated { surface, .. } if *surface == id)));
-    assert!(c.state.surface_configures.is_empty(), "no configure before the caller decides");
-    // The surface tree is reported once, at the first commit; later commits change nothing in it.
-    assert!(events.iter().any(|e| matches!(e, Event::TreeChanged { root, entries } if *root == id && entries.len() == 1)));
+    assert_eq!(
+        needs,
+        Some((
+            Some("Terminal".into()),
+            Some("org.example.term".into()),
+            [100, 50]
+        ))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::ToplevelCreated { surface, .. } if *surface == id))
+    );
+    assert!(
+        c.state.surface_configures.is_empty(),
+        "no configure before the caller decides"
+    );
+    assert!(events.iter().any(
+        |e| matches!(e, Event::TreeChanged { root, entries } if *root == id && entries.len() == 1)
+    ));
 
-    // The caller configures; the program receives size, states and a serial.
     let cfg = ToplevelConfigure {
         size: Some([200, 100]),
-        states: ToplevelStates { activated: true, ..Default::default() },
+        states: ToplevelStates {
+            activated: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let serial = h.comp.configure_toplevel(id, &cfg).expect("configure sent");
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.surface_configures, vec![serial.0]);
-    let (w, hgt, states) = c.state.toplevel_configures.last().cloned().expect("toplevel configure");
+    let (w, hgt, states) = c
+        .state
+        .toplevel_configures
+        .last()
+        .cloned()
+        .expect("toplevel configure");
     assert_eq!((w, hgt), (200, 100));
     assert!(states.contains(&(xdg_toplevel::State::Activated as u32)));
-    // Scale 1 is the protocol's default: no preferred_buffer_scale event is needed for it.
     assert!(c.state.preferred_scale.is_empty());
 
-    // The program acks, attaches a 200×100 buffer, asks for a frame callback and commits.
     xdg.ack_configure(serial.0);
     let buf1 = c.shm_buffer(200, 100, 0xff20_4080, 1);
     surface.attach(Some(&buf1), 0, 0);
@@ -84,7 +115,11 @@ fn toplevel_with_shm_buffer_configure_commit_and_frame_callbacks() {
     h.roundtrip(&mut [&mut c]);
 
     let events = h.take();
-    assert!(events.iter().any(|e| matches!(e, Event::Mapped { surface, role: Role::Toplevel } if *surface == id)));
+    assert!(
+        events.iter().any(
+            |e| matches!(e, Event::Mapped { surface, role: Role::Toplevel } if *surface == id)
+        )
+    );
     let cs = commits(&events);
     assert_eq!(cs.len(), 1);
     let sc = cs[0];
@@ -94,27 +129,39 @@ fn toplevel_with_shm_buffer_configure_commit_and_frame_callbacks() {
     assert_eq!(sc.buffer_size, [200, 100]);
     assert_eq!(sc.acked_configure, Some(serial));
     assert!(sc.wants_frame);
-    assert_eq!(sc.damage_buffer, Damage::Full, "first content is fully damaged");
+    assert_eq!(
+        sc.damage_buffer,
+        Damage::Full,
+        "first content is fully damaged"
+    );
     assert_eq!(sc.buffer_damage_rects(), vec![[0, 0, 200, 100]]);
-    let BufferUpdate::New(b1) = &sc.buffer else { panic!("new buffer expected, got {:?}", sc.buffer) };
+    let BufferUpdate::New(b1) = &sc.buffer else {
+        panic!("new buffer expected, got {:?}", sc.buffer)
+    };
     assert_eq!((b1.width, b1.height), (200, 100));
-    let BufferContent::Shm(shm) = &b1.content else { panic!("shm expected") };
+    let BufferContent::Shm(shm) = &b1.content else {
+        panic!("shm expected")
+    };
     assert_eq!(fourcc_name(shm.fourcc), "AR24");
     assert_eq!(shm.stride, 800);
-    // The pixels can be read back through the descriptor, from the pool's file.
     let mut px = vec![0u8; 4 * 3 * 2];
     assert!(shm.copy([10, 20, 3, 2], &mut px, 12));
-    assert!(px.chunks(4).all(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]) == 0xff20_4080));
-    assert!(!shm.copy([199, 0, 2, 1], &mut px, 12), "a rectangle outside the buffer is refused");
+    assert!(
+        px.chunks(4)
+            .all(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]) == 0xff20_4080)
+    );
+    assert!(
+        !shm.copy([199, 0, 2, 1], &mut px, 12),
+        "a rectangle outside the buffer is refused"
+    );
     let first_serial = sc.serial;
     let b1_id = b1.id;
 
-    // The content was shown: the frame callback is done with the flip time.
-    h.comp.presented(id, first_serial, &present_info(h.output, 1_000));
+    h.comp
+        .presented(id, first_serial, &present_info(h.output, 1_000));
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.frames_done, vec![(1, 1_000)]);
 
-    // A second buffer with a small damage; the first is given back by the caller.
     let buf2 = c.shm_buffer(200, 100, 0xff00_ff00, 2);
     surface.attach(Some(&buf2), 0, 0);
     surface.damage_buffer(5, 6, 7, 8);
@@ -124,39 +171,62 @@ fn toplevel_with_shm_buffer_configure_commit_and_frame_callbacks() {
     let cs = commits(&events);
     let sc = cs[0];
     assert_eq!(sc.damage_buffer, Damage::Rects(vec![Rect::new(5, 6, 7, 8)]));
-    assert_eq!(sc.damage_surface, Damage::Rects(vec![Rect::new(5, 6, 7, 8)]));
+    assert_eq!(
+        sc.damage_surface,
+        Damage::Rects(vec![Rect::new(5, 6, 7, 8)])
+    );
     assert!(!sc.wants_frame);
-    assert!(c.state.released.is_empty(), "nothing released before the caller gives it back");
+    assert!(
+        c.state.released.is_empty(),
+        "nothing released before the caller gives it back"
+    );
     assert_eq!(h.comp.buffer_holds(b1_id), 1);
     h.comp.release_buffer(b1_id);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.released, vec![1]);
 
-    // A commit without a new buffer changes nothing about buffers.
     surface.damage(0, 0, 10, 10);
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let events = h.take();
-    assert!(matches!(commits(&events)[0].buffer, BufferUpdate::Unchanged));
+    assert!(matches!(
+        commits(&events)[0].buffer,
+        BufferUpdate::Unchanged
+    ));
 
-    // A null buffer unmaps; the next commit starts over with a configure request.
     surface.attach(None, 0, 0);
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let events = h.take();
-    assert!(events.iter().any(|e| matches!(e, Event::Unmapped { surface, .. } if *surface == id)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Unmapped { surface, .. } if *surface == id))
+    );
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let events = h.take();
-    assert!(events.iter().any(|e| matches!(e, Event::ToplevelNeedsConfigure { surface, .. } if *surface == id)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::ToplevelNeedsConfigure { surface, .. } if *surface == id))
+    );
 
     toplevel.destroy();
     xdg.destroy();
     surface.destroy();
     h.roundtrip(&mut [&mut c]);
     let events = h.take();
-    assert!(events.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == id)));
-    assert!(events.iter().any(|e| matches!(e, Event::SurfaceDestroyed { surface } if *surface == id)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == id))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::SurfaceDestroyed { surface } if *surface == id))
+    );
 }
 
 #[test]
@@ -167,7 +237,10 @@ fn presentation_feedback_presents_the_newest_and_discards_superseded() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
 
@@ -185,15 +258,24 @@ fn presentation_feedback_presents_the_newest_and_discards_superseded() {
         assert!(sc.wants_feedback);
         serials.push(sc.serial);
     }
-    // The Stage skipped the first update, then showed the third: the first two are discarded.
     h.comp.discarded(id, serials[0]);
-    h.comp.presented(id, serials[2], &present_info(h.output, 2_500));
+    h.comp
+        .presented(id, serials[2], &present_info(h.output, 2_500));
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.feedback.len(), 3);
     assert_eq!(c.state.feedback[0], (0, Feedback::Discarded));
     assert_eq!(c.state.feedback[1], (1, Feedback::Discarded));
     match &c.state.feedback[2] {
-        (2, Feedback::Presented { sec, nsec, refresh, seq, flags }) => {
+        (
+            2,
+            Feedback::Presented {
+                sec,
+                nsec,
+                refresh,
+                seq,
+                flags,
+            },
+        ) => {
             assert_eq!((*sec, *nsec), (2, 500_000_000));
             assert_eq!(*refresh, 16_666_667);
             assert_eq!(*seq, 2_500);
@@ -208,7 +290,12 @@ fn scale_and_outputs_reach_the_program() {
     let mut h = Harness::new();
     let mut c = h.client(ClientCaps::none());
     let (surface, xdg, _tl) = c.toplevel();
-    let frac = c.state.g.fractional.clone().expect("fractional scale manager");
+    let frac = c
+        .state
+        .g
+        .fractional
+        .clone()
+        .expect("fractional scale manager");
     let _fs = frac.get_fractional_scale(&surface, &c.qh, ());
     surface.commit();
     h.roundtrip(&mut [&mut c]);
@@ -217,10 +304,16 @@ fn scale_and_outputs_reach_the_program() {
     h.comp.set_surface_outputs(id, &[h.output]);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.fractional_scale.last(), Some(&180), "1.5 × 120");
-    assert_eq!(c.state.preferred_scale.last(), Some(&2), "integer scale rounds up");
-    // A surface without content is on no output (X-08): it enters with its first buffer.
+    assert_eq!(
+        c.state.preferred_scale.last(),
+        Some(&2),
+        "integer scale rounds up"
+    );
     assert_eq!(c.state.entered_outputs, 0);
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(30, 20, 0xff00_0000, 1);
@@ -242,8 +335,11 @@ fn closing_a_window_and_activation_state() {
     h.comp.close_toplevel(id);
     h.deliver(&mut [&mut c]);
     assert_eq!(c.state.closed, 1);
-    // A configure that changes nothing is not sent again.
-    assert!(h.comp.configure_toplevel(id, &ToplevelConfigure::default()).is_none());
+    assert!(
+        h.comp
+            .configure_toplevel(id, &ToplevelConfigure::default())
+            .is_none()
+    );
 }
 
 #[test]
@@ -254,18 +350,23 @@ fn unanswered_pings_are_reported_once_and_late_answers_too() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
 
-    // A responsive program answers at once: nothing to report.
     assert!(h.comp.ping(id));
     h.deliver(&mut [&mut c]);
     h.comp.check_pings(Duration::ZERO);
     h.pump();
-    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })));
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientUnresponsive { .. }))
+    );
 
-    // A hung program: reported once, however often the Stage checks; no second ping meanwhile.
     c.state.ignore_pings = true;
     assert!(h.comp.ping(id));
     h.deliver(&mut [&mut c]);
@@ -273,18 +374,30 @@ fn unanswered_pings_are_reported_once_and_late_answers_too() {
     h.take();
     h.comp.check_pings(Duration::from_secs(3600));
     h.pump();
-    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })), "not late yet");
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientUnresponsive { .. })),
+        "not late yet"
+    );
     h.comp.check_pings(Duration::ZERO);
     h.comp.check_pings(Duration::ZERO);
     h.pump();
-    let late: Vec<_> = h.take().into_iter().filter(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id)).collect();
+    let late: Vec<_> = h
+        .take()
+        .into_iter()
+        .filter(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id))
+        .collect();
     assert_eq!(late.len(), 1);
 
-    // It answers after all.
     let pending = *c.state.pings.last().expect("ping");
     c.state.g.wm_base.as_ref().expect("wm").pong(pending);
     h.roundtrip(&mut [&mut c]);
-    assert!(h.take().iter().any(|e| matches!(e, Event::ClientResponsive { client } if *client == c.id)));
+    assert!(
+        h.take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientResponsive { client } if *client == c.id))
+    );
     assert!(h.comp.ping(id), "a new ping may go out");
 }
 
@@ -296,7 +409,15 @@ fn pump_when_ready(h: &mut Harness, patience: Duration) -> bool {
     while std::time::Instant::now() < deadline {
         let fd = h.comp.poll_fd();
         let mut fds = [PollFd::new(&fd, PollFlags::IN)];
-        let ready = rustix::event::poll(&mut fds, Some(&Timespec { tv_sec: 0, tv_nsec: 5_000_000 })).unwrap_or(0) > 0;
+        let ready = rustix::event::poll(
+            &mut fds,
+            Some(&Timespec {
+                tv_sec: 0,
+                tv_nsec: 5_000_000,
+            }),
+        )
+        .unwrap_or(0)
+            > 0;
         if ready {
             h.pump();
             return true;
@@ -318,19 +439,31 @@ fn a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
     h.roundtrip(&mut [&mut c]);
 
-    // Answered in time: the deadline passes and nothing is reported.
     assert!(h.comp.ping(id));
     h.deliver(&mut [&mut c]);
-    assert!(pump_when_ready(&mut h, Duration::from_secs(2)), "the deadline wakes the compositor");
-    assert!(!h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { .. })), "it answered");
-    assert!(!pump_when_ready(&mut h, timeout * 3), "nothing armed while no ping is out");
+    assert!(
+        pump_when_ready(&mut h, Duration::from_secs(2)),
+        "the deadline wakes the compositor"
+    );
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientUnresponsive { .. })),
+        "it answered"
+    );
+    assert!(
+        !pump_when_ready(&mut h, timeout * 3),
+        "nothing armed while no ping is out"
+    );
 
-    // Hung: reported at its deadline, by the compositor's own timer.
     c.state.ignore_pings = true;
     let sent = std::time::Instant::now();
     assert!(h.comp.ping(id));
@@ -338,12 +471,14 @@ fn a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer() {
     let mut reported = false;
     while !reported && sent.elapsed() < Duration::from_secs(2) {
         pump_when_ready(&mut h, Duration::from_millis(100));
-        reported = h.take().iter().any(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id));
+        reported = h
+            .take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientUnresponsive { client } if *client == c.id));
     }
     assert!(reported, "reported without check_pings");
     assert!(sent.elapsed() >= timeout, "not before its deadline");
 }
-
 
 /// Ending a program that stopped answering (W-09): its connection is closed, and the kill never
 /// reaches the compositor's own process — here the test's, which holds both ends.
@@ -355,7 +490,10 @@ fn ending_a_hung_program_closes_its_connection_and_spares_the_compositor() {
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut c]);
     xdg.ack_configure(serial.0);
     h.roundtrip(&mut [&mut c]);
@@ -363,13 +501,18 @@ fn ending_a_hung_program_closes_its_connection_and_spares_the_compositor() {
     for _ in 0..20 {
         h.pump();
     }
-    assert!(h.take().iter().any(|e| matches!(e, Event::ClientDisconnected { client } if *client == c.id)), "its connection is closed");
-    // The program hears it: an error or the end of its connection (reads never block here).
+    assert!(
+        h.take()
+            .iter()
+            .any(|e| matches!(e, Event::ClientDisconnected { client } if *client == c.id)),
+        "its connection is closed"
+    );
     let mut heard = false;
     for _ in 0..200 {
         if let Some(guard) = c.queue.prepare_read() {
             match guard.read() {
-                Err(wayland_client::backend::WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(wayland_client::backend::WaylandError::Io(e))
+                    if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(_) => heard = true,
                 Ok(_) => {}
             }

@@ -48,12 +48,19 @@ fn area(lo: Vec3, hi: Vec3) -> f32 {
 
 impl TriBvh {
     pub fn build(tris: Vec<[Vec3; 3]>) -> TriBvh {
-        let mut bvh = TriBvh { nodes: Vec::with_capacity(tris.len().max(1) * 2 / LEAF + 1), tris };
+        let mut bvh = TriBvh {
+            nodes: Vec::with_capacity(tris.len().max(1) * 2 / LEAF + 1),
+            tris,
+        };
         if bvh.tris.is_empty() {
             return bvh;
         }
         let n = bvh.tris.len();
-        let mut centroids: Vec<Vec3> = bvh.tris.iter().map(|t| (t[0] + t[1] + t[2]) * (1.0 / 3.0)).collect();
+        let mut centroids: Vec<Vec3> = bvh
+            .tris
+            .iter()
+            .map(|t| (t[0] + t[1] + t[2]) * (1.0 / 3.0))
+            .collect();
         let mut order: Vec<u32> = (0..n as u32).collect();
         bvh.split(&mut order, &mut centroids, 0, n);
         let tris = std::mem::take(&mut bvh.tris);
@@ -61,7 +68,13 @@ impl TriBvh {
         bvh
     }
 
-    fn split(&mut self, order: &mut [u32], centroids: &mut [Vec3], start: usize, end: usize) -> usize {
+    fn split(
+        &mut self,
+        order: &mut [u32],
+        centroids: &mut [Vec3],
+        start: usize,
+        end: usize,
+    ) -> usize {
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         let (mut clo, mut chi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         for &i in &order[start..end] {
@@ -72,12 +85,16 @@ impl TriBvh {
             chi = chi.max(centroids[i as usize]);
         }
         let me = self.nodes.len();
-        self.nodes.push(Node { lo, hi, index: start as u32, count: (end - start) as u32 });
+        self.nodes.push(Node {
+            lo,
+            hi,
+            index: start as u32,
+            count: (end - start) as u32,
+        });
         let n = end - start;
         if n <= LEAF {
             return me;
         }
-        // Binned SAH.
         let mut best = (f32::MAX, 0usize, 0.0f32);
         for axis in 0..3 {
             let (a, b) = (clo[axis], chi[axis]);
@@ -86,7 +103,8 @@ impl TriBvh {
             }
             let mut bins = [(0usize, Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)); BINS];
             for &i in &order[start..end] {
-                let k = (((centroids[i as usize][axis] - a) / (b - a) * BINS as f32) as usize).min(BINS - 1);
+                let k = (((centroids[i as usize][axis] - a) / (b - a) * BINS as f32) as usize)
+                    .min(BINS - 1);
                 let (tlo, thi) = bounds(&self.tris[i as usize]);
                 bins[k].0 += 1;
                 bins[k].1 = bins[k].1.min(tlo);
@@ -135,7 +153,11 @@ impl TriBvh {
         } else {
             start + n / 2
         };
-        let mid = if mid == start || mid == end { start + n / 2 } else { mid };
+        let mid = if mid == start || mid == end {
+            start + n / 2
+        } else {
+            mid
+        };
         self.nodes[me].count = 0;
         self.split(order, centroids, start, mid);
         let second = self.split(order, centroids, mid, end);
@@ -174,11 +196,15 @@ impl TriBvh {
                         limit = d;
                         let face = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
                         let normal = if d > 1e-6 { (p - c) * (1.0 / d) } else { face };
-                        best = Some(Contact { point: c, distance: d, normal, face });
+                        best = Some(Contact {
+                            point: c,
+                            distance: d,
+                            normal,
+                            face,
+                        });
                     }
                 }
             } else {
-                // Visit the nearer child first: the limit shrinks sooner.
                 let (a, b) = (i + 1, node.index as usize);
                 let da = (p.max(self.nodes[a].lo).min(self.nodes[a].hi) - p).length_squared();
                 let db = (p.max(self.nodes[b].lo).min(self.nodes[b].hi) - p).length_squared();
@@ -237,7 +263,6 @@ pub fn slab(origin: Vec3, inv: Vec3, lo: Vec3, hi: Vec3, t_max: f32) -> bool {
             std::mem::swap(&mut n, &mut f);
         }
         if n.is_nan() || f.is_nan() {
-            // A zero direction component and the origin on a slab face.
             if o < lo[a] || o > hi[a] {
                 return false;
             }
@@ -321,8 +346,18 @@ mod tests {
         let mut rng = Rng::new(seed);
         (0..n)
             .map(|_| {
-                let c = Vec3::new(rng.range(-100.0, 100.0), rng.range(-100.0, 100.0), rng.range(-100.0, 100.0));
-                let r = |rng: &mut Rng| Vec3::new(rng.range(-3.0, 3.0), rng.range(-3.0, 3.0), rng.range(-3.0, 3.0));
+                let c = Vec3::new(
+                    rng.range(-100.0, 100.0),
+                    rng.range(-100.0, 100.0),
+                    rng.range(-100.0, 100.0),
+                );
+                let r = |rng: &mut Rng| {
+                    Vec3::new(
+                        rng.range(-3.0, 3.0),
+                        rng.range(-3.0, 3.0),
+                        rng.range(-3.0, 3.0),
+                    )
+                };
                 [c + r(&mut rng), c + r(&mut rng), c + r(&mut rng)]
             })
             .collect()
@@ -335,13 +370,27 @@ mod tests {
         assert_eq!(bvh.triangles(), 2000);
         let mut rng = Rng::new(2);
         for _ in 0..300 {
-            let p = Vec3::new(rng.range(-120.0, 120.0), rng.range(-120.0, 120.0), rng.range(-120.0, 120.0));
-            let brute = tris.iter().map(|t| (closest_on_triangle(p, t) - p).length()).fold(f32::MAX, f32::min);
+            let p = Vec3::new(
+                rng.range(-120.0, 120.0),
+                rng.range(-120.0, 120.0),
+                rng.range(-120.0, 120.0),
+            );
+            let brute = tris
+                .iter()
+                .map(|t| (closest_on_triangle(p, t) - p).length())
+                .fold(f32::MAX, f32::min);
             let got = bvh.nearest(p, 1e9).unwrap();
-            assert!((got.distance - brute).abs() < 1e-3, "{} vs {brute}", got.distance);
+            assert!(
+                (got.distance - brute).abs() < 1e-3,
+                "{} vs {brute}",
+                got.distance
+            );
             assert!(bvh.nearest(p, brute * 0.5).is_none() || brute < 1e-3);
             let dir = Vec3::new(rng.normal(), rng.normal(), rng.normal()).normalize_or_zero();
-            let brute_ray = tris.iter().filter_map(|t| ray_triangle(p, dir, t)).fold(f32::MAX, f32::min);
+            let brute_ray = tris
+                .iter()
+                .filter_map(|t| ray_triangle(p, dir, t))
+                .fold(f32::MAX, f32::min);
             match bvh.ray(p, dir, 1e9) {
                 Some((t, _)) => assert!((t - brute_ray).abs() < 1e-3),
                 None => assert_eq!(brute_ray, f32::MAX),
@@ -351,10 +400,21 @@ mod tests {
 
     #[test]
     fn closest_point_regions() {
-        let t = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, 10.0, 0.0)];
+        let t = [
+            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::new(0.0, 10.0, 0.0),
+        ];
         assert_eq!(closest_on_triangle(Vec3::new(-5.0, -5.0, 1.0), &t), t[0]);
-        assert!((closest_on_triangle(Vec3::new(2.0, 2.0, 5.0), &t) - Vec3::new(2.0, 2.0, 0.0)).length() < 1e-5);
-        assert!((closest_on_triangle(Vec3::new(5.0, -3.0, 0.0), &t) - Vec3::new(5.0, 0.0, 0.0)).length() < 1e-5);
+        assert!(
+            (closest_on_triangle(Vec3::new(2.0, 2.0, 5.0), &t) - Vec3::new(2.0, 2.0, 0.0)).length()
+                < 1e-5
+        );
+        assert!(
+            (closest_on_triangle(Vec3::new(5.0, -3.0, 0.0), &t) - Vec3::new(5.0, 0.0, 0.0))
+                .length()
+                < 1e-5
+        );
         let c = closest_on_triangle(Vec3::new(10.0, 10.0, 0.0), &t);
         assert!((c - Vec3::new(5.0, 5.0, 0.0)).length() < 1e-5);
     }

@@ -257,11 +257,10 @@ lince_controls::popup::{open, close, close_all, close_for, escape_closes, PopupD
 
 ## Build, test, measure
 
-Inside the dev shell, one job, through the shared guard (`07-workstreams` §3–4):
+Inside the dev shell:
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_BUILD_JOBS=1 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh elements test -p lince-controls
+nix develop .#interface -c cargo test -p lince-controls
 ```
 
 - `tests/controls.rs`: every control through the test protocol on the stage double; `tests/common`
@@ -276,7 +275,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
   120 choices, 7 other pickers and 31 other fields.
 - Unit tests in `src/` check the rules (snapping, hex, HSV, form rules, civil dates, popup
   placement).
-- Measurement: `crates/workspace/scripts/measure.sh` (see that crate's hand-off).
+- Measurement: `crates/workspace`'s `measure` example (see that crate's hand-off).
 
 ## Remaining, in order
 

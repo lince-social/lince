@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: mod journal, const CAPACITY, struct Notice, struct State.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 227, 228.
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 38, 43, 97.
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites
-//   112, 219.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 33, 121.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 15, 16,
-//   17, 18, 19, 20, 33, 36, 41, 46, 53, 83, 91, 121.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   142.
 
 mod journal;
 

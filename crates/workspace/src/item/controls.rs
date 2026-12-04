@@ -13,11 +13,11 @@
 //! a button asks is a Stage command on the selection; the Stage answers a refusal with its
 //! reason, which the panel shows for the group commands and the notice for the others.
 
-use super::{chooser, properties, ItemControls};
+use super::{ItemControls, chooser, properties};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{command, layer, ItemId, Placed, Pose, ScreenPin, Visible};
+use lince_content::vocab::{ItemId, Placed, Pose, ScreenPin, Visible, command, layer};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
 use lince_controls::look::{self, ACCENT, BODY, DANGER, INK, MUTED, SMALL};
 use std::cell::{Cell, RefCell};
@@ -36,7 +36,11 @@ pub const SIZE: [f32; 2] = [300.0, 100_000.0];
 /// Its inset from the right and the top of the usable rectangle (EM86).
 pub const INSET: f32 = 12.0;
 /// Where it is pinned.
-pub const PIN: ScreenPin = ScreenPin { anchor: [1.0, 0.0], offset: [-INSET, INSET], scale: 1.0 };
+pub const PIN: ScreenPin = ScreenPin {
+    anchor: [1.0, 0.0],
+    offset: [-INSET, INSET],
+    scale: 1.0,
+};
 /// The minimise button's names (EM86).
 pub const MINIMIZE: &str = "Minimize item controls";
 pub const RESTORE: &str = "Restore item controls";
@@ -137,8 +141,6 @@ pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
         return;
     }
     let workspace = t.model.notice_workspace(w);
-    // An element pinned to the screen shows where its workspace is shown: another workspace
-    // shown now gets a panel of its own, at the default place.
     if let Some(item) = st.item.get()
         && st.workspace.get() != workspace
     {
@@ -154,11 +156,23 @@ pub fn show(w: &mut World, t: &Rc<ItemControls>, on: bool) {
             }
         }
         None => {
-            let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+            let item = w
+                .alloc_item()
+                .unwrap_or_else(lince_controls::screen::next_item);
             st.item.set(Some(item));
             st.workspace.set(workspace);
             st.shown.set(true);
-            w.declare(item, TITLE, builder(t.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::PANEL });
+            w.declare(
+                item,
+                TITLE,
+                builder(t.clone()),
+                DeclareAt {
+                    workspace,
+                    pose: Pose::flat(0.0, 0.0),
+                    size: SIZE,
+                    layer: layer::PANEL,
+                },
+            );
             w.pin(item, Some(PIN));
             w.set_visible(item, Visible::Shown(true));
         }
@@ -182,44 +196,98 @@ fn command_button(w: &mut World, parent: NodeIdx, name: &str, cmd: u32) -> NodeI
 /// built again when the subject, the page or the minimised state changes (EM88).
 fn builder(t: Rc<ItemControls>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        // Only the card takes presses: below a short card the canvas shows and is pressed.
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
         let st = &t.controls;
-        // The usable rectangle's height: the card from INSET below its top to the old bottom.
-        w.set_layout(root, LayoutStyle { padding: [0.0, INSET, 0.0, crate::edit::RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
-        // The old "Item controls" panel: the panel background, a 1 px accent line around it, 8 px
-        // of padding, 4 px between its rows; as tall as its content, at most the room above.
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(8.0).gap(4.0), Visual { fill: look::PANEL, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None });
-        w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
-        // The card is the element's body: in edit mode a press on the title moves the panel.
+        w.set_layout(
+            root,
+            LayoutStyle {
+                padding: [0.0, INSET, 0.0, crate::edit::RESERVE],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+            },
+        );
+        let card = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fit)
+                .pad(8.0)
+                .gap(4.0),
+            Visual {
+                fill: look::PANEL,
+                border: 1.0,
+                border_colour: look::ACCENT,
+                radius: 0.0,
+                shadow: None,
+            },
+        );
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Group,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         look::block_input(w, card);
         let head = look::row(w, card, 8.0);
-        let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), TITLE);
-        w.semantics(title, Semantics { role: Role::Label, name: Some(TITLE.into()), ..Default::default() });
+        let title = w.label(
+            head,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            TITLE,
+        );
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some(TITLE.into()),
+                ..Default::default()
+            },
+        );
         look::tip(w, title, "Drag to move this panel on the screen", false);
         let minimized = st.minimized;
-        let toggle = look::toggle(w, head, move |w| Arc::from(if w.get(minimized) { "+" } else { "−" }), move |w| {
-            let on = w.peek(minimized).unwrap_or(false);
-            w.set(minimized, !on);
-        });
-        // Its name and tooltip say what a press does.
+        let toggle = look::toggle(
+            w,
+            head,
+            move |w| Arc::from(if w.get(minimized) { "+" } else { "−" }),
+            move |w| {
+                let on = w.peek(minimized).unwrap_or(false);
+                w.set(minimized, !on);
+            },
+        );
         look::tip(w, toggle, MINIMIZE, false);
         w.effect(move |w| {
             let name: Arc<str> = Arc::from(if w.get(minimized) { RESTORE } else { MINIMIZE });
             w.rows.handlers.entry(toggle).or_default().tooltip = Some(name.clone());
-            w.semantics(toggle, Semantics { role: Role::Button, name: Some(name), ..Default::default() });
+            w.semantics(
+                toggle,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(name),
+                    ..Default::default()
+                },
+            );
         });
-        // The pages take what the card has below its title.
-        let holder = w.node(card, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+        let holder = w.node(
+            card,
+            NodeKind::Box,
+            look::column_layout().h(Sizing::Fill(1.0)).gap(8.0),
+            Visual::NONE,
+        );
         let t = t.clone();
         w.effect(move |w| {
             let st = &t.controls;
             if w.get(st.minimized) {
                 return;
             }
-            let Some(target) = w.get(t.target) else { return };
+            let Some(target) = w.get(t.target) else {
+                return;
+            };
             let page = w.get(st.page);
             w.untrack(|w| body(w, holder, &t, target, page));
         });
@@ -228,18 +296,52 @@ fn builder(t: Rc<ItemControls>) -> Builder {
 
 fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, page: Page) {
     let st = &t.controls;
-    // The pages.
     let tabs = look::row(w, holder, 8.0);
-    w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Item controls pages".into()), ..Default::default() });
+    w.semantics(
+        tabs,
+        Semantics {
+            role: Role::TabList,
+            name: Some("Item controls pages".into()),
+            ..Default::default()
+        },
+    );
     for p in Page::ALL {
         let signal = st.page;
-        let b = w.label(tabs, LayoutStyle::default().pad(4.0), look::text(BODY, if p == page { INK } else { ACCENT }), p.name());
+        let b = w.label(
+            tabs,
+            LayoutStyle::default().pad(4.0),
+            look::text(BODY, if p == page { INK } else { ACCENT }),
+            p.name(),
+        );
         look::make_button(w, b, Some(p.name().into()), move |w| w.set(signal, p));
-        w.semantics(b, Semantics { role: Role::Tab, name: Some(p.name().into()), selected: Some(p == page), ..Default::default() });
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Tab,
+                name: Some(p.name().into()),
+                selected: Some(p == page),
+                ..Default::default()
+            },
+        );
     }
-    // The page scrolls inside the panel when it is taller than the room the panel has.
-    let scroll = w.node(holder, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
-    let content = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0), Visual::NONE);
+    let scroll = w.node(
+        holder,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .scroll_y(),
+        Visual::NONE,
+    );
+    let content = w.node(
+        scroll,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fit)
+            .gap(8.0),
+        Visual::NONE,
+    );
     match page {
         Page::Controls => controls(w, content, t, target),
         Page::Record => properties::page(w, content, t, target),
@@ -248,19 +350,35 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, pa
 
 fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     let st = &t.controls;
-    // The old Item controls' rows first: follow slope, the W × H × D readout, the depth, the
-    // steps, the material and the attached light (`spatial`).
     if let Placed::Item(item) = target {
         super::spatial::section(w, page, t, item);
     }
-    // What is selected.
     let m = t.model.clone();
-    look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, "Selected item", move |w| m.placed_name(w, target));
-    // Why the Stage refused the newest group command, until the selection changes.
+    look::value_label(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        BODY,
+        INK,
+        "Selected item",
+        move |w| m.placed_name(w, target),
+    );
     let m = t.model.clone();
-    let refused = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(m.refused).unwrap_or_else(|| Arc::from("")));
-    w.semantics(refused, Semantics { role: Role::Label, name: Some("Refused command".into()), live: Some(Live::Assertive), ..Default::default() });
-    // Pinning and stacking.
+    let refused = w.bound_label(
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(SMALL, DANGER),
+        move |w| w.get(m.refused).unwrap_or_else(|| Arc::from("")),
+    );
+    w.semantics(
+        refused,
+        Semantics {
+            role: Role::Label,
+            name: Some("Refused command".into()),
+            live: Some(Live::Assertive),
+            ..Default::default()
+        },
+    );
     look::label(w, page, BODY, INK, "Placement");
     command_button(w, page, super::bar::PIN.1, command::PIN_TOGGLE);
     let order = look::row(w, page, 8.0);
@@ -270,10 +388,8 @@ fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) 
     command_button(w, page, "Floating / tiled", command::TOGGLE_FLOATING);
     compact(w, page, t, target);
     scratch(w, page, t, target);
-    // What the newest chooser said when it could not open.
     let status = st.status;
     look::status(w, page, "Item controls status", move |w| w.get(status));
-    // A Sand's own settings, when the Program installed them.
     if let Placed::Item(item) = target
         && let Some(sand) = w.ext::<lince_component_hosts::SandSettings>()
     {
@@ -287,7 +403,12 @@ fn controls(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) 
 fn membership(w: &mut World, t: &ItemControls, target: Placed) -> Option<(usize, usize)> {
     t.tabs.strips().into_iter().find_map(|(group, _, _)| {
         let s = t.tabs.state_of(group)?;
-        w.with(s.members, |members| members.iter().position(|m| *m == target).map(|i| (i, members.len())))
+        w.with(s.members, |members| {
+            members
+                .iter()
+                .position(|m| *m == target)
+                .map(|i| (i, members.len()))
+        })
     })
 }
 
@@ -304,20 +425,29 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
             Some((i, n)) => {
                 look::label(w, holder, SMALL, MUTED, &member_line(i + 1, n));
                 let item_controls = t.clone();
-                look::button(w, holder, ADD_MEMBERS, move |w| chooser::open_compact(w, &item_controls, target, false));
+                look::button(w, holder, ADD_MEMBERS, move |w| {
+                    chooser::open_compact(w, &item_controls, target, false)
+                });
                 let step = look::row(w, holder, 8.0);
                 command_button(w, step, "Select previous member", command::TAB_PREVIOUS);
                 command_button(w, step, "Select next member", command::TAB_NEXT);
                 let order = look::row(w, holder, 8.0);
                 command_button(w, order, "Move member earlier", command::TAB_MOVE_EARLIER);
                 command_button(w, order, "Move member later", command::TAB_MOVE_LATER);
-                command_button(w, holder, "Remove this item from group", command::TAB_DETACH);
+                command_button(
+                    w,
+                    holder,
+                    "Remove this item from group",
+                    command::TAB_DETACH,
+                );
                 command_button(w, holder, "Ungroup all members", command::TAB_DISSOLVE);
             }
             None => {
                 look::label(w, holder, SMALL, MUTED, SINGLE);
                 let item_controls = t.clone();
-                look::button(w, holder, CREATE_GROUP, move |w| chooser::open_compact(w, &item_controls, target, true));
+                look::button(w, holder, CREATE_GROUP, move |w| {
+                    chooser::open_compact(w, &item_controls, target, true)
+                });
                 look::paragraph(w, holder, SMALL, MUTED, COMPACT_NOTE);
             }
         });
@@ -327,17 +457,29 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
 /// The scratch section: marking the subject, and calling a marked item here.
 fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) {
     look::label(w, page, BODY, INK, SCRATCH);
-    // What the subject is now: the Stage tells the scratch items whenever one is marked or
-    // unmarked, so the line follows the same list the chooser reads.
     let (marks, state) = (t.controls.scratch_rev, t.clone());
-    look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, MUTED, "Scratch state", move |w| {
-        w.with(marks, |_| ());
-        Arc::from(if state.controls.scratch.borrow().contains(&target) { SCRATCH_MARKED } else { SCRATCH_ORDINARY })
+    look::value_label(
+        w,
+        page,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        SMALL,
+        MUTED,
+        "Scratch state",
+        move |w| {
+            w.with(marks, |_| ());
+            Arc::from(if state.controls.scratch.borrow().contains(&target) {
+                SCRATCH_MARKED
+            } else {
+                SCRATCH_ORDINARY
+            })
+        },
+    );
+    look::button(w, page, SCRATCH_MARK, |w| {
+        w.stage_command(command::TOGGLE_SCRATCH)
     });
-    // The Stage's one command marks an item or, when it is marked, unmarks it, and tells the
-    // list again.
-    look::button(w, page, SCRATCH_MARK, |w| w.stage_command(command::TOGGLE_SCRATCH));
     let item_controls = t.clone();
-    look::button(w, page, SCRATCH_SHOW, move |w| chooser::open_scratch(w, &item_controls));
+    look::button(w, page, SCRATCH_SHOW, move |w| {
+        chooser::open_scratch(w, &item_controls)
+    });
     command_button(w, page, SCRATCH_HIDE, command::SCRATCH_CALL);
 }

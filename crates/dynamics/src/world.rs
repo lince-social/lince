@@ -11,18 +11,19 @@
 //! id, grid cells by key); the solver runs on one thread. [`World::record_log`] keeps the log.
 
 use crate::areas::{Areas, Effect, SortItem, Who, affects};
-use lince_wire::{
-    AreaChange, AreaId, AreaRules, AreaSpec, BatchId, BodyChange, BodyKind, BodySpec, DT, DynContentEvent, DynEvent, Edge, GroupId, Pose, RecordKey,
-    Row, Vel, WorldId, WorldSettings, body_flags,
-};
+use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
 use crate::geom::V2;
 use crate::graph::{Graph, HEAT_FLOOR, LayoutScratch, layout_acc};
-use crate::triggers::{Decision, RecordMove, RuleBook, TriggerSettings, TriggerState, decide};
-use crate::engine::{BodyHandle, Engine, EngineSettings, Motion};
 use crate::prelayout::Prelayout;
 use crate::statics::{StaticId, StaticShape};
-use std::collections::BTreeMap;
+use crate::triggers::{Decision, RecordMove, RuleBook, TriggerSettings, TriggerState, decide};
+use lince_wire::{
+    AreaChange, AreaId, AreaRules, AreaSpec, BatchId, BodyChange, BodyKind, BodySpec, DT,
+    DynContentEvent, DynEvent, Edge, GroupId, Pose, RecordKey, Row, Vel, WorldId, WorldSettings,
+    body_flags,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -154,38 +155,92 @@ impl Default for Tuning {
 #[derive(Clone, Debug, PartialEq)]
 pub enum WorldCmd {
     Settings(WorldSettings),
-    AddBody { row: Row, spec: BodySpec },
-    RemoveBody { row: Row },
-    Resize { row: Row, size: [f64; 2] },
-    SetBody { row: Row, change: BodyChange },
+    AddBody {
+        row: Row,
+        spec: BodySpec,
+    },
+    RemoveBody {
+        row: Row,
+    },
+    Resize {
+        row: Row,
+        size: [f64; 2],
+    },
+    SetBody {
+        row: Row,
+        change: BodyChange,
+    },
     /// Moved by the user or a layout: placed there at rest.
-    Move { row: Row, pose: Pose },
+    Move {
+        row: Row,
+        pose: Pose,
+    },
     /// Picked up, or the pointer's newest position for a held body.
-    Hold { row: Row, target: Pose },
+    Hold {
+        row: Row,
+        target: Pose,
+    },
     /// Dropped. `vel`: given, or `None` for the velocity of the drag; `cancel` (Escape): back
     /// to where it was picked up, nothing written.
-    Release { row: Row, vel: Option<[f64; 3]>, cancel: bool },
-    SetCardPlane { area: AreaId, frame: Pose, spec: Box<AreaSpec> },
-    SetArea { area: AreaId, spec: Box<AreaSpec> },
-    RemoveArea { area: AreaId },
-    SetRules { area: AreaId, rules: Option<Box<AreaRules>> },
+    Release {
+        row: Row,
+        vel: Option<[f64; 3]>,
+        cancel: bool,
+    },
+    SetCardPlane {
+        area: AreaId,
+        frame: Pose,
+        spec: Box<AreaSpec>,
+    },
+    SetArea {
+        area: AreaId,
+        spec: Box<AreaSpec>,
+    },
+    RemoveArea {
+        area: AreaId,
+    },
+    SetRules {
+        area: AreaId,
+        rules: Option<Box<AreaRules>>,
+    },
     PlanarDrop(Box<lince_wire::dynamics::PlanarDrop>),
-    SetLinks { links: Arc<[(Row, Row)]> },
-    SettleBatch { batch: BatchId, bodies: Vec<(Row, BodySpec)>, ticks: u32 },
-    CancelBatch { batch: BatchId },
+    SetLinks {
+        links: Arc<[(Row, Row)]>,
+    },
+    SettleBatch {
+        batch: BatchId,
+        bodies: Vec<(Row, BodySpec)>,
+        ticks: u32,
+    },
+    CancelBatch {
+        batch: BatchId,
+    },
     /// A batch's result joins the world at this tick (recorded so that replay applies it at the
     /// same tick as the live run).
-    ApplyBatch { batch: BatchId },
-    Explain { row: Row, query: u32 },
-    Receipt { record: RecordKey, accepted: bool },
-    Resume { area: AreaId },
+    ApplyBatch {
+        batch: BatchId,
+    },
+    Explain {
+        row: Row,
+        query: u32,
+    },
+    Receipt {
+        record: RecordKey,
+        accepted: bool,
+    },
+    Resume {
+        area: AreaId,
+    },
     /// Wake every body.
     Wake,
     /// Stop everything now: layouts cool, bodies sleep at the next step.
     Settle,
     /// Sets, replaces or (with `None`) removes a static collider of World's model
     /// ([`crate::statics`]).
-    SetStatic { id: StaticId, shape: Option<Arc<StaticShape>> },
+    SetStatic {
+        id: StaticId,
+        shape: Option<Arc<StaticShape>>,
+    },
 }
 
 impl WorldCmd {
@@ -287,7 +342,15 @@ impl Restart {
     /// A cause that concerns one card: it warms only the cards around it (D-37). The others —
     /// members, links, settings, the Area — warm the whole layout.
     pub fn is_local(self) -> bool {
-        matches!(self, Restart::Size | Restart::Scale | Restart::Record | Restart::Moved | Restart::Held | Restart::Released)
+        matches!(
+            self,
+            Restart::Size
+                | Restart::Scale
+                | Restart::Record
+                | Restart::Moved
+                | Restart::Held
+                | Restart::Released
+        )
     }
 
     /// Whether a local cause holds the cards around it at full heat before their warmth fades
@@ -299,7 +362,18 @@ impl Restart {
     }
 
     pub const COUNT: usize = 10;
-    pub const ALL: [Restart; Restart::COUNT] = [Restart::Members, Restart::Links, Restart::Settings, Restart::AreaMoved, Restart::Size, Restart::Scale, Restart::Record, Restart::Moved, Restart::Held, Restart::Released];
+    pub const ALL: [Restart; Restart::COUNT] = [
+        Restart::Members,
+        Restart::Links,
+        Restart::Settings,
+        Restart::AreaMoved,
+        Restart::Size,
+        Restart::Scale,
+        Restart::Record,
+        Restart::Moved,
+        Restart::Held,
+        Restart::Released,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -361,19 +435,32 @@ impl Body {
 
     /// The card's box: its size times its scale, halved.
     fn half(&self) -> V2 {
-        [self.size[0] * self.scale * 0.5, self.size[1] * self.scale * 0.5]
+        [
+            self.size[0] * self.scale * 0.5,
+            self.size[1] * self.scale * 0.5,
+        ]
     }
 
     fn who(&self) -> Who<'_> {
-        Who { row: self.row, record: self.record, exempt: self.exempt(), inside: &self.inside }
+        Who {
+            row: self.row,
+            record: self.record,
+            exempt: self.exempt(),
+            inside: &self.inside,
+        }
     }
 
     fn receives_area(&self) -> bool {
-        self.kind == BodyKind::Dynamic && self.held.is_none() && self.flags & FROZEN == 0 && !self.exempt()
+        self.kind == BodyKind::Dynamic
+            && self.held.is_none()
+            && self.flags & FROZEN == 0
+            && !self.exempt()
     }
 
     fn receives_layout(&self) -> bool {
-        self.kind == BodyKind::Dynamic && self.held.is_none() && self.flags & (FROZEN | body_flags::LAYOUT_HOLD) == 0
+        self.kind == BodyKind::Dynamic
+            && self.held.is_none()
+            && self.flags & (FROZEN | body_flags::LAYOUT_HOLD) == 0
     }
 
     fn motion(&self) -> Motion {
@@ -441,7 +528,11 @@ impl Batch {
             self.report.steps += 1;
             self.ticks_left -= 1;
             budget -= 1;
-            self.still = if self.world.cards_still(&self.specs) { self.still + 1 } else { 0 };
+            self.still = if self.world.cards_still(&self.specs) {
+                self.still + 1
+            } else {
+                0
+            };
             if self.still >= BATCH_STILL_STEPS {
                 self.settled = true;
                 self.ticks_left = 0;
@@ -494,10 +585,13 @@ impl RuleBook for Book<'_> {
     }
 
     fn eligible(&self, area: AreaId, record: RecordKey, edge: Edge) -> bool {
-        let now = self.rules.get(&area).and_then(|r| r.filter.as_ref()).is_none_or(|f| f.contains(record));
+        let now = self
+            .rules
+            .get(&area)
+            .and_then(|r| r.filter.as_ref())
+            .is_none_or(|f| f.contains(record));
         match edge {
             Edge::Enter => now,
-            // Whether it was eligible while inside (R43).
             Edge::Exit => now || self.eligible_inside.contains(&(area, record)),
         }
     }
@@ -572,7 +666,11 @@ fn sanitize_settings(s: WorldSettings) -> WorldSettings {
         rotation: s.rotation,
         slab: finite_or(s.slab, d.slab).clamp(1.0, 10_000.0),
         damping: finite_or(s.damping, d.damping).clamp(0.0, 100.0),
-        gravity: if s.spatial { s.gravity.map(|g| finite_or(g, 0.0)) } else { [0.0; 3] },
+        gravity: if s.spatial {
+            s.gravity.map(|g| finite_or(g, 0.0))
+        } else {
+            [0.0; 3]
+        },
         sleep_speed: finite_or(s.sleep_speed, d.sleep_speed).clamp(0.01, 1_000.0),
         solver_iterations: s.solver_iterations.clamp(1, 16),
         rules_paused: s.rules_paused,
@@ -589,14 +687,17 @@ fn sanitize_settings(s: WorldSettings) -> WorldSettings {
 /// pushed) may be turned or slowed by the layout, never sped up.
 pub fn limit_layout_acc(a: V2, v: V2, max_acc: f64, max_speed: f64) -> V2 {
     let m = (a[0] * a[0] + a[1] * a[1]).sqrt();
-    let a = if m > max_acc { [a[0] * max_acc / m, a[1] * max_acc / m] } else { a };
+    let a = if m > max_acc {
+        [a[0] * max_acc / m, a[1] * max_acc / m]
+    } else {
+        a
+    };
     let w = [v[0] + a[0] * DT, v[1] + a[1] * DT];
     let limit = max_speed.max((v[0] * v[0] + v[1] * v[1]).sqrt());
     let ww = w[0] * w[0] + w[1] * w[1];
     if ww <= limit * limit {
         return a;
     }
-    // The velocity the step would give, brought back to the limit along its own direction.
     let s = limit / ww.sqrt();
     [(w[0] * s - v[0]) / DT, (w[1] * s - v[1]) / DT]
 }
@@ -610,19 +711,43 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         sleep_speed: s.sleep_speed,
         iterations: s.solver_iterations,
         gravity: s.gravity,
-        friction: if s.spatial { t.spatial_friction } else { t.flat_friction },
+        friction: if s.spatial {
+            t.spatial_friction
+        } else {
+            t.flat_friction
+        },
         lone_sleep: s.spatial && t.lone_sleep,
         wake_speed: t.lone_wake_speed,
         grid_tolerance: t.grid_tolerance,
         ground: s.spatial && t.spatial_ground,
         mover_reach: t.mover_reach,
-        corrective_speed: if s.spatial { t.corrective_speed } else { crate::engine::CORRECTIVE_SPEED },
-        still_steps: if s.spatial { (t.still_time / DT).round().max(1.0) as u64 } else { crate::engine::STILL_STEPS },
+        corrective_speed: if s.spatial {
+            t.corrective_speed
+        } else {
+            crate::engine::CORRECTIVE_SPEED
+        },
+        still_steps: if s.spatial {
+            (t.still_time / DT).round().max(1.0) as u64
+        } else {
+            crate::engine::STILL_STEPS
+        },
         sleep_under_load: s.spatial && t.sleep_under_load,
-        contact_hz: if s.spatial { t.contact_hz } else { crate::engine::CONTACT_HZ },
+        contact_hz: if s.spatial {
+            t.contact_hz
+        } else {
+            crate::engine::CONTACT_HZ
+        },
         ccd: !s.spatial || t.ccd,
-        static_hz: if s.spatial { t.static_hz } else { crate::engine::STATIC_HZ },
-        settle_steps: if s.spatial { (t.settle_time / DT).round().max(1.0) as u64 } else { crate::engine::SETTLE_STEPS },
+        static_hz: if s.spatial {
+            t.static_hz
+        } else {
+            crate::engine::STATIC_HZ
+        },
+        settle_steps: if s.spatial {
+            (t.settle_time / DT).round().max(1.0) as u64
+        } else {
+            crate::engine::SETTLE_STEPS
+        },
     }
 }
 
@@ -680,7 +805,11 @@ pub struct World {
 
 impl std::fmt::Debug for World {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("World").field("id", &self.id).field("tick", &self.tick).field("bodies", &self.rows.len()).finish_non_exhaustive()
+        f.debug_struct("World")
+            .field("id", &self.id)
+            .field("tick", &self.tick)
+            .field("bodies", &self.rows.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -759,7 +888,11 @@ impl World {
 
     /// Starts or stops keeping the `(tick, command)` log.
     pub fn record_log(&mut self, on: bool) {
-        self.log = if on { Some(self.log.take().unwrap_or_default()) } else { None };
+        self.log = if on {
+            Some(self.log.take().unwrap_or_default())
+        } else {
+            None
+        };
     }
 
     pub fn take_log(&mut self) -> Vec<(u64, WorldCmd)> {
@@ -777,13 +910,15 @@ impl World {
 
     /// Every graph layout by Area: its warmest member's heat and how many members are warm.
     pub fn heats(&self) -> impl Iterator<Item = (AreaId, f64, usize)> + '_ {
-        self.graphs.iter().map(|g| (g.area, g.max_heat(), g.warm_members()))
+        self.graphs
+            .iter()
+            .map(|g| (g.area, g.max_heat(), g.warm_members()))
     }
 
-    // ── inspection ───────────────────────────────────────────────────────────────────────────
-
     fn body(&self, row: Row) -> Option<&Body> {
-        self.rows.get(&row).and_then(|&s| self.slots[s as usize].as_ref())
+        self.rows
+            .get(&row)
+            .and_then(|&s| self.slots[s as usize].as_ref())
     }
 
     fn slot_of(&self, row: Row) -> Option<usize> {
@@ -859,7 +994,8 @@ impl World {
     }
 
     pub fn graph_members(&self, area: AreaId) -> Option<&[Row]> {
-        self.graph_index(area).map(|g| self.graphs[g].members.as_slice())
+        self.graph_index(area)
+            .map(|g| self.graphs[g].members.as_slice())
     }
 
     /// Contact pairs with at least one active contact (O(pairs): for measurements).
@@ -905,7 +1041,10 @@ impl World {
 
     /// The Areas the Record is inside (R43: while any of its cards is).
     pub fn record_inside(&self, record: RecordKey) -> Vec<AreaId> {
-        self.record_areas.get(&record).map(|v| v.iter().map(|e| e.0).collect()).unwrap_or_default()
+        self.record_areas
+            .get(&record)
+            .map(|v| v.iter().map(|e| e.0).collect())
+            .unwrap_or_default()
     }
 
     pub fn area_paused(&self, area: AreaId) -> bool {
@@ -932,7 +1071,10 @@ impl World {
             || (!self.fresh
                 && self.held.is_empty()
                 && self.pending_resize.is_empty()
-                && self.graphs.iter().all(|g| !g.is_warm() || !self.graph_running(g))
+                && self
+                    .graphs
+                    .iter()
+                    .all(|g| !g.is_warm() || !self.graph_running(g))
                 && self.eng.num_active() == 0)
     }
 
@@ -954,10 +1096,13 @@ impl World {
     }
 
     fn trigger_settings(&self) -> TriggerSettings {
-        TriggerSettings { cycle_limit: self.settings.cycle_limit as u32, pending_limit: self.settings.pending_limit as u32, paused: self.settings.rules_paused, ..TriggerSettings::default() }
+        TriggerSettings {
+            cycle_limit: self.settings.cycle_limit as u32,
+            pending_limit: self.settings.pending_limit as u32,
+            paused: self.settings.rules_paused,
+            ..TriggerSettings::default()
+        }
     }
-
-    // ── commands ─────────────────────────────────────────────────────────────────────────────
 
     /// Applies one command. Call at a tick boundary, before [`Self::step`].
     pub fn apply(&mut self, cmd: WorldCmd, out: &mut Outbox) {
@@ -989,13 +1134,18 @@ impl World {
             WorldCmd::Hold { row, target } => self.hold(row, target, out),
             WorldCmd::Release { row, vel, cancel } => self.release(row, vel, cancel, out),
             WorldCmd::SetCardPlane { area, frame, spec } => {
-                self.card_planes.insert(area, (frame, crate::areas::AreaRt::new(area, *spec)));
+                self.card_planes
+                    .insert(area, (frame, crate::areas::AreaRt::new(area, *spec)));
             }
             WorldCmd::SetArea { area, spec } => self.set_area(area, *spec, out),
             WorldCmd::RemoveArea { area } => self.remove_area(area, out),
             WorldCmd::SetRules { area, rules } => self.set_rules(area, rules),
             WorldCmd::SetLinks { links } => self.set_links(&links),
-            WorldCmd::SettleBatch { batch, bodies, ticks } => self.settle_batch(batch, bodies, ticks),
+            WorldCmd::SettleBatch {
+                batch,
+                bodies,
+                ticks,
+            } => self.settle_batch(batch, bodies, ticks),
             WorldCmd::CancelBatch { batch } => self.cancel_batch(batch, out),
             WorldCmd::ApplyBatch { batch } => self.apply_batch(batch, out),
             WorldCmd::Explain { row, query } => self.explain(row, query, out),
@@ -1029,13 +1179,17 @@ impl World {
         let old = std::mem::replace(&mut self.settings, s);
         let (old_es, es) = (engine_settings(&old, &self.tuning), self.engine_settings());
         if old.spatial != self.settings.spatial || old.rotation != self.settings.rotation {
-            // Locks, collider depths and possibly the engine itself change: rebuild it.
             self.rebuild_engine();
         } else {
             let handles: Vec<BodyHandle> = self.slots.iter().flatten().map(|b| b.handle).collect();
             self.eng.apply_settings(&old_es, &es, &handles);
-            // Rapier keeps one damping per body: the extra of a fading warmth goes on top again.
-            let extra: Vec<(BodyHandle, f64)> = self.slots.iter().flatten().filter(|b| b.extra_damping != 0.0).map(|b| (b.handle, b.extra_damping)).collect();
+            let extra: Vec<(BodyHandle, f64)> = self
+                .slots
+                .iter()
+                .flatten()
+                .filter(|b| b.extra_damping != 0.0)
+                .map(|b| (b.handle, b.extra_damping))
+                .collect();
             for (h, x) in extra {
                 self.eng.set_extra_damping(&es, h, x);
             }
@@ -1065,8 +1219,20 @@ impl World {
             let pose = self.sanitize_pose(self.eng.pose(b.handle, 1.0));
             let vel = self.eng.vel(b.handle);
             let sleeping = self.eng.is_sleeping(b.handle);
-            let motion = if b.held.is_some() { Motion::Kinematic } else { b.motion() };
-            let h = eng.insert(&es, b.row, motion, &pose, b.grown, b.group, b.flags & FROZEN != 0);
+            let motion = if b.held.is_some() {
+                Motion::Kinematic
+            } else {
+                b.motion()
+            };
+            let h = eng.insert(
+                &es,
+                b.row,
+                motion,
+                &pose,
+                b.grown,
+                b.group,
+                b.flags & FROZEN != 0,
+            );
             if motion == Motion::Dynamic {
                 eng.set_linvel(h, vel.lin.map(|v| v as f64), false);
                 if sleeping {
@@ -1115,7 +1281,9 @@ impl World {
             let p = self.eng.translation(b.handle);
             let h = b.half();
             let r = h[0].max(h[1]).max(es.depth_half(h));
-            if regions.iter().any(|(lo, hi)| (0..3).all(|k| p[k] + r + margin >= lo[k] && p[k] - r - margin <= hi[k])) {
+            if regions.iter().any(|(lo, hi)| {
+                (0..3).all(|k| p[k] + r + margin >= lo[k] && p[k] - r - margin <= hi[k])
+            }) {
                 wake.push(b.handle);
             }
         }
@@ -1132,7 +1300,16 @@ impl World {
     /// or ground a field change raised under cards, would otherwise stay buried below the
     /// surface, where the grid meets nothing.
     fn lift_onto_grid(&mut self, grid: &StaticShape) {
-        let StaticShape::Heights { origin, step, columns, rows, heights } = grid else { return };
+        let StaticShape::Heights {
+            origin,
+            step,
+            columns,
+            rows,
+            heights,
+        } = grid
+        else {
+            return;
+        };
         if !self.settings.spatial {
             return;
         }
@@ -1143,13 +1320,25 @@ impl World {
             if !(0.0..=(nc - 1) as f64).contains(&gx) || !(0.0..=(nr - 1) as f64).contains(&gy) {
                 return None;
             }
-            let (i, j) = ((gx.floor() as usize).min(nc - 2), (gy.floor() as usize).min(nr - 2));
+            let (i, j) = (
+                (gx.floor() as usize).min(nc - 2),
+                (gy.floor() as usize).min(nr - 2),
+            );
             let (fx, fy) = (gx - i as f64, gy - j as f64);
             let h = |i: usize, j: usize| f64::from(heights[j * nc + i]);
-            Some(origin[2] + (h(i, j) * (1.0 - fx) + h(i + 1, j) * fx) * (1.0 - fy) + (h(i, j + 1) * (1.0 - fx) + h(i + 1, j + 1) * fx) * fy)
+            Some(
+                origin[2]
+                    + (h(i, j) * (1.0 - fx) + h(i + 1, j) * fx) * (1.0 - fy)
+                    + (h(i, j + 1) * (1.0 - fx) + h(i + 1, j + 1) * fx) * fy,
+            )
         };
         let mut lift = Vec::new();
-        for b in self.slots.iter().flatten().filter(|b| b.held.is_none() && b.motion() == Motion::Dynamic) {
+        for b in self
+            .slots
+            .iter()
+            .flatten()
+            .filter(|b| b.held.is_none() && b.motion() == Motion::Dynamic)
+        {
             let p = self.eng.translation(b.handle);
             let rest = es.depth_half(b.half());
             if let Some(h) = surface(p[0], p[1])
@@ -1184,7 +1373,15 @@ impl World {
             BodyKind::Dynamic => Motion::Dynamic,
             BodyKind::Pinned => Motion::Fixed,
         };
-        let handle = self.eng.insert(&es, row, motion, &spec.pose, [spec.size[0] * 0.5, spec.size[1] * 0.5], spec.group, flags & FROZEN != 0);
+        let handle = self.eng.insert(
+            &es,
+            row,
+            motion,
+            &spec.pose,
+            [spec.size[0] * 0.5, spec.size[1] * 0.5],
+            spec.group,
+            flags & FROZEN != 0,
+        );
         let body = Body {
             row,
             handle,
@@ -1214,13 +1411,14 @@ impl World {
             }
         };
         self.rows.insert(row, slot);
-        // A card that appears inside an Area has not crossed into it.
         self.update_membership(slot as usize, false, out);
         self.mark_changed(row);
     }
 
     fn remove_body(&mut self, row: Row) {
-        let Some(slot) = self.rows.remove(&row) else { return };
+        let Some(slot) = self.rows.remove(&row) else {
+            return;
+        };
         let b = self.slots[slot as usize].take().expect("row map");
         self.free.push(slot);
         if let Some(rec) = b.record {
@@ -1258,7 +1456,6 @@ impl World {
         let Some(s) = self.slot_of(row) else { return };
         let b = self.slots[s].as_mut().expect("row map");
         let size = size.map(|v| finite_or(v, 1.0).clamp(1.0, 100_000.0));
-        // The same size is no change (R49 restarts the layout when a card's size changes).
         if size == b.size {
             return;
         }
@@ -1276,7 +1473,11 @@ impl World {
             return;
         }
         let old = std::mem::replace(&mut b.record, record);
-        let eff: Vec<AreaId> = b.held.as_ref().map_or(&b.inside, |h| &h.pickup_inside).clone();
+        let eff: Vec<AreaId> = b
+            .held
+            .as_ref()
+            .map_or(&b.inside, |h| &h.pickup_inside)
+            .clone();
         let (reach, h) = (b.reach.clone(), b.handle);
         for &a in &eff {
             if let Some(o) = old {
@@ -1334,13 +1535,11 @@ impl World {
     fn move_body(&mut self, row: Row, pose: Pose, out: &mut Outbox) {
         let Some(s) = self.slot_of(row) else { return };
         if self.slots[s].as_ref().expect("row map").held.is_some() {
-            // A held card goes where the pointer is.
             self.hold(row, pose, out);
             return;
         }
         let pose = self.sanitize_pose(pose);
         let h = self.slots[s].as_ref().expect("row map").handle;
-        // The cards around where it was warm as well as those around where it goes.
         self.restart_graphs_of(row, Restart::Moved);
         self.eng.set_pose(h, &pose, true);
         self.eng.set_linvel(h, [0.0; 3], true);
@@ -1369,14 +1568,20 @@ impl World {
                 }
             }
             None => {
-                b.held = Some(Held { target: t, target_tick: tick, prev_target: pose.pos, prev_tick: tick, pickup: pose, pickup_inside: b.inside.clone() });
+                b.held = Some(Held {
+                    target: t,
+                    target_tick: tick,
+                    prev_target: pose.pos,
+                    prev_tick: tick,
+                    pickup: pose,
+                    pickup_inside: b.inside.clone(),
+                });
                 self.eng.set_motion(h, Motion::Kinematic);
                 sorted_insert(&mut self.held, row);
                 self.mark_changed(row);
             }
         }
         if !self.settings.physics {
-            // No stepping: the body is where the Stage puts the card; membership follows it.
             let mut p = self.pose(row).expect("row map");
             p.pos = t;
             self.eng.set_pose(h, &p, false);
@@ -1390,39 +1595,51 @@ impl World {
         let b = self.slots[s].as_ref().expect("row map");
         let Some(held) = b.held.clone() else { return };
         let (h, m, dynamic) = (b.handle, b.motion(), b.kind == BodyKind::Dynamic);
-        // The throw: the velocity of the drag's last movement, unless the pointer had stopped.
-        let v = vel.map(|v| v.map(|x| finite_or(x, 0.0))).unwrap_or_else(|| {
-            if self.tick.saturating_sub(held.target_tick) > THROW_STALE_TICKS || held.target_tick == held.prev_tick {
-                [0.0; 3]
-            } else {
-                let dt = (held.target_tick - held.prev_tick) as f64 * DT;
-                [0, 1, 2].map(|k| (held.target[k] - held.prev_target[k]) / dt)
-            }
-        });
+        let v = vel
+            .map(|v| v.map(|x| finite_or(x, 0.0)))
+            .unwrap_or_else(|| {
+                if self.tick.saturating_sub(held.target_tick) > THROW_STALE_TICKS
+                    || held.target_tick == held.prev_tick
+                {
+                    [0.0; 3]
+                } else {
+                    let dt = (held.target_tick - held.prev_tick) as f64 * DT;
+                    [0, 1, 2].map(|k| (held.target[k] - held.prev_target[k]) / dt)
+                }
+            });
         let speed = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        let v = if speed > self.settings.max_drag_speed { v.map(|x| x * self.settings.max_drag_speed / speed) } else { v };
+        let v = if speed > self.settings.max_drag_speed {
+            v.map(|x| x * self.settings.max_drag_speed / speed)
+        } else {
+            v
+        };
         let spatial = self.settings.spatial;
         self.eng.set_motion(h, m);
         if cancel {
             self.eng.set_pose(h, &held.pickup, true);
             self.eng.set_linvel(h, [0.0; 3], true);
         } else if dynamic {
-            self.eng.set_linvel(h, [v[0], v[1], if spatial { v[2] } else { 0.0 }], true);
+            self.eng
+                .set_linvel(h, [v[0], v[1], if spatial { v[2] } else { 0.0 }], true);
         }
         if dynamic {
             self.eng.stop_turning(h);
         }
-        // Geometry first, while the card still counts as where it was picked up.
         self.update_membership(s, false, out);
         let b = self.slots[s].as_mut().expect("row map");
         b.held = None;
         let (record, inside) = (b.record, b.inside.clone());
         sorted_remove(&mut self.held, row);
-        // The settled change, once, on release (R43).
         let (mut entered, mut left) = (Vec::new(), Vec::new());
         diff_sorted(&held.pickup_inside, &inside, &mut entered, &mut left);
         if !cancel && (!entered.is_empty() || !left.is_empty()) {
-            out.stage.push(DynEvent::Area(AreaChange { tick: self.tick, row, left: left.clone().into(), entered: entered.clone().into(), held: false }));
+            out.stage.push(DynEvent::Area(AreaChange {
+                tick: self.tick,
+                row,
+                left: left.clone().into(),
+                entered: entered.clone().into(),
+                held: false,
+            }));
         }
         if let Some(rec) = record {
             let (rec_left, rec_entered) = self.apply_record_diff(rec, &held.pickup_inside, &inside);
@@ -1435,7 +1652,11 @@ impl World {
     }
 
     fn set_area(&mut self, id: AreaId, spec: AreaSpec, out: &mut Outbox) {
-        let old_reach: Vec<Row> = self.areas.get(id).map(|a| a.reach_members.clone()).unwrap_or_default();
+        let old_reach: Vec<Row> = self
+            .areas
+            .get(id)
+            .map(|a| a.reach_members.clone())
+            .unwrap_or_default();
         let graph = spec.graph;
         let old = self.areas.upsert(id, spec);
         let moved = old.as_ref().is_none_or(|o| {
@@ -1465,9 +1686,12 @@ impl World {
             }
             (None, None) => {}
         }
-        // Membership changes caused by the Area itself are not crossings (DECISIONS.md D-12).
         self.reevaluate_all(out);
-        let new_reach: Vec<Row> = self.areas.get(id).map(|a| a.reach_members.clone()).unwrap_or_default();
+        let new_reach: Vec<Row> = self
+            .areas
+            .get(id)
+            .map(|a| a.reach_members.clone())
+            .unwrap_or_default();
         self.wake_rows(old_reach.into_iter().chain(new_reach));
     }
 
@@ -1477,7 +1701,9 @@ impl World {
             self.eligible_inside.retain(|e| e.0 != id);
             return;
         }
-        let Some(old) = self.areas.remove(id) else { return };
+        let Some(old) = self.areas.remove(id) else {
+            return;
+        };
         if let Some(g) = self.graph_index(id) {
             self.graphs.remove(g);
         }
@@ -1499,12 +1725,14 @@ impl World {
     }
 
     fn set_links(&mut self, links: &[(Row, Row)]) {
-        let mut v: Vec<(Row, Row)> = links.iter().filter(|l| l.0 != l.1).map(|&(a, b)| (a.min(b), a.max(b))).collect();
+        let mut v: Vec<(Row, Row)> = links
+            .iter()
+            .filter(|l| l.0 != l.1)
+            .map(|&(a, b)| (a.min(b), a.max(b)))
+            .collect();
         v.sort_unstable();
         v.dedup();
         if v != self.links {
-            // A batch still settling lays its cards out with the links too: the Stage sends a
-            // batch's links right after the batch (D-46).
             for b in &mut self.batches {
                 b.world.drop_prelayout();
                 b.world.set_links(&v);
@@ -1518,19 +1746,33 @@ impl World {
         let lines = match self.body(row) {
             Some(b) => {
                 let p = self.eng.translation(b.handle);
-                self.areas.explain(&b.who(), p, self.settings.spatial, self.settings.rules_paused)
+                self.areas.explain(
+                    &b.who(),
+                    p,
+                    self.settings.spatial,
+                    self.settings.rules_paused,
+                )
             }
             None => Vec::new(),
         };
-        out.content.push(DynContentEvent::Influence { row, query, lines: lines.into() });
+        out.content.push(DynContentEvent::Influence {
+            row,
+            query,
+            lines: lines.into(),
+        });
     }
 
     fn settle_batch(&mut self, batch: BatchId, bodies: Vec<(Row, BodySpec)>, ticks: u32) {
         if self.batches.iter().any(|b| b.id == batch) {
             return;
         }
-        let mut w = World::new(self.id, WorldSettings { physics: true, ..self.settings.clone() });
-        // Before any body: the engine is rebuilt empty if the tuning asks for another.
+        let mut w = World::new(
+            self.id,
+            WorldSettings {
+                physics: true,
+                ..self.settings.clone()
+            },
+        );
         w.set_tuning(self.tuning);
         let mut sink = Outbox::default();
         for a in &self.areas.list {
@@ -1540,11 +1782,18 @@ impl World {
                 w.graphs.insert(i, Graph::new(a.id, s));
             }
         }
-        // The world's other bodies hold still: obstacles the batch collides with and sorts among.
         for row in self.rows() {
             let b = self.body(row).expect("row map");
             let pose = self.eng.pose(b.handle, 1.0);
-            let spec = BodySpec { pose, size: b.size, kind: b.kind, group: b.group, record: b.record, source: b.source, flags: b.flags & body_flags::PUBLIC };
+            let spec = BodySpec {
+                pose,
+                size: b.size,
+                kind: b.kind,
+                group: b.group,
+                record: b.record,
+                source: b.source,
+                flags: b.flags & body_flags::PUBLIC,
+            };
             w.add_body(row, spec, FROZEN, &mut sink);
         }
         w.links = self.links.clone();
@@ -1552,12 +1801,7 @@ impl World {
         for (row, spec) in &bodies {
             w.add_body(*row, spec.clone(), 0, &mut sink);
         }
-        // The cards are to appear at rest: a layout cools within the batch's steps (an anneal
-        // fitted to them), so the batch ends cold and joining moves nothing.
         w.anneal = true;
-        // A graph's cards are first laid out on positions alone (D-45, D-46): that is the
-        // layout's settle, so the physical steps that follow run without it (heat 0) and only
-        // part contacts and carry other Areas' forces.
         let prelayout = !w.graphs.is_empty() && self.tuning.prelayout_iterations > 0;
         w.anneal_heat = if prelayout { 0.0 } else { 1.0 };
         let ticks = ticks.clamp(1, MAX_BATCH_TICKS);
@@ -1567,19 +1811,35 @@ impl World {
                 g.settings.cooling = g.settings.cooling.max(fitted);
             }
         }
-        let report = BatchReport { cards: bodies.len(), ..BatchReport::default() };
-        self.batches.push(Batch { id: batch, world: Box::new(w), specs: bodies, ticks_left: ticks, prelayout, still: 0, settled: false, report });
+        let report = BatchReport {
+            cards: bodies.len(),
+            ..BatchReport::default()
+        };
+        self.batches.push(Batch {
+            id: batch,
+            world: Box::new(w),
+            specs: bodies,
+            ticks_left: ticks,
+            prelayout,
+            still: 0,
+            settled: false,
+            report,
+        });
     }
 
     /// A row waiting in a batch, if any: the batch's index.
     fn batch_of(&self, row: Row) -> Option<usize> {
-        self.batches.iter().position(|b| b.specs.iter().any(|(r, _)| *r == row))
+        self.batches
+            .iter()
+            .position(|b| b.specs.iter().any(|(r, _)| *r == row))
     }
 
     /// A command for a row still in a batch reaches the batch: its size, or its removal. The
     /// batch's anneal goes on (a change inside it is not a restart: the batch is one).
     fn batch_command(&mut self, row: Row, size: Option<[f64; 2]>) -> bool {
-        let Some(i) = self.batch_of(row) else { return false };
+        let Some(i) = self.batch_of(row) else {
+            return false;
+        };
         let b = &mut self.batches[i];
         match size {
             Some(size) => {
@@ -1587,15 +1847,12 @@ impl World {
                     spec.1.size = size;
                 }
                 b.world.resize(row, size);
-                // A pre-layout under way takes the new box and goes on (D-46): Content's
-                // natural sizes may arrive one by one while the batch settles.
                 let half = size.map(|v| finite_or(v, 1.0).clamp(1.0, 100_000.0) * 0.5);
                 for p in b.world.pre.iter_mut().flatten() {
                     p.resize(row, half);
                 }
             }
             None => {
-                // A pre-layout under way starts again from where its cards are (D-46).
                 b.world.drop_prelayout();
                 b.specs.retain(|(r, _)| *r != row);
                 b.world.remove_body(row);
@@ -1614,8 +1871,6 @@ impl World {
             if b.finished() {
                 continue;
             }
-            // The pre-layout first (D-45): two of its iterations for a step of the budget, each
-            // being at most a force pass, about half a step's work.
             budget -= b.advance(budget, &mut sink);
             if b.finished() {
                 done.push(b.id);
@@ -1628,7 +1883,9 @@ impl World {
     }
 
     fn apply_batch(&mut self, batch: BatchId, out: &mut Outbox) {
-        let Some(i) = self.batches.iter().position(|b| b.id == batch) else { return };
+        let Some(i) = self.batches.iter().position(|b| b.id == batch) else {
+            return;
+        };
         let mut b = self.batches.remove(i);
         let mut sink = Outbox::default();
         while !b.finished() {
@@ -1637,11 +1894,13 @@ impl World {
         let mut rows = Vec::with_capacity(b.specs.len());
         for (row, mut spec) in b.specs {
             if let Some(p) = b.world.pose(row) {
-                spec.pose = Pose { pos: p.pos, rot: p.rot, scale: 1.0 };
+                spec.pose = Pose {
+                    pos: p.pos,
+                    rot: p.rot,
+                    scale: 1.0,
+                };
             }
             self.add_body(row, spec, 0, out);
-            // Settled: nothing about them moves, so they join asleep and the world rests at once
-            // instead of after half a second of stillness (D-46).
             if b.settled
                 && let Some(body) = self.body(row)
                 && body.kind == BodyKind::Dynamic
@@ -1662,21 +1921,34 @@ impl World {
                 None => joined.heats.push((area, heat)),
             }
         }
-        out.stage.push(DynEvent::Placed { batch, rows: rows.into() });
-        out.content.push(DynContentEvent::BatchPlaced { world: self.id, batch });
+        out.stage.push(DynEvent::Placed {
+            batch,
+            rows: rows.into(),
+        });
+        out.content.push(DynContentEvent::BatchPlaced {
+            world: self.id,
+            batch,
+        });
     }
 
     fn cancel_batch(&mut self, batch: BatchId, out: &mut Outbox) {
         if let Some(i) = self.batches.iter().position(|b| b.id == batch) {
             self.batches.remove(i);
-            out.content.push(DynContentEvent::BatchCancelled { world: self.id, batch });
+            out.content.push(DynContentEvent::BatchCancelled {
+                world: self.id,
+                batch,
+            });
         }
     }
 
     fn receipt(&mut self, record: RecordKey, accepted: bool, out: &mut Outbox) {
         let refused = self.trig.completed(record, accepted);
         if !refused.is_empty() {
-            out.content.push(DynContentEvent::Suspended { world: self.id, areas: refused.into(), conflict: lince_wire::Conflict::Refused });
+            out.content.push(DynContentEvent::Suspended {
+                world: self.id,
+                areas: refused.into(),
+                conflict: lince_wire::Conflict::Refused,
+            });
         }
         let settings = self.trigger_settings();
         for mv in self.trig.take_ready(&settings) {
@@ -1686,10 +1958,17 @@ impl World {
 
     fn resume(&mut self, area: AreaId, out: &mut Outbox) {
         self.trig.resume(area);
-        let was_paused = self.areas.get_mut(area).is_some_and(|a| std::mem::replace(&mut a.paused, false));
+        let was_paused = self
+            .areas
+            .get_mut(area)
+            .is_some_and(|a| std::mem::replace(&mut a.paused, false));
         if was_paused {
             self.reevaluate_all(out);
-            let reach: Vec<Row> = self.areas.get(area).map(|a| a.reach_members.clone()).unwrap_or_default();
+            let reach: Vec<Row> = self
+                .areas
+                .get(area)
+                .map(|a| a.reach_members.clone())
+                .unwrap_or_default();
             self.wake_rows(reach.into_iter());
         }
     }
@@ -1704,8 +1983,6 @@ impl World {
             }
         }
     }
-
-    // ── membership, Records, triggers, scale ─────────────────────────────────────────────────
 
     fn record_add(&mut self, rec: RecordKey, area: AreaId) -> bool {
         let v = self.record_areas.entry(rec).or_default();
@@ -1722,8 +1999,12 @@ impl World {
     }
 
     fn record_sub(&mut self, rec: RecordKey, area: AreaId) -> bool {
-        let Some(v) = self.record_areas.get_mut(&rec) else { return false };
-        let Ok(i) = v.binary_search_by_key(&area, |e| e.0) else { return false };
+        let Some(v) = self.record_areas.get_mut(&rec) else {
+            return false;
+        };
+        let Ok(i) = v.binary_search_by_key(&area, |e| e.0) else {
+            return false;
+        };
         v[i].1 -= 1;
         if v[i].1 > 0 {
             return false;
@@ -1737,24 +2018,55 @@ impl World {
 
     /// Moves a Record's counts from one card membership to another. Returns the Areas the
     /// Record as a whole left and entered.
-    fn apply_record_diff(&mut self, rec: RecordKey, before: &[AreaId], after: &[AreaId]) -> (Vec<AreaId>, Vec<AreaId>) {
+    fn apply_record_diff(
+        &mut self,
+        rec: RecordKey,
+        before: &[AreaId],
+        after: &[AreaId],
+    ) -> (Vec<AreaId>, Vec<AreaId>) {
         let (mut entered, mut left) = (Vec::new(), Vec::new());
         diff_sorted(before, after, &mut entered, &mut left);
-        let rec_left: Vec<AreaId> = left.into_iter().filter(|&a| self.record_sub(rec, a)).collect();
-        let rec_entered: Vec<AreaId> = entered.into_iter().filter(|&a| self.record_add(rec, a)).collect();
+        let rec_left: Vec<AreaId> = left
+            .into_iter()
+            .filter(|&a| self.record_sub(rec, a))
+            .collect();
+        let rec_entered: Vec<AreaId> = entered
+            .into_iter()
+            .filter(|&a| self.record_add(rec, a))
+            .collect();
         (rec_left, rec_entered)
     }
 
     /// A Record left and entered Areas in one move: the triggers decide (R41–R43).
-    fn record_moved(&mut self, rec: RecordKey, row: Row, left: Vec<AreaId>, entered: Vec<AreaId>, released: bool, out: &mut Outbox) {
+    fn record_moved(
+        &mut self,
+        rec: RecordKey,
+        row: Row,
+        left: Vec<AreaId>,
+        entered: Vec<AreaId>,
+        released: bool,
+        out: &mut Outbox,
+    ) {
         for &a in &entered {
-            let ok = self.rules.get(&a).and_then(|r| r.filter.as_ref()).is_none_or(|f| f.contains(rec));
+            let ok = self
+                .rules
+                .get(&a)
+                .and_then(|r| r.filter.as_ref())
+                .is_none_or(|f| f.contains(rec));
             if ok {
                 self.eligible_inside.insert((a, rec));
             }
         }
         if !self.rules.is_empty() {
-            let mv = RecordMove { tick: self.tick, record: rec, row, left: left.clone(), entered, inside: self.record_inside(rec), released };
+            let mv = RecordMove {
+                tick: self.tick,
+                record: rec,
+                row,
+                left: left.clone(),
+                entered,
+                inside: self.record_inside(rec),
+                released,
+            };
             self.decide_and_emit(mv, out);
         }
         for &a in &left {
@@ -1765,46 +2077,94 @@ impl World {
     fn planar_drop(&mut self, drop: lince_wire::dynamics::PlanarDrop, out: &mut Outbox) {
         let source = drop.source.0;
         let destination = drop.destination.0;
-        if source == destination || (drop.planes.is_none() && self.settings.spatial) || self.settings.rules_paused
-            || self.slot_of(drop.row).is_some() || !self.record_inside(drop.record).is_empty() {
+        if source == destination
+            || (drop.planes.is_none() && self.settings.spatial)
+            || self.settings.rules_paused
+            || self.slot_of(drop.row).is_some()
+            || !self.record_inside(drop.record).is_empty()
+        {
             return;
         }
-        for (index, (id, spec, rules)) in [&drop.source, &drop.destination].into_iter().enumerate() {
+        for (index, (id, spec, rules)) in [&drop.source, &drop.destination].into_iter().enumerate()
+        {
             let area = match drop.planes {
-                Some(faces) if faces[index].oriented => self.card_planes.get(id).filter(|(f, _)| *f == faces[index].frame).map(|(_, a)| a),
-                Some(faces) if !drop.flat_faces.iter().any(|(a, f, s)| a == id && *f == faces[index].frame && s == spec) => return,
+                Some(faces) if faces[index].oriented => self
+                    .card_planes
+                    .get(id)
+                    .filter(|(f, _)| *f == faces[index].frame)
+                    .map(|(_, a)| a),
+                Some(faces)
+                    if !drop
+                        .flat_faces
+                        .iter()
+                        .any(|(a, f, s)| a == id && *f == faces[index].frame && s == spec) =>
+                {
+                    return;
+                }
                 _ => self.areas.get(*id),
             };
             if area.is_none_or(|a| !a.is_active() || a.spec != *spec)
                 || self.rules.get(id) != rules.as_ref()
-                || rules.as_ref().is_some_and(|r| !r.enabled || r.filter.as_ref().is_some_and(|f| !f.contains(drop.record)))
-                || self.trig.paused(*id).is_some() || self.trig.suspended(*id).is_some() {
+                || rules.as_ref().is_some_and(|r| {
+                    !r.enabled || r.filter.as_ref().is_some_and(|f| !f.contains(drop.record))
+                })
+                || self.trig.paused(*id).is_some()
+                || self.trig.suspended(*id).is_some()
+            {
                 return;
             }
         }
-        if drop.flat_faces.iter().any(|(id, frame, spec)|
-            frame.is_rotated() || frame.pos[2] != 0. || self.areas.get(*id).is_none_or(|a| a.spec != *spec)) { return; }
-        // A crossing through an unrelated armed Area needs the full body
-        // membership history. Leave those moves to Dynamics-owned placements.
-        let armed_at = |point| {
-            let mut inside = Vec::new();
-            self.areas.membership(point, drop.planes.is_some(), &mut inside, &mut Vec::new(), &mut Vec::new());
-            if drop.planes.is_some() {
-                for (id, frame, _) in &drop.flat_faces {
-                    inside.retain(|a| a != id);
-                    if self.areas.get(*id).is_some_and(|a| a.is_active() && a.contains_flat_card_point(*frame, point)) {
-                        inside.push(*id);
+        if drop.flat_faces.iter().any(|(id, frame, spec)| {
+            frame.is_rotated()
+                || frame.pos[2] != 0.
+                || self.areas.get(*id).is_none_or(|a| a.spec != *spec)
+        }) {
+            return;
+        }
+        let armed_at =
+            |point| {
+                let mut inside = Vec::new();
+                self.areas.membership(
+                    point,
+                    drop.planes.is_some(),
+                    &mut inside,
+                    &mut Vec::new(),
+                    &mut Vec::new(),
+                );
+                if drop.planes.is_some() {
+                    for (id, frame, _) in &drop.flat_faces {
+                        inside.retain(|a| a != id);
+                        if self.areas.get(*id).is_some_and(|a| {
+                            a.is_active() && a.contains_flat_card_point(*frame, point)
+                        }) {
+                            inside.push(*id);
+                        }
                     }
+                    inside.extend(self.card_planes.iter().filter_map(|(id, (pose, area))| {
+                        (area.is_active() && area.contains_card_point(*pose, point)).then_some(*id)
+                    }));
                 }
-                inside.extend(self.card_planes.iter().filter_map(|(id, (pose, area))|
-                    (area.is_active() && area.contains_card_point(*pose, point)).then_some(*id)));
-            }
-            inside.retain(|id| *id == source || *id == destination || self.rules.get(id).is_some_and(|r| r.enabled && (r.entry.is_some() || r.leaving.is_some())));
-            inside
+                inside.retain(|id| {
+                    *id == source
+                        || *id == destination
+                        || self.rules.get(id).is_some_and(|r| {
+                            r.enabled && (r.entry.is_some() || r.leaving.is_some())
+                        })
+                });
+                inside
+            };
+        if armed_at(drop.from) != [source] || armed_at(drop.to) != [destination] {
+            return;
+        }
+        let mv = RecordMove {
+            tick: self.tick,
+            record: drop.record,
+            row: drop.row,
+            left: vec![source],
+            entered: vec![destination],
+            inside: vec![destination],
+            released: true,
         };
-        if armed_at(drop.from) != [source] || armed_at(drop.to) != [destination] { return; }
-        let mv = RecordMove { tick: self.tick, record: drop.record, row: drop.row, left: vec![source],
-            entered: vec![destination], inside: vec![destination], released: true };
         self.emit_move(mv, Some(drop.press), out);
     }
 
@@ -1814,23 +2174,48 @@ impl World {
 
     fn emit_move(&mut self, mv: RecordMove, press: Option<u64>, out: &mut Outbox) {
         let settings = self.trigger_settings();
-        let d = decide(&self.trig, &mv, &Book { rules: &self.rules, eligible_inside: &self.eligible_inside }, &settings);
-        // Replaying a deferred layout drop would lose the live release scope.
-        if press.is_some() && matches!(d, Decision::Defer) { return; }
+        let d = decide(
+            &self.trig,
+            &mv,
+            &Book {
+                rules: &self.rules,
+                eligible_inside: &self.eligible_inside,
+            },
+            &settings,
+        );
+        if press.is_some() && matches!(d, Decision::Defer) {
+            return;
+        }
         self.trig.commit(&mv, &d, &settings);
         match d {
             Decision::Write(change) => out.content.push(match press {
-                Some(press) => DynContentEvent::PlanarWrite { world: self.id, press, change },
-                None => DynContentEvent::Write { world: self.id, tick: mv.tick, row: mv.row, change },
+                Some(press) => DynContentEvent::PlanarWrite {
+                    world: self.id,
+                    press,
+                    change,
+                },
+                None => DynContentEvent::Write {
+                    world: self.id,
+                    tick: mv.tick,
+                    row: mv.row,
+                    change,
+                },
             }),
-            Decision::Suspend { areas, conflict } => out.content.push(DynContentEvent::Suspended { world: self.id, areas: areas.into(), conflict }),
+            Decision::Suspend { areas, conflict } => out.content.push(DynContentEvent::Suspended {
+                world: self.id,
+                areas: areas.into(),
+                conflict,
+            }),
             Decision::Pause { area, reason } => {
-                // A paused Area's forces stop too: the cycle ends (R42).
                 if let Some(a) = self.areas.get_mut(area) {
                     a.paused = true;
                 }
                 self.reevaluate_all(out);
-                out.content.push(DynContentEvent::Paused { world: self.id, area, reason });
+                out.content.push(DynContentEvent::Paused {
+                    world: self.id,
+                    area,
+                    reason,
+                });
             }
             Decision::Defer | Decision::Nothing => {}
         }
@@ -1853,22 +2238,40 @@ impl World {
             inside.clear();
             reach.clear();
         } else {
-            self.areas.membership(p, spatial, &mut inside, &mut reach, &mut self.scr.cand);
+            self.areas
+                .membership(p, spatial, &mut inside, &mut reach, &mut self.scr.cand);
         }
         let b = self.slots[slot].as_ref().expect("slot");
         let inside_changed = inside != b.inside;
         let reach_changed = reach != b.reach;
 
         if inside_changed {
-            let (mut entered, mut left) = (std::mem::take(&mut self.scr.entered), std::mem::take(&mut self.scr.left));
+            let (mut entered, mut left) = (
+                std::mem::take(&mut self.scr.entered),
+                std::mem::take(&mut self.scr.left),
+            );
             diff_sorted(&b.inside, &inside, &mut entered, &mut left);
             let (held, record) = (b.held.is_some(), b.record);
             if emit {
-                out.stage.push(DynEvent::Area(AreaChange { tick: self.tick, row, left: left.as_slice().into(), entered: entered.as_slice().into(), held }));
+                out.stage.push(DynEvent::Area(AreaChange {
+                    tick: self.tick,
+                    row,
+                    left: left.as_slice().into(),
+                    entered: entered.as_slice().into(),
+                    held,
+                }));
             }
             if !held && let Some(rec) = record {
-                let rec_left: Vec<AreaId> = left.iter().copied().filter(|&a| self.record_sub(rec, a)).collect();
-                let rec_entered: Vec<AreaId> = entered.iter().copied().filter(|&a| self.record_add(rec, a)).collect();
+                let rec_left: Vec<AreaId> = left
+                    .iter()
+                    .copied()
+                    .filter(|&a| self.record_sub(rec, a))
+                    .collect();
+                let rec_entered: Vec<AreaId> = entered
+                    .iter()
+                    .copied()
+                    .filter(|&a| self.record_add(rec, a))
+                    .collect();
                 if emit && (!rec_left.is_empty() || !rec_entered.is_empty()) {
                     self.record_moved(rec, row, rec_left, rec_entered, false, out);
                 }
@@ -1877,13 +2280,15 @@ impl World {
             self.scr.left = left;
             let b = self.slots[slot].as_mut().expect("slot");
             std::mem::swap(&mut b.inside, &mut inside);
-            // Shields depend on what the body is inside: the rows and layouts around it may change.
             let around = b.reach.clone();
             self.mark_dirty_around(&around);
             self.update_scale(slot, out);
         }
         if reach_changed {
-            let (mut entered, mut left) = (std::mem::take(&mut self.scr.entered), std::mem::take(&mut self.scr.left));
+            let (mut entered, mut left) = (
+                std::mem::take(&mut self.scr.entered),
+                std::mem::take(&mut self.scr.left),
+            );
             let b = self.slots[slot].as_ref().expect("slot");
             diff_sorted(&b.reach, &reach, &mut entered, &mut left);
             for &a in &left {
@@ -1916,7 +2321,10 @@ impl World {
         }
         let (row, reach) = (b.row, b.reach.clone());
         self.slots[slot].as_mut().expect("slot").scale = s;
-        out.stage.push(DynEvent::Scale { row, scale: s as f32 });
+        out.stage.push(DynEvent::Scale {
+            row,
+            scale: s as f32,
+        });
         self.schedule_resize(row);
         self.mark_changed(row);
         self.mark_dirty_around(&reach);
@@ -1976,8 +2384,6 @@ impl World {
         }
     }
 
-    // ── layouts and sorted rows ──────────────────────────────────────────────────────────────
-
     /// Layout memberships brought up to date before a restart: members that joined in this
     /// tick (a batch's cards, a body added) are not listed until a refresh, and a restart then
     /// would miss them — a resize in the tick its card joined warmed nothing.
@@ -2007,18 +2413,24 @@ impl World {
             return;
         }
         let gr = &self.graphs[g];
-        let Some(bk) = self.body(gr.members[k]) else { return };
+        let Some(bk) = self.body(gr.members[k]) else {
+            return;
+        };
         let (pk, hk) = (self.eng.translation(bk.handle), bk.half());
-        // A card that changed size holds the cards around it warm until it has grown, and then
-        // for the hold (D-40).
-        let growth = (hk[0] - bk.grown[0]).max(hk[1] - bk.grown[1]).max(0.0) / self.tuning.grow_speed;
-        let hold = if cause.holds() { self.tuning.size_hold + growth } else { 0.0 };
+        let growth =
+            (hk[0] - bk.grown[0]).max(hk[1] - bk.grown[1]).max(0.0) / self.tuning.grow_speed;
+        let hold = if cause.holds() {
+            self.tuning.size_hold + growth
+        } else {
+            0.0
+        };
         let clearance = gr.settings.clearance;
         let mut warm = Vec::new();
         for (j, &row) in gr.members.iter().enumerate() {
             let Some(b) = self.body(row) else { continue };
             let (p, h) = (self.eng.translation(b.handle), b.half());
-            let reach = crate::graph::REPULSION_REACH * ((hk[0] + h[0]).max(hk[1] + h[1]) + clearance);
+            let reach =
+                crate::graph::REPULSION_REACH * ((hk[0] + h[0]).max(hk[1] + h[1]) + clearance);
             let (dx, dy) = (p[0] - pk[0], p[1] - pk[1]);
             if j == k || dx * dx + dy * dy < reach * reach {
                 warm.push(j);
@@ -2031,7 +2443,11 @@ impl World {
                 warm.push(i as usize);
             }
         }
-        let wake: Vec<BodyHandle> = warm.iter().filter(|&&j| self.graphs[g].heat[j] <= 0.0).filter_map(|&j| self.body(self.graphs[g].members[j]).map(|b| b.handle)).collect();
+        let wake: Vec<BodyHandle> = warm
+            .iter()
+            .filter(|&&j| self.graphs[g].heat[j] <= 0.0)
+            .filter_map(|&j| self.body(self.graphs[g].members[j]).map(|b| b.handle))
+            .collect();
         self.graphs[g].restart_members(&warm, hold);
         self.restarts[cause as usize] += 1;
         for h in wake {
@@ -2040,7 +2456,11 @@ impl World {
     }
 
     fn wake_graph(&mut self, g: usize) {
-        let hs: Vec<BodyHandle> = self.graphs[g].members.iter().filter_map(|&r| self.body(r).map(|b| b.handle)).collect();
+        let hs: Vec<BodyHandle> = self.graphs[g]
+            .members
+            .iter()
+            .filter_map(|&r| self.body(r).map(|b| b.handle))
+            .collect();
         for h in hs {
             self.eng.wake(h);
         }
@@ -2063,7 +2483,9 @@ impl World {
 
     fn is_layout_member(&self, ai: usize, row: Row) -> bool {
         let a = &self.areas.list[ai];
-        let Some(b) = self.body(row) else { return false };
+        let Some(b) = self.body(row) else {
+            return false;
+        };
         if b.exempt() || b.flags & body_flags::NOT_IN_LAYOUT != 0 {
             return false;
         }
@@ -2096,17 +2518,30 @@ impl World {
             if !self.graphs[g].dirty && !links_changed && joined.is_none() {
                 continue;
             }
-            let Some(ai) = self.areas.index(self.graphs[g].area) else { continue };
-            let members: Vec<Row> = self.areas.list[ai].reach_members.iter().copied().filter(|&r| self.is_layout_member(ai, r)).collect();
-            // Members that only arrived from a settled batch, with the links among them, are the
-            // batch's own restart, already run: the layout goes on at the heat the batch ended at.
-            let from_batch = joined.as_ref().filter(|j| only_added_from(&self.graphs[g].members, &members, &j.rows)).map(|j| j.heats.iter().find(|e| e.0 == self.graphs[g].area).map_or(0.0, |e| e.1));
+            let Some(ai) = self.areas.index(self.graphs[g].area) else {
+                continue;
+            };
+            let members: Vec<Row> = self.areas.list[ai]
+                .reach_members
+                .iter()
+                .copied()
+                .filter(|&r| self.is_layout_member(ai, r))
+                .collect();
+            let from_batch = joined
+                .as_ref()
+                .filter(|j| only_added_from(&self.graphs[g].members, &members, &j.rows))
+                .map(|j| {
+                    j.heats
+                        .iter()
+                        .find(|e| e.0 == self.graphs[g].area)
+                        .map_or(0.0, |e| e.1)
+                });
             let had_members = !self.graphs[g].members.is_empty();
             let joined_or_left = self.graphs[g].set_members(members);
-            let relinked = (joined_or_left || links_changed) && self.graphs[g].rebuild_links(&self.links);
+            let relinked =
+                (joined_or_left || links_changed) && self.graphs[g].rebuild_links(&self.links);
             match from_batch {
                 Some(heat) if joined_or_left => {
-                    // The batch's cards come at the heat the batch ended at; the others keep theirs.
                     let cold = !self.graphs[g].is_warm();
                     let rows = &joined.as_ref().expect("from a batch").rows;
                     let gr = &mut self.graphs[g];
@@ -2121,9 +2556,17 @@ impl World {
                         self.wake_graph(g);
                     }
                 }
-                // A batch's scratch world: the cards' first arrival starts its anneal.
-                _ if self.anneal && joined_or_left && !had_members => self.graphs[g].restart_at(self.anneal_heat),
-                _ if joined_or_left || relinked => self.restart_graph(g, if joined_or_left { Restart::Members } else { Restart::Links }),
+                _ if self.anneal && joined_or_left && !had_members => {
+                    self.graphs[g].restart_at(self.anneal_heat)
+                }
+                _ if joined_or_left || relinked => self.restart_graph(
+                    g,
+                    if joined_or_left {
+                        Restart::Members
+                    } else {
+                        Restart::Links
+                    },
+                ),
                 _ => {}
             }
         }
@@ -2141,7 +2584,9 @@ impl World {
                     continue;
                 }
                 let who = b.who();
-                if !affects(a, &who, Effect::Sort) || self.areas.shield_of(ai, &who, false).is_some() {
+                if !affects(a, &who, Effect::Sort)
+                    || self.areas.shield_of(ai, &who, false).is_some()
+                {
                     continue;
                 }
                 let key = match (&a.spec.selector, b.record) {
@@ -2149,20 +2594,25 @@ impl World {
                     (None, Some(r)) => (0, r, row),
                     (_, None) => (1, 0, row),
                 };
-                items.push(SortItem { row, key, len: a.length_along_axis(b.half(), axis) });
+                items.push(SortItem {
+                    row,
+                    key,
+                    len: a.length_along_axis(b.half(), axis),
+                });
             }
         }
         let before = std::mem::take(&mut self.areas.list[ai].sort_places);
         self.areas.list[ai].set_sort_places(&mut items);
         if before != self.areas.list[ai].sort_places {
-            // Places moved: the items go to their new places.
-            let rows: Vec<Row> = self.areas.list[ai].sort_places.iter().map(|e| e.0).collect();
+            let rows: Vec<Row> = self.areas.list[ai]
+                .sort_places
+                .iter()
+                .map(|e| e.0)
+                .collect();
             self.wake_rows(rows.into_iter());
         }
         self.scr.sort_items = items;
     }
-
-    // ── the step ─────────────────────────────────────────────────────────────────────────────
 
     /// One iteration of a batch's pre-layout (D-45, D-46): of each graph layout's [`Prelayout`],
     /// made from the members when first needed — the batch's cards movable, the world's frozen
@@ -2177,22 +2627,39 @@ impl World {
         let heat = self.tuning.prelayout_heat.clamp(HEAT_FLOOR, 1.0);
         let mut all_done = true;
         for gi in 0..self.graphs.len() {
-            let Some(target) = self.areas.get(self.graphs[gi].area).map(|a| a.target()) else { continue };
+            let Some(target) = self.areas.get(self.graphs[gi].area).map(|a| a.target()) else {
+                continue;
+            };
             if self.graphs[gi].members.is_empty() {
                 continue;
             }
             if self.pre[gi].is_none() {
                 let g = &self.graphs[gi];
                 let n = g.members.len();
-                let (mut pos, mut half, mut movable) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+                let (mut pos, mut half, mut movable) = (
+                    Vec::with_capacity(n),
+                    Vec::with_capacity(n),
+                    Vec::with_capacity(n),
+                );
                 for &row in &g.members {
                     let b = self.body(row).expect("layout member");
                     let t = self.eng.translation(b.handle);
                     pos.push([t[0] - target[0], t[1] - target[1]]);
                     half.push(b.half());
-                    movable.push(b.flags & FROZEN == 0 && b.kind == BodyKind::Dynamic && b.held.is_none());
+                    movable.push(
+                        b.flags & FROZEN == 0 && b.kind == BodyKind::Dynamic && b.held.is_none(),
+                    );
                 }
-                self.pre[gi] = Some(Prelayout::new(g.members.clone(), pos, half, movable, g.links.clone(), g.settings.clearance, self.tuning.prelayout_iterations, self.tuning.prelayout_coarse_work));
+                self.pre[gi] = Some(Prelayout::new(
+                    g.members.clone(),
+                    pos,
+                    half,
+                    movable,
+                    g.links.clone(),
+                    g.settings.clearance,
+                    self.tuning.prelayout_iterations,
+                    self.tuning.prelayout_coarse_work,
+                ));
             }
             let settings = self.graphs[gi].settings;
             let p = self.pre[gi].as_mut().expect("made above");
@@ -2216,12 +2683,16 @@ impl World {
 
     /// The cards of layout `gi`'s pre-layout where it has put them.
     fn place_prelayout(&mut self, gi: usize, target: V2) {
-        let Some(p) = self.pre.get(gi).and_then(Option::as_ref) else { return };
+        let Some(p) = self.pre.get(gi).and_then(Option::as_ref) else {
+            return;
+        };
         for (k, &row) in p.rows().iter().enumerate() {
             if !p.movable()[k] {
                 continue;
             }
-            let Some(&s) = self.rows.get(&row) else { continue };
+            let Some(&s) = self.rows.get(&row) else {
+                continue;
+            };
             let h = self.slots[s as usize].as_ref().expect("row map").handle;
             let q = p.positions()[k];
             let mut pose = self.eng.pose(h, 1.0);
@@ -2237,7 +2708,11 @@ impl World {
     fn drop_prelayout(&mut self) {
         for gi in 0..self.pre.len() {
             if self.pre[gi].as_ref().is_some_and(|p| !p.done()) {
-                let target = self.graphs.get(gi).and_then(|g| self.areas.get(g.area)).map(|a| a.target());
+                let target = self
+                    .graphs
+                    .get(gi)
+                    .and_then(|g| self.areas.get(g.area))
+                    .map(|a| a.target());
                 if let Some(t) = target {
                     self.place_prelayout(gi, t);
                 }
@@ -2250,14 +2725,19 @@ impl World {
     /// by more than [`OVERLAP_HOLDS`] (resting contacts sit at the slop), and no layout warm (a
     /// batch's end, D-46).
     fn cards_still(&self, cards: &[(Row, BodySpec)]) -> bool {
-        if self.graphs.iter().any(|g| g.is_warm() && self.graph_running(g)) {
+        if self
+            .graphs
+            .iter()
+            .any(|g| g.is_warm() && self.graph_running(g))
+        {
             return false;
         }
         let v2 = self.settings.sleep_speed * self.settings.sleep_speed;
         cards.iter().all(|(row, _)| {
             self.body(*row).is_none_or(|b| {
                 let v = self.eng.vel(b.handle).lin.map(f64::from);
-                v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < v2 && self.eng.overlap(b.handle) <= OVERLAP_HOLDS
+                v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < v2
+                    && self.eng.overlap(b.handle) <= OVERLAP_HOLDS
             })
         })
     }
@@ -2280,7 +2760,6 @@ impl World {
         for h in self.forced.drain(..) {
             self.eng.reset_force(h);
         }
-        // The bodies the solver will move, ascending rows.
         self.eng.active(&mut self.scr.active);
         self.scr.active.sort_unstable_by_key(|e| e.0);
         self.stats.awake = self.scr.active.len() as u32;
@@ -2299,7 +2778,6 @@ impl World {
             }
         }
         self.update_damping();
-        // Moved: awake before the step, or woken during it.
         let mut moved = std::mem::take(&mut self.scr.moved);
         moved.clear();
         moved.extend(self.scr.active.iter().map(|e| e.0));
@@ -2334,14 +2812,22 @@ impl World {
         for row in rows {
             let Some(s) = self.slot_of(row) else { continue };
             let h = self.slots[s].as_ref().expect("row map").handle;
-            // In a spatial world a card growing into a neighbour must never press it as deep as
-            // the slab, or rapier parts the two across their thickness and the card grows
-            // through it (D-54): growth slows as the overlap deepens, to a fifth at three
-            // quarters of the slab.
-            let most = self.tuning.grow_speed * DT * if spatial { (1.0 - self.eng.overlap(h) / (GROW_GATE * es.slab)).clamp(0.2, 1.0) } else { 1.0 };
+            let most = self.tuning.grow_speed
+                * DT
+                * if spatial {
+                    (1.0 - self.eng.overlap(h) / (GROW_GATE * es.slab)).clamp(0.2, 1.0)
+                } else {
+                    1.0
+                };
             let b = self.slots[s].as_mut().expect("row map");
             let target = b.half();
-            let next = [0, 1].map(|k| if target[k] <= b.grown[k] { target[k] } else { (b.grown[k] + most).min(target[k]) });
+            let next = [0, 1].map(|k| {
+                if target[k] <= b.grown[k] {
+                    target[k]
+                } else {
+                    (b.grown[k] + most).min(target[k])
+                }
+            });
             let done = next == target;
             b.grown = next;
             b.resize = !done;
@@ -2384,7 +2870,9 @@ impl World {
             self.mark_overlapped(gi);
             for k in 0..self.graphs[gi].members.len() {
                 let row = self.graphs[gi].members[k];
-                let Some(&s) = self.rows.get(&row) else { continue };
+                let Some(&s) = self.rows.get(&row) else {
+                    continue;
+                };
                 let b = self.slots[s as usize].as_mut().expect("layout member");
                 let h = b.handle;
                 let sleeping = self.eng.is_sleeping(h);
@@ -2392,7 +2880,11 @@ impl World {
                     self.graphs[gi].forget_fade(k);
                 }
                 let overlapped = self.scr.overlapped[k];
-                let want = if b.held.is_some() { 0.0 } else { self.graphs[gi].fade_damping(k, self.tuning.fade_damping, overlapped) };
+                let want = if b.held.is_some() {
+                    0.0
+                } else {
+                    self.graphs[gi].fade_damping(k, self.tuning.fade_damping, overlapped)
+                };
                 if want != b.extra_damping {
                     b.extra_damping = want;
                     self.eng.set_extra_damping(&es, h, want);
@@ -2406,18 +2898,29 @@ impl World {
         let max_step = self.settings.max_drag_speed * DT;
         let spatial = self.settings.spatial;
         for &row in &self.held {
-            let Some(&s) = self.rows.get(&row) else { continue };
+            let Some(&s) = self.rows.get(&row) else {
+                continue;
+            };
             let b = self.slots[s as usize].as_ref().expect("row map");
             let Some(held) = &b.held else { continue };
             let cur = self.eng.translation(b.handle);
-            let mut d = [held.target[0] - cur[0], held.target[1] - cur[1], if spatial { held.target[2] - cur[2] } else { 0.0 }];
+            let mut d = [
+                held.target[0] - cur[0],
+                held.target[1] - cur[1],
+                if spatial {
+                    held.target[2] - cur[2]
+                } else {
+                    0.0
+                },
+            ];
             let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if l > max_step {
                 let k = max_step / l;
                 d = d.map(|v| v * k);
             }
             let h = b.handle;
-            self.eng.set_target(h, [cur[0] + d[0], cur[1] + d[1], cur[2] + d[2]]);
+            self.eng
+                .set_target(h, [cur[0] + d[0], cur[1] + d[1], cur[2] + d[2]]);
         }
     }
 
@@ -2427,7 +2930,9 @@ impl World {
         }
         for k in 0..self.scr.active.len() {
             let (row, h) = self.scr.active[k];
-            let Some(&s) = self.rows.get(&row) else { continue };
+            let Some(&s) = self.rows.get(&row) else {
+                continue;
+            };
             let b = self.slots[s as usize].as_ref().expect("row map");
             if !b.receives_area() {
                 continue;
@@ -2435,11 +2940,13 @@ impl World {
             let t = self.eng.translation(h);
             let acc = self.areas.area_acc(&b.who(), &b.reach, [t[0], t[1]], false);
             if acc != [0.0, 0.0] {
-                // An Area's pull or push never takes a card past the layout's speed cap (D-48):
-                // its strength is the user's and is not limited, but a strong Newtonian pull no
-                // longer throws cards across the canvas.
                 let v = self.eng.vel(h).lin;
-                let acc = limit_layout_acc(acc, [f64::from(v[0]), f64::from(v[1])], f64::INFINITY, self.tuning.layout_max_speed);
+                let acc = limit_layout_acc(
+                    acc,
+                    [f64::from(v[0]), f64::from(v[1])],
+                    f64::INFINITY,
+                    self.tuning.layout_max_speed,
+                );
                 if acc != [0.0, 0.0] {
                     self.eng.add_acc(h, acc, false);
                     self.forced.push(h);
@@ -2458,25 +2965,41 @@ impl World {
             if !g.is_warm() || g.members.is_empty() || !self.graph_running(g) {
                 continue;
             }
-            let Some(area) = self.areas.get(g.area) else { continue };
+            let Some(area) = self.areas.get(g.area) else {
+                continue;
+            };
             let target = area.target();
-            let (mut pos, mut half, mut acc) = (std::mem::take(&mut self.scr.pos), std::mem::take(&mut self.scr.half), std::mem::take(&mut self.scr.acc));
+            let (mut pos, mut half, mut acc) = (
+                std::mem::take(&mut self.scr.pos),
+                std::mem::take(&mut self.scr.half),
+                std::mem::take(&mut self.scr.acc),
+            );
             pos.clear();
             half.clear();
             for &row in &g.members {
                 let b = self.body(row).expect("layout member");
                 let t = self.eng.translation(b.handle);
                 pos.push([t[0] - target[0], t[1] - target[1]]);
-                // The box as the collider has it now: a card that grows pushes as it grows (D-40).
                 half.push(b.grown);
             }
             let g = &mut self.graphs[gi];
-            layout_acc(&g.settings, &g.heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout, &mut g.near);
+            layout_acc(
+                &g.settings,
+                &g.heat,
+                &pos,
+                &half,
+                &g.links,
+                &mut acc,
+                &mut self.scr.layout,
+                &mut g.near,
+            );
             self.stats.pairs += self.scr.layout.pairs;
             self.stats.listed += self.scr.layout.candidates;
             self.stats.list_builds += u32::from(self.scr.layout.built);
             for (k, &row) in self.graphs[gi].members.iter().enumerate() {
-                let b = self.slots[self.rows[&row] as usize].as_ref().expect("layout member");
+                let b = self.slots[self.rows[&row] as usize]
+                    .as_ref()
+                    .expect("layout member");
                 if !b.receives_layout() {
                     continue;
                 }
@@ -2486,11 +3009,15 @@ impl World {
                 }
                 let h = b.handle;
                 let v = self.eng.vel(h).lin;
-                let a = limit_layout_acc(acc[k], [f64::from(v[0]), f64::from(v[1])], self.tuning.layout_max_acc, self.tuning.layout_max_speed);
+                let a = limit_layout_acc(
+                    acc[k],
+                    [f64::from(v[0]), f64::from(v[1])],
+                    self.tuning.layout_max_acc,
+                    self.tuning.layout_max_speed,
+                );
                 if a == [0.0, 0.0] {
                     continue;
                 }
-                // A warm layout keeps its members awake (R26: it rests once it has cooled).
                 self.eng.add_acc(h, a, true);
                 self.forced.push(h);
             }
@@ -2507,7 +3034,9 @@ impl World {
         changed.sort_unstable();
         changed.dedup();
         for &row in &changed {
-            let Some(&s) = self.rows.get(&row) else { continue };
+            let Some(&s) = self.rows.get(&row) else {
+                continue;
+            };
             let b = self.slots[s as usize].as_mut().expect("row map");
             b.changed = false;
             let (h, scale) = (b.handle, b.scale);
@@ -2522,7 +3051,9 @@ impl World {
     /// (`DynCmd::Watch`). Sleeping bodies count: the force is the one the Area would apply.
     /// O(its reach); nothing for an Area this world does not hold.
     pub fn area_forces(&self, area: AreaId, out: &mut Vec<(Row, [f32; 2])>) {
-        let Some(a) = self.areas.get(area) else { return };
+        let Some(a) = self.areas.get(area) else {
+            return;
+        };
         if self.settings.rules_paused {
             return;
         }
@@ -2532,7 +3063,9 @@ impl World {
                 continue;
             }
             let t = self.eng.translation(b.handle);
-            let acc = self.areas.area_acc(&b.who(), std::slice::from_ref(&area), [t[0], t[1]], false);
+            let acc =
+                self.areas
+                    .area_acc(&b.who(), std::slice::from_ref(&area), [t[0], t[1]], false);
             if acc != [0.0, 0.0] && acc.iter().all(|v| v.is_finite()) {
                 out.push((row, [acc[0] as f32, acc[1] as f32]));
             }
@@ -2567,20 +3100,20 @@ mod tests {
 
     #[test]
     fn the_layout_is_integrated_within_its_limits() {
-        // Below both limits: as R49 gives it.
         assert_eq!(limit([1_200.0, -500.0], [10.0, 0.0]), [1_200.0, -500.0]);
-        // R49's strongest (its own limit, 100,000) is integrated at most at the cap, same direction.
         let a = limit([60_000.0, 80_000.0], [0.0, 0.0]);
-        assert!((len(a) - LAYOUT_MAX_ACC).abs() < 1e-6 && (a[0] / a[1] - 0.75).abs() < 1e-12, "{a:?}");
-        // At the speed cap, pulled on along the motion: no faster.
+        assert!(
+            (len(a) - LAYOUT_MAX_ACC).abs() < 1e-6 && (a[0] / a[1] - 0.75).abs() < 1e-12,
+            "{a:?}"
+        );
         let v = [LAYOUT_MAX_SPEED, 0.0];
         assert!((len(after([3_000.0, 0.0], v)) - LAYOUT_MAX_SPEED).abs() < 1e-9);
-        // Pulled sideways at the cap: it turns, at the cap.
         let w = after([0.0, 3_000.0], v);
-        assert!(w[1] > 0.0 && (len(w) - LAYOUT_MAX_SPEED).abs() < 1e-9, "{w:?}");
-        // Pulled back: slowed as R49 says.
+        assert!(
+            w[1] > 0.0 && (len(w) - LAYOUT_MAX_SPEED).abs() < 1e-9,
+            "{w:?}"
+        );
         assert_eq!(limit([-3_000.0, 0.0], v), [-3_000.0, 0.0]);
-        // Thrown at three times the cap: the layout may turn or slow it, never speed it up.
         let thrown = [3_000.0, 0.0];
         assert!((len(after([3_000.0, 0.0], thrown)) - 3_000.0).abs() < 1e-9);
         assert!(len(after([-3_000.0, 1_000.0], thrown)) < 3_000.0);

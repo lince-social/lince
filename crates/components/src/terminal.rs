@@ -16,8 +16,8 @@
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::term::{cell_flags, Cell, Grid, TermShared};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
+use lince_content::term::{Cell, Grid, TermShared, cell_flags};
 use lince_content::text::keys::keysym;
 use lince_content::text::{is_combining, is_wide};
 use lince_content::vocab::{ItemId, Mods};
@@ -122,13 +122,35 @@ impl Default for Vt {
 
 impl Vt {
     pub fn new() -> Vt {
-        Vt { state: State::Ground, params: Vec::new(), param: None, private: false, osc: Vec::new(), utf8: [0; 4], utf8_len: 0, utf8_need: 0, fg: Colour::Default, bg: Colour::Default, flags: 0, inverse: false, row: 0, col: 0, saved: (0, 0), wrap_next: false, top: 0, bottom: u16::MAX, palette: palette(), title: String::new(), alt: None, join_next: false }
+        Vt {
+            state: State::Ground,
+            params: Vec::new(),
+            param: None,
+            private: false,
+            osc: Vec::new(),
+            utf8: [0; 4],
+            utf8_len: 0,
+            utf8_need: 0,
+            fg: Colour::Default,
+            bg: Colour::Default,
+            flags: 0,
+            inverse: false,
+            row: 0,
+            col: 0,
+            saved: (0, 0),
+            wrap_next: false,
+            top: 0,
+            bottom: u16::MAX,
+            palette: palette(),
+            title: String::new(),
+            alt: None,
+            join_next: false,
+        }
     }
 
     fn colour(&self, c: Colour, default: u32, bold: bool) -> u32 {
         match c {
             Colour::Default => default,
-            // Bold makes the eight base colours bright.
             Colour::Index(i) if bold && i < 8 => self.palette[i as usize + 8],
             Colour::Index(i) => self.palette[i as usize],
             Colour::Rgb(c) => c,
@@ -143,7 +165,12 @@ impl Vt {
         if self.inverse {
             std::mem::swap(&mut fg, &mut bg);
         }
-        Cell { ch, fg, bg, flags: self.flags & (cell_flags::BOLD | cell_flags::UNDERLINE | cell_flags::ITALIC) }
+        Cell {
+            ch,
+            fg,
+            bg,
+            flags: self.flags & (cell_flags::BOLD | cell_flags::UNDERLINE | cell_flags::ITALIC),
+        }
     }
 
     /// An empty cell in the pen's background (what erasing leaves).
@@ -166,7 +193,10 @@ impl Vt {
         self.saved.0 = self.saved.0.saturating_sub(shift);
         self.row = self.row.min(g.rows() - 1);
         self.col = self.col.min(g.cols() - 1);
-        self.saved = (self.saved.0.min(g.rows() - 1), self.saved.1.min(g.cols() - 1));
+        self.saved = (
+            self.saved.0.min(g.rows() - 1),
+            self.saved.1.min(g.cols() - 1),
+        );
         self.wrap_next = false;
         if self.top >= g.rows() {
             self.top = 0;
@@ -209,18 +239,19 @@ impl Vt {
                 self.utf8[self.utf8_len] = b;
                 self.utf8_len += 1;
                 if self.utf8_len == self.utf8_need {
-                    let ch = std::str::from_utf8(&self.utf8[..self.utf8_len]).ok().and_then(|s| s.chars().next()).unwrap_or('\u{fffd}');
+                    let ch = std::str::from_utf8(&self.utf8[..self.utf8_len])
+                        .ok()
+                        .and_then(|s| s.chars().next())
+                        .unwrap_or('\u{fffd}');
                     self.utf8_need = 0;
                     self.print(g, ch);
                 }
                 return;
             }
-            // A broken sequence: a replacement character, then this byte afresh.
             self.utf8_need = 0;
             self.print(g, '\u{fffd}');
         }
         if b < 0x20 || b == 0x7f {
-            // Anything but text ends a joined cluster.
             self.join_next = false;
         }
         match b {
@@ -265,7 +296,6 @@ impl Vt {
     }
 
     fn print(&mut self, g: &mut Grid, ch: char) {
-        // A mark, or a character a zero-width joiner joins, goes on the cell before the cursor.
         if is_combining(ch) || std::mem::take(&mut self.join_next) {
             self.attach(g, ch);
             return;
@@ -281,7 +311,15 @@ impl Vt {
         if w == 2 {
             cell.flags |= cell_flags::WIDE;
             g.set(self.row, self.col, cell);
-            g.set(self.row, self.col + 1, Cell { ch: ' ', flags: cell_flags::SPACER, ..cell });
+            g.set(
+                self.row,
+                self.col + 1,
+                Cell {
+                    ch: ' ',
+                    flags: cell_flags::SPACER,
+                    ..cell
+                },
+            );
         } else {
             g.set(self.row, self.col, cell);
         }
@@ -309,7 +347,10 @@ impl Vt {
             cell = g.cell(row, col);
         }
         let mut text = String::new();
-        match (cell.flags & cell_flags::CLUSTER != 0).then(|| g.cluster_text(cell.ch)).flatten() {
+        match (cell.flags & cell_flags::CLUSTER != 0)
+            .then(|| g.cluster_text(cell.ch))
+            .flatten()
+        {
             Some(t) => text.push_str(t),
             None => text.push(cell.ch),
         }
@@ -421,7 +462,13 @@ impl Vt {
         match b {
             b'0'..=b'9' => {
                 let d = (b - b'0') as u32;
-                self.param = Some(self.param.unwrap_or(0).saturating_mul(10).saturating_add(d).min(65_535));
+                self.param = Some(
+                    self.param
+                        .unwrap_or(0)
+                        .saturating_mul(10)
+                        .saturating_add(d)
+                        .min(65_535),
+                );
             }
             b';' | b':' => {
                 self.params.push(self.param.take().unwrap_or(0));
@@ -443,7 +490,13 @@ impl Vt {
     }
 
     fn dispatch(&mut self, g: &mut Grid, f: u8, p: &[u32]) {
-        let n = |i: usize| p.get(i).copied().filter(|v| *v > 0).unwrap_or(1).min(65_535) as u16;
+        let n = |i: usize| {
+            p.get(i)
+                .copied()
+                .filter(|v| *v > 0)
+                .unwrap_or(1)
+                .min(65_535) as u16
+        };
         let (rows, cols) = (g.rows(), g.cols());
         if self.private {
             if f == b'h' || f == b'l' {
@@ -451,8 +504,6 @@ impl Vt {
                 for &m in p {
                     match m {
                         25 => g.cursor_visible = on,
-                        // The alternate screen, kept apart from the primary one (1049 also saves
-                        // and restores the cursor).
                         47 | 1047 | 1049 if on => self.enter_alt(g, m == 1049),
                         47 | 1047 | 1049 => self.leave_alt(g, m == 1049),
                         _ => {}
@@ -463,8 +514,18 @@ impl Vt {
         }
         self.wrap_next = false;
         match f {
-            b'A' => self.row = self.row.saturating_sub(n(0)).max(if self.row >= self.top { self.top } else { 0 }),
-            b'B' | b'e' => self.row = (self.row + n(0)).min(self.bottom(g).max(self.row + 1) - 1).min(rows - 1),
+            b'A' => {
+                self.row = self.row.saturating_sub(n(0)).max(if self.row >= self.top {
+                    self.top
+                } else {
+                    0
+                })
+            }
+            b'B' | b'e' => {
+                self.row = (self.row + n(0))
+                    .min(self.bottom(g).max(self.row + 1) - 1)
+                    .min(rows - 1)
+            }
             b'C' | b'a' => self.col = (self.col + n(0)).min(cols - 1),
             b'D' => self.col = self.col.saturating_sub(n(0)),
             b'E' => {
@@ -503,7 +564,6 @@ impl Vt {
                         }
                         erase_row(g, r, 0, c + 1);
                     }
-                    // The history (xterm's "erase saved lines").
                     3 => g.clear_history(),
                     _ => {
                         for row in 0..rows {
@@ -579,7 +639,11 @@ impl Vt {
             }
             b'r' => {
                 let top = p.first().copied().filter(|v| *v > 0).unwrap_or(1) as u16 - 1;
-                let bottom = p.get(1).copied().filter(|v| *v > 0).map_or(rows, |v| (v as u16).min(rows));
+                let bottom = p
+                    .get(1)
+                    .copied()
+                    .filter(|v| *v > 0)
+                    .map_or(rows, |v| (v as u16).min(rows));
                 if top + 1 < bottom {
                     self.top = top;
                     self.bottom = bottom;
@@ -632,7 +696,9 @@ impl Vt {
                             let c = (p.get(i + 2), p.get(i + 3), p.get(i + 4));
                             i += 4;
                             match c {
-                                (Some(r), Some(g), Some(b)) => Some(Colour::Rgb(rgba(*r as u8, *g as u8, *b as u8, 255))),
+                                (Some(r), Some(g), Some(b)) => {
+                                    Some(Colour::Rgb(rgba(*r as u8, *g as u8, *b as u8, 255)))
+                                }
                                 _ => None,
                             }
                         }
@@ -736,7 +802,6 @@ impl SessionIo {
             return false;
         }
         o.bytes += bytes.len();
-        // Pieces of at most 16 KiB: between two the emulator publishes if Content took the last.
         for piece in bytes.chunks(CHUNK) {
             o.chunks.push_back(piece.to_vec());
         }
@@ -763,7 +828,9 @@ impl SessionIo {
 
     /// Whether nothing waits for the emulator (it publishes before it waits).
     fn output_idle(&self) -> bool {
-        self.output.lock().map_or(true, |o| o.chunks.is_empty() && o.resize.is_none())
+        self.output
+            .lock()
+            .map_or(true, |o| o.chunks.is_empty() && o.resize.is_none())
     }
 
     /// The emulator's screen takes a new size, after what is queued.
@@ -812,7 +879,10 @@ impl SessionIo {
 
     /// Bytes for the program, without waiting (what `wait_input` would return as `Input`).
     pub fn take_input(&self) -> Vec<u8> {
-        self.input.lock().map(|mut i| std::mem::take(&mut i.bytes)).unwrap_or_default()
+        self.input
+            .lock()
+            .map(|mut i| std::mem::take(&mut i.bytes))
+            .unwrap_or_default()
     }
 
     /// Bytes for the program, as a key typed in the terminal sends them (the key handler, and
@@ -857,8 +927,9 @@ impl SessionIo {
         if let Ok(mut e) = self.exit.lock() {
             *e = Some(code);
         }
-        // The emulator writes the notice after what is queued.
-        let _ = self.write_output(format!("\r\n\x1b[2m[process exited with code {code}]\x1b[0m").as_bytes());
+        let _ = self.write_output(
+            format!("\r\n\x1b[2m[process exited with code {code}]\x1b[0m").as_bytes(),
+        );
     }
 
     /// The program's exit status, once it ended.
@@ -887,29 +958,28 @@ impl Session {
         let shared = TermShared::new(Grid::new(cols, rows, Cell::blank(FG, BG)));
         let io = Arc::new(SessionIo::default());
         let (s2, io2) = (shared.clone(), io.clone());
-        let _ = std::thread::Builder::new().name("terminal-emulator".into()).spawn(move || {
-            let mut vt = Vt::new();
-            // The emulator's own screen: parsed into without any lock.
-            let mut grid = Grid::new(cols, rows, Cell::blank(FG, BG));
-            while let Some(batch) = io2.take_output() {
-                if let Some((c, r)) = batch.resize {
-                    let shift = grid.resize(c, r);
-                    vt.fit(&grid, shift);
-                }
-                for piece in &batch.chunks {
-                    vt.feed(&mut grid, piece);
-                    // Content took the last publication: it finds the newest at its next frame.
-                    if s2.taken() {
+        let _ = std::thread::Builder::new()
+            .name("terminal-emulator".into())
+            .spawn(move || {
+                let mut vt = Vt::new();
+                let mut grid = Grid::new(cols, rows, Cell::blank(FG, BG));
+                while let Some(batch) = io2.take_output() {
+                    if let Some((c, r)) = batch.resize {
+                        let shift = grid.resize(c, r);
+                        vt.fit(&grid, shift);
+                    }
+                    for piece in &batch.chunks {
+                        vt.feed(&mut grid, piece);
+                        if s2.taken() {
+                            s2.publish(&mut grid);
+                        }
+                    }
+                    if grid.changed() && io2.output_idle() {
                         s2.publish(&mut grid);
                     }
                 }
-                // Nothing more is queued: what is new is published before the emulator waits.
-                if grid.changed() && io2.output_idle() {
-                    s2.publish(&mut grid);
-                }
-            }
-            s2.publish(&mut grid);
-        });
+                s2.publish(&mut grid);
+            });
         Session { shared, io }
     }
 
@@ -978,7 +1048,9 @@ pub struct SessionStore {
 
 impl std::fmt::Debug for SessionStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SessionStore").field("sessions", &self.sessions.borrow().len()).finish()
+        f.debug_struct("SessionStore")
+            .field("sessions", &self.sessions.borrow().len())
+            .finish()
     }
 }
 
@@ -989,7 +1061,9 @@ impl SessionStore {
             return s.clone();
         }
         let s = Rc::new(Session::new(def.cols, def.rows));
-        self.sessions.borrow_mut().insert(def.session.clone(), s.clone());
+        self.sessions
+            .borrow_mut()
+            .insert(def.session.clone(), s.clone());
         if let Some(f) = self.on_open.borrow().as_ref() {
             f(&def.session, def, s.io());
         }
@@ -1032,7 +1106,6 @@ pub fn key_bytes(ks: u32, mods: Mods) -> Option<Vec<u8>> {
         keysym::PAGE_UP => b"\x1b[5~",
         keysym::PAGE_DOWN => b"\x1b[6~",
         keysym::DELETE => b"\x1b[3~",
-        // Ctrl with a letter: its control character.
         k if ctrl && (0x61..=0x7a).contains(&k) => return Some(vec![(k - 0x60) as u8]),
         _ => return None,
     };
@@ -1057,12 +1130,13 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let body = crate::parts::frame(w, root, "Terminal");
         let bar = crate::parts::row(w, body);
-        // Changed when the session is closed or opened again: the terminal is built again.
         let generation = w.signal(0u32);
         let view: Rc<std::cell::Cell<Option<NodeIdx>>> = Rc::default();
         let (s, d) = (store.clone(), def.clone());
         crate::parts::button(w, bar, "Open shell", move |w| {
-            let ended = s.session(&d.session).is_none_or(|x| x.exit_code().is_some());
+            let ended = s
+                .session(&d.session)
+                .is_none_or(|x| x.exit_code().is_some());
             if ended {
                 s.close(&d.session);
                 s.open(&d);
@@ -1081,7 +1155,12 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
         let (s, key) = (store.clone(), def.session.clone());
         crate::parts::button(w, bar, "Copy screen", move |w| {
             if let Some(x) = s.session(&key) {
-                let text = x.shared.read(|g| (0..g.rows()).map(|r| g.row_text(r)).collect::<Vec<_>>().join("\n"));
+                let text = x.shared.read(|g| {
+                    (0..g.rows())
+                        .map(|r| g.row_text(r))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
                 w.copy_text(text.trim_end());
             }
         });
@@ -1094,7 +1173,17 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
                 }
             });
         }
-        let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: BG, ..Visual::NONE });
+        let holder = w.node(
+            body,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+            Visual {
+                fill: BG,
+                ..Visual::NONE
+            },
+        );
         let (s, d, v) = (store.clone(), def.clone(), view.clone());
         w.effect(move |w| {
             let _ = w.get(generation);
@@ -1104,8 +1193,12 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
                 None => v.set(None),
             });
         });
-        // The old hint was 12 px (`edit_mode::label(…, 12.0)`).
-        crate::parts::label(w, body, crate::parts::STATUS, "Open a local shell. Click the terminal to type.");
+        crate::parts::label(
+            w,
+            body,
+            crate::parts::STATUS,
+            "Open a local shell. Click the terminal to type.",
+        );
         crate::parts::credits(w, bar, body, CREDITS);
     })
 }
@@ -1114,41 +1207,87 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
 /// face its glyphs are drawn in. (The old one also credited libghostty and Wasmi, its emulator
 /// then; this terminal's emulator is its own.)
 pub const CREDITS: &[crate::parts::Credit] = &[
-    ("portable-pty", "Wez Furlong and contributors", include_str!("../licenses/portable-pty.txt")),
-    ("DejaVu Sans Mono", "Bitstream and DejaVu contributors", include_str!("../../../institute/assets/fonts/DejaVuSans/LICENSE")),
+    (
+        "portable-pty",
+        "Wez Furlong and contributors",
+        include_str!("../licenses/portable-pty.txt"),
+    ),
+    (
+        "DejaVu Sans Mono",
+        "Bitstream and DejaVu contributors",
+        include_str!("../../../institute/assets/fonts/DejaVuSans/LICENSE"),
+    ),
 ];
 
 /// The terminal's grid under `parent`, over `session`: its view, which takes the keyboard.
-fn grid(w: &mut World, item: ItemId, parent: NodeIdx, session: &Rc<Session>, face: u16, size: f32) -> NodeIdx {
+fn grid(
+    w: &mut World,
+    item: ItemId,
+    parent: NodeIdx,
+    session: &Rc<Session>,
+    face: u16,
+    size: f32,
+) -> NodeIdx {
     let session = session.clone();
     {
         let root = parent;
-        // The old cells: 18 px high at 15 px.
-        let style = TextStyle { face, size, line_height: 1.2, colour: FG };
-        let view = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, session.shared.clone(), style);
-        // A terminal shown is the tutorial's "inspect a terminal" (`World::report_operation`).
+        let style = TextStyle {
+            face,
+            size,
+            line_height: 1.2,
+            colour: FG,
+        };
+        let view = w.terminal(
+            root,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(4.0),
+            Visual {
+                fill: BG,
+                ..Visual::NONE
+            },
+            session.shared.clone(),
+            style,
+        );
         w.report_operation(item, "inspect a terminal");
-        // The grid follows the view's box: the emulator's screen takes the size, the program is
-        // told.
         let s = session.clone();
         w.terminal_on_size(view, Rc::new(move |cols, rows| s.resize(cols, rows)));
         let h = w.rows.handlers.entry(view).or_default();
         h.focusable = true;
         let s = session.clone();
         h.key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
-            // Ctrl+Shift+C copies the screen; Ctrl+Shift+V pastes; Ctrl+Tab gives the keyboard
-            // back (the terminal is a focus trap with a documented exit).
-            if mods.has(Mods::CTRL) && mods.has(Mods::SHIFT) && (ks == 0x43 || ks == keysym::LOWER_C) {
-                let text = s.shared.read(|g| (0..g.rows()).map(|r| g.row_text(r)).collect::<Vec<_>>().join("\n"));
+            if mods.has(Mods::CTRL)
+                && mods.has(Mods::SHIFT)
+                && (ks == 0x43 || ks == keysym::LOWER_C)
+            {
+                let text = s.shared.read(|g| {
+                    (0..g.rows())
+                        .map(|r| g.row_text(r))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
                 w.copy_text(text.trim_end());
                 return true;
             }
-            // Shift+Page Up and Shift+Page Down scroll back through the history.
-            if mods.has(Mods::SHIFT) && !mods.has(Mods::CTRL) && (ks == keysym::PAGE_UP || ks == keysym::PAGE_DOWN) {
-                w.term_scroll_lines(view, if ks == keysym::PAGE_UP { -SCROLL_LINES } else { SCROLL_LINES });
+            if mods.has(Mods::SHIFT)
+                && !mods.has(Mods::CTRL)
+                && (ks == keysym::PAGE_UP || ks == keysym::PAGE_DOWN)
+            {
+                w.term_scroll_lines(
+                    view,
+                    if ks == keysym::PAGE_UP {
+                        -SCROLL_LINES
+                    } else {
+                        SCROLL_LINES
+                    },
+                );
                 return true;
             }
-            if mods.has(Mods::CTRL) && mods.has(Mods::SHIFT) && (ks == 0x56 || ks == keysym::LOWER_V) {
+            if mods.has(Mods::CTRL)
+                && mods.has(Mods::SHIFT)
+                && (ks == 0x56 || ks == keysym::LOWER_V)
+            {
                 w.paste(item);
                 return true;
             }
@@ -1158,7 +1297,6 @@ fn grid(w: &mut World, item: ItemId, parent: NodeIdx, session: &Rc<Session>, fac
             }
             match key_bytes(ks, mods) {
                 Some(b) => {
-                    // A key brings the view back to the screen.
                     w.term_follow(view);
                     s.send(&b);
                     true
@@ -1169,7 +1307,6 @@ fn grid(w: &mut World, item: ItemId, parent: NodeIdx, session: &Rc<Session>, fac
         let s = session.clone();
         h.text = Some(Rc::new(move |w: &mut World, _n, text: &str| {
             w.term_follow(view);
-            // Pasted line breaks reach the program as carriage returns.
             s.send(text.replace("\r\n", "\r").replace('\n', "\r").as_bytes());
             true
         }));
@@ -1191,7 +1328,6 @@ mod tests {
         let mut vt = Vt::new();
         vt.feed(&mut g, b"one\r\ntwo\r\nthree\r\nfour");
         assert_eq!(screen(&g), vec!["two", "three", "four"]);
-        // A line longer than the screen wraps.
         vt.feed(&mut g, b"\r\n0123456789ab");
         assert_eq!(screen(&g), vec!["four", "0123456789", "ab"]);
     }
@@ -1200,15 +1336,26 @@ mod tests {
     fn colours_cursor_movement_and_erasing() {
         let mut g = Grid::new(20, 4, Cell::blank(FG, BG));
         let mut vt = Vt::new();
-        vt.feed(&mut g, b"\x1b[31mred\x1b[0m plain \x1b[1;32mbold green\x1b[38;2;10;20;30mrgb");
+        vt.feed(
+            &mut g,
+            b"\x1b[31mred\x1b[0m plain \x1b[1;32mbold green\x1b[38;2;10;20;30mrgb",
+        );
         let p = palette();
         assert_eq!(g.cell(0, 0).fg, p[1]);
         assert_eq!(g.cell(0, 4).fg, FG);
         assert_eq!(g.cell(0, 10).fg, p[10], "bold makes green bright");
-        assert_eq!(g.cell(1, 0).fg, rgba(10, 20, 30, 255), "24-bit colour on the wrapped line");
+        assert_eq!(
+            g.cell(1, 0).fg,
+            rgba(10, 20, 30, 255),
+            "24-bit colour on the wrapped line"
+        );
         vt.feed(&mut g, b"\x1b[2J\x1b[3;5Hx\x1b[1;1H\x1b[7my");
         assert_eq!(g.cell(2, 4).ch, 'x');
-        assert_eq!(g.cell(0, 0).bg, rgba(10, 20, 30, 255), "inverse swaps the colours");
+        assert_eq!(
+            g.cell(0, 0).bg,
+            rgba(10, 20, 30, 255),
+            "inverse swaps the colours"
+        );
         assert_eq!(g.cell(0, 0).fg, BG);
         vt.feed(&mut g, b"\x1b[3;1H\x1b[K");
         assert_eq!(screen(&g)[2], "");
@@ -1221,11 +1368,20 @@ mod tests {
         let store = SessionStore::default();
         let heard: Rc<RefCell<Vec<String>>> = Rc::default();
         let h2 = heard.clone();
-        store.set_on_open(Box::new(move |key: &str, def: &TerminalDef, io: Arc<SessionIo>| {
-            h2.borrow_mut().push(format!("{key} {}x{}", def.cols, def.rows));
-            assert!(io.exit_code().is_none());
-        }));
-        let def = TerminalDef { session: "shell".into(), cols: 80, rows: 24, face: 0, size: 14.0 };
+        store.set_on_open(Box::new(
+            move |key: &str, def: &TerminalDef, io: Arc<SessionIo>| {
+                h2.borrow_mut()
+                    .push(format!("{key} {}x{}", def.cols, def.rows));
+                assert!(io.exit_code().is_none());
+            },
+        ));
+        let def = TerminalDef {
+            session: "shell".into(),
+            cols: 80,
+            rows: 24,
+            face: 0,
+            size: 14.0,
+        };
         let a = store.open(&def);
         let b = store.open(&def);
         assert!(Rc::ptr_eq(&a, &b), "the same session for the same key");
@@ -1237,7 +1393,6 @@ mod tests {
     fn a_session_bounds_its_output_and_wakes_its_writer() {
         let s = Session::new(20, 4);
         let io = s.io();
-        // The writer wakes for keys, a resize and close; nothing to poll.
         let w = io.clone();
         let writer = std::thread::spawn(move || {
             let mut got = Vec::new();
@@ -1253,7 +1408,6 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         s.resize(30, 5);
         std::thread::sleep(std::time::Duration::from_millis(20));
-        // Output: a lot of it, never more than the bound in flight.
         for _ in 0..64 {
             assert!(io.write_output(&[b'x'; 16 * 1024]));
             assert!(io.output.lock().unwrap().bytes <= MAX_IN_FLIGHT);
@@ -1262,13 +1416,17 @@ mod tests {
         assert_eq!(s.exit_code(), Some(3));
         io.close();
         let got = writer.join().unwrap();
-        // A writer that starts late finds the key and the size together; a size goes first.
         assert_eq!(got.len(), 2, "{got:?}");
-        assert!(got.contains(&SessionEvent::Input(b"ls\r".to_vec())) && got.contains(&SessionEvent::Resize { cols: 30, rows: 5 }), "{got:?}");
+        assert!(
+            got.contains(&SessionEvent::Input(b"ls\r".to_vec()))
+                && got.contains(&SessionEvent::Resize { cols: 30, rows: 5 }),
+            "{got:?}"
+        );
         assert!(!io.write_output(b"after"), "closed");
-        // The emulator publishes the new size once it has parsed what was queued.
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while s.shared.read(|g| (g.cols(), g.rows())) != (30, 5) && std::time::Instant::now() < deadline {
+        while s.shared.read(|g| (g.cols(), g.rows())) != (30, 5)
+            && std::time::Instant::now() < deadline
+        {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         assert_eq!(s.shared.read(|g| (g.cols(), g.rows())), (30, 5));
@@ -1285,12 +1443,13 @@ mod tests {
         assert_eq!(g.cluster_text(g.cell(0, 0).ch), Some("e\u{301}"));
         assert_eq!(g.row_text(0), "e\u{301}x");
         assert_eq!(g.cursor, (0, 2));
-        // A woman, a joiner, a laptop: one wide cell.
         vt.feed(&mut g, "\r\n\u{1F469}\u{200D}\u{1F4BB}z".as_bytes());
-        assert_eq!(g.cluster_text(g.cell(1, 0).ch), Some("\u{1F469}\u{200D}\u{1F4BB}"));
+        assert_eq!(
+            g.cluster_text(g.cell(1, 0).ch),
+            Some("\u{1F469}\u{200D}\u{1F4BB}")
+        );
         assert_ne!(g.cell(1, 0).flags & cell_flags::WIDE, 0);
         assert_eq!(g.cell(1, 2).ch, 'z');
-        // A mark at the last column while a wrap is pending goes on that column.
         let mut g = Grid::new(3, 2, Cell::blank(FG, BG));
         let mut vt = Vt::new();
         vt.feed(&mut g, "abc\u{308}".as_bytes());
@@ -1313,7 +1472,6 @@ mod tests {
         vt.feed(&mut g, b"\x1b[?1049l");
         assert_eq!(screen(&g), vec!["two", "three", "four"]);
         assert_eq!(g.cursor, (2, 4), "the cursor where it was");
-        // Erasing the history (`CSI 3 J`).
         let shared = TermShared::new(Grid::new(10, 3, Cell::blank(FG, BG)));
         shared.publish(&mut g);
         assert_eq!(shared.history_len().0, 1);
@@ -1334,9 +1492,17 @@ mod tests {
         assert_eq!(shift, 2);
         assert_eq!(screen(&g), vec!["c", "d", "prompt$"]);
         assert_eq!(g.cursor, (2, 8));
-        assert_eq!(g.history_pending(), 2, "the rows that left went into the history");
+        assert_eq!(
+            g.history_pending(),
+            2,
+            "the rows that left went into the history"
+        );
         vt.feed(&mut g, b"x");
-        assert_eq!(g.row_text(2), "prompt$ x", "the emulator writes where the cursor is");
+        assert_eq!(
+            g.row_text(2),
+            "prompt$ x",
+            "the emulator writes where the cursor is"
+        );
     }
 
     #[test]
@@ -1347,8 +1513,6 @@ mod tests {
         assert_eq!(g.cell(0, 0).flags & cell_flags::WIDE, cell_flags::WIDE);
         assert_eq!(g.cell(0, 1).flags & cell_flags::SPACER, cell_flags::SPACER);
         assert_eq!(g.cell(0, 4).ch, 'x');
-        // A scroll region of rows 2–4 (setting it sends the cursor home): a line feed at its
-        // bottom scrolls only the region.
         let mut g = Grid::new(10, 5, Cell::blank(FG, BG));
         let mut vt = Vt::new();
         vt.feed(&mut g, b"top\r\n\x1b[2;4r\x1b[2;1Ha\r\nb\r\nc\r\nd");

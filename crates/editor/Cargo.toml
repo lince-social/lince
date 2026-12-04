@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+measure = []
+
 [dependencies]
 loro.workspace = true
 ropey.workspace = true
@@ -28,6 +31,10 @@ sensei.workspace = true
 
 [dev-dependencies]
 tempfile = "=3.27.0"
+
+[[example]]
+name = "performance"
+required-features = ["measure"]
 
 [lints]
 workspace = true

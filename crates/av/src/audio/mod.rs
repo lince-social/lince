@@ -53,12 +53,20 @@ pub struct Clip {
 impl Clip {
     /// How long it sounds, in seconds.
     pub fn seconds(&self) -> f64 {
-        if self.rate == 0 { 0.0 } else { self.samples.len() as f64 / f64::from(self.rate) }
+        if self.rate == 0 {
+            0.0
+        } else {
+            self.samples.len() as f64 / f64::from(self.rate)
+        }
     }
 }
 
 /// A sample as the mixer takes it: finite, in −1..1.
 #[inline]
 pub(crate) fn sane(sample: f32) -> f32 {
-    if sample.is_finite() { sample.clamp(-1.0, 1.0) } else { 0.0 }
+    if sample.is_finite() {
+        sample.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
 }

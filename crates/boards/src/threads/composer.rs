@@ -10,13 +10,13 @@
 use super::drafts::Draft;
 use super::mentions::{self, Link};
 use super::parts::{self, Part};
-use super::{unsubscribe, Sending, St, OP_SEND};
+use super::{OP_SEND, Sending, St, unsubscribe};
 use crate::kit;
 use crate::outbox::Action;
 use crate::queries::BoardQuery;
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId};
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Mods;
@@ -88,58 +88,154 @@ impl Composer {
 
 /// The composer under `col`.
 pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
-    // The mention picker sits above the field (T58), the tools panel above the composer (T45).
-    let picker_slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let picker_slot = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0),
+        Visual::NONE,
+    );
     super::tools::panel(w, col, st);
-    // The product's composer: a 1 px accent line over a row aligned at its bottom, 4 px apart:
-    // "+" (a 32 px square), the field, "↑".
-    w.node(col, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
-    let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::End), Visual::NONE);
+    w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(1.0)),
+        Visual {
+            fill: kit::ACCENT,
+            ..Visual::NONE
+        },
+    );
+    let row = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(4.0)
+            .align(Align::Start, Align::End),
+        Visual::NONE,
+    );
     let s = st.clone();
-    let plus = super::bare_control(w, row, LayoutStyle::row().fixed(32.0, 32.0).align(Align::Centre, Align::Centre), 20.0, "+", move |w| {
-        let open = w.peek(s.composer.tools).unwrap_or(false);
-        w.set(s.composer.tools, !open);
-    });
+    let plus = super::bare_control(
+        w,
+        row,
+        LayoutStyle::row()
+            .fixed(32.0, 32.0)
+            .align(Align::Centre, Align::Centre),
+        20.0,
+        "+",
+        move |w| {
+            let open = w.peek(s.composer.tools).unwrap_or(false);
+            w.set(s.composer.tools, !open);
+        },
+    );
     st.composer.tools_button.set(plus);
     let s = st.clone();
     w.effect(move |w| {
         let open = w.get(s.composer.tools);
-        w.semantics(plus, Semantics { role: Role::Button, name: Some("Message tools".into()), expanded: Some(open), ..Default::default() });
+        w.semantics(
+            plus,
+            Semantics {
+                role: Role::Button,
+                name: Some("Message tools".into()),
+                expanded: Some(open),
+                ..Default::default()
+            },
+        );
     });
-    let field = w.field(row, LayoutStyle { min: [0.0, 32.0], max: [f32::INFINITY, 160.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip() }, Visual::NONE, kit::text(16.0, kit::INK), FieldBinding::Local, true);
-    w.semantics(field, Semantics { role: Role::TextInput, name: Some("Message".into()), ..Default::default() });
+    let field = w.field(
+        row,
+        LayoutStyle {
+            min: [0.0, 32.0],
+            max: [f32::INFINITY, 160.0],
+            ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip()
+        },
+        Visual::NONE,
+        kit::text(16.0, kit::INK),
+        FieldBinding::Local,
+        true,
+    );
+    w.semantics(
+        field,
+        Semantics {
+            role: Role::TextInput,
+            name: Some("Message".into()),
+            ..Default::default()
+        },
+    );
     st.composer.field.set(field);
     let s = st.clone();
     w.effect(move |w| {
         let private = w.read(s.private);
         if let Some(fs) = w.fields.get_mut(&field) {
-            fs.field.max_chars = if private { super::PRIVATE_MAX } else { super::MESSAGE_MAX };
+            fs.field.max_chars = if private {
+                super::PRIVATE_MAX
+            } else {
+                super::MESSAGE_MAX
+            };
         }
-        w.rows.handlers.entry(field).or_default().tooltip = Some(Arc::from(if private { PRIVATE_TOOLTIP } else { TOOLTIP }));
+        w.rows.handlers.entry(field).or_default().tooltip =
+            Some(Arc::from(if private { PRIVATE_TOOLTIP } else { TOOLTIP }));
     });
     let s = st.clone();
-    w.rows.handlers.entry(field).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| key(w, &s, n, ks, mods, repeat)));
+    w.rows.handlers.entry(field).or_default().key_mods =
+        Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
+            key(w, &s, n, ks, mods, repeat)
+        }));
     let s = st.clone();
-    let send_button = super::bare_control(w, row, kit::pad_xy(LayoutStyle { min: [0.0, 30.0], ..LayoutStyle::row() }, 7.0, 5.0), 14.0, "↑", move |w| send(w, &s));
-    w.semantics(send_button, Semantics { role: Role::Button, name: Some("Send message".into()), ..Default::default() });
+    let send_button = super::bare_control(
+        w,
+        row,
+        kit::pad_xy(
+            LayoutStyle {
+                min: [0.0, 30.0],
+                ..LayoutStyle::row()
+            },
+            7.0,
+            5.0,
+        ),
+        14.0,
+        "↑",
+        move |w| send(w, &s),
+    );
+    w.semantics(
+        send_button,
+        Semantics {
+            role: Role::Button,
+            name: Some("Send message".into()),
+            ..Default::default()
+        },
+    );
     stop(w, row, st);
     taken(w, col, st);
     let s = st.clone();
-    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::INK), move |w| w.get(s.composer.note));
-    w.semantics(note, Semantics { role: Role::Label, name: Some("Message status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-    // The shown thread's draft fills the field (T30, T84).
+    let note = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::INK),
+        move |w| w.get(s.composer.note),
+    );
+    w.semantics(
+        note,
+        Semantics {
+            role: Role::Label,
+            name: Some("Message status".into()),
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     w.effect(move |w| {
         let shown = w.get(s.shown);
         w.untrack(|w| load(w, &s, shown));
     });
-    // Every change of the text or the caret: links, draft, mention picker.
     let s = st.clone();
     w.effect(move |w| {
-        let Some((text, caret)) = w.field_value(field) else { return };
+        let Some((text, caret)) = w.field_value(field) else {
+            return;
+        };
         w.untrack(|w| changed(w, &s, text, caret));
     });
-    // The picker closes when the keyboard leaves the field (T56).
     let s = st.clone();
     w.effect(move |w| {
         let focus = w.focus_tracked();
@@ -156,7 +252,9 @@ fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     w.effect(move |w| {
         let msgs = s.messages(w);
-        let writing = msgs.iter().any(|&(_, r)| &*s.text(w, r, s.f.state) == "writing");
+        let writing = msgs
+            .iter()
+            .any(|&(_, r)| &*s.text(w, r, s.f.state) == "writing");
         if !writing {
             if w.untrack(|w| w.peek(s.stopping).unwrap_or(false)) {
                 w.set(s.stopping, false);
@@ -164,31 +262,57 @@ fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
             return;
         }
         let s2 = s.clone();
-        kit::bound_button(w, slot, "Stop", move |w| if w.get(s2.stopping) { Arc::from("Stopping…") } else { Arc::from(kit::tr(kit::Tr::Stop)) }, {
-            let s3 = s.clone();
+        kit::bound_button(
+            w,
+            slot,
+            "Stop",
             move |w| {
-                if let Some(t) = w.peek(s3.shown).flatten() {
-                    s3.outbox.send(w, Action::Stop { thread: t });
-                    w.set(s3.stopping, true);
+                if w.get(s2.stopping) {
+                    Arc::from("Stopping…")
+                } else {
+                    Arc::from(kit::tr(kit::Tr::Stop))
                 }
-            }
-        });
+            },
+            {
+                let s3 = s.clone();
+                move |w| {
+                    if let Some(t) = w.peek(s3.shown).flatten() {
+                        s3.outbox.send(w, Action::Stop { thread: t });
+                        w.set(s3.stopping, true);
+                    }
+                }
+            },
+        );
     });
 }
 
 /// The mentions taken in the field, as links under it (T61): "Open {text}" opens its Record. The
 /// field shows plain text (Content's fields carry no styled ranges yet, DECISIONS B-34).
 fn taken(w: &mut World, col: NodeIdx, st: &Rc<St>) {
-    let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let row = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0),
+        Visual::NONE,
+    );
     let s = st.clone();
     w.effect(move |w| {
         let links = w.get(s.composer.shown_links);
-        let text = w.untrack(|w| w.field_text(s.composer.field.get()).map(str::to_string)).unwrap_or_default();
+        let text = w
+            .untrack(|w| w.field_text(s.composer.field.get()).map(str::to_string))
+            .unwrap_or_default();
         for l in links {
             let label = text.get(l.range.clone()).unwrap_or("").to_string();
             let s2 = s.clone();
             let b = kit::button(w, row, &label, move |w| s2.open(w, l.record));
-            w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Open {label}").into()), ..Default::default() });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(format!("Open {label}").into()),
+                    ..Default::default()
+                },
+            );
         }
     });
 }
@@ -214,7 +338,11 @@ pub(super) fn save(w: &mut World, st: &Rc<St>) {
     let c = &st.composer;
     let Some(thread) = c.holds.get() else { return };
     let text = c.last.borrow().clone();
-    let draft = Draft { text, links: c.links.borrow().clone(), parts: w.peek(c.parts).unwrap_or_default() };
+    let draft = Draft {
+        text,
+        links: c.links.borrow().clone(),
+        parts: w.peek(c.parts).unwrap_or_default(),
+    };
     match st.drafts.put(w, thread, draft) {
         Ok(()) => {
             let note = w.peek(c.note).unwrap_or_else(|| Arc::from(""));
@@ -252,7 +380,11 @@ fn follow(w: &mut World, st: &Rc<St>, text: &Arc<str>, caret: usize) {
         close_picker(w, st);
         return;
     }
-    if c.dismissed.borrow().as_ref().is_some_and(|(t, k)| t == text && *k == caret) {
+    if c.dismissed
+        .borrow()
+        .as_ref()
+        .is_some_and(|(t, k)| t == text && *k == caret)
+    {
         return;
     }
     c.dismissed.borrow_mut().take();
@@ -265,7 +397,19 @@ fn follow(w: &mut World, st: &Rc<St>, text: &Arc<str>, caret: usize) {
     if c.asked.borrow().as_deref() != Some(word.as_str()) {
         unsubscribe(w, c.msub);
         let fields: Vec<FieldId> = [st.f.slug, st.f.head].into_iter().flatten().collect();
-        w.subscribe(c.msub, BoardQuery::Mentions { text: word.as_str().into() }.to_query(), SubDemand { live: true, window: 0..mentions::OPTIONS, fields: fields.into(), keys_only: false });
+        w.subscribe(
+            c.msub,
+            BoardQuery::Mentions {
+                text: word.as_str().into(),
+            }
+            .to_query(),
+            SubDemand {
+                live: true,
+                window: 0..mentions::OPTIONS,
+                fields: fields.into(),
+                keys_only: false,
+            },
+        );
         *c.asked.borrow_mut() = Some(word);
         w.set(c.pick, 0);
     }
@@ -284,8 +428,17 @@ fn close_picker(w: &mut World, st: &St) {
 /// The options of the mention search: (Record, short name, title).
 fn options(w: &mut World, st: &St) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
     let sub = st.composer.msub;
-    let keys: Vec<RowKey> = w.sub_keys(sub).into_iter().take(mentions::OPTIONS as usize).collect();
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let keys: Vec<RowKey> = w
+        .sub_keys(sub)
+        .into_iter()
+        .take(mentions::OPTIONS as usize)
+        .collect();
+    let recs = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
     keys.into_iter()
         .map(|k| {
             let r = recs.get(&k).copied().unwrap_or(k);
@@ -318,21 +471,73 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
         if w.get(s.composer.mention).is_none() {
             return;
         }
-        let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 260.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(2.0).clip() }, Visual { fill: kit::BACKGROUND, border: 1.0, border_colour: kit::ACCENT, radius: 0.0, shadow: None });
-        w.semantics(list, Semantics { role: Role::List, name: Some("Record picker".into()), ..Default::default() });
+        let list = w.node(
+            slot,
+            NodeKind::Box,
+            LayoutStyle {
+                max: [f32::INFINITY, 260.0],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .pad(4.0)
+                    .gap(2.0)
+                    .clip()
+            },
+            Visual {
+                fill: kit::BACKGROUND,
+                border: 1.0,
+                border_colour: kit::ACCENT,
+                radius: 0.0,
+                shadow: None,
+            },
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some("Record picker".into()),
+                ..Default::default()
+            },
+        );
         let state = search_state(w, &s).unwrap_or("Searching Records…");
         if !state.is_empty() {
             let n = kit::label(w, list, 12.0, kit::INK, state);
-            w.semantics(n, Semantics { role: Role::Label, name: Some("Record search".into()), value: Some(state.into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Record search".into()),
+                    value: Some(state.into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
+            );
         }
         let pick = w.get(s.composer.pick) as usize;
         for (i, (r, slug, head)) in options(w, &s).into_iter().enumerate() {
-            let name = format!("@{} · {head}", if slug.is_empty() { r.to_string() } else { slug.to_string() });
-            let shown = if i == pick { format!("› {name}") } else { name.clone() };
+            let name = format!(
+                "@{} · {head}",
+                if slug.is_empty() {
+                    r.to_string()
+                } else {
+                    slug.to_string()
+                }
+            );
+            let shown = if i == pick {
+                format!("› {name}")
+            } else {
+                name.clone()
+            };
             let s2 = s.clone();
             let b = kit::button(w, list, &shown, move |w| take(w, &s2, i));
-            w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), selected: Some(i == pick), ..Default::default() });
-            // The product's choices are borderless; the highlighted one says "› ".
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(name.into()),
+                    selected: Some(i == pick),
+                    ..Default::default()
+                },
+            );
             w.set_visual(b, Visual::NONE);
         }
     });
@@ -342,30 +547,49 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
 /// after it, the field keeps the keyboard, nothing is sent.
 fn take(w: &mut World, st: &Rc<St>, i: usize) {
     let c = &st.composer;
-    let Some((start, caret)) = w.peek(c.mention).flatten() else { return };
-    let Some((record, slug, head)) = w.untrack(|w| options(w, st)).into_iter().nth(i) else { return };
+    let Some((start, caret)) = w.peek(c.mention).flatten() else {
+        return;
+    };
+    let Some((record, slug, head)) = w.untrack(|w| options(w, st)).into_iter().nth(i) else {
+        return;
+    };
     let field = c.field.get();
     let text: String = w.field_text(field).unwrap_or("").to_string();
     let mut end = caret.min(text.len());
-    end += text[end..].chars().take_while(|ch| ch.is_alphanumeric() || *ch == '-' || *ch == '_').map(char::len_utf8).sum::<usize>();
+    end += text[end..]
+        .chars()
+        .take_while(|ch| ch.is_alphanumeric() || *ch == '-' || *ch == '_')
+        .map(char::len_utf8)
+        .sum::<usize>();
     if text[end..].starts_with(' ') {
         end += 1;
     }
     let label = mentions::inserted(&slug, &head, record);
     let insert = format!("{label} ");
     let new_text = format!("{}{insert}{}", &text[..start], &text[end..]);
-    // The links before the field changes, so following the edit finds nothing to do.
     let delta = insert.len() as isize - (end - start) as isize;
-    let mut links: Vec<Link> = c.links.borrow().iter().filter(|l| l.range.end <= start || l.range.start >= end).cloned().collect();
+    let mut links: Vec<Link> = c
+        .links
+        .borrow()
+        .iter()
+        .filter(|l| l.range.end <= start || l.range.start >= end)
+        .cloned()
+        .collect();
     for l in links.iter_mut().filter(|l| l.range.start >= end) {
-        l.range = (l.range.start as isize + delta) as usize..(l.range.end as isize + delta) as usize;
+        l.range =
+            (l.range.start as isize + delta) as usize..(l.range.end as isize + delta) as usize;
     }
-    links.push(Link { range: start..start + label.len(), record });
+    links.push(Link {
+        range: start..start + label.len(),
+        record,
+    });
     links.sort_by_key(|l| l.range.start);
     *c.last.borrow_mut() = Arc::from(new_text.as_str());
     c.set_links(w, links);
     {
-        let World { fields, text: sys, .. } = &mut *w;
+        let World {
+            fields, text: sys, ..
+        } = &mut *w;
         if let Some(fs) = fields.get_mut(&field) {
             let _ = fs.field.apply_splice(sys, start, end - start, &insert);
         }
@@ -410,12 +634,21 @@ fn key(w: &mut World, st: &Rc<St>, field: NodeIdx, ks: u32, mods: Mods, repeat: 
             let n = w.untrack(|w| options(w, st)).len() as u32;
             if n > 0 {
                 let p = w.peek(c.pick).unwrap_or(0);
-                w.set(c.pick, if ks == keysym::DOWN { (p + 1) % n } else { (p + n - 1) % n });
+                w.set(
+                    c.pick,
+                    if ks == keysym::DOWN {
+                        (p + 1) % n
+                    } else {
+                        (p + n - 1) % n
+                    },
+                );
             }
             true
         }
         keysym::ESCAPE if open => {
-            let (text, caret) = w.untrack(|w| w.field_value(field)).unwrap_or_else(|| (Arc::from(""), 0));
+            let (text, caret) = w
+                .untrack(|w| w.field_value(field))
+                .unwrap_or_else(|| (Arc::from(""), 0));
             *c.dismissed.borrow_mut() = Some((text, caret));
             close_picker(w, st);
             true
@@ -434,24 +667,35 @@ fn key(w: &mut World, st: &Rc<St>, field: NodeIdx, ks: u32, mods: Mods, repeat: 
 pub(super) fn send(w: &mut World, st: &Rc<St>) {
     let c = &st.composer;
     let field = c.field.get();
-    let text: Arc<str> = w.field_text(field).map(Arc::from).unwrap_or_else(|| Arc::from(""));
-    let Some(thread) = w.peek(st.shown).flatten() else { return };
+    let text: Arc<str> = w
+        .field_text(field)
+        .map(Arc::from)
+        .unwrap_or_else(|| Arc::from(""));
+    let Some(thread) = w.peek(st.shown).flatten() else {
+        return;
+    };
     let attached = w.peek(c.parts).unwrap_or_default();
     if text.trim().is_empty() && attached.is_empty() {
         return;
     }
     if !w.peek(c.loading).unwrap_or_default().is_empty() {
-        w.set(c.note, Arc::from("Wait for the selected files to finish loading."));
+        w.set(
+            c.note,
+            Arc::from("Wait for the selected files to finish loading."),
+        );
         return;
     }
     if !w.operation_allowed(OP_SEND) {
         w.set(c.note, Arc::from("Sending is not available in this step"));
         return;
     }
-    if text.trim() == "/login" && attached.is_empty() && !w.peek(c.literal).unwrap_or(false)
-        && let Some(agent)=w.peek(st.agent).flatten() {
+    if text.trim() == "/login"
+        && attached.is_empty()
+        && !w.peek(c.literal).unwrap_or(false)
+        && let Some(agent) = w.peek(st.agent).flatten()
+    {
         agent.account(w);
-        kit::set_field_text(w,field,"");
+        kit::set_field_text(w, field, "");
         return;
     }
     let links = c.links.borrow().clone();
@@ -469,16 +713,39 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
         return;
     }
     let action = if links.is_empty() && all.is_empty() {
-        Action::CreateMessage { thread, body: text.clone() }
+        Action::CreateMessage {
+            thread,
+            body: text.clone(),
+        }
     } else {
-        let mentions = if literal { Vec::new() } else { links.iter().map(|l| (l.range.start as u32, l.range.end as u32, l.record)).collect() };
-        Action::PostMessage { thread, body: if literal { Arc::from("") } else { text.clone() }, mentions, parts: all.iter().map(Part::sent).collect(), literal }
+        let mentions = if literal {
+            Vec::new()
+        } else {
+            links
+                .iter()
+                .map(|l| (l.range.start as u32, l.range.end as u32, l.record))
+                .collect()
+        };
+        Action::PostMessage {
+            thread,
+            body: if literal { Arc::from("") } else { text.clone() },
+            mentions,
+            parts: all.iter().map(Part::sent).collect(),
+            literal,
+        }
     };
     let id = st.outbox.send(w, action);
     let mut v = w.peek(st.sending).unwrap_or_default();
-    v.push(Sending { id, thread, draft: Draft { text, links, parts: attached } });
+    v.push(Sending {
+        id,
+        thread,
+        draft: Draft {
+            text,
+            links,
+            parts: attached,
+        },
+    });
     w.set(st.sending, v);
-    // The field and the draft are cleared; following the clear finds nothing to do.
     *c.last.borrow_mut() = Arc::from("");
     c.set_links(w, Vec::new());
     w.set(c.parts, Vec::new());
@@ -495,7 +762,11 @@ pub(super) fn returned(w: &mut World, st: &Rc<St>, x: &Sending, reason: &str) {
     let c = &st.composer;
     let note = Arc::from(format!("Not sent: {reason}"));
     let current = if c.holds.get() == Some(x.thread) {
-        Draft { text: c.last.borrow().clone(), links: c.links.borrow().clone(), parts: w.peek(c.parts).unwrap_or_default() }
+        Draft {
+            text: c.last.borrow().clone(),
+            links: c.links.borrow().clone(),
+            parts: w.peek(c.parts).unwrap_or_default(),
+        }
     } else {
         st.drafts.get(x.thread)
     };
@@ -515,13 +786,24 @@ fn join(back: &Draft, typed: &Draft) -> Draft {
     if typed.is_empty() {
         return back.clone();
     }
-    let sep = if back.text.is_empty() || typed.text.is_empty() { "" } else { " " };
+    let sep = if back.text.is_empty() || typed.text.is_empty() {
+        ""
+    } else {
+        " "
+    };
     let shift = back.text.len() + sep.len();
     let mut links = back.links.clone();
-    links.extend(typed.links.iter().map(|l| Link { range: l.range.start + shift..l.range.end + shift, record: l.record }));
+    links.extend(typed.links.iter().map(|l| Link {
+        range: l.range.start + shift..l.range.end + shift,
+        record: l.record,
+    }));
     let mut parts = back.parts.clone();
     parts.extend(typed.parts.iter().cloned());
-    Draft { text: Arc::from(format!("{}{sep}{}", back.text, typed.text)), links, parts }
+    Draft {
+        text: Arc::from(format!("{}{sep}{}", back.text, typed.text)),
+        links,
+        parts,
+    }
 }
 
 #[cfg(test)]
@@ -530,11 +812,37 @@ mod tests {
 
     #[test]
     fn a_returned_draft_goes_before_what_was_typed_and_keeps_its_links() {
-        let back = Draft { text: "Hi @ana".into(), links: vec![Link { range: 3..7, record: 1 }], parts: vec![Part::Text("x".into())] };
-        let typed = Draft { text: "@bo ok".into(), links: vec![Link { range: 0..3, record: 2 }], parts: Vec::new() };
+        let back = Draft {
+            text: "Hi @ana".into(),
+            links: vec![Link {
+                range: 3..7,
+                record: 1,
+            }],
+            parts: vec![Part::Text("x".into())],
+        };
+        let typed = Draft {
+            text: "@bo ok".into(),
+            links: vec![Link {
+                range: 0..3,
+                record: 2,
+            }],
+            parts: Vec::new(),
+        };
         let j = join(&back, &typed);
         assert_eq!(&*j.text, "Hi @ana @bo ok");
-        assert_eq!(j.links, [Link { range: 3..7, record: 1 }, Link { range: 8..11, record: 2 }]);
+        assert_eq!(
+            j.links,
+            [
+                Link {
+                    range: 3..7,
+                    record: 1
+                },
+                Link {
+                    range: 8..11,
+                    record: 2
+                }
+            ]
+        );
         assert_eq!(j.parts.len(), 1);
         assert_eq!(join(&back, &Draft::default()), back);
     }

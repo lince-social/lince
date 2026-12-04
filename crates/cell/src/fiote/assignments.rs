@@ -1,23 +1,4 @@
 // non-lean-yet
-// Scope: struct Queue, struct Entry.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 143, 205, 217,
-//   219, 227, 228, 268, 270, 300, 337, 345.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites load: String
-//   (22).
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   143, 168, 174, 193, 194, 228, 280, 281, 287, 288, 299, 300.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 92, 105,
-//   106, 107, 112, 117, 120, 151.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 105, 106, 143, 168, 174, 193, 194, 228, 280, 281, 287, 288, 299, 300.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on a `Result`
-//   value. Sites 341.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   51.
-// - [rustc probe: unreachable_pub] unreachable `pub` item. Sites 22.
 
 use super::*;
 use fiote::config::TaskSession;
@@ -75,9 +56,6 @@ impl Host {
         let mut changes = self.engine.watch_general_query_changes();
         let wake = self.assignment_wake.clone();
         tokio::spawn(async move {
-            // While work is in flight the queue is looked at every second, as before. With none it
-            // waits: new facts assign work, actions queue activations (a change), and the Host wakes
-            // it for the rest (crate::pace).
             loop {
                 let Some(host) = weak.upgrade() else { break };
                 let mut busy = 0;
@@ -90,7 +68,11 @@ impl Host {
                     Err(error) => tracing::warn!(%error, "Fiote activation dispatch failed"),
                 }
                 drop(host);
-                let rest = if busy > 0 { std::time::Duration::from_secs(1) } else { crate::pace::IDLE_CEILING };
+                let rest = if busy > 0 {
+                    std::time::Duration::from_secs(1)
+                } else {
+                    crate::pace::IDLE_CEILING
+                };
                 let woken = tokio::select! {
                     received = facts.recv() => !matches!(received, Err(tokio::sync::broadcast::error::RecvError::Closed)),
                     changed = changes.changed() => changed.is_ok(),
@@ -100,7 +82,6 @@ impl Host {
                 if !woken {
                     break;
                 }
-                // What comes together is one pass.
                 tokio::time::sleep(std::time::Duration::from_millis(250)).await;
                 while facts.try_recv().is_ok() {}
             }
@@ -129,8 +110,12 @@ impl Host {
         .fetch_all(&self.engine.store.pool)
         .await
         .map_err(|e| e.to_string())?;
-        // Nothing new and nothing to move on: nothing to read or save.
-        if facts.is_empty() && !queue.entries.iter().any(|entry| matches!(entry.state.as_str(), "queued" | "waiting" | "running")) {
+        if facts.is_empty()
+            && !queue
+                .entries
+                .iter()
+                .any(|entry| matches!(entry.state.as_str(), "queued" | "waiting" | "running"))
+        {
             return Ok(false);
         }
         let scanned = !facts.is_empty();
@@ -365,8 +350,11 @@ impl Host {
             }
         }
         save(&self.directory.join("assignments.json"), &*queue)?;
-        // Waiting entries are not work: configuring their connection wakes the worker.
-        Ok(scanned || queue.entries.iter().any(|entry| matches!(entry.state.as_str(), "queued" | "running")))
+        Ok(scanned
+            || queue
+                .entries
+                .iter()
+                .any(|entry| matches!(entry.state.as_str(), "queued" | "running")))
     }
 
     pub(super) async fn retry_assignment(&self, record: &str, thread: &str) -> Result<(), String> {
@@ -390,7 +378,11 @@ impl Host {
     /// [`Host::live_digest`]).
     pub(super) async fn task_entries(&self, record: &str) -> String {
         let queue = self.assignments.lock().await;
-        let entries: Vec<&Entry> = queue.entries.iter().filter(|entry| entry.fiote == record).collect();
+        let entries: Vec<&Entry> = queue
+            .entries
+            .iter()
+            .filter(|entry| entry.fiote == record)
+            .collect();
         serde_json::to_string(&entries).unwrap_or_default()
     }
 

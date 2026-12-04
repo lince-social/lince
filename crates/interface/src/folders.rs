@@ -18,25 +18,45 @@ use lince_workspace::picker::{Entry, Folders, Place};
 pub struct LocalFolders;
 
 /// The user's folders the picker offers after home, by their XDG names, where they exist.
-const XDG: [(&str, &str); 6] = [("XDG_DOCUMENTS_DIR", "Documents"), ("XDG_DOWNLOAD_DIR", "Downloads"), ("XDG_PICTURES_DIR", "Pictures"), ("XDG_MUSIC_DIR", "Music"), ("XDG_VIDEOS_DIR", "Videos"), ("XDG_DESKTOP_DIR", "Desktop")];
+const XDG: [(&str, &str); 6] = [
+    ("XDG_DOCUMENTS_DIR", "Documents"),
+    ("XDG_DOWNLOAD_DIR", "Downloads"),
+    ("XDG_PICTURES_DIR", "Pictures"),
+    ("XDG_MUSIC_DIR", "Music"),
+    ("XDG_VIDEOS_DIR", "Videos"),
+    ("XDG_DESKTOP_DIR", "Desktop"),
+];
 
 /// A user folder: its XDG variable, else `~/<name>`.
 fn user_dir(home: &Path, var: &str, name: &str) -> PathBuf {
-    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| home.join(name))
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(name))
 }
 
 /// Mounted volumes: the mount points under `/run/media`, `/media` and `/mnt` from the mount table.
 fn volumes() -> Vec<Place> {
-    let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else { return Vec::new() };
+    let Ok(mounts) = std::fs::read_to_string("/proc/self/mounts") else {
+        return Vec::new();
+    };
     let mut out: Vec<Place> = mounts
         .lines()
         .filter_map(|l| l.split_whitespace().nth(1))
         .map(|p| p.replace("\\040", " "))
-        .filter(|p| ["/run/media/", "/media/", "/mnt/"].iter().any(|root| p.starts_with(root)))
+        .filter(|p| {
+            ["/run/media/", "/media/", "/mnt/"]
+                .iter()
+                .any(|root| p.starts_with(root))
+        })
         .map(|p| {
             let path = PathBuf::from(&p);
-            let name = path.file_name().map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned());
-            Place { name: Arc::from(name), path }
+            let name = path
+                .file_name()
+                .map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned());
+            Place {
+                name: Arc::from(name),
+                path,
+            }
         })
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -48,31 +68,50 @@ impl Folders for LocalFolders {
     fn places(&self) -> Vec<Place> {
         let mut out = Vec::new();
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            out.push(Place { name: Arc::from("Home"), path: home.clone() });
+            out.push(Place {
+                name: Arc::from("Home"),
+                path: home.clone(),
+            });
             for (var, name) in XDG {
                 let p = user_dir(&home, var, name);
                 if p != home && p.is_dir() {
-                    out.push(Place { name: Arc::from(name), path: p });
+                    out.push(Place {
+                        name: Arc::from(name),
+                        path: p,
+                    });
                 }
             }
         }
-        out.push(Place { name: Arc::from("Computer"), path: PathBuf::from("/") });
+        out.push(Place {
+            name: Arc::from("Computer"),
+            path: PathBuf::from("/"),
+        });
         out.extend(volumes());
         out
     }
 
     fn list(&self, dir: &Path) -> Result<Vec<Entry>, String> {
-        let rd = std::fs::read_dir(dir).map_err(|e| format!("{} cannot be opened: {e}", dir.display()))?;
+        let rd = std::fs::read_dir(dir)
+            .map_err(|e| format!("{} cannot be opened: {e}", dir.display()))?;
         let mut out = Vec::new();
         for entry in rd.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            // A link counts as what it points to; a broken one as a file of no size.
-            let secs = |m: &std::fs::Metadata| m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+            let secs = |m: &std::fs::Metadata| {
+                m.modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs() as i64)
+            };
             let (folder, size, modified) = match std::fs::metadata(entry.path()) {
                 Ok(m) => (m.is_dir(), if m.is_dir() { 0 } else { m.len() }, secs(&m)),
                 Err(_) => (false, 0, entry.metadata().map_or(0, |m| secs(&m))),
             };
-            out.push(Entry { name: Arc::from(name), folder, size, modified });
+            out.push(Entry {
+                name: Arc::from(name),
+                folder,
+                size,
+                modified,
+            });
         }
         Ok(out)
     }
@@ -98,10 +137,16 @@ impl Kept {
     /// those past the first [`KEPT_FOLDERS`].
     pub fn read(path: &Path) -> Kept {
         let small = std::fs::metadata(path).is_ok_and(|m| m.len() <= KEPT_LIMIT);
-        let value: serde_json::Value = small.then(|| std::fs::read(path).ok()).flatten().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let value: serde_json::Value = small
+            .then(|| std::fs::read(path).ok())
+            .flatten()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         let mut kept = Kept::default();
         for e in value.as_array().map(Vec::as_slice).unwrap_or_default() {
-            let (Some(r), Some(f)) = (e["requester"].as_str(), e["folder"].as_str()) else { continue };
+            let (Some(r), Some(f)) = (e["requester"].as_str(), e["folder"].as_str()) else {
+                continue;
+            };
             let folder = PathBuf::from(f);
             if r.is_empty() || !folder.is_absolute() || kept.0.iter().any(|(k, _)| &**k == r) {
                 continue;
@@ -132,7 +177,11 @@ impl Kept {
     }
 
     fn encode(&self) -> Vec<u8> {
-        let list: Vec<serde_json::Value> = self.0.iter().map(|(r, f)| serde_json::json!({ "requester": &**r, "folder": f.to_string_lossy() })).collect();
+        let list: Vec<serde_json::Value> = self
+            .0
+            .iter()
+            .map(|(r, f)| serde_json::json!({ "requester": &**r, "folder": f.to_string_lossy() }))
+            .collect();
         serde_json::to_vec(&list).unwrap_or_default()
     }
 }
@@ -149,17 +198,21 @@ impl KeptWriter {
     /// with the frontend, `05n` §7).
     pub fn spawn(path: PathBuf, lower: Box<dyn FnOnce() + Send>) -> std::io::Result<KeptWriter> {
         let (tx, rx) = std::sync::mpsc::channel::<Kept>();
-        std::thread::Builder::new().name("picker-folders".into()).spawn(move || {
-            lower();
-            while let Ok(mut kept) = rx.recv() {
-                while let Ok(newer) = rx.try_recv() {
-                    kept = newer;
+        std::thread::Builder::new()
+            .name("picker-folders".into())
+            .spawn(move || {
+                lower();
+                while let Ok(mut kept) = rx.recv() {
+                    while let Ok(newer) = rx.try_recv() {
+                        kept = newer;
+                    }
+                    if let Err(e) = write_atomically(&path, &kept.encode()) {
+                        eprintln!(
+                            "lince-interface: the picker's last folders could not be kept: {e}"
+                        );
+                    }
                 }
-                if let Err(e) = write_atomically(&path, &kept.encode()) {
-                    eprintln!("lince-interface: the picker's last folders could not be kept: {e}");
-                }
-            }
-        })?;
+            })?;
         Ok(KeptWriter { tx })
     }
 
@@ -170,7 +223,9 @@ impl KeptWriter {
 
 fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let dir = path.parent().ok_or_else(|| std::io::Error::other("the file has no directory"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the file has no directory"))?;
     std::fs::create_dir_all(dir)?;
     let tmp = path.with_extension("json.tmp");
     {
@@ -195,10 +250,28 @@ mod tests {
         std::os::unix::fs::symlink(dir.path().join("gone"), dir.path().join("broken")).unwrap();
         let mut list = LocalFolders.list(dir.path()).expect("listed");
         list.sort_by(|a, b| a.name.cmp(&b.name));
-        let seen: Vec<(&str, bool, u64)> = list.iter().map(|e| (&*e.name, e.folder, e.size)).collect();
-        assert_eq!(seen, [("a.txt", false, 5), ("broken", false, 0), ("link-to-sub", true, 0), ("sub", true, 0)]);
-        assert!(list.iter().find(|e| &*e.name == "a.txt").is_some_and(|e| e.modified > 0));
-        assert!(LocalFolders.list(&dir.path().join("missing")).unwrap_err().contains("cannot be opened"));
+        let seen: Vec<(&str, bool, u64)> =
+            list.iter().map(|e| (&*e.name, e.folder, e.size)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("a.txt", false, 5),
+                ("broken", false, 0),
+                ("link-to-sub", true, 0),
+                ("sub", true, 0)
+            ]
+        );
+        assert!(
+            list.iter()
+                .find(|e| &*e.name == "a.txt")
+                .is_some_and(|e| e.modified > 0)
+        );
+        assert!(
+            LocalFolders
+                .list(&dir.path().join("missing"))
+                .unwrap_err()
+                .contains("cannot be opened")
+        );
     }
 
     #[test]
@@ -208,15 +281,29 @@ mod tests {
         assert_eq!(Kept::read(&file), Kept::default(), "no file: nothing kept");
         let mut kept = Kept::default();
         for i in 0..KEPT_FOLDERS + 3 {
-            assert!(kept.chosen(Arc::from(format!("req-{i}")), PathBuf::from(format!("/data/{i}"))));
+            assert!(kept.chosen(
+                Arc::from(format!("req-{i}")),
+                PathBuf::from(format!("/data/{i}"))
+            ));
         }
-        assert!(kept.chosen(Arc::from("req-5"), PathBuf::from("/data/again")), "chosen again: first");
-        assert!(!kept.chosen(Arc::from("rel"), PathBuf::from("relative/path")), "a relative folder is not kept");
+        assert!(
+            kept.chosen(Arc::from("req-5"), PathBuf::from("/data/again")),
+            "chosen again: first"
+        );
+        assert!(
+            !kept.chosen(Arc::from("rel"), PathBuf::from("relative/path")),
+            "a relative folder is not kept"
+        );
         let map: std::collections::HashMap<Arc<str>, PathBuf> = kept.map();
         assert_eq!(map.len(), KEPT_FOLDERS);
-        assert_eq!(map.get("req-5").map(PathBuf::as_path), Some(Path::new("/data/again")));
-        assert!(!map.contains_key("req-0") && !map.contains_key("req-2") && map.contains_key("req-3"), "the three oldest went");
-        // Written by the writer thread, atomically, and read back as it was.
+        assert_eq!(
+            map.get("req-5").map(PathBuf::as_path),
+            Some(Path::new("/data/again"))
+        );
+        assert!(
+            !map.contains_key("req-0") && !map.contains_key("req-2") && map.contains_key("req-3"),
+            "the three oldest went"
+        );
         let writer = KeptWriter::spawn(file.clone(), Box::new(|| {})).expect("writer");
         writer.save(kept.clone());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -224,12 +311,18 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(Kept::read(&file), kept);
-        assert!(!dir.path().join("picker-folders.json.tmp").exists(), "the file beside it was renamed");
-        // A damaged or hand-edited file keeps what reads.
+        assert!(
+            !dir.path().join("picker-folders.json.tmp").exists(),
+            "the file beside it was renamed"
+        );
         std::fs::write(&file, br#"[{"requester":"a","folder":"/x"},{"requester":"a","folder":"/y"},{"requester":"","folder":"/z"},{"requester":"b","folder":"rel"},{"requester":"c"},{"requester":"d","folder":"/w"}]"#).unwrap();
         let read: std::collections::HashMap<Arc<str>, PathBuf> = Kept::read(&file).map();
         assert_eq!(read.len(), 2);
-        assert_eq!(read.get("a").map(PathBuf::as_path), Some(Path::new("/x")), "a requester's first entry");
+        assert_eq!(
+            read.get("a").map(PathBuf::as_path),
+            Some(Path::new("/x")),
+            "a requester's first entry"
+        );
         std::fs::write(&file, b"not json").unwrap();
         assert_eq!(Kept::read(&file), Kept::default());
     }

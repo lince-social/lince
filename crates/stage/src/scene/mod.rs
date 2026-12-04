@@ -56,7 +56,6 @@ impl Default for Tables {
 impl Tables {
     pub fn new() -> Self {
         Tables {
-            // A root slot is a placement row; the Stage hands out no root slots itself yet.
             roots: Table::new(TableId::Roots, RootGpu::default(), 0, 0),
             inners: Table::new(TableId::Inners, InnerGpu::default(), 0, STAGE_INNER_SLOTS),
             clips: Table::new(TableId::Clips, ClipGpu::default(), 1, STAGE_CLIP_SLOTS),

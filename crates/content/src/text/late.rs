@@ -13,11 +13,11 @@
 //! At rest and for text in Latin letters this costs one test of a flag per word shaped for the
 //! first time, and nothing per frame.
 
-use super::{CellTable, Face, FALLBACK_FAMILIES, TextSys};
+use super::{CellTable, FALLBACK_FAMILIES, Face, TextSys};
 use parley::FontStyle;
 use parley::fontique::Blob;
 
-pub use lince_wire::fonts::{is_late_char, needs_late_face, LATE_SCRIPTS};
+pub use lince_wire::fonts::{LATE_SCRIPTS, is_late_char, needs_late_face};
 
 /// Reads the late face. Run once, on a worker, the first time a text needs the face; `None`
 /// when it cannot be read (the loader says why itself): the texts keep their boxes.
@@ -55,7 +55,11 @@ impl TextSys {
     /// The loader, once, when a text laid out so far needs the face: the caller runs it off the
     /// Content thread and sets what it returns in the database.
     pub fn take_late_want(&mut self) -> Option<LateLoader> {
-        if self.late.wanted { self.late.loader.take() } else { None }
+        if self.late.wanted {
+            self.late.loader.take()
+        } else {
+            None
+        }
     }
 
     /// Whether the late face is registered here: glyphs may name its id.
@@ -78,7 +82,6 @@ impl TextSys {
         self.late.taken = true;
         self.late.loader = None;
         let id = self.db.late_id();
-        // The tables below are indexed by face id: the late face goes right after the start's.
         if self.families.len() != id as usize {
             return false;
         }
@@ -91,19 +94,29 @@ impl TextSys {
         let Some(name) = self.fcx.collection.family_name(*family).map(str::to_owned) else {
             return false;
         };
-        let info = infos.iter().find(|i| i.index() == face.index).or(infos.first());
-        self.attrs.push(info.map_or((400.0, false), |i| (i.weight().value(), !matches!(i.style(), FontStyle::Normal))));
+        let info = infos
+            .iter()
+            .find(|i| i.index() == face.index)
+            .or(infos.first());
+        self.attrs.push(info.map_or((400.0, false), |i| {
+            (i.weight().value(), !matches!(i.style(), FontStyle::Normal))
+        }));
         self.blobs.push((blob_id, face.index, id));
         self.metrics.push(None);
         if self.per_face.len() <= id as usize {
             self.per_face.resize(id as usize + 1, 0);
         }
-        let tags = FALLBACK_FAMILIES.iter().find(|(known, _)| *known == name).map_or(LATE_SCRIPTS, |(_, tags)| *tags);
+        let tags = FALLBACK_FAMILIES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map_or(LATE_SCRIPTS, |(_, tags)| *tags);
         for tag in tags {
-            self.fcx.collection.append_fallbacks(parley::fontique::Script::from_bytes(*tag), std::iter::once(*family));
+            self.fcx.collection.append_fallbacks(
+                parley::fontique::Script::from_bytes(*tag),
+                std::iter::once(*family),
+            );
         }
         self.families.push(name);
-        // What was shaped while no face had these characters holds the missing-glyph boxes.
         self.words.retain(|(_, word), _| !needs_late_face(word));
         self.cells.retain(|(_, c), _| !is_late_char(*c));
         true
@@ -127,13 +140,20 @@ mod tests {
     use std::sync::Arc;
 
     /// A face with symbols Lato lacks, standing in for the CJK face (16 MB, not read by a test).
-    const SYMBOLS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"));
+    const SYMBOLS: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf"
+    ));
 
     #[test]
     fn the_loader_is_handed_out_once_when_a_text_needs_the_face() {
         let mut t = text_sys();
-        let st = TextStyle { face: 0, size: 14.0, line_height: 1.25, colour: 0xFFFF_FFFF };
-        // No loader: nothing is ever wanted.
+        let st = TextStyle {
+            face: 0,
+            size: 14.0,
+            line_height: 1.25,
+            colour: 0xFFFF_FFFF,
+        };
         let _ = t.label("日本語", &st, f32::INFINITY);
         assert!(t.take_late_want().is_none());
         t.set_late_loader(Box::new(|| None));
@@ -150,7 +170,6 @@ mod tests {
         let late = t.db.late_id();
         assert_eq!(late, 1);
         assert!(!t.take_late_face(), "nothing set yet");
-        // A snowman is a common-script character Lato lacks: the late face's scripts cover it.
         let before = t.word(0, "\u{2603}");
         assert!(before.glyphs.iter().all(|g| g.0 == 0));
         assert!(t.db.set_late(face_from_bytes(Arc::new(SYMBOLS.to_vec()), 0).unwrap()));
@@ -158,10 +177,12 @@ mod tests {
         assert!(t.late_face_taken());
         assert!(!t.take_late_face(), "once");
         assert_eq!(t.family(late), "DejaVu Sans");
-        // A word shaped before stays in the cache unless it holds the face's characters; a new
-        // one is shaped with the fallback.
         let after = t.word(0, "\u{2603}\u{2603}");
-        assert!(after.glyphs.iter().all(|g| g.0 == late), "{:?}", after.glyphs);
+        assert!(
+            after.glyphs.iter().all(|g| g.0 == late),
+            "{:?}",
+            after.glyphs
+        );
         let (slot, visible) = t.glyph_slot(late, after.glyphs[0].1).expect("a slot");
         assert!(visible && slot != lince_wire::gpu::NONE);
         assert_ne!(t.font_inst(late, 14.0), lince_wire::gpu::NONE);

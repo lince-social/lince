@@ -44,7 +44,10 @@ fn dump(name: &str, img: &[u8]) {
     for px in img.as_chunks::<4>().0 {
         ppm.extend_from_slice(&[px[2], px[1], px[0]]);
     }
-    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("spatial_gpu_{name}.ppm")), ppm);
+    let _ = std::fs::write(
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("spatial_gpu_{name}.ppm")),
+        ppm,
+    );
 }
 
 fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
@@ -52,13 +55,30 @@ fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
 }
 
 fn unlit(rgb: [u8; 3]) -> Material {
-    Material { lit: false, colour: [rgb[0] as f32 / 255.0, rgb[1] as f32 / 255.0, rgb[2] as f32 / 255.0, 1.0], cast: false, ..Material::default() }
+    Material {
+        lit: false,
+        colour: [
+            rgb[0] as f32 / 255.0,
+            rgb[1] as f32 / 255.0,
+            rgb[2] as f32 / 255.0,
+            1.0,
+        ],
+        cast: false,
+        ..Material::default()
+    }
 }
 
 /// A camera on the line through the face's centre, `distance` units north of it, looking south
 /// at it (World's yaw: 0 north, positive toward east).
 fn camera(distance: f64) -> Camera {
-    Camera::from_yaw_pitch(DVec3::new(0.0, -distance, 100.0), std::f32::consts::PI, 0.0, h2::FOV_Y, 0.5, W as f32 / H as f32)
+    Camera::from_yaw_pitch(
+        DVec3::new(0.0, -distance, 100.0),
+        std::f32::consts::PI,
+        0.0,
+        h2::FOV_Y,
+        0.5,
+        W as f32 / H as f32,
+    )
 }
 
 /// Pixels from the output's centre of `units` at `distance` from `cam`.
@@ -68,9 +88,6 @@ fn span(cam: &Camera, units: f32, distance: f32) -> f32 {
 
 #[test]
 fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
-    // The face: centre (0, 0, 100), facing north (−y); upright as World's fixture places cards
-    // (local x right, local y down, local z out of the face).
-    // A viewer facing the face looks south, so its right, the face's local x, is west.
     let out = Vec3::new(0.0, -1.0, 0.0);
     let right = Vec3::new(-1.0, 0.0, 0.0);
     let down = Vec3::new(0.0, 0.0, -1.0);
@@ -82,28 +99,77 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
     let slab_mat = world.add_material(unlit(SLAB));
     let box_mat = world.add_material(unlit(OCCLUDER));
     let depth = SLAB_SIZE[2] as f64;
-    let slab = Pose { pos: DVec3::new(0.0, depth * 0.5, 100.0), rot, scale: Vec3::new(SLAB_SIZE[0], SLAB_SIZE[1], SLAB_SIZE[2]) };
-    world.add(Object { kind: ObjectKind::Slab, pose: slab, mesh: unit, material: slab_mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
-    // 24 units wide, 300 north of the face: between it and the far camera only.
-    let occluder = Pose { pos: DVec3::new(0.0, -300.0, 100.0), rot: Quat::IDENTITY, scale: Vec3::new(24.0, 20.0, 300.0) };
-    world.add(Object { kind: ObjectKind::RoomProxy, pose: occluder, mesh: unit, material: box_mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+    let slab = Pose {
+        pos: DVec3::new(0.0, depth * 0.5, 100.0),
+        rot,
+        scale: Vec3::new(SLAB_SIZE[0], SLAB_SIZE[1], SLAB_SIZE[2]),
+    };
+    world.add(
+        Object {
+            kind: ObjectKind::Slab,
+            pose: slab,
+            mesh: unit,
+            material: slab_mat,
+            tint: u32::MAX,
+            flags: 0,
+            hidden: false,
+        },
+        &meshes,
+    );
+    let occluder = Pose {
+        pos: DVec3::new(0.0, -300.0, 100.0),
+        rot: Quat::IDENTITY,
+        scale: Vec3::new(24.0, 20.0, 300.0),
+    };
+    world.add(
+        Object {
+            kind: ObjectKind::RoomProxy,
+            pose: occluder,
+            mesh: unit,
+            material: box_mat,
+            tint: u32::MAX,
+            flags: 0,
+            hidden: false,
+        },
+        &meshes,
+    );
 
     let (near_cam, far_cam) = (camera(150.0), camera(600.0));
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
     std::mem::forget(content);
-    let output = |name: &str| HeadlessOutput { name: name.into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
+    let output = |name: &str| HeadlessOutput {
+        name: name.into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    };
     let outputs = vec![output("near"), output("far"), output("h2")];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
         let ws = s.add_workspace();
         let views = [s.add_view(0, ws), s.add_view(1, ws)];
-        let pose = StagePose { pos: [0.0, 0.0, 100.0], rot: [rot.x, rot.y, rot.z, rot.w], scale: 1.0 };
-        s.add_item(ws, pose, [FACE_HALF[0], FACE_HALF[1], 0.0], premul_rgba8(FACE[0], FACE[1], FACE[2], 255), Authority::Authored).unwrap();
+        let pose = StagePose {
+            pos: [0.0, 0.0, 100.0],
+            rot: [rot.x, rot.y, rot.z, rot.w],
+            scale: 1.0,
+        };
+        s.add_item(
+            ws,
+            pose,
+            [FACE_HALF[0], FACE_HALF[1], 0.0],
+            premul_rgba8(FACE[0], FACE[1], FACE[2], 255),
+            Authority::Authored,
+        )
+        .unwrap();
         let w = s.add_world(world, meshes);
         s.set_spatial(views[0], w, near_cam);
         s.set_spatial(views[1], w, far_cam);
-        // The H2 scene on its own output, looking at its first face from 500 units.
         let built = h2::build(s, 2, &lince_world::fixture::H2Options::small());
-        s.set_spatial_camera(built.view, h2::facing(built.fronts[0], 500.0, W as f32 / H as f32));
+        s.set_spatial_camera(
+            built.view,
+            h2::facing(built.fronts[0], 500.0, W as f32 / H as f32),
+        );
         built
     });
     let (mut stage, _grants, built) = match started {
@@ -114,16 +180,20 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
         }
         Err(e) => panic!("{e}"),
     };
-    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    assert!(
+        stage.settle(Duration::from_millis(250), Duration::from_secs(30)),
+        "comes to rest"
+    );
     let (cx, cy) = (W as f32 / 2.0, H as f32 / 2.0);
 
-    // Near: the face over all of its area (inset from its anti-aliased edges), the slab's front
-    // in the frame around it.
     let img = stage.snapshot(0).unwrap();
     dump("near", &img);
     dump("far", &stage.snapshot(1).unwrap());
     dump("h2", &stage.snapshot(2).unwrap());
-    let (fx, fy) = (span(&near_cam, FACE_HALF[0], 150.0), span(&near_cam, FACE_HALF[1], 150.0));
+    let (fx, fy) = (
+        span(&near_cam, FACE_HALF[0], 150.0),
+        span(&near_cam, FACE_HALF[1], 150.0),
+    );
     let mut wrong = Vec::new();
     for i in 0..=8 {
         for j in 0..=6 {
@@ -134,30 +204,51 @@ fn faces_show_over_coplanar_slabs_and_hide_behind_the_world_per_pixel() {
             }
         }
     }
-    assert!(wrong.is_empty(), "the face shows over its coplanar slab everywhere; not at {wrong:?}");
+    assert!(
+        wrong.is_empty(),
+        "the face shows over its coplanar slab everywhere; not at {wrong:?}"
+    );
     let sx = span(&near_cam, SLAB_SIZE[0] * 0.5, 150.0);
     for x in [cx - (fx + sx) * 0.5, cx + (fx + sx) * 0.5] {
-        assert!(near(px(&img, x as u32, cy as u32), SLAB, 3), "the slab's front around the face at x {x}: {:?}", px(&img, x as u32, cy as u32));
+        assert!(
+            near(px(&img, x as u32, cy as u32), SLAB, 3),
+            "the slab's front around the face at x {x}: {:?}",
+            px(&img, x as u32, cy as u32)
+        );
     }
 
-    // Far: the box in the middle, the face on either side of it, the slab's front beyond.
     let img = stage.snapshot(1).unwrap();
     let ox = span(&far_cam, 12.0, 300.0);
     let fx = span(&far_cam, FACE_HALF[0], 600.0);
     let sx = span(&far_cam, SLAB_SIZE[0] * 0.5, 600.0);
-    assert!(near(px(&img, cx as u32, cy as u32), OCCLUDER, 3), "the box hides the face: {:?}", px(&img, cx as u32, cy as u32));
+    assert!(
+        near(px(&img, cx as u32, cy as u32), OCCLUDER, 3),
+        "the box hides the face: {:?}",
+        px(&img, cx as u32, cy as u32)
+    );
     for x in [cx - (ox + fx) * 0.5, cx + (ox + fx) * 0.5] {
-        assert!(near(px(&img, x as u32, cy as u32), FACE, 2), "the face beside the box at x {x}: {:?}", px(&img, x as u32, cy as u32));
+        assert!(
+            near(px(&img, x as u32, cy as u32), FACE, 2),
+            "the face beside the box at x {x}: {:?}",
+            px(&img, x as u32, cy as u32)
+        );
     }
     for x in [cx - (fx + sx) * 0.5, cx + (fx + sx) * 0.5] {
-        assert!(near(px(&img, x as u32, cy as u32), SLAB, 3), "the slab beyond the face at x {x}: {:?}", px(&img, x as u32, cy as u32));
+        assert!(
+            near(px(&img, x as u32, cy as u32), SLAB, 3),
+            "the slab beyond the face at x {x}: {:?}",
+            px(&img, x as u32, cy as u32)
+        );
     }
 
-    // H2: thirty faces; the first, seen head on, shows its colour over its slab.
     assert_eq!(built.faces.len(), 30);
     let img = stage.snapshot(2).unwrap();
     let centre = px(&img, cx as u32, cy as u32);
-    assert!(near(centre, built.colours[0], 2), "H2's first face: {centre:?}, its colour {:?}", built.colours[0]);
+    assert!(
+        near(centre, built.colours[0], 2),
+        "H2's first face: {centre:?}, its colour {:?}",
+        built.colours[0]
+    );
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }

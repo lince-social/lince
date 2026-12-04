@@ -205,7 +205,10 @@ fn contact_value(contact: Contact) -> Value {
         ("peer_acked_seq", contact.peer_acked_seq.into()),
         ("sync_out", contact.sync_out.into()),
         ("sync_in", contact.sync_in.into()),
-        ("catchup_interval_secs", contact.catchup_interval_secs.into()),
+        (
+            "catchup_interval_secs",
+            contact.catchup_interval_secs.into(),
+        ),
         ("scope_fields", contact.scope_fields.into()),
         ("scope_version", contact.scope_version.into()),
         ("accept_fields", contact.accept_fields.into()),

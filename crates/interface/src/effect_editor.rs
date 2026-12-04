@@ -74,7 +74,12 @@ pub const STARTER: &str = "// A new effect: the colour of each point of the card
 const SYNTAX: Syntax = Syntax::Rust;
 const TEXT_SIZE: f32 = 14.0;
 /// The heading and the lines said in place of the editor.
-const SMALL: TextStyle = TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: lince_controls::look::MUTED };
+const SMALL: TextStyle = TextStyle {
+    face: 0,
+    size: 12.0,
+    line_height: 1.3,
+    colour: lince_controls::look::MUTED,
+};
 
 /// Where a document stands against what is saved: the heading's mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,7 +156,10 @@ pub struct Editors {
 
 impl std::fmt::Debug for Editors {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Editors").field("open", &self.open.borrow().len()).field("items", &self.items.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Editors")
+            .field("open", &self.open.borrow().len())
+            .field("items", &self.items.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -173,7 +181,17 @@ pub fn starting_settings(_kind: &str) -> Settings {
 }
 
 fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Text> {
-    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(t) } else { None }).filter(|t| !t.is_empty())
+    settings
+        .iter()
+        .find(|(k, _)| &**k == key)
+        .and_then(|(_, v)| {
+            if let Value::Text(t) = v {
+                Some(t)
+            } else {
+                None
+            }
+        })
+        .filter(|t| !t.is_empty())
 }
 
 fn lock(uids: &Mutex<Interner>) -> std::sync::MutexGuard<'_, Interner> {
@@ -183,21 +201,44 @@ fn lock(uids: &Mutex<Interner>) -> std::sync::MutexGuard<'_, Interner> {
 /// The Record of saved `settings`, as this run's id: its uid interned when saved (the adapter can
 /// then name it from the first request), scoped to its Organ for another Organ's Record, else its
 /// id.
-fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(RecordId, Option<Text>)> {
+fn record_of(
+    uids: &Mutex<Interner>,
+    settings: &[(Text, Value)],
+) -> Option<(RecordId, Option<Text>)> {
     match (text(settings, RECORD), text(settings, ORGAN)) {
-        (Some(uid), Some(organ)) => Some((lock(uids).scoped_id(&Arc::from(format!("organ/{organ}")), uid), Some(uid.clone()))),
+        (Some(uid), Some(organ)) => Some((
+            lock(uids).scoped_id(&Arc::from(format!("organ/{organ}")), uid),
+            Some(uid.clone()),
+        )),
         (Some(uid), None) => Some((lock(uids).id(uid), Some(uid.clone()))),
-        (None, _) => settings.iter().find(|(k, _)| &**k == ID).and_then(|(_, v)| if let Value::Int(i) = v { Some((*i as u64, None)) } else { None }),
+        (None, _) => settings
+            .iter()
+            .find(|(k, _)| &**k == ID)
+            .and_then(|(_, v)| {
+                if let Value::Int(i) = v {
+                    Some((*i as u64, None))
+                } else {
+                    None
+                }
+            }),
     }
 }
 
 /// The Organ of `record` when it is another Organ's (the adapter's map scopes it to "organ/…").
 fn organ_of(uids: &Mutex<Interner>, record: RecordId) -> Option<Text> {
-    lock(uids).source(record).and_then(|s| s.strip_prefix("organ/")).map(Text::from)
+    lock(uids)
+        .source(record)
+        .and_then(|s| s.strip_prefix("organ/"))
+        .map(Text::from)
 }
 
 /// The settings to save of an editor of `record` (keys in a fixed order).
-fn settings_of(record: RecordId, uid: Option<&Text>, program: Option<&str>, organ: Option<&Text>) -> Settings {
+fn settings_of(
+    record: RecordId,
+    uid: Option<&Text>,
+    program: Option<&str>,
+    organ: Option<&Text>,
+) -> Settings {
     let mut s = vec![(Text::from(ID), Value::Int(record as i64))];
     if let Some(uid) = uid {
         s.push((Text::from(RECORD), Value::Text(uid.clone())));
@@ -218,7 +259,11 @@ fn effect_of(key: &str) -> Option<RecordId> {
 
 /// The heading: whose effect, which program, and whether the text is the saved one.
 fn heading(title: &str, program: &str, mark: Mark) -> String {
-    let whose = if title.is_empty() { "Effect".to_string() } else { format!("Effect of '{title}'") };
+    let whose = if title.is_empty() {
+        "Effect".to_string()
+    } else {
+        format!("Effect of '{title}'")
+    };
     let state = match mark {
         Mark::Saved => "",
         Mark::Changed => " · changed, Ctrl+S saves",
@@ -231,14 +276,22 @@ fn heading(title: &str, program: &str, mark: Mark) -> String {
 /// adapter's map. Hears [`EDIT_EFFECT`] and the editors' `save-document`, and previews each
 /// document whose text moved at the end of the turn. After `effects::install`.
 pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) -> Rc<Editors> {
-    let ed = Rc::new(Editors { docs, uids, open: RefCell::default(), items: RefCell::default(), generations: Cell::new(0), checked: RefCell::default() });
+    let ed = Rc::new(Editors {
+        docs,
+        uids,
+        open: RefCell::default(),
+        items: RefCell::default(),
+        generations: Cell::new(0),
+        checked: RefCell::default(),
+    });
     w.set_ext(ed.clone());
     let root = w.rt.root();
-    let (open, save) = (w.rt.event_name(EDIT_EFFECT), w.rt.event_name(editor::SAVE_DOCUMENT));
+    let (open, save) = (
+        w.rt.event_name(EDIT_EFFECT),
+        w.rt.event_name(editor::SAVE_DOCUMENT),
+    );
     let (saver, heard) = (ed.clone(), ed.clone());
     w.within(root, |w| {
-        // A check's report (the Stage's, or the worker's): the editor writes what it found on its
-        // status line; noted here for the turn's end.
         w.on_shell(Rc::new(move |_: &mut World, ev: &ShellEvent| {
             if let ShellEvent::EffectChecked { effect, .. } = ev {
                 heard.checked.borrow_mut().push(*effect);
@@ -249,7 +302,6 @@ pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) ->
                 add(w, *record);
             }
         });
-        // Ctrl+S in an editor of a document of its own: an effect's is saved here.
         w.listen(save, move |w, msg| {
             if let Some(s) = msg.payload.downcast_ref::<SaveDocument>()
                 && let Some(record) = effect_of(&s.key)
@@ -264,16 +316,26 @@ pub fn install(w: &mut World, docs: Rc<DocStore>, uids: Arc<Mutex<Interner>>) ->
             hook.checked.borrow_mut().clear();
             return;
         }
-        let moved: Vec<(RecordId, Rc<Open>)> = hook.open.borrow().iter().filter(|(_, o)| o.doc.borrow().borrow().revision != o.seen.get()).map(|(r, o)| (*r, o.clone())).collect();
+        let moved: Vec<(RecordId, Rc<Open>)> = hook
+            .open
+            .borrow()
+            .iter()
+            .filter(|(_, o)| o.doc.borrow().borrow().revision != o.seen.get())
+            .map(|(r, o)| (*r, o.clone()))
+            .collect();
         for (record, open) in moved {
             hook.text_moved(w, record, &open);
         }
-        // A check reported on a text whose save was refused: the refusal is what the status line
-        // says (the findings stay marked on their lines).
         let checked = std::mem::take(&mut *hook.checked.borrow_mut());
         for record in checked {
-            let Some(open) = hook.open.borrow().get(&record).cloned() else { continue };
-            let refused = open.refused.borrow().clone().filter(|(at, _)| *at == open.doc.borrow().borrow().revision);
+            let Some(open) = hook.open.borrow().get(&record).cloned() else {
+                continue;
+            };
+            let refused = open
+                .refused
+                .borrow()
+                .clone()
+                .filter(|(at, _)| *at == open.doc.borrow().borrow().revision);
             if let Some((_, why)) = refused {
                 editor::saved(w, &hook.docs, &editor::effect_doc(record), Err(why));
             }
@@ -287,25 +349,68 @@ pub fn add(w: &mut World, record: RecordId) {
     let Some(ed) = w.ext::<Editors>() else { return };
     let uid = lock(&ed.uids).uid(record).cloned();
     let name = w.untrack(|w| w.cell(record, crate::fields::HEAD).display());
-    let title = if name.is_empty() { "Effect".to_string() } else { format!("Effect of {name}") };
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(KIND) }, [0.0, 0.0], SIZE, &title);
+    let title = if name.is_empty() {
+        "Effect".to_string()
+    } else {
+        format!("Effect of {name}")
+    };
+    let placement = crate::adding::new_placement(
+        Content::Native {
+            kind: Text::from(KIND),
+        },
+        [0.0, 0.0],
+        SIZE,
+        &title,
+    );
     let organ = organ_of(&ed.uids, record);
-    crate::store::add(w, vec![NewItem { placement, area: None, settings: settings_of(record, uid.as_ref(), None, organ.as_ref()) }]);
+    crate::store::add(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings: settings_of(record, uid.as_ref(), None, organ.as_ref()),
+        }],
+    );
 }
 
 /// Declares item `item` of the kind, the placement `pid` with `settings`: its builder, its
 /// settings watched for saving; false for another kind, before the editors are installed, or when
 /// the settings name no Record.
-pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _ws: u8,
+) -> bool {
     if kind != KIND {
         return false;
     }
-    let Some(ed) = w.ext::<Editors>() else { return false };
-    let Some((record, uid)) = record_of(&ed.uids, settings) else { return false };
+    let Some(ed) = w.ext::<Editors>() else {
+        return false;
+    };
+    let Some((record, uid)) = record_of(&ed.uids, settings) else {
+        return false;
+    };
     let program = text(settings, PROGRAM).map(|p| Arc::<str>::from(&**p));
-    ed.items.borrow_mut().insert(item, Shown { record, uid: RefCell::new(uid), program });
+    ed.items.borrow_mut().insert(
+        item,
+        Shown {
+            record,
+            uid: RefCell::new(uid),
+            program,
+        },
+    );
     let reader = ed.clone();
-    crate::saving::watch(w, item, pid, settings, Rc::new(move |_: &mut World, item| reader.settings(item)));
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |_: &mut World, item| reader.settings(item)),
+    );
     w.add_item(item, title, builder(record));
     true
 }
@@ -315,7 +420,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
 pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(ed) = w.ext::<Editors>() else { return };
     for item in items {
-        let Some(shown) = ed.items.borrow_mut().remove(item) else { continue };
+        let Some(shown) = ed.items.borrow_mut().remove(item) else {
+            continue;
+        };
         if ed.items.borrow().values().any(|s| s.record == shown.record) {
             continue;
         }
@@ -338,20 +445,32 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
 fn builder(record: RecordId) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let Some(ed) = w.ext::<Editors>() else { return };
-        let fill = || LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+        let fill = || {
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+        };
         let col = w.node(root, NodeKind::Box, fill(), Visual::NONE);
-        // Which document shows: it follows the effects query's answer and the saved program, and
-        // changes only when the document is opened (or opened anew), so typing builds nothing.
         let syncing = ed.clone();
         let phase = w.memo(move |w| syncing.sync(w, item, record));
         w.effect(move |w| {
             let open = match w.read(phase) {
                 Phase::Waiting => {
-                    w.label(col, LayoutStyle::default().pad(8.0), SMALL, "Loading the effect…");
+                    w.label(
+                        col,
+                        LayoutStyle::default().pad(8.0),
+                        SMALL,
+                        "Loading the effect…",
+                    );
                     return;
                 }
                 Phase::Unreadable => {
-                    w.label(col, LayoutStyle::default().pad(8.0), SMALL, "This Record's effect does not read here, so its program cannot be edited.");
+                    w.label(
+                        col,
+                        LayoutStyle::default().pad(8.0),
+                        SMALL,
+                        "This Record's effect does not read here, so its program cannot be edited.",
+                    );
                     return;
                 }
                 Phase::Open(_) => ed.open.borrow().get(&record).cloned(),
@@ -362,13 +481,25 @@ fn builder(record: RecordId) -> Builder {
                 let title = w.cell(record, crate::fields::HEAD).display();
                 Arc::from(heading(&title, &named.name, w.get(named.mark)))
             });
-            w.semantics(head, Semantics { role: Role::Label, name: Some("effect".into()), live: Some(Live::Polite), ..Default::default() });
+            w.semantics(
+                head,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("effect".into()),
+                    live: Some(Live::Polite),
+                    ..Default::default()
+                },
+            );
             let body = w.node(col, NodeKind::Box, fill(), Visual::NONE);
-            // The document is open in the store already: the definition's text is not read.
-            let def = EditorDef { doc: editor::effect_doc(record), text: Arc::from(""), syntax: SYNTAX, tab: 4, face: w.mono_face, size: TEXT_SIZE };
+            let def = EditorDef {
+                doc: editor::effect_doc(record),
+                text: Arc::from(""),
+                syntax: SYNTAX,
+                tab: 4,
+                face: w.mono_face,
+                size: TEXT_SIZE,
+            };
             let build = editor::editor_in(def, ed.docs.clone());
-            // Untracked: what the editor reads while it is built is its own business, and must
-            // not build it again.
             w.untrack(|w| build(w, item, body));
         });
     })
@@ -383,10 +514,23 @@ fn check_on_a_worker(w: &mut World, record: RecordId, text: Arc<str>) -> JobId {
             let program = effects::program(&text, effects::Inputs::default());
             match lince_world::effect::check(&program, lince_world::effect::EffectMode::Flat) {
                 Ok(_) => Vec::new(),
-                Err(found) => found.into_iter().map(|d| lince_wire::EffectDiagnostic { line: d.line, column: d.column, message: d.message.into_boxed_str() }).collect(),
+                Err(found) => found
+                    .into_iter()
+                    .map(|d| lince_wire::EffectDiagnostic {
+                        line: d.line,
+                        column: d.column,
+                        message: d.message.into_boxed_str(),
+                    })
+                    .collect(),
             }
         },
-        move |w: &mut World, diagnostics: Vec<lince_wire::EffectDiagnostic>| w.shell_event(&ShellEvent::EffectChecked { effect: record, revision, diagnostics }),
+        move |w: &mut World, diagnostics: Vec<lince_wire::EffectDiagnostic>| {
+            w.shell_event(&ShellEvent::EffectChecked {
+                effect: record,
+                revision,
+                diagnostics,
+            })
+        },
     )
 }
 
@@ -395,12 +539,23 @@ impl Editors {
     /// its document is open on.
     fn settings(&self, item: ItemId) -> Settings {
         let items = self.items.borrow();
-        let Some(shown) = items.get(&item) else { return Vec::new() };
+        let Some(shown) = items.get(&item) else {
+            return Vec::new();
+        };
         if shown.uid.borrow().is_none() {
             *shown.uid.borrow_mut() = lock(&self.uids).uid(shown.record).cloned();
         }
-        let open = self.open.borrow().get(&shown.record).map(|o| o.name.clone());
-        settings_of(shown.record, shown.uid.borrow().as_ref(), open.as_deref().or(shown.program.as_deref()), organ_of(&self.uids, shown.record).as_ref())
+        let open = self
+            .open
+            .borrow()
+            .get(&shown.record)
+            .map(|o| o.name.clone());
+        settings_of(
+            shown.record,
+            shown.uid.borrow().as_ref(),
+            open.as_deref().or(shown.program.as_deref()),
+            organ_of(&self.uids, shown.record).as_ref(),
+        )
     }
 
     /// The mark of a document that `changed` against what is saved.
@@ -418,7 +573,14 @@ impl Editors {
 
     /// The definition a Record's document opens from.
     fn def(w: &World, record: RecordId, text: &Arc<str>) -> EditorDef {
-        EditorDef { doc: editor::effect_doc(record), text: text.clone(), syntax: SYNTAX, tab: 4, face: w.mono_face, size: TEXT_SIZE }
+        EditorDef {
+            doc: editor::effect_doc(record),
+            text: text.clone(),
+            syntax: SYNTAX,
+            tab: 4,
+            face: w.mono_face,
+            size: TEXT_SIZE,
+        }
     }
 
     /// Which document editor `item` of `record` shows, opening it once the effects query has
@@ -427,21 +589,29 @@ impl Editors {
     /// Record's extension and quantity, so an unchanged document follows a saved program that
     /// changes.
     fn sync(&self, w: &mut World, item: ItemId, record: RecordId) -> Phase {
-        let Some(fx) = w.ext::<effects::Installed>() else { return Phase::Waiting };
-        // Another Organ's Record (its card on a Kanban reading that Organ): what that Organ holds.
-        let held = crate::canvas_host::kanban::remote_effect(w, record, Some(item)).unwrap_or_else(|| fx.held(w, record));
+        let Some(fx) = w.ext::<effects::Installed>() else {
+            return Phase::Waiting;
+        };
+        let held = crate::canvas_host::kanban::remote_effect(w, record, Some(item))
+            .unwrap_or_else(|| fx.held(w, record));
         let existing = self.open.borrow().get(&record).cloned();
         if let Some(open) = existing {
             self.follow(w, record, &open, &held);
-            // Tracked: a new opening made at a turn's end builds the editors again.
             let _ = w.get(open.opened);
             return Phase::Open(open.generation.get());
         }
-        let wanted = self.items.borrow().get(&item).and_then(|s| s.program.clone());
+        let wanted = self
+            .items
+            .borrow()
+            .get(&item)
+            .and_then(|s| s.program.clone());
         let (name, text, base) = match held {
             Held::Waiting => return Phase::Waiting,
             Held::Absent => (Arc::from(NEW_PROGRAM), Arc::from(STARTER), None),
-            Held::Effect { extension, quantity } => match effects::program_text(&extension, quantity.as_deref(), wanted.as_deref()) {
+            Held::Effect {
+                extension,
+                quantity,
+            } => match effects::program_text(&extension, quantity.as_deref(), wanted.as_deref()) {
                 Some((name, text)) => {
                     let base = Some(source_revision(&text));
                     (name, text, base)
@@ -449,20 +619,39 @@ impl Editors {
                 None => return Phase::Unreadable,
             },
         };
-        // A document left under the key by an earlier opening goes: this one starts from what
-        // is saved.
         self.docs.close(&editor::effect_doc(record));
         let doc = self.docs.open(&Self::def(w, record, &text));
         let generation = self.generations.get() + 1;
         self.generations.set(generation);
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        let (mark, opened) = w.within(scope, |w| (w.signal(if base.is_some() { Mark::Saved } else { Mark::New }), w.signal(generation)));
+        let (mark, opened) = w.within(scope, |w| {
+            (
+                w.signal(if base.is_some() {
+                    Mark::Saved
+                } else {
+                    Mark::New
+                }),
+                w.signal(generation),
+            )
+        });
         let seen = doc.borrow().revision;
-        let open = Rc::new(Open { doc: RefCell::new(doc), name: name.clone(), base: Cell::new(base), seen: Cell::new(seen), changed: Cell::new(base.is_none()), mark, saving: Cell::new(false), replace: Cell::new(false), refused: RefCell::new(None), generation: Cell::new(generation), opened, check: Cell::new(None), scope });
+        let open = Rc::new(Open {
+            doc: RefCell::new(doc),
+            name: name.clone(),
+            base: Cell::new(base),
+            seen: Cell::new(seen),
+            changed: Cell::new(base.is_none()),
+            mark,
+            saving: Cell::new(false),
+            replace: Cell::new(false),
+            refused: RefCell::new(None),
+            generation: Cell::new(generation),
+            opened,
+            check: Cell::new(None),
+            scope,
+        });
         self.open.borrow_mut().insert(record, open);
-        // What shows the Record's program shows the document from now on; a Record with no
-        // effect shows the starter.
         fx.preview(w, record, Some(Edited { name, text }));
         Phase::Open(generation)
     }
@@ -474,8 +663,18 @@ impl Editors {
         if open.changed.get() || open.saving.get() {
             return;
         }
-        let Held::Effect { extension, quantity } = held else { return };
-        let Some((name, text)) = effects::program_text(extension, quantity.as_deref(), Some(&open.name)) else { return };
+        let Held::Effect {
+            extension,
+            quantity,
+        } = held
+        else {
+            return;
+        };
+        let Some((name, text)) =
+            effects::program_text(extension, quantity.as_deref(), Some(&open.name))
+        else {
+            return;
+        };
         if name != open.name || open.base.get() == Some(source_revision(&text)) {
             return;
         }
@@ -506,17 +705,28 @@ impl Editors {
         *open.refused.borrow_mut() = None;
         let changed = open.base.get() != Some(source_revision(&text));
         self.set_changed(w, open, changed);
-        let Some(fx) = w.ext::<effects::Installed>() else { return };
-        let shown = fx.preview(w, record, Some(Edited { name: open.name.clone(), text: text.clone() }));
+        let Some(fx) = w.ext::<effects::Installed>() else {
+            return;
+        };
+        let shown = fx.preview(
+            w,
+            record,
+            Some(Edited {
+                name: open.name.clone(),
+                text: text.clone(),
+            }),
+        );
         if let Some(job) = open.check.take() {
             w.cancel_job(job);
         }
         if !shown {
             open.check.set(Some(check_on_a_worker(w, record, text)));
         }
-        // Back on the saved text: if what is saved moved meanwhile, the document follows it now.
         if !changed {
-            let held = w.untrack(|w| crate::canvas_host::kanban::remote_effect(w, record, None).unwrap_or_else(|| fx.held(w, record)));
+            let held = w.untrack(|w| {
+                crate::canvas_host::kanban::remote_effect(w, record, None)
+                    .unwrap_or_else(|| fx.held(w, record))
+            });
             self.follow(w, record, open, &held);
         }
     }
@@ -524,30 +734,48 @@ impl Editors {
     /// Ctrl+S in an editor of `record`'s document: `text` goes to the adapter with the revision
     /// of the saved text it stands on; the receipt shows on the editor's status line.
     fn save(self: &Rc<Self>, w: &mut World, record: RecordId, text: Arc<str>) {
-        let Some(open) = self.open.borrow().get(&record).cloned() else { return };
+        let Some(open) = self.open.borrow().get(&record).cloned() else {
+            return;
+        };
         if open.saving.get() {
             return;
         }
         let key = editor::effect_doc(record);
         let revision = source_revision(&text);
         if open.base.get() == Some(revision) && !open.replace.get() {
-            // The text is the saved one: nothing to send.
             editor::saved(w, &self.docs, &key, Ok(()));
             return;
         }
-        let action = crate::adapter::effects::Save { effect: None, program: open.name.to_string(), text: text.to_string(), base: open.base.get(), replace: open.replace.get() }.action();
+        let action = crate::adapter::effects::Save {
+            effect: None,
+            program: open.name.to_string(),
+            text: text.to_string(),
+            base: open.base.get(),
+            replace: open.replace.get(),
+        }
+        .action();
         let id = w.action(Some(record), &action);
         open.saving.set(true);
         editor::set_status(w, &self.docs, &key, Some(Arc::from("Saving…")));
         let me = self.clone();
-        w.on_receipt(id, move |w: &mut World, result: Result<(), Arc<str>>| me.receipt(w, record, revision, result));
+        w.on_receipt(id, move |w: &mut World, result: Result<(), Arc<str>>| {
+            me.receipt(w, record, revision, result)
+        });
     }
 
     /// The receipt of a save of the text at `revision`: saved, the document stands on that text
     /// (and is changed only by what was typed since); refused, it stays changed and the status
     /// line says why — and a save refused because the saved program changed replaces it next time.
-    fn receipt(&self, w: &mut World, record: RecordId, revision: u64, result: Result<(), Arc<str>>) {
-        let Some(open) = self.open.borrow().get(&record).cloned() else { return };
+    fn receipt(
+        &self,
+        w: &mut World,
+        record: RecordId,
+        revision: u64,
+        result: Result<(), Arc<str>>,
+    ) {
+        let Some(open) = self.open.borrow().get(&record).cloned() else {
+            return;
+        };
         open.saving.set(false);
         match &result {
             Ok(()) => {
@@ -556,12 +784,12 @@ impl Editors {
                 *open.refused.borrow_mut() = None;
                 let now = source_revision(&open.doc.borrow().borrow().text());
                 self.set_changed(w, &open, now != revision);
-                // Another Organ's Record: what it holds now is read again.
                 crate::canvas_host::kanban::remote_effect_saved(w, record);
             }
             Err(why) => {
                 open.replace.set(&**why == crate::adapter::effects::CHANGED);
-                *open.refused.borrow_mut() = Some((open.doc.borrow().borrow().revision, why.clone()));
+                *open.refused.borrow_mut() =
+                    Some((open.doc.borrow().borrow().revision, why.clone()));
                 self.set_changed(w, &open, true);
             }
         }
@@ -578,23 +806,36 @@ mod tests {
         let uids = Mutex::new(Interner::default());
         let id = lock(&uids).id("r_A");
         let saved = settings_of(id, Some(&Text::from("r_A")), Some("high"), None);
-        assert_eq!(saved, [(Text::from(ID), Value::Int(id as i64)), (Text::from(RECORD), Value::Text(Text::from("r_A"))), (Text::from(PROGRAM), Value::Text(Text::from("high")))]);
-        // A later run: the adapter has not seen the uid; declaring interns it.
+        assert_eq!(
+            saved,
+            [
+                (Text::from(ID), Value::Int(id as i64)),
+                (Text::from(RECORD), Value::Text(Text::from("r_A"))),
+                (Text::from(PROGRAM), Value::Text(Text::from("high")))
+            ]
+        );
         let later = Mutex::new(Interner::default());
         assert_eq!(lock(&later).uid(id), None);
-        assert_eq!(record_of(&later, &saved), Some((id, Some(Text::from("r_A")))));
-        assert_eq!(lock(&later).uid(id).map(|u| &**u), Some("r_A"), "the adapter can now name the Record of a save");
+        assert_eq!(
+            record_of(&later, &saved),
+            Some((id, Some(Text::from("r_A"))))
+        );
+        assert_eq!(
+            lock(&later).uid(id).map(|u| &**u),
+            Some("r_A"),
+            "the adapter can now name the Record of a save"
+        );
         assert_eq!(text(&saved, PROGRAM).map(|p| &**p), Some("high"));
-        // Before any result named the Record, its id alone is kept.
-        assert_eq!(record_of(&later, &settings_of(7, None, None, None)), Some((7, None)));
+        assert_eq!(
+            record_of(&later, &settings_of(7, None, None, None)),
+            Some((7, None))
+        );
         assert_eq!(record_of(&later, &[]), None, "no Record, no editor");
         assert!(is_kind(KIND) && !is_kind("editor") && !is_default(KIND));
     }
 
     #[test]
     fn an_editor_of_another_organs_record_comes_back_on_that_organs_record() {
-        // Opened from a Kanban card reading Organ "organ-b": saved with that Organ, so a later
-        // run's editor is of that Organ's Record, not of this Cell's Record of the same uid.
         let uids = Mutex::new(Interner::default());
         let id = lock(&uids).scoped_id(&Arc::from("organ/organ-b"), "r_A");
         let organ = organ_of(&uids, id);
@@ -604,17 +845,34 @@ mod tests {
         let later = Mutex::new(Interner::default());
         let (record, uid) = record_of(&later, &saved).expect("its Record");
         assert_eq!(uid.as_deref(), Some("r_A"));
-        assert_eq!(lock(&later).source(record).map(|s| &**s), Some("organ/organ-b"), "that Organ's Record");
+        assert_eq!(
+            lock(&later).source(record).map(|s| &**s),
+            Some("organ/organ-b"),
+            "that Organ's Record"
+        );
         let local = lock(&later).id("r_A");
         assert_ne!(record, local, "not this Cell's");
-        assert_eq!(organ_of(&later, local), None, "a Record of this Cell has no Organ");
+        assert_eq!(
+            organ_of(&later, local),
+            None,
+            "a Record of this Cell has no Organ"
+        );
     }
 
     #[test]
     fn the_heading_says_what_is_edited_and_where_it_stands() {
-        assert_eq!(heading("Kanban", "high", Mark::Saved), "Effect of 'Kanban' · program 'high'");
-        assert_eq!(heading("", "main", Mark::New), "Effect · program 'main' · not saved yet, Ctrl+S saves");
-        assert_eq!(heading("Kanban", "low", Mark::Changed), "Effect of 'Kanban' · program 'low' · changed, Ctrl+S saves");
+        assert_eq!(
+            heading("Kanban", "high", Mark::Saved),
+            "Effect of 'Kanban' · program 'high'"
+        );
+        assert_eq!(
+            heading("", "main", Mark::New),
+            "Effect · program 'main' · not saved yet, Ctrl+S saves"
+        );
+        assert_eq!(
+            heading("Kanban", "low", Mark::Changed),
+            "Effect of 'Kanban' · program 'low' · changed, Ctrl+S saves"
+        );
         assert_eq!(effect_of(&editor::effect_doc(42)), Some(42));
         assert_eq!(effect_of("file:abc"), None);
     }
@@ -627,7 +885,9 @@ mod tests {
     /// goes through leaves it unchanged; and removing the editor shows what is saved again.
     #[test]
     fn an_editor_previews_as_it_is_typed_and_a_refused_save_stays_changed() {
-        use lince_content::bus::{Body, Envelope, FieldCatalogue, MutationOk, Receipt, Request, Row, Snapshot, Value as V};
+        use lince_content::bus::{
+            Body, Envelope, FieldCatalogue, MutationOk, Receipt, Request, Row, Snapshot, Value as V,
+        };
         use lince_content::harness::{StageDouble, headless_content};
         use lince_content::text::keys::keysym;
         use lince_content::vocab::Lod;
@@ -644,9 +904,13 @@ mod tests {
             } } }
         })
         .to_string();
-        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts"))
+            .expect("content");
         let mut d = StageDouble::new(c, block, [1600.0, 800.0]);
-        let catalogue: Vec<(&str, u32)> = crate::fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
+        let catalogue: Vec<(&str, u32)> = crate::fields::FIELDS
+            .iter()
+            .map(|(id, name)| (*name, *id))
+            .collect();
         d.w().schema = FieldCatalogue::new(&catalogue);
         let sent: Rc<RefCell<Vec<effects::Change>>> = Rc::default();
         let to_stage = sent.clone();
@@ -654,92 +918,231 @@ mod tests {
         let components = lince_components::Components::install(d.w());
         let uids = Arc::new(Mutex::new(Interner::default()));
         let ed = install(d.w(), components.docs.clone(), uids);
-        // A card of Record 7, and an editor of its effect declared before the query answers.
         d.w().add_item(1, "Card", Rc::new(|_: &mut World, _, _| {}));
         d.w().items.get_mut(&1).expect("the card").record = Some(7);
         d.place(1, [800.0, 0.0], [320.0, 96.0], Lod::Live);
-        assert!(declare(d.w(), 2, KIND, "Effect", &settings_of(7, None, None, None), Pid(9), 0));
+        assert!(declare(
+            d.w(),
+            2,
+            KIND,
+            "Effect",
+            &settings_of(7, None, None, None),
+            Pid(9),
+            0
+        ));
         d.place(2, [0.0, 0.0], SIZE, Lod::Live);
         d.pump();
-        assert!(ed.open.borrow().is_empty(), "nothing opens before the effects query answers");
-        let sub = *d.w().store.subs.iter().find(|(_, s)| *s.query == *crate::adapter::effects::query()).expect("the effects query").0;
-        let (ext, qty) = (crate::fields::id("extension").expect("extension"), crate::fields::QUANTITY);
-        let row = Row { key: 7, record: 7, rev: 1, values: smallvec::smallvec![(qty, V::Float(-3.0)), (ext, V::Text(extension.into()))] };
-        d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 1, total: 1, keys: Arc::from(vec![7u64]), window: 0..1, rows: Arc::from(vec![row]) })) });
+        assert!(
+            ed.open.borrow().is_empty(),
+            "nothing opens before the effects query answers"
+        );
+        let sub = *d
+            .w()
+            .store
+            .subs
+            .iter()
+            .find(|(_, s)| *s.query == *crate::adapter::effects::query())
+            .expect("the effects query")
+            .0;
+        let (ext, qty) = (
+            crate::fields::id("extension").expect("extension"),
+            crate::fields::QUANTITY,
+        );
+        let row = Row {
+            key: 7,
+            record: 7,
+            rev: 1,
+            values: smallvec::smallvec![(qty, V::Float(-3.0)), (ext, V::Text(extension.into()))],
+        };
+        d.c.bus.push_back(Envelope {
+            stamp: 1,
+            body: Body::Snapshot(Box::new(Snapshot {
+                sub,
+                rev: 1,
+                total: 1,
+                keys: Arc::from(vec![7u64]),
+                window: 0..1,
+                rows: Arc::from(vec![row]),
+            })),
+        });
         d.pump();
         d.pump();
-        let open = ed.open.borrow().get(&7).cloned().expect("the document opened");
+        let open = ed
+            .open
+            .borrow()
+            .get(&7)
+            .cloned()
+            .expect("the document opened");
         assert_eq!(&*open.name, "low", "the program a quantity of −3 selects");
         assert_eq!(d.w().peek(open.mark), Some(Mark::Saved));
-        assert_eq!(components.docs.doc(&editor::effect_doc(7)).expect("in the components' store").borrow().text(), low);
-        assert_eq!(sent.borrow().as_slice(), [effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }], "the card shows the saved program, once");
-        assert_eq!(ed.settings(2), settings_of(7, None, Some("low"), None), "saved on the program it opened");
+        assert_eq!(
+            components
+                .docs
+                .doc(&editor::effect_doc(7))
+                .expect("in the components' store")
+                .borrow()
+                .text(),
+            low
+        );
+        assert_eq!(
+            sent.borrow().as_slice(),
+            [effects::Change::Show {
+                item: 1,
+                program: Arc::from(low),
+                report: effects::report(7, low),
+                mesh: false
+            }],
+            "the card shows the saved program, once"
+        );
+        assert_eq!(
+            ed.settings(2),
+            settings_of(7, None, Some("low"), None),
+            "saved on the program it opened"
+        );
 
-        // Typing: the card takes the typed text as its candidate, reported for that text.
-        let view = *d.c.w.code_views.keys().find(|v| d.c.w.rows.item[**v as usize] == 2).expect("the editor's code view");
+        let view =
+            *d.c.w
+                .code_views
+                .keys()
+                .find(|v| d.c.w.rows.item[**v as usize] == 2)
+                .expect("the editor's code view");
         let r = d.node_rect(view).expect("its box");
-        assert!(d.click_at([r[0] + 6.0, r[1] + 12.0]), "a press in the first line");
+        assert!(
+            d.click_at([r[0] + 6.0, r[1] + 12.0]),
+            "a press in the first line"
+        );
         d.type_keys("// ");
         d.pump();
         let typed = open.doc.borrow().borrow().text();
         assert_ne!(typed, low);
         assert!(typed.contains("// "), "{typed}");
-        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(typed.as_str()), report: effects::report(7, &typed), mesh: false }));
+        assert_eq!(
+            sent.borrow().last(),
+            Some(&effects::Change::Show {
+                item: 1,
+                program: Arc::from(typed.as_str()),
+                report: effects::report(7, &typed),
+                mesh: false
+            })
+        );
         assert_eq!(d.w().peek(open.mark), Some(Mark::Changed));
 
-        // Ctrl+S: the text goes out standing on the saved one.
         let saves = |d: &StageDouble| -> Vec<(u64, serde_json::Value)> {
-            d.c.w.store.out.iter().filter_map(|r| match r {
-                Request::Action { id, record: Some(7), action } => Some((*id, serde_json::from_str(action).expect("json"))),
-                _ => None,
-            }).collect()
+            d.c.w
+                .store
+                .out
+                .iter()
+                .filter_map(|r| match r {
+                    Request::Action {
+                        id,
+                        record: Some(7),
+                        action,
+                    } => Some((*id, serde_json::from_str(action).expect("json"))),
+                    _ => None,
+                })
+                .collect()
         };
         d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
         let first = saves(&d);
         assert_eq!(first.len(), 1);
-        assert_eq!(first[0].1, serde_json::json!({ "action": "save-effect", "effect": null, "program": "low", "text": typed, "base": source_revision(low), "replace": false }));
-        // Refused by the engine's check: the document stays changed, nothing else is sent.
+        assert_eq!(
+            first[0].1,
+            serde_json::json!({ "action": "save-effect", "effect": null, "program": "low", "text": typed, "base": source_revision(low), "replace": false })
+        );
         let receipt = |d: &mut StageDouble, id: u64, result: Result<MutationOk, Arc<str>>| {
-            d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result }) });
+            d.c.bus.push_back(Envelope {
+                stamp: 2,
+                body: Body::Receipt(Receipt::Mutation { id, result }),
+            });
             d.pump();
         };
-        receipt(&mut d, first[0].0, Err(Arc::from("Main: low: unknown identifier")));
-        assert_eq!(d.w().peek(open.mark), Some(Mark::Changed), "a refusal keeps it marked");
+        receipt(
+            &mut d,
+            first[0].0,
+            Err(Arc::from("Main: low: unknown identifier")),
+        );
+        assert_eq!(
+            d.w().peek(open.mark),
+            Some(Mark::Changed),
+            "a refusal keeps it marked"
+        );
         assert!(!open.replace.get() && !open.saving.get());
-        // The status line says why, also when the check of that same text reports afterwards.
         d.attach();
         d.pump();
         let status = |d: &StageDouble| -> String {
-            let line = d.find(lince_content::rows::Role::Label, "file status").expect("the editor's status line");
-            d.c.w.rows.text.get(&line).map(|t| t.text.to_string()).unwrap_or_default()
+            let line = d
+                .find(lince_content::rows::Role::Label, "file status")
+                .expect("the editor's status line");
+            d.c.w
+                .rows
+                .text
+                .get(&line)
+                .map(|t| t.text.to_string())
+                .unwrap_or_default()
         };
         assert_eq!(status(&d), "Not saved: Main: low: unknown identifier");
-        d.send(lince_wire::UiEvent::EffectChecked { effect: 7, revision: source_revision(&typed), diagnostics: Vec::new() });
+        d.send(lince_wire::UiEvent::EffectChecked {
+            effect: 7,
+            revision: source_revision(&typed),
+            diagnostics: Vec::new(),
+        });
         d.pump();
-        assert_eq!(status(&d), "Not saved: Main: low: unknown identifier", "the check's empty line does not hide the refusal");
-        // Refused because the saved program changed meanwhile: saving again replaces it.
+        assert_eq!(
+            status(&d),
+            "Not saved: Main: low: unknown identifier",
+            "the check's empty line does not hide the refusal"
+        );
         d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
         let second = saves(&d);
         assert_eq!(second.len(), 2);
-        receipt(&mut d, second[1].0, Err(Arc::from(crate::adapter::effects::CHANGED)));
+        receipt(
+            &mut d,
+            second[1].0,
+            Err(Arc::from(crate::adapter::effects::CHANGED)),
+        );
         assert_eq!(d.w().peek(open.mark), Some(Mark::Changed));
         d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
         let third = saves(&d);
         assert_eq!(third.len(), 3);
-        assert_eq!(third[2].1["replace"], serde_json::json!(true), "the user was told, and saved again");
-        receipt(&mut d, third[2].0, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None }));
+        assert_eq!(
+            third[2].1["replace"],
+            serde_json::json!(true),
+            "the user was told, and saved again"
+        );
+        receipt(
+            &mut d,
+            third[2].0,
+            Ok(MutationOk {
+                record_rev: 0,
+                warnings: Vec::new(),
+                created: None,
+            }),
+        );
         assert_eq!(d.w().peek(open.mark), Some(Mark::Saved));
-        assert_eq!(open.base.get(), Some(source_revision(&typed)), "it stands on what was saved");
-        // Saving the saved text sends nothing.
+        assert_eq!(
+            open.base.get(),
+            Some(source_revision(&typed)),
+            "it stands on what was saved"
+        );
         d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
         assert_eq!(saves(&d).len(), 3);
 
-        // The editor goes: the card shows what the rows hold again (the save's row has not come).
         d.w().remove(&[2]);
         forget(d.w(), &[2]);
         d.pump();
-        assert!(ed.open.borrow().is_empty() && components.docs.doc(&editor::effect_doc(7)).is_none(), "the document closed with its last editor");
-        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }));
+        assert!(
+            ed.open.borrow().is_empty() && components.docs.doc(&editor::effect_doc(7)).is_none(),
+            "the document closed with its last editor"
+        );
+        assert_eq!(
+            sent.borrow().last(),
+            Some(&effects::Change::Show {
+                item: 1,
+                program: Arc::from(low),
+                report: effects::report(7, low),
+                mesh: false
+            })
+        );
     }
 
     /// The starter passes both checks: the product's (what a save is checked by) and, rewritten,
@@ -748,10 +1151,25 @@ mod tests {
     fn the_starter_program_passes_the_products_check_and_the_subsets() {
         nucleus::shader_effect::compile(STARTER).expect("the product's check");
         let program = effects::program(STARTER, effects::Inputs::new([320.0, 96.0], None));
-        if let Err(found) = lince_world::effect::check(&program, lince_world::effect::EffectMode::Flat) {
+        if let Err(found) =
+            lince_world::effect::check(&program, lince_world::effect::EffectMode::Flat)
+        {
             panic!("{found:?}\n{program}");
         }
-        let extension = crate::adapter::effects::extension_with(None, &crate::adapter::effects::Save { effect: None, program: NEW_PROGRAM.into(), text: STARTER.into(), base: None, replace: false }).expect("a first save");
-        serde_json::from_value::<nucleus::shader_effect::Extension>(extension).expect("an extension").validate().expect("the engine takes it");
+        let extension = crate::adapter::effects::extension_with(
+            None,
+            &crate::adapter::effects::Save {
+                effect: None,
+                program: NEW_PROGRAM.into(),
+                text: STARTER.into(),
+                base: None,
+                replace: false,
+            },
+        )
+        .expect("a first save");
+        serde_json::from_value::<nucleus::shader_effect::Extension>(extension)
+            .expect("an extension")
+            .validate()
+            .expect("the engine takes it");
     }
 }

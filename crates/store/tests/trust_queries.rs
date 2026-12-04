@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn fixture, fn input, fn save, fn counts.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

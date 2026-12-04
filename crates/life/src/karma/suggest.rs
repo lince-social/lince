@@ -49,8 +49,20 @@ pub fn entries(answer: &serde_json::Value) -> Vec<Entry> {
         .iter()
         .filter_map(|e| {
             let text: Arc<str> = e.get("text")?.as_str()?.into();
-            let link = e.get("link").and_then(|l| Some(Link { uid: l.get(0)?.as_str()?.into(), revision: l.get(1)?.as_i64()? }));
-            Some(Entry { label: e.get("label").and_then(|l| l.as_str()).map_or_else(|| text.clone(), Arc::from), text, link })
+            let link = e.get("link").and_then(|l| {
+                Some(Link {
+                    uid: l.get(0)?.as_str()?.into(),
+                    revision: l.get(1)?.as_i64()?,
+                })
+            });
+            Some(Entry {
+                label: e
+                    .get("label")
+                    .and_then(|l| l.as_str())
+                    .map_or_else(|| text.clone(), Arc::from),
+                text,
+                link,
+            })
         })
         .collect()
 }
@@ -85,7 +97,13 @@ pub(super) struct Kept {
 
 impl Kept {
     pub(super) fn new(w: &mut World) -> Kept {
-        Kept { ask: Latest::new(w), entries: w.signal(Rc::new(Vec::new())), highlight: w.signal(0), shown: RefCell::new(None), dismissed: RefCell::new(None) }
+        Kept {
+            ask: Latest::new(w),
+            entries: w.signal(Rc::new(Vec::new())),
+            highlight: w.signal(0),
+            shown: RefCell::new(None),
+            dismissed: RefCell::new(None),
+        }
     }
 }
 
@@ -95,7 +113,11 @@ pub fn insert_element(text: &str, element: &str, kind: usize) -> String {
     if kind == 1 {
         return element.into();
     }
-    let start = text.rfind(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '*' | '/' | '+' | '=' | ',')).map_or(0, |at| at + text[at..].chars().next().map_or(1, char::len_utf8));
+    let start = text
+        .rfind(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '*' | '/' | '+' | '=' | ','))
+        .map_or(0, |at| {
+            at + text[at..].chars().next().map_or(1, char::len_utf8)
+        });
     let tail = &text[start..];
     if !tail.is_empty() && element.to_lowercase().contains(&tail.to_lowercase()) {
         format!("{}{element}", &text[..start])
@@ -109,24 +131,45 @@ pub fn insert_element(text: &str, element: &str, kind: usize) -> String {
 /// An element put in at `selection` of `text` (K44): a selection is replaced; inside an open
 /// `extension(` the call is replaced; inside an open `freq(` only the name is completed. The new
 /// text and where the caret goes.
-pub fn insert_at(text: &str, selection: std::ops::Range<usize>, element: &str, kind: usize) -> (String, usize) {
+pub fn insert_at(
+    text: &str,
+    selection: std::ops::Range<usize>,
+    element: &str,
+    kind: usize,
+) -> (String, usize) {
     if kind == 1 {
         return (element.into(), element.len());
     }
-    let (Some(before), Some(after)) = (text.get(..selection.start), text.get(selection.end..)) else { return (text.into(), text.len()) };
+    let (Some(before), Some(after)) = (text.get(..selection.start), text.get(selection.end..))
+    else {
+        return (text.into(), text.len());
+    };
     if !selection.is_empty() {
-        return (format!("{before}{element}{after}"), before.len() + element.len());
+        return (
+            format!("{before}{element}{after}"),
+            before.len() + element.len(),
+        );
     }
     if element.starts_with("extension(")
         && let Some((prefix, tail)) = before.rsplit_once("extension(")
         && !tail.contains(')')
     {
         let after = after.strip_prefix(')').unwrap_or(after);
-        return (format!("{prefix}{element}{after}"), prefix.len() + element.len());
+        return (
+            format!("{prefix}{element}{after}"),
+            prefix.len() + element.len(),
+        );
     }
     let mut element = element.to_owned();
-    if element.starts_with("freq(") && before.rsplit_once("freq(").is_some_and(|(_, tail)| !tail.contains(['(', ')'])) {
-        element = element.trim_start_matches("freq(").trim_end_matches(')').into();
+    if element.starts_with("freq(")
+        && before
+            .rsplit_once("freq(")
+            .is_some_and(|(_, tail)| !tail.contains(['(', ')']))
+    {
+        element = element
+            .trim_start_matches("freq(")
+            .trim_end_matches(')')
+            .into();
         if !after.starts_with(')') {
             element.push(')');
         }
@@ -149,20 +192,39 @@ pub(super) fn attach(w: &mut World, k: &Rc<Castle>, field: NodeIdx, kind: usize,
         });
     });
     let k2 = k.clone();
-    w.rows.handlers.entry(field).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| key(w, &k2, field, ks, mods)));
+    w.rows.handlers.entry(field).or_default().key_mods =
+        Some(Rc::new(move |w: &mut World, _n, ks, mods, _repeat| {
+            key(w, &k2, field, ks, mods)
+        }));
     let k3 = k.clone();
     w.on_cleanup(move |w| close(w, &k3, Some(field)));
 }
 
 /// The text or the caret changed in the focused editor: its list is asked for again.
-fn follow(w: &mut World, k: &Rc<Castle>, field: NodeIdx, kind: usize, target: Target, text: &Arc<str>, caret: usize) {
+fn follow(
+    w: &mut World,
+    k: &Rc<Castle>,
+    field: NodeIdx,
+    kind: usize,
+    target: Target,
+    text: &Arc<str>,
+    caret: usize,
+) {
     let s = &k.suggest;
-    if s.dismissed.borrow().as_ref().is_some_and(|(f, t)| *f == field && t == text) {
+    if s.dismissed
+        .borrow()
+        .as_ref()
+        .is_some_and(|(f, t)| *f == field && t == text)
+    {
         return;
     }
     s.dismissed.borrow_mut().take();
     let before: Arc<str> = text.get(..caret).unwrap_or(text).into();
-    if s.shown.borrow().as_ref().is_some_and(|x| x.field == field && x.asked == before) {
+    if s.shown
+        .borrow()
+        .as_ref()
+        .is_some_and(|x| x.field == field && x.asked == before)
+    {
         return;
     }
     let popup = match s.shown.borrow_mut().take() {
@@ -175,9 +237,20 @@ fn follow(w: &mut World, k: &Rc<Castle>, field: NodeIdx, kind: usize, target: Ta
         }
         None => None,
     };
-    *s.shown.borrow_mut() = Some(Shown { field, kind, target, asked: before.clone(), popup });
+    *s.shown.borrow_mut() = Some(Shown {
+        field,
+        kind,
+        target,
+        asked: before.clone(),
+        popup,
+    });
     let item = w.rows.item[field as usize];
-    let id = s.ask.ask(w, item, None, Ask::new(SUGGEST, json!({ "kind": kind, "text": &*before })));
+    let id = s.ask.ask(
+        w,
+        item,
+        None,
+        Ask::new(SUGGEST, json!({ "kind": kind, "text": &*before })),
+    );
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
         if !k.suggest.ask.alive(w) || k.suggest.ask.id(w) != Some(id) {
@@ -222,8 +295,25 @@ fn answered(w: &mut World, k: &Rc<Castle>, field: NodeIdx, found: Vec<Entry>) {
 fn open_list(w: &mut World, k: &Rc<Castle>, field: NodeIdx) -> Option<ItemId> {
     let k1 = k.clone();
     let build: Builder = Rc::new(move |w: &mut World, _item, root| {
-        let col = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0).gap(1.0).scroll_y(), look::floating_visual());
-        w.semantics(col, Semantics { role: Role::List, name: Some("Suggestions".into()), ..Default::default() });
+        let col = w.node(
+            root,
+            NodeKind::Scroll,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(4.0)
+                .gap(1.0)
+                .scroll_y(),
+            look::floating_visual(),
+        );
+        w.semantics(
+            col,
+            Semantics {
+                role: Role::List,
+                name: Some("Suggestions".into()),
+                ..Default::default()
+            },
+        );
         let k = k1.clone();
         w.effect(move |w| {
             let list = w.get(k.suggest.entries);
@@ -231,15 +321,39 @@ fn open_list(w: &mut World, k: &Rc<Castle>, field: NodeIdx) -> Option<ItemId> {
             let k = k.clone();
             w.untrack(|w| {
                 for (i, e) in list.iter().enumerate() {
-                    let fill = if i == at { Visual { fill: look::SELECTED, radius: 3.0, ..Visual::NONE } } else { Visual::NONE };
-                    let b = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(3.0).clip(), fill);
-                    w.label(b, LayoutStyle::default(), look::text(look::SMALL, INK), &e.label);
+                    let fill = if i == at {
+                        Visual {
+                            fill: look::SELECTED,
+                            radius: 3.0,
+                            ..Visual::NONE
+                        }
+                    } else {
+                        Visual::NONE
+                    };
+                    let b = w.node(
+                        col,
+                        NodeKind::Box,
+                        LayoutStyle::row().w(Sizing::Fill(1.0)).pad(3.0).clip(),
+                        fill,
+                    );
+                    w.label(
+                        b,
+                        LayoutStyle::default(),
+                        look::text(look::SMALL, INK),
+                        &e.label,
+                    );
                     let k2 = k.clone();
                     look::make_button(w, b, Some(e.label.clone()), move |w| apply(w, &k2, i));
-                    // A press must not take the keyboard from the editor: that closes the list
-                    // before the click applies the entry (K43). The editor's keys reach the list.
                     w.rows.handlers.entry(b).or_default().focusable = false;
-                    w.semantics(b, Semantics { role: Role::Button, name: Some(e.label.clone()), selected: Some(i == at), ..Default::default() });
+                    w.semantics(
+                        b,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(e.label.clone()),
+                            selected: Some(i == at),
+                            ..Default::default()
+                        },
+                    );
                 }
             });
         });
@@ -250,16 +364,34 @@ fn open_list(w: &mut World, k: &Rc<Castle>, field: NodeIdx) -> Option<ItemId> {
             x.popup = None;
         }
     });
-    popup::open(w, field, PopupDef { title: "Suggestions".into(), size: SIZE, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close))
+    popup::open(
+        w,
+        field,
+        PopupDef {
+            title: "Suggestions".into(),
+            size: SIZE,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    )
 }
 
 /// Hides the list of `field` (`None`: whichever shows) and forgets its question.
 pub(super) fn close(w: &mut World, k: &Rc<Castle>, field: Option<NodeIdx>) {
     let s = &k.suggest;
-    if !s.shown.borrow().as_ref().is_some_and(|x| field.is_none_or(|f| f == x.field)) {
+    if !s
+        .shown
+        .borrow()
+        .as_ref()
+        .is_some_and(|x| field.is_none_or(|f| f == x.field))
+    {
         return;
     }
-    let Some(x) = s.shown.borrow_mut().take() else { return };
+    let Some(x) = s.shown.borrow_mut().take() else {
+        return;
+    };
     if s.ask.alive(w) {
         s.ask.clear(w);
     }
@@ -278,8 +410,17 @@ fn dismiss(w: &mut World, k: &Rc<Castle>, field: NodeIdx) {
 /// Keys in an editor before its own editing (K34, K43): they act on the list only.
 fn key(w: &mut World, k: &Rc<Castle>, field: NodeIdx, ks: u32, mods: Mods) -> bool {
     let s = &k.suggest;
-    let open = s.shown.borrow().as_ref().is_some_and(|x| x.field == field && x.popup.is_some());
-    if !open || mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) || mods.has(Mods::SHIFT) {
+    let open = s
+        .shown
+        .borrow()
+        .as_ref()
+        .is_some_and(|x| x.field == field && x.popup.is_some());
+    if !open
+        || mods.has(Mods::CTRL)
+        || mods.has(Mods::ALT)
+        || mods.has(Mods::SUPER)
+        || mods.has(Mods::SHIFT)
+    {
         return false;
     }
     if w.fields.get(&field).is_some_and(|f| f.field.is_composing()) {
@@ -311,16 +452,43 @@ fn key(w: &mut World, k: &Rc<Castle>, field: NodeIdx, ks: u32, mods: Mods) -> bo
 /// Applies entry `i` of the list (K44) and gives the keyboard back to the field.
 fn apply(w: &mut World, k: &Rc<Castle>, i: usize) {
     let s = &k.suggest;
-    let Some((field, kind, target)) = s.shown.borrow().as_ref().map(|x| (x.field, x.kind, x.target)) else { return };
-    let Some(e) = w.peek(s.entries).and_then(|l| l.get(i).cloned()) else { return };
+    let Some((field, kind, target)) = s
+        .shown
+        .borrow()
+        .as_ref()
+        .map(|x| (x.field, x.kind, x.target))
+    else {
+        return;
+    };
+    let Some(e) = w.peek(s.entries).and_then(|l| l.get(i).cloned()) else {
+        return;
+    };
     if !w.rows.is_live(field) {
         return close(w, k, None);
     }
     let text: String = w.field_text(field).unwrap_or("").to_string();
-    let selection = w.fields.get(&field).map_or((text.len(), text.len()), |f| f.field.selection_bytes());
+    let selection = w
+        .fields
+        .get(&field)
+        .map_or((text.len(), text.len()), |f| f.field.selection_bytes());
     let (new, link) = match &e.link {
-        Some(l) => (e.text.to_string(), Some(LinkOf { link: l.clone(), source: e.text.clone() })),
-        None => (insert_at(&text, selection.0.min(selection.1)..selection.0.max(selection.1), &e.text, kind).0, None),
+        Some(l) => (
+            e.text.to_string(),
+            Some(LinkOf {
+                link: l.clone(),
+                source: e.text.clone(),
+            }),
+        ),
+        None => (
+            insert_at(
+                &text,
+                selection.0.min(selection.1)..selection.0.max(selection.1),
+                &e.text,
+                kind,
+            )
+            .0,
+            None,
+        ),
     };
     w.set_field_text(field, &new);
     super::set_link(w, k, target, link);
@@ -335,13 +503,41 @@ mod tests {
     #[test]
     fn an_element_completes_the_token_at_the_caret() {
         assert_eq!(insert_element("@bal", "@balance", 0), "@balance");
-        assert_eq!(insert_element("@balance *", "freq(@weekly)", 0), "@balance * freq(@weekly)");
+        assert_eq!(
+            insert_element("@balance *", "freq(@weekly)", 0),
+            "@balance * freq(@weekly)"
+        );
         assert_eq!(insert_element("sum(", "@balance", 0), "sum(@balance");
-        assert_eq!(insert_element(">1", "always", 1), "always", "K39: a threshold is replaced whole");
-        assert_eq!(insert_at("1 + 2", 0..1, "@a", 0), ("@a + 2".to_string(), 2), "a selection is replaced");
-        assert_eq!(insert_at("extension(@x, ) + 1", 14..14, r#"extension(@x, "ns", "p")"#, 0).0, r#"extension(@x, "ns", "p") + 1"#, "inside an open extension( the call is replaced");
-        assert_eq!(insert_at("freq(@we", 8..8, "freq(@weekly)", 0).0, "freq(@weekly)", "inside an open freq( only the name is completed");
-        assert_eq!(insert_at("freq(@we) * 2", 8..8, "freq(@weekly)", 0).0, "freq(@weekly) * 2");
+        assert_eq!(
+            insert_element(">1", "always", 1),
+            "always",
+            "K39: a threshold is replaced whole"
+        );
+        assert_eq!(
+            insert_at("1 + 2", 0..1, "@a", 0),
+            ("@a + 2".to_string(), 2),
+            "a selection is replaced"
+        );
+        assert_eq!(
+            insert_at(
+                "extension(@x, ) + 1",
+                14..14,
+                r#"extension(@x, "ns", "p")"#,
+                0
+            )
+            .0,
+            r#"extension(@x, "ns", "p") + 1"#,
+            "inside an open extension( the call is replaced"
+        );
+        assert_eq!(
+            insert_at("freq(@we", 8..8, "freq(@weekly)", 0).0,
+            "freq(@weekly)",
+            "inside an open freq( only the name is completed"
+        );
+        assert_eq!(
+            insert_at("freq(@we) * 2", 8..8, "freq(@weekly)", 0).0,
+            "freq(@weekly) * 2"
+        );
     }
 
     #[test]
@@ -349,8 +545,17 @@ mod tests {
         let v = json!({"entries": [{"label": "Link · @balance * 2", "text": "@balance * 2", "link": ["kf_1", 4]}, {"label": "@balance · 12", "text": "@balance"}, {"text": "sum("}]});
         let e = entries(&v);
         assert_eq!(e.len(), 3);
-        assert_eq!(e[0].link, Some(Link { uid: "kf_1".into(), revision: 4 }));
-        assert_eq!((&*e[1].label, &*e[1].text, e[1].link.clone()), ("@balance · 12", "@balance", None));
+        assert_eq!(
+            e[0].link,
+            Some(Link {
+                uid: "kf_1".into(),
+                revision: 4
+            })
+        );
+        assert_eq!(
+            (&*e[1].label, &*e[1].text, e[1].link.clone()),
+            ("@balance · 12", "@balance", None)
+        );
         assert_eq!(&*e[2].label, "sum(");
     }
 }

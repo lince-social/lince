@@ -1,27 +1,25 @@
 // non-lean-yet
-// Scope: mod claims, mod privacy, mod recipes, mod snapshots.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
 #[path = "contact_actions/claims.rs"]
 mod claims;
+#[path = "contact_actions/custody.rs"]
+mod custody;
+#[path = "contact_actions/discovery.rs"]
+mod discovery;
 #[path = "contact_actions/privacy.rs"]
 mod privacy;
 #[path = "contact_actions/recipes.rs"]
 mod recipes;
-#[path = "contact_actions/snapshots.rs"]
-mod snapshots;
-#[path = "contact_actions/serving.rs"]
-mod serving;
-#[path = "contact_actions/discovery.rs"]
-mod discovery;
 #[path = "contact_actions/remote.rs"]
 mod remote;
 #[path = "contact_actions/rolling.rs"]
 mod rolling;
-#[path = "contact_actions/custody.rs"]
-mod custody;
+#[path = "contact_actions/serving.rs"]
+mod serving;
+#[path = "contact_actions/snapshots.rs"]
+mod snapshots;
 pub mod support;
 use engine::{Engine, actions::Action};
 use nucleus::trust_analysis::{

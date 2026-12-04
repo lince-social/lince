@@ -31,7 +31,10 @@ pub const EVENT_VBLANK_LEN: usize = 32;
 /// sequence; u32 crtc_id; }`. Unknown records are skipped by their length; a truncated record
 /// ends the parse.
 pub fn parse_events(buf: &[u8], out: &mut Vec<FlipEvent>) {
-    let u32_at = |at: usize| -> Option<u32> { buf.get(at..at + 4).map(|s| u32::from_ne_bytes([s[0], s[1], s[2], s[3]])) };
+    let u32_at = |at: usize| -> Option<u32> {
+        buf.get(at..at + 4)
+            .map(|s| u32::from_ne_bytes([s[0], s[1], s[2], s[3]]))
+    };
     let mut at = 0;
     while at + 8 <= buf.len() {
         let (Some(kind), Some(len)) = (u32_at(at), u32_at(at + 4)) else {
@@ -46,7 +49,11 @@ pub fn parse_events(buf: &[u8], out: &mut Vec<FlipEvent>) {
             let usec = u32_at(at + 20).unwrap_or(0);
             let sequence = u32_at(at + 24).unwrap_or(0);
             let crtc = u32_at(at + 28).unwrap_or(0);
-            out.push(FlipEvent { crtc, sequence, ts: u64::from(sec) * 1_000_000_000 + u64::from(usec) * 1000 });
+            out.push(FlipEvent {
+                crtc,
+                sequence,
+                ts: u64::from(sec) * 1_000_000_000 + u64::from(usec) * 1000,
+            });
         }
         at += len;
     }
@@ -117,7 +124,15 @@ pub struct DumbBuffer {
 impl DumbBuffer {
     /// The planes of a framebuffer over this buffer.
     pub fn fb_planes(&self, fourcc: u32) -> FbPlanes {
-        FbPlanes { width: self.width, height: self.height, fourcc, modifier: None, handles: [self.handle, 0, 0, 0], pitches: [self.pitch, 0, 0, 0], offsets: [0; 4] }
+        FbPlanes {
+            width: self.width,
+            height: self.height,
+            fourcc,
+            modifier: None,
+            handles: [self.handle, 0, 0, 0],
+            pitches: [self.pitch, 0, 0, 0],
+            offsets: [0; 4],
+        }
     }
 }
 
@@ -150,7 +165,10 @@ pub trait KmsDevice: Send + Sync {
 /// holds its own reference).
 pub fn import_dmabuf_fb(dev: &dyn KmsDevice, desc: &DmabufDesc) -> io::Result<u32> {
     if desc.planes.is_empty() || desc.planes.len() > 4 {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "a framebuffer has 1 to 4 planes"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a framebuffer has 1 to 4 planes",
+        ));
     }
     let mut handles = [0u32; 4];
     let mut pitches = [0u32; 4];
@@ -175,7 +193,15 @@ pub fn import_dmabuf_fb(dev: &dyn KmsDevice, desc: &DmabufDesc) -> io::Result<u3
     }
     let fb = result.and_then(|()| {
         let modifier = (desc.modifier != super::formats::MOD_INVALID).then_some(desc.modifier);
-        dev.add_fb(&FbPlanes { width: desc.width, height: desc.height, fourcc: desc.fourcc, modifier, handles, pitches, offsets })
+        dev.add_fb(&FbPlanes {
+            width: desc.width,
+            height: desc.height,
+            fourcc: desc.fourcc,
+            modifier,
+            handles,
+            pitches,
+            offsets,
+        })
     });
     for h in opened {
         dev.gem_close(h);
@@ -189,11 +215,18 @@ mod tests {
 
     #[test]
     fn page_flip_events_parse_with_their_crtc_and_monotonic_time() {
-        let a = FlipEvent { crtc: 101, sequence: 4242, ts: 12_345_678_000 };
-        let b = FlipEvent { crtc: 100, sequence: 7, ts: 99_000_001_000 };
+        let a = FlipEvent {
+            crtc: 101,
+            sequence: 4242,
+            ts: 12_345_678_000,
+        };
+        let b = FlipEvent {
+            crtc: 100,
+            sequence: 7,
+            ts: 99_000_001_000,
+        };
         let mut buf = Vec::new();
         buf.extend_from_slice(&encode_flip_event(&a));
-        // An unknown record in between is skipped by its length.
         buf.extend_from_slice(&0x8000_0001u32.to_ne_bytes());
         buf.extend_from_slice(&12u32.to_ne_bytes());
         buf.extend_from_slice(&[0; 4]);
@@ -205,13 +238,16 @@ mod tests {
 
     #[test]
     fn a_truncated_record_ends_the_parse() {
-        let a = FlipEvent { crtc: 1, sequence: 1, ts: 1_000 };
+        let a = FlipEvent {
+            crtc: 1,
+            sequence: 1,
+            ts: 1_000,
+        };
         let mut buf = encode_flip_event(&a).to_vec();
         buf.extend_from_slice(&encode_flip_event(&a)[..20]);
         let mut out = Vec::new();
         parse_events(&buf, &mut out);
         assert_eq!(out.len(), 1);
-        // A zero length would loop forever if it were trusted.
         let mut zero = [0u8; 16];
         zero[0..4].copy_from_slice(&EVENT_FLIP_COMPLETE.to_ne_bytes());
         out.clear();
@@ -221,7 +257,11 @@ mod tests {
 
     #[test]
     fn microseconds_become_nanoseconds() {
-        let e = FlipEvent { crtc: 3, sequence: 9, ts: 5_000_123_000 };
+        let e = FlipEvent {
+            crtc: 3,
+            sequence: 9,
+            ts: 5_000_123_000,
+        };
         let mut out = Vec::new();
         parse_events(&encode_flip_event(&e), &mut out);
         assert_eq!(out[0].ts, 5_000_123_000);

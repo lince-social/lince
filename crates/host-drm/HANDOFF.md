@@ -1,14 +1,14 @@
 # host-drm — hand-off
 
 The physical-session host of Lince's interface core: package B5 of `05s-work-items.md`,
-built by the Seat workstream (`07-workstreams.md`). It runs the Stage on the real displays from
+built by the Seat workstream. It runs the Stage on the real displays from
 the displays (`lince --park`), with no other compositor below it:
 - libseat for devices without root and for VT switching;
 - KMS atomic commits with one clock per output, taken from page-flip events;
 - libinput for input, udev for hot-plug;
 - all behind `lince_stage::host::Host`.
 
-Design sources: `04-tuned-architecture.md` §2, `04c` C4 step 11, C7, C10, C12.4; `02a`
+Design sources: `04c` C4 step 11, C7, C10, C12.4; `02a`
 §1.1–1.2; `05c`; `05m` §6, §8. Every choice the design leaves open is in
 [`DECISIONS.md`](DECISIONS.md) (H-01 … H-23) with the proposals for the Host trait (P-1 … P-11).
 The owner tries it in a real Park session ("Never run" below).
@@ -89,13 +89,11 @@ session is its first run.
 
 ## How to build, test, run
 
-Inside the repository, with the shared guard (07 §3–4):
+Inside the repository:
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-seat CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh seat test -p lince-host-drm
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-seat CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh seat clippy -p lince-host-drm --all-targets
+nix develop .#interface -c cargo test -p lince-host-drm
+nix develop .#interface -c cargo clippy -p lince-host-drm --all-targets
 ```
 
 ## Public API
@@ -203,7 +201,7 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
    `channels()`). Begun and set aside at the coordinator's stop: it is not in the tree.
 5. Stage · render's side of the plane step (P-11). Measure a full-screen video and a windowed
    video: GPU time should drop to zero in the direct case.
-6. Measure in a Park session under the workloads (`05-staged-plan.md` "Priority"): flip intervals, late
+6. Measure in a Park session under the workloads: flip intervals, late
    frames in a row, input-to-light with the cursor plane, VRR on a capable monitor.
 7. Later:
    - HDR and 10-bit scan-out (`XRGB2101010` is on the planes);

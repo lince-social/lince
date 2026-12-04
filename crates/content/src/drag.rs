@@ -17,7 +17,9 @@
 
 use crate::rows::NodeIdx;
 use crate::world::{ShellEvent, World};
-use lince_wire::{DragActions, DragBytes, DragData, DropAction, DropAt, ItemId, NodeRef, PreviewAt, ShellRequest};
+use lince_wire::{
+    DragActions, DragBytes, DragData, DropAction, DropAt, ItemId, NodeRef, PreviewAt, ShellRequest,
+};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -46,12 +48,30 @@ impl DragOffer {
     /// A file a component holds a grant for, by the grant's source (`file:<token>[/<path>]`), to
     /// copy: the Program offers its `file://` URI on a drop onto a program.
     pub fn file(source: &str) -> DragOffer {
-        DragOffer { data: vec![DragData { mime: DragOffer::FILES.into(), data: DragBytes::Grant(source.into()) }], actions: DragActions { copy: true, move_: false } }
+        DragOffer {
+            data: vec![DragData {
+                mime: DragOffer::FILES.into(),
+                data: DragBytes::Grant(source.into()),
+            }],
+            actions: DragActions {
+                copy: true,
+                move_: false,
+            },
+        }
     }
 
     /// Bytes of one MIME type (a picture's PNG), to copy.
     pub fn bytes(mime: &str, bytes: Arc<[u8]>) -> DragOffer {
-        DragOffer { data: vec![DragData { mime: mime.into(), data: DragBytes::Bytes(bytes) }], actions: DragActions { copy: true, move_: false } }
+        DragOffer {
+            data: vec![DragData {
+                mime: mime.into(),
+                data: DragBytes::Bytes(bytes),
+            }],
+            actions: DragActions {
+                copy: true,
+                move_: false,
+            },
+        }
     }
 
     /// This offer, which a program may also take away (`DragActions::move_`): the control's
@@ -115,12 +135,18 @@ pub type PreviewDragFn = Rc<dyn Fn(&mut World, NodeIdx) -> Option<PreviewDragSta
 pub enum PreviewDragEvent {
     /// The live preview under the pointer (none between them) and the pointer in the item's space
     /// (logical px): at the start and whenever either changes, at most once a Stage turn.
-    Over { over: Option<PreviewAt>, at: [f32; 2] },
+    Over {
+        over: Option<PreviewAt>,
+        at: [f32; 2],
+    },
     /// The drag ended: released over this preview of another workspace, and the move of `carry`
     /// was asked of the Program — which may still refuse it (`ShellEvent::CommandRefused` with
     /// `command::PREVIEW_MOVE`) — or nothing moved (`None`: released elsewhere, cancelled by
     /// `Escape`, abandoned). The Stage has hidden the follower.
-    Ended { carry: ItemId, moved: Option<PreviewAt> },
+    Ended {
+        carry: ItemId,
+        moved: Option<PreviewAt>,
+    },
 }
 
 /// What a control does as its drag onto a live preview goes on and ends.
@@ -172,7 +198,12 @@ impl World {
     /// another workspace asks the Program for the move. `hear` hears the preview under the pointer
     /// as it changes and the end ([`PreviewDragEvent`]). A press that does not travel stays a
     /// press (a click).
-    pub fn preview_drag(&mut self, node: NodeIdx, start: PreviewDragFn, hear: Option<PreviewHearFn>) {
+    pub fn preview_drag(
+        &mut self,
+        node: NodeIdx,
+        start: PreviewDragFn,
+        hear: Option<PreviewHearFn>,
+    ) {
         let h = self.rows.handlers.entry(node).or_default();
         h.preview_drag = Some(start);
         h.preview_hear = hear;
@@ -183,11 +214,14 @@ impl World {
     /// counted from it.
     pub(crate) fn drag_press(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2]) {
         self.drags.press = None;
-        if !self.rows.handlers.get(&n).is_some_and(|h| h.drag_out.is_some() || h.preview_drag.is_some()) {
+        if !self
+            .rows
+            .handlers
+            .get(&n)
+            .is_some_and(|h| h.drag_out.is_some() || h.preview_drag.is_some())
+        {
             return;
         }
-        // Motion comes in the item's space; the press's point is in its region's, which is the
-        // item's own when the region lies in slot 0.
         let from = self.region_of(n).filter(|r| r.1 == 0).map(|_| local);
         self.drags.press = Some((item, n, from));
     }
@@ -195,7 +229,13 @@ impl World {
     /// A press on field `n`'s selection at `local` (its region's space), at field point `at`: it
     /// drags the selection out once it travels, and puts the caret at `at` if it stays a click
     /// (C-114).
-    pub(crate) fn field_drag_press(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2], at: [f32; 2]) {
+    pub(crate) fn field_drag_press(
+        &mut self,
+        item: ItemId,
+        n: NodeIdx,
+        local: [f32; 2],
+        at: [f32; 2],
+    ) {
         let from = self.region_of(n).filter(|r| r.1 == 0).map(|_| local);
         self.drags.press = Some((item, n, from));
         self.drags.field_click = Some((n, at));
@@ -214,25 +254,34 @@ impl World {
             self.drags.press = Some((pi, pn, Some(local)));
             return;
         };
-        let scale = self.items.get(&item).map_or(1.0, |i| if i.scale > 0.0 { i.scale } else { 1.0 });
+        let scale = self
+            .items
+            .get(&item)
+            .map_or(1.0, |i| if i.scale > 0.0 { i.scale } else { 1.0 });
         let (dx, dy) = ((local[0] - from[0]) * scale, (local[1] - from[1]) * scale);
         if dx * dx + dy * dy < DRAG_TRAVEL * DRAG_TRAVEL {
             return;
         }
-        // One try per press: the offer is built now, and only now.
         self.drags.press = None;
-        // A drag onto a live preview (stage DS-81): the Stage takes it from here.
         if self.drags.field_click.is_none_or(|c| c.0 != n)
-            && let Some(f) = self.rows.handlers.get(&n).and_then(|h| h.preview_drag.clone())
+            && let Some(f) = self
+                .rows
+                .handlers
+                .get(&n)
+                .and_then(|h| h.preview_drag.clone())
         {
             if let Some(s) = f(self, n) {
                 self.drags.preview = Some((item, n));
-                self.shell.push(ShellRequest::PreviewDrag { item, node: NodeRef(n), carry: s.carry, follower: s.follower });
+                self.shell.push(ShellRequest::PreviewDrag {
+                    item,
+                    node: NodeRef(n),
+                    carry: s.carry,
+                    follower: s.follower,
+                });
             }
             return;
         }
         let offer = if self.drags.field_click.is_some_and(|c| c.0 == n) {
-            // A field's selection, which a program may take away: the field then loses it.
             self.drags.field_click = None;
             let sel = self.fields.get(&n).and_then(|fs| fs.field.selected());
             sel.map(|(at, text)| {
@@ -250,7 +299,12 @@ impl World {
             return;
         };
         self.drags.active = Some((item, n, offer.data.clone(), offer.actions));
-        self.shell.push(ShellRequest::DragOut { item, node: NodeRef(n), offer: offer.data, actions: offer.actions });
+        self.shell.push(ShellRequest::DragOut {
+            item,
+            node: NodeRef(n),
+            offer: offer.data,
+            actions: offer.actions,
+        });
     }
 
     /// The press ended (released, or cancelled because the drag began): no travel is counted.
@@ -263,12 +317,21 @@ impl World {
 
     /// Where the drag onto a live preview of `item` is (`UiEvent::PreviewDrag`, stage DS-81): its
     /// control hears it.
-    pub(crate) fn preview_drag_over(&mut self, item: ItemId, over: Option<PreviewAt>, at: [f32; 2]) {
+    pub(crate) fn preview_drag_over(
+        &mut self,
+        item: ItemId,
+        over: Option<PreviewAt>,
+        at: [f32; 2],
+    ) {
         let Some((_, n)) = self.drags.preview.filter(|p| p.0 == item) else {
             return;
         };
         if self.rows.is_live(n)
-            && let Some(h) = self.rows.handlers.get(&n).and_then(|h| h.preview_hear.clone())
+            && let Some(h) = self
+                .rows
+                .handlers
+                .get(&n)
+                .and_then(|h| h.preview_hear.clone())
         {
             h(self, n, PreviewDragEvent::Over { over, at });
         }
@@ -276,12 +339,21 @@ impl World {
 
     /// The drag onto a live preview of `item` ended (`UiEvent::PreviewDragEnded`), once: its
     /// control hears whether the move of `carry` was asked for.
-    pub(crate) fn preview_drag_ended(&mut self, item: ItemId, carry: ItemId, moved: Option<PreviewAt>) {
+    pub(crate) fn preview_drag_ended(
+        &mut self,
+        item: ItemId,
+        carry: ItemId,
+        moved: Option<PreviewAt>,
+    ) {
         let Some((_, n)) = self.drags.preview.take_if(|p| p.0 == item) else {
             return;
         };
         if self.rows.is_live(n)
-            && let Some(h) = self.rows.handlers.get(&n).and_then(|h| h.preview_hear.clone())
+            && let Some(h) = self
+                .rows
+                .handlers
+                .get(&n)
+                .and_then(|h| h.preview_hear.clone())
         {
             h(self, n, PreviewDragEvent::Ended { carry, moved });
         }
@@ -295,7 +367,11 @@ impl World {
         };
         self.drag_end_heard(item, n, dropped.map_or(DragEnd::Cancelled, DragEnd::Canvas));
         if let Some(at) = dropped {
-            self.shell_event(&ShellEvent::Dropped { from: item, at, data });
+            self.shell_event(&ShellEvent::Dropped {
+                from: item,
+                at,
+                data,
+            });
         }
     }
 
@@ -320,7 +396,9 @@ impl World {
     /// what was offered, so nothing the user did not give away is lost.
     fn field_moved_out(&mut self, n: NodeIdx, at: usize, text: &str) {
         let edit = {
-            let World { fields, text: sys, .. } = &mut *self;
+            let World {
+                fields, text: sys, ..
+            } = &mut *self;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
@@ -330,7 +408,6 @@ impl World {
             fs.field.apply_splice(sys, at, text.len(), "")
         };
         if let crate::text::field::Edit::Text(sp) = edit {
-            // Undoable, like any edit of the field (C-125).
             self.field_edited(n, &sp);
         }
         self.field_changed(n);
@@ -349,9 +426,12 @@ impl World {
 
     /// Control `n` of `item` hears how its drag out ended, if it is still there.
     fn drag_end_heard(&mut self, item: ItemId, n: NodeIdx, end: DragEnd) {
-        // A field's selection taken away by a program: the field removes it (C-114).
         if let Some((f, at, text)) = self.drags.field_offer.take() {
-            if f == n && end == DragEnd::Moved && self.rows.is_live(n) && self.rows.item[n as usize] == item {
+            if f == n
+                && end == DragEnd::Moved
+                && self.rows.is_live(n)
+                && self.rows.item[n as usize] == item
+            {
                 self.field_moved_out(n, at, &text);
             }
             return;

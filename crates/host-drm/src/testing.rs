@@ -7,7 +7,9 @@ use crate::input::RawInput;
 use crate::input::libinput::InputSource;
 use crate::kms::commit::{AtomicRequest, CommitFlags};
 use crate::kms::device::{DumbBuffer, FbPlanes, FlipEvent, KmsDevice, Pixels};
-use crate::kms::formats::{FormatModifiers, I915_X_TILED, I915_Y_TILED, I915_Y_TILED_GEN12_RC_CCS, MOD_LINEAR, XRGB8888};
+use crate::kms::formats::{
+    FormatModifiers, I915_X_TILED, I915_Y_TILED, I915_Y_TILED_GEN12_RC_CCS, MOD_LINEAR, XRGB8888,
+};
 use crate::kms::model::*;
 use crate::scanout::{RingRequest, ScanoutAllocator, ScanoutBuffer};
 use crate::session::{DeviceAccess, Session, SessionEvent};
@@ -39,10 +41,37 @@ fn drain(fd: &OwnedFd) {
 /// Property ids shared by name across objects, as the kernel does.
 pub fn prop_id(name: &str) -> u32 {
     const NAMES: &[&str] = &[
-        "CRTC_ID", "link-status", "vrr_capable", "EDID", "ACTIVE", "MODE_ID", "VRR_ENABLED", "GAMMA_LUT", "DEGAMMA_LUT", "CTM", "type", "FB_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H", "IN_FENCE_FD",
-        "FB_DAMAGE_CLIPS", "rotation", "alpha", "pixel blend mode", "IN_FORMATS",
+        "CRTC_ID",
+        "link-status",
+        "vrr_capable",
+        "EDID",
+        "ACTIVE",
+        "MODE_ID",
+        "VRR_ENABLED",
+        "GAMMA_LUT",
+        "DEGAMMA_LUT",
+        "CTM",
+        "type",
+        "FB_ID",
+        "SRC_X",
+        "SRC_Y",
+        "SRC_W",
+        "SRC_H",
+        "CRTC_X",
+        "CRTC_Y",
+        "CRTC_W",
+        "CRTC_H",
+        "IN_FENCE_FD",
+        "FB_DAMAGE_CLIPS",
+        "rotation",
+        "alpha",
+        "pixel blend mode",
+        "IN_FORMATS",
     ];
-    500 + NAMES.iter().position(|n| *n == name).expect("known property") as u32
+    500 + NAMES
+        .iter()
+        .position(|n| *n == name)
+        .expect("known property") as u32
 }
 
 /// A property as the kernel reports it, for tests that add one to a snapshot.
@@ -53,15 +82,37 @@ pub fn prop(name: &str, value: u64) -> Prop {
 fn p(name: &str, value: u64) -> Prop {
     let kind = match name {
         "link-status" => PropKind::Enum(vec![("Good".into(), 0), ("Bad".into(), 1)]),
-        "type" => PropKind::Enum(vec![("Overlay".into(), 0), ("Primary".into(), 1), ("Cursor".into(), 2)]),
+        "type" => PropKind::Enum(vec![
+            ("Overlay".into(), 0),
+            ("Primary".into(), 1),
+            ("Cursor".into(), 2),
+        ]),
         "rotation" => PropKind::Bitmask(vec![("rotate-0".into(), 0), ("rotate-180".into(), 2)]),
-        "pixel blend mode" => PropKind::Enum(vec![("None".into(), 2), ("Pre-multiplied".into(), 0), ("Coverage".into(), 1)]),
-        "EDID" | "MODE_ID" | "GAMMA_LUT" | "DEGAMMA_LUT" | "CTM" | "FB_DAMAGE_CLIPS" | "IN_FORMATS" => PropKind::Blob,
+        "pixel blend mode" => PropKind::Enum(vec![
+            ("None".into(), 2),
+            ("Pre-multiplied".into(), 0),
+            ("Coverage".into(), 1),
+        ]),
+        "EDID" | "MODE_ID" | "GAMMA_LUT" | "DEGAMMA_LUT" | "CTM" | "FB_DAMAGE_CLIPS"
+        | "IN_FORMATS" => PropKind::Blob,
         "CRTC_ID" | "FB_ID" => PropKind::Object,
-        "CRTC_X" | "CRTC_Y" | "IN_FENCE_FD" => PropKind::SignedRange { min: i64::from(i32::MIN), max: i64::from(i32::MAX) },
-        _ => PropKind::Range { min: 0, max: u64::MAX },
+        "CRTC_X" | "CRTC_Y" | "IN_FENCE_FD" => PropKind::SignedRange {
+            min: i64::from(i32::MIN),
+            max: i64::from(i32::MAX),
+        },
+        _ => PropKind::Range {
+            min: 0,
+            max: u64::MAX,
+        },
     };
-    Prop { id: prop_id(name), name: name.into(), value, kind, immutable: false, atomic: false }
+    Prop {
+        id: prop_id(name),
+        name: name.into(),
+        value,
+        kind,
+        immutable: false,
+        atomic: false,
+    }
 }
 
 pub fn mode(w: u16, h: u16, clock: u32, htotal: u16, vtotal: u16, preferred: bool) -> Mode {
@@ -94,25 +145,56 @@ pub fn monitor_mode() -> Mode {
     mode(1920, 1080, 148_500, 2200, 1125, true)
 }
 
-pub fn connector(id: u32, kind: u32, connected: bool, modes: Vec<Mode>, encoder: u32, current_encoder: u32, vrr: bool) -> Connector {
+pub fn connector(
+    id: u32,
+    kind: u32,
+    connected: bool,
+    modes: Vec<Mode>,
+    encoder: u32,
+    current_encoder: u32,
+    vrr: bool,
+) -> Connector {
     Connector {
         id,
         kind,
         kind_id: 1,
         name: Connector::name_of(kind, 1),
-        connection: if connected { Connection::Connected } else { Connection::Disconnected },
+        connection: if connected {
+            Connection::Connected
+        } else {
+            Connection::Disconnected
+        },
         mm: [300, 200],
         modes: if connected { modes } else { Vec::new() },
         encoders: vec![encoder],
         encoder: current_encoder,
-        props: Props(vec![p("CRTC_ID", 0), p("link-status", 0), p("vrr_capable", u64::from(vrr)), p("EDID", 0)]),
+        props: Props(vec![
+            p("CRTC_ID", 0),
+            p("link-status", 0),
+            p("vrr_capable", u64::from(vrr)),
+            p("EDID", 0),
+        ]),
     }
 }
 
 fn plane(id: u32, kind: PlaneKind, crtc_index: usize, crtc: u32) -> Plane {
-    let formats = vec![FormatModifiers { fourcc: XRGB8888, modifiers: vec![I915_Y_TILED_GEN12_RC_CCS, I915_Y_TILED, I915_X_TILED, MOD_LINEAR] }];
-    let mut props = vec![p("type", kind as u64), p("FB_ID", 0), p("CRTC_ID", u64::from(crtc))];
-    for n in ["SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H"] {
+    let formats = vec![FormatModifiers {
+        fourcc: XRGB8888,
+        modifiers: vec![
+            I915_Y_TILED_GEN12_RC_CCS,
+            I915_Y_TILED,
+            I915_X_TILED,
+            MOD_LINEAR,
+        ],
+    }];
+    let mut props = vec![
+        p("type", kind as u64),
+        p("FB_ID", 0),
+        p("CRTC_ID", u64::from(crtc)),
+    ];
+    for n in [
+        "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H",
+    ] {
         props.push(p(n, 0));
     }
     let kind_value = match kind {
@@ -122,24 +204,89 @@ fn plane(id: u32, kind: PlaneKind, crtc_index: usize, crtc: u32) -> Plane {
     };
     props[0] = p("type", kind_value);
     if kind == PlaneKind::Primary {
-        for n in ["IN_FENCE_FD", "FB_DAMAGE_CLIPS", "rotation", "alpha", "pixel blend mode"] {
+        for n in [
+            "IN_FENCE_FD",
+            "FB_DAMAGE_CLIPS",
+            "rotation",
+            "alpha",
+            "pixel blend mode",
+        ] {
             props.push(p(n, 0));
         }
     }
-    Plane { id, kind, possible_crtcs: 1 << crtc_index, crtc, fb: 0, formats: vec![XRGB8888], in_formats: formats, props: Props(props) }
+    Plane {
+        id,
+        kind,
+        possible_crtcs: 1 << crtc_index,
+        crtc,
+        fb: 0,
+        formats: vec![XRGB8888],
+        in_formats: formats,
+        props: Props(props),
+    }
 }
 
 /// The reference laptop: eDP-1 (id 77, driven by CRTC 51 at index 0 by the previous master) and
 /// HDMI-A-1 (id 88); a DP connector (id 99) unplugged; three CRTCs with a primary and a cursor
 /// plane each, and overlay planes (two on the first CRTC, one on the second).
 pub fn laptop() -> KmsSnapshot {
-    let crtc = |id: u32, index: usize, active: bool| Crtc { id, index, mode: None, props: Props(vec![p("ACTIVE", u64::from(active)), p("MODE_ID", 0), p("VRR_ENABLED", 0), p("GAMMA_LUT", 0), p("DEGAMMA_LUT", 0), p("CTM", 0)]) };
+    let crtc = |id: u32, index: usize, active: bool| Crtc {
+        id,
+        index,
+        mode: None,
+        props: Props(vec![
+            p("ACTIVE", u64::from(active)),
+            p("MODE_ID", 0),
+            p("VRR_ENABLED", 0),
+            p("GAMMA_LUT", 0),
+            p("DEGAMMA_LUT", 0),
+            p("CTM", 0),
+        ]),
+    };
     KmsSnapshot {
         driver: "i915".into(),
-        caps: Caps { cursor_width: 256, cursor_height: 256, addfb2_modifiers: true, timestamp_monotonic: true, crtc_in_vblank_event: true, ..Caps::default() },
+        caps: Caps {
+            cursor_width: 256,
+            cursor_height: 256,
+            addfb2_modifiers: true,
+            timestamp_monotonic: true,
+            crtc_in_vblank_event: true,
+            ..Caps::default()
+        },
         crtcs: vec![crtc(51, 0, true), crtc(52, 1, false), crtc(53, 2, false)],
-        connectors: vec![connector(77, 14, true, vec![panel_mode()], 61, 61, false), connector(88, 11, true, vec![monitor_mode(), mode(1280, 720, 74_250, 1650, 750, false)], 62, 0, true), connector(99, 10, false, vec![], 63, 0, false)],
-        encoders: vec![Encoder { id: 61, kind: 2, crtc: 51, possible_crtcs: 0b111 }, Encoder { id: 62, kind: 2, crtc: 0, possible_crtcs: 0b111 }, Encoder { id: 63, kind: 2, crtc: 0, possible_crtcs: 0b111 }],
+        connectors: vec![
+            connector(77, 14, true, vec![panel_mode()], 61, 61, false),
+            connector(
+                88,
+                11,
+                true,
+                vec![monitor_mode(), mode(1280, 720, 74_250, 1650, 750, false)],
+                62,
+                0,
+                true,
+            ),
+            connector(99, 10, false, vec![], 63, 0, false),
+        ],
+        encoders: vec![
+            Encoder {
+                id: 61,
+                kind: 2,
+                crtc: 51,
+                possible_crtcs: 0b111,
+            },
+            Encoder {
+                id: 62,
+                kind: 2,
+                crtc: 0,
+                possible_crtcs: 0b111,
+            },
+            Encoder {
+                id: 63,
+                kind: 2,
+                crtc: 0,
+                possible_crtcs: 0b111,
+            },
+        ],
         planes: vec![
             plane(31, PlaneKind::Primary, 0, 51),
             plane(32, PlaneKind::Cursor, 0, 0),
@@ -198,12 +345,20 @@ impl MockDevice {
     /// The kernel finished a commit on `crtc` at `ts`.
     pub fn flip(&self, crtc: u32, ts: Ns) {
         let sequence = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
-        self.events.lock().expect("lock").push(FlipEvent { crtc, sequence, ts });
+        self.events
+            .lock()
+            .expect("lock")
+            .push(FlipEvent { crtc, sequence, ts });
         poke(&self.evfd);
     }
 
     pub fn last_commit(&self) -> (AtomicRequest, CommitFlags) {
-        self.commits.lock().expect("lock").last().cloned().expect("a commit")
+        self.commits
+            .lock()
+            .expect("lock")
+            .last()
+            .cloned()
+            .expect("a commit")
     }
 
     pub fn commit_count(&self) -> usize {
@@ -215,7 +370,11 @@ impl MockDevice {
     }
 
     pub fn fb_modifier(&self, fb: u32) -> Option<u64> {
-        self.fbs.lock().expect("lock").get(&fb).and_then(|f| f.modifier)
+        self.fbs
+            .lock()
+            .expect("lock")
+            .get(&fb)
+            .and_then(|f| f.modifier)
     }
 
     fn id(&self) -> u32 {
@@ -232,8 +391,16 @@ impl MockDevice {
             }
             if prop == prop_id("FB_ID") || prop == prop_id("CRTC_X") {
                 let crtc = snap.plane(obj).and_then(|pl| {
-                    let routed = req.get(obj, prop_id("CRTC_ID")).map(|v| v as u32).filter(|&c| c != 0);
-                    routed.or_else(|| snap.crtcs.iter().find(|c| pl.can_drive(c.index)).map(|c| c.id))
+                    let routed = req
+                        .get(obj, prop_id("CRTC_ID"))
+                        .map(|v| v as u32)
+                        .filter(|&c| c != 0);
+                    routed.or_else(|| {
+                        snap.crtcs
+                            .iter()
+                            .find(|c| pl.can_drive(c.index))
+                            .map(|c| c.id)
+                    })
                 });
                 if let Some(c) = crtc
                     && !out.contains(&c)
@@ -281,7 +448,10 @@ impl KmsDevice for MockDevice {
     }
 
     fn commit(&self, req: &AtomicRequest, flags: CommitFlags) -> io::Result<()> {
-        self.commits.lock().expect("lock").push((req.clone(), flags));
+        self.commits
+            .lock()
+            .expect("lock")
+            .push((req.clone(), flags));
         if let Some(e) = self.fail.lock().expect("lock").pop_front() {
             return Err(io::Error::from_raw_os_error(e));
         }
@@ -289,7 +459,11 @@ impl KmsDevice for MockDevice {
             let refuse = self.refuse_modifiers.lock().expect("lock").clone();
             let fbs = self.fbs.lock().expect("lock");
             for &(_, prop, value) in req.entries() {
-                if prop == prop_id("FB_ID") && fbs.get(&(value as u32)).is_some_and(|f| f.modifier.is_some_and(|m| refuse.contains(&m))) {
+                if prop == prop_id("FB_ID")
+                    && fbs
+                        .get(&(value as u32))
+                        .is_some_and(|f| f.modifier.is_some_and(|m| refuse.contains(&m)))
+                {
                     return Err(io::Error::from_raw_os_error(22));
                 }
             }
@@ -315,11 +489,20 @@ impl KmsDevice for MockDevice {
     }
 
     fn vblank_time(&self, _crtc_index: usize) -> io::Result<(u32, Ns)> {
-        Ok((self.seq.load(Ordering::Relaxed), self.clock.load(Ordering::Relaxed)))
+        Ok((
+            self.seq.load(Ordering::Relaxed),
+            self.clock.load(Ordering::Relaxed),
+        ))
     }
 
     fn create_dumb(&self, width: u32, height: u32) -> io::Result<DumbBuffer> {
-        Ok(DumbBuffer { handle: self.id(), width, height, pitch: width * 4, pixels: Pixels::Heap(vec![0; (width * height * 4) as usize]) })
+        Ok(DumbBuffer {
+            handle: self.id(),
+            width,
+            height,
+            pitch: width * 4,
+            pixels: Pixels::Heap(vec![0; (width * height * 4) as usize]),
+        })
     }
 
     fn destroy_dumb(&self, _buffer: DumbBuffer) {}
@@ -351,8 +534,17 @@ pub struct MockSession {
 
 impl MockSession {
     pub fn new() -> (MockSession, Rc<std::cell::RefCell<SessionLog>>) {
-        let log = Rc::new(std::cell::RefCell::new(SessionLog { active: true, ..SessionLog::default() }));
-        (MockSession { log: log.clone(), fd: efd() }, log)
+        let log = Rc::new(std::cell::RefCell::new(SessionLog {
+            active: true,
+            ..SessionLog::default()
+        }));
+        (
+            MockSession {
+                log: log.clone(),
+                fd: efd(),
+            },
+            log,
+        )
     }
 }
 
@@ -406,7 +598,13 @@ pub struct MockInput {
 impl MockInput {
     pub fn new() -> (MockInput, Rc<std::cell::RefCell<InputLog>>) {
         let log = Rc::new(std::cell::RefCell::new(InputLog::default()));
-        (MockInput { log: log.clone(), fd: efd() }, log)
+        (
+            MockInput {
+                log: log.clone(),
+                fd: efd(),
+            },
+            log,
+        )
     }
 }
 
@@ -447,7 +645,13 @@ pub struct MockHotplug {
 impl MockHotplug {
     pub fn new() -> (MockHotplug, Rc<std::cell::Cell<bool>>) {
         let pending = Rc::new(std::cell::Cell::new(false));
-        (MockHotplug { pending: pending.clone(), fd: efd() }, pending)
+        (
+            MockHotplug {
+                pending: pending.clone(),
+                fd: efd(),
+            },
+            pending,
+        )
     }
 }
 
@@ -472,7 +676,17 @@ pub struct MockAlloc {
 
 impl MockAlloc {
     pub fn new() -> MockAlloc {
-        MockAlloc { supported: vec![(I915_Y_TILED_GEN12_RC_CCS, 2), (I915_Y_TILED, 1), (I915_X_TILED, 1), (MOD_LINEAR, 1)], rings: Rc::default(), released: Rc::default(), next: 1 }
+        MockAlloc {
+            supported: vec![
+                (I915_Y_TILED_GEN12_RC_CCS, 2),
+                (I915_Y_TILED, 1),
+                (I915_X_TILED, 1),
+                (MOD_LINEAR, 1),
+            ],
+            rings: Rc::default(),
+            released: Rc::default(),
+            next: 1,
+        }
     }
 }
 
@@ -484,20 +698,46 @@ impl ScanoutAllocator for MockAlloc {
         vec![SDR_TARGET]
     }
     fn modifiers(&self, _fourcc: u32, candidates: &[u64]) -> Vec<(u64, u32)> {
-        self.supported.iter().copied().filter(|m| candidates.contains(&m.0)).collect()
+        self.supported
+            .iter()
+            .copied()
+            .filter(|m| candidates.contains(&m.0))
+            .collect()
     }
-    fn allocate(&mut self, dev: &dyn KmsDevice, req: &RingRequest) -> io::Result<Vec<ScanoutBuffer>> {
+    fn allocate(
+        &mut self,
+        dev: &dyn KmsDevice,
+        req: &RingRequest,
+    ) -> io::Result<Vec<ScanoutBuffer>> {
         self.rings.borrow_mut().push(req.clone());
         let modifier = req.modifiers[0];
         let mut out = Vec::new();
         for _ in 0..req.count {
-            let planes = self.supported.iter().find(|m| m.0 == modifier).map_or(1, |m| m.1);
+            let planes = self
+                .supported
+                .iter()
+                .find(|m| m.0 == modifier)
+                .map_or(1, |m| m.1);
             let mut handles = [0u32; 4];
             for h in handles.iter_mut().take(planes as usize) {
                 *h = 1;
             }
-            let fb = dev.add_fb(&FbPlanes { width: req.width, height: req.height, fourcc: req.fourcc, modifier: Some(modifier), handles, pitches: [req.width * 4, 128, 0, 0], offsets: [0; 4] })?;
-            out.push(ScanoutBuffer { fb, key: self.next, width: req.width, height: req.height, modifier });
+            let fb = dev.add_fb(&FbPlanes {
+                width: req.width,
+                height: req.height,
+                fourcc: req.fourcc,
+                modifier: Some(modifier),
+                handles,
+                pitches: [req.width * 4, 128, 0, 0],
+                offsets: [0; 4],
+            })?;
+            out.push(ScanoutBuffer {
+                fb,
+                key: self.next,
+                width: req.width,
+                height: req.height,
+                modifier,
+            });
             self.next += 1;
         }
         Ok(out)

@@ -13,7 +13,6 @@ pub fn delay_at(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
     if value.is_empty() {
         return None;
     }
-    // Every previous step is capped at 60 seconds, so the arithmetic fits in u64.
     if let Some(seconds) = value.bytes().try_fold(0, |seconds, byte| match byte {
         b'0'..=b'9' => Some((seconds * 10 + u64::from(byte - b'0')).min(MAX_RETRY_AFTER.as_secs())),
         _ => None,

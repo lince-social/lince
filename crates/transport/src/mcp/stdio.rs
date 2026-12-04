@@ -105,7 +105,6 @@ pub async fn bridge_stdio() -> Result<(), String> {
         .connect_timeout(CONNECT_TIMEOUT)
         .build()
         .map_err(|_| "Cannot create the local tool connection.")?;
-    // The transport owns its header copy. Zeroize the original before any I/O.
     let transport = StreamableHttpClientTransport::with_client(
         client,
         StreamableHttpClientTransportConfig::with_uri(url).auth_header(token.0.clone()),

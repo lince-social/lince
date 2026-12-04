@@ -202,7 +202,7 @@ impl Catalog {
 
     pub fn import(&self, root: &Pin, dest: &mut Scene, preview: &Review) -> io::Result<usize> {
         let (mut verified, added) = self.resolve(root, dest)?;
-        if &verified.items != &preview.items || !verified.complete() {
+        if verified.items != preview.items || !verified.complete() {
             return Err(io::Error::other(
                 "Incomplete or changed import. Review the required definitions again.",
             ));

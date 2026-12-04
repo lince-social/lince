@@ -7,6 +7,9 @@ repository.workspace = true
 homepage.workspace = true
 description = "Lince expression layer: the declarative read contract every interface speaks. Protein never mutates."
 
+[features]
+measure = ["nucleus/measure", "store/measure"]
+
 [dependencies]
 schemars = { workspace = true }
 chrono = { workspace = true }
@@ -20,6 +23,7 @@ base64 = { workspace = true }
 ed25519-dalek = { workspace = true }
 
 [dev-dependencies]
+lince-instrumentation = { workspace = true, features = ["measure"] }
 libc = "=0.2.191"
 engine = { workspace = true }
 tracing = { workspace = true }

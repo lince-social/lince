@@ -59,7 +59,9 @@ impl Desktop {
     /// Installs the component into Content's state; `sink` is the Program's: it saves and applies
     /// each change an editor makes.
     pub fn install(w: &mut World, sink: Sink) -> Desktop {
-        Desktop { shared: Shared::new(w, sink) }
+        Desktop {
+            shared: Shared::new(w, sink),
+        }
     }
 
     /// The saved values and drafts: the Program loads what it read into them
@@ -75,27 +77,51 @@ impl Desktop {
         if !adding.text(0).is_empty() && tablets.iter().any(|t| t.device == adding.text(0)) {
             self.shared.new_tablet.cancel(w);
         }
-        self.shared.tablets.load(w, tablets.into_iter().map(|t| (Arc::from(t.device.as_str()), t)).collect());
+        self.shared.tablets.load(
+            w,
+            tablets
+                .into_iter()
+                .map(|t| (Arc::from(t.device.as_str()), t))
+                .collect(),
+        );
     }
 
     /// The external commands, in the order shown.
     pub fn set_external(&self, w: &mut World, rows: Vec<ExternalRow>) {
-        self.shared.external.load(w, rows.iter().map(|r| (r.id.clone(), r.command.clone())).collect());
+        self.shared.external.load(
+            w,
+            rows.iter()
+                .map(|r| (r.id.clone(), r.command.clone()))
+                .collect(),
+        );
         w.set(self.shared.external_rows, rows);
     }
 
     /// The session programs, in the order shown.
     pub fn set_programs(&self, w: &mut World, rows: Vec<ProgramRow>) {
-        self.shared.programs.load(w, rows.iter().map(|r| (r.id.clone(), r.command.clone())).collect());
+        self.shared.programs.load(
+            w,
+            rows.iter()
+                .map(|r| (r.id.clone(), r.command.clone()))
+                .collect(),
+        );
         w.set(self.shared.program_rows, rows);
     }
 
     /// The displays connected, and those with a saved choice.
     pub fn set_displays(&self, w: &mut World, rows: Vec<DisplayRow>) {
-        self.shared.displays.load(w, rows.iter().map(|r| (r.name.clone(), r.choice.clone())).collect());
-        // What is only tried for a display has nothing saved: a display that stays keeps its
-        // draft, a new one starts with nothing tried.
-        self.shared.trials.load(w, rows.iter().map(|r| (r.name.clone(), model::Trial::default())).collect());
+        self.shared.displays.load(
+            w,
+            rows.iter()
+                .map(|r| (r.name.clone(), r.choice.clone()))
+                .collect(),
+        );
+        self.shared.trials.load(
+            w,
+            rows.iter()
+                .map(|r| (r.name.clone(), model::Trial::default()))
+                .collect(),
+        );
         w.set(self.shared.display_rows, rows);
     }
 
@@ -127,7 +153,11 @@ impl Desktop {
 
     /// What the opening rules decide now for each selected program window; `None` where no
     /// program window can be asked about.
-    pub fn set_opening_matched(&self, w: &mut World, matched: Option<Vec<opening::model::Matched>>) {
+    pub fn set_opening_matched(
+        &self,
+        w: &mut World,
+        matched: Option<Vec<opening::model::Matched>>,
+    ) {
         w.set(self.shared.opening.matched, matched);
     }
 
@@ -164,16 +194,22 @@ impl Desktop {
     /// reload has it in its editor ([`ui::reload`]).
     pub fn page(&self, w: &mut World, parent: NodeIdx) {
         let me = self.clone();
-        ui::accordion(w, parent, "Park desktop", self.shared.expanded[0], move |w, body| {
-            for (i, (title, sections)) in GROUPS.iter().enumerate() {
-                let group = me.clone();
-                ui::accordion(w, body, title, me.shared.expanded[i + 1], move |w, rows| {
-                    for section in *sections {
-                        group.section(w, rows, *section);
-                    }
-                });
-            }
-        });
+        ui::accordion(
+            w,
+            parent,
+            "Park desktop",
+            self.shared.expanded[0],
+            move |w, body| {
+                for (i, (title, sections)) in GROUPS.iter().enumerate() {
+                    let group = me.clone();
+                    ui::accordion(w, body, title, me.shared.expanded[i + 1], move |w, rows| {
+                        for section in *sections {
+                            group.section(w, rows, *section);
+                        }
+                    });
+                }
+            },
+        );
     }
 }
 
@@ -181,9 +217,21 @@ impl Desktop {
 pub const GROUPS: [(&str, &[Section]); 7] = [
     ("Displays and magnification", &[Section::Displays]),
     ("Keyboard", &[Section::Keyboard]),
-    ("Pointer and touch devices", &[Section::Pointer, Section::Tablets]),
-    ("Focus and application opening", &[Section::Focus, Section::Opening]),
-    ("Gestures and overview", &[Section::Gestures, Section::Overview]),
-    ("External programs and desktop bindings", &[Section::External]),
+    (
+        "Pointer and touch devices",
+        &[Section::Pointer, Section::Tablets],
+    ),
+    (
+        "Focus and application opening",
+        &[Section::Focus, Section::Opening],
+    ),
+    (
+        "Gestures and overview",
+        &[Section::Gestures, Section::Overview],
+    ),
+    (
+        "External programs and desktop bindings",
+        &[Section::External],
+    ),
     ("Session programs", &[Section::Programs]),
 ];

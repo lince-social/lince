@@ -7,7 +7,10 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_wire::screen::{CoverRect, ScreenPin, Visible};
-use lince_wire::{ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, PointerKind, ShellRequest, Txn, UiEvent, button, hit_flags};
+use lince_wire::{
+    ContentEnds, CursorShape, HitMap, HitRegion, ItemId, ItemUpdate, NodeRef, PointerKind,
+    ShellRequest, Txn, UiEvent, button, hit_flags,
+};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
@@ -25,22 +28,69 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        let card = s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card");
-        let toolbar = s.add_item(canvas, Pose::flat(0.0, 0.0), [150.0, 20.0, 0.0], 0xFF30_3030, Authority::Authored).expect("toolbar");
-        let corner = s.add_item(canvas, Pose::flat(0.0, 0.0), [11.0, 11.0, 0.0], 0xFF40_4040, Authority::Authored).expect("corner");
+        let card = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                [100.0, 50.0, 0.0],
+                0xFF20_2020,
+                Authority::Authored,
+            )
+            .expect("card");
+        let toolbar = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                [150.0, 20.0, 0.0],
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("toolbar");
+        let corner = s
+            .add_item(
+                canvas,
+                Pose::flat(0.0, 0.0),
+                [11.0, 11.0, 0.0],
+                0xFF40_4040,
+                Authority::Authored,
+            )
+            .expect("corner");
         [card, toolbar, corner]
     })
     .expect("stage");
-    let region = |w: f32, h: f32, n: u32| Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, w, h], NodeRef(n), 1, hit_flags::CLICK, CursorShape::Default)]));
+    let region = |w: f32, h: f32, n: u32| {
+        Arc::new(HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, w, h],
+            NodeRef(n),
+            1,
+            hit_flags::CLICK,
+            CursorShape::Default,
+        )]))
+    };
     send(&mut content, 1, |t| {
-        t.items.push(ItemUpdate { item: items[0], hit: Some(region(200.0, 100.0, 1)), ..Default::default() });
-        t.items.push(ItemUpdate { item: items[1], hit: Some(region(300.0, 40.0, 2)), ..Default::default() });
-        t.items.push(ItemUpdate { item: items[2], hit: Some(region(22.0, 22.0, 3)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: items[0],
+            hit: Some(region(200.0, 100.0, 1)),
+            ..Default::default()
+        });
+        t.items.push(ItemUpdate {
+            item: items[1],
+            hit: Some(region(300.0, 40.0, 2)),
+            ..Default::default()
+        });
+        t.items.push(ItemUpdate {
+            item: items[2],
+            hit: Some(region(22.0, 22.0, 3)),
+            ..Default::default()
+        });
     });
     wait("the maps reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: items[2], reply: tx });
+        stage.send(StageCtl::HitProbe {
+            item: items[2],
+            reply: tx,
+        });
         let p = rx.recv_timeout(PATIENCE).expect("probe");
         !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
     });
@@ -48,7 +98,10 @@ fn start() -> (StageHandle, ContentEnds, [ItemId; 3]) {
 }
 
 fn send(content: &mut ContentEnds, turn: u64, f: impl FnOnce(&mut Txn)) {
-    let mut txn = Box::new(Txn { turn, ..Default::default() });
+    let mut txn = Box::new(Txn {
+        turn,
+        ..Default::default()
+    });
     f(&mut txn);
     content.txn_tx.send(txn);
     content.txn_tx.flush();
@@ -102,34 +155,70 @@ fn item_box(stage: &mut StageHandle, item: ItemId) -> Option<([f64; 2], [f32; 2]
 /// The rows view `view` shows, bottom to top.
 fn shown(stage: &mut StageHandle, view: u32) -> Vec<u32> {
     stage.send(StageCtl::Redraw { output: 0 });
-    stage.probe(view).map(|p| p.visible.iter().map(|v| v.0).collect()).unwrap_or_default()
+    stage
+        .probe(view)
+        .map(|p| p.visible.iter().map(|v| v.0).collect())
+        .unwrap_or_default()
 }
 
 fn pin(anchor: [f32; 2], offset: [f32; 2]) -> Option<ScreenPin> {
-    Some(ScreenPin { anchor, offset, scale: 1.0 })
+    Some(ScreenPin {
+        anchor,
+        offset,
+        scale: 1.0,
+    })
 }
 
 #[test]
-fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unpins_where_it_shows() {
+fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unpins_where_it_shows()
+{
     let (mut stage, mut content, [card, ..]) = start();
-    // Its bottom-left corner 16 px from the left and the bottom of the 800 × 480 output.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: card, pin: pin([0.0, 1.0], [16.0, -16.0]) }));
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin {
+            item: card,
+            pin: pin([0.0, 1.0], [16.0, -16.0]),
+        })
+    });
     wait_box(&mut stage, card, ([116.0, 414.0], [200.0, 100.0]), "pinned");
-    // The canvas pans and zooms under it; it stays.
-    stage.send(StageCtl::Camera { view: 0, centre: [500.0, 500.0], zoom: 2.0 });
-    wait("the camera moved", || stage.probe(0).is_some_and(|p| p.zoom == 2.0));
-    assert_eq!(item_box(&mut stage, card), Some(([116.0, 414.0], [200.0, 100.0])));
-    // A press where it shows reaches it, through the screen layer, once a frame with the pin has
-    // flipped: a press acts on what is displayed (C12.3, DS-21), however long a loaded machine
-    // takes to show it.
+    stage.send(StageCtl::Camera {
+        view: 0,
+        centre: [500.0, 500.0],
+        zoom: 2.0,
+    });
+    wait("the camera moved", || {
+        stage.probe(0).is_some_and(|p| p.zoom == 2.0)
+    });
+    assert_eq!(
+        item_box(&mut stage, card),
+        Some(([116.0, 414.0], [200.0, 100.0]))
+    );
     wait("the pin on screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
+        rx.recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 2)
     });
-    stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [116.0, 414.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [116.0, 414.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [116.0, 414.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     let mut evs = Vec::new();
     wait("the press", || {
         while let Some(e) = content.ui_rx.recv() {
@@ -137,14 +226,28 @@ fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unp
         }
         evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == card))
     });
-    // A bar takes the top 40 px and the bottom 40: the corner keeps its distance from the
-    // usable rectangle's bottom-left.
-    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 800.0, 400.0]) });
-    wait_box(&mut stage, card, ([116.0, 374.0], [200.0, 100.0]), "placed again");
-    // Let go: back on the canvas at the world point under where it shows (camera (500, 500),
-    // zoom 2: screen (116, 374) is world (358, 567)).
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Pin { item: card, pin: None }));
-    wait_box(&mut stage, card, ([358.0, 567.0], [200.0, 100.0]), "unpinned");
+    stage.send(StageCtl::Usable {
+        output: 0,
+        rect: Some([0.0, 40.0, 800.0, 400.0]),
+    });
+    wait_box(
+        &mut stage,
+        card,
+        ([116.0, 374.0], [200.0, 100.0]),
+        "placed again",
+    );
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Pin {
+            item: card,
+            pin: None,
+        })
+    });
+    wait_box(
+        &mut stage,
+        card,
+        ([358.0, 567.0], [200.0, 100.0]),
+        "unpinned",
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -152,57 +255,126 @@ fn a_pinned_card_keeps_its_corner_of_the_screen_whatever_the_canvas_does_and_unp
 fn layers_stack_pinned_elements_and_fill_covers_the_usable_rectangle() {
     let (mut stage, mut content, [card, toolbar, _corner]) = start();
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Pin { item: card, pin: pin([0.5, 0.5], [0.0, 0.0]) });
-        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.5, 0.5], [0.0, 0.0]) });
-        t.shell.push(ShellRequest::Layer { item: toolbar, layer: 9 });
-        t.shell.push(ShellRequest::Layer { item: card, layer: 5 });
+        t.shell.push(ShellRequest::Pin {
+            item: card,
+            pin: pin([0.5, 0.5], [0.0, 0.0]),
+        });
+        t.shell.push(ShellRequest::Pin {
+            item: toolbar,
+            pin: pin([0.5, 0.5], [0.0, 0.0]),
+        });
+        t.shell.push(ShellRequest::Layer {
+            item: toolbar,
+            layer: 9,
+        });
+        t.shell.push(ShellRequest::Layer {
+            item: card,
+            layer: 5,
+        });
     });
-    // View 1 is the screen layer the Stage made for the canvas: the card below the toolbar.
     wait_shown(&mut stage, 1, |r| r == [0, 1], "stacked by layer");
-    assert_eq!(shown(&mut stage, 0), vec![2], "the canvas keeps only what is not pinned");
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Layer { item: card, layer: 10 }));
+    assert_eq!(
+        shown(&mut stage, 0),
+        vec![2],
+        "the canvas keeps only what is not pinned"
+    );
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Layer {
+            item: card,
+            layer: 10,
+        })
+    });
     wait_shown(&mut stage, 1, |r| r == [1, 0], "restacked");
-    // Filling the usable rectangle, and following it.
-    send(&mut content, 4, |t| t.shell.push(ShellRequest::Fill { item: card, fill: Some(CoverRect::Usable) }));
-    wait_box(&mut stage, card, ([400.0, 240.0], [800.0, 480.0]), "fills the output");
-    stage.send(StageCtl::Usable { output: 0, rect: Some([0.0, 40.0, 800.0, 440.0]) });
-    wait_box(&mut stage, card, ([400.0, 260.0], [800.0, 440.0]), "fills what the bar leaves");
-    // A canvas element asked to fill is pinned first.
-    send(&mut content, 5, |t| t.shell.push(ShellRequest::Fill { item: _corner, fill: Some(CoverRect::Output) }));
-    wait_box(&mut stage, _corner, ([400.0, 240.0], [800.0, 480.0]), "the corner fills the whole output");
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Fill {
+            item: card,
+            fill: Some(CoverRect::Usable),
+        })
+    });
+    wait_box(
+        &mut stage,
+        card,
+        ([400.0, 240.0], [800.0, 480.0]),
+        "fills the output",
+    );
+    stage.send(StageCtl::Usable {
+        output: 0,
+        rect: Some([0.0, 40.0, 800.0, 440.0]),
+    });
+    wait_box(
+        &mut stage,
+        card,
+        ([400.0, 260.0], [800.0, 440.0]),
+        "fills what the bar leaves",
+    );
+    send(&mut content, 5, |t| {
+        t.shell.push(ShellRequest::Fill {
+            item: _corner,
+            fill: Some(CoverRect::Output),
+        })
+    });
+    wait_box(
+        &mut stage,
+        _corner,
+        ([400.0, 240.0], [800.0, 480.0]),
+        "the corner fills the whole output",
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
-fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode_or_with_the_keyboard() {
+fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode_or_with_the_keyboard()
+ {
     let (mut stage, mut content, [_card, toolbar, corner]) = start();
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) });
-        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
-        t.shell.push(ShellRequest::Reveal { item: toolbar, trigger: corner, hide_ms: 80 });
+        t.shell.push(ShellRequest::Pin {
+            item: corner,
+            pin: pin([0.0, 1.0], [0.0, 0.0]),
+        });
+        t.shell.push(ShellRequest::Pin {
+            item: toolbar,
+            pin: pin([0.0, 1.0], [30.0, -4.0]),
+        });
+        t.shell.push(ShellRequest::Reveal {
+            item: toolbar,
+            trigger: corner,
+            hide_ms: 80,
+        });
     });
     let has_toolbar = |stage: &mut StageHandle| shown(stage, 1).contains(&1);
     wait_shown(&mut stage, 1, |r| r == [2], "hidden at first");
-    // Over the corner (0–22, 458–480): shown.
-    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [11.0, 469.0],
+        kind: PointerCtl::Motion,
+    });
     wait("revealed", || has_toolbar(&mut stage));
-    // Over the toolbar itself (30–330, 436–476): still shown.
-    stage.send(StageCtl::Pointer { output: 0, pos: [180.0, 456.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [180.0, 456.0],
+        kind: PointerCtl::Motion,
+    });
     std::thread::sleep(Duration::from_millis(150));
     assert!(has_toolbar(&mut stage), "kept while the pointer is over it");
-    // Away from both: shown a moment longer, then hidden.
     let left = Instant::now();
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 100.0],
+        kind: PointerCtl::Motion,
+    });
     wait("hidden after the delay", || !has_toolbar(&mut stage));
-    assert!(left.elapsed() >= Duration::from_millis(80), "not before its 80 ms");
-    // Edit mode keeps it shown; leaving edit mode hides it again.
+    assert!(
+        left.elapsed() >= Duration::from_millis(80),
+        "not before its 80 ms"
+    );
     stage.send(StageCtl::EditMode { on: true });
     wait("shown in edit mode", || has_toolbar(&mut stage));
     stage.send(StageCtl::EditMode { on: false });
     wait("hidden out of edit mode", || !has_toolbar(&mut stage));
-    // The keyboard on the corner keeps it shown.
     stage.send(StageCtl::Focus { item: corner });
-    wait("shown with the keyboard on its trigger", || has_toolbar(&mut stage));
+    wait("shown with the keyboard on its trigger", || {
+        has_toolbar(&mut stage)
+    });
     stage.stop().expect("clean stop");
 }
 
@@ -212,13 +384,29 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
 #[test]
 fn elements_revealed_by_one_trigger_keep_each_other_shown() {
     let (mut stage, mut content, [bell, toolbar, corner]) = start();
-    // The card plays the bell: 200 × 100 pinned right of the toolbar (340–540, 376–476).
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) });
-        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
-        t.shell.push(ShellRequest::Pin { item: bell, pin: pin([0.0, 1.0], [340.0, -4.0]) });
-        t.shell.push(ShellRequest::Reveal { item: toolbar, trigger: corner, hide_ms: 80 });
-        t.shell.push(ShellRequest::Reveal { item: bell, trigger: corner, hide_ms: 80 });
+        t.shell.push(ShellRequest::Pin {
+            item: corner,
+            pin: pin([0.0, 1.0], [0.0, 0.0]),
+        });
+        t.shell.push(ShellRequest::Pin {
+            item: toolbar,
+            pin: pin([0.0, 1.0], [30.0, -4.0]),
+        });
+        t.shell.push(ShellRequest::Pin {
+            item: bell,
+            pin: pin([0.0, 1.0], [340.0, -4.0]),
+        });
+        t.shell.push(ShellRequest::Reveal {
+            item: toolbar,
+            trigger: corner,
+            hide_ms: 80,
+        });
+        t.shell.push(ShellRequest::Reveal {
+            item: bell,
+            trigger: corner,
+            hide_ms: 80,
+        });
     });
     let (bell_row, toolbar_row) = (0, 1);
     let both = |stage: &mut StageHandle| {
@@ -226,37 +414,80 @@ fn elements_revealed_by_one_trigger_keep_each_other_shown() {
         (s.contains(&toolbar_row), s.contains(&bell_row))
     };
     wait_shown(&mut stage, 1, |r| r == [2], "both hidden at first");
-    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
-    wait("both revealed by the corner", || both(&mut stage) == (true, true));
-    // On the toolbar (30–330, 436–476), past the delay: the bell stays with it.
-    stage.send(StageCtl::Pointer { output: 0, pos: [180.0, 456.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [11.0, 469.0],
+        kind: PointerCtl::Motion,
+    });
+    wait("both revealed by the corner", || {
+        both(&mut stage) == (true, true)
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [180.0, 456.0],
+        kind: PointerCtl::Motion,
+    });
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(both(&mut stage), (true, true), "the pointer on the toolbar keeps the bell");
-    // On the bell, past the delay: the toolbar stays with it.
-    stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 426.0], kind: PointerCtl::Motion });
+    assert_eq!(
+        both(&mut stage),
+        (true, true),
+        "the pointer on the toolbar keeps the bell"
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [440.0, 426.0],
+        kind: PointerCtl::Motion,
+    });
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(both(&mut stage), (true, true), "the pointer on the bell keeps the toolbar");
-    // Away from all three: both a moment longer, then hidden together.
+    assert_eq!(
+        both(&mut stage),
+        (true, true),
+        "the pointer on the bell keeps the toolbar"
+    );
     let left = Instant::now();
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 100.0],
+        kind: PointerCtl::Motion,
+    });
     let deadline = Instant::now() + PATIENCE;
     loop {
         let now = both(&mut stage);
-        assert!(now == (true, true) || now == (false, false), "they hide together: {now:?}");
+        assert!(
+            now == (true, true) || now == (false, false),
+            "they hide together: {now:?}"
+        );
         if now == (false, false) {
             break;
         }
-        assert!(Instant::now() < deadline, "timed out: hidden after the delay");
+        assert!(
+            Instant::now() < deadline,
+            "timed out: hidden after the delay"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert!(left.elapsed() >= Duration::from_millis(80), "not before their 80 ms");
-    // The keyboard on the toolbar (revealed by the corner again first) keeps the bell too.
-    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
+    assert!(
+        left.elapsed() >= Duration::from_millis(80),
+        "not before their 80 ms"
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [11.0, 469.0],
+        kind: PointerCtl::Motion,
+    });
     wait("revealed again", || both(&mut stage) == (true, true));
     stage.send(StageCtl::Focus { item: toolbar });
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 100.0],
+        kind: PointerCtl::Motion,
+    });
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(both(&mut stage), (true, true), "the keyboard on the toolbar keeps the bell");
+    assert_eq!(
+        both(&mut stage),
+        (true, true),
+        "the keyboard on the toolbar keeps the bell"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -266,18 +497,28 @@ fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
     stage.send(StageCtl::Focus { item: card });
     let focus = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
         rx.recv_timeout(PATIENCE).expect("probe").focus_item
     };
-    // The control ring and Content's ring are separate: the card has the keyboard first.
-    wait("the card has the keyboard", || focus(&mut stage) == Some(card));
-    // Content shows the toolbar on demand and gives it the keyboard itself.
+    wait("the card has the keyboard", || {
+        focus(&mut stage) == Some(card)
+    });
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Visible { item: toolbar, visible: Visible::Shown(true) });
+        t.shell.push(ShellRequest::Visible {
+            item: toolbar,
+            visible: Visible::Shown(true),
+        });
         t.focused = Some(Some(toolbar));
     });
-    wait("the toolbar has the keyboard", || focus(&mut stage) == Some(toolbar));
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Dismiss { item: toolbar }));
+    wait("the toolbar has the keyboard", || {
+        focus(&mut stage) == Some(toolbar)
+    });
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Dismiss { item: toolbar })
+    });
     wait("back to the card", || focus(&mut stage) == Some(card));
     stage.stop().expect("clean stop");
 }
@@ -287,13 +528,22 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
     let (mut stage, mut content, [_card, _toolbar, corner]) = start();
     let lod_of = |stage: &mut StageHandle, view: u32, row: u32| {
         stage.send(StageCtl::Redraw { output: 0 });
-        stage.probe(view).and_then(|p| p.visible.iter().find(|v| v.0 == row).map(|v| v.1))
+        stage
+            .probe(view)
+            .and_then(|p| p.visible.iter().find(|v| v.0 == row).map(|v| v.1))
     };
-    // The 22 × 22 corner (row 2) on the canvas at zoom 1: readable, so Live, not a proxy.
-    wait("live on the canvas", || lod_of(&mut stage, 0, 2) == Some(lince_wire::Lod::Live));
-    // Pinned to the screen: Live there too, asked of Content, and a press on it reaches it.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) }));
-    wait("live on the screen", || lod_of(&mut stage, 1, 2) == Some(lince_wire::Lod::Live));
+    wait("live on the canvas", || {
+        lod_of(&mut stage, 0, 2) == Some(lince_wire::Lod::Live)
+    });
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin {
+            item: corner,
+            pin: pin([0.0, 1.0], [0.0, 0.0]),
+        })
+    });
+    wait("live on the screen", || {
+        lod_of(&mut stage, 1, 2) == Some(lince_wire::Lod::Live)
+    });
     let mut evs = Vec::new();
     wait("Live demand", || {
         while let Some(e) = content.ui_rx.recv() {
@@ -301,10 +551,17 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
         }
         evs.iter().any(|e| matches!(e, UiEvent::Demand { item, level: lince_wire::Lod::Live, .. } if *item == corner))
     });
-    // Its 22 × 22 box at the bottom-left corner (0–22, 458–480), once the screen shows it there
-    // (a press reads what the screen shows, DS-21).
-    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "the pin reached the screen");
-    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Press { button: button::LEFT } });
+    assert!(
+        stage.settle(Duration::from_millis(30), PATIENCE),
+        "the pin reached the screen"
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [11.0, 469.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
     let deadline = Instant::now() + PATIENCE;
     let mut pressed = false;
     while Instant::now() < deadline && !pressed {
@@ -314,34 +571,81 @@ fn a_small_element_is_live_when_readable_pinned_or_on_the_canvas_at_zoom_one() {
         pressed = evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == corner));
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert!(pressed, "the press reached the corner: {:?} {:?}", item_box(&mut stage, corner), evs.iter().filter(|e| matches!(e, UiEvent::Pointer { .. } | UiEvent::Focus { .. })).collect::<Vec<_>>());
+    assert!(
+        pressed,
+        "the press reached the corner: {:?} {:?}",
+        item_box(&mut stage, corner),
+        evs.iter()
+            .filter(|e| matches!(e, UiEvent::Pointer { .. } | UiEvent::Focus { .. }))
+            .collect::<Vec<_>>()
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn in_edit_mode_a_pinned_elements_button_takes_its_press_and_its_body_moves_it() {
     let (mut stage, mut content, [_card, toolbar, _corner]) = start();
-    // The toolbar pinned to the bottom-left (30–330, 436–476), with a map as Content builds one: a
-    // body that only drags (`05d` §2) under a button.
     send(&mut content, 2, |t| {
-        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
+        t.shell.push(ShellRequest::Pin {
+            item: toolbar,
+            pin: pin([0.0, 1.0], [30.0, -4.0]),
+        });
         let map = HitMap::new(vec![
-            HitRegion::rect([0.0, 0.0, 300.0, 40.0], NodeRef(20), 1, hit_flags::DRAG, CursorShape::Default),
-            HitRegion::rect([100.0, 10.0, 40.0, 20.0], NodeRef(21), 1, hit_flags::CLICK, CursorShape::Pointer),
+            HitRegion::rect(
+                [0.0, 0.0, 300.0, 40.0],
+                NodeRef(20),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [100.0, 10.0, 40.0, 20.0],
+                NodeRef(21),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Pointer,
+            ),
         ]);
-        t.items.push(ItemUpdate { item: toolbar, hit: Some(Arc::new(map)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: toolbar,
+            hit: Some(Arc::new(map)),
+            ..Default::default()
+        });
     });
-    wait_box(&mut stage, toolbar, ([180.0, 456.0], [300.0, 40.0]), "pinned");
+    wait_box(
+        &mut stage,
+        toolbar,
+        ([180.0, 456.0], [300.0, 40.0]),
+        "pinned",
+    );
     wait("the new map reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: toolbar, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        stage.send(StageCtl::HitProbe {
+            item: toolbar,
+            reply: tx,
+        });
+        rx.recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 2)
     });
     stage.send(StageCtl::EditMode { on: true });
-    // The button (130–170, 446–466) takes its press in edit mode.
-    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 456.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 456.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [150.0, 456.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [150.0, 456.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     let mut evs = Vec::new();
     wait("the button's press", || {
         while let Some(e) = content.ui_rx.recv() {
@@ -349,38 +653,91 @@ fn in_edit_mode_a_pinned_elements_button_takes_its_press_and_its_body_moves_it()
         }
         evs.iter().any(|e| matches!(e, UiEvent::Pointer { item, node: NodeRef(21), kind: PointerKind::Press { .. }, .. } if *item == toolbar))
     });
-    assert_eq!(item_box(&mut stage, toolbar), Some(([180.0, 456.0], [300.0, 40.0])), "the button's press moved nothing");
-    // Its body, away from the button and the edges: a drag moves the toolbar, and Content hears
-    // no press.
+    assert_eq!(
+        item_box(&mut stage, toolbar),
+        Some(([180.0, 456.0], [300.0, 40.0])),
+        "the button's press moved nothing"
+    );
     evs.clear();
-    stage.send(StageCtl::Pointer { output: 0, pos: [250.0, 456.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 256.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [150.0, 256.0], kind: PointerCtl::Release { button: button::LEFT } });
-    wait_box(&mut stage, toolbar, ([80.0, 256.0], [300.0, 40.0]), "moved by its body");
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [250.0, 456.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [150.0, 256.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [150.0, 256.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
+    wait_box(
+        &mut stage,
+        toolbar,
+        ([80.0, 256.0], [300.0, 40.0]),
+        "moved by its body",
+    );
     while let Some(e) = content.ui_rx.recv() {
         evs.push(e);
     }
-    assert!(!evs.iter().any(|e| matches!(e, UiEvent::Pointer { kind: PointerKind::Press { .. }, .. })), "the move's press stayed with the Stage: {evs:?}");
+    assert!(
+        !evs.iter().any(|e| matches!(
+            e,
+            UiEvent::Pointer {
+                kind: PointerKind::Press { .. },
+                ..
+            }
+        )),
+        "the move's press stayed with the Stage: {evs:?}"
+    );
     stage.stop().expect("clean stop");
 }
 
 #[test]
 fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_control_until_a_press() {
     let (mut stage, mut content, [card, _toolbar, tip]) = start();
-    // The card (device 300–500, 190–290): a body, and a button with a tooltip at item
-    // (20, 20, 40 × 20), on screen at 320–360, 210–230 (the toolbar lies over it from y 220).
     send(&mut content, 2, |t| {
         let map = HitMap::new(vec![
-            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
-            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
+            HitRegion::rect(
+                [0.0, 0.0, 200.0, 100.0],
+                NodeRef(1),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [20.0, 20.0, 40.0, 20.0],
+                NodeRef(9),
+                3,
+                hit_flags::CLICK | hit_flags::TOOLTIP,
+                CursorShape::Pointer,
+            ),
         ]);
-        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(map)),
+            ..Default::default()
+        });
     });
     wait("the map reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
+        rx.recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 2)
     });
     let mut evs = Vec::new();
     let mut tips = |content: &mut ContentEnds, want: usize| {
@@ -388,32 +745,101 @@ fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_contro
             while let Some(e) = content.ui_rx.recv() {
                 evs.push(e);
             }
-            evs.iter().filter(|e| matches!(e, UiEvent::Tooltip { .. })).count() >= want
+            evs.iter()
+                .filter(|e| matches!(e, UiEvent::Tooltip { .. }))
+                .count()
+                >= want
         });
-        evs.iter().filter_map(|e| match e {
-            UiEvent::Tooltip { item, node, on, .. } => Some((*item, *node, *on)),
-            _ => None,
-        }).collect::<Vec<_>>()
+        evs.iter()
+            .filter_map(|e| match e {
+                UiEvent::Tooltip { item, node, on, .. } => Some((*item, *node, *on)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    // Entering the button tells Content at once.
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Motion,
+    });
     assert_eq!(tips(&mut content, 1), vec![(card, NodeRef(9), true)]);
-    // Content shows its tooltip element: centred on the control, 8 px above it, in the screen layer.
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
-    wait_box(&mut stage, tip, ([340.0, 187.0], [100.0, 30.0]), "above the control");
-    wait_shown(&mut stage, 1, |r| r.contains(&2), "shown in the screen layer");
-    // Leaving the button: Content hears it, and the tooltip hides.
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Motion });
-    assert_eq!(tips(&mut content, 2).last(), Some(&(card, NodeRef(9), false)));
-    wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden when the pointer left");
-    // Back over it and shown again; a press hides it, and Content hears it is off.
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
-    assert_eq!(tips(&mut content, 3).last(), Some(&(card, NodeRef(9), true)));
-    send(&mut content, 4, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Tooltip {
+            item: tip,
+            anchor: card,
+            node: NodeRef(9),
+            slot: 0,
+            rect: [20.0, 20.0, 40.0, 20.0],
+            size: [100.0, 30.0],
+            anchored: false,
+        })
+    });
+    wait_box(
+        &mut stage,
+        tip,
+        ([340.0, 187.0], [100.0, 30.0]),
+        "above the control",
+    );
+    wait_shown(
+        &mut stage,
+        1,
+        |r| r.contains(&2),
+        "shown in the screen layer",
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 400.0],
+        kind: PointerCtl::Motion,
+    });
+    assert_eq!(
+        tips(&mut content, 2).last(),
+        Some(&(card, NodeRef(9), false))
+    );
+    wait_shown(
+        &mut stage,
+        1,
+        |r| !r.contains(&2),
+        "hidden when the pointer left",
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Motion,
+    });
+    assert_eq!(
+        tips(&mut content, 3).last(),
+        Some(&(card, NodeRef(9), true))
+    );
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Tooltip {
+            item: tip,
+            anchor: card,
+            node: NodeRef(9),
+            slot: 0,
+            rect: [20.0, 20.0, 40.0, 20.0],
+            size: [100.0, 30.0],
+            anchored: false,
+        })
+    });
     wait_shown(&mut stage, 1, |r| r.contains(&2), "shown again");
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Release { button: button::LEFT } });
-    assert_eq!(tips(&mut content, 4).last(), Some(&(card, NodeRef(9), false)));
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
+    assert_eq!(
+        tips(&mut content, 4).last(),
+        Some(&(card, NodeRef(9), false))
+    );
     wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden by the press");
     stage.stop().expect("clean stop");
 }
@@ -421,13 +847,22 @@ fn a_tooltip_region_tells_content_on_hover_and_its_tooltip_sits_above_the_contro
 /// The sizes of the boxes of the tutorial's dim colour that view `view` draws, sorted.
 fn dims(stage: &mut StageHandle, view: u32) -> Vec<[f32; 2]> {
     stage.send(StageCtl::Redraw { output: 0 });
-    // A hidden row's prims stay in the proxy stream, but the GPU draws nothing of a hidden root:
-    // only the rows the view lists count.
     let mut v: Vec<[f32; 2]> = stage
         .probe(view)
         .map(|p| {
-            let shown: Vec<u32> = p.visible.iter().filter(|v| v.1 != lince_wire::Lod::Hidden).map(|v| v.0).collect();
-            p.prims.iter().filter(|q| q.colour == lince_wire::screen::HIGHLIGHT_DIM && shown.contains(&q.node)).map(|q| [q.a[2], q.a[3]]).collect()
+            let shown: Vec<u32> = p
+                .visible
+                .iter()
+                .filter(|v| v.1 != lince_wire::Lod::Hidden)
+                .map(|v| v.0)
+                .collect();
+            p.prims
+                .iter()
+                .filter(|q| {
+                    q.colour == lince_wire::screen::HIGHLIGHT_DIM && shown.contains(&q.node)
+                })
+                .map(|q| [q.a[2], q.a[3]])
+                .collect()
         })
         .unwrap_or_default();
     v.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
@@ -451,16 +886,28 @@ fn wait_dims(stage: &mut StageHandle, view: u32, want: &[[f32; 2]], what: &str) 
 #[test]
 fn the_tutorials_cut_out_dims_the_output_around_the_control_follows_it_and_goes_with_it() {
     let (mut stage, mut content, [card, ..]) = start();
-    // A control of the card at item (20, 10), 60 × 30: on the 800 × 480 output, the card's
-    // top-left corner is at device (300, 190), so the cut-out is 320–380 × 200–230.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Highlight { target: Some((card, 0, [20.0, 10.0, 60.0, 30.0])) }));
-    // In the screen layer (view 1): above the cut-out, below it, left and right of it.
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Highlight {
+            target: Some((card, 0, [20.0, 10.0, 60.0, 30.0])),
+        })
+    });
     let mut want = vec![[800.0, 200.0], [800.0, 250.0], [320.0, 30.0], [420.0, 30.0]];
     want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
     wait_dims(&mut stage, 1, &want, "dimmed around the control");
-    // It takes no input: a press on a dimmed part of the card reaches the card.
-    stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 280.0], kind: PointerCtl::Press { button: button::LEFT } });
-    stage.send(StageCtl::Pointer { output: 0, pos: [310.0, 280.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [310.0, 280.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [310.0, 280.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     wait("the press reached the card under the dim", || {
         let mut got = false;
         while let Some(e) = content.ui_rx.recv() {
@@ -468,26 +915,60 @@ fn the_tutorials_cut_out_dims_the_output_around_the_control_follows_it_and_goes_
         }
         got
     });
-    // The canvas pans by (50, 20): the cut-out follows the control.
-    stage.send(StageCtl::Camera { view: 0, centre: [50.0, 20.0], zoom: 1.0 });
+    stage.send(StageCtl::Camera {
+        view: 0,
+        centre: [50.0, 20.0],
+        zoom: 1.0,
+    });
     let mut want = vec![[800.0, 180.0], [800.0, 270.0], [270.0, 30.0], [470.0, 30.0]];
     want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
     wait_dims(&mut stage, 1, &want, "followed the pan");
-    // The control's element hidden: nothing of it shows, so no dim; shown again, the dim is back.
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Visible { item: card, visible: Visible::Shown(false) }));
-    wait_dims(&mut stage, 1, &[], "no dim while nothing of the control shows");
-    send(&mut content, 4, |t| t.shell.push(ShellRequest::Visible { item: card, visible: Visible::Shown(true) }));
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Visible {
+            item: card,
+            visible: Visible::Shown(false),
+        })
+    });
+    wait_dims(
+        &mut stage,
+        1,
+        &[],
+        "no dim while nothing of the control shows",
+    );
+    send(&mut content, 4, |t| {
+        t.shell.push(ShellRequest::Visible {
+            item: card,
+            visible: Visible::Shown(true),
+        })
+    });
     wait_dims(&mut stage, 1, &want, "back with its control");
-    // Panned until the control (device -130 to -70) is off the output: no dim.
-    stage.send(StageCtl::Camera { view: 0, centre: [450.0, 20.0], zoom: 1.0 });
-    wait_dims(&mut stage, 1, &[], "no dim while the control is off the output");
-    // Half on (device -40 to 20): the cut-out is the part that shows, with nothing left of it.
-    stage.send(StageCtl::Camera { view: 0, centre: [360.0, 20.0], zoom: 1.0 });
+    stage.send(StageCtl::Camera {
+        view: 0,
+        centre: [450.0, 20.0],
+        zoom: 1.0,
+    });
+    wait_dims(
+        &mut stage,
+        1,
+        &[],
+        "no dim while the control is off the output",
+    );
+    stage.send(StageCtl::Camera {
+        view: 0,
+        centre: [360.0, 20.0],
+        zoom: 1.0,
+    });
     let mut want = vec![[800.0, 180.0], [800.0, 270.0], [780.0, 30.0]];
     want.sort_by(|a, b| a.partial_cmp(b).expect("sizes"));
-    wait_dims(&mut stage, 1, &want, "cut to what shows, nothing at the left of it");
-    // Taken away.
-    send(&mut content, 5, |t| t.shell.push(ShellRequest::Highlight { target: None }));
+    wait_dims(
+        &mut stage,
+        1,
+        &want,
+        "cut to what shows, nothing at the left of it",
+    );
+    send(&mut content, 5, |t| {
+        t.shell.push(ShellRequest::Highlight { target: None })
+    });
     wait_dims(&mut stage, 1, &[], "taken away");
     stage.stop().expect("clean stop");
 }
@@ -497,17 +978,46 @@ fn content_hides_a_tooltip_and_it_comes_back_only_after_the_pointer_left_and_ret
     let (mut stage, mut content, [card, _toolbar, tip]) = start();
     send(&mut content, 2, |t| {
         let map = HitMap::new(vec![
-            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
-            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
-            HitRegion::rect([100.0, 20.0, 40.0, 20.0], NodeRef(10), 3, hit_flags::CLICK | hit_flags::TOOLTIP, CursorShape::Pointer),
+            HitRegion::rect(
+                [0.0, 0.0, 200.0, 100.0],
+                NodeRef(1),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [20.0, 20.0, 40.0, 20.0],
+                NodeRef(9),
+                3,
+                hit_flags::CLICK | hit_flags::TOOLTIP,
+                CursorShape::Pointer,
+            ),
+            HitRegion::rect(
+                [100.0, 20.0, 40.0, 20.0],
+                NodeRef(10),
+                3,
+                hit_flags::CLICK | hit_flags::TOOLTIP,
+                CursorShape::Pointer,
+            ),
         ]);
-        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(map)),
+            ..Default::default()
+        });
     });
     wait("the map reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
+        rx.recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 2)
     });
     let mut evs = Vec::new();
     let mut tips = |content: &mut ContentEnds, want: usize| {
@@ -515,27 +1025,63 @@ fn content_hides_a_tooltip_and_it_comes_back_only_after_the_pointer_left_and_ret
             while let Some(e) = content.ui_rx.recv() {
                 evs.push(e);
             }
-            evs.iter().filter(|e| matches!(e, UiEvent::Tooltip { .. })).count() >= want
+            evs.iter()
+                .filter(|e| matches!(e, UiEvent::Tooltip { .. }))
+                .count()
+                >= want
         });
-        evs.iter().filter_map(|e| match e {
-            UiEvent::Tooltip { node, on, .. } => Some((node.0, *on)),
-            _ => None,
-        }).collect::<Vec<_>>()
+        evs.iter()
+            .filter_map(|e| match e {
+                UiEvent::Tooltip { node, on, .. } => Some((node.0, *on)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Motion,
+    });
     assert_eq!(tips(&mut content, 1), vec![(9, true)]);
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::Tooltip { item: tip, anchor: card, node: NodeRef(9), slot: 0, rect: [20.0, 20.0, 40.0, 20.0], size: [100.0, 30.0], anchored: false }));
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::Tooltip {
+            item: tip,
+            anchor: card,
+            node: NodeRef(9),
+            slot: 0,
+            rect: [20.0, 20.0, 40.0, 20.0],
+            size: [100.0, 30.0],
+            anchored: false,
+        })
+    });
     wait_shown(&mut stage, 1, |r| r.contains(&2), "shown");
-    // Content hides it: hidden, and nothing comes back for it.
     send(&mut content, 4, |t| t.shell.push(ShellRequest::HideTooltip));
     wait_shown(&mut stage, 1, |r| !r.contains(&2), "hidden");
-    // Moving over the control asks nothing again, and leaving it says nothing (it was hidden):
-    // the next thing Content hears is the other button's tooltip; coming back asks again.
-    stage.send(StageCtl::Pointer { output: 0, pos: [345.0, 216.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 215.0], kind: PointerCtl::Motion });
-    assert_eq!(tips(&mut content, 2), vec![(9, true), (10, true)], "nothing for the hidden tooltip's control");
-    stage.send(StageCtl::Pointer { output: 0, pos: [340.0, 215.0], kind: PointerCtl::Motion });
-    assert_eq!(tips(&mut content, 4), vec![(9, true), (10, true), (10, false), (9, true)], "the return asks again");
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [345.0, 216.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [420.0, 215.0],
+        kind: PointerCtl::Motion,
+    });
+    assert_eq!(
+        tips(&mut content, 2),
+        vec![(9, true), (10, true)],
+        "nothing for the hidden tooltip's control"
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [340.0, 215.0],
+        kind: PointerCtl::Motion,
+    });
+    assert_eq!(
+        tips(&mut content, 4),
+        vec![(9, true), (10, true), (10, false), (9, true)],
+        "the return asks again"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -544,8 +1090,13 @@ fn content_dragged_out_of_the_canvas_drives_a_drag_and_ends_with_where_it_landed
     use lince_stage::stage::{NO_WINDOW, ProgramEv};
     use lince_wire::{DragActions, DragBytes, DragData, DropAt};
     let (mut stage, mut content, [card, ..]) = start();
-    // A press on the card's control (device 300–500 × 190–290).
-    stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [320.0, 200.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
     wait("the press reached Content", || {
         let mut got = false;
         while let Some(e) = content.ui_rx.recv() {
@@ -553,39 +1104,86 @@ fn content_dragged_out_of_the_canvas_drives_a_drag_and_ends_with_where_it_landed
         }
         got
     });
-    // Content decides the press became a drag of the card's text.
-    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"hello"[..])) }];
-    let actions = DragActions { copy: true, move_: false };
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
-    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2);
-    stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 300.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Release { button: button::LEFT } });
-    // The glue: the offer first, then the drag's motion and its release, in order.
+    let offer = vec![DragData {
+        mime: "text/plain;charset=utf-8".into(),
+        data: DragBytes::Bytes(Arc::from(&b"hello"[..])),
+    }];
+    let actions = DragActions {
+        copy: true,
+        move_: false,
+    };
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::DragOut {
+            item: card,
+            node: NodeRef(1),
+            offer: offer.clone(),
+            actions,
+        })
+    });
+    wait("applied", || {
+        stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [500.0, 300.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 400.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 400.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     let mut kinds = Vec::new();
     wait("the drag's release", || {
         let p = stage.status.program_input.lock().expect("input");
-        kinds = p.iter().map(|i| match &i.ev {
-            ProgramEv::CanvasDrag { offer: o, actions: a, .. } => {
-                assert_eq!((i.window, &o[..], *a), (NO_WINDOW, &offer[..], actions));
-                "offer"
-            }
-            ProgramEv::DragMotion { .. } => "motion",
-            ProgramEv::DragRelease { over: None, .. } => "release",
-            _ => "other",
-        }).collect::<Vec<_>>();
+        kinds = p
+            .iter()
+            .map(|i| match &i.ev {
+                ProgramEv::CanvasDrag {
+                    offer: o,
+                    actions: a,
+                    ..
+                } => {
+                    assert_eq!((i.window, &o[..], *a), (NO_WINDOW, &offer[..], actions));
+                    "offer"
+                }
+                ProgramEv::DragMotion { .. } => "motion",
+                ProgramEv::DragRelease { over: None, .. } => "release",
+                _ => "other",
+            })
+            .collect::<Vec<_>>();
         kinds.contains(&"release")
     });
     kinds.dedup();
     assert_eq!(kinds, ["offer", "motion", "release"]);
-    // Content: its press cancelled, then the drag's end on the canvas, where nothing lies.
     let mut seen = Vec::new();
     wait("the drag's end", || {
         while let Some(e) = content.ui_rx.recv() {
             match e {
-                UiEvent::Pointer { item, kind: PointerKind::Cancel, .. } if item == card => seen.push("cancel".to_string()),
+                UiEvent::Pointer {
+                    item,
+                    kind: PointerKind::Cancel,
+                    ..
+                } if item == card => seen.push("cancel".to_string()),
                 UiEvent::DragOutEnded { item, dropped } => {
-                    assert_eq!((item, dropped), (card, Some(DropAt { over_item: None, world: [200.0, 160.0], output: 0 })));
+                    assert_eq!(
+                        (item, dropped),
+                        (
+                            card,
+                            Some(DropAt {
+                                over_item: None,
+                                world: [200.0, 160.0],
+                                output: 0
+                            })
+                        )
+                    );
                     seen.push("ended".to_string());
                 }
                 _ => {}
@@ -594,15 +1192,42 @@ fn content_dragged_out_of_the_canvas_drives_a_drag_and_ends_with_where_it_landed
         seen.len() == 2
     });
     assert_eq!(seen, ["cancel", "ended"]);
-    // A drag asked for with no press held is ignored.
     stage.status.program_input.lock().expect("input").clear();
-    send(&mut content, 3, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
-    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 3);
-    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 400.0], kind: PointerCtl::Motion });
+    send(&mut content, 3, |t| {
+        t.shell.push(ShellRequest::DragOut {
+            item: card,
+            node: NodeRef(1),
+            offer: offer.clone(),
+            actions,
+        })
+    });
+    wait("applied", || {
+        stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 3
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [610.0, 400.0],
+        kind: PointerCtl::Motion,
+    });
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::HitProbe { item: card, reply: tx });
+    stage.send(StageCtl::HitProbe {
+        item: card,
+        reply: tx,
+    });
     rx.recv_timeout(PATIENCE).expect("probe");
-    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::CanvasDrag { .. } | ProgramEv::DragMotion { .. })), "no drag without a press held");
+    assert!(
+        !stage
+            .status
+            .program_input
+            .lock()
+            .expect("input")
+            .iter()
+            .any(|i| matches!(
+                i.ev,
+                ProgramEv::CanvasDrag { .. } | ProgramEv::DragMotion { .. }
+            )),
+        "no drag without a press held"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -618,17 +1243,39 @@ fn a_pinned_box_stays_inside_the_usable_rectangle_and_content_hears_the_size_it_
         });
     };
     let mut evs = Vec::new();
-    // The toolbar (300 × 40) centred at the bottom, 16 px up.
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.5, 1.0], [0.0, -16.0]) }));
-    wait_box(&mut stage, toolbar, ([400.0, 444.0], [300.0, 40.0]), "pinned");
-    // A usable rectangle 200 wide: the box is as wide as it, inside it, and Content hears that
-    // size, to lay the toolbar out for it.
-    stage.send(StageCtl::Usable { output: 0, rect: Some([100.0, 0.0, 200.0, 480.0]) });
-    wait_box(&mut stage, toolbar, ([200.0, 444.0], [200.0, 40.0]), "clamped");
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin {
+            item: toolbar,
+            pin: pin([0.5, 1.0], [0.0, -16.0]),
+        })
+    });
+    wait_box(
+        &mut stage,
+        toolbar,
+        ([400.0, 444.0], [300.0, 40.0]),
+        "pinned",
+    );
+    stage.send(StageCtl::Usable {
+        output: 0,
+        rect: Some([100.0, 0.0, 200.0, 480.0]),
+    });
+    wait_box(
+        &mut stage,
+        toolbar,
+        ([200.0, 444.0], [200.0, 40.0]),
+        "clamped",
+    );
     configured(&mut content, &mut evs, [200.0, 40.0]);
-    // Room again: its own size comes back.
-    stage.send(StageCtl::Usable { output: 0, rect: None });
-    wait_box(&mut stage, toolbar, ([400.0, 444.0], [300.0, 40.0]), "its own size again");
+    stage.send(StageCtl::Usable {
+        output: 0,
+        rect: None,
+    });
+    wait_box(
+        &mut stage,
+        toolbar,
+        ([400.0, 444.0], [300.0, 40.0]),
+        "its own size again",
+    );
     configured(&mut content, &mut evs, [300.0, 40.0]);
     stage.stop().expect("clean stop");
 }
@@ -639,44 +1286,97 @@ fn a_drag_over_a_program_shows_its_answer_and_content_hears_the_move_it_finished
     use lince_stage::stage::proto::SurfaceCtl;
     use lince_stage::surfaces::TreeSurface;
     use lince_wire::{DragActions, DragBytes, DragData, DropAction};
-    // Each shape the drag shows has its own image, told apart by its size.
-    let image = |w: u32| CursorImage { width: w, height: w, hotspot: [1, 1], argb: Arc::from(vec![0xFF00_0000u32; (w * w) as usize]) };
+    let image = |w: u32| CursorImage {
+        width: w,
+        height: w,
+        hotspot: [1, 1],
+        argb: Arc::from(vec![0xFF00_0000u32; (w * w) as usize]),
+    };
     let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget(dynamics);
     let (mut stage, _grants, card) = spawn_null(NullStageConfig::default(), ends, move |s| {
         let canvas = s.add_workspace();
         let v = s.add_view(0, canvas);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        for (shape, w) in [(CursorShape::Default, 24), (CursorShape::Grabbing, 20), (CursorShape::Move, 22), (CursorShape::NotAllowed, 26)] {
+        for (shape, w) in [
+            (CursorShape::Default, 24),
+            (CursorShape::Grabbing, 20),
+            (CursorShape::Move, 22),
+            (CursorShape::NotAllowed, 26),
+        ] {
             s.set_cursor_image(shape, Some(image(w)));
         }
-        s.add_item(canvas, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("card")
+        s.add_item(
+            canvas,
+            Pose::flat(0.0, 0.0),
+            [100.0, 50.0, 0.0],
+            0xFF20_2020,
+            Authority::Authored,
+        )
+        .expect("card")
     })
     .expect("stage");
-    send(&mut content, 1, |t| t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::CLICK, CursorShape::Default)]))), ..Default::default() }));
-    // A program window at device 550–750 × 40–140.
+    send(&mut content, 1, |t| {
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(HitMap::new(vec![HitRegion::rect(
+                [0.0, 0.0, 200.0, 100.0],
+                NodeRef(1),
+                1,
+                hit_flags::CLICK,
+                CursorShape::Default,
+            )]))),
+            ..Default::default()
+        })
+    });
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(250.0, -150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(250.0, -150.0),
+        size: [200.0, 100.0],
+        tree: vec![TreeSurface {
+            surface: 1,
+            offset: [0.0, 0.0],
+            size: [200.0, 100.0],
+        }],
+        reply: tx,
+    }));
     rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
     wait("the card's map reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
         let p = rx.recv_timeout(PATIENCE).expect("probe");
         !p.maps.is_empty() && p.flipped_turn.iter().all(|&t| t >= 1)
     });
-    // What the pointer shows now: the image's size when its shape changed, 0 when only it moved.
     let cursor = |stage: &mut StageHandle| {
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::Cursor { output: 0, reply: tx });
+        stage.send(StageCtl::Cursor {
+            output: 0,
+            reply: tx,
+        });
         match rx.recv_timeout(PATIENCE).expect("cursor") {
             CursorUpdate::Image { width, .. } => width,
             _ => 0,
         }
     };
-    let motion = |stage: &mut StageHandle, pos: [f64; 2]| stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Motion });
-    // The press on the card becomes a drag of its content (a move allowed).
-    stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+    let motion = |stage: &mut StageHandle, pos: [f64; 2]| {
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind: PointerCtl::Motion,
+        })
+    };
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [320.0, 200.0],
+        kind: PointerCtl::Press {
+            button: button::LEFT,
+        },
+    });
     wait("the press reached Content", || {
         let mut got = false;
         while let Some(e) = content.ui_rx.recv() {
@@ -684,27 +1384,53 @@ fn a_drag_over_a_program_shows_its_answer_and_content_hears_the_move_it_finished
         }
         got
     });
-    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])) }];
-    send(&mut content, 2, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer, actions: DragActions { copy: true, move_: true } }));
-    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2);
+    let offer = vec![DragData {
+        mime: "text/plain;charset=utf-8".into(),
+        data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])),
+    }];
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::DragOut {
+            item: card,
+            node: NodeRef(1),
+            offer,
+            actions: DragActions {
+                copy: true,
+                move_: true,
+            },
+        })
+    });
+    wait("applied", || {
+        stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2
+    });
     motion(&mut stage, [330.0, 210.0]);
     assert_eq!(cursor(&mut stage), 20, "over the canvas: the grabbing hand");
-    // Onto the window: grabbing until the program answers; it refuses, then would take a move.
     motion(&mut stage, [600.0, 80.0]);
-    assert_eq!(cursor(&mut stage), 0, "no answer yet: still the grabbing hand");
+    assert_eq!(
+        cursor(&mut stage),
+        0,
+        "no answer yet: still the grabbing hand"
+    );
     stage.send(StageCtl::CanvasDragTarget { action: None });
     assert_eq!(cursor(&mut stage), 26, "refused: not allowed");
-    stage.send(StageCtl::CanvasDragTarget { action: Some(DropAction::Move) });
+    stage.send(StageCtl::CanvasDragTarget {
+        action: Some(DropAction::Move),
+    });
     assert_eq!(cursor(&mut stage), 22, "a move");
-    // Off the window the canvas's grabbing hand; back on it, grabbing until it answers again.
     motion(&mut stage, [400.0, 300.0]);
     assert_eq!(cursor(&mut stage), 20);
     motion(&mut stage, [610.0, 90.0]);
     assert_eq!(cursor(&mut stage), 0);
-    stage.send(StageCtl::CanvasDragTarget { action: Some(DropAction::Move) });
+    stage.send(StageCtl::CanvasDragTarget {
+        action: Some(DropAction::Move),
+    });
     assert_eq!(cursor(&mut stage), 22);
-    // Released there: the arrow again, and Content hears nothing until the program finishes.
-    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 90.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [610.0, 90.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     assert_eq!(cursor(&mut stage), 24, "the drag is over");
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -713,12 +1439,18 @@ fn a_drag_over_a_program_shows_its_answer_and_content_hears_the_move_it_finished
     while let Some(e) = content.ui_rx.recv() {
         early.push(e);
     }
-    assert!(!early.iter().any(|e| matches!(e, UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. })), "{early:?}");
-    // An answer after the drag changes nothing.
+    assert!(
+        !early.iter().any(|e| matches!(
+            e,
+            UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. }
+        )),
+        "{early:?}"
+    );
     stage.send(StageCtl::CanvasDragTarget { action: None });
     assert_eq!(cursor(&mut stage), 0);
-    // The program took it away: Content hears the move, once.
-    stage.send(StageCtl::CanvasDragFinished { action: Some(DropAction::Move) });
+    stage.send(StageCtl::CanvasDragFinished {
+        action: Some(DropAction::Move),
+    });
     stage.send(StageCtl::CanvasDragFinished { action: None });
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
@@ -734,22 +1466,44 @@ fn a_drag_over_a_program_shows_its_answer_and_content_hears_the_move_it_finished
 }
 
 #[test]
-fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_drag_ends_at_once() {
+fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_drag_ends_at_once()
+{
     use lince_stage::stage::ProgramEv;
     use lince_stage::stage::proto::SurfaceCtl;
     use lince_stage::surfaces::TreeSurface;
     use lince_wire::{DragActions, DragBytes, DragData};
     let (mut stage, mut content, [card, ..]) = start();
-    // A program window at device 550–750 × 40–140 (world (250, −150), 200 × 100).
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(250.0, -150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(250.0, -150.0),
+        size: [200.0, 100.0],
+        tree: vec![TreeSurface {
+            surface: 1,
+            offset: [0.0, 0.0],
+            size: [200.0, 100.0],
+        }],
+        reply: tx,
+    }));
     let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
     assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
-    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])) }];
-    let actions = DragActions { copy: true, move_: false };
+    let offer = vec![DragData {
+        mime: "text/plain;charset=utf-8".into(),
+        data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])),
+    }];
+    let actions = DragActions {
+        copy: true,
+        move_: false,
+    };
     let mut turn = 1;
     let mut drag_out = |stage: &mut StageHandle, content: &mut ContentEnds| {
-        stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos: [320.0, 200.0],
+            kind: PointerCtl::Press {
+                button: button::LEFT,
+            },
+        });
         wait("the press reached Content", || {
             let mut got = false;
             while let Some(e) = content.ui_rx.recv() {
@@ -758,8 +1512,17 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
             got
         });
         turn += 1;
-        send(content, turn, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
-        wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= turn);
+        send(content, turn, |t| {
+            t.shell.push(ShellRequest::DragOut {
+                item: card,
+                node: NodeRef(1),
+                offer: offer.clone(),
+                actions,
+            })
+        });
+        wait("applied", || {
+            stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= turn
+        });
     };
     let ended = |content: &mut ContentEnds| {
         let mut end = None;
@@ -773,22 +1536,43 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
         });
         end.expect("ended")
     };
-    // Dragged onto the window and released there: the program's drop, at its own point; Content
-    // hears nothing until the program finishes with it (DS-65).
     drag_out(&mut stage, &mut content);
-    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 80.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::Pointer { output: 0, pos: [650.0, 90.0], kind: PointerCtl::Release { button: button::LEFT } });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [600.0, 80.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [650.0, 90.0],
+        kind: PointerCtl::Release {
+            button: button::LEFT,
+        },
+    });
     let mut got = Vec::new();
     wait("the release over the window", || {
         let p = stage.status.program_input.lock().expect("input");
-        got = p.iter().filter_map(|i| match i.ev {
-            ProgramEv::DragMotion { over, local, .. } => Some(("motion", i.window, over, local)),
-            ProgramEv::DragRelease { over, local, .. } => Some(("release", i.window, over, local)),
-            _ => None,
-        }).collect();
+        got = p
+            .iter()
+            .filter_map(|i| match i.ev {
+                ProgramEv::DragMotion { over, local, .. } => {
+                    Some(("motion", i.window, over, local))
+                }
+                ProgramEv::DragRelease { over, local, .. } => {
+                    Some(("release", i.window, over, local))
+                }
+                _ => None,
+            })
+            .collect();
         got.iter().any(|g| g.0 == "release")
     });
-    assert_eq!(got, [("motion", window, Some(window), [50.0, 40.0]), ("release", window, Some(window), [100.0, 50.0])]);
+    assert_eq!(
+        got,
+        [
+            ("motion", window, Some(window), [50.0, 40.0]),
+            ("release", window, Some(window), [100.0, 50.0])
+        ]
+    );
     let (tx, rx) = mpsc::channel();
     stage.send(StageCtl::HitProbe { item: 0, reply: tx });
     rx.recv_timeout(PATIENCE).expect("the Stage answers");
@@ -796,9 +1580,16 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
     while let Some(e) = content.ui_rx.recv() {
         early.push(e);
     }
-    assert!(!early.iter().any(|e| matches!(e, UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. })), "nothing before the program finishes: {early:?}");
-    // The program finished with a copy: Content hears it.
-    stage.send(StageCtl::CanvasDragFinished { action: Some(lince_wire::DropAction::Copy) });
+    assert!(
+        !early.iter().any(|e| matches!(
+            e,
+            UiEvent::DragOutEnded { .. } | UiEvent::DragOutFinished { .. }
+        )),
+        "nothing before the program finishes: {early:?}"
+    );
+    stage.send(StageCtl::CanvasDragFinished {
+        action: Some(lince_wire::DropAction::Copy),
+    });
     let mut finished = None;
     wait("the program finished", || {
         while let Some(e) = content.ui_rx.recv() {
@@ -808,16 +1599,39 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
         }
         finished.is_some()
     });
-    assert_eq!(finished, Some((card, Some(lince_wire::DropAction::Copy))), "a drop on a program is the program's");
-    // The glue cannot start the drag (another drag runs, the pointer is locked): it turns the
-    // mode off, Content hears the end at once, and the pointer is the interface's again.
+    assert_eq!(
+        finished,
+        Some((card, Some(lince_wire::DropAction::Copy))),
+        "a drop on a program is the program's"
+    );
     stage.status.program_input.lock().expect("input").clear();
     drag_out(&mut stage, &mut content);
     stage.send(StageCtl::ProgramDrag { on: false });
     assert_eq!(ended(&mut content), (card, None));
-    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 90.0], kind: PointerCtl::Motion });
-    wait("the window has the pointer again", || stage.status.program_input.lock().expect("input").iter().any(|i| i.window == window && matches!(i.ev, ProgramEv::Motion { .. })));
-    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::DragMotion { .. })), "no drag after the refusal");
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [610.0, 90.0],
+        kind: PointerCtl::Motion,
+    });
+    wait("the window has the pointer again", || {
+        stage
+            .status
+            .program_input
+            .lock()
+            .expect("input")
+            .iter()
+            .any(|i| i.window == window && matches!(i.ev, ProgramEv::Motion { .. }))
+    });
+    assert!(
+        !stage
+            .status
+            .program_input
+            .lock()
+            .expect("input")
+            .iter()
+            .any(|i| matches!(i.ev, ProgramEv::DragMotion { .. })),
+        "no drag after the refusal"
+    );
     stage.stop().expect("clean stop");
 }
 
@@ -827,22 +1641,48 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
 #[test]
 fn a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between() {
     let (mut stage, mut content, [card, _toolbar, _tip]) = start();
-    // The card (device 300–500, 190–290): a body, and two buttons that show the pointer, at item
-    // (20, 20) and (100, 20), 40 × 20 each (on screen 320–360 and 400–440, 210–230; the toolbar
-    // lies over the card from y 220).
     send(&mut content, 2, |t| {
         let map = HitMap::new(vec![
-            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
-            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::HOVER, CursorShape::Pointer),
-            HitRegion::rect([100.0, 20.0, 40.0, 20.0], NodeRef(10), 4, hit_flags::CLICK | hit_flags::HOVER, CursorShape::Pointer),
+            HitRegion::rect(
+                [0.0, 0.0, 200.0, 100.0],
+                NodeRef(1),
+                1,
+                hit_flags::DRAG,
+                CursorShape::Default,
+            ),
+            HitRegion::rect(
+                [20.0, 20.0, 40.0, 20.0],
+                NodeRef(9),
+                3,
+                hit_flags::CLICK | hit_flags::HOVER,
+                CursorShape::Pointer,
+            ),
+            HitRegion::rect(
+                [100.0, 20.0, 40.0, 20.0],
+                NodeRef(10),
+                4,
+                hit_flags::CLICK | hit_flags::HOVER,
+                CursorShape::Pointer,
+            ),
         ]);
-        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+        t.items.push(ItemUpdate {
+            item: card,
+            hit: Some(Arc::new(map)),
+            ..Default::default()
+        });
     });
     wait("the map reached the screen", || {
         stage.send(StageCtl::Redraw { output: 0 });
         let (tx, rx) = mpsc::channel();
-        stage.send(StageCtl::HitProbe { item: card, reply: tx });
-        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+        stage.send(StageCtl::HitProbe {
+            item: card,
+            reply: tx,
+        });
+        rx.recv_timeout(PATIENCE)
+            .expect("probe")
+            .flipped_turn
+            .iter()
+            .all(|&t| t >= 2)
     });
     let mut evs = Vec::new();
     let mut hovers = |content: &mut ContentEnds, want: usize| {
@@ -850,34 +1690,55 @@ fn a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_b
             while let Some(e) = content.ui_rx.recv() {
                 evs.push(e);
             }
-            evs.iter().filter(|e| matches!(e, UiEvent::Hover { .. })).count() >= want
+            evs.iter()
+                .filter(|e| matches!(e, UiEvent::Hover { .. }))
+                .count()
+                >= want
         });
-        evs.iter().filter_map(|e| match e {
-            UiEvent::Hover { item, node, bind_gen, on } => Some((*item, node.0, *bind_gen, *on)),
-            _ => None,
-        }).collect::<Vec<_>>()
+        evs.iter()
+            .filter_map(|e| match e {
+                UiEvent::Hover {
+                    item,
+                    node,
+                    bind_gen,
+                    on,
+                } => Some((*item, node.0, *bind_gen, *on)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
     };
-    let motion = |stage: &mut StageHandle, pos: [f64; 2]| stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Motion });
+    let motion = |stage: &mut StageHandle, pos: [f64; 2]| {
+        stage.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind: PointerCtl::Motion,
+        })
+    };
     motion(&mut stage, [340.0, 213.0]);
     assert_eq!(hovers(&mut content, 1), vec![(card, 9, 3, true)]);
-    // Motion inside it, then over the card's body: one leave, nothing for the motion.
     for x in [342.0, 345.0, 350.0, 355.0] {
         motion(&mut stage, [x, 214.0]);
     }
     motion(&mut stage, [380.0, 250.0]);
-    assert_eq!(hovers(&mut content, 2), vec![(card, 9, 3, true), (card, 9, 3, false)]);
-    // Straight from the body into the second button, then over it, then off the card. The hover
-    // test runs once a turn at the newest point (DS-39), so each crossing is waited for before the
-    // next motion: two motions in one turn would cross nothing.
+    assert_eq!(
+        hovers(&mut content, 2),
+        vec![(card, 9, 3, true), (card, 9, 3, false)]
+    );
     motion(&mut stage, [420.0, 213.0]);
     assert_eq!(hovers(&mut content, 3)[2..], [(card, 10, 4, true)]);
     motion(&mut stage, [425.0, 214.0]);
     motion(&mut stage, [600.0, 400.0]);
-    assert_eq!(hovers(&mut content, 4)[2..], [(card, 10, 4, true), (card, 10, 4, false)]);
-    // Back over it, and the pointer leaves the output: Content hears the leave.
+    assert_eq!(
+        hovers(&mut content, 4)[2..],
+        [(card, 10, 4, true), (card, 10, 4, false)]
+    );
     motion(&mut stage, [420.0, 213.0]);
     assert_eq!(hovers(&mut content, 5)[4..], [(card, 10, 4, true)]);
-    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 213.0], kind: PointerCtl::Leave });
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [420.0, 213.0],
+        kind: PointerCtl::Leave,
+    });
     let all = hovers(&mut content, 6);
     assert_eq!(all[4..], [(card, 10, 4, true), (card, 10, 4, false)]);
     assert_eq!(all.len(), 6, "{all:?}");

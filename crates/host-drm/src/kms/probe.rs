@@ -13,7 +13,16 @@ use std::path::{Path, PathBuf};
 /// The card nodes of this machine (`/dev/dri/card*`), sorted.
 pub fn card_nodes() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir("/dev/dri")
-        .map(|d| d.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card"))).collect())
+        .map(|d| {
+            d.filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("card"))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     v.sort();
     v
@@ -45,26 +54,72 @@ pub fn without_identity(snap: &KmsSnapshot) -> KmsSnapshot {
 pub fn summary(path: &Path, node: (u32, u32), snap: &KmsSnapshot) -> String {
     let mut s = String::new();
     let c = &snap.caps;
-    let _ = writeln!(s, "{} (char {}:{}) driver {}", path.display(), node.0, node.1, snap.driver);
+    let _ = writeln!(
+        s,
+        "{} (char {}:{}) driver {}",
+        path.display(),
+        node.0,
+        node.1,
+        snap.driver
+    );
     let _ = writeln!(
         s,
         "  caps: cursor {}x{}, addfb2 modifiers {}, monotonic timestamps {}, crtc in vblank event {}, async flip {}, atomic async flip {}, prime {:#x}",
-        c.cursor_width, c.cursor_height, c.addfb2_modifiers, c.timestamp_monotonic, c.crtc_in_vblank_event, c.async_page_flip, c.atomic_async_page_flip, c.prime
+        c.cursor_width,
+        c.cursor_height,
+        c.addfb2_modifiers,
+        c.timestamp_monotonic,
+        c.crtc_in_vblank_event,
+        c.async_page_flip,
+        c.atomic_async_page_flip,
+        c.prime
     );
     for conn in &snap.connectors {
-        let _ = writeln!(s, "  connector {} {} {:?} {}x{} mm, {} modes, encoder {}, vrr_capable {}", conn.id, conn.name, conn.connection, conn.mm[0], conn.mm[1], conn.modes.len(), conn.encoder, conn.vrr_capable());
+        let _ = writeln!(
+            s,
+            "  connector {} {} {:?} {}x{} mm, {} modes, encoder {}, vrr_capable {}",
+            conn.id,
+            conn.name,
+            conn.connection,
+            conn.mm[0],
+            conn.mm[1],
+            conn.modes.len(),
+            conn.encoder,
+            conn.vrr_capable()
+        );
         for m in conn.modes.iter().take(8) {
-            let _ = writeln!(s, "    {}{} clock {} kHz, period {} ns", m.label(), if m.is_preferred() { " preferred" } else { "" }, m.clock, m.period_ns());
+            let _ = writeln!(
+                s,
+                "    {}{} clock {} kHz, period {} ns",
+                m.label(),
+                if m.is_preferred() { " preferred" } else { "" },
+                m.clock,
+                m.period_ns()
+            );
         }
         let names: Vec<&str> = conn.props.0.iter().map(|p| p.name.as_str()).collect();
         let _ = writeln!(s, "    props: {}", names.join(", "));
     }
     for e in &snap.encoders {
-        let _ = writeln!(s, "  encoder {} type {} crtc {} possible {:#b}", e.id, e.kind, e.crtc, e.possible_crtcs);
+        let _ = writeln!(
+            s,
+            "  encoder {} type {} crtc {} possible {:#b}",
+            e.id, e.kind, e.crtc, e.possible_crtcs
+        );
     }
     for crtc in &snap.crtcs {
         let names: Vec<&str> = crtc.props.0.iter().map(|p| p.name.as_str()).collect();
-        let _ = writeln!(s, "  crtc {} index {} active {} mode {} props: {}", crtc.id, crtc.index, crtc.is_active(), crtc.mode.as_ref().map_or_else(|| "none".into(), |m| m.label()), names.join(", "));
+        let _ = writeln!(
+            s,
+            "  crtc {} index {} active {} mode {} props: {}",
+            crtc.id,
+            crtc.index,
+            crtc.is_active(),
+            crtc.mode
+                .as_ref()
+                .map_or_else(|| "none".into(), |m| m.label()),
+            names.join(", ")
+        );
     }
     for p in &snap.planes {
         let kind = match p.kind {
@@ -72,8 +127,23 @@ pub fn summary(path: &Path, node: (u32, u32), snap: &KmsSnapshot) -> String {
             PlaneKind::Cursor => "cursor",
             PlaneKind::Overlay => "overlay",
         };
-        let _ = writeln!(s, "  plane {} {} possible {:#b} crtc {} fb {}", p.id, kind, p.possible_crtcs, p.crtc, if p.fb != 0 { "set" } else { "none" });
-        for f in p.in_formats.iter().filter(|f| [super::formats::XRGB8888, super::formats::ARGB8888, super::formats::XRGB2101010].contains(&f.fourcc)) {
+        let _ = writeln!(
+            s,
+            "  plane {} {} possible {:#b} crtc {} fb {}",
+            p.id,
+            kind,
+            p.possible_crtcs,
+            p.crtc,
+            if p.fb != 0 { "set" } else { "none" }
+        );
+        for f in p.in_formats.iter().filter(|f| {
+            [
+                super::formats::XRGB8888,
+                super::formats::ARGB8888,
+                super::formats::XRGB2101010,
+            ]
+            .contains(&f.fourcc)
+        }) {
             let mods: Vec<String> = f.modifiers.iter().map(|&m| modifier_name(m)).collect();
             let _ = writeln!(s, "    {}: {}", fourcc_name(f.fourcc), mods.join(", "));
         }

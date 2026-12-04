@@ -21,18 +21,22 @@
 
 use crate::geom::Rect;
 use crate::gpu::ArenaWriter;
-use crate::measure::{InputSeq, Ring, TurnCounts, TurnRec};
-use crate::scene::{STAGE_CLIP_SLOTS, STAGE_INNER_SLOTS};
+#[cfg(feature = "measure")]
+use crate::measure::{Ring, TurnCounts, TurnRec};
+use lince_wire::InputSeq;
 use crate::scene::alloc::{ArenaRange, RangeAlloc};
 use crate::scene::chunk::{GlyphUses, chunk_flags};
 use crate::scene::types::{InnerGpu, Kind, Prim, Style, StyleId, inner_flags};
+use crate::scene::{STAGE_CLIP_SLOTS, STAGE_INNER_SLOTS};
 use crate::shell::view::Lod;
-use crate::stage::proto::{ChunkPatch, FreeMsg, ItemId, ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent};
+use crate::stage::proto::{
+    ChunkPatch, FreeMsg, ItemId, ItemUpdate, PropPatch, ShellRequest, Txn, UiEvent,
+};
 use crate::sync::ThreadStats;
-use lince_wire::{ContentEnds, ContentGrants};
 use crate::text::font::FontDb;
 use crate::text::shape::{FontInsts, GlyphDir, ShapedLine, Shaper};
 use crate::time::now_ns;
+use lince_wire::{ContentEnds, ContentGrants};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -81,7 +85,19 @@ pub struct SummaryLook {
 impl Default for SummaryLook {
     fn default() -> Self {
         use crate::scene::types::premul_rgba8;
-        SummaryLook { label_px: 11.0, label_pad: [4.0, 2.0], text_colour: premul_rgba8(226, 230, 238, 255), border_colour: premul_rgba8(96, 108, 132, 255), radius: 8.0, border: 2.0, shadow: None, body_lines: 0, line_px: 13.0, pictures: None, live_text: false }
+        SummaryLook {
+            label_px: 11.0,
+            label_pad: [4.0, 2.0],
+            text_colour: premul_rgba8(226, 230, 238, 255),
+            border_colour: premul_rgba8(96, 108, 132, 255),
+            radius: 8.0,
+            border: 2.0,
+            shadow: None,
+            body_lines: 0,
+            line_px: 13.0,
+            pictures: None,
+            live_text: false,
+        }
     }
 }
 
@@ -100,6 +116,7 @@ pub type ContentLinks = ContentEnds;
 /// What the thread returns when it stops.
 #[derive(Debug)]
 pub struct ContentReport {
+    #[cfg(feature = "measure")]
     pub turns: Vec<TurnRec>,
     pub turn_total: u64,
     pub summaries_built: u64,
@@ -158,7 +175,9 @@ struct Content {
     covers_input: InputSeq,
     published_input: InputSeq,
     block_requested: bool,
+    #[cfg(feature = "measure")]
     records: Ring<TurnRec>,
+    #[cfg(feature = "measure")]
     counts: TurnCounts,
     summaries_built: u64,
     prims_encoded: u64,
@@ -169,25 +188,56 @@ struct Content {
 }
 
 /// Runs the Content stand-in until `UiEvent::Stop`.
-pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> Result<ContentReport, String> {
+pub fn run(
+    init: ContentInit,
+    links: ContentLinks,
+    stats: Arc<ThreadStats>,
+) -> Result<ContentReport, String> {
     stats.register();
-    let ContentInit { grants, items, look, fonts } = init;
-    let ContentGrants { block_index, block, mut styles, font_insts, glyph_info } = grants;
+    let ContentInit {
+        grants,
+        items,
+        look,
+        fonts,
+    } = init;
+    let ContentGrants {
+        block_index,
+        block,
+        mut styles,
+        font_insts,
+        glyph_info,
+    } = grants;
     let mut writer = ArenaWriter::new();
-    // A grant says its capacity: the first block is smaller than whole ones (render's DR-71).
     let first_prims = block.capacity();
     writer.attach(block_index, block);
     let mut alloc = RangeAlloc::new();
     alloc.add_block_of(block_index, first_prims);
-    // The one style of the summary frame: interned once, immutable.
     let frame_style = StyleId(styles.range().start);
     styles
-        .write(frame_style.0, &Style { radii: [look.radius; 4], border: [look.border; 4], colour2: look.border_colour, ..Default::default() })
+        .write(
+            frame_style.0,
+            &Style {
+                radii: [look.radius; 4],
+                border: [look.border; 4],
+                colour2: look.border_colour,
+                ..Default::default()
+            },
+        )
         .map_err(|e| e.to_string())?;
     let shadow_style = match look.shadow {
         Some((params, colour)) => {
             let id = StyleId(frame_style.0 + 1);
-            styles.write(id.0, &Style { radii: [look.radius; 4], border: params, colour2: colour, ..Default::default() }).map_err(|e| e.to_string())?;
+            styles
+                .write(
+                    id.0,
+                    &Style {
+                        radii: [look.radius; 4],
+                        border: params,
+                        colour2: colour,
+                        ..Default::default()
+                    },
+                )
+                .map_err(|e| e.to_string())?;
             Some(id)
         }
         None => None,
@@ -195,7 +245,19 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
 
     let max_item = items.iter().map(|s| s.item as usize + 1).max().unwrap_or(0);
     let mut table: Vec<Item> = (0..max_item)
-        .map(|_| Item { title: String::new(), frame_colour: 0, size: [0.0, 0.0], demand: Lod::Hidden, inner: None, shape: ShapedLine::default(), shape_valid: false, body: ShapedLine::default(), has_summary: false, has_live: false, queued: false })
+        .map(|_| Item {
+            title: String::new(),
+            frame_colour: 0,
+            size: [0.0, 0.0],
+            demand: Lod::Hidden,
+            inner: None,
+            shape: ShapedLine::default(),
+            shape_valid: false,
+            body: ShapedLine::default(),
+            has_summary: false,
+            has_live: false,
+            queued: false,
+        })
         .collect();
     for seed in items {
         let it = &mut table[seed.item as usize];
@@ -229,7 +291,9 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
         covers_input: 0,
         published_input: 0,
         block_requested: false,
+        #[cfg(feature = "measure")]
         records: Ring::new(4096),
+        #[cfg(feature = "measure")]
         counts: TurnCounts::default(),
         summaries_built: 0,
         prims_encoded: 0,
@@ -239,8 +303,12 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
     };
     c.run();
     Ok(ContentReport {
+        #[cfg(feature = "measure")]
         turns: c.records.to_vec(),
+        #[cfg(feature = "measure")]
         turn_total: c.records.total(),
+        #[cfg(not(feature = "measure"))]
+        turn_total: c.turn,
         summaries_built: c.summaries_built,
         prims_encoded: c.prims_encoded,
         bytes_written: c.bytes_written,
@@ -251,17 +319,14 @@ pub fn run(init: ContentInit, links: ContentLinks, stats: Arc<ThreadStats>) -> R
 
 impl Content {
     fn run(&mut self) {
+        #[cfg(feature = "measure")]
         let turn = self.links.heartbeat.label("turn");
         while !self.stop {
-            // Block on the mailbox, only when no work is queued.
             self.links.wake.arm();
             if self.links.ui_rx.is_empty() && self.deferred.is_empty() {
+                #[cfg(feature = "measure")]
                 self.links.heartbeat.end();
                 if self.links.txn_tx.spilled() > 0 {
-                    // A transaction waits for room in the ring to the Stage (it was full): look
-                    // again within 1 ms, whatever else wakes this thread — the Stage drains the
-                    // ring without waking it (render's round 11: the stand-in once stalled at 192
-                    // of 360 summaries this way; Content's C-118 had the same pattern).
                     std::thread::park_timeout(std::time::Duration::from_millis(1));
                 } else {
                     std::thread::park();
@@ -269,53 +334,70 @@ impl Content {
                 self.stats.woke();
             }
             self.links.wake.disarm();
+            #[cfg(feature = "measure")]
             self.links.heartbeat.begin(turn, now_ns());
             self.turn();
         }
+        #[cfg(feature = "measure")]
         self.links.heartbeat.end();
     }
 
     /// One turn (02a §1.2): input first, then encode, then commit, then deferred units.
     fn turn(&mut self) {
         self.turn += 1;
-        self.counts = TurnCounts::default();
+        #[cfg(feature = "measure")]
+        {
+            self.counts = TurnCounts::default();
+        }
+        #[cfg(feature = "measure")]
         let t_begin = now_ns();
         self.links.txn_tx.flush();
         self.drain_free();
 
-        // 1. Drain ALL UiEvents; run handlers.
         while let Some(ev) = self.links.ui_rx.recv() {
-            self.counts.events += 1;
+            #[cfg(feature = "measure")]
+            {
+                self.counts.events += 1;
+            }
             self.handle(ev);
             if self.stop {
                 return;
             }
         }
-        let t_handlers = now_ns();
-        // 5–6. Layout and encode what input dirtied: done inside the handlers (one label).
-        let t_paint = now_ns();
-        // 7. Push the transaction, if anything changed.
+        #[cfg(feature = "measure")]
+        let (t_handlers, t_paint) = (now_ns(), now_ns());
         self.commit();
+        #[cfg(feature = "measure")]
         let t_commit = now_ns();
 
-        // 8. While no UiEvent is pending and work remains: run ONE deferred unit, then commit.
         while self.links.ui_rx.is_empty() && !self.deferred.is_empty() {
             self.unit();
             self.commit();
         }
-        self.records.push(TurnRec { turn: self.turn, covers_input: self.covers_input, t_begin, t_handlers, t_layout: t_handlers, t_paint, t_commit, n: self.counts });
+        #[cfg(feature = "measure")]
+        self.records.push(TurnRec {
+            turn: self.turn,
+            covers_input: self.covers_input,
+            t_begin,
+            t_handlers,
+            t_layout: t_handlers,
+            t_paint,
+            t_commit,
+            n: self.counts,
+        });
         self.stats.worked();
     }
 
     fn drain_free(&mut self) {
         while let Some(msg) = self.links.free_rx.recv() {
             match msg {
-                // The glyph list is dropped here, on the thread that allocated it.
-                FreeMsg::Chunk { range, glyph_uses: _ } => self.alloc.free(range),
+                FreeMsg::Chunk {
+                    range,
+                    glyph_uses: _,
+                } => self.alloc.free(range),
                 FreeMsg::Inner(slot) => self.inner_free.push(slot),
                 FreeMsg::Clip(slot) => self.clip_free.push(slot),
                 FreeMsg::Txn(txn) if self.txn_pool.len() < 8 => self.txn_pool.push(txn),
-                // Hit maps, image slots: the stand-in makes none.
                 _ => {}
             }
         }
@@ -331,8 +413,6 @@ impl Content {
             UiEvent::Demand { item, level, .. } => {
                 if let Some(it) = self.items.get_mut(item as usize) {
                     it.demand = level;
-                    // Built on Summary demand (and, for Live text, again as a Live chunk on Live
-                    // demand); not input, so deferred.
                     let wants_live = self.look.live_text && level >= Lod::Live && !it.has_live;
                     if level >= Lod::Summary && (!it.has_summary || wants_live) && !it.queued {
                         it.queued = true;
@@ -340,7 +420,13 @@ impl Content {
                     }
                 }
             }
-            UiEvent::Key { seq, item, pressed, text, .. } => {
+            UiEvent::Key {
+                seq,
+                item,
+                pressed,
+                text,
+                ..
+            } => {
                 self.covers_input = self.covers_input.max(seq);
                 if !pressed {
                     return;
@@ -348,8 +434,6 @@ impl Content {
                 let Some(it) = self.items.get_mut(item as usize) else {
                     return;
                 };
-                // One text operation on the title: the key's text appends. Titles stay short enough
-                // for a label.
                 let Some(text) = text else {
                     return;
                 };
@@ -358,17 +442,20 @@ impl Content {
                 }
                 it.title.push_str(&text);
                 it.shape_valid = false;
-                // Input class: encoded in this turn, never deferred.
                 if it.has_summary || it.demand >= Lod::Summary {
                     self.build_summary(item);
                 }
             }
-            UiEvent::Pointer { seq, item, kind: lince_wire::PointerKind::Press { .. }, .. } => {
+            UiEvent::Pointer {
+                seq,
+                item,
+                kind: lince_wire::PointerKind::Press { .. },
+                ..
+            } => {
                 self.covers_input = self.covers_input.max(seq);
                 let Some(it) = self.items.get_mut(item as usize) else {
                     return;
                 };
-                // The pressed look: the frame's colour toggles; encoded in this turn.
                 it.frame_colour ^= 0x0030_3030;
                 if it.has_summary || it.demand >= Lod::Summary {
                     self.build_summary(item);
@@ -389,10 +476,12 @@ impl Content {
     /// One deferred unit: summaries of queued items until 0.5 ms have passed.
     fn unit(&mut self) {
         let t0 = now_ns();
-        self.counts.deferred_units += 1;
+        #[cfg(feature = "measure")]
+        {
+            self.counts.deferred_units += 1;
+        }
         while let Some(item) = self.deferred.front().copied() {
             if !self.build_summary(item) {
-                // No arena room: wait for the block that was requested.
                 return;
             }
             self.deferred.pop_front();
@@ -435,37 +524,80 @@ impl Content {
         };
         let it = &mut self.items[item as usize];
         if !it.shape_valid {
-            self.shaper.shape_line(&it.title, 0, look.label_px, &mut it.shape);
+            self.shaper
+                .shape_line(&it.title, 0, look.label_px, &mut it.shape);
             it.shape_valid = true;
-            self.counts.glyphs_shaped += it.shape.glyphs.len() as u32;
+            #[cfg(feature = "measure")]
+            {
+                self.counts.glyphs_shaped += it.shape.glyphs.len() as u32;
+            }
             if look.body_lines > 0 {
                 let words: Vec<&str> = it.title.split(' ').collect();
-                let body = format!("{} · {} · {} · {}", words.last().unwrap_or(&""), it.title, words.first().unwrap_or(&""), it.title.to_uppercase());
-                self.shaper.shape_line(&body, 0, look.label_px, &mut it.body);
+                let body = format!(
+                    "{} · {} · {} · {}",
+                    words.last().unwrap_or(&""),
+                    it.title,
+                    words.first().unwrap_or(&""),
+                    it.title.to_uppercase()
+                );
+                self.shaper
+                    .shape_line(&body, 0, look.label_px, &mut it.body);
             }
         }
         let size = it.size;
 
-        // Encode into a scratch vector, then one copy into a fresh arena range (G1).
         self.scratch.clear();
         self.slots_scratch.clear();
         if let Some(style) = self.shadow_style {
-            self.scratch.push(Prim::rect(Kind::Shadow, [0.0, 0.0, size[0], size[1]], 0, 0, style, identity, 0));
+            self.scratch.push(Prim::rect(
+                Kind::Shadow,
+                [0.0, 0.0, size[0], size[1]],
+                0,
+                0,
+                style,
+                identity,
+                0,
+            ));
         }
-        self.scratch.push(Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], it.frame_colour, 0, self.frame_style, identity, 0));
+        self.scratch.push(Prim::rect(
+            Kind::Rect,
+            [0.0, 0.0, size[0], size[1]],
+            it.frame_colour,
+            0,
+            self.frame_style,
+            identity,
+            0,
+        ));
         let mut chunk_flags_extra = 0;
         if let Some((n, side)) = look.pictures
             && n > 0
         {
-            // The picture under the title, inset in the box (item-local units).
             let k = item % n;
             let slot = lince_wire::gpu::slots::SURFACE + k;
             let (x, y) = (6.0f32.min(size[0] * 0.1), 24.0f32.min(size[1] * 0.3));
-            self.scratch.push(Prim::surface(Kind::Image, [x, y, (size[0] - 2.0 * x).max(1.0), (size[1] - y - x).max(1.0)], slot, 0xFFFF_FFFF, 0, identity, 0));
+            self.scratch.push(Prim::surface(
+                Kind::Image,
+                [
+                    x,
+                    y,
+                    (size[0] - 2.0 * x).max(1.0),
+                    (size[1] - y - x).max(1.0),
+                ],
+                slot,
+                0xFFFF_FFFF,
+                0,
+                identity,
+                0,
+            ));
             chunk_flags_extra = chunk_flags::HAS_IMAGE;
             if !self.pictures_sent[k as usize] {
                 self.pictures_sent[k as usize] = true;
-                self.txn.shell.push(ShellRequest::Image { slot, width: side, height: side, pixels: picture(k, side) });
+                self.txn.shell.push(ShellRequest::Image {
+                    slot,
+                    width: side,
+                    height: side,
+                    pixels: picture(k, side),
+                });
             }
         }
         let it = &self.items[item as usize];
@@ -474,10 +606,16 @@ impl Content {
                 continue;
             };
             if !visible {
-                continue; // no outline (a space): nothing to draw
+                continue;
             }
-            // The label is confined to the box by an item-level clip (DECISIONS.md D-14).
-            self.scratch.push(Prim::glyph([g.x, g.y], slot, font_inst, look.text_colour, label, clip));
+            self.scratch.push(Prim::glyph(
+                [g.x, g.y],
+                slot,
+                font_inst,
+                look.text_colour,
+                label,
+                clip,
+            ));
             if !self.slots_scratch.contains(&slot) {
                 self.slots_scratch.push(slot);
             }
@@ -491,7 +629,14 @@ impl Content {
                 if !visible {
                     continue;
                 }
-                self.scratch.push(Prim::glyph([g.x, g.y + dy], slot, font_inst, look.text_colour, label, clip));
+                self.scratch.push(Prim::glyph(
+                    [g.x, g.y + dy],
+                    slot,
+                    font_inst,
+                    look.text_colour,
+                    label,
+                    clip,
+                ));
                 if !self.slots_scratch.contains(&slot) {
                     self.slots_scratch.push(slot);
                 }
@@ -504,11 +649,14 @@ impl Content {
             }
             return false;
         };
-        if self.writer.write(range.block, range.first, &self.scratch).is_err() {
+        if self
+            .writer
+            .write(range.block, range.first, &self.scratch)
+            .is_err()
+        {
             self.alloc.free(range);
             return true;
         }
-        // Live text demanded at Live: the same prims as the item's Live chunk too (DR-75).
         let live = if look.live_text && self.items[item as usize].demand >= Lod::Live {
             match self.alloc.alloc(self.scratch.len() as u32) {
                 Some(r) if self.writer.write(r.block, r.first, &self.scratch).is_ok() => Some(r),
@@ -521,13 +669,43 @@ impl Content {
         } else {
             None
         };
-        self.publish(item, range, first_build.then_some((identity, label, clip)), size, font_inst, chunk_flags_extra);
+        self.publish(
+            item,
+            range,
+            first_build.then_some((identity, label, clip)),
+            size,
+            font_inst,
+            chunk_flags_extra,
+        );
         if let Some(r) = live {
             let had = self.items[item as usize].has_live;
-            let glyph_uses: Option<GlyphUses> = if self.slots_scratch.is_empty() { None } else { Some(vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice()) };
+            let glyph_uses: Option<GlyphUses> = if self.slots_scratch.is_empty() {
+                None
+            } else {
+                Some(
+                    vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())]
+                        .into_boxed_slice(),
+                )
+            };
             let bounds = Rect::from_xywh(0.0, 0.0, size[0], size[1]);
             let flags = chunk_flags::HAS_TEXT | chunk_flags_extra;
-            let patch = if had { ChunkPatch::Replace { slot: 0, range: r, bounds, flags, glyph_uses } } else { ChunkPatch::Insert { at: 0, range: r, bounds, flags, glyph_uses } };
+            let patch = if had {
+                ChunkPatch::Replace {
+                    slot: 0,
+                    range: r,
+                    bounds,
+                    flags,
+                    glyph_uses,
+                }
+            } else {
+                ChunkPatch::Insert {
+                    at: 0,
+                    range: r,
+                    bounds,
+                    flags,
+                    glyph_uses,
+                }
+            };
             if let Some(update) = self.txn.items.last_mut() {
                 update.chunks.push(patch);
             }
@@ -536,29 +714,64 @@ impl Content {
         let it = &mut self.items[item as usize];
         it.has_summary = true;
         self.summaries_built += 1;
-        self.counts.items_encoded += 1;
-        self.counts.prims_encoded += self.scratch.len() as u32;
-        self.counts.bytes_written += self.scratch.len() as u32 * size_of::<Prim>() as u32;
+        #[cfg(feature = "measure")]
+        {
+            self.counts.items_encoded += 1;
+            self.counts.prims_encoded += self.scratch.len() as u32;
+            self.counts.bytes_written += self.scratch.len() as u32 * size_of::<Prim>() as u32;
+        }
         self.prims_encoded += self.scratch.len() as u64;
         self.bytes_written += self.scratch.len() as u64 * size_of::<Prim>() as u64;
         true
     }
 
     /// Adds the item's update to the open transaction.
-    fn publish(&mut self, item: ItemId, range: ArenaRange, new_slots: Option<(u32, u32, u32)>, size: [f32; 2], font_inst: u32, extra_flags: u32) {
+    fn publish(
+        &mut self,
+        item: ItemId,
+        range: ArenaRange,
+        new_slots: Option<(u32, u32, u32)>,
+        size: [f32; 2],
+        font_inst: u32,
+        extra_flags: u32,
+    ) {
         let look = self.look;
         let mut props = Vec::new();
         if let Some((identity, label, clip)) = new_slots {
-            // Slots Content picked; the Stage sets the root and writes the values (C2.3).
-            props.push(PropPatch::Add { slot: identity, parent: lince_wire::gpu::NONE, xf: InnerGpu::IDENTITY_XF, flags: 0, opacity: 1.0 });
-            let flags = if look.live_text { 0 } else { inner_flags::SCREEN_SIZED };
-            props.push(PropPatch::Add { slot: label, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]], flags, opacity: 1.0 });
-            // The box, in the space of the identity node.
-            props.push(PropPatch::AddClip { slot: clip, node: identity, rect: [0.0, 0.0, size[0], size[1]], radii: [0.0; 4], parent: 0 });
+            props.push(PropPatch::Add {
+                slot: identity,
+                parent: lince_wire::gpu::NONE,
+                xf: InnerGpu::IDENTITY_XF,
+                flags: 0,
+                opacity: 1.0,
+            });
+            let flags = if look.live_text {
+                0
+            } else {
+                inner_flags::SCREEN_SIZED
+            };
+            props.push(PropPatch::Add {
+                slot: label,
+                parent: lince_wire::gpu::NONE,
+                xf: [1.0, 0.0, 0.0, 1.0, look.label_pad[0], look.label_pad[1]],
+                flags,
+                opacity: 1.0,
+            });
+            props.push(PropPatch::AddClip {
+                slot: clip,
+                node: identity,
+                rect: [0.0, 0.0, size[0], size[1]],
+                radii: [0.0; 4],
+                parent: 0,
+            });
         }
-        let glyph_uses: Option<GlyphUses> =
-            if self.slots_scratch.is_empty() { None } else { Some(vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice()) };
-        // The label is clipped by the box; only a shadow reaches beyond it.
+        let glyph_uses: Option<GlyphUses> = if self.slots_scratch.is_empty() {
+            None
+        } else {
+            Some(
+                vec![(font_inst, self.slots_scratch.clone().into_boxed_slice())].into_boxed_slice(),
+            )
+        };
         let bounds = match look.shadow {
             Some((p, _)) => {
                 let grow = p[0].abs().max(p[1].abs()) + 3.0 * p[2] + p[3];
@@ -566,20 +779,35 @@ impl Content {
             }
             None => Rect::from_xywh(0.0, 0.0, size[0], size[1]),
         };
-        // One region over the box, so presses reach the item (swapped with the chunk, N1).
-        let hit = Some(Arc::new(lince_wire::HitMap::new(vec![lince_wire::HitRegion::rect([0.0, 0.0, size[0], size[1]], lince_wire::NodeRef(1), 1, lince_wire::hit_flags::CLICK, lince_wire::CursorShape::Pointer)])));
-        self.txn.items.push(ItemUpdate { item, chunks: vec![ChunkPatch::Summary { range, bounds, flags: chunk_flags::HAS_TEXT | extra_flags, glyph_uses }], props, hit, ..Default::default() });
+        let hit = Some(Arc::new(lince_wire::HitMap::new(vec![
+            lince_wire::HitRegion::rect(
+                [0.0, 0.0, size[0], size[1]],
+                lince_wire::NodeRef(1),
+                1,
+                lince_wire::hit_flags::CLICK,
+                lince_wire::CursorShape::Pointer,
+            ),
+        ])));
+        self.txn.items.push(ItemUpdate {
+            item,
+            chunks: vec![ChunkPatch::Summary {
+                range,
+                bounds,
+                flags: chunk_flags::HAS_TEXT | extra_flags,
+                glyph_uses,
+            }],
+            props,
+            hit,
+            ..Default::default()
+        });
     }
 
     /// Pushes the open transaction if it holds anything.
     fn commit(&mut self) {
-        // Input that changed nothing still has to be acknowledged: the Stage attributes
-        // latency through `covers_input`.
         if self.txn.is_empty() && self.covers_input <= self.published_input {
             return;
         }
         self.published_input = self.covers_input;
-        // Table entries first used by this transaction travel with it.
         self.txn.font_defs.append(&mut self.font_insts.new_defs);
         self.txn.glyph_defs.append(&mut self.glyphs.new_defs);
         self.txn.turn = self.turn;
@@ -605,7 +833,12 @@ fn picture(k: u32, side: u32) -> Arc<[u8]> {
             let r = (dx * dx + dy * dy).sqrt().min(1.0);
             let stripe = if (x + y) / 3 % 2 == 0 { 1.0 } else { 0.82 };
             let l = (1.0 - 0.6 * r) * stripe;
-            v.extend_from_slice(&[(rgb[0] * l * 255.0) as u8, (rgb[1] * l * 255.0) as u8, (rgb[2] * l * 255.0) as u8, 255]);
+            v.extend_from_slice(&[
+                (rgb[0] * l * 255.0) as u8,
+                (rgb[1] * l * 255.0) as u8,
+                (rgb[2] * l * 255.0) as u8,
+                255,
+            ]);
         }
     }
     v.into()

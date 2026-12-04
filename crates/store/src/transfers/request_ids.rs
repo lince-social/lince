@@ -39,7 +39,6 @@ pub(super) async fn ensure_phase4_request_unused(
     pool: &SqlitePool,
     request_id: &str,
 ) -> Result<(), StoreError> {
-    // Use the existing lookups so malformed revision and open-claim evidence still surfaces.
     if phase4_request_for_request(pool, request_id)
         .await?
         .is_some()

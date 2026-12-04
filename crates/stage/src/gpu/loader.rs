@@ -17,7 +17,7 @@
 //!
 //! **Never without a GPU.** The plain loader path stays, and is taken: when the environment names
 //! drivers itself (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `VK_ADD_DRIVER_FILES`,
-//! `VK_LOADER_DRIVERS_SELECT`, `VK_LOADER_DRIVERS_DISABLE`: lavapipe runs, `scripts/lavapipe.sh`);
+//! `VK_LOADER_DRIVERS_SELECT`, `VK_LOADER_DRIVERS_DISABLE`: lavapipe runs);
 //! with `LINCE_STAGE_VULKAN_DRIVER=loader`; when no manifest matches (a loader whose built-in
 //! directory holds the system's drivers, as NixOS's does outside a development shell, and an
 //! environment that names none of them); and when the chosen driver gives no suitable device or
@@ -29,7 +29,13 @@ use std::path::{Path, PathBuf};
 
 /// Environment variables with which the user picks the loader's drivers: any of them set, the
 /// loader's own choice stands.
-const LOADER_DRIVER_VARIABLES: [&str; 5] = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT", "VK_LOADER_DRIVERS_DISABLE"];
+const LOADER_DRIVER_VARIABLES: [&str; 5] = [
+    "VK_DRIVER_FILES",
+    "VK_ICD_FILENAMES",
+    "VK_ADD_DRIVER_FILES",
+    "VK_LOADER_DRIVERS_SELECT",
+    "VK_LOADER_DRIVERS_DISABLE",
+];
 
 /// The Mesa driver library that serves a kernel DRM driver, by the file name of the library its
 /// manifest names. `None`: a driver the Stage does not know (the loader then chooses).
@@ -59,7 +65,9 @@ pub(crate) struct DirectDrivers {
 
 impl std::fmt::Debug for DirectDrivers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DirectDrivers").field("paths", &self.paths).finish_non_exhaustive()
+        f.debug_struct("DirectDrivers")
+            .field("paths", &self.paths)
+            .finish_non_exhaustive()
     }
 }
 
@@ -77,7 +85,10 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
     if forced.as_deref().is_some_and(|v| v == "loader") {
         return Choice::Loader("LINCE_STAGE_VULKAN_DRIVER=loader".into());
     }
-    if let Some(var) = LOADER_DRIVER_VARIABLES.iter().find(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())) {
+    if let Some(var) = LOADER_DRIVER_VARIABLES
+        .iter()
+        .find(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+    {
         return Choice::Loader(format!("{var} is set"));
     }
     if !loader_has_extension {
@@ -86,13 +97,19 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
     let libraries: Vec<PathBuf> = match forced {
         Some(path) => {
             let path = PathBuf::from(path);
-            if path.extension().is_some_and(|e| e == "json") { manifest_library(&path).into_iter().collect() } else { vec![path] }
+            if path.extension().is_some_and(|e| e == "json") {
+                manifest_library(&path).into_iter().collect()
+            } else {
+                vec![path]
+            }
         }
         None => {
             let drivers = kernel_drivers(drm_node);
             let wanted: Vec<&'static str> = drivers.iter().filter_map(|d| library_for(d)).collect();
             if wanted.is_empty() {
-                return Choice::Loader(format!("no known Vulkan driver for the kernel's {drivers:?}"));
+                return Choice::Loader(format!(
+                    "no known Vulkan driver for the kernel's {drivers:?}"
+                ));
             }
             let manifests = manifests_in(&search_dirs());
             let mut found = Vec::new();
@@ -109,13 +126,21 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
         }
     };
     if libraries.is_empty() {
-        return Choice::Loader("no manifest of the GPU's driver where the loader documents it looks".into());
+        return Choice::Loader(
+            "no manifest of the GPU's driver where the loader documents it looks".into(),
+        );
     }
-    let mut direct = DirectDrivers { libraries: Vec::new(), entries: Vec::new(), paths: Vec::new() };
+    let mut direct = DirectDrivers {
+        libraries: Vec::new(),
+        entries: Vec::new(),
+        paths: Vec::new(),
+    };
     for path in libraries {
-        // A manifest of the same driver for another architecture or a stale path: skip it; one
-        // library per file name is enough.
-        if direct.paths.iter().any(|p| p.file_name() == path.file_name()) {
+        if direct
+            .paths
+            .iter()
+            .any(|p| p.file_name() == path.file_name())
+        {
             continue;
         }
         // SAFETY: loading a Vulkan driver runs its initialisers, as the loader itself would when
@@ -125,22 +150,35 @@ pub(crate) fn choose(drm_node: Option<(i64, i64)>, loader_has_extension: bool) -
         };
         // SAFETY: `vk_icdGetInstanceProcAddr` is the entry point every driver of loader interface
         // 7 and later exports, with this signature; the library stays loaded while it is used.
-        let entry = unsafe { lib.get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0") }.ok().map(|s| *s);
+        let entry =
+            unsafe { lib.get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0") }
+                .ok()
+                .map(|s| *s);
         if let Some(entry) = entry {
             direct.entries.push(entry);
             direct.libraries.push(lib);
             direct.paths.push(path);
         }
     }
-    if direct.entries.is_empty() { Choice::Loader("the GPU's driver library did not load".into()) } else { Choice::Direct(direct) }
+    if direct.entries.is_empty() {
+        Choice::Loader("the GPU's driver library did not load".into())
+    } else {
+        Choice::Direct(direct)
+    }
 }
 
 /// The kernel drivers of the render nodes in use: the KMS host's node, else every render node,
 /// the boot display's first, then by node number.
 fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
-    let driver_of = |dev: &Path| std::fs::read_link(dev.join("driver")).ok().and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned));
+    let driver_of = |dev: &Path| {
+        std::fs::read_link(dev.join("driver"))
+            .ok()
+            .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
+    };
     if let Some((major, minor)) = drm_node {
-        return driver_of(Path::new(&format!("/sys/dev/char/{major}:{minor}/device"))).into_iter().collect();
+        return driver_of(Path::new(&format!("/sys/dev/char/{major}:{minor}/device")))
+            .into_iter()
+            .collect();
     }
     let Ok(dir) = std::fs::read_dir("/sys/class/drm") else {
         return Vec::new();
@@ -170,14 +208,32 @@ fn kernel_drivers(drm_node: Option<(i64, i64)>) -> Vec<String> {
 pub(crate) fn search_dirs() -> Vec<PathBuf> {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let home = var("HOME").map(PathBuf::from);
-    let list = |k: &str, default: &str| var(k).unwrap_or_else(|| default.to_owned()).split(':').filter(|s| !s.is_empty()).map(PathBuf::from).collect::<Vec<_>>();
+    let list = |k: &str, default: &str| {
+        var(k)
+            .unwrap_or_else(|| default.to_owned())
+            .split(':')
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .collect::<Vec<_>>()
+    };
     let mut bases: Vec<PathBuf> = Vec::new();
-    bases.extend(var("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".config"))));
+    bases.extend(
+        var("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home.as_ref().map(|h| h.join(".config"))),
+    );
     bases.extend(list("XDG_CONFIG_DIRS", "/etc/xdg"));
     bases.push(PathBuf::from("/etc"));
-    bases.extend(var("XDG_DATA_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".local/share"))));
+    bases.extend(
+        var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home.as_ref().map(|h| h.join(".local/share"))),
+    );
     bases.extend(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share"));
-    bases.into_iter().map(|b| b.join("vulkan").join("icd.d")).collect()
+    bases
+        .into_iter()
+        .map(|b| b.join("vulkan").join("icd.d"))
+        .collect()
 }
 
 /// The manifests of `dirs`, in order, each directory's sorted by name.
@@ -187,7 +243,11 @@ fn manifests_in(dirs: &[PathBuf]) -> Vec<PathBuf> {
         let Ok(rd) = std::fs::read_dir(d) else {
             continue;
         };
-        let mut here: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+        let mut here: Vec<PathBuf> = rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
         here.sort();
         out.extend(here);
     }
@@ -201,7 +261,11 @@ pub(crate) fn manifest_library(manifest: &Path) -> Option<PathBuf> {
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     let lib = v.get("ICD")?.get("library_path")?.as_str()?;
     let p = PathBuf::from(lib);
-    Some(if p.is_relative() && lib.contains('/') { manifest.parent().map_or(p.clone(), |d| d.join(&p)) } else { p })
+    Some(if p.is_relative() && lib.contains('/') {
+        manifest.parent().map_or(p.clone(), |d| d.join(&p))
+    } else {
+        p
+    })
 }
 
 #[cfg(test)]
@@ -221,15 +285,32 @@ mod tests {
         let rel = dir.join("radeon_icd.x86_64.json");
         std::fs::write(&rel, r#"{"file_format_version":"1.0.1","ICD":{"library_path":"../lib/libvulkan_radeon.so"}}"#).expect("write");
         let bare = dir.join("nvidia_icd.json");
-        std::fs::write(&bare, r#"{"file_format_version":"1.0.0","ICD":{"library_path":"libGLX_nvidia.so.0"}}"#).expect("write");
+        std::fs::write(
+            &bare,
+            r#"{"file_format_version":"1.0.0","ICD":{"library_path":"libGLX_nvidia.so.0"}}"#,
+        )
+        .expect("write");
         std::fs::write(dir.join("broken.json"), "{").expect("write");
-        assert_eq!(manifest_library(&abs), Some(PathBuf::from("/opt/mesa/lib/libvulkan_intel.so")));
-        assert_eq!(manifest_library(&rel), Some(dir.join("../lib/libvulkan_radeon.so")));
-        assert_eq!(manifest_library(&bare), Some(PathBuf::from("libGLX_nvidia.so.0")), "a bare name is found by the dynamic loader");
+        assert_eq!(
+            manifest_library(&abs),
+            Some(PathBuf::from("/opt/mesa/lib/libvulkan_intel.so"))
+        );
+        assert_eq!(
+            manifest_library(&rel),
+            Some(dir.join("../lib/libvulkan_radeon.so"))
+        );
+        assert_eq!(
+            manifest_library(&bare),
+            Some(PathBuf::from("libGLX_nvidia.so.0")),
+            "a bare name is found by the dynamic loader"
+        );
         assert_eq!(manifest_library(&dir.join("broken.json")), None);
         let all = manifests_in(std::slice::from_ref(&dir));
         assert_eq!(all.len(), 4);
-        assert!(all.windows(2).all(|w| w[0] <= w[1]), "sorted within a directory");
+        assert!(
+            all.windows(2).all(|w| w[0] <= w[1]),
+            "sorted within a directory"
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let dirs = search_dirs();
         assert!(dirs.iter().all(|d| d.ends_with("vulkan/icd.d")));

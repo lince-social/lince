@@ -76,7 +76,9 @@ impl std::fmt::Debug for ItemControls {
 impl ItemControls {
     /// Whether `item` is one of these controls' own elements (never a subject).
     pub fn is_own(&self, item: ItemId) -> bool {
-        self.bar.item.get() == Some(item) || self.controls.item.get() == Some(item) || self.chooser.item.get() == Some(item)
+        self.bar.item.get() == Some(item)
+            || self.controls.item.get() == Some(item)
+            || self.chooser.item.get() == Some(item)
     }
 
     /// The subject now (untracked).
@@ -88,7 +90,13 @@ impl ItemControls {
 /// Installs the item controls under `scope` (the workspace components' own): their state as a World
 /// extension, the computation that keeps the subject, and the listener that puts the bar back
 /// after a press beside it.
-pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<PanelState>, tabs: &Rc<TabsState>) -> Rc<ItemControls> {
+pub fn install(
+    w: &mut World,
+    scope: ScopeId,
+    model: &Rc<Model>,
+    panel: &Rc<PanelState>,
+    tabs: &Rc<TabsState>,
+) -> Rc<ItemControls> {
     let item_controls = w.within(scope, |w| {
         Rc::new(ItemControls {
             model: model.clone(),
@@ -106,8 +114,6 @@ pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<Pane
     let t = item_controls.clone();
     w.within(scope, |w| {
         w.effect(move |w| {
-            // What the subject follows: the mode, the selection, and the workspace shown (the
-            // panel is pinned to the screen of the workspace an output shows).
             let m = &t.model;
             w.with(m.edit, |_| ());
             w.with(m.selection, |_| ());
@@ -116,28 +122,30 @@ pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<Pane
             w.untrack(|w| sync(w, &t));
         });
         let t = item_controls.clone();
-        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
-            match ev {
-                ShellEvent::PopupDismissed { popup } => bar::dismissed(w, &t, *popup),
-                // A compact group formed, changed or ended (the tab strips heard it first): the
-                // panel's compact section follows.
-                ShellEvent::TileGroup { .. } => controls::mark(w, t.controls.groups),
-                // The Stage's scratch items, marked by any path (the panel, a key binding, an
-                // undo, a load): the panel's line and the chooser's list follow.
-                ShellEvent::Scratch { items } => {
-                    *t.controls.scratch.borrow_mut() = items.clone();
-                    controls::mark(w, t.controls.scratch_rev);
-                }
-                // The subject's flags and grouping, as the Stage holds them: the bar's group
-                // buttons and events boundary, Item controls' pin and slope rows follow.
-                &ShellEvent::Subject { item, flags, grouped, one_group } => {
-                    let s = Some(Subject { item, flags, grouped, one_group });
-                    if t.subject(w) == Some(Placed::Item(item)) && w.peek(t.placement) != Some(s) {
-                        w.set(t.placement, s);
-                    }
-                }
-                _ => {}
+        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+            ShellEvent::PopupDismissed { popup } => bar::dismissed(w, &t, *popup),
+            ShellEvent::TileGroup { .. } => controls::mark(w, t.controls.groups),
+            ShellEvent::Scratch { items } => {
+                *t.controls.scratch.borrow_mut() = items.clone();
+                controls::mark(w, t.controls.scratch_rev);
             }
+            &ShellEvent::Subject {
+                item,
+                flags,
+                grouped,
+                one_group,
+            } => {
+                let s = Some(Subject {
+                    item,
+                    flags,
+                    grouped,
+                    one_group,
+                });
+                if t.subject(w) == Some(Placed::Item(item)) && w.peek(t.placement) != Some(s) {
+                    w.set(t.placement, s);
+                }
+            }
+            _ => {}
         }));
     });
     item_controls
@@ -157,8 +165,6 @@ pub fn sync(w: &mut World, t: &Rc<ItemControls>) {
     } else if let Some(&window) = windows.first() {
         Some(Placed::Window(window))
     } else if !items.is_empty() {
-        // Only these controls' own elements are selected (the panel taken by its title): the
-        // subject stays.
         before
     } else {
         None
@@ -166,7 +172,6 @@ pub fn sync(w: &mut World, t: &Rc<ItemControls>) {
     let count = items.iter().filter(|i| !t.is_own(**i)).count() + windows.len();
     if before != next {
         w.set(t.target, next);
-        // The Stage tells what it holds of the new subject's placement.
         w.set(t.placement, None);
         w.follow_subject(match next {
             Some(Placed::Item(item)) => Some(item),

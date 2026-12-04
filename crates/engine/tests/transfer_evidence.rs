@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod analysis, mod ordinary_delivery, mod public_history, mod published_events.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 327,
-//   1196, 1634.
 
 #![cfg(test)]
 
@@ -1740,10 +1736,12 @@ fn remote_organ_approves_an_opened_private_request_without_importing_a_foreign_t
             matches!(saved.document, Document::Authority(ref authority) if authority.participation.as_ref() == Some(&request.terms))
         );
         for table in ["transfer", "transfer_occurrence", "transfer_outcome_record"] {
-            let count: i64 = store::sqlx::query_scalar(store::sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
-                .fetch_one(&receiver.store.pool)
-                .await
-                .unwrap();
+            let count: i64 = store::sqlx::query_scalar(store::sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {table}"
+            )))
+            .fetch_one(&receiver.store.pool)
+            .await
+            .unwrap();
             assert_eq!(count, 0);
         }
         let replay = receiver

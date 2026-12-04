@@ -81,8 +81,6 @@ impl TimestampMs {
         let parsed = DateTime::parse_from_rfc3339(value)
             .map_err(|_| KarmaBoundaryError::invalid_input("timestamp must be valid RFC3339"))?;
         let timestamp = Self::from_millis(parsed.timestamp_millis())?;
-        // RFC 3339 parsing already validates the digits and punctuation. An uppercase
-        // T and Z at this length require exactly three fractional digits.
         if value.len() != CANONICAL_TIMESTAMP_LEN
             || value.as_bytes().get(10) != Some(&b'T')
             || !value.ends_with('Z')

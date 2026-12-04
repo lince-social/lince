@@ -105,14 +105,24 @@ impl<H: Host> Stage<H> {
     pub(crate) fn switch_target(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || (pl.authority[i] == Authority::Physics && !self.shell.area_bodies.rows.contains_key(&row)) || self.is_screen_workspace(pl.workspace[i]) {
+        if i >= pl.flags.len()
+            || pl.flags[i] & pl_flags::REMOVED != 0
+            || (pl.authority[i] == Authority::Physics
+                && !self.shell.area_bodies.rows.contains_key(&row))
+            || self.is_screen_workspace(pl.workspace[i])
+        {
             return false;
         }
         let bits = self.shell.tiling.bits(row);
-        if bits & PlacementFlags::NON_INTERACTIVE != 0 || self.shell.tiling.strip_rows.contains(&row) {
+        if bits & PlacementFlags::NON_INTERACTIVE != 0
+            || self.shell.tiling.strip_rows.contains(&row)
+        {
             return false;
         }
-        if pl.flags[i] & pl_flags::HIDDEN != 0 && bits & PlacementFlags::MINIMISED == 0 && !self.held_hidden(row) {
+        if pl.flags[i] & pl_flags::HIDDEN != 0
+            && bits & PlacementFlags::MINIMISED == 0
+            && !self.held_hidden(row)
+        {
             return false;
         }
         match pl.content[i] {
@@ -148,7 +158,10 @@ impl<H: Host> Stage<H> {
 
     fn switch_entry(&self, row: Row) -> Option<SwitchEntry> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
-        Some(SwitchEntry { target: self.placed(row)?, workspace: self.screen_canvas(ws).unwrap_or(ws) })
+        Some(SwitchEntry {
+            target: self.placed(row)?,
+            workspace: self.screen_canvas(ws).unwrap_or(ws),
+        })
     }
 
     /// Keyboard focus came to `to`: it is the latest used.
@@ -186,7 +199,11 @@ impl<H: Host> Stage<H> {
             self.activate_row(entries[selected]);
             return;
         }
-        self.shell.recent.session = Some(Session { entries, selected, hold });
+        self.shell.recent.session = Some(Session {
+            entries,
+            selected,
+            hold,
+        });
         self.shell.recent.changed = false;
         self.switcher_told();
     }
@@ -197,9 +214,17 @@ impl<H: Host> Stage<H> {
         let Some(s) = &self.shell.recent.session else {
             return;
         };
-        let entries: Vec<SwitchEntry> = s.entries.iter().filter_map(|&r| self.switch_entry(r)).collect();
+        let entries: Vec<SwitchEntry> = s
+            .entries
+            .iter()
+            .filter_map(|&r| self.switch_entry(r))
+            .collect();
         let selected = s.selected as u32;
-        self.send_ui(UiEvent::Switcher(SwitcherEvent::Opened { entries, selected, output: self.seat.output as u8 }));
+        self.send_ui(UiEvent::Switcher(SwitcherEvent::Opened {
+            entries,
+            selected,
+            output: self.seat.output as u8,
+        }));
     }
 
     /// Once a turn while a session is open (one test while none is): an entry that went, or that
@@ -221,7 +246,9 @@ impl<H: Host> Stage<H> {
                 k += 1;
                 keep[k - 1]
             });
-            s.selected = chosen.and_then(|c| s.entries.iter().position(|&r| r == c)).unwrap_or(s.selected.min(s.entries.len().saturating_sub(1)));
+            s.selected = chosen
+                .and_then(|c| s.entries.iter().position(|&r| r == c))
+                .unwrap_or(s.selected.min(s.entries.len().saturating_sub(1)));
             if s.entries.is_empty() {
                 self.switcher_end(false);
                 return;
@@ -248,11 +275,14 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.shell.recent.session.take() else {
             return;
         };
-        let chosen = s.entries.get(s.selected).copied().filter(|&r| commit && self.switch_target(r));
+        let chosen = s
+            .entries
+            .get(s.selected)
+            .copied()
+            .filter(|&r| commit && self.switch_target(r));
         let entry = chosen.and_then(|r| self.switch_entry(r));
         self.send_ui(UiEvent::Switcher(SwitcherEvent::Closed { chosen: entry }));
         if let Some(row) = chosen {
-            // As a key command focuses: the pointer follows when the policy says so (DS-113).
             self.focus_by_key(row);
         }
     }
@@ -261,9 +291,13 @@ impl<H: Host> Stage<H> {
     /// `Return` or `space` end it with its choice, `Escape` without; the arrows step it; a chord
     /// bound to a switcher command goes on to the table (`Some(false)`); every other key is
     /// swallowed (`Some(true)`).
-    pub(crate) fn switcher_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> Option<bool> {
+    pub(crate) fn switcher_key(
+        &mut self,
+        keysym: Keysym,
+        pressed: bool,
+        mods: Mods,
+    ) -> Option<bool> {
         let hold = self.shell.recent.session.as_ref()?.hold;
-        // A modal or a capture that opened meanwhile takes the keys: the session is abandoned.
         if self.key_owner().is_some() {
             self.switcher_end(false);
             return None;
@@ -294,7 +328,10 @@ impl<H: Host> Stage<H> {
             }
         }
         use lince_wire::screen::command::{SWITCH_RECENT, SWITCH_RECENT_BACK};
-        Some(!matches!(self.seat.bindings.command(mods, keysym), Some(SWITCH_RECENT | SWITCH_RECENT_BACK)))
+        Some(!matches!(
+            self.seat.bindings.command(mods, keysym),
+            Some(SWITCH_RECENT | SWITCH_RECENT_BACK)
+        ))
     }
 
     /// Shows element or window `target` and gives it the keyboard (`ShellRequest::Activate`; the
@@ -315,7 +352,13 @@ impl<H: Host> Stage<H> {
         let Some(to) = self.target_of(row) else {
             return;
         };
-        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & pl_flags::REMOVED != 0) {
+        if self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::REMOVED != 0)
+        {
             return;
         }
         let bits = self.shell.tiling.bits(row);
@@ -333,8 +376,6 @@ impl<H: Host> Stage<H> {
         {
             self.set_view_workspace(view, canvas);
         }
-        // A row shown again joins its workspace's tiles before the keyboard comes to it, so the
-        // strip scrolls to its column.
         self.tiling_look(canvas);
         self.set_focus(to, true);
     }
@@ -351,12 +392,23 @@ mod tests {
             r.used(row);
         }
         assert_eq!(r.order, vec![7, 3, 5]);
-        r.session = Some(Session { entries: vec![7, 3, 5], selected: 2, hold: Mods::SUPER });
+        r.session = Some(Session {
+            entries: vec![7, 3, 5],
+            selected: 2,
+            hold: Mods::SUPER,
+        });
         r.forget(3);
         assert_eq!(r.order, vec![7, 5]);
-        assert_eq!(r.session.as_ref().map(|s| (s.entries.clone(), s.selected)), Some((vec![7, 5], 1)), "the choice stays on the same entry");
+        assert_eq!(
+            r.session.as_ref().map(|s| (s.entries.clone(), s.selected)),
+            Some((vec![7, 5], 1)),
+            "the choice stays on the same entry"
+        );
         r.forget(5);
-        assert_eq!(r.session.as_ref().map(|s| (s.entries.clone(), s.selected)), Some((vec![7], 0)));
+        assert_eq!(
+            r.session.as_ref().map(|s| (s.entries.clone(), s.selected)),
+            Some((vec![7], 0))
+        );
         for row in 0..400 {
             r.used(row);
         }
@@ -365,7 +417,14 @@ mod tests {
 
     #[test]
     fn the_choice_steps_round_the_list() {
-        assert_eq!((stepped(0, 3, false), stepped(2, 3, false), stepped(0, 3, true)), (1, 0, 2));
+        assert_eq!(
+            (
+                stepped(0, 3, false),
+                stepped(2, 3, false),
+                stepped(0, 3, true)
+            ),
+            (1, 0, 2)
+        );
         assert_eq!(stepped(0, 0, false), 0);
     }
 }

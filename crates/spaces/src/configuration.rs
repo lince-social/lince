@@ -1,6 +1,7 @@
 //! The Cell's identity, language, discovery, storage and contacts.
 pub mod model;
 
+use lince_content::lang::{Language, Token as Tr};
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, NodeKind},
@@ -10,7 +11,6 @@ use lince_content::{
     world::{Builder, World},
 };
 use lince_controls::look;
-use lince_content::lang::{Language, Token as Tr};
 use model::{MIB, Request, Snapshot};
 use std::{
     cell::{Cell, RefCell},
@@ -173,7 +173,6 @@ impl Panel {
                 return;
             }
         };
-        // A save may return after the user has typed more or selected another contact.
         let sent: [String; 7] = std::array::from_fn(|i| self.inputs[i].value(w));
         let selected = self.selected.borrow().clone();
         let trust = self.trust.borrow().clone();
@@ -219,10 +218,11 @@ impl Panel {
                             input.set(w, &value);
                         }
                     }
-                    // A practice panel's settings belong to its own Cell. A delayed refresh
-                    // also must not reverse a language change applied since this run began.
-                    if primary && w.items.contains_key(&panel.item) && w.cell_source(panel.item).is_none()
-                        && (matches!(&request, Request::Language { .. }) || w.language() == issued_language)
+                    if primary
+                        && w.items.contains_key(&panel.item)
+                        && w.cell_source(panel.item).is_none()
+                        && (matches!(&request, Request::Language { .. })
+                            || w.language() == issued_language)
                         && let Some(language) = Language::from_tag(&snapshot.language)
                     {
                         w.set_language(language);
@@ -271,20 +271,36 @@ impl Panel {
         let selected = Language::from_tag(&snapshot.language);
         let row = crate::parts::row(w, body);
         for lang in Language::ALL {
-            let label = if selected == Some(lang) { format!("✓ {}", lang.name()) } else { lang.name().to_owned() };
+            let label = if selected == Some(lang) {
+                format!("✓ {}", lang.name())
+            } else {
+                lang.name().to_owned()
+            };
             self.button(w, row, &label, move |_, _| {
                 Ok(Request::Language {
                     tag: lang.tag().into(),
                 })
             });
         }
-        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::IthkuilFallback));
+        look::paragraph(
+            w,
+            body,
+            crate::parts::CAPTION,
+            look::INK,
+            look::tr(Tr::IthkuilFallback),
+        );
     }
 
     fn discovery(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
         look::paragraph(w, body, look::BODY, look::INK, look::tr(Tr::DiscoveryHelp));
         self.button(w, body, look::tr(Tr::FindLan), |_, _| Ok(Request::FindLan));
-        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::LanDuration));
+        look::paragraph(
+            w,
+            body,
+            crate::parts::CAPTION,
+            look::INK,
+            look::tr(Tr::LanDuration),
+        );
         let captions = [
             Tr::AdvertiseLan,
             Tr::InternetReachability,
@@ -323,7 +339,11 @@ impl Panel {
                 relays: s.field(Field::Relays).value(w),
             })
         });
-        look::paragraph(w, body, crate::parts::CAPTION, look::INK,
+        look::paragraph(
+            w,
+            body,
+            crate::parts::CAPTION,
+            look::INK,
             look::tr(Tr::DiscoveryRestartHelp),
         );
         self.field(Field::Port).show(w, body, Tr::PeerPort, 5);
@@ -374,7 +394,11 @@ impl Panel {
             look::label(w, body, look::BODY, look::INK, look::tr(Tr::NoContacts));
             return;
         }
-        look::paragraph(w, body, crate::parts::CAPTION, look::INK,
+        look::paragraph(
+            w,
+            body,
+            crate::parts::CAPTION,
+            look::INK,
             look::tr(Tr::SelectContactHelp),
         );
         const PER_PAGE: usize = 20;
@@ -395,7 +419,11 @@ impl Panel {
                     });
                 }
             }
-            look::label(w, row, crate::parts::CAPTION, look::INK,
+            look::label(
+                w,
+                row,
+                crate::parts::CAPTION,
+                look::INK,
                 &format!("{} / {}", current + 1, last + 1),
             );
         }
@@ -455,10 +483,8 @@ impl Panel {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let panel = self.clone();
         Rc::new(move |w, _, root| {
-            // The panel as it was: the title, the pages' row and the status stay; the page scrolls.
             let frame = crate::parts::sand_frame(w, root, look::tr(Tr::Configuration));
             let row = crate::parts::row(w, frame);
-            // "Refresh" also reconnects this Cell if its connection stopped (its old tip).
             for (page, tr) in [
                 (Page::Cell, Tr::Cell),
                 (Page::Discovery, Tr::Discovery),
@@ -473,17 +499,41 @@ impl Panel {
             panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             if w.ext::<lince_component_hosts::MapSettings>().is_some() {
                 let sig = panel.page;
-                crate::parts::button(w, row, "Map Settings", false, move |w| w.set(sig, Page::Map));
+                crate::parts::button(w, row, "Map Settings", false, move |w| {
+                    w.set(sig, Page::Map)
+                });
             }
             if w.ext::<lince_component_hosts::FioteAppearance>().is_some() {
                 let sig = panel.page;
-                crate::parts::button(w, row, "Fiote appearance", false, move |w| w.set(sig, Page::Fiote));
+                crate::parts::button(w, row, "Fiote appearance", false, move |w| {
+                    w.set(sig, Page::Fiote)
+                });
             }
             let status = panel.status;
-            // The status line, 12 px as before.
-            let n = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(12.0, look::INK), move |w| w.get(status));
-            let body = w.node(frame, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).scroll_y().gap(8.0), Visual::NONE);
-            w.semantics(n, lince_content::rows::Semantics { role: lince_content::rows::Role::Label, name: Some(look::tr(Tr::Configuration).into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            let n = w.bound_label(
+                frame,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(12.0, look::INK),
+                move |w| w.get(status),
+            );
+            let body = w.node(
+                frame,
+                NodeKind::Scroll,
+                look::column_layout()
+                    .h(Sizing::Fill(1.0))
+                    .scroll_y()
+                    .gap(8.0),
+                Visual::NONE,
+            );
+            w.semantics(
+                n,
+                lince_content::rows::Semantics {
+                    role: lince_content::rows::Role::Label,
+                    name: Some(look::tr(Tr::Configuration).into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
+            );
             let this = panel.clone();
             w.effect(move |w| {
                 let page = w.get(this.page);
@@ -502,7 +552,6 @@ impl Panel {
                     }
                 });
             });
-            // Nested components keep their own drafts and subscriptions when the Cell status redraws.
             let page = panel.page;
             w.effect(move |w| match w.get(page) {
                 Page::Map => {

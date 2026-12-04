@@ -1,7 +1,10 @@
 //! Helpers shared by the integration tests.
 #![allow(dead_code, reason = "each test file uses a different subset")]
 
-use lince_dynamics::{AreaSpec, BodySpec, DynContentEvent, DynEvent, Outbox, Pose, Row, World, WorldCmd, WorldSettings};
+use lince_dynamics::{
+    AreaSpec, BodySpec, DynContentEvent, DynEvent, Outbox, Pose, Row, World, WorldCmd,
+    WorldSettings,
+};
 
 pub fn world() -> World {
     World::new(1, WorldSettings::default())
@@ -18,7 +21,13 @@ pub fn add(w: &mut World, row: Row, spec: BodySpec) {
 
 pub fn area(w: &mut World, id: u32, spec: AreaSpec) {
     let mut out = Outbox::default();
-    w.apply(WorldCmd::SetArea { area: id, spec: Box::new(spec) }, &mut out);
+    w.apply(
+        WorldCmd::SetArea {
+            area: id,
+            spec: Box::new(spec),
+        },
+        &mut out,
+    );
 }
 
 pub fn apply(w: &mut World, cmd: WorldCmd) -> Outbox {
@@ -56,15 +65,39 @@ pub fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 pub fn hold(w: &mut World, row: Row, x: f64, y: f64) -> Outbox {
-    apply(w, WorldCmd::Hold { row, target: Pose::flat(x, y) })
+    apply(
+        w,
+        WorldCmd::Hold {
+            row,
+            target: Pose::flat(x, y),
+        },
+    )
 }
 
 pub fn area_changes(out: &Outbox) -> Vec<&lince_dynamics::AreaChange> {
-    out.stage.iter().filter_map(|e| if let DynEvent::Area(c) = e { Some(c) } else { None }).collect()
+    out.stage
+        .iter()
+        .filter_map(|e| {
+            if let DynEvent::Area(c) = e {
+                Some(c)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 pub fn writes(out: &Outbox) -> Vec<&lince_dynamics::Change> {
-    out.content.iter().filter_map(|e| if let DynContentEvent::Write { change, .. } = e { Some(change) } else { None }).collect()
+    out.content
+        .iter()
+        .filter_map(|e| {
+            if let DynContentEvent::Write { change, .. } = e {
+                Some(change)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// Do two cards' boxes (half-sizes `h`) overlap by more than `slop`?

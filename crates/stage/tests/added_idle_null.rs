@@ -38,7 +38,13 @@ impl StageExtension<NullHost> for Adder {
                 break;
             }
             for _ in 0..n {
-                if let Some(item) = stage.add_item(self.ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored) {
+                if let Some(item) = stage.add_item(
+                    self.ws,
+                    Pose::flat(0.0, 0.0),
+                    [100.0, 50.0, 0.0],
+                    0xFF20_2020,
+                    Authority::Authored,
+                ) {
                     let _ = self.added.send(item);
                 }
             }
@@ -59,10 +65,20 @@ fn an_item_added_at_rest_is_demanded() {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
-        ((), Adder { rx, ws, added: added_tx })
+        (
+            (),
+            Adder {
+                rx,
+                ws,
+                added: added_tx,
+            },
+        )
     })
     .expect("stage");
-    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "the Stage went idle");
+    assert!(
+        stage.settle(Duration::from_millis(30), PATIENCE),
+        "the Stage went idle"
+    );
     while content.ui_rx.recv().is_some() {}
 
     tx.write_all(&[1]).expect("the request is sent");
@@ -73,7 +89,10 @@ fn an_item_added_at_rest_is_demanded() {
             Some(UiEvent::Demand { item: i, level, .. }) if i == item => break level,
             Some(_) => {}
             None => {
-                assert!(Instant::now() < deadline, "the item added at rest was demanded");
+                assert!(
+                    Instant::now() < deadline,
+                    "the item added at rest was demanded"
+                );
                 std::thread::sleep(Duration::from_millis(1));
             }
         }

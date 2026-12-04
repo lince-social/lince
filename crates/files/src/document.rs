@@ -12,14 +12,14 @@
 //! The file is reached through a grant (`05u` #40): chosen in the interface's picker, or a place
 //! the file explorer opened.
 
-use crate::runs::{doc, DocInfo, DocLayout, FilesRun};
+use crate::runs::{DocInfo, DocLayout, FilesRun, doc};
 use lince_content::bus::MutationId;
 use lince_content::image::ImageFit;
 use lince_content::list::ListDef;
 use lince_content::reactive::{Host, RtExt, Signal};
-use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
-use lince_content::style::{rgba, LayoutStyle, Overflow, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Overflow, Sizing, Visual, rgba};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{Builder, ShellEvent, World};
@@ -46,7 +46,18 @@ const TITLE: f32 = 24.0;
 
 /// A row of the old viewer's controls: wrapping, 6 between controls and 4 between lines.
 fn controls_row(w: &mut World, col: NodeIdx) -> NodeIdx {
-    w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 4.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE)
+    w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(6.0, 4.0)
+            .align(
+                lince_content::style::Align::Start,
+                lince_content::style::Align::Centre,
+            ),
+        Visual::NONE,
+    )
 }
 const WELCOME: &str = "Open a PDF or EPUB. Your place is saved with the workspace.";
 
@@ -71,7 +82,11 @@ pub struct DocumentDef {
 
 impl Default for DocumentDef {
     fn default() -> Self {
-        DocumentDef { source: Arc::from(""), places: Vec::new(), zoom: 1.0 }
+        DocumentDef {
+            source: Arc::from(""),
+            places: Vec::new(),
+            zoom: 1.0,
+        }
     }
 }
 
@@ -105,12 +120,18 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("document::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("document::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
 fn place_of(places: &[(Arc<str>, Place)], source: &str) -> Place {
-    places.iter().find(|(s, _)| &**s == source).map(|(_, p)| *p).unwrap_or_default()
+    places
+        .iter()
+        .find(|(s, _)| &**s == source)
+        .map(|(_, p)| *p)
+        .unwrap_or_default()
 }
 
 /// Remembers `place` for `source`, newest last; past [`MAX_PLACES`] the oldest goes.
@@ -125,7 +146,14 @@ fn remember(places: &mut Vec<(Arc<str>, Place)>, source: &Arc<str>, place: Place
 impl Store {
     fn kept(&self, w: &mut World, item: ItemId, def: &DocumentDef) -> Rc<Kept> {
         let k = self.kept.get_or_make(w, item, |w| {
-            let places: Vec<(Arc<str>, Place)> = def.places.iter().rev().take(MAX_PLACES).rev().cloned().collect();
+            let places: Vec<(Arc<str>, Place)> = def
+                .places
+                .iter()
+                .rev()
+                .take(MAX_PLACES)
+                .rev()
+                .cloned()
+                .collect();
             let at = place_of(&places, &def.source);
             Kept {
                 item,
@@ -133,20 +161,31 @@ impl Store {
                 places: RefCell::new(places),
                 section: w.signal(at.section),
                 pages: w.signal(at.pages),
-                zoom: w.signal(if def.zoom.is_finite() { def.zoom.clamp(ZOOM[0], ZOOM[1]) } else { 1.0 }),
+                zoom: w.signal(if def.zoom.is_finite() {
+                    def.zoom.clamp(ZOOM[0], ZOOM[1])
+                } else {
+                    1.0
+                }),
                 info: w.signal(None),
                 layout: w.signal(None),
                 geometry: w.signal(None),
-                status: w.signal(Arc::from(if def.source.is_empty() { WELCOME } else { "Opening document…" })),
+                status: w.signal(Arc::from(if def.source.is_empty() {
+                    WELCOME
+                } else {
+                    "Opening document…"
+                })),
                 info_run: Cell::new(None),
                 layout_run: Cell::new(None),
                 start: Cell::new(at.strip),
                 list: Cell::new(NIL),
-                address: RefCell::new(if def.source.starts_with("http") { def.source.clone() } else { Arc::from("") }),
+                address: RefCell::new(if def.source.starts_with("http") {
+                    def.source.clone()
+                } else {
+                    Arc::from("")
+                }),
                 hooked: Cell::new(false),
             }
         });
-        // The picker's answer is heard whether or not the viewer has rows when it comes.
         if !k.hooked.replace(true) {
             let k2 = k.clone();
             self.kept.within(w, item, |w| {
@@ -156,7 +195,11 @@ impl Store {
                             open(w, &k2, Arc::from(&*g.source));
                         }
                     }
-                    ShellEvent::FileRefused { item, reason } if *item == k2.item && &**reason != lince_content::files::CANCELLED => w.set(k2.status, Arc::from(&**reason)),
+                    ShellEvent::FileRefused { item, reason }
+                        if *item == k2.item && &**reason != lince_content::files::CANCELLED =>
+                    {
+                        w.set(k2.status, Arc::from(&**reason))
+                    }
                     _ => {}
                 }));
             });
@@ -167,8 +210,12 @@ impl Store {
     /// The strip at the top of the view, from the strips the list holds: those of the view and
     /// one view around it.
     fn strip(w: &World, k: &Kept) -> u32 {
-        let Some(l) = w.lists.get(&k.list.get()) else { return k.start.get() };
-        let (Some(first), n) = (l.rows.keys().min().copied(), l.rows.len() as u32) else { return k.start.get() };
+        let Some(l) = w.lists.get(&k.list.get()) else {
+            return k.start.get();
+        };
+        let (Some(first), n) = (l.rows.keys().min().copied(), l.rows.len() as u32) else {
+            return k.start.get();
+        };
         first + n / 3
     }
 
@@ -178,9 +225,21 @@ impl Store {
         let source = w.peek(k.source)?;
         let mut places = k.places.borrow().clone();
         if !source.is_empty() {
-            remember(&mut places, &source, Place { section: w.peek(k.section)?, strip: Store::strip(w, &k), pages: w.peek(k.pages)? });
+            remember(
+                &mut places,
+                &source,
+                Place {
+                    section: w.peek(k.section)?,
+                    strip: Store::strip(w, &k),
+                    pages: w.peek(k.pages)?,
+                },
+            );
         }
-        Some(DocumentDef { source, places, zoom: w.peek(k.zoom)? })
+        Some(DocumentDef {
+            source,
+            places,
+            zoom: w.peek(k.zoom)?,
+        })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -202,7 +261,11 @@ fn end_runs(w: &mut World, k: &Kept) {
 fn open(w: &mut World, k: &Kept, source: Arc<str>) {
     let before = w.peek(k.source).unwrap_or_default();
     if !before.is_empty() {
-        let place = Place { section: w.peek(k.section).unwrap_or(0), strip: Store::strip(w, k), pages: w.peek(k.pages).unwrap_or(false) };
+        let place = Place {
+            section: w.peek(k.section).unwrap_or(0),
+            strip: Store::strip(w, k),
+            pages: w.peek(k.pages).unwrap_or(false),
+        };
         remember(&mut k.places.borrow_mut(), &before, place);
     }
     end_runs(w, k);
@@ -223,7 +286,6 @@ fn go(w: &mut World, k: &Kept, section: u32, at_end: bool) {
     w.set(k.status, Arc::from(""));
     w.set(k.layout, None);
     w.set(k.section, section);
-    // The tutorial's name for it (`World::report_operation`).
     w.report_operation(k.item, "turn a document page");
 }
 
@@ -231,8 +293,15 @@ fn go(w: &mut World, k: &Kept, section: u32, at_end: bool) {
 /// width times the zoom — in page mode, the width at which a whole page fits the view — and is
 /// rendered half again as fine; an EPUB fills the view's width and is laid out narrower as the
 /// zoom grows, so its text grows.
-pub fn widths(pdf: bool, pages: bool, zoom: f32, view: [f32; 2], aspect: Option<f32>) -> (f32, u32) {
-    let fit = |w: f32| ((w.max(1.0) as u32).div_ceil(32) * 32).clamp(doc::MIN_WIDTH, doc::MAX_WIDTH);
+pub fn widths(
+    pdf: bool,
+    pages: bool,
+    zoom: f32,
+    view: [f32; 2],
+    aspect: Option<f32>,
+) -> (f32, u32) {
+    let fit =
+        |w: f32| ((w.max(1.0) as u32).div_ceil(32) * 32).clamp(doc::MIN_WIDTH, doc::MAX_WIDTH);
     if !pdf {
         return (view[0], fit(view[0] / zoom));
     }
@@ -248,38 +317,85 @@ pub fn document(store: Rc<Store>, def: DocumentDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.kept(w, item, &def);
         follow(w, &k);
-        // The old Castle: the panel's colour, square corners, padding 12, 8 between its parts, and
-        // a 24 px title.
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PADDING).gap(8.0).clip(), look::castle_visual());
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(PADDING)
+                .gap(8.0)
+                .clip(),
+            look::castle_visual(),
+        );
         look::block_input(w, col);
-        let title = w.label(col, LayoutStyle::default(), look::text(TITLE, look::INK), "Document Viewer Castle");
-        w.semantics(title, Semantics { role: Role::Label, name: Some("Document Viewer Castle".into()), ..Default::default() });
+        let title = w.label(
+            col,
+            LayoutStyle::default(),
+            look::text(TITLE, look::INK),
+            "Document Viewer Castle",
+        );
+        w.semantics(
+            title,
+            Semantics {
+                role: Role::Label,
+                name: Some("Document Viewer Castle".into()),
+                ..Default::default()
+            },
+        );
         controls(w, col, &k);
         let k1 = k.clone();
         look::status(w, col, "Document status", move |w| {
-            // What went wrong, or what is under way; else where the reader is.
             let said = w.get(k1.status);
             match w.get(k1.info) {
                 Some(info) if said.is_empty() => {
                     let n = w.get(k1.section) + 1;
-                    format!("{} · {} {n} of {}", info.title, if info.pdf { "page" } else { "chapter" }, info.sections).into()
+                    format!(
+                        "{} · {} {n} of {}",
+                        info.title,
+                        if info.pdf { "page" } else { "chapter" },
+                        info.sections
+                    )
+                    .into()
                 }
                 _ => said,
             }
         });
-        // The page: a box that scrolls sideways when the zoom makes the page wider than the view.
-        let host = w.node(col, NodeKind::Scroll, LayoutStyle { overflow: [Overflow::Scroll, Overflow::Clip], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) }, Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
+        let host = w.node(
+            col,
+            NodeKind::Scroll,
+            LayoutStyle {
+                overflow: [Overflow::Scroll, Overflow::Clip],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+            },
+            Visual {
+                fill: rgba(255, 255, 255, 255),
+                ..Visual::NONE
+            },
+        );
         let k2 = k.clone();
         w.effect(move |w| {
-            let (source, section, layout, geometry) = (w.get(k2.source), w.get(k2.section), w.get(k2.layout), w.get(k2.geometry));
-            let (Some(layout), Some((width, render))) = (layout, geometry) else { return };
-            if source.is_empty() || layout.section != section || layout.width != render || layout.height == 0 {
+            let (source, section, layout, geometry) = (
+                w.get(k2.source),
+                w.get(k2.section),
+                w.get(k2.layout),
+                w.get(k2.geometry),
+            );
+            let (Some(layout), Some((width, render))) = (layout, geometry) else {
+                return;
+            };
+            if source.is_empty()
+                || layout.section != section
+                || layout.width != render
+                || layout.height == 0
+            {
                 return;
             }
             let k = k2.clone();
             w.untrack(|w| page(w, host, &k, &source, layout, width));
         });
-        // Released: the place stays where the reader was, and nothing is asked until it shows again.
         let k3 = k.clone();
         w.on_cleanup(move |w| {
             k3.start.set(Store::strip(w, &k3));
@@ -303,7 +419,14 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
             if k.info_run.get().is_some() {
                 return;
             }
-            let id = w.run(Some(k.item), None, &FilesRun::DocInfo { source: source.clone() }.spec());
+            let id = w.run(
+                Some(k.item),
+                None,
+                &FilesRun::DocInfo {
+                    source: source.clone(),
+                }
+                .spec(),
+            );
             k.info_run.set(Some(id));
             let k2 = k.clone();
             w.on_run_end(id, move |w, state| {
@@ -312,16 +435,18 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
                 }
                 k2.info_run.set(None);
                 match state {
-                    RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<DocInfo>()) {
-                        Some(info) if info.sections > 0 => {
-                            // A place past the document's end (another file under the same name) is its last section.
-                            let section = w.peek(k2.section).unwrap_or(0).min(info.sections - 1);
-                            w.set(k2.section, section);
-                            w.set(k2.status, Arc::from(""));
-                            w.set(k2.info, Some(info.clone()));
+                    RunState::Done(reply) => {
+                        match reply.as_ref().and_then(|r| r.get::<DocInfo>()) {
+                            Some(info) if info.sections > 0 => {
+                                let section =
+                                    w.peek(k2.section).unwrap_or(0).min(info.sections - 1);
+                                w.set(k2.section, section);
+                                w.set(k2.status, Arc::from(""));
+                                w.set(k2.info, Some(info.clone()));
+                            }
+                            _ => w.set(k2.status, Arc::from("This document has no pages")),
                         }
-                        _ => w.set(k2.status, Arc::from("This document has no pages")),
-                    },
+                    }
                     RunState::Failed(why) => w.set(k2.status, why.clone()),
                     _ => {}
                 }
@@ -331,38 +456,63 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
     });
     let k2 = k.clone();
     w.effect(move |w| {
-        let (source, info, section, zoom, pages, layout) = (w.get(k2.source), w.get(k2.info), w.get(k2.section), w.get(k2.zoom), w.get(k2.pages), w.get(k2.layout));
+        let (source, info, section, zoom, pages, layout) = (
+            w.get(k2.source),
+            w.get(k2.info),
+            w.get(k2.section),
+            w.get(k2.zoom),
+            w.get(k2.pages),
+            w.get(k2.layout),
+        );
         let Some(info) = info else { return };
         let size = w.item_size(k2.item);
         let view = [size[0] - 2.0 * PADDING, size[1] - ABOVE];
         if view[0] < 128.0 || view[1] < 64.0 {
             return;
         }
-        let aspect = layout.filter(|l| l.section == section && l.height > 0).map(|l| l.width as f32 / l.height as f32);
+        let aspect = layout
+            .filter(|l| l.section == section && l.height > 0)
+            .map(|l| l.width as f32 / l.height as f32);
         let (width, render) = widths(info.pdf, pages, zoom, view, aspect);
         let k = k2.clone();
         w.untrack(|w| {
             w.set(k.geometry, Some((width, render)));
-            if layout.is_some_and(|l| l.section == section && l.width == render) || k.layout_run.get().is_some_and(|(_, s, r)| s == section && r == render) {
+            if layout.is_some_and(|l| l.section == section && l.width == render)
+                || k.layout_run
+                    .get()
+                    .is_some_and(|(_, s, r)| s == section && r == render)
+            {
                 return;
             }
             if let Some((old, ..)) = k.layout_run.take() {
                 w.forget_run(old);
             }
-            let id = w.run(Some(k.item), None, &FilesRun::DocLayout { source: source.clone(), section, width: render }.spec());
+            let id = w.run(
+                Some(k.item),
+                None,
+                &FilesRun::DocLayout {
+                    source: source.clone(),
+                    section,
+                    width: render,
+                }
+                .spec(),
+            );
             k.layout_run.set(Some((id, section, render)));
             let k3 = k.clone();
             w.on_run_end(id, move |w, state| {
-                if k3.layout_run.get().map(|r| r.0) != Some(id) || !w.rt_ref().signal_alive(k3.status.id) {
+                if k3.layout_run.get().map(|r| r.0) != Some(id)
+                    || !w.rt_ref().signal_alive(k3.status.id)
+                {
                     return;
                 }
                 k3.layout_run.set(None);
                 match state {
-                    RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<DocLayout>()) {
-                        Some(layout) => w.set(k3.layout, Some(*layout)),
-                        None => w.set(k3.status, Arc::from("This page could not be laid out")),
-                    },
-                    // Said once: nothing asks again until the section, the zoom or the view changes.
+                    RunState::Done(reply) => {
+                        match reply.as_ref().and_then(|r| r.get::<DocLayout>()) {
+                            Some(layout) => w.set(k3.layout, Some(*layout)),
+                            None => w.set(k3.status, Arc::from("This page could not be laid out")),
+                        }
+                    }
                     RunState::Failed(why) => w.set(k3.status, why.clone()),
                     _ => {}
                 }
@@ -374,11 +524,21 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
 
 /// The controls (DV2–DV9).
 fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    // The address on a line of its own, its buttons under it (the old row wrapped them there; the
-    // gap between the lines is the old row's 4).
-    let lines = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let lines = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
     let initial = k.address.borrow().clone();
-    let address = look::input(w, lines, LayoutStyle::default().w(Sizing::Fill(1.0)), "PDF or EPUB address", &initial, MAX_ADDRESS_CHARS);
+    let address = look::input(
+        w,
+        lines,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        "PDF or EPUB address",
+        &initial,
+        MAX_ADDRESS_CHARS,
+    );
     let row = controls_row(w, lines);
     let k1 = k.clone();
     w.effect(move |w| {
@@ -388,11 +548,13 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let k2 = k.clone();
     let open_address = move |w: &mut World| {
         let text = k2.address.borrow().trim().to_string();
-        // A file is chosen in the picker; the field takes an address the backend fetches.
         if text.starts_with("https://") || text.starts_with("http://") {
             open(w, &k2, text.into());
         } else {
-            w.set(k2.status, Arc::from("Type an https address, or choose a file with Browse…"));
+            w.set(
+                k2.status,
+                Arc::from("Type an https address, or choose a file with Browse…"),
+            );
         }
     };
     let submit = open_address.clone();
@@ -400,32 +562,48 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     look::button(w, row, look::tr(look::Tr::Open), open_address);
     let k3 = k.clone();
     look::button(w, row, "Browse…", move |w| {
-        // Reading only; kept across restarts when the viewer is pinned.
         w.pick_file(k3.item, FileMode::Read, FileScope::File, true);
     });
     let k4 = k.clone();
-    look::button(w, row, "Keep offline", move |w| w.set(k4.status, Arc::from("Keeping a document offline is not available yet")));
+    look::button(w, row, "Keep offline", move |w| {
+        w.set(
+            k4.status,
+            Arc::from("Keeping a document offline is not available yet"),
+        )
+    });
     let bar = controls_row(w, col);
     for (name, forward) in [("Previous", false), ("Next", true)] {
         let k = k.clone();
         look::button(w, bar, look::tr_text(name), move |w| {
-            let Some(info) = w.peek(k.info).flatten() else { return };
+            let Some(info) = w.peek(k.info).flatten() else {
+                return;
+            };
             let section = w.peek(k.section).unwrap_or(0);
             if forward && section + 1 < info.sections {
                 go(w, &k, section + 1, false);
             } else if !forward && section > 0 {
-                // Back into a fitted page at its end, as a book is leafed backwards.
                 let pages = w.peek(k.pages).unwrap_or(false);
                 go(w, &k, section - 1, pages);
             }
         });
     }
     let (k5, k6) = (k.clone(), k.clone());
-    look::toggle(w, bar, move |w| if w.get(k5.pages) { "Page mode".into() } else { "Scroll mode".into() }, move |w| {
-        let pages = w.peek(k6.pages).unwrap_or(false);
-        k6.start.set(Store::strip(w, &k6));
-        w.set(k6.pages, !pages);
-    });
+    look::toggle(
+        w,
+        bar,
+        move |w| {
+            if w.get(k5.pages) {
+                "Page mode".into()
+            } else {
+                "Scroll mode".into()
+            }
+        },
+        move |w| {
+            let pages = w.peek(k6.pages).unwrap_or(false);
+            k6.start.set(Store::strip(w, &k6));
+            w.set(k6.pages, !pages);
+        },
+    );
     for (name, label, step) in [("Zoom out", "−", -ZOOM_STEP), ("Zoom in", "+", ZOOM_STEP)] {
         let k = k.clone();
         let b = look::button(w, bar, label, move |w| {
@@ -433,12 +611,25 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
             k.start.set(Store::strip(w, &k));
             w.set(k.zoom, zoom);
         });
-        w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                name: Some(name.into()),
+                ..Default::default()
+            },
+        );
     }
     let nav = controls_row(w, col);
     look::label(w, nav, SMALL, look::INK, "PDF page / EPUB chapter");
-    let number = look::input(w, nav, LayoutStyle::default().w(Sizing::Fixed(65.0)), "Page or chapter number", "1", 6);
-    // The field names the section shown (DV9).
+    let number = look::input(
+        w,
+        nav,
+        LayoutStyle::default().w(Sizing::Fixed(65.0)),
+        "Page or chapter number",
+        "1",
+        6,
+    );
     let k7 = k.clone();
     w.effect(move |w| {
         let n = w.get(k7.section) + 1;
@@ -446,7 +637,9 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     });
     let k8 = k.clone();
     let go_to = move |w: &mut World| {
-        let Some(info) = w.peek(k8.info).flatten() else { return };
+        let Some(info) = w.peek(k8.info).flatten() else {
+            return;
+        };
         if let Ok(n) = look::field_text(w, number).parse::<u32>()
             && (1..=info.sections).contains(&n)
         {
@@ -459,31 +652,93 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
 
 /// The section as a list of strips (DV12): `width` px wide on the screen, each strip a picture
 /// fetched when it shows.
-fn page(w: &mut World, host: NodeIdx, k: &Rc<Kept>, source: &Arc<str>, layout: DocLayout, width: f32) {
+fn page(
+    w: &mut World,
+    host: NodeIdx,
+    k: &Rc<Kept>,
+    source: &Arc<str>,
+    layout: DocLayout,
+    width: f32,
+) {
     let scale = width / layout.width as f32;
     let count = layout.height.div_ceil(doc::TILE_HEIGHT);
-    // A strip's rows in the section, and its height on the screen: its own pitch, the last one
-    // what is left.
-    let pitch = move |i: u32| (layout.height - (i * doc::TILE_HEIGHT).min(layout.height)).min(doc::TILE_HEIGHT) as f32 * scale;
-    let drawn = move |i: u32| (layout.height - (i * doc::TILE_HEIGHT).min(layout.height)).min(doc::TILE_HEIGHT + doc::TILE_OVERLAP) as f32 * scale;
+    let pitch = move |i: u32| {
+        (layout.height - (i * doc::TILE_HEIGHT).min(layout.height)).min(doc::TILE_HEIGHT) as f32
+            * scale
+    };
+    let drawn = move |i: u32| {
+        (layout.height - (i * doc::TILE_HEIGHT).min(layout.height))
+            .min(doc::TILE_HEIGHT + doc::TILE_OVERLAP) as f32
+            * scale
+    };
     let (source, section, render) = (source.clone(), layout.section, layout.width);
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-        // The strip overlaps the next by two rows of pixels, which its own row cuts off.
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(pitch(0))).clip(), Visual::NONE);
-        let source = source.clone();
-        w.effect(move |w| {
-            let i = w.get(index);
-            w.untrack(|w| {
-                w.set_layout(row, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(pitch(i))).clip());
-                let strip = w.image_source(row, LayoutStyle::default().fixed(width, drawn(i)), Visual::NONE, &doc::tile_source(&source, section, render, i), doc::MAX_TILE_BYTES, ImageFit::Fill);
-                w.semantics(strip, Semantics { role: Role::Image, name: Some(format!("Section {}, part {} of {count}", section + 1, i + 1).into()), ..Default::default() });
+    let build: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(pitch(0)))
+                    .clip(),
+                Visual::NONE,
+            );
+            let source = source.clone();
+            w.effect(move |w| {
+                let i = w.get(index);
+                w.untrack(|w| {
+                    w.set_layout(
+                        row,
+                        LayoutStyle::column()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fixed(pitch(i)))
+                            .clip(),
+                    );
+                    let strip = w.image_source(
+                        row,
+                        LayoutStyle::default().fixed(width, drawn(i)),
+                        Visual::NONE,
+                        &doc::tile_source(&source, section, render, i),
+                        doc::MAX_TILE_BYTES,
+                        ImageFit::Fill,
+                    );
+                    w.semantics(
+                        strip,
+                        Semantics {
+                            role: Role::Image,
+                            name: Some(
+                                format!("Section {}, part {} of {count}", section + 1, i + 1)
+                                    .into(),
+                            ),
+                            ..Default::default()
+                        },
+                    );
+                });
             });
+            row
         });
-        row
-    });
     let estimate = move |i: u32| pitch(i);
-    let list = w.list(host, LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count, row_h: pitch(0), estimate: Some(&estimate) }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Document page".into()), ..Default::default() });
+    let list = w.list(
+        host,
+        LayoutStyle::column()
+            .w(Sizing::Fixed(width))
+            .h(Sizing::Fill(1.0)),
+        Visual::NONE,
+        ListDef {
+            count,
+            row_h: pitch(0),
+            estimate: Some(&estimate),
+        },
+        build,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Document page".into()),
+            ..Default::default()
+        },
+    );
     k.list.set(list);
     let start = k.start.get().min(count.saturating_sub(1));
     if start > 0 {
@@ -492,7 +747,6 @@ fn page(w: &mut World, host: NodeIdx, k: &Rc<Kept>, source: &Arc<str>, layout: D
     let k2 = k.clone();
     w.on_cleanup(move |w| {
         if k2.list.get() == list {
-            // What replaces it (another zoom, another width) starts where this one was.
             k2.start.set(Store::strip(w, &k2));
             k2.list.set(NIL);
         }
@@ -505,15 +759,32 @@ mod tests {
 
     #[test]
     fn a_page_is_drawn_at_the_views_width_and_rendered_finer() {
-        // A PDF in scroll mode: the view's width times the zoom, rendered half again as fine.
-        assert_eq!(widths(true, false, 1.0, [736.0, 600.0], None), (736.0, 1120));
-        assert_eq!(widths(true, false, 2.0, [736.0, 600.0], None), (1472.0, 2048), "never past 2,048");
-        // Page mode: the width at which the whole page fits the view (a page twice as tall as wide).
-        assert_eq!(widths(true, true, 1.0, [736.0, 600.0], Some(0.5)), (300.0, 480));
-        assert_eq!(widths(true, true, 1.0, [736.0, 600.0], None).0, 736.0, "until its shape is known");
-        // An EPUB fills the view and is laid out narrower as the zoom grows.
-        assert_eq!(widths(false, false, 1.0, [736.0, 600.0], None), (736.0, 736));
-        assert_eq!(widths(false, true, 2.0, [736.0, 600.0], Some(0.5)), (736.0, 384));
+        assert_eq!(
+            widths(true, false, 1.0, [736.0, 600.0], None),
+            (736.0, 1120)
+        );
+        assert_eq!(
+            widths(true, false, 2.0, [736.0, 600.0], None),
+            (1472.0, 2048),
+            "never past 2,048"
+        );
+        assert_eq!(
+            widths(true, true, 1.0, [736.0, 600.0], Some(0.5)),
+            (300.0, 480)
+        );
+        assert_eq!(
+            widths(true, true, 1.0, [736.0, 600.0], None).0,
+            736.0,
+            "until its shape is known"
+        );
+        assert_eq!(
+            widths(false, false, 1.0, [736.0, 600.0], None),
+            (736.0, 736)
+        );
+        assert_eq!(
+            widths(false, true, 2.0, [736.0, 600.0], Some(0.5)),
+            (736.0, 384)
+        );
         assert_eq!(widths(false, false, 0.5, [100.0, 600.0], None).1, 224);
     }
 
@@ -521,16 +792,59 @@ mod tests {
     fn each_document_keeps_its_place() {
         let mut places = Vec::new();
         let (a, b): (Arc<str>, Arc<str>) = ("file:a".into(), "file:b".into());
-        remember(&mut places, &a, Place { section: 3, strip: 1, pages: true });
-        remember(&mut places, &b, Place { section: 9, strip: 0, pages: false });
-        remember(&mut places, &a, Place { section: 4, strip: 2, pages: true });
+        remember(
+            &mut places,
+            &a,
+            Place {
+                section: 3,
+                strip: 1,
+                pages: true,
+            },
+        );
+        remember(
+            &mut places,
+            &b,
+            Place {
+                section: 9,
+                strip: 0,
+                pages: false,
+            },
+        );
+        remember(
+            &mut places,
+            &a,
+            Place {
+                section: 4,
+                strip: 2,
+                pages: true,
+            },
+        );
         assert_eq!(places.len(), 2, "one place a document");
-        assert_eq!(place_of(&places, "file:a"), Place { section: 4, strip: 2, pages: true });
-        assert_eq!(place_of(&places, "file:c"), Place::default(), "a new document starts at its first page");
+        assert_eq!(
+            place_of(&places, "file:a"),
+            Place {
+                section: 4,
+                strip: 2,
+                pages: true
+            }
+        );
+        assert_eq!(
+            place_of(&places, "file:c"),
+            Place::default(),
+            "a new document starts at its first page"
+        );
         for i in 0..MAX_PLACES + 5 {
-            remember(&mut places, &Arc::from(format!("file:{i}")), Place::default());
+            remember(
+                &mut places,
+                &Arc::from(format!("file:{i}")),
+                Place::default(),
+            );
         }
         assert_eq!(places.len(), MAX_PLACES);
-        assert_eq!(place_of(&places, "file:b"), Place::default(), "the oldest went");
+        assert_eq!(
+            place_of(&places, "file:b"),
+            Place::default(),
+            "the oldest went"
+        );
     }
 }

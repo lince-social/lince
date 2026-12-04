@@ -53,12 +53,41 @@ pub struct Mode {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Entry {
-    Session { locked: bool, active: bool },
-    Context { value: Option<Context> },
-    Command { value: Command },
-    Window { surface: u64, title: String, app_id: String, parent: Option<u64> },
-    Workspace { id: u64, name: String, active: bool, output: Option<u64> },
-    Output { id: u64, name: String, position: [i32; 2], size: [u32; 2], scale: f64, rotation: Option<super::mapping::QuarterTurn>, adaptive_sync_requested: bool, adaptive_sync: super::display::AdaptiveSyncStatus, enabled: bool, refresh_mhz: Option<i32>, modes: Vec<Mode> },
+    Session {
+        locked: bool,
+        active: bool,
+    },
+    Context {
+        value: Option<Context>,
+    },
+    Command {
+        value: Command,
+    },
+    Window {
+        surface: u64,
+        title: String,
+        app_id: String,
+        parent: Option<u64>,
+    },
+    Workspace {
+        id: u64,
+        name: String,
+        active: bool,
+        output: Option<u64>,
+    },
+    Output {
+        id: u64,
+        name: String,
+        position: [i32; 2],
+        size: [u32; 2],
+        scale: f64,
+        rotation: Option<super::mapping::QuarterTurn>,
+        adaptive_sync_requested: bool,
+        adaptive_sync: super::display::AdaptiveSyncStatus,
+        enabled: bool,
+        refresh_mhz: Option<i32>,
+        modes: Vec<Mode>,
+    },
 }
 
 impl Entry {
@@ -83,9 +112,17 @@ pub enum Disposition {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Response {
-    Snapshot { revision: u64, next: Option<u32>, entries: Vec<Entry> },
-    Complete { outcome: Disposition },
-    Failed { failure: Failure },
+    Snapshot {
+        revision: u64,
+        next: Option<u32>,
+        entries: Vec<Entry>,
+    },
+    Complete {
+        outcome: Disposition,
+    },
+    Failed {
+        failure: Failure,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -107,8 +144,12 @@ pub struct Context {
 
 impl Context {
     pub fn valid(&self) -> bool {
-        self.owner != 0 && self.workspace != 0 && !self.canvas.is_empty() && self.canvas.len() <= 512
-            && !self.canvas.chars().any(char::is_control) && self.output.is_none_or(|output| output != 0)
+        self.owner != 0
+            && self.workspace != 0
+            && !self.canvas.is_empty()
+            && self.canvas.len() <= 512
+            && !self.canvas.chars().any(char::is_control)
+            && self.output.is_none_or(|output| output != 0)
             && !matches!(self.item, Some(Item::Application { surface: 0, .. }))
     }
 }
@@ -118,7 +159,9 @@ impl Context {
 pub enum Arguments {
     #[default]
     None,
-    Workspace { id: u64 },
+    Workspace {
+        id: u64,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -132,10 +175,19 @@ pub struct Invocation {
 
 impl Invocation {
     pub fn validate(&self) -> Result<(), Failure> {
-        if self.command.is_empty() || self.command.len() > 128
-            || !self.command.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-'))
-            || !self.context.valid() || matches!(self.arguments, Arguments::Workspace { id: 0 })
-        { return Err(Failure::new(Error::InvalidArguments, "Use a registered command and a current published target.")); }
+        if self.command.is_empty()
+            || self.command.len() > 128
+            || !self.command.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-')
+            })
+            || !self.context.valid()
+            || matches!(self.arguments, Arguments::Workspace { id: 0 })
+        {
+            return Err(Failure::new(
+                Error::InvalidArguments,
+                "Use a registered command and a current published target.",
+            ));
+        }
         Ok(())
     }
 }
@@ -165,8 +217,13 @@ impl Failure {
     pub fn new(code: Error, message: impl AsRef<str>) -> Self {
         let message = message.as_ref();
         let mut end = message.len().min(4096);
-        while !message.is_char_boundary(end) { end -= 1; }
-        Self { code, message: message[..end].into() }
+        while !message.is_char_boundary(end) {
+            end -= 1;
+        }
+        Self {
+            code,
+            message: message[..end].into(),
+        }
     }
 }
 

@@ -71,10 +71,15 @@ fn granted_path(grants: &FileGrants, source: &str) -> Option<PathBuf> {
 /// The place of the file at `path` inside one of the chosen folders: the folder's source and the
 /// path under it, with `/` between its parts. The longest folder that holds it wins.
 fn place_in(folders: &[Chosen], path: &Path) -> Option<String> {
-    let (folder, inside) = folders.iter().filter_map(|f| path.strip_prefix(&f.path).ok().map(|inside| (f, inside))).min_by_key(|(_, inside)| inside.components().count())?;
+    let (folder, inside) = folders
+        .iter()
+        .filter_map(|f| path.strip_prefix(&f.path).ok().map(|inside| (f, inside)))
+        .min_by_key(|(_, inside)| inside.components().count())?;
     let mut place = String::from(&*folder.source);
     for part in inside.components() {
-        let std::path::Component::Normal(name) = part else { return None };
+        let std::path::Component::Normal(name) = part else {
+            return None;
+        };
         place.push('/');
         place.push_str(name.to_str()?);
     }
@@ -88,7 +93,11 @@ fn folder_chosen(item: ItemId, path: &str) -> Arc<str> {
 
 /// Installs the listeners; `grants` is set when the backend is open.
 pub fn install(w: &mut World, grants: GrantsSlot) {
-    let carried = Rc::new(Carried { grants, folders: RefCell::default(), asking: RefCell::default() });
+    let carried = Rc::new(Carried {
+        grants,
+        folders: RefCell::default(),
+        asking: RefCell::default(),
+    });
     let root = w.rt.root();
     let open_file = w.rt.event_name(firmware::OPEN_FILE);
     let choose = w.rt.event_name(firmware::CHOOSE_FOLDER);
@@ -97,27 +106,42 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
     let moved = w.rt.event_name(explorer::FILE_MOVED);
     let source_moved = w.rt.event_name(lince_component_hosts::SOURCE_MOVED);
     w.within(root, |w| {
-        // A file named by its path (the explorer's own "open-file" carries an `OpenFile`, which
-        // `files.rs` places): opened through the grant of the folder chosen for a castle.
         let c = carried.clone();
         w.listen(open_file, move |w, msg| {
-            let Some(path) = msg.payload.downcast_ref::<Arc<str>>() else { return };
+            let Some(path) = msg.payload.downcast_ref::<Arc<str>>() else {
+                return;
+            };
             let place = place_in(&c.folders.borrow(), Path::new(&**path));
             match place {
                 Some(place) => {
                     let name: Arc<str> = lince_files::runs::place::name_of(&place).into();
-                    w.emit(root, open_file, Rc::new(OpenFile { place: Arc::from(place), name }));
+                    w.emit(
+                        root,
+                        open_file,
+                        Rc::new(OpenFile {
+                            place: Arc::from(place),
+                            name,
+                        }),
+                    );
                 }
                 None => w.notices.push(Arc::from(CHOOSE_FIRST)),
             }
         });
-        // The picker's folder mode, for the castle that asks: reading and writing, since the
-        // setup creates the starter project there.
         let c = carried.clone();
         w.listen(choose, move |w, msg| {
-            let Some(item) = msg.payload.downcast_ref::<u64>().and_then(|i| ItemId::try_from(*i).ok()) else { return };
-            c.folders.borrow_mut().retain(|f| w.items.contains_key(&f.item));
-            if w.pick_file(item, FileMode::ReadWrite, FileScope::Folder, false).is_none() {
+            let Some(item) = msg
+                .payload
+                .downcast_ref::<u64>()
+                .and_then(|i| ItemId::try_from(*i).ok())
+            else {
+                return;
+            };
+            c.folders
+                .borrow_mut()
+                .retain(|f| w.items.contains_key(&f.item));
+            if w.pick_file(item, FileMode::ReadWrite, FileScope::Folder, false)
+                .is_none()
+            {
                 return w.notices.push(Arc::from(lince_content::files::NO_PICKER));
             }
             let mut asking = c.asking.borrow_mut();
@@ -125,30 +149,49 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
                 asking.push(item);
             }
         });
-        // Boards' assertion view lists its own Protein, not one of a subscription the castle can
-        // issue again: it takes the query here, and its settings save it.
         w.listen(ran, |w, msg| {
-            let Some(run) = msg.payload.downcast_ref::<protein::QueryRun>() else { return };
+            let Some(run) = msg.payload.downcast_ref::<protein::QueryRun>() else {
+                return;
+            };
             if let Some(b) = w.ext::<crate::boards::Installed>() {
-                b.boards.set_assertion_query(w, run.owner, run.query.clone());
+                b.boards
+                    .set_assertion_query(w, run.owner, run.query.clone());
             }
         });
         w.listen(moved, move |w, msg| {
             if let Some(m) = msg.payload.downcast_ref::<Moved>() {
-                w.emit(root, source_moved, Rc::new(lince_component_hosts::SourceMoved { from: m.from.clone(), to: m.to.clone() }));
+                w.emit(
+                    root,
+                    source_moved,
+                    Rc::new(lince_component_hosts::SourceMoved {
+                        from: m.from.clone(),
+                        to: m.to.clone(),
+                    }),
+                );
             }
         });
-        // The picker's answer for a castle that asked for its folder.
         let c = carried.clone();
         w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::FileGranted { item, grants } if c.answered(*item) => {
-                let Some(grant) = grants.iter().find(|g| g.scope == FileScope::Folder) else { return };
-                let Some(table) = c.grants.get() else { return w.notices.push(Arc::from(NOT_READY)) };
-                let Some(path) = granted_path(table, &grant.source) else { return };
-                let Some(text) = path.to_str().map(str::to_owned) else { return w.notices.push(Arc::from(NOT_TEXT)) };
+                let Some(grant) = grants.iter().find(|g| g.scope == FileScope::Folder) else {
+                    return;
+                };
+                let Some(table) = c.grants.get() else {
+                    return w.notices.push(Arc::from(NOT_READY));
+                };
+                let Some(path) = granted_path(table, &grant.source) else {
+                    return;
+                };
+                let Some(text) = path.to_str().map(str::to_owned) else {
+                    return w.notices.push(Arc::from(NOT_TEXT));
+                };
                 let mut folders = c.folders.borrow_mut();
                 folders.retain(|f| f.item != *item);
-                folders.push(Chosen { item: *item, source: Arc::from(&*grant.source), path });
+                folders.push(Chosen {
+                    item: *item,
+                    source: Arc::from(&*grant.source),
+                    path,
+                });
                 drop(folders);
                 w.emit(root, chosen, Rc::new(folder_chosen(*item, &text)));
             }
@@ -167,25 +210,47 @@ mod tests {
     use super::*;
 
     fn chosen(item: ItemId, source: &str, path: &str) -> Chosen {
-        Chosen { item, source: Arc::from(source), path: PathBuf::from(path) }
+        Chosen {
+            item,
+            source: Arc::from(source),
+            path: PathBuf::from(path),
+        }
     }
 
     #[test]
     fn a_path_opens_through_the_folder_chosen_that_holds_it() {
-        let folders = [chosen(1, "file:aa", "/home/u/fw"), chosen(2, "file:bb", "/home/u/fw/nested")];
-        assert_eq!(place_in(&folders, Path::new("/home/u/fw/main/main.c")).as_deref(), Some("file:aa/main/main.c"));
-        // The folder nearest the file is the one whose grant names it.
-        assert_eq!(place_in(&folders, Path::new("/home/u/fw/nested/resources.json")).as_deref(), Some("file:bb/resources.json"));
-        // The folder itself is its grant's source.
-        assert_eq!(place_in(&folders, Path::new("/home/u/fw")).as_deref(), Some("file:aa"));
+        let folders = [
+            chosen(1, "file:aa", "/home/u/fw"),
+            chosen(2, "file:bb", "/home/u/fw/nested"),
+        ];
+        assert_eq!(
+            place_in(&folders, Path::new("/home/u/fw/main/main.c")).as_deref(),
+            Some("file:aa/main/main.c")
+        );
+        assert_eq!(
+            place_in(&folders, Path::new("/home/u/fw/nested/resources.json")).as_deref(),
+            Some("file:bb/resources.json")
+        );
+        assert_eq!(
+            place_in(&folders, Path::new("/home/u/fw")).as_deref(),
+            Some("file:aa")
+        );
     }
 
     #[test]
     fn a_path_outside_every_chosen_folder_has_no_place() {
         let folders = [chosen(1, "file:aa", "/home/u/fw")];
         assert_eq!(place_in(&folders, Path::new("/home/u/other/main.c")), None);
-        assert_eq!(place_in(&folders, Path::new("/home/u/fw-2/main.c")), None, "a name that only starts alike is another folder");
-        assert_eq!(place_in(&folders, Path::new("/home/u/fw/../secret")), None, "no step out of the folder");
+        assert_eq!(
+            place_in(&folders, Path::new("/home/u/fw-2/main.c")),
+            None,
+            "a name that only starts alike is another folder"
+        );
+        assert_eq!(
+            place_in(&folders, Path::new("/home/u/fw/../secret")),
+            None,
+            "no step out of the folder"
+        );
         assert_eq!(place_in(&[], Path::new("/home/u/fw/main.c")), None);
     }
 
@@ -193,14 +258,27 @@ mod tests {
     fn a_chosen_folder_is_answered_as_the_setup_reads_it() {
         let text = folder_chosen(7, "/home/u/fw");
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!((v["for"].as_u64(), v["path"].as_str()), (Some(7), Some("/home/u/fw")));
+        assert_eq!(
+            (v["for"].as_u64(), v["path"].as_str()),
+            (Some(7), Some("/home/u/fw"))
+        );
     }
 
     #[test]
     fn a_grants_source_reads_only_as_a_whole_token() {
         let grants = FileGrants::with_data_folder(PathBuf::from("/nonexistent"));
-        assert_eq!(granted_path(&grants, "file:00112233445566778899aabbccddeeff"), None, "an unknown grant");
-        assert_eq!(granted_path(&grants, "file:00112233445566778899aabbccddeeff/inside"), None);
-        assert_eq!(granted_path(&grants, "00112233445566778899aabbccddeeff"), None);
+        assert_eq!(
+            granted_path(&grants, "file:00112233445566778899aabbccddeeff"),
+            None,
+            "an unknown grant"
+        );
+        assert_eq!(
+            granted_path(&grants, "file:00112233445566778899aabbccddeeff/inside"),
+            None
+        );
+        assert_eq!(
+            granted_path(&grants, "00112233445566778899aabbccddeeff"),
+            None
+        );
     }
 }

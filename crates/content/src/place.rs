@@ -10,7 +10,9 @@ use crate::world::{Builder, World};
 use lince_wire::dynamics::{AreaId, AreaRules, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
 
-pub use lince_wire::{AnchoredLayout, AreaDef, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow};
+pub use lince_wire::{
+    AnchoredLayout, AreaDef, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow,
+};
 
 /// What Content keeps per owner.
 #[derive(Default)]
@@ -38,7 +40,12 @@ impl World {
         o.next_batch += 1;
         let batch = o.next_batch;
         o.waiting.insert(batch, rows.clone());
-        self.shell.push(ShellRequest::Spawn { owner, batch, rows, mode });
+        self.shell.push(ShellRequest::Spawn {
+            owner,
+            batch,
+            rows,
+            mode,
+        });
     }
 
     /// Rows left the result: their placements go, and their presentations with them.
@@ -57,7 +64,9 @@ impl World {
             self.items_gen += 1;
         }
         if !keys.is_empty() {
-            if let Some(sig)=self.placed_sig{crate::reactive::RtExt::notify(self,sig);}
+            if let Some(sig) = self.placed_sig {
+                crate::reactive::RtExt::notify(self, sig);
+            }
             self.shell.push(ShellRequest::Despawn { owner, keys });
         }
     }
@@ -70,7 +79,8 @@ impl World {
     }
 
     pub fn arrange(&mut self, owner: ItemId, arrangement: Arrangement) {
-        self.shell.push(ShellRequest::Arrange { owner, arrangement });
+        self.shell
+            .push(ShellRequest::Arrange { owner, arrangement });
     }
 
     /// Where the cards of an owner arranged [`Arrangement::Anchored`] rest (stage DS-93): each
@@ -82,8 +92,19 @@ impl World {
         self.shell.push(ShellRequest::CardAnchors { owner, points });
     }
 
-    pub fn kanban_area(&mut self, owner: ItemId, area: AreaDef, exclude_right_edge: bool, oriented: bool) {
-        self.shell.push(ShellRequest::KanbanArea { owner, area: Box::new(area), exclude_right_edge, oriented });
+    pub fn kanban_area(
+        &mut self,
+        owner: ItemId,
+        area: AreaDef,
+        exclude_right_edge: bool,
+        oriented: bool,
+    ) {
+        self.shell.push(ShellRequest::KanbanArea {
+            owner,
+            area: Box::new(area),
+            exclude_right_edge,
+            oriented,
+        });
     }
 
     pub fn areas(&mut self, owner: ItemId, areas: Vec<AreaDef>) {
@@ -97,7 +118,11 @@ impl World {
     /// take the pointer where nothing above them does. Send it again when the workspace or the
     /// part changes; an element that is removed takes its hole with it.
     pub fn hole(&mut self, item: ItemId, workspace: Option<u8>, part: [f32; 4]) {
-        self.shell.push(ShellRequest::Hole { item, workspace, part });
+        self.shell.push(ShellRequest::Hole {
+            item,
+            workspace,
+            part,
+        });
     }
 
     /// The Record element `item` shows (`None`: none any more), for the Areas the user draws: an
@@ -110,7 +135,9 @@ impl World {
 
     /// The item showing result row `key` of `owner`.
     pub fn item_of_row(&self, owner: ItemId, key: u64) -> Option<ItemId> {
-        self.placed.get(&owner).and_then(|o| o.items.get(&key).copied())
+        self.placed
+            .get(&owner)
+            .and_then(|o| o.items.get(&key).copied())
     }
 
     /// The rules most recently sent to Dynamics for this placement's named Area.
@@ -132,7 +159,11 @@ impl World {
             return true;
         }
         o.rules_sent.insert(key, rules.clone());
-        self.dyn_out.push(DynCmd::SetRules { world, area, rules: rules.map(Box::new) });
+        self.dyn_out.push(DynCmd::SetRules {
+            world,
+            area,
+            rules: rules.map(Box::new),
+        });
         true
     }
 
@@ -169,11 +200,15 @@ impl World {
     }
 
     pub(crate) fn card_plane_gone(&mut self, item: ItemId, area: AreaId) {
-        let Some(o) = self.placed.get_mut(&item) else { return };
+        let Some(o) = self.placed.get_mut(&item) else {
+            return;
+        };
         if o.areas.get(&0).is_some_and(|a| a.1 == area) {
             o.areas.remove(&0);
             o.rules_sent.remove(&0);
-            if let Some(s) = self.placed_sig { crate::reactive::RtExt::notify(self, s); }
+            if let Some(s) = self.placed_sig {
+                crate::reactive::RtExt::notify(self, s);
+            }
         }
     }
 
@@ -204,42 +239,86 @@ struct PendingPlanarDrop(std::cell::RefCell<Option<PlanarGate>>);
 impl World {
     /// One local pointer can settle one layout-owned card at a time. A newer
     /// release supersedes its gate, including an unconsumed, refused decision.
-    pub fn submit_planar_drop(&mut self, world: WorldId, board: ItemId, drop: lince_wire::dynamics::PlanarDrop,
-        valid: impl Fn(&World) -> bool + 'static) {
+    pub fn submit_planar_drop(
+        &mut self,
+        world: WorldId,
+        board: ItemId,
+        drop: lince_wire::dynamics::PlanarDrop,
+        valid: impl Fn(&World) -> bool + 'static,
+    ) {
         let pending = self.ext::<PendingPlanarDrop>().unwrap_or_else(|| {
             let pending = std::rc::Rc::new(PendingPlanarDrop::default());
             self.set_ext(pending.clone());
             pending
         });
-        *pending.0.borrow_mut() = Some(PlanarGate { world, board, press: drop.press, record: drop.record, valid: Box::new(valid), deciding: false });
-        self.dyn_out.push(DynCmd::PlanarDrop { world, drop: Box::new(drop) });
+        *pending.0.borrow_mut() = Some(PlanarGate {
+            world,
+            board,
+            press: drop.press,
+            record: drop.record,
+            valid: Box::new(valid),
+            deciding: false,
+        });
+        self.dyn_out.push(DynCmd::PlanarDrop {
+            world,
+            drop: Box::new(drop),
+        });
     }
 
     pub fn cancel_planar_drop(&mut self, board: ItemId) {
         if let Some(pending) = self.ext::<PendingPlanarDrop>() {
             let mut gate = pending.0.borrow_mut();
-            if gate.as_ref().is_some_and(|g| g.board == board) { gate.take(); }
+            if gate.as_ref().is_some_and(|g| g.board == board) {
+                gate.take();
+            }
         }
     }
 
-    pub(crate) fn begin_planar_write(&self, world: WorldId, press: u64, record: u64) -> Option<(ItemId, PlanarPermit)> {
+    pub(crate) fn begin_planar_write(
+        &self,
+        world: WorldId,
+        press: u64,
+        record: u64,
+    ) -> Option<(ItemId, PlanarPermit)> {
         let pending = self.ext::<PendingPlanarDrop>()?;
         let mut pending = pending.0.borrow_mut();
         let gate = pending.as_mut()?;
-        if (gate.world, gate.press, gate.record) != (world, press, record) || gate.deciding
-            || self.store.has_overlay(record, self.schema.id("quantity")?) || !(gate.valid)(self) { return None; }
+        if (gate.world, gate.press, gate.record) != (world, press, record)
+            || gate.deciding
+            || self.store.has_overlay(record, self.schema.id("quantity")?)
+            || !(gate.valid)(self)
+        {
+            return None;
+        }
         gate.deciding = true;
-        Some((gate.board, PlanarPermit { world, press, record, poster: self.poster() }))
+        Some((
+            gate.board,
+            PlanarPermit {
+                world,
+                press,
+                record,
+                poster: self.poster(),
+            },
+        ))
     }
 
-    fn confirm_planar_write(&self, permit: &PlanarPermit, mutation: crate::bus::MutationId) -> Option<()> {
+    fn confirm_planar_write(
+        &self,
+        permit: &PlanarPermit,
+        mutation: crate::bus::MutationId,
+    ) -> Option<()> {
         let pending = self.ext::<PendingPlanarDrop>()?;
         let mut pending = pending.0.borrow_mut();
         let gate = pending.as_ref()?;
-        if (gate.world, gate.press, gate.record) != (permit.world, permit.press, permit.record) || !gate.deciding { return None; }
+        if (gate.world, gate.press, gate.record) != (permit.world, permit.press, permit.record)
+            || !gate.deciding
+        {
+            return None;
+        }
         let gate = pending.take()?;
         let field = self.schema.id("quantity")?;
-        (!self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self)).then_some(())
+        (!self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self))
+            .then_some(())
     }
 }
 
@@ -260,8 +339,13 @@ impl PartialEq for PlanarPermit {
 }
 
 impl PlanarPermit {
-    pub fn confirm(&self, mutation: crate::bus::MutationId, done: impl FnOnce(bool) + Send + 'static) {
+    pub fn confirm(
+        &self,
+        mutation: crate::bus::MutationId,
+        done: impl FnOnce(bool) + Send + 'static,
+    ) {
         let permit = self.clone();
-        self.poster.post(move |w| done(w.confirm_planar_write(&permit, mutation).is_some()));
+        self.poster
+            .post(move |w| done(w.confirm_planar_write(&permit, mutation).is_some()));
     }
 }

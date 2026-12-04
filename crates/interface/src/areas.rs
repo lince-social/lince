@@ -26,9 +26,9 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::{GraphLayout, Immunity, ItemId, RecordSet};
 use lince_content::world::World;
 use lince_scene::{Area, Content, Pid, SceneOp, Text, Value};
-use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
 use lince_wire::dynamics::{Axis, Force, ForceKind, ForceLaw, Sort};
 use lince_wire::{AreaDef, DrawnArea};
+use lince_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
 
 use crate::adding::NewItem;
 
@@ -101,7 +101,13 @@ fn crossing(settings: &[(Text, Value)], key: &str) -> ui::changes::Crossing {
 
 /// The list a crossing's changes are saved as.
 fn crossing_value(c: &ui::changes::Crossing) -> Value {
-    Value::List(ui::changes::Part::ALL.iter().map(|p| Value::Text(Text::from(p.text(c)))).collect::<Vec<_>>().into())
+    Value::List(
+        ui::changes::Part::ALL
+            .iter()
+            .map(|p| Value::Text(Text::from(p.text(c))))
+            .collect::<Vec<_>>()
+            .into(),
+    )
 }
 
 fn byte(v: &Value) -> Option<u8> {
@@ -129,18 +135,44 @@ fn immunity_word(i: Immunity) -> &'static str {
 
 /// An Area as the components hold it, from what is saved: its Area record, its placement's title and
 /// box, and its settings. What is missing or out of range takes its default.
-pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings: &[(Text, Value)]) -> Spec {
+pub fn from_saved(
+    title: &str,
+    natural: [f32; 2],
+    area: Option<&Area>,
+    settings: &[(Text, Value)],
+) -> Spec {
     let outline = match area.map(|a| &a.shape) {
         Some(lince_scene::Shape::Ellipse) => Outline::Circle,
-        Some(lince_scene::Shape::Polygon(points) | lince_scene::Shape::Freehand(points)) if natural[0] > 0.0 && natural[1] > 0.0 => {
-            // Saved in units from the centre of the box; held as fractions of the box.
-            let fractions: Vec<[f32; 2]> = points.iter().map(|p| [(p[0] / natural[0]).clamp(-0.5, 0.5), (p[1] / natural[1]).clamp(-0.5, 0.5)]).collect();
-            if ui::outline_ok(&fractions) { Outline::Drawn(fractions.into()) } else { Outline::Square }
+        Some(lince_scene::Shape::Polygon(points) | lince_scene::Shape::Freehand(points))
+            if natural[0] > 0.0 && natural[1] > 0.0 =>
+        {
+            let fractions: Vec<[f32; 2]> = points
+                .iter()
+                .map(|p| {
+                    [
+                        (p[0] / natural[0]).clamp(-0.5, 0.5),
+                        (p[1] / natural[1]).clamp(-0.5, 0.5),
+                    ]
+                })
+                .collect();
+            if ui::outline_ok(&fractions) {
+                Outline::Drawn(fractions.into())
+            } else {
+                Outline::Square
+            }
         }
         _ => Outline::Square,
     };
     let mut spec = Spec::new(outline);
-    spec.name = Arc::from(text(settings, NAME).filter(|n| !n.trim().is_empty()).unwrap_or(if title.trim().is_empty() { ui::UNNAMED } else { title }));
+    spec.name = Arc::from(
+        text(settings, NAME)
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or(if title.trim().is_empty() {
+                ui::UNNAMED
+            } else {
+                title
+            }),
+    );
     if let Some(a) = area {
         spec.reach = match a.reach {
             lince_scene::Reach::Unlimited => Reach::Unlimited,
@@ -152,9 +184,17 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
     }
     if let Some(words) = text(settings, FORCE) {
         let mut w = words.split_whitespace();
-        let (kind, law, strength) = (w.next(), w.next(), w.next().and_then(|s| s.parse::<f32>().ok()));
+        let (kind, law, strength) = (
+            w.next(),
+            w.next(),
+            w.next().and_then(|s| s.parse::<f32>().ok()),
+        );
         if let Some(strength) = strength.filter(|s| *s > 0.0) {
-            spec.pull = Some(Pull { repel: kind == Some("repel"), newtonian: law == Some("newtonian"), strength });
+            spec.pull = Some(Pull {
+                repel: kind == Some("repel"),
+                newtonian: law == Some("newtonian"),
+                strength,
+            });
         }
     }
     if let Some(Value::List(l)) = setting(settings, TARGET)
@@ -165,14 +205,26 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
     }
     if let Some(words) = text(settings, SORT) {
         let mut w = words.split_whitespace();
-        let (axis, way, strength) = (w.next(), w.next(), w.next().and_then(|s| s.parse::<f32>().ok()));
-        spec.sort = Some(Sorting { vertical: axis == Some("vertical"), reversed: way == Some("reversed"), strength: strength.unwrap_or(100.0) });
+        let (axis, way, strength) = (
+            w.next(),
+            w.next(),
+            w.next().and_then(|s| s.parse::<f32>().ok()),
+        );
+        spec.sort = Some(Sorting {
+            vertical: axis == Some("vertical"),
+            reversed: way == Some("reversed"),
+            strength: strength.unwrap_or(100.0),
+        });
     }
     if let Some(scale) = setting(settings, SCALE).and_then(number) {
         spec.scale = scale;
     }
     if let Some(word) = text(settings, IMMUNITY) {
-        spec.immunity = ui::IMMUNITIES.iter().map(|(m, _)| *m).find(|m| immunity_word(*m) == word).unwrap_or(Immunity::None);
+        spec.immunity = ui::IMMUNITIES
+            .iter()
+            .map(|(m, _)| *m)
+            .find(|m| immunity_word(*m) == word)
+            .unwrap_or(Immunity::None);
     }
     spec.filter = Arc::from(text(settings, FILTER).unwrap_or(""));
     spec.changes_on = !matches!(setting(settings, CHANGES_OFF), Some(Value::Bool(true)));
@@ -198,14 +250,24 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
     spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
     if let Some(Value::List(l)) = setting(settings, GRAPH)
         && let [c, r, l, k, q] = &l[..]
-        && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) = (c, r, l, k, q)
+        && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) =
+            (c, r, l, k, q)
     {
-        spec.graph = Some(GraphLayout { centre_pull: *c, repulsion: *r, link_spacing: *l, clearance: *k, cooling: *q });
+        spec.graph = Some(GraphLayout {
+            centre_pull: *c,
+            repulsion: *r,
+            link_spacing: *l,
+            clearance: *k,
+            cooling: *q,
+        });
     }
-    // A saved value out of its range: the Area keeps its shape and takes the defaults.
     if !spec.valid() {
         let mut plain = Spec::new(spec.outline.clone());
-        plain.name = if spec.name.chars().count() <= ui::MAX_NAME { spec.name.clone() } else { Arc::from(ui::UNNAMED) };
+        plain.name = if spec.name.chars().count() <= ui::MAX_NAME {
+            spec.name.clone()
+        } else {
+            Arc::from(ui::UNNAMED)
+        };
         if !plain.valid() {
             plain.outline = Outline::Square;
         }
@@ -217,15 +279,40 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
 /// The settings an Area saves, keys in a fixed order; what it does not have is absent.
 pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     let t = |s: &str| Value::Text(Text::from(s));
-    let mut out = vec![(Text::from(DRAWN), Value::Bool(true)), (Text::from(NAME), t(&spec.name))];
+    let mut out = vec![
+        (Text::from(DRAWN), Value::Bool(true)),
+        (Text::from(NAME), t(&spec.name)),
+    ];
     if let Some(p) = spec.pull {
-        out.push((Text::from(FORCE), t(&format!("{} {} {}", if p.repel { "repel" } else { "attract" }, if p.newtonian { "newtonian" } else { "simple" }, p.strength))));
+        out.push((
+            Text::from(FORCE),
+            t(&format!(
+                "{} {} {}",
+                if p.repel { "repel" } else { "attract" },
+                if p.newtonian { "newtonian" } else { "simple" },
+                p.strength
+            )),
+        ));
     }
     if let Some(target) = spec.target {
-        out.push((Text::from(TARGET), Value::List(Arc::from(vec![Value::Float(f64::from(target[0])), Value::Float(f64::from(target[1]))]))));
+        out.push((
+            Text::from(TARGET),
+            Value::List(Arc::from(vec![
+                Value::Float(f64::from(target[0])),
+                Value::Float(f64::from(target[1])),
+            ])),
+        ));
     }
     if let Some(s) = spec.sort {
-        out.push((Text::from(SORT), t(&format!("{} {} {}", if s.vertical { "vertical" } else { "horizontal" }, if s.reversed { "reversed" } else { "forward" }, s.strength))));
+        out.push((
+            Text::from(SORT),
+            t(&format!(
+                "{} {} {}",
+                if s.vertical { "vertical" } else { "horizontal" },
+                if s.reversed { "reversed" } else { "forward" },
+                s.strength
+            )),
+        ));
     }
     if (spec.scale - 1.0).abs() > 1e-6 {
         out.push((Text::from(SCALE), Value::Float(f64::from(spec.scale))));
@@ -245,22 +332,58 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
         }
     }
     if !spec.creation.origin.is_empty() {
-        out.push((Text::from(ORIGIN), Value::Text(spec.creation.origin.clone())));
+        out.push((
+            Text::from(ORIGIN),
+            Value::Text(spec.creation.origin.clone()),
+        ));
     }
     if !spec.creation.assertions.is_empty() {
-        out.push((Text::from(ASSERTIONS), Value::List(spec.creation.assertions.iter().map(|a| Value::Text(a.clone())).collect::<Vec<_>>().into())));
+        out.push((
+            Text::from(ASSERTIONS),
+            Value::List(
+                spec.creation
+                    .assertions
+                    .iter()
+                    .map(|a| Value::Text(a.clone()))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ));
     }
     if spec.creation.everywhere {
         out.push((Text::from(EVERYWHERE), Value::Bool(true)));
     }
     if let Some(c) = spec.background {
-        out.push((Text::from(BACKGROUND), Value::List(c.iter().map(|v| Value::Int(i64::from(*v))).collect::<Vec<_>>().into())));
+        out.push((
+            Text::from(BACKGROUND),
+            Value::List(
+                c.iter()
+                    .map(|v| Value::Int(i64::from(*v)))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        ));
     }
     if spec.hole {
         out.push((Text::from(HOLE), Value::Bool(true)));
     }
     if let Some(g) = spec.graph {
-        out.push((Text::from(GRAPH), Value::List([g.centre_pull, g.repulsion, g.link_spacing, g.clearance, g.cooling].into_iter().map(Value::Float).collect::<Vec<_>>().into())));
+        out.push((
+            Text::from(GRAPH),
+            Value::List(
+                [
+                    g.centre_pull,
+                    g.repulsion,
+                    g.link_spacing,
+                    g.clearance,
+                    g.cooling,
+                ]
+                .into_iter()
+                .map(Value::Float)
+                .collect::<Vec<_>>()
+                .into(),
+            ),
+        ));
     }
     out
 }
@@ -271,14 +394,25 @@ pub fn record_of(pid: Pid, spec: &Spec, size: [f32; 2]) -> Area {
     let shape = match &spec.outline {
         Outline::Square => lince_scene::Shape::Box,
         Outline::Circle => lince_scene::Shape::Ellipse,
-        Outline::Drawn(points) => lince_scene::Shape::Polygon(points.iter().map(|p| [p[0] * size[0], p[1] * size[1]]).collect()),
+        Outline::Drawn(points) => lince_scene::Shape::Polygon(
+            points
+                .iter()
+                .map(|p| [p[0] * size[0], p[1] * size[1]])
+                .collect(),
+        ),
     };
     let reach = match spec.reach {
         Reach::Unlimited => lince_scene::Reach::Unlimited,
         Reach::Square(radius) => lince_scene::Reach::Square { radius },
         Reach::Shape(radius) => lince_scene::Reach::Shape { radius },
     };
-    Area { shape, reach, depth: spec.depth, enabled: spec.enabled, ..Area::new(pid) }
+    Area {
+        shape,
+        reach,
+        depth: spec.depth,
+        enabled: spec.enabled,
+        ..Area::new(pid)
+    }
 }
 
 /// What the physics thread needs of an Area in a box of `size` (logical px of its item, which
@@ -288,31 +422,74 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
     let shape = match &spec.outline {
         Outline::Square => lince_wire::dynamics::Shape::Rect { half },
         Outline::Circle => lince_wire::dynamics::Shape::Ellipse { half },
-        Outline::Drawn(points) => lince_wire::dynamics::Shape::Polygon(points.iter().map(|p| [f64::from(p[0]) * f64::from(size[0]), f64::from(p[1]) * f64::from(size[1])]).collect()),
+        Outline::Drawn(points) => lince_wire::dynamics::Shape::Polygon(
+            points
+                .iter()
+                .map(|p| {
+                    [
+                        f64::from(p[0]) * f64::from(size[0]),
+                        f64::from(p[1]) * f64::from(size[1]),
+                    ]
+                })
+                .collect(),
+        ),
     };
     let reach = match spec.reach {
         Reach::Unlimited => lince_wire::dynamics::Reach::Unlimited,
-        Reach::Square(r) => lince_wire::dynamics::Reach::Square { radius: f64::from(r) },
-        Reach::Shape(r) => lince_wire::dynamics::Reach::Shape { radius: f64::from(r) },
+        Reach::Square(r) => lince_wire::dynamics::Reach::Square {
+            radius: f64::from(r),
+        },
+        Reach::Shape(r) => lince_wire::dynamics::Reach::Shape {
+            radius: f64::from(r),
+        },
     };
     let forces = spec
         .pull
         .map(|p| Force {
-            kind: if p.repel { ForceKind::Repel } else { ForceKind::Attract },
-            law: if p.newtonian { ForceLaw::Newtonian } else { ForceLaw::Simple },
+            kind: if p.repel {
+                ForceKind::Repel
+            } else {
+                ForceKind::Attract
+            },
+            law: if p.newtonian {
+                ForceLaw::Newtonian
+            } else {
+                ForceLaw::Simple
+            },
             strength: f64::from(p.strength),
             target: spec.target.map(|t| [f64::from(t[0]), f64::from(t[1])]),
         })
         .into_iter()
         .collect();
-    let depth = f64::from(spec.depth.unwrap_or(size[0].min(size[1])).clamp(*ui::DEPTH.start(), *ui::DEPTH.end()));
+    let depth = f64::from(
+        spec.depth
+            .unwrap_or(size[0].min(size[1]))
+            .clamp(*ui::DEPTH.start(), *ui::DEPTH.end()),
+    );
     AreaDef {
         key: 0,
         rect: [0.0, 0.0, size[0], size[1]],
-        sort: spec.sort.map(|s| Sort { axis: if s.vertical { Axis::Vertical } else { Axis::Horizontal }, reversed: s.reversed, strength: f64::from(s.strength) }),
+        sort: spec.sort.map(|s| Sort {
+            axis: if s.vertical {
+                Axis::Vertical
+            } else {
+                Axis::Horizontal
+            },
+            reversed: s.reversed,
+            strength: f64::from(s.strength),
+        }),
         attract: false,
         immunity: spec.immunity,
-        drawn: Some(Box::new(DrawnArea { shape, reach, forces, scale: f64::from(spec.scale), depth, selector, active: spec.enabled, graph: spec.graph })),
+        drawn: Some(Box::new(DrawnArea {
+            shape,
+            reach,
+            forces,
+            scale: f64::from(spec.scale),
+            depth,
+            selector,
+            active: spec.enabled,
+            graph: spec.graph,
+        })),
     }
 }
 
@@ -322,20 +499,35 @@ struct Program;
 
 impl ui::Host for Program {
     fn create(&self, w: &mut World, area: NewArea) -> bool {
-        let mut placement = crate::adding::new_placement(Content::Area, area.at, area.size, &area.spec.name);
-        // Its stand-in while it is not built shows the canvas through.
+        let mut placement =
+            crate::adding::new_placement(Content::Area, area.at, area.size, &area.spec.name);
         placement.summary.colour = 0;
         let record = record_of(placement.pid, &area.spec, area.size);
         let settings = settings_of(&area.spec);
-        crate::store::add(w, vec![NewItem { placement, area: Some(record), settings }])
+        crate::store::add(
+            w,
+            vec![NewItem {
+                placement,
+                area: Some(record),
+                settings,
+            }],
+        )
     }
 
     /// An Assertion of an Area's creation defaults in words, from the draft assertion editor's
     /// entry (`{"concept","pinned","target","address","amount","unit"}`): "#todo → @ana · 2 h".
     fn assertion_label(&self, entry: &str) -> String {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(entry) else { return entry.to_string() };
-        let text = |k: &str| v.get(k).and_then(serde_json::Value::as_str).filter(|t| !t.is_empty());
-        let Some(concept) = text("concept").or_else(|| text("pinned")) else { return entry.to_string() };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(entry) else {
+            return entry.to_string();
+        };
+        let text = |k: &str| {
+            v.get(k)
+                .and_then(serde_json::Value::as_str)
+                .filter(|t| !t.is_empty())
+        };
+        let Some(concept) = text("concept").or_else(|| text("pinned")) else {
+            return entry.to_string();
+        };
         let mut out = format!("#{concept}");
         if let Some(target) = text("target").or_else(|| text("address")) {
             out.push_str(" → ");
@@ -361,34 +553,34 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     }
     let areas = Areas::of(w);
     areas.set_host(Rc::new(Program));
-    // A creation form asks for the defaults of the Areas it is in before it creates its Record:
-    // the Assertions go back to the form, the file origin waits with the adapter for the
-    // creation of that identity (`adapter::areas`).
     let a = areas.clone();
-    w.set_ext(Rc::new(lince_component_hosts::CreationDefaults(Rc::new(move |w: &mut World, form: ItemId, identity: &str| -> Result<Vec<String>, Arc<str>> {
-        let defaults = ui::creation::for_form(w, &a, form).map_err(Arc::<str>::from)?;
-        crate::adapter::areas::set_origin(identity, (!defaults.origin.is_empty()).then_some(&*defaults.origin));
-        Ok(defaults.assertions.iter().map(|e| e.to_string()).collect())
-    }))));
-    // Under the root: the drawing layer follows the tool whatever was running when this was
-    // first called.
+    w.set_ext(Rc::new(lince_component_hosts::CreationDefaults(Rc::new(
+        move |w: &mut World, form: ItemId, identity: &str| -> Result<Vec<String>, Arc<str>> {
+            let defaults = ui::creation::for_form(w, &a, form).map_err(Arc::<str>::from)?;
+            crate::adapter::areas::set_origin(
+                identity,
+                (!defaults.origin.is_empty()).then_some(&*defaults.origin),
+            );
+            Ok(defaults.assertions.iter().map(|e| e.to_string()).collect())
+        },
+    ))));
     let root = w.rt.root();
     w.within(root, |w| crate::area_draw::install(w, areas.clone()));
-    // An element let go inside an Area, or outside one it was in, is a lesson's step
-    // (`World::report_operation`; the names are `instinct::NAMES`).
     w.within(root, |w| {
-        w.on_shell(Rc::new(|w: &mut World, ev: &lince_content::world::ShellEvent| {
-            if let lince_content::world::ShellEvent::AreaCrossing { item, change } = ev
-                && !change.held
-            {
-                if !change.entered.is_empty() {
-                    w.report_operation(*item, "enter an Area");
+        w.on_shell(Rc::new(
+            |w: &mut World, ev: &lince_content::world::ShellEvent| {
+                if let lince_content::world::ShellEvent::AreaCrossing { item, change } = ev
+                    && !change.held
+                {
+                    if !change.entered.is_empty() {
+                        w.report_operation(*item, "enter an Area");
+                    }
+                    if !change.left.is_empty() {
+                        w.report_operation(*item, "leave an Area");
+                    }
                 }
-                if !change.left.is_empty() {
-                    w.report_operation(*item, "leave an Area");
-                }
-            }
-        }));
+            },
+        ));
     });
     areas
 }
@@ -407,48 +599,75 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     let p = &n.placement;
     let spec = from_saved(&p.summary.title, p.natural, n.area.as_ref(), &n.settings);
     if areas.entry(item).is_some() {
-        // Declared again (its workspace shown again): it keeps what follows it.
         areas.insert(w, item, ws, spec);
         return;
     }
     let entry = areas.insert(w, item, ws, spec.clone());
-    w.add_item(item, &spec.name, ui::view::area(areas.clone(), entry.clone()));
-    // An Area made while the panel is open is the one it shows.
+    w.add_item(
+        item,
+        &spec.name,
+        ui::view::area(areas.clone(), entry.clone()),
+    );
     if w.peek(areas.edit) == Some(true) {
         w.set(areas.chosen, Some(item));
     }
     let scope = w.kept_scope(item);
-    let (pid, adder) = (p.pid, w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()));
+    let (pid, adder) = (
+        p.pid,
+        w.ext::<crate::store::Placing>()
+            .and_then(|p| p.adder.clone()),
+    );
     let first_record = n.area.clone();
-    let (remote_filter,remote_changes)=crate::canvas_host::kanban::remote_boundary(n);
-    let spatial_kanban=crate::canvas_host::kanban::spatial_region(p,&n.settings);
+    let (remote_filter, remote_changes) = crate::canvas_host::kanban::remote_boundary(n);
+    let spatial_kanban = crate::canvas_host::kanban::spatial_region(p, &n.settings);
     let exclude_right_edge = n.area.as_ref().is_some_and(|a| a.right_edge_outside);
-    let local_kanban = n.settings.iter().any(|(k,_)| k.as_ref() == crate::canvas_host::kanban::OWNER)
-        && p.pin.is_none() && !remote_filter && !remote_changes;
+    let local_kanban = n
+        .settings
+        .iter()
+        .any(|(k, _)| k.as_ref() == crate::canvas_host::kanban::OWNER)
+        && p.pin.is_none()
+        && !remote_filter
+        && !remote_changes;
     let local_plane = spatial_kanban && local_kanban;
     w.within(scope, |w| {
-        if remote_filter || remote_changes {w.set_area_rules(item,0,None);}
-        if remote_filter {w.areas(item,Vec::new());}
+        if remote_filter || remote_changes {
+            w.set_area_rules(item, 0, None);
+        }
+        if remote_filter {
+            w.areas(item, Vec::new());
+        }
         if spatial_kanban && !local_plane {
             w.set_area_rules(item, 0, None);
             w.areas(item, Vec::new());
             w.set(entry.standing, ui::changes::Standing::UnsupportedPlane);
         }
-        // The filter's query, issued when its text changes (an empty filter asks nothing; the
-        // last query stays held until the Area goes).
         let sub = w.own_sub();
         let e = entry.clone();
         let mut asked: Arc<str> = Arc::from("");
         w.effect(move |w| {
             let filter = w.with(e.spec, |s| Arc::<str>::from(s.filter.trim()));
-            if (spatial_kanban && !local_plane) || remote_filter || filter.is_empty() || filter == asked {
+            if (spatial_kanban && !local_plane)
+                || remote_filter
+                || filter.is_empty()
+                || filter == asked
+            {
                 return;
             }
             asked = filter.clone();
-            w.untrack(|w| w.hold_query(item, sub, filter, SubDemand { live: true, window: 0..u32::MAX, fields: Arc::from([]), keys_only: true }));
+            w.untrack(|w| {
+                w.hold_query(
+                    item,
+                    sub,
+                    filter,
+                    SubDemand {
+                        live: true,
+                        window: 0..u32::MAX,
+                        fields: Arc::from([]),
+                        keys_only: true,
+                    },
+                )
+            });
         });
-        // What the Stage holds: the Area's box is its item's, so it is declared for the size the
-        // Stage gave, and again when that, the settings or the matches change.
         let e = entry.clone();
         w.effect(move |w| {
             let spec = w.get(e.spec);
@@ -457,7 +676,10 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 None
             } else {
                 let keys = w.sub_keys(sub);
-                let records: Vec<u64> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+                let records: Vec<u64> = keys
+                    .iter()
+                    .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+                    .collect();
                 Some(Arc::new(RecordSet::from_query_order(records)))
             };
             let status: Arc<str> = match &selector {
@@ -475,25 +697,32 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                     } else if !spatial_kanban && !remote_filter {
                         w.areas(item, vec![area]);
                     }
-                    // Its depth, in a 3D view: the edges of the box below its face, drawn by the
-                    // Stage's overlay (the old `topology/areas.rs` volume). Nothing in a flat
-                    // view, and nothing while the Stage draws no overlays (its gate).
-                    let volume = if spec.enabled && depth > 0.0 { vec![lince_content::vocab::OverlayShape::Volume { item, depth, colour: lince_controls::look::MUTED }] } else { Vec::new() };
+                    let volume = if spec.enabled && depth > 0.0 {
+                        vec![lince_content::vocab::OverlayShape::Volume {
+                            item,
+                            depth,
+                            colour: lince_controls::look::MUTED,
+                        }]
+                    } else {
+                        Vec::new()
+                    };
                     w.set_overlay(item, None, volume);
                 });
             }
         });
-        // Its hole (the old `topology/holes.rs`; stage DR-110): while the Area is on, the
-        // workspace before this one shows through the open part of its box — that workspace's
-        // items are declared now if they still waited for its first showing — and the panel is
-        // told its name. Sent when the outline, either switch or the workspaces change; an Area
-        // that never had a hole sends nothing.
         let e = entry.clone();
         let mut sent: Option<(u8, [f32; 4])> = None;
         w.effect(move |w| {
             let (open, part) = w.with(e.spec, |s| (s.hole && s.enabled, ui::hole_part(&s.outline)));
-            let below = if open { crate::workspace::before(w, ws) } else { None };
-            let now = below.as_ref().zip(part).map(|((stage, _), part)| (*stage, part));
+            let below = if open {
+                crate::workspace::before(w, ws)
+            } else {
+                None
+            };
+            let now = below
+                .as_ref()
+                .zip(part)
+                .map(|((stage, _), part)| (*stage, part));
             let name = below.map_or_else(|| Arc::<str>::from(""), |(_, name)| name);
             w.untrack(|w| {
                 w.set(e.hole_shows, name);
@@ -502,7 +731,6 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 }
                 match now {
                     Some((stage, part)) => {
-                        // Under the root: what is declared there outlives this effect's runs.
                         let root = w.rt.root();
                         w.within(root, |w| crate::spaces::declare_pending(w, stage));
                         w.hole(item, Some(stage), part);
@@ -512,21 +740,33 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 sent = now;
             });
         });
-        // Its Record changes: the rules the physics thread decides its crossings with, for the
-        // Records its filter matches, and where they stand (enabled, or why not). The Cell's
-        // preview and application of each change are the adapter's (`adapter::areas`).
         if (!spatial_kanban || local_plane) && !remote_filter && !remote_changes {
-        let changes_sub=if let Some(q)=text(&n.settings,"kanban.change-filter"){
-            let id=w.own_sub();w.hold_query(item,id,Arc::from(q),SubDemand {live:true,window:0..u32::MAX,fields:Arc::from([]),keys_only:true});id
-        }else{sub};
-        ui::changes::follow(w, &entry, move |w| {
-            let keys = w.sub_keys(changes_sub);
-            let records: Vec<u64> = keys.iter().map(|k| w.sub_record(changes_sub, *k).unwrap_or(*k)).collect();
-            Some(Arc::new(RecordSet::from_query_order(records)))
-        });
+            let changes_sub = if let Some(q) = text(&n.settings, "kanban.change-filter") {
+                let id = w.own_sub();
+                w.hold_query(
+                    item,
+                    id,
+                    Arc::from(q),
+                    SubDemand {
+                        live: true,
+                        window: 0..u32::MAX,
+                        fields: Arc::from([]),
+                        keys_only: true,
+                    },
+                );
+                id
+            } else {
+                sub
+            };
+            ui::changes::follow(w, &entry, move |w| {
+                let keys = w.sub_keys(changes_sub);
+                let records: Vec<u64> = keys
+                    .iter()
+                    .map(|k| w.sub_record(changes_sub, *k).unwrap_or(*k))
+                    .collect();
+                Some(Arc::new(RecordSet::from_query_order(records)))
+            });
         }
-        // Its Area record, saved when the shape, the reach, the depth, whether it is on, or — for
-        // a drawn outline, saved in units — its box changes. No undo step, like its settings.
         let e = entry.clone();
         let mut saved = first_record;
         w.effect(move |w| {
@@ -536,7 +776,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 return;
             }
             let mut now = record_of(pid, &spec, size);
-            now.right_edge_outside=saved.as_ref().is_some_and(|old|old.right_edge_outside);
+            now.right_edge_outside = saved.as_ref().is_some_and(|old| old.right_edge_outside);
             if saved.as_ref() == Some(&now) {
                 return;
             }
@@ -548,7 +788,20 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     });
     let spec_signal = entry.spec;
     crate::media::areas::remember(w, item, &n.settings, spec_signal);
-    crate::saving::watch(w, item, pid, &n.settings, Rc::new(move |w: &mut World, _| { let mut out = w.peek(spec_signal).map(|s| settings_of(&s)).unwrap_or_default(); out.extend(crate::media::areas::settings(w, item)); out }));
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        &n.settings,
+        Rc::new(move |w: &mut World, _| {
+            let mut out = w
+                .peek(spec_signal)
+                .map(|s| settings_of(&s))
+                .unwrap_or_default();
+            out.extend(crate::media::areas::settings(w, item));
+            out
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -556,23 +809,50 @@ mod tests {
     use super::*;
 
     fn full() -> Spec {
-        let mut s = Spec::new(Outline::Drawn(vec![[-0.5, -0.5], [0.5, -0.5], [0.0, 0.5]].into()));
+        let mut s = Spec::new(Outline::Drawn(
+            vec![[-0.5, -0.5], [0.5, -0.5], [0.0, 0.5]].into(),
+        ));
         s.name = Arc::from("Inbox");
         s.reach = Reach::Shape(40.0);
         s.depth = Some(300.0);
-        s.pull = Some(Pull { repel: true, newtonian: true, strength: 1200.0 });
+        s.pull = Some(Pull {
+            repel: true,
+            newtonian: true,
+            strength: 1200.0,
+        });
         s.target = Some([25.0, -10.0]);
-        s.sort = Some(Sorting { vertical: true, reversed: true, strength: 250.0 });
+        s.sort = Some(Sorting {
+            vertical: true,
+            reversed: true,
+            strength: 250.0,
+        });
         s.scale = 1.5;
         s.immunity = Immunity::Containment;
         s.filter = Arc::from("{\"source\":\"record\"}");
-        s.changes.enter = ui::changes::Crossing { quantity: "-=1".into(), assert: vec!["next".into()], retract: vec!["todo".into()], assign: vec!["ana".into(), "bob".into()], unassign: Vec::new() };
-        s.changes.leave = ui::changes::Crossing { quantity: String::new(), retract: vec!["next".into()], ..Default::default() };
+        s.changes.enter = ui::changes::Crossing {
+            quantity: "-=1".into(),
+            assert: vec!["next".into()],
+            retract: vec!["todo".into()],
+            assign: vec!["ana".into(), "bob".into()],
+            unassign: Vec::new(),
+        };
+        s.changes.leave = ui::changes::Crossing {
+            quantity: String::new(),
+            retract: vec!["next".into()],
+            ..Default::default()
+        };
         s.changes_on = false;
-        s.creation = ui::creation::Defaults { origin: Arc::from("personal"), assertions: vec![Arc::from("{\"concept\":\"todo\"}")], everywhere: true };
+        s.creation = ui::creation::Defaults {
+            origin: Arc::from("personal"),
+            assertions: vec![Arc::from("{\"concept\":\"todo\"}")],
+            everywhere: true,
+        };
         s.background = Some([51, 170, 255, 89]);
         s.hole = true;
-        s.graph = Some(GraphLayout { centre_pull: 2.5, ..GraphLayout::default() });
+        s.graph = Some(GraphLayout {
+            centre_pull: 2.5,
+            ..GraphLayout::default()
+        });
         s
     }
 
@@ -582,15 +862,31 @@ mod tests {
     fn an_area_is_saved_and_read_back_whole() {
         let (spec, size, pid) = (full(), [400.0, 200.0], Pid::generate());
         let record = record_of(pid, &spec, size);
-        assert_eq!(record.shape, lince_scene::Shape::Polygon(vec![[-200.0, -100.0], [200.0, -100.0], [0.0, 100.0]].into()), "in units from the centre");
+        assert_eq!(
+            record.shape,
+            lince_scene::Shape::Polygon(
+                vec![[-200.0, -100.0], [200.0, -100.0], [0.0, 100.0]].into()
+            ),
+            "in units from the centre"
+        );
         let settings = settings_of(&spec);
         assert!(is_drawn(&settings));
-        assert_eq!(from_saved("Area of influence", size, Some(&record), &settings), spec);
-        // A plain Area saves its mark and its name only, and reads back plain.
+        assert_eq!(
+            from_saved("Area of influence", size, Some(&record), &settings),
+            spec
+        );
         let plain = Spec::new(Outline::Circle);
         let settings = settings_of(&plain);
         assert_eq!(settings.len(), 2);
-        assert_eq!(from_saved("", [100.0, 100.0], Some(&record_of(pid, &plain, [100.0, 100.0])), &settings), plain);
+        assert_eq!(
+            from_saved(
+                "",
+                [100.0, 100.0],
+                Some(&record_of(pid, &plain, [100.0, 100.0])),
+                &settings
+            ),
+            plain
+        );
     }
 
     /// A saved value out of range does not lose the Area: it keeps its shape and name.
@@ -603,8 +899,16 @@ mod tests {
                 *v = Value::Float(500.0);
             }
         }
-        let read = from_saved("x", [400.0, 200.0], Some(&record_of(pid, &spec, [400.0, 200.0])), &settings);
-        assert_eq!((read.name.as_ref(), read.scale, read.pull), ("Inbox", 1.0, None));
+        let read = from_saved(
+            "x",
+            [400.0, 200.0],
+            Some(&record_of(pid, &spec, [400.0, 200.0])),
+            &settings,
+        );
+        assert_eq!(
+            (read.name.as_ref(), read.scale, read.pull),
+            ("Inbox", 1.0, None)
+        );
         assert_eq!(read.outline, spec.outline);
     }
 
@@ -616,22 +920,48 @@ mod tests {
         let set = Arc::new(RecordSet::from_query_order([7u64, 9]));
         let d = def(&spec, [400.0, 200.0], Some(set.clone()));
         assert_eq!(d.rect, [0.0, 0.0, 400.0, 200.0]);
-        assert_eq!(d.sort, Some(Sort { axis: Axis::Vertical, reversed: true, strength: 250.0 }));
+        assert_eq!(
+            d.sort,
+            Some(Sort {
+                axis: Axis::Vertical,
+                reversed: true,
+                strength: 250.0
+            })
+        );
         assert_eq!(d.immunity, Immunity::Containment);
         let drawn = d.drawn.expect("drawn");
-        assert_eq!(drawn.shape, lince_wire::dynamics::Shape::Polygon(vec![[-200.0, -100.0], [200.0, -100.0], [0.0, 100.0]].into()));
-        assert_eq!(drawn.reach, lince_wire::dynamics::Reach::Shape { radius: 40.0 });
-        assert_eq!(drawn.forces, vec![Force { kind: ForceKind::Repel, law: ForceLaw::Newtonian, strength: 1200.0, target: Some([25.0, -10.0]) }]);
+        assert_eq!(
+            drawn.shape,
+            lince_wire::dynamics::Shape::Polygon(
+                vec![[-200.0, -100.0], [200.0, -100.0], [0.0, 100.0]].into()
+            )
+        );
+        assert_eq!(
+            drawn.reach,
+            lince_wire::dynamics::Reach::Shape { radius: 40.0 }
+        );
+        assert_eq!(
+            drawn.forces,
+            vec![Force {
+                kind: ForceKind::Repel,
+                law: ForceLaw::Newtonian,
+                strength: 1200.0,
+                target: Some([25.0, -10.0])
+            }]
+        );
         assert_eq!((drawn.scale, drawn.depth, drawn.active), (1.5, 300.0, true));
         assert_eq!(drawn.selector, Some(set));
-        // The Stage's part: the drawn Area in the item's frame, at the item's scale.
         let mut area = lince_wire::dynamics::AreaSpec::rect([1_000.0, 500.0], [400.0, 200.0]);
         area.exclude_right_edge = true;
         drawn.apply(&mut area, 2.0);
-        assert_eq!(area.shape, lince_wire::dynamics::Shape::Polygon(vec![[-400.0, -200.0], [400.0, -200.0], [0.0, 200.0]].into()));
+        assert_eq!(
+            area.shape,
+            lince_wire::dynamics::Shape::Polygon(
+                vec![[-400.0, -200.0], [400.0, -200.0], [0.0, 200.0]].into()
+            )
+        );
         assert_eq!(area.forces[0].target, Some([50.0, -20.0]));
         assert!(!area.exclude_right_edge && area.active);
-        // No depth set: the smaller side; off: not active.
         spec.depth = None;
         spec.enabled = false;
         let d = def(&spec, [400.0, 200.0], None).drawn.expect("drawn");

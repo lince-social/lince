@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: const PACKAGE, const OUTPUT_LIMIT, enum Target, struct ValueExpectation.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 34, 35, 382, 509,
-//   525, 561, 562, 564, 568, 683, 709, 822.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 156, 161,
-//   165, 439, 739, 740, 785, 787, 864, 868, 870.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   151.
 
 use std::{
     collections::BTreeMap,

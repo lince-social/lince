@@ -82,7 +82,11 @@ pub struct Entry {
 
 /// The first non-blank line of a title, or "Untitled event".
 pub fn first_line(title: &str) -> Arc<str> {
-    title.lines().map(str::trim).find(|l| !l.is_empty()).map_or_else(|| Arc::from("Untitled event"), Arc::from)
+    title
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map_or_else(|| Arc::from("Untitled event"), Arc::from)
 }
 
 impl Entry {
@@ -99,7 +103,9 @@ impl Entry {
 
     /// Ended before `now` (a past point, TC35): scheduled timed work only.
     pub fn past_at(&self, now: i64) -> bool {
-        self.queue.is_none() && self.category == Category::Timed && self.until_ms.unwrap_or(self.from_ms) < now
+        self.queue.is_none()
+            && self.category == Category::Timed
+            && self.until_ms.unwrap_or(self.from_ms) < now
     }
 
     /// Running at `now`.
@@ -134,7 +140,13 @@ pub fn bands(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Vec<B
         }
         if e.past_at(now) {
             if past_tasks {
-                v.push(Band { entry: i, from_ms: now, until_ms: None, lane: 0, past: true });
+                v.push(Band {
+                    entry: i,
+                    from_ms: now,
+                    until_ms: None,
+                    lane: 0,
+                    past: true,
+                });
             }
             continue;
         }
@@ -147,24 +159,43 @@ pub fn bands(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Vec<B
             continue;
         }
         let end = end.map(|u| u.min(until)).filter(|&u| u > from);
-        v.push(Band { entry: i, from_ms: from, until_ms: end, lane: 0, past: false });
+        v.push(Band {
+            entry: i,
+            from_ms: from,
+            until_ms: end,
+            lane: 0,
+            past: false,
+        });
     }
-    v.sort_by(|a, b| a.from_ms.cmp(&b.from_ms).then(entries[a.entry].order.cmp(&entries[b.entry].order)));
-    // Ranges: the lowest lane free at the start, kept to the end.
+    v.sort_by(|a, b| {
+        a.from_ms
+            .cmp(&b.from_ms)
+            .then(entries[a.entry].order.cmp(&entries[b.entry].order))
+    });
     let mut ends: Vec<i64> = Vec::new();
     for b in v.iter_mut().filter(|b| b.until_ms.is_some()) {
-        let lane = ends.iter().position(|&e| e <= b.from_ms).unwrap_or(ends.len());
+        let lane = ends
+            .iter()
+            .position(|&e| e <= b.from_ms)
+            .unwrap_or(ends.len());
         if lane == ends.len() {
             ends.push(0);
         }
         ends[lane] = b.until_ms.unwrap_or(b.from_ms);
         b.lane = lane.min(u16::MAX as usize) as u16;
     }
-    // Points: after the ranges running at their time, each its own lane among the points there.
-    let ranges: Vec<(i64, i64, u16)> = v.iter().filter_map(|b| b.until_ms.map(|u| (b.from_ms, u, b.lane))).collect();
+    let ranges: Vec<(i64, i64, u16)> = v
+        .iter()
+        .filter_map(|b| b.until_ms.map(|u| (b.from_ms, u, b.lane)))
+        .collect();
     let mut taken: Vec<(i64, u16)> = Vec::new();
     for b in v.iter_mut().filter(|b| b.until_ms.is_none()) {
-        let above = ranges.iter().filter(|r| r.0 <= b.from_ms && b.from_ms < r.1).map(|r| r.2 + 1).max().unwrap_or(0);
+        let above = ranges
+            .iter()
+            .filter(|r| r.0 <= b.from_ms && b.from_ms < r.1)
+            .map(|r| r.2 + 1)
+            .max()
+            .unwrap_or(0);
         let mut lane = above;
         while taken.iter().any(|&(t, l)| t == b.from_ms && l == lane) {
             lane += 1;
@@ -192,10 +223,19 @@ pub fn upcoming(entries: &[Entry], now: i64, until: i64, past_tasks: bool) -> Ve
             future.push((i, from, from - now));
         }
     }
-    let by = |v: &mut Vec<(usize, i64, i64)>| v.sort_by(|a, b| a.1.cmp(&b.1).then(entries[a.0].order.cmp(&entries[b.0].order)));
+    let by = |v: &mut Vec<(usize, i64, i64)>| {
+        v.sort_by(|a, b| {
+            a.1.cmp(&b.1)
+                .then(entries[a.0].order.cmp(&entries[b.0].order))
+        })
+    };
     by(&mut current);
     by(&mut future);
-    current.into_iter().chain(future).map(|(i, _, left)| (i, left)).collect()
+    current
+        .into_iter()
+        .chain(future)
+        .map(|(i, _, left)| (i, left))
+        .collect()
 }
 
 /// How a time label writes clock times for an aperture (TC5, TC48).
@@ -225,10 +265,12 @@ pub fn time_label(e: &Entry, now: i64, offset_ms: i64, aperture_ms: i64) -> Stri
         };
     }
     if e.category == Category::AllDay {
-        let d = |x: Option<i32>| x.map(|d| {
-            let (y, m, dd) = civil::civil_from_days(i64::from(d));
-            format!("{y:04}-{m:02}-{dd:02}")
-        });
+        let d = |x: Option<i32>| {
+            x.map(|d| {
+                let (y, m, dd) = civil::civil_from_days(i64::from(d));
+                format!("{y:04}-{m:02}-{dd:02}")
+            })
+        };
         return match (d(e.dates.0), d(e.dates.1)) {
             (Some(a), Some(b)) if a != b => format!("{a} – {b}"),
             (Some(a), _) | (None, Some(a)) => a,
@@ -239,7 +281,15 @@ pub fn time_label(e: &Entry, now: i64, offset_ms: i64, aperture_ms: i64) -> Stri
     let day = |ms: i64| (ms + offset_ms).div_euclid(DAY);
     let long = aperture_ms >= DAY;
     let one = |ms: i64, prefix: bool| {
-        if long || prefix { format!("{} {}", month_day(ms, offset_ms), clock_text(ms, offset_ms, aperture_ms)) } else { clock_text(ms, offset_ms, aperture_ms) }
+        if long || prefix {
+            format!(
+                "{} {}",
+                month_day(ms, offset_ms),
+                clock_text(ms, offset_ms, aperture_ms)
+            )
+        } else {
+            clock_text(ms, offset_ms, aperture_ms)
+        }
     };
     let start = one(from, day(from) != day(now));
     match until {
@@ -254,7 +304,11 @@ pub fn origin_text(e: &Entry, offset_ms: i64) -> String {
         Origin::Need => "Outstanding quantity on this Record".into(),
         Origin::Manual => "Scheduled on this Record".into(),
         Origin::Recurring => match e.intended_ms {
-            Some(t) => format!("Recurring occurrence scheduled for {} {}", month_day(t, offset_ms), civil::hh_mm_ss(t, offset_ms)),
+            Some(t) => format!(
+                "Recurring occurrence scheduled for {} {}",
+                month_day(t, offset_ms),
+                civil::hh_mm_ss(t, offset_ms)
+            ),
             None => "Recurring occurrence".into(),
         },
         Origin::Projection => "Projected by simulation".into(),
@@ -266,35 +320,76 @@ mod tests {
     use super::*;
     use crate::civil::{HOUR, MINUTE};
 
-    const T0: i64 = 1_795_773_600_000; // 2026-11-27 10:00 UTC
+    const T0: i64 = 1_795_773_600_000;
 
     fn timed(key: u64, from: i64, until: Option<i64>) -> Entry {
-        Entry { key, record: key, title: format!("E{key}").into(), category: Category::Timed, origin: Origin::Manual, preview: false, from_ms: from, until_ms: until, queue: None, quantity: "-1".into(), estimate_min: None, dates: (None, None), intended_ms: None, rule: None, order: key as u32 }
+        Entry {
+            key,
+            record: key,
+            title: format!("E{key}").into(),
+            category: Category::Timed,
+            origin: Origin::Manual,
+            preview: false,
+            from_ms: from,
+            until_ms: until,
+            queue: None,
+            quantity: "-1".into(),
+            estimate_min: None,
+            dates: (None, None),
+            intended_ms: None,
+            rule: None,
+            order: key as u32,
+        }
     }
 
     #[test]
     fn overlapping_ranges_take_the_lowest_free_lane_and_keep_it() {
-        let e = vec![timed(1, T0, Some(T0 + 30 * MINUTE)), timed(2, T0 + 10 * MINUTE, Some(T0 + 50 * MINUTE)), timed(3, T0 + 35 * MINUTE, Some(T0 + 40 * MINUTE)), timed(4, T0 + 20 * MINUTE, None)];
+        let e = vec![
+            timed(1, T0, Some(T0 + 30 * MINUTE)),
+            timed(2, T0 + 10 * MINUTE, Some(T0 + 50 * MINUTE)),
+            timed(3, T0 + 35 * MINUTE, Some(T0 + 40 * MINUTE)),
+            timed(4, T0 + 20 * MINUTE, None),
+        ];
         let b = bands(&e, T0, T0 + HOUR, true);
         let lane = |k: usize| b.iter().find(|x| x.entry == k).map(|x| x.lane);
         assert_eq!(lane(0), Some(0));
         assert_eq!(lane(1), Some(1), "overlaps the first");
         assert_eq!(lane(2), Some(0), "the first lane is free again at 10:35");
-        assert_eq!(lane(3), Some(2), "a point after the two ranges running at 10:20");
+        assert_eq!(
+            lane(3),
+            Some(2),
+            "a point after the two ranges running at 10:20"
+        );
     }
 
     #[test]
     fn bands_are_clipped_to_now_and_the_horizon_and_past_work_is_a_point_at_now() {
-        let e = vec![timed(1, T0 - 20 * MINUTE, Some(T0 + 10 * MINUTE)), timed(2, T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), timed(3, T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), timed(4, T0 + 2 * HOUR, None)];
+        let e = vec![
+            timed(1, T0 - 20 * MINUTE, Some(T0 + 10 * MINUTE)),
+            timed(2, T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)),
+            timed(3, T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)),
+            timed(4, T0 + 2 * HOUR, None),
+        ];
         let b = bands(&e, T0, T0 + HOUR, true);
-        assert_eq!(b.len(), 3, "the point beyond the horizon is not drawn: {b:?}");
+        assert_eq!(
+            b.len(),
+            3,
+            "the point beyond the horizon is not drawn: {b:?}"
+        );
         let running = b.iter().find(|x| x.entry == 0).unwrap();
-        assert_eq!((running.from_ms, running.until_ms), (T0, Some(T0 + 10 * MINUTE)));
+        assert_eq!(
+            (running.from_ms, running.until_ms),
+            (T0, Some(T0 + 10 * MINUTE))
+        );
         let late = b.iter().find(|x| x.entry == 1).unwrap();
         assert_eq!(late.until_ms, Some(T0 + HOUR));
         let past = b.iter().find(|x| x.entry == 2).unwrap();
         assert!(past.past && past.from_ms == T0 && past.until_ms.is_none());
-        assert_eq!(bands(&e, T0, T0 + HOUR, false).len(), 2, "past tasks off hides past points");
+        assert_eq!(
+            bands(&e, T0, T0 + HOUR, false).len(),
+            2,
+            "past tasks off hides past points"
+        );
     }
 
     #[test]
@@ -303,7 +398,10 @@ mod tests {
         q.origin = Origin::Need;
         q.queue = Some((5 * MINUTE, 20 * MINUTE));
         assert_eq!(q.time_at(T0), (T0 + 5 * MINUTE, Some(T0 + 25 * MINUTE)));
-        assert_eq!(q.time_at(T0 + HOUR), (T0 + HOUR + 5 * MINUTE, Some(T0 + HOUR + 25 * MINUTE)));
+        assert_eq!(
+            q.time_at(T0 + HOUR),
+            (T0 + HOUR + 5 * MINUTE, Some(T0 + HOUR + 25 * MINUTE))
+        );
         assert_eq!(time_label(&q, T0, 0, HOUR), "Needed: 1");
         q.estimate_min = Some(30);
         assert_eq!(time_label(&q, T0, 0, HOUR), "Needed: 1 · 30 min");
@@ -311,7 +409,11 @@ mod tests {
 
     #[test]
     fn the_upcoming_list_puts_running_work_first_with_the_time_left() {
-        let e = vec![timed(1, T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), timed(2, T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE)), timed(3, T0 + 2 * HOUR, None)];
+        let e = vec![
+            timed(1, T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)),
+            timed(2, T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE)),
+            timed(3, T0 + 2 * HOUR, None),
+        ];
         let u = upcoming(&e, T0, T0 + HOUR, true);
         assert_eq!(u, vec![(1, 5 * MINUTE), (0, 20 * MINUTE)]);
     }
@@ -325,7 +427,10 @@ mod tests {
         assert_eq!(time_label(&e, T0, 0, DAY), "11-27 10:20 – 11-27 10:30");
         let tomorrow = timed(2, T0 + DAY, Some(T0 + DAY + HOUR));
         assert_eq!(time_label(&tomorrow, T0, 0, HOUR), "11-28 10:00 – 11:00");
-        assert_eq!(first_line("\n  \n  Review notes \nmore"), Arc::from("Review notes"));
+        assert_eq!(
+            first_line("\n  \n  Review notes \nmore"),
+            Arc::from("Review notes")
+        );
         assert_eq!(first_line("   "), Arc::from("Untitled event"));
     }
 }

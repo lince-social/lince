@@ -20,8 +20,8 @@ use lince_stage::stage::proto::StageCtl;
 use lince_wire::{Kind, Lod};
 
 use crate::access::Access;
-use crate::adapter::rows::Interner;
 use crate::adapter;
+use crate::adapter::rows::Interner;
 use crate::backend::Backend;
 use crate::bus::Request;
 use crate::config::{Config, E2eOptions};
@@ -60,7 +60,10 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
         Some(SceneValue::Text(q)) => q.to_string(),
         _ => return Err(io::Error::other("the relation view has no query")),
     };
-    let ws = scene.workspaces.get(&area.workspace).ok_or_else(|| io::Error::other("the relation view has no workspace"))?;
+    let ws = scene
+        .workspaces
+        .get(&area.workspace)
+        .ok_or_else(|| io::Error::other("the relation view has no workspace"))?;
     let centre = ws.cameras.flat.centre.to_units();
     let pos = area.pos.to_units();
     Ok(Relation {
@@ -75,12 +78,19 @@ pub fn relation(scene: &lince_scene::Scene) -> io::Result<Relation> {
 }
 
 /// The relation view's Protein Area definition (subscription 1), from the saved settings.
-pub fn relation_def(scene: &lince_scene::Scene, rel: &Relation) -> io::Result<lince_components::protein::ProteinDef> {
-    crate::components::protein_def(scene, rel.area, 1, rel.member_size()).ok_or_else(|| io::Error::other("the relation view has no query"))
+pub fn relation_def(
+    scene: &lince_scene::Scene,
+    rel: &Relation,
+) -> io::Result<lince_components::protein::ProteinDef> {
+    crate::components::protein_def(scene, rel.area, 1, rel.member_size())
+        .ok_or_else(|| io::Error::other("the relation view has no query"))
 }
 
 fn glyphs(prims: &[lince_wire::Prim]) -> usize {
-    prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count()
+    prims
+        .iter()
+        .filter(|p| p.kind_bits() == Kind::Glyph as u32)
+        .count()
 }
 
 /// Runs the end-to-end path and returns its record.
@@ -90,70 +100,122 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     let rel = relation(&recovered.scene)?;
     let def = relation_def(&recovered.scene, &rel)?;
     let backend = Backend::open(&config.cell_dir(), config.backend_threads)?;
-    // The Record the edits change, shown on a card of its own: the result's first row.
     let rows = backend.block_on(crate::fixtures::query_uids(backend.cell(), &rel.query))?;
     let (target, target_title) = rows
         .first()
-        .map(|(uid, row)| (uid.clone(), row.get("head").and_then(serde_json::Value::as_str).unwrap_or_default().to_string()))
+        .map(|(uid, row)| {
+            (
+                uid.clone(),
+                row.get("head")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        })
         .ok_or_else(|| io::Error::other("the relation view's query gave no rows"))?;
     let interner = Arc::new(Mutex::new(Interner::default()));
-    let record = interner.lock().map_err(|_| io::Error::other("interner poisoned"))?.id(&target);
+    let record = interner
+        .lock()
+        .map_err(|_| io::Error::other("interner poisoned"))?
+        .id(&target);
 
     let fonts = lince_stage::text::font::ui_font_db().map_err(io::Error::other)?;
     let (stage_ends, content_ends, dynamics_ends) = lince_wire::channels()?;
-    let dynamics = lince_dynamics::spawn(lince_dynamics::Config::default(), lince_dynamics::Links::from_wire(dynamics_ends));
+    let dynamics = lince_dynamics::spawn(
+        lince_dynamics::Config::default(),
+        lince_dynamics::Links::from_wire(dynamics_ends),
+    );
     let (bus_tx, bus_rx) = bus_ring(&content_ends.wake, 4_096);
     let (actions_tx, actions_rx) = access_ring(&content_ends.wake, 64);
-    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), interner);
+    let link = adapter::start(
+        &backend.handle(),
+        backend.cell().clone(),
+        Box::new(bus_tx),
+        interner,
+    );
     let access = Access::start(false, Some(actions_tx))?;
     let centre = opts.centre.unwrap_or(rel.camera);
     let zoom = opts.zoom;
     let area_geometry = (rel.pos, rel.size, literal_colour(rel.colour));
-    let output = HeadlessOutput { name: "N".into(), width: 1280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
-    let cfg = NullStageConfig { outputs: vec![output], fonts: Some(Arc::clone(&fonts)), ..NullStageConfig::default() };
-    // The relation Area (its cards come from its graph arrangement) and the edited Record's card,
-    // below the Area.
+    let output = HeadlessOutput {
+        name: "N".into(),
+        width: 1280,
+        height: 720,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    };
+    let cfg = NullStageConfig {
+        outputs: vec![output],
+        fonts: Some(Arc::clone(&fonts)),
+        ..NullStageConfig::default()
+    };
     let (mut stage, grants, placed) = spawn_null(cfg, stage_ends, move |stage| {
         let ws = stage.add_workspace();
         let view = stage.add_view(0, ws);
         stage.set_camera(view, centre, zoom);
         let (p, n, colour) = area_geometry;
-        let area = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored);
-        let edited = stage.add_item(ws, Pose::flat(ECHO_AT[0], ECHO_AT[1]), [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0], literal_colour(0x2A2A_2EFF), Authority::Authored);
-        let rows: Vec<u32> = [area, edited].into_iter().flatten().filter_map(|i| stage.item_row(i)).collect();
+        let area = stage.add_item(
+            ws,
+            Pose::flat(p[0], p[1]),
+            [n[0] / 2.0, n[1] / 2.0, 0.0],
+            colour,
+            Authority::Authored,
+        );
+        let edited = stage.add_item(
+            ws,
+            Pose::flat(ECHO_AT[0], ECHO_AT[1]),
+            [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0],
+            literal_colour(0x2A2A_2EFF),
+            Authority::Authored,
+        );
+        let rows: Vec<u32> = [area, edited]
+            .into_iter()
+            .flatten()
+            .filter_map(|i| stage.item_row(i))
+            .collect();
         (area, edited, rows)
     })
     .map_err(io::Error::other)?;
     let (area_item, edited_item, own_rows) = placed;
 
-    // Content: the field catalogue, the components, the relation Area declared a Protein Area, the
-    // edited Record's card; its own loop over the wire rings and the bus.
     let requests = link.requests.clone();
     let sink_acks = Arc::clone(&link.acks);
     let access_sink = access.sink();
     let area_title = rel.title.clone();
-    let members: Vec<(u32, u64, String)> = edited_item.map(|i| (i, record, target_title.clone())).into_iter().collect();
+    let members: Vec<(u32, u64, String)> = edited_item
+        .map(|i| (i, record, target_title.clone()))
+        .into_iter()
+        .collect();
     let t_subscribe = Instant::now();
-    let content = thread::Builder::new().name("content".into()).spawn(move || -> Result<(usize, u64, u64), String> {
-        let mut c = Content::new(grants, fonts)?;
-        let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
-        c.w.schema = FieldCatalogue::new(&catalogue);
-        let _components = crate::components::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &members);
-        let bus = BusEnds {
-            rx: bus_rx,
-            req: Box::new(move |r: Request| {
-                let _ = requests.send(r);
-            }),
-            acked: Some(Arc::new(move |sub, rev| sink_acks.set(sub, rev))),
-            access: Some(access_sink),
-            access_actions: Some(actions_rx),
-        };
-        let c = c.run(content_ends, Some(bus));
-        Ok((c.records.len(), c.turn, c.w.store.stats.patches))
-    })?;
+    let content = thread::Builder::new().name("content".into()).spawn(
+        move || -> Result<(usize, u64, u64), String> {
+            let mut c = Content::new(grants, fonts)?;
+            let catalogue: Vec<(&str, u32)> = fields::FIELDS
+                .iter()
+                .map(|(id, name)| (*name, *id))
+                .collect();
+            c.w.schema = FieldCatalogue::new(&catalogue);
+            let _components = crate::components::install_relation(
+                &mut c,
+                &def,
+                area_item.map(|i| (i, area_title.as_str())),
+                &members,
+            );
+            let bus = BusEnds {
+                rx: bus_rx,
+                req: Box::new(move |r: Request| {
+                    let _ = requests.send(r);
+                }),
+                acked: Some(Arc::new(move |sub, rev| sink_acks.set(sub, rev))),
+                access: Some(access_sink),
+                access_actions: Some(actions_rx),
+            };
+            let c = c.run(content_ends, Some(bus));
+            Ok((c.records.len(), c.turn, c.w.store.stats.patches))
+        },
+    )?;
 
-    // The snapshot reaches Content; the Area spawns its cards; Dynamics settles them; the cards
-    // in view are built and drawn with their text.
     let deadline = Instant::now() + Duration::from_secs(120);
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(2));
@@ -167,7 +229,12 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         if let Some(p) = stage.probe(0) {
-            let cards: Vec<Lod> = p.visible.iter().filter(|(row, _)| !own_rows.contains(row)).map(|(_, l)| *l).collect();
+            let cards: Vec<Lod> = p
+                .visible
+                .iter()
+                .filter(|(row, _)| !own_rows.contains(row))
+                .map(|(_, l)| *l)
+                .collect();
             shown = cards.len();
             live = cards.iter().filter(|l| **l == Lod::Live).count();
             glyphs_now = glyphs(&p.prims);
@@ -184,27 +251,49 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     }
     let settled = stage.settle(Duration::from_millis(300), Duration::from_secs(60));
 
-    // Edits through the backend to the edited Record: each reaches the screen as one frame.
-    stage.send(StageCtl::Camera { view: 0, centre: ECHO_AT, zoom: 1.0 });
+    stage.send(StageCtl::Camera {
+        view: 0,
+        centre: ECHO_AT,
+        zoom: 1.0,
+    });
     stage.settle(Duration::from_millis(300), Duration::from_secs(30));
     let engine = Arc::clone(&backend.cell().engine);
     let mut latencies = Vec::new();
     for i in 0..opts.edits {
         let frames = stage.status.frames[0].load(Ordering::Relaxed);
-        let title = if i % 2 == 0 { format!("Edited {i}: a longer title than before") } else { format!("E{i}") };
-        let action = engine::actions::Action::EditRecordText { target: target.clone(), head: Some(title), body: None };
+        let title = if i % 2 == 0 {
+            format!("Edited {i}: a longer title than before")
+        } else {
+            format!("E{i}")
+        };
+        let action = engine::actions::Action::EditRecordText {
+            target: target.clone(),
+            head: Some(title),
+            body: None,
+        };
         let before = Instant::now();
-        backend.block_on(engine.act(action, None)).map_err(io::Error::other)?;
-        if stage.wait_until(Duration::from_secs(10), |s| s.frames[0].load(Ordering::Relaxed) > frames) {
+        backend
+            .block_on(engine.act(action, None))
+            .map_err(io::Error::other)?;
+        if stage.wait_until(Duration::from_secs(10), |s| {
+            s.frames[0].load(Ordering::Relaxed) > frames
+        }) {
             latencies.push(before.elapsed().as_secs_f64() * 1e3);
         }
         stage.settle(Duration::from_millis(50), Duration::from_secs(10));
     }
-    let (after, frames_total) = stage.probe(0).map(|p| (glyphs(&p.prims), p.frames)).unwrap_or((0, 0));
+    let (after, frames_total) = stage
+        .probe(0)
+        .map(|p| (glyphs(&p.prims), p.frames))
+        .unwrap_or((0, 0));
     let report = stage.stop().map_err(io::Error::other)?;
-    let (turn_records, turns, applied) = content.join().map_err(|_| io::Error::other("the Content thread panicked"))?.map_err(io::Error::other)?;
-    // The Stage's stop sent Dynamics its stop.
-    let dyn_report = dynamics.join().map_err(|_| io::Error::other("the Dynamics thread panicked"))?;
+    let (turn_records, turns, applied) = content
+        .join()
+        .map_err(|_| io::Error::other("the Content thread panicked"))?
+        .map_err(io::Error::other)?;
+    let dyn_report = dynamics
+        .join()
+        .map_err(|_| io::Error::other("the Dynamics thread panicked"))?;
     let access_stats = access.stop();
     let stats = &link.stats;
     let mut sorted = latencies.clone();
@@ -234,10 +323,14 @@ pub fn run(config: &Config, opts: &E2eOptions) -> io::Result<serde_json::Value> 
     backend.shutdown();
     journal.close();
     if first_ms.is_none() {
-        return Err(io::Error::other(format!("no card was drawn with its text:\n{record:#}")));
+        return Err(io::Error::other(format!(
+            "no card was drawn with its text:\n{record:#}"
+        )));
     }
     if opts.edits > 0 && sorted.len() < opts.edits {
-        return Err(io::Error::other(format!("an edit did not reach the screen:\n{record:#}")));
+        return Err(io::Error::other(format!(
+            "an edit did not reach the screen:\n{record:#}"
+        )));
     }
     Ok(record)
 }
@@ -250,7 +343,9 @@ mod tests {
     /// saved cards.
     #[test]
     fn the_relation_view_of_the_fixture_scene() {
-        let daily: Vec<(String, String)> = (0..30).map(|i| (format!("rec_d{i:025}"), format!("Daily {i}"))).collect();
+        let daily: Vec<(String, String)> = (0..30)
+            .map(|i| (format!("rec_d{i:025}"), format!("Daily {i}")))
+            .collect();
         let mut scene = lince_scene::Scene::new();
         for batch in crate::fixtures::scene_batches(&daily, 3) {
             for op in &batch.ops {
@@ -259,7 +354,11 @@ mod tests {
         }
         let rel = relation(&scene).expect("a relation view");
         assert_eq!(rel.query, crate::fixtures::graph_query());
-        assert_eq!(scene.members_of(rel.area).count(), 0, "no card was changed by a user");
+        assert_eq!(
+            scene.members_of(rel.area).count(),
+            0,
+            "no card was changed by a user"
+        );
         assert_eq!(rel.member_size(), crate::fixtures::CARD);
         assert_eq!(rel.camera, [0.0, 0.0]);
         assert_eq!(rel.title, "Relation view");

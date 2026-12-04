@@ -8,18 +8,18 @@
 //! follows the Area while it changes elsewhere (its target dragged on the canvas); a value that
 //! is not accepted stays in its field, marked, and nothing is changed.
 
-use super::{Areas, Entry, NewArea, Outline, Pull, Reach, Sorting, Spec, Tool, IMMUNITIES};
+use super::{Areas, Entry, IMMUNITIES, NewArea, Outline, Pull, Reach, Sorting, Spec, Tool};
+use crate::accordion::accordion;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{command, GraphLayout, ItemId};
+use lince_content::vocab::{GraphLayout, ItemId, command};
 use lince_content::world::World;
-use crate::accordion::accordion;
 use lince_controls::dropdown;
-use lince_controls::slider::{self, SliderDef};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
+use lince_controls::slider::{self, SliderDef};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -71,34 +71,46 @@ pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
     w.get(areas.generation);
     let here = |i: ItemId| areas.entry(i).is_some_and(|e| e.workspace == workspace);
     let chosen = w.get(areas.chosen).filter(|i| here(*i));
-    let selected = w.with(areas.selection, |s| if chosen.is_some_and(|c| s.contains(&c)) { chosen } else { s.iter().copied().find(|i| here(*i)) });
+    let selected = w.with(areas.selection, |s| {
+        if chosen.is_some_and(|c| s.contains(&c)) {
+            chosen
+        } else {
+            s.iter().copied().find(|i| here(*i))
+        }
+    });
     selected.or(chosen)
 }
 
 /// Builds the page under `page`, for the panel of Stage workspace `workspace`.
 pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     let areas = Areas::of(w);
-    // The old tab: the collapsible "Create Area" — "Add square" and "Add circle" as icon
-    // buttons, the "Drawing tool" dropdown and, while a tool is in hand, "Cancel drawing" — then
-    // the "Selected Area" dropdown and the chosen Area's settings in collapsible sections.
     let a = areas.clone();
-    accordion(w, page, "areas.create", "Create Area", move |w, body| create(w, body, &a));
+    accordion(w, page, "areas.create", "Create Area", move |w, body| {
+        create(w, body, &a)
+    });
     let a = areas.clone();
     look::status(w, page, "Areas status", move |w| w.get(a.notice));
-    // The Areas of this workspace, by name.
     let (a, a2, a3) = (areas.clone(), areas.clone(), areas.clone());
     dropdown::dropdown(
         w,
         page,
-        dropdown::DropdownDef { name: "Selected Area", placeholder: "Choose an Area" },
+        dropdown::DropdownDef {
+            name: "Selected Area",
+            placeholder: "Choose an Area",
+        },
         move |w| {
             w.get(a.generation);
-            a.in_workspace(workspace).iter().map(|e| w.with(e.spec, |s| s.name.clone())).collect()
+            a.in_workspace(workspace)
+                .iter()
+                .map(|e| w.with(e.spec, |s| s.name.clone()))
+                .collect()
         },
         move |w| {
             w.get(a2.generation);
             let chosen = subject(w, &a2, workspace)?;
-            a2.in_workspace(workspace).iter().position(|e| e.item == chosen)
+            a2.in_workspace(workspace)
+                .iter()
+                .position(|e| e.item == chosen)
         },
         move |w, i| {
             let item = a3.in_workspace(workspace).get(i).map(|e| e.item);
@@ -107,37 +119,62 @@ pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
             }
         },
     );
-    // The shown Area's settings: built when another Area becomes the subject.
     let editor = look::column(w, page, 8.0);
     let (a, a2) = (areas.clone(), areas.clone());
-    look::keyed(w, editor, move |w| subject(w, &a, workspace).into_iter().collect::<Vec<ItemId>>(), move |w, parent, item| settings(w, parent, &a2, *item));
+    look::keyed(
+        w,
+        editor,
+        move |w| {
+            subject(w, &a, workspace)
+                .into_iter()
+                .collect::<Vec<ItemId>>()
+        },
+        move |w, parent, item| settings(w, parent, &a2, *item),
+    );
 }
 
 /// The body of "Create Area": the two adding buttons, the drawing tool, "Cancel drawing".
 fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
     let adds = look::row(w, page, 8.0);
-    for (name, outline, glyph, kind) in [("Add square", Outline::Square, Icon::Square, "Square"), ("Add circle", Outline::Circle, Icon::Circle, "Circle")] {
+    for (name, outline, glyph, kind) in [
+        ("Add square", Outline::Square, Icon::Square, "Square"),
+        ("Add circle", Outline::Circle, Icon::Circle, "Circle"),
+    ] {
         let a = areas.clone();
         icon::icon_button(w, adds, glyph, name, move |w| {
-            // Named as the old ones were: "Square area 1", "Circle area 2", by how many there are.
-            let spec = Spec { name: Arc::from(format!("{kind} area {}", a.count() + 1)), ..Spec::new(outline.clone()) };
-            a.create_selected(w, NewArea { spec, at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
+            let spec = Spec {
+                name: Arc::from(format!("{kind} area {}", a.count() + 1)),
+                ..Spec::new(outline.clone())
+            };
+            a.create_selected(
+                w,
+                NewArea {
+                    spec,
+                    at: [0.0, 0.0],
+                    size: [super::NEW_SIDE, super::NEW_SIDE],
+                },
+            );
         });
     }
     let (a1, a2) = (areas.clone(), areas.clone());
     let tool_menu = dropdown::dropdown(
         w,
         page,
-        dropdown::DropdownDef { name: "Drawing tool", placeholder: "Choose drawing tool" },
+        dropdown::DropdownDef {
+            name: "Drawing tool",
+            placeholder: "Choose drawing tool",
+        },
         |_| Tool::ALL.iter().map(|t| Arc::from(tool_name(*t))).collect(),
-        move |w| w.get(a1.tool).and_then(|t| Tool::ALL.iter().position(|x| *x == t)),
+        move |w| {
+            w.get(a1.tool)
+                .and_then(|t| Tool::ALL.iter().position(|x| *x == t))
+        },
         move |w, i| {
             w.set(a2.tool, Tool::ALL.get(i).copied());
             w.set(a2.targeting, None);
             w.set(a2.notice, Arc::from(DRAWING));
         },
     );
-    // Escape on the dropdown puts the tool down.
     let a3 = areas.clone();
     look::on_key(w, tool_menu, move |w, _n, ks, _repeat| {
         if ks == keysym::ESCAPE && w.peek(a3.tool).flatten().is_some() {
@@ -164,20 +201,58 @@ fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
 }
 
 /// A line that says why a field's text was not taken, empty otherwise.
-fn error_line(w: &mut World, parent: NodeIdx, name: &str) -> lince_content::reactive::Signal<Arc<str>> {
+fn error_line(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+) -> lince_content::reactive::Signal<Arc<str>> {
     let err = w.signal(Arc::<str>::from(""));
-    let e = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(err));
-    w.semantics(e, Semantics { role: Role::Label, name: Some(format!("{name} error").into()), live: Some(Live::Polite), ..Default::default() });
+    let e = w.bound_label(
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(SMALL, DANGER),
+        move |w| w.get(err),
+    );
+    w.semantics(
+        e,
+        Semantics {
+            role: Role::Label,
+            name: Some(format!("{name} error").into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     err
 }
 
 /// A field over one value of the Area: applied on Enter; a text that is not taken stays, with
 /// [`NOT_SAVED`] (or `refusal`) under it; Escape puts the Area's value back; the field follows
 /// the value when it changes elsewhere.
-fn value_field(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, name: &'static str, refusal: &'static str, max_chars: usize, read: fn(&Spec) -> String, write: fn(&mut Spec, &str) -> bool) -> NodeIdx {
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the field's place, label, value, its reading and writing, and its refusal"
+)]
+fn value_field(
+    w: &mut World,
+    parent: NodeIdx,
+    areas: &Rc<Areas>,
+    e: &Entry,
+    name: &'static str,
+    refusal: &'static str,
+    max_chars: usize,
+    read: fn(&Spec) -> String,
+    write: fn(&mut Spec, &str) -> bool,
+) -> NodeIdx {
     look::label(w, parent, SMALL, MUTED, name);
     let start = w.peek(e.spec).map(|s| read(&s)).unwrap_or_default();
-    let f = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), name, &start, max_chars);
+    let f = look::input(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+        name,
+        &start,
+        max_chars,
+    );
     let err = error_line(w, parent, name);
     let (a, item) = (areas.clone(), e.item);
     look::on_submit(w, f, move |w| {
@@ -209,20 +284,51 @@ fn value_field(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, nam
 }
 
 /// A toggle over the Area: its caption from the spec, a press applying `flip`.
-fn flag(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, caption: fn(&Spec) -> String, flip: fn(&mut Spec)) -> NodeIdx {
+fn flag(
+    w: &mut World,
+    parent: NodeIdx,
+    areas: &Rc<Areas>,
+    e: &Entry,
+    caption: fn(&Spec) -> String,
+    flip: fn(&mut Spec),
+) -> NodeIdx {
     let (a, item, spec) = (areas.clone(), e.item, e.spec);
-    look::toggle(w, parent, move |w| w.with(spec, caption).into(), move |w| {
-        a.edit(w, item, flip);
-    })
+    look::toggle(
+        w,
+        parent,
+        move |w| w.with(spec, caption).into(),
+        move |w| {
+            a.edit(w, item, flip);
+        },
+    )
 }
 
 /// A dropdown over one choice of the Area, kept in step with it both ways.
-fn choice(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, name: &'static str, options: &[&str], read: fn(&Spec) -> usize, write: fn(&mut Spec, usize)) {
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the dropdown's place, label, choices and the Area's reading and writing"
+)]
+fn choice(
+    w: &mut World,
+    parent: NodeIdx,
+    areas: &Rc<Areas>,
+    e: &Entry,
+    name: &'static str,
+    options: &[&str],
+    read: fn(&Spec) -> usize,
+    write: fn(&mut Spec, usize),
+) {
     look::label(w, parent, SMALL, MUTED, name);
     let spec = e.spec;
     let start = w.peek(spec).map_or(0, |s| read(&s));
     let value = w.signal(start);
-    lince_controls::dropdown::select(w, parent, name, options.iter().map(|o| Arc::<str>::from(*o)).collect(), value);
+    lince_controls::dropdown::select(
+        w,
+        parent,
+        name,
+        options.iter().map(|o| Arc::<str>::from(*o)).collect(),
+        value,
+    );
     w.effect(move |w| {
         let v = w.with(spec, read);
         w.set(value, v);
@@ -243,10 +349,12 @@ fn choice(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, name: &'
 /// [`DEFAULT_BACKGROUND`] for an Area with none: only a change of it sets the Area's.
 fn background(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (spec, item) = (e.spec, e.item);
-    let start = w.peek(spec).and_then(|s| s.background).unwrap_or(DEFAULT_BACKGROUND);
+    let start = w
+        .peek(spec)
+        .and_then(|s| s.background)
+        .unwrap_or(DEFAULT_BACKGROUND);
     let value = w.signal(start);
     lince_controls::colour::colour_picker(w, parent, BACKGROUND, value, true);
-    // The Area's colour set elsewhere shows in the picker; with none, the picker's start.
     w.effect(move |w| {
         let c = w.with(spec, |s| s.background).unwrap_or(DEFAULT_BACKGROUND);
         w.set(value, c);
@@ -268,7 +376,11 @@ fn background(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 }
 
 fn pull_of(s: &Spec) -> Pull {
-    s.pull.unwrap_or(Pull { repel: false, newtonian: false, strength: 0.0 })
+    s.pull.unwrap_or(Pull {
+        repel: false,
+        newtonian: false,
+        strength: 0.0,
+    })
 }
 
 /// Sets the force, a strength of zero turning it off (its direction and law are then the
@@ -298,9 +410,14 @@ fn subheading(w: &mut World, parent: NodeIdx, s: &str) {
 /// Record creation), each kept open or closed per Area; then "Delete Area". Returns their column.
 fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> NodeIdx {
     let col = look::column(w, parent, 8.0);
-    let Some(e) = areas.entry(item) else { return col };
-    // An Area's settings shown are the tutorial's "inspect an Area" (`World::report_operation`).
+    let Some(e) = areas.entry(item) else {
+        return col;
+    };
     w.report_operation(item, "inspect an Area");
+    #[allow(
+        clippy::type_complexity,
+        reason = "each section's key, title and builder"
+    )]
     let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 8] = [
         ("general", "General", general),
         ("matching", "Matching Sands", matching),
@@ -309,23 +426,35 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         ("graph", GRAPH, graph),
         ("shape", "Shape and position", shape),
         ("changes", super::changes::HEADING, super::changes::section),
-        ("creation", super::creation::HEADING, super::creation::section),
+        (
+            "creation",
+            super::creation::HEADING,
+            super::creation::section,
+        ),
     ];
     for (k, (key, title, build)) in sections.into_iter().enumerate() {
         let (a, e) = (areas.clone(), e.clone());
-        accordion(w, col, &format!("areas.{item}.{key}"), title, move |w, body| build(w, body, &a, &e));
-        // "Protein", second as in the old tab: the Area's Protein and its relation colour
-        // rules, built by the component that owns them.
+        accordion(
+            w,
+            col,
+            &format!("areas.{item}.{key}"),
+            title,
+            move |w, body| build(w, body, &a, &e),
+        );
         if k == 0 && w.ext::<lince_component_hosts::RelationRules>().is_some() {
-            accordion(w, col, &format!("areas.{item}.protein"), PROTEIN, move |w, body| {
-                if let Some(rules) = w.ext::<lince_component_hosts::RelationRules>() {
-                    (rules.0)(w, body, item);
-                }
-            });
+            accordion(
+                w,
+                col,
+                &format!("areas.{item}.protein"),
+                PROTEIN,
+                move |w, body| {
+                    if let Some(rules) = w.ext::<lince_component_hosts::RelationRules>() {
+                        (rules.0)(w, body, item);
+                    }
+                },
+            );
         }
     }
-    // "Delete Area", the old Delete icon button. Deleting goes through the selection, so the
-    // deletion confirmation applies.
     let del = look::row(w, col, 8.0);
     let a = areas.clone();
     icon::icon_button(w, del, Icon::Delete, DELETE_AREA, move |w| {
@@ -347,22 +476,46 @@ pub const SELECT_TO_DELETE: &str = "Select the Area on the canvas to delete it."
 
 /// "General": the name, whether the Area is on, its background, its hole.
 fn general(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
-    value_field(w, col, areas, e, "Area name", "Not saved. A name has 1 to 80 characters.", super::MAX_NAME, |s| s.name.to_string(), |s, t| {
-        let t = t.trim();
-        if t.is_empty() || t.chars().count() > super::MAX_NAME {
-            return false;
-        }
-        s.name = Arc::from(t);
-        true
-    });
-    flag(w, col, areas, e, |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }), |s| s.enabled = !s.enabled);
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Area name",
+        "Not saved. A name has 1 to 80 characters.",
+        super::MAX_NAME,
+        |s| s.name.to_string(),
+        |s, t| {
+            let t = t.trim();
+            if t.is_empty() || t.chars().count() > super::MAX_NAME {
+                return false;
+            }
+            s.name = Arc::from(t);
+            true
+        },
+    );
+    flag(
+        w,
+        col,
+        areas,
+        e,
+        |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }),
+        |s| s.enabled = !s.enabled,
+    );
     background(w, col, areas, e);
-    // The hole (AR86): the toggle, saved with the Area, and what shows through it — the name the
-    // Program gives of the workspace before this one — or why nothing does.
-    flag(w, col, areas, e, |s| format!("{HOLE}: {}", if s.hole { "On" } else { "Off" }), |s| s.hole = !s.hole);
+    flag(
+        w,
+        col,
+        areas,
+        e,
+        |s| format!("{HOLE}: {}", if s.hole { "On" } else { "Off" }),
+        |s| s.hole = !s.hole,
+    );
     let (hole_spec, shows) = (e.spec, e.hole_shows);
     look::status(w, col, "Area hole", move |w| {
-        let (hole, on, opening) = w.with(hole_spec, |s| (s.hole, s.enabled, super::hole_part(&s.outline).is_some()));
+        let (hole, on, opening) = w.with(hole_spec, |s| {
+            (s.hole, s.enabled, super::hole_part(&s.outline).is_some())
+        });
         let name = w.get(shows);
         if !hole {
             Arc::from("")
@@ -390,7 +543,10 @@ fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
         })
     });
     let shapes = look::row(w, col, 8.0);
-    for (name, outline) in [("Make it a Square", Outline::Square), ("Make it a Circle", Outline::Circle)] {
+    for (name, outline) in [
+        ("Make it a Square", Outline::Square),
+        ("Make it a Circle", Outline::Circle),
+    ] {
         let a = areas.clone();
         look::button(w, shapes, name, move |w| {
             let o = outline.clone();
@@ -399,15 +555,29 @@ fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     }
     look::status(w, col, "Area size", move |w| {
         let [width, height] = w.item_size(item);
-        Arc::from(format!("Size {} × {}. Drag the Area or its edges on the canvas to move and resize it.", super::number(width), super::number(height)))
+        Arc::from(format!(
+            "Size {} × {}. Drag the Area or its edges on the canvas to move and resize it.",
+            super::number(width),
+            super::number(height)
+        ))
     });
-    value_field(w, col, areas, e, "Depth", "Not saved. The depth is 1 to 100000 units; leave it empty to follow the smaller side.", 16, |s| s.depth.map(super::number).unwrap_or_default(), |s, t| {
-        if t.trim().is_empty() {
-            s.depth = None;
-            return true;
-        }
-        number_into(t, &super::DEPTH, |d| s.depth = Some(d))
-    });
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Depth",
+        "Not saved. The depth is 1 to 100000 units; leave it empty to follow the smaller side.",
+        16,
+        |s| s.depth.map(super::number).unwrap_or_default(),
+        |s, t| {
+            if t.trim().is_empty() {
+                s.depth = None;
+                return true;
+            }
+            number_into(t, &super::DEPTH, |d| s.depth = Some(d))
+        },
+    );
     let a = areas.clone();
     look::button(w, col, RESET_DEPTH, move |w| {
         a.edit(w, item, |s| s.depth = None);
@@ -418,70 +588,161 @@ fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     subheading(w, col, "Force");
-    choice(w, col, areas, e, "Force direction", &["Attract", "Repel"], |s| usize::from(pull_of(s).repel), |s, i| {
-        if s.pull.is_some() {
-            set_pull(s, Pull { repel: i == 1, ..pull_of(s) });
-        } else if i == 1 {
-            // Choosing a direction with no force turns one on.
-            set_pull(s, Pull { repel: true, newtonian: false, strength: super::NEW_STRENGTH });
-        }
-    });
+    choice(
+        w,
+        col,
+        areas,
+        e,
+        "Force direction",
+        &["Attract", "Repel"],
+        |s| usize::from(pull_of(s).repel),
+        |s, i| {
+            if s.pull.is_some() {
+                set_pull(
+                    s,
+                    Pull {
+                        repel: i == 1,
+                        ..pull_of(s)
+                    },
+                );
+            } else if i == 1 {
+                set_pull(
+                    s,
+                    Pull {
+                        repel: true,
+                        newtonian: false,
+                        strength: super::NEW_STRENGTH,
+                    },
+                );
+            }
+        },
+    );
     strength(w, col, areas, e);
-    choice(w, col, areas, e, "Force law", &["Simple", "Newtonian"], |s| usize::from(pull_of(s).newtonian), |s, i| {
-        if s.pull.is_some() {
-            set_pull(s, Pull { newtonian: i == 1, ..pull_of(s) });
-        }
-    });
+    choice(
+        w,
+        col,
+        areas,
+        e,
+        "Force law",
+        &["Simple", "Newtonian"],
+        |s| usize::from(pull_of(s).newtonian),
+        |s, i| {
+            if s.pull.is_some() {
+                set_pull(
+                    s,
+                    Pull {
+                        newtonian: i == 1,
+                        ..pull_of(s)
+                    },
+                );
+            }
+        },
+    );
     subheading(w, col, "Reach");
-    choice(w, col, areas, e, "Force range", &["Unlimited", "Square around the Area", "Follow the shape"], |s| match s.reach {
-        Reach::Unlimited => 0,
-        Reach::Square(_) => 1,
-        Reach::Shape(_) => 2,
-    }, |s, i| {
-        let r = s.reach.radius();
-        s.reach = match i {
-            1 => Reach::Square(r),
-            2 => Reach::Shape(r),
-            _ => Reach::Unlimited,
-        };
-    });
-    value_field(w, col, areas, e, "Reach radius", "Not saved. The radius is 0 to 100000 units; choose a limited force range first.", 16, |s| super::number(s.reach.radius()), |s, t| {
-        let Some(r) = super::parse(t, &super::RADIUS) else { return false };
-        s.reach = match s.reach {
-            Reach::Unlimited if r == 0.0 => Reach::Unlimited,
-            Reach::Unlimited => return false,
-            Reach::Square(_) => Reach::Square(r),
-            Reach::Shape(_) => Reach::Shape(r),
-        };
-        true
-    });
+    choice(
+        w,
+        col,
+        areas,
+        e,
+        "Force range",
+        &["Unlimited", "Square around the Area", "Follow the shape"],
+        |s| match s.reach {
+            Reach::Unlimited => 0,
+            Reach::Square(_) => 1,
+            Reach::Shape(_) => 2,
+        },
+        |s, i| {
+            let r = s.reach.radius();
+            s.reach = match i {
+                1 => Reach::Square(r),
+                2 => Reach::Shape(r),
+                _ => Reach::Unlimited,
+            };
+        },
+    );
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Reach radius",
+        "Not saved. The radius is 0 to 100000 units; choose a limited force range first.",
+        16,
+        |s| super::number(s.reach.radius()),
+        |s, t| {
+            let Some(r) = super::parse(t, &super::RADIUS) else {
+                return false;
+            };
+            s.reach = match s.reach {
+                Reach::Unlimited if r == 0.0 => Reach::Unlimited,
+                Reach::Unlimited => return false,
+                Reach::Square(_) => Reach::Square(r),
+                Reach::Shape(_) => Reach::Shape(r),
+            };
+            true
+        },
+    );
     look::status(w, col, "Area target", move |w| {
         w.with(spec, |s| match s.target {
             None => Arc::from("Target: the centre"),
-            Some(t) => Arc::from(format!("Target: {}, {} from the centre", super::number(t[0]), super::number(t[1]))),
+            Some(t) => Arc::from(format!(
+                "Target: {}, {} from the centre",
+                super::number(t[0]),
+                super::number(t[1])
+            )),
         })
     });
     let target_row = look::row(w, col, 8.0);
     let (a1, a2) = (areas.clone(), areas.clone());
-    let place = look::toggle(w, target_row, move |w| Arc::from(if w.get(a1.targeting) == Some(item) { TARGET_DONE } else { PLACE_TARGET }), move |w| {
-        if w.peek(a2.targeting).flatten() == Some(item) {
-            w.set(a2.targeting, None);
-            w.set(a2.notice, Arc::from("Target set."));
-        } else {
-            a2.place_target(w, item);
-        }
-    });
-    // Escape on the button: the target the Area had when the tool was taken comes back.
+    let place = look::toggle(
+        w,
+        target_row,
+        move |w| {
+            Arc::from(if w.get(a1.targeting) == Some(item) {
+                TARGET_DONE
+            } else {
+                PLACE_TARGET
+            })
+        },
+        move |w| {
+            if w.peek(a2.targeting).flatten() == Some(item) {
+                w.set(a2.targeting, None);
+                w.set(a2.notice, Arc::from("Target set."));
+            } else {
+                a2.place_target(w, item);
+            }
+        },
+    );
     let a = areas.clone();
-    look::on_key(w, place, move |w, _n, ks, _repeat| ks == keysym::ESCAPE && a.cancel_target(w));
+    look::on_key(w, place, move |w, _n, ks, _repeat| {
+        ks == keysym::ESCAPE && a.cancel_target(w)
+    });
     let a = areas.clone();
     look::button(w, target_row, RESET_TARGET, move |w| {
         a.edit(w, item, |s| s.target = None);
     });
     for (axis, name) in [(0usize, "Target X"), (1, "Target Y")] {
-        let read: fn(&Spec) -> String = if axis == 0 { |s| super::number(s.target.map_or(0.0, |t| t[0])) } else { |s| super::number(s.target.map_or(0.0, |t| t[1])) };
-        let write: fn(&mut Spec, &str) -> bool = if axis == 0 { |s, t| set_target(s, t, 0) } else { |s, t| set_target(s, t, 1) };
-        value_field(w, col, areas, e, name, "Not saved. A target offset is within 100000 units of the centre.", 16, read, write);
+        let read: fn(&Spec) -> String = if axis == 0 {
+            |s| super::number(s.target.map_or(0.0, |t| t[0]))
+        } else {
+            |s| super::number(s.target.map_or(0.0, |t| t[1]))
+        };
+        let write: fn(&mut Spec, &str) -> bool = if axis == 0 {
+            |s, t| set_target(s, t, 0)
+        } else {
+            |s, t| set_target(s, t, 1)
+        };
+        value_field(
+            w,
+            col,
+            areas,
+            e,
+            name,
+            "Not saved. A target offset is within 100000 units of the centre.",
+            16,
+            read,
+            write,
+        );
     }
 }
 
@@ -489,11 +750,27 @@ fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
     look::label(w, col, BODY, INK, look::tr(look::Tr::Filter));
-    look::paragraph(w, col, SMALL, MUTED, "A Protein query of the Records the force moves. Without one, sorting, immunity and size affect every Sand, and attraction and repulsion affect none.");
-    value_field(w, col, areas, e, "Area filter", "Not saved. A filter has at most 2000 characters.", 2_000, |s| s.filter.to_string(), |s, t| {
-        s.filter = Arc::from(t.trim());
-        true
-    });
+    look::paragraph(
+        w,
+        col,
+        SMALL,
+        MUTED,
+        "A Protein query of the Records the force moves. Without one, sorting, immunity and size affect every Sand, and attraction and repulsion affect none.",
+    );
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Area filter",
+        "Not saved. A filter has at most 2000 characters.",
+        2_000,
+        |s| s.filter.to_string(),
+        |s, t| {
+            s.filter = Arc::from(t.trim());
+            true
+        },
+    );
     let filters = look::row(w, col, 8.0);
     let a = areas.clone();
     look::button(w, filters, EVERY_RECORD_LABEL, move |w| {
@@ -512,38 +789,112 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let item = e.item;
     look::label(w, col, BODY, INK, "Sorting");
-    flag(w, col, areas, e, |s| format!("Sorting: {}", if s.sort.is_some() { "On" } else { "Off" }), |s| {
-        s.sort = match s.sort {
-            Some(_) => None,
-            None => Some(Sorting { vertical: false, reversed: false, strength: 100.0 }),
-        };
-    });
+    flag(
+        w,
+        col,
+        areas,
+        e,
+        |s| format!("Sorting: {}", if s.sort.is_some() { "On" } else { "Off" }),
+        |s| {
+            s.sort = match s.sort {
+                Some(_) => None,
+                None => Some(Sorting {
+                    vertical: false,
+                    reversed: false,
+                    strength: 100.0,
+                }),
+            };
+        },
+    );
     let sort_row = look::row(w, col, 8.0);
-    flag(w, sort_row, areas, e, |s| if s.sort.is_some_and(|s| s.vertical) { "Vertical".to_string() } else { "Horizontal".to_string() }, |s| {
-        if let Some(sort) = &mut s.sort {
-            sort.vertical = !sort.vertical;
-        }
-    });
-    flag(w, sort_row, areas, e, |s| format!("Reversed: {}", if s.sort.is_some_and(|s| s.reversed) { "On" } else { "Off" }), |s| {
-        if let Some(sort) = &mut s.sort {
-            sort.reversed = !sort.reversed;
-        }
-    });
-    value_field(w, col, areas, e, "Sorting strength", "Not saved. The strength is 0 to 1000000; turn sorting on first.", 16, |s| super::number(s.sort.map_or(0.0, |s| s.strength)), |s, t| {
-        let Some(sort) = &mut s.sort else { return false };
-        number_into(t, &super::STRENGTH, |v| sort.strength = v)
-    });
-    // Immunity and the size multiplier.
+    flag(
+        w,
+        sort_row,
+        areas,
+        e,
+        |s| {
+            if s.sort.is_some_and(|s| s.vertical) {
+                "Vertical".to_string()
+            } else {
+                "Horizontal".to_string()
+            }
+        },
+        |s| {
+            if let Some(sort) = &mut s.sort {
+                sort.vertical = !sort.vertical;
+            }
+        },
+    );
+    flag(
+        w,
+        sort_row,
+        areas,
+        e,
+        |s| {
+            format!(
+                "Reversed: {}",
+                if s.sort.is_some_and(|s| s.reversed) {
+                    "On"
+                } else {
+                    "Off"
+                }
+            )
+        },
+        |s| {
+            if let Some(sort) = &mut s.sort {
+                sort.reversed = !sort.reversed;
+            }
+        },
+    );
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Sorting strength",
+        "Not saved. The strength is 0 to 1000000; turn sorting on first.",
+        16,
+        |s| super::number(s.sort.map_or(0.0, |s| s.strength)),
+        |s, t| {
+            let Some(sort) = &mut s.sort else {
+                return false;
+            };
+            number_into(t, &super::STRENGTH, |v| sort.strength = v)
+        },
+    );
     look::label(w, col, BODY, INK, "Immunity");
     let names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
-    choice(w, col, areas, e, "Immunity mode", &names, |s| IMMUNITIES.iter().position(|(m, _)| *m == s.immunity).unwrap_or(0), |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m));
+    choice(
+        w,
+        col,
+        areas,
+        e,
+        "Immunity mode",
+        &names,
+        |s| {
+            IMMUNITIES
+                .iter()
+                .position(|(m, _)| *m == s.immunity)
+                .unwrap_or(0)
+        },
+        |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m),
+    );
     look::label(w, col, BODY, INK, "Size multiplier");
-    value_field(w, col, areas, e, "Size multiplier", "Not saved. The size multiplier is 0.05 to 20.", 16, |s| super::number(s.scale), |s, t| number_into(t, &super::SCALE, |v| s.scale = v));
+    value_field(
+        w,
+        col,
+        areas,
+        e,
+        "Size multiplier",
+        "Not saved. The size multiplier is 0.05 to 20.",
+        16,
+        |s| super::number(s.scale),
+        |s, t| number_into(t, &super::SCALE, |v| s.scale = v),
+    );
     let a = areas.clone();
     look::button(w, col, RESET_SCALE, move |w| {
         a.edit(w, item, |s| s.scale = 1.0);
     });
-    // The sound last, as the old section had it.
     if let Some(host) = w.ext::<lince_component_hosts::AreaSounds>() {
         (host.0)(w, col, item);
     }
@@ -556,10 +907,14 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 fn strength(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     look::label(w, col, BODY, INK, STRENGTH);
-    let start = w.peek(spec).map_or(0.0, |s| f64::from(pull_of(&s).strength));
+    let start = w
+        .peek(spec)
+        .map_or(0.0, |s| f64::from(pull_of(&s).strength));
     let value = w.signal(start);
     let def = SliderDef::new(0.0, STRENGTH_END.max(start), 0.1, 1, "");
-    let Some(track) = slider::slider(w, col, STRENGTH_SLIDER, def, value) else { return };
+    let Some(track) = slider::slider(w, col, STRENGTH_SLIDER, def, value) else {
+        return;
+    };
     look::tip(w, track, "", false);
     w.effect(move |w| {
         let note = w.with(spec, |s| Arc::<str>::from(s.force_note()));
@@ -573,10 +928,18 @@ fn strength(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     w.effect(move |w| {
         let v = w.get(value);
         w.untrack(|w| {
-            if w.peek(spec).is_some_and(|s| (f64::from(pull_of(&s).strength) - v).abs() > 1e-6) {
+            if w.peek(spec)
+                .is_some_and(|s| (f64::from(pull_of(&s).strength) - v).abs() > 1e-6)
+            {
                 a.edit(w, item, |s| {
                     let before = pull_of(s);
-                    set_pull(s, Pull { strength: v as f32, ..before });
+                    set_pull(
+                        s,
+                        Pull {
+                            strength: v as f32,
+                            ..before
+                        },
+                    );
                 });
             }
         });
@@ -597,11 +960,31 @@ pub const GRAPH_RESTORE: &str = "Restore graph defaults";
 /// A graph layout setting's caption, help, range and the refusal of a value out of it, in the old
 /// order.
 const GRAPH_SETTINGS: [(&str, &str, &str); 5] = [
-    ("Center pull", "Pull toward the Area target on its plane (0 to 100).", "Not saved. The center pull is 0 to 100."),
-    ("Node repulsion", "Strength of local repulsion between nearby cards (0 to 100000).", "Not saved. The node repulsion is 0 to 100000."),
-    ("Link spacing", "Preferred gap between the edges of linked cards, in canvas units (0 to 10000).", "Not saved. The link spacing is 0 to 10000."),
-    ("Card clearance", "Space to leave around neighboring cards, in canvas units (0 to 10000).", "Not saved. The card clearance is 0 to 10000."),
-    ("Cooling rate", "How quickly layout forces fade after interaction. Higher values settle sooner (0.1 to 10).", "Not saved. The cooling rate is 0.1 to 10."),
+    (
+        "Center pull",
+        "Pull toward the Area target on its plane (0 to 100).",
+        "Not saved. The center pull is 0 to 100.",
+    ),
+    (
+        "Node repulsion",
+        "Strength of local repulsion between nearby cards (0 to 100000).",
+        "Not saved. The node repulsion is 0 to 100000.",
+    ),
+    (
+        "Link spacing",
+        "Preferred gap between the edges of linked cards, in canvas units (0 to 10000).",
+        "Not saved. The link spacing is 0 to 10000.",
+    ),
+    (
+        "Card clearance",
+        "Space to leave around neighboring cards, in canvas units (0 to 10000).",
+        "Not saved. The card clearance is 0 to 10000.",
+    ),
+    (
+        "Cooling rate",
+        "How quickly layout forces fade after interaction. Higher values settle sooner (0.1 to 10).",
+        "Not saved. The cooling rate is 0.1 to 10.",
+    ),
 ];
 
 /// Setting `k` of a graph layout, and its range.
@@ -639,12 +1022,19 @@ fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let (item, spec) = (e.item, e.spec);
     look::paragraph(w, col, BODY, INK, GRAPH_ABOUT);
     look::paragraph(w, col, BODY, INK, GRAPH_RUNS);
-    flag(w, col, areas, e, |s| format!("{GRAPH}: {}", if s.graph.is_some() { "On" } else { "Off" }), |s| {
-        s.graph = match s.graph {
-            Some(_) => None,
-            None => Some(GraphLayout::default()),
-        };
-    });
+    flag(
+        w,
+        col,
+        areas,
+        e,
+        |s| format!("{GRAPH}: {}", if s.graph.is_some() { "On" } else { "Off" }),
+        |s| {
+            s.graph = match s.graph {
+                Some(_) => None,
+                None => Some(GraphLayout::default()),
+            };
+        },
+    );
     let body = look::column(w, col, 8.0);
     let on = w.memo(move |w| w.with(spec, |s| s.graph.is_some()));
     let (a, e) = (areas.clone(), e.clone());
@@ -653,6 +1043,10 @@ fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             return;
         }
         w.untrack(|w| {
+            #[allow(
+                clippy::type_complexity,
+                reason = "each field's reading and writing of the Area's graph settings"
+            )]
             let fields: [(fn(&Spec) -> String, fn(&mut Spec, &str) -> bool); 5] = [
                 (|s| graph_read(s, 0), |s, t| graph_write(s, t, 0)),
                 (|s| graph_read(s, 1), |s, t| graph_write(s, t, 1)),
@@ -674,7 +1068,9 @@ fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
 
 fn set_target(s: &mut Spec, text: &str, axis: usize) -> bool {
     let range = -*super::SIDE.end()..=*super::SIDE.end();
-    let Some(v) = super::parse(text, &range) else { return false };
+    let Some(v) = super::parse(text, &range) else {
+        return false;
+    };
     let mut t = s.target.unwrap_or([0.0, 0.0]);
     t[axis] = v;
     s.target = (t != [0.0, 0.0]).then_some(t);

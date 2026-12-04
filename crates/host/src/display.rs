@@ -1,8 +1,8 @@
 // non-lean-yet
 
 use super::{OutputId, OutputViewport};
-use std::{collections::BTreeMap, time::Instant};
 use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, time::Instant};
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -16,12 +16,22 @@ pub struct ColorStatus {
     pub reason: Option<String>,
 }
 
-pub fn color_confirmation_ready(heads: &[OutputHead], status: &BTreeMap<OutputId, ColorStatus>) -> bool {
-    heads.iter().filter(|head| head.current.is_some() && head.color == super::color::ColorMode::Hdr10).all(|head| {
-        status.get(&head.id).is_some_and(|status| !status.pending
-            && status.prepared.is_some_and(|prepared| prepared.mode == head.color)
-            && status.effective == status.prepared)
-    })
+pub fn color_confirmation_ready(
+    heads: &[OutputHead],
+    status: &BTreeMap<OutputId, ColorStatus>,
+) -> bool {
+    heads
+        .iter()
+        .filter(|head| head.current.is_some() && head.color == super::color::ColorMode::Hdr10)
+        .all(|head| {
+            status.get(&head.id).is_some_and(|status| {
+                !status.pending
+                    && status
+                        .prepared
+                        .is_some_and(|prepared| prepared.mode == head.color)
+                    && status.effective == status.prepared
+            })
+        })
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -35,7 +45,9 @@ pub enum AdaptiveSyncSupport {
 }
 
 impl AdaptiveSyncSupport {
-    pub fn available(self) -> bool { matches!(self, Self::Supported | Self::RequiresModeset) }
+    pub fn available(self) -> bool {
+        matches!(self, Self::Supported | Self::RequiresModeset)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -81,7 +93,9 @@ pub struct OutputSettings {
 impl OutputSettings {
     pub fn logical_size(&self) -> [i32; 2] {
         let mut size = self.mode.size;
-        if self.rotation.swaps_axes() { size.swap(0, 1); }
+        if self.rotation.swaps_axes() {
+            size.swap(0, 1);
+        }
         size.map(|size| (f64::from(size) / self.scale).round() as i32)
     }
 }

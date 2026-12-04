@@ -9,11 +9,14 @@
 
 use super::headless::HeadlessOutput;
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
-use crate::gpu::target::TargetFormat;
 use crate::gpu::TargetImage;
+use crate::gpu::target::TargetFormat;
 use crate::scene::damage::Region;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
-use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+use rustix::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +46,9 @@ pub struct NullHost {
 
 impl std::fmt::Debug for NullHost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NullHost").field("outputs", &self.descs).finish()
+        f.debug_struct("NullHost")
+            .field("outputs", &self.descs)
+            .finish()
     }
 }
 
@@ -56,9 +61,17 @@ fn vblank_at_or_after(phase: Ns, period: Ns, t: Ns) -> Ns {
 }
 
 fn arm_timer(fd: &OwnedFd, at: Ns) {
-    // A test's virtual clock: as far ahead of the real one (DS-79); `at` itself otherwise.
     let at = crate::time::timer_ns(at);
-    let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC).max(1) as i64 } };
+    let spec = Itimerspec {
+        it_interval: Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        it_value: Timespec {
+            tv_sec: (at / NS_PER_SEC) as i64,
+            tv_nsec: (at % NS_PER_SEC).max(1) as i64,
+        },
+    };
     let _ = timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &spec);
 }
 
@@ -68,7 +81,10 @@ impl NullHost {
         let mut descs = Vec::new();
         let mut outs = Vec::new();
         for o in outputs {
-            let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)?;
+            let timer = timerfd_create(
+                TimerfdClockId::Monotonic,
+                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+            )?;
             descs.push(OutputDesc {
                 name: o.name.clone(),
                 width: o.width,
@@ -81,10 +97,21 @@ impl NullHost {
                 reports_presentation: false,
                 shows_at_once_when_idle: false,
             });
-            outs.push(Out { width: o.width, height: o.height, shown: 0, pending: None, timer, period_ns: o.period_ns });
+            outs.push(Out {
+                width: o.width,
+                height: o.height,
+                shown: 0,
+                pending: None,
+                timer,
+                period_ns: o.period_ns,
+            });
         }
         let presented = vec![0; outs.len()];
-        Ok(NullHost { descs, outs, presented })
+        Ok(NullHost {
+            descs,
+            outs,
+            presented,
+        })
     }
 
     /// Changes what output `o` describes (its mode, scale or phase), as a mode set would; the
@@ -117,14 +144,27 @@ impl Host for NullHost {
         if out.pending.is_some() {
             return None;
         }
-        Some(AcquiredTarget { image: TargetImage::null(out.width, out.height, u8::from(out.shown > 0)), wait: None })
+        Some(AcquiredTarget {
+            image: TargetImage::null(out.width, out.height, u8::from(out.shown > 0)),
+            wait: None,
+        })
     }
 
-    fn present(&mut self, o: OutputId, frame: PresentInfo, _damage: &Region, _cursor: CursorUpdate) {
+    fn present(
+        &mut self,
+        o: OutputId,
+        frame: PresentInfo,
+        _damage: &Region,
+        _cursor: CursorUpdate,
+    ) {
         let Some(out) = self.outs.get_mut(o) else {
             return;
         };
-        out.pending = Some(Pending { serial: frame.serial, check_at: frame.target_vblank, done: false });
+        out.pending = Some(Pending {
+            serial: frame.serial,
+            check_at: frame.target_vblank,
+            done: false,
+        });
         arm_timer(&out.timer, frame.target_vblank);
         self.presented[o] += 1;
     }
@@ -139,9 +179,6 @@ impl Host for NullHost {
             return;
         };
         p.done = true;
-        // Done after its target vblank (a Stage composing late, a loaded machine): it flips at
-        // the first vblank after it is done, as an atomic commit with a fence would, never at a
-        // vblank that passed before it existed.
         if p.check_at < t_done {
             p.check_at = vblank_at_or_after(phase, period, t_done);
             arm_timer(&out.timer, p.check_at);
@@ -153,7 +190,9 @@ impl Host for NullHost {
     /// it. With the real clock its timer has fired by then, or is about to.
     fn wants_poll(&self) -> bool {
         let now = now_ns();
-        self.outs.iter().any(|o| o.pending.is_some_and(|p| now >= p.check_at))
+        self.outs
+            .iter()
+            .any(|o| o.pending.is_some_and(|p| now >= p.check_at))
     }
 
     fn before_block(&mut self) -> bool {
@@ -167,8 +206,6 @@ impl Host for NullHost {
             };
             let mut buf = [0u8; 8];
             if now < p.check_at {
-                // Its timer fired before a test's virtual clock reached the vblank (DS-79): armed
-                // again, as far ahead, so it does not stay readable.
                 if rustix::io::read(&out.timer, &mut buf).is_ok() {
                     arm_timer(&out.timer, p.check_at);
                 }
@@ -176,7 +213,11 @@ impl Host for NullHost {
             }
             let _ = rustix::io::read(&out.timer, &mut buf);
             if p.done {
-                events.push(HostEvent::Flip { output: o, serial: p.serial, ts: p.check_at });
+                events.push(HostEvent::Flip {
+                    output: o,
+                    serial: p.serial,
+                    ts: p.check_at,
+                });
                 out.pending = None;
                 out.shown += 1;
                 events.push(HostEvent::TargetReady { output: o });

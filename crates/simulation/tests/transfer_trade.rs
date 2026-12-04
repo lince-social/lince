@@ -1,12 +1,10 @@
 // non-lean-yet
-// Scope: fn invocation, fn add, fn command, fn send.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
-use simulation::fixtures::transfer::{trade, counteroffer, open_offer, private_trade};
 use nucleus::simulation::{Comparison, Predicate, Quantity, ReplayStatus, Verdict};
 use serde_json::{Value, json};
+use simulation::fixtures::transfer::{counteroffer, open_offer, private_trade, trade};
 use simulation::scenario::{Check, Event, Input, Invocation, Scenario};
 
 fn invocation(id: &str, payload: Value) -> Invocation {
@@ -60,7 +58,6 @@ fn send(case: &mut Scenario, from: &str, to: &str, id: &str) {
     );
 }
 
-
 #[test]
 fn separate_organs_trade_and_keep_payment_outstanding_until_applied() {
     std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn(|| {
@@ -93,7 +90,6 @@ fn separate_organs_trade_and_keep_payment_outstanding_until_applied() {
         });
     }).unwrap().join().unwrap();
 }
-
 
 #[test]
 fn remote_counteroffer_resets_agreement_and_old_terms_cannot_activate() {
@@ -176,7 +172,6 @@ fn remote_counteroffer_resets_agreement_and_old_terms_cannot_activate() {
         .join()
         .unwrap();
 }
-
 
 #[test]
 fn public_open_item_is_claimed_without_exposing_either_private_record() {
@@ -496,7 +491,6 @@ fn revoked_delivery_keeps_exact_completed_receipt_retries_in_its_history() {
                 });
         }).unwrap().join().unwrap();
 }
-
 
 #[test]
 fn private_policy_simulation_matches_live_payment_without_settling_it() {

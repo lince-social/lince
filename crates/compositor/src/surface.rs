@@ -14,18 +14,21 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Client, Resource};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{
-    self, BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, RectangleKind,
-    RegionAttributes, SubsurfaceCachedState, SurfaceAttributes, SurfaceData, TraversalAction,
+    self, BufferAssignment, CompositorClientState, CompositorHandler, CompositorState,
+    RectangleKind, RegionAttributes, SubsurfaceCachedState, SurfaceAttributes, SurfaceData,
+    TraversalAction,
 };
 use smithay::wayland::dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
 use smithay::wayland::fractional_scale::{self, FractionalScaleHandler};
 use smithay::wayland::presentation::PresentationFeedbackCachedState;
 use smithay::wayland::shell::wlr_layer::LayerSurfaceData;
-use smithay::wayland::shell::xdg::{SurfaceCachedState, XdgPopupSurfaceData, XdgToplevelSurfaceData};
+use smithay::wayland::shell::xdg::{
+    SurfaceCachedState, XdgPopupSurfaceData, XdgToplevelSurfaceData,
+};
 use smithay::wayland::viewporter::ViewportCachedState;
 
 use crate::event::{BufferUpdate, Commit, Event, SurfaceCommit, TreeEntry};
-use crate::geom::{collect_damage, ContentGeometry};
+use crate::geom::{ContentGeometry, collect_damage};
 use crate::state::{State, SurfaceIdCell, SurfaceRec};
 use crate::types::*;
 
@@ -102,11 +105,20 @@ struct Raw {
     hints: (PresentationHint, ContentType),
 }
 
-fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, content_timing: bool) -> Raw {
+fn read_current(
+    states: &SurfaceData,
+    role: Option<Role>,
+    explicit_sync: bool,
+    content_timing: bool,
+) -> Raw {
     let mut guard = states.cached_state.get::<SurfaceAttributes>();
     let attrs = guard.current();
     let assignment = attrs.buffer.take();
-    let delta = attrs.buffer_delta.take().map(|p| [p.x, p.y]).unwrap_or([0, 0]);
+    let delta = attrs
+        .buffer_delta
+        .take()
+        .map(|p| [p.x, p.y])
+        .unwrap_or([0, 0]);
     let damage = std::mem::take(&mut attrs.damage);
     let callbacks = std::mem::take(&mut attrs.frame_callbacks);
     let scale = attrs.buffer_scale.max(1);
@@ -119,11 +131,22 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, c
         let mut v = states.cached_state.get::<ViewportCachedState>();
         let v = v.current();
         (
-            v.src.map(|r| RectF { x: r.loc.x, y: r.loc.y, w: r.size.w, h: r.size.h }),
+            v.src.map(|r| RectF {
+                x: r.loc.x,
+                y: r.loc.y,
+                w: r.size.w,
+                h: r.size.h,
+            }),
             v.dst.map(|s| [s.w, s.h]),
         )
     };
-    let feedbacks = std::mem::take(&mut states.cached_state.get::<PresentationFeedbackCachedState>().current().callbacks);
+    let feedbacks = std::mem::take(
+        &mut states
+            .cached_state
+            .get::<PresentationFeedbackCachedState>()
+            .current()
+            .callbacks,
+    );
 
     let mut window_geometry = None;
     let mut min_size = [0, 0];
@@ -169,13 +192,21 @@ fn read_current(states: &SurfaceData, role: Option<Role>, explicit_sync: bool, c
         }
         _ => {}
     }
-    // Delivery takes the points out, so a later merge knows they were delivered.
     let (sync, release_unused) = match explicit_sync {
-        true => states.cached_state.get::<crate::syncobj::SyncCached>().current().take_delivery(),
+        true => states
+            .cached_state
+            .get::<crate::syncobj::SyncCached>()
+            .current()
+            .take_delivery(),
         false => (None, Vec::new()),
     };
     let timing = match content_timing {
-        true => std::mem::take(states.cached_state.get::<crate::timing::TimingCached>().current()),
+        true => std::mem::take(
+            states
+                .cached_state
+                .get::<crate::timing::TimingCached>()
+                .current(),
+        ),
         false => Default::default(),
     };
     let hints = crate::tearing::current_hints(states);
@@ -207,7 +238,11 @@ impl State {
     /// Turns the surface's newly current state into a [`SurfaceCommit`], and says whether the
     /// commit changed what its window's tree reports (a buffer appeared or went away, a new
     /// size, a new window geometry). An ordinary new frame changes none of these.
-    fn build_commit(&mut self, id: SurfaceId, surface: &WlSurface) -> Option<(SurfaceCommit, bool)> {
+    fn build_commit(
+        &mut self,
+        id: SurfaceId,
+        surface: &WlSurface,
+    ) -> Option<(SurfaceCommit, bool)> {
         let role = {
             let rec = self.surfaces.get_mut(&id)?;
             if rec.role.is_none() {
@@ -215,8 +250,11 @@ impl State {
             }
             rec.role
         };
-        let (explicit_sync, content_timing) = (self.config.explicit_sync, self.config.content_timing);
-        let raw = compositor::with_states(surface, |states| read_current(states, role, explicit_sync, content_timing));
+        let (explicit_sync, content_timing) =
+            (self.config.explicit_sync, self.config.content_timing);
+        let raw = compositor::with_states(surface, |states| {
+            read_current(states, role, explicit_sync, content_timing)
+        });
 
         let candidate = BufferId(self.next_id());
         let (update, prev_size) = {
@@ -227,7 +265,6 @@ impl State {
                 Some(BufferAssignment::NewBuffer(b)) => match self.buffers.attach(&b, candidate) {
                     Some(buf) => BufferUpdate::New(buf),
                     None => {
-                        // Not a buffer kind this compositor knows: never shown, given back at once.
                         b.release();
                         BufferUpdate::Removed
                     }
@@ -246,15 +283,25 @@ impl State {
             BufferUpdate::New(b) => rec.buffer = Some((b.id, [b.width as i32, b.height as i32])),
         }
         let buffer_size = rec.buffer.map(|(_, s)| s).unwrap_or([0, 0]);
-        let geo = ContentGeometry { buffer: buffer_size, scale: raw.scale, transform: raw.transform, src: raw.src, dst: raw.dst };
+        let geo = ContentGeometry {
+            buffer: buffer_size,
+            scale: raw.scale,
+            transform: raw.transform,
+            src: raw.src,
+            dst: raw.dst,
+        };
         if raw.src.is_some() && rec.buffer.is_some() {
-            // `wp_viewport.out_of_buffer`: a source rectangle outside the content is a protocol
-            // error (the client is disconnected; this last commit is still reported whole).
             let [cw, ch] = geo.content_size();
-            compositor::with_states(surface, |states| smithay::wayland::viewporter::ensure_viewport_valid(states, (cw, ch).into()));
+            compositor::with_states(surface, |states| {
+                smithay::wayland::viewporter::ensure_viewport_valid(states, (cw, ch).into())
+            });
         }
         let key = (raw.scale, raw.transform, raw.src, raw.dst);
-        let size = if rec.buffer.is_some() { geo.surface_size() } else { [0, 0] };
+        let size = if rec.buffer.is_some() {
+            geo.surface_size()
+        } else {
+            [0, 0]
+        };
 
         let full = match &update {
             BufferUpdate::New(b) => prev_size != Some([b.width as i32, b.height as i32]),
@@ -289,7 +336,9 @@ impl State {
             )
         };
 
-        let structural = rec.size != size || rec.window_geometry != raw.window_geometry || had_buffer != rec.buffer.is_some();
+        let structural = rec.size != size
+            || rec.window_geometry != raw.window_geometry
+            || had_buffer != rec.buffer.is_some();
         let opaque_changed = rec.opaque != raw.opaque;
         if opaque_changed {
             rec.opaque = raw.opaque.clone();
@@ -298,52 +347,60 @@ impl State {
         rec.input = raw.input.clone();
         rec.window_geometry = raw.window_geometry;
         let wants_frame = !raw.callbacks.is_empty();
-        rec.frame_callbacks.extend(raw.callbacks.into_iter().map(|cb| (serial, cb)));
+        rec.frame_callbacks
+            .extend(raw.callbacks.into_iter().map(|cb| (serial, cb)));
         let wants_feedback = !raw.feedbacks.is_empty();
         if wants_feedback {
             rec.feedbacks.push((serial, raw.feedbacks));
         }
 
-        Some((SurfaceCommit {
-            surface: id,
-            serial: CommitSerial(serial),
-            role,
-            buffer: update,
-            buffer_size,
-            buffer_scale: raw.scale,
-            buffer_transform: raw.transform,
-            viewport_src: raw.src,
-            viewport_dst: raw.dst,
-            size,
-            offset: raw.delta,
-            damage_surface,
-            damage_buffer,
-            opaque: raw.opaque,
-            opaque_changed,
-            input: raw.input,
-            wants_frame,
-            frame_callbacks: rec.frame_callbacks.len() as u32,
-            wants_feedback,
-            window_geometry: raw.window_geometry,
-            acked_configure: raw.acked,
-            min_size: raw.min_size,
-            max_size: raw.max_size,
-            cursor_hotspot: raw.hotspot,
-            sync: raw.sync,
-            release_unused: raw.release_unused,
-            target_time: raw.timing.target,
-            fifo_barrier: raw.timing.set_barrier,
-            fifo_wait: raw.timing.wait_barrier,
-            presentation_hint: raw.hints.0,
-            content_type: raw.hints.1,
-        }, structural))
+        Some((
+            SurfaceCommit {
+                surface: id,
+                serial: CommitSerial(serial),
+                role,
+                buffer: update,
+                buffer_size,
+                buffer_scale: raw.scale,
+                buffer_transform: raw.transform,
+                viewport_src: raw.src,
+                viewport_dst: raw.dst,
+                size,
+                offset: raw.delta,
+                damage_surface,
+                damage_buffer,
+                opaque: raw.opaque,
+                opaque_changed,
+                input: raw.input,
+                wants_frame,
+                frame_callbacks: rec.frame_callbacks.len() as u32,
+                wants_feedback,
+                window_geometry: raw.window_geometry,
+                acked_configure: raw.acked,
+                min_size: raw.min_size,
+                max_size: raw.max_size,
+                cursor_hotspot: raw.hotspot,
+                sync: raw.sync,
+                release_unused: raw.release_unused,
+                target_time: raw.timing.target,
+                fifo_barrier: raw.timing.set_barrier,
+                fifo_wait: raw.timing.wait_barrier,
+                presentation_hint: raw.hints.0,
+                content_type: raw.hints.1,
+            },
+            structural,
+        ))
     }
 
     /// Reports the group gathered so far as one [`Commit`].
     pub(crate) fn close_group(&mut self) {
         if !self.pending_group.is_empty() {
             let surfaces = std::mem::take(&mut self.pending_group);
-            let captured: Vec<SurfaceId> = if self.capture.active() { surfaces.iter().map(|s| s.surface).collect() } else { Vec::new() };
+            let captured: Vec<SurfaceId> = if self.capture.active() {
+                surfaces.iter().map(|s| s.surface).collect()
+            } else {
+                Vec::new()
+            };
             self.emit(Event::Commit(Commit { surfaces }));
             for id in captured {
                 self.capture_source_changed(CaptureSource::Window(id));
@@ -372,9 +429,14 @@ impl State {
 
     /// Mapped or unmapped, for the roles that map.
     pub(crate) fn update_mapping(&mut self, id: SurfaceId) {
-        let Some(rec) = self.surfaces.get(&id) else { return };
+        let Some(rec) = self.surfaces.get(&id) else {
+            return;
+        };
         let Some(role) = rec.role else { return };
-        if !matches!(role, Role::Toplevel | Role::Popup | Role::Layer | Role::Lock) {
+        if !matches!(
+            role,
+            Role::Toplevel | Role::Popup | Role::Layer | Role::Lock
+        ) {
             return;
         }
         let has_buffer = rec.buffer.is_some();
@@ -406,9 +468,10 @@ impl State {
     /// Content up to `through` was shown: frame callbacks of those commits are done, their
     /// feedback presented (the newest) or discarded (superseded ones).
     pub(crate) fn presented(&mut self, id: SurfaceId, through: CommitSerial, info: &PresentInfo) {
-        // An output removed since the flip: callbacks still complete, feedback is discarded.
         let output = self.outputs.get(&info.output).map(|o| o.output.clone());
-        let Some(rec) = self.surfaces.get_mut(&id) else { return };
+        let Some(rec) = self.surfaces.get_mut(&id) else {
+            return;
+        };
         let time_ms = info.time.as_millis() as u32;
         let mut kept = Vec::new();
         for (serial, cb) in rec.frame_callbacks.drain(..) {
@@ -423,9 +486,13 @@ impl State {
         let refresh = if info.refresh_ns == 0 {
             smithay::wayland::presentation::Refresh::Unknown
         } else if info.variable_refresh {
-            smithay::wayland::presentation::Refresh::variable(std::time::Duration::from_nanos(u64::from(info.refresh_ns)))
+            smithay::wayland::presentation::Refresh::variable(std::time::Duration::from_nanos(
+                u64::from(info.refresh_ns),
+            ))
         } else {
-            smithay::wayland::presentation::Refresh::fixed(std::time::Duration::from_nanos(u64::from(info.refresh_ns)))
+            smithay::wayland::presentation::Refresh::fixed(std::time::Duration::from_nanos(
+                u64::from(info.refresh_ns),
+            ))
         };
         let mut flags = smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind::empty();
         {
@@ -443,7 +510,12 @@ impl State {
                 flags |= Kind::ZeroCopy;
             }
         }
-        let newest = rec.feedbacks.iter().filter(|(s, _)| *s <= through.0).map(|(s, _)| *s).max();
+        let newest = rec
+            .feedbacks
+            .iter()
+            .filter(|(s, _)| *s <= through.0)
+            .map(|(s, _)| *s)
+            .max();
         let mut kept = Vec::new();
         for (serial, cbs) in rec.feedbacks.drain(..) {
             if serial > through.0 {
@@ -463,7 +535,9 @@ impl State {
 
     /// Content up to `through` will never be shown: its feedback is discarded.
     pub(crate) fn discarded(&mut self, id: SurfaceId, through: CommitSerial) {
-        let Some(rec) = self.surfaces.get_mut(&id) else { return };
+        let Some(rec) = self.surfaces.get_mut(&id) else {
+            return;
+        };
         rec.feedbacks.retain_mut(|(serial, cbs)| {
             if *serial <= through.0 {
                 for cb in cbs.drain(..) {
@@ -480,12 +554,22 @@ impl State {
     /// Per-surface feedback (`get_surface_feedback`): `tranches` go first, before the default
     /// ones (a plane's formats flagged scan-out while the surface could be scanned out
     /// directly); `None` returns the surface to the default feedback.
-    pub(crate) fn set_surface_dmabuf_feedback(&mut self, id: SurfaceId, tranches: Option<Vec<DmabufTranche>>) -> Result<(), Error> {
-        let Some(cfg) = self.config.dmabuf.clone() else { return Ok(()) };
+    pub(crate) fn set_surface_dmabuf_feedback(
+        &mut self,
+        id: SurfaceId,
+        tranches: Option<Vec<DmabufTranche>>,
+    ) -> Result<(), Error> {
+        let Some(cfg) = self.config.dmabuf.clone() else {
+            return Ok(());
+        };
         let feedback = match &tranches {
             Some(t) => {
                 let mut c = cfg.clone();
-                c.tranches = t.iter().cloned().chain(cfg.tranches.iter().cloned()).collect();
+                c.tranches = t
+                    .iter()
+                    .cloned()
+                    .chain(cfg.tranches.iter().cloned())
+                    .collect();
                 crate::state::build_feedback(&c)?
             }
             None => crate::state::build_feedback(&cfg)?,
@@ -496,7 +580,9 @@ impl State {
         };
         if let Some(wl) = self.wl(id) {
             compositor::with_states(&wl, |states| {
-                if let Some(f) = smithay::wayland::dmabuf::SurfaceDmabufFeedbackState::from_states(states) {
+                if let Some(f) =
+                    smithay::wayland::dmabuf::SurfaceDmabufFeedbackState::from_states(states)
+                {
                     f.set_feedback(&feedback);
                 }
             });
@@ -509,7 +595,9 @@ impl State {
         match &self.dmabuf_global {
             Some(global) => self.dmabuf.set_default_feedback(global, &feedback),
             None => {
-                let global = self.dmabuf.create_global_with_default_feedback::<State>(&self.dh, &feedback);
+                let global = self
+                    .dmabuf
+                    .create_global_with_default_feedback::<State>(&self.dh, &feedback);
                 self.dmabuf_global = Some(global);
             }
         }
@@ -528,7 +616,12 @@ impl State {
             |_, _, _| TraversalAction::DoChildren(()),
             |s, states, _| {
                 fractional_scale::with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));
-                compositor::send_surface_state(s, states, scale.ceil().max(1.0) as i32, smithay::utils::Transform::Normal);
+                compositor::send_surface_state(
+                    s,
+                    states,
+                    scale.ceil().max(1.0) as i32,
+                    smithay::utils::Transform::Normal,
+                );
                 if let Some(c) = states.data_map.get::<SurfaceIdCell>() {
                     ids.push(c.0);
                 }
@@ -544,7 +637,10 @@ impl State {
 
     /// The scale a new surface is told before its first configure.
     pub(crate) fn initial_scale(&self, id: SurfaceId) -> f64 {
-        self.surfaces.get(&id).and_then(|r| r.scale).unwrap_or(self.config.default_scale)
+        self.surfaces
+            .get(&id)
+            .and_then(|r| r.scale)
+            .unwrap_or(self.config.default_scale)
     }
 }
 
@@ -562,7 +658,10 @@ pub(crate) fn flatten_tree_into(root: &WlSurface, out: &mut Vec<TreeEntry>) {
         |s, states, parent_offset| {
             let offset = own_offset(s.id() == root_id, states, *parent_offset);
             if let Some(c) = states.data_map.get::<SurfaceIdCell>() {
-                out.push(TreeEntry { surface: c.0, offset });
+                out.push(TreeEntry {
+                    surface: c.0,
+                    offset,
+                });
             }
         },
         |_, _, _| true,
@@ -573,7 +672,11 @@ fn own_offset(is_root: bool, states: &SurfaceData, parent: [i32; 2]) -> [i32; 2]
     if is_root || states.role != Some(compositor::SUBSURFACE_ROLE) {
         return parent;
     }
-    let loc = states.cached_state.get::<SubsurfaceCachedState>().current().location;
+    let loc = states
+        .cached_state
+        .get::<SubsurfaceCachedState>()
+        .current()
+        .location;
     [parent[0] + loc.x, parent[1] + loc.y]
 }
 
@@ -583,7 +686,6 @@ impl CompositorHandler for State {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        // Every client is inserted with a `ClientState`; the fallback only guards a foreign one.
         static FALLBACK: std::sync::OnceLock<CompositorClientState> = std::sync::OnceLock::new();
         if let Some(d) = client.get_data::<crate::state::ClientState>() {
             return &d.compositor;
@@ -597,9 +699,13 @@ impl CompositorHandler for State {
     fn new_surface(&mut self, surface: &WlSurface) {
         let id = SurfaceId(self.next_id());
         compositor::with_states(surface, |s| {
-            s.data_map.insert_if_missing_threadsafe(|| SurfaceIdCell(id));
+            s.data_map
+                .insert_if_missing_threadsafe(|| SurfaceIdCell(id));
         });
-        let client = surface.client().and_then(|c| self.client_id(&c)).unwrap_or(ClientId(0));
+        let client = surface
+            .client()
+            .and_then(|c| self.client_id(&c))
+            .unwrap_or(ClientId(0));
         self.surface_by_object.insert(surface.id(), id);
         self.surfaces.insert(
             id,
@@ -621,7 +727,10 @@ impl CompositorHandler for State {
                 opaque: None,
             },
         );
-        self.emit(Event::SurfaceCreated { surface: id, client });
+        self.emit(Event::SurfaceCreated {
+            surface: id,
+            client,
+        });
     }
 
     fn new_subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) {
@@ -629,8 +738,10 @@ impl CompositorHandler for State {
             if let Some(r) = self.surfaces.get_mut(&id) {
                 r.role = Some(Role::Subsurface);
             }
-            // A subsurface inherits the scale of the tree it joins.
-            if let Some(scale) = State::id_of(parent).and_then(|p| self.surfaces.get(&p)).and_then(|r| r.scale) {
+            if let Some(scale) = State::id_of(parent)
+                .and_then(|p| self.surfaces.get(&p))
+                .and_then(|r| r.scale)
+            {
                 self.send_scale(id, scale);
             }
         }
@@ -640,20 +751,25 @@ impl CompositorHandler for State {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
-        let Some(id) = State::id_of(surface) else { return };
-        if self.surfaces.get(&id).map(|r| r.role.is_none()).unwrap_or(false) {
+        let Some(id) = State::id_of(surface) else {
+            return;
+        };
+        if self
+            .surfaces
+            .get(&id)
+            .map(|r| r.role.is_none())
+            .unwrap_or(false)
+        {
             let role = role_from_name(compositor::get_role(surface));
             if let Some(r) = self.surfaces.get_mut(&id) {
                 r.role = role;
             }
         }
-        // Role handshakes that must happen at this commit (initial configures).
         self.role_commit(id);
 
         let had_content = self.surfaces.get(&id).is_some_and(|r| r.buffer.is_some());
         if let Some((sc, structural)) = self.build_commit(id, surface) {
             self.pending_group.push(sc);
-            // A new frame of the same size changes no window tree: nothing to recompute.
             if structural {
                 self.mark_window(id);
             }
@@ -675,7 +791,9 @@ impl CompositorHandler for State {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
-        let Some(id) = State::id_of(surface) else { return };
+        let Some(id) = State::id_of(surface) else {
+            return;
+        };
         self.x11_surface_destroyed(id);
         if let Some(parent) = compositor::get_parent(surface)
             && let Some(root) = State::id_of(&State::subsurface_root(&parent))
@@ -702,7 +820,6 @@ impl CompositorHandler for State {
         if self.pointer_target == Some(id) {
             self.pointer_target = None;
         }
-        // An active constraint of the surface is reported ended after this dispatch.
         if !self.active_constraints.contains_key(&id) {
             self.constrained.remove(&id);
         }
@@ -723,8 +840,11 @@ impl DmabufHandler for State {
         &mut self.dmabuf
     }
 
-    fn new_surface_feedback(&mut self, surface: &WlSurface, _global: &DmabufGlobal) -> Option<smithay::wayland::dmabuf::DmabufFeedback> {
-        // Smithay calls this with the surface's state locked: find the id without locking it.
+    fn new_surface_feedback(
+        &mut self,
+        surface: &WlSurface,
+        _global: &DmabufGlobal,
+    ) -> Option<smithay::wayland::dmabuf::DmabufFeedback> {
         if self.surface_feedback.is_empty() {
             return None;
         }
@@ -732,13 +852,18 @@ impl DmabufHandler for State {
         self.surface_feedback.get(id).cloned()
     }
 
-    fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: smithay::backend::allocator::dmabuf::Dmabuf, notifier: ImportNotifier) {
+    fn dmabuf_imported(
+        &mut self,
+        _global: &DmabufGlobal,
+        dmabuf: smithay::backend::allocator::dmabuf::Dmabuf,
+        notifier: ImportNotifier,
+    ) {
         use smithay::backend::allocator::Buffer as _;
-        // Accept exactly what was advertised: those formats were verified by the Stage's import
-        // and sampling paths at start-up (`04c` C7.4). A real import failure later shows a notice.
         let format = dmabuf.format();
         let advertised = self.config.dmabuf.as_ref().is_some_and(|c| {
-            c.formats.get(&(format.code as u32)).is_some_and(|mods| mods.contains(&u64::from(format.modifier)))
+            c.formats
+                .get(&(format.code as u32))
+                .is_some_and(|mods| mods.contains(&u64::from(format.modifier)))
         });
         let size = dmabuf.size();
         if advertised && size.w > 0 && size.h > 0 && size.w <= 16384 && size.h <= 16384 {
@@ -751,7 +876,9 @@ impl DmabufHandler for State {
 
 impl FractionalScaleHandler for State {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
-        let Some(id) = State::id_of(&surface) else { return };
+        let Some(id) = State::id_of(&surface) else {
+            return;
+        };
         let scale = self.initial_scale(id);
         compositor::with_states(&surface, |states| {
             fractional_scale::with_fractional_scale(states, |fs| fs.set_preferred_scale(scale));

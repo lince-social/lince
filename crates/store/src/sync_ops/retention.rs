@@ -59,12 +59,14 @@ async fn prune_range(
     };
     let floor = retention_floor_on(&mut *tx).await?.unwrap_or(0);
     let through = if bounded {
-        query_scalar::<_, i64>("SELECT seq FROM sync_op WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT 1 OFFSET 255")
-            .bind(after)
-            .bind(floor)
-            .fetch_optional(&mut *tx)
-            .await?
-            .unwrap_or(floor)
+        query_scalar::<_, i64>(
+            "SELECT seq FROM sync_op WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT 1 OFFSET 255",
+        )
+        .bind(after)
+        .bind(floor)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or(floor)
     } else {
         floor
     };

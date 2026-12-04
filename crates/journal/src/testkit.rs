@@ -7,8 +7,6 @@ use std::sync::{Arc, Mutex};
 use crate::storage::{Fsync, Listing, SnapshotWriter, Storage};
 pub use lince_scene::testkit::{Rng, random_batch, random_op, seed_scene};
 
-// ── a disk that crashes ──────────────────────────────────────────────────────────────────────
-
 #[derive(Clone, Debug, Default)]
 struct MemFile {
     data: Vec<u8>,
@@ -33,13 +31,21 @@ impl MemDisk {
             if !file.named && rng.chance(0.5) {
                 continue;
             }
-            let cut = file.durable + rng.below((file.data.len() - file.durable) as u64 + 1) as usize;
+            let cut =
+                file.durable + rng.below((file.data.len() - file.durable) as u64 + 1) as usize;
             let mut data = file.data[..cut].to_vec();
             if cut < file.data.len() && rng.chance(0.3) {
                 data.extend((0..1 + rng.below(40)).map(|_| rng.next_u64() as u8));
             }
             let durable = data.len();
-            out.files.insert(name.clone(), MemFile { data, durable, named: true });
+            out.files.insert(
+                name.clone(),
+                MemFile {
+                    data,
+                    durable,
+                    named: true,
+                },
+            );
         }
         out
     }
@@ -57,7 +63,12 @@ impl MemDisk {
     /// Flips one random bit among the durable bytes of a random file whose name starts with
     /// `prefix`; returns the file name.
     pub fn rot(&mut self, rng: &mut Rng, prefix: &str) -> Option<String> {
-        let names: Vec<String> = self.files.iter().filter(|(n, f)| n.starts_with(prefix) && f.durable > 0).map(|(n, _)| n.clone()).collect();
+        let names: Vec<String> = self
+            .files
+            .iter()
+            .filter(|(n, f)| n.starts_with(prefix) && f.durable > 0)
+            .map(|(n, _)| n.clone())
+            .collect();
         let name = names.get(rng.below(names.len() as u64) as usize)?.clone();
         let file = self.files.get_mut(&name)?;
         let at = rng.below(file.durable as u64) as usize;
@@ -68,7 +79,6 @@ impl MemDisk {
     pub fn total_bytes(&self) -> usize {
         self.files.values().map(|f| f.data.len()).sum()
     }
-
 }
 
 /// [`Storage`] over a [`MemDisk`] shared with the test.
@@ -80,7 +90,10 @@ pub struct MemStorage {
 
 impl MemStorage {
     pub fn new(disk: MemDisk) -> MemStorage {
-        MemStorage { disk: Arc::new(Mutex::new(disk)), current: None }
+        MemStorage {
+            disk: Arc::new(Mutex::new(disk)),
+            current: None,
+        }
     }
 
     pub fn snapshot_of_disk(&self) -> MemDisk {
@@ -94,7 +107,10 @@ impl MemStorage {
 }
 
 fn parse(name: &str, prefix: &str, suffix: &str) -> Option<u64> {
-    name.strip_prefix(prefix)?.strip_suffix(suffix)?.parse().ok()
+    name.strip_prefix(prefix)?
+        .strip_suffix(suffix)?
+        .parse()
+        .ok()
 }
 
 impl Storage for MemStorage {
@@ -113,43 +129,87 @@ impl Storage for MemStorage {
     }
 
     fn read_snapshot(&self, seq: u64) -> io::Result<Vec<u8>> {
-        self.with(|d| d.files.get(&format!("snapshot-{seq:020}.scene")).map(|f| f.data.clone()))?
-            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        self.with(|d| {
+            d.files
+                .get(&format!("snapshot-{seq:020}.scene"))
+                .map(|f| f.data.clone())
+        })?
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
     }
 
     fn read_segment(&self, base: u64) -> io::Result<Vec<u8>> {
-        self.with(|d| d.files.get(&format!("journal-{base:020}.log")).map(|f| f.data.clone()))?
-            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        self.with(|d| {
+            d.files
+                .get(&format!("journal-{base:020}.log"))
+                .map(|f| f.data.clone())
+        })?
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
     }
 
     fn begin_segment(&mut self, base: u64, header: &[u8]) -> io::Result<()> {
         let name = format!("journal-{base:020}.log");
-        self.with(|d| d.files.insert(name.clone(), MemFile { data: header.to_vec(), durable: 0, named: false }))?;
+        self.with(|d| {
+            d.files.insert(
+                name.clone(),
+                MemFile {
+                    data: header.to_vec(),
+                    durable: 0,
+                    named: false,
+                },
+            )
+        })?;
         self.current = Some(name);
         Ok(())
     }
 
     fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let name = self.current.clone().ok_or_else(|| io::Error::other("no segment"))?;
-        self.with(|d| d.files.get_mut(&name).map(|f| f.data.extend_from_slice(bytes)))?.ok_or_else(|| io::Error::other("segment vanished"))
+        let name = self
+            .current
+            .clone()
+            .ok_or_else(|| io::Error::other("no segment"))?;
+        self.with(|d| {
+            d.files
+                .get_mut(&name)
+                .map(|f| f.data.extend_from_slice(bytes))
+        })?
+        .ok_or_else(|| io::Error::other("segment vanished"))
     }
 
     fn sync_job(&mut self) -> io::Result<Box<dyn Fsync>> {
-        let name = self.current.clone().ok_or_else(|| io::Error::other("no segment"))?;
+        let name = self
+            .current
+            .clone()
+            .ok_or_else(|| io::Error::other("no segment"))?;
         let upto = self.with(|d| d.files.get(&name).map_or(0, |f| f.data.len()))?;
-        Ok(Box::new(MemSync { disk: Arc::clone(&self.disk), name, upto }))
+        Ok(Box::new(MemSync {
+            disk: Arc::clone(&self.disk),
+            name,
+            upto,
+        }))
     }
 
     fn remove_segment(&mut self, base: u64) -> io::Result<()> {
-        self.with(|d| d.files.remove(&format!("journal-{base:020}.log")).map(|_| ()))?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        self.with(|d| {
+            d.files
+                .remove(&format!("journal-{base:020}.log"))
+                .map(|_| ())
+        })?
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
     }
 
     fn remove_snapshot(&mut self, seq: u64) -> io::Result<()> {
-        self.with(|d| d.files.remove(&format!("snapshot-{seq:020}.scene")).map(|_| ()))?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        self.with(|d| {
+            d.files
+                .remove(&format!("snapshot-{seq:020}.scene"))
+                .map(|_| ())
+        })?
+        .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
     }
 
     fn snapshot_writer(&self) -> Box<dyn SnapshotWriter> {
-        Box::new(MemSnapshotWriter { disk: Arc::clone(&self.disk) })
+        Box::new(MemSnapshotWriter {
+            disk: Arc::clone(&self.disk),
+        })
     }
 }
 
@@ -179,7 +239,14 @@ struct MemSnapshotWriter {
 impl SnapshotWriter for MemSnapshotWriter {
     fn write(&mut self, seq: u64, bytes: &[u8]) -> io::Result<()> {
         let mut disk = self.disk.lock().map_err(|_| io::Error::other("poisoned"))?;
-        disk.files.insert(format!("snapshot-{seq:020}.scene"), MemFile { data: bytes.to_vec(), durable: bytes.len(), named: true });
+        disk.files.insert(
+            format!("snapshot-{seq:020}.scene"),
+            MemFile {
+                data: bytes.to_vec(),
+                durable: bytes.len(),
+                named: true,
+            },
+        );
         Ok(())
     }
 

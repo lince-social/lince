@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: fn enabled, fn queue, fn
-//   forwarding_queue_prioritizes_controls_caps_eight_jobs_and_never_retries_more_than_three_times,
-//   fn
-//   forwarding_restart_keeps_attempt_count_and_cancelled_commit_races_keep_the_true_acknowledgment.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 65, 92, 96.
 
 use nucleus::trust_analysis::custody::forwarding::SourceMode;
 use store::evidence_forwarding as outbox;

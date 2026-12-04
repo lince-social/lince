@@ -91,7 +91,6 @@ fn topological<T>(
     while let Some(source) = ready.pop_front() {
         ordered.push(emit(source));
         for &target in &successors[source] {
-            // Each edge is consumed once, so a target enters the queue at zero exactly once.
             let degree = &mut indegree[target];
             *degree -= 1;
             if *degree == 0 {

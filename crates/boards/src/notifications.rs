@@ -110,7 +110,12 @@ pub const OP_DELETE: &str = "delete a notification";
 pub const OP_DELETE_ALL: &str = "delete all notifications";
 
 /// Performs `f` as operation `op` of `item`: nothing while the tutorial forbids it; reported after.
-fn operation(w: &mut World, item: Option<lince_content::vocab::ItemId>, op: &str, f: impl FnOnce(&mut World)) {
+fn operation(
+    w: &mut World,
+    item: Option<lince_content::vocab::ItemId>,
+    op: &str,
+    f: impl FnOnce(&mut World),
+) {
     if !w.operation_allowed(op) {
         return;
     }
@@ -124,25 +129,64 @@ impl Log {
     /// The log of subscription `sub`, its query opened, its view state in `scope` (outside every
     /// item).
     pub fn new(w: &mut World, scope: ScopeId, sub: SubId) -> Rc<Log> {
-        let fields = Fields { source: w.schema.id("source"), message: w.schema.id("message"), occurrences: w.schema.id("occurrences") };
+        let fields = Fields {
+            source: w.schema.id("source"),
+            message: w.schema.id("message"),
+            occurrences: w.schema.id("occurrences"),
+        };
         if !w.store.subs.contains_key(&sub) {
             let ids: Vec<FieldId> = FIELDS.iter().filter_map(|f| w.schema.id(f)).collect();
-            w.subscribe(sub, crate::queries::BoardQuery::Notices.to_query(), SubDemand { live: true, window: 0..LOG_LEN, fields: ids.into(), keys_only: false });
+            w.subscribe(
+                sub,
+                crate::queries::BoardQuery::Notices.to_query(),
+                SubDemand {
+                    live: true,
+                    window: 0..LOG_LEN,
+                    fields: ids.into(),
+                    keys_only: false,
+                },
+            );
         }
-        let (hidden, toasts, panel_open) = w.within(scope, |w| (w.signal(Vec::<RowKey>::new()), w.signal(Vec::<RowKey>::new()), w.signal(false)));
+        let (hidden, toasts, panel_open) = w.within(scope, |w| {
+            (
+                w.signal(Vec::<RowKey>::new()),
+                w.signal(Vec::<RowKey>::new()),
+                w.signal(false),
+            )
+        });
         let rows = w.within(scope, |w| {
             w.memo(move |w| {
                 let keys = w.sub_keys(sub);
                 let hidden = w.get(hidden);
                 let s = w.store.subs.get(&sub);
                 let loaded = s.is_some_and(|s| s.rev > 0);
-                let rows = keys.into_iter().filter(|k| !hidden.contains(k)).map(|k| (k, s.and_then(|s| s.records.get(&k).copied()).unwrap_or(k))).collect();
+                let rows = keys
+                    .into_iter()
+                    .filter(|k| !hidden.contains(k))
+                    .map(|k| (k, s.and_then(|s| s.records.get(&k).copied()).unwrap_or(k)))
+                    .collect();
                 (loaded, rows)
             })
         });
         let panel_opened = w.rt.event_name(PANEL_OPENED);
         let open_information = w.rt.event_name(OPEN_INFORMATION);
-        let log = Rc::new(Log { sub, scope, fields, hidden, toasts, panel_open, rows, toasted_at: RefCell::new(FxHashMap::default()), primed: Cell::new(false), bell: Cell::new(None), panel_close: Cell::new(None), panel_opened, open_information, panel_item: Cell::new(None), toasts_item: Cell::new(None) });
+        let log = Rc::new(Log {
+            sub,
+            scope,
+            fields,
+            hidden,
+            toasts,
+            panel_open,
+            rows,
+            toasted_at: RefCell::new(FxHashMap::default()),
+            primed: Cell::new(false),
+            bell: Cell::new(None),
+            panel_close: Cell::new(None),
+            panel_opened,
+            open_information,
+            panel_item: Cell::new(None),
+            toasts_item: Cell::new(None),
+        });
         log.start(w);
         log
     }
@@ -151,7 +195,6 @@ impl Log {
     /// notices the backend has removed, and edit mode closing the panel.
     fn start(self: &Rc<Self>, w: &mut World) {
         let scope = self.scope;
-        // A toast for every new notice and every repeat after the first answer (N21, N22, N27).
         let log = self.clone();
         w.within(scope, |w| {
             w.effect(move |w| {
@@ -165,7 +208,10 @@ impl Log {
                 let mut present: FxHashSet<RowKey> = FxHashSet::default();
                 for &(k, r) in &rows {
                     present.insert(k);
-                    let occ = log.fields.occurrences.map_or(1, |f| w.cell(r, f).as_int().unwrap_or(1));
+                    let occ = log
+                        .fields
+                        .occurrences
+                        .map_or(1, |f| w.cell(r, f).as_int().unwrap_or(1));
                     let mut at = log.toasted_at.borrow_mut();
                     let raise = match at.get(&k) {
                         None => primed,
@@ -179,7 +225,9 @@ impl Log {
                         toasts.push(k);
                     }
                 }
-                log.toasted_at.borrow_mut().retain(|k, _| present.contains(k));
+                log.toasted_at
+                    .borrow_mut()
+                    .retain(|k, _| present.contains(k));
                 toasts.retain(|k| present.contains(k));
                 log.primed.set(true);
                 if toasts != before {
@@ -187,7 +235,6 @@ impl Log {
                 }
             });
         });
-        // A hidden notice the backend removed is no longer hidden: nothing to remember.
         let (sub, hidden) = (self.sub, self.hidden);
         w.within(scope, |w| {
             w.effect(move |w| {
@@ -198,7 +245,6 @@ impl Log {
                 }
             });
         });
-        // Opening edit mode closes the panel (N6).
         let log = self.clone();
         let edit_mode = w.rt.event_name(EDIT_MODE_OPENED);
         w.within(scope, |w| {
@@ -233,12 +279,16 @@ impl Log {
     /// Closes a notice's toast: the notice stays in the panel, the badge and the history (N26).
     /// A focused toast hands the keyboard to the open panel, otherwise to nothing (N30).
     pub fn close_toast(&self, w: &mut World, key: RowKey, toast: Option<NodeIdx>) {
-        let focused_inside = toast.is_some_and(|t| w.focus.is_some_and(|(_, f)| is_within(w, f, t)));
+        let focused_inside =
+            toast.is_some_and(|t| w.focus.is_some_and(|(_, f)| is_within(w, f, t)));
         let mut t = w.peek(self.toasts).unwrap_or_default();
         t.retain(|x| *x != key);
         w.set(self.toasts, t);
         if focused_inside {
-            let to = self.panel_close.get().filter(|n| w.rows.is_live(*n) && w.peek(self.panel_open).unwrap_or(false));
+            let to = self
+                .panel_close
+                .get()
+                .filter(|n| w.rows.is_live(*n) && w.peek(self.panel_open).unwrap_or(false));
             w.set_focus(to);
         }
     }
@@ -270,7 +320,9 @@ impl Log {
     }
 
     fn occurrences(&self, w: &mut World, r: RecordId) -> i64 {
-        self.fields.occurrences.map_or(1, |f| w.cell(r, f).as_int().unwrap_or(1))
+        self.fields
+            .occurrences
+            .map_or(1, |f| w.cell(r, f).as_int().unwrap_or(1))
     }
 }
 
@@ -294,7 +346,9 @@ pub fn advice(source: &str, message: &str) -> &'static str {
     let has = |words: &[&str]| words.iter().any(|w| detail.contains(w));
     if has(&["no space", "disk full"]) {
         "Try this: free some disk space, then reopen Lince."
-    } else if message.starts_with("Workspace restored with compatible items.") && message.contains("Saving is enabled.") {
+    } else if message.starts_with("Workspace restored with compatible items.")
+        && message.contains("Saving is enabled.")
+    {
         "You can keep working. The skipped items remain in the saved original."
     } else if has(&["permission denied", "read-only"]) {
         "Try this: check that your account can write to the folder named above, then reopen Lince."
@@ -315,8 +369,18 @@ pub fn advice(source: &str, message: &str) -> &'static str {
 
 /// "Seen N times" (N18), present only from the second occurrence: a row in the wrong state
 /// takes no space.
-fn seen_slot(w: &mut World, parent: NodeIdx, log: &Rc<Log>, record: impl Fn(&mut World) -> Option<RecordId> + 'static) {
-    let slot = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+fn seen_slot(
+    w: &mut World,
+    parent: NodeIdx,
+    log: &Rc<Log>,
+    record: impl Fn(&mut World) -> Option<RecordId> + 'static,
+) {
+    let slot = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let log = log.clone();
     w.effect(move |w| {
         let n = record(w).map_or(1, |r| log.occurrences(w, r));
@@ -340,8 +404,25 @@ fn open_information(w: &mut World, parent: NodeIdx, log: &Rc<Log>) {
 
 /// "Open Information", as the product's: a bordered button on the panel background, 10 × 7 px
 /// padding, a 15 px label.
-fn information_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, kit::pad_xy(LayoutStyle::row().align(Align::Start, Align::Centre), 10.0, 7.0), Visual { fill: kit::BACKGROUND, ..kit::button_visual() });
+fn information_button(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        kit::pad_xy(
+            LayoutStyle::row().align(Align::Start, Align::Centre),
+            10.0,
+            7.0,
+        ),
+        Visual {
+            fill: kit::BACKGROUND,
+            ..kit::button_visual()
+        },
+    );
     w.label(b, LayoutStyle::default(), kit::text(15.0, kit::INK), s);
     lince_controls::look::make_button(w, b, Some(s.into()), f);
     b
@@ -349,7 +430,13 @@ fn information_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut W
 
 /// A control of the notifications (close, delete, delete all), as the product's: an icon button,
 /// named and tooltipped by `s`.
-fn control(w: &mut World, parent: NodeIdx, icon: Icon, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn control(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: Icon,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     icon::icon_button(w, parent, icon, s, f)
 }
 
@@ -357,8 +444,17 @@ fn control(w: &mut World, parent: NodeIdx, icon: Icon, s: &str, f: impl Fn(&mut 
 /// control at its end, 8 px apart, 12 px padding. Returns the card and its column.
 fn card_box(w: &mut World, parent: NodeIdx, owned: bool) -> (NodeIdx, NodeIdx) {
     let l = LayoutStyle::row().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0);
-    let c = if owned { w.owner_node(parent, NodeKind::Box, l, kit::card_visual()) } else { w.node(parent, NodeKind::Box, l, kit::card_visual()) };
-    let col = w.node(c, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let c = if owned {
+        w.owner_node(parent, NodeKind::Box, l, kit::card_visual())
+    } else {
+        w.node(parent, NodeKind::Box, l, kit::card_visual())
+    };
+    let col = w.node(
+        c,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0),
+        Visual::NONE,
+    );
     (c, col)
 }
 
@@ -366,124 +462,250 @@ fn card_box(w: &mut World, parent: NodeIdx, owned: bool) -> (NodeIdx, NodeIdx) {
 /// the bell (N9).
 fn escape_closes(w: &mut World, n: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
-    w.rows.handlers.entry(n).or_default().key = Some(Rc::new(move |w: &mut World, _n, ks, _repeat| {
-        if ks == keysym::ESCAPE {
-            let item = l.panel_item.get();
-            operation(w, item, OP_CLOSE, |w| l.close(w, true));
-            true
-        } else {
-            false
-        }
-    }));
+    w.rows.handlers.entry(n).or_default().key =
+        Some(Rc::new(move |w: &mut World, _n, ks, _repeat| {
+            if ks == keysym::ESCAPE {
+                let item = l.panel_item.get();
+                operation(w, item, OP_CLOSE, |w| l.close(w, true));
+                true
+            } else {
+                false
+            }
+        }));
 }
-
-// ── the bell ─────────────────────────────────────────────────────────────────────────────────
 
 /// The bell with its badge (N1–N5): 48 × 48, the bell a 40 × 40 button whose name carries the
 /// count, the badge on its top-right corner.
 pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
-    w.set_layout(root, LayoutStyle { dir: Dir::Free, size: [Sizing::Fixed(48.0), Sizing::Fixed(48.0)], ..Default::default() });
-    // The product's bell: the toolbar's icon button (the bell icon), level with the toolbar's
-    // controls.
+    w.set_layout(
+        root,
+        LayoutStyle {
+            dir: Dir::Free,
+            size: [Sizing::Fixed(48.0), Sizing::Fixed(48.0)],
+            ..Default::default()
+        },
+    );
     let mut hl = LayoutStyle::row();
     hl.free_pos = [0.0, BELL_BUTTON_TOP];
     let holder = w.node(root, NodeKind::Box, hl, Visual::NONE);
     let l = log.clone();
     let item = Some(w.rows.item[root as usize]);
-    let b = icon::icon_button(w, holder, Icon::Bell, kit::tr(kit::Tr::Notifications), move |w| {
-        let op = if w.peek(l.panel_open).unwrap_or(false) { OP_CLOSE } else { OP_OPEN };
-        operation(w, item, op, |w| l.toggle(w));
-    });
+    let b = icon::icon_button(
+        w,
+        holder,
+        Icon::Bell,
+        kit::tr(kit::Tr::Notifications),
+        move |w| {
+            let op = if w.peek(l.panel_open).unwrap_or(false) {
+                OP_CLOSE
+            } else {
+                OP_OPEN
+            };
+            operation(w, item, op, |w| l.toggle(w));
+        },
+    );
     let l = log.clone();
     w.effect(move |w| {
         let n = w.read(l.rows).1.len();
-        let name: Arc<str> = if n == 0 { kit::tr(kit::Tr::Notifications).into() } else { format!("{} ({n})", kit::tr(kit::Tr::Notifications)).into() };
-        w.semantics(b, Semantics { role: Role::Button, name: Some(name), ..Default::default() });
+        let name: Arc<str> = if n == 0 {
+            kit::tr(kit::Tr::Notifications).into()
+        } else {
+            format!("{} ({n})", kit::tr(kit::Tr::Notifications)).into()
+        };
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                name: Some(name),
+                ..Default::default()
+            },
+        );
     });
     log.bell.set(Some(b));
-    // The badge: every kept notice, not unread ones (N3, N4); clicks pass through it to the bell.
-    // A circle half the button's size on the button's top-right corner.
-    let mut gl = LayoutStyle::column().fixed(20.0, 20.0).align(Align::Centre, Align::Centre);
+    let mut gl = LayoutStyle::column()
+        .fixed(20.0, 20.0)
+        .align(Align::Centre, Align::Centre);
     gl.free_pos = [20.0, 8.0];
     let badge = w.node(root, NodeKind::Box, gl, Visual::NONE);
     let l = log.clone();
-    w.bound_label(badge, LayoutStyle::default(), kit::text(11.0, kit::BACKGROUND), move |w| {
-        let n = w.read(l.rows).1.len();
-        if n == 0 { Arc::from("") } else { Arc::from(n.to_string()) }
-    });
+    w.bound_label(
+        badge,
+        LayoutStyle::default(),
+        kit::text(11.0, kit::BACKGROUND),
+        move |w| {
+            let n = w.read(l.rows).1.len();
+            if n == 0 {
+                Arc::from("")
+            } else {
+                Arc::from(n.to_string())
+            }
+        },
+    );
     let l = log.clone();
     w.effect(move |w| {
         let n = w.read(l.rows).1.len();
-        w.set_visual(badge, if n == 0 { Visual::NONE } else { Visual { fill: kit::INK, radius: 10.0, ..Visual::NONE } });
+        w.set_visual(
+            badge,
+            if n == 0 {
+                Visual::NONE
+            } else {
+                Visual {
+                    fill: kit::INK,
+                    radius: 10.0,
+                    ..Visual::NONE
+                }
+            },
+        );
     });
 }
-
-// ── the panel ────────────────────────────────────────────────────────────────────────────────
 
 /// The panel (N6–N20): placed by the Stage at the top right; closed, it draws nothing and takes
 /// no input. Open, it holds the heading, "Close notifications", and either "No notifications." or
 /// "Delete all notifications" and the cards, newest first, in one continuous list.
-pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, log: &Rc<Log>) {
+pub(crate) fn panel(
+    w: &mut World,
+    item: lince_content::vocab::ItemId,
+    root: NodeIdx,
+    log: &Rc<Log>,
+) {
     log.panel_item.set(Some(item));
-    // The product's panel ran from 12 px below the output's top to 8 px above the bell, 16 px
-    // from the right, the panel width wide: the element covers the output and lays its card out
-    // there, so the card follows the output's height. Only the card takes input.
     w.fill(item, Some(lince_content::vocab::CoverRect::Output));
     if let Some(it) = w.items.get_mut(&item) {
         it.body = BodyHit::None;
     }
     w.hit_dirty.insert(item);
-    w.set_layout(root, LayoutStyle { padding: [0.0, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::End, Align::Start) });
+    w.set_layout(
+        root,
+        LayoutStyle {
+            padding: [0.0, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM],
+            ..LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .align(Align::End, Align::Start)
+        },
+    );
     w.set_visual(root, Visual::NONE);
     let l = log.clone();
     w.effect(move |w| {
         let open = w.get(l.panel_open);
-        // Open, it holds the keyboard until Escape: Tab stays inside it (N9; Content's C-115,
-        // main's one-off, round 8).
         w.keep_tab(item, open);
         if !open {
             l.panel_close.set(None);
             return;
         }
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(lince_controls::theme::size(lince_controls::theme::Token::PanelWidth))).h(Sizing::Fill(1.0)).pad(16.0).gap(10.0), kit::card_visual());
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fixed(lince_controls::theme::size(
+                    lince_controls::theme::Token::PanelWidth,
+                )))
+                .h(Sizing::Fill(1.0))
+                .pad(16.0)
+                .gap(10.0),
+            kit::card_visual(),
+        );
         lince_controls::look::block_input(w, col);
-        let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre), Visual::NONE);
-        let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), kit::tr(kit::Tr::Notifications));
-        w.semantics(t, Semantics { role: Role::Label, name: Some(kit::tr(kit::Tr::Notifications).into()), ..Default::default() });
+        let head = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let t = w.label(
+            head,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            kit::text(22.0, kit::INK),
+            kit::tr(kit::Tr::Notifications),
+        );
+        w.semantics(
+            t,
+            Semantics {
+                role: Role::Label,
+                name: Some(kit::tr(kit::Tr::Notifications).into()),
+                ..Default::default()
+            },
+        );
         let l2 = l.clone();
-        let close = control(w, head, Icon::Close, kit::tr(kit::Tr::CloseNotifications), move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
+        let close = control(
+            w,
+            head,
+            Icon::Close,
+            kit::tr(kit::Tr::CloseNotifications),
+            move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)),
+        );
         escape_closes(w, close, &l);
         l.panel_close.set(Some(close));
         panel_content(w, col, &l);
-        // Opening moves the keyboard to "Close notifications" (N9).
         w.set_focus(Some(close));
     });
 }
 
 fn panel_content(w: &mut World, col: NodeIdx, log: &Rc<Log>) {
-    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0), Visual::NONE);
+    let slot = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(10.0),
+        Visual::NONE,
+    );
     let l = log.clone();
     let empty = w.memo(move |w| w.read(l.rows).1.is_empty());
     let l = log.clone();
     w.effect(move |w| {
         if w.read(empty) {
-            kit::label(w, slot, 15.0, kit::INK, kit::tr(kit::Tr::NoNotificationsShort));
+            kit::label(
+                w,
+                slot,
+                15.0,
+                kit::INK,
+                kit::tr(kit::Tr::NoNotificationsShort),
+            );
             return;
         }
         let l2 = l.clone();
-        let all = control(w, slot, Icon::Delete, kit::tr(kit::Tr::DeleteNotifications), move |w| {
-            let item = l2.panel_item.get();
-            operation(w, item, OP_DELETE_ALL, |w| l2.delete_all(w));
-        });
+        let all = control(
+            w,
+            slot,
+            Icon::Delete,
+            kit::tr(kit::Tr::DeleteNotifications),
+            move |w| {
+                let item = l2.panel_item.get();
+                operation(w, item, OP_DELETE_ALL, |w| l2.delete_all(w));
+            },
+        );
         escape_closes(w, all, &l);
         let l3 = l.clone();
-        let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| card(w, list, index, &l3));
-        // Made with the notices already there, so each gets this estimate (a card with a line
-        // of message and two of advice); rows added later are estimated by the list itself.
+        let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+            card(w, list, index, &l3)
+        });
         let n = w.untrack(|w| w.read(l.rows).1.len() as u32);
         let estimate = |_: u32| CARD_ESTIMATE;
-        let list = w.list(slot, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: n, row_h: CARD_ESTIMATE, estimate: Some(&estimate) }, build);
-        w.semantics(list, Semantics { role: Role::List, name: Some("notifications".into()), ..Default::default() });
+        let list = w.list(
+            slot,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0)),
+            Visual::NONE,
+            ListDef {
+                count: n,
+                row_h: CARD_ESTIMATE,
+                estimate: Some(&estimate),
+            },
+            build,
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some("notifications".into()),
+                ..Default::default()
+            },
+        );
         let l4 = l.clone();
         w.effect(move |w| {
             let n = w.read(l4.rows).1.len() as u32;
@@ -501,56 +723,121 @@ fn newest_first(w: &mut World, log: &Log, index: Signal<u32>) -> Option<(RowKey,
 
 /// A card of the panel (N15–N19).
 fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(0.0), Visual::NONE);
+    let row = w.owner_node(
+        list,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(0.0),
+        Visual::NONE,
+    );
     let (card, c) = card_box(w, row, false);
-    // The panel's 10 px between cards.
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(10.0)), Visual::NONE);
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(10.0)),
+        Visual::NONE,
+    );
     let l = log.clone();
-    let msg = w.bound_label(c, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(15.0, kit::INK), move |w| match newest_first(w, &l, index) {
-        Some((_, r)) => l.text_of(w, r, l.fields.message),
-        None => Arc::from(""),
-    });
-    w.semantics(msg, Semantics { role: Role::Label, ..Default::default() });
-    // Advice, or "Open Information" for an update notice (N16, N17).
-    let slot = w.node(c, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let msg = w.bound_label(
+        c,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(15.0, kit::INK),
+        move |w| match newest_first(w, &l, index) {
+            Some((_, r)) => l.text_of(w, r, l.fields.message),
+            None => Arc::from(""),
+        },
+    );
+    w.semantics(
+        msg,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
+    let slot = w.node(
+        c,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let l = log.clone();
     w.effect(move |w| {
-        let Some((_, r)) = newest_first(w, &l, index) else { return };
-        let (source, message) = (l.text_of(w, r, l.fields.source), l.text_of(w, r, l.fields.message));
+        let Some((_, r)) = newest_first(w, &l, index) else {
+            return;
+        };
+        let (source, message) = (
+            l.text_of(w, r, l.fields.source),
+            l.text_of(w, r, l.fields.message),
+        );
         if &*source == UPDATE_SOURCE {
             open_information(w, slot, &l);
         } else {
-            let a = w.label(slot, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), advice(&source, &message));
-            w.semantics(a, Semantics { role: Role::Label, ..Default::default() });
+            let a = w.label(
+                slot,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(14.0, kit::INK),
+                advice(&source, &message),
+            );
+            w.semantics(
+                a,
+                Semantics {
+                    role: Role::Label,
+                    ..Default::default()
+                },
+            );
         }
     });
     let l = log.clone();
     seen_slot(w, c, log, move |w| newest_first(w, &l, index).map(|x| x.1));
     let l = log.clone();
-    let del = control(w, card, Icon::Delete, kit::tr(kit::Tr::DeleteNotification), move |w| {
-        if let Some((k, r)) = w.untrack(|w| newest_first(w, &l, index)) {
-            let item = l.panel_item.get();
-            operation(w, item, OP_DELETE, |w| l.delete(w, k, r));
-        }
-    });
+    let del = control(
+        w,
+        card,
+        Icon::Delete,
+        kit::tr(kit::Tr::DeleteNotification),
+        move |w| {
+            if let Some((k, r)) = w.untrack(|w| newest_first(w, &l, index)) {
+                let item = l.panel_item.get();
+                operation(w, item, OP_DELETE, |w| l.delete(w, k, r));
+            }
+        },
+    );
     escape_closes(w, del, log);
-    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+    w.semantics(
+        row,
+        Semantics {
+            role: Role::ListItem,
+            ..Default::default()
+        },
+    );
     row
 }
-
-// ── the toasts ───────────────────────────────────────────────────────────────────────────────
 
 /// The toast stack (N21–N33): placed by the Stage at the bottom left; only its toasts take
 /// input. Oldest at the top, newest at the bottom, 8 px apart; a stack taller than its placement
 /// scrolls, staying at its end.
-pub(crate) fn toasts(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, log: &Rc<Log>) {
+pub(crate) fn toasts(
+    w: &mut World,
+    item: lince_content::vocab::ItemId,
+    root: NodeIdx,
+    log: &Rc<Log>,
+) {
     log.toasts_item.set(Some(item));
     if let Some(it) = w.items.get_mut(&item) {
         it.body = BodyHit::None;
     }
-    // Few toasts sit at the bottom; a stack taller than its placement scrolls, kept at its end so
-    // the newest toast is in view.
-    let stack = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y().align(Align::Start, Align::End).gap(8.0), Visual::NONE);
+    let stack = w.node(
+        root,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .scroll_y()
+            .align(Align::Start, Align::End)
+            .gap(8.0),
+        Visual::NONE,
+    );
     w.scroll_stick_end(stack, true);
     let l = log.clone();
     let l2 = log.clone();
@@ -559,7 +846,10 @@ pub(crate) fn toasts(w: &mut World, item: lince_content::vocab::ItemId, root: No
         stack,
         move |w| {
             let present: Vec<RowKey> = w.read(l.rows).1.into_iter().map(|x| x.0).collect();
-            w.get(l.toasts).into_iter().filter(|k| present.contains(k)).collect()
+            w.get(l.toasts)
+                .into_iter()
+                .filter(|k| present.contains(k))
+                .collect()
         },
         move |w, parent, key| toast(w, parent, key, &l2),
     );
@@ -571,26 +861,57 @@ pub(crate) fn toasts(w: &mut World, item: lince_content::vocab::ItemId, root: No
 fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx {
     let (card, b) = card_box(w, parent, true);
     let sub = log.sub;
-    let record = move |w: &mut World| -> Option<RecordId> { w.store.subs.get(&sub).map(|s| s.records.get(&key).copied().unwrap_or(key)) };
+    let record = move |w: &mut World| -> Option<RecordId> {
+        w.store
+            .subs
+            .get(&sub)
+            .map(|s| s.records.get(&key).copied().unwrap_or(key))
+    };
     let r = record(w).unwrap_or(key);
     let l = log.clone();
-    let msg = w.bound_label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(15.0, kit::INK), move |w| l.text_of(w, r, l.fields.message));
-    w.semantics(msg, Semantics { role: Role::Label, ..Default::default() });
+    let msg = w.bound_label(
+        b,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(15.0, kit::INK),
+        move |w| l.text_of(w, r, l.fields.message),
+    );
+    w.semantics(
+        msg,
+        Semantics {
+            role: Role::Label,
+            ..Default::default()
+        },
+    );
     let source = log.text_of(w, r, log.fields.source);
     if &*source == UPDATE_SOURCE {
         open_information(w, b, log);
     }
     seen_slot(w, b, log, move |_| Some(r));
     let l = log.clone();
-    control(w, card, Icon::Close, kit::tr(kit::Tr::CloseToast), move |w| {
-        let item = l.toasts_item.get();
-        operation(w, item, OP_CLOSE_TOAST, |w| l.close_toast(w, key, Some(card)));
-    });
-    // A polite live region named by its message: assistive technology announces it (N31).
+    control(
+        w,
+        card,
+        Icon::Close,
+        kit::tr(kit::Tr::CloseToast),
+        move |w| {
+            let item = l.toasts_item.get();
+            operation(w, item, OP_CLOSE_TOAST, |w| {
+                l.close_toast(w, key, Some(card))
+            });
+        },
+    );
     let l = log.clone();
     w.effect(move |w| {
         let m = l.text_of(w, r, l.fields.message);
-        w.semantics(card, Semantics { role: Role::Group, name: Some(m), live: Some(Live::Polite), ..Default::default() });
+        w.semantics(
+            card,
+            Semantics {
+                role: Role::Group,
+                name: Some(m),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
     });
     card
 }

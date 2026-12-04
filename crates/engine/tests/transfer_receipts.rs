@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: mod browsing, mod delivery, mod fragments, mod history.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 105.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 630.
 
 #![cfg(test)]
 
@@ -551,8 +546,8 @@ fn remote_role_approval_requires_explicit_administration_and_current_device_auth
         let review = Review {
             person_approvals: Vec::new(),
             scope: Scope {
-            audience: nucleus::trust_analysis::contacts::Audience::Public,
-            upfront_terms: None,
+                audience: nucleus::trust_analysis::contacts::Audience::Public,
+                upfront_terms: None,
                 public_persons: Vec::new(),
                 original_authorities: Vec::new(),
                 party_attribution:

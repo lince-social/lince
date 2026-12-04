@@ -39,11 +39,19 @@ pub(super) struct Opening {
 /// A rule's size over `size` (logical px): each dimension it names, resolved against the usable
 /// area `bounds`; a fraction with no area known keeps the size it had.
 fn sized(properties: &Properties, size: [f32; 2], bounds: Option<[i32; 2]>) -> [f32; 2] {
-    let axis = |dimension: Option<Dimension>, current: f32, available: Option<i32>| match (dimension, available) {
-        (Some(Dimension::Pixels(_)), _) | (Some(Dimension::Fraction(_)), Some(_)) => dimension.map_or(current, |d| d.resolve(f64::from(available.unwrap_or(0).max(1))) as f32),
+    let axis = |dimension: Option<Dimension>, current: f32, available: Option<i32>| match (
+        dimension, available,
+    ) {
+        (Some(Dimension::Pixels(_)), _) | (Some(Dimension::Fraction(_)), Some(_)) => dimension
+            .map_or(current, |d| {
+                d.resolve(f64::from(available.unwrap_or(0).max(1))) as f32
+            }),
         _ => current,
     };
-    [axis(properties.width, size[0], bounds.map(|b| b[0])), axis(properties.height, size[1], bounds.map(|b| b[1]))]
+    [
+        axis(properties.width, size[0], bounds.map(|b| b[0])),
+        axis(properties.height, size[1], bounds.map(|b| b[1])),
+    ]
 }
 
 impl Programs {
@@ -62,22 +70,44 @@ impl Programs {
                 let surface = *self.by_stage.get(&id)?;
                 let w = self.windows.get(&surface)?;
                 let title = self.titles.get(&surface).cloned();
-                let name = title.as_deref().map_or_else(|| format!("Window {id}"), str::to_string);
+                let name = title
+                    .as_deref()
+                    .map_or_else(|| format!("Window {id}"), str::to_string);
                 let dialog = w.parent.is_some();
-                let decision = if dialog { Decision::default() } else { self.opening.catalog.decide(w.app_id.as_deref(), title.as_deref()) };
-                Some(Probe { name, app_id: w.app_id.clone().unwrap_or_default(), dialog, decision })
+                let decision = if dialog {
+                    Decision::default()
+                } else {
+                    self.opening
+                        .catalog
+                        .decide(w.app_id.as_deref(), title.as_deref())
+                };
+                Some(Probe {
+                    name,
+                    app_id: w.app_id.clone().unwrap_or_default(),
+                    dialog,
+                    decision,
+                })
             })
             .collect()
     }
 
     /// The usable area of the first output, logical px.
     fn opening_bounds(&self) -> Option<[i32; 2]> {
-        self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h])
+        self.outputs
+            .first()
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h])
     }
 
     /// A new toplevel asks for its first size: the rules decide for it, and the size it is
     /// configured to is the matching rule's where it names one, else `size`.
-    pub(super) fn opening_decide(&mut self, surface: SurfaceId, app_id: Option<&str>, title: Option<&str>, size: [f32; 2]) -> [f32; 2] {
+    pub(super) fn opening_decide(
+        &mut self,
+        surface: SurfaceId,
+        app_id: Option<&str>,
+        title: Option<&str>,
+        size: [f32; 2],
+    ) -> [f32; 2] {
         if self.opening.catalog.rules.is_empty() {
             return size;
         }
@@ -105,8 +135,15 @@ impl Programs {
 
     /// The Stage workspace a rule sends a window to: its workspace (the saved workspace whose id
     /// is that number) when the Stage holds it, else the one its output shows.
-    pub(super) fn opening_workspace<H: Host>(&self, stage: &Stage<H>, properties: &Properties) -> Option<u8> {
-        if let Some(ws) = properties.workspace.and_then(|n| stage.workspace_of_pid(Pid(u128::from(n)))) {
+    pub(super) fn opening_workspace<H: Host>(
+        &self,
+        stage: &Stage<H>,
+        properties: &Properties,
+    ) -> Option<u8> {
+        if let Some(ws) = properties
+            .workspace
+            .and_then(|n| stage.workspace_of_pid(Pid(u128::from(n))))
+        {
             return Some(ws);
         }
         let name = properties.output.as_deref()?;
@@ -115,12 +152,23 @@ impl Programs {
     }
 
     /// A mapped window's floating and maximised choices, as the user's own toggles.
-    pub(super) fn opening_flags<H: Host>(&self, stage: &mut Stage<H>, surface: SurfaceId, properties: &Properties) {
-        let Some(w) = self.windows.get(&surface) else { return };
+    pub(super) fn opening_flags<H: Host>(
+        &self,
+        stage: &mut Stage<H>,
+        surface: SurfaceId,
+        properties: &Properties,
+    ) {
+        let Some(w) = self.windows.get(&surface) else {
+            return;
+        };
         let Some(id) = w.stage else { return };
         if let Some(floating) = properties.floating {
             let known = w.pid.map_or(0, |(_, flags)| flags.0);
-            let bits = if floating { known | PlacementFlags::FLOATING } else { known & !PlacementFlags::FLOATING };
+            let bits = if floating {
+                known | PlacementFlags::FLOATING
+            } else {
+                known & !PlacementFlags::FLOATING
+            };
             if bits != known || w.pid.is_none() {
                 stage.set_window_flags(id, PlacementFlags(bits));
             }
@@ -136,33 +184,47 @@ impl Programs {
     pub fn reapply_opening<H: Host>(&mut self, stage: &mut Stage<H>, command: u32) -> Vec<String> {
         let selected = stage.selected_windows();
         if selected.is_empty() {
-            return vec!["Select a program window first: its opening rule is applied again.".into()];
+            return vec![
+                "Select a program window first: its opening rule is applied again.".into(),
+            ];
         }
         let bounds = self.opening_bounds();
         let mut lines = Vec::new();
         for id in selected {
-            let Some(&surface) = self.by_stage.get(&id) else { continue };
-            let Some(w) = self.windows.get(&surface) else { continue };
+            let Some(&surface) = self.by_stage.get(&id) else {
+                continue;
+            };
+            let Some(w) = self.windows.get(&surface) else {
+                continue;
+            };
             let title = self.titles.get(&surface).cloned();
-            let name = title.as_deref().map_or_else(|| format!("Window {id}"), str::to_string);
+            let name = title
+                .as_deref()
+                .map_or_else(|| format!("Window {id}"), str::to_string);
             if w.parent.is_some() {
                 lines.push(format!("{name}: a dialog stays with its parent."));
                 continue;
             }
-            let decision = self.opening.catalog.decide(w.app_id.as_deref(), title.as_deref());
+            let decision = self
+                .opening
+                .catalog
+                .decide(w.app_id.as_deref(), title.as_deref());
             let Some(matched) = &decision.matched else {
-                lines.push(decision.warning.clone().unwrap_or_else(|| format!("{name}: no opening rule matches.")));
+                lines.push(
+                    decision
+                        .warning
+                        .clone()
+                        .unwrap_or_else(|| format!("{name}: no opening rule matches.")),
+                );
                 continue;
             };
             let properties = &decision.properties;
             let mut done: Vec<&str> = Vec::new();
-            // Its workspace: asked as the user's move is, so it is checked and saved.
             if let Some(to) = self.opening_workspace(stage, properties)
                 && stage.ask_window_move(command, id, to)
             {
                 done.push("workspace");
             }
-            // Its size: one configure to the program, which draws at it.
             let size = sized(properties, w.size, bounds);
             if size != w.size && w.fullscreen.is_none() {
                 if let Some(w) = self.windows.get_mut(&surface) {
@@ -181,8 +243,16 @@ impl Programs {
                 done.push("state");
             }
             lines.push(match done.is_empty() {
-                true => format!("{name}: rule “{}” (revision {}) changes nothing.", matched.title, matched.revision),
-                false => format!("{name}: rule “{}” (revision {}) applied: {}.", matched.title, matched.revision, done.join(", ")),
+                true => format!(
+                    "{name}: rule “{}” (revision {}) changes nothing.",
+                    matched.title, matched.revision
+                ),
+                false => format!(
+                    "{name}: rule “{}” (revision {}) applied: {}.",
+                    matched.title,
+                    matched.revision,
+                    done.join(", ")
+                ),
             });
         }
         lines
@@ -195,10 +265,19 @@ mod tests {
 
     #[test]
     fn a_rules_size_is_pixels_or_a_fraction_of_the_usable_area() {
-        let p = Properties { width: Some(Dimension::Pixels(1200)), height: Some(Dimension::Fraction([1, 2])), ..Properties::default() };
-        assert_eq!(sized(&p, [800.0, 600.0], Some([1920, 1000])), [1200.0, 500.0]);
-        // No area known: a fraction keeps the size, pixels still apply.
+        let p = Properties {
+            width: Some(Dimension::Pixels(1200)),
+            height: Some(Dimension::Fraction([1, 2])),
+            ..Properties::default()
+        };
+        assert_eq!(
+            sized(&p, [800.0, 600.0], Some([1920, 1000])),
+            [1200.0, 500.0]
+        );
         assert_eq!(sized(&p, [800.0, 600.0], None), [1200.0, 600.0]);
-        assert_eq!(sized(&Properties::default(), [800.0, 600.0], Some([1920, 1000])), [800.0, 600.0]);
+        assert_eq!(
+            sized(&Properties::default(), [800.0, 600.0], Some([1920, 1000])),
+            [800.0, 600.0]
+        );
     }
 }

@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn package.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 16.
 
 use std::{ffi::OsString, fs, io, path::Path};
 

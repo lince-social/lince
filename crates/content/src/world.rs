@@ -9,7 +9,7 @@ use crate::bus::{FieldId, RecordId};
 use crate::encode::Encoder;
 use crate::list::ListState;
 use crate::reactive::{Host, Rt, RtExt, ScopeId};
-use crate::rows::{dirty, Action, NodeIdx, NodeKind, Rows, Semantics, TextData, TextSource, NIL};
+use crate::rows::{Action, NIL, NodeIdx, NodeKind, Rows, Semantics, TextData, TextSource, dirty};
 use crate::store::Store;
 use crate::style::{LayoutStyle, Styles, TextStyle, TextStyleId, Visual};
 use crate::template::{Instance, Template};
@@ -143,7 +143,14 @@ impl Ease {
     pub fn turned(angle: f64, c: [f32; 2]) -> [f32; 6] {
         let (s, k) = angle.sin_cos();
         let (s, k) = (s as f32, k as f32);
-        [k, s, -s, k, c[0] - (k * c[0] - s * c[1]), c[1] - (s * c[0] + k * c[1])]
+        [
+            k,
+            s,
+            -s,
+            k,
+            c[0] - (k * c[0] - s * c[1]),
+            c[1] - (s * c[0] + k * c[1]),
+        ]
     }
 }
 
@@ -530,18 +537,32 @@ pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ShellEvent {
-    AreaCrossing { item: ItemId, change: lince_wire::dynamics::AreaChange },
+    AreaCrossing {
+        item: ItemId,
+        change: lince_wire::dynamics::AreaChange,
+    },
     /// A press outside a popup's chain and its anchor closed the popup.
     PopupDismissed { popup: ItemId },
     /// A control with a tooltip was entered or reached by keyboard (`on`: show it now, there is no
     /// hover delay, TT10), or left. `text` and `anchored` are the control's (`Handlers::tooltip`,
     /// `Handlers::tooltip_anchored`), when it still exists with `bind_gen`.
-    Tooltip { item: ItemId, node: NodeIdx, bind_gen: u32, on: bool, by_keyboard: bool, text: Option<Arc<str>>, anchored: bool },
+    Tooltip {
+        item: ItemId,
+        node: NodeIdx,
+        bind_gen: u32,
+        on: bool,
+        by_keyboard: bool,
+        text: Option<Arc<str>>,
+        anchored: bool,
+    },
     /// Edit mode on or off.
     Mode { edit: bool },
     /// Delete these items and close these program windows (the shared "delete the selection"
     /// command; the windows go through [`World::close_windows`] once confirmed, stage DS-48).
-    DeleteRequest { items: Vec<ItemId>, windows: Vec<lince_wire::WindowId> },
+    DeleteRequest {
+        items: Vec<ItemId>,
+        windows: Vec<lince_wire::WindowId>,
+    },
     /// The zoom of the canvas a workspace shows (the corner controls' readout).
     CanvasZoom { workspace: u8, zoom: f64 },
     /// Output `output`'s canvas shows the Stage's workspace `workspace` now: at start and after
@@ -550,10 +571,16 @@ pub enum ShellEvent {
     /// The selection changed: its items in the order they were selected, and its program
     /// windows, both empty when cleared (for the edit panel; no element is told it is selected;
     /// a window that unmaps leaves it, stage DS-48).
-    Selection { items: Vec<ItemId>, windows: Vec<lince_wire::WindowId> },
+    Selection {
+        items: Vec<ItemId>,
+        windows: Vec<lince_wire::WindowId>,
+    },
     /// Files the user granted component `item` in the interface's picker
     /// ([`World::pick_file`]): the sources to fetch and save through, none naming a path.
-    FileGranted { item: ItemId, grants: Vec<lince_wire::FileGrant> },
+    FileGranted {
+        item: ItemId,
+        grants: Vec<lince_wire::FileGrant>,
+    },
     /// What component `item` asked of the picker was refused: the picker closed without a choice
     /// ([`crate::files::CANCELLED`]), no picker could open, or the choice could not be granted.
     FileRefused { item: ItemId, reason: Box<str> },
@@ -563,17 +590,30 @@ pub enum ShellEvent {
     /// Content dragged out of item `from` ended on the canvas (`World::drag_out`): a native drop
     /// of `data` onto the element under the release (`at.over_item`), or onto the canvas at
     /// `at.world`.
-    Dropped { from: ItemId, at: lince_wire::DropAt, data: Vec<lince_wire::DragData> },
+    Dropped {
+        from: ItemId,
+        at: lince_wire::DropAt,
+        data: Vec<lince_wire::DragData>,
+    },
     /// The check of effect `effect`'s program finished for the source whose
     /// `lince_wire::source_revision` is `revision` (F5; stage DS-83): no findings, it passed; else
     /// each with its line and column. The code editor showing that text marks the lines.
-    EffectChecked { effect: u64, revision: u64, diagnostics: Vec<lince_wire::EffectDiagnostic> },
+    EffectChecked {
+        effect: u64,
+        revision: u64,
+        diagnostics: Vec<lince_wire::EffectDiagnostic>,
+    },
     /// Local texture `id` could not be drawn, for `why` (`lince_wire::UiEvent::TextureFailed`).
     TextureFailed { id: Arc<str>, why: Arc<str> },
     /// A compact group of tiles on `workspace` has these members, `active` the one shown (an
     /// index of `members`); no members: the group ended. For the element that shows its tabs
     /// ([`World::tab_strip`]; stage DS-87).
-    TileGroup { workspace: u8, group: u32, members: Vec<lince_wire::Placed>, active: u32 },
+    TileGroup {
+        workspace: u8,
+        group: u32,
+        members: Vec<lince_wire::Placed>,
+        active: u32,
+    },
     /// The most-recently-used switcher's session opened, moved or closed, for the element that
     /// lists it (stage DS-89).
     Switcher(lince_wire::SwitcherEvent),
@@ -583,7 +623,12 @@ pub enum ShellEvent {
     /// What the Stage holds of the placement [`World::follow_subject`] follows: its saved flags,
     /// whether it or another selected element is grouped, whether every selected element is in
     /// its group.
-    Subject { item: ItemId, flags: u32, grouped: bool, one_group: bool },
+    Subject {
+        item: ItemId,
+        flags: u32,
+        grouped: bool,
+        one_group: bool,
+    },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -591,7 +636,9 @@ pub enum ShellEvent {
 pub enum Paint {
     Solid,
     /// Saturation along x and value along y for one hue (degrees).
-    PickerHsv { hue: f32 },
+    PickerHsv {
+        hue: f32,
+    },
     /// Every hue along the longer side.
     PickerHue,
     /// A linear gradient from `from` to `to` (premultiplied literals, as `style::rgba` makes)
@@ -601,7 +648,11 @@ pub enum Paint {
     /// transparent; two half-transparent ends are approximated. The Stage draws gradients only
     /// behind its gate of unvalidated GPU paths (`lince_wire::unvalidated`, render's DR-89):
     /// without it the box shows `to` alone.
-    Gradient { from: u32, to: u32, angle: f32 },
+    Gradient {
+        from: u32,
+        to: u32,
+        angle: f32,
+    },
 }
 
 /// A straight stroke from `a` to `b` in a node's box space, `width` logical px wide, in
@@ -665,16 +716,16 @@ impl Host for World {
             } else {
                 self.enc.unused_inner(o.slot);
             }
-            // Only a scroll area's viewport clip is its own; any other owner names the clip of
-            // the scroll area around it, which stays in use (removed here, its slot went back
-            // and came out again for another clip while the area's rows still named it).
-            if o.clip != 0 && matches!(self.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List) {
+            if o.clip != 0
+                && matches!(
+                    self.rows.kind[n as usize],
+                    NodeKind::Scroll | NodeKind::List
+                )
+            {
                 it.props.push(PropPatch::RemoveClip { slot: o.clip });
                 self.items_dirty.insert(item);
             }
         }
-        // A box that clipped what it held: its clip goes too (its owner's chunk is drawn again
-        // without it), and a row made later in this slot starts without it.
         if let Some(c) = self.enc.clips.remove(&n)
             && let Some(it) = self.items.get_mut(&item)
         {
@@ -795,9 +846,13 @@ impl World {
             focus_sig: None,
             keyboard_held: false,
             held_sig: None,
-            // The old focus outline: 2 px in "Accent and focus", on the control's corners ("Button
-            // roundness").
-            focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS), shadow: None },
+            focus_ring: Visual {
+                fill: 0,
+                border_colour: crate::theme::colour(crate::theme::slot::ACCENT),
+                border: 2.0,
+                radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS),
+                shadow: None,
+            },
             focus_ring_offset: 2.0,
             mono_face: 0,
             lang: crate::lang::Lang::new(),
@@ -846,15 +901,12 @@ impl World {
         }
     }
 
-    // ── items ────────────────────────────────────────────────────────────────────────────────
-
     /// Declares a native item and how its presentation is built. Nothing is built until the
     /// views ask for it (Live demand).
     pub fn add_item(&mut self, id: ItemId, title: &str, builder: Builder) {
         let mut it = Item::new(id, title);
         it.builder = Some(builder);
         it.presentational = self.is_inert(id);
-        // The Stage may have configured or demanded the placement already (C-44).
         if let Some(e) = self.early.remove(&id) {
             if let Some((serial, size, ppl)) = e.config {
                 it.size = size;
@@ -913,20 +965,31 @@ impl World {
         };
         let root_scope = self.rt.root();
         let scope = self.new_scope_in(root_scope);
-        if self.cell_source(id).is_some(){self.store.cell_scopes.insert(scope,id);}
+        if self.cell_source(id).is_some() {
+            self.store.cell_scopes.insert(scope, id);
+        }
         let saved = self.building.replace(id);
         let root = self.within(scope, |w| {
-            let root = w.owner_node(NIL, NodeKind::Box, LayoutStyle::column().w(crate::style::Sizing::Fill(1.0)).h(crate::style::Sizing::Fill(1.0)), Visual::NONE);
+            let root = w.owner_node(
+                NIL,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(crate::style::Sizing::Fill(1.0))
+                    .h(crate::style::Sizing::Fill(1.0)),
+                Visual::NONE,
+            );
             builder(w, id, root);
-            if w.items.get(&id).is_some_and(|it|it.record.is_some()) && let Some(inset)=w.ext::<crate::effect_preview::RecordInset>(){
-                let mut previous=0.;
-                w.effect(move|w|{
-                    let north=(inset.0)(w,id);
-                    if north!=previous{
-                        let mut style=w.styles.l_src(w.rows.lstyle[root as usize]);
-                        style.padding[1]=(style.padding[1]-previous).max(0.)+north;
-                        w.set_layout(root,style);
-                        previous=north;
+            if w.items.get(&id).is_some_and(|it| it.record.is_some())
+                && let Some(inset) = w.ext::<crate::effect_preview::RecordInset>()
+            {
+                let mut previous = 0.;
+                w.effect(move |w| {
+                    let north = (inset.0)(w, id);
+                    if north != previous {
+                        let mut style = w.styles.l_src(w.rows.lstyle[root as usize]);
+                        style.padding[1] = (style.padding[1] - previous).max(0.) + north;
+                        w.set_layout(root, style);
+                        previous = north;
                     }
                 });
             }
@@ -958,7 +1021,6 @@ impl World {
         self.layout_dirty.remove(&id);
         self.hit_dirty.insert(id);
         self.stats.items_released += 1;
-        // No rows, nothing live: the queries it opened pause until it is built again.
         self.pause_owned(id, true);
     }
 
@@ -1001,7 +1063,9 @@ impl World {
         }
         let root = self.rt.root();
         let s = self.new_scope_in(root);
-        if self.cell_source(item).is_some(){self.store.cell_scopes.insert(s,item);}
+        if self.cell_source(item).is_some() {
+            self.store.cell_scopes.insert(s, item);
+        }
         self.kept.insert(item, s);
         s
     }
@@ -1017,27 +1081,42 @@ impl World {
             self.dispose(s);
             self.store.cell_scopes.remove(&s);
         }
-        if let Some(keys) = self.placed.get(&id).map(|o| o.items.keys().copied().collect::<Vec<u64>>()) {
+        if let Some(keys) = self
+            .placed
+            .get(&id)
+            .map(|o| o.items.keys().copied().collect::<Vec<u64>>())
+        {
             self.despawn(id, keys);
         }
         self.placed.remove(&id);
-        let mut owned: Vec<crate::bus::SubId> = self.store.subs.iter().filter(|(_, s)| s.owner == Some(id)).map(|(k, _)| *k).collect();
+        let mut owned: Vec<crate::bus::SubId> = self
+            .store
+            .subs
+            .iter()
+            .filter(|(_, s)| s.owner == Some(id))
+            .map(|(k, _)| *k)
+            .collect();
         owned.sort_unstable();
         for sub in owned {
             self.unsubscribe(sub);
         }
-        // The runs it started: stopped if under way, and forgotten (C-122).
         self.runs_owner_removed(id);
-        // What the Stage holds of it goes in this turn's transaction: its Live chunks, and the
-        // inner nodes and clips its rows gave back above. An element closed with no Stage removal
-        // (a popup) keeps its placement there, and its id declared again would find the closed
-        // element's chunks drawing over the new ones, with styles and pictures that went since.
         if let Some(it) = self.items.get_mut(&id)
             && (!it.chunks.is_empty() || !it.props.is_empty())
         {
-            let chunks = (0..it.chunks.len() as u32).rev().map(|slot| lince_wire::ChunkPatch::Remove { slot }).collect();
-            let hit = (!it.chunks.is_empty()).then(|| std::sync::Arc::new(lince_wire::HitMap::empty()));
-            self.gone.push(lince_wire::ItemUpdate { item: id, chunks, props: std::mem::take(&mut it.props), hit, ..Default::default() });
+            let chunks = (0..it.chunks.len() as u32)
+                .rev()
+                .map(|slot| lince_wire::ChunkPatch::Remove { slot })
+                .collect();
+            let hit =
+                (!it.chunks.is_empty()).then(|| std::sync::Arc::new(lince_wire::HitMap::empty()));
+            self.gone.push(lince_wire::ItemUpdate {
+                item: id,
+                chunks,
+                props: std::mem::take(&mut it.props),
+                hit,
+                ..Default::default()
+            });
         }
         self.store.cell_sources.remove(&id);
         self.items.remove(&id);
@@ -1047,7 +1126,6 @@ impl World {
         self.immediate.remove(&id);
         self.items_dirty.remove(&id);
         self.wants_build.retain(|i| *i != id);
-        // A picker removed while open: its request is cancelled.
         self.picker_gone(id);
         self.gate_popup_closed(id);
     }
@@ -1062,7 +1140,6 @@ impl World {
             return;
         }
         for &i in items {
-            // The Stage removes the cards with their owner: only their rows go here.
             if let Some(o) = self.placed.remove(&i) {
                 let mut cards: Vec<ItemId> = o.items.values().copied().collect();
                 cards.sort_unstable();
@@ -1072,7 +1149,9 @@ impl World {
             }
             self.remove_item(i);
         }
-        self.shell.push(ShellRequest::Remove { items: items.to_vec() });
+        self.shell.push(ShellRequest::Remove {
+            items: items.to_vec(),
+        });
     }
 
     /// Runs a Stage command as its key binding would (`ShellRequest::Command`; a button, the
@@ -1122,7 +1201,11 @@ impl World {
     pub fn after(&mut self, delay_ns: u64, f: impl FnOnce(&mut World) + 'static) -> TimerId {
         self.timer_seq += 1;
         let id = self.timer_seq;
-        self.timers.push(Timer { due: lince_wire::now_ns().saturating_add(delay_ns), id, f: Box::new(f) });
+        self.timers.push(Timer {
+            due: lince_wire::now_ns().saturating_add(delay_ns),
+            id,
+            f: Box::new(f),
+        });
         id
     }
 
@@ -1167,7 +1250,10 @@ impl World {
             return;
         }
         let scope = self.styles.scope_of(id);
-        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
+        let (lid, vid) = (
+            self.styles.intern_layout_in(scope, l),
+            self.styles.intern_visual_in(scope, v),
+        );
         self.rows.lstyle[root as usize] = lid;
         self.rows.vstyle[root as usize] = vid;
         self.rows.mark(root, dirty::MEASURE);
@@ -1175,10 +1261,12 @@ impl World {
         self.paint_dirty.insert(root);
     }
 
-    // ── building rows ────────────────────────────────────────────────────────────────────────
-
     fn item_of(&self, parent: NodeIdx) -> ItemId {
-        if parent != NIL { self.rows.item[parent as usize] } else { self.building.unwrap_or(0) }
+        if parent != NIL {
+            self.rows.item[parent as usize]
+        } else {
+            self.building.unwrap_or(0)
+        }
     }
 
     fn attach(&mut self, parent: NodeIdx, n: NodeIdx) {
@@ -1203,7 +1291,10 @@ impl World {
     pub fn node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
         let item = self.item_of(parent);
         let scope = self.styles.scope_of(item);
-        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
+        let (lid, vid) = (
+            self.styles.intern_layout_in(scope, l),
+            self.styles.intern_visual_in(scope, v),
+        );
         let n = self.rows.alloc(kind, item, lid, vid);
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             self.make_owner(n);
@@ -1214,10 +1305,19 @@ impl World {
 
     /// A row with its own chunk and inner node: moving it never re-encodes it, and changing it
     /// re-encodes only it (`02c` §6.2: list items, fields, repaint boundaries).
-    pub fn owner_node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
+    pub fn owner_node(
+        &mut self,
+        parent: NodeIdx,
+        kind: NodeKind,
+        l: LayoutStyle,
+        v: Visual,
+    ) -> NodeIdx {
         let item = self.item_of(parent);
         let scope = self.styles.scope_of(item);
-        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
+        let (lid, vid) = (
+            self.styles.intern_layout_in(scope, l),
+            self.styles.intern_visual_in(scope, v),
+        );
         let n = self.rows.alloc(kind, item, lid, vid);
         self.make_owner(n);
         self.attach(parent, n);
@@ -1263,9 +1363,18 @@ impl World {
     /// `s`: a row made later than the scope that built its parent (a multi-line field's
     /// paragraph, C-131). Its parent places it; it takes no part in layout, hit testing or the
     /// accessibility tree.
-    pub(crate) fn owner_node_before(&mut self, parent: NodeIdx, before: NodeIdx, kind: NodeKind, s: crate::reactive::ScopeId) -> NodeIdx {
+    pub(crate) fn owner_node_before(
+        &mut self,
+        parent: NodeIdx,
+        before: NodeIdx,
+        kind: NodeKind,
+        s: crate::reactive::ScopeId,
+    ) -> NodeIdx {
         let item = self.rows.item[parent as usize];
-        let (lid, vid) = (self.styles.intern_layout(LayoutStyle::default()), self.styles.intern_visual(Visual::NONE));
+        let (lid, vid) = (
+            self.styles.intern_layout(LayoutStyle::default()),
+            self.styles.intern_visual(Visual::NONE),
+        );
         let n = self.rows.alloc(kind, item, lid, vid);
         self.make_owner(n);
         self.rows.insert_before(parent, n, before);
@@ -1280,24 +1389,73 @@ impl World {
     fn make_owner(&mut self, n: NodeIdx) {
         let slot = self.enc.alloc_inner();
         self.rows.inner[n as usize] = slot;
-        self.owners.insert(n, Owner { slot, parent_slot: NONE, ..Default::default() });
+        self.owners.insert(
+            n,
+            Owner {
+                slot,
+                parent_slot: NONE,
+                ..Default::default()
+            },
+        );
     }
 
     /// A label with fixed text (shaped once per distinct text through the word cache).
-    pub fn label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
-        // A word of the chosen language's own script is set in the script's face ([`crate::lang`]).
-        let (style, text): (TextStyle, Arc<str>) = self.lang.native(style, text).unwrap_or_else(|| (style, text.into()));
-        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
+    pub fn label(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        style: TextStyle,
+        text: &str,
+    ) -> NodeIdx {
+        let (style, text): (TextStyle, Arc<str>) = self
+            .lang
+            .native(style, text)
+            .unwrap_or_else(|| (style, text.into()));
+        let ts = self
+            .styles
+            .intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, faces: None, mono: None });
+        self.rows.text.insert(
+            n,
+            TextData {
+                text: text.clone(),
+                style: ts,
+                source: TextSource::Static(text),
+                layout: None,
+                version: 0,
+                spans: None,
+                faces: None,
+                mono: None,
+            },
+        );
         n
     }
 
     /// A label whose text a computation keeps up to date (it re-runs when what it read changes).
-    pub fn bound_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
+    pub fn bound_label(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        style: TextStyle,
+        f: impl FnMut(&mut World) -> Arc<str> + 'static,
+    ) -> NodeIdx {
+        let ts = self
+            .styles
+            .intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
+        self.rows.text.insert(
+            n,
+            TextData {
+                text: Arc::from(""),
+                style: ts,
+                source: TextSource::Bound,
+                layout: None,
+                version: 0,
+                spans: None,
+                faces: None,
+                mono: None,
+            },
+        );
         let mut f = f;
         self.effect(move |w| {
             let t = f(w);
@@ -1308,10 +1466,30 @@ impl World {
 
     /// A label with colour spans of its own, kept up to date by a computation (syntax colours,
     /// a link, the matches of a search): it re-runs when what it read changes.
-    pub fn bound_rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> (Arc<str>, Option<crate::text::Spans>) + 'static) -> NodeIdx {
-        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
+    pub fn bound_rich_label(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        style: TextStyle,
+        f: impl FnMut(&mut World) -> (Arc<str>, Option<crate::text::Spans>) + 'static,
+    ) -> NodeIdx {
+        let ts = self
+            .styles
+            .intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
+        self.rows.text.insert(
+            n,
+            TextData {
+                text: Arc::from(""),
+                style: ts,
+                source: TextSource::Bound,
+                layout: None,
+                version: 0,
+                spans: None,
+                faces: None,
+                mono: None,
+            },
+        );
         let mut f = f;
         self.effect(move |w| {
             let (t, s) = f(w);
@@ -1333,7 +1511,13 @@ impl World {
         let wrap = td.layout.as_ref()?.wrap;
         let (text, style, faces) = (td.text.clone(), *self.styles.t(td.style), td.faces.clone());
         let l = self.layout_of(n);
-        self.text.byte_at(&text, &style, wrap, faces.as_deref().unwrap_or(&[]), [point[0] - l.padding[0], point[1] - l.padding[1]])
+        self.text.byte_at(
+            &text,
+            &style,
+            wrap,
+            faces.as_deref().unwrap_or(&[]),
+            [point[0] - l.padding[0], point[1] - l.padding[1]],
+        )
     }
 
     /// Sets the ranges of a text node shown in other faces of its family (bold, italic: C-101);
@@ -1364,7 +1548,6 @@ impl World {
         let same_text = td.text == text;
         td.spans = spans;
         if same_text {
-            // Only the colours: the same glyphs, painted again.
             td.layout = None;
             td.version = td.version.wrapping_add(1);
             let item = self.rows.item[n as usize];
@@ -1378,7 +1561,15 @@ impl World {
 
     /// An editable field. Bound to a cell, its text is the cell's (through the field's text
     /// session); a change made elsewhere reaches it in the same turn.
-    pub fn field(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, style: TextStyle, binding: FieldBinding, multiline: bool) -> NodeIdx {
+    pub fn field(
+        &mut self,
+        parent: NodeIdx,
+        l: LayoutStyle,
+        v: Visual,
+        style: TextStyle,
+        binding: FieldBinding,
+        multiline: bool,
+    ) -> NodeIdx {
         let n = self.owner_node(parent, NodeKind::Editable, l, v);
         self.init_field(n, style, binding, multiline);
         n
@@ -1391,7 +1582,6 @@ impl World {
         if h.cursor == CursorShape::Default {
             h.cursor = CursorShape::Pointer;
         }
-        // A replaced action is a new binding: presses aimed at the old one must not act (C12.3).
         self.rows.ver[n as usize] = self.rows.ver[n as usize].wrapping_add(1);
         self.hit_dirty.insert(self.rows.item[n as usize]);
     }
@@ -1404,15 +1594,32 @@ impl World {
 
     /// The arrows of a data-bound view between the items of linked rows (`05y` §7, C13).
     pub fn set_edges(&mut self, owner: ItemId, pairs: &[(ItemId, ItemId)], colour: u32) {
-        // The Stage takes literals: a reference to the theme is resolved here.
         let colour = self.styles.colour(colour);
-        let edges = pairs.iter().map(|&(a, b)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour, flags: lince_wire::prim_flags::ARROW_B }).collect();
+        let edges = pairs
+            .iter()
+            .map(|&(a, b)| lince_wire::EdgeSpec {
+                a,
+                b,
+                style: lince_wire::StyleId(0),
+                colour,
+                flags: lince_wire::prim_flags::ARROW_B,
+            })
+            .collect();
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
     /// [`World::set_edges`] with a colour per arrow (a relation view's colour rules).
     pub fn set_edges_coloured(&mut self, owner: ItemId, edges: &[(ItemId, ItemId, u32)]) {
-        let edges = edges.iter().map(|&(a, b, colour)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour: self.styles.colour(colour), flags: lince_wire::prim_flags::ARROW_B }).collect();
+        let edges = edges
+            .iter()
+            .map(|&(a, b, colour)| lince_wire::EdgeSpec {
+                a,
+                b,
+                style: lince_wire::StyleId(0),
+                colour: self.styles.colour(colour),
+                flags: lince_wire::prim_flags::ARROW_B,
+            })
+            .collect();
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
@@ -1425,12 +1632,21 @@ impl World {
     /// an owner calls that when it is cleaned up.
     ///
     /// Nothing is drawn unless the gate of unvalidated GPU paths is open ([`World::overlay_drawn`]).
-    pub fn set_overlay(&mut self, owner: ItemId, workspace: Option<u8>, mut shapes: Vec<lince_wire::OverlayShape>) {
+    pub fn set_overlay(
+        &mut self,
+        owner: ItemId,
+        workspace: Option<u8>,
+        mut shapes: Vec<lince_wire::OverlayShape>,
+    ) {
         for shape in shapes.iter_mut() {
             let colour = shape.colour_mut();
             *colour = self.styles.colour(*colour);
         }
-        self.shell.push(ShellRequest::SetOverlay { owner, workspace, shapes });
+        self.shell.push(ShellRequest::SetOverlay {
+            owner,
+            workspace,
+            shapes,
+        });
     }
 
     /// Whether the Stage draws overlays ([`World::set_overlay`]): a component says "not available"
@@ -1444,8 +1660,6 @@ impl World {
         self.actions.push(f);
         (self.actions.len() - 1) as u32
     }
-
-    // ── changing rows ────────────────────────────────────────────────────────────────────────
 
     /// New text for a text node: measured, laid out and re-encoded this turn only if it differs.
     pub fn set_text(&mut self, n: NodeIdx, text: Arc<str>) {
@@ -1468,7 +1682,9 @@ impl World {
     /// New look for a node: re-encoded, laid out again only when its border's width changed (a
     /// border takes room in its box; a colour rule, `05e` §4, is never laid out).
     pub fn set_visual(&mut self, n: NodeIdx, v: Visual) {
-        let vid = self.styles.intern_visual_in(self.styles.scope_of(self.rows.item[n as usize]), v);
+        let vid = self
+            .styles
+            .intern_visual_in(self.styles.scope_of(self.rows.item[n as usize]), v);
         let old = self.rows.vstyle[n as usize];
         if old == vid {
             return;
@@ -1476,7 +1692,8 @@ impl World {
         self.rows.vstyle[n as usize] = vid;
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
         if self.styles.v(old).border != self.styles.v(vid).border {
-            self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+            self.rows
+                .mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
             self.layout_dirty.insert(self.rows.item[n as usize]);
         }
     }
@@ -1500,12 +1717,15 @@ impl World {
     /// axis reports its natural size on that axis, and the Stage resizes the placement (a card
     /// as tall as its content).
     pub fn set_layout(&mut self, n: NodeIdx, l: LayoutStyle) {
-        let lid = self.styles.intern_layout_in(self.styles.scope_of(self.rows.item[n as usize]), l);
+        let lid = self
+            .styles
+            .intern_layout_in(self.styles.scope_of(self.rows.item[n as usize]), l);
         if self.rows.lstyle[n as usize] == lid {
             return;
         }
         self.rows.lstyle[n as usize] = lid;
-        self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+        self.rows
+            .mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
         self.layout_dirty.insert(self.rows.item[n as usize]);
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
     }
@@ -1529,23 +1749,30 @@ impl World {
     /// computation that reads it re-runs when either changes (a completion list, a live search).
     pub fn field_value(&mut self, n: NodeIdx) -> Option<(Arc<str>, usize)> {
         let fs = self.fields.get(&n)?;
-        let (sig, text, caret) = (fs.changed, Arc::from(fs.field.text()), fs.field.selection_bytes().0);
+        let (sig, text, caret) = (
+            fs.changed,
+            Arc::from(fs.field.text()),
+            fs.field.selection_bytes().0,
+        );
         self.track_signal(sig);
         Some((text, caret))
     }
 
     /// Replaces an editable field's text (clearing it after a send, restoring a draft).
     pub fn set_field_text(&mut self, n: NodeIdx, text: &str) {
-        let World { fields, text: sys, .. } = self;
+        let World {
+            fields, text: sys, ..
+        } = self;
         let Some(fs) = fields.get_mut(&n) else {
             return;
         };
-        // Replaced from outside, a local field's history starts again (C-125) — unless this is
-        // the text it showed before its newest undo or redo: that step was refused (a save of it
-        // turned down) and goes back where it was, so the user still has it (RV56).
         match fs.before_history.take() {
             Some((before, undone)) if before == text => {
-                let _ = if undone { fs.history.redo() } else { fs.history.undo() };
+                let _ = if undone {
+                    fs.history.redo()
+                } else {
+                    fs.history.undo()
+                };
             }
             _ => fs.history.clear(),
         }
@@ -1564,7 +1791,8 @@ impl World {
                 self.edit_text(record, field, sp.at, sp.delete, &sp.insert);
             }
             FieldBinding::Local => {
-                fs.history.record(sp.at, &sp.removed, &sp.insert, lince_wire::now_ns());
+                fs.history
+                    .record(sp.at, &sp.removed, &sp.insert, lince_wire::now_ns());
                 fs.before_history = None;
             }
         }
@@ -1582,10 +1810,18 @@ impl World {
         }
         let binding = fs.binding;
         let step = match binding {
-            FieldBinding::Cell { record, field } => self.store.sessions.get_mut(&(record, field)).and_then(|s| if undo { s.undo_edit() } else { s.redo_edit() }),
+            FieldBinding::Cell { record, field } => self
+                .store
+                .sessions
+                .get_mut(&(record, field))
+                .and_then(|s| if undo { s.undo_edit() } else { s.redo_edit() }),
             FieldBinding::Local => {
                 let before = fs.field.text().to_string();
-                let step = if undo { fs.history.undo() } else { fs.history.redo() };
+                let step = if undo {
+                    fs.history.undo()
+                } else {
+                    fs.history.redo()
+                };
                 if step.is_some() {
                     fs.before_history = Some((before, undo));
                 }
@@ -1597,9 +1833,13 @@ impl World {
         };
         let e = {
             let World { fields, text, .. } = &mut *self;
-            fields.get_mut(&n).map(|fs| fs.field.apply_splice(text, at, delete, &insert))
+            fields
+                .get_mut(&n)
+                .map(|fs| fs.field.apply_splice(text, at, delete, &insert))
         };
-        if let (Some(crate::text::field::Edit::Text(sp)), FieldBinding::Cell { record, field }) = (e, binding) {
+        if let (Some(crate::text::field::Edit::Text(sp)), FieldBinding::Cell { record, field }) =
+            (e, binding)
+        {
             self.edit_text_from_history(record, field, sp.at, sp.delete, &sp.insert);
         }
         self.field_changed(n);
@@ -1646,12 +1886,8 @@ impl World {
             self.notify(s);
         }
         if self.fields.get(&n).is_some_and(|f| f.rows.is_some()) {
-            // A multi-line field: the paragraphs that changed are drawn again, the others moved
-            // if a height changed, and layout runs only then (C-131).
             crate::field_rows::sync(self, n);
         } else {
-            // A single-line field is one paragraph drawn by the field's own chunk: laid out and
-            // drawn again whole. What its paragraphs report is for rows; nothing reads it here.
             if let Some(fs) = self.fields.get_mut(&n) {
                 let _ = fs.field.area_mut().take_changes();
             }
@@ -1670,9 +1906,6 @@ impl World {
         if self.owners.contains_key(&c) {
             self.moved_owners.insert(c);
         } else if self.rows.first[c as usize] != NIL {
-            // The owners drawn below a moved box keep their place inside their parents, but not in
-            // the space they are placed in: each nearest one is placed again (the box's own rows
-            // are drawn again with its chunk anyway).
             let mut stack: smallvec::SmallVec<[NodeIdx; 16]> = self.rows.children(c).collect();
             while let Some(n) = stack.pop() {
                 if self.owners.contains_key(&n) {
@@ -1683,8 +1916,6 @@ impl World {
             }
         }
         self.scroll_extent_changed(self.rows.parent[c as usize]);
-        // A node drawn by its own chunk (a paint boundary) draws in its own space: a move is a
-        // new transform, nothing to encode again. Any other node is drawn again where it is.
         let b = self.rows.boundary[c as usize];
         if b != c {
             self.paint_dirty.insert(b);
@@ -1697,10 +1928,8 @@ impl World {
     /// Layout changed the size of node `n`.
     pub(crate) fn resized(&mut self, n: NodeIdx) {
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
-        // A scroll area is at least as wide as itself; its content reaches as far as its children.
         self.scroll_extent_changed(n);
         self.scroll_extent_changed(self.rows.parent[n as usize]);
-        // A picture shown at another size may want another version.
         if !self.images.nodes.is_empty() && self.images.nodes.contains_key(&n) {
             self.images.ask = true;
         }
@@ -1725,9 +1954,17 @@ impl World {
     /// no region (a line of text whose width a keystroke changed), so its map stays.
     fn may_hit(&self, n: NodeIdx) -> bool {
         let i = n as usize;
-        // A terminal screen's box holds only rows without handlers: it moves below a longer
-        // history at every take of a flood, and changes no region.
-        (self.rows.first[i] != NIL && (self.term_screens.is_empty() || !self.term_screens.contains_key(&n))) || self.rows.handlers.contains_key(&n) || matches!(self.rows.kind[i], NodeKind::Scroll | NodeKind::List | NodeKind::Editable) || self.items.get(&self.rows.item[i]).is_some_and(|it| it.root == n)
+        (self.rows.first[i] != NIL
+            && (self.term_screens.is_empty() || !self.term_screens.contains_key(&n)))
+            || self.rows.handlers.contains_key(&n)
+            || matches!(
+                self.rows.kind[i],
+                NodeKind::Scroll | NodeKind::List | NodeKind::Editable
+            )
+            || self
+                .items
+                .get(&self.rows.item[i])
+                .is_some_and(|it| it.root == n)
     }
 
     /// The position of `n` in the space of its chunk owner (`owner` exclusive).
@@ -1746,7 +1983,10 @@ impl World {
     /// A point the Stage gave in the space of `n`'s hit region (`UiEvent::Pointer::local`) in
     /// `n`'s own box.
     pub fn node_local(&self, n: NodeIdx, local: [f32; 2]) -> [f32; 2] {
-        let root = self.items.get(&self.rows.item[n as usize]).map_or(NIL, |i| i.root);
+        let root = self
+            .items
+            .get(&self.rows.item[n as usize])
+            .map_or(NIL, |i| i.root);
         if n == root {
             return local;
         }
@@ -1756,24 +1996,26 @@ impl World {
 
     pub fn space_of(&self, n: NodeIdx) -> NodeIdx {
         let p = self.rows.parent[n as usize];
-        if p == NIL { n } else { self.rows.content_boundary(p) }
+        if p == NIL {
+            n
+        } else {
+            self.rows.content_boundary(p)
+        }
     }
-
-    // ── focus ────────────────────────────────────────────────────────────────────────────────
 
     /// Moves Content's focus to `n` (or nowhere). Leaving a field ends its composition. A node
     /// in another item than the one the Stage's focus is on hands the keyboard focus over: the
     /// Stage's focus follows with the next transaction (a notification opening its thread).
     pub fn set_focus(&mut self, to: Option<NodeIdx>) {
-        // The tutorial's gate keeps the keyboard off what it does not allow (TU26).
         if to.is_some_and(|n| !self.gate_allows(n)) {
             return;
         }
-        // An inert copy (the store's gallery) never takes the focus.
         if to.is_some_and(|n| self.rows.is_live(n) && self.is_inert(self.rows.item[n as usize])) {
             return;
         }
-        let new = to.filter(|n| self.rows.is_live(*n)).map(|n| (self.rows.item[n as usize], n));
+        let new = to
+            .filter(|n| self.rows.is_live(*n))
+            .map(|n| (self.rows.item[n as usize], n));
         if let Some((item, _)) = new
             && self.stage_focus != Some(item)
         {
@@ -1788,7 +2030,6 @@ impl World {
             }
             return;
         }
-        // The ring leaves the old control and, by keyboard, comes to the new one.
         let old = self.focus.map(|f| f.1);
         self.focus_by_keyboard = by_keyboard;
         self.repaint_focus_ring(old);
@@ -1803,7 +2044,13 @@ impl World {
             if fs.field.is_composing() {
                 let World { fields, text, .. } = self;
                 if let Some(fs) = fields.get_mut(&old) {
-                    fs.field.ime(text, &lince_wire::ImeEvent::Preedit { text: "".into(), cursor: None });
+                    fs.field.ime(
+                        text,
+                        &lince_wire::ImeEvent::Preedit {
+                            text: "".into(),
+                            cursor: None,
+                        },
+                    );
                 }
             }
             self.field_changed(old);
@@ -1812,12 +2059,8 @@ impl World {
         if let Some((_, n)) = new {
             let World { fields, text, .. } = &mut *self;
             if let Some(fs) = fields.get_mut(&n) {
-                // Keyboard focus puts the caret after the text; a press then moves it to the
-                // pointer.
                 fs.field.focused = true;
                 fs.field.caret_to_end(text);
-                // The keyboard brought the focus: the caret is brought into view (a press puts
-                // it where it pressed, which is in view).
                 if by_keyboard {
                     self.reveal_caret(n);
                 }
@@ -1904,8 +2147,17 @@ impl World {
     }
 
     /// Delivers a command to its handlers.
-    pub(crate) fn command(&mut self, command: u32, item: Option<ItemId>, seq: lince_wire::InputSeq) {
-        let hs: Vec<CommandFn> = self.commands.get(&command).map(|v| v.iter().map(|(_, f)| f.clone()).collect()).unwrap_or_default();
+    pub(crate) fn command(
+        &mut self,
+        command: u32,
+        item: Option<ItemId>,
+        seq: lince_wire::InputSeq,
+    ) {
+        let hs: Vec<CommandFn> = self
+            .commands
+            .get(&command)
+            .map(|v| v.iter().map(|(_, f)| f.clone()).collect())
+            .unwrap_or_default();
         for f in hs {
             f(self, item, seq);
         }
@@ -1913,22 +2165,32 @@ impl World {
 
     /// Delivers a shell event to the listeners.
     pub fn shell_event(&mut self, ev: &ShellEvent) {
-        let ls: Vec<ShellFn> = self.shell_listeners.iter().map(|(_, f)| f.clone()).collect();
+        let ls: Vec<ShellFn> = self
+            .shell_listeners
+            .iter()
+            .map(|(_, f)| f.clone())
+            .collect();
         for f in ls {
             f(self, ev);
         }
     }
 
-    // ── elements on the screen (`lince_wire::screen`, re-exported in `vocab`) ───────────────────
-    //
-    // Any component may use these for any element: a control pinned to the screen, a panel, a popup,
-    // a dialog (`05u` #38: interface controls are ordinary elements).
-
     /// An element keeps the output's usable rectangle or the whole output as its box, in `layer`
     /// (`vocab::layer`), with a `Configure` on every change.
-    pub fn cover(&mut self, item: ItemId, output: u8, rect: lince_wire::screen::CoverRect, layer: u8) {
+    pub fn cover(
+        &mut self,
+        item: ItemId,
+        output: u8,
+        rect: lince_wire::screen::CoverRect,
+        layer: u8,
+    ) {
         self.immediate.insert(item);
-        self.shell.push(ShellRequest::Cover { item, output, rect, layer });
+        self.shell.push(ShellRequest::Cover {
+            item,
+            output,
+            rect,
+            layer,
+        });
     }
 
     /// When an element is shown: always, exactly in edit mode, or shown or hidden by request.
@@ -1939,18 +2201,36 @@ impl World {
     /// Shown while the pointer is over `trigger` or the item, hidden `hide_ms` after it leaves
     /// (the corner toolbar).
     pub fn reveal(&mut self, item: ItemId, trigger: ItemId, hide_ms: u32) {
-        self.shell.push(ShellRequest::Reveal { item, trigger, hide_ms });
+        self.shell.push(ShellRequest::Reveal {
+            item,
+            trigger,
+            hide_ms,
+        });
     }
 
     /// Opens item `popup` (`size` logical px) against control `anchor`, on `side`, in `layer`;
     /// the Stage keeps it there while the control moves. False if the control is gone.
-    pub fn popup(&mut self, popup: ItemId, anchor: NodeIdx, size: [f32; 2], side: lince_wire::screen::PopupSide, layer: u8) -> bool {
+    pub fn popup(
+        &mut self,
+        popup: ItemId,
+        anchor: NodeIdx,
+        size: [f32; 2],
+        side: lince_wire::screen::PopupSide,
+        layer: u8,
+    ) -> bool {
         let Some((item, slot, rect)) = self.region_of(anchor) else {
             return false;
         };
         self.immediate.insert(popup);
-        self.shell.push(ShellRequest::Popup { popup, anchor: item, slot, rect, size, side, layer });
-        // Opened from a control the tutorial's gate allows, it is listed with it.
+        self.shell.push(ShellRequest::Popup {
+            popup,
+            anchor: item,
+            slot,
+            rect,
+            size,
+            side,
+            layer,
+        });
         self.gate_popup_opened(popup, anchor);
         true
     }
@@ -2033,18 +2313,48 @@ impl World {
     /// are built when the views ask for them, or at once with `build_item` (a palette that must
     /// take the next key). Declaring an id again places the same element anew.
     pub fn declare(&mut self, item: ItemId, title: &str, builder: Builder, at: DeclareAt) {
-        let DeclareAt { workspace, pose, size, layer } = at;
+        let DeclareAt {
+            workspace,
+            pose,
+            size,
+            layer,
+        } = at;
         self.declared(item, title, builder, size);
-        self.shell.push(ShellRequest::Declare { item, workspace, pose, size, layer });
+        self.shell.push(ShellRequest::Declare {
+            item,
+            workspace,
+            pose,
+            size,
+            layer,
+        });
     }
 
     /// [`World::declare`] in the workspace element `beside` is in, so an element filling the output
     /// shows over the output that shows `beside` (a question about it); in `at.workspace` when the
     /// Stage has no placement for `beside`. Content need not know where `beside` is.
-    pub fn declare_beside(&mut self, item: ItemId, title: &str, builder: Builder, beside: ItemId, at: DeclareAt) {
-        let DeclareAt { workspace, pose, size, layer } = at;
+    pub fn declare_beside(
+        &mut self,
+        item: ItemId,
+        title: &str,
+        builder: Builder,
+        beside: ItemId,
+        at: DeclareAt,
+    ) {
+        let DeclareAt {
+            workspace,
+            pose,
+            size,
+            layer,
+        } = at;
         self.declared(item, title, builder, size);
-        self.shell.push(ShellRequest::DeclareBeside { item, beside, workspace, pose, size, layer });
+        self.shell.push(ShellRequest::DeclareBeside {
+            item,
+            beside,
+            workspace,
+            pose,
+            size,
+            layer,
+        });
     }
 
     /// Content's side of a declared element: an item laid out for `size`, built on request.
@@ -2085,9 +2395,20 @@ impl World {
     /// with it; when the window unmaps (or is not mapped) the Stage hides the element and components
     /// hear `ShellEvent::PopupDismissed` for it. A pin, a fill or a popup replaces it; nothing is
     /// saved. Make the element shown before pinning it, so a window already gone hides it.
-    pub fn pin_to_window(&mut self, item: ItemId, window: lince_wire::WindowId, anchor: [f32; 2], offset: [f32; 2]) {
+    pub fn pin_to_window(
+        &mut self,
+        item: ItemId,
+        window: lince_wire::WindowId,
+        anchor: [f32; 2],
+        offset: [f32; 2],
+    ) {
         self.immediate.insert(item);
-        self.shell.push(ShellRequest::PinToWindow { item, window, anchor, offset });
+        self.shell.push(ShellRequest::PinToWindow {
+            item,
+            window,
+            anchor,
+            offset,
+        });
     }
 
     /// Makes element `item` the tab strip of compact group `group` (`ShellEvent::TileGroup`): the
@@ -2096,7 +2417,11 @@ impl World {
     /// built as soon as it is asked for: a strip is pressed the moment it shows (stage DS-87).
     pub fn tab_strip(&mut self, item: ItemId, group: u32, height: f32) {
         self.immediate.insert(item);
-        self.shell.push(ShellRequest::TabStrip { item, group, height });
+        self.shell.push(ShellRequest::TabStrip {
+            item,
+            group,
+            height,
+        });
     }
 
     /// Shows an element or a program window and gives it the keyboard, as choosing it in the
@@ -2136,12 +2461,26 @@ impl World {
     /// it in the screen's tooltip layer, centred above the control and following it, and hides it
     /// on a press, when the pointer leaves the control, and after 10 s unless `anchored`. The tip
     /// takes no pointer (give it `BodyHit::None` and no handlers). False if the control is gone.
-    pub fn show_tooltip(&mut self, tip: ItemId, control: NodeIdx, size: [f32; 2], anchored: bool) -> bool {
+    pub fn show_tooltip(
+        &mut self,
+        tip: ItemId,
+        control: NodeIdx,
+        size: [f32; 2],
+        anchored: bool,
+    ) -> bool {
         let Some((anchor, slot, rect)) = self.region_of(control) else {
             return false;
         };
         self.immediate.insert(tip);
-        self.shell.push(ShellRequest::Tooltip { item: tip, anchor, node: lince_wire::NodeRef(control), slot, rect, size, anchored });
+        self.shell.push(ShellRequest::Tooltip {
+            item: tip,
+            anchor,
+            node: lince_wire::NodeRef(control),
+            slot,
+            rect,
+            size,
+            anchored,
+        });
         true
     }
 
@@ -2205,36 +2544,53 @@ impl World {
     pub fn copy_text(&mut self, text: &str) {
         let id = self.next_selection;
         self.next_selection += 1;
-        self.binary_selections.retain(|&older, _| id.wrapping_sub(older) < 4);
+        self.binary_selections
+            .retain(|&older, _| id.wrapping_sub(older) < 4);
         self.selections.insert(id, text.into());
         if self.selections.len() > 4 {
             let oldest = *self.selections.keys().min().unwrap_or(&id);
             self.selections.remove(&oldest);
         }
-        self.shell.push(ShellRequest::SetSelection { id, mimes: vec![crate::content::TEXT_MIME.into()] });
+        self.shell.push(ShellRequest::SetSelection {
+            id,
+            mimes: vec![crate::content::TEXT_MIME.into()],
+        });
     }
 
     /// Asks the Stage for the clipboard's text, ordered after the input being handled; it arrives
     /// at the focused field, or at the focused node's text handler (`Handlers::text`), line breaks
     /// and all.
     pub fn paste(&mut self, item: ItemId) {
-        self.shell.push(ShellRequest::Paste { item, seq: self.input_seq, mimes: Vec::new() });
+        self.shell.push(ShellRequest::Paste {
+            item,
+            seq: self.input_seq,
+            mimes: Vec::new(),
+        });
     }
 
     /// Offer encoded bytes under their MIME type using the same selection protocol as text.
     pub fn copy_bytes(&mut self, mime: &str, data: Arc<[u8]>) {
         let id = self.next_selection;
         self.next_selection += 1;
-        self.binary_selections.retain(|&older, _| id.wrapping_sub(older) < 4);
+        self.binary_selections
+            .retain(|&older, _| id.wrapping_sub(older) < 4);
         self.binary_selections.insert(id, (mime.into(), data));
-        self.shell.push(ShellRequest::SetSelection { id, mimes: vec![mime.into()] });
+        self.shell.push(ShellRequest::SetSelection {
+            id,
+            mimes: vec![mime.into()],
+        });
     }
 
     /// Asks for the clipboard's content for control `n` (a "Paste image" button): the first of
     /// `mimes` (in preference order) the clipboard offers, read by the Stage; then `then` runs with
     /// its type and bytes — or with an empty type and no bytes when the clipboard offers none of
     /// them ("Clipboard unavailable."). Nothing runs if the control is gone meanwhile (C-127).
-    pub fn paste_as(&mut self, n: NodeIdx, mimes: &[&str], then: impl FnOnce(&mut World, &str, Arc<[u8]>) + 'static) {
+    pub fn paste_as(
+        &mut self,
+        n: NodeIdx,
+        mimes: &[&str],
+        then: impl FnOnce(&mut World, &str, Arc<[u8]>) + 'static,
+    ) {
         if !self.rows.is_live(n) {
             return;
         }
@@ -2245,29 +2601,54 @@ impl World {
     /// Field `n` takes pasted data of `mimes` besides text (a composer's picture): Ctrl+V asks the
     /// clipboard for these types first, then text; data of one of them goes to `f`, text into the
     /// field as before (C-127).
-    pub fn on_paste(&mut self, n: NodeIdx, mimes: &[&str], f: impl Fn(&mut World, NodeIdx, &str, Arc<[u8]>) + 'static) {
+    pub fn on_paste(
+        &mut self,
+        n: NodeIdx,
+        mimes: &[&str],
+        f: impl Fn(&mut World, NodeIdx, &str, Arc<[u8]>) + 'static,
+    ) {
         let mimes: Arc<[Arc<str>]> = mimes.iter().map(|m| Arc::from(*m)).collect();
         self.rows.handlers.entry(n).or_default().paste = Some((mimes, Rc::new(f)));
     }
 
     /// Ctrl+V in field `n`: the clipboard as the field's own types, then as text (C-127).
     pub(crate) fn paste_into_field(&mut self, n: NodeIdx) {
-        let own = self.rows.handlers.get(&n).and_then(|h| h.paste.as_ref()).map(|p| p.0.clone());
-        let mimes: Arc<[Arc<str>]> = own.iter().flat_map(|m| m.iter().cloned()).chain(TEXT_MIMES.iter().map(|m| Arc::from(*m))).collect();
+        let own = self
+            .rows
+            .handlers
+            .get(&n)
+            .and_then(|h| h.paste.as_ref())
+            .map(|p| p.0.clone());
+        let mimes: Arc<[Arc<str>]> = own
+            .iter()
+            .flat_map(|m| m.iter().cloned())
+            .chain(TEXT_MIMES.iter().map(|m| Arc::from(*m)))
+            .collect();
         self.ask_paste(n, mimes, None);
     }
 
     fn ask_paste(&mut self, n: NodeIdx, mimes: Arc<[Arc<str>]>, then: Option<PasteFn>) {
         let (item, seq) = (self.rows.item[n as usize], self.input_seq);
         let wanted: Vec<Box<str>> = mimes.iter().map(|m| Box::from(&**m)).collect();
-        self.pastes.insert(seq, PendingPaste { node: n, ver: self.rows.ver[n as usize], mimes, then });
-        // A paste never answered (the Stage gone) is not kept for ever: the newest few only.
+        self.pastes.insert(
+            seq,
+            PendingPaste {
+                node: n,
+                ver: self.rows.ver[n as usize],
+                mimes,
+                then,
+            },
+        );
         if self.pastes.len() > 16
             && let Some(oldest) = self.pastes.keys().min().copied()
         {
             self.pastes.remove(&oldest);
         }
-        self.shell.push(ShellRequest::Paste { item, seq, mimes: wanted });
+        self.shell.push(ShellRequest::Paste {
+            item,
+            seq,
+            mimes: wanted,
+        });
     }
 
     /// The types paste `seq` asked for, in preference order (the Stage double; the wire's when
@@ -2279,7 +2660,12 @@ impl World {
     /// The answer to a paste (`UiEvent::Paste`): to whatever asked, by the input that asked —
     /// `paste_as`'s function, or the field (its text, or its own types' handler). `false` when no
     /// paste of this input is known (the caller's text path takes it).
-    pub(crate) fn pasted(&mut self, seq: lince_wire::InputSeq, mime: &str, data: Arc<[u8]>) -> Option<Option<(NodeIdx, String)>> {
+    pub(crate) fn pasted(
+        &mut self,
+        seq: lince_wire::InputSeq,
+        mime: &str,
+        data: Arc<[u8]>,
+    ) -> Option<Option<(NodeIdx, String)>> {
         let p = self.pastes.remove(&seq)?;
         let n = p.node;
         if !self.rows.is_live(n) || self.rows.ver[n as usize] != p.ver {
@@ -2295,7 +2681,12 @@ impl World {
         if is_text_mime(mime) {
             return Some(Some((n, String::from_utf8_lossy(&data).into_owned())));
         }
-        let handler = self.rows.handlers.get(&n).and_then(|h| h.paste.clone()).filter(|(m, _)| m.iter().any(|x| &**x == mime));
+        let handler = self
+            .rows
+            .handlers
+            .get(&n)
+            .and_then(|h| h.paste.clone())
+            .filter(|(m, _)| m.iter().any(|x| &**x == mime));
         if let Some((_, f)) = handler {
             f(self, n, mime, data);
         }
@@ -2322,8 +2713,16 @@ impl World {
         let item = self.rows.item[n as usize];
         let root = self.items.get(&item).map(|i| i.root)?;
         let space = if n == root { root } else { self.space_of(n) };
-        let slot = if n == root || space == root { 0 } else { self.rows.inner[space as usize] };
-        let pos = if n == root { [0.0, 0.0] } else { self.pos_in(n, space) };
+        let slot = if n == root || space == root {
+            0
+        } else {
+            self.rows.inner[space as usize]
+        };
+        let pos = if n == root {
+            [0.0, 0.0]
+        } else {
+            self.pos_in(n, space)
+        };
         let b = self.rows.lbox[n as usize];
         Some((item, slot, [pos[0], pos[1], b.w, b.h]))
     }
@@ -2331,7 +2730,11 @@ impl World {
     /// Paints a node's box otherwise than with its visual's fill (the colour picker's square and
     /// hue strip); `Paint::Solid` goes back to the fill.
     pub fn set_paint(&mut self, n: NodeIdx, p: Paint) {
-        let changed = if p == Paint::Solid { self.paints.remove(&n).is_some() } else { self.paints.insert(n, p) != Some(p) };
+        let changed = if p == Paint::Solid {
+            self.paints.remove(&n).is_some()
+        } else {
+            self.paints.insert(n, p) != Some(p)
+        };
         if changed && self.rows.is_live(n) {
             self.paint_dirty.insert(self.rows.boundary[n as usize]);
         }
@@ -2397,7 +2800,12 @@ impl World {
     /// The stored title of the items showing `record` changed (`05f` §11): their summary
     /// chunks are rebuilt only if the revision is newer.
     pub fn summary_title(&mut self, record: RecordId, title: Arc<str>, _rev: u64) {
-        let ids: Vec<ItemId> = self.items.values().filter(|i| i.record == Some(record)).map(|i| i.id).collect();
+        let ids: Vec<ItemId> = self
+            .items
+            .values()
+            .filter(|i| i.record == Some(record))
+            .map(|i| i.id)
+            .collect();
         for id in ids {
             if let Some(it) = self.items.get_mut(&id)
                 && it.title != title
@@ -2411,11 +2819,20 @@ impl World {
 
     /// The draft of a session has loaded: fields bound to it apply their held input (R19).
     pub fn draft_loaded(&mut self, record: RecordId, field: FieldId, text: Arc<str>) {
-        let nodes: Vec<NodeIdx> = self.fields.iter().filter(|(_, f)| f.binding == FieldBinding::Cell { record, field }).map(|(n, _)| *n).collect();
+        let nodes: Vec<NodeIdx> = self
+            .fields
+            .iter()
+            .filter(|(_, f)| f.binding == FieldBinding::Cell { record, field })
+            .map(|(n, _)| *n)
+            .collect();
         for n in nodes {
             let edits = {
-                let World { fields, text: sys, .. } = self;
-                let Some(fs) = fields.get_mut(&n) else { continue };
+                let World {
+                    fields, text: sys, ..
+                } = self;
+                let Some(fs) = fields.get_mut(&n) else {
+                    continue;
+                };
                 fs.field.draft_loaded(sys, &text)
             };
             for e in edits {
@@ -2431,20 +2848,37 @@ impl World {
     /// are spawned or Areas named.
     /// What an Area of Influence is doing (`05z` §6, R22), tracked: a computation that reads it
     /// re-runs when Dynamics suspends or pauses the Area, or the user resumes it.
-    pub fn area_status(&mut self, area: lince_wire::dynamics::AreaId) -> crate::content::AreaStatus {
+    pub fn area_status(
+        &mut self,
+        area: lince_wire::dynamics::AreaId,
+    ) -> crate::content::AreaStatus {
         let s = self.area_signal();
         self.track_signal(s);
-        self.area_status.get(&area).cloned().unwrap_or(crate::content::AreaStatus::Active)
+        self.area_status
+            .get(&area)
+            .cloned()
+            .unwrap_or(crate::content::AreaStatus::Active)
     }
 
     /// The Dynamics Area that the Stage made for Area `key` of `owner`, once named.
     pub fn area_id(&self, owner: ItemId, key: u32) -> Option<lince_wire::dynamics::AreaId> {
-        self.placed.get(&owner).and_then(|o| o.areas.get(&key)).map(|a| a.1)
+        self.placed
+            .get(&owner)
+            .and_then(|o| o.areas.get(&key))
+            .map(|a| a.1)
     }
 
     /// Dynamics suspended or paused an Area, or it is active again.
-    pub fn set_area_status(&mut self, area: lince_wire::dynamics::AreaId, status: crate::content::AreaStatus) {
-        let changed = if status == crate::content::AreaStatus::Active { self.area_status.remove(&area).is_some() } else { self.area_status.insert(area, status.clone()) != Some(status) };
+    pub fn set_area_status(
+        &mut self,
+        area: lince_wire::dynamics::AreaId,
+        status: crate::content::AreaStatus,
+    ) {
+        let changed = if status == crate::content::AreaStatus::Active {
+            self.area_status.remove(&area).is_some()
+        } else {
+            self.area_status.insert(area, status.clone()) != Some(status)
+        };
         if changed {
             let s = self.area_signal();
             self.notify(s);
@@ -2477,7 +2911,10 @@ impl World {
 
     /// The shared state of type `T`, if registered.
     pub fn ext<T: 'static>(&self) -> Option<Rc<T>> {
-        self.exts.get(&std::any::TypeId::of::<T>()).cloned().and_then(|v| v.downcast::<T>().ok())
+        self.exts
+            .get(&std::any::TypeId::of::<T>())
+            .cloned()
+            .and_then(|v| v.downcast::<T>().ok())
     }
 
     /// The size the Stage gave item `item` (its placement's box, logical px): a tracked read, so a
@@ -2503,17 +2940,21 @@ impl World {
     }
 
     /// Current detail and display scale, tracked for features with a distance policy.
-    pub fn item_demand(&mut self,item:ItemId)->(Lod,f32){
-        let Some(it)=self.items.get(&item)else{return (Lod::Hidden,0.)};
-        let (level,scale,signal)=(it.demand,it.scale,it.demand_sig);
-        let signal=signal.unwrap_or_else(||{
-            let scope=self.kept_scope(item);
-            let signal=self.within(scope,|w|w.signal(())).id;
-            if let Some(it)=self.items.get_mut(&item){it.demand_sig=Some(signal);}
+    pub fn item_demand(&mut self, item: ItemId) -> (Lod, f32) {
+        let Some(it) = self.items.get(&item) else {
+            return (Lod::Hidden, 0.);
+        };
+        let (level, scale, signal) = (it.demand, it.scale, it.demand_sig);
+        let signal = signal.unwrap_or_else(|| {
+            let scope = self.kept_scope(item);
+            let signal = self.within(scope, |w| w.signal(())).id;
+            if let Some(it) = self.items.get_mut(&item) {
+                it.demand_sig = Some(signal);
+            }
             signal
         });
         self.track_signal(signal);
-        (level,scale)
+        (level, scale)
     }
 
     pub fn placed_signal(&mut self) -> crate::reactive::SignalId {
@@ -2547,7 +2988,15 @@ pub(crate) mod tests {
         let (_, styles) = PlainTable::new::<Style>(4096);
         let (_, st) = styles.split_at(lince_wire::slots::STAGE_STYLES);
         let _ = (FontInstGpu::default(), GlyphInfo::default());
-        let styles = Styles::new(st, TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 20, 20, 255) });
+        let styles = Styles::new(
+            st,
+            TextStyle {
+                face: 0,
+                size: 14.0,
+                line_height: 1.3,
+                colour: rgba(20, 20, 20, 255),
+            },
+        );
         World::new(text, styles, Encoder::headless().0)
     }
 
@@ -2560,10 +3009,13 @@ pub(crate) mod tests {
         w.effect(move |w| s.set(w.local_ms(3_600_000)));
         w.flush();
         assert_eq!(seen.get(), 3_600_000);
-        // A zone three hours west, an hour less before 1970 (the offset is the instant's).
         w.set_local_time(Rc::new(|ms| if ms >= 0 { -10_800 } else { -7_200 }));
         w.flush();
-        assert_eq!(seen.get(), 3_600_000 - 10_800_000, "the computation ran again with the new zone");
+        assert_eq!(
+            seen.get(),
+            3_600_000 - 10_800_000,
+            "the computation ran again with the new zone"
+        );
         assert_eq!(w.local_offset_s(-1), -7_200);
     }
 }

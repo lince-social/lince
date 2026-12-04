@@ -1,8 +1,7 @@
 # host-drm — decisions
 
-The display-plane host of package B5 (`05s-work-items.md`), the Seat workstream
-(`07-workstreams.md`). The authority is the clean-room design: `04-tuned-architecture.md` §2,
-`04c` C4 step 11, C7, C10, C12.4; `02a` §1.1–1.2; `05c`; `05m` §6, §8. Each entry is a gap the
+The display-plane host of package B5 (`05s-work-items.md`), the Seat workstream.
+The authority is the clean-room design: `04c` C4 step 11, C7, C10, C12.4; `02a` §1.1–1.2; `05c`; `05m` §6, §8. Each entry is a gap the
 design leaves (gap), a reading of it (reading), a departure from it (deviation), or something
 that holds only until another workstream's piece exists (interim). Numbered `H-`.
 
@@ -211,7 +210,7 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
     only while the output presents. An idle clock re-phases with it before it arms.
 
 - **H-25 — An opaque buffer is shown with its alpha ignored** (Seat's queued item from
-  `08-handoff.md`, render's DR-42; 27 November). Most Vulkan and EGL programs draw into ARGB
+  render's DR-42; 27 November). Most Vulkan and EGL programs draw into ARGB
   buffers and declare an opaque region; their alpha channel may hold anything there. A plane
   blends with its buffer's alpha by default (`pixel blend mode` "Pre-multiplied", or nothing,
   which means the same), so until now only XRGB and XBGR buffers could skip composition. Now:

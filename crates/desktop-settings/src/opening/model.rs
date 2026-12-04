@@ -30,7 +30,9 @@ const DIMENSION_RULE: &str = "A size is whole logical pixels up to 100000 (800px
 impl Dimension {
     pub fn valid(self) -> bool {
         match self {
-            Dimension::Fraction([numerator, denominator]) => numerator > 0 && numerator <= denominator,
+            Dimension::Fraction([numerator, denominator]) => {
+                numerator > 0 && numerator <= denominator
+            }
             Dimension::Pixels(size) => (1..=MAX_PIXELS).contains(&size),
         }
     }
@@ -55,9 +57,13 @@ impl Dimension {
         } else if let Some(percent) = text.strip_suffix('%') {
             whole(percent).map(|p| Dimension::Fraction([p, 100]))
         } else {
-            text.split_once('/').and_then(|(n, d)| Some(Dimension::Fraction([whole(n)?, whole(d)?])))
+            text.split_once('/')
+                .and_then(|(n, d)| Some(Dimension::Fraction([whole(n)?, whole(d)?])))
         };
-        dimension.filter(|d| d.valid()).map(Some).ok_or_else(|| DIMENSION_RULE.to_string())
+        dimension
+            .filter(|d| d.valid())
+            .map(Some)
+            .ok_or_else(|| DIMENSION_RULE.to_string())
     }
 }
 
@@ -91,12 +97,20 @@ impl Preferences {
         if let Some(height) = self.height {
             values.push(format!("height {}", height.text()));
         }
-        for (name, flag) in [("floating", self.floating), ("maximized", self.maximized), ("initial focus", self.focus)] {
+        for (name, flag) in [
+            ("floating", self.floating),
+            ("maximized", self.maximized),
+            ("initial focus", self.focus),
+        ] {
             if let Some(flag) = flag {
                 values.push(format!("{name} {}", if flag { "yes" } else { "no" }));
             }
         }
-        if values.is_empty() { "inherit normal or retained preferences".into() } else { values.join(" · ") }
+        if values.is_empty() {
+            "inherit normal or retained preferences".into()
+        } else {
+            values.join(" · ")
+        }
     }
 
     /// What the product's check of the overrides refuses, said before anything is sent.
@@ -104,7 +118,9 @@ impl Preferences {
         if self.workspace == Some(0) {
             return Err("Choose an existing workspace, or Inherit workspace.".into());
         }
-        if self.output.as_deref().is_some_and(|o| o.is_empty() || o.len() > MAX_OUTPUT || o.chars().any(char::is_control)) {
+        if self.output.as_deref().is_some_and(|o| {
+            o.is_empty() || o.len() > MAX_OUTPUT || o.chars().any(char::is_control)
+        }) {
             return Err("Choose an existing output, or Inherit output.".into());
         }
         if self.width.is_some_and(|d| !d.valid()) || self.height.is_some_and(|d| !d.valid()) {
@@ -135,14 +151,25 @@ pub struct Rule {
 impl Rule {
     /// A new rule: enabled, one condition on property `property` with `value`.
     pub fn starting(property: u8, value: &str) -> Rule {
-        Rule { enabled: true, match_all: true, conditions: vec![Condition { property, value: value.to_string() }], preferences: Preferences::default() }
+        Rule {
+            enabled: true,
+            match_all: true,
+            conditions: vec![Condition {
+                property,
+                value: value.to_string(),
+            }],
+            preferences: Preferences::default(),
+        }
     }
 }
 
 /// What a rule Record holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleState {
-    Rule { revision: u64, rule: Rule },
+    Rule {
+        revision: u64,
+        rule: Rule,
+    },
     /// Its extension does not read or breaks a bound: why.
     Invalid(Arc<str>),
     /// Named by the order and not among the rule Records read.
@@ -219,7 +246,12 @@ pub enum Ask {
     OpenRecord(Arc<str>),
     /// Store `rule` on Record `uid` at the revision after `base`; with no `uid`, on a new Record
     /// titled `name`, which then joins the end of the saved order.
-    Save { uid: Option<Arc<str>>, name: String, base: u64, rule: Rule },
+    Save {
+        uid: Option<Arc<str>>,
+        name: String,
+        base: u64,
+        rule: Rule,
+    },
     /// Say which rule matches each selected program window.
     Probe,
     /// Apply the rules again to the selected program windows.
@@ -235,22 +267,58 @@ mod tests {
     #[test]
     fn a_size_is_pixels_a_fraction_a_percentage_or_nothing() {
         assert_eq!(Dimension::parse(""), Ok(None));
-        assert_eq!(Dimension::parse(" 800px "), Ok(Some(Dimension::Pixels(800))));
-        assert_eq!(Dimension::parse("1/2"), Ok(Some(Dimension::Fraction([1, 2]))));
-        assert_eq!(Dimension::parse("50%"), Ok(Some(Dimension::Fraction([50, 100]))));
+        assert_eq!(
+            Dimension::parse(" 800px "),
+            Ok(Some(Dimension::Pixels(800)))
+        );
+        assert_eq!(
+            Dimension::parse("1/2"),
+            Ok(Some(Dimension::Fraction([1, 2])))
+        );
+        assert_eq!(
+            Dimension::parse("50%"),
+            Ok(Some(Dimension::Fraction([50, 100])))
+        );
         for wrong in ["0px", "100001px", "3/2", "0/2", "101%", "wide", "1/0"] {
             assert!(Dimension::parse(wrong).is_err(), "{wrong}");
         }
-        assert_eq!(Dimension::parse(&Dimension::Fraction([2, 3]).text()), Ok(Some(Dimension::Fraction([2, 3]))));
-        assert_eq!(Dimension::parse(&Dimension::Pixels(1200).text()), Ok(Some(Dimension::Pixels(1200))));
+        assert_eq!(
+            Dimension::parse(&Dimension::Fraction([2, 3]).text()),
+            Ok(Some(Dimension::Fraction([2, 3])))
+        );
+        assert_eq!(
+            Dimension::parse(&Dimension::Pixels(1200).text()),
+            Ok(Some(Dimension::Pixels(1200)))
+        );
     }
 
     #[test]
     fn what_a_rule_asks_reads_as_one_line() {
-        assert_eq!(Preferences::default().summary(), "inherit normal or retained preferences");
-        let p = Preferences { workspace: Some(2), output: Some("DP-1".into()), width: Some(Dimension::Fraction([1, 2])), height: None, floating: Some(true), maximized: None, focus: Some(false) };
-        assert_eq!(p.summary(), "workspace 2 · output DP-1 · width 1/2 · floating yes · initial focus no");
-        assert!(Preferences { workspace: Some(0), ..Preferences::default() }.check().is_err());
+        assert_eq!(
+            Preferences::default().summary(),
+            "inherit normal or retained preferences"
+        );
+        let p = Preferences {
+            workspace: Some(2),
+            output: Some("DP-1".into()),
+            width: Some(Dimension::Fraction([1, 2])),
+            height: None,
+            floating: Some(true),
+            maximized: None,
+            focus: Some(false),
+        };
+        assert_eq!(
+            p.summary(),
+            "workspace 2 · output DP-1 · width 1/2 · floating yes · initial focus no"
+        );
+        assert!(
+            Preferences {
+                workspace: Some(0),
+                ..Preferences::default()
+            }
+            .check()
+            .is_err()
+        );
         assert!(p.check().is_ok());
     }
 }

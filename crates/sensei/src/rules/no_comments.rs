@@ -1,14 +1,4 @@
 // non-lean-yet
-// Scope: Legacy Rust comment scanner and stripper exercised by the scanner tests.
-// BeautifulRust (baseline lines):
-// - [manual: §6 Idioms] Sites 11–13, 113–119. Rely on Rule's identical extension default
-//   and combine the raw-string guard with the end-position lookup.
-// - [manual: §4 Types, §10 Documentation] Sites 29–35, 54–132. Keep comment ranges and
-//   safety-proof continuation state private or document their UTF-8 boundary invariant.
-// - [manual: §5 Errors, §11 Tests] Sites 157–207, 278–291. Preserve the whitespace needed
-//   between tokens and raw-string bytes when removing a comment. An escaped newline inside
-//   a string currently advances the byte cursor without incrementing its line counter.
-//   Cover these cases before using the legacy stripper on source again.
 
 use std::path::Path;
 
@@ -247,12 +237,32 @@ pub fn strip_ordinary(source: &str) -> String {
             continue;
         }
         output.push_str(&source[cursor..comment.start]);
-        // A block comment separates tokens even when it touches both of them.
-        if comment.opener == "/*" {
-            output.push(' ');
-        }
-        output.extend(text.chars().filter(|&c| matches!(c, '\n' | '\r')));
+        let line_start = output.rfind('\n').map_or(0, |at| at + 1);
+        let alone = output[line_start..]
+            .bytes()
+            .all(|b| b == b' ' || b == b'\t');
+        let rest = &source[comment.end..];
+        let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let after = &rest[gap..];
+        let newline = if after.starts_with("\r\n") {
+            Some(2)
+        } else if after.starts_with('\n') {
+            Some(1)
+        } else if after.is_empty() {
+            Some(0)
+        } else {
+            None
+        };
         cursor = comment.end;
+        match newline {
+            Some(width) if alone => {
+                output.truncate(line_start);
+                cursor += gap + width;
+            }
+            Some(_) => output.truncate(output.trim_end_matches([' ', '\t']).len()),
+            None if comment.opener == "/*" => output.push(' '),
+            None => {}
+        }
     }
     output.push_str(&source[cursor..]);
     output

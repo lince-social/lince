@@ -2,8 +2,8 @@
 mod catalog;
 mod controller;
 mod editor;
-mod pages;
 mod navigation;
+mod pages;
 mod persistence;
 mod placement;
 #[cfg(test)]
@@ -11,11 +11,11 @@ mod tests;
 mod transport;
 
 use engine::demeter::{Command, Config};
+use lince_spaces::demeter::Control;
 use nucleus::demeter::{self, Acquisition, Profile, ReferenceGroup, Requirements};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
-use lince_spaces::demeter::Control;
 
 pub(crate) use pages::CREDITS;
 pub(crate) use persistence::{KEY as STATE_KEY, import as import_state};
@@ -234,7 +234,6 @@ enum Reply {
     Accept,
 }
 
-
 /// What the Castle shows: its four pages' buttons and the page.
 #[derive(Default)]
 struct Page {
@@ -259,9 +258,22 @@ impl Page {
         self.choice(text, op, false);
     }
     fn choice(&mut self, text: impl Into<String>, op: Operation, selected: bool) {
-        self.controls.push(Control::Button { text: text.into(), op, selected });
+        self.controls.push(Control::Button {
+            text: text.into(),
+            op,
+            selected,
+        });
     }
-    fn field(&mut self, key: impl Into<String>, caption: impl Into<String>, initial: impl ToString) {
-        self.controls.push(Control::Field { key: key.into(), caption: caption.into(), value: initial.to_string() });
+    fn field(
+        &mut self,
+        key: impl Into<String>,
+        caption: impl Into<String>,
+        initial: impl ToString,
+    ) {
+        self.controls.push(Control::Field {
+            key: key.into(),
+            caption: caption.into(),
+            value: initial.to_string(),
+        });
     }
 }

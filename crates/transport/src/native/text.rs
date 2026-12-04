@@ -120,7 +120,6 @@ fn prepare_update(read: &Read, edits: Vec<Edit>) -> Result<Vec<u8>, String> {
     }) {
         return Err("Text replacements must not overlap.".into());
     }
-    // Later offsets must be applied first so earlier offsets still name the same passage.
     for Replacement {
         field,
         range,

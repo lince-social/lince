@@ -29,12 +29,19 @@ pub struct Interner {
 
 impl Interner {
     pub fn in_cell(source: Arc<str>, primary: Arc<std::sync::Mutex<Interner>>) -> Self {
-        Self { namespace: Some((source, primary)), ..Self::default() }
+        Self {
+            namespace: Some((source, primary)),
+            ..Self::default()
+        }
     }
 
-    pub(super) fn cell_namespace(&self) -> Option<&Arc<str>> { self.namespace.as_ref().map(|(source, _)| source) }
+    pub(super) fn cell_namespace(&self) -> Option<&Arc<str>> {
+        self.namespace.as_ref().map(|(source, _)| source)
+    }
 
-    pub fn is_practice(&self) -> bool { self.namespace.is_some() }
+    pub fn is_practice(&self) -> bool {
+        self.namespace.is_some()
+    }
 
     pub fn source(&self, record: RecordId) -> Option<&Arc<str>> {
         self.origins.get(&record)
@@ -48,7 +55,10 @@ impl Interner {
         let uid: Arc<str> = uid.into();
         self.uids.insert(id, uid.clone());
         self.origins.insert(id, source.clone());
-        self.cells.entry(source.clone()).or_default().insert(uid, id);
+        self.cells
+            .entry(source.clone())
+            .or_default()
+            .insert(uid, id);
         id
     }
 
@@ -58,7 +68,10 @@ impl Interner {
             return *id;
         }
         if let Some((source, primary)) = &self.namespace {
-            let id = primary.lock().unwrap_or_else(std::sync::PoisonError::into_inner).scoped_id(source, uid);
+            let id = primary
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .scoped_id(source, uid);
             let uid: Arc<str> = uid.into();
             self.by_uid.insert(uid.clone(), id);
             self.uids.insert(id, uid);
@@ -84,18 +97,20 @@ impl Interner {
     pub fn uid(&self, id: RecordId) -> Option<&Arc<str>> {
         self.uids.get(&id)
     }
-
 }
 
 /// Days since 1970-01-01 of a `YYYY-MM-DD` date (also the date part of a timestamp).
 pub fn days(text: &str) -> Option<i32> {
     let date = text.get(..10)?;
     let mut parts = date.split('-');
-    let (y, m, d) = (parts.next()?.parse::<i64>().ok()?, parts.next()?.parse::<i64>().ok()?, parts.next()?.parse::<i64>().ok()?);
+    let (y, m, d) = (
+        parts.next()?.parse::<i64>().ok()?,
+        parts.next()?.parse::<i64>().ok()?,
+        parts.next()?.parse::<i64>().ok()?,
+    );
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) || date.as_bytes().get(4) != Some(&b'-') {
         return None;
     }
-    // Days from civil (H. Hinnant).
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -123,7 +138,14 @@ pub fn date(days: i32) -> String {
 static SOURCE_RECORD: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("source_record"));
 /// Lists of Records as Content's ids: a concept's `parents` and `linguas`, a message's
 /// `transcript` and `mentions` (Boards' round 3).
-static ID_LISTS: LazyLock<[Option<FieldId>; 4]> = LazyLock::new(|| [fields::id("parents"), fields::id("linguas"), fields::id("transcript"), fields::id("mentions")]);
+static ID_LISTS: LazyLock<[Option<FieldId>; 4]> = LazyLock::new(|| {
+    [
+        fields::id("parents"),
+        fields::id("linguas"),
+        fields::id("transcript"),
+        fields::id("mentions"),
+    ]
+});
 
 /// A JSON value of `field` as Content's value. Dates become day counts; a quantity given as text
 /// (an exact decimal) a number; links the Record ids of their other ends, once each; a source
@@ -137,18 +159,21 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
             Some(i) => Value::Int(i),
             None => Value::Float(n.as_f64().unwrap_or(0.0)),
         },
-        J::String(s) if matches!(field, fields::START_DATE | fields::DUE_DATE) => days(s).map_or_else(|| Value::Text(Arc::from(s.as_str())), Value::Date),
-        J::String(s) if field == fields::QUANTITY => s.parse::<f64>().map_or_else(|_| Value::Text(Arc::from(s.as_str())), Value::Float),
+        J::String(s) if matches!(field, fields::START_DATE | fields::DUE_DATE) => {
+            days(s).map_or_else(|| Value::Text(Arc::from(s.as_str())), Value::Date)
+        }
+        J::String(s) if field == fields::QUANTITY => s
+            .parse::<f64>()
+            .map_or_else(|_| Value::Text(Arc::from(s.as_str())), Value::Float),
         J::String(s) if Some(field) == *SOURCE_RECORD => Value::Ids(Arc::from([interner.id(s)])),
         J::String(s) => Value::Text(Arc::from(s.as_str())),
-        // A Record's assignees, each with its person's Record id (`records`, RE-15).
-        J::Array(items) if Some(field) == *super::records::ASSIGNEES => super::records::assignees(items, interner),
+        J::Array(items) if Some(field) == *super::records::ASSIGNEES => {
+            super::records::assignees(items, interner)
+        }
         J::Array(items) if ID_LISTS.contains(&Some(field)) => {
             let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());
             for uid in items.iter().filter_map(J::as_str) {
                 let id = interner.id(uid);
-                // A message's mentions keep their order and repeats: the board pairs them with its
-                // body's links by position (Boards' B-36; main's one-off for Boards).
                 if !ids.contains(&id) || Some(field) == ID_LISTS[3] {
                     ids.push(id);
                 }
@@ -186,7 +211,12 @@ pub fn row(r: &nucleus::rows::Row, interner: &mut Interner, unknown: &mut u64) -
         }
     }
     values.sort_by_key(|(f, _)| *f);
-    Some(Row { key: r.key.0, record, rev: r.rev, values })
+    Some(Row {
+        key: r.key.0,
+        record,
+        rev: r.rev,
+        values,
+    })
 }
 
 #[cfg(test)]
@@ -211,29 +241,52 @@ mod tests {
     fn a_concepts_parents_and_linguas_are_record_ids() {
         let mut interner = Interner::default();
         let parents = fields::id("parents").expect("parents");
-        let got = value(parents, &serde_json::json!(["c_a", "c_b", "c_a"]), &mut interner);
+        let got = value(
+            parents,
+            &serde_json::json!(["c_a", "c_b", "c_a"]),
+            &mut interner,
+        );
         let (a, b) = (interner.id("c_a"), interner.id("c_b"));
         assert_eq!(got, Value::Ids(Arc::from([a, b])));
         let linguas = fields::id("linguas").expect("linguas");
-        assert_eq!(value(linguas, &serde_json::json!([]), &mut interner), Value::Ids(Arc::from([])));
+        assert_eq!(
+            value(linguas, &serde_json::json!([]), &mut interner),
+            Value::Ids(Arc::from([]))
+        );
     }
 
     #[test]
     fn a_messages_mentions_keep_their_order_and_repeats() {
         let mut interner = Interner::default();
         let mentions = fields::id("mentions").expect("mentions");
-        let got = value(mentions, &serde_json::json!(["r_a", "r_b", "r_a"]), &mut interner);
+        let got = value(
+            mentions,
+            &serde_json::json!(["r_a", "r_b", "r_a"]),
+            &mut interner,
+        );
         let (a, b) = (interner.id("r_a"), interner.id("r_b"));
-        assert_eq!(got, Value::Ids(Arc::from([a, b, a])), "one id per link, as the body has them");
+        assert_eq!(
+            got,
+            Value::Ids(Arc::from([a, b, a])),
+            "one id per link, as the body has them"
+        );
         let parents = fields::id("parents").expect("parents");
-        assert_eq!(value(parents, &serde_json::json!(["r_a", "r_a"]), &mut interner), Value::Ids(Arc::from([a])), "other lists stay sets");
+        assert_eq!(
+            value(parents, &serde_json::json!(["r_a", "r_a"]), &mut interner),
+            Value::Ids(Arc::from([a])),
+            "other lists stay sets"
+        );
     }
 
     #[test]
     fn record_ids_are_the_backends_row_keys() {
         let mut interner = Interner::default();
         let a = interner.id("r_A");
-        assert_eq!(a, nucleus::rows::key_of("r_A").0, "the key of a Record's first row is its id");
+        assert_eq!(
+            a,
+            nucleus::rows::key_of("r_A").0,
+            "the key of a Record's first row is its id"
+        );
         assert_eq!(interner.id("r_A"), a);
         assert_eq!(interner.uid(a).map(|u| &**u), Some("r_A"));
         assert_eq!(interner.uids.len(), 1);
@@ -244,19 +297,38 @@ mod tests {
         let mut interner = Interner::default();
         let values = json!({"uid": "r_B", "head": "Review", "quantity": "2.5", "due_date": "2026-11-30", "mystery": 1,
             "links": [{"other": "r_A", "from": "r_B", "to": "r_A"}, {"other": "r_C"}, {"other": "r_A"}]});
-        let backend = nucleus::rows::Row { key: nucleus::rows::key_of("r_B"), id: Some(Arc::from("r_B")), rev: 7, values: values.as_object().cloned().unwrap_or_default() };
+        let backend = nucleus::rows::Row {
+            key: nucleus::rows::key_of("r_B"),
+            id: Some(Arc::from("r_B")),
+            rev: 7,
+            values: values.as_object().cloned().unwrap_or_default(),
+        };
         let mut unknown = 0;
         let out = row(&backend, &mut interner, &mut unknown).expect("a Record row");
-        assert_eq!(unknown, 1, "\"mystery\" is not a field; the uid is the Record id");
+        assert_eq!(
+            unknown, 1,
+            "\"mystery\" is not a field; the uid is the Record id"
+        );
         assert_eq!(out.key, backend.key.0);
         assert_eq!(out.record, interner.id("r_B"));
         assert_eq!(out.rev, 7);
-        assert_eq!(out.values.iter().map(|(f, _)| *f).collect::<Vec<_>>(), [fields::HEAD, fields::QUANTITY, fields::DUE_DATE, fields::LINKS]);
+        assert_eq!(
+            out.values.iter().map(|(f, _)| *f).collect::<Vec<_>>(),
+            [
+                fields::HEAD,
+                fields::QUANTITY,
+                fields::DUE_DATE,
+                fields::LINKS
+            ]
+        );
         assert_eq!(out.values[1].1, Value::Float(2.5));
         assert_eq!(out.values[2].1, Value::Date(20_787));
         let (a, c) = (interner.id("r_A"), interner.id("r_C"));
         assert_eq!(out.values[3].1, Value::Ids(Arc::from([a, c])));
-        let anonymous = nucleus::rows::Row { id: None, ..backend };
+        let anonymous = nucleus::rows::Row {
+            id: None,
+            ..backend
+        };
         assert_eq!(row(&anonymous, &mut interner, &mut unknown), None);
     }
 }

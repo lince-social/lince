@@ -68,7 +68,6 @@ fn shorten_open(client: &mut Client, doc: &Value, source: &str) -> io::Result<Op
         let after = Syntax::read(client, doc, &candidate)?;
         let rewrite = before.rewrite(&after, &current, &candidate, index, name);
         let accepted = if let Some(rewrite) = rewrite {
-            // Record the candidate's resolutions before restoring the original document.
             let new = definitions(client, doc, &candidate, &rewrite.after, &rewrite.references)?;
             version += 1;
             change(client, doc, version, &current)?;
@@ -172,7 +171,6 @@ impl Syntax {
             return;
         }
 
-        // An import beside a conditional item can become active in other configurations.
         let guarded = guarded
             || children(node)
                 .filter(|attr| kind(attr) == "ATTR")
@@ -244,7 +242,6 @@ impl Syntax {
             shortened.push(old.name.start);
         }
 
-        // The assist owns the import edit. Reject a duplicate explicit binding in its scope.
         let count_bindings = |bindings: &[Range<usize>], text: &str| {
             bindings
                 .iter()
@@ -261,8 +258,6 @@ impl Syntax {
             }
         }
 
-        // Outside private imports, the only allowed edits remove qualifiers from paths with
-        // this name. Keep comments even when a qualifier or an import is rewritten.
         let old: Vec<_> = self
             .tokens
             .iter()
@@ -381,7 +376,6 @@ fn definitions(
         if location["uri"] != doc["uri"] {
             return Ok(Some(Definition::External(location.clone())));
         }
-        // Import edits move definitions in the same file. Compare their carried token positions.
         let Some(at) = offset(source, &location["range"]["start"]) else {
             return Ok(None);
         };

@@ -80,15 +80,19 @@ impl TextReplica {
         if cursor.container != text.id() {
             return None;
         }
-        // The place comes in the unit of Loro's events (characters); Loro converts it to bytes
-        // from the text's own index.
         let place = self.doc.get_cursor_pos(&cursor).ok()?.current.pos;
         text.convert_pos(place, PosType::Event, PosType::Bytes)
     }
 
     /// Replaces `delete` bytes at byte `at` of the field with `insert`. Both ends must fall on
     /// character boundaries of the field's text.
-    pub fn splice(&mut self, field: TextField, at: usize, delete: usize, insert: &str) -> Result<(), String> {
+    pub fn splice(
+        &mut self,
+        field: TextField,
+        at: usize,
+        delete: usize,
+        insert: &str,
+    ) -> Result<(), String> {
         let text = self.doc.get_text(field.name());
         let length = text.len_utf8();
         if at.checked_add(delete).is_none_or(|end| end > length) {
@@ -184,7 +188,10 @@ mod tests {
         apply_json(&cell, &update);
         assert_eq!(cell.get_text("head").to_string(), "Get oat milk");
         assert_eq!(cell.get_text("body").to_string(), "café ☕");
-        assert!(replica.splice(TextField::Body, 4, 1, "").is_err(), "a splice inside a character is refused");
+        assert!(
+            replica.splice(TextField::Body, 4, 1, "").is_err(),
+            "a splice inside a character is refused"
+        );
         assert_eq!(replica.text(TextField::Body), "café ☕");
     }
 
@@ -192,7 +199,6 @@ mod tests {
     fn the_cells_changes_merge_and_are_never_sent_back() {
         let (cell, snapshot) = snapshot("ab", "");
         let mut replica = TextReplica::from_snapshot(&snapshot).unwrap();
-        // The Cell changes the head; the replica types meanwhile.
         let before = cell.oplog_vv();
         cell.get_text("head").insert(2, "c").unwrap();
         cell.commit();
@@ -200,13 +206,20 @@ mod tests {
         replica.splice(TextField::Head, 0, 0, "x").unwrap();
         replica.import(&change).unwrap();
         assert_eq!(replica.text(TextField::Head), "xabc");
-        let update = replica.take_update().unwrap().expect("the replica's own change");
-        let json: serde_json::Value = serde_json::from_slice(&B64.decode(&update).unwrap()).unwrap();
+        let update = replica
+            .take_update()
+            .unwrap()
+            .expect("the replica's own change");
+        let json: serde_json::Value =
+            serde_json::from_slice(&B64.decode(&update).unwrap()).unwrap();
         let changes = json["changes"].as_array().unwrap();
-        assert_eq!(changes.len(), 1, "only the replica's change goes back: {json}");
+        assert_eq!(
+            changes.len(),
+            1,
+            "only the replica's change goes back: {json}"
+        );
         apply_json(&cell, &update);
         assert_eq!(cell.get_text("head").to_string(), "xabc");
-        // Importing what it already has changes nothing.
         replica.import(&change).unwrap();
         assert_eq!(replica.take_update().unwrap(), None);
     }
@@ -215,25 +228,31 @@ mod tests {
     fn a_published_cursor_resolves_to_a_byte_of_the_text_held_now() {
         let (cell, snapshot) = snapshot("café ☕ here", "body");
         let mut replica = TextReplica::from_snapshot(&snapshot).unwrap();
-        // Another editor's caret after "café ☕" (six characters, nine bytes), as it publishes it.
-        let caret = cell.get_text("head").get_cursor(6, Default::default()).unwrap();
+        let caret = cell
+            .get_text("head")
+            .get_cursor(6, Default::default())
+            .unwrap();
         let wire = B64.encode(caret.encode());
         assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(9));
-        assert_eq!(replica.cursor_byte(TextField::Body, &wire), None, "a cursor of another field");
+        assert_eq!(
+            replica.cursor_byte(TextField::Body, &wire),
+            None,
+            "a cursor of another field"
+        );
         assert_eq!(replica.cursor_byte(TextField::Head, "not a cursor"), None);
-        // Text typed before it here moves it; resolving it sends nothing and changes nothing.
         replica.splice(TextField::Head, 0, 0, "é").unwrap();
         assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(11));
         assert_eq!(replica.text(TextField::Head), "écafé ☕ here");
         assert!(replica.has_changes());
-        // A change merged from the Cell moves it too.
         let before = cell.oplog_vv();
         cell.get_text("head").insert(0, "ab").unwrap();
         cell.commit();
         let change = B64.encode(cell.export(loro::ExportMode::updates(&before)).unwrap());
         replica.import(&change).unwrap();
         let text = replica.text(TextField::Head);
-        let byte = replica.cursor_byte(TextField::Head, &wire).expect("still in the text");
+        let byte = replica
+            .cursor_byte(TextField::Head, &wire)
+            .expect("still in the text");
         assert_eq!(&text[byte..], " here");
     }
 

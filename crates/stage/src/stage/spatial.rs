@@ -21,7 +21,9 @@
 //! ```
 
 use super::{OutputState, Stage};
-use crate::gpu::world::{OldArrays, OverDraw, SplatBuffers, SplatDraw, WorldBuffers, WorldLayerGpu};
+use crate::gpu::world::{
+    OldArrays, OverDraw, SplatBuffers, SplatDraw, WorldBuffers, WorldLayerGpu,
+};
 use crate::host::Host;
 use crate::scene::statics::StaticSet;
 use crate::scene::types::{NONE, ViewGpu, view_flags};
@@ -34,7 +36,9 @@ use lince_world::camera::Camera;
 use lince_world::collide::Colliders;
 use lince_world::cull;
 use lince_world::fixture::FlyPath;
-use lince_world::gpu::{DrawIndexed, MAX_SHADOWS, NO_SH, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, splat_view_flags};
+use lince_world::gpu::{
+    DrawIndexed, MAX_SHADOWS, NO_SH, ShadowViewGpu, SplatChunkGpu, SplatViewGpu, splat_view_flags,
+};
 use lince_world::mesh::Meshes;
 use lince_world::shadow::{ShadowPlan, ShadowSettings};
 use lince_world::splat::SplatFrame;
@@ -49,25 +53,31 @@ use std::sync::Arc;
 mod camera;
 mod clock;
 mod effect;
-mod volume;
 mod flat;
 mod install;
 mod memory;
 /// Mesh effects that move, drawn again by the GPU (render's DR-117; gated: `mesh-motion`).
 mod motion;
 pub(crate) mod pick;
+mod volume;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
 pub use effect::{Cadence, EffectStats, EffectsProbe};
 pub use flat::FlatSplatStats;
+pub(super) use flat::flat_prims;
 pub use install::{WorldCtl, WorldProbe};
 pub use memory::MemoryStats;
 pub use motion::{MotionStats, mesh_motion};
-pub(super) use flat::flat_prims;
 
 /// The spatial tiers of C9.3: (world scale `s`, splat budget factor, `over` scale, shadow taps,
 /// lights per object).
-pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [(1.00, 1.00, 0.5, 4, 4), (0.85, 0.80, 0.5, 1, 4), (0.70, 0.60, 0.5, 1, 3), (0.60, 0.45, 0.35, 1, 2), (0.50, 0.30, 0.35, 0, 2)];
+pub const SPATIAL_TIERS: [(f32, f32, f32, u32, u32); 5] = [
+    (1.00, 1.00, 0.5, 4, 4),
+    (0.85, 0.80, 0.5, 1, 4),
+    (0.70, 0.60, 0.5, 1, 3),
+    (0.60, 0.45, 0.35, 1, 2),
+    (0.50, 0.30, 0.35, 0, 2),
+];
 
 /// Unit costs in ns per unit, calibrated on this GPU (Iris Xe, DW-21: a fit of 6,505 H2 flight
 /// frames' copies-and-world GPU time against the governor's terms; `04` §5's design values in
@@ -164,25 +174,55 @@ impl SpatialGovernor {
         self.kappa * self.clock_factor() * ns
     }
 
-
     /// Predicted GPU time of `tier` (C9.3 `predict`): triangles, lit fill at the tier's scale
     /// (overdraw from the visible spheres' coverage), the splats and their fragments at the
     /// tier's `over` scale, the composition of the view.
-    pub fn predict(&self, tier: usize, triangles: &[u64; 5], view_px: f64, overdraw: f64, splats: &SplatLoad) -> f64 {
+    pub fn predict(
+        &self,
+        tier: usize,
+        triangles: &[u64; 5],
+        view_px: f64,
+        overdraw: f64,
+        splats: &SplatLoad,
+    ) -> f64 {
         let (s, _, over_scale, taps, _) = SPATIAL_TIERS[tier];
-        let fill = if taps >= 4 { NS_PER_FRAGMENT_4TAP } else { NS_PER_FRAGMENT_1TAP };
+        let fill = if taps >= 4 {
+            NS_PER_FRAGMENT_4TAP
+        } else {
+            NS_PER_FRAGMENT_1TAP
+        };
         let s2 = (s * s) as f64;
         let o2 = ((s * over_scale) * (s * over_scale)) as f64;
         let (n, fragments) = splats[tier];
-        self.scaled(NS_PER_WORLD_FRAME + triangles[tier] as f64 * NS_PER_TRIANGLE + view_px * s2 * overdraw * fill + n * NS_PER_SPLAT + fragments * o2 * NS_PER_SPLAT_FRAGMENT + view_px * NS_PER_BLIT_PX)
+        self.scaled(
+            NS_PER_WORLD_FRAME
+                + triangles[tier] as f64 * NS_PER_TRIANGLE
+                + view_px * s2 * overdraw * fill
+                + n * NS_PER_SPLAT
+                + fragments * o2 * NS_PER_SPLAT_FRAGMENT
+                + view_px * NS_PER_BLIT_PX,
+        )
     }
 
     /// The best tier whose prediction, with `extra` ns of its own (the shadow maps it would draw,
     /// DW-10), fits the target, no better than the reactive floor unless `rest` (a refinement frame
     /// takes the best that fits).
-    pub fn choose(&self, triangles: &[u64; 5], view_px: f64, overdraw: f64, splats: &SplatLoad, extra: &[f64; 5], rest: bool) -> usize {
+    pub fn choose(
+        &self,
+        triangles: &[u64; 5],
+        view_px: f64,
+        overdraw: f64,
+        splats: &SplatLoad,
+        extra: &[f64; 5],
+        rest: bool,
+    ) -> usize {
         let first = if rest { 0 } else { self.floor as usize };
-        (first..SPATIAL_TIERS.len()).find(|&t| self.predict(t, triangles, view_px, overdraw, splats) + self.scaled(extra[t]) <= self.target_ns).unwrap_or(SPATIAL_TIERS.len() - 1)
+        (first..SPATIAL_TIERS.len())
+            .find(|&t| {
+                self.predict(t, triangles, view_px, overdraw, splats) + self.scaled(extra[t])
+                    <= self.target_ns
+            })
+            .unwrap_or(SPATIAL_TIERS.len() - 1)
     }
 
     pub fn submitted(&mut self, serial: u64, predicted: f64) {
@@ -194,7 +234,8 @@ impl SpatialGovernor {
             self.terms.push(t);
         }
         self.last = Some((serial, predicted, crate::time::now_ns()));
-        self.pending.push((serial, predicted, self.clock_factor() / self.clock_ratio));
+        self.pending
+            .push((serial, predicted, self.clock_factor() / self.clock_ratio));
         if self.pending.len() > 16 {
             self.pending.remove(0);
         }
@@ -223,7 +264,13 @@ impl SpatialGovernor {
 
     /// A frame's measured GPU time (timestamp queries, C9.3 "after the frame").
     pub fn observe(&mut self, serial: u64, measured_ns: f64) {
-        if let Some(t) = self.terms.iter_mut().rev().take(64).find(|t| t.serial == serial) {
+        if let Some(t) = self
+            .terms
+            .iter_mut()
+            .rev()
+            .take(64)
+            .find(|t| t.serial == serial)
+        {
             t.measured = measured_ns;
         }
         let Some(k) = self.pending.iter().position(|p| p.0 == serial) else {
@@ -231,9 +278,9 @@ impl SpatialGovernor {
         };
         let (_, predicted, correction) = self.pending.remove(k);
         if predicted > 0.0 {
-            // κ learns at the usual clock: a boosted frame's speed, or a slow clock's cost, is the
-            // clock's, not the model's (DW-22).
-            self.kappa = (0.8 * self.kappa + 0.2 * self.kappa * correction * measured_ns / predicted).clamp(0.05, 20.0);
+            self.kappa = (0.8 * self.kappa
+                + 0.2 * self.kappa * correction * measured_ns / predicted)
+                .clamp(0.05, 20.0);
         }
         if measured_ns > 1.3 * self.target_ns {
             self.floor = (self.floor + 2).min(4);
@@ -359,9 +406,24 @@ pub const SHADOW_LAYERS_MAX: usize = 2 * MAX_SHADOWS;
 /// last (`prev`), its home layer, or any other — not one it already uses this frame for another
 /// light (`claimed`), nor one another view drew or read in the last two frames (`users`: per
 /// layer, the last view and frame). `None`: every layer is taken.
-fn pick_shadow_layer(users: &[(u32, u64)], view: u32, prev: Option<usize>, home: usize, frame: u64, claimed: &[usize]) -> Option<usize> {
-    let free = |l: usize| !claimed.contains(&l) && users.get(l).is_some_and(|&(v, f)| v == view || v == u32::MAX || frame.saturating_sub(f) > 2);
-    prev.into_iter().chain(std::iter::once(home)).chain(0..users.len()).find(|&l| l < users.len() && free(l))
+fn pick_shadow_layer(
+    users: &[(u32, u64)],
+    view: u32,
+    prev: Option<usize>,
+    home: usize,
+    frame: u64,
+    claimed: &[usize],
+) -> Option<usize> {
+    let free = |l: usize| {
+        !claimed.contains(&l)
+            && users
+                .get(l)
+                .is_some_and(|&(v, f)| v == view || v == u32::MAX || frame.saturating_sub(f) > 2)
+    };
+    prev.into_iter()
+        .chain(std::iter::once(home))
+        .chain(0..users.len())
+        .find(|&l| l < users.len() && free(l))
 }
 
 /// Whether the shadow maps' cost counts in the tier chosen (DW-10). Off by default until the maps'
@@ -482,7 +544,10 @@ impl WorldScene {
             world,
             meshes,
             gpu: None,
-            textures: vec![ash::vk::ImageView::null(); lince_world::gpu::MAX_WORLD_TEXTURES as usize],
+            textures: vec![
+                ash::vk::ImageView::null();
+                lince_world::gpu::MAX_WORLD_TEXTURES as usize
+            ],
             scratch: Default::default(),
             culled: Default::default(),
             cmds: Vec::new(),
@@ -512,7 +577,12 @@ impl WorldScene {
 
     /// Elements the world's buffers must hold: vertices, indices, objects, materials.
     fn needs(&self) -> [u64; 4] {
-        [self.meshes.vertices.len() as u64, self.meshes.indices.len() as u64, self.world.objects.len() as u64, self.world.materials.len() as u64]
+        [
+            self.meshes.vertices.len() as u64,
+            self.meshes.indices.len() as u64,
+            self.world.objects.len() as u64,
+            self.world.materials.len() as u64,
+        ]
     }
 
     /// The copy into grown buffers counts once its frame is known submitted (frames up to
@@ -538,16 +608,37 @@ impl WorldScene {
     /// given its pages where it was made: the worker gives them.
     pub(crate) fn want_gpu(&mut self, mem: &mut memory::Memory, reserve: bool, now: Ns) {
         let need = self.needs();
-        let expect = if reserve { self.records.as_deref().map(|r| r.expected_needs(&self.meshes, need)) } else { None };
+        let expect = if reserve {
+            self.records
+                .as_deref()
+                .map(|r| r.expected_needs(&self.meshes, need))
+        } else {
+            None
+        };
         match self.gpu.as_ref() {
-            None if self.mem_wait.is_none() && self.mem_failed_at.is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS) => {
-                let cap = [0, 1, 2, 3].map(|i| (need[i] * 3 / 2).max(expect.map_or(0, |e| e[i] + e[i] / 8)).max(1024));
+            None if self.mem_wait.is_none()
+                && self
+                    .mem_failed_at
+                    .is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS) =>
+            {
+                let cap = [0, 1, 2, 3].map(|i| {
+                    (need[i] * 3 / 2)
+                        .max(expect.map_or(0, |e| e[i] + e[i] / 8))
+                        .max(1024)
+                });
                 self.mem_wait = Some(mem.ask(memory::Job::World(cap), now));
                 if world_log() {
                     eprintln!("world-log {now} buffers asked for {need:?}: {cap:?}");
                 }
             }
-            Some(wb) if self.mem_wait.is_none() && self.grow_from.is_none() && self.grow_pending.is_none() && self.grow_failed.is_none_or(|f| (0..4).any(|i| need[i] > f[i])) => {
+            Some(wb)
+                if self.mem_wait.is_none()
+                    && self.grow_from.is_none()
+                    && self.grow_pending.is_none()
+                    && self
+                        .grow_failed
+                        .is_none_or(|f| (0..4).any(|i| need[i] > f[i])) =>
+            {
                 let have = wb.capacity();
                 if (0..4).any(|i| need[i] > have[i]) {
                     let want = [0, 1, 2, 3].map(|i| match expect {
@@ -555,7 +646,13 @@ impl WorldScene {
                         Some(e) => (need[i] + need[i] / 4).max(e[i] + e[i] / 8),
                         None => (need[i] * 3 / 2).max(have[i] * 2),
                     });
-                    self.mem_wait = Some(mem.ask(memory::Job::Grow { have, capacity: want }, now));
+                    self.mem_wait = Some(mem.ask(
+                        memory::Job::Grow {
+                            have,
+                            capacity: want,
+                        },
+                        now,
+                    ));
                     if world_log() {
                         eprintln!("world-log {now} buffers' growth asked for {need:?}: {want:?}");
                     }
@@ -565,9 +662,18 @@ impl WorldScene {
         }
         for c in &mut self.clouds {
             if c.gpu.is_none() && !c.gone && c.mem_wait.is_none() {
-                c.mem_wait = Some(mem.ask(memory::Job::Cloud { records: c.records, sh_records: c.sh_records }, now));
+                c.mem_wait = Some(mem.ask(
+                    memory::Job::Cloud {
+                        records: c.records,
+                        sh_records: c.sh_records,
+                    },
+                    now,
+                ));
                 if world_log() {
-                    eprintln!("world-log {now} cloud buffers asked for {} records", c.records);
+                    eprintln!(
+                        "world-log {now} cloud buffers asked for {} records",
+                        c.records
+                    );
                 }
             }
         }
@@ -588,7 +694,10 @@ enum ViewMemory {
 
 impl std::fmt::Debug for WorldScene {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WorldScene").field("objects", &self.world.len()).field("clouds", &self.clouds.len()).finish_non_exhaustive()
+        f.debug_struct("WorldScene")
+            .field("objects", &self.world.len())
+            .field("clouds", &self.clouds.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -656,7 +765,11 @@ pub struct SpatialView {
 
 impl std::fmt::Debug for SpatialView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SpatialView").field("view", &self.view).field("world", &self.world).field("tier", &self.tier).finish_non_exhaustive()
+        f.debug_struct("SpatialView")
+            .field("view", &self.view)
+            .field("world", &self.world)
+            .field("tier", &self.tier)
+            .finish_non_exhaustive()
     }
 }
 
@@ -677,15 +790,29 @@ struct SplatJob {
 /// (W-30's tiles, built on the worker, DW-9).
 enum WorkerJob {
     Splat(SplatJob),
-    Tile { world: usize, key: (i32, i32), version: u64, field: Arc<lince_world::terrain::Field> },
+    Tile {
+        world: usize,
+        key: (i32, i32),
+        version: u64,
+        field: Arc<lince_world::terrain::Field>,
+    },
     /// Physics' heights of these tiles, from the field of version `version` (DW-16).
-    Heights { world: usize, keys: Vec<(i32, i32)>, version: u64, field: Arc<lince_world::terrain::Field> },
+    Heights {
+        world: usize,
+        keys: Vec<(i32, i32)>,
+        version: u64,
+        field: Arc<lince_world::terrain::Field>,
+    },
 }
 
 /// What a job makes: a spatial view's cut and sort, or a flat view's refresh (C9.5).
 enum JobKind {
     Cut(CutParams),
-    Flat { region: [f64; 4], size: [u32; 2], scale: f64 },
+    Flat {
+        region: [f64; 4],
+        size: [u32; 2],
+        scale: f64,
+    },
 }
 
 /// What a job made.
@@ -693,9 +820,16 @@ enum JobResult {
     Frame(SplatFrame),
     Flat(flat::FlatResult),
     /// A terrain tile built from the field of version `version`.
-    Tile { key: (i32, i32), version: u64, tile: Box<lince_world::terrain::Tile> },
+    Tile {
+        key: (i32, i32),
+        version: u64,
+        tile: Box<lince_world::terrain::Tile>,
+    },
     /// Physics' heights of tiles, from the field of version `version` (DW-16).
-    Heights { version: u64, tiles: crate::scene::statics::GivenTiles },
+    Heights {
+        version: u64,
+        tiles: crate::scene::statics::GivenTiles,
+    },
 }
 
 /// What the worker made of a job.
@@ -718,7 +852,6 @@ struct SplatWorker {
 
 impl Drop for SplatWorker {
     fn drop(&mut self) {
-        // Closing the job channel ends the worker's loop.
         drop(self.tx.take());
         if let Some(j) = self.join.take() {
             let _ = j.join();
@@ -732,12 +865,28 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
         let t0 = crate::time::now_ns();
         let job = match job {
             WorkerJob::Splat(job) => job,
-            WorkerJob::Tile { world, key, version, field } => {
-                // The shared stitched index sets, built here once (W-74), not in the tile's landing.
+            WorkerJob::Tile {
+                world,
+                key,
+                version,
+                field,
+            } => {
                 lince_world::terrain::stitched_index_sets_shared();
                 let tile = lince_world::terrain::build_tile(&field, key);
                 let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-                tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Tile { key, version, tile: Box::new(tile) }, slots: Vec::new(), elapsed_ns });
+                tx.send(SplatDone {
+                    view: 0,
+                    world,
+                    cloud: 0,
+                    generation: 0,
+                    result: JobResult::Tile {
+                        key,
+                        version,
+                        tile: Box::new(tile),
+                    },
+                    slots: Vec::new(),
+                    elapsed_ns,
+                });
                 tx.flush();
                 while tx.spilled() > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(1));
@@ -745,10 +894,26 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
                 }
                 continue;
             }
-            WorkerJob::Heights { world, keys, version, field } => {
-                let tiles = keys.into_iter().map(|k| (k, lince_world::terrain::tile_heights(&field, k))).collect();
+            WorkerJob::Heights {
+                world,
+                keys,
+                version,
+                field,
+            } => {
+                let tiles = keys
+                    .into_iter()
+                    .map(|k| (k, lince_world::terrain::tile_heights(&field, k)))
+                    .collect();
                 let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-                tx.send(SplatDone { view: 0, world, cloud: 0, generation: 0, result: JobResult::Heights { version, tiles }, slots: Vec::new(), elapsed_ns });
+                tx.send(SplatDone {
+                    view: 0,
+                    world,
+                    cloud: 0,
+                    generation: 0,
+                    result: JobResult::Heights { version, tiles },
+                    slots: Vec::new(),
+                    elapsed_ns,
+                });
                 tx.flush();
                 while tx.spilled() > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(1));
@@ -761,10 +926,28 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
         let resident = |c: u32| slots.get(c as usize).is_some_and(|&s| s != NO_SLOT);
         let slot_of = |c: u32| slots.get(c as usize).copied().unwrap_or(0);
         let result = match &job.kind {
-            JobKind::Cut(params) => JobResult::Frame(lince_world::splat::splat_frame(&job.data, &job.pose, params, resident, slot_of, &mut scratch)),
-            JobKind::Flat { region, size, scale } => {
+            JobKind::Cut(params) => JobResult::Frame(lince_world::splat::splat_frame(
+                &job.data,
+                &job.pose,
+                params,
+                resident,
+                slot_of,
+                &mut scratch,
+            )),
+            JobKind::Flat {
+                region,
+                size,
+                scale,
+            } => {
                 use lince_world::splat::flat::{FLAT_BUDGET, flat_cut, flat_order, flat_tiles};
-                let k = flat_cut(&job.data, &job.pose, *region, *scale as f32, FLAT_BUDGET, resident);
+                let k = flat_cut(
+                    &job.data,
+                    &job.pose,
+                    *region,
+                    *scale as f32,
+                    FLAT_BUDGET,
+                    resident,
+                );
                 let mut order = Vec::new();
                 flat_order(&job.data, &k.chunks, slot_of, &mut order);
                 let mut chunk_of = vec![u32::MAX; 1 << 16];
@@ -773,14 +956,33 @@ fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDo
                         *e = c as u32;
                     }
                 }
-                let tiles = flat_tiles(&job.data, &job.pose, *region, *size, flat::TILE_PX, &order, |s| chunk_of.get(s as usize).copied().unwrap_or(0));
-                JobResult::Flat(flat::FlatResult { tiles, cut: k.chunks, missing: k.missing })
+                let tiles = flat_tiles(
+                    &job.data,
+                    &job.pose,
+                    *region,
+                    *size,
+                    flat::TILE_PX,
+                    &order,
+                    |s| chunk_of.get(s as usize).copied().unwrap_or(0),
+                );
+                JobResult::Flat(flat::FlatResult {
+                    tiles,
+                    cut: k.chunks,
+                    missing: k.missing,
+                })
             }
         };
         let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-        tx.send(SplatDone { view: job.view, world: job.world, cloud: job.cloud, generation: job.generation, result, slots: job.slots, elapsed_ns });
+        tx.send(SplatDone {
+            view: job.view,
+            world: job.world,
+            cloud: job.cloud,
+            generation: job.generation,
+            result,
+            slots: job.slots,
+            elapsed_ns,
+        });
         tx.flush();
-        // The Stage drains its ring every turn; while it is behind, keep what did not fit.
         while tx.spilled() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
             tx.flush();
@@ -849,7 +1051,10 @@ pub(crate) struct Spatial {
 
 impl std::fmt::Debug for Spatial {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Spatial").field("worlds", &self.worlds).field("views", &self.views).finish_non_exhaustive()
+        f.debug_struct("Spatial")
+            .field("worlds", &self.worlds)
+            .field("views", &self.views)
+            .finish_non_exhaustive()
     }
 }
 
@@ -873,21 +1078,38 @@ impl Spatial {
         let Some(w) = self.worlds.get(k) else {
             return 0;
         };
-        let own = w.gpu.as_ref().map_or(0, |b| b.bytes()) + w.clouds.iter().filter_map(|c| c.gpu.as_ref()).map(|b| b.bytes()).sum::<u64>();
-        let orders: u64 = self.views.iter().filter(|v| v.world == k).flat_map(|v| v.clouds.iter()).filter_map(|c| c.gpu.as_ref()).map(|d| d.bytes()).sum();
+        let own = w.gpu.as_ref().map_or(0, |b| b.bytes())
+            + w.clouds
+                .iter()
+                .filter_map(|c| c.gpu.as_ref())
+                .map(|b| b.bytes())
+                .sum::<u64>();
+        let orders: u64 = self
+            .views
+            .iter()
+            .filter(|v| v.world == k)
+            .flat_map(|v| v.clouds.iter())
+            .filter_map(|c| c.gpu.as_ref())
+            .map(|d| d.bytes())
+            .sum();
         own + orders
     }
 
     /// Whether view `v` is spatial and its camera moves (a path is playing, or it moved within
     /// the rest time): its output composes every vblank.
     pub(crate) fn moving(&self, v: u32, now: Ns) -> bool {
-        self.view(v).is_some_and(|s| s.path.is_some() || now.saturating_sub(s.last_move) < REST_NS)
+        self.view(v)
+            .is_some_and(|s| s.path.is_some() || now.saturating_sub(s.last_move) < REST_NS)
     }
 
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail() || self.effects.has_mail() || self.motion.has_mail()
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty())
+            || self.assets.has_mail()
+            || self.memory.has_mail()
+            || self.effects.has_mail()
+            || self.motion.has_mail()
     }
 }
 
@@ -906,13 +1128,23 @@ impl<H: Host> Stage<H> {
     /// Adds splat cloud `cloud` to world `world`, drawn through its object `object` (an
     /// `ObjectKind::Splats` frame: pose and cell): its index among the world's clouds. Nothing
     /// with `LINCE_STAGE_SPLATS=off` or an unknown world.
-    pub fn add_splats(&mut self, world: usize, cloud: SplatCloud, object: ObjectId) -> Option<usize> {
+    pub fn add_splats(
+        &mut self,
+        world: usize,
+        cloud: SplatCloud,
+        object: ObjectId,
+    ) -> Option<usize> {
         self.add_splats_shared(world, Arc::new(cloud), object)
     }
 
     /// As [`Stage::add_splats`], for a cloud shared with other placements or worlds (an imported
     /// asset, DW-9).
-    pub(crate) fn add_splats_shared(&mut self, world: usize, cloud: Arc<SplatCloud>, object: ObjectId) -> Option<usize> {
+    pub(crate) fn add_splats_shared(
+        &mut self,
+        world: usize,
+        cloud: Arc<SplatCloud>,
+        object: ObjectId,
+    ) -> Option<usize> {
         if !splats_enabled() {
             return None;
         }
@@ -921,7 +1153,23 @@ impl<H: Host> Stage<H> {
         let sh_records = (cloud.sh_records().len() as u64).min(SH_ARENA_BYTES / 16);
         let residency = Residency::new(&cloud, records as u32, object.0);
         let colour = Residency::colour(&cloud, sh_records as u32, object.0);
-        scene.clouds.push(CloudScene { cloud: Some(cloud), object, residency, colour, records, sh_records, rows: HashMap::new(), dirty: Vec::new(), gpu: None, mem_wait: None, planned: None, upload_frames: 0, upload_bytes: 0, colour_frames: 0, gone: false });
+        scene.clouds.push(CloudScene {
+            cloud: Some(cloud),
+            object,
+            residency,
+            colour,
+            records,
+            sh_records,
+            rows: HashMap::new(),
+            dirty: Vec::new(),
+            gpu: None,
+            mem_wait: None,
+            planned: None,
+            upload_frames: 0,
+            upload_bytes: 0,
+            colour_frames: 0,
+            gone: false,
+        });
         let k = scene.clouds.len() - 1;
         self.ensure_splat_worker();
         Some(k)
@@ -933,8 +1181,15 @@ impl<H: Host> Stage<H> {
             let wake = self.links.wake.clone();
             let (job_tx, job_rx) = std::sync::mpsc::channel::<WorkerJob>();
             let (done_tx, done_rx) = mailbox::<SplatDone>(16, Some(wake));
-            if let Ok(join) = std::thread::Builder::new().name("splats".into()).spawn(move || splat_worker(job_rx, done_tx)) {
-                self.spatial.worker = Some(SplatWorker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
+            if let Ok(join) = std::thread::Builder::new()
+                .name("splats".into())
+                .spawn(move || splat_worker(job_rx, done_tx))
+            {
+                self.spatial.worker = Some(SplatWorker {
+                    tx: Some(job_tx),
+                    rx: done_rx,
+                    join: Some(join),
+                });
             }
         }
     }
@@ -967,12 +1222,10 @@ impl<H: Host> Stage<H> {
             }
         }
         for ws in shown[..n].iter().flatten().copied() {
-            // Dynamics drops what is sent to a world it does not have.
             self.ensure_world(ws);
             let Some(scene) = self.spatial.worlds.get_mut(k) else {
                 return;
             };
-            // Before its owner gave any colliders: a version of its own, so the first ones re-check.
             let version = scene.colliders.as_ref().map_or(u64::MAX, |c| c.version);
             let at = match scene.statics.iter().position(|(w, _)| *w == ws) {
                 Some(at) => at,
@@ -981,18 +1234,24 @@ impl<H: Host> Stage<H> {
                     scene.statics.len() - 1
                 }
             };
-            let WorldScene { world, meshes, statics, records, .. } = scene;
+            let WorldScene {
+                world,
+                meshes,
+                statics,
+                records,
+                ..
+            } = scene;
             let set = &mut statics[at].1;
             if set.version == Some(version) {
                 continue;
             }
-            // A records World's meshes and tiles bring their colliders' arcs, made on the workers
-            // that built them: the sync builds none on this thread (DW-15).
             if let Some(rec) = records.as_deref() {
                 rec.seed(set, meshes);
             }
             let tx = &mut self.links.dyn_cmd;
-            set.sync(lince_wire::WorldId::from(ws), world, meshes, &mut |cmd| tx.send(cmd));
+            set.sync(lince_wire::WorldId::from(ws), world, meshes, &mut |cmd| {
+                tx.send(cmd)
+            });
             set.version = Some(version);
         }
     }
@@ -1006,8 +1265,15 @@ impl<H: Host> Stage<H> {
         let period = self.outputs[v.output as usize].desc.period_ns;
         let o = v.output as usize;
         self.spatial.views.retain(|s| s.view != view);
-        // The first holes window no other spatial view of this world has (a fifth shares the last).
-        let hole_slot = (0..lince_world::gpu::HOLE_SLOTS).find(|&k| !self.spatial.views.iter().any(|s| s.world == world && s.hole_slot == k)).unwrap_or(lince_world::gpu::HOLE_SLOTS - 1);
+        let hole_slot = (0..lince_world::gpu::HOLE_SLOTS)
+            .find(|&k| {
+                !self
+                    .spatial
+                    .views
+                    .iter()
+                    .any(|s| s.world == world && s.hole_slot == k)
+            })
+            .unwrap_or(lince_world::gpu::HOLE_SLOTS - 1);
         self.spatial.views.push(SpatialView {
             view,
             world,
@@ -1038,14 +1304,16 @@ impl<H: Host> Stage<H> {
         self.shell.views[view as usize].list_dirty = true;
         self.outputs[o].damage.add_full();
         self.outputs[o].dirty = true;
-        // Its World's memory and its layer, asked of the 3D worker now (DW-26): sent at this turn's
-        // end, likely landed by the latch of its first frame.
         if matches!(self.gfx, super::gfx::Gfx::Vulkan(_)) && memory::worker_on() {
             let k = self.spatial.views.len() - 1;
             let target = self.shell.views[view as usize].target;
-            self.view_memory(k, [target.width() as u32, target.height() as u32], crate::time::now_ns(), false);
+            self.view_memory(
+                k,
+                [target.width() as u32, target.height() as u32],
+                crate::time::now_ns(),
+                false,
+            );
         }
-        // Its workspace's Dynamics world gets the World's static colliders, once.
         self.sync_statics(world);
     }
 
@@ -1128,7 +1396,14 @@ impl<H: Host> Stage<H> {
             let super::gfx::Gfx::Vulkan(vk) = gfx else {
                 return;
             };
-            let Spatial { worlds, views, retired, clock, clock_opened, .. } = spatial;
+            let Spatial {
+                worlds,
+                views,
+                retired,
+                clock,
+                clock_opened,
+                ..
+            } = spatial;
             if !*clock_opened {
                 *clock = clock::GpuClock::open(vk.gpu.info().drm_primary);
                 *clock_opened = true;
@@ -1151,20 +1426,27 @@ impl<H: Host> Stage<H> {
         let super::gfx::Gfx::Vulkan(vk) = gfx else {
             return;
         };
-        let super::gfx::VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
+        let super::gfx::VulkanGfx {
+            frames,
+            bindings,
+            pipelines,
+            ..
+        } = &mut **vk;
         let Some(world_pipelines) = pipelines.world.as_ref() else {
             return;
         };
         let staging = frames.staging_ring().buffer.handle;
-        let Spatial { worlds, views, retired, memory, .. } = spatial;
+        let Spatial {
+            worlds,
+            views,
+            retired,
+            memory,
+            ..
+        } = spatial;
         let sv = &mut views[k];
         let Some(scene) = worlds.get_mut(sv.world) else {
             return;
         };
-        // A layer of another size than the view's is never drawn into (its passes would pass its
-        // edge): only a view whose new layer the worker failed to make reaches here with one. It
-        // goes, with the order buffers that name its depth; the view draws no world until a layer
-        // of its size lands.
         if sv.layer.as_ref().is_some_and(|l| l.size != size)
             && let Some(old) = sv.layer.take()
         {
@@ -1180,17 +1462,15 @@ impl<H: Host> Stage<H> {
             }
             (sv.layer_shows, sv.over_shows, sv.over_pending) = (None, None, None);
         }
-        // A second view whose shadow plans differ from the first's gets maps of its own (DW-24):
-        // the image grows once, on the worker; meanwhile the plan shares its home layer.
         if let Some(wb) = scene.gpu.as_ref()
             && scene.shadow_layers_wanted > wb.shadow_layers()
             && scene.shadow_wait.is_none()
         {
-            scene.shadow_wait = Some(memory.ask(memory::Job::Shadows(scene.shadow_layers_wanted as u32), now));
+            scene.shadow_wait =
+                Some(memory.ask(memory::Job::Shadows(scene.shadow_layers_wanted as u32), now));
         }
-        // Order buffers whose sets name buffers the world has since outgrown: new sets over the new
-        // buffers, the same order buffers (DW-12); their orders copied again.
-        sv.clouds.resize_with(scene.clouds.len(), ViewCloud::default);
+        sv.clouds
+            .resize_with(scene.clouds.len(), ViewCloud::default);
         let arrays = scene.gpu.as_ref().map(|w| w.arrays);
         for (c, vc) in scene.clouds.iter().zip(sv.clouds.iter_mut()) {
             let Some(d) = vc.gpu.as_mut() else {
@@ -1200,8 +1480,12 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let rebound = match (scene.gpu.as_ref(), c.gpu.as_ref(), sv.layer.as_ref()) {
-                (Some(wb), Some(cb), Some(layer)) => d.rebind(world_pipelines, staging, wb, cb, layer),
-                _ => Err(crate::gpu::GpuError::Missing("a world, a cloud or a layer".into())),
+                (Some(wb), Some(cb), Some(layer)) => {
+                    d.rebind(world_pipelines, staging, wb, cb, layer)
+                }
+                _ => Err(crate::gpu::GpuError::Missing(
+                    "a world, a cloud or a layer".into(),
+                )),
             };
             match rebound {
                 Ok(old) => retired.push((serial, Box::new(old))),
@@ -1213,11 +1497,15 @@ impl<H: Host> Stage<H> {
             }
             (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
         }
-        // Each cloud's order buffer for this view, from the worker once the world, the cloud and
-        // the layer are there.
         let mut asked = false;
         for (c, vc) in scene.clouds.iter().zip(sv.clouds.iter_mut()) {
-            if vc.gpu.is_none() && vc.order_wait.is_none() && !c.gone && c.gpu.is_some() && scene.gpu.is_some() && sv.layer.is_some() {
+            if vc.gpu.is_none()
+                && vc.order_wait.is_none()
+                && !c.gone
+                && c.gpu.is_some()
+                && scene.gpu.is_some()
+                && sv.layer.is_some()
+            {
                 vc.order_wait = Some(memory.ask(memory::Job::Order(ORDER_CAPACITY), now));
                 asked = true;
             }
@@ -1237,7 +1525,12 @@ impl<H: Host> Stage<H> {
         for (ticket, job) in self.spatial.memory.take_queue() {
             let t0 = crate::time::now_ns();
             let made = memory::make(&gpu, job);
-            self.land_memory(memory::Done { ticket, job, made, ns: crate::time::now_ns().saturating_sub(t0) });
+            self.land_memory(memory::Done {
+                ticket,
+                job,
+                made,
+                ns: crate::time::now_ns().saturating_sub(t0),
+            });
         }
     }
 
@@ -1247,7 +1540,12 @@ impl<H: Host> Stage<H> {
     /// `holding`: its output would be held back for it (a compose), so the wait counts towards
     /// `memory::WAIT_MAX_NS`; an early ask (`set_spatial`) only asks.
     fn view_memory(&mut self, k: usize, size: [u32; 2], now: Ns, holding: bool) -> ViewMemory {
-        let Spatial { worlds, views, memory, .. } = &mut self.spatial;
+        let Spatial {
+            worlds,
+            views,
+            memory,
+            ..
+        } = &mut self.spatial;
         let Some(sv) = views.get_mut(k) else {
             return ViewMemory::Ready;
         };
@@ -1256,7 +1554,12 @@ impl<H: Host> Stage<H> {
         };
         scene.want_gpu(memory, true, now);
         let fits = sv.layer.as_ref().is_some_and(|l| l.size == size);
-        if !fits && sv.layer_wait.is_none() && sv.layer_failed_at.is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS) {
+        if !fits
+            && sv.layer_wait.is_none()
+            && sv
+                .layer_failed_at
+                .is_none_or(|t| now.saturating_sub(t) >= memory::RETRY_NS)
+        {
             sv.layer_wait = Some(memory.ask(memory::Job::Layer(size), now));
         }
         let world_ok = scene.gpu.is_some() || scene.mem_wait.is_none();
@@ -1271,7 +1574,11 @@ impl<H: Host> Stage<H> {
             return ViewMemory::Waiting;
         }
         let since = *sv.waiting_since.get_or_insert(now);
-        if now.saturating_sub(since) >= memory::WAIT_MAX_NS { ViewMemory::Overdue } else { ViewMemory::Waiting }
+        if now.saturating_sub(since) >= memory::WAIT_MAX_NS {
+            ViewMemory::Overdue
+        } else {
+            ViewMemory::Waiting
+        }
     }
 
     /// What spatial view `k` still waits for after `memory::WAIT_MAX_NS` — its World's first
@@ -1285,12 +1592,22 @@ impl<H: Host> Stage<H> {
         let Some(sv) = self.spatial.views.get(k) else {
             return;
         };
-        let world = self.spatial.worlds.get(sv.world).and_then(|w| w.mem_wait).filter(|w| matches!(w.job, memory::Job::World(_)));
+        let world = self
+            .spatial
+            .worlds
+            .get(sv.world)
+            .and_then(|w| w.mem_wait)
+            .filter(|w| matches!(w.job, memory::Job::World(_)));
         for w in world.into_iter().chain(sv.layer_wait) {
             let t0 = crate::time::now_ns();
             let made = memory::make(&gpu, w.job);
             self.spatial.memory.stats.fallbacks += 1;
-            self.land_memory(memory::Done { ticket: w.ticket, job: w.job, made, ns: crate::time::now_ns().saturating_sub(t0) });
+            self.land_memory(memory::Done {
+                ticket: w.ticket,
+                job: w.job,
+                made,
+                ns: crate::time::now_ns().saturating_sub(t0),
+            });
         }
     }
 
@@ -1313,7 +1630,13 @@ impl<H: Host> Stage<H> {
             let Some(target) = self.shell.views.get(vi as usize).map(|v| v.target) else {
                 continue;
             };
-            if self.view_memory(k, [target.width() as u32, target.height() as u32], now, true) == ViewMemory::Waiting {
+            if self.view_memory(
+                k,
+                [target.width() as u32, target.height() as u32],
+                now,
+                true,
+            ) == ViewMemory::Waiting
+            {
                 ready = false;
             }
         }
@@ -1344,39 +1667,58 @@ impl<H: Host> Stage<H> {
         let now = crate::time::now_ns();
         let serial = self.serial;
         let (damage_world, damage_view) = {
-            let Stage { gfx, spatial, shell, .. } = self;
+            let Stage {
+                gfx,
+                spatial,
+                shell,
+                ..
+            } = self;
             let super::gfx::Gfx::Vulkan(vk) = gfx else {
                 return false;
             };
-            let super::gfx::VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
-            // The ring the worlds' sets name, made on the worker: swapped in here and pinned
-            // (render's `pin_staging_with`; a ring already pinned keeps its buffer). The worker
-            // makes it first, so it lands before any set is made.
+            let super::gfx::VulkanGfx {
+                frames,
+                bindings,
+                pipelines,
+                gpu,
+            } = &mut **vk;
             let d = match d.made {
                 Ok(memory::Made::Ring(ring)) => {
                     frames.pin_staging_with(ring, bindings);
                     if world_log() {
-                        eprintln!("world-log {now} staging ring landed: {} µs on the worker", d.ns / 1000);
+                        eprintln!(
+                            "world-log {now} staging ring landed: {} µs on the worker",
+                            d.ns / 1000
+                        );
                     }
                     return true;
                 }
                 made => memory::Done { made, ..d },
             };
             if matches!(d.job, memory::Job::Ring(_)) {
-                // It failed: compose's own pin, or the one below, makes the ring here instead.
-                eprintln!("lince-stage: the 3D worker could not make the staging ring: {}", d.made.as_ref().err().map_or(String::new(), |e| e.to_string()));
+                eprintln!(
+                    "lince-stage: the 3D worker could not make the staging ring: {}",
+                    d.made
+                        .as_ref()
+                        .err()
+                        .map_or(String::new(), |e| e.to_string())
+                );
                 return false;
             }
             let Some(pipes) = pipelines.world.as_ref() else {
                 spatial.memory.parked.push(d);
                 return false;
             };
-            // The world's sets name the staging ring's buffer: pinned at its 3D size before any is
-            // made (render's DR-70) — the worker's ring did, unless it failed.
             let _ = frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings);
             let staging = frames.staging_ring().buffer.handle;
             let empty = bindings.textures.empty_view();
-            let Spatial { worlds, views, memory, retired, .. } = spatial;
+            let Spatial {
+                worlds,
+                views,
+                memory,
+                retired,
+                ..
+            } = spatial;
             let ticket = d.ticket;
             let waits = |w: &Option<memory::Wait>| w.is_some_and(|w| w.ticket == ticket);
             let (mut damage_world, mut damage_view, mut stale) = (None, None, false);
@@ -1398,7 +1740,8 @@ impl<H: Host> Stage<H> {
                         memory::Job::Shadows(_) => {
                             if let Some(s) = worlds.iter_mut().find(|w| waits(&w.shadow_wait)) {
                                 s.shadow_wait = None;
-                                s.shadow_layers_wanted = s.gpu.as_ref().map_or(MAX_SHADOWS, |b| b.shadow_layers());
+                                s.shadow_layers_wanted =
+                                    s.gpu.as_ref().map_or(MAX_SHADOWS, |b| b.shadow_layers());
                             }
                         }
                         memory::Job::Layer(_) => {
@@ -1407,88 +1750,131 @@ impl<H: Host> Stage<H> {
                             }
                         }
                         memory::Job::Cloud { .. } => {
-                            for c in worlds.iter_mut().flat_map(|w| w.clouds.iter_mut()).filter(|c| waits(&c.mem_wait)) {
+                            for c in worlds
+                                .iter_mut()
+                                .flat_map(|w| w.clouds.iter_mut())
+                                .filter(|c| waits(&c.mem_wait))
+                            {
                                 c.mem_wait = None;
                             }
                         }
                         memory::Job::Order(_) => {
-                            for vc in views.iter_mut().flat_map(|v| v.clouds.iter_mut()).filter(|vc| waits(&vc.order_wait)) {
+                            for vc in views
+                                .iter_mut()
+                                .flat_map(|v| v.clouds.iter_mut())
+                                .filter(|vc| waits(&vc.order_wait))
+                            {
                                 vc.order_wait = None;
                             }
                         }
-                        // Handled above.
                         memory::Job::Ring(_) => {}
                     }
                 }
-                // Landed above.
                 Ok(memory::Made::Ring(_)) => {}
-                Ok(memory::Made::World(m)) => match worlds.iter().position(|w| waits(&w.mem_wait)) {
-                    Some(k) => {
-                        let scene = &mut worlds[k];
-                        scene.mem_wait = None;
-                        if scene.gpu.is_some() {
-                            stale = true;
-                        } else {
-                            let bytes = m.bytes();
-                            match WorldBuffers::from_memory(gpu, pipes, staging, empty, m) {
-                                Ok(mut wb) => {
-                                    // Albedo effects' images asked for before the buffers existed.
-                                    if scene.textures.iter().any(|t| *t != ash::vk::ImageView::null())
-                                        && let Ok(old) = wb.set_textures(pipes, staging, empty, &scene.textures)
-                                    {
-                                        retired.push((serial, Box::new(old)));
+                Ok(memory::Made::World(m)) => {
+                    match worlds.iter().position(|w| waits(&w.mem_wait)) {
+                        Some(k) => {
+                            let scene = &mut worlds[k];
+                            scene.mem_wait = None;
+                            if scene.gpu.is_some() {
+                                stale = true;
+                            } else {
+                                let bytes = m.bytes();
+                                match WorldBuffers::from_memory(gpu, pipes, staging, empty, m) {
+                                    Ok(mut wb) => {
+                                        if scene
+                                            .textures
+                                            .iter()
+                                            .any(|t| *t != ash::vk::ImageView::null())
+                                            && let Ok(old) = wb.set_textures(
+                                                pipes,
+                                                staging,
+                                                empty,
+                                                &scene.textures,
+                                            )
+                                        {
+                                            retired.push((serial, Box::new(old)));
+                                        }
+                                        scene.gpu = Some(wb);
                                     }
-                                    scene.gpu = Some(wb);
+                                    Err(e) => {
+                                        eprintln!(
+                                            "lince-stage: a world's buffers could not be set up: {e}"
+                                        );
+                                        scene.mem_failed_at = Some(now);
+                                    }
                                 }
-                                Err(e) => {
-                                    eprintln!("lince-stage: a world's buffers could not be set up: {e}");
-                                    scene.mem_failed_at = Some(now);
-                                }
-                            }
-                            let here = crate::time::now_ns().saturating_sub(now);
-                            scene.buffers_ns_max = scene.buffers_ns_max.max(here);
-                            if world_log() {
-                                eprintln!("world-log {now} buffers landed: {:.1} MB, {} µs on the worker, {} µs here", bytes as f64 / 1e6, d.ns / 1000, here / 1000);
-                            }
-                            damage_world = Some(k);
-                        }
-                    }
-                    None => stale = true,
-                },
-                Ok(memory::Made::Grow(fresh)) => match worlds.iter().position(|w| waits(&w.mem_wait)) {
-                    Some(k) => {
-                        let scene = &mut worlds[k];
-                        scene.mem_wait = None;
-                        let need = scene.needs();
-                        let bytes: u64 = fresh.iter().flatten().map(|b| b.size()).sum();
-                        match scene.gpu.as_mut().map(|wb| wb.grow_with(pipes, staging, empty, fresh)) {
-                            Some(Ok(old)) => {
-                                (scene.grow_from, scene.grow_failed) = (Some(old), None);
-                                scene.grows += 1;
                                 let here = crate::time::now_ns().saturating_sub(now);
                                 scene.buffers_ns_max = scene.buffers_ns_max.max(here);
                                 if world_log() {
-                                    eprintln!("world-log {now} buffers grown: {:.1} MB, {} µs on the worker, {} µs here", bytes as f64 / 1e6, d.ns / 1000, here / 1000);
+                                    eprintln!(
+                                        "world-log {now} buffers landed: {:.1} MB, {} µs on the worker, {} µs here",
+                                        bytes as f64 / 1e6,
+                                        d.ns / 1000,
+                                        here / 1000
+                                    );
                                 }
                                 damage_world = Some(k);
                             }
-                            Some(Err(e)) => {
-                                eprintln!("lince-stage: a world's buffers could not grow: {e}");
-                                scene.grow_failed = Some(need);
-                            }
-                            None => stale = true,
                         }
+                        None => stale = true,
                     }
-                    None => stale = true,
-                },
-                Ok(memory::Made::Shadows(img)) => match worlds.iter().position(|w| waits(&w.shadow_wait)) {
+                }
+                Ok(memory::Made::Grow(fresh)) => {
+                    match worlds.iter().position(|w| waits(&w.mem_wait)) {
+                        Some(k) => {
+                            let scene = &mut worlds[k];
+                            scene.mem_wait = None;
+                            let need = scene.needs();
+                            let bytes: u64 = fresh.iter().flatten().map(|b| b.size()).sum();
+                            match scene
+                                .gpu
+                                .as_mut()
+                                .map(|wb| wb.grow_with(pipes, staging, empty, fresh))
+                            {
+                                Some(Ok(old)) => {
+                                    (scene.grow_from, scene.grow_failed) = (Some(old), None);
+                                    scene.grows += 1;
+                                    let here = crate::time::now_ns().saturating_sub(now);
+                                    scene.buffers_ns_max = scene.buffers_ns_max.max(here);
+                                    if world_log() {
+                                        eprintln!(
+                                            "world-log {now} buffers grown: {:.1} MB, {} µs on the worker, {} µs here",
+                                            bytes as f64 / 1e6,
+                                            d.ns / 1000,
+                                            here / 1000
+                                        );
+                                    }
+                                    damage_world = Some(k);
+                                }
+                                Some(Err(e)) => {
+                                    eprintln!("lince-stage: a world's buffers could not grow: {e}");
+                                    scene.grow_failed = Some(need);
+                                }
+                                None => stale = true,
+                            }
+                        }
+                        None => stale = true,
+                    }
+                }
+                Ok(memory::Made::Shadows(img)) => match worlds
+                    .iter()
+                    .position(|w| waits(&w.shadow_wait))
+                {
                     Some(k) => {
                         let scene = &mut worlds[k];
                         scene.shadow_wait = None;
-                        match scene.gpu.as_mut().map(|wb| wb.grow_shadows_with(pipes, staging, empty, img)) {
+                        match scene
+                            .gpu
+                            .as_mut()
+                            .map(|wb| wb.grow_shadows_with(pipes, staging, empty, img))
+                        {
                             Some(Ok(old)) => {
                                 retired.push((serial, Box::new(old)));
-                                let n = scene.gpu.as_ref().map_or(MAX_SHADOWS, |wb| wb.shadow_layers());
+                                let n = scene
+                                    .gpu
+                                    .as_ref()
+                                    .map_or(MAX_SHADOWS, |wb| wb.shadow_layers());
                                 scene.shadow_holds = vec![None; n];
                                 scene.shadow_users = vec![(u32::MAX, 0); n];
                                 scene.shadow_culled.resize_with(n, cull::Culled::default);
@@ -1503,20 +1889,26 @@ impl<H: Host> Stage<H> {
                             }
                             Some(Err(e)) => {
                                 eprintln!("lince-stage: a world's shadow maps could not grow: {e}");
-                                scene.shadow_layers_wanted = scene.gpu.as_ref().map_or(MAX_SHADOWS, |b| b.shadow_layers());
+                                scene.shadow_layers_wanted = scene
+                                    .gpu
+                                    .as_ref()
+                                    .map_or(MAX_SHADOWS, |b| b.shadow_layers());
                             }
                             None => stale = true,
                         }
                     }
                     None => stale = true,
                 },
-                Ok(memory::Made::Layer(m)) => match views.iter().position(|v| waits(&v.layer_wait)) {
+                Ok(memory::Made::Layer(m)) => match views.iter().position(|v| waits(&v.layer_wait))
+                {
                     Some(k) => {
                         let sv = &mut views[k];
                         sv.layer_wait = None;
-                        let want = shell.views.get(sv.view as usize).map(|v| [v.target.width() as u32, v.target.height() as u32]);
+                        let want = shell
+                            .views
+                            .get(sv.view as usize)
+                            .map(|v| [v.target.width() as u32, v.target.height() as u32]);
                         if want != Some(m.size()) {
-                            // Resized again meanwhile: the size it has now is asked for.
                             stale = true;
                         } else {
                             if let Some(old) = sv.layer.take() {
@@ -1528,21 +1920,31 @@ impl<H: Host> Stage<H> {
                             match WorldLayerGpu::from_memory(&mut bindings.textures, m) {
                                 Ok(layer) => sv.layer = Some(layer),
                                 Err(e) => {
-                                    eprintln!("lince-stage: a world layer could not be set up: {e}");
+                                    eprintln!(
+                                        "lince-stage: a world layer could not be set up: {e}"
+                                    );
                                     sv.layer_failed_at = Some(now);
                                 }
                             }
                             (sv.layer_shows, sv.over_shows, sv.over_pending) = (None, None, None);
-                            // Its order buffers' sets named the old layer's depth: new sets over the
-                            // new one, the same order buffers.
                             let scene = worlds.get(sv.world);
                             for (c, vc) in sv.clouds.iter_mut().enumerate() {
                                 let Some(dr) = vc.gpu.as_mut() else {
                                     continue;
                                 };
-                                let rebound = match (scene.and_then(|s| s.gpu.as_ref()), scene.and_then(|s| s.clouds.get(c)).and_then(|c| c.gpu.as_ref()), sv.layer.as_ref()) {
-                                    (Some(wb), Some(cb), Some(layer)) => dr.rebind(pipes, staging, wb, cb, layer),
-                                    _ => Err(crate::gpu::GpuError::Missing("a world, a cloud or a layer".into())),
+                                let rebound = match (
+                                    scene.and_then(|s| s.gpu.as_ref()),
+                                    scene
+                                        .and_then(|s| s.clouds.get(c))
+                                        .and_then(|c| c.gpu.as_ref()),
+                                    sv.layer.as_ref(),
+                                ) {
+                                    (Some(wb), Some(cb), Some(layer)) => {
+                                        dr.rebind(pipes, staging, wb, cb, layer)
+                                    }
+                                    _ => Err(crate::gpu::GpuError::Missing(
+                                        "a world, a cloud or a layer".into(),
+                                    )),
                                 };
                                 match rebound {
                                     Ok(old) => retired.push((serial, Box::new(old))),
@@ -1552,7 +1954,8 @@ impl<H: Host> Stage<H> {
                                         }
                                     }
                                 }
-                                (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
+                                (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) =
+                                    (0, 0, None);
                             }
                             damage_view = Some(sv.view);
                         }
@@ -1561,7 +1964,12 @@ impl<H: Host> Stage<H> {
                 },
                 Ok(memory::Made::Cloud(b)) => {
                     let mut b = Some(b);
-                    let at = worlds.iter().enumerate().find_map(|(k, w)| w.clouds.iter().position(|c| waits(&c.mem_wait)).map(|c| (k, c)));
+                    let at = worlds.iter().enumerate().find_map(|(k, w)| {
+                        w.clouds
+                            .iter()
+                            .position(|c| waits(&c.mem_wait))
+                            .map(|c| (k, c))
+                    });
                     match at {
                         Some((k, c)) => {
                             let cloud = &mut worlds[k].clouds[c];
@@ -1577,27 +1985,48 @@ impl<H: Host> Stage<H> {
                     }
                 }
                 Ok(memory::Made::Order(b)) => {
-                    let at = views.iter().enumerate().find_map(|(k, v)| v.clouds.iter().position(|vc| waits(&vc.order_wait)).map(|c| (k, c)));
+                    let at = views.iter().enumerate().find_map(|(k, v)| {
+                        v.clouds
+                            .iter()
+                            .position(|vc| waits(&vc.order_wait))
+                            .map(|c| (k, c))
+                    });
                     match at {
                         Some((k, c)) => {
                             let sv = &mut views[k];
                             let scene = worlds.get(sv.world);
-                            let (wb, cb) = (scene.and_then(|s| s.gpu.as_ref()), scene.and_then(|s| s.clouds.get(c)).and_then(|c| c.gpu.as_ref()));
+                            let (wb, cb) = (
+                                scene.and_then(|s| s.gpu.as_ref()),
+                                scene
+                                    .and_then(|s| s.clouds.get(c))
+                                    .and_then(|c| c.gpu.as_ref()),
+                            );
                             let vc = &mut sv.clouds[c];
                             vc.order_wait = None;
                             match (vc.gpu.is_none(), wb, cb, sv.layer.as_ref()) {
-                                (true, Some(wb), Some(cb), Some(layer)) => match SplatDraw::with_order(gpu, pipes, staging, wb, cb, layer, b) {
-                                    Ok(draw) => {
-                                        vc.gpu = Some(draw);
-                                        (vc.uploaded_serial, vc.uploaded_n, vc.upload_pending) = (0, 0, None);
-                                        damage_view = Some(sv.view);
-                                    }
-                                    Err(e) => {
-                                        if splat_log() {
-                                            eprintln!("splats: no order buffer for view {}: {e}", sv.view);
+                                (true, Some(wb), Some(cb), Some(layer)) => {
+                                    match SplatDraw::with_order(
+                                        gpu, pipes, staging, wb, cb, layer, b,
+                                    ) {
+                                        Ok(draw) => {
+                                            vc.gpu = Some(draw);
+                                            (
+                                                vc.uploaded_serial,
+                                                vc.uploaded_n,
+                                                vc.upload_pending,
+                                            ) = (0, 0, None);
+                                            damage_view = Some(sv.view);
+                                        }
+                                        Err(e) => {
+                                            if splat_log() {
+                                                eprintln!(
+                                                    "splats: no order buffer for view {}: {e}",
+                                                    sv.view
+                                                );
+                                            }
                                         }
                                     }
-                                },
+                                }
                                 _ => stale = true,
                             }
                         }
@@ -1631,53 +2060,80 @@ impl<H: Host> Stage<H> {
     /// Compose steps 3–8 for spatial view `vi`: the camera, the world list, the governor's tier,
     /// the splat jobs, the faces and their levels, the view uniform. Damages the output while the
     /// camera moves.
-    pub(super) fn spatial_frame(&mut self, o: usize, vi: u32, t_present: Ns, now: Ns) -> Option<(ViewGpu, crate::geom::IRect)> {
+    pub(super) fn spatial_frame(
+        &mut self,
+        o: usize,
+        vi: u32,
+        t_present: Ns,
+        now: Ns,
+    ) -> Option<(ViewGpu, crate::geom::IRect)> {
         let (target, output, workspace, px_per_logical, label_ctx) = {
             let v = self.shell.views.get(vi as usize)?;
-            (v.target, v.output as usize, v.workspace, v.px_per_logical, v.label_ctx)
+            (
+                v.target,
+                v.output as usize,
+                v.workspace,
+                v.px_per_logical,
+                v.label_ctx,
+            )
         };
         let k = self.spatial.views.iter().position(|s| s.view == vi)?;
-        // The camera latched for this frame (C9.2: as late as anything else).
         {
             let sv = &mut self.spatial.views[k];
             if let Some((path, t0)) = &sv.path {
                 let t = (t_present.saturating_sub(*t0) as f64 * 1e-9) as f32;
                 let t = t % path.duration().max(1e-3);
-                let cam = path.camera(t, sv.camera.fov_y, target.width() as f32 / target.height().max(1) as f32);
+                let cam = path.camera(
+                    t,
+                    sv.camera.fov_y,
+                    target.width() as f32 / target.height().max(1) as f32,
+                );
                 if !same_camera(&cam, &sv.camera) {
                     sv.camera = cam;
                     sv.last_move = now;
                 }
             }
         }
-        // A World built from records follows its rows, builds its terrain and refreshes its
-        // colliders (DW-9), before its cull and before its buffers are sized for this frame.
         let (cam_now, world_now) = (self.spatial.views[k].camera, self.spatial.views[k].world);
         self.records_frame(world_now, &cam_now, now);
-        // The camera's controller (DW-18): the input of this frame, against this frame's colliders.
         if self.spatial.views[k].path.is_none() {
-            self.camera_frame(k, vi, t_present, now, px_per_logical, [target.width() as f32, target.height() as f32]);
+            self.camera_frame(
+                k,
+                vi,
+                t_present,
+                now,
+                px_per_logical,
+                [target.width() as f32, target.height() as f32],
+            );
         }
-        // The world's buffers (grown if it outgrew them, DW-12) and this view's layer, on first
-        // use: before the view's uniform names the layer's depth.
         self.ensure_world_gpu(k, target);
-        // What the last frame recorded is shown only if that frame was submitted.
         let submitted = self.serial;
         self.splats_settle(k, submitted);
         let moving = self.spatial.moving(vi, now);
         let resting = !moving;
         let (cam, world_i) = (self.spatial.views[k].camera, self.spatial.views[k].world);
-        // The world list, every tier at once; the governor picks.
         let view_px = target.width() as f64 * target.height() as f64;
-        let Spatial { worlds, views, worker, clock, .. } = &mut self.spatial;
+        let Spatial {
+            worlds,
+            views,
+            worker,
+            clock,
+            ..
+        } = &mut self.spatial;
         let scene = worlds.get_mut(world_i)?;
-        cull::cull_view(&scene.world, &scene.meshes, &cam, target.height() as f32, &mut scene.scratch, &mut scene.culled);
+        cull::cull_view(
+            &scene.world,
+            &scene.meshes,
+            &cam,
+            target.height() as f32,
+            &mut scene.scratch,
+            &mut scene.culled,
+        );
         let triangles = scene.culled.triangles;
         let overdraw = (scene.culled.covered_px / view_px.max(1.0)).clamp(1.0, 4.0);
         let serials = scene.world.serials;
         let uploads = scene.uploads;
         let sv = &mut views[k];
-        // What the latest cuts would draw at each tier.
         let mut load: SplatLoad = [(0.0, 0.0); 5];
         for vc in &sv.clouds {
             if let Some(f) = &vc.latest {
@@ -1688,9 +2144,6 @@ impl<H: Host> Stage<H> {
             }
         }
         sv.culled_uploads = uploads;
-        // Shadows (C9.2 SHADOW(i)): the maps that no longer serve this view's plans, one a frame
-        // while the camera moves; their casters culled before the tier is chosen, so that every
-        // tier that samples them pays for drawing them (DW-10; tier 4 draws and samples none).
         sv.shadow_draw.clear();
         let mut stale: Vec<(ShadowPlan, usize)> = Vec::new();
         let mut shadow_ns = 0.0;
@@ -1698,23 +2151,30 @@ impl<H: Host> Stage<H> {
         let frame = self.serial + 1;
         if shadows_enabled() && scene.gpu.is_some() {
             let plans = lince_world::shadow::plan(&scene.world, &cam, &ShadowSettings::default());
-            // Each plan reads a layer that serves it, whichever view drew it; a plan none serves
-            // is drawn into a layer no other view uses (DW-24), or shares its own while the maps
-            // grow for a second view.
             let mut planned = [false; MAX_SHADOWS];
-            // The layers this view reads or draws this frame, one per light; a layer is the view's
-            // from the moment it picks it (another view does not take it before it is drawn).
             let mut claimed: Vec<usize> = Vec::with_capacity(MAX_SHADOWS);
             for p in plans {
                 let slot = (p.layer as usize).min(MAX_SHADOWS - 1);
                 planned[slot] = true;
-                if let Some(l) = (0..scene.shadow_holds.len()).find(|&l| !claimed.contains(&l) && scene.shadow_holds[l].as_ref().is_some_and(|h| h.serves(&p, &serials))) {
+                if let Some(l) = (0..scene.shadow_holds.len()).find(|&l| {
+                    !claimed.contains(&l)
+                        && scene.shadow_holds[l]
+                            .as_ref()
+                            .is_some_and(|h| h.serves(&p, &serials))
+                }) {
                     sv.shadow_layer[slot] = Some(l);
                     scene.shadow_users[l] = (vi, frame);
                     claimed.push(l);
                     continue;
                 }
-                let l = match pick_shadow_layer(&scene.shadow_users, vi, sv.shadow_layer[slot], slot, frame, &claimed) {
+                let l = match pick_shadow_layer(
+                    &scene.shadow_users,
+                    vi,
+                    sv.shadow_layer[slot],
+                    slot,
+                    frame,
+                    &claimed,
+                ) {
                     Some(l) => {
                         scene.shadow_users[l] = (vi, frame);
                         l
@@ -1739,23 +2199,41 @@ impl<H: Host> Stage<H> {
             }
             for (p, l) in &stale {
                 if let Some(out) = scene.shadow_culled.get_mut(*l) {
-                    cull::cull(&scene.world, &scene.meshes, &p.list, cull::Purpose::Shadow, &mut scene.scratch, out);
-                    shadow_ns += out.triangles[0] as f64 * NS_PER_CASTER_TRIANGLE + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
+                    cull::cull(
+                        &scene.world,
+                        &scene.meshes,
+                        &p.list,
+                        cull::Purpose::Shadow,
+                        &mut scene.scratch,
+                        out,
+                    );
+                    shadow_ns += out.triangles[0] as f64 * NS_PER_CASTER_TRIANGLE
+                        + (p.size as f64).powi(2) * NS_PER_SHADOW_TEXEL;
                     caster_triangles += out.triangles[0] as f64;
                     map_texels += (p.size as f64).powi(2);
                 }
             }
         }
         let with_maps: [f64; 5] = SPATIAL_TIERS.map(|t| if t.3 > 0 { shadow_ns } else { 0.0 });
-        // Counted in the choice only with `LINCE_STAGE_SHADOWS_IN_CHOOSE=on` until calibrated
-        // (DW-10); otherwise added after it, as before.
-        let extra = if shadows_in_choose() { with_maps } else { [0.0; 5] };
-        // The clock this frame will most likely start at (DW-22).
-        sv.governor.set_clock(if clock_rule() { clock.as_ref().map_or(0, |c| c.requested_mhz()) } else { 0 });
-        let best = (sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, false) + sv.governor.overrun_steps(now, self.last_completed)).min(SPATIAL_TIERS.len() - 1);
+        let extra = if shadows_in_choose() {
+            with_maps
+        } else {
+            [0.0; 5]
+        };
+        sv.governor.set_clock(if clock_rule() {
+            clock.as_ref().map_or(0, |c| c.requested_mhz())
+        } else {
+            0
+        });
+        let best = (sv
+            .governor
+            .choose(&triangles, view_px, overdraw, &load, &extra, false)
+            + sv.governor.overrun_steps(now, self.last_completed))
+        .min(SPATIAL_TIERS.len() - 1);
         let tier = if resting {
-            // Rest refinement (C9.3): the best tier that fits, if the layer shows worse.
-            let refined = sv.governor.choose(&triangles, view_px, overdraw, &load, &extra, true);
+            let refined = sv
+                .governor
+                .choose(&triangles, view_px, overdraw, &load, &extra, true);
             match sv.layer_shows {
                 Some((c, t, _, _)) if same_camera(&c, &cam) && t <= refined => t,
                 _ => refined,
@@ -1764,9 +2242,18 @@ impl<H: Host> Stage<H> {
             best
         };
         sv.tier = tier;
-        sv.predicted = sv.governor.predict(tier, &triangles, view_px, overdraw, &load) + sv.governor.scaled(with_maps[tier]);
+        sv.predicted = sv
+            .governor
+            .predict(tier, &triangles, view_px, overdraw, &load)
+            + sv.governor.scaled(with_maps[tier]);
         sv.redraw_layer = match sv.layer_shows {
-            Some((c, t, s, u)) => !same_camera(&c, &cam) || t != tier || s != serials || u != uploads || sv.layer.as_ref().is_none_or(|l| !l.ready),
+            Some((c, t, s, u)) => {
+                !same_camera(&c, &cam)
+                    || t != tier
+                    || s != serials
+                    || u != uploads
+                    || sv.layer.as_ref().is_none_or(|l| !l.ready)
+            }
             None => true,
         };
         if SPATIAL_TIERS[tier].3 > 0 {
@@ -1781,16 +2268,22 @@ impl<H: Host> Stage<H> {
         if !sv.shadow_draw.is_empty() {
             sv.redraw_layer = true;
         }
-        // Splats: new cuts on the worker, colour at tier 0 and at rest, and whether `over` is stale.
         sv.sh = tier == 0 || resting;
         let mut serial_sum = 0u64;
         let mut colour_sum = 0u64;
         let mut any_order = false;
-        for (c, (cloud, vc)) in scene.clouds.iter_mut().zip(sv.clouds.iter_mut()).enumerate() {
-            // A cloud whose frame object went (its record cleared, DW-9) draws and sorts nothing;
-            // its memory goes at the end of the turn that removed it (DW-13), before its object's
-            // slot can be reused.
-            if cloud.gone || scene.world.get(cloud.object).is_none_or(|o| o.kind != ObjectKind::Splats) {
+        for (c, (cloud, vc)) in scene
+            .clouds
+            .iter_mut()
+            .zip(sv.clouds.iter_mut())
+            .enumerate()
+        {
+            if cloud.gone
+                || scene
+                    .world
+                    .get(cloud.object)
+                    .is_none_or(|o| o.kind != ObjectKind::Splats)
+            {
                 (vc.latest, vc.in_flight, vc.uploaded_n, vc.upload_pending) = (None, None, 0, None);
                 serial_sum += vc.latest_serial;
                 colour_sum += cloud.colour_frames;
@@ -1799,7 +2292,6 @@ impl<H: Host> Stage<H> {
             cloud.residency.frames_completed(self.last_completed);
             cloud.colour.frames_completed(self.last_completed);
             if vc.refine && cloud.residency.waiting() == 0 {
-                // The chunks the last cut asked for are on their way: cut again to use them.
                 vc.trigger.invalidate();
                 vc.refine = false;
             }
@@ -1812,19 +2304,32 @@ impl<H: Host> Stage<H> {
                 && let Some(data) = cloud.cloud.clone()
             {
                 let n_chunks = data.header.n_chunks as usize;
-                let slots: Vec<u32> = (0..n_chunks as u32).map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT)).collect();
+                let slots: Vec<u32> = (0..n_chunks as u32)
+                    .map(|i| cloud.residency.slot(i).unwrap_or(NO_SLOT))
+                    .collect();
                 let params = CutParams::new(cam, target.height() as f32, DEFAULT_BUDGET, tier);
                 vc.generation += 1;
-                let job = SplatJob { view: vi, world: world_i, cloud: c, generation: vc.generation, data, pose, kind: JobKind::Cut(params), slots };
+                let job = SplatJob {
+                    view: vi,
+                    world: world_i,
+                    cloud: c,
+                    generation: vc.generation,
+                    data,
+                    pose,
+                    kind: JobKind::Cut(params),
+                    slots,
+                };
                 if tx.send(WorkerJob::Splat(job)).is_ok() {
                     vc.in_flight = Some(vc.generation);
-                    let dist = vc.latest.as_ref().map_or_else(|| (pose.pos - cam.pos).length() as f32, |f| f.depth_ref);
+                    let dist = vc
+                        .latest
+                        .as_ref()
+                        .map_or_else(|| (pose.pos - cam.pos).length() as f32, |f| f.depth_ref);
                     vc.trigger.started(&cam, dist);
                     vc.cut_tier = tier;
                 }
             }
             if let Some(f) = &vc.latest {
-                // Chunks drawn stay resident; their colour too while it is wanted.
                 cloud.residency.touch(&f.cut, self.serial + 1);
                 if sv.sh {
                     cloud.colour.request(&f.cut);
@@ -1835,8 +2340,16 @@ impl<H: Host> Stage<H> {
             serial_sum += vc.latest_serial;
             colour_sum += cloud.colour_frames;
         }
-        let key = OverKey { camera: cam, tier, results: serial_sum, colour: colour_sum, sh: sv.sh };
-        sv.redraw_over = any_order && (sv.over_shows.is_none_or(|(k, _)| k != key) || sv.layer.as_ref().is_none_or(|l| !l.over_ready));
+        let key = OverKey {
+            camera: cam,
+            tier,
+            results: serial_sum,
+            colour: colour_sum,
+            sh: sv.sh,
+        };
+        sv.redraw_over = any_order
+            && (sv.over_shows.is_none_or(|(k, _)| k != key)
+                || sv.layer.as_ref().is_none_or(|l| !l.over_ready));
         if governor_log() {
             let (s, _, over_scale, taps, _) = SPATIAL_TIERS[tier];
             let maps = sv.shadow_draw.len();
@@ -1857,19 +2370,15 @@ impl<H: Host> Stage<H> {
             });
         }
         if !any_order && sv.over_shows.is_some_and(|s| s.1) {
-            // Nothing to draw any more: the stale splats must go.
             sv.over_shows = None;
             sv.redraw_over = false;
             self.outputs[output].damage.add_full();
         }
         let redraw = sv.redraw_layer || sv.redraw_over;
         let scale = SPATIAL_TIERS[tier].0;
-        // The faces: frustum test, far → near, levels by projected size (C3 thresholds).
         self.spatial_faces(vi, workspace, &cam, target, px_per_logical);
-        // Effects on its faces: demand and size (F5, DW-28); its world's materials' (DW-31).
         self.effects_frame(vi, now);
         self.effects_material_frame(world_i, vi);
-        // Bodies that move and that the cull kept: drawn again at this frame's time (DR-117).
         let moved = !self.spatial.motion.is_empty() && self.motion_frame(k, world_i, vi, t_present);
         if redraw || moved {
             self.outputs[output].damage.add_full();
@@ -1887,7 +2396,12 @@ impl<H: Host> Stage<H> {
             off,
             time: (t_present % 3_600_000_000_000) as f32 * 1e-9,
             rel_to_clip: cam.rel_to_clip(),
-            viewport: [target.x0 as f32, target.y0 as f32, target.width() as f32, target.height() as f32],
+            viewport: [
+                target.x0 as f32,
+                target.y0 as f32,
+                target.width() as f32,
+                target.height() as f32,
+            ],
             px_per_unit: focal / 1000.0,
             px_per_logical,
             exact_ctx: NONE,
@@ -1906,12 +2420,16 @@ impl<H: Host> Stage<H> {
     /// settled; the object slots and mesh ranges that completed frames freed made reusable; and
     /// the GPU objects no frame can read any more dropped (a flat view's, a removed world's).
     fn spatial_turn(&mut self) {
-        // Clouds whose objects went, before their objects' slots can be reused (DW-13).
         for k in 0..self.spatial.worlds.len() {
             self.release_gone_clouds(k);
         }
         let (submitted, completed) = (self.serial, self.last_completed);
-        let Spatial { worlds, retired, assets, .. } = &mut self.spatial;
+        let Spatial {
+            worlds,
+            retired,
+            assets,
+            ..
+        } = &mut self.spatial;
         for scene in worlds.iter_mut() {
             if let Some((f, old)) = scene.settle_growth(submitted) {
                 retired.push((f, Box::new(old)));
@@ -1920,15 +2438,16 @@ impl<H: Host> Stage<H> {
             scene.meshes.frames_completed(completed);
         }
         retired.retain(|(s, _)| *s > completed);
-        // Imported files and models nothing holds any more (DW-13).
         assets.release_unused();
-        // The memory asked for this turn goes to the 3D worker now, after any frame the turn
-        // submitted (DW-26): its pages are not being given while that frame's submission names it.
-        let Stage { gfx, spatial, links, .. } = self;
+        let Stage {
+            gfx,
+            spatial,
+            links,
+            ..
+        } = self;
         if let super::gfx::Gfx::Vulkan(vk) = gfx {
             spatial.memory.flush(&vk.gpu, &links.wake);
         }
-        // Effect programs and rings asked this turn go to the effects worker (F5, DW-28).
         spatial.effects.flush(gfx.gpu(), &links.wake);
     }
 
@@ -1940,13 +2459,24 @@ impl<H: Host> Stage<H> {
     /// Whether any went.
     pub(super) fn release_gone_clouds(&mut self, k: usize) -> bool {
         let serial = self.serial;
-        let Spatial { worlds, views, retired, flat, .. } = &mut self.spatial;
+        let Spatial {
+            worlds,
+            views,
+            retired,
+            flat,
+            ..
+        } = &mut self.spatial;
         let Some(scene) = worlds.get_mut(k) else {
             return false;
         };
         let mut gone = Vec::new();
         for (c, cloud) in scene.clouds.iter_mut().enumerate() {
-            if !cloud.gone && scene.world.get(cloud.object).is_none_or(|o| o.kind != ObjectKind::Splats) {
+            if !cloud.gone
+                && scene
+                    .world
+                    .get(cloud.object)
+                    .is_none_or(|o| o.kind != ObjectKind::Splats)
+            {
                 cloud.release(serial, retired);
                 gone.push(c);
             }
@@ -1960,13 +2490,20 @@ impl<H: Host> Stage<H> {
                     if let Some(d) = vc.gpu.take() {
                         retired.push((serial, Box::new(d)));
                     }
-                    // Its jobs' results are refused (no job in flight); the generation goes on.
                     let generation = vc.generation;
-                    *vc = ViewCloud { generation, ..ViewCloud::default() };
+                    *vc = ViewCloud {
+                        generation,
+                        ..ViewCloud::default()
+                    };
                 }
             }
         }
-        let layers: Vec<usize> = flat.iter().enumerate().filter(|(_, f)| f.world == k && gone.contains(&f.cloud)).map(|(i, _)| i).collect();
+        let layers: Vec<usize> = flat
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.world == k && gone.contains(&f.cloud))
+            .map(|(i, _)| i)
+            .collect();
         for li in layers.into_iter().rev() {
             self.remove_flat_layer(li);
         }
@@ -1994,7 +2531,6 @@ impl<H: Host> Stage<H> {
         let Some(scene) = worlds.get_mut(sv.world) else {
             return;
         };
-        // Shadow maps drawn by submitted frames hold their plans; a failed frame's hold nothing.
         for (serial, layer, holds) in std::mem::take(&mut scene.shadow_pending) {
             if let Some(slot) = scene.shadow_holds.get_mut(layer) {
                 *slot = (serial <= submitted).then_some(holds);
@@ -2004,7 +2540,6 @@ impl<H: Host> Stage<H> {
             if let Some((serial, splats, colour)) = cloud.planned.take()
                 && serial > submitted
             {
-                // Their copies never reached the GPU: plan them again.
                 for c in splats {
                     cloud.residency.forget(c, serial);
                 }
@@ -2022,7 +2557,6 @@ impl<H: Host> Stage<H> {
         let landed = self.on_memory_results();
         let effects = self.on_effect_results() | self.on_motion_results();
         self.spatial_turn();
-        // The effect slice in flight, done; or one alone (F5, DW-28).
         let effects = self.effects_turn(crate::time::now_ns()) || effects;
         let imported = self.on_import_results() || landed || effects;
         let mut done = Vec::new();
@@ -2051,18 +2585,28 @@ impl<H: Host> Stage<H> {
                 }
             };
             let Spatial { worlds, views, .. } = &mut self.spatial;
-            let Some(sv) = views.iter_mut().find(|s| s.view == d.view && s.world == d.world) else {
+            let Some(sv) = views
+                .iter_mut()
+                .find(|s| s.view == d.view && s.world == d.world)
+            else {
                 continue;
             };
-            let (Some(vc), Some(cloud)) = (sv.clouds.get_mut(d.cloud), worlds.get_mut(d.world).and_then(|w| w.clouds.get_mut(d.cloud))) else {
+            let (Some(vc), Some(cloud)) = (
+                sv.clouds.get_mut(d.cloud),
+                worlds
+                    .get_mut(d.world)
+                    .and_then(|w| w.clouds.get_mut(d.cloud)),
+            ) else {
                 continue;
             };
             if vc.in_flight != Some(d.generation) {
                 continue;
             }
             vc.in_flight = None;
-            // A chunk evicted or moved since the job started would draw the wrong splats.
-            let intact = frame.cut.iter().all(|&c| cloud.residency.slot(c) == d.slots.get(c as usize).copied().filter(|&s| s != NO_SLOT));
+            let intact = frame.cut.iter().all(|&c| {
+                cloud.residency.slot(c)
+                    == d.slots.get(c as usize).copied().filter(|&s| s != NO_SLOT)
+            });
             if !intact {
                 vc.trigger.invalidate();
                 continue;
@@ -2089,9 +2633,11 @@ impl<H: Host> Stage<H> {
             }
             vc.latest = Some(frame);
             vc.latest_serial += 1;
-            // Its view draws `over` again: the whole view is damage (an output with no damage is
-            // not armed).
-            if let Some(o) = self.shell.views.get(d.view as usize).map(|v| v.output as usize)
+            if let Some(o) = self
+                .shell
+                .views
+                .get(d.view as usize)
+                .map(|v| v.output as usize)
                 && let Some(out) = self.outputs.get_mut(o)
             {
                 out.damage.add_full();
@@ -2104,10 +2650,22 @@ impl<H: Host> Stage<H> {
     /// The faces of a spatial view: every member of its workspace whose bounding sphere meets the
     /// frustum, far to near (C9.2), at the level its projected size gives (C3); Demand for what
     /// changed; the draw list rebuilt when the set or a level changed.
-    fn spatial_faces(&mut self, vi: u32, workspace: u8, cam: &Camera, target: crate::geom::IRect, px_per_logical: f32) {
+    fn spatial_faces(
+        &mut self,
+        vi: u32,
+        workspace: u8,
+        cam: &Camera,
+        target: crate::geom::IRect,
+        px_per_logical: f32,
+    ) {
         let frustum = cam.frustum();
         let focal = cam.focal_px(target.height() as f32) as f64;
-        let rows: Vec<Row> = self.shell.workspaces.get(workspace as usize).map(|w| w.z_list.clone()).unwrap_or_default();
+        let rows: Vec<Row> = self
+            .shell
+            .workspaces
+            .get(workspace as usize)
+            .map(|w| w.z_list.clone())
+            .unwrap_or_default();
         let pl = &self.shell.placements;
         let mut vis: Vec<(f64, bool, VisRow, i8)> = Vec::with_capacity(rows.len());
         let (cpos, fwd) = (cam.pos, cam.forward());
@@ -2120,30 +2678,48 @@ impl<H: Host> Stage<H> {
             let h = pl.half_ext[i];
             let radius = ((h[0] * h[0] + h[1] * h[1]).sqrt() * pl.resolved[i].scale) as f64;
             let rel = [p[0] - cpos.x, p[1] - cpos.y, p[2] - cpos.z];
-            if !frustum.sphere(lince_world::math::Vec3::new(rel[0] as f32, rel[1] as f32, rel[2] as f32), radius as f32) {
+            if !frustum.sphere(
+                lince_world::math::Vec3::new(rel[0] as f32, rel[1] as f32, rel[2] as f32),
+                radius as f32,
+            ) {
                 continue;
             }
             let depth = rel[0] * fwd.x as f64 + rel[1] * fwd.y as f64 + rel[2] * fwd.z as f64;
-            // Projected size in logical px of the box's smaller side, at its centre's depth.
-            let side = 2.0 * (h[0].min(h[1]) * pl.resolved[i].scale) as f64 * focal / depth.max(1.0) / px_per_logical as f64;
-            let lod = if side < 14.0 { Lod::Proxy } else if side < 60.0 { Lod::Summary } else { Lod::Live };
-            // The face's logical px per logical px of its content, in eighth octaves (steps of
-            // about 9 %, 1/8 to 8).
+            let side = 2.0 * (h[0].min(h[1]) * pl.resolved[i].scale) as f64 * focal
+                / depth.max(1.0)
+                / px_per_logical as f64;
+            let lod = if side < 14.0 {
+                Lod::Proxy
+            } else if side < 60.0 {
+                Lod::Summary
+            } else {
+                Lod::Live
+            };
             let scale = (side / (2.0 * h[0].min(h[1]).max(1e-3) as f64)).clamp(0.125, 8.0);
-            // A card is in front of its own face on every covered pixel. Its centre
-            // can nevertheless be farther from the camera than a tilted owner's centre.
-            let parent = match pl.content[i] { ContentRef::Native(item) => self.plane_parent_row(item), _ => None };
+            let parent = match pl.content[i] {
+                ContentRef::Native(item) => self.plane_parent_row(item),
+                _ => None,
+            };
             let order_depth = parent.map_or(depth, |p| {
                 let at = pl.resolved[p as usize].pos;
-                depth.min((at[0]-cpos.x)*f64::from(fwd.x)+(at[1]-cpos.y)*f64::from(fwd.y)+(at[2]-cpos.z)*f64::from(fwd.z))
+                depth.min(
+                    (at[0] - cpos.x) * f64::from(fwd.x)
+                        + (at[1] - cpos.y) * f64::from(fwd.y)
+                        + (at[2] - cpos.z) * f64::from(fwd.z),
+                )
             });
-            vis.push((order_depth, parent.is_some(), VisRow { row: r, lod, occluded: false }, (8.0 * scale.log2()).round() as i8));
+            vis.push((
+                order_depth,
+                parent.is_some(),
+                VisRow {
+                    row: r,
+                    lod,
+                    occluded: false,
+                },
+                (8.0 * scale.log2()).round() as i8,
+            ));
         }
         vis.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        // At the camera's rest each face's demand carries the scale it is shown at, sent when it
-        // changed by an eighth of an octave; during a flight none is sent, so a picture is decoded
-        // once for where the camera stops, not at every step on the way, and a drag on a face
-        // measures its travel within 5 % (render's round 12, main's one-off).
         if !self.spatial.moving(vi, crate::time::now_ns()) {
             for &(_, _, v, q) in &vis {
                 let slot = v.row as usize;
@@ -2159,18 +2735,27 @@ impl<H: Host> Stage<H> {
                         self.row_demand.resize(slot + 1, 0);
                     }
                     self.row_demand[slot] = v.lod as u8;
-                    self.links.ui_tx.send(UiEvent::Demand { item, level: v.lod, scale: (f32::from(q) / 8.0).exp2(), moving: false });
+                    self.links.ui_tx.send(UiEvent::Demand {
+                        item,
+                        level: v.lod,
+                        scale: (f32::from(q) / 8.0).exp2(),
+                        moving: false,
+                    });
                     self.counters.demand_events += 1;
                 }
             }
         }
         let visible: Vec<VisRow> = vis.into_iter().map(|(_, _, v, _)| v).collect();
         let view = &mut self.shell.views[vi as usize];
-        let changed = view.visible.len() != visible.len() || view.visible.iter().zip(&visible).any(|(a, b)| a.row != b.row || a.lod != b.lod);
+        let changed = view.visible.len() != visible.len()
+            || view
+                .visible
+                .iter()
+                .zip(&visible)
+                .any(|(a, b)| a.row != b.row || a.lod != b.lod);
         if !changed {
             return;
         }
-        // Demand: the level over the views that show each row (W4), here this view's.
         for v in &visible {
             let slot = v.row as usize;
             if self.row_demand.len() <= slot {
@@ -2181,9 +2766,17 @@ impl<H: Host> Stage<H> {
                 && let ContentRef::Native(item) = self.shell.placements.content[slot]
             {
                 self.row_demand[slot] = level as u8;
-                // The scale its last demand at rest carried (1 until one did).
-                let scale = self.spatial.row_scale.get(slot).map_or(1.0, |&q| (f32::from(q) / 8.0).exp2());
-                self.links.ui_tx.send(UiEvent::Demand { item, level, scale, moving: false });
+                let scale = self
+                    .spatial
+                    .row_scale
+                    .get(slot)
+                    .map_or(1.0, |&q| (f32::from(q) / 8.0).exp2());
+                self.links.ui_tx.send(UiEvent::Demand {
+                    item,
+                    level,
+                    scale,
+                    moving: false,
+                });
                 self.counters.demand_events += 1;
             }
         }
@@ -2219,25 +2812,39 @@ pub(super) fn layer_blit(spatial: &Spatial, v: u32) -> Option<(u32, f32)> {
 pub(super) fn over_blit(spatial: &Spatial, v: u32) -> Option<(u32, [f32; 2])> {
     let sv = spatial.view(v)?;
     let layer = sv.layer.as_ref().filter(|l| l.over_ready)?;
-    // What this frame shows: what it records now, or what an earlier frame left.
     let (key, any) = sv.over_pending.map(|p| p.1).or(sv.over_shows)?;
     if !any {
         return None;
     }
     let (s, _, over_scale, _, _) = SPATIAL_TIERS[key.tier];
     let e = layer.over_extent(s * over_scale);
-    Some((layer.tex_over, [e[0] as f32 / layer.over_size[0] as f32, e[1] as f32 / layer.over_size[1] as f32]))
+    Some((
+        layer.tex_over,
+        [
+            e[0] as f32 / layer.over_size[0] as f32,
+            e[1] as f32 / layer.over_size[1] as f32,
+        ],
+    ))
 }
 
 /// Compose step 10 for spatial view `v`, before the output pass: the world's staged copies (its
 /// tables, its mesh uploads, its splat chunks and the view's splat orders, G3) and, when stale,
 /// the layer's opaque pass at the tier's scale and its `over` pass at `s · over_scale` (C9.2).
-pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut Spatial, v: u32, target: crate::geom::IRect) -> crate::gpu::GpuResult<()> {
+pub(super) fn record_world(
+    enc: &mut crate::gpu::FrameEncoder<'_>,
+    spatial: &mut Spatial,
+    v: u32,
+    target: crate::geom::IRect,
+) -> crate::gpu::GpuResult<()> {
     if spatial.view(v).is_none() {
-        // A flat view: its clouds' cached images (C9.5).
         return flat::record_flat(enc, spatial, v);
     }
-    let Spatial { worlds, views, motion, .. } = spatial;
+    let Spatial {
+        worlds,
+        views,
+        motion,
+        ..
+    } = spatial;
     let Some(sv) = views.iter_mut().find(|s| s.view == v) else {
         return Ok(());
     };
@@ -2249,17 +2856,16 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     }
     let frame = enc.serial();
     let world_k = sv.world;
-    // The upload allowance: this view's newest splat orders first (what the frame draws), then
-    // mesh data, then splat chunks and their colour.
     let mut left = WORLD_UPLOAD_BYTES;
     for vc in sv.clouds.iter_mut() {
         let (Some(f), Some(draw)) = (vc.latest.as_ref(), vc.gpu.as_ref()) else {
             continue;
         };
-        if vc.latest_serial == vc.uploaded_serial || vc.upload_pending.is_some_and(|p| p.1 == vc.latest_serial) {
+        if vc.latest_serial == vc.uploaded_serial
+            || vc.upload_pending.is_some_and(|p| p.1 == vc.latest_serial)
+        {
             continue;
         }
-        // The nearest keys when an order is longer than its buffer (the order is far to near).
         let n = (f.order.len() as u64).min(draw.capacity as u64) as usize;
         let bytes = n as u64 * 4;
         if bytes > left {
@@ -2267,20 +2873,22 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         }
         if n > 0 {
             let src = enc.staging().push_pod(&f.order[f.order.len() - n..], 4)?;
-            enc.copy_into(&draw.order, &[crate::gpu::CopyRegion { src, dst: 0, len: bytes as u32 }])?;
+            enc.copy_into(
+                &draw.order,
+                &[crate::gpu::CopyRegion {
+                    src,
+                    dst: 0,
+                    len: bytes as u32,
+                }],
+            )?;
         }
         left -= bytes;
         vc.upload_pending = Some((frame, vc.latest_serial, n as u32));
     }
     record_world_data(enc, scene, frame, left)?;
-    // Bodies that move, at this frame's time, before the passes read the arena (DR-117).
     if sv.redraw_layer {
         motion::record_motion(enc, motion, world_k, scene)?;
     }
-    // The ground-hole window (binding 6, W-31): the tiles drawn around this view's camera, where a
-    // tile is the ground and the plane gives way, so terrain below the canvas plane shows. Each
-    // spatial view of the world has its own window in the buffer (DW-24), copied when it changes
-    // (512 bytes); a world without terrain holds zeros.
     let mut holes = scene.records.as_deref().map(|r| r.holes(sv.camera.pos));
     let slot = sv.hole_slot.min(lince_world::gpu::HOLE_SLOTS - 1);
     let bits = holes.map_or([0; lince_world::gpu::HOLE_WORDS], |h| h.0);
@@ -2289,7 +2897,14 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     {
         let src = enc.staging().push_pod(&bits[..], 16)?;
         let dst = (slot * lince_world::gpu::HOLE_WORDS * 4) as u64;
-        enc.copy_into(&wb.holes, &[crate::gpu::CopyRegion { src, dst, len: (bits.len() * 4) as u32 }])?;
+        enc.copy_into(
+            &wb.holes,
+            &[crate::gpu::CopyRegion {
+                src,
+                dst,
+                len: (bits.len() * 4) as u32,
+            }],
+        )?;
         scene.holes_shown[slot] = Some(bits);
     }
     if let Some((_, window)) = holes.as_mut() {
@@ -2301,9 +2916,11 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     if sv.redraw_layer
         && let Some(layer) = sv.layer.as_mut()
     {
-        // Shadow maps first: the opaque pass samples them (C9.2).
         if !sv.shadow_draw.is_empty() {
-            let (index_cap, object_cap) = (wb.indices.size() / 4, wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64);
+            let (index_cap, object_cap) = (
+                wb.indices.size() / 4,
+                wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64,
+            );
             let mut maps: Vec<(u32, u32, u32, u32)> = Vec::with_capacity(sv.shadow_draw.len());
             for (p, l) in &sv.shadow_draw {
                 let l = *l;
@@ -2311,17 +2928,39 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
                     continue;
                 };
                 culled.commands(0, &scene.meshes, &mut scene.shadow_cmds);
-                // As the opaque list: only draws inside the buffers reach the GPU (DR-22).
                 scene.shadow_cmds.retain(|c| {
-                    let ok = c.instance_count == 1 && c.vertex_offset >= 0 && (c.first_index as u64 + c.index_count as u64) <= index_cap && (c.first_instance as u64) < object_cap;
+                    let ok = c.instance_count == 1
+                        && c.vertex_offset >= 0
+                        && (c.first_index as u64 + c.index_count as u64) <= index_cap
+                        && (c.first_instance as u64) < object_cap;
                     debug_assert!(ok, "a shadow draw past its buffers: {c:?}");
                     ok
                 });
-                let view_off = enc.staging().push_pod(std::slice::from_ref::<ShadowViewGpu>(&p.view), 256)?;
-                let cmds_off = if scene.shadow_cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.shadow_cmds, 4)? };
+                let view_off = enc
+                    .staging()
+                    .push_pod(std::slice::from_ref::<ShadowViewGpu>(&p.view), 256)?;
+                let cmds_off = if scene.shadow_cmds.is_empty() {
+                    0
+                } else {
+                    enc.staging().push_pod(&scene.shadow_cmds, 4)?
+                };
                 maps.push((l as u32, view_off, cmds_off, scene.shadow_cmds.len() as u32));
-                let light = scene.world.serials.lights.get(p.light).copied().unwrap_or(0);
-                scene.shadow_pending.push((frame, l, MapHolds { plan: p.clone(), casters: scene.world.serials.casters, light }));
+                let light = scene
+                    .world
+                    .serials
+                    .lights
+                    .get(p.light)
+                    .copied()
+                    .unwrap_or(0);
+                scene.shadow_pending.push((
+                    frame,
+                    l,
+                    MapHolds {
+                        plan: p.clone(),
+                        casters: scene.world.serials.casters,
+                        light,
+                    },
+                ));
             }
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
@@ -2331,20 +2970,26 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
             }
         }
         let (s, _, _, taps, lights) = SPATIAL_TIERS[sv.tier];
-        let extent = [((target.width() as f32 * s).round() as u32).max(1), ((target.height() as f32 * s).round() as u32).max(1)];
+        let extent = [
+            ((target.width() as f32 * s).round() as u32).max(1),
+            ((target.height() as f32 * s).round() as u32).max(1),
+        ];
         let mut params = ViewParams::new(sv.camera, [0.0, 0.0, extent[0] as f32, extent[1] as f32]);
         params.lights_per_object = lights;
         params.shadow_taps = taps;
-        // Each shadowed light reads its layer as it holds once this frame's passes ran, where it
-        // was drawn (a directional map may lag the camera, DW-2; a layer another view drew serves
-        // this one only for an agreeing plan, DW-24).
         let mut any_map = false;
         if taps > 0 && shadows_enabled() {
             for (slot, layer) in sv.shadow_layer.iter().enumerate() {
                 let Some(l) = *layer else {
                     continue;
                 };
-                let held = scene.shadow_pending.iter().rev().find(|p| p.0 == frame && p.1 == l).map(|p| &p.2).or(scene.shadow_holds.get(l).and_then(Option::as_ref));
+                let held = scene
+                    .shadow_pending
+                    .iter()
+                    .rev()
+                    .find(|p| p.0 == frame && p.1 == l)
+                    .map(|p| &p.2)
+                    .or(scene.shadow_holds.get(l).and_then(Option::as_ref));
                 if let Some(h) = held {
                     params.shadow_layers[slot] = Some(h.plan.light);
                     params.shadows[slot] = h.plan.receiver_at(sv.camera.pos);
@@ -2359,23 +3004,38 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         }
         let block = scene.world.view_gpu(&params);
         let view_off = enc.staging().push_pod(std::slice::from_ref(&block), 256)?;
-        scene.culled.commands(sv.tier, &scene.meshes, &mut scene.cmds);
-        // Only draws inside the buffers reach the GPU: a range past them would read memory that
-        // is not there and stall it (DR-22). The CPU test `spatial_null` checks the World's lists.
-        let (index_cap, object_cap) = (wb.indices.size() / 4, wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64);
+        scene
+            .culled
+            .commands(sv.tier, &scene.meshes, &mut scene.cmds);
+        let (index_cap, object_cap) = (
+            wb.indices.size() / 4,
+            wb.objects.size() / size_of::<lince_world::gpu::ObjectGpu>() as u64,
+        );
         scene.cmds.retain(|c| {
-            let ok = c.instance_count == 1 && c.vertex_offset >= 0 && (c.first_index as u64 + c.index_count as u64) <= index_cap && (c.first_instance as u64) < object_cap;
+            let ok = c.instance_count == 1
+                && c.vertex_offset >= 0
+                && (c.first_index as u64 + c.index_count as u64) <= index_cap
+                && (c.first_instance as u64) < object_cap;
             debug_assert!(ok, "a world draw past its buffers: {c:?}");
             ok
         });
-        let cmds_off = if scene.cmds.is_empty() { 0 } else { enc.staging().push_pod(&scene.cmds, 4)? };
-        // The pass samples the whole map array: every layer readable, though this frame drew none
-        // (a grown image's new layers, DW-24).
+        let cmds_off = if scene.cmds.is_empty() {
+            0
+        } else {
+            enc.staging().push_pod(&scene.cmds, 4)?
+        };
         if !wb.shadows_ready {
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
-        enc.world_pass(wb, layer, view_off, cmds_off, scene.cmds.len() as u32, extent)?;
+        enc.world_pass(
+            wb,
+            layer,
+            view_off,
+            cmds_off,
+            scene.cmds.len() as u32,
+            extent,
+        )?;
     }
     if !sv.redraw_over {
         return Ok(());
@@ -2383,11 +3043,13 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
     let Some(layer) = sv.layer.as_mut().filter(|l| l.ready) else {
         return Ok(());
     };
-    // The `over` pass: each cloud's order as this frame leaves it, nearest within the tier's budget.
     let cam = sv.camera;
     let (s, budget, over_scale, _, _) = SPATIAL_TIERS[sv.tier];
     let ext = layer.over_extent(s * over_scale);
-    let depth_ext = [((target.width() as f32 * s).round()).max(1.0), ((target.height() as f32 * s).round()).max(1.0)];
+    let depth_ext = [
+        ((target.width() as f32 * s).round()).max(1.0),
+        ((target.height() as f32 * s).round()).max(1.0),
+    ];
     let (cell, off) = cam.split();
     let [r, d, fw] = cam.view_rows();
     let fy = cam.focal();
@@ -2400,7 +3062,10 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         right: [r.x, r.y, r.z, 0.0],
         down: [d.x, d.y, d.z, 0.0],
         forward: [fw.x, fw.y, fw.z, 0.0],
-        focal: [0.5 * ext[0] as f32 * fy / cam.aspect.max(1e-6), 0.5 * ext[1] as f32 * fy],
+        focal: [
+            0.5 * ext[0] as f32 * fy / cam.aspect.max(1e-6),
+            0.5 * ext[1] as f32 * fy,
+        ],
         target_px: [ext[0] as f32, ext[1] as f32],
         depth_scale: [depth_ext[0] / ext[0] as f32, depth_ext[1] / ext[1] as f32],
         alpha_min: 1.0 / 255.0,
@@ -2416,7 +3081,6 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
         let Some(draw) = vc.gpu.as_ref() else {
             continue;
         };
-        // The order this frame's copies leave in the buffer.
         let n = match vc.upload_pending {
             Some((f, _, n)) if f == frame => n,
             _ => vc.uploaded_n,
@@ -2429,73 +3093,135 @@ pub(super) fn record_world(enc: &mut crate::gpu::FrameEncoder<'_>, spatial: &mut
             continue;
         }
         let view_off = enc.staging().push_pod(std::slice::from_ref(&block), 256)?;
-        let dist = scene.world.get(cloud.object).map_or(0.0, |o| (o.pose.pos - cam.pos).length());
-        draws.push((dist, OverDraw { set: draw.set, view_off, first, count, capacity: draw.capacity }));
+        let dist = scene
+            .world
+            .get(cloud.object)
+            .map_or(0.0, |o| (o.pose.pos - cam.pos).length());
+        draws.push((
+            dist,
+            OverDraw {
+                set: draw.set,
+                view_off,
+                first,
+                count,
+                capacity: draw.capacity,
+            },
+        ));
     }
-    // Clouds far to near (each cloud's own order is far to near).
     draws.sort_by(|a, b| b.0.total_cmp(&a.0));
     let any = !draws.is_empty();
     if splat_log() {
-        eprintln!("splats: frame {frame}: over pass of view {v} at tier {}, {} draws, {:?} splats, extent {ext:?}", sv.tier, draws.len(), draws.iter().map(|d| d.1.count).collect::<Vec<_>>());
+        eprintln!(
+            "splats: frame {frame}: over pass of view {v} at tier {}, {} draws, {:?} splats, extent {ext:?}",
+            sv.tier,
+            draws.len(),
+            draws.iter().map(|d| d.1.count).collect::<Vec<_>>()
+        );
     }
     if any {
         let list: Vec<OverDraw> = draws.into_iter().map(|d| d.1).collect();
         let rec = enc.world_recorder()?;
         crate::gpu::world::over_pass(&rec, layer, ext, &list);
     }
-    sv.over_pending = Some((frame, (OverKey { camera: cam, tier: sv.tier, results: serial_sum, colour: colour_sum, sh: sv.sh }, any)));
+    sv.over_pending = Some((
+        frame,
+        (
+            OverKey {
+                camera: cam,
+                tier: sv.tier,
+                results: serial_sum,
+                colour: colour_sum,
+                sh: sv.sh,
+            },
+            any,
+        ),
+    ));
     Ok(())
 }
 
 /// A world's staged copies (G3): its object and material tables, then mesh data and its clouds'
 /// chunks within `left` bytes. What is left of the allowance.
-pub(super) fn record_world_data(enc: &mut crate::gpu::FrameEncoder<'_>, scene: &mut WorldScene, frame: u64, mut left: u64) -> crate::gpu::GpuResult<u64> {
+pub(super) fn record_world_data(
+    enc: &mut crate::gpu::FrameEncoder<'_>,
+    scene: &mut WorldScene,
+    frame: u64,
+    mut left: u64,
+) -> crate::gpu::GpuResult<u64> {
     use crate::scene::table::StagingSink;
     use lince_world::gpu::{MaterialGpu, ObjectGpu, Vertex};
     let need = scene.needs();
     let Some(wb) = scene.gpu.as_mut() else {
         return Ok(left);
     };
-    // Buffers the world outgrew: what the old ones hold goes into the new first, on the GPU, and
-    // the old ones wait for this frame to be known submitted (DW-12).
     if scene.grow_from.is_some() {
         let rec = enc.world_recorder()?;
         if let Some(old) = scene.grow_from.take() {
-            let used = [need[0] * size_of::<Vertex>() as u64, need[1] * 4, need[2] * size_of::<ObjectGpu>() as u64, need[3] * size_of::<MaterialGpu>() as u64];
+            let used = [
+                need[0] * size_of::<Vertex>() as u64,
+                need[1] * 4,
+                need[2] * size_of::<ObjectGpu>() as u64,
+                need[3] * size_of::<MaterialGpu>() as u64,
+            ];
             crate::gpu::world::copy_grown(&rec, &old, wb, used);
             scene.grow_pending = Some((frame, old));
         }
     }
-    // What does not fit the buffers yet waits for them to grow (the next frame's): a copy past a
-    // buffer's end would fail the frame.
     let cap = wb.capacity();
-    let (tables_fit, meshes_fit) = (need[2] <= cap[2] && need[3] <= cap[3], need[0] <= cap[0] && need[1] <= cap[1]);
+    let (tables_fit, meshes_fit) = (
+        need[2] <= cap[2] && need[3] <= cap[3],
+        need[0] <= cap[0] && need[1] <= cap[1],
+    );
     if tables_fit {
         let mut regions = Vec::new();
         for (range, bytes) in scene.world.objects.take_dirty() {
             let src = enc.staging().push_bytes(bytes, 16)?;
-            regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<ObjectGpu>() as u64, len: bytes.len() as u32 });
+            regions.push(crate::gpu::CopyRegion {
+                src,
+                dst: range.start as u64 * size_of::<ObjectGpu>() as u64,
+                len: bytes.len() as u32,
+            });
         }
         enc.copy_into(&wb.objects, &regions)?;
         regions.clear();
         for (range, bytes) in scene.world.materials.take_dirty() {
             let src = enc.staging().push_bytes(bytes, 16)?;
-            regions.push(crate::gpu::CopyRegion { src, dst: range.start as u64 * size_of::<MaterialGpu>() as u64, len: bytes.len() as u32 });
+            regions.push(crate::gpu::CopyRegion {
+                src,
+                dst: range.start as u64 * size_of::<MaterialGpu>() as u64,
+                len: bytes.len() as u32,
+            });
         }
         enc.copy_into(&wb.materials, &regions)?;
     }
-    let ups = if meshes_fit { scene.meshes.take_uploads(left as usize) } else { Vec::new() };
+    let ups = if meshes_fit {
+        scene.meshes.take_uploads(left as usize)
+    } else {
+        Vec::new()
+    };
     if !ups.is_empty() {
         scene.uploads += 1;
     }
     for up in ups {
         let (bytes, dst, stride) = match up.buffer {
-            lince_world::mesh::Buffer::Vertices => (scene.meshes.vertex_bytes(&up.range), &wb.vertices, size_of::<lince_world::gpu::Vertex>() as u64),
-            lince_world::mesh::Buffer::Indices => (scene.meshes.index_bytes(&up.range), &wb.indices, 4),
+            lince_world::mesh::Buffer::Vertices => (
+                scene.meshes.vertex_bytes(&up.range),
+                &wb.vertices,
+                size_of::<lince_world::gpu::Vertex>() as u64,
+            ),
+            lince_world::mesh::Buffer::Indices => {
+                (scene.meshes.index_bytes(&up.range), &wb.indices, 4)
+            }
         };
         left = left.saturating_sub(bytes.len() as u64);
         let src = enc.staging().push_bytes(bytes, 16)?;
-        enc.copy_into(dst, &[crate::gpu::CopyRegion { src, dst: up.range.start as u64 * stride, len: bytes.len() as u32 }])?;
+        enc.copy_into(
+            dst,
+            &[crate::gpu::CopyRegion {
+                src,
+                dst: up.range.start as u64 * stride,
+                len: bytes.len() as u32,
+            }],
+        )?;
     }
     for cloud in scene.clouds.iter_mut() {
         left = upload_cloud(enc, cloud, frame, left)?;
@@ -2505,7 +3231,12 @@ pub(super) fn record_world_data(enc: &mut crate::gpu::FrameEncoder<'_>, scene: &
 
 /// One cloud's chunk and colour uploads within `left` bytes, and the chunk table's changed rows:
 /// what is left of the allowance.
-fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, frame: u64, mut left: u64) -> crate::gpu::GpuResult<u64> {
+fn upload_cloud(
+    enc: &mut crate::gpu::FrameEncoder<'_>,
+    cloud: &mut CloudScene,
+    frame: u64,
+    mut left: u64,
+) -> crate::gpu::GpuResult<u64> {
     use crate::scene::table::StagingSink;
     let Some(gpu) = cloud.gpu.as_mut() else {
         return Ok(left);
@@ -2517,31 +3248,37 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
     let mut planned_splats = Vec::new();
     let mut planned_colour = Vec::new();
     let mut bytes_total = 0u64;
-    // Chunks whose splats left: their colour goes with them.
     for c in cloud.residency.take_evicted() {
         cloud.colour.forget(c, frame);
     }
     let Some(data) = cloud.cloud.clone() else {
         return Ok(left);
     };
-    let ups = cloud.residency.plan(&data, left as usize, frame, KEEP_FRAMES);
+    let ups = cloud
+        .residency
+        .plan(&data, left as usize, frame, KEEP_FRAMES);
     for up in ups {
         let bytes = &data.bytes()[up.src.clone()];
         let dst = up.dst_record as u64 * 16;
         if dst + bytes.len() as u64 > gpu.arena.size() {
-            // The residency's capacity is the arena's: never; skip rather than fail the frame.
             debug_assert!(false, "a chunk past the splat arena");
             continue;
         }
         let src = enc.staging().push_bytes(bytes, 16)?;
-        enc.copy_into(&gpu.arena, &[crate::gpu::CopyRegion { src, dst, len: bytes.len() as u32 }])?;
+        enc.copy_into(
+            &gpu.arena,
+            &[crate::gpu::CopyRegion {
+                src,
+                dst,
+                len: bytes.len() as u32,
+            }],
+        )?;
         left = left.saturating_sub(bytes.len() as u64);
         bytes_total += bytes.len() as u64;
         cloud.rows.insert(up.slot, up.row);
         cloud.dirty.push(up.slot);
         planned_splats.push(up.chunk);
     }
-    // Colour of chunks no longer wanted: their rows say so.
     for c in cloud.colour.take_evicted() {
         if let Some(slot) = cloud.residency.slot(c)
             && let Some(row) = cloud.rows.get_mut(&slot)
@@ -2554,7 +3291,9 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
     if left > 0 {
         let ups = cloud.colour.plan(&data, left as usize, frame, KEEP_FRAMES);
         for up in ups {
-            let Some((slot, sh_base, degree)) = Residency::colour_patch(&cloud.residency, &up, &data) else {
+            let Some((slot, sh_base, degree)) =
+                Residency::colour_patch(&cloud.residency, &up, &data)
+            else {
                 cloud.colour.forget(up.chunk, frame);
                 continue;
             };
@@ -2565,7 +3304,14 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
                 continue;
             }
             let src = enc.staging().push_bytes(bytes, 16)?;
-            enc.copy_into(&gpu.sh, &[crate::gpu::CopyRegion { src, dst, len: bytes.len() as u32 }])?;
+            enc.copy_into(
+                &gpu.sh,
+                &[crate::gpu::CopyRegion {
+                    src,
+                    dst,
+                    len: bytes.len() as u32,
+                }],
+            )?;
             left = left.saturating_sub(bytes.len() as u64);
             bytes_total += bytes.len() as u64;
             if let Some(row) = cloud.rows.get_mut(&slot) {
@@ -2580,9 +3326,15 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
     cloud.dirty.dedup();
     let mut regions = Vec::with_capacity(cloud.dirty.len());
     for &slot in &cloud.dirty {
-        let Some(row) = cloud.rows.get(&slot) else { continue };
+        let Some(row) = cloud.rows.get(&slot) else {
+            continue;
+        };
         let src = enc.staging().push_pod(std::slice::from_ref(row), 16)?;
-        regions.push(crate::gpu::CopyRegion { src, dst: slot as u64 * size_of::<SplatChunkGpu>() as u64, len: size_of::<SplatChunkGpu>() as u32 });
+        regions.push(crate::gpu::CopyRegion {
+            src,
+            dst: slot as u64 * size_of::<SplatChunkGpu>() as u64,
+            len: size_of::<SplatChunkGpu>() as u32,
+        });
     }
     enc.copy_into(&gpu.chunks, &regions)?;
     cloud.dirty.clear();
@@ -2593,7 +3345,13 @@ fn upload_cloud(enc: &mut crate::gpu::FrameEncoder<'_>, cloud: &mut CloudScene, 
         cloud.upload_frames += 1;
         cloud.upload_bytes += bytes_total;
         if splat_log() && cloud.residency.waiting() == 0 && cloud.colour.waiting() == 0 {
-            eprintln!("splats: frame {frame}: the residency holds what was asked for: {} chunks, {} records, after {} frames of uploads ({} bytes)", cloud.residency.resident_count(), cloud.residency.used_records(), cloud.upload_frames, cloud.upload_bytes);
+            eprintln!(
+                "splats: frame {frame}: the residency holds what was asked for: {} chunks, {} records, after {} frames of uploads ({} bytes)",
+                cloud.residency.resident_count(),
+                cloud.residency.used_records(),
+                cloud.upload_frames,
+                cloud.upload_bytes
+            );
         }
     }
     if !planned_splats.is_empty() || !planned_colour.is_empty() {
@@ -2609,12 +3367,14 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
     out.views.iter().any(|&v| {
         spatial.view(v).is_some_and(|sv| {
             spatial.worlds.get(sv.world).is_some_and(|w| {
-                // Mesh data that waits for the world's buffers to grow needs no frame until they
-                // land from the 3D worker (DW-26): the landing damages the world's views.
                 (w.meshes.pending_bytes() > 0 && w.mem_wait.is_none())
                     || sv.layer_shows.is_some_and(|l| l.3 != w.uploads)
-                    // Chunks to hand over, or a cut to make now that the last one's chunks landed.
-                    || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| c.gpu.is_some() && (c.residency.waiting() > 0 || (sv.sh && c.colour.waiting() > 0) || vc.refine))
+                    || w.clouds.iter().zip(sv.clouds.iter()).any(|(c, vc)| {
+                        c.gpu.is_some()
+                            && (c.residency.waiting() > 0
+                                || (sv.sh && c.colour.waiting() > 0)
+                                || vc.refine)
+                    })
             })
         })
     }) || flat::flat_wants_frame(spatial, &out.views)
@@ -2628,8 +3388,21 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 /// the tiles' share (DW-6, beside render's DR-51): 0 for an output with neither. O(views), no
 /// allocation: evaluated at every arm and look-ahead.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
-    let spatial_hint = out.views.iter().filter_map(|&v| spatial.view(v)).map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32).max().unwrap_or(0);
-    let flat_hint = if flat::tiles_pending(spatial, &out.views) { out.clock.lead.gpu_estimate(crate::present::clock::FrameClass::FullFlat, 0).saturating_add(flat::TILE_HINT_NS) } else { 0 };
+    let spatial_hint = out
+        .views
+        .iter()
+        .filter_map(|&v| spatial.view(v))
+        .map(|sv| (sv.predicted * 1.25).clamp(0.0, u32::MAX as f64) as u32)
+        .max()
+        .unwrap_or(0);
+    let flat_hint = if flat::tiles_pending(spatial, &out.views) {
+        out.clock
+            .lead
+            .gpu_estimate(crate::present::clock::FrameClass::FullFlat, 0)
+            .saturating_add(flat::TILE_HINT_NS)
+    } else {
+        0
+    };
     spatial_hint.max(flat_hint)
 }
 
@@ -2648,12 +3421,9 @@ mod tests {
         assert_eq!(g.overrun_steps(1_000_000_000, 0), 0, "nothing submitted");
         g.submitted(7, 6.0e6);
         let t = g.last.map(|l| l.2).unwrap();
-        // Within the target (10 ms here, above the 6 ms predicted): no step.
         assert_eq!(g.overrun_steps(t + 9_000_000, 6), 0);
-        // Past it, and past 1.3 times it.
         assert_eq!(g.overrun_steps(t + 11_000_000, 6), 1);
         assert_eq!(g.overrun_steps(t + 14_000_000, 6), 2);
-        // Completed: no step, whatever the time.
         assert_eq!(g.overrun_steps(t + 30_000_000, 7), 0);
     }
 
@@ -2663,16 +3433,17 @@ mod tests {
     fn a_shadow_maps_cost_counts_in_the_tier_chosen() {
         let g = SpatialGovernor::new(16_666_667);
         let (px, none) = (1920.0 * 1080.0, [(0.0, 0.0); 5]);
-        // Detail falling with the tier, as a world list's levels do; tier 0 at 80 % of the target.
         let fixed = g.predict(0, &[0; 5], px, 1.0, &none);
         let t0 = ((0.8 * g.target_ns - fixed) / NS_PER_TRIANGLE) as u64;
         let tris = [t0, t0 * 6 / 10, t0 * 4 / 10, t0 * 3 / 10, t0 / 5];
         assert_eq!(g.choose(&tris, px, 1.0, &none, &[0.0; 5], false), 0);
-        // A map worth 30 % of the target: tier 0 no longer fits, tier 1 does.
         let map = 0.3 * g.target_ns;
         let with = SPATIAL_TIERS.map(|t| if t.3 > 0 { map } else { 0.0 });
-        assert_eq!(g.choose(&tris, px, 1.0, &none, &with, false), 1, "tier 0 with the map is over the target");
-        // A map too heavy for any tier that samples it: tier 4, uncharged.
+        assert_eq!(
+            g.choose(&tris, px, 1.0, &none, &with, false),
+            1,
+            "tier 0 with the map is over the target"
+        );
         let huge = SPATIAL_TIERS.map(|t| if t.3 > 0 { 20.0e6 } else { 0.0 });
         assert_eq!(g.choose(&tris, px, 1.0, &none, &huge, false), 4);
         assert!(g.predict(4, &tris, px, 1.0, &none) + huge[4] <= g.target_ns);
@@ -2683,20 +3454,34 @@ mod tests {
     #[test]
     fn a_view_never_takes_a_shadow_layer_another_view_uses() {
         let free = (u32::MAX, 0);
-        // Two layers, nobody's: the home layer.
-        assert_eq!(pick_shadow_layer(&[free, free], 7, None, 1, 10, &[]), Some(1));
-        // The home layer is view 8's this frame: view 7 takes the other.
-        assert_eq!(pick_shadow_layer(&[free, (8, 10)], 7, None, 1, 10, &[]), Some(0));
-        // Both are view 8's: none (the maps grow for a second view).
-        assert_eq!(pick_shadow_layer(&[(8, 10), (8, 9)], 7, None, 1, 10, &[]), None);
-        // View 8 has not used them for three frames: free again.
-        assert_eq!(pick_shadow_layer(&[(8, 7), (8, 7)], 7, None, 1, 10, &[]), Some(1));
-        // A view keeps the layer it read last, even when another is free.
-        assert_eq!(pick_shadow_layer(&[free, (7, 9), free, free], 7, Some(1), 0, 10, &[]), Some(1));
-        // Never a layer it already uses this frame for its other light.
-        assert_eq!(pick_shadow_layer(&[(7, 10), free], 7, None, 0, 10, &[0]), Some(1));
-        assert_eq!(pick_shadow_layer(&[(7, 10), (8, 10)], 7, None, 1, 10, &[0]), None);
-        // A layer past the image is never picked.
+        assert_eq!(
+            pick_shadow_layer(&[free, free], 7, None, 1, 10, &[]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_shadow_layer(&[free, (8, 10)], 7, None, 1, 10, &[]),
+            Some(0)
+        );
+        assert_eq!(
+            pick_shadow_layer(&[(8, 10), (8, 9)], 7, None, 1, 10, &[]),
+            None
+        );
+        assert_eq!(
+            pick_shadow_layer(&[(8, 7), (8, 7)], 7, None, 1, 10, &[]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_shadow_layer(&[free, (7, 9), free, free], 7, Some(1), 0, 10, &[]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_shadow_layer(&[(7, 10), free], 7, None, 0, 10, &[0]),
+            Some(1)
+        );
+        assert_eq!(
+            pick_shadow_layer(&[(7, 10), (8, 10)], 7, None, 1, 10, &[0]),
+            None
+        );
         assert_eq!(pick_shadow_layer(&[(8, 10)], 7, Some(3), 2, 10, &[]), None);
     }
 
@@ -2713,15 +3498,29 @@ mod tests {
             g.set_clock(350);
         }
         let usual = g.predict(0, &tris, px, 1.0, &none);
-        assert_eq!(g.choose(&tris, px, 1.0, &none, &[0.0; 5], false), 0, "tier 0 at the usual clock");
+        assert_eq!(
+            g.choose(&tris, px, 1.0, &none, &[0.0; 5], false),
+            0,
+            "tier 0 at the usual clock"
+        );
         g.set_clock(100);
         let slow = g.predict(0, &tris, px, 1.0, &none);
-        assert!((slow / usual - clock::cost_ratio(100, 350)).abs() < 1e-9, "{}", slow / usual);
+        assert!(
+            (slow / usual - clock::cost_ratio(100, 350)).abs() < 1e-9,
+            "{}",
+            slow / usual
+        );
         let tier = g.choose(&tris, px, 1.0, &none, &[0.0; 5], false);
-        assert!(tier >= 2 && g.predict(tier, &tris, px, 1.0, &none) <= g.target_ns, "a tier that fits at 100 MHz: {tier}");
+        assert!(
+            tier >= 2 && g.predict(tier, &tris, px, 1.0, &none) <= g.target_ns,
+            "a tier that fits at 100 MHz: {tier}"
+        );
         g.set_clock(1300);
-        assert_eq!(g.predict(0, &tris, px, 1.0, &none), usual, "no gain from a boost in the choice");
-        // Unknown clocks change nothing.
+        assert_eq!(
+            g.predict(0, &tris, px, 1.0, &none),
+            usual,
+            "no gain from a boost in the choice"
+        );
         let mut h = SpatialGovernor::new(16_666_667);
         h.set_clock(0);
         assert_eq!(h.predict(0, &tris, px, 1.0, &none), usual);
@@ -2740,11 +3539,13 @@ mod tests {
             g.set_clock(mhz);
             let predicted = g.scaled(raw);
             g.submitted(serial, predicted);
-            // The frame takes what its clock says: raw × the clock's cost ratio.
             g.observe(serial, raw * clock::cost_ratio(mhz, 350));
-            assert!((g.kappa - 1.0).abs() < 1e-9, "κ after a frame at {mhz} MHz: {}", g.kappa);
+            assert!(
+                (g.kappa - 1.0).abs() < 1e-9,
+                "κ after a frame at {mhz} MHz: {}",
+                g.kappa
+            );
         }
-        // A frame slower than its clock explains does move it.
         g.set_clock(350);
         g.submitted(6, g.scaled(raw));
         g.observe(6, 1.5 * raw);
@@ -2756,15 +3557,16 @@ mod tests {
         let g = SpatialGovernor::new(16_666_667);
         let tris = [0u64; 5];
         let none: SplatLoad = [(0.0, 0.0); 5];
-        // 150,000 splats and 3 M fragments at tier 0's resolution (`04d` §2.1).
         let load: SplatLoad = [(150_000.0, 3.0e6); 5];
         for (t, &(s, _, os, _, _)) in SPATIAL_TIERS.iter().enumerate() {
             let extra = g.predict(t, &tris, 1.0, 1.0, &load) - g.predict(t, &tris, 1.0, 1.0, &none);
-            let want = 150_000.0 * NS_PER_SPLAT + 3.0e6 * ((s * os) as f64).powi(2) * NS_PER_SPLAT_FRAGMENT;
-            assert!((extra - want).abs() < 1e-6 * want, "tier {t}: {extra} vs {want}");
+            let want = 150_000.0 * NS_PER_SPLAT
+                + 3.0e6 * ((s * os) as f64).powi(2) * NS_PER_SPLAT_FRAGMENT;
+            assert!(
+                (extra - want).abs() < 1e-6 * want,
+                "tier {t}: {extra} vs {want}"
+            );
         }
-        // A heavy cloud pushes the choice down before anything is recorded (`04d` §2.2): its cut at
-        // each tier's budget, what the tier-0 cut alone would cost taking 70 % of the target.
         let px = 1920.0 * 1080.0;
         let light = g.choose(&[50_000; 5], px, 1.0, &none, &[0.0; 5], false);
         let n0 = 0.7 * g.target_ns / NS_PER_SPLAT;

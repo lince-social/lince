@@ -67,8 +67,14 @@ mod tests {
         let first = w.peek(a).expect("the Area's columns");
         assert_eq!(&*first, &[Arc::<str>::from("schema:r_S:f_a")]);
         Columns::set(&mut w, 7, vec!["schema:r_S:f_a".into()]);
-        assert!(Rc::ptr_eq(&first, &w.peek(a).expect("the Area's columns")), "equal bindings: the same value");
+        assert!(
+            Rc::ptr_eq(&first, &w.peek(a).expect("the Area's columns")),
+            "equal bindings: the same value"
+        );
         let b = Columns::of(&mut w, 8);
-        assert!(w.peek(b).is_some_and(|c| c.is_empty()), "another Area has its own");
+        assert!(
+            w.peek(b).is_some_and(|c| c.is_empty()),
+            "another Area has its own"
+        );
     }
 }

@@ -11,7 +11,10 @@ use lince_compositor::*;
 use wayland_client::protocol::wl_surface;
 
 fn config() -> Config {
-    Config { content_timing: true, ..Config::default() }
+    Config {
+        content_timing: true,
+        ..Config::default()
+    }
 }
 
 fn window(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId) {
@@ -19,7 +22,10 @@ fn window(h: &mut Harness, c: &mut Client) -> (wl_surface::WlSurface, SurfaceId)
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     std::mem::forget((xdg, tl));
@@ -53,10 +59,21 @@ fn target_times_and_barriers_travel_with_their_commit() {
     let mut h = Harness::with_config(config());
     let mut c = h.client(ClientCaps::none());
     let (surface, id) = window(&mut h, &mut c);
-    let timer = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
-    let fifo = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&surface, &c.qh, ());
+    let timer = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
+    let fifo = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&surface, &c.qh, ());
 
-    // A frame for a given time, in FIFO order.
     let b = c.shm_buffer(64, 64, 0xff00_ff00, 1);
     timer.set_timestamp(0, 1234, 500_000_000);
     fifo.set_barrier();
@@ -68,18 +85,37 @@ fn target_times_and_barriers_travel_with_their_commit() {
     assert_eq!(sc.target_time, Some(Duration::new(1234, 500_000_000)));
     assert!(sc.fifo_barrier && sc.fifo_wait);
 
-    // The next commit carries nothing it did not set.
     surface.damage(0, 0, 4, 4);
     surface.commit();
     h.roundtrip(&mut [&mut c]);
     let sc = commit_of(&h.take(), id).expect("commit");
-    assert_eq!((sc.target_time, sc.fifo_barrier, sc.fifo_wait), (None, false, false));
+    assert_eq!(
+        (sc.target_time, sc.fifo_barrier, sc.fifo_wait),
+        (None, false, false)
+    );
 
-    // A synchronised subsurface committing twice before its parent: the newer time, both barriers.
     let child = c.surface();
-    let _sub = c.state.g.subcompositor.as_ref().expect("subcompositor").get_subsurface(&child, &surface, &c.qh, ());
-    let ctimer = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&child, &c.qh, ());
-    let cfifo = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&child, &c.qh, ());
+    let _sub = c
+        .state
+        .g
+        .subcompositor
+        .as_ref()
+        .expect("subcompositor")
+        .get_subsurface(&child, &surface, &c.qh, ());
+    let ctimer = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&child, &c.qh, ());
+    let cfifo = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&child, &c.qh, ());
     let cb = c.shm_buffer(8, 8, 0xffff_0000, 2);
     ctimer.set_timestamp(0, 10, 0);
     cfifo.set_barrier();
@@ -107,44 +143,95 @@ fn target_times_and_barriers_travel_with_their_commit() {
 fn the_timing_rules_are_enforced() {
     let mut h = Harness::with_config(config());
 
-    // Two timestamps for one commit.
     let mut c = h.client(ClientCaps::none());
     let (surface, _) = window(&mut h, &mut c);
-    let timer = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
+    let timer = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
     timer.set_timestamp(0, 1, 0);
     timer.set_timestamp(0, 2, 0);
-    assert_eq!(protocol_error(&mut h, &mut c), ("wp_commit_timer_v1".to_string(), 1));
+    assert_eq!(
+        protocol_error(&mut h, &mut c),
+        ("wp_commit_timer_v1".to_string(), 1)
+    );
 
-    // Nanoseconds out of range.
     let mut c = h.client(ClientCaps::none());
     let (surface, _) = window(&mut h, &mut c);
-    let timer = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
+    let timer = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
     timer.set_timestamp(0, 1, 1_000_000_000);
-    assert_eq!(protocol_error(&mut h, &mut c), ("wp_commit_timer_v1".to_string(), 0));
+    assert_eq!(
+        protocol_error(&mut h, &mut c),
+        ("wp_commit_timer_v1".to_string(), 0)
+    );
 
-    // A second timer for one surface.
     let mut c = h.client(ClientCaps::none());
     let (surface, _) = window(&mut h, &mut c);
-    let _a = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
-    let _b = c.state.g.commit_timing.as_ref().expect("commit timing").get_timer(&surface, &c.qh, ());
-    assert_eq!(protocol_error(&mut h, &mut c), ("wp_commit_timing_manager_v1".to_string(), 0));
+    let _a = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
+    let _b = c
+        .state
+        .g
+        .commit_timing
+        .as_ref()
+        .expect("commit timing")
+        .get_timer(&surface, &c.qh, ());
+    assert_eq!(
+        protocol_error(&mut h, &mut c),
+        ("wp_commit_timing_manager_v1".to_string(), 0)
+    );
 
-    // A second FIFO object for one surface.
     let mut c = h.client(ClientCaps::none());
     let (surface, _) = window(&mut h, &mut c);
-    let _a = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&surface, &c.qh, ());
-    let _b = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&surface, &c.qh, ());
-    assert_eq!(protocol_error(&mut h, &mut c), ("wp_fifo_manager_v1".to_string(), 0));
+    let _a = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&surface, &c.qh, ());
+    let _b = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&surface, &c.qh, ());
+    assert_eq!(
+        protocol_error(&mut h, &mut c),
+        ("wp_fifo_manager_v1".to_string(), 0)
+    );
 
-    // A FIFO request after the surface is gone.
     let mut c = h.client(ClientCaps::none());
     let s = c.surface();
-    let fifo = c.state.g.fifo.as_ref().expect("fifo").get_fifo(&s, &c.qh, ());
+    let fifo = c
+        .state
+        .g
+        .fifo
+        .as_ref()
+        .expect("fifo")
+        .get_fifo(&s, &c.qh, ());
     s.destroy();
     fifo.set_barrier();
-    assert_eq!(protocol_error(&mut h, &mut c), ("wp_fifo_v1".to_string(), 0));
+    assert_eq!(
+        protocol_error(&mut h, &mut c),
+        ("wp_fifo_v1".to_string(), 0)
+    );
 
-    // Without the Stage's support neither global is offered.
     let mut h2 = Harness::new();
     let c2 = h2.client(ClientCaps::none());
     assert!(c2.state.g.commit_timing.is_none() && c2.state.g.fifo.is_none());

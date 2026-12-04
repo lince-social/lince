@@ -31,16 +31,16 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_scene::{Content, InstanceSpec, Pid, SceneOp, Spatial, Text, Value};
 use lince_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
 use lince_sands::media::{self, ImageDef, LinkDef};
 use lince_sands::sand::{self, SandDef};
 use lince_sands::{Kind, Sands};
+use lince_scene::{Content, InstanceSpec, Pid, SceneOp, Spatial, Text, Value};
 use lince_workspace::model::StoreGroup;
 
 use crate::adding::{NewItem, Request, World3d};
 use crate::saving::Settings;
-use crate::store::{Entry, ComponentKinds};
+use crate::store::{ComponentKinds, Entry};
 
 /// The saved scene's kinds of the Sands (`Content::Native`). The first three are one component with
 /// different starting settings.
@@ -55,17 +55,60 @@ pub const SEEDED: &str = "sands.seeded";
 
 /// The store's entries of the Sands.
 pub const ENTRIES: [Entry; 6] = [
-    Entry { kind: SQUARE, name: "Square", description: "Empty space, or a button that sends its event.", size: sand::SQUARE_SIZE, group: StoreGroup::Sands },
-    Entry { kind: TEXT, name: "Plain text", description: "Text to read.", size: sand::TEXT_SAND_SIZE, group: StoreGroup::Sands },
-    Entry { kind: EDITABLE, name: "Editable text", description: "Text you can type into, up to 4096 characters.", size: sand::TEXT_SAND_SIZE, group: StoreGroup::Sands },
-    Entry { kind: IMAGE, name: "Image Sand", description: "A PNG, JPEG, GIF or WebP picture. Display only; no Record is created.", size: media::IMAGE_SIZE, group: StoreGroup::Sands },
-    Entry { kind: LINK, name: "Link Sand", description: "A web address that opens in your browser.", size: media::LINK_SIZE, group: StoreGroup::Sands },
-    // The old store's Overview Sand: one button that opens Overview.
-    Entry { kind: OVERVIEW, name: "Overview", description: "Open the workspace and window overview.", size: lince_sands::overview::SIZE, group: StoreGroup::Sands },
+    Entry {
+        kind: SQUARE,
+        name: "Square",
+        description: "Empty space, or a button that sends its event.",
+        size: sand::SQUARE_SIZE,
+        group: StoreGroup::Sands,
+    },
+    Entry {
+        kind: TEXT,
+        name: "Plain text",
+        description: "Text to read.",
+        size: sand::TEXT_SAND_SIZE,
+        group: StoreGroup::Sands,
+    },
+    Entry {
+        kind: EDITABLE,
+        name: "Editable text",
+        description: "Text you can type into, up to 4096 characters.",
+        size: sand::TEXT_SAND_SIZE,
+        group: StoreGroup::Sands,
+    },
+    Entry {
+        kind: IMAGE,
+        name: "Image Sand",
+        description: "A PNG, JPEG, GIF or WebP picture. Display only; no Record is created.",
+        size: media::IMAGE_SIZE,
+        group: StoreGroup::Sands,
+    },
+    Entry {
+        kind: LINK,
+        name: "Link Sand",
+        description: "A web address that opens in your browser.",
+        size: media::LINK_SIZE,
+        group: StoreGroup::Sands,
+    },
+    Entry {
+        kind: OVERVIEW,
+        name: "Overview",
+        description: "Open the workspace and window overview.",
+        size: lince_sands::overview::SIZE,
+        group: StoreGroup::Sands,
+    },
 ];
 
 /// The Sands on the component seam.
-pub const COMPONENTS: ComponentKinds = ComponentKinds { is_kind, is_default, declare, forget, starting: starting_settings, seeded: SEEDED, seed_ops };
+pub const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind,
+    is_default,
+    declare,
+    forget,
+    starting: starting_settings,
+    seeded: SEEDED,
+    seed_ops,
+};
 
 /// The settings of the Sands' items.
 pub mod key {
@@ -94,7 +137,8 @@ const MAX_MODEL_BYTES: u64 = 64 << 20;
 /// The size of a model's card, and the scale a dropped model starts at (units a metre).
 const MODEL_SIZE: [f32; 2] = [100.0, 100.0];
 const MODEL_SCALE: f32 = 100.0;
-const EMBEDDED: &str = "This glTF names files beside it. Drop a GLB, or a glTF with its resources embedded.";
+const EMBEDDED: &str =
+    "This glTF names files beside it. Drop a GLB, or a glTF with its resources embedded.";
 
 pub fn is_kind(kind: &str) -> bool {
     matches!(kind, SQUARE | TEXT | EDITABLE | IMAGE | LINK | OVERVIEW)
@@ -140,19 +184,32 @@ impl std::fmt::Debug for Installed {
 /// the chooser's choice places of theirs, and a Link Sand's "Open in browser". `assets`: the data
 /// directory's asset folder (`world3d::assets_dir`), for a dropped 3D model.
 pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
-    let installed = Rc::new(Installed { sands: Sands::install(w), read: RefCell::default(), dropped_at: Cell::new(None), assets });
+    let installed = Rc::new(Installed {
+        sands: Sands::install(w),
+        read: RefCell::default(),
+        dropped_at: Cell::new(None),
+        assets,
+    });
     w.set_ext(installed.clone());
-    // The chooser offers a dropped 3D model: `place_dropped` places it.
     w.set_ext(Rc::new(lince_component_hosts::DroppedModels));
     let preview = installed.sands.clone();
-    w.set_ext(Rc::new(lince_component_hosts::DroppedSands(Rc::new(move |w: &mut World, parent: NodeIdx, source: &str, name: &str| preview.drop_preview(w, parent, source, name)))));
-    // A Sand's own settings and its text page, hosted by the workspace components' Item controls for
-    // the selected element (nothing for an element that is no Sand).
+    w.set_ext(Rc::new(lince_component_hosts::DroppedSands(Rc::new(
+        move |w: &mut World, parent: NodeIdx, source: &str, name: &str| {
+            preview.drop_preview(w, parent, source, name)
+        },
+    ))));
     let squares = installed.sands.squares().clone();
-    w.set_ext(Rc::new(lince_component_hosts::SandSettings(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_sands::settings::panel(w, parent, &squares, item)))));
-    // Its text page alone, for the edit panel's "Edit text in …".
+    w.set_ext(Rc::new(lince_component_hosts::SandSettings(Rc::new(
+        move |w: &mut World, parent: NodeIdx, item: ItemId| {
+            lince_sands::settings::panel(w, parent, &squares, item)
+        },
+    ))));
     let squares = installed.sands.squares().clone();
-    w.set_ext(Rc::new(lince_component_hosts::SandText(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_sands::settings::text_page(w, parent, &squares, item)))));
+    w.set_ext(Rc::new(lince_component_hosts::SandText(Rc::new(
+        move |w: &mut World, parent: NodeIdx, item: ItemId| {
+            lince_sands::settings::text_page(w, parent, &squares, item)
+        },
+    ))));
     let root = w.rt.root();
     let place = w.rt.event_name(drop::PLACE_DROPPED);
     let open = w.rt.event_name(media::OPEN_IN_BROWSER);
@@ -190,41 +247,101 @@ pub fn take_outside_drop(w: &mut World) -> Option<[f64; 2]> {
 /// world, or at the centre of the view: what dropped text, a text file or a kept address becomes
 /// (the file components' ED8).
 pub fn text_sand(w: &mut World, text: &str, at: Option<[f64; 2]>) {
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(EDITABLE) }, [0.0, 0.0], sand::DROPPED_TEXT_SIZE, "Text");
-    crate::store::add_at(w, vec![NewItem { placement, area: None, settings: sand_settings(&SandDef::editable_text(text)) }], at);
+    let placement = crate::adding::new_placement(
+        Content::Native {
+            kind: Text::from(EDITABLE),
+        },
+        [0.0, 0.0],
+        sand::DROPPED_TEXT_SIZE,
+        "Text",
+    );
+    crate::store::add_at(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings: sand_settings(&SandDef::editable_text(text)),
+        }],
+        at,
+    );
 }
 
 /// The last part of an address's path, to show as a picture's name.
 fn name_of_url(url: &str) -> &str {
     let path = url.split(['?', '#']).next().unwrap_or(url);
-    path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(url)
+    path.rsplit('/')
+        .find(|part| !part.is_empty())
+        .unwrap_or(url)
 }
 
 /// The Sands' share of the chooser's choice (the file components place the rest): a picture — a
 /// granted file's or an address's — as an Image Sand, an address as a Link Sand; where it was
 /// dropped, as one user action.
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
-    if let (Dropped::File { place, name }, Choice::Show(Shape::Model)) = (&choice.what, choice.choice) {
+    if let (Dropped::File { place, name }, Choice::Show(Shape::Model)) =
+        (&choice.what, choice.choice)
+    {
         if !place.is_empty() {
             place_model(w, place, name, choice.at);
         }
         return;
     }
     let (kind, size, title, settings) = match (&choice.what, choice.choice) {
-        (Dropped::File { place, name }, Choice::Show(Shape::Image)) if !place.is_empty() => (IMAGE, media::IMAGE_SIZE, &**name, image_settings(&ImageDef { source: place.clone(), name: name.clone() })),
-        (Dropped::Link(url), Choice::Show(Shape::Image)) => (IMAGE, media::IMAGE_SIZE, name_of_url(url), image_settings(&ImageDef { source: url.clone(), name: Arc::from(name_of_url(url)) })),
-        (Dropped::Link(url), Choice::Link) => (LINK, media::LINK_SIZE, media::LINK_TITLE, link_settings(&LinkDef { url: url.clone() })),
+        (Dropped::File { place, name }, Choice::Show(Shape::Image)) if !place.is_empty() => (
+            IMAGE,
+            media::IMAGE_SIZE,
+            &**name,
+            image_settings(&ImageDef {
+                source: place.clone(),
+                name: name.clone(),
+            }),
+        ),
+        (Dropped::Link(url), Choice::Show(Shape::Image)) => (
+            IMAGE,
+            media::IMAGE_SIZE,
+            name_of_url(url),
+            image_settings(&ImageDef {
+                source: url.clone(),
+                name: Arc::from(name_of_url(url)),
+            }),
+        ),
+        (Dropped::Link(url), Choice::Link) => (
+            LINK,
+            media::LINK_SIZE,
+            media::LINK_TITLE,
+            link_settings(&LinkDef { url: url.clone() }),
+        ),
         _ => return,
     };
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(kind) }, [0.0, 0.0], size, title);
-    crate::store::add_at(w, vec![NewItem { placement, area: None, settings }], choice.at);
+    let placement = crate::adding::new_placement(
+        Content::Native {
+            kind: Text::from(kind),
+        },
+        [0.0, 0.0],
+        size,
+        title,
+    );
+    crate::store::add_at(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings,
+        }],
+        choice.at,
+    );
 }
 
 /// A dropped 3D model (M34): its file read through its grant, written into the asset folder on a
 /// worker, then placed where it was dropped.
 pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: Option<[f64; 2]>) {
-    let Some(i) = w.ext::<Installed>() else { return };
-    let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
+    let extension = name
+        .rsplit_once('.')
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
     if !matches!(extension.as_str(), "glb" | "gltf" | "gcloud") {
         return;
     }
@@ -239,15 +356,30 @@ pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: 
             done.set(true);
             let (assets, name, extension) = (i.assets.clone(), name.clone(), extension.clone());
             w.untrack(move |w| {
-                // The answer is taken: Content keeps the bytes no longer.
                 w.cancel_fetch(fetch);
                 match got {
                     Ok(bytes) => {
                         let kind = extension.clone();
-                        w.job(move || store_model(&assets, &bytes, &kind).map(|asset| (asset, (kind != "gcloud").then(|| crate::model_picture::footprint(&bytes, MODEL_SCALE)).flatten())), move |w, stored| match stored {
-                            Ok((asset, size)) => add_model(w, &asset, &extension, &name, at, true, size),
-                            Err(why) => w.notices.push(Arc::from(why)),
-                        });
+                        w.job(
+                            move || {
+                                store_model(&assets, &bytes, &kind).map(|asset| {
+                                    (
+                                        asset,
+                                        (kind != "gcloud")
+                                            .then(|| {
+                                                crate::model_picture::footprint(&bytes, MODEL_SCALE)
+                                            })
+                                            .flatten(),
+                                    )
+                                })
+                            },
+                            move |w, stored| match stored {
+                                Ok((asset, size)) => {
+                                    add_model(w, &asset, &extension, &name, at, true, size)
+                                }
+                                Err(why) => w.notices.push(Arc::from(why)),
+                            },
+                        );
                     }
                     Err(why) => w.notices.push(why),
                 }
@@ -263,8 +395,19 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     match extension {
         "glb" if !bytes.starts_with(b"glTF") => return Err("This file is not a GLB model.".into()),
         "gltf" => {
-            let json: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| "This file is not a glTF model.".to_string())?;
-            let beside = |list: &str| json.get(list).and_then(serde_json::Value::as_array).is_some_and(|l| l.iter().any(|e| e.get("uri").and_then(serde_json::Value::as_str).is_some_and(|uri| !uri.starts_with("data:"))));
+            let json: serde_json::Value = serde_json::from_slice(bytes)
+                .map_err(|_| "This file is not a glTF model.".to_string())?;
+            let beside = |list: &str| {
+                json.get(list)
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|l| {
+                        l.iter().any(|e| {
+                            e.get("uri")
+                                .and_then(serde_json::Value::as_str)
+                                .is_some_and(|uri| !uri.starts_with("data:"))
+                        })
+                    })
+            };
             if beside("buffers") || beside("images") {
                 return Err(EMBEDDED.into());
             }
@@ -274,7 +417,6 @@ fn store_model(assets: &std::path::Path, bytes: &[u8], extension: &str) -> Resul
     let id = format!("{:032x}", Pid::generate().0);
     let dir = assets.join(&id);
     let written = std::fs::create_dir_all(&dir).and_then(|()| {
-        // Whole or not at all: the importer never sees half a file.
         let part = dir.join("source.part");
         std::fs::write(&part, bytes)?;
         std::fs::rename(&part, dir.join(format!("source.{extension}")))
@@ -295,44 +437,99 @@ pub(crate) fn assets(w: &World) -> Option<std::path::PathBuf> {
 
 /// A GLB model the program carries (the Showoff's sculpture): written into the asset folder on a
 /// worker, then placed at `at` of the canvas's world as a dropped one is, without a word.
-pub(crate) fn place_model_bytes(w: &mut World, bytes: &'static [u8], name: &'static str, at: [f64; 2]) {
-    let Some(i) = w.ext::<Installed>() else { return };
+pub(crate) fn place_model_bytes(
+    w: &mut World,
+    bytes: &'static [u8],
+    name: &'static str,
+    at: [f64; 2],
+) {
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     let assets = i.assets.clone();
-    w.job(move || store_model(&assets, bytes, "glb").map(|asset| (asset, crate::model_picture::footprint(bytes, MODEL_SCALE))), move |w, stored| match stored {
-        Ok((asset, size)) => add_model(w, &asset, "glb", name, Some(at), false, size),
-        Err(why) => w.notices.push(Arc::from(why)),
-    });
+    w.job(
+        move || {
+            store_model(&assets, bytes, "glb")
+                .map(|asset| (asset, crate::model_picture::footprint(bytes, MODEL_SCALE)))
+        },
+        move |w, stored| match stored {
+            Ok((asset, size)) => add_model(w, &asset, "glb", name, Some(at), false, size),
+            Err(why) => w.notices.push(Arc::from(why)),
+        },
+    );
 }
 
 /// Adds the model of asset `asset` at `at` of the canvas's world (the centre of the view without
 /// one), as one user action: the placement and its 3D record in one batch. `say`: a flat
 /// workspace says where it shows. `size`: the model seen from above at its scale
 /// (`model_picture::footprint`), its element's size; the card's without one.
-fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option<[f64; 2]>, say: bool, size: Option<[f32; 2]>) {
-    let Some(p) = w.ext::<crate::store::Placing>() else { return };
+fn add_model(
+    w: &mut World,
+    asset: &str,
+    extension: &str,
+    name: &str,
+    at: Option<[f64; 2]>,
+    say: bool,
+    size: Option<[f32; 2]>,
+) {
+    let Some(p) = w.ext::<crate::store::Placing>() else {
+        return;
+    };
     let Some(adder) = p.adder.clone() else { return };
     let source = Text::from(asset);
-    let content = if extension == "gcloud" { Content::Splat { source } } else { Content::Model { source } };
-    let placement = crate::adding::new_placement(content, [0.0, 0.0], size.filter(|s| s.iter().all(|v| v.is_finite() && *v >= 1.0)).unwrap_or(MODEL_SIZE), name);
-    let kept = NewItem { placement: placement.clone(), area: None, settings: Vec::new() };
-    let record = (placement.pid, Spatial::Instance(InstanceSpec { scale: MODEL_SCALE, budget: None }));
-    let sent = adder.send_at(at, Request {
-        items: vec![NewItem { placement, area: None, settings: Vec::new() }],
-        groups: Vec::new(),
-        world: World3d { materials: Vec::new(), records: vec![record] },
-        view: p.view,
-        poster: w.poster(),
-        // The Stage draws it in 3D; a flat canvas shows its picture from above (`model_picture`).
-        done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
-            if let Some(item) = ids.first().copied().flatten() {
-                crate::store::declare(w, item, &kept);
-            }
+    let content = if extension == "gcloud" {
+        Content::Splat { source }
+    } else {
+        Content::Model { source }
+    };
+    let placement = crate::adding::new_placement(
+        content,
+        [0.0, 0.0],
+        size.filter(|s| s.iter().all(|v| v.is_finite() && *v >= 1.0))
+            .unwrap_or(MODEL_SIZE),
+        name,
+    );
+    let kept = NewItem {
+        placement: placement.clone(),
+        area: None,
+        settings: Vec::new(),
+    };
+    let record = (
+        placement.pid,
+        Spatial::Instance(InstanceSpec {
+            scale: MODEL_SCALE,
+            budget: None,
         }),
-    });
-    // In a flat workspace the model is its card until the workspace is turned to 3D.
-    let spatial = w.peek(p.workspace.model().spatial).is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));
+    );
+    let sent = adder.send_at(
+        at,
+        Request {
+            items: vec![NewItem {
+                placement,
+                area: None,
+                settings: Vec::new(),
+            }],
+            groups: Vec::new(),
+            world: World3d {
+                materials: Vec::new(),
+                records: vec![record],
+            },
+            view: p.view,
+            poster: w.poster(),
+            done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+                if let Some(item) = ids.first().copied().flatten() {
+                    crate::store::declare(w, item, &kept);
+                }
+            }),
+        },
+    );
+    let spatial = w
+        .peek(p.workspace.model().spatial)
+        .is_some_and(|shown| shown.get(&p.canvas.get()).copied().unwrap_or(false));
     if sent && !spatial && say {
-        w.notices.push(Arc::from("The 3D model is placed. It shows when this workspace is in 3D."));
+        w.notices.push(Arc::from(
+            "The 3D model is placed. It shows when this workspace is in 3D.",
+        ));
     }
 }
 
@@ -342,9 +539,14 @@ fn add_model(w: &mut World, asset: &str, extension: &str, name: &str, at: Option
 fn open_in_browser(url: &str) -> Result<(), String> {
     let url = media::web_url(url).map_err(str::to_string)?;
     let mut command = std::process::Command::new("xdg-open");
-    command.arg(&*url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    command
+        .arg(&*url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
     lince_stage::gpu::driver_env::remove_from(&mut command);
-    let mut child = crate::launch::at_base(|| command.spawn()).map_err(|e| format!("the browser could not be started ({e})"))?;
+    let mut child = crate::launch::at_base(|| command.spawn())
+        .map_err(|e| format!("the browser could not be started ({e})"))?;
     std::thread::Builder::new()
         .name("open-link".into())
         .spawn(move || {
@@ -355,7 +557,16 @@ fn open_in_browser(url: &str) -> Result<(), String> {
 }
 
 fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
-    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
+    settings
+        .iter()
+        .find(|(k, _)| &**k == key)
+        .and_then(|(_, v)| {
+            if let Value::Text(t) = v {
+                Some(&**t)
+            } else {
+                None
+            }
+        })
 }
 
 /// A Sand from its saved settings (S26); `kind`: the store kind, whose starting areas a Sand
@@ -371,7 +582,16 @@ pub fn sand_def(kind: &str, settings: &[(Text, Value)]) -> SandDef {
             _ => Vec::new(),
         },
     };
-    SandDef { name: name(key::NAME), event: name(key::EVENT), toggles: name(key::TOGGLES), hover: settings.iter().any(|(k, v)| &**k == key::HOVER && matches!(v, Value::Bool(true))), areas }.cleaned()
+    SandDef {
+        name: name(key::NAME),
+        event: name(key::EVENT),
+        toggles: name(key::TOGGLES),
+        hover: settings
+            .iter()
+            .any(|(k, v)| &**k == key::HOVER && matches!(v, Value::Bool(true))),
+        areas,
+    }
+    .cleaned()
 }
 
 /// The settings that save a Sand (S26).
@@ -379,26 +599,52 @@ pub fn sand_settings(d: &SandDef) -> Settings {
     vec![
         (Text::from(key::NAME), Value::Text(Text::from(&*d.name))),
         (Text::from(key::EVENT), Value::Text(Text::from(&*d.event))),
-        (Text::from(key::TOGGLES), Value::Text(Text::from(&*d.toggles))),
+        (
+            Text::from(key::TOGGLES),
+            Value::Text(Text::from(&*d.toggles)),
+        ),
         (Text::from(key::HOVER), Value::Bool(d.hover)),
-        (Text::from(key::AREAS), Value::Text(Text::from(sand::areas_json(&d.areas).as_str()))),
+        (
+            Text::from(key::AREAS),
+            Value::Text(Text::from(sand::areas_json(&d.areas).as_str())),
+        ),
     ]
 }
 
 /// An Image Sand from its saved settings (M8): a source over its limit is none.
 pub fn image_def(settings: &[(Text, Value)]) -> ImageDef {
-    let source = text(settings, key::IMAGE_SOURCE).filter(|s| s.len() <= MAX_SOURCE_BYTES && !s.contains('\0')).unwrap_or("");
-    let name = text(settings, key::IMAGE_NAME).filter(|n| n.len() <= MAX_NAME_BYTES).unwrap_or("");
-    ImageDef { source: Arc::from(source), name: Arc::from(name) }
+    let source = text(settings, key::IMAGE_SOURCE)
+        .filter(|s| s.len() <= MAX_SOURCE_BYTES && !s.contains('\0'))
+        .unwrap_or("");
+    let name = text(settings, key::IMAGE_NAME)
+        .filter(|n| n.len() <= MAX_NAME_BYTES)
+        .unwrap_or("");
+    ImageDef {
+        source: Arc::from(source),
+        name: Arc::from(name),
+    }
 }
 
 pub fn image_settings(d: &ImageDef) -> Settings {
-    vec![(Text::from(key::IMAGE_SOURCE), Value::Text(Text::from(&*d.source))), (Text::from(key::IMAGE_NAME), Value::Text(Text::from(&*d.name)))]
+    vec![
+        (
+            Text::from(key::IMAGE_SOURCE),
+            Value::Text(Text::from(&*d.source)),
+        ),
+        (
+            Text::from(key::IMAGE_NAME),
+            Value::Text(Text::from(&*d.name)),
+        ),
+    ]
 }
 
 /// A Link Sand from its saved settings (M25): an address that is not one is none.
 pub fn link_def(settings: &[(Text, Value)]) -> LinkDef {
-    LinkDef { url: text(settings, key::LINK_URL).and_then(|u| media::web_url(u).ok()).unwrap_or_default() }
+    LinkDef {
+        url: text(settings, key::LINK_URL)
+            .and_then(|u| media::web_url(u).ok())
+            .unwrap_or_default(),
+    }
 }
 
 pub fn link_settings(d: &LinkDef) -> Settings {
@@ -417,8 +663,18 @@ fn settings_of(kind: &Kind) -> Settings {
 /// Declares item `item` of a Sand's kind, the placement `pid` with `settings`: its builder from
 /// its kind and settings, its settings watched for saving; false for another kind (or before the
 /// Sands are installed).
-pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
-    let Some(i) = w.ext::<Installed>() else { return false };
+pub fn declare(
+    w: &mut World,
+    item: ItemId,
+    kind: &str,
+    title: &str,
+    settings: &[(Text, Value)],
+    pid: Pid,
+    _ws: u8,
+) -> bool {
+    let Some(i) = w.ext::<Installed>() else {
+        return false;
+    };
     let declared = match kind {
         SQUARE | TEXT | EDITABLE => Kind::Sand(sand_def(kind, settings)),
         IMAGE => Kind::Image(image_def(settings)),
@@ -426,7 +682,6 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         OVERVIEW => Kind::Overview,
         _ => return false,
     };
-    // Its kept state is made now, so a Square hears what toggles it before it is ever built.
     let builder = i.sands.declare(w, item, declared.clone());
     let (installed, kept) = (i.clone(), declared);
     crate::saving::watch(
@@ -441,7 +696,12 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             {
                 return made.clone();
             }
-            let made = settings_of(&installed.sands.settings(w, item).unwrap_or_else(|| kept.clone()));
+            let made = settings_of(
+                &installed
+                    .sands
+                    .settings(w, item)
+                    .unwrap_or_else(|| kept.clone()),
+            );
             if let Some(v) = version {
                 installed.read.borrow_mut().insert(item, (v, made.clone()));
             }
@@ -454,7 +714,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
 
 /// Items removed: what the Sands kept for them goes.
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(i) = w.ext::<Installed>() else {
+        return;
+    };
     for &item in items {
         i.sands.close(w, item);
         i.read.borrow_mut().remove(&item);
@@ -473,15 +735,33 @@ mod tests {
             event: "asked".into(),
             toggles: "answer".into(),
             hover: true,
-            areas: vec![TextArea::new(false, "Read \"me\""), TextArea { wrap: false, overflow: TextOverflow::Grow, ..TextArea::placed(true) }],
+            areas: vec![
+                TextArea::new(false, "Read \"me\""),
+                TextArea {
+                    wrap: false,
+                    overflow: TextOverflow::Grow,
+                    ..TextArea::placed(true)
+                },
+            ],
         };
         assert_eq!(sand_def(SQUARE, &sand_settings(&d)), d, "S26");
-        // A new Sand of each store kind: a Square nothing, a text Sand its one area.
-        assert_eq!(sand_def(SQUARE, &starting_settings(SQUARE)), SandDef::square());
-        assert_eq!(sand_def(TEXT, &starting_settings(TEXT)), SandDef::plain_text());
-        assert_eq!(sand_def(EDITABLE, &[]), SandDef::editable_text(""), "no saved areas: the kind's own");
-        // Unreadable areas are none; a name with a control character is none.
-        let bad = [(Text::from(key::AREAS), Value::Text(Text::from("not json"))), (Text::from(key::NAME), Value::Text(Text::from("a\nb")))];
+        assert_eq!(
+            sand_def(SQUARE, &starting_settings(SQUARE)),
+            SandDef::square()
+        );
+        assert_eq!(
+            sand_def(TEXT, &starting_settings(TEXT)),
+            SandDef::plain_text()
+        );
+        assert_eq!(
+            sand_def(EDITABLE, &[]),
+            SandDef::editable_text(""),
+            "no saved areas: the kind's own"
+        );
+        let bad = [
+            (Text::from(key::AREAS), Value::Text(Text::from("not json"))),
+            (Text::from(key::NAME), Value::Text(Text::from("a\nb"))),
+        ];
         assert_eq!(sand_def(TEXT, &bad), SandDef::square());
         assert!(is_kind(SQUARE) && is_kind(LINK) && !is_kind("editor") && !is_default(SQUARE));
         assert!(ENTRIES.iter().all(|e| is_kind(e.kind)));
@@ -489,25 +769,54 @@ mod tests {
 
     #[test]
     fn a_picture_and_a_link_come_back() {
-        let image = ImageDef { source: "file:0123456789abcdef0123456789abcdef".into(), name: "cat.png".into() };
+        let image = ImageDef {
+            source: "file:0123456789abcdef0123456789abcdef".into(),
+            name: "cat.png".into(),
+        };
         assert_eq!(image_def(&image_settings(&image)), image, "M8");
         assert_eq!(image_def(&[]), ImageDef::default());
-        let link = LinkDef { url: "https://example.org/a".into() };
+        let link = LinkDef {
+            url: "https://example.org/a".into(),
+        };
         assert_eq!(link_def(&link_settings(&link)), link, "M25");
-        assert_eq!(link_def(&[(Text::from(key::LINK_URL), Value::Text(Text::from("ftp://example.org")))]), LinkDef::default());
-        assert_eq!((name_of_url("https://example.org/a/cat.png?x=1"), name_of_url("https://example.org/")), ("cat.png", "example.org"));
-        assert!(open_in_browser("file:///etc/passwd").is_err(), "only a web address opens");
+        assert_eq!(
+            link_def(&[(
+                Text::from(key::LINK_URL),
+                Value::Text(Text::from("ftp://example.org"))
+            )]),
+            LinkDef::default()
+        );
+        assert_eq!(
+            (
+                name_of_url("https://example.org/a/cat.png?x=1"),
+                name_of_url("https://example.org/")
+            ),
+            ("cat.png", "example.org")
+        );
+        assert!(
+            open_in_browser("file:///etc/passwd").is_err(),
+            "only a web address opens"
+        );
     }
 
     #[test]
     fn a_dropped_model_is_checked_and_written_under_a_new_id() {
         let dir = std::env::temp_dir().join(format!("lince-sands-{:032x}", Pid::generate().0));
-        assert_eq!(store_model(&dir, b"not a model", "glb"), Err("This file is not a GLB model.".into()));
-        assert_eq!(store_model(&dir, br#"{"buffers":[{"uri":"mesh.bin"}]}"#, "gltf"), Err(EMBEDDED.into()));
+        assert_eq!(
+            store_model(&dir, b"not a model", "glb"),
+            Err("This file is not a GLB model.".into())
+        );
+        assert_eq!(
+            store_model(&dir, br#"{"buffers":[{"uri":"mesh.bin"}]}"#, "gltf"),
+            Err(EMBEDDED.into())
+        );
         assert!(store_model(&dir, b"{", "gltf").is_err());
         let id = store_model(&dir, br#"{"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AA=="}]}"#, "gltf").expect("an embedded glTF");
         assert_eq!(id.len(), 32);
-        assert!(dir.join(&id).join("source.gltf").is_file() && !dir.join(&id).join("source.part").exists());
+        assert!(
+            dir.join(&id).join("source.gltf").is_file()
+                && !dir.join(&id).join("source.part").exists()
+        );
         let glb = store_model(&dir, b"glTF\x02\0\0\0", "glb").expect("a GLB");
         assert!(glb != id && dir.join(&glb).join("source.glb").is_file());
         let _ = std::fs::remove_dir_all(&dir);

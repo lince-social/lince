@@ -7,7 +7,7 @@
 //! countdowns are text, once a second.
 
 use super::entries::{Band, Entry};
-use super::geometry::{local_phase, Cursor, Geometry, Mode};
+use super::geometry::{Cursor, Geometry, Mode, local_phase};
 use crate::civil::{self, DAY, MINUTE, SECOND};
 use crate::draw::polyline;
 use lince_content::style::rgba;
@@ -45,7 +45,14 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Look {
-        Look { face: rgba(246, 247, 250, 245), track: rgba(120, 128, 140, 255), events: rgba(14, 100, 86, 255), present: rgba(200, 64, 48, 255), secondary: rgba(84, 90, 104, 255), band: 4.0 }
+        Look {
+            face: rgba(246, 247, 250, 245),
+            track: rgba(120, 128, 140, 255),
+            events: rgba(14, 100, 86, 255),
+            present: rgba(200, 64, 48, 255),
+            secondary: rgba(84, 90, 104, 255),
+            band: 4.0,
+        }
     }
 }
 
@@ -77,9 +84,17 @@ pub const LABELLED_RADIUS: f32 = 128.0;
 pub fn ring(g: &Geometry, offset_ms: i64) -> f32 {
     let w = |s: &str| s.chars().count() as f32 * 6.0;
     let label = if g.aperture_ms == civil::HOUR || g.aperture_ms <= 60 * SECOND {
-        w(if g.aperture_ms < 12 * SECOND { "00.000" } else { "00" })
+        w(if g.aperture_ms < 12 * SECOND {
+            "00.000"
+        } else {
+            "00"
+        })
     } else {
-        w(&tick_text(g.now_ms, offset_ms, g.aperture_ms)).max(w(&tick_text(g.now_ms + g.aperture_ms, offset_ms, g.aperture_ms)))
+        w(&tick_text(g.now_ms, offset_ms, g.aperture_ms)).max(w(&tick_text(
+            g.now_ms + g.aperture_ms,
+            offset_ms,
+            g.aperture_ms,
+        )))
     };
     (label + 16.0).min(g.radius() * 0.45)
 }
@@ -150,18 +165,33 @@ pub fn dial(g: &Geometry, cursor: Cursor, offset_ms: i64, look: &Look, out: &mut
                     (true, true) => 7.0,
                     (false, true) => 3.0,
                 };
-                out.push(Stroke { a: g.polar(a, r), b: g.polar(a, r - len), width: if major { 1.4 } else { 1.0 }, colour: look.track });
+                out.push(Stroke {
+                    a: g.polar(a, r),
+                    b: g.polar(a, r - len),
+                    width: if major { 1.4 } else { 1.0 },
+                    colour: look.track,
+                });
             }
         }
         Mode::Straight => {
             let (a, b) = g.track();
-            out.push(Stroke { a, b, width: 1.2, colour: look.track });
+            out.push(Stroke {
+                a,
+                b,
+                width: 1.2,
+                colour: look.track,
+            });
             let (step, _) = straight_step(g);
             let first = (g.now_ms + offset_ms).div_euclid(step) * step - offset_ms + step;
             let mut t = first;
             while t <= g.now_ms + g.aperture_ms {
                 let p = g.point(t, 0.0);
-                out.push(Stroke { a: [p[0], p[1] - 6.0], b: p, width: 1.0, colour: look.track });
+                out.push(Stroke {
+                    a: [p[0], p[1] - 6.0],
+                    b: p,
+                    width: 1.0,
+                    colour: look.track,
+                });
                 t += step;
             }
         }
@@ -171,12 +201,38 @@ pub fn dial(g: &Geometry, cursor: Cursor, offset_ms: i64, look: &Look, out: &mut
 /// The timeline's tick step (TC10): from 1 s to 30 days, the smallest that keeps ticks at least
 /// 12 px apart (at most 128); and the label step, every tick at least 85 px apart.
 pub fn straight_step(g: &Geometry) -> (i64, i64) {
-    const STEPS: [i64; 16] = [SECOND, 2 * SECOND, 5 * SECOND, 10 * SECOND, 30 * SECOND, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE, 30 * MINUTE, civil::HOUR, 3 * civil::HOUR, 6 * civil::HOUR, 12 * civil::HOUR, DAY, 30 * DAY];
+    const STEPS: [i64; 16] = [
+        SECOND,
+        2 * SECOND,
+        5 * SECOND,
+        10 * SECOND,
+        30 * SECOND,
+        MINUTE,
+        2 * MINUTE,
+        5 * MINUTE,
+        10 * MINUTE,
+        30 * MINUTE,
+        civil::HOUR,
+        3 * civil::HOUR,
+        6 * civil::HOUR,
+        12 * civil::HOUR,
+        DAY,
+        30 * DAY,
+    ];
     let (a, b) = g.track();
     let px_per_ms = f64::from(b[0] - a[0]) / g.aperture_ms.max(1) as f64;
     let fits = |s: i64, min: f64| s as f64 * px_per_ms >= min && g.aperture_ms / s <= 128;
-    let step = STEPS.iter().copied().find(|&s| fits(s, 12.0)).unwrap_or(30 * DAY);
-    let label = STEPS.iter().copied().filter(|&s| s % step == 0).find(|&s| fits(s, 85.0)).unwrap_or(30 * DAY);
+    let step = STEPS
+        .iter()
+        .copied()
+        .find(|&s| fits(s, 12.0))
+        .unwrap_or(30 * DAY);
+    let label = STEPS
+        .iter()
+        .copied()
+        .filter(|&s| s % step == 0)
+        .find(|&s| fits(s, 85.0))
+        .unwrap_or(30 * DAY);
     (step, label)
 }
 
@@ -239,7 +295,13 @@ pub fn band_colour(look: &Look, order: u32, selected: bool, past: bool) -> u32 {
 
 fn unpremul(c: u32) -> (f32, f32, f32, f32) {
     let a = (c >> 24) as f32 / 255.0;
-    let ch = |s: u32| if a > 0.0 { ((c >> s) & 255) as f32 / 255.0 / a } else { 0.0 };
+    let ch = |s: u32| {
+        if a > 0.0 {
+            ((c >> s) & 255) as f32 / 255.0 / a
+        } else {
+            0.0
+        }
+    };
     (ch(0), ch(8), ch(16), a)
 }
 
@@ -251,7 +313,11 @@ fn hsl(c: u32) -> (f32, f32, f32) {
         return (0.0, 0.0, l);
     }
     let d = max - min;
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
     let h = if max == r {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if max == g {
@@ -263,7 +329,11 @@ fn hsl(c: u32) -> (f32, f32, f32) {
 }
 
 fn from_hsl(h: f32, s: f32, l: f32) -> u32 {
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let f = |t: f32| {
         let t = t.rem_euclid(1.0);
@@ -294,7 +364,14 @@ pub fn lane_offset(look: &Look, lane: u16) -> f32 {
 }
 
 /// A band drawn: its strokes, and the points a press is measured against (TC57).
-pub fn band(g: &Geometry, look: &Look, b: &Band, colour: u32, out: &mut Vec<Stroke>, hit: &mut Vec<[f32; 2]>) {
+pub fn band(
+    g: &Geometry,
+    look: &Look,
+    b: &Band,
+    colour: u32,
+    out: &mut Vec<Stroke>,
+    hit: &mut Vec<[f32; 2]>,
+) {
     let off = lane_offset(look, b.lane);
     match b.until_ms {
         Some(until) => {
@@ -303,20 +380,37 @@ pub fn band(g: &Geometry, look: &Look, b: &Band, colour: u32, out: &mut Vec<Stro
             polyline(&hit[at..], look.band, colour, out);
         }
         None => {
-            // A point: a 6 px mark across the track and a 2.4 px dot in its lane (TC32).
             let (p0, p1, dot) = match g.mode {
                 Mode::Coiled => {
                     let a = g.angle(b.from_ms);
                     let r = g.radius();
-                    (g.polar(a, r - 3.0), g.polar(a, r + 3.0), g.polar(a, r + off))
+                    (
+                        g.polar(a, r - 3.0),
+                        g.polar(a, r + 3.0),
+                        g.polar(a, r + off),
+                    )
                 }
                 Mode::Straight => {
                     let p = g.point(b.from_ms, 0.0);
-                    ([p[0], p[1] - 3.0], [p[0], p[1] + 3.0], g.point(b.from_ms, off))
+                    (
+                        [p[0], p[1] - 3.0],
+                        [p[0], p[1] + 3.0],
+                        g.point(b.from_ms, off),
+                    )
                 }
             };
-            out.push(Stroke { a: p0, b: p1, width: 1.2, colour });
-            out.push(Stroke { a: [dot[0] - 1.2, dot[1]], b: [dot[0] + 1.2, dot[1]], width: 2.4, colour });
+            out.push(Stroke {
+                a: p0,
+                b: p1,
+                width: 1.2,
+                colour,
+            });
+            out.push(Stroke {
+                a: [dot[0] - 1.2, dot[1]],
+                b: [dot[0] + 1.2, dot[1]],
+                width: 2.4,
+                colour,
+            });
             hit.push(dot);
         }
     }
@@ -336,7 +430,12 @@ pub fn rests(e: &Entry, at: i64, aperture_ms: i64) -> bool {
 pub fn hand(g: &Geometry, offset_ms: i64, look: &Look) -> Stroke {
     let a = g.angle(g.now_ms);
     let r = g.radius();
-    Stroke { a: g.polar(a, r - ring(g, offset_ms)), b: g.polar(a, r), width: 1.2, colour: look.present }
+    Stroke {
+        a: g.polar(a, r - ring(g, offset_ms)),
+        b: g.polar(a, r),
+        width: 1.2,
+        colour: look.present,
+    }
 }
 
 /// The band under a press at `p` (TC57): the one whose drawn points come nearest, within 12 px,
@@ -344,7 +443,11 @@ pub fn hand(g: &Geometry, offset_ms: i64, look: &Look) -> Stroke {
 pub fn nearest<K: Copy>(hits: &[(K, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(K, f32)> {
     let mut best: Option<(K, f32)> = None;
     for (entry, pts) in hits {
-        for w in pts.windows(2).map(|w| (w[0], w[1])).chain(pts.first().filter(|_| pts.len() == 1).map(|&q| (q, q))) {
+        for w in pts
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .chain(pts.first().filter(|_| pts.len() == 1).map(|&q| (q, q)))
+        {
             let d = segment_distance(p, w.0, w.1);
             if d <= 12.0 && best.is_none_or(|(_, bd)| d < bd) {
                 best = Some((*entry, d));
@@ -357,14 +460,24 @@ pub fn nearest<K: Copy>(hits: &[(K, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(K, 
 fn segment_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l2 > 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let (x, y) = (a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
     (x * x + y * y).sqrt()
 }
 
 /// What a screen reader is told about the bands (the face is drawn): "{N} scheduled", then each
 /// band's title and time label, at most 20.
-pub fn describe(entries: &[Entry], bands: &[Band], now: i64, offset_ms: i64, aperture_ms: i64) -> String {
+pub fn describe(
+    entries: &[Entry],
+    bands: &[Band],
+    now: i64,
+    offset_ms: i64,
+    aperture_ms: i64,
+) -> String {
     let mut s = match bands.len() {
         0 => "Nothing scheduled in this window".to_string(),
         1 => "1 scheduled".to_string(),
@@ -372,7 +485,11 @@ pub fn describe(entries: &[Entry], bands: &[Band], now: i64, offset_ms: i64, ape
     };
     for b in bands.iter().take(20) {
         let e = &entries[b.entry];
-        s.push_str(&format!("; {} {}", e.title, super::entries::time_label(e, now, offset_ms, aperture_ms)));
+        s.push_str(&format!(
+            "; {} {}",
+            e.title,
+            super::entries::time_label(e, now, offset_ms, aperture_ms)
+        ));
         if b.past {
             s.push_str(" · past");
         }
@@ -389,7 +506,13 @@ mod tests {
     const T0: i64 = 1_795_773_600_000;
 
     fn geo(mode: Mode, now: i64, aperture: i64) -> Geometry {
-        Geometry { mode, size: [420.0, 420.0], now_ms: now, aperture_ms: aperture, phase: phase(Cursor::Moving, now, 0, aperture) }
+        Geometry {
+            mode,
+            size: [420.0, 420.0],
+            now_ms: now,
+            aperture_ms: aperture,
+            phase: phase(Cursor::Moving, now, 0, aperture),
+        }
     }
 
     #[test]
@@ -400,15 +523,20 @@ mod tests {
         assert_eq!(tick_text(T0 + 5_250, 0, 10 * SECOND), "05.250");
         assert_eq!(tick_text(T0, 0, 5 * MINUTE), "10:00:00");
         assert_eq!(tick_text(T0, 0, DAY), "11-27 10:00");
-        // At 10:15 on a one-hour dial the twelve labels read 00, 05, …, 55 from the top.
         let g = geo(Mode::Coiled, T0 + 15 * MINUTE, HOUR);
         let labels = tick_labels(&g, Cursor::Moving, 0);
         assert_eq!(labels.len(), 12);
         assert_eq!(labels[0].1, "00");
         assert_eq!(labels[3].1, "15");
-        assert!(labels[0].0[1] < 210.0 && (labels[0].0[0] - 210.0).abs() < 0.01, "00 at the top: {:?}", labels[0].0);
-        // A small dial has no labels.
-        let small = Geometry { size: [300.0, 300.0], ..g };
+        assert!(
+            labels[0].0[1] < 210.0 && (labels[0].0[0] - 210.0).abs() < 0.01,
+            "00 at the top: {:?}",
+            labels[0].0
+        );
+        let small = Geometry {
+            size: [300.0, 300.0],
+            ..g
+        };
         assert!(tick_labels(&small, Cursor::Moving, 0).is_empty());
     }
 
@@ -430,20 +558,28 @@ mod tests {
     fn the_timeline_ticks_stay_twelve_pixels_apart() {
         let g = geo(Mode::Straight, T0, HOUR);
         let (step, label) = straight_step(&g);
-        // 378 px for an hour: a minute is 6.3 px, two minutes 12.6.
         assert_eq!(step, 2 * MINUTE);
         assert_eq!(label, 30 * MINUTE, "labels at least 85 px apart");
         let labels = tick_labels(&g, Cursor::Moving, 0);
-        assert_eq!(labels.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["10:30", "11:00"]);
+        assert_eq!(
+            labels.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(),
+            ["10:30", "11:00"]
+        );
     }
 
     #[test]
     fn colours_turn_by_the_golden_angle_and_the_selection_is_marked() {
         let look = Look::default();
         assert_eq!(band_colour(&look, 0, false, false), look.events);
-        assert_ne!(band_colour(&look, 1, false, false), band_colour(&look, 2, false, false));
+        assert_ne!(
+            band_colour(&look, 1, false, false),
+            band_colour(&look, 2, false, false)
+        );
         assert_eq!(band_colour(&look, 3, true, false), look.present);
-        assert_eq!(band_colour(&look, 0, false, true) >> 24, (255.0f32 * 0.7).round() as u32);
+        assert_eq!(
+            band_colour(&look, 0, false, true) >> 24,
+            (255.0f32 * 0.7).round() as u32
+        );
     }
 
     #[test]
@@ -456,13 +592,47 @@ mod tests {
 
     #[test]
     fn a_band_rests_on_the_dial_only_when_nothing_of_it_is_clipped() {
-        let e = |from: i64, until: Option<i64>| Entry { key: 1, record: 1, title: "a".into(), category: crate::castle::entries::Category::Timed, origin: crate::castle::entries::Origin::Manual, preview: false, from_ms: from, until_ms: until, queue: None, quantity: "".into(), estimate_min: None, dates: (None, None), intended_ms: None, rule: None, order: 0 };
-        assert!(rests(&e(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), T0, HOUR), "ahead and within the aperture");
+        let e = |from: i64, until: Option<i64>| Entry {
+            key: 1,
+            record: 1,
+            title: "a".into(),
+            category: crate::castle::entries::Category::Timed,
+            origin: crate::castle::entries::Origin::Manual,
+            preview: false,
+            from_ms: from,
+            until_ms: until,
+            queue: None,
+            quantity: "".into(),
+            estimate_min: None,
+            dates: (None, None),
+            intended_ms: None,
+            rule: None,
+            order: 0,
+        };
+        assert!(
+            rests(&e(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), T0, HOUR),
+            "ahead and within the aperture"
+        );
         assert!(rests(&e(T0 + 20 * MINUTE, None), T0, HOUR), "a point ahead");
-        assert!(!rests(&e(T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE)), T0, HOUR), "running: clipped at the hand");
-        assert!(!rests(&e(T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), T0, HOUR), "reaching past the aperture");
-        assert!(!rests(&e(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), T0, HOUR), "past: a point at the hand");
-        let queued = Entry { queue: Some((5 * MINUTE, 20 * MINUTE)), ..e(0, None) };
-        assert!(!rests(&queued, T0, HOUR), "queued work goes with the cursor");
+        assert!(
+            !rests(&e(T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE)), T0, HOUR),
+            "running: clipped at the hand"
+        );
+        assert!(
+            !rests(&e(T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), T0, HOUR),
+            "reaching past the aperture"
+        );
+        assert!(
+            !rests(&e(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), T0, HOUR),
+            "past: a point at the hand"
+        );
+        let queued = Entry {
+            queue: Some((5 * MINUTE, 20 * MINUTE)),
+            ..e(0, None)
+        };
+        assert!(
+            !rests(&queued, T0, HOUR),
+            "queued work goes with the cursor"
+        );
     }
 }

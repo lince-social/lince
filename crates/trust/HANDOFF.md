@@ -29,8 +29,8 @@ The Trust Castle on the content core: the port of `crates/interface/src/native/t
 ## Build
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-trust CARGO_BUILD_JOBS=2 .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-trust --tests
-nix develop .#interface -c env CARGO_BUILD_JOBS=2 RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-interface --bins --tests
+nix develop .#interface -c cargo check -p lince-trust --tests
+nix develop .#interface -c cargo check -p lince-interface --bins --tests
 ```
 
 ## Waits on the backend

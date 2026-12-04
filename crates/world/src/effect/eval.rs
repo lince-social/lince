@@ -18,7 +18,10 @@
 //! **Never compiled or run** (28 November, code only). No GPU code: this file runs on a worker
 //! of the Program's, behind the gate `mesh-effect` all the same.
 
-use naga::{Arena, BinaryOperator, Block, Expression, Function, Handle, Literal, MathFunction, Module, RelationalFunction, ScalarKind, Statement, SwitchValue, TypeInner, UnaryOperator};
+use naga::{
+    Arena, BinaryOperator, Block, Expression, Function, Handle, Literal, MathFunction, Module,
+    RelationalFunction, ScalarKind, Statement, SwitchValue, TypeInner, UnaryOperator,
+};
 
 /// Calls nested deeper than this stop the evaluation (WGSL has no recursion; a module holds at
 /// most 64 functions).
@@ -108,8 +111,14 @@ type R<T> = Result<T, Stop>;
 pub fn zero(module: &Module, ty: Handle<naga::Type>) -> R<Value> {
     match &module.types[ty].inner {
         TypeInner::Scalar(s) => Ok(Value::Scalar(zero_scalar(s.kind))),
-        TypeInner::Vector { size, scalar } => Ok(Value::Vector(*size as u8, [zero_scalar(scalar.kind); 4])),
-        TypeInner::Struct { members, .. } => members.iter().map(|m| zero(module, m.ty)).collect::<R<Vec<Value>>>().map(Value::Struct),
+        TypeInner::Vector { size, scalar } => {
+            Ok(Value::Vector(*size as u8, [zero_scalar(scalar.kind); 4]))
+        }
+        TypeInner::Struct { members, .. } => members
+            .iter()
+            .map(|m| zero(module, m.ty))
+            .collect::<R<Vec<Value>>>()
+            .map(Value::Struct),
         _ => Err(Stop::Unsupported("matrices, arrays or resources")),
     }
 }
@@ -149,7 +158,12 @@ pub struct Machine<'m> {
 
 impl<'m> Machine<'m> {
     pub fn new(module: &'m Module) -> Machine<'m> {
-        Machine { module, fuel: 0, depth: 0, constants: vec![None; module.constants.len()] }
+        Machine {
+            module,
+            fuel: 0,
+            depth: 0,
+            constants: vec![None; module.constants.len()],
+        }
     }
 
     /// The fuel the last call left.
@@ -161,7 +175,8 @@ impl<'m> Machine<'m> {
     pub fn call(&mut self, function: Handle<Function>, args: Vec<Value>, fuel: u32) -> R<Value> {
         self.fuel = fuel;
         self.depth = 0;
-        self.run(function, args)?.ok_or(Stop::Shape("a function with no result"))
+        self.run(function, args)?
+            .ok_or(Stop::Shape("a function with no result"))
     }
 
     fn spend(&mut self) -> R<()> {
@@ -178,7 +193,12 @@ impl<'m> Machine<'m> {
         if args.len() != f.arguments.len() {
             return Err(Stop::Shape("a call's arguments"));
         }
-        let mut frame = Frame { exprs: &f.expressions, args, locals: Vec::with_capacity(f.local_variables.len()), seen: vec![None; f.expressions.len()] };
+        let mut frame = Frame {
+            exprs: &f.expressions,
+            args,
+            locals: Vec::with_capacity(f.local_variables.len()),
+            seen: vec![None; f.expressions.len()],
+        };
         for (_, var) in f.local_variables.iter() {
             frame.locals.push(zero(module, var.ty)?);
         }
@@ -202,7 +222,12 @@ impl<'m> Machine<'m> {
             return Ok(v.clone());
         }
         let module = self.module;
-        let mut frame = Frame { exprs: &module.global_expressions, args: Vec::new(), locals: Vec::new(), seen: vec![None; module.global_expressions.len()] };
+        let mut frame = Frame {
+            exprs: &module.global_expressions,
+            args: Vec::new(),
+            locals: Vec::new(),
+            seen: vec![None; module.global_expressions.len()],
+        };
         let v = self.value(&mut frame, module.constants[c].init)?;
         self.constants[c.index()] = Some(v.clone());
         Ok(v)
@@ -250,7 +275,11 @@ impl<'m> Machine<'m> {
                 Value::Scalar(s) => Ok(Value::Vector(*size as u8, [s; 4])),
                 _ => Err(Stop::Shape("a splat")),
             },
-            Expression::Swizzle { size, vector, pattern } => match self.value(fr, *vector)? {
+            Expression::Swizzle {
+                size,
+                vector,
+                pattern,
+            } => match self.value(fr, *vector)? {
                 Value::Vector(n, c) => {
                     let mut out = [c[0]; 4];
                     for (o, p) in out.iter_mut().zip(pattern.iter()).take(*size as usize) {
@@ -264,10 +293,17 @@ impl<'m> Machine<'m> {
                 }
                 _ => Err(Stop::Shape("a swizzle")),
             },
-            Expression::FunctionArgument(i) => fr.args.get(*i as usize).cloned().ok_or(Stop::Shape("an argument")),
+            Expression::FunctionArgument(i) => fr
+                .args
+                .get(*i as usize)
+                .cloned()
+                .ok_or(Stop::Shape("an argument")),
             Expression::LocalVariable(v) => Ok(Value::Pointer(v.index(), Vec::new())),
             Expression::Load { pointer } => match self.value(fr, *pointer)? {
-                Value::Pointer(local, path) => load(fr.locals.get(local).ok_or(Stop::Shape("a variable"))?, &path),
+                Value::Pointer(local, path) => load(
+                    fr.locals.get(local).ok_or(Stop::Shape("a variable"))?,
+                    &path,
+                ),
                 _ => Err(Stop::Shape("a load")),
             },
             Expression::Unary { op, expr } => {
@@ -281,7 +317,11 @@ impl<'m> Machine<'m> {
                 let op = *op;
                 map2(&a, &b, |x, y| binary(op, x, y))
             }
-            Expression::Select { condition, accept, reject } => {
+            Expression::Select {
+                condition,
+                accept,
+                reject,
+            } => {
                 let c = self.value(fr, *condition)?;
                 let a = self.value(fr, *accept)?;
                 let r = self.value(fr, *reject)?;
@@ -299,7 +339,13 @@ impl<'m> Machine<'m> {
                 let v = self.value(fr, *argument)?;
                 relational(*fun, &v)
             }
-            Expression::Math { fun, arg, arg1, arg2, .. } => {
+            Expression::Math {
+                fun,
+                arg,
+                arg1,
+                arg2,
+                ..
+            } => {
                 let a = self.value(fr, *arg)?;
                 let b = match arg1 {
                     Some(h) => Some(self.value(fr, *h)?),
@@ -311,13 +357,19 @@ impl<'m> Machine<'m> {
                 };
                 math(*fun, &a, b.as_ref(), c.as_ref())
             }
-            Expression::As { expr, kind, convert } => {
+            Expression::As {
+                expr,
+                kind,
+                convert,
+            } => {
                 let v = self.value(fr, *expr)?;
                 let (kind, bits) = (*kind, convert.is_none());
                 map1(&v, |s| Ok(cast(s, kind, bits)))
             }
             Expression::CallResult(_) => Err(Stop::Shape("a call's result before its call")),
-            _ => Err(Stop::Unsupported("resources, global variables, derivatives or matrices")),
+            _ => Err(Stop::Unsupported(
+                "resources, global variables, derivatives or matrices",
+            )),
         }
     }
 
@@ -335,7 +387,11 @@ impl<'m> Machine<'m> {
                     Flow::Next => {}
                     other => return Ok(other),
                 },
-                Statement::If { condition, accept, reject } => {
+                Statement::If {
+                    condition,
+                    accept,
+                    reject,
+                } => {
                     let yes = matches!(self.value(fr, *condition)?, Value::Scalar(S::B(true)));
                     match self.block(fr, if yes { accept } else { reject })? {
                         Flow::Next => {}
@@ -349,7 +405,11 @@ impl<'m> Machine<'m> {
                         (SwitchValue::U32(a), Value::Scalar(S::U(b))) => a == b,
                         _ => false,
                     });
-                    let start = hit.or_else(|| cases.iter().position(|c| matches!(c.value, SwitchValue::Default)));
+                    let start = hit.or_else(|| {
+                        cases
+                            .iter()
+                            .position(|c| matches!(c.value, SwitchValue::Default))
+                    });
                     if let Some(start) = start {
                         for case in &cases[start..] {
                             match self.block(fr, &case.body)? {
@@ -363,7 +423,11 @@ impl<'m> Machine<'m> {
                         }
                     }
                 }
-                Statement::Loop { body, continuing, break_if } => loop {
+                Statement::Loop {
+                    body,
+                    continuing,
+                    break_if,
+                } => loop {
                     self.spend()?;
                     match self.block(fr, body)? {
                         Flow::Break => break,
@@ -391,11 +455,19 @@ impl<'m> Machine<'m> {
                 Statement::Store { pointer, value } => {
                     let v = self.value(fr, *value)?;
                     match self.value(fr, *pointer)? {
-                        Value::Pointer(local, path) => store(fr.locals.get_mut(local).ok_or(Stop::Shape("a variable"))?, &path, v)?,
+                        Value::Pointer(local, path) => store(
+                            fr.locals.get_mut(local).ok_or(Stop::Shape("a variable"))?,
+                            &path,
+                            v,
+                        )?,
                         _ => return Err(Stop::Shape("a store")),
                     }
                 }
-                Statement::Call { function, arguments, result } => {
+                Statement::Call {
+                    function,
+                    arguments,
+                    result,
+                } => {
                     let mut args = Vec::with_capacity(arguments.len());
                     for a in arguments {
                         args.push(self.value(fr, *a)?);
@@ -405,7 +477,11 @@ impl<'m> Machine<'m> {
                         fr.seen[r.index()] = Some(out.ok_or(Stop::Shape("a call with no result"))?);
                     }
                 }
-                _ => return Err(Stop::Unsupported("`discard`, barriers, atomics or image writes")),
+                _ => {
+                    return Err(Stop::Unsupported(
+                        "`discard`, barriers, atomics or image writes",
+                    ));
+                }
             }
         }
         Ok(Flow::Next)
@@ -436,7 +512,11 @@ fn comps(v: &Value) -> R<(u8, [S; 4])> {
 }
 
 fn rebuild(n: u8, c: [S; 4]) -> Value {
-    if n == 0 { Value::Scalar(c[0]) } else { Value::Vector(n, c) }
+    if n == 0 {
+        Value::Scalar(c[0])
+    } else {
+        Value::Vector(n, c)
+    }
 }
 
 /// The component count two or three operands share (a scalar fits any).
@@ -501,7 +581,9 @@ fn compose(module: &Module, ty: Handle<naga::Type>, parts: Vec<Value>) -> R<Valu
             }
             Ok(Value::Vector(n as u8, out))
         }
-        TypeInner::Struct { members, .. } if members.len() == parts.len() => Ok(Value::Struct(parts)),
+        TypeInner::Struct { members, .. } if members.len() == parts.len() => {
+            Ok(Value::Struct(parts))
+        }
         _ => Err(Stop::Unsupported("matrices or arrays")),
     }
 }
@@ -520,10 +602,14 @@ fn element(base: Value, i: u32) -> R<Value> {
 }
 
 fn load(target: &Value, path: &[u32]) -> R<Value> {
-    let Some((i, rest)) = path.split_first() else { return Ok(target.clone()) };
+    let Some((i, rest)) = path.split_first() else {
+        return Ok(target.clone());
+    };
     match target {
         Value::Struct(m) => load(m.get(*i as usize).ok_or(Stop::Shape("a member"))?, rest),
-        Value::Vector(n, c) if rest.is_empty() && *i < *n as u32 => Ok(Value::Scalar(c[*i as usize])),
+        Value::Vector(n, c) if rest.is_empty() && *i < *n as u32 => {
+            Ok(Value::Scalar(c[*i as usize]))
+        }
         _ => Err(Stop::Shape("a path")),
     }
 }
@@ -534,7 +620,11 @@ fn store(target: &mut Value, path: &[u32], v: Value) -> R<()> {
         return Ok(());
     };
     match target {
-        Value::Struct(m) => store(m.get_mut(*i as usize).ok_or(Stop::Shape("a member"))?, rest, v),
+        Value::Struct(m) => store(
+            m.get_mut(*i as usize).ok_or(Stop::Shape("a member"))?,
+            rest,
+            v,
+        ),
         Value::Vector(n, c) if rest.is_empty() && *i < *n as u32 => match v {
             Value::Scalar(s) => {
                 c[*i as usize] = s;
@@ -596,7 +686,7 @@ fn binary(op: BinaryOperator, a: S, b: S) -> R<S> {
             O::Add => S::U(x.wrapping_add(y)),
             O::Subtract => S::U(x.wrapping_sub(y)),
             O::Multiply => S::U(x.wrapping_mul(y)),
-            O::Divide => S::U(if y == 0 { x } else { x / y }),
+            O::Divide => S::U(x.checked_div(y).unwrap_or(x)),
             O::Modulo => S::U(if y == 0 { 0 } else { x % y }),
             O::Equal => S::B(x == y),
             O::NotEqual => S::B(x != y),
@@ -634,18 +724,34 @@ fn cast(s: S, kind: ScalarKind, bits: bool) -> S {
         ScalarKind::Float | ScalarKind::AbstractFloat => S::F(match s {
             S::F(x) => x,
             S::I(x) => {
-                if bits { f32::from_bits(x as u32) } else { x as f32 }
+                if bits {
+                    f32::from_bits(x as u32)
+                } else {
+                    x as f32
+                }
             }
             S::U(x) => {
-                if bits { f32::from_bits(x) } else { x as f32 }
+                if bits {
+                    f32::from_bits(x)
+                } else {
+                    x as f32
+                }
             }
             S::B(x) => {
-                if x { 1.0 } else { 0.0 }
+                if x {
+                    1.0
+                } else {
+                    0.0
+                }
             }
         }),
         ScalarKind::Sint | ScalarKind::AbstractInt => S::I(match s {
             S::F(x) => {
-                if bits { x.to_bits() as i32 } else { x as i32 }
+                if bits {
+                    x.to_bits() as i32
+                } else {
+                    x as i32
+                }
             }
             S::I(x) => x,
             S::U(x) => x as i32,
@@ -653,7 +759,11 @@ fn cast(s: S, kind: ScalarKind, bits: bool) -> S {
         }),
         ScalarKind::Uint => S::U(match s {
             S::F(x) => {
-                if bits { x.to_bits() } else { x as u32 }
+                if bits {
+                    x.to_bits()
+                } else {
+                    x as u32
+                }
             }
             S::I(x) => x as u32,
             S::U(x) => x,
@@ -672,8 +782,12 @@ fn relational(fun: RelationalFunction, v: &Value) -> R<Value> {
     let (n, c) = comps(v)?;
     let used = &c[..(n as usize).max(1)];
     match fun {
-        RelationalFunction::All => Ok(Value::Scalar(S::B(used.iter().all(|s| matches!(s, S::B(true)))))),
-        RelationalFunction::Any => Ok(Value::Scalar(S::B(used.iter().any(|s| matches!(s, S::B(true)))))),
+        RelationalFunction::All => Ok(Value::Scalar(S::B(
+            used.iter().all(|s| matches!(s, S::B(true))),
+        ))),
+        RelationalFunction::Any => Ok(Value::Scalar(S::B(
+            used.iter().any(|s| matches!(s, S::B(true))),
+        ))),
         RelationalFunction::IsNan => map1(v, |s| Ok(S::B(matches!(s, S::F(x) if x.is_nan())))),
         RelationalFunction::IsInf => map1(v, |s| Ok(S::B(matches!(s, S::F(x) if x.is_infinite())))),
     }
@@ -694,7 +808,11 @@ fn floats(v: &Value) -> R<(usize, [f32; 4])> {
 
 /// `n` floats as a value: a number for one, a vector for more.
 fn from_floats(n: usize, v: [f32; 4]) -> Value {
-    if n <= 1 { Value::f(v[0]) } else { Value::floats(&v[..n.min(4)]) }
+    if n <= 1 {
+        Value::f(v[0])
+    } else {
+        Value::floats(&v[..n.min(4)])
+    }
 }
 
 fn dot(n: usize, a: &[f32; 4], b: &[f32; 4]) -> f32 {
@@ -714,7 +832,11 @@ fn math(fun: MathFunction, a: &Value, b: Option<&Value>, c: Option<&Value>) -> R
             if n != 3 {
                 return Err(Stop::Shape("a cross product's operands"));
             }
-            Ok(Value::floats(&[x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]))
+            Ok(Value::floats(&[
+                x[1] * y[2] - x[2] * y[1],
+                x[2] * y[0] - x[0] * y[2],
+                x[0] * y[1] - x[1] * y[0],
+            ]))
         }
         M::Length => {
             let (n, x) = floats(a)?;
@@ -733,22 +855,46 @@ fn math(fun: MathFunction, a: &Value, b: Option<&Value>, c: Option<&Value>) -> R
         M::Reflect => {
             let ((n, i), (_, nn)) = (floats(a)?, floats(b.ok_or(missing)?)?);
             let k = 2.0 * dot(n, &nn, &i);
-            Ok(from_floats(n, [i[0] - k * nn[0], i[1] - k * nn[1], i[2] - k * nn[2], i[3] - k * nn[3]]))
+            Ok(from_floats(
+                n,
+                [
+                    i[0] - k * nn[0],
+                    i[1] - k * nn[1],
+                    i[2] - k * nn[2],
+                    i[3] - k * nn[3],
+                ],
+            ))
         }
         M::FaceForward => {
-            let ((n, e1), (_, e2), (_, e3)) = (floats(a)?, floats(b.ok_or(missing)?)?, floats(c.ok_or(missing)?)?);
+            let ((n, e1), (_, e2), (_, e3)) = (
+                floats(a)?,
+                floats(b.ok_or(missing)?)?,
+                floats(c.ok_or(missing)?)?,
+            );
             let sign = if dot(n, &e2, &e3) < 0.0 { 1.0 } else { -1.0 };
             Ok(from_floats(n, e1.map(|v| v * sign)))
         }
         M::Refract => {
-            let ((n, e1), (_, e2), (_, e3)) = (floats(a)?, floats(b.ok_or(missing)?)?, floats(c.ok_or(missing)?)?);
+            let ((n, e1), (_, e2), (_, e3)) = (
+                floats(a)?,
+                floats(b.ok_or(missing)?)?,
+                floats(c.ok_or(missing)?)?,
+            );
             let (eta, d) = (e3[0], dot(n, &e2, &e1));
             let k = 1.0 - eta * eta * (1.0 - d * d);
             if k < 0.0 {
                 return Ok(from_floats(n, [0.0; 4]));
             }
             let s = eta * d + k.sqrt();
-            Ok(from_floats(n, [eta * e1[0] - s * e2[0], eta * e1[1] - s * e2[1], eta * e1[2] - s * e2[2], eta * e1[3] - s * e2[3]]))
+            Ok(from_floats(
+                n,
+                [
+                    eta * e1[0] - s * e2[0],
+                    eta * e1[1] - s * e2[1],
+                    eta * e1[2] - s * e2[2],
+                    eta * e1[3] - s * e2[3],
+                ],
+            ))
         }
         _ => match (b, c) {
             (None, _) => map1(a, |x| math1(fun, x)),
@@ -823,9 +969,12 @@ fn math2(fun: MathFunction, a: S, b: S) -> R<S> {
             M::Max => x.max(y),
             M::Atan2 => x.atan2(y),
             M::Pow => x.powf(y),
-            // `step(edge, x)`.
             M::Step => {
-                if x <= y { 1.0 } else { 0.0 }
+                if x <= y {
+                    1.0
+                } else {
+                    0.0
+                }
             }
             _ => return unsupported,
         }),
@@ -848,10 +997,8 @@ fn math3(fun: MathFunction, a: S, b: S, c: S) -> R<S> {
     let unsupported = Err(Stop::Unsupported("this built-in function"));
     Ok(match (a, b, c) {
         (S::F(x), S::F(y), S::F(z)) => S::F(match fun {
-            // `clamp(e, low, high)` is `min(max(e, low), high)`.
             M::Clamp => x.max(y).min(z),
             M::Mix => x * (1.0 - z) + y * z,
-            // `smoothstep(low, high, x)`.
             M::SmoothStep => {
                 let t = ((z - x) / (y - x)).clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
@@ -877,33 +1024,64 @@ mod tests {
 
     fn run(source: &str, name: &str, args: Vec<Value>, fuel: u32) -> R<Value> {
         let module = naga::front::wgsl::parse_str(source).expect("parses");
-        let f = module.functions.iter().find(|(_, f)| f.name.as_deref() == Some(name)).map(|(h, _)| h).expect("the function");
+        let f = module
+            .functions
+            .iter()
+            .find(|(_, f)| f.name.as_deref() == Some(name))
+            .map(|(h, _)| h)
+            .expect("the function");
         Machine::new(&module).call(f, args, fuel)
     }
 
     #[test]
     fn numbers_vectors_and_branches_evaluate_as_wgsl_says() {
         let src = "const K: f32 = 2.0;\nfn f(p: vec3<f32>, t: f32) -> vec3<f32> {\n    var q = p * K + vec3<f32>(0.0, t, 0.0);\n    if q.y > 1.0 {\n        q.x = -q.x;\n    }\n    return normalize(q) * length(q) + select(vec3<f32>(0.0), vec3<f32>(1.0), q > vec3<f32>(100.0));\n}";
-        let out = run(src, "f", vec![Value::floats(&[1.0, 0.5, 0.0]), Value::f(1.0)], 10_000).expect("evaluates");
+        let out = run(
+            src,
+            "f",
+            vec![Value::floats(&[1.0, 0.5, 0.0]), Value::f(1.0)],
+            10_000,
+        )
+        .expect("evaluates");
         let v = out.as_floats::<3>().expect("a vec3");
-        assert!((v[0] + 2.0).abs() < 1e-5 && (v[1] - 2.0).abs() < 1e-5 && v[2].abs() < 1e-5, "{v:?}");
+        assert!(
+            (v[0] + 2.0).abs() < 1e-5 && (v[1] - 2.0).abs() < 1e-5 && v[2].abs() < 1e-5,
+            "{v:?}"
+        );
     }
 
     #[test]
     fn structs_calls_and_integers_evaluate() {
         let src = "struct V { position: vec3<f32>, uv: vec2<f32> }\nfn half(x: f32) -> f32 { return x * 0.5; }\nfn g(index: u32, count: u32) -> V {\n    let slot = index % 3u;\n    let x = select(-0.4, 0.4, slot == 1u);\n    return V(vec3<f32>(x, half(f32(count)), 0.0), vec2<f32>(x, 0.0) + 0.5);\n}";
         let out = run(src, "g", vec![Value::u(4), Value::u(6)], 10_000).expect("evaluates");
-        let Value::Struct(m) = out else { panic!("a struct") };
-        let (p, uv) = (m[0].as_floats::<3>().expect("a vec3"), m[1].as_floats::<2>().expect("a vec2"));
-        assert!((p[0] - 0.4).abs() < 1e-6 && (p[1] - 3.0).abs() < 1e-6 && p[2] == 0.0, "{p:?}");
-        assert!((uv[0] - 0.9).abs() < 1e-6 && (uv[1] - 0.5).abs() < 1e-6, "{uv:?}");
+        let Value::Struct(m) = out else {
+            panic!("a struct")
+        };
+        let (p, uv) = (
+            m[0].as_floats::<3>().expect("a vec3"),
+            m[1].as_floats::<2>().expect("a vec2"),
+        );
+        assert!(
+            (p[0] - 0.4).abs() < 1e-6 && (p[1] - 3.0).abs() < 1e-6 && p[2] == 0.0,
+            "{p:?}"
+        );
+        assert!(
+            (uv[0] - 0.9).abs() < 1e-6 && (uv[1] - 0.5).abs() < 1e-6,
+            "{uv:?}"
+        );
     }
 
     #[test]
     fn a_loop_stops_when_its_fuel_is_spent() {
         let src = "fn spin(x: f32) -> f32 {\n    var s = x;\n    loop {\n        s = s + 1.0;\n        if s < 0.0 { break; }\n    }\n    return s;\n}";
-        assert_eq!(run(src, "spin", vec![Value::f(0.0)], 5_000), Err(Stop::Fuel));
+        assert_eq!(
+            run(src, "spin", vec![Value::f(0.0)], 5_000),
+            Err(Stop::Fuel)
+        );
         let counted = "fn sum(n: u32) -> f32 {\n    var s = 0.0;\n    for (var i = 0u; i < n; i++) {\n        s += f32(i);\n    }\n    return s;\n}";
-        assert_eq!(run(counted, "sum", vec![Value::u(5)], 5_000), Ok(Value::f(10.0)));
+        assert_eq!(
+            run(counted, "sum", vec![Value::u(5)], 5_000),
+            Ok(Value::f(10.0))
+        );
     }
 }

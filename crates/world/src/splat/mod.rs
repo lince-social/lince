@@ -63,7 +63,16 @@ pub fn splat_frame(
             order.len() as u32
         }
     };
-    SplatFrame { cut: k.chunks, order, n, pred_fragments: k.pred_fragments, per_tier: k.per_tier, missing: k.missing, camera, depth_ref: k.depth_ref }
+    SplatFrame {
+        cut: k.chunks,
+        order,
+        n,
+        pred_fragments: k.pred_fragments,
+        per_tier: k.per_tier,
+        missing: k.missing,
+        camera,
+        depth_ref: k.depth_ref,
+    }
 }
 
 /// Spherical-harmonic coefficients of degrees 1–3 per splat: view-dependent colour, as the
@@ -81,7 +90,11 @@ pub struct ShCoeffs {
 }
 
 impl ShCoeffs {
-    pub const NONE: ShCoeffs = ShCoeffs { degree: 0, scale: 0.0, q: [0; SH_REST] };
+    pub const NONE: ShCoeffs = ShCoeffs {
+        degree: 0,
+        scale: 0.0,
+        q: [0; SH_REST],
+    };
 
     /// Coefficients a degree uses, all channels: 9, 24 or 45.
     pub fn count(degree: u8) -> usize {
@@ -100,7 +113,11 @@ impl ShCoeffs {
         for j in 0..n {
             q[j] = (v[j] / max * 127.0).round().clamp(-127.0, 127.0) as i8;
         }
-        ShCoeffs { degree: degree.min(3), scale: max, q }
+        ShCoeffs {
+            degree: degree.min(3),
+            scale: max,
+            q,
+        }
     }
 
     #[inline]
@@ -137,8 +154,22 @@ pub fn sh_basis(d: Vec3) -> [f32; 15] {
     let (x, y, z) = (d.x, d.y, d.z);
     let (xx, yy, zz, xy, yz, xz) = (x * x, y * y, z * z, x * y, y * z, x * z);
     const C1: f32 = 0.488_602_5;
-    const C2: [f32; 5] = [1.092_548_4, -1.092_548_4, 0.315_391_57, -1.092_548_4, 0.546_274_2];
-    const C3: [f32; 7] = [-0.590_043_6, 2.890_611_4, -0.457_045_8, 0.373_176_33, -0.457_045_8, 1.445_305_7, -0.590_043_6];
+    const C2: [f32; 5] = [
+        1.092_548_4,
+        -1.092_548_4,
+        0.315_391_57,
+        -1.092_548_4,
+        0.546_274_2,
+    ];
+    const C3: [f32; 7] = [
+        -0.590_043_6,
+        2.890_611_4,
+        -0.457_045_8,
+        0.373_176_33,
+        -0.457_045_8,
+        1.445_305_7,
+        -0.590_043_6,
+    ];
     [
         -C1 * y,
         C1 * z,
@@ -202,7 +233,12 @@ impl Gaussian {
 pub fn y_up_to_z_up(g: Gaussian) -> Gaussian {
     Gaussian {
         pos: Vec3::new(g.pos.x, g.pos.z, g.pos.y),
-        rot: Quat { x: -g.rot.x, y: -g.rot.z, z: -g.rot.y, w: g.rot.w },
+        rot: Quat {
+            x: -g.rot.x,
+            y: -g.rot.z,
+            z: -g.rot.y,
+            w: g.rot.w,
+        },
         scale: Vec3::new(g.scale.x, g.scale.z, g.scale.y),
         ..g
     }
@@ -222,13 +258,37 @@ mod tests {
 
     #[test]
     fn one_job_gives_the_frame() {
-        let cloud = format::SplatCloud::from_bytes(&build::build(build::tests::random_cloud(20_000, 6), &build::BuildOptions { leaf_max: 1024, max_depth: 21 })).unwrap();
-        let cam = crate::camera::Camera::from_yaw_pitch(crate::math::DVec3::new(0.0, 2500.0, 400.0), 0.0, -0.25, 1.0, 0.5, 1.6);
+        let cloud = format::SplatCloud::from_bytes(&build::build(
+            build::tests::random_cloud(20_000, 6),
+            &build::BuildOptions {
+                leaf_max: 1024,
+                max_depth: 21,
+            },
+        ))
+        .unwrap();
+        let cam = crate::camera::Camera::from_yaw_pitch(
+            crate::math::DVec3::new(0.0, 2500.0, 400.0),
+            0.0,
+            -0.25,
+            1.0,
+            0.5,
+            1.6,
+        );
         let params = cut::CutParams::new(cam, 1080.0, 8_000, 1);
-        let f = splat_frame(&cloud, &crate::world::Pose::IDENTITY, &params, |_| true, |c| c, &mut sort::SortScratch::default());
+        let f = splat_frame(
+            &cloud,
+            &crate::world::Pose::IDENTITY,
+            &params,
+            |_| true,
+            |c| c,
+            &mut sort::SortScratch::default(),
+        );
         assert!(f.n > 0 && f.n as usize == f.order.len());
         assert!(f.n <= params.budgets[1]);
-        assert_eq!(f.per_tier[1].splats, f.cut.iter().map(|&c| cloud.chunk(c).n_splats).sum::<u32>());
+        assert_eq!(
+            f.per_tier[1].splats,
+            f.cut.iter().map(|&c| cloud.chunk(c).n_splats).sum::<u32>()
+        );
         assert!(f.camera.is_some() && f.depth_ref > 0.0);
     }
 
@@ -236,11 +296,17 @@ mod tests {
     fn axis_change_keeps_the_covariance_physical() {
         let mut rng = crate::math::Rng::new(11);
         for _ in 0..200 {
-            let g = Gaussian { pos: Vec3::new(1.0, 2.0, 3.0), rot: rng.quat(), scale: Vec3::new(0.5, 2.0, 7.0), colour: [0.5; 3], opacity: 0.8, sh: ShCoeffs::NONE };
+            let g = Gaussian {
+                pos: Vec3::new(1.0, 2.0, 3.0),
+                rot: rng.quat(),
+                scale: Vec3::new(0.5, 2.0, 7.0),
+                colour: [0.5; 3],
+                opacity: 0.8,
+                sh: ShCoeffs::NONE,
+            };
             let h = y_up_to_z_up(g);
             let a = covariance(g.rot, g.scale);
             let b = covariance(h.rot, h.scale);
-            // Swapping y and z swaps those rows and columns of the covariance.
             let swapped = [a[0], a[2], a[1], a[5], a[4], a[3]];
             for k in 0..6 {
                 assert!((b[k] - swapped[k]).abs() < 1e-3, "{a:?} {b:?}");

@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn coordinates, fn link, fn location.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::manual_string_new] empty String is being created manually. Sites 498,
-//   536.
 
 #![cfg(test)]
 
@@ -909,5 +905,8 @@ async fn reading_saved_locations_invalidates_no_query() {
         .data
         .unwrap();
     assert_eq!(page["generation"], "g");
-    assert!(!changes.has_changed().unwrap(), "a read invalidated the queries");
+    assert!(
+        !changes.has_changed().unwrap(),
+        "a read invalidated the queries"
+    );
 }

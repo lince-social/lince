@@ -27,11 +27,8 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (13, "updated_at"),
     (14, "revision"),
     (15, "assertions"),
-    // From includes.
     (16, "links"),
     (17, "extension"),
-    // The boards' rows (`lince_boards::FIELDS`), as the adapter answers their queries: the
-    // notice log, assertions, completions, the calendar, threads and messages.
     (18, "source"),
     (19, "message"),
     (20, "occurrences"),
@@ -50,8 +47,6 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (33, "source_record"),
     (34, "author_name"),
     (35, "message_state"),
-    // The ontology's rows (Boards' commit 4cdb1239): Linguas, concepts, terms (agreed with `main`
-    // as the same one-off exception as 18–35, 26 November).
     (36, "visibility"),
     (37, "concept_count"),
     (38, "organ_count"),
@@ -61,10 +56,7 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (42, "language"),
     (43, "preferred"),
     (44, "personal"),
-    // A concept's definition versions.
     (45, "definition"),
-    // Sand packages, as the Organ's component library reads them (rows also use `name`, `kind`
-    // and `origin`): the catalogue and one package's manifest.
     (46, "author"),
     (47, "execution"),
     (48, "public"),
@@ -74,7 +66,6 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (52, "credits"),
     (53, "permissions"),
     (54, "payload"),
-    // Threads and messages, Boards' round 3: a thread's privacy; a message's content parts, agent plan, tool call, transcript thread, the Records it links to, private delivery.
     (55, "privacy"),
     (56, "parts"),
     (57, "plan"),
@@ -83,12 +74,9 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (60, "mentions"),
     (61, "delivery"),
     (62, "delivery_error"),
-    // Records (63–79): a Record's assignees (the adapter adds each person's Record id); an
-    // extension schema's definition and a Record's values of it (rows of "extensions of record …").
     (63, "assignees"),
     (64, "schema"),
     (65, "schema_values"),
-    // Life (80–99): the work fields, shared with the Record view; a Time Castle's Schedule rows; Karma rules.
     (80, "estimate_min"),
     (81, "spent_seconds"),
     (82, "running_since"),
@@ -106,11 +94,9 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     (94, "karma_condition"),
     (95, "karma_threshold"),
     (96, "karma_consequence"),
-    // Life (97–139): a rule's shared fields; the JSON text of a live list's row (`LifeQuery::Rows`).
     (97, "karma_links"),
     (98, "life_data"),
     (300, "shader_uid"),
-    // Insight (500–539): what a row of its queries is, and the JSON text of everything else it holds.
     (500, "insight_kind"),
     (501, "insight_data"),
 ];
@@ -139,7 +125,13 @@ mod tests {
     /// The fields each component crate the Program installs reads beyond the Record fields (its own
     /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
     /// [`super::FIELDS`]; a component crate wired into the Program adds its line here (P-69).
-    const COMPONENT_FIELDS: [(&str, &[&str]); 5] = [("lince-spaces", &lince_spaces::FIELDS), ("lince-boards", &lince_boards::FIELDS), ("lince-life", &lince_life::FIELDS), ("lince-records", &lince_records::FIELDS), ("lince-insight", &lince_insight::FIELDS)];
+    const COMPONENT_FIELDS: [(&str, &[&str]); 5] = [
+        ("lince-spaces", &lince_spaces::FIELDS),
+        ("lince-boards", &lince_boards::FIELDS),
+        ("lince-life", &lince_life::FIELDS),
+        ("lince-records", &lince_records::FIELDS),
+        ("lince-insight", &lince_insight::FIELDS),
+    ];
 
     #[test]
     fn ids_and_names_agree() {
@@ -147,7 +139,11 @@ mod tests {
             assert_eq!(super::id(name), Some(id));
             assert_eq!(super::name(id), Some(name));
         }
-        assert_eq!(super::id("uid"), None, "the uid is the Record id, not a field");
+        assert_eq!(
+            super::id("uid"),
+            None,
+            "the uid is the Record id, not a field"
+        );
     }
 
     #[test]
@@ -166,8 +162,16 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), super::FIELDS.len(), "every name once");
         for pair in super::FIELDS.windows(2) {
-            assert!(pair[0].0 < pair[1].0, "ids ascend, so none repeats: {:?} then {:?}", pair[0], pair[1]);
+            assert!(
+                pair[0].0 < pair[1].0,
+                "ids ascend, so none repeats: {:?} then {:?}",
+                pair[0],
+                pair[1]
+            );
         }
-        assert!(super::FIELDS.first().is_some_and(|(id, _)| *id >= 1), "0 is no field");
+        assert!(
+            super::FIELDS.first().is_some_and(|(id, _)| *id >= 1),
+            "0 is no field"
+        );
     }
 }

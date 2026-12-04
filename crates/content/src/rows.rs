@@ -127,15 +127,18 @@ pub type KeyHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32,
 pub type WheelHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2])>;
 /// A key with its modifiers while the node has focus: (world, node, keysym, mods, repeat);
 /// `true` when it used the key. Tried before [`Handlers::key`].
-pub type KeyModsHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, lince_wire::Mods, bool) -> bool>;
+pub type KeyModsHandler =
+    std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32, lince_wire::Mods, bool) -> bool>;
 
 /// A press on a node, with the point in the node's own box (logical px), the click count and the
 /// modifiers: (world, node, point, clicks, mods). A code view puts its caret there.
-pub type PressHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], u8, lince_wire::Mods)>;
+pub type PressHandler =
+    std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], u8, lince_wire::Mods)>;
 /// A value control dragged by the Stage (`hit_flags::VALUE`): (world, node, fraction of the track
 /// along x and y, phase). `Begin` at the press (the value jumps to the pointer), `Move` at most
 /// once per Stage turn, `End` at the release.
-pub type ValueHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], lince_wire::ValuePhase)>;
+pub type ValueHandler =
+    std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, [f32; 2], lince_wire::ValuePhase)>;
 
 /// How a value control's track maps the pointer (`lince_wire::ValueTrack`): the axes it follows,
 /// its steps, and the thumb the Stage moves during a drag, an owner node (its own transform)
@@ -172,6 +175,7 @@ pub struct Handlers {
     /// Keys while the node has focus, before the defaults (Tab, Enter, Space, Escape).
     pub key: Option<KeyHandler>,
     /// A key released while this node owns keyboard focus.
+    #[expect(clippy::type_complexity, reason = "a host's callback, spelled where it is installed")]
     pub key_release: Option<std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32)>>,
     /// The wheel over the node, in wheel steps (x, y): its region asks the Stage for wheels.
     pub wheel: Option<WheelHandler>,
@@ -230,7 +234,11 @@ pub struct Handlers {
 
 impl std::fmt::Debug for Handlers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Handlers").field("click", &self.click).field("focusable", &self.focusable).field("key", &self.key.is_some()).finish_non_exhaustive()
+        f.debug_struct("Handlers")
+            .field("click", &self.click)
+            .field("focusable", &self.focusable)
+            .field("key", &self.key.is_some())
+            .finish_non_exhaustive()
     }
 }
 
@@ -324,7 +332,6 @@ pub struct Rows {
     /// Rows freed since the start: a reader that keeps rows (the accessibility tree) sweeps
     /// for gone rows only when this moved, not every turn.
     pub frees: u64,
-    // sparse side tables
     pub text: FxHashMap<NodeIdx, TextData>,
     pub handlers: FxHashMap<NodeIdx, Handlers>,
     pub semantics: FxHashMap<NodeIdx, Semantics>,
@@ -351,7 +358,13 @@ impl Rows {
     }
 
     /// A new detached row.
-    pub fn alloc(&mut self, kind: NodeKind, item: ItemId, lstyle: LayoutStyleId, vstyle: VisualId) -> NodeIdx {
+    pub fn alloc(
+        &mut self,
+        kind: NodeKind,
+        item: ItemId,
+        lstyle: LayoutStyleId,
+        vstyle: VisualId,
+    ) -> NodeIdx {
         self.count += 1;
         if let Some(n) = self.free.pop() {
             let i = n as usize;
@@ -382,7 +395,8 @@ impl Rows {
         self.kind.push(kind);
         self.lstyle.push(lstyle);
         self.vstyle.push(vstyle);
-        self.dirty.push(dirty::MEASURE | dirty::PAINT | dirty::SEMANTIC | dirty::HIT);
+        self.dirty
+            .push(dirty::MEASURE | dirty::PAINT | dirty::SEMANTIC | dirty::HIT);
         self.lbox.push(LayoutBox::default());
         self.cache.push(MeasureCache::default());
         self.item.push(item);
@@ -398,14 +412,16 @@ impl Rows {
     /// a scroll container, else the one that draws `n`.
     pub fn content_boundary(&self, n: NodeIdx) -> NodeIdx {
         let i = n as usize;
-        if self.inner[i] != NONE || matches!(self.kind[i], NodeKind::Scroll | NodeKind::List) { n } else { self.boundary[i] }
+        if self.inner[i] != NONE || matches!(self.kind[i], NodeKind::Scroll | NodeKind::List) {
+            n
+        } else {
+            self.boundary[i]
+        }
     }
 
     /// Appends `child` as the last child of `parent`.
     pub fn append(&mut self, parent: NodeIdx, child: NodeIdx) {
         let (p, c) = (parent as usize, child as usize);
-        // A scroll container draws its own box in its parent's chunk; its inner slot is the
-        // content node that its children hang under.
         if self.inner[c] == NONE || matches!(self.kind[c], NodeKind::Scroll | NodeKind::List) {
             self.boundary[c] = self.content_boundary(parent);
         }
@@ -477,7 +493,6 @@ impl Rows {
         }
         self.detach(n);
         let i = n as usize;
-        // Children still attached are orphaned (their own scope frees them).
         let mut c = self.first[i];
         while c != NIL {
             let nx = self.next[c as usize];
@@ -501,7 +516,10 @@ impl Rows {
 
     /// Children of `n`, in order.
     pub fn children(&self, n: NodeIdx) -> Children<'_> {
-        Children { rows: self, cur: self.first[n as usize] }
+        Children {
+            rows: self,
+            cur: self.first[n as usize],
+        }
     }
 
     /// Sets bits on `n` and `CHILD` on every ancestor.

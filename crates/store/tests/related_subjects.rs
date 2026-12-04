@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: static BATCHES, fn values, fn record, fn compare.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 111, 132, 135.
 
 #![cfg(test)]
 

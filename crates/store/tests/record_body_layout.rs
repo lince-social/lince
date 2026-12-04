@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn snapshot, fn body_is_last, fn
-//   migration_preserves_every_table_and_rolls_back_without_fake_edits.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 171, 176, 181.
 
 #![cfg(test)]
 

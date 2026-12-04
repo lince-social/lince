@@ -56,9 +56,19 @@ impl DeviceStage {
             if !self.wait_until(deadline.saturating_duration_since(Instant::now()), idle) {
                 return false;
             }
-            let before: u64 = self.status.frames.iter().map(|f| f.load(Ordering::Relaxed)).sum();
+            let before: u64 = self
+                .status
+                .frames
+                .iter()
+                .map(|f| f.load(Ordering::Relaxed))
+                .sum();
             std::thread::sleep(quiet);
-            let after: u64 = self.status.frames.iter().map(|f| f.load(Ordering::Relaxed)).sum();
+            let after: u64 = self
+                .status
+                .frames
+                .iter()
+                .map(|f| f.load(Ordering::Relaxed))
+                .sum();
             if before == after && idle(&self.status) {
                 return true;
             }
@@ -72,7 +82,9 @@ impl DeviceStage {
     pub fn snapshot(&mut self, output: u8) -> Option<Vec<u8>> {
         let before = self.status.snapshot_count.load(Ordering::Relaxed);
         self.ctl.send(StageCtl::Snapshot { output });
-        if !self.wait_until(Duration::from_secs(10), |s| s.snapshot_count.load(Ordering::Relaxed) > before) {
+        if !self.wait_until(Duration::from_secs(10), |s| {
+            s.snapshot_count.load(Ordering::Relaxed) > before
+        }) {
             return None;
         }
         self.status.snapshots.lock().ok()?.pop().map(|s| s.bgra)
@@ -80,7 +92,12 @@ impl DeviceStage {
 
     pub fn stop(mut self) -> Result<StageReport, String> {
         self.ctl.send(StageCtl::Stop);
-        let report = self.join.take().ok_or("already stopped")?.join().map_err(|_| "stage thread panicked".to_string())??;
+        let report = self
+            .join
+            .take()
+            .ok_or("already stopped")?
+            .join()
+            .map_err(|_| "stage thread panicked".to_string())??;
         if let Some(r) = self.raster_join.take() {
             let _ = r.join();
         }
@@ -103,7 +120,12 @@ impl Drop for DeviceStage {
 /// Starts a Stage on a Vulkan device with headless `outputs`. `setup` runs on the Stage thread
 /// before the loop (workspaces, views, items). `Err` names what is missing when there is no
 /// suitable device: callers skip then.
-pub fn spawn_headless<R, F>(outputs: Vec<HeadlessOutput>, cfg: StageConfig, ends: StageEnds, setup: F) -> Result<(DeviceStage, ContentGrants, R), String>
+pub fn spawn_headless<R, F>(
+    outputs: Vec<HeadlessOutput>,
+    cfg: StageConfig,
+    ends: StageEnds,
+    setup: F,
+) -> Result<(DeviceStage, ContentGrants, R), String>
 where
     R: Send + 'static,
     F: FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
@@ -121,7 +143,17 @@ where
     let raster_stats = ThreadStats::new();
     let raster_join = std::thread::Builder::new()
         .name("raster".into())
-        .spawn(move || raster::run(fonts, RasterLinks { wake: raster_wake, rx: raster_req_rx, tx: raster_done_tx }, raster_stats))
+        .spawn(move || {
+            raster::run(
+                fonts,
+                RasterLinks {
+                    wake: raster_wake,
+                    rx: raster_req_rx,
+                    tx: raster_done_tx,
+                },
+                raster_stats,
+            )
+        })
         .map_err(io)?;
     let (ready_tx, ready_rx) = mpsc::channel::<Result<(ContentGrants, R), String>>();
     let st = status.clone();
@@ -131,8 +163,14 @@ where
         .spawn(move || -> Result<StageReport, String> {
             let built = Gpu::new(DeviceConfig::default())
                 .map_err(|e| format!("Vulkan: {e}"))
-                .and_then(|gpu| HeadlessHost::new(&gpu, &outputs).map_err(|e| e.to_string()).map(|host| (gpu, host)))
-                .and_then(|(gpu, host)| Stage::new(gpu, host, links, cfg, stats, st).map_err(|e| format!("Vulkan: {e}")));
+                .and_then(|gpu| {
+                    HeadlessHost::new(&gpu, &outputs)
+                        .map_err(|e| e.to_string())
+                        .map(|host| (gpu, host))
+                })
+                .and_then(|(gpu, host)| {
+                    Stage::new(gpu, host, links, cfg, stats, st).map_err(|e| format!("Vulkan: {e}"))
+                });
             let (mut stage, grants) = match built {
                 Ok(v) => v,
                 Err(e) => {
@@ -153,12 +191,20 @@ where
         Ok(Ok(v)) => v,
         Ok(Err(e)) => {
             let _ = join.join();
-            // The raster stand-in stops only on the request the Stage's shutdown sends, which
-            // never comes here: it is left parked (a skipped test's process ends soon).
             drop(raster_join);
             return Err(e);
         }
         Err(_) => return Err("the stage thread did not start".into()),
     };
-    Ok((DeviceStage { ctl, outputs: count, status, join: Some(join), raster_join: Some(raster_join) }, grants, r))
+    Ok((
+        DeviceStage {
+            ctl,
+            outputs: count,
+            status,
+            join: Some(join),
+            raster_join: Some(raster_join),
+        },
+        grants,
+        r,
+    ))
 }

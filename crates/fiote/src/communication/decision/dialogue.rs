@@ -1,16 +1,4 @@
 // non-lean-yet
-// Scope: const POLICY, struct Answer, fn classify, fn parse.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 67, 71, 72.
-// - [Clippy: clippy::panic] `panic` should not be present in production code. Sites 68.
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   38.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 14.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 14.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites classify:
-//   String (14).
 
 use serde::Deserialize;
 

@@ -11,8 +11,8 @@ pub mod containers;
 pub(crate) mod declare;
 pub mod ease;
 pub(crate) mod effects;
-pub(crate) mod focus;
 pub mod files;
+pub(crate) mod focus;
 pub(crate) mod frames;
 pub mod holes;
 pub(crate) mod monitors;
@@ -95,7 +95,13 @@ pub struct Background {
 
 impl Default for Background {
     fn default() -> Self {
-        Background { spacing: 64.0, thickness: 1.0, bg: [0.075, 0.08, 0.095, 1.0], line: [0.14, 0.15, 0.18, 1.0], strength: 1.0 }
+        Background {
+            spacing: 64.0,
+            thickness: 1.0,
+            bg: [0.075, 0.08, 0.095, 1.0],
+            line: [0.14, 0.15, 0.18, 1.0],
+            strength: 1.0,
+        }
     }
 }
 
@@ -246,8 +252,17 @@ impl Shell {
     }
 
     /// Adds a placement on top of its workspace's stacking order.
-    pub fn add_placement(&mut self, workspace: u8, pose: Pose, half_ext: [f32; 3], colour: u32, authority: Authority) -> Option<Row> {
-        let row = self.placements.push(workspace, pose, half_ext, colour, authority)?;
+    pub fn add_placement(
+        &mut self,
+        workspace: u8,
+        pose: Pose,
+        half_ext: [f32; 3],
+        colour: u32,
+        authority: Authority,
+    ) -> Option<Row> {
+        let row = self
+            .placements
+            .push(workspace, pose, half_ext, colour, authority)?;
         let ws = self.workspaces.get_mut(workspace as usize)?;
         self.placements.z_rank[row as usize] = ws.z_list.len() as u32;
         ws.z_list.push(row);
@@ -352,7 +367,11 @@ impl Shell {
         };
         if let Some(ws) = self.workspaces.get_mut(wsi as usize) {
             let rank = self.placements.z_rank[row as usize] as usize;
-            let at = if ws.z_list.get(rank) == Some(&row) { Some(rank) } else { ws.z_list.iter().position(|&r| r == row) };
+            let at = if ws.z_list.get(rank) == Some(&row) {
+                Some(rank)
+            } else {
+                ws.z_list.iter().position(|&r| r == row)
+            };
             if let Some(at) = at {
                 ws.z_list.remove(at);
                 for (k, &r) in ws.z_list.iter().enumerate().skip(at) {
@@ -442,7 +461,18 @@ mod tests {
         let mut s = Shell::default();
         let ws = s.add_workspace();
         s.add_view(View::new(ws, 0, IRect::from_size(100, 100), 1.0));
-        let rows = (0..n).map(|k| s.add_placement(ws, Pose::flat(k as f64, 0.0), [1.0, 1.0, 0.0], 0, Authority::Authored).unwrap()).collect();
+        let rows = (0..n)
+            .map(|k| {
+                s.add_placement(
+                    ws,
+                    Pose::flat(k as f64, 0.0),
+                    [1.0, 1.0, 0.0],
+                    0,
+                    Authority::Authored,
+                )
+                .unwrap()
+            })
+            .collect();
         (s, rows)
     }
 
@@ -452,7 +482,10 @@ mod tests {
         s.raise(rows[2]);
         s.raise(rows[0]);
         let ws = &s.workspaces[0];
-        assert_eq!(ws.z_list, vec![rows[1], rows[3], rows[4], rows[5], rows[2], rows[0]]);
+        assert_eq!(
+            ws.z_list,
+            vec![rows[1], rows[3], rows[4], rows[5], rows[2], rows[0]]
+        );
         for (k, &r) in ws.z_list.iter().enumerate() {
             assert_eq!(s.placements.z_rank[r as usize], k as u32);
         }
@@ -464,25 +497,46 @@ mod tests {
         s.workspaces[0].proxies.dirty = false;
         s.views[0].placements_changed = false;
         s.raise(rows[0]);
-        assert!(s.workspaces[0].proxies.dirty, "z order changed: the proxy stream is re-encoded");
+        assert!(
+            s.workspaces[0].proxies.dirty,
+            "z order changed: the proxy stream is re-encoded"
+        );
         assert!(s.views[0].placements_changed);
-        // Raising the top row changes nothing.
         s.workspaces[0].proxies.dirty = false;
         s.views[0].placements_changed = false;
         s.raise(rows[0]);
         assert!(!s.workspaces[0].proxies.dirty && !s.views[0].placements_changed);
-        // Edges only dirty the edge stream.
-        s.set_edges(0, vec![EdgeRec { a: rows[0], b: rows[1], style: StyleId(1), colour: 0, flags: 0 }]);
+        s.set_edges(
+            0,
+            vec![EdgeRec {
+                a: rows[0],
+                b: rows[1],
+                style: StyleId(1),
+                colour: 0,
+                flags: 0,
+            }],
+        );
         assert!(s.workspaces[0].edge_stream.dirty && !s.workspaces[0].proxies.dirty);
     }
 
     #[test]
     fn incidence_lists_both_ends_of_every_edge() {
         let (mut s, rows) = shell_with(5);
-        let e = |a: usize, b: usize| EdgeRec { a: rows[a], b: rows[b], style: StyleId(1), colour: 0, flags: 0 };
+        let e = |a: usize, b: usize| EdgeRec {
+            a: rows[a],
+            b: rows[b],
+            style: StyleId(1),
+            colour: 0,
+            flags: 0,
+        };
         s.set_edges(0, vec![e(0, 1), e(0, 2), e(3, 0), e(1, 2)]);
         let ws = &s.workspaces[0];
-        let others = |r: usize| ws.incident_of(rows[r]).iter().map(|&(_, o)| o).collect::<Vec<_>>();
+        let others = |r: usize| {
+            ws.incident_of(rows[r])
+                .iter()
+                .map(|&(_, o)| o)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(others(0), vec![rows[1], rows[2], rows[3]]);
         assert_eq!(others(1), vec![rows[0], rows[2]]);
         assert_eq!(others(3), vec![rows[0]]);

@@ -22,7 +22,11 @@ pub fn parse_iso(text: &str) -> Option<i32> {
     if !date.is_ascii() || b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let (y, m, d) = (date[..4].parse::<i64>().ok()?, date[5..7].parse::<i64>().ok()?, date[8..10].parse::<i64>().ok()?);
+    let (y, m, d) = (
+        date[..4].parse::<i64>().ok()?,
+        date[5..7].parse::<i64>().ok()?,
+        date[8..10].parse::<i64>().ok()?,
+    );
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }

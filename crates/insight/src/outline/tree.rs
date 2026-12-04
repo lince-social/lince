@@ -179,7 +179,6 @@ fn add_directories(nodes: &mut BTreeMap<String, Branch>, entry: &str) {
         let mut parent = entry;
         let mut end = prefix.len();
         for part in relative.split('/') {
-            // Parts and separators come from this key, so each prefix ends on a character boundary.
             end += part.len();
             let child = &key[..end];
             if !nodes.contains_key(child) {

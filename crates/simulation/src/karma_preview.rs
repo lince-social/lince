@@ -1,18 +1,4 @@
 // non-lean-yet
-// Scope: struct Runner, fn install, fn shifted, fn shift_checks.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 136, 137, 183,
-//   232, 250, 251, 267, 304, 335, 434.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   223.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 325, 340, 349.
-// - [Clippy probe: clippy::map_unwrap_or] called `map(<f>).unwrap_or_else(<g>)` on a `Result`
-//   value. Sites 34.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 18, 49, 156.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   18, 49, 156.
 
 use std::sync::Arc;
 
@@ -88,7 +74,8 @@ pub fn shift_checks(
             Predicate::Quantity { cell, .. } | Predicate::Nonnegative { cell, .. } => {
                 *cell = "current".into()
             }
-            Predicate::QuantityEquals { cell, at_ms, .. } | Predicate::QuantitiesEqual { cell, at_ms, .. } => {
+            Predicate::QuantityEquals { cell, at_ms, .. }
+            | Predicate::QuantitiesEqual { cell, at_ms, .. } => {
                 *cell = "current".into();
                 *at_ms = shifted(*at_ms, delta)?;
             }
@@ -110,7 +97,13 @@ async fn readable_rule(
     let rule = store::recurrence::get(&copied.store.pool, uid)
         .await?
         .ok_or("Rule evidence is unavailable")?;
-    let mut records = vec![rule.consequences.iter().find_map(nucleus::karma::Consequence::transfer_target).map(str::to_owned).unwrap_or(rule.record_uid)];
+    let mut records = vec![
+        rule.consequences
+            .iter()
+            .find_map(nucleus::karma::Consequence::transfer_target)
+            .map(str::to_owned)
+            .unwrap_or(rule.record_uid),
+    ];
     if let Some(condition) = rule.condition {
         records.extend(
             copied
@@ -149,7 +142,8 @@ async fn readable_cycle(
             .map(|change| change.record.as_str().into())
     }));
     for change in cycle.steps.iter().flat_map(|step| &step.transfer_changes) {
-        live.check_karma_input_visibility(actor, &[change.after.transfer.clone()]).await?;
+        live.check_karma_input_visibility(actor, &[change.after.transfer.clone()])
+            .await?;
         records.push(change.after.transfer.clone());
     }
     Ok(records)
@@ -161,8 +155,18 @@ async fn bind_record(
     reference: &str,
 ) -> crate::Result<String> {
     let record = store::records::resolve(&engine.store.pool, reference).await?;
-    let Some(record) = record else { return Ok(engine.read_karma_transfer_state(reference, actor).await?.transfer); };
-    if record.kind == "transfer" { return Ok(engine.read_karma_transfer_state(&record.uid, actor).await?.transfer); }
+    let Some(record) = record else {
+        return Ok(engine
+            .read_karma_transfer_state(reference, actor)
+            .await?
+            .transfer);
+    };
+    if record.kind == "transfer" {
+        return Ok(engine
+            .read_karma_transfer_state(&record.uid, actor)
+            .await?
+            .transfer);
+    }
     engine
         .refuse_unreadable(actor, std::slice::from_ref(&record.uid))
         .await?;
@@ -246,8 +250,16 @@ pub async fn run(
             .ok_or("Input date is out of range")?;
         if let Input::CommandResponse { response, .. } = input {
             let mut response = response.clone();
-            response.command = bind_record(engine, actor, &response.command).await?.as_str().into();
-            inputs.push(scenario::Input { id: format!("command-response-{index}"), at_ms, cell: "current".into(), event: scenario::Event::CommandResponse { response } });
+            response.command = bind_record(engine, actor, &response.command)
+                .await?
+                .as_str()
+                .into();
+            inputs.push(scenario::Input {
+                id: format!("command-response-{index}"),
+                at_ms,
+                cell: "current".into(),
+                event: scenario::Event::CommandResponse { response },
+            });
             continue;
         }
         let action = match input {
@@ -319,8 +331,13 @@ pub async fn run(
         checks,
         checking: request.checking.clone(),
     };
-    let mut session =
-        Session::open_karma_preview(scenario, &temporary.path().join("run"), temporary.path(), engine.clone_karma_preview_signer(actor).await?).await?;
+    let mut session = Session::open_karma_preview(
+        scenario,
+        &temporary.path().join("run"),
+        temporary.path(),
+        engine.clone_karma_preview_signer(actor).await?,
+    )
+    .await?;
     if session.world.trace.iter().any(|event| {
         matches!(&event.observation,
         Observation::ActionRefused { input, .. } if input.starts_with("proposal-"))
@@ -332,8 +349,6 @@ pub async fn run(
         });
     }
     while session.step().await? {
-        // How far the run got, for whoever asked to hear it (`preview::with_progress`: the
-        // interface's progress bar). When nobody did, this is the lookup of a task-local.
         preview::report_progress(preview::Progress {
             evaluations: session.world.control.position().0,
             evaluation_limit: request.limits.rule_evaluations,
@@ -349,7 +364,12 @@ pub async fn run(
                     store::recurrence::get(&session.world.nodes["current"].engine().store.pool, uid)
                         .await?
             {
-                let target = rule.consequences.iter().find_map(nucleus::karma::Consequence::transfer_target).map(str::to_owned).unwrap_or(rule.record_uid);
+                let target = rule
+                    .consequences
+                    .iter()
+                    .find_map(nucleus::karma::Consequence::transfer_target)
+                    .map(str::to_owned)
+                    .unwrap_or(rule.record_uid);
                 if !records.contains(&target) {
                     records.push(target);
                 }
@@ -359,16 +379,37 @@ pub async fn run(
     let mut required_reads = records.clone();
     let mut final_values = Vec::new();
     for record in records {
-        engine.check_karma_input_visibility(actor, std::slice::from_ref(&record)).await?;
-        let transfer = if engine.read_karma_transfer_state(&record, actor).await.is_ok() {
-            Some(session.world.nodes["current"].engine().read_karma_transfer_state(&record, actor).await?)
-        } else { None };
-        let quantity = if transfer.is_some() { None } else { session
-            .world
-            .quantity_with_basis("current", &record, request.quantity_basis)
-            .await?
-            .map(|(_, quantity)| quantity) };
-        final_values.push(FinalValue { record, quantity, transfer });
+        engine
+            .check_karma_input_visibility(actor, std::slice::from_ref(&record))
+            .await?;
+        let transfer = if engine
+            .read_karma_transfer_state(&record, actor)
+            .await
+            .is_ok()
+        {
+            Some(
+                session.world.nodes["current"]
+                    .engine()
+                    .read_karma_transfer_state(&record, actor)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        let quantity = if transfer.is_some() {
+            None
+        } else {
+            session
+                .world
+                .quantity_with_basis("current", &record, request.quantity_basis)
+                .await?
+                .map(|(_, quantity)| quantity)
+        };
+        final_values.push(FinalValue {
+            record,
+            quantity,
+            transfer,
+        });
     }
     let copied = session.world.nodes["current"].engine();
     let mut cycles = Vec::new();
@@ -385,7 +426,16 @@ pub async fn run(
     for event in &session.world.trace {
         if let Observation::RuleApplication { occurrence, .. } = &event.observation {
             let rule = store::recurrence::get(&copied.store.pool, &occurrence.rule_uid).await?;
-            if rule.is_some_and(|rule| required_reads.contains(&rule.consequences.iter().find_map(nucleus::karma::Consequence::transfer_target).map(str::to_owned).unwrap_or(rule.record_uid))) {
+            if rule.is_some_and(|rule| {
+                required_reads.contains(
+                    &rule
+                        .consequences
+                        .iter()
+                        .find_map(nucleus::karma::Consequence::transfer_target)
+                        .map(str::to_owned)
+                        .unwrap_or(rule.record_uid),
+                )
+            }) {
                 required_reads
                     .extend(readable_rule(engine, copied, actor, &occurrence.rule_uid).await?);
             }
@@ -439,7 +489,9 @@ pub async fn run(
         .collect();
     let pending: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM karma_transfer_command k JOIN transfer_remote_command c ON c.command_uid = k.command_uid WHERE k.cancelled = 0 AND c.direction = 'outgoing' AND c.status NOT IN ('accepted', 'rejected'))")
         .fetch_one(&copied.store.pool).await?;
-    if pending { unsupported.push("A Transfer command is pending; this single-Cell preview has no origin delivery adapter".into()); }
+    if pending {
+        unsupported.push("A Transfer command is pending; this single-Cell preview has no origin delivery adapter".into());
+    }
     let run = session.finish().await?;
     let source_current = engine.store.state_hash().await?.as_str() == source;
     let incomplete_checks = run

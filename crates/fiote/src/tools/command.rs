@@ -1,17 +1,4 @@
 // non-lean-yet
-// Scope: const OUTPUT_LIMIT, const MAX_TIMEOUT_MS, struct RunCommand, struct Arguments.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 64.
-// - [Clippy: clippy::as_conversions] Use From or TryFrom when it preserves the conversion contract.
-//   Sites 115.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 24.
-// - [rustc: missing_debug_implementations] type does not implement `std::fmt::Debug`; consider
-//   adding `#[derive(Debug)]` or a manual implementation. Sites 19.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 19, 24.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites new: String
-//   (24).
 
 use std::{
     io::{self, Write},

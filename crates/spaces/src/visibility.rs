@@ -53,7 +53,16 @@ impl Number {
             &self.text.borrow(),
             32,
         );
-        w.set_visual(n, lince_content::style::Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None });
+        w.set_visual(
+            n,
+            lince_content::style::Visual {
+                fill: 0,
+                border: look::EDGE,
+                border_colour: look::ACCENT,
+                radius: 0.0,
+                shadow: None,
+            },
+        );
         self.input.set(Some(n));
         let this = self.clone();
         w.on_cleanup(move |w| {
@@ -293,9 +302,21 @@ impl Editor {
         let this = self.clone();
         Rc::new(move |w, _, parent| {
             let frame = crate::parts::sand_frame(w, parent, "Visibility Castle");
-            let page = w.node(frame, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).scroll_y().gap(8.0), Visual::NONE);
+            let page = w.node(
+                frame,
+                NodeKind::Scroll,
+                look::column_layout()
+                    .h(Sizing::Fill(1.0))
+                    .scroll_y()
+                    .gap(8.0),
+                Visual::NONE,
+            );
             look::label(w, page, TEXT, look::INK, "Visibility");
-            look::paragraph(w, page, TEXT, look::INK,
+            look::paragraph(
+                w,
+                page,
+                TEXT,
+                look::INK,
                 "Any matching include allows access. Any matching exclusion denies it. Lower proximity means a closer Organ.",
             );
             if !this.requested.replace(true) {
@@ -350,7 +371,11 @@ impl Editor {
                     });
                 }
             }
-            look::label(w, row, TEXT, look::INK,
+            look::label(
+                w,
+                row,
+                TEXT,
+                look::INK,
                 &format!("Page {} of {}", current + 1, last + 1),
             );
         }
@@ -399,9 +424,15 @@ impl Editor {
                 s.load(w, Target { data, ..s.target() })
             });
         }
-        look::paragraph(w, page, TEXT, look::INK,
+        look::paragraph(
+            w,
+            page,
+            TEXT,
+            look::INK,
             match target.data {
-                Data::Record => "These rules bound Record access and future sharing. Existing roles, grants, and sync settings still apply.",
+                Data::Record => {
+                    "These rules bound Record access and future sharing. Existing roles, grants, and sync settings still apply."
+                }
                 Data::Place => {
                     "Choose an exact point or an approximate area for each inclusion. Approximate access withholds exact Record replication and address text. Linked places also require their own permission."
                 }
@@ -413,7 +444,11 @@ impl Editor {
         for (side, name) in ["Include", "Exclude"].into_iter().enumerate() {
             look::label(w, page, TEXT, look::INK, &format!("{name} conditions"));
             if self.rules[side].borrow().is_empty() {
-                look::label(w, page, TEXT, look::INK,
+                look::label(
+                    w,
+                    page,
+                    TEXT,
+                    look::INK,
                     if side == 0 {
                         "No additional Organ access"
                     } else {
@@ -450,12 +485,17 @@ impl Editor {
                 },
             );
         }
-        // As it was: the three actions in a row, the preview under its caption, then the status.
         let row = crate::parts::row(w, page);
         self.button(w, row, "Preview rules", |s, w| s.preview(w));
         self.button(w, row, "Save visibility", |s, w| s.save(w));
         self.button(w, row, "Reload saved rules", |s, w| s.load(w, s.target()));
-        look::paragraph(w, page, TEXT, look::INK, "Preview of these rules · existing roles and authentication also apply");
+        look::paragraph(
+            w,
+            page,
+            TEXT,
+            look::INK,
+            "Preview of these rules · existing roles and authentication also apply",
+        );
         let lines = self.preview_lines;
         look::value_label(
             w,
@@ -467,17 +507,41 @@ impl Editor {
             move |w| w.get(lines),
         );
         let status = self.status;
-        let n = look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), TEXT, look::INK, "Visibility status", move |w| w.get(status));
-        w.semantics(n, lince_content::rows::Semantics { role: lince_content::rows::Role::Label, name: Some("Visibility status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+        let n = look::value_label(
+            w,
+            page,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            TEXT,
+            look::INK,
+            "Visibility status",
+            move |w| w.get(status),
+        );
+        w.semantics(
+            n,
+            lince_content::rows::Semantics {
+                role: lince_content::rows::Role::Label,
+                name: Some("Visibility status".into()),
+                live: Some(lince_content::rows::Live::Polite),
+                ..Default::default()
+            },
+        );
         self.button(w, page, "Credits and licenses", |s, w| {
             s.credits.set(!s.credits.get());
             w.notify(s.redraw.id);
         });
         if self.credits.get() {
-            look::label(w, page, TEXT, look::INK,
+            look::label(
+                w,
+                page,
+                TEXT,
+                look::INK,
                 "Accessibility · AccessKit contributors · MIT",
             );
-            look::paragraph(w, page, TEXT, look::INK,
+            look::paragraph(
+                w,
+                page,
+                TEXT,
+                look::INK,
                 lince_content::access::ACCESSKIT_NOTICE,
             );
         }
@@ -492,7 +556,11 @@ impl Editor {
         rule: &Rc<Draft>,
         ctx: Option<&Context>,
     ) {
-        look::label(w, page, TEXT, look::INK,
+        look::label(
+            w,
+            page,
+            TEXT,
+            look::INK,
             &format!("Condition {} · all selected criteria must match", index + 1),
         );
         let scope = if !rule.organs.borrow().is_empty() {
@@ -631,7 +699,6 @@ pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mu
         (Data::LiveLocation, "Live location visibility"),
     ] {
         let record_uid = uid.clone();
-        // The shared bordered button, as every other Record action (the old `sand_panel::button`).
         look::button(w, row, label, move |w| {
             open(
                 w,
@@ -648,6 +715,11 @@ pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mu
 const TEXT: f32 = 15.0;
 
 /// A button of the panel: the accent border, 6 padding, at least 36 high, its 15 px label.
-fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     crate::parts::styled_button(w, parent, label, false, TEXT, [6.0, 6.0], 36.0, f)
 }

@@ -10,11 +10,7 @@ use lince_content::theme::{colour, length, slot};
 /// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
 /// that comes as English text (a table of constants) goes through `look::tr_text`. The accessible
 /// names tests and lessons look for stay English.
-pub use lince_content::lang::{tr, tr_text, Token as Tr};
-
-// The old interface's tokens, as its elements took them (the same as `lince_controls::look`'s):
-// its basic elements were drawn from "Panel background", "Interface text and icons" and "Accent
-// and focus"; every canvas item (a Record card, a Sand, a Castle) from the Sand tokens.
+pub use lince_content::lang::{Token as Tr, tr, tr_text};
 
 /// Text and icons (in a Sand or a Castle: its Sand text).
 pub const INK: u32 = colour(slot::INK);
@@ -52,20 +48,44 @@ pub const EDGE: f32 = length(slot::CONTROL_BORDER);
 
 /// A canvas item's frame (a Record card, a Sand): the old frame every canvas item had.
 pub const fn card_visual() -> Visual {
-    Visual { fill: CARD, border_colour: CARD_EDGE, border: SAND_BORDER, radius: SAND_RADIUS, shadow: None }
+    Visual {
+        fill: CARD,
+        border_colour: CARD_EDGE,
+        border: SAND_BORDER,
+        radius: SAND_RADIUS,
+        shadow: None,
+    }
 }
 
 /// A field's frame: no fill, the accent border at "Control border thickness", square.
 pub const fn field_visual() -> Visual {
-    Visual { fill: 0, border_colour: ACCENT, border: EDGE, radius: 0.0, shadow: None }
+    Visual {
+        fill: 0,
+        border_colour: ACCENT,
+        border: EDGE,
+        radius: 0.0,
+        shadow: None,
+    }
 }
 
 /// A button's frame: no fill, the accent border at "Control border thickness", "Button roundness".
 pub const fn button_visual() -> Visual {
-    Visual { fill: 0, border_colour: ACCENT, border: EDGE, radius: RADIUS, shadow: None }
+    Visual {
+        fill: 0,
+        border_colour: ACCENT,
+        border: EDGE,
+        radius: RADIUS,
+        shadow: None,
+    }
 }
 
 /// A panel's background: "Panel background", square.
 pub const fn panel_visual() -> Visual {
-    Visual { fill: PANEL, border_colour: 0, border: 0.0, radius: 0.0, shadow: None }
+    Visual {
+        fill: PANEL,
+        border_colour: 0,
+        border: 0.0,
+        radius: 0.0,
+        shadow: None,
+    }
 }

@@ -64,14 +64,41 @@ impl Programs {
         let mut out = Vec::new();
         for (surface, w) in &self.windows {
             let Some(id) = w.stage else { continue };
-            let Some(workspace) = stage.window_row(id).and_then(|row| stage.shell().placements.workspace.get(row as usize).copied()) else { continue };
+            let Some(workspace) = stage.window_row(id).and_then(|row| {
+                stage
+                    .shell()
+                    .placements
+                    .workspace
+                    .get(row as usize)
+                    .copied()
+            }) else {
+                continue;
+            };
             if w.pid.is_some() {
                 self.profile.at.insert(*surface, workspace);
                 continue;
             }
-            let (None, Some(app_id), Some(centre)) = (w.parent, w.app_id.as_ref().filter(|a| !a.is_empty()), w.centre) else { continue };
-            let title = self.titles.get(surface).cloned().unwrap_or_else(|| Arc::from(app_id.as_str()));
-            out.push(Unsaved { surface: *surface, window: id, workspace, app_id: app_id.clone(), title, centre, size: w.size });
+            let (None, Some(app_id), Some(centre)) = (
+                w.parent,
+                w.app_id.as_ref().filter(|a| !a.is_empty()),
+                w.centre,
+            ) else {
+                continue;
+            };
+            let title = self
+                .titles
+                .get(surface)
+                .cloned()
+                .unwrap_or_else(|| Arc::from(app_id.as_str()));
+            out.push(Unsaved {
+                surface: *surface,
+                window: id,
+                workspace,
+                app_id: app_id.clone(),
+                title,
+                centre,
+                size: w.size,
+            });
         }
         out
     }
@@ -88,15 +115,30 @@ impl Programs {
     /// its app in that workspace, at the place and size this one opened with (the saved scene has
     /// where the user left it; the next run reads that).
     pub(super) fn profile_release(&mut self, surface: SurfaceId, w: &Window) {
-        let Some(workspace) = self.profile.at.remove(&surface) else { return };
-        if let (Some((pid, flags)), Some(app_id), Some(centre)) = (w.pid, w.app_id.clone(), w.centre) {
-            self.places.give_back(workspace, (app_id, centre, w.size, pid, flags));
+        let Some(workspace) = self.profile.at.remove(&surface) else {
+            return;
+        };
+        if let (Some((pid, flags)), Some(app_id), Some(centre)) =
+            (w.pid, w.app_id.clone(), w.centre)
+        {
+            self.places
+                .give_back(workspace, (app_id, centre, w.size, pid, flags));
         }
     }
 
     /// Every shown window's app id and saved placement, by window id.
     pub fn profiles(&self) -> Vec<Profile> {
-        let mut out: Vec<Profile> = self.windows.values().filter_map(|w| w.stage.map(|id| Profile { window: id, app_id: w.app_id.as_deref().map(Arc::from), pid: w.pid.map(|(pid, _)| pid) })).collect();
+        let mut out: Vec<Profile> = self
+            .windows
+            .values()
+            .filter_map(|w| {
+                w.stage.map(|id| Profile {
+                    window: id,
+                    app_id: w.app_id.as_deref().map(Arc::from),
+                    pid: w.pid.map(|(pid, _)| pid),
+                })
+            })
+            .collect();
         out.sort_unstable_by_key(|p| p.window);
         out
     }

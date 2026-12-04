@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: const NAMESPACE, const DEFAULT_RETENTION_SECONDS, struct Terms.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 35, 54.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 7, 8,
-//   12, 13, 14, 15, 16, 17, 18, 35, 54, 59.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites id: String
-//   (54), validate: String (35).
 
 use std::collections::BTreeSet;
 

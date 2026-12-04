@@ -1,5 +1,4 @@
 // non-lean-yet
-// Scope: struct Receipts, struct CommandCapture, fn read_page, fn preview.
 
 use std::{
     fs::{self, File},
@@ -168,7 +167,6 @@ pub(crate) fn read_page(
     }
     file.seek(SeekFrom::Start(offset))
         .map_err(|error| error.to_string())?;
-    // A page may need three extra bytes to finish its last UTF-8 character.
     let mut bytes = Vec::with_capacity(limit + 3);
     file.take((limit + 3) as u64)
         .read_to_end(&mut bytes)

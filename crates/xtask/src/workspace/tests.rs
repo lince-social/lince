@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: struct Directory, fn project, fn manifest, fn save.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use std::{
     borrow::Cow,

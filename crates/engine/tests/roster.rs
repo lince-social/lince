@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn cell, fn entry, fn a_roster_of_one_is_published_signed_and_readable, fn
-//   a_contact_accepts_a_roster_that_chains_from_the_key_it_paired_with.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use engine::Engine;
 use engine::roster::{CellEntry, RosterOutcome, SignedRoster};
@@ -694,23 +691,105 @@ async fn retiring_the_anchor_preserves_accepted_rotation_but_rejects_new_endorse
     let root = Signer::generate(&organ, engine::roster::ROOT_KEY_ID);
     let successor = Signer::generate(&organ, engine::roster::ROOT_KEY_ID);
     let attacker = Signer::generate(&organ, engine::roster::ROOT_KEY_ID);
-    engine::trust::adopt_key(&reader.store, &organ, engine::roster::ROOT_KEY_ID, &root.public_key_b64()).await.unwrap();
-    source.sign_succession(&root, &successor.public_key_b64()).await.unwrap();
-    let certificate = source.published_successions(&organ).await.unwrap().pop().unwrap();
-    assert!(reader.adopt_succession(&organ, &certificate.old_key, &certificate.new_key, &certificate.created_at, &certificate.signature).await.unwrap());
+    engine::trust::adopt_key(
+        &reader.store,
+        &organ,
+        engine::roster::ROOT_KEY_ID,
+        &root.public_key_b64(),
+    )
+    .await
+    .unwrap();
+    source
+        .sign_succession(&root, &successor.public_key_b64())
+        .await
+        .unwrap();
+    let certificate = source
+        .published_successions(&organ)
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert!(
+        reader
+            .adopt_succession(
+                &organ,
+                &certificate.old_key,
+                &certificate.new_key,
+                &certificate.created_at,
+                &certificate.signature
+            )
+            .await
+            .unwrap()
+    );
     let (key, signature) = source.revocation_certificate(&root);
-    assert!(source.adopt_revocation(&organ, &key, &signature).await.unwrap());
-    assert!(reader.adopt_revocation(&organ, &key, &signature).await.unwrap());
-    assert!(!reader.key_chains(&organ, &root.public_key_b64()).await.unwrap());
-    assert!(reader.key_chains(&organ, &successor.public_key_b64()).await.unwrap());
-    assert!(source.sign_succession(&root, &attacker.public_key_b64()).await.is_err());
+    assert!(
+        source
+            .adopt_revocation(&organ, &key, &signature)
+            .await
+            .unwrap()
+    );
+    assert!(
+        reader
+            .adopt_revocation(&organ, &key, &signature)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !reader
+            .key_chains(&organ, &root.public_key_b64())
+            .await
+            .unwrap()
+    );
+    assert!(
+        reader
+            .key_chains(&organ, &successor.public_key_b64())
+            .await
+            .unwrap()
+    );
+    assert!(
+        source
+            .sign_succession(&root, &attacker.public_key_b64())
+            .await
+            .is_err()
+    );
     let at = nucleus::execution::now().to_rfc3339();
-    let signature = root.sign_bytes(&engine::roster::succession_signing_payload(&organ, &root.public_key_b64(), &attacker.public_key_b64(), &at));
-    assert!(!reader.adopt_succession(&organ, &root.public_key_b64(), &attacker.public_key_b64(), &at, &signature).await.unwrap());
-    assert!(!reader.key_chains(&organ, &attacker.public_key_b64()).await.unwrap());
+    let signature = root.sign_bytes(&engine::roster::succession_signing_payload(
+        &organ,
+        &root.public_key_b64(),
+        &attacker.public_key_b64(),
+        &at,
+    ));
+    assert!(
+        !reader
+            .adopt_succession(
+                &organ,
+                &root.public_key_b64(),
+                &attacker.public_key_b64(),
+                &at,
+                &signature
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        !reader
+            .key_chains(&organ, &attacker.public_key_b64())
+            .await
+            .unwrap()
+    );
     let (key, signature) = source.revocation_certificate(&successor);
-    assert!(reader.adopt_revocation(&organ, &key, &signature).await.unwrap());
-    assert!(!reader.key_chains(&organ, &successor.public_key_b64()).await.unwrap());
+    assert!(
+        reader
+            .adopt_revocation(&organ, &key, &signature)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !reader
+            .key_chains(&organ, &successor.public_key_b64())
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]

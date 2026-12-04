@@ -34,9 +34,8 @@ Record" one under another), then "Import these Records".
 ## How to check
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-instinct CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-instinct --tests
-nix develop .#interface -c .agents/reports/interface-architecture/tools/cargo-guarded.sh life check -p lince-interface --bins --tests
+nix develop .#interface -c cargo check -p lince-instinct --tests
+nix develop .#interface -c cargo check -p lince-interface --bins --tests
 ```
 
 ## For the other components: the operation names

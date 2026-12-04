@@ -53,7 +53,8 @@ pub fn embedded_effects() -> bool {
 /// `size` as a preview's box: each side a number within 1 to [`BOX_MAX`]; `None` when a side is
 /// not a number or not positive.
 pub fn box_of(size: [f32; 2]) -> Option<[f32; 2]> {
-    (size[0].is_finite() && size[1].is_finite() && size[0] > 0.0 && size[1] > 0.0).then(|| [size[0].clamp(1.0, BOX_MAX), size[1].clamp(1.0, BOX_MAX)])
+    (size[0].is_finite() && size[1].is_finite() && size[0] > 0.0 && size[1] > 0.0)
+        .then(|| [size[0].clamp(1.0, BOX_MAX), size[1].clamp(1.0, BOX_MAX)])
 }
 
 impl<H: Host> Stage<H> {
@@ -62,27 +63,59 @@ impl<H: Host> Stage<H> {
     /// 16, 32 or 64 marches it as a volume, 0 is a flat effect; `frozen` draws one image. Asked
     /// again for a slot that shows one, it changes its program, its box and its cadence. Whether
     /// the slot shows an effect after the call.
-    pub fn show_embedded_effect(&mut self, slot: u32, item: ItemId, source: &str, steps: u32, size: [f32; 2], frozen: bool, report: Option<(u64, u64)>) -> bool {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the slot's item, program, box, cadence and report"
+    )]
+    pub fn show_embedded_effect(
+        &mut self,
+        slot: u32,
+        item: ItemId,
+        source: &str,
+        steps: u32,
+        size: [f32; 2],
+        frozen: bool,
+        report: Option<(u64, u64)>,
+    ) -> bool {
         let (Some(row), Some(size)) = (self.item_row(item), box_of(size)) else {
             self.counters.requests_ignored += 1;
             return false;
         };
-        // Only a slot of Content's, only behind the gate, and a volume only where volumes run.
         let volume = steps != 0;
-        if !embedded_effects() || !(slots::SURFACE..slots::SURFACE_END).contains(&slot) || (volume && !super::super::volume::volume_effects()) {
+        if !embedded_effects()
+            || !(slots::SURFACE..slots::SURFACE_END).contains(&slot)
+            || (volume && !super::super::volume::volume_effects())
+        {
             self.counters.requests_ignored += 1;
             return false;
         }
-        let mode = if volume { Some(EffectMode::Volume { steps: lince_world::effect::volume::steps_of(steps) }) } else { None };
-        let cadence = if frozen { Cadence::Frozen } else { Cadence::EveryFrame };
+        let mode = if volume {
+            Some(EffectMode::Volume {
+                steps: lince_world::effect::volume::steps_of(steps),
+            })
+        } else {
+            None
+        };
+        let cadence = if frozen {
+            Cadence::Frozen
+        } else {
+            Cadence::EveryFrame
+        };
         let e = &mut self.spatial.effects;
-        if let Some(i) = e.views.iter().position(|v| v.embed.is_some() && v.slot == Some(slot)) {
-            // The same preview again: its program as an edited one (R33), its box, its cadence.
+        if let Some(i) = e
+            .views
+            .iter()
+            .position(|v| v.embed.is_some() && v.slot == Some(slot))
+        {
             e.next_mode = mode;
             let (program, inputs) = e.program_for(source);
             e.next_mode = None;
             let v = &mut e.views[i];
-            v.candidate = if v.program == Some(program) { None } else { Some(program) };
+            v.candidate = if v.program == Some(program) {
+                None
+            } else {
+                Some(program)
+            };
             v.take_inputs(inputs);
             v.report = report.or(v.report);
             v.cadence = cadence;
@@ -98,9 +131,19 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return false;
         }
-        // The view it follows: the first that shows the item's workspace now, else the first.
-        let workspace = self.shell.placements.workspace.get(row as usize).copied().unwrap_or(0);
-        let view = self.shell.workspaces.get(workspace as usize).and_then(|ws| ws.shown_by.first().copied()).unwrap_or(0);
+        let workspace = self
+            .shell
+            .placements
+            .workspace
+            .get(row as usize)
+            .copied()
+            .unwrap_or(0);
+        let view = self
+            .shell
+            .workspaces
+            .get(workspace as usize)
+            .and_then(|ws| ws.shown_by.first().copied())
+            .unwrap_or(0);
         if self.shell.views.get(view as usize).is_none() {
             self.counters.requests_ignored += 1;
             return false;
@@ -141,23 +184,27 @@ impl<H: Host> Stage<H> {
             shown: true,
             demand: false,
             area: 0.0,
-            // Content's slot: named by its prims, written at each swap, never the Stage's to free.
             slot: Some(slot),
             prims: ArenaRange::EMPTY,
             prim_bounds: Rect::EMPTY,
-            stats: Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() }),
+            stats: Arc::new(EffectStats {
+                res_pct: AtomicU32::new(100),
+                ..EffectStats::default()
+            }),
             material: None,
             slots: None,
             embed: Some(size),
             inputs,
             readback: None,
         });
-        // Nothing is shown until the first image: the slot names no texture.
         self.tables.surfaces.write(slot, SurfaceGpu::default());
-        // A program already checked lands now; the view's next compose asks for its ring.
         self.effect_programs_landed();
         self.effect_reports(program);
-        if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize)
+        if let Some(o) = self
+            .shell
+            .views
+            .get(view as usize)
+            .map(|v| v.output as usize)
             && let Some(out) = self.outputs.get_mut(o)
         {
             out.damage.add_full();
@@ -173,11 +220,15 @@ impl<H: Host> Stage<H> {
         if self.spatial.effects.views.is_empty() {
             return false;
         }
-        let Some(i) = self.spatial.effects.views.iter().position(|v| v.embed.is_some() && v.slot == Some(slot)) else {
+        let Some(i) = self
+            .spatial
+            .effects
+            .views
+            .iter()
+            .position(|v| v.embed.is_some() && v.slot == Some(slot))
+        else {
             return false;
         };
-        // The slot is Content's: it goes back to Content with the `DropImage` that brought this
-        // call, never to the Stage's own slots (which `remove_effect_view` would do with it).
         self.spatial.effects.views[i].slot = None;
         self.tables.surfaces.write(slot, SurfaceGpu::default());
         self.damage_image_slot(slot);
@@ -187,7 +238,13 @@ impl<H: Host> Stage<H> {
 
     /// The embedded previews shown now: each slot with its item (tests, probes).
     pub fn embedded_effects_shown(&self) -> Vec<(u32, ItemId)> {
-        self.spatial.effects.views.iter().filter(|v| v.embed.is_some()).filter_map(|v| v.slot.map(|s| (s, v.item))).collect()
+        self.spatial
+            .effects
+            .views
+            .iter()
+            .filter(|v| v.embed.is_some())
+            .filter_map(|v| v.slot.map(|s| (s, v.item)))
+            .collect()
     }
 }
 
@@ -199,7 +256,12 @@ mod tests {
     fn a_previews_box_is_two_positive_numbers_within_the_limit() {
         assert_eq!(box_of([320.0, 180.0]), Some([320.0, 180.0]));
         assert_eq!(box_of([0.25, 1.0e9]), Some([1.0, BOX_MAX]));
-        for bad in [[0.0, 10.0], [10.0, -1.0], [f32::NAN, 10.0], [10.0, f32::INFINITY]] {
+        for bad in [
+            [0.0, 10.0],
+            [10.0, -1.0],
+            [f32::NAN, 10.0],
+            [10.0, f32::INFINITY],
+        ] {
             assert_eq!(box_of(bad), None, "{bad:?}");
         }
     }

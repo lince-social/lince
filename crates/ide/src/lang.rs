@@ -7,7 +7,10 @@
 //! per IDE. Whatever a tool answers is applied only if the text is still the one it was asked
 //! about; an answer for an older text says so and is dropped.
 
-use crate::runs::{Completion, Completions, Diagnostic, Edits, IdeRun, MAX_ARG_BYTES, MAX_ARGS, MAX_TOOL_BYTES, Mailbox, ServerEvent, TextEdit, ToolOutput, place};
+use crate::runs::{
+    Completion, Completions, Diagnostic, Edits, IdeRun, MAX_ARG_BYTES, MAX_ARGS, MAX_TOOL_BYTES,
+    Mailbox, ServerEvent, TextEdit, ToolOutput, place,
+};
 use crate::state::{self, Kept};
 use crate::{LangTools, language_of};
 use lince_components::editor::{self, Doc};
@@ -109,14 +112,23 @@ fn key_of(language: &str, file: &str) -> Arc<str> {
 
 /// The server a file in a tab shares, when its name says a language.
 fn key_for(w: &World, k: &Kept, file: &str) -> Option<Arc<str>> {
-    let tab = w.peek(k.tabs)?.iter().find(|t| &*t.source == file).cloned()?;
+    let tab = w
+        .peek(k.tabs)?
+        .iter()
+        .find(|t| &*t.source == file)
+        .cloned()?;
     language_of(&tab.name).map(|l| key_of(l, file))
 }
 
 fn target(w: &World, k: &Kept) -> Result<Target, String> {
     let (tab, doc) = k.current(w).ok_or("Open a file first")?;
     let language = language_of(&tab.name).ok_or("Choose a file with a supported language")?;
-    Ok(Target { key: key_of(language, &tab.source), file: tab.source, language, doc })
+    Ok(Target {
+        key: key_of(language, &tab.source),
+        file: tab.source,
+        language,
+        doc,
+    })
 }
 
 /// The text of the target, when the tools take it.
@@ -140,7 +152,9 @@ fn bump(w: &mut World, k: &Kept) {
 
 /// The commands of `language`: what the user set, else the usual programs.
 fn tools_of(w: &World, k: &Kept, language: &str) -> LangTools {
-    w.peek(k.tools).and_then(|t| t.get(language).cloned()).unwrap_or_else(|| LangTools::for_language(language))
+    w.peek(k.tools)
+        .and_then(|t| t.get(language).cloned())
+        .unwrap_or_else(|| LangTools::for_language(language))
 }
 
 /// A command field's text as a command: a JSON list, executable first; empty or `[]` disables.
@@ -149,15 +163,21 @@ pub(crate) fn parse_command(text: &str) -> Result<Vec<Arc<str>>, String> {
     if text.is_empty() {
         return Ok(Vec::new());
     }
-    let list: Vec<String> = serde_json::from_str(text).map_err(|_| "Use a JSON array such as [\"rust-analyzer\"]".to_string())?;
-    if list.len() > MAX_ARGS || list.iter().any(|a| a.len() > MAX_ARG_BYTES || a.contains('\0')) {
+    let list: Vec<String> = serde_json::from_str(text)
+        .map_err(|_| "Use a JSON array such as [\"rust-analyzer\"]".to_string())?;
+    if list.len() > MAX_ARGS
+        || list
+            .iter()
+            .any(|a| a.len() > MAX_ARG_BYTES || a.contains('\0'))
+    {
         return Err("Tool configuration is too long".into());
     }
     Ok(list.into_iter().map(Arc::from).collect())
 }
 
 fn show_command(command: &[Arc<str>]) -> String {
-    serde_json::to_string(&command.iter().map(|a| &**a).collect::<Vec<&str>>()).unwrap_or_else(|_| "[]".into())
+    serde_json::to_string(&command.iter().map(|a| &**a).collect::<Vec<&str>>())
+        .unwrap_or_else(|_| "[]".into())
 }
 
 /// The commands as the panel's fields hold them now (kept as the language's settings), or as they
@@ -168,7 +188,11 @@ fn commands(w: &mut World, k: &Kept, language: &str) -> Result<LangTools, String
         return Ok(tools_of(w, k, language));
     }
     let read = |w: &World, f: NodeIdx| parse_command(w.field_text(f).unwrap_or(""));
-    let tools = LangTools { server: read(w, fields[0])?, formatter: read(w, fields[1])?, linter: read(w, fields[2])? };
+    let tools = LangTools {
+        server: read(w, fields[0])?,
+        formatter: read(w, fields[1])?,
+        linter: read(w, fields[2])?,
+    };
     let mut all = w.peek(k.tools).map(|t| (*t).clone()).unwrap_or_default();
     if all.len() < 32 || all.contains_key(language) {
         all.insert(Arc::from(language), tools.clone());
@@ -194,11 +218,29 @@ pub(crate) fn connect(w: &mut World, k: &Rc<Kept>) {
         let old = k.lang.sessions.borrow_mut().remove(&t.key);
         match old {
             Some(old) => w.forget_run(old.run),
-            None if k.lang.sessions.borrow().len() >= MAX_SERVERS => return Err("Disconnect an unused language server first (limit: 4)".into()),
+            None if k.lang.sessions.borrow().len() >= MAX_SERVERS => {
+                return Err("Disconnect an unused language server first (limit: 4)".into());
+            }
             None => {}
         }
-        let run = w.run(Some(k.item), None, &IdeRun::Connect { file: t.file, language: Arc::from(t.language), command: tools.server }.spec());
-        k.lang.sessions.borrow_mut().insert(t.key, Session { run, ready: false, formatting: false });
+        let run = w.run(
+            Some(k.item),
+            None,
+            &IdeRun::Connect {
+                file: t.file,
+                language: Arc::from(t.language),
+                command: tools.server,
+            }
+            .spec(),
+        );
+        k.lang.sessions.borrow_mut().insert(
+            t.key,
+            Session {
+                run,
+                ready: false,
+                formatting: false,
+            },
+        );
         bump(w, k);
         message(w, k, "Starting language server…");
         Ok(())
@@ -223,7 +265,14 @@ pub(crate) fn disconnect(w: &mut World, k: &Rc<Kept>) {
 
 /// What the server of `key` found is no longer shown.
 fn forget_found(w: &mut World, k: &Kept, key: &str) {
-    let files: Vec<Arc<str>> = k.lang.diagnostics.borrow().keys().filter(|f| key_for(w, k, f).is_none_or(|of| *of == *key)).cloned().collect();
+    let files: Vec<Arc<str>> = k
+        .lang
+        .diagnostics
+        .borrow()
+        .keys()
+        .filter(|f| key_for(w, k, f).is_none_or(|of| *of == *key))
+        .cloned()
+        .collect();
     for f in files {
         k.lang.diagnostics.borrow_mut().remove(&f);
         if let Some(doc) = k.docs.doc(&f) {
@@ -237,7 +286,10 @@ pub(crate) fn closed(w: &mut World, k: &Kept, source: &str) {
     if k.lang.diagnostics.borrow_mut().remove(source).is_some() {
         bump(w, k);
     }
-    if w.peek(k.lang.offer).flatten().is_some_and(|o| &*o.file == source) {
+    if w.peek(k.lang.offer)
+        .flatten()
+        .is_some_and(|o| &*o.file == source)
+    {
         w.set(k.lang.offer, None);
     }
 }
@@ -245,7 +297,9 @@ pub(crate) fn closed(w: &mut World, k: &Kept, source: &str) {
 /// The connected, ready session of `key`: whether it formats.
 fn ready(k: &Kept, key: &str) -> Result<bool, String> {
     let sessions = k.lang.sessions.borrow();
-    let s = sessions.get(key).ok_or("Connect the installed language server first")?;
+    let s = sessions
+        .get(key)
+        .ok_or("Connect the installed language server first")?;
     if !s.ready {
         return Err("Language server is not ready; connect or restart it".into());
     }
@@ -266,13 +320,31 @@ fn sync(w: &mut World, k: &Rc<Kept>) {
     if let Some(old) = k.lang.synced.take() {
         w.forget_run(old);
     }
-    let id = w.run(Some(k.item), None, &IdeRun::Sync { file: t.file, language: Arc::from(t.language), text }.spec());
+    let id = w.run(
+        Some(k.item),
+        None,
+        &IdeRun::Sync {
+            file: t.file,
+            language: Arc::from(t.language),
+            text,
+        }
+        .spec(),
+    );
     k.lang.synced.set(Some(id));
 }
 
 /// Starts request `run` for target `t` and hands its end to `done` — unless another request is
 /// under way, or the text changed meanwhile.
-fn request(w: &mut World, k: &Rc<Kept>, t: &Target, revision: u64, run: IdeRun, waiting: &str, done: impl FnOnce(&mut World, &Rc<Kept>, &Rc<RefCell<Doc>>, &RunState) -> Result<(), String> + 'static) -> Result<(), String> {
+fn request(
+    w: &mut World,
+    k: &Rc<Kept>,
+    t: &Target,
+    revision: u64,
+    run: IdeRun,
+    waiting: &str,
+    done: impl FnOnce(&mut World, &Rc<Kept>, &Rc<RefCell<Doc>>, &RunState) -> Result<(), String>
+    + 'static,
+) -> Result<(), String> {
     if k.lang.busy.get().is_some() {
         return Err("Wait for the current language requests".into());
     }
@@ -287,7 +359,9 @@ fn request(w: &mut World, k: &Rc<Kept>, t: &Target, revision: u64, run: IdeRun, 
         let r = match state {
             RunState::Failed(why) => Err(why.to_string()),
             RunState::Stopped(_) => Err("Stopped".to_string()),
-            _ if doc.borrow().revision != revision => Err("The file changed while the tool was running; run it again".to_string()),
+            _ if doc.borrow().revision != revision => {
+                Err("The file changed while the tool was running; run it again".to_string())
+            }
             _ => done(w, &k2, &doc, state),
         };
         fail(w, &k2, r);
@@ -297,7 +371,10 @@ fn request(w: &mut World, k: &Rc<Kept>, t: &Target, revision: u64, run: IdeRun, 
 }
 
 fn ranges(edits: &[TextEdit]) -> Vec<(Range<usize>, String)> {
-    edits.iter().map(|e| (e.range.clone(), e.text.to_string())).collect()
+    edits
+        .iter()
+        .map(|e| (e.range.clone(), e.text.to_string()))
+        .collect()
 }
 
 /// "Complete" (Ctrl+Space): the connected server offers what completes the text at the caret.
@@ -308,17 +385,41 @@ pub(crate) fn complete(w: &mut World, k: &Rc<Kept>) {
         let (text, revision) = text_of(&t)?;
         let at = t.doc.borrow().caret(k.item).map_or(0, |c| c.at) as u64;
         let file = t.file.clone();
-        let run = IdeRun::Complete { file: t.file.clone(), language: Arc::from(t.language), text, at };
-        request(w, k, &t, revision, run, "Waiting for language server…", move |w, k, _doc, state| {
-            let items = state.reply().and_then(|r| r.get::<Completions>()).map(|c| c.0.clone()).unwrap_or_default();
-            if items.is_empty() {
-                w.set(k.lang.offer, None);
-                return Err("No completions".into());
-            }
-            w.set(k.lang.offer, Some(Rc::new(Offer { file, revision, items })));
-            message(w, k, "Choose a completion");
-            Ok(())
-        })
+        let run = IdeRun::Complete {
+            file: t.file.clone(),
+            language: Arc::from(t.language),
+            text,
+            at,
+        };
+        request(
+            w,
+            k,
+            &t,
+            revision,
+            run,
+            "Waiting for language server…",
+            move |w, k, _doc, state| {
+                let items = state
+                    .reply()
+                    .and_then(|r| r.get::<Completions>())
+                    .map(|c| c.0.clone())
+                    .unwrap_or_default();
+                if items.is_empty() {
+                    w.set(k.lang.offer, None);
+                    return Err("No completions".into());
+                }
+                w.set(
+                    k.lang.offer,
+                    Some(Rc::new(Offer {
+                        file,
+                        revision,
+                        items,
+                    })),
+                );
+                message(w, k, "Choose a completion");
+                Ok(())
+            },
+        )
     })();
     fail(w, k, r);
 }
@@ -348,35 +449,69 @@ pub(crate) fn format(w: &mut World, k: &Rc<Kept>, command_only: bool) {
         let t = target(w, k)?;
         let (text, revision) = text_of(&t)?;
         if !command_only && ready(k, &t.key) == Ok(true) {
-            let run = IdeRun::Format { file: t.file.clone(), language: Arc::from(t.language), text };
+            let run = IdeRun::Format {
+                file: t.file.clone(),
+                language: Arc::from(t.language),
+                text,
+            };
             let item = k.item;
-            return request(w, k, &t, revision, run, "Waiting for language server…", move |w, k, doc, state| {
-                let edits = state.reply().and_then(|r| r.get::<Edits>()).map(|e| e.0.clone()).unwrap_or_default();
-                if !edits.is_empty() {
-                    editor::apply_edits(w, doc, item, &ranges(&edits));
-                }
-                message(w, k, APPLIED);
-                Ok(())
-            });
+            return request(
+                w,
+                k,
+                &t,
+                revision,
+                run,
+                "Waiting for language server…",
+                move |w, k, doc, state| {
+                    let edits = state
+                        .reply()
+                        .and_then(|r| r.get::<Edits>())
+                        .map(|e| e.0.clone())
+                        .unwrap_or_default();
+                    if !edits.is_empty() {
+                        editor::apply_edits(w, doc, item, &ranges(&edits));
+                    }
+                    message(w, k, APPLIED);
+                    Ok(())
+                },
+            );
         }
         let tools = commands(w, k, t.language)?;
         if tools.formatter.is_empty() {
             return Err("No formatter is configured for this file's language".to_string());
         }
-        let run = IdeRun::Tool { file: t.file.clone(), command: tools.formatter, text: text.clone() };
+        let run = IdeRun::Tool {
+            file: t.file.clone(),
+            command: tools.formatter,
+            text: text.clone(),
+        };
         let item = k.item;
-        request(w, k, &t, revision, run, "Running installed tool…", move |w, k, doc, state| {
-            let out = state.reply().and_then(|r| r.get::<ToolOutput>()).ok_or("The formatter's output did not arrive")?;
-            if !out.success {
-                return Err(format!("Formatter failed: {}", out.stderr.lines().next().unwrap_or("no message")));
-            }
-            if *out.stdout != *text {
-                let len = doc.borrow().rope.len_chars();
-                editor::apply_edits(w, doc, item, &[(0..len, out.stdout.to_string())]);
-            }
-            message(w, k, APPLIED);
-            Ok(())
-        })
+        request(
+            w,
+            k,
+            &t,
+            revision,
+            run,
+            "Running installed tool…",
+            move |w, k, doc, state| {
+                let out = state
+                    .reply()
+                    .and_then(|r| r.get::<ToolOutput>())
+                    .ok_or("The formatter's output did not arrive")?;
+                if !out.success {
+                    return Err(format!(
+                        "Formatter failed: {}",
+                        out.stderr.lines().next().unwrap_or("no message")
+                    ));
+                }
+                if *out.stdout != *text {
+                    let len = doc.borrow().rope.len_chars();
+                    editor::apply_edits(w, doc, item, &[(0..len, out.stdout.to_string())]);
+                }
+                message(w, k, APPLIED);
+                Ok(())
+            },
+        )
     })();
     fail(w, k, r);
 }
@@ -390,20 +525,43 @@ pub(crate) fn lint(w: &mut World, k: &Rc<Kept>) {
         if tools.linter.is_empty() {
             return Err("No linter is configured for this file's language".to_string());
         }
-        let run = IdeRun::Tool { file: t.file.clone(), command: tools.linter, text };
-        request(w, k, &t, revision, run, "Running installed tool…", move |w, k, _doc, state| {
-            let out = state.reply().and_then(|r| r.get::<ToolOutput>()).ok_or("The linter's output did not arrive")?;
-            let mut said = out.stdout.to_string();
-            if !out.stderr.is_empty() {
-                if !said.is_empty() && !said.ends_with('\n') {
-                    said.push('\n');
+        let run = IdeRun::Tool {
+            file: t.file.clone(),
+            command: tools.linter,
+            text,
+        };
+        request(
+            w,
+            k,
+            &t,
+            revision,
+            run,
+            "Running installed tool…",
+            move |w, k, _doc, state| {
+                let out = state
+                    .reply()
+                    .and_then(|r| r.get::<ToolOutput>())
+                    .ok_or("The linter's output did not arrive")?;
+                let mut said = out.stdout.to_string();
+                if !out.stderr.is_empty() {
+                    if !said.is_empty() && !said.ends_with('\n') {
+                        said.push('\n');
+                    }
+                    said.push_str(&out.stderr);
                 }
-                said.push_str(&out.stderr);
-            }
-            w.set(k.lang.output, Arc::from(said));
-            message(w, k, if out.success { "Linter finished" } else { "Linter reported problems" });
-            Ok(())
-        })
+                w.set(k.lang.output, Arc::from(said));
+                message(
+                    w,
+                    k,
+                    if out.success {
+                        "Linter finished"
+                    } else {
+                        "Linter reported problems"
+                    },
+                );
+                Ok(())
+            },
+        )
     })();
     fail(w, k, r);
 }
@@ -416,12 +574,20 @@ fn on_event(w: &mut World, k: &Rc<Kept>, key: &str, ev: ServerEvent) {
                 s.ready = true;
                 s.formatting = formatting;
             }
-            message(w, k, "Connected · Ctrl+Space completes · Ctrl+Shift+I formats");
+            message(
+                w,
+                k,
+                "Connected · Ctrl+Space completes · Ctrl+Shift+I formats",
+            );
             sync(w, k);
         }
         ServerEvent::Diagnostics { file, items } => {
             if let Some(doc) = k.docs.doc(&file) {
-                editor::mark_lines(w, &doc, items.iter().map(|d| (d.line, d.message.clone())).collect());
+                editor::mark_lines(
+                    w,
+                    &doc,
+                    items.iter().map(|d| (d.line, d.message.clone())).collect(),
+                );
             }
             message(w, k, &format!("Connected · {} diagnostics", items.len()));
             k.lang.diagnostics.borrow_mut().insert(file, Rc::new(items));
@@ -436,22 +602,36 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
     let k1 = k.clone();
     w.effect(move |w| {
         w.get(k1.lang.rev);
-        let runs: Vec<(Arc<str>, MutationId)> = k1.lang.sessions.borrow().iter().map(|(key, s)| (key.clone(), s.run)).collect();
+        let runs: Vec<(Arc<str>, MutationId)> = k1
+            .lang
+            .sessions
+            .borrow()
+            .iter()
+            .map(|(key, s)| (key.clone(), s.run))
+            .collect();
         for (key, run) in runs {
             let Some(state) = w.run_state(run) else {
                 continue;
             };
-            let events: Vec<ServerEvent> = state.progress().and_then(|p| p.partial.as_ref()).and_then(|r| r.get::<Arc<Mailbox<ServerEvent>>>()).map(|m| m.take()).unwrap_or_default();
+            let events: Vec<ServerEvent> = state
+                .progress()
+                .and_then(|p| p.partial.as_ref())
+                .and_then(|r| r.get::<Arc<Mailbox<ServerEvent>>>())
+                .map(|m| m.take())
+                .unwrap_or_default();
             let k2 = k1.clone();
             w.untrack(|w| {
                 for ev in events {
                     on_event(w, &k2, &key, ev);
                 }
                 if !state.running() {
-                    // The server stopped or could not start: its session goes, with why.
                     k2.lang.sessions.borrow_mut().remove(&key);
                     forget_found(w, &k2, &key);
-                    let why = if let RunState::Failed(why) = &state { why.to_string() } else { "The language server stopped".to_string() };
+                    let why = if let RunState::Failed(why) = &state {
+                        why.to_string()
+                    } else {
+                        "The language server stopped".to_string()
+                    };
                     message(w, &k2, &why);
                     w.forget_run(run);
                     bump(w, &k2);
@@ -459,7 +639,6 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
             });
         }
     });
-    // A connected server hears of an edit a moment after the last one.
     let k1 = k.clone();
     w.effect(move |w| {
         w.get(k1.lang.rev);
@@ -506,36 +685,85 @@ pub(crate) fn offer_bar(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
         let Some(offer) = w.get(k1.lang.offer) else {
             return;
         };
-        let row = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).clip(), Visual::NONE);
+        let row = w.node(
+            parent,
+            NodeKind::Box,
+            LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).clip(),
+            Visual::NONE,
+        );
         look::label(w, row, SMALL, MUTED, "Complete with:");
         for (i, c) in offer.items.iter().take(MAX_OFFERED).enumerate() {
             let k2 = k1.clone();
             look::button(w, row, &c.label, move |w| choose(w, &k2, i));
         }
         let k2 = k1.clone();
-        look::button(w, row, "Cancel completion", move |w| w.set(k2.lang.offer, None));
+        look::button(w, row, "Cancel completion", move |w| {
+            w.set(k2.lang.offer, None)
+        });
     });
 }
 
 /// The language tools' panel: the three commands of the active file's language, what to do with
 /// them, and what they found.
 pub(crate) fn panel(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
-    look::paragraph(w, parent, SMALL, MUTED, "Installed tools · executable and arguments as a JSON array · [] disables a command. Use PATH names or full paths; Lince downloads nothing.");
-    // The panel follows the file shown.
+    look::paragraph(
+        w,
+        parent,
+        SMALL,
+        MUTED,
+        "Installed tools · executable and arguments as a JSON array · [] disables a command. Use PATH names or full paths; Lince downloads nothing.",
+    );
     let active = w.get(k.active);
-    let found = active.as_ref().and_then(|a| w.peek(k.tabs).and_then(|t| t.iter().find(|t| t.source == *a).cloned())).and_then(|t| language_of(&t.name).map(|l| (t, l)));
+    let found = active
+        .as_ref()
+        .and_then(|a| {
+            w.peek(k.tabs)
+                .and_then(|t| t.iter().find(|t| t.source == *a).cloned())
+        })
+        .and_then(|t| language_of(&t.name).map(|l| (t, l)));
     let Some((tab, language)) = found else {
-        look::label(w, parent, BODY, INK, "Open a supported file to configure its language");
+        look::label(
+            w,
+            parent,
+            BODY,
+            INK,
+            "Open a supported file to configure its language",
+        );
         return;
     };
     look::label(w, parent, BODY, INK, &format!("Language: {language}"));
     let tools = tools_of(w, k, language);
     let mut fields = [NIL; 3];
-    for (i, (caption, command)) in [("Language server", &tools.server), ("Formatter (text through stdin)", &tools.formatter), ("Linter (text through stdin)", &tools.linter)].into_iter().enumerate() {
+    for (i, (caption, command)) in [
+        ("Language server", &tools.server),
+        ("Formatter (text through stdin)", &tools.formatter),
+        ("Linter (text through stdin)", &tools.linter),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let row = look::row(w, parent, 8.0);
-        let l = w.label(row, LayoutStyle::default().w(Sizing::Fixed(220.0)), look::text(SMALL, INK), caption);
-        w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
-        fields[i] = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), caption, &show_command(command), MAX_ARGS * 256);
+        let l = w.label(
+            row,
+            LayoutStyle::default().w(Sizing::Fixed(220.0)),
+            look::text(SMALL, INK),
+            caption,
+        );
+        w.semantics(
+            l,
+            Semantics {
+                role: Role::Label,
+                ..Default::default()
+            },
+        );
+        fields[i] = look::input(
+            w,
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+            caption,
+            &show_command(command),
+            MAX_ARGS * 256,
+        );
     }
     k.lang.fields.set(fields);
     let k1 = k.clone();
@@ -548,28 +776,53 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     look::button(w, row, "Connect / Restart", move |w| connect(w, &k1));
     let k1 = k.clone();
-    look::button(w, row, look::tr(look::Tr::Disconnect), move |w| disconnect(w, &k1));
+    look::button(w, row, look::tr(look::Tr::Disconnect), move |w| {
+        disconnect(w, &k1)
+    });
     let k1 = k.clone();
     look::button(w, row, "Format with command", move |w| format(w, &k1, true));
     let k1 = k.clone();
     look::button(w, row, "Run linter", move |w| lint(w, &k1));
     let m = k.lang.message;
     look::status(w, parent, "Language tools status", move |w| w.get(m));
-    // What the server found in this file (a press goes to the line), then the linter's words.
-    let found = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)).scroll_y(), look::field_visual());
+    let found = w.node(
+        parent,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(120.0))
+            .scroll_y(),
+        look::field_visual(),
+    );
     let k1 = k.clone();
     let file = tab.source;
     w.effect(move |w| {
         w.get(k1.lang.rev);
-        let items = k1.lang.diagnostics.borrow().get(&file).cloned().unwrap_or_default();
+        let items = k1
+            .lang
+            .diagnostics
+            .borrow()
+            .get(&file)
+            .cloned()
+            .unwrap_or_default();
         for d in items.iter().take(MAX_LISTED) {
             let (k2, line) = (k1.clone(), d.line as usize);
-            look::button(w, found, &format!("Line {}: {}: {}", d.line + 1, severity(d.severity), d.message.lines().next().unwrap_or("")), move |w| {
-                if let Some((_, doc)) = k2.current(w) {
-                    editor::go_to_line(w, &doc, k2.item, line);
-                    state::focus_editor(w, &k2);
-                }
-            });
+            look::button(
+                w,
+                found,
+                &format!(
+                    "Line {}: {}: {}",
+                    d.line + 1,
+                    severity(d.severity),
+                    d.message.lines().next().unwrap_or("")
+                ),
+                move |w| {
+                    if let Some((_, doc)) = k2.current(w) {
+                        editor::go_to_line(w, &doc, k2.item, line);
+                        state::focus_editor(w, &k2);
+                    }
+                },
+            );
         }
         let out = w.get(k1.lang.output);
         if !out.is_empty() {
@@ -586,12 +839,21 @@ mod tests {
     fn a_command_field_reads_a_json_list_and_says_what_is_wrong() {
         assert_eq!(parse_command("  "), Ok(Vec::new()));
         assert_eq!(parse_command("[]"), Ok(Vec::new()));
-        assert_eq!(parse_command("[\"rustfmt\", \"--emit\", \"stdout\"]"), Ok(vec![Arc::from("rustfmt"), Arc::from("--emit"), Arc::from("stdout")]));
+        assert_eq!(
+            parse_command("[\"rustfmt\", \"--emit\", \"stdout\"]"),
+            Ok(vec![
+                Arc::from("rustfmt"),
+                Arc::from("--emit"),
+                Arc::from("stdout")
+            ])
+        );
         assert!(parse_command("rustfmt --emit stdout").is_err());
         assert!(parse_command(&format!("[{}]", vec!["\"a\""; MAX_ARGS + 1].join(","))).is_err());
-        // What is shown reads back as what was kept.
         let kept = vec![Arc::<str>::from("shellcheck"), Arc::from("-")];
         assert_eq!(parse_command(&show_command(&kept)), Ok(kept));
-        assert_eq!(&*key_of("rust", "file:0123456789abcdef0123456789abcdef/src/a.rs"), "rust\nfile:0123456789abcdef0123456789abcdef");
+        assert_eq!(
+            &*key_of("rust", "file:0123456789abcdef0123456789abcdef/src/a.rs"),
+            "rust\nfile:0123456789abcdef0123456789abcdef"
+        );
     }
 }

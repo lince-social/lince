@@ -1,25 +1,15 @@
 // non-lean-yet
-// Scope: mod auth, mod live, mod signal_endpoints, mod signal_streams.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 88, 103, 106,
-//   110, 113.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 46, 50.
-// - [rustc probe: missing_debug_implementations] type does not implement `std::fmt::Debug`;
-//   consider adding `#[derive(Debug)]` or a manual implementation. Sites 29.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   1, 29, 30, 46, 50.
 
 #![forbid(unsafe_code)]
 #![recursion_limit = "256"]
 
 mod auth;
 mod live;
-mod signal_endpoints;
-mod signal_streams;
 mod records;
 mod security;
 mod settings;
+mod signal_endpoints;
+mod signal_streams;
 mod users;
 
 #[cfg(test)]
@@ -110,16 +100,36 @@ impl Facade {
             .route("/logout", post(auth::logout))
             .route("/live", get(live::upgrade))
             .route("/signals/{signal}/stream", get(signal_streams::publish))
-            .route("/ailuros/streams/{signal}", get(signal_streams::ailuros_publish))
-            .route("/ailuros/clock", get(signal_endpoints::ailuros_clock)
-                .layer(axum::middleware::from_fn_with_state(state.clone(), signal_endpoints::admit)))
-            .route("/ailuros/readings", post(signal_endpoints::ailuros_reading)
-                .layer(DefaultBodyLimit::max(2048))
-                .layer(axum::middleware::from_fn_with_state(state.clone(), signal_endpoints::admit)))
+            .route(
+                "/ailuros/streams/{signal}",
+                get(signal_streams::ailuros_publish),
+            )
+            .route(
+                "/ailuros/clock",
+                get(signal_endpoints::ailuros_clock).layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    signal_endpoints::admit,
+                )),
+            )
+            .route(
+                "/ailuros/readings",
+                post(signal_endpoints::ailuros_reading)
+                    .layer(DefaultBodyLimit::max(2048))
+                    .layer(axum::middleware::from_fn_with_state(
+                        state.clone(),
+                        signal_endpoints::admit,
+                    )),
+            )
             .route("/signals/{signal}/stream/view", get(signal_streams::view))
-            .route("/signals/{signal}/readings", post(signal_endpoints::reading)
-                .layer(DefaultBodyLimit::max(2048))
-                .layer(axum::middleware::from_fn_with_state(state.clone(), signal_endpoints::admit)))
+            .route(
+                "/signals/{signal}/readings",
+                post(signal_endpoints::reading)
+                    .layer(DefaultBodyLimit::max(2048))
+                    .layer(axum::middleware::from_fn_with_state(
+                        state.clone(),
+                        signal_endpoints::admit,
+                    )),
+            )
             .layer(DefaultBodyLimit::max(8192))
             .layer(axum::middleware::from_fn_with_state(
                 state.clone(),

@@ -3,10 +3,10 @@
 //! moves rows instead of drawing them again; a flood is taken once however much was written;
 //! colours, backgrounds and the cursor are drawn by cell, straight from the cells.
 
-use lince_content::harness::{headless_content, StageDouble};
+use lince_content::harness::{StageDouble, headless_content};
 use lince_content::rows::NodeIdx;
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::term::{cell_flags, Cell, Grid, TermShared};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
+use lince_content::term::{Cell, Grid, TermShared, cell_flags};
 use lince_content::text::face_from_bytes;
 use lince_content::world::World;
 use lince_wire::{FontDb, Kind, Lod};
@@ -14,7 +14,10 @@ use std::cell::Cell as StdCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-const MONO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"));
+const MONO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/DejaVuSans/DejaVuSansMono.ttf"
+));
 
 const FG: u32 = rgba(220, 222, 228, 255);
 const BG: u32 = rgba(24, 26, 32, 255);
@@ -33,11 +36,31 @@ fn terminal(d: &mut StageDouble, cols: u16, rows: u16) -> (Arc<TermShared>, Rc<S
     let shared = TermShared::new(Grid::new(cols, rows, Cell::blank(FG, BG)));
     let view = Rc::new(StdCell::new(0));
     let (s2, v2) = (shared.clone(), view.clone());
-    d.w().add_item(1, "Terminal", Rc::new(move |w: &mut World, _, root| {
-        let style = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: FG };
-        let v = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: BG, ..Visual::NONE }, s2.clone(), style);
-        v2.set(v);
-    }));
+    d.w().add_item(
+        1,
+        "Terminal",
+        Rc::new(move |w: &mut World, _, root| {
+            let style = TextStyle {
+                face: 0,
+                size: 14.0,
+                line_height: 1.3,
+                colour: FG,
+            };
+            let v = w.terminal(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0)),
+                Visual {
+                    fill: BG,
+                    ..Visual::NONE
+                },
+                s2.clone(),
+                style,
+            );
+            v2.set(v);
+        }),
+    );
     d.place(1, [0.0, 0.0], [1100.0, 700.0], Lod::Live);
     d.pump();
     (shared, view)
@@ -45,7 +68,16 @@ fn terminal(d: &mut StageDouble, cols: u16, rows: u16) -> (Arc<TermShared>, Rc<S
 
 fn print(g: &mut Grid, row: u16, text: &str, fg: u32, bg: u32) {
     for (i, ch) in text.chars().enumerate() {
-        g.set(row, i as u16, Cell { ch, fg, bg, flags: 0 });
+        g.set(
+            row,
+            i as u16,
+            Cell {
+                ch,
+                fg,
+                bg,
+                flags: 0,
+            },
+        );
     }
 }
 
@@ -63,12 +95,30 @@ fn colours_backgrounds_and_the_cursor_are_drawn_by_cell() {
     d.pump();
     assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("hello"));
     let prims = d.prims(1);
-    let glyphs = prims.iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).count();
+    let glyphs = prims
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED)
+        .count();
     assert_eq!(glyphs, 5, "five red glyphs");
     let cw = d.c.w.text.cell_width(0, 14.0);
-    let rects: Vec<([f32; 4], u32)> = prims.iter().filter(|(p, _)| p.kind_bits() == Kind::Rect as u32).map(|(p, _)| (p.a, p.colour)).collect();
-    assert!(rects.iter().any(|(r, c)| *c == BLUE && (r[2] - 5.0 * cw).abs() < 0.5), "one background run of five cells: {rects:?}");
-    assert!(rects.iter().any(|(r, c)| *c != BLUE && *c != BG && (r[0] - 5.0 * cw).abs() < 0.5 && (r[2] - cw).abs() < 0.5), "the cursor's block at column 5");
+    let rects: Vec<([f32; 4], u32)> = prims
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Rect as u32)
+        .map(|(p, _)| (p.a, p.colour))
+        .collect();
+    assert!(
+        rects
+            .iter()
+            .any(|(r, c)| *c == BLUE && (r[2] - 5.0 * cw).abs() < 0.5),
+        "one background run of five cells: {rects:?}"
+    );
+    assert!(
+        rects.iter().any(|(r, c)| *c != BLUE
+            && *c != BG
+            && (r[0] - 5.0 * cw).abs() < 0.5
+            && (r[2] - cw).abs() < 0.5),
+        "the cursor's block at column 5"
+    );
 }
 
 #[test]
@@ -80,13 +130,15 @@ fn a_scroll_moves_rows_and_fills_only_the_new_one() {
         for r in 0..24 {
             print(g, r, &format!("line {r}"), FG, BG);
         }
-        // The cursor's block is drawn by its row; hidden here, so only the new row is drawn.
         g.cursor_visible = false;
     });
     d.pump();
     let row0 = d.c.w.term_row_node(view, 0).unwrap();
-    let (filled, moved, encoded) = (d.c.w.term_stats.rows_filled, d.c.w.term_stats.rows_moved, d.c.w.stats.chunks_encoded);
-    // One line printed at the bottom: the screen scrolls by one.
+    let (filled, moved, encoded) = (
+        d.c.w.term_stats.rows_filled,
+        d.c.w.term_stats.rows_moved,
+        d.c.w.stats.chunks_encoded,
+    );
     shared.write(|g| {
         g.scroll_up(1);
         print(g, 23, "line 24", FG, BG);
@@ -96,8 +148,11 @@ fn a_scroll_moves_rows_and_fills_only_the_new_one() {
     assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 24"));
     assert_eq!(d.c.w.term_stats.rows_filled - filled, 1, "one row filled");
     assert_eq!(d.c.w.term_stats.rows_moved - moved, 23, "the others moved");
-    assert_eq!(d.c.w.stats.chunks_encoded - encoded, 1, "one row encoded: the moved rows keep their chunks");
-    // The row that showed line 0 now shows line 24, at the bottom.
+    assert_eq!(
+        d.c.w.stats.chunks_encoded - encoded,
+        1,
+        "one row encoded: the moved rows keep their chunks"
+    );
     assert_eq!(d.c.w.term_row_node(view, 23), Some(row0));
 }
 
@@ -108,7 +163,6 @@ fn a_flood_is_read_once_however_much_was_written() {
     let view = view.get();
     let reads = d.c.w.term_stats.reads;
     let filled = d.c.w.term_stats.rows_filled;
-    // A program prints 10,000 lines before Content's next turn.
     shared.write(|g| {
         for i in 0..10_000u32 {
             g.scroll_up(1);
@@ -117,9 +171,18 @@ fn a_flood_is_read_once_however_much_was_written() {
     });
     d.pump();
     assert_eq!(d.c.w.term_stats.reads - reads, 1, "one read");
-    assert!(d.c.w.term_stats.rows_filled - filled <= 40, "at most the visible rows are filled");
-    assert_eq!(d.c.w.term_row_text(view, 39).as_deref(), Some("output line 9999"));
-    assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("output line 9960"));
+    assert!(
+        d.c.w.term_stats.rows_filled - filled <= 40,
+        "at most the visible rows are filled"
+    );
+    assert_eq!(
+        d.c.w.term_row_text(view, 39).as_deref(),
+        Some("output line 9999")
+    );
+    assert_eq!(
+        d.c.w.term_row_text(view, 0).as_deref(),
+        Some("output line 9960")
+    );
 }
 
 #[test]
@@ -128,16 +191,52 @@ fn wide_characters_take_two_cells() {
     let (shared, view) = terminal(&mut d, 20, 2);
     let view = view.get();
     shared.write(|g| {
-        g.set(0, 0, Cell { ch: '日', fg: FG, bg: BG, flags: cell_flags::WIDE });
-        g.set(0, 1, Cell { ch: ' ', fg: FG, bg: BG, flags: cell_flags::SPACER });
-        g.set(0, 2, Cell { ch: 'x', fg: RED, bg: BG, flags: 0 });
+        g.set(
+            0,
+            0,
+            Cell {
+                ch: '日',
+                fg: FG,
+                bg: BG,
+                flags: cell_flags::WIDE,
+            },
+        );
+        g.set(
+            0,
+            1,
+            Cell {
+                ch: ' ',
+                fg: FG,
+                bg: BG,
+                flags: cell_flags::SPACER,
+            },
+        );
+        g.set(
+            0,
+            2,
+            Cell {
+                ch: 'x',
+                fg: RED,
+                bg: BG,
+                flags: 0,
+            },
+        );
     });
     d.pump();
     assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("日x"));
     let cw = d.c.w.text.cell_width(0, 14.0);
-    let x = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).map(|(p, _)| p.a[0]).next().unwrap();
+    let x = d
+        .prims(1)
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED)
+        .map(|(p, _)| p.a[0])
+        .next()
+        .unwrap();
     let row_x = 0.0;
-    assert!((x - row_x - 2.0 * cw).abs() < cw * 0.5, "x at column 2: {x} (cell {cw})");
+    assert!(
+        (x - row_x - 2.0 * cw).abs() < cw * 0.5,
+        "x at column 2: {x} (cell {cw})"
+    );
 }
 
 #[test]
@@ -150,7 +249,10 @@ fn a_terminal_no_view_shows_is_written_and_drawn_whole_when_it_shows_again() {
     d.place(1, [0.0, 0.0], [1100.0, 700.0], Lod::Live);
     d.pump();
     let view = *d.c.w.terms.keys().next().expect("built again");
-    assert_eq!(d.c.w.term_row_text(view, 3).as_deref(), Some("while hidden"));
+    assert_eq!(
+        d.c.w.term_row_text(view, 3).as_deref(),
+        Some("while hidden")
+    );
 }
 
 /// The emulator parses into a screen of its own and publishes what changed: a scroll turns the
@@ -169,19 +271,34 @@ fn an_emulator_publishes_its_own_screen_and_content_moves_rows() {
     assert!(!own.changed(), "published: nothing left to publish");
     d.pump();
     assert_eq!(d.c.w.term_row_text(view, 5).as_deref(), Some("row 5"));
-    let (filled, moved, encoded) = (d.c.w.term_stats.rows_filled, d.c.w.term_stats.rows_moved, d.c.w.stats.chunks_encoded);
-    // Two lines come in at the bottom.
+    let (filled, moved, encoded) = (
+        d.c.w.term_stats.rows_filled,
+        d.c.w.term_stats.rows_moved,
+        d.c.w.stats.chunks_encoded,
+    );
     own.scroll_up(2);
     print(&mut own, 4, "row 6", FG, BG);
     print(&mut own, 5, "row 7", FG, BG);
     shared.publish(&mut own);
     d.pump();
-    let rows: Vec<String> = (0..6).map(|r| d.c.w.term_row_text(view, r).unwrap().to_string()).collect();
-    assert_eq!(rows, vec!["row 2", "row 3", "row 4", "row 5", "row 6", "row 7"]);
-    assert_eq!(d.c.w.term_stats.rows_filled - filled, 2, "the two new rows copied");
+    let rows: Vec<String> = (0..6)
+        .map(|r| d.c.w.term_row_text(view, r).unwrap().to_string())
+        .collect();
+    assert_eq!(
+        rows,
+        vec!["row 2", "row 3", "row 4", "row 5", "row 6", "row 7"]
+    );
+    assert_eq!(
+        d.c.w.term_stats.rows_filled - filled,
+        2,
+        "the two new rows copied"
+    );
     assert_eq!(d.c.w.term_stats.rows_moved - moved, 4, "the others moved");
-    // The two rows, and the chunk that lists the glyphs: "6" and "7" are new (C-95).
-    assert_eq!(d.c.w.stats.chunks_encoded - encoded, 3, "two rows encoded, and the glyph list");
+    assert_eq!(
+        d.c.w.stats.chunks_encoded - encoded,
+        3,
+        "two rows encoded, and the glyph list"
+    );
 }
 
 /// A terminal shown below Live (a summary, hidden) is still written and never taken; shown at
@@ -201,7 +318,11 @@ fn a_terminal_below_live_is_written_and_never_taken() {
     assert_eq!(d.c.w.term_stats.reads, reads, "nothing taken below Live");
     d.demand(1, Lod::Live);
     d.pump();
-    assert_eq!(d.c.w.term_stats.reads, reads + 1, "one take when shown again");
+    assert_eq!(
+        d.c.w.term_stats.reads,
+        reads + 1,
+        "one take when shown again"
+    );
     assert_eq!(d.c.w.term_row_text(view, 1).as_deref(), Some("write 49"));
 }
 
@@ -212,13 +333,19 @@ fn an_idle_terminal_does_no_work() {
     let (shared, _view) = terminal(&mut d, 80, 24);
     shared.write(|g| print(g, 0, "$ ", FG, BG));
     d.pump();
-    let (reads, turns) = (d.c.w.term_stats.reads, d.c.turns_total);
+    let (reads, turns) = (d.c.w.term_stats.reads, d.c.turn);
     assert!(!d.c.has_work(), "no work waits");
     for _ in 0..10 {
         d.pump();
     }
-    assert_eq!(d.c.w.term_stats.reads, reads, "no take without a publication");
-    assert!(d.c.turns_total - turns <= 10, "a pump with nothing to do is one empty turn");
+    assert_eq!(
+        d.c.w.term_stats.reads, reads,
+        "no take without a publication"
+    );
+    assert!(
+        d.c.turn - turns <= 10,
+        "a pump with nothing to do is one empty turn"
+    );
     let _ = shared;
 }
 
@@ -234,15 +361,26 @@ fn a_terminal_takes_at_the_stages_frame() {
         shared.write(|g| print(g, 1, &format!("then {i}"), FG, BG));
     }
     d.pump();
-    assert_eq!(d.c.w.term_stats.reads, reads + 1, "one take for twenty publications");
-    assert_eq!(d.stats.frames_answered, answered + 1, "one frame asked for and answered");
+    assert_eq!(
+        d.c.w.term_stats.reads,
+        reads + 1,
+        "one take for twenty publications"
+    );
+    assert_eq!(
+        d.stats.frames_answered,
+        answered + 1,
+        "one frame asked for and answered"
+    );
     assert_eq!(d.c.w.term_row_text(view, 1).as_deref(), Some("then 19"));
-    // Not shown at Live: the request is held, nothing is taken.
     d.demand(1, Lod::Summary);
     d.pump();
     shared.write(|g| print(g, 2, "while away", FG, BG));
     d.pump();
-    assert_eq!(d.c.w.term_stats.reads, reads + 1, "nothing taken below Live");
+    assert_eq!(
+        d.c.w.term_stats.reads,
+        reads + 1,
+        "nothing taken below Live"
+    );
     d.demand(1, Lod::Live);
     d.pump();
     assert_eq!(d.c.w.term_stats.reads, reads + 2);
@@ -258,11 +396,31 @@ fn two_views_of_one_screen_each_take_what_changed() {
     let views: Rc<std::cell::RefCell<Vec<NodeIdx>>> = Rc::default();
     for item in [1, 2] {
         let (s2, v2) = (shared.clone(), views.clone());
-        d.w().add_item(item, "Terminal", Rc::new(move |w: &mut World, _, root| {
-            let style = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: FG };
-            let v = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: BG, ..Visual::NONE }, s2.clone(), style);
-            v2.borrow_mut().push(v);
-        }));
+        d.w().add_item(
+            item,
+            "Terminal",
+            Rc::new(move |w: &mut World, _, root| {
+                let style = TextStyle {
+                    face: 0,
+                    size: 14.0,
+                    line_height: 1.3,
+                    colour: FG,
+                };
+                let v = w.terminal(
+                    root,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0)),
+                    Visual {
+                        fill: BG,
+                        ..Visual::NONE
+                    },
+                    s2.clone(),
+                    style,
+                );
+                v2.borrow_mut().push(v);
+            }),
+        );
         d.place(item, [0.0, item as f32 * 200.0], [400.0, 150.0], Lod::Live);
     }
     d.pump();
@@ -271,7 +429,6 @@ fn two_views_of_one_screen_each_take_what_changed() {
     for &v in views.borrow().iter() {
         assert_eq!(d.c.w.term_row_text(v, 2).as_deref(), Some("both see this"));
     }
-    // One view below Live: the other keeps taking; the first catches up when shown.
     d.demand(2, Lod::Proxy);
     d.pump();
     shared.write(|g| print(g, 0, "later", FG, BG));
@@ -296,7 +453,14 @@ fn the_cursor_follows_its_row_across_a_scroll() {
     });
     d.pump();
     let cw = d.c.w.text.cell_width(0, 14.0);
-    let cursor_rects = |d: &StageDouble| d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Rect as u32 && (p.a[2] - cw).abs() < 0.01 && p.colour != BG).count();
+    let cursor_rects = |d: &StageDouble| {
+        d.prims(1)
+            .iter()
+            .filter(|(p, _)| {
+                p.kind_bits() == Kind::Rect as u32 && (p.a[2] - cw).abs() < 0.01 && p.colour != BG
+            })
+            .count()
+    };
     assert_eq!(cursor_rects(&d), 1, "one block");
     shared.write(|g| {
         g.scroll_up(1);
@@ -306,7 +470,12 @@ fn the_cursor_follows_its_row_across_a_scroll() {
     assert_eq!(cursor_rects(&d), 1, "still one block, on the bottom row");
     let node = d.c.w.term_row_node(view, 2).unwrap();
     let slot = d.c.w.rows.inner[node as usize];
-    let on_bottom = d.prims(1).iter().any(|(p, _)| p.kind_bits() == Kind::Rect as u32 && (p.a[2] - cw).abs() < 0.01 && p.colour != BG && p.node == slot);
+    let on_bottom = d.prims(1).iter().any(|(p, _)| {
+        p.kind_bits() == Kind::Rect as u32
+            && (p.a[2] - cw).abs() < 0.01
+            && p.colour != BG
+            && p.node == slot
+    });
     assert!(on_bottom, "the block is drawn by the bottom row's node");
 }
 
@@ -317,7 +486,9 @@ fn a_screen_that_came_in_whole_moves_no_row() {
     let mut d = double();
     let (shared, view) = terminal(&mut d, 30, 5);
     let view = view.get();
-    let nodes: Vec<_> = (0..5).map(|r| d.c.w.term_row_node(view, r).unwrap()).collect();
+    let nodes: Vec<_> = (0..5)
+        .map(|r| d.c.w.term_row_node(view, r).unwrap())
+        .collect();
     let moved = d.c.w.term_stats.rows_moved;
     shared.write(|g| {
         for i in 0..7u32 {
@@ -327,17 +498,28 @@ fn a_screen_that_came_in_whole_moves_no_row() {
     });
     d.pump();
     assert_eq!(d.c.w.term_stats.rows_moved, moved, "no row moved");
-    let now: Vec<_> = (0..5).map(|r| d.c.w.term_row_node(view, r).unwrap()).collect();
+    let now: Vec<_> = (0..5)
+        .map(|r| d.c.w.term_row_node(view, r).unwrap())
+        .collect();
     assert_eq!(now, nodes, "each screen row is drawn by the same node");
-    let rows: Vec<String> = (0..5).map(|r| d.c.w.term_row_text(view, r).unwrap().to_string()).collect();
+    let rows: Vec<String> = (0..5)
+        .map(|r| d.c.w.term_row_text(view, r).unwrap().to_string())
+        .collect();
     assert_eq!(rows, vec!["line 2", "line 3", "line 4", "line 5", "line 6"]);
-    // And each node draws its screen row's text.
     for (r, &n) in nodes.iter().enumerate() {
         let slot = d.c.w.rows.inner[n as usize];
-        let ys: Vec<f32> = d.prims(1).iter().filter(|(p, _)| p.node == slot && p.kind_bits() == Kind::Glyph as u32).map(|(_, o)| o[1]).collect();
+        let ys: Vec<f32> = d
+            .prims(1)
+            .iter()
+            .filter(|(p, _)| p.node == slot && p.kind_bits() == Kind::Glyph as u32)
+            .map(|(_, o)| o[1])
+            .collect();
         assert!(!ys.is_empty(), "row {r} draws");
         let y0 = d.c.w.rows.lbox[n as usize].y;
-        assert!(ys.iter().all(|y| (y - y0).abs() < 0.5), "row {r} at its own place");
+        assert!(
+            ys.iter().all(|y| (y - y0).abs() < 0.5),
+            "row {r} at its own place"
+        );
     }
 }
 
@@ -349,26 +531,59 @@ fn the_grid_follows_the_views_box() {
     let shared = TermShared::new(Grid::new(80, 24, Cell::blank(FG, BG)));
     let sizes: Rc<std::cell::RefCell<Vec<(u16, u16)>>> = Rc::default();
     let s2 = sizes.clone();
-    d.w().add_item(1, "Terminal", Rc::new(move |w: &mut World, _, root| {
-        let style = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: FG };
-        let v = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, shared.clone(), style);
-        let s3 = s2.clone();
-        w.terminal_on_size(v, Rc::new(move |c, r| s3.borrow_mut().push((c, r))));
-    }));
+    d.w().add_item(
+        1,
+        "Terminal",
+        Rc::new(move |w: &mut World, _, root| {
+            let style = TextStyle {
+                face: 0,
+                size: 14.0,
+                line_height: 1.3,
+                colour: FG,
+            };
+            let v = w.terminal(
+                root,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .pad(4.0),
+                Visual {
+                    fill: BG,
+                    ..Visual::NONE
+                },
+                shared.clone(),
+                style,
+            );
+            let s3 = s2.clone();
+            w.terminal_on_size(v, Rc::new(move |c, r| s3.borrow_mut().push((c, r))));
+        }),
+    );
     d.place(1, [0.0, 0.0], [1100.0, 700.0], Lod::Live);
     d.pump();
     let cw = d.c.w.text.cell_width(0, 14.0);
     let lh = (14.0f32 * 1.3).round();
-    let fit = |w: f32, h: f32| (((w - 8.0) / cw).floor() as u16, ((h - 8.0) / lh).floor() as u16);
-    assert_eq!(*sizes.borrow(), vec![fit(1100.0, 700.0)], "the size that fits, once");
+    let fit = |w: f32, h: f32| {
+        (
+            ((w - 8.0) / cw).floor() as u16,
+            ((h - 8.0) / lh).floor() as u16,
+        )
+    };
+    assert_eq!(
+        *sizes.borrow(),
+        vec![fit(1100.0, 700.0)],
+        "the size that fits, once"
+    );
     d.resize(1, [600.0, 300.0]);
     d.pump();
     assert_eq!(sizes.borrow().last().copied(), Some(fit(600.0, 300.0)));
     let n = sizes.borrow().len();
-    // A box a pixel larger fits the same cells: nothing is said.
     d.resize(1, [601.0, 301.0]);
     d.pump();
-    assert_eq!(sizes.borrow().len(), n, "the same grid is not reported again");
+    assert_eq!(
+        sizes.borrow().len(),
+        n,
+        "the same grid is not reported again"
+    );
 }
 
 /// Prints `n` lines at the bottom of a screen of `rows` rows, each scrolling the screen up.
@@ -389,34 +604,50 @@ fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     let view = view.get();
     shared.write(|g| flood(g, 24, 0, 100));
     d.pump();
-    // 24 blank rows went first, then lines 0..75.
     assert_eq!(shared.history_len(), (100, 100));
     assert_eq!(shared.history_text(1).as_deref(), Some("line 75"));
     assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 99"));
     assert!(d.c.w.terms[&view].at_end(), "at the end");
-    assert_eq!(d.c.w.terms[&view].history_rows(), 0, "no history row at the end");
-    // The screen's box stands below the history.
+    assert_eq!(
+        d.c.w.terms[&view].history_rows(),
+        0,
+        "no history row at the end"
+    );
     let lh = d.c.w.terms[&view].line_h();
     let slot = d.c.w.rows.inner[view as usize];
     let at_end = d.scroll_offset(1, slot).expect("a Stage-owned scroller");
     assert_eq!(at_end, 100.0 * lh, "the end is the history's height");
-    // Ten lines back: rows for the lines around the viewport, shown at their places.
     assert!(d.wheel([500.0, 300.0], -10.0 * lh));
     for _ in 0..4 {
         d.pump();
     }
     assert!(!d.c.w.terms[&view].at_end());
     let lines = d.c.w.term_history_rows(view);
-    assert!(lines.contains(&99) && lines.contains(&90), "the lines in view have rows: {lines:?}");
-    assert!(lines.len() <= 24 * 3 + 2, "a viewport of overscan on each side, no more: {}", lines.len());
-    assert_eq!(d.c.w.term_history_row_text(view, 99).as_deref(), Some("line 75"));
-    assert_eq!(d.c.w.term_history_row_text(view, 90).as_deref(), Some("line 66"));
+    assert!(
+        lines.contains(&99) && lines.contains(&90),
+        "the lines in view have rows: {lines:?}"
+    );
+    assert!(
+        lines.len() <= 24 * 3 + 2,
+        "a viewport of overscan on each side, no more: {}",
+        lines.len()
+    );
+    assert_eq!(
+        d.c.w.term_history_row_text(view, 99).as_deref(),
+        Some("line 75")
+    );
+    assert_eq!(
+        d.c.w.term_history_row_text(view, 90).as_deref(),
+        Some("line 66")
+    );
     let glyphs_of = |d: &StageDouble, text: &str| -> usize {
         let _ = text;
-        d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32).count()
+        d.prims(1)
+            .iter()
+            .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32)
+            .count()
     };
     assert!(glyphs_of(&d, "line 75") > 0);
-    // A line printed while scrolled back: back to the end, the history rows go.
     shared.write(|g| flood(g, 24, 100, 1));
     for _ in 0..3 {
         d.pump();
@@ -424,7 +655,6 @@ fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     assert!(d.c.w.terms[&view].at_end(), "new lines bring the view back");
     assert_eq!(d.c.w.terms[&view].history_rows(), 0);
     assert_eq!(d.scroll_offset(1, slot), Some(101.0 * lh));
-    // Back again, then a key (the component calls `term_follow`): back to the end.
     assert!(d.wheel([500.0, 300.0], -5.0 * lh));
     d.pump();
     assert!(!d.c.w.terms[&view].at_end());
@@ -432,7 +662,6 @@ fn the_history_keeps_what_scrolled_off_and_scrolling_back_shows_it() {
     d.pump();
     assert!(d.c.w.terms[&view].at_end());
     assert_eq!(d.scroll_offset(1, slot), Some(101.0 * lh));
-    // Scrolling by lines (Shift+Page Up's): ten lines back from the end.
     d.c.w.term_scroll_lines(view, -10);
     d.pump();
     assert_eq!(d.scroll_offset(1, slot), Some(91.0 * lh));
@@ -447,14 +676,22 @@ fn the_history_is_bounded_and_costs_nothing_at_the_end() {
     let view = view.get();
     shared.write(|g| flood(g, 24, 0, HISTORY_LINES as u32 + 500));
     d.pump();
-    assert_eq!(shared.history_len(), (HISTORY_LINES, HISTORY_LINES as u64 + 500));
+    assert_eq!(
+        shared.history_len(),
+        (HISTORY_LINES, HISTORY_LINES as u64 + 500)
+    );
     let encoded = d.c.w.stats.chunks_encoded;
     let filled = d.c.w.term_stats.hist_rows_filled;
-    // A flood with the history full: only screen rows are encoded, no history row is made.
     shared.write(|g| flood(g, 24, 20_000, 3_000));
     d.pump();
-    assert_eq!(d.c.w.term_stats.hist_rows_filled, filled, "no history row at the end");
-    assert!(d.c.w.stats.chunks_encoded - encoded <= 24, "the screen's rows only");
+    assert_eq!(
+        d.c.w.term_stats.hist_rows_filled, filled,
+        "no history row at the end"
+    );
+    assert!(
+        d.c.w.stats.chunks_encoded - encoded <= 24,
+        "the screen's rows only"
+    );
     assert_eq!(d.c.w.term_row_text(view, 23).as_deref(), Some("line 22999"));
 }
 
@@ -471,7 +708,6 @@ fn rows_scrolled_while_the_history_is_off_are_not_kept() {
     });
     d.pump();
     assert_eq!(shared.history_len().0, 10);
-    // Erased (`CSI 3 J`): empty, and the screen's box goes back to the top.
     shared.write(|g| g.clear_history());
     d.pump();
     assert_eq!(shared.history_len().0, 0);
@@ -487,26 +723,69 @@ fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
     shared.write(|g| {
         let e = g.cluster("e\u{301}").expect("a cluster");
         assert_eq!(g.cluster("e\u{301}"), Some(e), "one number per text");
-        g.set(0, 0, Cell { ch: 'x', fg: RED, bg: BG, flags: 0 });
-        g.set(0, 1, Cell { ch: e, fg: RED, bg: BG, flags: cell_flags::CLUSTER });
-        g.set(0, 2, Cell { ch: 'y', fg: RED, bg: BG, flags: 0 });
+        g.set(
+            0,
+            0,
+            Cell {
+                ch: 'x',
+                fg: RED,
+                bg: BG,
+                flags: 0,
+            },
+        );
+        g.set(
+            0,
+            1,
+            Cell {
+                ch: e,
+                fg: RED,
+                bg: BG,
+                flags: cell_flags::CLUSTER,
+            },
+        );
+        g.set(
+            0,
+            2,
+            Cell {
+                ch: 'y',
+                fg: RED,
+                bg: BG,
+                flags: 0,
+            },
+        );
         g.cursor_visible = false;
     });
     d.pump();
     assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("xe\u{301}y"));
-    let red = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).count();
+    let red = d
+        .prims(1)
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED)
+        .count();
     assert!(red >= 3, "x, the cluster's glyphs and y: {red}");
-    // The same cluster in fifty more cells: shaped no more.
     let misses = d.c.w.text.stats.word_misses;
     shared.write(|g| {
         let e = g.cluster("e\u{301}").expect("a cluster");
         for c in 0..50 {
-            g.set(1, c, Cell { ch: e, fg: BLUE, bg: BG, flags: cell_flags::CLUSTER });
+            g.set(
+                1,
+                c,
+                Cell {
+                    ch: e,
+                    fg: BLUE,
+                    bg: BG,
+                    flags: cell_flags::CLUSTER,
+                },
+            );
         }
     });
     d.pump();
     assert_eq!(d.c.w.text.stats.word_misses, misses, "shaped once");
-    let blue = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == BLUE).count();
+    let blue = d
+        .prims(1)
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == BLUE)
+        .count();
     assert!(blue >= 50, "{blue}");
 }
 
@@ -517,23 +796,40 @@ fn a_cluster_is_shaped_once_and_drawn_in_its_cell() {
 fn a_terminal_lists_its_glyphs_once() {
     let mut d = double();
     let (shared, _view) = terminal(&mut d, 80, 24);
-    // The glyphs each Live chunk of the terminal listed, in the transactions applied since.
-    let lists = |d: &StageDouble| -> Vec<usize> { d.glyph_lists.iter().filter(|(i, _)| *i == 1).map(|(_, g)| g.iter().map(|(_, s)| s.len()).sum()).collect() };
+    let lists = |d: &StageDouble| -> Vec<usize> {
+        d.glyph_lists
+            .iter()
+            .filter(|(i, _)| *i == 1)
+            .map(|(_, g)| g.iter().map(|(_, s)| s.len()).sum())
+            .collect()
+    };
     d.keep_txns = true;
     shared.write(|g| {
         print(g, 0, "abcabc", FG, BG);
         print(g, 1, "cab", FG, BG);
     });
     d.pump();
-    assert_eq!(lists(&d), vec![3], "one chunk lists a, b and c; the rows list none");
+    assert_eq!(
+        lists(&d),
+        vec![3],
+        "one chunk lists a, b and c; the rows list none"
+    );
     d.glyph_lists.clear();
     shared.write(|g| print(g, 2, "abcd", FG, BG));
     d.pump();
-    assert_eq!(lists(&d), vec![4], "d is listed in the transaction that first draws it");
+    assert_eq!(
+        lists(&d),
+        vec![4],
+        "d is listed in the transaction that first draws it"
+    );
     d.glyph_lists.clear();
     shared.write(|g| print(g, 3, "dcba", FG, BG));
     d.pump();
-    assert_eq!(lists(&d), Vec::<usize>::new(), "nothing new, nothing listed again");
+    assert_eq!(
+        lists(&d),
+        Vec::<usize>::new(),
+        "nothing new, nothing listed again"
+    );
     assert_eq!(d.c.w.term_row_text(_view.get(), 3).as_deref(), Some("dcba"));
 }
 
@@ -552,10 +848,16 @@ fn a_shorter_row_leaves_nothing_behind() {
     });
     d.pump();
     assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("short"));
-    let red = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED).count();
+    let red = d
+        .prims(1)
+        .iter()
+        .filter(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == RED)
+        .count();
     assert_eq!(red, 5, "only the five glyphs of the short line");
-    // Longer again: the cells past the old end come in too.
     shared.write(|g| print(g, 0, "shorter than before, then longer", RED, BG));
     d.pump();
-    assert_eq!(d.c.w.term_row_text(view, 0).as_deref(), Some("shorter than before, then longer"));
+    assert_eq!(
+        d.c.w.term_row_text(view, 0).as_deref(),
+        Some("shorter than before, then longer")
+    );
 }

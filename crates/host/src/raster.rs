@@ -119,7 +119,8 @@ mod tests {
                     pixels.map(|value| (f64::from(value) / scale).round()),
                 )
                 .unwrap();
-                let output = super::super::OutputViewport { rotation: Default::default(),
+                let output = super::super::OutputViewport {
+                    rotation: Default::default(),
                     id: super::super::OutputId(1),
                     bounds,
                     usable: Some(bounds),

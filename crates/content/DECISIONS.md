@@ -1,6 +1,6 @@
 # Decisions taken while building `lince-content`
 
-This crate is the Content thread of the reference design (`04-tuned-architecture.md`, `04c` C2,
+This crate is the Content thread of the reference design (`04c` C2,
 C3, C6, C11, C12; `02b` Parts 4–5, `02c` Parts 6–7, `02f` Part 16; examples `05e`, `05b`, `05f`,
 `05h` §8–9, `05am` §4). Every place where the code departs from the design, fills a gap the
 design leaves, or chooses between readings is listed here. **gap**: the design does not cover

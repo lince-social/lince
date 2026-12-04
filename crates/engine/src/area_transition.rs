@@ -1,21 +1,4 @@
 // non-lean-yet
-// Scope: enum QuantityOperation, struct RecordChanges, struct RecordState, struct
-//   TransitionPreview.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 134, 136, 208,
-//   225, 254, 329, 337, 356, 413, 415.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 296, 403.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   377, 382.
-// - [Clippy probe: clippy::exhaustive_enums] Review whether public API evolution requires
-//   non_exhaustive. Sites 9.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 377, 382.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 296, 403.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   9, 10, 11, 12, 13, 14, 18, 26, 36, 46, 63, 87, 88, 89, 90, 92, 94, 98, 106, 123, 160, 161, 162,
-//   164, 166, 171, 172, 173, 174.
 
 use crate::{Engine, actions::ActionOutcome, error::EngineError};
 use chrono::{DateTime, Utc};
@@ -227,9 +210,9 @@ async fn state(
         assertions.insert(predicate.clone(), ids);
     }
     let mut assignees = BTreeMap::new();
-    let mut assignment_binding=None;
+    let mut assignment_binding = None;
     if !changes.assign.is_empty() || !changes.unassign.is_empty() {
-        assignment_binding=Some(store::vocabulary::feature_binding_on(tx,"assignment").await?);
+        assignment_binding = Some(store::vocabulary::feature_binding_on(tx, "assignment").await?);
         for person in changes.assign.iter().chain(&changes.unassign) {
             let valid: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM record WHERE uid = ? AND kind = 'person' AND deleted_at IS NULL)")
                 .bind(person).fetch_one(&mut **tx).await?;
@@ -372,7 +355,14 @@ impl Engine {
                 ..Default::default()
             });
         }
-        let checkpoint = self.record_checkpoint_on(&mut tx, actor.as_deref(), vec![preview.target.clone()], protein::authority::Operation::Update).await?;
+        let checkpoint = self
+            .record_checkpoint_on(
+                &mut tx,
+                actor.as_deref(),
+                vec![preview.target.clone()],
+                protein::authority::Operation::Update,
+            )
+            .await?;
         let current = state(&mut tx, &preview.target, &changes).await?;
         if current != preview.expected {
             return Err(EngineError::Conflict {
@@ -391,7 +381,7 @@ impl Engine {
         )
         .await?;
         if !current.assignees.is_empty() {
-            let predicate = store::vocabulary::feature_write_on(&mut tx,"assignment").await?;
+            let predicate = store::vocabulary::feature_write_on(&mut tx, "assignment").await?;
             for person in &changes.unassign {
                 for assertion in &current.assignees[person] {
                     store::assertions::retract_tx(&mut tx, assertion, actor.as_deref()).await?;
@@ -445,7 +435,9 @@ impl Engine {
         store::sqlx::query("INSERT INTO interface_area_transition (request_id, actor_uid, payload, created_at) VALUES (?, ?, ?, ?)")
             .bind(request_id).bind(actor.as_deref().unwrap_or_default()).bind(payload).bind(now.to_rfc3339())
             .execute(&mut *tx).await?;
-        if let Some(checkpoint) = checkpoint { checkpoint.finish(&mut tx, Default::default()).await?; }
+        if let Some(checkpoint) = checkpoint {
+            checkpoint.finish(&mut tx, Default::default()).await?;
+        }
         tx.commit().await?;
         let mut outcome = ActionOutcome::default();
         if let Some(fact) = fact {

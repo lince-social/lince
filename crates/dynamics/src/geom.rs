@@ -51,7 +51,10 @@ impl Frame {
     #[inline]
     pub fn to_local(&self, p: V2) -> V2 {
         let d = sub(p, self.centre);
-        [d[0] * self.cos + d[1] * self.sin, -d[0] * self.sin + d[1] * self.cos]
+        [
+            d[0] * self.cos + d[1] * self.sin,
+            -d[0] * self.sin + d[1] * self.cos,
+        ]
     }
 
     /// Frame coordinates → world point.
@@ -63,7 +66,10 @@ impl Frame {
     /// Frame direction → world direction.
     #[inline]
     pub fn dir_to_world(&self, l: V2) -> V2 {
-        [l[0] * self.cos - l[1] * self.sin, l[0] * self.sin + l[1] * self.cos]
+        [
+            l[0] * self.cos - l[1] * self.sin,
+            l[0] * self.sin + l[1] * self.cos,
+        ]
     }
 }
 
@@ -76,7 +82,10 @@ pub struct Aabb {
 
 impl Aabb {
     pub fn from_points(pts: impl IntoIterator<Item = V2>) -> Aabb {
-        let mut b = Aabb { min: [f64::INFINITY; 2], max: [f64::NEG_INFINITY; 2] };
+        let mut b = Aabb {
+            min: [f64::INFINITY; 2],
+            max: [f64::NEG_INFINITY; 2],
+        };
         for p in pts {
             b.min = [b.min[0].min(p[0]), b.min[1].min(p[1])];
             b.max = [b.max[0].max(p[0]), b.max[1].max(p[1])];
@@ -90,11 +99,17 @@ impl Aabb {
     }
 
     pub fn grown(&self, r: f64) -> Aabb {
-        Aabb { min: [self.min[0] - r, self.min[1] - r], max: [self.max[0] + r, self.max[1] + r] }
+        Aabb {
+            min: [self.min[0] - r, self.min[1] - r],
+            max: [self.max[0] + r, self.max[1] + r],
+        }
     }
 
     pub fn union(&self, o: &Aabb) -> Aabb {
-        Aabb { min: [self.min[0].min(o.min[0]), self.min[1].min(o.min[1])], max: [self.max[0].max(o.max[0]), self.max[1].max(o.max[1])] }
+        Aabb {
+            min: [self.min[0].min(o.min[0]), self.min[1].min(o.min[1])],
+            max: [self.max[0].max(o.max[0]), self.max[1].max(o.max[1])],
+        }
     }
 
     pub fn size(&self) -> V2 {
@@ -119,8 +134,16 @@ impl Aabb {
 pub fn box_edge_distance(half: V2, dir: V2) -> f64 {
     let ax = dir[0].abs();
     let ay = dir[1].abs();
-    let tx = if ax > 1e-12 { half[0] / ax } else { f64::INFINITY };
-    let ty = if ay > 1e-12 { half[1] / ay } else { f64::INFINITY };
+    let tx = if ax > 1e-12 {
+        half[0] / ax
+    } else {
+        f64::INFINITY
+    };
+    let ty = if ay > 1e-12 {
+        half[1] / ay
+    } else {
+        f64::INFINITY
+    };
     let t = tx.min(ty);
     if t.is_finite() { t } else { 0.0 }
 }
@@ -149,13 +172,19 @@ impl ShapeGeom {
     pub fn new(shape: &Shape) -> ShapeGeom {
         let pos = |v: f64| if v.is_finite() { v.abs().max(0.5) } else { 0.5 };
         match shape {
-            Shape::Rect { half } => ShapeGeom::Rect { half: [pos(half[0]), pos(half[1])] },
-            Shape::Ellipse { half } => ShapeGeom::Ellipse { half: [pos(half[0]), pos(half[1])] },
+            Shape::Rect { half } => ShapeGeom::Rect {
+                half: [pos(half[0]), pos(half[1])],
+            },
+            Shape::Ellipse { half } => ShapeGeom::Ellipse {
+                half: [pos(half[0]), pos(half[1])],
+            },
             Shape::Polygon(pts) if pts.len() >= 3 => {
                 let bounds = Aabb::from_points(pts.iter().copied());
-                ShapeGeom::Polygon { pts: pts.clone(), bounds }
+                ShapeGeom::Polygon {
+                    pts: pts.clone(),
+                    bounds,
+                }
             }
-            // Fewer than three points cannot enclose anything: a half-unit square stands in.
             Shape::Polygon(_) => ShapeGeom::Rect { half: [0.5, 0.5] },
         }
     }
@@ -163,7 +192,10 @@ impl ShapeGeom {
     /// Bounds in the Area's frame.
     pub fn bounds(&self) -> Aabb {
         match self {
-            ShapeGeom::Rect { half } | ShapeGeom::Ellipse { half } => Aabb { min: [-half[0], -half[1]], max: *half },
+            ShapeGeom::Rect { half } | ShapeGeom::Ellipse { half } => Aabb {
+                min: [-half[0], -half[1]],
+                max: *half,
+            },
             ShapeGeom::Polygon { bounds, .. } => *bounds,
         }
     }
@@ -185,19 +217,25 @@ impl ShapeGeom {
     pub fn inside(&self, l: V2, exclude_right: bool) -> bool {
         match self {
             ShapeGeom::Rect { half } => {
-                let in_x = if exclude_right { l[0] >= -half[0] && l[0] < half[0] } else { l[0].abs() <= half[0] };
+                let in_x = if exclude_right {
+                    l[0] >= -half[0] && l[0] < half[0]
+                } else {
+                    l[0].abs() <= half[0]
+                };
                 in_x && l[1].abs() <= half[1]
             }
             ShapeGeom::Ellipse { half } => {
                 let q = (l[0] / half[0]).powi(2) + (l[1] / half[1]).powi(2);
-                if exclude_right && l[0] > 0.0 { q < 1.0 } else { q <= 1.0 }
+                if exclude_right && l[0] > 0.0 {
+                    q < 1.0
+                } else {
+                    q <= 1.0
+                }
             }
             ShapeGeom::Polygon { pts, bounds } => {
                 if !bounds.contains(l) {
                     return false;
                 }
-                // Crossing number toward +x: half-open, so a point on a right-facing boundary is
-                // outside and one on a left-facing boundary inside.
                 let mut inside = false;
                 let n = pts.len();
                 let mut j = n - 1;
@@ -212,7 +250,6 @@ impl ShapeGeom {
                     j = i;
                 }
                 if !inside && !exclude_right {
-                    // Closed shape: the boundary counts as inside.
                     inside = self.boundary_distance(l) <= 1e-9;
                 }
                 inside
@@ -233,10 +270,12 @@ impl ShapeGeom {
                 if k0 <= 1.0 {
                     return 0.0;
                 }
-                // Distance estimate for an ellipse, exact on a circle and close for moderate
-                // eccentricity: k0 (k0 − 1) / |∇|.
                 let k1 = len([l[0] / (half[0] * half[0]), l[1] / (half[1] * half[1])]);
-                if k1 <= 1e-24 { 0.0 } else { k0 * (k0 - 1.0) / k1 }
+                if k1 <= 1e-24 {
+                    0.0
+                } else {
+                    k0 * (k0 - 1.0) / k1
+                }
             }
             ShapeGeom::Polygon { .. } => {
                 if self.inside(l, false) {
@@ -260,15 +299,21 @@ impl ShapeGeom {
                 if c != l {
                     return c;
                 }
-                // Inside: the nearest side.
                 let dx = half[0] - l[0].abs();
                 let dy = half[1] - l[1].abs();
-                if dx < dy { [half[0].copysign(l[0]), l[1]] } else { [l[0], half[1].copysign(l[1])] }
+                if dx < dy {
+                    [half[0].copysign(l[0]), l[1]]
+                } else {
+                    [l[0], half[1].copysign(l[1])]
+                }
             }
             ShapeGeom::Ellipse { half } => {
-                // Radial projection: good enough for a target point.
                 let k = len([l[0] / half[0], l[1] / half[1]]);
-                if k <= 1e-12 { [half[0], 0.0] } else { scale(l, 1.0 / k) }
+                if k <= 1e-12 {
+                    [half[0], 0.0]
+                } else {
+                    scale(l, 1.0 / k)
+                }
             }
             ShapeGeom::Polygon { pts, .. } => {
                 let n = pts.len();
@@ -292,7 +337,11 @@ impl ShapeGeom {
     /// The default target of an Area's forces in its frame: its centre, or — for a concave
     /// shape whose centre lies outside it — the nearest point inside (R45).
     pub fn default_target(&self) -> V2 {
-        if self.inside([0.0, 0.0], false) { [0.0, 0.0] } else { self.nearest_boundary_point([0.0, 0.0]) }
+        if self.inside([0.0, 0.0], false) {
+            [0.0, 0.0]
+        } else {
+            self.nearest_boundary_point([0.0, 0.0])
+        }
     }
 }
 
@@ -316,11 +365,15 @@ mod tests {
 
     #[test]
     fn rect_right_edge_rule() {
-        let r = ShapeGeom::new(&Shape::Rect { half: [100.0, 50.0] });
+        let r = ShapeGeom::new(&Shape::Rect {
+            half: [100.0, 50.0],
+        });
         assert!(r.inside([100.0, 0.0], false));
-        assert!(!r.inside([100.0, 0.0], true), "the right edge is excluded when asked");
+        assert!(
+            !r.inside([100.0, 0.0], true),
+            "the right edge is excluded when asked"
+        );
         assert!(r.inside([-100.0, 0.0], true), "the left edge stays inside");
-        // Two columns side by side: a point on the shared edge is in exactly one.
         let left = Frame::new([0.0, 0.0], 0.0);
         let right = Frame::new([200.0, 0.0], 0.0);
         let p = [100.0, 10.0];
@@ -331,34 +384,48 @@ mod tests {
 
     #[test]
     fn ellipse_inside_and_distance() {
-        let c = ShapeGeom::new(&Shape::Ellipse { half: [200.0, 200.0] });
+        let c = ShapeGeom::new(&Shape::Ellipse {
+            half: [200.0, 200.0],
+        });
         assert!(c.inside([141.0, 141.0], false));
         assert!(!c.inside([142.0, 142.0], false));
-        assert!((c.distance([300.0, 0.0]) - 100.0).abs() < 1e-9, "exact on a circle");
+        assert!(
+            (c.distance([300.0, 0.0]) - 100.0).abs() < 1e-9,
+            "exact on a circle"
+        );
         assert_eq!(c.distance([10.0, 10.0]), 0.0);
         assert_eq!(c.half_smaller_side(), 200.0);
     }
 
     #[test]
     fn polygon_inside_distance_and_concave_target() {
-        // An L whose bounding-box centre lies in its notch.
-        let l = poly(&[[-100.0, -100.0], [100.0, -100.0], [100.0, -60.0], [-60.0, -60.0], [-60.0, 100.0], [-100.0, 100.0]]);
+        let l = poly(&[
+            [-100.0, -100.0],
+            [100.0, -100.0],
+            [100.0, -60.0],
+            [-60.0, -60.0],
+            [-60.0, 100.0],
+            [-100.0, 100.0],
+        ]);
         assert!(l.inside([-80.0, 0.0], false));
-        assert!(!l.inside([0.0, 0.0], false), "the centre lies outside the L");
+        assert!(
+            !l.inside([0.0, 0.0], false),
+            "the centre lies outside the L"
+        );
         let t = l.default_target();
-        assert!(l.inside(t, false), "the target is the nearest point inside: {t:?}");
+        assert!(
+            l.inside(t, false),
+            "the target is the nearest point inside: {t:?}"
+        );
         assert!((t[0] - -60.0).abs() < 1e-9 || (t[1] - -60.0).abs() < 1e-9);
         assert!((l.distance([0.0, 0.0]) - 60.0).abs() < 1e-9);
-        // Boundary: closed unless the right edge is excluded.
         assert!(l.inside([100.0, -80.0], false));
         assert!(!l.inside([100.0, -80.0], true));
     }
 
     #[test]
     fn box_edge_distance_matches_the_example_of_05g() {
-        // Two 320-wide cards side by side: the line leaves each 160 from its centre.
         assert!((box_edge_distance([160.0, 48.0], [1.0, 0.0]) - 160.0).abs() < 1e-12);
-        // Vertical: 48. Diagonal: whichever side the line crosses first.
         assert!((box_edge_distance([160.0, 48.0], [0.0, -1.0]) - 48.0).abs() < 1e-12);
         let d = std::f64::consts::FRAC_1_SQRT_2;
         assert!((box_edge_distance([160.0, 48.0], [d, d]) - 48.0 / d).abs() < 1e-9);
@@ -367,7 +434,11 @@ mod tests {
     #[test]
     fn rotated_bounds() {
         let f = Frame::new([0.0, 0.0], std::f64::consts::FRAC_PI_4);
-        let b = Aabb { min: [-10.0, -10.0], max: [10.0, 10.0] }.through(&f);
+        let b = Aabb {
+            min: [-10.0, -10.0],
+            max: [10.0, 10.0],
+        }
+        .through(&f);
         let e = 10.0 * std::f64::consts::SQRT_2;
         assert!((b.max[0] - e).abs() < 1e-9 && (b.min[1] + e).abs() < 1e-9);
     }

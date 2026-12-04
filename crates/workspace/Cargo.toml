@@ -8,6 +8,14 @@ description = "Components that act on the workspace, built on the content core a
 # `05x`: components depend on `content` (and view-model crates such as the shared controls) only; never
 # on stage, wire, a GPU binding or the backend.
 
+# Content time per event of the components (measurement only).
+[[example]]
+name = "measure"
+required-features = ["measure"]
+
+[features]
+measure = ["lince-content/measure", "lince-stage/measure"]
+
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }

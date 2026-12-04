@@ -72,7 +72,6 @@ pub fn policy_satisfied(agreement: AgreementType, pct: Option<u8>, party_levels:
             if count == 0 || pct > 100 {
                 return false;
             }
-            // Split the ceiling calculation so a large party count cannot overflow.
             let needed = count / 100 * pct + (count % 100 * pct).div_ceil(100);
             party_levels.iter().filter(|&&level| level >= 2).count() >= needed
         }

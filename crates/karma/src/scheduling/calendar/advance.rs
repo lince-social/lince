@@ -324,7 +324,6 @@ impl CalendarSchedule {
                         return Ok(LocalCandidate::InvalidDay {
                             year,
                             month,
-                            // Cadence reports the anchor's day, which is in 1..=31.
                             day: DayOfMonth::new(day as u8)?,
                         });
                     }

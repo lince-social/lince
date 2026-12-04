@@ -21,7 +21,9 @@
 use super::{CHANNELS, Clip, RATE, sane};
 use crate::exchange::{MediaClock, MediaNs};
 use lince_wire::sync::Wake;
-use lince_wire::time::{Ns, now_ns, real_ns};
+#[cfg(feature = "measure")]
+use lince_wire::time::real_ns;
+use lince_wire::time::{Ns, now_ns};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -134,7 +136,10 @@ pub(crate) struct Signal {
 
 impl Signal {
     pub fn new(wake: Arc<Wake>) -> Arc<Signal> {
-        Arc::new(Signal { dirty: AtomicBool::new(true), wake })
+        Arc::new(Signal {
+            dirty: AtomicBool::new(true),
+            wake,
+        })
     }
 
     /// Something changed. Callable from a device's callback: two atomic words, and one write to
@@ -166,9 +171,13 @@ struct Shared {
     /// The audio thread's: something wants the device or no longer does, or a voice is over.
     signal: OnceLock<Arc<Signal>>,
     master: AtomicU32,
+    #[cfg(feature = "measure")]
     buffers: AtomicU64,
+    #[cfg(feature = "measure")]
     frames: AtomicU64,
+    #[cfg(feature = "measure")]
     render_ns: AtomicU64,
+    #[cfg(feature = "measure")]
     render_max_ns: AtomicU64,
     voices: AtomicU32,
 }
@@ -177,7 +186,11 @@ impl Shared {
     /// One sound more, or one less, needs the device; the audio thread hears of the first and
     /// of the last.
     fn want(&self, more: bool) {
-        let edge = if more { self.wanted.fetch_add(1, Ordering::AcqRel) == 0 } else { self.wanted.fetch_sub(1, Ordering::AcqRel) == 1 };
+        let edge = if more {
+            self.wanted.fetch_add(1, Ordering::AcqRel) == 0
+        } else {
+            self.wanted.fetch_sub(1, Ordering::AcqRel) == 1
+        };
         if edge {
             self.tell();
         }
@@ -194,10 +207,14 @@ impl Shared {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MixStats {
     /// Buffers rendered, and their frames.
+    #[cfg(feature = "measure")]
     pub buffers: u64,
+    #[cfg(feature = "measure")]
     pub frames: u64,
     /// Time spent rendering, in all and in the slowest buffer.
+    #[cfg(feature = "measure")]
     pub render_ns: u64,
+    #[cfg(feature = "measure")]
     pub render_max_ns: u64,
     /// Voices in the Renderer after its last buffer.
     pub voices: u32,
@@ -211,7 +228,9 @@ pub struct Mixer(Arc<Shared>);
 
 impl fmt::Debug for Mixer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Mixer").field("stats", &self.stats()).finish()
+        f.debug_struct("Mixer")
+            .field("stats", &self.stats())
+            .finish()
     }
 }
 
@@ -226,13 +245,25 @@ impl Mixer {
             wanted: AtomicU32::new(0),
             signal: OnceLock::new(),
             master: AtomicU32::new(1.0f32.to_bits()),
+            #[cfg(feature = "measure")]
             buffers: AtomicU64::new(0),
+            #[cfg(feature = "measure")]
             frames: AtomicU64::new(0),
+            #[cfg(feature = "measure")]
             render_ns: AtomicU64::new(0),
+            #[cfg(feature = "measure")]
             render_max_ns: AtomicU64::new(0),
             voices: AtomicU32::new(0),
         });
-        (Mixer(shared.clone()), Renderer { shared, add: added, gone, voices: Vec::with_capacity(MAX_VOICES) })
+        (
+            Mixer(shared.clone()),
+            Renderer {
+                shared,
+                add: added,
+                gone,
+                voices: Vec::with_capacity(MAX_VOICES),
+            },
+        )
     }
 
     /// Who is told when a sound first needs the device, when none does any more, and when a
@@ -252,7 +283,11 @@ impl Mixer {
     /// [`RATE`], written by one thread. `clock` is the source's: the Renderer stores it while
     /// the voice plays. `wake` is the writer's thread, notified when room returns
     /// ([`VoiceWriter::wait_room`]). The voice starts paused, at position 0.
-    pub fn voice(&self, clock: Arc<MediaClock>, wake: Arc<Wake>) -> Result<VoiceWriter, AudioError> {
+    pub fn voice(
+        &self,
+        clock: Arc<MediaClock>,
+        wake: Arc<Wake>,
+    ) -> Result<VoiceWriter, AudioError> {
         let (tx, rx) = rtrb::RingBuffer::new(VOICE_FRAMES * CHANNELS);
         let ctl = Arc::new(StreamCtl {
             clock,
@@ -269,23 +304,53 @@ impl Mixer {
             started: AtomicBool::new(false),
             wake,
         });
-        self.push(Voice(Kind::Stream { ring: rx, ctl: ctl.clone(), epoch: 0, taken: 0, base: 0, base_frame: 0, stalled: false, running: false }))?;
-        Ok(VoiceWriter { ring: tx, ctl, shared: self.0.clone(), written: 0, cut: 0 })
+        self.push(Voice(Kind::Stream {
+            ring: rx,
+            ctl: ctl.clone(),
+            epoch: 0,
+            taken: 0,
+            base: 0,
+            base_frame: 0,
+            stalled: false,
+            running: false,
+        }))?;
+        Ok(VoiceWriter {
+            ring: tx,
+            ctl,
+            shared: self.0.clone(),
+            written: 0,
+            cut: 0,
+        })
     }
 
     /// Plays `clip` once at `gain` (0–1), starting with the next buffer. `on_end` runs when it
     /// is over, off the device's callback: `true` when it played to its end, `false` when it was
     /// stopped. The handle stops it or changes its gain; dropping the handle changes nothing.
-    pub fn play(&self, clip: Clip, gain: f32, on_end: Option<OnEnd>) -> Result<ClipHandle, AudioError> {
+    pub fn play(
+        &self,
+        clip: Clip,
+        gain: f32,
+        on_end: Option<OnEnd>,
+    ) -> Result<ClipHandle, AudioError> {
         if clip.samples.is_empty() {
             return Err(AudioError::Clip("The sound is empty"));
         }
         if !(8_000..=192_000).contains(&clip.rate) {
             return Err(AudioError::Clip("Use a sound of 8 to 192 kHz"));
         }
-        let ctl = Arc::new(ClipCtl { gain: AtomicU32::new(gain_bits(gain)), stop: AtomicBool::new(false), state: AtomicU8::new(0), on_end: Mutex::new(on_end) });
+        let ctl = Arc::new(ClipCtl {
+            gain: AtomicU32::new(gain_bits(gain)),
+            stop: AtomicBool::new(false),
+            state: AtomicU8::new(0),
+            on_end: Mutex::new(on_end),
+        });
         let step = f64::from(clip.rate) / f64::from(RATE);
-        self.push(Voice(Kind::Clip { clip, step, cursor: 0.0, ctl: ctl.clone() }))?;
+        self.push(Voice(Kind::Clip {
+            clip,
+            step,
+            cursor: 0.0,
+            ctl: ctl.clone(),
+        }))?;
         self.0.want(true);
         Ok(ClipHandle { ctl })
     }
@@ -322,9 +387,13 @@ impl Mixer {
     pub fn stats(&self) -> MixStats {
         let s = &self.0;
         MixStats {
+            #[cfg(feature = "measure")]
             buffers: s.buffers.load(Ordering::Relaxed),
+            #[cfg(feature = "measure")]
             frames: s.frames.load(Ordering::Relaxed),
+            #[cfg(feature = "measure")]
             render_ns: s.render_ns.load(Ordering::Relaxed),
+            #[cfg(feature = "measure")]
             render_max_ns: s.render_max_ns.load(Ordering::Relaxed),
             voices: s.voices.load(Ordering::Relaxed),
             wanted: s.wanted.load(Ordering::Relaxed),
@@ -333,7 +402,12 @@ impl Mixer {
 }
 
 fn gain_bits(gain: f32) -> u32 {
-    (if gain.is_finite() { gain.clamp(0.0, 1.0) } else { 0.0 }).to_bits()
+    (if gain.is_finite() {
+        gain.clamp(0.0, 1.0)
+    } else {
+        0.0
+    })
+    .to_bits()
 }
 
 /// A playing clip.
@@ -344,7 +418,9 @@ pub struct ClipHandle {
 
 impl fmt::Debug for ClipHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ClipHandle").field("playing", &self.playing()).finish()
+        f.debug_struct("ClipHandle")
+            .field("playing", &self.playing())
+            .finish()
     }
 }
 
@@ -376,7 +452,11 @@ pub struct VoiceWriter {
 
 impl fmt::Debug for VoiceWriter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VoiceWriter").field("written", &self.written).field("buffered", &self.buffered()).field("playing", &self.playing()).finish()
+        f.debug_struct("VoiceWriter")
+            .field("written", &self.written)
+            .field("buffered", &self.buffered())
+            .field("playing", &self.playing())
+            .finish()
     }
 }
 
@@ -498,7 +578,6 @@ impl Drop for VoiceWriter {
             self.shared.want(false);
         }
         self.ctl.closed.store(true, Ordering::Release);
-        // With no device running, the audio thread lets the voice go.
         self.shared.tell();
     }
 }
@@ -513,7 +592,9 @@ pub struct Renderer {
 
 impl fmt::Debug for Renderer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Renderer").field("voices", &self.voices.len()).finish_non_exhaustive()
+        f.debug_struct("Renderer")
+            .field("voices", &self.voices.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -521,6 +602,7 @@ impl Renderer {
     /// Fills `out` (interleaved stereo at [`RATE`]) with the mix. `sounds_at`: the monotonic time
     /// at which its first frame is heard. No lock, no allocation; a few atomic words a voice.
     pub fn render(&mut self, out: &mut [f32], sounds_at: Ns) {
+        #[cfg(feature = "measure")]
         let started = real_ns();
         out.fill(0.0);
         while self.voices.len() < MAX_VOICES {
@@ -536,7 +618,6 @@ impl Renderer {
                 i += 1;
                 continue;
             }
-            // Room was checked and this is the ring's only producer.
             let _ = self.gone.push(self.voices.swap_remove(i));
             over = true;
         }
@@ -547,11 +628,15 @@ impl Renderer {
             *sample = sample.clamp(-1.0, 1.0);
         }
         let s = &self.shared;
-        let took = real_ns().saturating_sub(started);
-        s.buffers.fetch_add(1, Ordering::Relaxed);
-        s.frames.fetch_add((out.len() / CHANNELS) as u64, Ordering::Relaxed);
-        s.render_ns.fetch_add(took, Ordering::Relaxed);
-        s.render_max_ns.fetch_max(took, Ordering::Relaxed);
+        #[cfg(feature = "measure")]
+        {
+            let took = real_ns().saturating_sub(started);
+            s.buffers.fetch_add(1, Ordering::Relaxed);
+            s.frames
+                .fetch_add((out.len() / CHANNELS) as u64, Ordering::Relaxed);
+            s.render_ns.fetch_add(took, Ordering::Relaxed);
+            s.render_max_ns.fetch_max(took, Ordering::Relaxed);
+        }
         s.voices.store(self.voices.len() as u32, Ordering::Relaxed);
     }
 
@@ -575,11 +660,12 @@ impl Renderer {
                 i += 1;
                 continue;
             }
-            // A stopped clip is marked and counted out as when it renders.
             let _ = self.voices[i].mix(&mut silence, 0, 0.0, &self.shared);
             let _ = self.gone.push(self.voices.swap_remove(i));
         }
-        self.shared.voices.store(self.voices.len() as u32, Ordering::Relaxed);
+        self.shared
+            .voices
+            .store(self.voices.len() as u32, Ordering::Relaxed);
     }
 }
 
@@ -587,7 +673,12 @@ impl Voice {
     /// Adds the voice to `out`. `false`: it is over and leaves the Renderer.
     fn mix(&mut self, out: &mut [f32], sounds_at: Ns, master: f32, shared: &Shared) -> bool {
         match &mut self.0 {
-            Kind::Clip { clip, step, cursor, ctl } => {
+            Kind::Clip {
+                clip,
+                step,
+                cursor,
+                ctl,
+            } => {
                 if ctl.state.load(Ordering::Relaxed) != 0 {
                     return false;
                 }
@@ -617,29 +708,40 @@ impl Voice {
                 shared.want(false);
                 false
             }
-            Kind::Stream { ring, ctl, epoch, taken, base, base_frame, stalled, running } => {
+            Kind::Stream {
+                ring,
+                ctl,
+                epoch,
+                taken,
+                base,
+                base_frame,
+                stalled,
+                running,
+            } => {
                 if ctl.closed.load(Ordering::Acquire) {
                     return false;
                 }
-                // A seek: what was written before it is passed over.
                 let now = ctl.epoch.load(Ordering::Acquire);
                 if now & 1 == 1 {
                     return true;
                 }
                 if now != *epoch {
-                    let (cut, at) = (ctl.cut.load(Ordering::Acquire), ctl.base.load(Ordering::Acquire));
+                    let (cut, at) = (
+                        ctl.cut.load(Ordering::Acquire),
+                        ctl.base.load(Ordering::Acquire),
+                    );
                     if ctl.epoch.load(Ordering::Acquire) != now {
                         return true;
                     }
-                    let old = cut.saturating_sub(*taken).min((ring.slots() / CHANNELS) as u64);
+                    let old = cut
+                        .saturating_sub(*taken)
+                        .min((ring.slots() / CHANNELS) as u64);
                     if let Ok(chunk) = ring.read_chunk(old as usize * CHANNELS) {
                         chunk.commit_all();
                     }
                     *taken += old;
                     ctl.taken.store(*taken, Ordering::Relaxed);
                     if *taken < cut {
-                        // The frames before the cut were written before it was set, so they
-                        // are all here; this is only for a writer that breaks that order.
                         return true;
                     }
                     (*epoch, *base, *base_frame, *stalled, *running) = (now, at, cut, false, false);
@@ -648,21 +750,19 @@ impl Voice {
                     *running = false;
                     return true;
                 }
-                // The clock as it stands: a store below never replaces one the writer's thread
-                // made after this (a pause, a seek).
                 let seen = ctl.clock.word();
                 let frames = out.len() / CHANNELS;
-                let media = *base + ((*taken - *base_frame) as u128 * 1_000_000_000 / u128::from(RATE)) as MediaNs;
+                let media = *base
+                    + ((*taken - *base_frame) as u128 * 1_000_000_000 / u128::from(RATE))
+                        as MediaNs;
                 let have = (ring.slots() / CHANNELS).min(frames);
                 if have == 0 {
                     let end = ctl.end.load(Ordering::Acquire);
                     if end != u64::MAX && *taken >= end {
-                        // The sound is over: the clock runs on from where the sound left it.
                         if *stalled && set_clock(ctl, seen, Some(sounds_at), media) {
                             *stalled = false;
                         }
                     } else {
-                        // Nothing has arrived: silence, and the source waits with it.
                         if !*stalled && set_clock(ctl, seen, None, media) {
                             *stalled = true;
                         }
@@ -687,14 +787,14 @@ impl Voice {
                 if set_clock(ctl, seen, Some(sounds_at), media) {
                     *stalled = false;
                     if !*running {
-                        // The clock started: whoever shows the pictures looks again.
                         *running = true;
                         ctl.started.store(true, Ordering::Release);
                         ctl.wake.notify();
                     }
                 }
                 if have < frames && ctl.end.load(Ordering::Acquire) == u64::MAX {
-                    ctl.starved.fetch_add((frames - have) as u64, Ordering::Relaxed);
+                    ctl.starved
+                        .fetch_add((frames - have) as u64, Ordering::Relaxed);
                 }
                 wake_writer(ctl, ring.slots());
                 true
@@ -752,21 +852,43 @@ mod tests {
     #[test]
     fn a_clip_is_resampled_played_once_and_reported_off_the_callback() {
         let (mixer, mut r) = Mixer::new();
-        // Four samples at half the mixer's rate: each lasts two frames, interpolated.
-        let clip = Clip { samples: Arc::from(vec![0.0, 0.5, 1.0, 0.5]), rate: RATE / 2 };
+        let clip = Clip {
+            samples: Arc::from(vec![0.0, 0.5, 1.0, 0.5]),
+            rate: RATE / 2,
+        };
         let ended = Arc::new(Mutex::new(None));
         let sink = ended.clone();
-        let handle = mixer.play(clip, 0.5, Some(Box::new(move |whole| *sink.lock().expect("lock") = Some(whole)))).expect("room");
+        let handle = mixer
+            .play(
+                clip,
+                0.5,
+                Some(Box::new(move |whole| {
+                    *sink.lock().expect("lock") = Some(whole)
+                })),
+            )
+            .expect("room");
         assert!(mixer.wanted() && handle.playing());
         let out = buffer(&mut r, 6, 0);
-        // Both channels carry the same value; half gain; the values between samples are halfway.
-        assert_eq!(out, vec![0.0, 0.0, 0.125, 0.125, 0.25, 0.25, 0.375, 0.375, 0.5, 0.5, 0.375, 0.375]);
+        assert_eq!(
+            out,
+            vec![
+                0.0, 0.0, 0.125, 0.125, 0.25, 0.25, 0.375, 0.375, 0.5, 0.5, 0.375, 0.375
+            ]
+        );
         assert!(mixer.wanted(), "two frames of the clip are left");
         let out = buffer(&mut r, 6, 0);
-        assert_eq!(&out[..4], &[0.25, 0.25, 0.25, 0.25], "the last sample is held to the end of its time");
+        assert_eq!(
+            &out[..4],
+            &[0.25, 0.25, 0.25, 0.25],
+            "the last sample is held to the end of its time"
+        );
         assert!(out[4..].iter().all(|s| *s == 0.0), "then silence");
         assert!(!mixer.wanted() && !handle.playing());
-        assert_eq!(*ended.lock().expect("lock"), None, "nothing runs in the callback");
+        assert_eq!(
+            *ended.lock().expect("lock"),
+            None,
+            "nothing runs in the callback"
+        );
         mixer.collect();
         assert_eq!(*ended.lock().expect("lock"), Some(true));
         assert_eq!(mixer.stats().voices, 0);
@@ -777,16 +899,49 @@ mod tests {
         let (mixer, mut r) = Mixer::new();
         let ended = Arc::new(Mutex::new(None));
         let sink = ended.clone();
-        let handle = mixer.play(Clip { samples: Arc::from(vec![1.0; 48_000]), rate: RATE }, 1.0, Some(Box::new(move |whole| *sink.lock().expect("lock") = Some(whole)))).expect("room");
+        let handle = mixer
+            .play(
+                Clip {
+                    samples: Arc::from(vec![1.0; 48_000]),
+                    rate: RATE,
+                },
+                1.0,
+                Some(Box::new(move |whole| {
+                    *sink.lock().expect("lock") = Some(whole)
+                })),
+            )
+            .expect("room");
         assert_eq!(buffer(&mut r, 4, 0), vec![1.0; 8]);
         handle.stop();
         assert!(buffer(&mut r, 4, 0).iter().all(|s| *s == 0.0));
         mixer.collect();
         assert_eq!(*ended.lock().expect("lock"), Some(false));
         assert!(!mixer.wanted());
-        // Refused clips.
-        assert_eq!(mixer.play(Clip { samples: Arc::from(Vec::new()), rate: RATE }, 1.0, None).err(), Some(AudioError::Clip("The sound is empty")));
-        assert!(mixer.play(Clip { samples: Arc::from(vec![0.0]), rate: 10 }, 1.0, None).is_err());
+        assert_eq!(
+            mixer
+                .play(
+                    Clip {
+                        samples: Arc::from(Vec::new()),
+                        rate: RATE
+                    },
+                    1.0,
+                    None
+                )
+                .err(),
+            Some(AudioError::Clip("The sound is empty"))
+        );
+        assert!(
+            mixer
+                .play(
+                    Clip {
+                        samples: Arc::from(vec![0.0]),
+                        rate: 10
+                    },
+                    1.0,
+                    None
+                )
+                .is_err()
+        );
     }
 
     #[test]
@@ -797,28 +952,21 @@ mod tests {
         voice.seek(5_000 * MS);
         c.pause(5_000 * MS);
         assert_eq!(voice.write(&vec![0.25; 960 * CHANNELS]), 960);
-        // Paused: nothing is taken and the clock stands.
         assert!(buffer(&mut r, 480, 1_000_000_000).iter().all(|s| *s == 0.0));
         assert!(c.is_paused() && voice.buffered() == 960 && !mixer.wanted());
         voice.set_playing(true);
         assert!(mixer.wanted());
-        // The first frame of the buffer is at 5 s and is heard at 2 s of the monotonic clock.
         assert_eq!(buffer(&mut r, 480, 2_000_000_000), vec![0.25; 960]);
         assert_eq!(c.at(2_000_000_000), 5_000 * MS);
         assert_eq!(c.at(2_010_000_000), 5_010 * MS);
-        // The next buffer begins 480 frames (10 ms) on, and is heard 11 ms later: the device
-        // drifted by a millisecond, and the clock follows it.
         buffer(&mut r, 480, 2_011_000_000);
         assert_eq!(c.at(2_011_000_000), 5_010 * MS);
-        // Nothing has arrived for the third: silence, the clock stands, the frames are counted.
         assert!(buffer(&mut r, 480, 2_021_000_000).iter().all(|s| *s == 0.0));
         assert!(c.is_paused());
         assert_eq!((c.at(9_000_000_000), voice.starved()), (5_020 * MS, 480));
-        // Sound arrives: it goes on from where it stood.
         voice.write(&vec![0.5; 480 * CHANNELS]);
         buffer(&mut r, 480, 3_000_000_000);
         assert_eq!(c.at(3_000_000_000), 5_020 * MS);
-        // Muted, the sound is taken and the clock runs; the output is silent.
         voice.set_gain(0.0);
         voice.write(&vec![0.5; 480 * CHANNELS]);
         assert!(buffer(&mut r, 480, 3_010_000_000).iter().all(|s| *s == 0.0));
@@ -835,7 +983,6 @@ mod tests {
         assert_eq!(buffer(&mut r, 480, 0)[0], 0.1);
         voice.seek(60_000 * MS);
         voice.write(&vec![0.9; 480 * CHANNELS]);
-        // The 1,520 frames left of the old position are never heard.
         assert_eq!(buffer(&mut r, 480, 1_000_000_000), vec![0.9; 960]);
         assert_eq!(c.at(1_000_000_000), 60_000 * MS);
         assert_eq!(voice.buffered(), 0);
@@ -856,7 +1003,6 @@ mod tests {
         assert_eq!((c.at(1_020_000_000), voice.starved()), (20 * MS, 0));
         voice.set_playing(false);
         assert!(c.is_paused() && !mixer.wanted());
-        // Dropped, the voice leaves the Renderer.
         drop(voice);
         buffer(&mut r, 480, 2_000_000_000);
         mixer.collect();
@@ -869,9 +1015,12 @@ mod tests {
         let wake = Wake::eventfd().expect("eventfd");
         let mut voice = mixer.voice(clock(), wake.clone()).expect("room");
         voice.set_playing(true);
-        assert_eq!(voice.write(&vec![0.0; (VOICE_FRAMES + 100) * CHANNELS]), VOICE_FRAMES, "the ring's length and no more");
+        assert_eq!(
+            voice.write(&vec![0.0; (VOICE_FRAMES + 100) * CHANNELS]),
+            VOICE_FRAMES,
+            "the ring's length and no more"
+        );
         assert!(!voice.wait_room());
-        // The writer is about to sleep.
         wake.arm();
         let before = wake.wakes_sent();
         buffer(&mut r, ROOM_FRAMES - 1, 0);
@@ -887,9 +1036,22 @@ mod tests {
     fn the_master_gain_scales_everything_and_the_mix_is_held_to_full_scale() {
         let (mixer, mut r) = Mixer::new();
         for _ in 0..3 {
-            mixer.play(Clip { samples: Arc::from(vec![0.75; 8]), rate: RATE }, 1.0, None).expect("room");
+            mixer
+                .play(
+                    Clip {
+                        samples: Arc::from(vec![0.75; 8]),
+                        rate: RATE,
+                    },
+                    1.0,
+                    None,
+                )
+                .expect("room");
         }
-        assert_eq!(buffer(&mut r, 2, 0), vec![1.0; 4], "three voices of 0.75 are held to 1");
+        assert_eq!(
+            buffer(&mut r, 2, 0),
+            vec![1.0; 4],
+            "three voices of 0.75 are held to 1"
+        );
         mixer.set_master(0.25);
         let out = buffer(&mut r, 2, 0);
         assert!(out.iter().all(|s| (*s - 0.5625).abs() < 1e-6), "{out:?}");

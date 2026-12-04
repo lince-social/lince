@@ -1,16 +1,4 @@
 // non-lean-yet
-// Scope: impl State, impl Engine.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 29, 99.
-// - [review: §4 API] Check public bool parameters for a named mode or distinct operations. Sites
-//   complete_journey_location_stop:accepted (33).
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 45.
-// - [Clippy probe: clippy::needless_collect] avoid using `collect()` when not needed. Sites 100.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   33, 45.
 
 use super::*;
 use futures::StreamExt;
@@ -32,28 +20,48 @@ impl State {
 }
 
 impl Engine {
-    pub(crate) async fn location_bind_journey_stop(&self, command: &str, person: &str, transfer: &str) {
+    pub(crate) async fn location_bind_journey_stop(
+        &self,
+        command: &str,
+        person: &str,
+        transfer: &str,
+    ) {
         let mut state = self.location.state.lock().await;
         if state.journey_stops.contains_key(command) || state.journey_stops.len() >= 256 {
             return;
         }
-        let leases = state.sessions.iter().filter(|(_, session)| {
-            session.lease.settings.controller_uid == person
-                && session.lease.settings.transfer_uid.as_deref() == Some(transfer)
-        }).map(|(record, session)| (record.clone(), session.lease.session_uid.clone())).collect();
+        let leases = state
+            .sessions
+            .iter()
+            .filter(|(_, session)| {
+                session.lease.settings.controller_uid == person
+                    && session.lease.settings.transfer_uid.as_deref() == Some(transfer)
+            })
+            .map(|(record, session)| (record.clone(), session.lease.session_uid.clone()))
+            .collect();
         state.journey_stops.insert(command.into(), leases);
     }
 
     pub async fn complete_journey_location_stop(&self, command: &str, accepted: bool) {
         let leases = {
             let mut state = self.location.state.lock().await;
-            state.journey_stops.remove(command).unwrap_or_default().into_iter()
-                .filter_map(|(record, epoch)| accepted.then(|| state.stop(&record, Some(&epoch))).flatten())
+            state
+                .journey_stops
+                .remove(command)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(record, epoch)| {
+                    accepted
+                        .then(|| state.stop(&record, Some(&epoch)))
+                        .flatten()
+                })
                 .collect::<Vec<_>>()
         };
-        futures::stream::iter(leases).for_each_concurrent(4, |lease| async move {
-            self.location_end_remote_source(&lease).await;
-        }).await;
+        futures::stream::iter(leases)
+            .for_each_concurrent(4, |lease| async move {
+                self.location_end_remote_source(&lease).await;
+            })
+            .await;
     }
 
     pub async fn stop_transfer_location(
@@ -64,7 +72,8 @@ impl Engine {
     ) -> Result<(), EngineError> {
         if self.location_network().is_err() {
             self.location_identity(person, actor).await?;
-            self.location_stop_transfer_sessions(person, transfer).await?;
+            self.location_stop_transfer_sessions(person, transfer)
+                .await?;
             return Ok(());
         }
         self.location_request(

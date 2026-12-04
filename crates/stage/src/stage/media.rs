@@ -43,7 +43,10 @@ use crate::surfaces::drm_format;
 use crate::time::{Ns, now_ns};
 use lince_wire::Lod;
 use lince_wire::gpu::slots;
-use lince_wire::media::{DUE_SLACK_NS, FrameMemory, Layout, MEMORIES, MediaNs, Memory, PixelFormat, REST_NS, SIZE_SETTLE_NS, StreamSource, fits, next_shown_size, union};
+use lince_wire::media::{
+    DUE_SLACK_NS, FrameMemory, Layout, MEMORIES, MediaNs, Memory, PixelFormat, REST_NS,
+    SIZE_SETTLE_NS, StreamSource, fits, next_shown_size, union,
+};
 use std::any::Any;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -82,7 +85,6 @@ impl Drop for Mem {
     fn drop(&mut self) {
         if let Some(mem) = self.mem.take() {
             self.bytes.fetch_sub(mem.len() as u64, Ordering::Relaxed);
-            // With the Stage gone the memory is released here: its device outlives it.
             let _ = self.home.send(mem);
         }
     }
@@ -190,13 +192,22 @@ pub(crate) struct Streams {
 impl Default for Streams {
     fn default() -> Self {
         let (home_tx, home_rx) = mpsc::channel();
-        Streams { list: Vec::new(), home_tx, home_rx, places: Vec::new(), unused: Vec::new(), lost: false }
+        Streams {
+            list: Vec::new(),
+            home_tx,
+            home_rx,
+            places: Vec::new(),
+            unused: Vec::new(),
+            lost: false,
+        }
     }
 }
 
 impl std::fmt::Debug for Streams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Streams").field("streams", &self.list.len()).finish_non_exhaustive()
+        f.debug_struct("Streams")
+            .field("streams", &self.list.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -239,19 +250,23 @@ impl Streams {
             let Some(copy) = s.copy.take() else {
                 continue;
             };
-            // Only into a texture the stream still has, of the layout the frame is of: one that
-            // went meanwhile (the stream rested, or its layout was replaced) is never written,
-            // and a rectangle never reaches a texture of another size.
-            let live = copy.tex != 0 && ((copy.tex == s.tex && Some(copy.layout) == s.layout) || (copy.tex == s.shown_tex && Some(copy.layout) == s.shown_layout));
+            let live = copy.tex != 0
+                && ((copy.tex == s.tex && Some(copy.layout) == s.layout)
+                    || (copy.tex == s.shown_tex && Some(copy.layout) == s.shown_layout));
             if let Some(UploadMem::Gpu(buf)) = copy.mem.mem.as_ref()
                 && live
             {
-                // The rectangle lies inside the frame's layout (the exchange cuts it), whose
-                // sides are at most 8,192: nothing here can overflow.
                 let [x, y, w, h] = copy.rect;
                 let width = copy.layout.size()[0];
                 let src = (u64::from(y) * u64::from(width) + u64::from(x)) * 4;
-                let region = TexCopy { src, row_texels: width, x, y, w, h };
+                let region = TexCopy {
+                    src,
+                    row_texels: width,
+                    x,
+                    y,
+                    w,
+                    h,
+                };
                 if w != 0
                     && h != 0
                     && let Err(e) = enc.upload_texture(copy.tex, buf, &[region])
@@ -261,7 +276,13 @@ impl Streams {
                     return Err(e);
                 }
             }
-            s.busy.push_back(Busy { serial, mem: copy.mem, rect: copy.rect, tex: copy.tex, layout: copy.layout });
+            s.busy.push_back(Busy {
+                serial,
+                mem: copy.mem,
+                rect: copy.rect,
+                tex: copy.tex,
+                layout: copy.layout,
+            });
         }
         Ok(())
     }
@@ -270,7 +291,13 @@ impl Streams {
     pub(crate) fn record_null(&mut self, serial: u64) {
         for s in &mut self.list {
             if let Some(copy) = s.copy.take() {
-                s.busy.push_back(Busy { serial, mem: copy.mem, rect: copy.rect, tex: copy.tex, layout: copy.layout });
+                s.busy.push_back(Busy {
+                    serial,
+                    mem: copy.mem,
+                    rect: copy.rect,
+                    tex: copy.tex,
+                    layout: copy.layout,
+                });
             }
         }
     }
@@ -284,16 +311,27 @@ impl Streams {
                     break;
                 };
                 match s.copy.take() {
-                    // A newer frame was latched meanwhile. Of the same texture, it carries this
-                    // one's rectangle too; of another (a new layout), the texture this copy was
-                    // for is no longer shown and nothing is owed.
                     Some(newer) => {
-                        let rect = if newer.tex == given_up.tex { union(given_up.rect, newer.rect) } else { newer.rect };
+                        let rect = if newer.tex == given_up.tex {
+                            union(given_up.rect, newer.rect)
+                        } else {
+                            newer.rect
+                        };
                         s.copy = Some(Copy { rect, ..newer });
-                        s.busy.push_back(Busy { serial: serial.saturating_sub(1), ..given_up });
+                        s.busy.push_back(Busy {
+                            serial: serial.saturating_sub(1),
+                            ..given_up
+                        });
                         break;
                     }
-                    None => s.copy = Some(Copy { mem: given_up.mem, rect: given_up.rect, tex: given_up.tex, layout: given_up.layout }),
+                    None => {
+                        s.copy = Some(Copy {
+                            mem: given_up.mem,
+                            rect: given_up.rect,
+                            tex: given_up.tex,
+                            layout: given_up.layout,
+                        })
+                    }
                 }
             }
         }
@@ -309,14 +347,11 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Stream`: image slot `slot` shows the frames of `source` from now on. A
     /// stream already there is replaced; a picture in the slot is no longer shown.
     pub(crate) fn attach_stream(&mut self, slot: u32, mut source: StreamSource) {
-        // A slot outside Content's range, or a device that is lost: the stream is not taken, and
-        // its producer learns that nobody holds it.
         if !(slots::SURFACE..slots::SURFACE_END).contains(&slot) || self.surfaces.media.lost {
             self.counters.requests_ignored += 1;
             return;
         }
         self.detach_stream(slot);
-        // The table covers the slot from now on: a prim that names it reads "nothing".
         self.tables.surfaces.write(slot, SurfaceGpu::default());
         source.bind(self.links.wake.clone());
         self.surfaces.media.list.push(Stream {
@@ -341,7 +376,6 @@ impl<H: Host> Stage<H> {
             last_pts: None,
             wakes: 0,
         });
-        // What shows the slot now, on every output: a chunk that names it may be there already.
         let i = self.surfaces.media.list.len() - 1;
         for o in 0..self.outputs.len() {
             self.stream_shown(i, o);
@@ -367,8 +401,6 @@ impl<H: Host> Stage<H> {
             self.tables.surfaces.write(slot, SurfaceGpu::default());
             self.damage_image_slot(slot);
         }
-        // Its memories (queued, latched, read by frames in flight: no copy command outlives the
-        // frames, which keep their buffers) and its end of the exchange go with it.
         drop(s);
         self.surfaces.media.release_home();
     }
@@ -384,7 +416,21 @@ impl<H: Host> Stage<H> {
     /// What the Stage holds for the stream of `slot`: tests.
     pub fn stream_probe(&self, slot: u32) -> Option<StreamProbe> {
         let s = self.surfaces.media.list.iter().find(|s| s.slot == slot)?;
-        Some(StreamProbe { layout: s.layout, tex: s.tex, shown_tex: s.shown_tex, drawn: s.drawn, size: s.sent, shown_on: s.shown_on, resting: s.source.resting(), latched: s.latched, last_pts: s.last_pts, queued: s.source.queued(), memories: s.alive, wakes: s.wakes, ended: s.source.producer_gone() })
+        Some(StreamProbe {
+            layout: s.layout,
+            tex: s.tex,
+            shown_tex: s.shown_tex,
+            drawn: s.drawn,
+            size: s.sent,
+            shown_on: s.shown_on,
+            resting: s.source.resting(),
+            latched: s.latched,
+            last_pts: s.last_pts,
+            queued: s.source.queued(),
+            memories: s.alive,
+            wakes: s.wakes,
+            ended: s.source.producer_gone(),
+        })
     }
 
     /// Producers sent frames, layouts, seeks: taken with the other mail of a turn. Returns
@@ -418,24 +464,18 @@ impl<H: Host> Stage<H> {
         let s = &mut media.list[i];
         let unused = &mut media.unused;
         let layout = s.source.poll(&mut |m| unused.push(m));
-        // A memory of the current size that came back for good is no longer in circulation.
         for mem in media.unused.drain(..) {
             if mem.len() == s.granted {
                 s.alive = s.alive.saturating_sub(1);
             }
         }
         if let Some(layout) = layout {
-            // The frames queued of the layout before are still shown at their times, into the
-            // texture the slot's record names; the new layout gets a texture of its own
-            // (`stream_supply`), which the record names from its first frame on. A texture
-            // nothing was latched into goes at once.
             s.layout = Some(layout);
             if s.tex != 0 && s.tex != s.shown_tex {
                 self.gfx.drop_texture(s.tex);
             }
             s.tex = 0;
             if !fits(s.granted, layout.bytes()) {
-                // The memories in circulation do not serve it: they come back as they surface.
                 (s.granted, s.alive) = (layout.bytes(), 0);
             }
         }
@@ -455,8 +495,6 @@ impl<H: Host> Stage<H> {
             let [w, h] = layout.size();
             match self.gfx.create_owned(w, h, fourcc(layout.format())) {
                 Ok(tex) => s.tex = tex,
-                // No texture (the array is full, the device refused): the stream shows nothing,
-                // and its producer is given no memory to fill.
                 Err(_) => return,
             }
         }
@@ -464,8 +502,14 @@ impl<H: Host> Stage<H> {
             let Ok(mem) = self.gfx.upload_mem(s.granted) else {
                 break;
             };
-            self.status.stream_bytes.fetch_add(mem.len() as u64, Ordering::Relaxed);
-            s.source.grant(Box::new(Mem { mem: Some(mem), home: self.surfaces.media.home_tx.clone(), bytes: self.status.stream_bytes.clone() }));
+            self.status
+                .stream_bytes
+                .fetch_add(mem.len() as u64, Ordering::Relaxed);
+            s.source.grant(Box::new(Mem {
+                mem: Some(mem),
+                home: self.surfaces.media.home_tx.clone(),
+                bytes: self.status.stream_bytes.clone(),
+            }));
             s.alive += 1;
         }
     }
@@ -477,12 +521,23 @@ impl<H: Host> Stage<H> {
     /// answer over all outputs changes; the size it is told follows in `media_arm`, once it has
     /// settled.
     fn stream_shown(&mut self, i: usize, o: usize) {
-        let Stage { surfaces, items, shell, outputs, spatial, .. } = self;
+        let Stage {
+            surfaces,
+            items,
+            shell,
+            outputs,
+            spatial,
+            ..
+        } = self;
         let slot = surfaces.media.list[i].slot;
         surfaces.media.places.clear();
-        super::images::chunks_naming(&mut surfaces.images.chunks, items, slot, &mut surfaces.media.places);
+        super::images::chunks_naming(
+            &mut surfaces.images.chunks,
+            items,
+            slot,
+            &mut surfaces.media.places,
+        );
         let pl = &shell.placements;
-        // Shown here; the largest box a flat view draws it in; a view in 3D shows it too.
         let (mut shown, mut largest, mut unknown) = (false, [0u32; 2], false);
         if o < outputs.len() {
             for &(row, bounds) in &surfaces.media.places {
@@ -494,18 +549,24 @@ impl<H: Host> Stage<H> {
                     if view.output as usize != o || view.level_of(row) != Lod::Live {
                         continue;
                     }
-                    // A view in 3D shows what it draws Live, at a size not known here.
                     if spatial.view(v).is_some() {
                         (shown, unknown) = (true, true);
                         continue;
                     }
-                    // A flat one shows what lies on its target.
-                    if view.device_rect(&owner_world_rect(pl, row, &bounds), 0).intersect(&view.target).is_empty() {
+                    if view
+                        .device_rect(&owner_world_rect(pl, row, &bounds), 0)
+                        .intersect(&view.target)
+                        .is_empty()
+                    {
                         continue;
                     }
                     shown = true;
                     let k = f64::from(pl.resolved[row as usize].scale) * view.px_per_unit();
-                    let side = |a: f32, b: f32| (f64::from((b - a).max(0.0)) * k).round().clamp(1.0, 32_768.0) as u32;
+                    let side = |a: f32, b: f32| {
+                        (f64::from((b - a).max(0.0)) * k)
+                            .round()
+                            .clamp(1.0, 32_768.0) as u32
+                    };
                     let size = [side(bounds.x0, bounds.x1), side(bounds.y0, bounds.y1)];
                     largest = [largest[0].max(size[0]), largest[1].max(size[1])];
                 }
@@ -513,24 +574,29 @@ impl<H: Host> Stage<H> {
         }
         let s = &mut surfaces.media.list[i];
         let before = s.shown_on;
-        // An output that is gone shows nothing.
-        let alive = if outputs.len() >= 32 { u32::MAX } else { (1u32 << outputs.len()) - 1 };
+        let alive = if outputs.len() >= 32 {
+            u32::MAX
+        } else {
+            (1u32 << outputs.len()) - 1
+        };
         s.shown_on &= alive;
-        s.drawn_on.retain(|(out, _)| usize::from(*out) < outputs.len() && usize::from(*out) != o);
+        s.drawn_on
+            .retain(|(out, _)| usize::from(*out) < outputs.len() && usize::from(*out) != o);
         if o < 32 {
             if shown {
                 s.shown_on |= 1 << o;
-                s.drawn_on.push((o as u8, if unknown { [0, 0] } else { largest }));
+                s.drawn_on
+                    .push((o as u8, if unknown { [0, 0] } else { largest }));
             } else {
                 s.shown_on &= !(1 << o);
             }
         }
-        // The largest box over the outputs that show it; not known when one of them does not
-        // know.
         let drawn = if s.drawn_on.is_empty() || s.drawn_on.iter().any(|(_, size)| *size == [0, 0]) {
             None
         } else {
-            Some(s.drawn_on.iter().fold([0u32; 2], |m, (_, size)| [m[0].max(size[0]), m[1].max(size[1])]))
+            Some(s.drawn_on.iter().fold([0u32; 2], |m, (_, size)| {
+                [m[0].max(size[0]), m[1].max(size[1])]
+            }))
         };
         if drawn != s.drawn {
             (s.drawn, s.drawn_since) = (drawn, now_ns());
@@ -539,8 +605,6 @@ impl<H: Host> Stage<H> {
             return;
         }
         if s.shown_on != 0 {
-            // Shown: the producer is told the size with it, so a decoder that starts now starts
-            // at that size.
             s.hidden_since = None;
             s.sent = next_shown_size(s.sent, s.drawn);
             s.source.set_shown(true, s.sent);
@@ -586,8 +650,6 @@ impl<H: Host> Stage<H> {
             return;
         };
         (s.latched, s.last_pts, s.armed_for) = (s.latched + 1, Some(frame.pts), None);
-        // The texture the frame is of: the newest layout's, or the one shown (the layout
-        // before, whose queued frames are still due).
         let target = if Some(frame.layout) == s.layout && s.tex != 0 {
             s.tex
         } else if Some(frame.layout) == s.shown_layout {
@@ -596,8 +658,6 @@ impl<H: Host> Stage<H> {
             0
         };
         if target == 0 {
-            // No texture for it (it could not be made, or nothing of its layout was ever
-            // shown): the frame is dropped.
             if let Err(mem) = s.source.give_back(frame.mem)
                 && mem.len() == s.granted
             {
@@ -610,9 +670,6 @@ impl<H: Host> Stage<H> {
             return;
         };
         let mut rect = frame.damage;
-        // A frame latched before and never copied (its frame was given up): its memory is free;
-        // its rectangle is owed when it is of the same texture, and nothing is when its texture
-        // is the one being replaced.
         if let Some(older) = s.copy.take() {
             if older.tex == target {
                 rect = union(rect, older.rect);
@@ -623,14 +680,18 @@ impl<H: Host> Stage<H> {
                 s.alive = s.alive.saturating_sub(1);
             }
         }
-        s.copy = Some(Copy { mem, rect, tex: target, layout: frame.layout });
+        s.copy = Some(Copy {
+            mem,
+            rect,
+            tex: target,
+            layout: frame.layout,
+        });
         let slot = s.slot;
         if s.shown_tex != target {
-            // The first frame of this layout: the record names its texture from now on, and the
-            // texture shown until now goes (the frames that drew it keep it until they are done).
             let old = std::mem::replace(&mut s.shown_tex, target);
             s.shown_layout = Some(frame.layout);
-            let record = SurfaceGpu::new(target, 0, frame.layout.size(), 1, SurfaceGpu::UV_IDENTITY);
+            let record =
+                SurfaceGpu::new(target, 0, frame.layout.size(), 1, SurfaceGpu::UV_IDENTITY);
             self.tables.surfaces.write(slot, record);
             if old != 0 {
                 self.gfx.drop_texture(old);
@@ -676,7 +737,6 @@ impl<H: Host> Stage<H> {
                     self.media_wake_at(CARRIER, now, at);
                     continue;
                 }
-                // At rest: everything held for it goes; it starts whole when it is next shown.
                 s.hidden_since = None;
                 let unused = &mut media.unused;
                 s.source.rest(&mut |m| unused.push(m));
@@ -699,8 +759,6 @@ impl<H: Host> Stage<H> {
                 (s.tex, s.shown_tex, s.shown_layout) = (0, 0, None);
                 continue;
             }
-            // The displayed size, once it has stayed the same for a while: a zoom under way
-            // restarts no decoder.
             let want = next_shown_size(s.sent, s.drawn);
             if want != s.sent {
                 let at = s.drawn_since.saturating_add(SIZE_SETTLE_NS);
@@ -734,11 +792,10 @@ impl<H: Host> Stage<H> {
                     continue;
                 }
                 let clock = &self.outputs[o].clock;
-                // The frame belongs to the first vblank whose picture is presented at or after
-                // its time. Damage arms the output for the next vblank it can still make, so it
-                // comes one refresh before that one and no sooner: a frame composed earlier
-                // would draw the old picture again for nothing.
-                let vblank = clock.vblank_at_or_after(due.saturating_sub(clock.present_latency_ns.saturating_add(DUE_SLACK_NS as u64)));
+                let vblank =
+                    clock.vblank_at_or_after(due.saturating_sub(
+                        clock.present_latency_ns.saturating_add(DUE_SLACK_NS as u64),
+                    ));
                 let at = vblank.saturating_sub(clock.period_ns);
                 if now >= at {
                     damage = true;

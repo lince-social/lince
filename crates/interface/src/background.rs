@@ -61,7 +61,9 @@ pub struct Canvas {
 
 fn colour(v: Option<&Value>) -> Option<[u8; 3]> {
     match v {
-        Some(Value::Int(i)) if (0..=0xFF_FFFF).contains(i) => Some([(*i >> 16) as u8, (*i >> 8) as u8, *i as u8]),
+        Some(Value::Int(i)) if (0..=0xFF_FFFF).contains(i) => {
+            Some([(*i >> 16) as u8, (*i >> 8) as u8, *i as u8])
+        }
         _ => None,
     }
 }
@@ -82,14 +84,27 @@ impl Canvas {
     /// What `scene` holds for `owner` (`Pid::NIL`: the theme). What does not read is not chosen.
     pub fn of(scene: &Scene, owner: Pid) -> Canvas {
         let get = |k: &str| scene.settings.get(&(owner, Text::from(k)));
-        Canvas { background: colour(get(key::BACKGROUND)), grid: colour(get(key::GRID)), spacing: number(get(key::SPACING), SPACING), thickness: number(get(key::THICKNESS), THICKNESS), pattern: number(get(key::PATTERN), PATTERN) }
+        Canvas {
+            background: colour(get(key::BACKGROUND)),
+            grid: colour(get(key::GRID)),
+            spacing: number(get(key::SPACING), SPACING),
+            thickness: number(get(key::THICKNESS), THICKNESS),
+            pattern: number(get(key::PATTERN), PATTERN),
+        }
     }
 
     /// The same choices with the numbers inside their bounds; a number that is not finite is not
     /// chosen.
     pub fn bounded(self) -> Canvas {
-        let within = |v: Option<f32>, (min, max): (f32, f32)| v.filter(|v| v.is_finite()).map(|v| v.clamp(min, max));
-        Canvas { spacing: within(self.spacing, SPACING), thickness: within(self.thickness, THICKNESS), pattern: within(self.pattern, PATTERN), ..self }
+        let within = |v: Option<f32>, (min, max): (f32, f32)| {
+            v.filter(|v| v.is_finite()).map(|v| v.clamp(min, max))
+        };
+        Canvas {
+            spacing: within(self.spacing, SPACING),
+            thickness: within(self.thickness, THICKNESS),
+            pattern: within(self.pattern, PATTERN),
+            ..self
+        }
     }
 
     /// Whether nothing is chosen.
@@ -99,15 +114,36 @@ impl Canvas {
 
     /// These choices over `under`'s.
     pub fn over(self, under: Canvas) -> Canvas {
-        Canvas { background: self.background.or(under.background), grid: self.grid.or(under.grid), spacing: self.spacing.or(under.spacing), thickness: self.thickness.or(under.thickness), pattern: self.pattern.or(under.pattern) }
+        Canvas {
+            background: self.background.or(under.background),
+            grid: self.grid.or(under.grid),
+            spacing: self.spacing.or(under.spacing),
+            thickness: self.thickness.or(under.thickness),
+            pattern: self.pattern.or(under.pattern),
+        }
     }
 
     /// What the Stage draws: the choices over the Stage's default. Colours are the screen's
     /// encoded values, as every literal colour of the Stage; the grid's line is opaque.
     pub fn background(self) -> Background {
-        let rgba = |c: [u8; 3]| [f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0, 1.0];
+        let rgba = |c: [u8; 3]| {
+            [
+                f32::from(c[0]) / 255.0,
+                f32::from(c[1]) / 255.0,
+                f32::from(c[2]) / 255.0,
+                1.0,
+            ]
+        };
         let d = Background::default();
-        Background { spacing: self.spacing.map_or(d.spacing, f64::from), thickness: self.thickness.unwrap_or(d.thickness), bg: self.background.map_or(d.bg, rgba), line: self.grid.map_or(d.line, rgba), strength: self.pattern.map_or(d.strength, |p| (p / 100.0).clamp(0.0, 1.0)) }
+        Background {
+            spacing: self.spacing.map_or(d.spacing, f64::from),
+            thickness: self.thickness.unwrap_or(d.thickness),
+            bg: self.background.map_or(d.bg, rgba),
+            line: self.grid.map_or(d.line, rgba),
+            strength: self
+                .pattern
+                .map_or(d.strength, |p| (p / 100.0).clamp(0.0, 1.0)),
+        }
     }
 
     /// The scene operations that turn the saved choices `old` of `owner` into these.
@@ -115,14 +151,38 @@ impl Canvas {
         let mut ops = Vec::new();
         let mut put = |k: &str, changed: bool, value: Option<Value>| {
             if changed {
-                ops.push(SceneOp::Setting { pid: owner, key: Text::from(k), value });
+                ops.push(SceneOp::Setting {
+                    pid: owner,
+                    key: Text::from(k),
+                    value,
+                });
             }
         };
-        put(key::BACKGROUND, self.background != old.background, self.background.map(colour_value));
-        put(key::GRID, self.grid != old.grid, self.grid.map(colour_value));
-        put(key::SPACING, self.spacing != old.spacing, self.spacing.map(|v| Value::Float(f64::from(v))));
-        put(key::THICKNESS, self.thickness != old.thickness, self.thickness.map(|v| Value::Float(f64::from(v))));
-        put(key::PATTERN, self.pattern != old.pattern, self.pattern.map(|v| Value::Float(f64::from(v))));
+        put(
+            key::BACKGROUND,
+            self.background != old.background,
+            self.background.map(colour_value),
+        );
+        put(
+            key::GRID,
+            self.grid != old.grid,
+            self.grid.map(colour_value),
+        );
+        put(
+            key::SPACING,
+            self.spacing != old.spacing,
+            self.spacing.map(|v| Value::Float(f64::from(v))),
+        );
+        put(
+            key::THICKNESS,
+            self.thickness != old.thickness,
+            self.thickness.map(|v| Value::Float(f64::from(v))),
+        );
+        put(
+            key::PATTERN,
+            self.pattern != old.pattern,
+            self.pattern.map(|v| Value::Float(f64::from(v))),
+        );
         ops
     }
 }
@@ -138,8 +198,16 @@ pub struct Looks {
 impl Looks {
     /// What `scene` holds: the theme's, and each saved workspace's own.
     pub fn of(scene: &Scene) -> Looks {
-        let own = scene.workspaces.keys().map(|&pid| (pid, Canvas::of(scene, pid))).filter(|(_, c)| !c.is_empty()).collect();
-        Looks { theme: Canvas::of(scene, Pid::NIL), own }
+        let own = scene
+            .workspaces
+            .keys()
+            .map(|&pid| (pid, Canvas::of(scene, pid)))
+            .filter(|(_, c)| !c.is_empty())
+            .collect();
+        Looks {
+            theme: Canvas::of(scene, Pid::NIL),
+            own,
+        }
     }
 
     /// What `workspace` chose itself.
@@ -173,16 +241,24 @@ struct Kept {
 /// Keeps the looks the scene held at start in Content, for [`set`] and [`saved`]. The Stage
 /// thread was given the same at its start.
 pub fn install(w: &mut World, looks: Looks, adder: Option<Adder>) {
-    w.set_ext(Rc::new(Kept { looks: RefCell::new(looks), adder }));
+    w.set_ext(Rc::new(Kept {
+        looks: RefCell::new(looks),
+        adder,
+    }));
 }
 
 /// **The function an editor calls.** Sets the theme's canvas (`workspace` `None`) or a
 /// workspace's own to `canvas`, whole: a field left `None` is no longer chosen. Numbers are
 /// brought inside their bounds. What changed is saved (not an undoable action: the editor's own
 /// Reset is the way back) and shown at once. False before [`install`].
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
+#[allow(
+    dead_code,
+    reason = "called by the canvas colours editor (the theme's components) once it is installed"
+)]
 pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
-    let Some(kept) = w.ext::<Kept>() else { return false };
+    let Some(kept) = w.ext::<Kept>() else {
+        return false;
+    };
     let canvas = canvas.bounded();
     let old = kept.looks.borrow_mut().put(workspace, canvas);
     if old == canvas {
@@ -197,7 +273,10 @@ pub fn set(w: &mut World, workspace: Option<Pid>, canvas: Canvas) -> bool {
 
 /// What is chosen now: the theme's (`workspace` `None`) or a workspace's own, for an editor's
 /// fields.
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
+#[allow(
+    dead_code,
+    reason = "called by the canvas colours editor (the theme's components) once it is installed"
+)]
 pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
     w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
         let looks = kept.looks.borrow();
@@ -206,7 +285,10 @@ pub fn saved(w: &World, workspace: Option<Pid>) -> Canvas {
 }
 
 /// What shows behind `workspace` now: its own choices over the theme's (an editor's swatches).
-#[allow(dead_code, reason = "called by the canvas colours editor (the theme's components) once it is installed")]
+#[allow(
+    dead_code,
+    reason = "called by the canvas colours editor (the theme's components) once it is installed"
+)]
 pub fn shown(w: &World, workspace: Pid) -> Canvas {
     w.ext::<Kept>().map_or_else(Canvas::default, |kept| {
         let looks = kept.looks.borrow();
@@ -223,14 +305,26 @@ mod tests {
         let mut looks = Looks::default();
         let ws = Pid(7);
         assert_eq!(looks.background(ws), Background::default());
-        looks.put(None, Canvas { background: Some([255, 0, 0]), spacing: Some(32.0), ..Canvas::default() });
-        looks.put(Some(ws), Canvas { grid: Some([0, 0, 255]), ..Canvas::default() });
+        looks.put(
+            None,
+            Canvas {
+                background: Some([255, 0, 0]),
+                spacing: Some(32.0),
+                ..Canvas::default()
+            },
+        );
+        looks.put(
+            Some(ws),
+            Canvas {
+                grid: Some([0, 0, 255]),
+                ..Canvas::default()
+            },
+        );
         let b = looks.background(ws);
         assert_eq!(b.bg, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(b.line, [0.0, 0.0, 1.0, 1.0]);
         assert_eq!(b.spacing, 32.0);
         assert_eq!(b.thickness, Background::default().thickness);
-        // Nothing chosen any more: the workspace is forgotten.
         looks.put(Some(ws), Canvas::default());
         assert!(looks.own.is_empty());
         assert_eq!(looks.background(ws).line, Background::default().line);
@@ -240,7 +334,14 @@ mod tests {
     fn the_saved_settings_read_back_and_only_what_changed_is_written() {
         let mut scene = Scene::default();
         let ws = Pid(9);
-        let new = Canvas { background: Some([0x12, 0x34, 0x56]), grid: None, spacing: Some(500.0), thickness: Some(f32::NAN), pattern: None }.bounded();
+        let new = Canvas {
+            background: Some([0x12, 0x34, 0x56]),
+            grid: None,
+            spacing: Some(500.0),
+            thickness: Some(f32::NAN),
+            pattern: None,
+        }
+        .bounded();
         assert_eq!(new.spacing, Some(SPACING.1));
         assert_eq!(new.thickness, None);
         let ops = new.ops(Canvas::default(), ws);
@@ -250,8 +351,18 @@ mod tests {
         }
         assert_eq!(Canvas::of(&scene, ws), new);
         assert!(Canvas::of(&scene, Pid::NIL).is_empty());
-        // Taking the colour away removes its setting and leaves the spacing.
-        let ops = Canvas { background: None, ..new }.ops(new, ws);
-        assert_eq!(ops, vec![SceneOp::Setting { pid: ws, key: Text::from(key::BACKGROUND), value: None }]);
+        let ops = Canvas {
+            background: None,
+            ..new
+        }
+        .ops(new, ws);
+        assert_eq!(
+            ops,
+            vec![SceneOp::Setting {
+                pid: ws,
+                key: Text::from(key::BACKGROUND),
+                value: None
+            }]
+        );
     }
 }

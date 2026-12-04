@@ -85,8 +85,6 @@ const HIDDEN: u8 = 0;
 const SHOWN: u8 = 1;
 const RESTING: u8 = 2;
 
-// ── the clock ────────────────────────────────────────────────────────────────────────────────
-
 /// Where a source is on its own timeline, as a function of `CLOCK_MONOTONIC`.
 ///
 /// One word: playing, it holds `media − monotonic`; paused, the position. A store replaces it
@@ -109,17 +107,23 @@ impl Default for MediaClock {
 impl MediaClock {
     /// A clock paused at position 0.
     pub fn new() -> MediaClock {
-        MediaClock { word: AtomicI64::new(1) }
+        MediaClock {
+            word: AtomicI64::new(1),
+        }
     }
 
     /// The source is at `media` at monotonic time `mono`, and runs on from there.
     pub fn play(&self, mono: Ns, media: MediaNs) {
-        self.word.store(media.wrapping_sub(mono as i64).wrapping_shl(1), Ordering::Release);
+        self.word.store(
+            media.wrapping_sub(mono as i64).wrapping_shl(1),
+            Ordering::Release,
+        );
     }
 
     /// The source stands at `media`.
     pub fn pause(&self, media: MediaNs) {
-        self.word.store(media.wrapping_shl(1) | 1, Ordering::Release);
+        self.word
+            .store(media.wrapping_shl(1) | 1, Ordering::Release);
     }
 
     pub fn is_paused(&self) -> bool {
@@ -129,7 +133,11 @@ impl MediaClock {
     /// The source's position at monotonic time `mono`.
     pub fn at(&self, mono: Ns) -> MediaNs {
         let w = self.word.load(Ordering::Acquire);
-        if w & 1 == 1 { w >> 1 } else { (w >> 1).wrapping_add(mono as i64) }
+        if w & 1 == 1 {
+            w >> 1
+        } else {
+            (w >> 1).wrapping_add(mono as i64)
+        }
     }
 
     /// The clock's word as it stands: what a guarded store compares ([`MediaClock::play_if`]).
@@ -145,18 +153,24 @@ impl MediaClock {
     /// seek and the end. A guarded store computed before the other's never replaces it.
     pub fn play_if(&self, seen: i64, mono: Ns, media: MediaNs) -> Result<i64, i64> {
         let word = media.wrapping_sub(mono as i64).wrapping_shl(1);
-        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).map(|_| word)
+        self.word
+            .compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| word)
     }
 
     /// As [`MediaClock::pause`], guarded like [`MediaClock::play_if`].
     pub fn pause_if(&self, seen: i64, media: MediaNs) -> Result<i64, i64> {
         let word = media.wrapping_shl(1) | 1;
-        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).map(|_| word)
+        self.word
+            .compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| word)
     }
 
     /// Puts `word` back if the clock still holds `seen`: a guarded store taken back.
     pub fn restore_if(&self, seen: i64, word: i64) -> bool {
-        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).is_ok()
+        self.word
+            .compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
     }
 
     /// The monotonic time at which the source reaches `media`; `None` while it is paused. A
@@ -170,14 +184,16 @@ impl MediaClock {
     }
 }
 
-// ── the displayed size ───────────────────────────────────────────────────────────────────────
-
 /// The next of 64, 96, 128, 192, 256, 384, … (a power of two, or one and a half times one): the
 /// sizes a stream is decoded at, so a zoom crosses few of them.
 pub fn size_step(side: u32) -> u32 {
     let side = side.clamp(64, 0x8000);
     let power = side.next_power_of_two();
-    if side <= power / 4 * 3 { power / 4 * 3 } else { power }
+    if side <= power / 4 * 3 {
+        power / 4 * 3
+    } else {
+        power
+    }
 }
 
 /// The box as sent to a producer: its longer side raised to its step, the other side by the same
@@ -205,7 +221,9 @@ pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Optio
         return Some(want);
     }
     let roomy = shown_box(drawn.map(|v| v.saturating_add(v / 8)));
-    let smaller = !more(roomy[0], sent[0]) && !more(roomy[1], sent[1]) && (less(roomy[0], sent[0]) || less(roomy[1], sent[1]));
+    let smaller = !more(roomy[0], sent[0])
+        && !more(roomy[1], sent[1])
+        && (less(roomy[0], sent[0]) || less(roomy[1], sent[1]));
     if smaller { Some(want) } else { Some(sent) }
 }
 
@@ -215,7 +233,9 @@ pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Optio
 pub fn needed_side(full: [u32; 2], shown: [u32; 2]) -> u32 {
     let [fw, fh] = full.map(|v| u64::from(v.max(1)));
     let long = fw.max(fh);
-    let need = (u64::from(shown[0]) * long).div_ceil(fw).max((u64::from(shown[1]) * long).div_ceil(fh));
+    let need = (u64::from(shown[0]) * long)
+        .div_ceil(fw)
+        .max((u64::from(shown[1]) * long).div_ceil(fh));
     let need = (need - need / 32).min(0x8000) as u32;
     u64::from(size_step(need)).min(long) as u32
 }
@@ -228,8 +248,6 @@ fn size_word(size: Option<[u32; 2]>) -> u32 {
 fn word_size(word: u32) -> Option<[u32; 2]> {
     (word != 0).then_some([word & 0xFFFF, word >> 16])
 }
-
-// ── frames and their memory ──────────────────────────────────────────────────────────────────
 
 /// How a frame's texels are stored. Four bytes each, rows top to bottom, tightly packed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -255,7 +273,14 @@ impl PixelFormat {
     }
 
     fn from_bits(bits: u64) -> Option<PixelFormat> {
-        [PixelFormat::Rgbx8, PixelFormat::Rgba8, PixelFormat::Bgrx8, PixelFormat::Bgra8].get(bits as usize).copied()
+        [
+            PixelFormat::Rgbx8,
+            PixelFormat::Rgba8,
+            PixelFormat::Bgrx8,
+            PixelFormat::Bgra8,
+        ]
+        .get(bits as usize)
+        .copied()
     }
 }
 
@@ -270,7 +295,10 @@ pub struct Layout {
 impl Layout {
     /// `None` for an empty frame or a side over [`MAX_SIDE`].
     pub fn new(width: u32, height: u32, format: PixelFormat) -> Option<Layout> {
-        ((1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height)).then_some(Layout { size: [width, height], format })
+        ((1..=MAX_SIDE).contains(&width) && (1..=MAX_SIDE).contains(&height)).then_some(Layout {
+            size: [width, height],
+            format,
+        })
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -305,11 +333,18 @@ impl Layout {
     }
 
     fn word(&self, generation: u32) -> u64 {
-        u64::from(generation) << 32 | (self.format as u64) << 28 | u64::from(self.size[1]) << 14 | u64::from(self.size[0])
+        u64::from(generation) << 32
+            | (self.format as u64) << 28
+            | u64::from(self.size[1]) << 14
+            | u64::from(self.size[0])
     }
 
     fn from_word(word: u64) -> Option<(Layout, u32)> {
-        let layout = Layout::new((word & 0x3FFF) as u32, ((word >> 14) & 0x3FFF) as u32, PixelFormat::from_bits((word >> 28) & 0xF)?)?;
+        let layout = Layout::new(
+            (word & 0x3FFF) as u32,
+            ((word >> 14) & 0x3FFF) as u32,
+            PixelFormat::from_bits((word >> 28) & 0xF)?,
+        )?;
         Some((layout, (word >> 32) as u32))
     }
 }
@@ -401,7 +436,12 @@ pub struct Latched {
 
 impl fmt::Debug for Latched {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Latched").field("pts", &self.pts).field("damage", &self.damage).field("layout", &self.layout).field("bytes", &self.mem.len()).finish()
+        f.debug_struct("Latched")
+            .field("pts", &self.pts)
+            .field("damage", &self.damage)
+            .field("layout", &self.layout)
+            .field("bytes", &self.mem.len())
+            .finish()
     }
 }
 
@@ -479,12 +519,36 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
     });
     let (tx, rx) = rtrb::RingBuffer::new(RING);
     let (free_tx, free_rx) = rtrb::RingBuffer::new(RING);
-    let writer = StreamWriter { tx, free: free_rx, shared: shared.clone(), layout: None, generation: 0, epoch: 0, fresh: true, held: VecDeque::new(), spare: Vec::new() };
-    let source = StreamSource { rx, free: free_tx, free_held: VecDeque::new(), shared, pending: VecDeque::new(), seen: 0, layout: None, generation: 0, before: None, latched_gen: None, carry: [0; 4], epoch_seen: 0, shown: HIDDEN, size: None, gone_seen: false };
+    let writer = StreamWriter {
+        tx,
+        free: free_rx,
+        shared: shared.clone(),
+        layout: None,
+        generation: 0,
+        epoch: 0,
+        fresh: true,
+        held: VecDeque::new(),
+        spare: Vec::new(),
+    };
+    let source = StreamSource {
+        rx,
+        free: free_tx,
+        free_held: VecDeque::new(),
+        shared,
+        pending: VecDeque::new(),
+        seen: 0,
+        layout: None,
+        generation: 0,
+        before: None,
+        latched_gen: None,
+        carry: [0; 4],
+        epoch_seen: 0,
+        shown: HIDDEN,
+        size: None,
+        gone_seen: false,
+    };
     (writer, source)
 }
-
-// ── the producer's end ───────────────────────────────────────────────────────────────────────
 
 /// The media thread's end of a stream.
 pub struct StreamWriter {
@@ -504,7 +568,11 @@ pub struct StreamWriter {
 
 impl fmt::Debug for StreamWriter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("StreamWriter").field("layout", &self.layout).field("epoch", &self.epoch).field("stats", &self.shared.stats()).finish_non_exhaustive()
+        f.debug_struct("StreamWriter")
+            .field("layout", &self.layout)
+            .field("epoch", &self.epoch)
+            .field("stats", &self.shared.stats())
+            .finish_non_exhaustive()
     }
 }
 
@@ -527,7 +595,9 @@ impl StreamWriter {
         self.layout = Some(layout);
         self.generation = self.generation.wrapping_add(1);
         self.fresh = true;
-        self.shared.layout.store(layout.word(self.generation), Ordering::Release);
+        self.shared
+            .layout
+            .store(layout.word(self.generation), Ordering::Release);
         self.shared.wake_consumer();
     }
 
@@ -590,7 +660,6 @@ impl StreamWriter {
             return;
         };
         if self.consumer_gone() {
-            // Nobody will show it: the memory is let go rather than left in the ring.
             return;
         }
         let damage = match damage {
@@ -599,7 +668,13 @@ impl StreamWriter {
         };
         self.fresh = false;
         self.shared.published.fetch_add(1, Ordering::Relaxed);
-        self.send(Msg::Frame(Frame { mem, pts, damage, generation: self.generation, epoch: self.epoch }));
+        self.send(Msg::Frame(Frame {
+            mem,
+            pts,
+            damage,
+            generation: self.generation,
+            epoch: self.epoch,
+        }));
         self.shared.wake_consumer();
     }
 
@@ -673,8 +748,6 @@ impl Drop for StreamWriter {
     }
 }
 
-// ── the consumer's end ───────────────────────────────────────────────────────────────────────
-
 /// The consumer's end of a stream: what the Stage holds for an image slot that shows it.
 pub struct StreamSource {
     rx: rtrb::Consumer<Msg>,
@@ -708,7 +781,11 @@ pub struct StreamSource {
 
 impl fmt::Debug for StreamSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("StreamSource").field("layout", &self.layout).field("pending", &self.pending.len()).field("stats", &self.shared.stats()).finish_non_exhaustive()
+        f.debug_struct("StreamSource")
+            .field("layout", &self.layout)
+            .field("pending", &self.pending.len())
+            .field("stats", &self.shared.stats())
+            .finish_non_exhaustive()
     }
 }
 
@@ -740,7 +817,9 @@ impl StreamSource {
         if generation == self.generation {
             return self.layout;
         }
-        self.before.filter(|(_, g)| *g == generation).map(|(layout, _)| layout)
+        self.before
+            .filter(|(_, g)| *g == generation)
+            .map(|(layout, _)| layout)
     }
 
     /// Whether [`StreamSource::poll`] has anything to take. The consumer's loop checks this
@@ -766,9 +845,6 @@ impl StreamSource {
                 Msg::Unused(mem) => unused(mem),
                 Msg::Frame(frame) => {
                     if frame.generation != self.generation {
-                        // Published after a layout this poll has not looked at yet, or before the
-                        // one it has: look again, then it is of the newest layout, of the one
-                        // before it, or stale.
                         new = self.look_at_layout(unused).or(new);
                     }
                     if self.layout_of(frame.generation).is_some() && self.shown != RESTING {
@@ -780,7 +856,6 @@ impl StreamSource {
                 }
             }
         }
-        // A seek: what was queued before it goes back now, so the producer has its memory.
         self.drop_old_epochs(unused);
         new
     }
@@ -792,8 +867,6 @@ impl StreamSource {
         }
         self.seen = word;
         let (layout, generation) = Layout::from_word(word)?;
-        // What is queued of the layout this one replaces is still shown at its time. What is
-        // older (two changes with no frame latched between) never is.
         let replaced = self.generation;
         self.before = self.layout.map(|l| (l, replaced));
         self.layout = Some(layout);
@@ -823,7 +896,6 @@ impl StreamSource {
     /// `Err` for the consumer to release.
     pub fn give_back(&mut self, mem: Memory) -> Result<(), Memory> {
         let need = self.layout.map_or(usize::MAX, |l| l.bytes());
-        // At rest the producer keeps nothing: what comes back is the consumer's to release.
         if self.shown == RESTING || !fits(mem.len(), need) {
             return Err(mem);
         }
@@ -844,7 +916,6 @@ impl StreamSource {
                 break;
             };
             if let Some(older) = taken.replace(frame) {
-                // Its damage is owed only in a picture of its own layout.
                 if Some(older.generation) == self.latched_gen {
                     self.carry = union(self.carry, older.damage);
                 }
@@ -854,21 +925,27 @@ impl StreamSource {
         }
         let frame = taken?;
         let Some(layout) = self.layout_of(frame.generation) else {
-            // Of a layout no longer taken: it cannot be queued, and is dropped if it is.
             self.shared.stale.fetch_add(1, Ordering::Relaxed);
             self.recycle(frame.mem, unused);
             return None;
         };
         self.shared.latched.fetch_add(1, Ordering::Relaxed);
         let carried = std::mem::take(&mut self.carry);
-        // The first frame latched of a layout fills a picture that holds nothing of it yet.
-        let damage = if self.latched_gen == Some(frame.generation) { union(carried, frame.damage) } else { layout.full() };
+        let damage = if self.latched_gen == Some(frame.generation) {
+            union(carried, frame.damage)
+        } else {
+            layout.full()
+        };
         self.latched_gen = Some(frame.generation);
         if frame.generation == self.generation {
-            // The layout before is over: nothing of it is queued behind a frame of the newest.
             self.before = None;
         }
-        Some(Latched { mem: frame.mem, pts: frame.pts, damage, layout })
+        Some(Latched {
+            mem: frame.mem,
+            pts: frame.pts,
+            damage,
+            layout,
+        })
     }
 
     /// A frame latched and never copied (its frame was given up) must not lose its damage: the
@@ -885,7 +962,6 @@ impl StreamSource {
         let pts = self.pending.front()?.pts;
         match self.shared.clock.when(pts) {
             Some(t) => Some(t),
-            // Paused: the frame at the position the source stands at is shown; a later one waits.
             None => (pts <= self.shared.clock.at(0).saturating_add(DUE_SLACK_NS)).then_some(0),
         }
     }
@@ -934,7 +1010,6 @@ impl StreamSource {
             self.shared.stale.fetch_add(1, Ordering::Relaxed);
             unused(frame.mem);
         }
-        // The picture is gone with the rest: the next frame latched fills it whole.
         (self.before, self.latched_gen, self.carry) = (None, None, [0; 4]);
         self.shared.producer_wake.notify();
     }
@@ -991,7 +1066,6 @@ impl Drop for StreamSource {
     fn drop(&mut self) {
         self.shared.consumer_gone.store(true, Ordering::Release);
         self.shared.shown.store(HIDDEN, Ordering::Release);
-        // What was published and never taken goes now, not when the producer lets go of its end.
         while self.rx.pop().is_ok() {}
         self.shared.producer_wake.notify_always();
     }
@@ -1033,43 +1107,46 @@ mod tests {
         let c = MediaClock::new();
         assert!(c.is_paused());
         assert_eq!((c.at(0), c.at(u64::MAX / 4), c.when(5)), (0, 0, None));
-        // Playing from 10 s at monotonic 3 s.
         c.play(3_000 * MS as u64, 10_000 * MS);
         assert!(!c.is_paused());
         assert_eq!(c.at(3_000 * MS as u64), 10_000 * MS);
         assert_eq!(c.at(3_250 * MS as u64), 10_250 * MS);
         assert_eq!(c.when(10_500 * MS), Some(3_500 * MS as u64));
-        // A position before the clock's origin was due long ago.
         assert_eq!(c.when(0), Some(0));
-        // Paused at 12.5 s: every time reads it, nothing is ever due.
         c.pause(12_500 * MS);
-        assert_eq!((c.at(0), c.at(9_999 * MS as u64)), (12_500 * MS, 12_500 * MS));
+        assert_eq!(
+            (c.at(0), c.at(9_999 * MS as u64)),
+            (12_500 * MS, 12_500 * MS)
+        );
         assert_eq!(c.when(13_000 * MS), None);
-        // A source that starts before its origin (a negative position) and a late monotonic time.
         c.play(86_400_000 * MS as u64 * 365, -2_000 * MS);
-        assert_eq!(c.at(86_400_000 * MS as u64 * 365 + 500 * MS as u64), -1_500 * MS);
+        assert_eq!(
+            c.at(86_400_000 * MS as u64 * 365 + 500 * MS as u64),
+            -1_500 * MS
+        );
     }
 
     #[test]
     fn a_guarded_store_never_replaces_one_made_after_the_clock_was_read() {
         let c = MediaClock::new();
         c.pause(5_000);
-        // Nothing else wrote: the guarded store lands.
         let seen = c.word();
-        let stored = c.play_if(seen, 1_000, 5_000).expect("nothing wrote in between");
+        let stored = c
+            .play_if(seen, 1_000, 5_000)
+            .expect("nothing wrote in between");
         assert_eq!((c.at(1_500), c.word()), (5_500, stored));
-        // The other writer pauses after the clock was read: the store computed before it is dropped.
         let seen = c.word();
         c.pause(9_000);
         assert!(c.play_if(seen, 2_000, 6_000).is_err());
         assert!(c.pause_if(seen, 6_000).is_err());
         assert_eq!((c.is_paused(), c.at(0)), (true, 9_000));
-        // A guarded store is taken back while the clock still holds it, and not after.
         let seen = c.word();
         let stored = c.pause_if(seen, 7_000).expect("nothing wrote in between");
         assert!(c.restore_if(stored, seen));
         assert_eq!(c.at(0), 9_000);
-        let stored = c.play_if(c.word(), 0, 100).expect("nothing wrote in between");
+        let stored = c
+            .play_if(c.word(), 0, 100)
+            .expect("nothing wrote in between");
         c.pause(1);
         assert!(!c.restore_if(stored, seen));
         assert_eq!(c.at(0), 1);
@@ -1081,10 +1158,16 @@ mod tests {
         assert!(Layout::new(MAX_SIDE + 1, 10, PixelFormat::Rgbx8).is_none());
         let l = Layout::new(MAX_SIDE, MAX_SIDE, PixelFormat::Bgra8).expect("the largest");
         assert_eq!(l.bytes(), 8192 * 8192 * 4);
-        assert_eq!(Layout::from_word(l.word(0xFFFF_FFFF)), Some((l, 0xFFFF_FFFF)));
+        assert_eq!(
+            Layout::from_word(l.word(0xFFFF_FFFF)),
+            Some((l, 0xFFFF_FFFF))
+        );
         let l = layout(1920, 1080);
         assert_eq!(Layout::from_word(l.word(7)), Some((l, 7)));
-        assert_eq!((l.row_bytes(), l.bytes(), l.full()), (7680, 8_294_400, [0, 0, 1920, 1080]));
+        assert_eq!(
+            (l.row_bytes(), l.bytes(), l.full()),
+            (7680, 8_294_400, [0, 0, 1920, 1080])
+        );
         assert_eq!(l.clip([1900, 1070, 100, 100]), Some([1900, 1070, 20, 10]));
         assert_eq!(l.clip([1920, 0, 5, 5]), None);
         assert_eq!(l.clip([u32::MAX, u32::MAX, u32::MAX, u32::MAX]), None);
@@ -1103,7 +1186,6 @@ mod tests {
     fn the_latch_takes_the_newest_frame_whose_time_has_come() {
         let l = layout(8, 4);
         let (mut w, mut s) = started(l);
-        // The source plays from 0 at monotonic 1 s; frames every 40 ms.
         w.clock().play(1_000 * MS as u64, 0);
         publish(&mut w, 0, 1, None);
         publish(&mut w, 40 * MS, 2, Some([0, 0, 2, 2]));
@@ -1114,21 +1196,36 @@ mod tests {
         assert!(!s.has_mail());
         assert_eq!(s.queued(), 3);
 
-        // Presented at 1.050 s: the clock reads 50 ms, so frame 2 (40 ms) is the newest due;
-        // frame 1 is passed over and its memory goes straight back.
-        let mut latched = s.latch(1_050 * MS as u64, &mut |_| panic!()).expect("a frame is due");
+        let mut latched = s
+            .latch(1_050 * MS as u64, &mut |_| panic!())
+            .expect("a frame is due");
         assert_eq!((latched.pts, latched.mem.bytes_mut()[0]), (40 * MS, 2));
-        assert_eq!(latched.damage, l.full(), "the first frame's whole picture is carried over");
+        assert_eq!(
+            latched.damage,
+            l.full(),
+            "the first frame's whole picture is carried over"
+        );
         assert!(w.take().is_some(), "the passed-over frame's memory is home");
-        // Nothing new is due until 80 ms: the frame shown stays, and the consumer learns when.
         assert!(s.latch(1_060 * MS as u64, &mut |_| panic!()).is_none());
         assert_eq!(s.next_due(&mut |_| panic!()), Some(1_080 * MS as u64));
-        // A frame is due up to the slack before its time.
-        assert!(s.latch((1_080 * MS - DUE_SLACK_NS - 1) as u64, &mut |_| panic!()).is_none());
-        let third = s.latch((1_080 * MS - DUE_SLACK_NS) as u64, &mut |_| panic!()).expect("due within the slack");
+        assert!(
+            s.latch((1_080 * MS - DUE_SLACK_NS - 1) as u64, &mut |_| panic!())
+                .is_none()
+        );
+        let third = s
+            .latch((1_080 * MS - DUE_SLACK_NS) as u64, &mut |_| panic!())
+            .expect("due within the slack");
         assert_eq!((third.pts, third.damage), (80 * MS, [4, 2, 4, 2]));
         assert_eq!(s.next_due(&mut |_| panic!()), None, "nothing queued");
-        assert_eq!(s.stats(), Stats { published: 3, latched: 2, late: 1, stale: 0 });
+        assert_eq!(
+            s.stats(),
+            Stats {
+                published: 3,
+                latched: 2,
+                late: 1,
+                stale: 0
+            }
+        );
         s.give_back(latched.mem).ok().expect("it serves the layout");
         s.give_back(third.mem).ok().expect("it serves the layout");
     }
@@ -1137,17 +1234,26 @@ mod tests {
     fn a_paused_clock_holds_the_picture_and_a_kick_asks_for_another_look() {
         let l = layout(4, 4);
         let (mut w, mut s) = started(l);
-        // Paused at 1 s: the frame at that position shows, the next one never comes due.
         w.clock().pause(1_000 * MS);
         publish(&mut w, 1_000 * MS, 1, None);
         publish(&mut w, 1_040 * MS, 2, None);
         s.poll(&mut |_| panic!());
-        assert_eq!(s.next_due(&mut |_| panic!()), Some(0), "the frame at the position it stands at is due now");
-        assert_eq!(s.latch(5_000 * MS as u64, &mut |_| panic!()).map(|f| f.pts), Some(1_000 * MS));
+        assert_eq!(
+            s.next_due(&mut |_| panic!()),
+            Some(0),
+            "the frame at the position it stands at is due now"
+        );
+        assert_eq!(
+            s.latch(5_000 * MS as u64, &mut |_| panic!()).map(|f| f.pts),
+            Some(1_000 * MS)
+        );
         assert!(s.latch(9_000 * MS as u64, &mut |_| panic!()).is_none());
-        assert_eq!(s.next_due(&mut |_| panic!()), None, "paused before the next frame: nothing to arm");
+        assert_eq!(
+            s.next_due(&mut |_| panic!()),
+            None,
+            "paused before the next frame: nothing to arm"
+        );
         assert!(!s.has_mail());
-        // It resumes at monotonic 20 s and says so.
         w.clock().play(20_000 * MS as u64, 1_000 * MS);
         w.kick();
         assert!(s.has_mail());
@@ -1167,20 +1273,31 @@ mod tests {
         s.give_back(first.mem).ok().expect("fits");
         publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
         publish(&mut w, 80 * MS, 3, Some([0, 0, 1, 1]));
-        // The user seeks to 60 s: both queued frames are of the old position.
         w.seek();
         w.clock().play(100 * MS as u64, 60_000 * MS);
         assert!(s.has_mail());
         s.poll(&mut |_| panic!());
-        assert_eq!(s.next_due(&mut |_| panic!()), None, "the old frames are gone");
+        assert_eq!(
+            s.next_due(&mut |_| panic!()),
+            None,
+            "the old frames are gone"
+        );
         assert!(s.latch(200 * MS as u64, &mut |_| panic!()).is_none());
-        // Their memories are home, and the first frame of the new position carries everything
-        // although its producer named a small rectangle.
         publish(&mut w, 60_000 * MS, 9, Some([1, 1, 1, 1]));
         s.poll(&mut |_| panic!());
-        let f = s.latch(200 * MS as u64, &mut |_| panic!()).expect("the frame at the new position");
+        let f = s
+            .latch(200 * MS as u64, &mut |_| panic!())
+            .expect("the frame at the new position");
         assert_eq!((f.pts, f.damage), (60_000 * MS, l.full()));
-        assert_eq!(s.stats(), Stats { published: 4, latched: 2, late: 0, stale: 2 });
+        assert_eq!(
+            s.stats(),
+            Stats {
+                published: 4,
+                latched: 2,
+                late: 0,
+                stale: 2
+            }
+        );
     }
 
     #[test]
@@ -1190,43 +1307,63 @@ mod tests {
         w.clock().play(0, 0);
         publish(&mut w, 0, 1, None);
         publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
-        // The stream grows. What is queued is still shown at its time, in its own layout, while
-        // the consumer makes what the new layout needs.
         let big = layout(64, 64);
         w.configure(big);
         let mut released = Vec::new();
         assert_eq!(s.poll(&mut |m| released.push(m.len())), Some(big));
         assert!(released.is_empty(), "the queued frames keep their memory");
-        assert_eq!((s.layout(), s.before(), s.queued()), (Some(big), Some(small), 2));
-        let f = s.latch(0, &mut |_| panic!()).expect("the first frame of the old layout");
+        assert_eq!(
+            (s.layout(), s.before(), s.queued()),
+            (Some(big), Some(small), 2)
+        );
+        let f = s
+            .latch(0, &mut |_| panic!())
+            .expect("the first frame of the old layout");
         assert_eq!((f.pts, f.layout, f.damage), (0, small, small.full()));
-        assert!(s.give_back(f.mem).is_err(), "its memory does not serve the new layout: the consumer releases it");
+        assert!(
+            s.give_back(f.mem).is_err(),
+            "its memory does not serve the new layout: the consumer releases it"
+        );
         for _ in 0..MEMORIES {
             s.grant(plain(big.bytes()));
         }
-        // The producer's next frame is of the new layout; the small memory it had at home goes
-        // back to the consumer.
         publish(&mut w, 80 * MS, 3, Some([0, 0, 1, 1]));
         assert_eq!(s.poll(&mut |m| released.push(m.len())), None);
         assert_eq!(released, vec![small.bytes()]);
-        // At 40 ms the second frame of the old layout is due: its own damage, in its own layout.
-        let f = s.latch(40 * MS as u64, &mut |_| panic!()).expect("the second frame of the old layout");
+        let f = s
+            .latch(40 * MS as u64, &mut |_| panic!())
+            .expect("the second frame of the old layout");
         assert_eq!((f.pts, f.layout, f.damage), (40 * MS, small, [0, 0, 1, 1]));
-        // At 80 ms the first frame of the new layout: whole, whatever its producer named, and
-        // the layout before is over.
-        let f = s.latch(80 * MS as u64, &mut |_| panic!()).expect("the first frame of the new layout");
-        assert_eq!((f.pts, f.layout, f.damage, f.mem.len()), (80 * MS, big, big.full(), big.bytes()));
+        let f = s
+            .latch(80 * MS as u64, &mut |_| panic!())
+            .expect("the first frame of the new layout");
+        assert_eq!(
+            (f.pts, f.layout, f.damage, f.mem.len()),
+            (80 * MS, big, big.full(), big.bytes())
+        );
         assert_eq!(s.before(), None);
-        assert_eq!(s.stats(), Stats { published: 3, latched: 3, late: 0, stale: 0 });
-        // It shrinks a little: the memories still serve, nothing is released or granted, and
-        // the first frame of that layout is whole again.
+        assert_eq!(
+            s.stats(),
+            Stats {
+                published: 3,
+                latched: 3,
+                late: 0,
+                stale: 0
+            }
+        );
         let less = layout(48, 48);
         w.configure(less);
         assert_eq!(s.poll(&mut |_| panic!()), Some(less));
-        s.give_back(f.mem).ok().expect("it serves the smaller layout");
+        s.give_back(f.mem)
+            .ok()
+            .expect("it serves the smaller layout");
         publish(&mut w, 120 * MS, 4, Some([0, 0, 1, 1]));
         s.poll(&mut |_| panic!());
-        assert_eq!(s.latch(120 * MS as u64, &mut |_| panic!()).map(|f| (f.layout, f.damage)), Some((less, less.full())));
+        assert_eq!(
+            s.latch(120 * MS as u64, &mut |_| panic!())
+                .map(|f| (f.layout, f.damage)),
+            Some((less, less.full()))
+        );
     }
 
     #[test]
@@ -1238,8 +1375,6 @@ mod tests {
         s.poll(&mut |_| panic!());
         let first = s.latch(0, &mut |_| panic!()).expect("a frame");
         s.give_back(first.mem).ok().expect("fits");
-        // A frame of layout A is queued; then the layout changes twice with no frame latched
-        // between.
         publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
         let (b, c) = (layout(8, 8), layout(16, 16));
         w.configure(b);
@@ -1251,40 +1386,45 @@ mod tests {
         w.configure(c);
         let mut released = Vec::new();
         assert_eq!(s.poll(&mut |m| released.push(m.len())), Some(c));
-        // A's frame is two changes back: never shown. B's is still shown at its time.
         assert_eq!((s.before(), s.queued(), s.stats().stale), (Some(b), 1, 1));
-        assert_eq!(released, vec![a.bytes(); 3], "A's memories are the consumer's to release");
+        assert_eq!(
+            released,
+            vec![a.bytes(); 3],
+            "A's memories are the consumer's to release"
+        );
         for _ in 0..MEMORIES {
             s.grant(plain(c.bytes()));
         }
         publish(&mut w, 120 * MS, 4, Some([0, 0, 1, 1]));
         s.poll(&mut |m| released.push(m.len()));
-        // Both are due at 200 ms: B's is passed over, and C's is whole: nothing of B is owed in
-        // C's picture.
-        let f = s.latch(200 * MS as u64, &mut |m| released.push(m.len())).expect("the newest");
+        let f = s
+            .latch(200 * MS as u64, &mut |m| released.push(m.len()))
+            .expect("the newest");
         assert_eq!((f.pts, f.layout, f.damage), (120 * MS, c, c.full()));
         assert_eq!((s.stats().late, s.before()), (1, None));
     }
 
     #[test]
     fn the_displayed_size_is_sent_in_steps_and_does_not_go_back_and_forth() {
-        assert_eq!([1, 64, 65, 96, 97, 128, 129, 192, 300, 385, 700, 769, 1500, 1920].map(size_step), [64, 64, 96, 96, 128, 128, 192, 192, 384, 512, 768, 1024, 1536, 2048]);
-        // The longer side goes up to its step, the other by the same factor.
+        assert_eq!(
+            [
+                1, 64, 65, 96, 97, 128, 129, 192, 300, 385, 700, 769, 1500, 1920
+            ]
+            .map(size_step),
+            [
+                64, 64, 96, 96, 128, 128, 192, 192, 384, 512, 768, 1024, 1536, 2048
+            ]
+        );
         assert_eq!(shown_box([640, 360]), [768, 432]);
         let sent = Some([768, 432]);
         assert_eq!(next_shown_size(None, Some([640, 360])), sent);
-        // Smaller within the step, and a touch larger on the short side: nothing new.
         for drawn in [[700, 394], [500, 281], [640, 361]] {
             assert_eq!(next_shown_size(sent, Some(drawn)), sent, "{drawn:?}");
         }
-        // Clearly larger: the next step. Clearly smaller, with an eighth to spare: the step below.
         assert_eq!(next_shown_size(sent, Some([769, 433])), Some([1024, 577]));
         assert_eq!(next_shown_size(sent, Some([450, 253])), Some([512, 288]));
         assert_eq!(next_shown_size(sent, Some([640, 480])), Some([768, 576]));
-        // Not known (a view in 3D): the producer keeps its full size.
         assert_eq!(next_shown_size(sent, None), None);
-        // What a producer decodes for a box: a texel a device px, as a step, never more than
-        // its pictures have.
         assert_eq!(needed_side([1920, 1080], [768, 432]), 768);
         assert_eq!(needed_side([1920, 1080], [2048, 1152]), 1920);
         assert_eq!(needed_side([1920, 1080], [512, 512]), 1024);
@@ -1293,8 +1433,6 @@ mod tests {
 
     #[test]
     fn a_frame_published_right_after_its_layout_is_seen_with_it() {
-        // The producer shrinks its frames and publishes at once into a memory that still serves,
-        // all between two polls: the frame is of the new layout and must not be taken for stale.
         let big = layout(8, 8);
         let (mut w, mut s) = started(big);
         w.clock().play(0, 0);
@@ -1318,12 +1456,14 @@ mod tests {
         publish(&mut w, 10 * MS, 2, Some([0, 0, 4, 4]));
         s.poll(&mut |_| panic!());
         let second = s.latch(10 * MS as u64, &mut |_| panic!()).expect("second");
-        // The frame that would have copied it was given up: its damage is owed.
         s.carry_damage(second.damage);
         s.give_back(second.mem).ok().expect("fits");
         publish(&mut w, 20 * MS, 3, Some([8, 8, 4, 4]));
         s.poll(&mut |_| panic!());
-        assert_eq!(s.latch(20 * MS as u64, &mut |_| panic!()).map(|f| f.damage), Some([0, 0, 12, 12]));
+        assert_eq!(
+            s.latch(20 * MS as u64, &mut |_| panic!()).map(|f| f.damage),
+            Some([0, 0, 12, 12])
+        );
     }
 
     #[test]
@@ -1333,7 +1473,6 @@ mod tests {
         let (mut w, mut s) = stream(Arc::new(MediaClock::new()), producer.clone());
         s.bind(consumer.clone());
         let l = layout(4, 4);
-        // The consumer sleeps: a layout, a frame, a seek and a kick each wake it once.
         for step in 0..4 {
             consumer.arm();
             assert!(!s.has_mail());
@@ -1351,24 +1490,26 @@ mod tests {
             consumer.drain();
             s.poll(&mut |_| panic!());
         }
-        // Awake (not armed), it is not written to at all.
         let before = consumer.wakes_sent();
         w.kick();
         assert_eq!(consumer.wakes_sent(), before);
-        // The producer sleeps: memory coming back and a change of what shows the stream wake it;
-        // the same answer again does not.
         producer.arm();
         let before = producer.wakes_sent();
         s.set_shown(true, Some([768, 432]));
         assert_eq!(producer.wakes_sent(), before + 1);
         assert!(w.shown());
-        assert_eq!((w.shown_size(), s.shown_size()), (Some([768, 432]), Some([768, 432])));
+        assert_eq!(
+            (w.shown_size(), s.shown_size()),
+            (Some([768, 432]), Some([768, 432]))
+        );
         producer.arm();
         s.set_shown(true, Some([768, 432]));
         assert_eq!(producer.wakes_sent(), before + 1, "nothing changed");
-        // Another size wakes it too: it decodes for what is shown.
         s.set_shown(true, Some([1024, 576]));
-        assert_eq!((producer.wakes_sent(), w.shown_size()), (before + 2, Some([1024, 576])));
+        assert_eq!(
+            (producer.wakes_sent(), w.shown_size()),
+            (before + 2, Some([1024, 576]))
+        );
         producer.arm();
         s.grant(plain(l.bytes()));
         assert_eq!(producer.wakes_sent(), before + 3);
@@ -1385,9 +1526,14 @@ mod tests {
         assert!(!w.has_memory());
         assert!(s.has_mail());
         let mut released = 0;
-        assert_eq!(s.poll(&mut |m| released += usize::from(m.len() == l.bytes())), None);
-        assert_eq!(released, MEMORIES, "every memory is back with the consumer, to release");
-        // Shown again, the consumer grants anew and the stream goes on.
+        assert_eq!(
+            s.poll(&mut |m| released += usize::from(m.len() == l.bytes())),
+            None
+        );
+        assert_eq!(
+            released, MEMORIES,
+            "every memory is back with the consumer, to release"
+        );
         s.grant(plain(l.bytes()));
         assert!(w.take().is_some());
     }
@@ -1402,21 +1548,20 @@ mod tests {
         publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
         s.poll(&mut |_| panic!());
         let shown = s.latch(0, &mut |_| panic!()).expect("the first frame");
-        // Nothing shows it any more, and after a while it is put to rest: the queued frame's
-        // memory comes back, the producer is told, and what was in flight is not recycled.
         s.set_shown(false, None);
         assert!(!w.shown() && !w.resting());
         let mut released = 0;
         s.rest(&mut |_| released += 1);
         assert_eq!(released, 1, "the queued frame");
         assert!(w.resting() && s.resting());
-        assert!(s.give_back(shown.mem).is_err(), "at rest nothing goes back to the producer");
-        // The producer surrenders what it has at home.
+        assert!(
+            s.give_back(shown.mem).is_err(),
+            "at rest nothing goes back to the producer"
+        );
         w.surrender();
         s.poll(&mut |_| released += 1);
         assert_eq!(released, 2);
         assert!(w.take().is_none());
-        // Still hidden: still at rest. Shown: memory is granted anew and the next frame is whole.
         s.set_shown(false, None);
         assert!(w.resting());
         s.set_shown(true, None);
@@ -1424,7 +1569,10 @@ mod tests {
         s.grant(plain(l.bytes()));
         publish(&mut w, 80 * MS, 3, Some([1, 1, 1, 1]));
         s.poll(&mut |_| panic!());
-        assert_eq!(s.latch(80 * MS as u64, &mut |_| panic!()).map(|f| f.damage), Some(l.full()));
+        assert_eq!(
+            s.latch(80 * MS as u64, &mut |_| panic!()).map(|f| f.damage),
+            Some(l.full())
+        );
     }
 
     #[test]
@@ -1434,8 +1582,6 @@ mod tests {
         drop(s);
         assert!(w.consumer_gone());
         assert!(!w.shown(), "nothing shows a stream nobody holds");
-        // What the consumer held, and what was on its way to it, is let go when it goes; what
-        // the producer has at home, when it surrenders; and nothing is kept after that.
         struct Counted {
             _alive: Arc<()>,
         }
@@ -1456,7 +1602,9 @@ mod tests {
         w.configure(l);
         s.poll(&mut |_| panic!());
         for _ in 0..MEMORIES {
-            s.grant(Box::new(Counted { _alive: alive.clone() }));
+            s.grant(Box::new(Counted {
+                _alive: alive.clone(),
+            }));
         }
         let first = w.take().expect("a memory");
         w.publish(first, 0, None);
@@ -1465,17 +1613,24 @@ mod tests {
         w.publish(second, 40 * MS, None);
         assert_eq!(Arc::strong_count(&alive), 1 + MEMORIES);
         drop(s);
-        assert_eq!(Arc::strong_count(&alive), 2, "the queued frame and the one in the ring went with the consumer");
+        assert_eq!(
+            Arc::strong_count(&alive),
+            2,
+            "the queued frame and the one in the ring went with the consumer"
+        );
         let third = w.take().expect("the one at home");
         w.publish(third, 80 * MS, None);
-        assert_eq!(Arc::strong_count(&alive), 1, "a frame published to nobody is let go");
+        assert_eq!(
+            Arc::strong_count(&alive),
+            1,
+            "a frame published to nobody is let go"
+        );
         w.surrender();
         assert!(!w.has_memory());
         let (w, mut s) = stream(Arc::new(MediaClock::new()), Wake::parked());
         assert!(!s.has_mail());
         drop(w);
         assert!(s.producer_gone());
-        // Its going is mail, once: the consumer looks and then rests.
         assert!(s.has_mail());
         s.poll(&mut |_| panic!());
         assert!(!s.has_mail());
@@ -1483,9 +1638,6 @@ mod tests {
 
     #[test]
     fn two_threads_exchange_frames_in_order_and_lose_no_memory() {
-        // A producer publishes as fast as memory comes back; a consumer latches at a moving
-        // time. Every latched frame is newer than the one before and never ahead of the clock,
-        // and at the end every memory is accounted for.
         const FRAMES: i64 = 20_000;
         let l = layout(4, 2);
         let (mut w, mut s) = started(l);
@@ -1512,12 +1664,15 @@ mod tests {
             if let Some(mut f) = s.latch(t, &mut |_| panic!()) {
                 assert!(f.pts > last, "in order: {} after {last}", f.pts);
                 assert!(f.pts <= t as i64 + DUE_SLACK_NS, "never ahead of the clock");
-                assert_eq!(i64::from(f.mem.bytes_mut()[0]), (f.pts / MS) % 251, "the frame's own pixels");
+                assert_eq!(
+                    i64::from(f.mem.bytes_mut()[0]),
+                    (f.pts / MS) % 251,
+                    "the frame's own pixels"
+                );
                 last = f.pts;
                 seen += 1;
                 s.give_back(f.mem).ok().expect("fits");
             }
-            // Time moves on by a third of a frame, so some frames are shown and some passed over.
             t += MS as u64 / 3;
         }
         let mut w = producer.join().expect("the producer");

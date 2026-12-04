@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn output, fn output, mod tests.
-// BeautifulRust (baseline lines):
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 76, 78, 98.
-// - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
-//   48.
 
 use std::{
     process::{Command, Output},

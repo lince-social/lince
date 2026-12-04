@@ -40,7 +40,9 @@ pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
         Some(&base) => {
             let (out, back) = at_nice(base, start);
             if let Err(e) = back {
-                eprintln!("lince-interface: a thread stays at nice {base}: its raised value was refused back ({e})");
+                eprintln!(
+                    "lince-interface: a thread stays at nice {base}: its raised value was refused back ({e})"
+                );
             }
             out
         }
@@ -51,9 +53,9 @@ pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
 /// [`at_base`] with the base given: `start`'s result, and whether the thread took its own value
 /// back afterwards (raising a thread again needs the grant that raised it).
 pub fn at_nice<T>(base: i32, start: impl FnOnce() -> T) -> (T, rustix::io::Result<()>) {
-    let Ok(own) = rustix::process::getpriority_process(None) else { return (start(), Ok(())) };
-    // Only a raised thread moves: lowering a lowered thread's children to the base would need a
-    // grant, and the backend's threads are lowered only when there is none (P-28).
+    let Ok(own) = rustix::process::getpriority_process(None) else {
+        return (start(), Ok(()));
+    };
     if own >= base || rustix::process::setpriority_process(None, base).is_err() {
         return (start(), Ok(()));
     }
@@ -74,7 +76,13 @@ pub fn program(line: &str, socket: &str, x_display: Option<u32>) -> Command {
 /// The command that starts `program` with literal `arguments` (no shell reads them) in
 /// `directory`, as a client of the Stage's socket exactly as [`program`] makes one: a session
 /// program or an external command of the desktop's settings (`desktop.rs`).
-pub fn direct(program: &str, arguments: &[String], directory: Option<&std::path::Path>, socket: &str, x_display: Option<u32>) -> Command {
+pub fn direct(
+    program: &str,
+    arguments: &[String],
+    directory: Option<&std::path::Path>,
+    socket: &str,
+    x_display: Option<u32>,
+) -> Command {
     let mut command = Command::new(program);
     command.args(arguments);
     if let Some(directory) = directory {
@@ -100,17 +108,9 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
         .env("GDK_BACKEND", "wayland")
         .env("QT_QPA_PLATFORM", "wayland")
         .env("SDL_VIDEODRIVER", "wayland")
-        // The session a program finds itself in is Lince's, on Wayland, whatever started Lince
-        // (a display manager, a terminal, another desktop): what the previous Park's launcher
-        // set per program, since nothing sets it for the whole process.
         .env("XDG_SESSION_TYPE", SESSION_TYPE)
         .env("XDG_CURRENT_DESKTOP", DESKTOP)
         .env("XDG_SESSION_DESKTOP", DESKTOP);
-    // What belongs to whatever started Lince, never to a program on Lince's own displays (the
-    // previous Park's launcher, in a session and nested alike): the host X server's authority
-    // (`DISPLAY` is Xwayland's or none), the activation token Lince itself was started with (it
-    // was for Lince's window), another compositor's control sockets, and the uwsm executable the
-    // session's readiness is told with (`uwsm_finalize`).
     for name in INHERITED_ONLY {
         command.env_remove(name);
     }
@@ -120,7 +120,13 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
 }
 
 /// The variables of Lince's own environment a program it starts never inherits.
-pub const INHERITED_ONLY: [&str; 5] = ["XAUTHORITY", "XDG_ACTIVATION_TOKEN", "NIRI_SOCKET", "SWAYSOCK", "LINCE_PARK_UWSM"];
+pub const INHERITED_ONLY: [&str; 5] = [
+    "XAUTHORITY",
+    "XDG_ACTIVATION_TOKEN",
+    "NIRI_SOCKET",
+    "SWAYSOCK",
+    "LINCE_PARK_UWSM",
+];
 
 /// The uwsm executable a Park session started by uwsm tells it is ready with: `LINCE_PARK_UWSM`
 /// (set by the park module's launcher), an absolute path, under a unit that waits for the notice
@@ -128,7 +134,9 @@ pub const INHERITED_ONLY: [&str; 5] = ["XAUTHORITY", "XDG_ACTIVATION_TOKEN", "NI
 pub fn uwsm() -> Option<PathBuf> {
     let program = PathBuf::from(std::env::var_os("LINCE_PARK_UWSM")?);
     if !program.is_absolute() || std::env::var_os("NOTIFY_SOCKET").is_none_or(|v| v.is_empty()) {
-        eprintln!("lince-interface: LINCE_PARK_UWSM is set, but not to an absolute path under a unit with NOTIFY_SOCKET: uwsm is not told the session is ready");
+        eprintln!(
+            "lince-interface: LINCE_PARK_UWSM is set, but not to an absolute path under a unit with NOTIFY_SOCKET: uwsm is not told the session is ready"
+        );
         return None;
     }
     Some(program)
@@ -170,7 +178,9 @@ pub fn tell_uwsm_ready(uwsm: PathBuf, socket: String, x_display: Option<u32>) {
         eprintln!("lince-interface: `{} finalize` {failed}: uwsm was not told the session is ready, and may stop it", uwsm.display());
     });
     if let Err(e) = spawned {
-        eprintln!("lince-interface: uwsm was not told the session is ready: no thread for it ({e})");
+        eprintln!(
+            "lince-interface: uwsm was not told the session is ready: no thread for it ({e})"
+        );
     }
 }
 
@@ -178,24 +188,53 @@ pub fn tell_uwsm_ready(uwsm: PathBuf, socket: String, x_display: Option<u32>) {
 mod tests {
     #[test]
     fn a_program_inherits_neither_the_hosts_authority_nor_its_token_nor_its_compositors_sockets() {
-        for command in [super::program("true", "wayland-9", Some(3)), super::direct("true", &[], None, "wayland-9", None)] {
+        for command in [
+            super::program("true", "wayland-9", Some(3)),
+            super::direct("true", &[], None, "wayland-9", None),
+        ] {
             for name in super::INHERITED_ONLY {
-                assert!(command.get_envs().any(|(k, v)| k == name && v.is_none()), "{name} is removed");
+                assert!(
+                    command.get_envs().any(|(k, v)| k == name && v.is_none()),
+                    "{name} is removed"
+                );
             }
-            assert!(command.get_envs().any(|(k, v)| k == "XDG_CURRENT_DESKTOP" && v == Some(std::ffi::OsStr::new(super::DESKTOP))));
+            assert!(command.get_envs().any(|(k, v)| k == "XDG_CURRENT_DESKTOP"
+                && v == Some(std::ffi::OsStr::new(super::DESKTOP))));
         }
     }
 
     #[test]
     fn uwsm_is_told_the_sessions_desktop_on_its_socket_and_xwaylands_display() {
-        let command = super::uwsm_finalize(std::path::Path::new("/run/current-system/sw/bin/uwsm"), "wayland-1", Some(0));
+        let command = super::uwsm_finalize(
+            std::path::Path::new("/run/current-system/sw/bin/uwsm"),
+            "wayland-1",
+            Some(0),
+        );
         assert_eq!(command.get_program(), "/run/current-system/sw/bin/uwsm");
-        assert_eq!(command.get_args().collect::<Vec<_>>(), ["finalize", "XDG_CURRENT_DESKTOP"]);
-        let env = |name: &str| command.get_envs().find(|(k, _)| *k == name).and_then(|(_, v)| v);
-        assert_eq!(env("WAYLAND_DISPLAY"), Some(std::ffi::OsStr::new("wayland-1")));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["finalize", "XDG_CURRENT_DESKTOP"]
+        );
+        let env = |name: &str| {
+            command
+                .get_envs()
+                .find(|(k, _)| *k == name)
+                .and_then(|(_, v)| v)
+        };
+        assert_eq!(
+            env("WAYLAND_DISPLAY"),
+            Some(std::ffi::OsStr::new("wayland-1"))
+        );
         assert_eq!(env("DISPLAY"), Some(std::ffi::OsStr::new(":0")));
-        assert_eq!(env("XDG_CURRENT_DESKTOP"), Some(std::ffi::OsStr::new(super::DESKTOP)));
-        assert!(command.get_envs().any(|(k, v)| k == "LINCE_PARK_UWSM" && v.is_none()));
+        assert_eq!(
+            env("XDG_CURRENT_DESKTOP"),
+            Some(std::ffi::OsStr::new(super::DESKTOP))
+        );
+        assert!(
+            command
+                .get_envs()
+                .any(|(k, v)| k == "LINCE_PARK_UWSM" && v.is_none())
+        );
     }
 }
 
@@ -203,5 +242,8 @@ mod tests {
 /// launcher that builds no `std::process::Command` (a terminal session's program on its
 /// pseudo-terminal, `adapter::terminal`).
 pub fn driver_vars() -> Vec<OsString> {
-    lince_stage::gpu::driver_env::names().iter().map(OsString::from).collect()
+    lince_stage::gpu::driver_env::names()
+        .iter()
+        .map(OsString::from)
+        .collect()
 }

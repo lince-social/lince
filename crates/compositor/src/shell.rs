@@ -39,9 +39,13 @@ fn to_smithay_rect(r: Rect) -> smithay::utils::Rectangle<i32, smithay::utils::Lo
 }
 
 impl State {
-    // ── toplevels ─────────────────────────────────────────────────────────────────────────────
-
-    fn toplevel_meta(t: &ToplevelSurface) -> (Option<String>, Option<String>, Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>) {
+    fn toplevel_meta(
+        t: &ToplevelSurface,
+    ) -> (
+        Option<String>,
+        Option<String>,
+        Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface>,
+    ) {
         compositor::with_states(t.wl_surface(), |s| {
             s.data_map
                 .get::<XdgToplevelSurfaceData>()
@@ -60,13 +64,19 @@ impl State {
         match self.config.decoration {
             DecorationPolicy::ClientSide => DecorationMode::ClientSide,
             DecorationPolicy::ServerSide => DecorationMode::ServerSide,
-            DecorationPolicy::FollowClient => rec.requested_decoration.unwrap_or(DecorationMode::ClientSide),
+            DecorationPolicy::FollowClient => rec
+                .requested_decoration
+                .unwrap_or(DecorationMode::ClientSide),
         }
     }
 
     /// Sends a configure to a window. Before the window's initial commit the configure is kept
     /// and sent at that commit instead.
-    pub(crate) fn configure_toplevel(&mut self, id: SurfaceId, cfg: &ToplevelConfigure) -> Option<ConfigureSerial> {
+    pub(crate) fn configure_toplevel(
+        &mut self,
+        id: SurfaceId,
+        cfg: &ToplevelConfigure,
+    ) -> Option<ConfigureSerial> {
         let rec = self.toplevels.get_mut(&id)?;
         rec.last = Some(cfg.clone());
         let initial_sent = rec.toplevel.is_initial_configure_sent();
@@ -139,19 +149,25 @@ impl State {
 
     /// Re-sends the decoration mode after the program changed its preference.
     fn decoration_changed(&mut self, t: &ToplevelSurface) {
-        let Some(id) = State::id_of(t.wl_surface()) else { return };
-        let Some(rec) = self.toplevels.get(&id) else { return };
+        let Some(id) = State::id_of(t.wl_surface()) else {
+            return;
+        };
+        let Some(rec) = self.toplevels.get(&id) else {
+            return;
+        };
         if rec.toplevel.is_initial_configure_sent() {
             self.send_toplevel_configure(id);
         }
     }
 
-    // ── popups ────────────────────────────────────────────────────────────────────────────────
-
     /// The toplevel or layer surface at the top of a popup chain.
     pub(crate) fn popup_root(&self, mut id: SurfaceId) -> SurfaceId {
         for _ in 0..64 {
-            let parent = self.popups.get(&id).and_then(|p| p.parent).or_else(|| self.x11_popups.get(&id).map(|(p, _)| *p));
+            let parent = self
+                .popups
+                .get(&id)
+                .and_then(|p| p.parent)
+                .or_else(|| self.x11_popups.get(&id).map(|(p, _)| *p));
             match parent {
                 Some(parent) => id = parent,
                 None => break,
@@ -184,7 +200,6 @@ impl State {
         if let Some(r) = self.popup_constraints.get(&root) {
             return Some(*r);
         }
-        // A bar's menus stay on its output by default.
         let layer = self.layers.get(&root)?;
         let placed = layer.placed?;
         let out = self.outputs.get(&layer.output?)?;
@@ -202,7 +217,9 @@ impl State {
             Some(c) => {
                 let off = self.window_offset_in_root(parent);
                 let target = Rect::new(c.x - off[0], c.y - off[1], c.w, c.h);
-                crate::surface::rect_from(positioner.get_unconstrained_geometry(to_smithay_rect(target)))
+                crate::surface::rect_from(
+                    positioner.get_unconstrained_geometry(to_smithay_rect(target)),
+                )
             }
             None => crate::surface::rect_from(positioner.get_geometry()),
         };
@@ -216,7 +233,9 @@ impl State {
     }
 
     fn announce_popup(&mut self, id: SurfaceId) {
-        let Some(rec) = self.popups.get(&id) else { return };
+        let Some(rec) = self.popups.get(&id) else {
+            return;
+        };
         if rec.announced {
             return;
         }
@@ -227,7 +246,13 @@ impl State {
         if let Some(r) = self.popups.get_mut(&id) {
             r.announced = true;
         }
-        self.emit(Event::PopupCreated { surface: id, parent, root, geometry, positioner });
+        self.emit(Event::PopupCreated {
+            surface: id,
+            parent,
+            root,
+            geometry,
+            positioner,
+        });
         self.dirty_windows.insert(root);
     }
 
@@ -235,7 +260,6 @@ impl State {
         if let Some(r) = self.popups.get_mut(&id) {
             r.parent = Some(parent);
         }
-        // A popup inherits its parent's scale.
         if let Some(scale) = self.surfaces.get(&parent).and_then(|r| r.scale) {
             self.send_scale(id, scale);
         }
@@ -246,10 +270,18 @@ impl State {
 
     /// Re-places every reactive popup of a root after its constraint changed.
     pub(crate) fn reconstrain_popups(&mut self, root: SurfaceId) {
-        // Only this window's popups: the Stage may call this every frame while the window moves.
-        let Some(ids) = self.window_popups.get(&root).filter(|l| !l.is_empty()).cloned() else { return };
+        let Some(ids) = self
+            .window_popups
+            .get(&root)
+            .filter(|l| !l.is_empty())
+            .cloned()
+        else {
+            return;
+        };
         for id in ids {
-            let Some(rec) = self.popups.get(&id) else { continue };
+            let Some(rec) = self.popups.get(&id) else {
+                continue;
+            };
             if !rec.positioner.reactive || !rec.popup.is_initial_configure_sent() {
                 continue;
             }
@@ -260,19 +292,27 @@ impl State {
                 if let Some(rec) = self.popups.get(&id) {
                     let _ = rec.popup.send_configure();
                 }
-                self.emit(Event::PopupRepositioned { surface: id, geometry: g });
+                self.emit(Event::PopupRepositioned {
+                    surface: id,
+                    geometry: g,
+                });
             }
         }
     }
 
     /// Starts an explicit popup grab, or joins the running grab of the same program.
     fn start_popup_grab(&mut self, id: SurfaceId) {
-        let Some(client) = self.client_of_surface(id) else { return };
+        let Some(client) = self.client_of_surface(id) else {
+            return;
+        };
         match &mut self.popup_grab {
             Some(g) if g.client == client => g.stack.push(id),
             _ => {
                 self.dismiss_popup_grab();
-                self.popup_grab = Some(PopupGrab { client, stack: vec![id] });
+                self.popup_grab = Some(PopupGrab {
+                    client,
+                    stack: vec![id],
+                });
             }
         }
         self.emit(Event::PopupGrabbed { surface: id });
@@ -281,7 +321,9 @@ impl State {
 
     /// Dismisses every popup of the grab, newest first, and gives the keyboard back.
     pub(crate) fn dismiss_popup_grab(&mut self) {
-        let Some(grab) = self.popup_grab.take() else { return };
+        let Some(grab) = self.popup_grab.take() else {
+            return;
+        };
         for id in grab.stack.iter().rev() {
             if let Some(rec) = self.popups.get(id) {
                 rec.popup.send_popup_done();
@@ -315,18 +357,17 @@ impl State {
         }
     }
 
-    // ── role steps called from the commit path ────────────────────────────────────────────────
-
     /// Configure handshakes that happen at a commit, before its content is reported.
     pub(crate) fn role_commit(&mut self, id: SurfaceId) {
         match self.surfaces.get(&id).and_then(|r| r.role) {
             Some(Role::Toplevel) => {
-                let Some(rec) = self.toplevels.get(&id) else { return };
+                let Some(rec) = self.toplevels.get(&id) else {
+                    return;
+                };
                 if rec.toplevel.is_initial_configure_sent() || rec.awaiting_configure {
                     return;
                 }
                 if rec.last.is_some() {
-                    // The caller placed the window before its first commit.
                     self.send_toplevel_configure(id);
                     return;
                 }
@@ -336,15 +377,26 @@ impl State {
                 }
                 let (title, app_id, parent) = Self::toplevel_meta(&toplevel);
                 let (min_size, max_size) = compositor::with_states(toplevel.wl_surface(), |s| {
-                    let mut c = s.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>();
+                    let mut c = s
+                        .cached_state
+                        .get::<smithay::wayland::shell::xdg::SurfaceCachedState>();
                     let c = c.current();
                     ([c.min_size.w, c.min_size.h], [c.max_size.w, c.max_size.h])
                 });
                 let parent = parent.as_ref().and_then(State::id_of);
-                self.emit(Event::ToplevelNeedsConfigure { surface: id, title, app_id, parent, min_size, max_size });
+                self.emit(Event::ToplevelNeedsConfigure {
+                    surface: id,
+                    title,
+                    app_id,
+                    parent,
+                    min_size,
+                    max_size,
+                });
             }
             Some(Role::Popup) => {
-                let Some(rec) = self.popups.get(&id) else { return };
+                let Some(rec) = self.popups.get(&id) else {
+                    return;
+                };
                 if rec.popup.is_initial_configure_sent() {
                     return;
                 }
@@ -380,7 +432,6 @@ impl State {
         match role {
             Role::Toplevel => {
                 if let Some(rec) = self.toplevels.get_mut(&id) {
-                    // An unmapped window starts over with an initial commit and configure.
                     rec.toplevel.reset_initial_configure_sent();
                     rec.awaiting_configure = false;
                     rec.last = None;
@@ -435,34 +486,58 @@ impl State {
     /// Pings the program owning a window; false when it cannot be pinged (not an xdg window, or
     /// a ping is pending).
     pub(crate) fn ping(&mut self, id: SurfaceId) -> bool {
-        let Some(rec) = self.toplevels.get(&id) else { return self.x11_ping(id) };
-        let Some(client) = self.surfaces.get(&id).map(|r| r.client) else { return false };
+        let Some(rec) = self.toplevels.get(&id) else {
+            return self.x11_ping(id);
+        };
+        let Some(client) = self.surfaces.get(&id).map(|r| r.client) else {
+            return false;
+        };
         let shell = rec.toplevel.client();
         let _ = shell.with_data(|d| d.insert_if_missing(|| PingClient(client)));
-        if shell.send_ping(smithay::utils::SERIAL_COUNTER.next_serial()).is_err() {
+        if shell
+            .send_ping(smithay::utils::SERIAL_COUNTER.next_serial())
+            .is_err()
+        {
             return false;
         }
-        self.pings.entry(client).or_insert((std::time::Instant::now(), false));
+        self.pings
+            .entry(client)
+            .or_insert((std::time::Instant::now(), false));
         true
     }
 
     /// When the earliest ping not yet reported runs out of `timeout` (a few pending pings at
     /// most: one per program, X11 windows each).
     pub(crate) fn next_ping_due(&self, timeout: std::time::Duration) -> Option<std::time::Instant> {
-        self.pings.values().chain(self.x11_pings.values()).filter(|(_, reported)| !reported).map(|(t, _)| *t + timeout).min()
+        self.pings
+            .values()
+            .chain(self.x11_pings.values())
+            .filter(|(_, reported)| !reported)
+            .map(|(t, _)| *t + timeout)
+            .min()
     }
 
     /// Reports, once each, programs that have not answered a ping within `timeout`.
     pub(crate) fn check_pings(&mut self, timeout: std::time::Duration) {
         let now = std::time::Instant::now();
-        let late: Vec<ClientId> = self.pings.iter().filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout).map(|(c, _)| *c).collect();
+        let late: Vec<ClientId> = self
+            .pings
+            .iter()
+            .filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout)
+            .map(|(c, _)| *c)
+            .collect();
         for client in late {
             if let Some(p) = self.pings.get_mut(&client) {
                 p.1 = true;
             }
             self.emit(Event::ClientUnresponsive { client });
         }
-        let late: Vec<SurfaceId> = self.x11_pings.iter().filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout).map(|(w, _)| *w).collect();
+        let late: Vec<SurfaceId> = self
+            .x11_pings
+            .iter()
+            .filter(|(_, (t, reported))| !reported && now.duration_since(*t) >= timeout)
+            .map(|(w, _)| *w)
+            .collect();
         for window in late {
             if let Some(p) = self.x11_pings.get_mut(&window) {
                 p.1 = true;
@@ -478,14 +553,18 @@ impl XdgShellHandler for State {
     }
 
     fn client_pong(&mut self, shell: ShellClient) {
-        let Ok(Some(client)) = shell.with_data(|d| d.get::<PingClient>().map(|c| c.0)) else { return };
+        let Ok(Some(client)) = shell.with_data(|d| d.get::<PingClient>().map(|c| c.0)) else {
+            return;
+        };
         if let Some((_, true)) = self.pings.remove(&client) {
             self.emit(Event::ClientResponsive { client });
         }
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         let client = self.client_of_surface(id).unwrap_or(ClientId(0));
         if let Some(r) = self.surfaces.get_mut(&id) {
             r.role = Some(Role::Toplevel);
@@ -501,18 +580,29 @@ impl XdgShellHandler for State {
                 last: None,
             },
         );
-        self.emit(Event::ToplevelCreated { surface: id, client });
+        self.emit(Event::ToplevelCreated {
+            surface: id,
+            client,
+        });
     }
 
     fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if let Some(r) = self.surfaces.get_mut(&id) {
             r.role = Some(Role::Popup);
         }
         let parent = surface.get_parent_surface().as_ref().and_then(State::id_of);
         self.popups.insert(
             id,
-            PopupRec { popup: surface, parent: None, positioner, geometry: Rect::default(), announced: false },
+            PopupRec {
+                popup: surface,
+                parent: None,
+                positioner,
+                geometry: Rect::default(),
+                announced: false,
+            },
         );
         if let Some(parent) = parent {
             self.popup_parent_set(id, parent);
@@ -520,34 +610,84 @@ impl XdgShellHandler for State {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, _seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if let Some(source) = self.input_source_for(serial) {
-            self.emit(Event::MoveRequested { surface: id, source });
+            self.emit(Event::MoveRequested {
+                surface: id,
+                source,
+            });
         }
     }
 
-    fn resize_request(&mut self, surface: ToplevelSurface, _seat: wl_seat::WlSeat, serial: Serial, edges: xdg_toplevel::ResizeEdge) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
-        let Some(source) = self.input_source_for(serial) else { return };
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: wl_seat::WlSeat,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
+        let Some(source) = self.input_source_for(serial) else {
+            return;
+        };
         use xdg_toplevel::ResizeEdge as E;
         let e = match edges {
-            E::Top => Edges { top: true, ..Edges::default() },
-            E::Bottom => Edges { bottom: true, ..Edges::default() },
-            E::Left => Edges { left: true, ..Edges::default() },
-            E::Right => Edges { right: true, ..Edges::default() },
-            E::TopLeft => Edges { top: true, left: true, ..Edges::default() },
-            E::TopRight => Edges { top: true, right: true, ..Edges::default() },
-            E::BottomLeft => Edges { bottom: true, left: true, ..Edges::default() },
-            E::BottomRight => Edges { bottom: true, right: true, ..Edges::default() },
+            E::Top => Edges {
+                top: true,
+                ..Edges::default()
+            },
+            E::Bottom => Edges {
+                bottom: true,
+                ..Edges::default()
+            },
+            E::Left => Edges {
+                left: true,
+                ..Edges::default()
+            },
+            E::Right => Edges {
+                right: true,
+                ..Edges::default()
+            },
+            E::TopLeft => Edges {
+                top: true,
+                left: true,
+                ..Edges::default()
+            },
+            E::TopRight => Edges {
+                top: true,
+                right: true,
+                ..Edges::default()
+            },
+            E::BottomLeft => Edges {
+                bottom: true,
+                left: true,
+                ..Edges::default()
+            },
+            E::BottomRight => Edges {
+                bottom: true,
+                right: true,
+                ..Edges::default()
+            },
             _ => Edges::default(),
         };
-        self.emit(Event::ResizeRequested { surface: id, edges: e, source });
+        self.emit(Event::ResizeRequested {
+            surface: id,
+            edges: e,
+            source,
+        });
     }
 
     fn grab(&mut self, surface: PopupSurface, _seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         let client = self.client_of_surface(id);
-        let valid = self.input_source_for(serial).is_some() || self.serial_was_sent_to(serial, client);
+        let valid =
+            self.input_source_for(serial).is_some() || self.serial_was_sent_to(serial, client);
         if valid && !self.is_locked() {
             self.start_popup_grab(id);
         } else {
@@ -556,14 +696,24 @@ impl XdgShellHandler for State {
         }
     }
 
-    fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+    fn reposition_request(
+        &mut self,
+        surface: PopupSurface,
+        positioner: PositionerState,
+        token: u32,
+    ) {
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if let Some(r) = self.popups.get_mut(&id) {
             r.positioner = positioner;
         }
         if let Some(g) = self.place_popup(id) {
             surface.send_repositioned(token);
-            self.emit(Event::PopupRepositioned { surface: id, geometry: g });
+            self.emit(Event::PopupRepositioned {
+                surface: id,
+                geometry: g,
+            });
             let root = self.popup_root(id);
             self.dirty_windows.insert(root);
         }
@@ -571,26 +721,44 @@ impl XdgShellHandler for State {
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
         if let Some(id) = State::id_of(surface.wl_surface()) {
-            self.emit(Event::MaximizeRequested { surface: id, maximized: true });
+            self.emit(Event::MaximizeRequested {
+                surface: id,
+                maximized: true,
+            });
         }
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         if let Some(id) = State::id_of(surface.wl_surface()) {
-            self.emit(Event::MaximizeRequested { surface: id, maximized: false });
+            self.emit(Event::MaximizeRequested {
+                surface: id,
+                maximized: false,
+            });
         }
     }
 
-    fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<wl_output::WlOutput>) {
+    fn fullscreen_request(
+        &mut self,
+        surface: ToplevelSurface,
+        output: Option<wl_output::WlOutput>,
+    ) {
         if let Some(id) = State::id_of(surface.wl_surface()) {
             let output = output.as_ref().and_then(|o| self.output_of(o));
-            self.emit(Event::FullscreenRequested { surface: id, fullscreen: true, output });
+            self.emit(Event::FullscreenRequested {
+                surface: id,
+                fullscreen: true,
+                output,
+            });
         }
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         if let Some(id) = State::id_of(surface.wl_surface()) {
-            self.emit(Event::FullscreenRequested { surface: id, fullscreen: false, output: None });
+            self.emit(Event::FullscreenRequested {
+                surface: id,
+                fullscreen: false,
+                output: None,
+            });
         }
     }
 
@@ -600,20 +768,36 @@ impl XdgShellHandler for State {
         }
     }
 
-    fn show_window_menu(&mut self, surface: ToplevelSurface, _seat: wl_seat::WlSeat, serial: Serial, location: smithay::utils::Point<i32, smithay::utils::Logical>) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: wl_seat::WlSeat,
+        serial: Serial,
+        location: smithay::utils::Point<i32, smithay::utils::Logical>,
+    ) {
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if self.input_source_for(serial).is_some() {
-            self.emit(Event::WindowMenuRequested { surface: id, at: [location.x, location.y] });
+            self.emit(Event::WindowMenuRequested {
+                surface: id,
+                at: [location.x, location.y],
+            });
         }
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if self.surfaces.get(&id).is_some_and(|r| r.mapped) {
             if let Some(r) = self.surfaces.get_mut(&id) {
                 r.mapped = false;
             }
-            self.emit(Event::Unmapped { surface: id, role: Role::Toplevel });
+            self.emit(Event::Unmapped {
+                surface: id,
+                role: Role::Toplevel,
+            });
         }
         if self.toplevels.remove(&id).is_some() {
             self.emit(Event::ToplevelDestroyed { surface: id });
@@ -622,7 +806,9 @@ impl XdgShellHandler for State {
     }
 
     fn popup_destroyed(&mut self, surface: PopupSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         if let Some(grab) = &mut self.popup_grab {
             grab.stack.retain(|p| *p != id);
             if grab.stack.is_empty() {
@@ -634,7 +820,10 @@ impl XdgShellHandler for State {
             if let Some(r) = self.surfaces.get_mut(&id) {
                 r.mapped = false;
             }
-            self.emit(Event::Unmapped { surface: id, role: Role::Popup });
+            self.emit(Event::Unmapped {
+                surface: id,
+                role: Role::Popup,
+            });
         }
         let root = self.popup_root(id);
         if self.popups.remove(&id).is_some() {
@@ -645,34 +834,53 @@ impl XdgShellHandler for State {
     }
 
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         let (_, app_id, _) = Self::toplevel_meta(&surface);
-        self.emit(Event::AppIdChanged { surface: id, app_id: app_id.unwrap_or_default() });
+        self.emit(Event::AppIdChanged {
+            surface: id,
+            app_id: app_id.unwrap_or_default(),
+        });
     }
 
     fn title_changed(&mut self, surface: ToplevelSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         let (title, _, _) = Self::toplevel_meta(&surface);
-        self.emit(Event::TitleChanged { surface: id, title: title.unwrap_or_default() });
+        self.emit(Event::TitleChanged {
+            surface: id,
+            title: title.unwrap_or_default(),
+        });
     }
 
     fn parent_changed(&mut self, surface: ToplevelSurface) {
-        let Some(id) = State::id_of(surface.wl_surface()) else { return };
+        let Some(id) = State::id_of(surface.wl_surface()) else {
+            return;
+        };
         let parent = surface.parent().as_ref().and_then(State::id_of);
-        self.emit(Event::ParentChanged { surface: id, parent });
+        self.emit(Event::ParentChanged {
+            surface: id,
+            parent,
+        });
     }
 }
 
 impl XdgDecorationHandler for State {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        if let Some(rec) = State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id)) {
+        if let Some(rec) =
+            State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id))
+        {
             rec.has_decoration_object = true;
         }
         self.decoration_changed(&toplevel);
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: XdgDecoMode) {
-        if let Some(rec) = State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id)) {
+        if let Some(rec) =
+            State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id))
+        {
             rec.has_decoration_object = true;
             rec.requested_decoration = Some(match mode {
                 XdgDecoMode::ServerSide => DecorationMode::ServerSide,
@@ -683,7 +891,9 @@ impl XdgDecorationHandler for State {
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        if let Some(rec) = State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id)) {
+        if let Some(rec) =
+            State::id_of(toplevel.wl_surface()).and_then(|id| self.toplevels.get_mut(&id))
+        {
             rec.requested_decoration = None;
         }
         self.decoration_changed(&toplevel);

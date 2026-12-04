@@ -64,10 +64,18 @@ impl InputTrace {
             recs.partition_point(|r| r.covers_input < self.seq)
         };
         let f = recs.get(k..)?.iter().find(|r| r.t_flip != 0)?;
-        let ready = if self.stage_only { self.t_routed } else { self.t_answered };
+        let ready = if self.stage_only {
+            self.t_routed
+        } else {
+            self.t_answered
+        };
         Some(LatencySplit {
             device_to_stage: self.t_stage.saturating_sub(self.t_dev),
-            content_round_trip: if self.stage_only { 0 } else { self.t_answered.saturating_sub(self.t_routed) },
+            content_round_trip: if self.stage_only {
+                0
+            } else {
+                self.t_answered.saturating_sub(self.t_routed)
+            },
             wait_for_latch: f.t_latch.saturating_sub(ready),
             compose: f.t_submitted.saturating_sub(f.t_latch),
             submit_to_flip: f.t_flip.saturating_sub(f.t_submitted),
@@ -88,20 +96,77 @@ mod tests {
     use super::*;
 
     fn frame(serial: u64, covers: InputSeq, t_latch: Ns, t_submitted: Ns, t_flip: Ns) -> FrameRec {
-        FrameRec { serial, covers_input: covers, t_latch, t_submitted, t_flip, ..FrameRec::default() }
+        FrameRec {
+            serial,
+            covers_input: covers,
+            t_latch,
+            t_submitted,
+            t_flip,
+            ..FrameRec::default()
+        }
     }
 
     #[test]
-    fn a_stage_reaction_is_shown_by_the_next_frame_latched_and_contents_by_the_first_that_covers_it() {
-        let recs = [frame(1, 0, 100, 150, 400), frame(2, 0, 500, 560, 800), frame(3, 7, 900, 950, 1200)];
-        // A pan applied at 300: frame 2 (latched at 500).
-        let pan = InputTrace { seq: 5, class: InputClass::Motion, stage_only: true, output: 0, t_dev: 250, t_stage: 280, t_routed: 300, t_answered: 0 };
-        assert_eq!(pan.split(&recs), Some(LatencySplit { device_to_stage: 30, content_round_trip: 0, wait_for_latch: 200, compose: 60, submit_to_flip: 240, total: 550, frame: 2 }));
-        // A press Content answered at 700 (sequence 7): frame 3 covers it.
-        let press = InputTrace { seq: 7, class: InputClass::Button, stage_only: false, output: 0, t_dev: 300, t_stage: 310, t_routed: 320, t_answered: 700 };
-        assert_eq!(press.split(&recs).map(|s| (s.frame, s.content_round_trip, s.wait_for_latch, s.total)), Some((3, 380, 200, 900)));
-        // Not answered yet, or no frame flipped: nothing.
-        assert_eq!(InputTrace { t_answered: 0, ..press }.split(&recs), None);
-        assert_eq!(InputTrace { t_routed: 1000, ..pan }.split(&recs), None);
+    fn a_stage_reaction_is_shown_by_the_next_frame_latched_and_contents_by_the_first_that_covers_it()
+     {
+        let recs = [
+            frame(1, 0, 100, 150, 400),
+            frame(2, 0, 500, 560, 800),
+            frame(3, 7, 900, 950, 1200),
+        ];
+        let pan = InputTrace {
+            seq: 5,
+            class: InputClass::Motion,
+            stage_only: true,
+            output: 0,
+            t_dev: 250,
+            t_stage: 280,
+            t_routed: 300,
+            t_answered: 0,
+        };
+        assert_eq!(
+            pan.split(&recs),
+            Some(LatencySplit {
+                device_to_stage: 30,
+                content_round_trip: 0,
+                wait_for_latch: 200,
+                compose: 60,
+                submit_to_flip: 240,
+                total: 550,
+                frame: 2
+            })
+        );
+        let press = InputTrace {
+            seq: 7,
+            class: InputClass::Button,
+            stage_only: false,
+            output: 0,
+            t_dev: 300,
+            t_stage: 310,
+            t_routed: 320,
+            t_answered: 700,
+        };
+        assert_eq!(
+            press
+                .split(&recs)
+                .map(|s| (s.frame, s.content_round_trip, s.wait_for_latch, s.total)),
+            Some((3, 380, 200, 900))
+        );
+        assert_eq!(
+            InputTrace {
+                t_answered: 0,
+                ..press
+            }
+            .split(&recs),
+            None
+        );
+        assert_eq!(
+            InputTrace {
+                t_routed: 1000,
+                ..pan
+            }
+            .split(&recs),
+            None
+        );
     }
 }

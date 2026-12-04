@@ -1,6 +1,6 @@
 # Handoff: `lince-av`
 
-Media on the interface core (`05l` §2, §3, §11; `05-staged-plan.md` "Media on the core"):
+Media on the interface core (`05l` §2, §3, §11):
 moving pictures and sound for native content. One media thread per source decodes; frames reach
 the Stage through an exchange and are shown in an image slot, the frame chosen by the source's
 clock at each latch; sound goes out through one mixer whose device callback sets that clock; a
@@ -41,18 +41,17 @@ device, camera or microphone was opened.
 
 ## What to run first, when running is allowed again
 
-1. `crates/av/scripts/cargo.sh test -p lince-wire media` and `test -p lince-av` (needs the dev
+1. `cargo test -p lince-wire media` and `cargo test -p lince-av` (needs the dev
    shell's `ffmpeg`): the exchange, the mixer, the service, cameras, both players. The sound
    and size tests wait in real time for decoder processes; give them a quiet machine.
-2. `cargo.sh test -p lince-stage --test media_null` and `test -p lince-content --test media`.
+2. `cargo test -p lince-stage --test media_null` and `cargo test -p lince-content --test media`.
 3. **`media_gpu` on lavapipe with validation and GPU-assisted validation before any real-GPU
-   run** (`tools/run-guarded.sh media bash crates/stage/scripts/lavapipe.sh test <binary>`),
-   then under `tools/hang-watch.sh`. MD-30 adds no command to the device, but a stream now has
+   run**, then on the real GPU with the kernel log watched for hangs. MD-30 adds no command to the device, but a stream now has
    two textures during a change of layout and the order of create, copy and drop changed; the
    read-back test the hand-off planned ("the old picture between a new layout and its first
    frame") is not written.
-4. Measure: a 1080p file in a 640 × 360 item before and after MD-30 (`scripts/measure.sh
-   stage`; the "before" figures are in `DECISIONS.md`), the audio callback's time
+4. Measure: a 1080p file in a 640 × 360 item before and after MD-30 (`cargo run -p lince-av
+   --profile fast --example measure_stage`; the "before" figures are in `DECISIONS.md`), the audio callback's time
    (`Mixer::stats`: `render_ns`, `render_max_ns`) and a picture's offset from its sound.
 5. Only then, with the owner's word: `--features device` on the real output, microphone and
    camera.
@@ -195,18 +194,16 @@ over (`StageDouble::streams`), and a test's `MediaSource` can make a `stream` pa
 
 ## Build and test
 
-- Only through the guard: `crates/av/scripts/cargo.sh check -p lince-av --tests --examples`
-  (the dev shell, `target/next-media`, two jobs); `--features device` compiles the system's
-  devices too. Tests (`cargo.sh test -p lince-av`) need the dev shell's `ffmpeg` and `/bin/sh`;
+- `cargo check -p lince-av --tests --examples` (inside the dev shell); `--features device`
+  compiles the system's devices too. Tests (`cargo test -p lince-av`) need the dev shell's `ffmpeg` and `/bin/sh`;
   **not run in round 2**.
-- Clippy is part of the check: `cargo.sh clippy -p lince-av -p lince-wire --all-targets`
+- Clippy is part of the check: `cargo clippy -p lince-av -p lince-wire --all-targets`
   (again with `--features lince-av/device`), `clippy -p lince-stage --lib --test media_null
   --test media_gpu`, `clippy -p lince-content --lib --test media`.
-- A change to `crates/wire` or a shared type: `ENGINE=1 cargo.sh check -p lince-interface` (the
-  shared `target/next-backend`). On 28 November that check failed only in other workstreams'
+- A change to `crates/wire` or a shared type: `cargo check -p lince-interface`. On 28 November that check failed only in other workstreams'
   unfinished files of `crates/interface`; everything it depends on compiled.
-- Measuring (`scripts/measure.sh`, `scripts/h1-before-after.sh`) is as in round 1; its figures
-  are in `DECISIONS.md`, "Measurements". Tests never play through the real output and never
+- Measuring: the `measure` and `measure_stage` examples (`cargo run -p lince-av --profile fast
+  --example <x>`); the figures are in `DECISIONS.md`, "Measurements". Tests never play through the real output and never
   open a real camera or microphone: tones and frames are generated, files are made locally,
   and there is no network.
 

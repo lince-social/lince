@@ -172,12 +172,14 @@ impl ResultSet {
     /// Approximates the bytes of the row at `index` under this demand.
     pub(crate) fn row_size(&self, index: usize, demand: &Demand) -> usize {
         match &self.rows[index] {
-            Value::Object(members) if demand.fields.is_some() => members
-                .iter()
-                .filter(|(name, _)| demand.wants(name))
-                .map(|(name, value)| name.len() + 3 + super::approximate_size(value))
-                .sum::<usize>()
-                + 24,
+            Value::Object(members) if demand.fields.is_some() => {
+                members
+                    .iter()
+                    .filter(|(name, _)| demand.wants(name))
+                    .map(|(name, value)| name.len() + 3 + super::approximate_size(value))
+                    .sum::<usize>()
+                    + 24
+            }
             value => super::approximate_size(value) + 24,
         }
     }

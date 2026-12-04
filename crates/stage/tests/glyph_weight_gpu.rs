@@ -7,7 +7,7 @@
 //! way from the box to the text that its pixels reach, summed, differs between the two by the
 //! linear-light weight (with plain encoded blending the two sums are equal: the same coverage).
 //! Needs a Vulkan device; without one the test reports that and passes vacuously. Lavapipe with
-//! validation and GPU-assisted validation first (`scripts/lavapipe.sh test`).
+//! validation and GPU-assisted validation first.
 
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::device::spawn_headless;
@@ -15,7 +15,10 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::StageConfig;
 use lince_stage::text::font::ui_font_db;
 use lince_stage::text::shape::{FontInsts, GlyphDir, ShapedLine, Shaper};
-use lince_wire::{ArenaRange, ArenaWriter, ChunkPatch, ItemUpdate, Kind, Prim, PropPatch, Rect, StyleId, Txn, chunk_flags, slots};
+use lince_wire::{
+    ArenaRange, ArenaWriter, ChunkPatch, ItemUpdate, Kind, Prim, PropPatch, Rect, StyleId, Txn,
+    chunk_flags, slots,
+};
 use std::time::Duration;
 
 const W: u32 = 640;
@@ -38,17 +41,41 @@ fn ink(img: &[u8], [x0, y0, x1, y1]: [u32; 4], bg: f32, fg: f32) -> f32 {
 
 #[test]
 fn light_text_on_dark_is_drawn_heavier_than_dark_text_on_light() {
-    // Validated (29 November): on without the gate.
-    assert!(lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT), "glyph-weight runs without the gate");
+    assert!(
+        lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GLYPH_WEIGHT),
+        "glyph-weight runs without the gate"
+    );
     let (stage_ends, mut content, _dynamics) = lince_wire::channels().unwrap();
-    let outputs = vec![HeadlessOutput { name: "M".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
-    // Two items of 400 × 60: the dark one above the origin, the light one below it.
+    let outputs = vec![HeadlessOutput {
+        name: "M".into(),
+        width: W,
+        height: H,
+        period_ns: 16_666_667,
+        scale: 1.0,
+        phase_offset_ns: 0,
+    }];
     let started = spawn_headless(outputs, StageConfig::default(), stage_ends, |s| {
         let ws = s.add_workspace();
         let view = s.add_view(0, ws);
         s.set_camera(view, [0.0, 0.0], 1.0);
-        let dark = s.add_item(ws, Pose::flat(0.0, -60.0), [200.0, 30.0, 0.0], DARK, Authority::Authored).unwrap();
-        let light = s.add_item(ws, Pose::flat(0.0, 60.0), [200.0, 30.0, 0.0], LIGHT, Authority::Authored).unwrap();
+        let dark = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, -60.0),
+                [200.0, 30.0, 0.0],
+                DARK,
+                Authority::Authored,
+            )
+            .unwrap();
+        let light = s
+            .add_item(
+                ws,
+                Pose::flat(0.0, 60.0),
+                [200.0, 30.0, 0.0],
+                LIGHT,
+                Authority::Authored,
+            )
+            .unwrap();
         (dark, light)
     });
     let (mut stage, grants, (dark, light)) = match started {
@@ -70,39 +97,89 @@ fn light_text_on_dark_is_drawn_heavier_than_dark_text_on_light() {
     writer.attach(grants.block_index, grants.block);
     let mut items = Vec::new();
     let mut first = 0;
-    for (k, (item, bg, colour)) in [(dark, DARK, 0xFFE0_E8CEu32), (light, LIGHT, 0xFF20_2020u32)].into_iter().enumerate() {
+    for (k, (item, bg, colour)) in [(dark, DARK, 0xFFE0_E8CEu32), (light, LIGHT, 0xFF20_2020u32)]
+        .into_iter()
+        .enumerate()
+    {
         let node = slots::INNER + k as u32;
-        // The box under the label, in the item's colour.
-        let (mut prims, mut used) = (vec![Prim::rect(Kind::Rect, [0.0, 0.0, 400.0, 60.0], bg, 0, StyleId(0), node, 0)], Vec::new());
+        let (mut prims, mut used) = (
+            vec![Prim::rect(
+                Kind::Rect,
+                [0.0, 0.0, 400.0, 60.0],
+                bg,
+                0,
+                StyleId(0),
+                node,
+                0,
+            )],
+            Vec::new(),
+        );
         for g in &line.glyphs {
             let (slot, visible) = glyphs.get(&db, g.face, g.gid).unwrap();
             if visible {
-                prims.push(Prim::glyph([20.0 + g.x, 36.0 + g.y], slot, font, colour, node, 0));
+                prims.push(Prim::glyph(
+                    [20.0 + g.x, 36.0 + g.y],
+                    slot,
+                    font,
+                    colour,
+                    node,
+                    0,
+                ));
                 used.push(slot);
             }
         }
         used.sort_unstable();
         used.dedup();
         writer.write(grants.block_index, first, &prims).unwrap();
-        let range = ArenaRange { block: grants.block_index, first, count: prims.len() as u32 };
+        let range = ArenaRange {
+            block: grants.block_index,
+            first,
+            count: prims.len() as u32,
+        };
         first += 64;
-        let chunk = ChunkPatch::Insert { at: 0, range, bounds: Rect::from_xywh(0.0, 0.0, 400.0, 60.0), flags: chunk_flags::HAS_TEXT, glyph_uses: Some(vec![(font, used.into_boxed_slice())].into_boxed_slice()) };
-        let props = vec![PropPatch::Add { slot: node, parent: lince_wire::gpu::NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }];
-        items.push(ItemUpdate { item, chunks: vec![chunk], props, ..Default::default() });
+        let chunk = ChunkPatch::Insert {
+            at: 0,
+            range,
+            bounds: Rect::from_xywh(0.0, 0.0, 400.0, 60.0),
+            flags: chunk_flags::HAS_TEXT,
+            glyph_uses: Some(vec![(font, used.into_boxed_slice())].into_boxed_slice()),
+        };
+        let props = vec![PropPatch::Add {
+            slot: node,
+            parent: lince_wire::gpu::NONE,
+            xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            flags: 0,
+            opacity: 1.0,
+        }];
+        items.push(ItemUpdate {
+            item,
+            chunks: vec![chunk],
+            props,
+            ..Default::default()
+        });
     }
-    let txn = Txn { turn: 1, font_defs: std::mem::take(&mut fonts.new_defs), glyph_defs: std::mem::take(&mut glyphs.new_defs), items, ..Default::default() };
+    let txn = Txn {
+        turn: 1,
+        font_defs: std::mem::take(&mut fonts.new_defs),
+        glyph_defs: std::mem::take(&mut glyphs.new_defs),
+        items,
+        ..Default::default()
+    };
     content.txn_tx.send(Box::new(txn));
     content.txn_tx.flush();
     std::thread::sleep(Duration::from_millis(250));
-    assert!(stage.settle(Duration::from_millis(60), Duration::from_secs(30)), "the Stage settles");
+    assert!(
+        stage.settle(Duration::from_millis(60), Duration::from_secs(30)),
+        "the Stage settles"
+    );
     let img = stage.snapshot(0).expect("an image");
-    // The items' top-left corners: (120, 90) and (120, 210) on the output.
     let heavy = ink(&img, [130, 110, 300, 140], 0x20 as f32, 0xE8 as f32);
     let thin = ink(&img, [130, 230, 300, 260], 0xF0 as f32, 0x20 as f32);
     eprintln!("ink light on dark {heavy:.1}, dark on light {thin:.1}");
     assert!(heavy > 20.0 && thin > 10.0, "both labels are drawn");
-    // Linear light: a coverage of 0.5 reaches about 0.73 of the way to light text from black, and
-    // about 0.27 of the way to dark text from white.
-    assert!(heavy > thin * 1.3, "light text on dark heavier than dark on light: {heavy:.1} against {thin:.1}");
+    assert!(
+        heavy > thin * 1.3,
+        "light text on dark heavier than dark on light: {heavy:.1} against {thin:.1}"
+    );
     stage.stop().unwrap();
 }

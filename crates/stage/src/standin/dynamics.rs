@@ -16,8 +16,8 @@ use crate::present::sampling::{TICK_NS, Vel};
 use crate::shell::placements::{Pose, Row};
 use crate::stage::proto::{DynCmd, DynEvent};
 use crate::sync::ThreadStats;
-use lince_wire::DynamicsEnds;
 use crate::time::{NS_PER_SEC, Ns, now_ns};
+use lince_wire::DynamicsEnds;
 use rustix::thread::{ClockId, clock_nanosleep_absolute};
 use rustix::time::Timespec;
 use std::sync::Arc;
@@ -54,14 +54,26 @@ pub struct DynReport {
 pub fn body_at(b: &BodySeed, t: f64) -> (Pose, Vel) {
     let (sx, cx) = ((b.omega[0] as f64) * t + b.phase[0] as f64).sin_cos();
     let (sy, cy) = ((b.omega[1] as f64) * t + b.phase[1] as f64).sin_cos();
-    let pose = Pose::flat(b.home[0] + b.amp[0] as f64 * sx, b.home[1] + b.amp[1] as f64 * sy);
-    let vel = Vel { lin: [(b.amp[0] as f64 * b.omega[0] as f64 * cx) as f32, (b.amp[1] as f64 * b.omega[1] as f64 * cy) as f32, 0.0], ang: [0.0; 3] };
+    let pose = Pose::flat(
+        b.home[0] + b.amp[0] as f64 * sx,
+        b.home[1] + b.amp[1] as f64 * sy,
+    );
+    let vel = Vel {
+        lin: [
+            (b.amp[0] as f64 * b.omega[0] as f64 * cx) as f32,
+            (b.amp[1] as f64 * b.omega[1] as f64 * cy) as f32,
+            0.0,
+        ],
+        ang: [0.0; 3],
+    };
     (pose, vel)
 }
 
 fn sleep_until(t: Ns) {
-    let ts = Timespec { tv_sec: (t / NS_PER_SEC) as i64, tv_nsec: (t % NS_PER_SEC) as i64 };
-    // Interrupted sleeps are simply resumed: the deadline is absolute.
+    let ts = Timespec {
+        tv_sec: (t / NS_PER_SEC) as i64,
+        tv_nsec: (t % NS_PER_SEC) as i64,
+    };
     while clock_nanosleep_absolute(ClockId::Monotonic, &ts).is_err() {
         if now_ns() >= t {
             break;
@@ -74,12 +86,10 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
     stats.register();
     let mut report = DynReport::default();
     let mut awake = false;
-    // Simulation time continues across rests, so bodies resume where they stopped.
     let mut tick: u64 = 0;
     let mut epoch: Ns = 0;
     loop {
         if !awake {
-            // Parked: no work and no timer until a command arrives.
             links.wake.arm();
             if links.cmd_rx.is_empty() {
                 std::thread::park();
@@ -93,14 +103,12 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
                 DynCmd::Wake => {
                     if !awake {
                         awake = true;
-                        // Tick `tick` happens now; later ticks follow on an absolute grid.
                         epoch = now_ns().saturating_sub(tick * TICK_NS);
                         links.evt_tx.send(DynEvent::Awake);
                     }
                 }
                 DynCmd::Settle => settle = awake,
                 DynCmd::Stop => return report,
-                // The fake world has no held cards.
                 _ => {}
             }
         }
@@ -108,7 +116,6 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
             continue;
         }
 
-        // One fixed step.
         let t0 = now_ns();
         let t_tick = epoch + tick * TICK_NS;
         if t0 > t_tick + TICK_NS / 2 {
@@ -122,12 +129,10 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
         let t = tick as f64 * (TICK_NS as f64 * 1e-9);
         for b in &bodies {
             let (pose, vel) = body_at(b, t);
-            // A body at rest reports no velocity.
-            snap.poses.push((b.row, pose, if settle { Vel::default() } else { vel }));
+            snap.poses
+                .push((b.row, pose, if settle { Vel::default() } else { vel }));
         }
         report.step_ns_total += now_ns() - t0;
-        // A snapshot the Stage has not taken is replaced by this one: every body is in each
-        // snapshot here, so nothing needs merging.
         if let Some(unread) = links.snapshots.reclaim_unread() {
             report.snapshots_dropped += 1;
             links.snapshots.recycle(unread);
@@ -137,7 +142,6 @@ pub fn run(bodies: Vec<BodySeed>, mut links: DynLinks, stats: Arc<ThreadStats>) 
         report.ticks += 1;
         stats.worked();
         if settle {
-            // At rest. The final snapshot is out; park.
             awake = false;
             continue;
         }
@@ -153,15 +157,24 @@ mod tests {
 
     #[test]
     fn velocity_is_the_derivative_of_the_pose() {
-        let b = BodySeed { row: 0, home: [100.0, -50.0], amp: [60.0, 40.0], omega: [1.3, 0.9], phase: [0.4, 2.0] };
+        let b = BodySeed {
+            row: 0,
+            home: [100.0, -50.0],
+            amp: [60.0, 40.0],
+            omega: [1.3, 0.9],
+            phase: [0.4, 2.0],
+        };
         let (t, h) = (3.7, 1e-4);
         let (p0, v) = body_at(&b, t);
         let (p1, _) = body_at(&b, t + h);
         for k in 0..2 {
             let numeric = (p1.pos[k] - p0.pos[k]) / h;
-            assert!((numeric - v.lin[k] as f64).abs() < 0.05, "axis {k}: {numeric} vs {}", v.lin[k]);
+            assert!(
+                (numeric - v.lin[k] as f64).abs() < 0.05,
+                "axis {k}: {numeric} vs {}",
+                v.lin[k]
+            );
         }
-        // The orbit stays within its amplitude of home.
         assert!((p0.pos[0] - 100.0).abs() <= 60.0 && (p0.pos[1] + 50.0).abs() <= 40.0);
     }
 }

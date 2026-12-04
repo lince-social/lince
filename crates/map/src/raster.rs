@@ -80,7 +80,7 @@ pub struct Label {
 }
 pub struct Frame {
     image: Pixmap,
-    route:Option<Path>,
+    route: Option<Path>,
     camera: Camera,
     palette: Palette,
     pub labels: Vec<Label>,
@@ -114,7 +114,7 @@ impl Frame {
             }
         }
         Ok(Self {
-            route:None,
+            route: None,
             image,
             camera,
             palette,
@@ -122,23 +122,52 @@ impl Frame {
             stats: Counters::new(),
         })
     }
-    pub fn route(&mut self,points:&[Coordinate]){
-        let size=[f64::from(self.image.width()),f64::from(self.image.height())];
-        let world=256.*2_f64.powf(self.camera.zoom);let mut previous:Option<f64>=None;let mut path=PathBuilder::new();
-        for pt in points{let [x,y]=self.camera.screen(*pt,size);
-            if previous.is_none_or(|old|(x-old).abs()>world/2.){path.move_to(x as f32,y as f32);}else{path.line_to(x as f32,y as f32);}previous=Some(x);
+    pub fn route(&mut self, points: &[Coordinate]) {
+        let size = [
+            f64::from(self.image.width()),
+            f64::from(self.image.height()),
+        ];
+        let world = 256. * 2_f64.powf(self.camera.zoom);
+        let mut previous: Option<f64> = None;
+        let mut path = PathBuilder::new();
+        for pt in points {
+            let [x, y] = self.camera.screen(*pt, size);
+            if previous.is_none_or(|old| (x - old).abs() > world / 2.) {
+                path.move_to(x as f32, y as f32);
+            } else {
+                path.line_to(x as f32, y as f32);
+            }
+            previous = Some(x);
         }
-        self.route=path.finish();
+        self.route = path.finish();
     }
     pub fn statistics(&self) -> (crate::diagnostics::Snapshot, usize) {
         (self.stats.snapshot(), self.image.data().len())
     }
     pub fn png(&self) -> Result<Vec<u8>, String> {
-        if let Some(path)=&self.route{
-            let mut image=self.image.clone();
-            image.stroke_path(path,&paint(self.palette.ink),&Stroke{width:4.,..Default::default()},Transform::identity(),None);
-            image.stroke_path(path,&paint(self.palette.roads),&Stroke{width:2.,..Default::default()},Transform::identity(),None);
-            return image.encode_png().map_err(|e|e.to_string());
+        if let Some(path) = &self.route {
+            let mut image = self.image.clone();
+            image.stroke_path(
+                path,
+                &paint(self.palette.ink),
+                &Stroke {
+                    width: 4.,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
+            image.stroke_path(
+                path,
+                &paint(self.palette.roads),
+                &Stroke {
+                    width: 2.,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
+            return image.encode_png().map_err(|e| e.to_string());
         }
         self.image.encode_png().map_err(|e| e.to_string())
     }

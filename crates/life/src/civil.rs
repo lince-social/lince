@@ -65,7 +65,6 @@ mod tests {
 
     #[test]
     fn clock_fields_of_an_instant() {
-        // 2026-11-27 10:00:00 UTC.
         let t = 1_795_773_600_000;
         assert_eq!(hh_mm_ss(t, 0), "10:00:00");
         assert_eq!(hh_mm(t, -3 * HOUR), "07:00");

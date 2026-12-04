@@ -77,7 +77,9 @@ pub struct SyncTask {
 
 impl std::fmt::Debug for SyncTask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SyncTask").field("id", &self.id).finish_non_exhaustive()
+        f.debug_struct("SyncTask")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -107,14 +109,20 @@ pub struct Stats {
     pub bytes: u64,
     pub rejected: u64,
     pub syncs: u64,
+    #[cfg(feature = "measure")]
     pub sync_ns_total: u64,
+    #[cfg(feature = "measure")]
     pub sync_ns_max: u64,
     /// From the first entry not yet durable to the end of the sync that made it durable.
+    #[cfg(feature = "measure")]
     pub durable_ns_max: u64,
     /// The same, in 10 ms buckets: [0,10) … [60,70), then ≥ 70 ms.
+    #[cfg(feature = "measure")]
     pub durable_hist_10ms: [u64; 8],
     pub snapshots: u64,
+    #[cfg(feature = "measure")]
     pub snapshot_bytes_last: u64,
+    #[cfg(feature = "measure")]
     pub snapshot_encode_ns_max: u64,
 }
 
@@ -177,10 +185,13 @@ fn ns(d: Duration) -> Nanos {
 impl<S: Storage> JournalCore<S> {
     /// Recovers the scene from `storage` and opens a fresh segment for new entries. Returns the
     /// recovered scene for the caller; the journal keeps its own copy.
-    pub fn open(mut storage: S, config: Config, now: Nanos) -> io::Result<(JournalCore<S>, Recovered)> {
+    pub fn open(
+        mut storage: S,
+        config: Config,
+        now: Nanos,
+    ) -> io::Result<(JournalCore<S>, Recovered)> {
         let recovered = recover(&storage)?;
         for seq in &recovered.unreadable_snapshots {
-            // An unreadable snapshot must not count as the fallback of a later one.
             let _ = storage.remove_snapshot(*seq);
         }
         let base = recovered.next_seq;
@@ -190,9 +201,8 @@ impl<S: Storage> JournalCore<S> {
             segments.push(base);
             segments.sort_unstable();
         }
-        // A start that replayed entries or repaired something writes a snapshot later, so the
-        // next start is fast and clean.
-        let consolidate = recovered.replayed > 0 || !recovered.notices.is_empty() || recovered.torn_tail;
+        let consolidate =
+            recovered.replayed > 0 || !recovered.notices.is_empty() || recovered.torn_tail;
         let core = JournalCore {
             storage,
             shadow: recovered.scene.clone(),
@@ -265,8 +275,6 @@ impl<S: Storage> JournalCore<S> {
         self.see(now);
         let mut out = Pushed::default();
         let mut applied = Vec::with_capacity(batch.ops.len());
-        // A user action is named from the scene as it stands before it (a removal's title is gone
-        // after it).
         let label = (batch.group != 0).then(|| lince_scene::undo::label(&self.shadow, &batch.ops));
         for (i, op) in batch.ops.iter().enumerate() {
             match self.shadow.apply(op) {
@@ -279,7 +287,6 @@ impl<S: Storage> JournalCore<S> {
         }
         self.stats.rejected += out.rejected.len() as u64;
         if !applied.is_empty() && batch.group != 0 {
-            // A new user action: what was undone can no longer be redone.
             self.undo.label(batch.group, label);
             self.redo.clear();
         }
@@ -290,16 +297,34 @@ impl<S: Storage> JournalCore<S> {
             self.stats.entries += out.written as u64;
             self.dirty_since.get_or_insert(now);
         }
-        let result = if self.retry_at.is_some() { Ok(()) } else { self.write_out() };
+        let result = if self.retry_at.is_some() {
+            Ok(())
+        } else {
+            self.write_out()
+        };
         (out, result)
     }
 
     /// Frames `ops` as entries of `group`, the last one closing the unit.
-    fn write_entries<'a>(&mut self, wall_ms: u64, group: u64, ops: impl ExactSizeIterator<Item = &'a lince_scene::op::SceneOp>) {
+    fn write_entries<'a>(
+        &mut self,
+        wall_ms: u64,
+        group: u64,
+        ops: impl ExactSizeIterator<Item = &'a lince_scene::op::SceneOp>,
+    ) {
         let n = ops.len();
         for (k, op) in ops.enumerate() {
             let start = frame::begin(&mut self.unwritten);
-            put_entry(&mut Writer { buf: &mut self.unwritten }, self.next_seq, wall_ms, group, k + 1 == n, op);
+            put_entry(
+                &mut Writer {
+                    buf: &mut self.unwritten,
+                },
+                self.next_seq,
+                wall_ms,
+                group,
+                k + 1 == n,
+                op,
+            );
             frame::end(&mut self.unwritten, start);
             self.next_seq += 1;
         }
@@ -309,9 +334,18 @@ impl<S: Storage> JournalCore<S> {
     /// inverses whose expected state still holds, newest first, records their own inverses on
     /// the other side, and appends what applied as one unit of the action's group. `None` when
     /// there is nothing to undo; what changed since is reported as conflicts and left alone (R20).
-    pub fn undo(&mut self, now: Nanos, wall_ms: u64, redo: bool) -> (Option<Undone>, io::Result<()>) {
+    pub fn undo(
+        &mut self,
+        now: Nanos,
+        wall_ms: u64,
+        redo: bool,
+    ) -> (Option<Undone>, io::Result<()>) {
         self.see(now);
-        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let (from, to) = if redo {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
         let Some(undone) = from.undo_into(&mut self.shadow, to) else {
             return (None, Ok(()));
         };
@@ -321,13 +355,20 @@ impl<S: Storage> JournalCore<S> {
             self.stats.entries += undone.applied.len() as u64;
             self.dirty_since.get_or_insert(now);
         }
-        let result = if self.retry_at.is_some() { Ok(()) } else { self.write_out() };
+        let result = if self.retry_at.is_some() {
+            Ok(())
+        } else {
+            self.write_out()
+        };
         (Some(undone), result)
     }
 
     /// What an undo and a redo would do now, by their actions' labels.
     pub fn undo_labels(&self) -> (Option<Text>, Option<Text>) {
-        (self.undo.newest_label().cloned(), self.redo.newest_label().cloned())
+        (
+            self.undo.newest_label().cloned(),
+            self.redo.newest_label().cloned(),
+        )
     }
 
     fn write_out(&mut self) -> io::Result<()> {
@@ -348,7 +389,10 @@ impl<S: Storage> JournalCore<S> {
     /// still ends within `durable_within`.
     pub fn commit_delay(&self) -> Duration {
         let slowest = Duration::from_nanos(self.recent_sync_ns.iter().copied().max().unwrap_or(0));
-        let budget = self.config.durable_within.saturating_sub(slowest.saturating_mul(3) / 2);
+        let budget = self
+            .config
+            .durable_within
+            .saturating_sub(slowest.saturating_mul(3) / 2);
         self.config.commit_delay.min(budget)
     }
 
@@ -430,9 +474,17 @@ impl<S: Storage> JournalCore<S> {
 
     /// Takes the outcome of sync task `id`, which took `took`. Tasks are reported in the order
     /// they were made. A failed sync leaves its entries not durable; they are synced again.
-    pub fn finish_sync(&mut self, id: u64, result: io::Result<()>, took: Duration, now: Nanos) -> io::Result<()> {
+    pub fn finish_sync(
+        &mut self,
+        id: u64,
+        result: io::Result<()>,
+        took: Duration,
+        now: Nanos,
+    ) -> io::Result<()> {
         self.see(now);
-        let Some(at) = self.syncing.iter().position(|(task, _)| *task == id) else { return Ok(()) };
+        let Some(at) = self.syncing.iter().position(|(task, _)| *task == id) else {
+            return Ok(());
+        };
         let (_, covers) = self.syncing.remove(at).unwrap_or((id, None));
         if let Err(e) = result {
             if let Some(since) = covers {
@@ -444,8 +496,12 @@ impl<S: Storage> JournalCore<S> {
         self.recent_sync_ns[self.recent_at] = took;
         self.recent_at = (self.recent_at + 1) % self.recent_sync_ns.len();
         self.stats.syncs += 1;
-        self.stats.sync_ns_total += took;
-        self.stats.sync_ns_max = self.stats.sync_ns_max.max(took);
+        #[cfg(feature = "measure")]
+        {
+            self.stats.sync_ns_total += took;
+            self.stats.sync_ns_max = self.stats.sync_ns_max.max(took);
+        }
+        #[cfg(feature = "measure")]
         if let Some(since) = covers {
             let durable = now.saturating_sub(since);
             self.stats.durable_ns_max = self.stats.durable_ns_max.max(durable);
@@ -460,17 +516,28 @@ impl<S: Storage> JournalCore<S> {
     pub fn sync_now(&mut self, clock: &dyn Fn() -> Nanos) -> io::Result<()> {
         let start = clock();
         self.see(start);
-        let Some(task) = self.begin_sync()? else { return Ok(()) };
+        let Some(task) = self.begin_sync()? else {
+            return Ok(());
+        };
         let result = task.run.run();
         let end = clock();
-        self.finish_sync(task.id, result, Duration::from_nanos(end.saturating_sub(start)), end)
+        self.finish_sync(
+            task.id,
+            result,
+            Duration::from_nanos(end.saturating_sub(start)),
+            end,
+        )
     }
 
     /// Starts a snapshot of the shadow after the last entry and begins a new segment. Returns the
     /// sync task that makes the old segment durable on its own (the snapshot is not durable yet)
     /// and the job, to encode and write elsewhere and report with
     /// [`JournalCore::finish_snapshot`]. No job when nothing changed or one is being written.
-    pub fn start_snapshot(&mut self, now: Nanos, wall_ms: u64) -> io::Result<(Option<SyncTask>, Option<SnapshotJob>)> {
+    pub fn start_snapshot(
+        &mut self,
+        now: Nanos,
+        wall_ms: u64,
+    ) -> io::Result<(Option<SyncTask>, Option<SnapshotJob>)> {
         self.see(now);
         if self.pending.is_some() {
             return Ok((None, None));
@@ -482,18 +549,33 @@ impl<S: Storage> JournalCore<S> {
         }
         let sync = self.begin_sync()?;
         let base = self.next_seq;
-        if let Err(e) = self.storage.begin_segment(base, &frame::segment_header(base)) {
+        if let Err(e) = self
+            .storage
+            .begin_segment(base, &frame::segment_header(base))
+        {
             return Err(self.disk_error(e));
         }
         if !self.segments.contains(&base) {
             self.segments.push(base);
         }
-        self.pending = Some(Pending { seq, started: now, warned: false });
+        self.pending = Some(Pending {
+            seq,
+            started: now,
+            warned: false,
+        });
         self.dirty_since = None;
-        Ok((sync, Some(SnapshotJob { seq, wall_ms, scene: self.shadow.clone() })))
+        Ok((
+            sync,
+            Some(SnapshotJob {
+                seq,
+                wall_ms,
+                scene: self.shadow.clone(),
+            }),
+        ))
     }
 
     /// Notes the size and encoding time of a snapshot for the stats.
+    #[cfg(feature = "measure")]
     pub fn note_snapshot(&mut self, bytes: u64, encode: Duration) {
         self.stats.snapshot_bytes_last = bytes;
         self.stats.snapshot_encode_ns_max = self.stats.snapshot_encode_ns_max.max(ns(encode));
@@ -503,7 +585,12 @@ impl<S: Storage> JournalCore<S> {
     /// kept number and every segment that only covers entries in the oldest kept snapshot, to be
     /// removed on the writer thread. On failure nothing is dropped and another snapshot is
     /// attempted after the autosave interval.
-    pub fn finish_snapshot(&mut self, seq: u64, result: io::Result<()>, now: Nanos) -> io::Result<Cleanup> {
+    pub fn finish_snapshot(
+        &mut self,
+        seq: u64,
+        result: io::Result<()>,
+        now: Nanos,
+    ) -> io::Result<Cleanup> {
         self.see(now);
         if self.pending.as_ref().is_some_and(|p| p.seq == seq) {
             self.pending = None;
@@ -521,7 +608,6 @@ impl<S: Storage> JournalCore<S> {
         let excess = self.snapshots.len().saturating_sub(keep);
         let snapshots: Vec<u64> = self.snapshots.drain(..excess).collect();
         let oldest = self.snapshots[0];
-        // Segment i holds entries [base_i, base_(i+1)); it can go when all of them are in `oldest`.
         let mut keep_from = 0;
         for i in 0..self.segments.len().saturating_sub(1) {
             if self.segments[i + 1] <= oldest + 1 {
@@ -529,7 +615,10 @@ impl<S: Storage> JournalCore<S> {
             }
         }
         let segments = self.segments.drain(..keep_from).collect();
-        Ok(Cleanup { snapshots, segments })
+        Ok(Cleanup {
+            snapshots,
+            segments,
+        })
     }
 }
 

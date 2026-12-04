@@ -11,7 +11,7 @@
 
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
-use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Live, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
@@ -97,7 +97,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("operation::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("operation::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
@@ -114,9 +116,16 @@ impl Store {
 /// The catalogue from the subscription's rows: Records without a slug are left out, a leading "@"
 /// of a stored slug is ignored, a Record without a head is titled by its slug; by slug.
 pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
-    let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else { return Vec::new() };
+    let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else {
+        return Vec::new();
+    };
     let keys = w.sub_keys(sub);
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let recs = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
     let mut out: Catalogue = Vec::with_capacity(keys.len());
     for k in keys {
         let r = recs.get(&k).copied().unwrap_or(k);
@@ -128,7 +137,12 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
         if s.is_empty() {
             continue;
         }
-        let title = head.map(|h| w.cell(r, h)).filter(|v| !matches!(v, Value::None)).map(|v| v.display()).filter(|t| !t.is_empty()).unwrap_or_else(|| s.clone());
+        let title = head
+            .map(|h| w.cell(r, h))
+            .filter(|v| !matches!(v, Value::None))
+            .map(|v| v.display())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| s.clone());
         out.push((s, title, r));
     }
     out.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
@@ -142,10 +156,25 @@ pub fn suggest(text: &str, cat: &Catalogue, commands: &[Command]) -> Vec<Suggest
     let t = text.trim();
     if let Some(prefix) = t.strip_prefix('@') {
         let start = cat.partition_point(|e| &*e.0 < prefix);
-        return cat[start..].iter().take_while(|e| e.0.starts_with(prefix)).take(MAX_RECORDS).map(|(s, title, _)| Suggestion { text: format!("@{s}").into(), row: format!("@{s} — {title}").into() }).collect();
+        return cat[start..]
+            .iter()
+            .take_while(|e| e.0.starts_with(prefix))
+            .take(MAX_RECORDS)
+            .map(|(s, title, _)| Suggestion {
+                text: format!("@{s}").into(),
+                row: format!("@{s} — {title}").into(),
+            })
+            .collect();
     }
     if t.starts_with('/') {
-        return commands.iter().filter(|c| c.path.starts_with(t)).map(|c| Suggestion { text: c.path.clone(), row: c.row.clone() }).collect();
+        return commands
+            .iter()
+            .filter(|c| c.path.starts_with(t))
+            .map(|c| Suggestion {
+                text: c.path.clone(),
+                row: c.row.clone(),
+            })
+            .collect();
     }
     Vec::new()
 }
@@ -155,7 +184,13 @@ fn loaded(w: &World, sub: SubId) -> bool {
 }
 
 /// Enter acts on the text as typed (OS10–OS12).
-fn enter(w: &mut World, item: ItemId, k: &Rc<Kept>, commands: Option<Commands>, cat: lince_content::reactive::Memo<Rc<Catalogue>>) {
+fn enter(
+    w: &mut World,
+    item: ItemId,
+    k: &Rc<Kept>,
+    commands: Option<Commands>,
+    cat: lince_content::reactive::Memo<Rc<Catalogue>>,
+) {
     let field = k.field.get();
     if field == NIL {
         return;
@@ -163,7 +198,6 @@ fn enter(w: &mut World, item: ItemId, k: &Rc<Kept>, commands: Option<Commands>, 
     let t = look::field_text(w, field);
     if t.starts_with('/') {
         return match commands.map(|c| (c.run)(w, &t)) {
-            // It ran: the field is left as the palette is closed.
             Some(Ok(())) => leave(w, k),
             Some(Err(reason)) => w.set(k.status, reason),
             None => w.set(k.status, Arc::from(EXACT)),
@@ -173,10 +207,10 @@ fn enter(w: &mut World, item: ItemId, k: &Rc<Kept>, commands: Option<Commands>, 
         let c = w.untrack(|w| w.read(cat));
         c.iter().find(|e| &*e.0 == slug).map(|e| (e.0.clone(), e.2))
     });
-    let (Some((slug, record)), Some(q), true) = (found, w.schema.id("quantity"), loaded(w, k.sub)) else {
+    let (Some((slug, record)), Some(q), true) = (found, w.schema.id("quantity"), loaded(w, k.sub))
+    else {
         return w.set(k.status, Arc::from(EXACT));
     };
-    // Shown at once everywhere; the receipt confirms it (OS11).
     let id = w.mutate(record, q, Value::Int(0));
     w.set(k.status, Arc::from(SETTING));
     let k = k.clone();
@@ -184,7 +218,6 @@ fn enter(w: &mut World, item: ItemId, k: &Rc<Kept>, commands: Option<Commands>, 
         if !w.rt_ref().signal_alive(k.status.id) {
             return;
         }
-        // The tutorial's name for an operation the Cell confirmed (`World::report_operation`).
         if r.is_ok() {
             w.report_operation(item, "submit an operation");
         }
@@ -208,21 +241,65 @@ fn leave(w: &mut World, k: &Kept) {
 }
 
 /// The builder of an Operation Sand.
-pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def: OperationDef) -> Builder {
+pub fn operation(
+    store: Rc<Store>,
+    commands: Rc<RefCell<Option<Commands>>>,
+    def: OperationDef,
+) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, status: w.signal(Arc::from("")), highlight: w.signal(0), field: Cell::new(NIL) });
+        let k = store.kept.get_or_make(w, item, |w| Kept {
+            sub: def.sub,
+            status: w.signal(Arc::from("")),
+            highlight: w.signal(0),
+            field: Cell::new(NIL),
+        });
         let sub = k.sub;
-        // As tall as what it shows: the Stage follows the natural height.
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let fields: Vec<_> = ["slug", "head"].iter().filter_map(|f| w.schema.id(f)).collect();
-        w.open_query(item, sub, Arc::from(CATALOGUE), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
+        let fields: Vec<_> = ["slug", "head"]
+            .iter()
+            .filter_map(|f| w.schema.id(f))
+            .collect();
+        w.open_query(
+            item,
+            sub,
+            Arc::from(CATALOGUE),
+            SubDemand {
+                live: true,
+                window: 0..u32::MAX,
+                fields: fields.into(),
+                keys_only: false,
+            },
+        );
         let cat = w.memo(move |w| Rc::new(catalogue(w, sub)));
-        // The old Operation Sand: the Sand's frame behind the old text editor (22 px, padding 6,
-        // the accent control border), 40 high.
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit), look::sand_visual());
+        let frame = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+            look::sand_visual(),
+        );
         look::block_input(w, frame);
-        let field = w.field(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(SIZE[1])).pad(6.0), look::field_visual(), look::text(EDITOR, INK), lince_content::world::FieldBinding::Local, false);
-        w.semantics(field, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
+        let field = w.field(
+            frame,
+            LayoutStyle::default()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(SIZE[1]))
+                .pad(6.0),
+            look::field_visual(),
+            look::text(EDITOR, INK),
+            lince_content::world::FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            field,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(FIELD_NAME.into()),
+                ..Default::default()
+            },
+        );
         if let Some(fs) = w.fields.get_mut(&field) {
             fs.field.max_chars = 256;
         }
@@ -238,7 +315,6 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
             let cat = w.read(cat);
             Rc::new(suggest(&text, &cat, &list))
         });
-        // A new text starts from the first suggestion and takes the last message away (OS13).
         let k1 = k.clone();
         w.effect(move |w| {
             let _ = w.field_value(field);
@@ -247,10 +323,19 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
                 w.set(k1.status, Arc::from(""));
             });
         });
-        // What it has to say, while its field has the keyboard (OS7–OS9).
-        // Under the field, while there is something to show: the panel's colour inside a thin
-        // accent line, padding 8, 4 between rows (the old feedback panel).
-        let feedback = w.node(frame, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() }, Visual::NONE);
+        let feedback = w.node(
+            frame,
+            NodeKind::Scroll,
+            LayoutStyle {
+                max: [f32::INFINITY, PANEL_MAX_H],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fit)
+                    .gap(4.0)
+                    .scroll_y()
+            },
+            Visual::NONE,
+        );
         let shown = Cell::new(false);
         let k2 = k.clone();
         w.effect(move |w| {
@@ -258,7 +343,17 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
                 if shown.replace(false) {
                     w.untrack(|w| {
                         w.set_visual(feedback, Visual::NONE);
-                        w.set_layout(feedback, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() });
+                        w.set_layout(
+                            feedback,
+                            LayoutStyle {
+                                max: [f32::INFINITY, PANEL_MAX_H],
+                                ..LayoutStyle::column()
+                                    .w(Sizing::Fill(1.0))
+                                    .h(Sizing::Fit)
+                                    .gap(4.0)
+                                    .scroll_y()
+                            },
+                        );
                     });
                 }
                 return;
@@ -280,28 +375,86 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
             w.untrack(|w| {
                 let any = !v.is_empty() || !message.is_empty();
                 if shown.replace(any) != any {
-                    w.set_visual(feedback, if any { Visual { fill: look::PANEL, border: look::LINE, border_colour: look::ACCENT, ..Visual::NONE } } else { Visual::NONE });
-                    w.set_layout(feedback, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(if any { 8.0 } else { 0.0 }).scroll_y() });
+                    w.set_visual(
+                        feedback,
+                        if any {
+                            Visual {
+                                fill: look::PANEL,
+                                border: look::LINE,
+                                border_colour: look::ACCENT,
+                                ..Visual::NONE
+                            }
+                        } else {
+                            Visual::NONE
+                        },
+                    );
+                    w.set_layout(
+                        feedback,
+                        LayoutStyle {
+                            max: [f32::INFINITY, PANEL_MAX_H],
+                            ..LayoutStyle::column()
+                                .w(Sizing::Fill(1.0))
+                                .h(Sizing::Fit)
+                                .gap(4.0)
+                                .pad(if any { 8.0 } else { 0.0 })
+                                .scroll_y()
+                        },
+                    );
                 }
                 for (i, s) in v.iter().enumerate() {
                     let on = i == h;
-                    // Each suggestion is one of the old buttons; the chosen one reads "› ".
-                    let row = w.node(feedback, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0), look::button_visual());
-                    w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &format!("{}{}", if on { "› " } else { "" }, s.row));
+                    let row = w.node(
+                        feedback,
+                        NodeKind::Box,
+                        LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0),
+                        look::button_visual(),
+                    );
+                    w.label(
+                        row,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        look::text(BODY, INK),
+                        &format!("{}{}", if on { "› " } else { "" }, s.row),
+                    );
                     let (k, t) = (k.clone(), s.text.clone());
-                    // A click completes the input and keeps the keyboard in the field (OS9).
-                    w.on_click(row, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-                        let f = k.field.get();
-                        if f != NIL {
-                            w.set_field_text(f, &t);
-                            w.set_focus(Some(f));
-                        }
-                    })));
-                    w.semantics(row, Semantics { role: Role::ListItem, name: Some(s.row.clone()), set: Some((i as u32 + 1, v.len() as u32)), selected: Some(on), ..Default::default() });
+                    w.on_click(
+                        row,
+                        lince_content::rows::Action::Fn(Rc::new(
+                            move |w: &mut World, _n: NodeIdx| {
+                                let f = k.field.get();
+                                if f != NIL {
+                                    w.set_field_text(f, &t);
+                                    w.set_focus(Some(f));
+                                }
+                            },
+                        )),
+                    );
+                    w.semantics(
+                        row,
+                        Semantics {
+                            role: Role::ListItem,
+                            name: Some(s.row.clone()),
+                            set: Some((i as u32 + 1, v.len() as u32)),
+                            selected: Some(on),
+                            ..Default::default()
+                        },
+                    );
                 }
                 if !message.is_empty() {
-                    let l = w.label(feedback, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &message);
-                    w.semantics(l, Semantics { role: Role::Label, name: Some("Operation status".into()), live: Some(Live::Polite), ..Default::default() });
+                    let l = w.label(
+                        feedback,
+                        LayoutStyle::default().w(Sizing::Fill(1.0)),
+                        look::text(BODY, INK),
+                        &message,
+                    );
+                    w.semantics(
+                        l,
+                        Semantics {
+                            role: Role::Label,
+                            name: Some("Operation status".into()),
+                            live: Some(Live::Polite),
+                            ..Default::default()
+                        },
+                    );
                 }
             });
         });
@@ -309,14 +462,24 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
         look::on_key(w, field, move |w, n, ks, repeat| {
             let composing = w.fields.get(&n).is_some_and(|fs| fs.field.is_composing());
             if composing || repeat {
-                return matches!(ks, keysym::RETURN | keysym::TAB | keysym::UP | keysym::DOWN | keysym::ESCAPE) && repeat;
+                return matches!(
+                    ks,
+                    keysym::RETURN | keysym::TAB | keysym::UP | keysym::DOWN | keysym::ESCAPE
+                ) && repeat;
             }
             let v = w.untrack(|w| w.read(sugg));
             let h = w.peek(k3.highlight).unwrap_or(0);
             match ks {
                 keysym::DOWN | keysym::UP if !v.is_empty() => {
                     let n = v.len();
-                    w.set(k3.highlight, if ks == keysym::DOWN { (h + 1) % n } else { (h + n - 1) % n });
+                    w.set(
+                        k3.highlight,
+                        if ks == keysym::DOWN {
+                            (h + 1) % n
+                        } else {
+                            (h + n - 1) % n
+                        },
+                    );
                 }
                 keysym::DOWN | keysym::UP => {}
                 keysym::TAB => {
@@ -341,15 +504,45 @@ mod tests {
 
     #[test]
     fn suggestions_follow_the_prefix() {
-        let cat: Catalogue = vec![("apple".into(), "Apple pie".into(), 1), ("apricot".into(), "Apricot jam".into(), 2), ("banana".into(), "banana".into(), 3)];
-        let commands = [Command { path: "/help".into(), row: "/help — Open keyboard shortcuts and the interaction reference".into() }, Command { path: "/launch/terminal".into(), row: "/launch/terminal — Open a terminal · Mod+Return".into() }];
-        assert_eq!(suggest("@ap", &cat, &commands).iter().map(|s| &*s.text).collect::<Vec<_>>(), ["@apple", "@apricot"]);
+        let cat: Catalogue = vec![
+            ("apple".into(), "Apple pie".into(), 1),
+            ("apricot".into(), "Apricot jam".into(), 2),
+            ("banana".into(), "banana".into(), 3),
+        ];
+        let commands = [
+            Command {
+                path: "/help".into(),
+                row: "/help — Open keyboard shortcuts and the interaction reference".into(),
+            },
+            Command {
+                path: "/launch/terminal".into(),
+                row: "/launch/terminal — Open a terminal · Mod+Return".into(),
+            },
+        ];
+        assert_eq!(
+            suggest("@ap", &cat, &commands)
+                .iter()
+                .map(|s| &*s.text)
+                .collect::<Vec<_>>(),
+            ["@apple", "@apricot"]
+        );
         assert_eq!(&*suggest(" @b", &cat, &commands)[0].row, "@banana — banana");
         assert!(suggest("@Ap", &cat, &commands).is_empty(), "case-sensitive");
-        assert_eq!(suggest("/l", &cat, &commands).iter().map(|s| &*s.text).collect::<Vec<_>>(), ["/launch/terminal"]);
+        assert_eq!(
+            suggest("/l", &cat, &commands)
+                .iter()
+                .map(|s| &*s.text)
+                .collect::<Vec<_>>(),
+            ["/launch/terminal"]
+        );
         assert_eq!(suggest("/", &cat, &commands).len(), 2);
-        assert!(suggest("apple", &cat, &commands).is_empty(), "neither @ nor /");
-        let many: Catalogue = (0..20).map(|i| (Arc::from(format!("s{i:02}")), Arc::from("t"), i)).collect();
+        assert!(
+            suggest("apple", &cat, &commands).is_empty(),
+            "neither @ nor /"
+        );
+        let many: Catalogue = (0..20)
+            .map(|i| (Arc::from(format!("s{i:02}")), Arc::from("t"), i))
+            .collect();
         assert_eq!(suggest("@s", &many, &[]).len(), MAX_RECORDS);
     }
 }

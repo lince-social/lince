@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: fn validate, fn references, fn assertion_subject, fn insert.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 use protein::authority::Property;
@@ -177,7 +173,9 @@ impl Engine {
                     quantity,
                     unit,
                 } => {
-                    if let Some(object) = object { super::effects::refuse_automation_assignment(tx, predicate, object).await?; }
+                    if let Some(object) = object {
+                        super::effects::refuse_automation_assignment(tx, predicate, object).await?;
+                    }
                     insert(
                         tx,
                         record,

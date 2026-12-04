@@ -20,7 +20,11 @@ pub struct FocusPolicy {
 
 impl Default for FocusPolicy {
     fn default() -> Self {
-        Self { click: true, pointer_follow: false, warp: false }
+        Self {
+            click: true,
+            pointer_follow: false,
+            warp: false,
+        }
     }
 }
 

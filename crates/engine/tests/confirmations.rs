@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn role_specific_claims_gate_an_idempotent_settlement, fn
-//   legacy_confirmation_flag_cannot_bypass_occurrence_evidence, fn
-//   partial_settlement_rejects_stale_review_and_compensates_only_private_application.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -287,7 +283,9 @@ fn partial_settlement_rejects_stale_review_and_compensates_only_private_applicat
                         .as_f64()
                         .unwrap(),
                     expected_local_delta: first_preview["expected_local_delta"].as_f64().unwrap(),
-                    expected_effects_hash: first_preview["expected_effects_hash"].as_str().map(str::to_owned),
+                    expected_effects_hash: first_preview["expected_effects_hash"]
+                        .as_str()
+                        .map(str::to_owned),
                     expected_application_formula_hash:
                         first_preview["expected_application_formula_hash"]
                             .as_str()
@@ -484,7 +482,10 @@ fn balance_is_advisory_and_conversation_uses_generic_threads() {
                 filter: vec![Predicate::UidEq(fixture.transfer)],
                 fields: None,
                 include: Include {
-                    threads: Some(protein::ThreadsInclude { messages_limit: 10, ..Default::default() }),
+                    threads: Some(protein::ThreadsInclude {
+                        messages_limit: 10,
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 },
                 aggregate: None,

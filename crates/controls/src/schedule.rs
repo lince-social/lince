@@ -12,7 +12,7 @@ use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::vocab::{ItemId, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -50,7 +50,9 @@ impl Zones for UtcOnly {
     }
 
     fn today(&self, _zone: &str) -> String {
-        let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i64);
+        let days = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| (d.as_secs() / 86_400) as i64);
         let (y, m, d) = civil_from_days(days);
         format!("{y:04}-{m:02}-{d:02}")
     }
@@ -72,8 +74,17 @@ impl Zones for UtcOnly {
         let days = ms.div_euclid(86_400_000);
         let rest = ms.rem_euclid(86_400_000);
         let (y, m, d) = civil_from_days(days);
-        let (h, mi, s, frac) = (rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000);
-        let time = if frac == 0 { format!("{h:02}:{mi:02}:{s:02}") } else { format!("{h:02}:{mi:02}:{s:02}.{frac:03}") };
+        let (h, mi, s, frac) = (
+            rest / 3_600_000,
+            rest / 60_000 % 60,
+            rest / 1000 % 60,
+            rest % 1000,
+        );
+        let time = if frac == 0 {
+            format!("{h:02}:{mi:02}:{s:02}")
+        } else {
+            format!("{h:02}:{mi:02}:{s:02}.{frac:03}")
+        };
         Some((format!("{y:04}-{m:02}-{d:02}"), time))
     }
 
@@ -126,7 +137,11 @@ pub fn parse_date(s: &str) -> Option<(i64, u32, u32)> {
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let num = |r: std::ops::Range<usize>| s.get(r).filter(|t| t.bytes().all(|c| c.is_ascii_digit())).and_then(|t| t.parse::<u32>().ok());
+    let num = |r: std::ops::Range<usize>| {
+        s.get(r)
+            .filter(|t| t.bytes().all(|c| c.is_ascii_digit()))
+            .and_then(|t| t.parse::<u32>().ok())
+    };
     let (y, m, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
     if !(1..=9999).contains(&y) || !(1..=12).contains(&m) || d == 0 {
         return None;
@@ -144,14 +159,25 @@ pub fn parse_date(s: &str) -> Option<(i64, u32, u32)> {
 /// HH:MM or HH:MM:SS with optional fractions, as HH:MM:SS[.fff…].
 pub fn parse_time(s: &str) -> Option<String> {
     let parts: Vec<&str> = s.split(':').collect();
-    let two = |t: &str, max: u32| (t.len() == 2 && t.bytes().all(|c| c.is_ascii_digit())).then(|| t.parse::<u32>().ok()).flatten().filter(|v| *v <= max);
+    let two = |t: &str, max: u32| {
+        (t.len() == 2 && t.bytes().all(|c| c.is_ascii_digit()))
+            .then(|| t.parse::<u32>().ok())
+            .flatten()
+            .filter(|v| *v <= max)
+    };
     match parts.as_slice() {
         [h, m] => Some(format!("{:02}:{:02}:00", two(h, 23)?, two(m, 59)?)),
         [h, m, sec] => {
-            let (whole, frac) = sec.split_once('.').map_or((*sec, None), |(a, b)| (a, Some(b)));
+            let (whole, frac) = sec
+                .split_once('.')
+                .map_or((*sec, None), |(a, b)| (a, Some(b)));
             let s2 = two(whole, 59)?;
             match frac {
-                Some(f) if !f.is_empty() && f.len() <= 9 && f.bytes().all(|c| c.is_ascii_digit()) => Some(format!("{:02}:{:02}:{s2:02}.{f}", two(h, 23)?, two(m, 59)?)),
+                Some(f)
+                    if !f.is_empty() && f.len() <= 9 && f.bytes().all(|c| c.is_ascii_digit()) =>
+                {
+                    Some(format!("{:02}:{:02}:{s2:02}.{f}", two(h, 23)?, two(m, 59)?))
+                }
                 Some(_) => None,
                 None => Some(format!("{:02}:{:02}:{s2:02}", two(h, 23)?, two(m, 59)?)),
             }
@@ -190,7 +216,11 @@ pub fn parse_instant(s: &str) -> Option<(i64, i32)> {
     let (hms, frac) = t.split_once('.').map_or((t.as_str(), ""), |(a, b)| (a, b));
     let v: Vec<i64> = hms.split(':').filter_map(|x| x.parse().ok()).collect();
     let ms_frac: i64 = format!("{frac:0<3}")[..3].parse().unwrap_or(0);
-    let local = days_from_civil(y, m, d) * 86_400_000 + v[0] * 3_600_000 + v[1] * 60_000 + v[2] * 1000 + ms_frac;
+    let local = days_from_civil(y, m, d) * 86_400_000
+        + v[0] * 3_600_000
+        + v[1] * 60_000
+        + v[2] * 1000
+        + ms_frac;
     let ms = local - i64::from(off) * 60_000;
     (ms >= 0).then_some((ms, off))
 }
@@ -208,9 +238,13 @@ pub fn parse_value(s: &str) -> Result<TimeValue, String> {
         return Err("Scheduling time exceeds 64 bytes".into());
     }
     if s.len() == 10 {
-        return parse_date(s).map(|_| TimeValue::Date(s.to_string())).ok_or_else(|| "Use an exact YYYY-MM-DD date".into());
+        return parse_date(s)
+            .map(|_| TimeValue::Date(s.to_string()))
+            .ok_or_else(|| "Use an exact YYYY-MM-DD date".into());
     }
-    parse_instant(s).map(|_| TimeValue::Instant(s.to_string())).ok_or_else(|| "Use YYYY-MM-DD or an RFC3339 timestamp with a timezone".into())
+    parse_instant(s)
+        .map(|_| TimeValue::Instant(s.to_string()))
+        .ok_or_else(|| "Use YYYY-MM-DD or an RFC3339 timestamp with a timezone".into())
 }
 
 /// What the editor sets.
@@ -247,7 +281,15 @@ fn current(w: &World, t: Target) -> String {
 /// A "Date / time" button under `parent` that opens the schedule editor for `target`. Returns the
 /// button.
 pub fn schedule_button(w: &mut World, parent: NodeIdx, target: Target) -> NodeIdx {
-    let st = Rc::new(State { target, button: Cell::new(lince_content::rows::NIL), open: Cell::new(None), fields: Cell::new(None), initial: RefCell::new(Default::default()), status: w.signal(Arc::from("")), folds: w.signal(Vec::new()) });
+    let st = Rc::new(State {
+        target,
+        button: Cell::new(lince_content::rows::NIL),
+        open: Cell::new(None),
+        fields: Cell::new(None),
+        initial: RefCell::new(Default::default()),
+        status: w.signal(Arc::from("")),
+        folds: w.signal(Vec::new()),
+    });
     let s = st.clone();
     let b = look::button(w, parent, "Date / time", move |w| open(w, &s));
     st.button.set(b);
@@ -261,7 +303,6 @@ pub fn schedule_button(w: &mut World, parent: NodeIdx, target: Target) -> NodeId
 }
 
 fn open(w: &mut World, st: &Rc<State>) {
-    // Opening again for the same field replaces the editor.
     if let Some(p) = st.open.take() {
         popup::close(w, p);
     }
@@ -271,11 +312,20 @@ fn open(w: &mut World, st: &Rc<State>) {
     let value = current(w, st.target);
     let (date, time) = match parse_value(&value) {
         Ok(TimeValue::Date(d)) => (d, String::new()),
-        Ok(TimeValue::Instant(i)) => z.in_zone(&i, &zone).unwrap_or_else(|| (z.today(&zone), String::new())),
+        Ok(TimeValue::Instant(i)) => z
+            .in_zone(&i, &zone)
+            .unwrap_or_else(|| (z.today(&zone), String::new())),
         Err(_) => (z.today(&zone), String::new()),
     };
     *st.initial.borrow_mut() = [date, time, zone];
-    w.set(st.status, Arc::from(if local.is_some() { "" } else { "Device timezone unavailable; using UTC." }));
+    w.set(
+        st.status,
+        Arc::from(if local.is_some() {
+            ""
+        } else {
+            "Device timezone unavailable; using UTC."
+        }),
+    );
     w.set(st.folds, Vec::new());
     let s = st.clone();
     let build: Builder = Rc::new(move |w: &mut World, _item, root| editor(w, root, &s));
@@ -284,7 +334,18 @@ fn open(w: &mut World, st: &Rc<State>) {
         s.open.set(None);
         s.fields.set(None);
     });
-    let p = popup::open(w, st.button.get(), PopupDef { title: "Scheduled time".into(), size: [WIDTH, HEIGHT], side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    let p = popup::open(
+        w,
+        st.button.get(),
+        PopupDef {
+            title: "Scheduled time".into(),
+            size: [WIDTH, HEIGHT],
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
     st.open.set(p);
 }
 
@@ -302,7 +363,15 @@ fn say(w: &mut World, st: &State, msg: &str) {
 fn save(w: &mut World, st: &Rc<State>, v: String) {
     match st.target {
         Target::Cell { record, field } => {
-            let id = w.mutate(record, field, if v.is_empty() { Value::None } else { Value::Text(v.into()) });
+            let id = w.mutate(
+                record,
+                field,
+                if v.is_empty() {
+                    Value::None
+                } else {
+                    Value::Text(v.into())
+                },
+            );
             say(w, st, look::tr(look::Tr::Saving));
             let s = st.clone();
             w.on_receipt(id, move |w, r| match r {
@@ -325,7 +394,9 @@ fn fields(w: &World, st: &State) -> Option<[String; 3]> {
 }
 
 fn apply(w: &mut World, st: &Rc<State>) {
-    let Some([date, time, zone]) = fields(w, st) else { return };
+    let Some([date, time, zone]) = fields(w, st) else {
+        return;
+    };
     w.set(st.folds, Vec::new());
     if time.is_empty() {
         return match parse_value(&date) {
@@ -344,7 +415,9 @@ fn apply(w: &mut World, st: &Rc<State>) {
 }
 
 fn show_zone(w: &mut World, st: &Rc<State>) {
-    let Some([_, _, zone]) = fields(w, st) else { return };
+    let Some([_, _, zone]) = fields(w, st) else {
+        return;
+    };
     let z = zones();
     if !z.known(&zone) {
         return say(w, st, "Enter a valid IANA timezone");
@@ -365,21 +438,46 @@ fn show_zone(w: &mut World, st: &Rc<State>) {
 
 /// The editor's rows, built in the popup's item.
 fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
-    let frame = w.node(root, lince_content::rows::NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(5.0).scroll_y(), look::floating_visual());
+    let frame = w.node(
+        root,
+        lince_content::rows::NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(10.0)
+            .gap(5.0)
+            .scroll_y(),
+        look::floating_visual(),
+    );
     look::block_input(w, frame);
     look::label(w, frame, 16.0, INK, "Scheduled time");
     let init = st.initial.borrow().clone();
     let mut nodes = [lince_content::rows::NIL; 3];
-    for (k, name) in ["Date (YYYY-MM-DD)", "Time (HH:MM, optional seconds; blank for all day)", "IANA timezone"].iter().enumerate() {
+    for (k, name) in [
+        "Date (YYYY-MM-DD)",
+        "Time (HH:MM, optional seconds; blank for all day)",
+        "IANA timezone",
+    ]
+    .iter()
+    .enumerate()
+    {
         look::label(w, frame, SMALL, MUTED, name);
-        nodes[k] = look::input(w, frame, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), name, &init[k], MAX_TIME_BYTES);
+        nodes[k] = look::input(
+            w,
+            frame,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+            name,
+            &init[k],
+            MAX_TIME_BYTES,
+        );
     }
     st.fields.set(Some(nodes));
     let s = st.clone();
-    look::button(w, frame, "Show saved time in this zone", move |w| show_zone(w, &s));
+    look::button(w, frame, "Show saved time in this zone", move |w| {
+        show_zone(w, &s)
+    });
     let status = st.status;
     look::status(w, frame, "Scheduled time status", move |w| w.get(status));
-    // The two instants of a time that occurs twice.
     let folds = look::column(w, frame, 4.0);
     let s = st.clone();
     w.effect(move |w| {
@@ -401,10 +499,11 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         apply(w, &s);
     });
     let s = st.clone();
-    look::button(w, row, look::tr(look::Tr::Clear), move |w| save(w, &s, String::new()));
+    look::button(w, row, look::tr(look::Tr::Clear), move |w| {
+        save(w, &s, String::new())
+    });
     let s = st.clone();
     look::button(w, row, look::tr(look::Tr::Close), move |w| close(w, &s));
-    // Escape from any control of the editor closes it and gives its button the keyboard (SE21).
     let s = st.clone();
     popup::escape_closes(
         w,
@@ -430,9 +529,18 @@ mod tests {
         assert_eq!(parse_time("09:30"), Some("09:30:00".into()));
         assert_eq!(parse_time("23:59:59.5"), Some("23:59:59.5".into()));
         assert_eq!(parse_time("24:00"), None);
-        assert_eq!(parse_value("2026-10-08"), Ok(TimeValue::Date("2026-10-08".into())));
-        assert_eq!(parse_value("2026-13-08").unwrap_err(), "Use an exact YYYY-MM-DD date");
-        assert!(matches!(parse_value("2026-10-08T12:30:00+02:00"), Ok(TimeValue::Instant(_))));
+        assert_eq!(
+            parse_value("2026-10-08"),
+            Ok(TimeValue::Date("2026-10-08".into()))
+        );
+        assert_eq!(
+            parse_value("2026-13-08").unwrap_err(),
+            "Use an exact YYYY-MM-DD date"
+        );
+        assert!(matches!(
+            parse_value("2026-10-08T12:30:00+02:00"),
+            Ok(TimeValue::Instant(_))
+        ));
         assert_eq!(parse_instant("1970-01-01T00:00:01Z"), Some((1000, 0)));
         assert_eq!(parse_instant("1970-01-01T02:00:00+02:00"), Some((0, 120)));
         for d in [0i64, 1, -1, 19_000, 2_932_896] {
@@ -440,8 +548,18 @@ mod tests {
             assert_eq!(days_from_civil(y, m, dd), d);
         }
         let z = UtcOnly;
-        assert_eq!(z.civil_instants("2026-10-08", "12:30", "UTC"), Ok(vec!["2026-10-08T12:30:00+00:00".into()]));
-        assert_eq!(z.civil_instants("2026-10-08", "12:30", "Mars/Olympus").unwrap_err(), "Unknown IANA timezone");
-        assert_eq!(z.in_zone("2026-10-08T14:30:00+02:00", "UTC"), Some(("2026-10-08".into(), "12:30:00".into())));
+        assert_eq!(
+            z.civil_instants("2026-10-08", "12:30", "UTC"),
+            Ok(vec!["2026-10-08T12:30:00+00:00".into()])
+        );
+        assert_eq!(
+            z.civil_instants("2026-10-08", "12:30", "Mars/Olympus")
+                .unwrap_err(),
+            "Unknown IANA timezone"
+        );
+        assert_eq!(
+            z.in_zone("2026-10-08T14:30:00+02:00", "UTC"),
+            Some(("2026-10-08".into(), "12:30:00".into()))
+        );
     }
 }

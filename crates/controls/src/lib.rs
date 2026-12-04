@@ -30,7 +30,7 @@ pub mod slider;
 pub mod theme;
 
 pub use colour::colour_picker;
-pub use dropdown::{dropdown, select, DropdownDef};
-pub use question::{question_form, Form, Schema};
-pub use schedule::{schedule_button, set_zones, Target as ScheduleTarget, Zones};
-pub use slider::{slider, SliderDef};
+pub use dropdown::{DropdownDef, dropdown, select};
+pub use question::{Form, Schema, question_form};
+pub use schedule::{Target as ScheduleTarget, Zones, schedule_button, set_zones};
+pub use slider::{SliderDef, slider};

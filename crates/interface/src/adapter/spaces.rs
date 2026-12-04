@@ -2,9 +2,9 @@
 //! saves. A preview uses exactly the same policy evaluator, entirely in memory.
 mod configuration;
 pub(in crate::adapter) mod drawing;
-pub(in crate::adapter) mod simulation;
 pub(crate) mod map;
 pub(crate) mod shader;
+pub(in crate::adapter) mod simulation;
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::Reply;

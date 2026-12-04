@@ -44,7 +44,11 @@ pub enum AudioEvent {
     /// until an output works (the next time one is needed, or chosen).
     OutputFailed(String),
     /// A microphone opened for its first consumer.
-    InputOpened { device: Option<String>, name: String, rate: u32 },
+    InputOpened {
+        device: Option<String>,
+        name: String,
+        rate: u32,
+    },
     /// Its last consumer went.
     InputClosed { device: Option<String> },
     /// It could not open, or stopped: its consumers see the same text.
@@ -112,7 +116,11 @@ impl TapCtl {
             peak: AtomicU32::new(0),
             wake,
             notify_at: AtomicUsize::new(1),
-            seconds: if seconds.is_finite() { seconds.clamp(0.05, 30.0) } else { 2.0 },
+            seconds: if seconds.is_finite() {
+                seconds.clamp(0.05, 30.0)
+            } else {
+                2.0
+            },
         })
     }
 
@@ -156,7 +164,10 @@ pub struct Listener {
 
 impl std::fmt::Debug for Listener {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Listener").field("state", &self.state()).field("lost", &self.lost()).finish_non_exhaustive()
+        f.debug_struct("Listener")
+            .field("state", &self.state())
+            .field("lost", &self.lost())
+            .finish_non_exhaustive()
     }
 }
 
@@ -233,7 +244,9 @@ pub struct Take {
 
 impl std::fmt::Debug for Take {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Take").field("seconds", &self.seconds()).finish_non_exhaustive()
+        f.debug_struct("Take")
+            .field("seconds", &self.seconds())
+            .finish_non_exhaustive()
     }
 }
 
@@ -241,13 +254,19 @@ impl Take {
     /// Ends the take and keeps it: [`TakeEvent::Done`] follows with the recording.
     pub fn finish(mut self) {
         self.over = true;
-        self.queue.send(Command::Finish { id: self.id, keep: true });
+        self.queue.send(Command::Finish {
+            id: self.id,
+            keep: true,
+        });
     }
 
     /// Ends the take and drops what was recorded; no event follows.
     pub fn cancel(mut self) {
         self.over = true;
-        self.queue.send(Command::Finish { id: self.id, keep: false });
+        self.queue.send(Command::Finish {
+            id: self.id,
+            keep: false,
+        });
     }
 
     /// Seconds recorded so far.
@@ -267,7 +286,10 @@ impl Take {
 impl Drop for Take {
     fn drop(&mut self) {
         if !self.over {
-            self.queue.send(Command::Finish { id: self.id, keep: false });
+            self.queue.send(Command::Finish {
+                id: self.id,
+                keep: false,
+            });
         }
     }
 }
@@ -275,9 +297,22 @@ impl Drop for Take {
 enum Command {
     SetOutput(Option<String>),
     List(Box<dyn FnOnce(Devices) + Send>),
-    Listen { device: Option<String>, ctl: Arc<TapCtl> },
-    Record { id: u64, device: Option<String>, max_seconds: u32, ctl: Arc<TapCtl>, shared: Arc<TakeShared>, events: TakeEvents },
-    Finish { id: u64, keep: bool },
+    Listen {
+        device: Option<String>,
+        ctl: Arc<TapCtl>,
+    },
+    Record {
+        id: u64,
+        device: Option<String>,
+        max_seconds: u32,
+        ctl: Arc<TapCtl>,
+        shared: Arc<TakeShared>,
+        events: TakeEvents,
+    },
+    Finish {
+        id: u64,
+        keep: bool,
+    },
     /// Something the thread should look at (a consumer closed).
     Look,
     Settle(mpsc::Sender<()>),
@@ -310,7 +345,9 @@ pub struct Audio {
 
 impl std::fmt::Debug for Audio {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Audio").field("mixer", &self.mixer).finish_non_exhaustive()
+        f.debug_struct("Audio")
+            .field("mixer", &self.mixer)
+            .finish_non_exhaustive()
     }
 }
 
@@ -322,32 +359,40 @@ impl Audio {
         let signal = Signal::new(wake);
         let (mixer, renderer) = Mixer::new();
         mixer.bind(signal.clone());
-        let queue = Queue { commands: Arc::default(), signal: signal.clone() };
+        let queue = Queue {
+            commands: Arc::default(),
+            signal: signal.clone(),
+        };
         let (service_mixer, service_queue) = (mixer.clone(), queue.clone());
-        // A test's virtual clock follows onto the threads it starts.
         let clock = lince_wire::time::test_clock::current();
-        let thread = std::thread::Builder::new().name("av-audio".into()).spawn(move || {
-            lince_wire::time::test_clock::install(clock);
-            // Open streams stay on this thread, so the service is made here.
-            let service = Service {
-                backend,
-                fallback: Null::paced(),
-                events,
-                mixer: service_mixer,
-                renderer: Arc::new(Mutex::new(renderer)),
-                signal,
-                queue: service_queue,
-                out: None,
-                out_name: None,
-                out_failed: Arc::default(),
-                idle_since: None,
-                inputs: Vec::new(),
-                takes: Vec::new(),
-                settling: Vec::new(),
-            };
-            service.run();
-        })?;
-        Ok(Audio { mixer, queue, next_take: AtomicU64::new(1), thread: Some(thread) })
+        let thread = std::thread::Builder::new()
+            .name("av-audio".into())
+            .spawn(move || {
+                lince_wire::time::test_clock::install(clock);
+                let service = Service {
+                    backend,
+                    fallback: Null::paced(),
+                    events,
+                    mixer: service_mixer,
+                    renderer: Arc::new(Mutex::new(renderer)),
+                    signal,
+                    queue: service_queue,
+                    out: None,
+                    out_name: None,
+                    out_failed: Arc::default(),
+                    idle_since: None,
+                    inputs: Vec::new(),
+                    takes: Vec::new(),
+                    settling: Vec::new(),
+                };
+                service.run();
+            })?;
+        Ok(Audio {
+            mixer,
+            queue,
+            next_take: AtomicU64::new(1),
+            thread: Some(thread),
+        })
     }
 
     /// The mixer: voices for sources, clips for cues ([`Mixer::voice`], [`Mixer::play`]).
@@ -370,20 +415,51 @@ impl Audio {
     /// microphone opens on the audio thread, for its first consumer only. `seconds`: how much
     /// sound the consumer's ring holds before the oldest is dropped unread. `wake` fires when
     /// sound can be read ([`Listener::notify_at`]) and when the microphone fails.
-    pub fn listen(&self, device: Option<String>, seconds: f32, wake: Option<Arc<Wake>>) -> Listener {
+    pub fn listen(
+        &self,
+        device: Option<String>,
+        seconds: f32,
+        wake: Option<Arc<Wake>>,
+    ) -> Listener {
         let ctl = TapCtl::new(wake.map_or(TapWake::None, TapWake::Wake), seconds);
-        self.queue.send(Command::Listen { device, ctl: ctl.clone() });
-        Listener { ctl, ring: None, queue: self.queue.clone() }
+        self.queue.send(Command::Listen {
+            device,
+            ctl: ctl.clone(),
+        });
+        Listener {
+            ctl,
+            ring: None,
+            queue: self.queue.clone(),
+        }
     }
 
     /// Records from microphone `device` (`None`: the system's default) for at most `max_seconds`
     /// (held to [`MAX_TAKE_SECONDS`]). Returns at once; `events` hears how it goes.
     pub fn record(&self, device: Option<String>, max_seconds: u32, events: TakeEvents) -> Take {
         let id = self.next_take.fetch_add(1, Ordering::Relaxed);
-        let ctl = TapCtl::new(TapWake::Signal(self.queue.signal.clone()), TAKE_RING_SECONDS);
-        let shared = Arc::new(TakeShared { samples: AtomicU64::new(0), rate: AtomicU32::new(0) });
-        self.queue.send(Command::Record { id, device, max_seconds: max_seconds.clamp(1, MAX_TAKE_SECONDS), ctl: ctl.clone(), shared: shared.clone(), events });
-        Take { id, ctl, shared, queue: self.queue.clone(), over: false }
+        let ctl = TapCtl::new(
+            TapWake::Signal(self.queue.signal.clone()),
+            TAKE_RING_SECONDS,
+        );
+        let shared = Arc::new(TakeShared {
+            samples: AtomicU64::new(0),
+            rate: AtomicU32::new(0),
+        });
+        self.queue.send(Command::Record {
+            id,
+            device,
+            max_seconds: max_seconds.clamp(1, MAX_TAKE_SECONDS),
+            ctl: ctl.clone(),
+            shared: shared.clone(),
+            events,
+        });
+        Take {
+            id,
+            ctl,
+            shared,
+            queue: self.queue.clone(),
+            over: false,
+        }
     }
 
     /// Waits until the audio thread has done everything asked of it before this call and
@@ -453,7 +529,9 @@ impl TakeState {
                 chunk.commit_all();
             }
         }
-        self.shared.samples.store(self.samples.len() as u64, Ordering::Relaxed);
+        self.shared
+            .samples
+            .store(self.samples.len() as u64, Ordering::Relaxed);
         self.samples.len() >= limit
     }
 
@@ -470,11 +548,19 @@ impl TakeState {
         let empty = self.samples.is_empty() || rate == 0;
         if !empty {
             let samples = std::mem::take(&mut self.samples);
-            (self.events)(TakeEvent::Done { clip: Clip { samples: Arc::from(samples), rate }, full });
+            (self.events)(TakeEvent::Done {
+                clip: Clip {
+                    samples: Arc::from(samples),
+                    rate,
+                },
+                full,
+            });
         }
         match error {
             Some(why) => (self.events)(TakeEvent::Failed(why)),
-            None if empty => (self.events)(TakeEvent::Failed("No microphone samples were captured".into())),
+            None if empty => (self.events)(TakeEvent::Failed(
+                "No microphone samples were captured".into(),
+            )),
             None => {}
         }
     }
@@ -517,7 +603,10 @@ impl Service {
             }
             let timeout = self.deadline().map(|d| {
                 let left = d.saturating_sub(now_ns());
-                rustix::time::Timespec { tv_sec: (left / 1_000_000_000) as i64, tv_nsec: (left % 1_000_000_000) as i64 }
+                rustix::time::Timespec {
+                    tv_sec: (left / 1_000_000_000) as i64,
+                    tv_nsec: (left % 1_000_000_000) as i64,
+                }
             });
             match wake.fd() {
                 Some(fd) => {
@@ -528,7 +617,6 @@ impl Service {
             wake.disarm();
             wake.drain();
         }
-        // Devices close on this thread, before it ends.
         self.out = None;
         self.inputs.clear();
     }
@@ -553,8 +641,6 @@ impl Service {
 
     fn render_fn(&self) -> RenderFn {
         let renderer = self.renderer.clone();
-        // Only one stream calls it at a time and this thread takes the lock only while none
-        // does, so the device's thread never waits here.
         Box::new(move |out, sounds_at| match renderer.try_lock() {
             Ok(mut renderer) => renderer.render(out, sounds_at),
             Err(_) => out.fill(0.0),
@@ -562,15 +648,26 @@ impl Service {
     }
 
     fn open_output(&mut self) {
-        let (render, failed) = (self.render_fn(), Self::fail_fn(&self.out_failed, &self.signal));
-        match self.backend.open_output(self.out_name.as_deref(), render, failed) {
+        let (render, failed) = (
+            self.render_fn(),
+            Self::fail_fn(&self.out_failed, &self.signal),
+        );
+        match self
+            .backend
+            .open_output(self.out_name.as_deref(), render, failed)
+        {
             Ok(stream) => {
-                (self.events)(AudioEvent::OutputOpened { name: stream.name().to_owned() });
+                (self.events)(AudioEvent::OutputOpened {
+                    name: stream.name().to_owned(),
+                });
                 self.out = Some(stream);
             }
             Err(e) => {
                 (self.events)(AudioEvent::OutputFailed(e.to_string()));
-                self.out = self.fallback.open_output(None, self.render_fn(), Box::new(|_| {})).ok();
+                self.out = self
+                    .fallback
+                    .open_output(None, self.render_fn(), Box::new(|_| {}))
+                    .ok();
             }
         }
     }
@@ -578,7 +675,12 @@ impl Service {
     /// One turn: `false` when the service closes.
     fn turn(&mut self) -> bool {
         loop {
-            let command = self.queue.commands.lock().ok().and_then(|mut c| c.pop_front());
+            let command = self
+                .queue
+                .commands
+                .lock()
+                .ok()
+                .and_then(|mut c| c.pop_front());
             let Some(command) = command else {
                 break;
             };
@@ -589,7 +691,6 @@ impl Service {
                 Command::SetOutput(name) => {
                     if name != self.out_name {
                         self.out_name = name;
-                        // An open output moves: it is opened again below if sound still needs it.
                         if self.out.take().is_some() {
                             (self.events)(AudioEvent::OutputClosed);
                         }
@@ -601,9 +702,25 @@ impl Service {
                     reply(Devices { outputs, inputs });
                 }
                 Command::Listen { device, ctl } => self.attach(device, ctl),
-                Command::Record { id, device, max_seconds, ctl, shared, events } => {
+                Command::Record {
+                    id,
+                    device,
+                    max_seconds,
+                    ctl,
+                    shared,
+                    events,
+                } => {
                     self.attach(device, ctl.clone());
-                    self.takes.push(TakeState { id, ctl, shared, events, ring: None, samples: Vec::new(), max_seconds, started: false });
+                    self.takes.push(TakeState {
+                        id,
+                        ctl,
+                        shared,
+                        events,
+                        ring: None,
+                        samples: Vec::new(),
+                        max_seconds,
+                        started: false,
+                    });
                 }
                 Command::Finish { id, keep } => {
                     if let Some(at) = self.takes.iter().position(|t| t.id == id) {
@@ -625,7 +742,9 @@ impl Service {
         if let Some(why) = failed
             && self.out.take().is_some()
         {
-            (self.events)(AudioEvent::OutputFailed(AudioError::Device(why).to_string()));
+            (self.events)(AudioEvent::OutputFailed(
+                AudioError::Device(why).to_string(),
+            ));
         }
         if self.mixer.wanted() {
             self.idle_since = None;
@@ -642,7 +761,6 @@ impl Service {
                 Some(_) => {}
             }
         }
-        // Voices that are over: with no stream running, nothing else lets them go.
         if self.out.is_none()
             && let Ok(mut renderer) = self.renderer.lock()
         {
@@ -661,11 +779,27 @@ impl Service {
                 let (gone, collected) = rtrb::RingBuffer::new(MAX_TAPS * 2);
                 let failed: Arc<Mutex<Option<String>>> = Arc::default();
                 let capture = capture_fn(added, gone, self.signal.clone());
-                match self.backend.open_input(device.as_deref(), capture, Self::fail_fn(&failed, &self.signal)) {
+                match self.backend.open_input(
+                    device.as_deref(),
+                    capture,
+                    Self::fail_fn(&failed, &self.signal),
+                ) {
                     Ok(stream) => {
                         let rate = stream.rate();
-                        (self.events)(AudioEvent::InputOpened { device: device.clone(), name: stream.name().to_owned(), rate });
-                        self.inputs.push(Acquisition { device, _stream: stream, rate, add, gone: collected, failed, consumers: Vec::new() });
+                        (self.events)(AudioEvent::InputOpened {
+                            device: device.clone(),
+                            name: stream.name().to_owned(),
+                            rate,
+                        });
+                        self.inputs.push(Acquisition {
+                            device,
+                            _stream: stream,
+                            rate,
+                            add,
+                            gone: collected,
+                            failed,
+                            consumers: Vec::new(),
+                        });
                         self.inputs.len() - 1
                     }
                     Err(e) => {
@@ -683,11 +817,17 @@ impl Service {
         if let Ok(mut ring) = ctl.ring.lock() {
             *ring = Some(rx);
         }
-        // A take's ring is emptied when it is half full.
         if matches!(ctl.wake, TapWake::Signal(_)) {
             ctl.notify_at.store(samples / 2, Ordering::Relaxed);
         }
-        if acquisition.add.push(Tap { tx, ctl: ctl.clone() }).is_err() {
+        if acquisition
+            .add
+            .push(Tap {
+                tx,
+                ctl: ctl.clone(),
+            })
+            .is_err()
+        {
             ctl.fail("Too many listeners on this microphone");
             return;
         }
@@ -696,7 +836,6 @@ impl Service {
     }
 
     fn input(&mut self) {
-        // Takes: what arrived, and the ones that are full or whose microphone failed.
         let mut at = 0;
         while at < self.takes.len() {
             let full = self.takes[at].gather();
@@ -707,7 +846,6 @@ impl Service {
                 at += 1;
             }
         }
-        // Microphones: one that stopped fails its consumers; one with none left closes.
         let mut at = 0;
         while at < self.inputs.len() {
             let acquisition = &mut self.inputs[at];
@@ -720,11 +858,12 @@ impl Service {
                 }
                 let device = self.inputs.swap_remove(at).device;
                 (self.events)(AudioEvent::InputFailed { device, why });
-                // Its takes end with what they had.
                 self.signal.raise();
                 continue;
             }
-            acquisition.consumers.retain(|c| !c.closed.load(Ordering::Acquire));
+            acquisition
+                .consumers
+                .retain(|c| !c.closed.load(Ordering::Acquire));
             if acquisition.consumers.is_empty() {
                 let device = self.inputs.swap_remove(at).device;
                 (self.events)(AudioEvent::InputClosed { device });
@@ -737,7 +876,11 @@ impl Service {
 
 /// The function a microphone's stream calls with what it captured: every consumer's ring gets
 /// it. No lock, no allocation.
-fn capture_fn(mut added: rtrb::Consumer<Tap>, mut gone: rtrb::Producer<Tap>, signal: Arc<Signal>) -> CaptureFn {
+fn capture_fn(
+    mut added: rtrb::Consumer<Tap>,
+    mut gone: rtrb::Producer<Tap>,
+    signal: Arc<Signal>,
+) -> CaptureFn {
     let mut taps: Vec<Tap> = Vec::with_capacity(MAX_TAPS);
     Box::new(move |mono| {
         while taps.len() < MAX_TAPS {
@@ -746,14 +889,16 @@ fn capture_fn(mut added: rtrb::Consumer<Tap>, mut gone: rtrb::Producer<Tap>, sig
                 Err(_) => break,
             }
         }
-        let peak = mono.iter().fold(0.0f32, |peak, s| peak.max(s.abs())).min(1.0);
+        let peak = mono
+            .iter()
+            .fold(0.0f32, |peak, s| peak.max(s.abs()))
+            .min(1.0);
         let mut at = 0;
         while at < taps.len() {
             if taps[at].ctl.closed.load(Ordering::Acquire) {
                 if gone.is_full() {
                     at += 1;
                 } else {
-                    // Room was checked and this is the ring's only producer.
                     let _ = gone.push(taps.swap_remove(at));
                     signal.raise();
                 }
@@ -791,7 +936,11 @@ mod tests {
         let (null, pump) = Null::manual(input_rate);
         let events = Arc::new(Mutex::new(Vec::new()));
         let sink = events.clone();
-        let audio = Audio::start(Box::new(null), Box::new(move |e| sink.lock().expect("events").push(e))).expect("an audio thread");
+        let audio = Audio::start(
+            Box::new(null),
+            Box::new(move |e| sink.lock().expect("events").push(e)),
+        )
+        .expect("an audio thread");
         (audio, pump, events)
     }
 
@@ -805,17 +954,43 @@ mod tests {
         lince_wire::time::test_clock::install(Some(clock.clone()));
         let (audio, pump, events) = service(RATE);
         assert!(audio.settle(WAIT));
-        assert_eq!((pump.outputs(), taken(&events)), (0, Vec::new()), "at rest no device is open");
+        assert_eq!(
+            (pump.outputs(), taken(&events)),
+            (0, Vec::new()),
+            "at rest no device is open"
+        );
         let ended = Arc::new(Mutex::new(None));
         let sink = ended.clone();
-        audio.mixer().play(Clip { samples: Arc::from(vec![0.5; NULL_PERIOD_FRAMES]), rate: RATE }, 1.0, Some(Box::new(move |whole| *sink.lock().expect("lock") = Some(whole)))).expect("room");
+        audio
+            .mixer()
+            .play(
+                Clip {
+                    samples: Arc::from(vec![0.5; NULL_PERIOD_FRAMES]),
+                    rate: RATE,
+                },
+                1.0,
+                Some(Box::new(move |whole| {
+                    *sink.lock().expect("lock") = Some(whole)
+                })),
+            )
+            .expect("room");
         assert!(audio.settle(WAIT));
-        assert_eq!((pump.outputs(), taken(&events)), (1, vec![AudioEvent::OutputOpened { name: "Null device".into() }]));
+        assert_eq!(
+            (pump.outputs(), taken(&events)),
+            (
+                1,
+                vec![AudioEvent::OutputOpened {
+                    name: "Null device".into()
+                }]
+            )
+        );
         let heard = pump.render(NULL_PERIOD_FRAMES);
         assert_eq!(heard, vec![0.5; NULL_PERIOD_FRAMES * CHANNELS]);
-        // The clip is over: its end is told off the callback, and the output stays for now.
         assert!(audio.settle(WAIT));
-        assert_eq!((*ended.lock().expect("lock"), pump.outputs()), (Some(true), 1));
+        assert_eq!(
+            (*ended.lock().expect("lock"), pump.outputs()),
+            (Some(true), 1)
+        );
         clock.advance(OUTPUT_IDLE_NS - 1);
         audio.devices(|_| {});
         assert!(audio.settle(WAIT));
@@ -823,21 +998,46 @@ mod tests {
         clock.advance(1);
         audio.devices(|_| {});
         assert!(audio.settle(WAIT));
-        assert_eq!((pump.outputs(), taken(&events)), (0, vec![AudioEvent::OutputClosed]));
+        assert_eq!(
+            (pump.outputs(), taken(&events)),
+            (0, vec![AudioEvent::OutputClosed])
+        );
         lince_wire::time::test_clock::install(None);
     }
 
     #[test]
     fn an_output_that_stops_is_reported_and_opened_again_while_sound_needs_it() {
         let (audio, pump, events) = service(RATE);
-        let handle = audio.mixer().play(Clip { samples: Arc::from(vec![0.5; RATE as usize]), rate: RATE }, 1.0, None).expect("room");
+        let handle = audio
+            .mixer()
+            .play(
+                Clip {
+                    samples: Arc::from(vec![0.5; RATE as usize]),
+                    rate: RATE,
+                },
+                1.0,
+                None,
+            )
+            .expect("room");
         assert!(audio.settle(WAIT));
         assert_eq!(pump.outputs(), 1);
         taken(&events);
         pump.fail_output("unplugged");
         assert!(audio.settle(WAIT));
-        assert_eq!(taken(&events), vec![AudioEvent::OutputFailed("The audio device stopped: unplugged".into()), AudioEvent::OutputOpened { name: "Null device".into() }]);
-        assert_eq!(pump.outputs(), 1, "the sound goes on through the output opened again");
+        assert_eq!(
+            taken(&events),
+            vec![
+                AudioEvent::OutputFailed("The audio device stopped: unplugged".into()),
+                AudioEvent::OutputOpened {
+                    name: "Null device".into()
+                }
+            ]
+        );
+        assert_eq!(
+            pump.outputs(),
+            1,
+            "the sound goes on through the output opened again"
+        );
         assert_eq!(pump.render(4), vec![0.5; 8]);
         handle.stop();
     }
@@ -849,26 +1049,54 @@ mod tests {
         let mut speech = audio.listen(None, 1.0, Some(wake.clone()));
         let mut call = audio.listen(None, 0.1, None);
         assert!(audio.settle(WAIT));
-        assert_eq!((pump.inputs(), taken(&events)), (1, vec![AudioEvent::InputOpened { device: None, name: "Null device".into(), rate: 16_000 }]), "one acquisition for both");
+        assert_eq!(
+            (pump.inputs(), taken(&events)),
+            (
+                1,
+                vec![AudioEvent::InputOpened {
+                    device: None,
+                    name: "Null device".into(),
+                    rate: 16_000
+                }]
+            ),
+            "one acquisition for both"
+        );
         assert_eq!(speech.state(), ListenerState::Live { rate: 16_000 });
         wake.arm();
         let sound = tone(440.0, 16_000, 0, 1_600);
         pump.capture(&sound);
-        assert_eq!(wake.wakes_sent(), 1, "the listener's thread is woken for what arrived");
+        assert_eq!(
+            wake.wakes_sent(),
+            1,
+            "the listener's thread is woken for what arrived"
+        );
         let mut heard = vec![0.0; 4_000];
         assert_eq!(speech.read(&mut heard), 1_600);
         assert_eq!(&heard[..1_600], &sound[..]);
         assert!((speech.level() - 0.5).abs() < 0.01);
-        // The other consumer's ring holds 0.1 s (1,600 samples): a second buffer it has not
-        // read is dropped for it alone.
         pump.capture(&sound);
-        assert_eq!((call.available(), call.lost(), speech.available(), speech.lost()), (1_600, 1_600, 1_600, 0));
+        assert_eq!(
+            (
+                call.available(),
+                call.lost(),
+                speech.available(),
+                speech.lost()
+            ),
+            (1_600, 1_600, 1_600, 0)
+        );
         drop(speech);
         assert!(audio.settle(WAIT));
-        assert_eq!(pump.inputs(), 1, "the microphone stays for the consumer that is left");
+        assert_eq!(
+            pump.inputs(),
+            1,
+            "the microphone stays for the consumer that is left"
+        );
         drop(call);
         assert!(audio.settle(WAIT));
-        assert_eq!((pump.inputs(), taken(&events)), (0, vec![AudioEvent::InputClosed { device: None }]));
+        assert_eq!(
+            (pump.inputs(), taken(&events)),
+            (0, vec![AudioEvent::InputClosed { device: None }])
+        );
     }
 
     #[test]
@@ -876,22 +1104,31 @@ mod tests {
         let (audio, pump, _events) = service(8_000);
         let heard = Arc::new(Mutex::new(Vec::new()));
         let sink = heard.clone();
-        let take = audio.record(None, 1, Box::new(move |e| sink.lock().expect("lock").push(e)));
+        let take = audio.record(
+            None,
+            1,
+            Box::new(move |e| sink.lock().expect("lock").push(e)),
+        );
         assert!(audio.settle(WAIT));
-        assert_eq!(*heard.lock().expect("lock"), vec![TakeEvent::Started { rate: 8_000 }]);
-        // Three quarters of a second, in pieces as a device gives them.
+        assert_eq!(
+            *heard.lock().expect("lock"),
+            vec![TakeEvent::Started { rate: 8_000 }]
+        );
         for piece in 0..15 {
             pump.capture(&tone(440.0, 8_000, piece * 400, 400));
             assert!(audio.settle(WAIT));
         }
         assert!((take.seconds() - 0.75).abs() < 0.06, "{}", take.seconds());
-        // Half a second more: the take is full at one second and ends by itself.
         for piece in 15..25 {
             pump.capture(&tone(440.0, 8_000, piece * 400, 400));
             assert!(audio.settle(WAIT));
         }
         let events = std::mem::take(&mut *heard.lock().expect("lock"));
-        let [TakeEvent::Started { .. }, TakeEvent::Done { clip, full: true }] = &events[..] else {
+        let [
+            TakeEvent::Started { .. },
+            TakeEvent::Done { clip, full: true },
+        ] = &events[..]
+        else {
             panic!("{events:?}");
         };
         assert_eq!((clip.rate, clip.samples.len()), (8_000, 8_000));
@@ -906,35 +1143,61 @@ mod tests {
         let (audio, pump, _events) = service(8_000);
         let heard = Arc::new(Mutex::new(Vec::new()));
         let sink = heard.clone();
-        let take = audio.record(None, 120, Box::new(move |e| sink.lock().expect("lock").push(e)));
+        let take = audio.record(
+            None,
+            120,
+            Box::new(move |e| sink.lock().expect("lock").push(e)),
+        );
         assert!(audio.settle(WAIT));
         pump.capture(&tone(440.0, 8_000, 0, 800));
         take.finish();
         assert!(audio.settle(WAIT));
         let events = std::mem::take(&mut *heard.lock().expect("lock"));
-        assert!(matches!(&events[..], [TakeEvent::Started { rate: 8_000 }, TakeEvent::Done { clip, full: false }] if clip.samples.len() == 800), "{events:?}");
-        // Cancelled: nothing follows.
+        assert!(
+            matches!(&events[..], [TakeEvent::Started { rate: 8_000 }, TakeEvent::Done { clip, full: false }] if clip.samples.len() == 800),
+            "{events:?}"
+        );
         let sink = heard.clone();
-        let take = audio.record(None, 120, Box::new(move |e| sink.lock().expect("lock").push(e)));
+        let take = audio.record(
+            None,
+            120,
+            Box::new(move |e| sink.lock().expect("lock").push(e)),
+        );
         assert!(audio.settle(WAIT));
         pump.capture(&tone(440.0, 8_000, 0, 800));
         take.cancel();
         assert!(audio.settle(WAIT));
-        assert_eq!(std::mem::take(&mut *heard.lock().expect("lock")), vec![TakeEvent::Started { rate: 8_000 }]);
-        // The microphone stops in the middle of a take: the take ends with what it had.
+        assert_eq!(
+            std::mem::take(&mut *heard.lock().expect("lock")),
+            vec![TakeEvent::Started { rate: 8_000 }]
+        );
         let sink = heard.clone();
-        let _take = audio.record(None, 120, Box::new(move |e| sink.lock().expect("lock").push(e)));
+        let _take = audio.record(
+            None,
+            120,
+            Box::new(move |e| sink.lock().expect("lock").push(e)),
+        );
         assert!(audio.settle(WAIT));
         pump.capture(&tone(440.0, 8_000, 0, 800));
         pump.fail_input("unplugged");
         assert!(audio.settle(WAIT));
         let events = std::mem::take(&mut *heard.lock().expect("lock"));
-        assert!(matches!(&events[..], [TakeEvent::Started { .. }, TakeEvent::Done { clip, full: false }, TakeEvent::Failed(why)] if clip.samples.len() == 800 && why == "Microphone stopped: unplugged"), "{events:?}");
-        // No microphone at all.
-        let none = Audio::start(Box::new(Null::paced()), Box::new(|_| {})).expect("an audio thread");
+        assert!(
+            matches!(&events[..], [TakeEvent::Started { .. }, TakeEvent::Done { clip, full: false }, TakeEvent::Failed(why)] if clip.samples.len() == 800 && why == "Microphone stopped: unplugged"),
+            "{events:?}"
+        );
+        let none =
+            Audio::start(Box::new(Null::paced()), Box::new(|_| {})).expect("an audio thread");
         let sink = heard.clone();
-        let _take = none.record(None, 120, Box::new(move |e| sink.lock().expect("lock").push(e)));
+        let _take = none.record(
+            None,
+            120,
+            Box::new(move |e| sink.lock().expect("lock").push(e)),
+        );
         assert!(none.settle(WAIT));
-        assert_eq!(std::mem::take(&mut *heard.lock().expect("lock")), vec![TakeEvent::Failed("No microphone available".into())]);
+        assert_eq!(
+            std::mem::take(&mut *heard.lock().expect("lock")),
+            vec![TakeEvent::Failed("No microphone available".into())]
+        );
     }
 }

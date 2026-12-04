@@ -7,7 +7,10 @@
 //! can read back to say what a frame would draw. That is what makes the Stage and Content
 //! testable together without a device (DECISIONS.md D-60).
 
-use crate::gpu::{BlockGrant, FrameFence, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet, SceneBindings};
+use crate::gpu::{
+    BlockGrant, FrameFence, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet,
+    SceneBindings,
+};
 use crate::scene::table::VecSink;
 use crate::scene::types::{BLOCK_PRIMS, MAX_BLOCKS, Prim};
 use lince_wire::{PlainBlock, PlainTable};
@@ -97,7 +100,10 @@ impl Gfx {
         };
         match fence {
             FrameFence::SyncFile(fd) if v.frames.fence_deadlines() => {
-                let _ = crate::gpu::syncobj::set_fence_deadline(std::os::fd::AsFd::as_fd(fd), deadline_ns);
+                let _ = crate::gpu::syncobj::set_fence_deadline(
+                    std::os::fd::AsFd::as_fd(fd),
+                    deadline_ns,
+                );
             }
             FrameFence::Timeline => v.frames.fence_deadline(serial, deadline_ns),
             _ => {}
@@ -147,7 +153,10 @@ impl Gfx {
     pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
         match self {
             Gfx::Vulkan(v) => v.frames.complete(serial, slot),
-            Gfx::Null(_) => FrameTimes { serial, ..Default::default() },
+            Gfx::Null(_) => FrameTimes {
+                serial,
+                ..Default::default()
+            },
         }
     }
 
@@ -180,8 +189,14 @@ impl Gfx {
     /// range lies outside it.
     pub fn read_prims(&self, block: u16, first: u32, out: &mut [Prim]) -> bool {
         match self {
-            Gfx::Vulkan(v) => v.bindings.block(block).is_some_and(|b| b.read(first, out).is_ok()),
-            Gfx::Null(n) => n.blocks.get(block as usize).is_some_and(|b| b.read(first, out).is_ok()),
+            Gfx::Vulkan(v) => v
+                .bindings
+                .block(block)
+                .is_some_and(|b| b.read(first, out).is_ok()),
+            Gfx::Null(n) => n
+                .blocks
+                .get(block as usize)
+                .is_some_and(|b| b.read(first, out).is_ok()),
         }
     }
 
@@ -210,18 +225,32 @@ impl Gfx {
             Gfx::Vulkan(v) => v.bindings.textures.dmabuf_formats(),
             Gfx::Null(_) => {
                 use crate::surfaces::drm_format as f;
-                crate::surfaces::DmabufFormats { main_device: 0, formats: [f::ARGB8888, f::XRGB8888].into_iter().map(|c| (c, vec![f::MOD_LINEAR])).collect() }
+                crate::surfaces::DmabufFormats {
+                    main_device: 0,
+                    formats: [f::ARGB8888, f::XRGB8888]
+                        .into_iter()
+                        .map(|c| (c, vec![f::MOD_LINEAR]))
+                        .collect(),
+                }
             }
         }
     }
 
     /// Imports a program's dmabuf; its texture index.
-    pub fn import_dmabuf(&mut self, desc: &crate::surfaces::DmabufDesc) -> Result<u32, crate::surfaces::ImportError> {
+    pub fn import_dmabuf(
+        &mut self,
+        desc: &crate::surfaces::DmabufDesc,
+    ) -> Result<u32, crate::surfaces::ImportError> {
         match self {
             Gfx::Vulkan(v) => v.bindings.textures.import_dmabuf(desc),
             Gfx::Null(n) => {
-                if crate::surfaces::drm_format::info(desc.fourcc).is_none() || desc.planes.is_empty() {
-                    return Err(crate::surfaces::ImportError::Unsupported { fourcc: desc.fourcc, modifier: desc.modifier });
+                if crate::surfaces::drm_format::info(desc.fourcc).is_none()
+                    || desc.planes.is_empty()
+                {
+                    return Err(crate::surfaces::ImportError::Unsupported {
+                        fourcc: desc.fourcc,
+                        modifier: desc.modifier,
+                    });
                 }
                 n.next_tex += 1;
                 Ok(n.next_tex)
@@ -267,7 +296,13 @@ impl Gfx {
     /// Host memory for a shared-memory window's rows.
     pub fn upload_mem(&self, len: usize) -> GpuResult<super::windows::UploadMem> {
         match self {
-            Gfx::Vulkan(v) => Ok(super::windows::UploadMem::Gpu(crate::gpu::UploadBuffer::new(&v.gpu, len, crate::gpu::ledger::Owner::WindowUploads)?)),
+            Gfx::Vulkan(v) => Ok(super::windows::UploadMem::Gpu(
+                crate::gpu::UploadBuffer::new(
+                    &v.gpu,
+                    len,
+                    crate::gpu::ledger::Owner::WindowUploads,
+                )?,
+            )),
             Gfx::Null(_) => Ok(super::windows::UploadMem::Plain(vec![0; len])),
         }
     }

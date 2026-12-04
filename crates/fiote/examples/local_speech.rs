@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn memory, fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::panic_in_result_fn] Return the existing error type for recoverable failure.
-//   Sites 23.
-// - [Clippy: clippy::missing_assert_message] assert without any message. Sites 113.
 
 use std::{
     path::PathBuf,

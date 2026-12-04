@@ -27,7 +27,11 @@ fn xwayland_dir() -> Option<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir("/nix/store")
         .ok()?
         .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_str().is_some_and(|n| n.contains("-xwayland-") && !n.ends_with(".drv")))
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.contains("-xwayland-") && !n.ends_with(".drv"))
+        })
         .map(|e| e.path().join("bin"))
         .filter(|b| b.join("Xwayland").is_file())
         .collect();
@@ -37,7 +41,11 @@ fn xwayland_dir() -> Option<PathBuf> {
 
 /// Plays the Stage: every commit is shown at once (frame callbacks done, the replaced buffer
 /// released), so Xwayland keeps drawing.
-fn present_all(h: &mut Harness, seen: &mut usize, shown: &mut std::collections::HashMap<SurfaceId, BufferId>) {
+fn present_all(
+    h: &mut Harness,
+    seen: &mut usize,
+    shown: &mut std::collections::HashMap<SurfaceId, BufferId>,
+) {
     let mut done = Vec::new();
     for e in &h.events[*seen..] {
         if let Event::Commit(c) = e {
@@ -70,7 +78,11 @@ fn pump_until(h: &mut Harness, what: &str, mut done: impl FnMut(&[Event]) -> boo
     let start = Instant::now();
     let (mut seen, mut shown) = (0, std::collections::HashMap::new());
     while !done(&h.events) {
-        assert!(start.elapsed() < Duration::from_secs(20), "timed out waiting for {what}; events: {:#?}", h.events);
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "timed out waiting for {what}; events: {:#?}",
+            h.events
+        );
         std::thread::sleep(Duration::from_millis(2));
         h.pump();
         present_all(h, &mut seen, &mut shown);
@@ -79,7 +91,12 @@ fn pump_until(h: &mut Harness, what: &str, mut done: impl FnMut(&[Event]) -> boo
 
 fn x11_buffer_size(events: &[Event], surface: SurfaceId) -> Option<[i32; 2]> {
     events.iter().rev().find_map(|e| match e {
-        Event::Commit(c) => c.surfaces.iter().rev().find(|s| s.surface == surface && matches!(s.buffer, BufferUpdate::New(_))).map(|s| s.buffer_size),
+        Event::Commit(c) => c
+            .surfaces
+            .iter()
+            .rev()
+            .find(|s| s.surface == surface && matches!(s.buffer, BufferUpdate::New(_)))
+            .map(|s| s.buffer_size),
         _ => None,
     })
 }
@@ -93,10 +110,15 @@ fn x11_window_is_an_ordinary_window() {
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
     let xclient = h.comp.xwayland_client().expect("Xwayland is a client");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
-    assert!(h.events.iter().any(|e| matches!(e, Event::XwaylandReady { display: d } if *d == display)));
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
+    assert!(
+        h.events
+            .iter()
+            .any(|e| matches!(e, Event::XwaylandReady { display: d } if *d == display))
+    );
 
-    // An X11 program in its own thread: one window, a title, a class; it reports configures.
     let (tx, rx) = mpsc::channel::<(u16, u16)>();
     let program = std::thread::spawn(move || {
         let (conn, screen) = x11rb::connect(Some(&format!(":{display}"))).expect("X11 connect");
@@ -105,16 +127,38 @@ fn x11_window_is_an_ordinary_window() {
         let aux = xproto::CreateWindowAux::new()
             .background_pixel(0x00ff_8040)
             .event_mask(xproto::EventMask::STRUCTURE_NOTIFY | xproto::EventMask::EXPOSURE);
-        conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, root, 0, 0, 160, 120, 0, xproto::WindowClass::INPUT_OUTPUT, 0, &aux)
-            .expect("create window");
-        conn.change_property8(xproto::PropMode::REPLACE, win, xproto::AtomEnum::WM_NAME, xproto::AtomEnum::STRING, b"x11 window")
-            .expect("title");
-        conn.change_property8(xproto::PropMode::REPLACE, win, xproto::AtomEnum::WM_CLASS, xproto::AtomEnum::STRING, b"xprog\0XProg\0")
-            .expect("class");
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            win,
+            root,
+            0,
+            0,
+            160,
+            120,
+            0,
+            xproto::WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .expect("create window");
+        conn.change_property8(
+            xproto::PropMode::REPLACE,
+            win,
+            xproto::AtomEnum::WM_NAME,
+            xproto::AtomEnum::STRING,
+            b"x11 window",
+        )
+        .expect("title");
+        conn.change_property8(
+            xproto::PropMode::REPLACE,
+            win,
+            xproto::AtomEnum::WM_CLASS,
+            xproto::AtomEnum::STRING,
+            b"xprog\0XProg\0",
+        )
+        .expect("class");
         conn.map_window(win).expect("map");
         conn.flush().expect("flush");
-        // Report every size the window is given, until the window manager destroys the window
-        // (this program has no WM_DELETE_WINDOW, so closing destroys it).
         while let Ok(ev) = conn.wait_for_event() {
             match ev {
                 x11rb::protocol::Event::ConfigureNotify(c) if c.window == win => {
@@ -127,11 +171,18 @@ fn x11_window_is_an_ordinary_window() {
         false
     });
 
-    // The same events as a Wayland toplevel: created, needs a configure (title and class), mapped,
-    // and a commit whose buffer is ordinary shared memory.
     pump_until(&mut h, "the X11 window", |ev| {
-        ev.iter().any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
-            && ev.iter().any(|e| matches!(e, Event::Mapped { role: Role::Toplevel, .. }))
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+            && ev.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Mapped {
+                        role: Role::Toplevel,
+                        ..
+                    }
+                )
+            })
     });
     let surface = h
         .events
@@ -144,23 +195,43 @@ fn x11_window_is_an_ordinary_window() {
     assert!(h.comp.is_x11(surface));
     assert!(h.events.iter().any(|e| matches!(e, Event::ToplevelNeedsConfigure { surface: s, title: Some(t), app_id: Some(a), .. }
         if *s == surface && t == "x11 window" && a == "XProg")));
-    assert!(h.events.iter().any(|e| matches!(e, Event::Mapped { surface: s, role: Role::Toplevel } if *s == surface)));
+    assert!(
+        h.events.iter().any(
+            |e| matches!(e, Event::Mapped { surface: s, role: Role::Toplevel } if *s == surface)
+        )
+    );
     let first = h.events.iter().find_map(|e| match e {
-        Event::Commit(c) => c.surfaces.iter().find(|s| s.surface == surface).and_then(|s| match &s.buffer {
-            BufferUpdate::New(b) => Some(b.clone()),
-            _ => None,
-        }),
+        Event::Commit(c) => c
+            .surfaces
+            .iter()
+            .find(|s| s.surface == surface)
+            .and_then(|s| match &s.buffer {
+                BufferUpdate::New(b) => Some(b.clone()),
+                _ => None,
+            }),
         _ => None,
     });
     let buffer = first.expect("a buffer from the X11 window");
-    assert!(matches!(buffer.content, BufferContent::Shm(_)), "Xwayland draws into shared memory here");
+    assert!(
+        matches!(buffer.content, BufferContent::Shm(_)),
+        "Xwayland draws into shared memory here"
+    );
     assert_eq!([buffer.width, buffer.height], [160, 120]);
-    assert_eq!(h.comp.window_tree(surface).first().map(|w| w.surface), Some(surface));
+    assert_eq!(
+        h.comp.window_tree(surface).first().map(|w| w.surface),
+        Some(surface)
+    );
 
-    // The caller sizes it like any toplevel: X11 has no configure serial, the next buffer shows it.
     let serial = h.comp.configure_toplevel(
         surface,
-        &ToplevelConfigure { size: Some([300, 200]), states: ToplevelStates { activated: true, ..Default::default() }, ..Default::default() },
+        &ToplevelConfigure {
+            size: Some([300, 200]),
+            states: ToplevelStates {
+                activated: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
     );
     assert_eq!(serial, None);
     h.comp.flush();
@@ -172,31 +243,50 @@ fn x11_window_is_an_ordinary_window() {
         {
             break;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "the X11 program never saw 300x200");
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "the X11 program never saw 300x200"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
-    pump_until(&mut h, "a 300x200 buffer", |ev| x11_buffer_size(ev, surface) == Some([300, 200]));
+    pump_until(&mut h, "a 300x200 buffer", |ev| {
+        x11_buffer_size(ev, surface) == Some([300, 200])
+    });
 
-    // Keyboard focus reaches the X11 window through its surface.
     h.comp.set_keyboard_focus(Some(surface));
     assert_eq!(h.comp.keyboard_focus(), Some(surface));
 
-    // Closing ends it like any toplevel.
     h.comp.close_toplevel(surface);
     h.comp.flush();
-    pump_until(&mut h, "the window's end", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface)));
-    let end = h.events.iter().position(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface)).expect("destroyed");
-    let unmapped = h.events.iter().position(|e| matches!(e, Event::Unmapped { surface: s, .. } if *s == surface)).expect("unmapped");
+    pump_until(&mut h, "the window's end", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface))
+    });
+    let end = h
+        .events
+        .iter()
+        .position(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface))
+        .expect("destroyed");
+    let unmapped = h
+        .events
+        .iter()
+        .position(|e| matches!(e, Event::Unmapped { surface: s, .. } if *s == surface))
+        .expect("unmapped");
     assert!(unmapped < end, "unmapped before destroyed");
-    assert!(program.join().expect("program thread"), "the X11 program saw its window destroyed");
+    assert!(
+        program.join().expect("program thread"),
+        "the X11 program saw its window destroyed"
+    );
 }
 
 /// What starting Xwayland costs a large compositor process: the call's duration, and the longest
 /// stall another thread sees while it writes to its memory during the start (a fork copies the
 /// page tables under the memory lock and write-protects every page; `posix_spawn` does neither).
-/// Ignored by default; run in an optimized profile under the measuring lock.
+/// A measurement: build with `--features measure` and run it with `--ignored` in an optimized
+/// profile.
+#[cfg(feature = "measure")]
 #[test]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure and run with --ignored"]
 fn bench_xwayland_start_in_a_large_process() {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -205,8 +295,10 @@ fn bench_xwayland_start_in_a_large_process() {
         return;
     };
     const GIB: usize = 1 << 30;
-    let resident_gib = std::env::var("LINCE_BENCH_GIB").ok().and_then(|s| s.parse().ok()).unwrap_or(1usize);
-    // Resident memory, as a running Stage holds.
+    let resident_gib = std::env::var("LINCE_BENCH_GIB")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1usize);
     let mut big = vec![0u8; resident_gib * GIB];
     for i in (0..big.len()).step_by(4096) {
         big[i] = 1;
@@ -216,7 +308,6 @@ fn bench_xwayland_start_in_a_large_process() {
     let writer = {
         let (stop, worst) = (stop.clone(), worst.clone());
         std::thread::spawn(move || {
-            // A thread that keeps writing to its own pages, as the Stage's threads do.
             let mut mine = vec![0u8; 256 << 20];
             let mut last = Instant::now();
             let mut i = 0usize;
@@ -241,9 +332,13 @@ fn bench_xwayland_start_in_a_large_process() {
         times.push(t0.elapsed());
         std::thread::sleep(Duration::from_millis(20));
         stalls.push(Duration::from_nanos(worst.load(Ordering::Relaxed)));
-        // Let it come up, then end it with the compositor.
         let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline && !h.take().iter().any(|e| matches!(e, Event::XwaylandReady { .. })) {
+        while Instant::now() < deadline
+            && !h
+                .take()
+                .iter()
+                .any(|e| matches!(e, Event::XwaylandReady { .. }))
+        {
             h.pump();
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -254,8 +349,17 @@ fn bench_xwayland_start_in_a_large_process() {
     let _ = writer.join();
     std::hint::black_box(&big);
     big.clear();
-    let ms = |v: &[Duration]| v.iter().map(|d| format!("{:.2}", d.as_secs_f64() * 1e3)).collect::<Vec<_>>().join(" ");
-    println!("Xwayland start with {resident_gib} GiB resident: call ms [{}], longest stall of a writing thread ms [{}]", ms(&times), ms(&stalls));
+    let ms = |v: &[Duration]| {
+        v.iter()
+            .map(|d| format!("{:.2}", d.as_secs_f64() * 1e3))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    println!(
+        "Xwayland start with {resident_gib} GiB resident: call ms [{}], longest stall of a writing thread ms [{}]",
+        ms(&times),
+        ms(&stalls)
+    );
 }
 
 /// X11 programs are pinged too (`_NET_WM_PING`, W-09): one that answers is never reported; one
@@ -269,22 +373,61 @@ fn x11_programs_are_pinged() {
     };
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
 
-    // An X11 program that answers pings while `answer` says so, and tells when it answered.
     let (answer_tx, answer_rx) = mpsc::channel::<bool>();
     let (pong_tx, pong_rx) = mpsc::channel::<u32>();
     let program = std::thread::spawn(move || {
         let (conn, screen) = x11rb::connect(Some(&format!(":{display}"))).expect("X11 connect");
         let root = conn.setup().roots[screen].root;
-        let atom = |name: &[u8]| conn.intern_atom(false, name).expect("atom").reply().expect("atom").atom;
-        let (protocols, ping, pid) = (atom(b"WM_PROTOCOLS"), atom(b"_NET_WM_PING"), atom(b"_NET_WM_PID"));
+        let atom = |name: &[u8]| {
+            conn.intern_atom(false, name)
+                .expect("atom")
+                .reply()
+                .expect("atom")
+                .atom
+        };
+        let (protocols, ping, pid) = (
+            atom(b"WM_PROTOCOLS"),
+            atom(b"_NET_WM_PING"),
+            atom(b"_NET_WM_PID"),
+        );
         let win = conn.generate_id().expect("id");
-        let aux = xproto::CreateWindowAux::new().background_pixel(0x0040_8040).event_mask(xproto::EventMask::STRUCTURE_NOTIFY);
-        conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, root, 0, 0, 120, 90, 0, xproto::WindowClass::INPUT_OUTPUT, 0, &aux)
-            .expect("create window");
-        conn.change_property32(xproto::PropMode::REPLACE, win, protocols, xproto::AtomEnum::ATOM, &[ping]).expect("protocols");
-        conn.change_property32(xproto::PropMode::REPLACE, win, pid, xproto::AtomEnum::CARDINAL, &[4242]).expect("pid");
+        let aux = xproto::CreateWindowAux::new()
+            .background_pixel(0x0040_8040)
+            .event_mask(xproto::EventMask::STRUCTURE_NOTIFY);
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            win,
+            root,
+            0,
+            0,
+            120,
+            90,
+            0,
+            xproto::WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .expect("create window");
+        conn.change_property32(
+            xproto::PropMode::REPLACE,
+            win,
+            protocols,
+            xproto::AtomEnum::ATOM,
+            &[ping],
+        )
+        .expect("protocols");
+        conn.change_property32(
+            xproto::PropMode::REPLACE,
+            win,
+            pid,
+            xproto::AtomEnum::CARDINAL,
+            &[4242],
+        )
+        .expect("pid");
         conn.map_window(win).expect("map");
         conn.flush().expect("flush");
         let mut answering = true;
@@ -294,10 +437,16 @@ fn x11_programs_are_pinged() {
                 answering = a;
             }
             let reply = |m: &xproto::ClientMessageEvent| {
-                // EWMH: the answer goes back to the root window.
                 let mut back = *m;
                 back.window = root;
-                conn.send_event(false, root, xproto::EventMask::SUBSTRUCTURE_NOTIFY | xproto::EventMask::SUBSTRUCTURE_REDIRECT, back).expect("pong");
+                conn.send_event(
+                    false,
+                    root,
+                    xproto::EventMask::SUBSTRUCTURE_NOTIFY
+                        | xproto::EventMask::SUBSTRUCTURE_REDIRECT,
+                    back,
+                )
+                .expect("pong");
                 conn.flush().expect("flush");
                 let _ = pong_tx.send(m.data.as_data32()[1]);
             };
@@ -307,7 +456,9 @@ fn x11_programs_are_pinged() {
                 }
             }
             match conn.poll_for_event() {
-                Ok(Some(x11rb::protocol::Event::ClientMessage(m))) if m.type_ == protocols && m.data.as_data32()[0] == ping => {
+                Ok(Some(x11rb::protocol::Event::ClientMessage(m)))
+                    if m.type_ == protocols && m.data.as_data32()[0] == ping =>
+                {
                     if answering {
                         reply(&m);
                     } else {
@@ -321,19 +472,34 @@ fn x11_programs_are_pinged() {
             }
         }
     });
-    pump_until(&mut h, "the X11 window", |ev| ev.iter().any(|e| matches!(e, Event::Mapped { role: Role::Toplevel, .. })));
+    pump_until(&mut h, "the X11 window", |ev| {
+        ev.iter().any(|e| {
+            matches!(
+                e,
+                Event::Mapped {
+                    role: Role::Toplevel,
+                    ..
+                }
+            )
+        })
+    });
     let surface = h
         .events
         .iter()
         .find_map(|e| match e {
-            Event::Mapped { surface, role: Role::Toplevel } => Some(*surface),
+            Event::Mapped {
+                surface,
+                role: Role::Toplevel,
+            } => Some(*surface),
             _ => None,
         })
         .expect("the window");
     assert_eq!(h.comp.x11_pid(surface), Some(4242));
 
-    // It answers: never reported.
-    assert!(h.comp.ping(surface), "the window takes part in _NET_WM_PING");
+    assert!(
+        h.comp.ping(surface),
+        "the window takes part in _NET_WM_PING"
+    );
     h.comp.flush();
     let deadline = Instant::now() + Duration::from_secs(10);
     while pong_rx.try_recv().is_err() {
@@ -347,9 +513,13 @@ fn x11_programs_are_pinged() {
     }
     h.comp.check_pings(Duration::ZERO);
     h.pump();
-    assert!(!h.take().iter().any(|e| matches!(e, Event::WindowUnresponsive { .. })), "an answered ping is not reported");
+    assert!(
+        !h.take()
+            .iter()
+            .any(|e| matches!(e, Event::WindowUnresponsive { .. })),
+        "an answered ping is not reported"
+    );
 
-    // It stops answering: reported once, by window; then it answers late.
     answer_tx.send(false).expect("tell the program");
     std::thread::sleep(Duration::from_millis(20));
     assert!(h.comp.ping(surface));
@@ -361,14 +531,24 @@ fn x11_programs_are_pinged() {
     h.comp.check_pings(Duration::ZERO);
     h.comp.check_pings(Duration::ZERO);
     h.pump();
-    let unresponsive = h.take().iter().filter(|e| matches!(e, Event::WindowUnresponsive { window } if *window == surface)).count();
+    let unresponsive = h
+        .take()
+        .iter()
+        .filter(|e| matches!(e, Event::WindowUnresponsive { window } if *window == surface))
+        .count();
     assert_eq!(unresponsive, 1, "reported once");
     answer_tx.send(true).expect("tell the program");
-    pump_until(&mut h, "the late answer", |ev| ev.iter().any(|e| matches!(e, Event::WindowResponsive { window } if *window == surface)));
+    pump_until(&mut h, "the late answer", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::WindowResponsive { window } if *window == surface))
+    });
 
     h.comp.close_toplevel(surface);
     h.comp.flush();
-    pump_until(&mut h, "the window's end", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface)));
+    pump_until(&mut h, "the window's end", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface: s } if *s == surface))
+    });
     let _ = program.join();
 }
 
@@ -377,30 +557,122 @@ fn x11_programs_are_pinged() {
 /// pieces when the data comes so), and finishes — or, `silent`, does nothing at the drop.
 /// What it hears goes to `tx`: `enter <types>`, `position`, `leave`, `data <text>` (`data <n>
 /// bytes` past 64).
-fn xdnd_target(display: u32, tx: mpsc::Sender<String>, silent: bool) -> std::thread::JoinHandle<()> {
+fn xdnd_target(
+    display: u32,
+    tx: mpsc::Sender<String>,
+    silent: bool,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let (conn, screen) = x11rb::connect(Some(&format!(":{display}"))).expect("X11 connect");
         let root = conn.setup().roots[screen].root;
-        let atom = |name: &str| conn.intern_atom(false, name.as_bytes()).expect("intern").reply().expect("atom").atom;
-        let name = |a: u32| String::from_utf8_lossy(&conn.get_atom_name(a).expect("name").reply().expect("name").name).into_owned();
-        let [aware, enter, position, status, leave, drop, finished, selection, copy, type_list, data_prop, incr] =
-            ["XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished", "XdndSelection", "XdndActionCopy", "XdndTypeList", "LINCE_TEST_DATA", "INCR"].map(atom);
+        let atom = |name: &str| {
+            conn.intern_atom(false, name.as_bytes())
+                .expect("intern")
+                .reply()
+                .expect("atom")
+                .atom
+        };
+        let name = |a: u32| {
+            String::from_utf8_lossy(
+                &conn
+                    .get_atom_name(a)
+                    .expect("name")
+                    .reply()
+                    .expect("name")
+                    .name,
+            )
+            .into_owned()
+        };
+        let [
+            aware,
+            enter,
+            position,
+            status,
+            leave,
+            drop,
+            finished,
+            selection,
+            copy,
+            type_list,
+            data_prop,
+            incr,
+        ] = [
+            "XdndAware",
+            "XdndEnter",
+            "XdndPosition",
+            "XdndStatus",
+            "XdndLeave",
+            "XdndDrop",
+            "XdndFinished",
+            "XdndSelection",
+            "XdndActionCopy",
+            "XdndTypeList",
+            "LINCE_TEST_DATA",
+            "INCR",
+        ]
+        .map(atom);
         let win = conn.generate_id().expect("id");
-        let aux = xproto::CreateWindowAux::new().background_pixel(0x0040_80ff).event_mask(xproto::EventMask::STRUCTURE_NOTIFY | xproto::EventMask::PROPERTY_CHANGE);
-        conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, root, 0, 0, 200, 150, 0, xproto::WindowClass::INPUT_OUTPUT, 0, &aux).expect("window");
-        conn.change_property32(xproto::PropMode::REPLACE, win, aware, xproto::AtomEnum::ATOM, &[5]).expect("XdndAware");
-        conn.change_property8(xproto::PropMode::REPLACE, win, xproto::AtomEnum::WM_NAME, xproto::AtomEnum::STRING, b"x11 drop target").expect("title");
+        let aux = xproto::CreateWindowAux::new()
+            .background_pixel(0x0040_80ff)
+            .event_mask(xproto::EventMask::STRUCTURE_NOTIFY | xproto::EventMask::PROPERTY_CHANGE);
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            win,
+            root,
+            0,
+            0,
+            200,
+            150,
+            0,
+            xproto::WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .expect("window");
+        conn.change_property32(
+            xproto::PropMode::REPLACE,
+            win,
+            aware,
+            xproto::AtomEnum::ATOM,
+            &[5],
+        )
+        .expect("XdndAware");
+        conn.change_property8(
+            xproto::PropMode::REPLACE,
+            win,
+            xproto::AtomEnum::WM_NAME,
+            xproto::AtomEnum::STRING,
+            b"x11 drop target",
+        )
+        .expect("title");
         conn.map_window(win).expect("map");
         conn.flush().expect("flush");
-        let (mut source, mut types, mut pieces): (u32, Vec<u32>, Option<Vec<u8>>) = (0, Vec::new(), None);
+        let (mut source, mut types, mut pieces): (u32, Vec<u32>, Option<Vec<u8>>) =
+            (0, Vec::new(), None);
         let done = |data: &[u8], source: u32| {
-            let text = if data.len() > 64 { format!("data {} bytes", data.len()) } else { format!("data {}", String::from_utf8_lossy(data)) };
+            let text = if data.len() > 64 {
+                format!("data {} bytes", data.len())
+            } else {
+                format!("data {}", String::from_utf8_lossy(data))
+            };
             let _ = tx.send(text);
-            conn.send_event(false, source, xproto::EventMask::NO_EVENT, xproto::ClientMessageEvent::new(32, source, finished, [win, 1, copy, 0, 0])).expect("send");
+            conn.send_event(
+                false,
+                source,
+                xproto::EventMask::NO_EVENT,
+                xproto::ClientMessageEvent::new(32, source, finished, [win, 1, copy, 0, 0]),
+            )
+            .expect("send");
             conn.flush().expect("flush");
         };
         let reply = |to: u32, kind: u32, data: [u32; 5]| {
-            conn.send_event(false, to, xproto::EventMask::NO_EVENT, xproto::ClientMessageEvent::new(32, to, kind, data)).expect("send");
+            conn.send_event(
+                false,
+                to,
+                xproto::EventMask::NO_EVENT,
+                xproto::ClientMessageEvent::new(32, to, kind, data),
+            )
+            .expect("send");
             conn.flush().expect("flush");
         };
         while let Ok(ev) = conn.wait_for_event() {
@@ -409,7 +681,11 @@ fn xdnd_target(display: u32, tx: mpsc::Sender<String>, silent: bool) -> std::thr
                     let d = m.data.as_data32();
                     source = d[0];
                     types = if d[1] & 1 == 1 {
-                        let list = conn.get_property(false, source, type_list, xproto::AtomEnum::ATOM, 0, 64).expect("types").reply().expect("types");
+                        let list = conn
+                            .get_property(false, source, type_list, xproto::AtomEnum::ATOM, 0, 64)
+                            .expect("types")
+                            .reply()
+                            .expect("types");
                         list.value32().map(|v| v.collect()).unwrap_or_default()
                     } else {
                         d[2..].iter().copied().filter(|a| *a != 0).collect()
@@ -426,21 +702,34 @@ fn xdnd_target(display: u32, tx: mpsc::Sender<String>, silent: bool) -> std::thr
                 }
                 x11rb::protocol::Event::ClientMessage(m) if m.type_ == drop && !silent => {
                     let first = types.first().copied().unwrap_or(0);
-                    conn.convert_selection(win, selection, first, data_prop, x11rb::CURRENT_TIME).expect("convert");
+                    conn.convert_selection(win, selection, first, data_prop, x11rb::CURRENT_TIME)
+                        .expect("convert");
                     conn.flush().expect("flush");
                 }
                 x11rb::protocol::Event::SelectionNotify(n) if n.requestor == win => {
-                    let data = conn.get_property(true, win, data_prop, xproto::AtomEnum::ANY, 0, 1 << 20).expect("data").reply().expect("data");
+                    let data = conn
+                        .get_property(true, win, data_prop, xproto::AtomEnum::ANY, 0, 1 << 20)
+                        .expect("data")
+                        .reply()
+                        .expect("data");
                     conn.flush().expect("flush");
                     if data.type_ == incr {
-                        // In pieces: each comes as a new value of the property, deleted on reading.
                         pieces = Some(Vec::new());
                     } else {
                         done(&data.value, source);
                     }
                 }
-                x11rb::protocol::Event::PropertyNotify(n) if n.window == win && n.atom == data_prop && n.state == xproto::Property::NEW_VALUE && pieces.is_some() => {
-                    let piece = conn.get_property(true, win, data_prop, xproto::AtomEnum::ANY, 0, 1 << 20).expect("piece").reply().expect("piece");
+                x11rb::protocol::Event::PropertyNotify(n)
+                    if n.window == win
+                        && n.atom == data_prop
+                        && n.state == xproto::Property::NEW_VALUE
+                        && pieces.is_some() =>
+                {
+                    let piece = conn
+                        .get_property(true, win, data_prop, xproto::AtomEnum::ANY, 0, 1 << 20)
+                        .expect("piece")
+                        .reply()
+                        .expect("piece");
                     conn.flush().expect("flush");
                     if piece.value.is_empty() {
                         let data = pieces.take().unwrap_or_default();
@@ -457,13 +746,19 @@ fn xdnd_target(display: u32, tx: mpsc::Sender<String>, silent: bool) -> std::thr
 }
 
 /// A Wayland program's window, mapped (300 × 200).
-fn wayland_window(h: &mut Harness, c: &mut Client) -> (wayland_client::protocol::wl_surface::WlSurface, SurfaceId) {
+fn wayland_window(
+    h: &mut Harness,
+    c: &mut Client,
+) -> (wayland_client::protocol::wl_surface::WlSurface, SurfaceId) {
     let (surface, xdg, tl) = c.toplevel();
     std::mem::forget(tl);
     surface.commit();
     h.roundtrip(&mut [&mut *c]);
     let id = newest_surface(&h.take(), c.id).expect("surface");
-    let serial = h.comp.configure_toplevel(id, &ToplevelConfigure::default()).expect("configure");
+    let serial = h
+        .comp
+        .configure_toplevel(id, &ToplevelConfigure::default())
+        .expect("configure");
     h.deliver(&mut [&mut *c]);
     xdg.ack_configure(serial.0);
     let b = c.shm_buffer(300, 200, 0xffff_ffff, 1);
@@ -476,7 +771,14 @@ fn wayland_window(h: &mut Harness, c: &mut Client) -> (wayland_client::protocol:
 
 /// Pumps the compositor and delivers to `c` until `done` holds for what `rx` has said and what
 /// `c` has seen.
-fn pump_with(h: &mut Harness, c: &mut Client, rx: &mpsc::Receiver<String>, heard: &mut Vec<String>, what: &str, done: impl Fn(&[String], &Client) -> bool) {
+fn pump_with(
+    h: &mut Harness,
+    c: &mut Client,
+    rx: &mpsc::Receiver<String>,
+    heard: &mut Vec<String>,
+    what: &str,
+    done: impl Fn(&[String], &Client) -> bool,
+) {
     let start = Instant::now();
     loop {
         h.pump();
@@ -485,7 +787,11 @@ fn pump_with(h: &mut Harness, c: &mut Client, rx: &mpsc::Receiver<String>, heard
         if done(heard, c) {
             return;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "timed out waiting for {what}; heard {heard:?}, the source heard {:?}", c.state.source_events);
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "timed out waiting for {what}; heard {heard:?}, the source heard {:?}",
+            c.state.source_events
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -512,17 +818,30 @@ fn drop_into_x11(data: Vec<u8>, silent: bool) -> Option<X11Drop> {
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
     let xclient = h.comp.xwayland_client().expect("Xwayland is a client");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
     let (tx, rx) = mpsc::channel();
     let program = xdnd_target(display, tx, silent);
-    pump_until(&mut h, "the X11 window", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient)) && ev.iter().any(|e| matches!(e, Event::Mapped { role: Role::Toplevel, .. })));
+    pump_until(&mut h, "the X11 window", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+            && ev.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Mapped {
+                        role: Role::Toplevel,
+                        ..
+                    }
+                )
+            })
+    });
     let x11 = h.events.iter().find_map(|e| match e {
         Event::ToplevelCreated { surface, client } if *client == xclient => Some(*surface),
         _ => None,
     });
     let x11 = x11.expect("the X11 window");
 
-    // A Wayland program drags text out of its own window.
     let mut a = h.client(ClientCaps::none());
     let _pa = a.pointer();
     let (sa, ida) = wayland_window(&mut h, &mut a);
@@ -531,38 +850,79 @@ fn drop_into_x11(data: Vec<u8>, silent: bool) -> Option<X11Drop> {
     h.comp.pointer_button(BTN_LEFT, true, 2);
     h.deliver(&mut [&mut a]);
     let press = a.state.buttons.last().expect("press").0;
-    let src = a.state.g.ddm.as_ref().expect("ddm").create_data_source(&a.qh, ());
+    let src = a
+        .state
+        .g
+        .ddm
+        .as_ref()
+        .expect("ddm")
+        .create_data_source(&a.qh, ());
     src.offer(TEXT.into());
-    src.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy | wayland_client::protocol::wl_data_device_manager::DndAction::Move);
+    src.set_actions(
+        wayland_client::protocol::wl_data_device_manager::DndAction::Copy
+            | wayland_client::protocol::wl_data_device_manager::DndAction::Move,
+    );
     a.state.source_data = data;
     dda.start_drag(Some(&src), &sa, None, press);
     h.roundtrip(&mut [&mut a]);
 
-    // Over the X11 window: entered with the drag's text types; the program accepts a copy, and
-    // the dragging program hears it as from a Wayland target.
     let mut heard = Vec::new();
     h.comp.pointer_motion(Some((x11, [20.0, 30.0])), 3);
-    pump_with(&mut h, &mut a, &rx, &mut heard, "the program's acceptance", |heard, a| {
-        heard.iter().any(|s| s == "position") && a.state.source_events.iter().any(|e| e == "action 1")
-    });
-    assert_eq!(heard.first().map(String::as_str), Some("enter text/plain;charset=utf-8,UTF8_STRING,TEXT"));
-    assert!(a.state.source_events.iter().any(|e| e == &format!("target Some({TEXT:?})")), "{:?}", a.state.source_events);
+    pump_with(
+        &mut h,
+        &mut a,
+        &rx,
+        &mut heard,
+        "the program's acceptance",
+        |heard, a| {
+            heard.iter().any(|s| s == "position")
+                && a.state.source_events.iter().any(|e| e == "action 1")
+        },
+    );
+    assert_eq!(
+        heard.first().map(String::as_str),
+        Some("enter text/plain;charset=utf-8,UTF8_STRING,TEXT")
+    );
+    assert!(
+        a.state
+            .source_events
+            .iter()
+            .any(|e| e == &format!("target Some({TEXT:?})")),
+        "{:?}",
+        a.state.source_events
+    );
 
-    // Released there.
     h.take();
     let released = Instant::now();
     h.comp.pointer_button(BTN_LEFT, false, 4);
-    pump_with(&mut h, &mut a, &rx, &mut heard, "the drop's end", |_, a| a.state.source_events.iter().any(|e| e == "finished" || e == "cancelled"));
+    pump_with(&mut h, &mut a, &rx, &mut heard, "the drop's end", |_, a| {
+        a.state
+            .source_events
+            .iter()
+            .any(|e| e == "finished" || e == "cancelled")
+    });
     let after_release = released.elapsed();
     let ended = h.take();
     assert!(!h.comp.drag_active());
 
     h.comp.close_toplevel(x11);
     h.comp.flush();
-    pump_until(&mut h, "the X11 window's end", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == x11)));
+    pump_until(&mut h, "the X11 window's end", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == x11))
+    });
     program.join().expect("the X11 program");
-    let ended = ended.into_iter().filter(|e| matches!(e, Event::DragEnded { .. })).collect();
-    Some(X11Drop { heard, source_events: a.state.source_events.clone(), source_sends: a.state.source_sends.clone(), ended, after_release })
+    let ended = ended
+        .into_iter()
+        .filter(|e| matches!(e, Event::DragEnded { .. }))
+        .collect();
+    Some(X11Drop {
+        heard,
+        source_events: a.state.source_events.clone(),
+        source_sends: a.state.source_sends.clone(),
+        ended,
+        after_release,
+    })
 }
 
 /// A Wayland program's drag dropped into an X11 program (XDND, X-10): over its window the
@@ -571,31 +931,74 @@ fn drop_into_x11(data: Vec<u8>, silent: bool) -> Option<X11Drop> {
 /// the text from the dragging program and finishes, and the drag ends as a drop on that window.
 #[test]
 fn a_wayland_drag_drops_into_an_x11_program() {
-    let Some(d) = drop_into_x11(b"dragged from Wayland".to_vec(), false) else { return };
-    assert!(d.heard.iter().any(|s| s == "data dragged from Wayland"), "{:?}", d.heard);
+    let Some(d) = drop_into_x11(b"dragged from Wayland".to_vec(), false) else {
+        return;
+    };
+    assert!(
+        d.heard.iter().any(|s| s == "data dragged from Wayland"),
+        "{:?}",
+        d.heard
+    );
     assert_eq!(d.source_sends, ["text/plain;charset=utf-8"]);
-    assert!(d.source_events.iter().any(|e| e == "drop performed") && d.source_events.iter().any(|e| e == "finished"), "{:?}", d.source_events);
+    assert!(
+        d.source_events.iter().any(|e| e == "drop performed")
+            && d.source_events.iter().any(|e| e == "finished"),
+        "{:?}",
+        d.source_events
+    );
     assert!(!d.source_events.iter().any(|e| e == "cancelled"));
-    assert!(matches!(d.ended.as_slice(), [Event::DragEnded { target: Some(_), validated: true }]), "{:?}", d.ended);
+    assert!(
+        matches!(
+            d.ended.as_slice(),
+            [Event::DragEnded {
+                target: Some(_),
+                validated: true
+            }]
+        ),
+        "{:?}",
+        d.ended
+    );
 }
 
 /// Data larger than one property reaches the X11 program in `INCR` pieces (X-10).
 #[test]
 fn a_large_drag_reaches_an_x11_program_in_pieces() {
     let data: Vec<u8> = (0..700_000u32).map(|i| b'a' + (i % 26) as u8).collect();
-    let Some(d) = drop_into_x11(data, false) else { return };
-    assert!(d.heard.iter().any(|s| s == "data 700000 bytes"), "{:?}", d.heard);
-    assert!(d.source_events.iter().any(|e| e == "finished"), "{:?}", d.source_events);
+    let Some(d) = drop_into_x11(data, false) else {
+        return;
+    };
+    assert!(
+        d.heard.iter().any(|s| s == "data 700000 bytes"),
+        "{:?}",
+        d.heard
+    );
+    assert!(
+        d.source_events.iter().any(|e| e == "finished"),
+        "{:?}",
+        d.source_events
+    );
 }
 
 /// An X11 program that accepts a drop and then never reads it nor finishes holds nothing: after
 /// the compositor's patience the drop ends, and the dragging program hears it as refused (X-10).
 #[test]
 fn an_x11_program_that_never_finishes_a_drop_is_given_up() {
-    let Some(d) = drop_into_x11(b"never read".to_vec(), true) else { return };
-    assert!(d.source_events.iter().any(|e| e == "drop performed") && d.source_events.iter().any(|e| e == "cancelled"), "{:?}", d.source_events);
+    let Some(d) = drop_into_x11(b"never read".to_vec(), true) else {
+        return;
+    };
+    assert!(
+        d.source_events.iter().any(|e| e == "drop performed")
+            && d.source_events.iter().any(|e| e == "cancelled"),
+        "{:?}",
+        d.source_events
+    );
     assert!(d.source_sends.is_empty());
-    assert!(d.after_release >= Duration::from_millis(4_500) && d.after_release < Duration::from_secs(15), "{:?}", d.after_release);
+    assert!(
+        d.after_release >= Duration::from_millis(4_500)
+            && d.after_release < Duration::from_secs(15),
+        "{:?}",
+        d.after_release
+    );
 }
 
 /// An X11 program that drags text (XDND 5): a press on its window takes `XdndSelection`; each
@@ -603,34 +1006,104 @@ fn an_x11_program_that_never_finishes_a_drop_is_given_up() {
 /// with `XdndAware`), enters it and tells the position; the release drops there when the target
 /// accepted, else leaves; it serves `XdndSelection`. What it hears goes to `tx`: `pressed`,
 /// `entered`, `status <0|1>`, `dropped`, `left`, `sent`, `finished <0|1>`.
-fn xdnd_source(display: u32, tx: mpsc::Sender<String>, text: &'static [u8]) -> std::thread::JoinHandle<()> {
+fn xdnd_source(
+    display: u32,
+    tx: mpsc::Sender<String>,
+    text: &'static [u8],
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let (conn, screen) = x11rb::connect(Some(&format!(":{display}"))).expect("X11 connect");
         let root = conn.setup().roots[screen].root;
-        let atom = |name: &str| conn.intern_atom(false, name.as_bytes()).expect("intern").reply().expect("atom").atom;
-        let [aware, enter, position, status, leave, drop, finished, selection, copy, plain] =
-            ["XdndAware", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished", "XdndSelection", "XdndActionCopy", "text/plain;charset=utf-8"].map(atom);
+        let atom = |name: &str| {
+            conn.intern_atom(false, name.as_bytes())
+                .expect("intern")
+                .reply()
+                .expect("atom")
+                .atom
+        };
+        let [
+            aware,
+            enter,
+            position,
+            status,
+            leave,
+            drop,
+            finished,
+            selection,
+            copy,
+            plain,
+        ] = [
+            "XdndAware",
+            "XdndEnter",
+            "XdndPosition",
+            "XdndStatus",
+            "XdndLeave",
+            "XdndDrop",
+            "XdndFinished",
+            "XdndSelection",
+            "XdndActionCopy",
+            "text/plain;charset=utf-8",
+        ]
+        .map(atom);
         let win = conn.generate_id().expect("id");
-        let mask = xproto::EventMask::BUTTON_PRESS | xproto::EventMask::BUTTON_RELEASE | xproto::EventMask::POINTER_MOTION | xproto::EventMask::STRUCTURE_NOTIFY;
-        let aux = xproto::CreateWindowAux::new().background_pixel(0x0080_4020).event_mask(mask);
-        conn.create_window(x11rb::COPY_DEPTH_FROM_PARENT, win, root, 0, 0, 200, 150, 0, xproto::WindowClass::INPUT_OUTPUT, 0, &aux).expect("window");
-        conn.change_property8(xproto::PropMode::REPLACE, win, xproto::AtomEnum::WM_NAME, xproto::AtomEnum::STRING, b"x11 drag source").expect("title");
+        let mask = xproto::EventMask::BUTTON_PRESS
+            | xproto::EventMask::BUTTON_RELEASE
+            | xproto::EventMask::POINTER_MOTION
+            | xproto::EventMask::STRUCTURE_NOTIFY;
+        let aux = xproto::CreateWindowAux::new()
+            .background_pixel(0x0080_4020)
+            .event_mask(mask);
+        conn.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT,
+            win,
+            root,
+            0,
+            0,
+            200,
+            150,
+            0,
+            xproto::WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .expect("window");
+        conn.change_property8(
+            xproto::PropMode::REPLACE,
+            win,
+            xproto::AtomEnum::WM_NAME,
+            xproto::AtomEnum::STRING,
+            b"x11 drag source",
+        )
+        .expect("title");
         conn.map_window(win).expect("map");
         conn.flush().expect("flush");
         let send = |to: u32, kind: u32, data: [u32; 5]| {
-            conn.send_event(false, to, xproto::EventMask::NO_EVENT, xproto::ClientMessageEvent::new(32, to, kind, data)).expect("send");
+            conn.send_event(
+                false,
+                to,
+                xproto::EventMask::NO_EVENT,
+                xproto::ClientMessageEvent::new(32, to, kind, data),
+            )
+            .expect("send");
             conn.flush().expect("flush");
         };
-        // The window that takes drops under the pointer, from the root down.
         let under = || {
             let mut w = root;
             loop {
-                let q = conn.query_pointer(w).expect("query").reply().expect("pointer");
+                let q = conn
+                    .query_pointer(w)
+                    .expect("query")
+                    .reply()
+                    .expect("pointer");
                 if q.child == x11rb::NONE {
                     return None;
                 }
                 w = q.child;
-                let p = conn.get_property(false, w, aware, xproto::AtomEnum::ATOM, 0, 1).expect("aware").reply().expect("aware");
+                let p = conn
+                    .get_property(false, w, aware, xproto::AtomEnum::ATOM, 0, 1)
+                    .expect("aware")
+                    .reply()
+                    .expect("aware");
                 if p.value32().and_then(|mut v| v.next()).is_some() {
                     return Some(w);
                 }
@@ -641,7 +1114,8 @@ fn xdnd_source(display: u32, tx: mpsc::Sender<String>, text: &'static [u8]) -> s
             match ev {
                 x11rb::protocol::Event::ButtonPress(b) if b.event == win => {
                     pressed = true;
-                    conn.set_selection_owner(win, selection, b.time).expect("owner");
+                    conn.set_selection_owner(win, selection, b.time)
+                        .expect("owner");
                     conn.flush().expect("flush");
                     let _ = tx.send("pressed".into());
                 }
@@ -680,9 +1154,25 @@ fn xdnd_source(display: u32, tx: mpsc::Sender<String>, text: &'static [u8]) -> s
                     }
                 }
                 x11rb::protocol::Event::SelectionRequest(r) if r.selection == selection => {
-                    conn.change_property8(xproto::PropMode::REPLACE, r.requestor, r.property, r.target, text).expect("data");
-                    let notify = xproto::SelectionNotifyEvent { response_type: xproto::SELECTION_NOTIFY_EVENT, sequence: 0, time: r.time, requestor: r.requestor, selection: r.selection, target: r.target, property: r.property };
-                    conn.send_event(false, r.requestor, xproto::EventMask::NO_EVENT, notify).expect("notify");
+                    conn.change_property8(
+                        xproto::PropMode::REPLACE,
+                        r.requestor,
+                        r.property,
+                        r.target,
+                        text,
+                    )
+                    .expect("data");
+                    let notify = xproto::SelectionNotifyEvent {
+                        response_type: xproto::SELECTION_NOTIFY_EVENT,
+                        sequence: 0,
+                        time: r.time,
+                        requestor: r.requestor,
+                        selection: r.selection,
+                        target: r.target,
+                        property: r.property,
+                    };
+                    conn.send_event(false, r.requestor, xproto::EventMask::NO_EVENT, notify)
+                        .expect("notify");
                     conn.flush().expect("flush");
                     let _ = tx.send("sent".into());
                 }
@@ -713,10 +1203,24 @@ fn an_x11_drag_drops_into_a_wayland_program() {
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
     let xclient = h.comp.xwayland_client().expect("Xwayland is a client");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
     let (tx, rx) = mpsc::channel();
     let program = xdnd_source(display, tx, b"dragged from X11");
-    pump_until(&mut h, "the X11 window", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient)) && ev.iter().any(|e| matches!(e, Event::Mapped { role: Role::Toplevel, .. })));
+    pump_until(&mut h, "the X11 window", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+            && ev.iter().any(|e| {
+                matches!(
+                    e,
+                    Event::Mapped {
+                        role: Role::Toplevel,
+                        ..
+                    }
+                )
+            })
+    });
     let xs = h.events.iter().find_map(|e| match e {
         Event::ToplevelCreated { surface, client } if *client == xclient => Some(*surface),
         _ => None,
@@ -728,85 +1232,159 @@ fn an_x11_drag_drops_into_a_wayland_program() {
     let _ddb = b.data_device();
     h.roundtrip(&mut [&mut b]);
 
-    // A press on the X11 window: it takes XdndSelection. Its next motion enters the proxy.
     let mut heard = Vec::new();
     h.comp.pointer_motion(Some((xs, [20.0, 20.0])), 1);
     h.comp.pointer_button(BTN_LEFT, true, 2);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the press", |heard, _| heard.iter().any(|s| s == "pressed"));
-    // Some turns for the owner change to reach the compositor before the motion.
+    pump_with(&mut h, &mut b, &rx, &mut heard, "the press", |heard, _| {
+        heard.iter().any(|s| s == "pressed")
+    });
     for _ in 0..20 {
         h.pump();
         std::thread::sleep(Duration::from_millis(2));
     }
     h.comp.pointer_motion(Some((xs, [40.0, 20.0])), 3);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the drag's start", |heard, _| heard.iter().any(|s| s == "entered"));
-    pump_until(&mut h, "DragStarted", |ev| ev.iter().any(|e| matches!(e, Event::DragStarted { .. })));
+    pump_with(
+        &mut h,
+        &mut b,
+        &rx,
+        &mut heard,
+        "the drag's start",
+        |heard, _| heard.iter().any(|s| s == "entered"),
+    );
+    pump_until(&mut h, "DragStarted", |ev| {
+        ev.iter().any(|e| matches!(e, Event::DragStarted { .. }))
+    });
     let started = h.events.iter().find_map(|e| match e {
-        Event::DragStarted { mime_types, origin, .. } => Some((mime_types.clone(), *origin)),
+        Event::DragStarted {
+            mime_types, origin, ..
+        } => Some((mime_types.clone(), *origin)),
         _ => None,
     });
     assert_eq!(started, Some((vec![TEXT.to_string()], Some(xs))));
 
-    // The Stage's drag mode routes the drag over the Wayland program: offered the X11 types; it
-    // accepts a copy, and the X11 source hears it.
     h.comp.pointer_motion(Some((ib, [20.0, 30.0])), 4);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the offer", |_, b| b.state.dnd_offer.is_some());
+    pump_with(&mut h, &mut b, &rx, &mut heard, "the offer", |_, b| {
+        b.state.dnd_offer.is_some()
+    });
     let offer = b.state.dnd_offer.clone().expect("an offer");
     use wayland_client::Proxy;
-    assert_eq!(b.state.offers.get(&offer.id()), Some(&vec![TEXT.to_string()]));
+    assert_eq!(
+        b.state.offers.get(&offer.id()),
+        Some(&vec![TEXT.to_string()])
+    );
     offer.accept(b.state.dnd_serial, Some(TEXT.into()));
-    offer.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy, wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the source hearing the acceptance", |heard, _| heard.iter().any(|s| s == "status 1"));
+    offer.set_actions(
+        wayland_client::protocol::wl_data_device_manager::DndAction::Copy,
+        wayland_client::protocol::wl_data_device_manager::DndAction::Copy,
+    );
+    pump_with(
+        &mut h,
+        &mut b,
+        &rx,
+        &mut heard,
+        "the source hearing the acceptance",
+        |heard, _| heard.iter().any(|s| s == "status 1"),
+    );
 
-    // Released: dropped on the Wayland program, which reads the text and finishes.
     h.comp.pointer_button(BTN_LEFT, false, 5);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the drop", |heard, b| heard.iter().any(|s| s == "dropped") && b.state.dnd_events.iter().any(|e| e == "drop"));
-    assert!(h.events.iter().any(|e| matches!(e, Event::DragEnded { target: Some(t), validated: true } if *t == ib)));
+    pump_with(&mut h, &mut b, &rx, &mut heard, "the drop", |heard, b| {
+        heard.iter().any(|s| s == "dropped") && b.state.dnd_events.iter().any(|e| e == "drop")
+    });
+    assert!(
+        h.events.iter().any(
+            |e| matches!(e, Event::DragEnded { target: Some(t), validated: true } if *t == ib)
+        )
+    );
     let (r, w) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).expect("pipe");
     offer.receive(TEXT.into(), std::os::fd::AsFd::as_fd(&w));
     h.roundtrip(&mut [&mut b]);
     drop(w);
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the source sending", |heard, _| heard.iter().any(|s| s == "sent"));
+    pump_with(
+        &mut h,
+        &mut b,
+        &rx,
+        &mut heard,
+        "the source sending",
+        |heard, _| heard.iter().any(|s| s == "sent"),
+    );
     for _ in 0..50 {
         h.pump();
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(read_all(r), b"dragged from X11");
     offer.finish();
-    pump_with(&mut h, &mut b, &rx, &mut heard, "the source hearing the end", |heard, _| heard.iter().any(|s| s == "finished 1"));
+    pump_with(
+        &mut h,
+        &mut b,
+        &rx,
+        &mut heard,
+        "the source hearing the end",
+        |heard, _| heard.iter().any(|s| s == "finished 1"),
+    );
     assert!(!h.comp.drag_active());
 
     h.comp.close_toplevel(xs);
     h.comp.flush();
-    pump_until(&mut h, "the X11 window's end", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == xs)));
+    pump_until(&mut h, "the X11 window's end", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == xs))
+    });
     program.join().expect("the X11 program");
 }
 
 /// Xwayland with an X11 drag source (`xdnd_source`) whose drag has begun: pressed on its window
 /// and entered the compositor's proxy (`DragStarted`). Returns its surface and the X11 thread.
-fn x11_drag_begun(h: &mut Harness, c: &mut Client, rx_tx: (mpsc::Receiver<String>, mpsc::Sender<String>), heard: &mut Vec<String>, display: u32) -> (SurfaceId, mpsc::Receiver<String>, std::thread::JoinHandle<()>) {
+fn x11_drag_begun(
+    h: &mut Harness,
+    c: &mut Client,
+    rx_tx: (mpsc::Receiver<String>, mpsc::Sender<String>),
+    heard: &mut Vec<String>,
+    display: u32,
+) -> (
+    SurfaceId,
+    mpsc::Receiver<String>,
+    std::thread::JoinHandle<()>,
+) {
     const BTN_LEFT: u32 = 0x110;
     let xclient = h.comp.xwayland_client().expect("Xwayland is a client");
     let (rx, tx) = rx_tx;
-    let before = h.events.iter().filter(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient)).count();
+    let before = h
+        .events
+        .iter()
+        .filter(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+        .count();
     let program = xdnd_source(display, tx, b"dragged from X11");
-    pump_until(h, "the X11 source's window", |ev| ev.iter().filter(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient)).count() > before);
+    pump_until(h, "the X11 source's window", |ev| {
+        ev.iter()
+            .filter(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+            .count()
+            > before
+    });
     let xs = h.events.iter().rev().find_map(|e| match e {
         Event::ToplevelCreated { surface, client } if *client == xclient => Some(*surface),
         _ => None,
     });
     let xs = xs.expect("the X11 source's window");
-    pump_until(h, "its map", |ev| ev.iter().any(|e| matches!(e, Event::Mapped { surface, .. } if *surface == xs)));
+    pump_until(h, "its map", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::Mapped { surface, .. } if *surface == xs))
+    });
     h.comp.pointer_motion(Some((xs, [20.0, 20.0])), 1);
     h.comp.pointer_button(BTN_LEFT, true, 2);
-    pump_with(h, c, &rx, heard, "the press", |heard, _| heard.iter().any(|s| s == "pressed"));
+    pump_with(h, c, &rx, heard, "the press", |heard, _| {
+        heard.iter().any(|s| s == "pressed")
+    });
     for _ in 0..20 {
         h.pump();
         std::thread::sleep(Duration::from_millis(2));
     }
     h.comp.pointer_motion(Some((xs, [40.0, 20.0])), 3);
-    pump_with(h, c, &rx, heard, "the drag's start", |heard, _| heard.iter().any(|s| s == "entered"));
-    pump_until(h, "DragStarted", |ev| ev.iter().any(|e| matches!(e, Event::DragStarted { .. })));
+    pump_with(h, c, &rx, heard, "the drag's start", |heard, _| {
+        heard.iter().any(|s| s == "entered")
+    });
+    pump_until(h, "DragStarted", |ev| {
+        ev.iter().any(|e| matches!(e, Event::DragStarted { .. }))
+    });
     (xs, rx, program)
 }
 
@@ -823,34 +1401,70 @@ fn an_x11_drag_drops_on_the_canvas() {
     };
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
     let mut c = h.client(ClientCaps::none());
     let mut heard = Vec::new();
     let (tx, rx) = mpsc::channel();
     let (xs, rx, program) = x11_drag_begun(&mut h, &mut c, (rx, tx), &mut heard, display);
-    h.comp.set_canvas_drop(Some((TEXT.into(), DropAction::Copy)));
+    h.comp
+        .set_canvas_drop(Some((TEXT.into(), DropAction::Copy)));
     h.comp.pointer_motion(None, 4);
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the acceptance", |heard, _| heard.iter().any(|s| s == "status 1"));
+    pump_with(
+        &mut h,
+        &mut c,
+        &rx,
+        &mut heard,
+        "the acceptance",
+        |heard, _| heard.iter().any(|s| s == "status 1"),
+    );
     h.comp.pointer_button(BTN_LEFT, false, 5);
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the drop", |heard, _| heard.iter().any(|s| s == "dropped"));
+    pump_with(&mut h, &mut c, &rx, &mut heard, "the drop", |heard, _| {
+        heard.iter().any(|s| s == "dropped")
+    });
     let dropped = h.events.iter().find_map(|e| match e {
-        Event::CanvasDrop { mime_types, mime_type, action } => Some((mime_types.clone(), mime_type.clone(), *action)),
+        Event::CanvasDrop {
+            mime_types,
+            mime_type,
+            action,
+        } => Some((mime_types.clone(), mime_type.clone(), *action)),
         _ => None,
     });
-    assert_eq!(dropped, Some((vec![TEXT.to_string()], TEXT.to_string(), DropAction::Copy)));
+    assert_eq!(
+        dropped,
+        Some((vec![TEXT.to_string()], TEXT.to_string(), DropAction::Copy))
+    );
     let (r, w) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).expect("pipe");
     h.comp.read_canvas_drop(TEXT.into(), w).expect("readable");
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the source sending", |heard, _| heard.iter().any(|s| s == "sent"));
+    pump_with(
+        &mut h,
+        &mut c,
+        &rx,
+        &mut heard,
+        "the source sending",
+        |heard, _| heard.iter().any(|s| s == "sent"),
+    );
     for _ in 0..50 {
         h.pump();
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(read_all(r), b"dragged from X11");
     h.comp.finish_canvas_drop();
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the source hearing the end", |heard, _| heard.iter().any(|s| s == "finished 1"));
+    pump_with(
+        &mut h,
+        &mut c,
+        &rx,
+        &mut heard,
+        "the source hearing the end",
+        |heard, _| heard.iter().any(|s| s == "finished 1"),
+    );
     h.comp.close_toplevel(xs);
     h.comp.flush();
-    pump_until(&mut h, "the X11 window's end", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == xs)));
+    pump_until(&mut h, "the X11 window's end", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == xs))
+    });
     program.join().expect("the X11 program");
 }
 
@@ -868,38 +1482,76 @@ fn an_x11_drag_drops_into_another_x11_program() {
     let mut h = Harness::new();
     let display = h.comp.start_xwayland(Some(&dir)).expect("start Xwayland");
     let xclient = h.comp.xwayland_client().expect("Xwayland is a client");
-    pump_until(&mut h, "Xwayland ready", |ev| ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. })));
-    // The drop target first.
+    pump_until(&mut h, "Xwayland ready", |ev| {
+        ev.iter().any(|e| matches!(e, Event::XwaylandReady { .. }))
+    });
     let (ttx, trx) = mpsc::channel();
     let target = xdnd_target(display, ttx, false);
-    pump_until(&mut h, "the X11 target", |ev| ev.iter().any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient)));
+    pump_until(&mut h, "the X11 target", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::ToplevelCreated { client, .. } if *client == xclient))
+    });
     let xt = h.events.iter().find_map(|e| match e {
         Event::ToplevelCreated { surface, client } if *client == xclient => Some(*surface),
         _ => None,
     });
     let xt = xt.expect("the X11 target");
-    pump_until(&mut h, "its map", |ev| ev.iter().any(|e| matches!(e, Event::Mapped { surface, .. } if *surface == xt)));
+    pump_until(&mut h, "its map", |ev| {
+        ev.iter()
+            .any(|e| matches!(e, Event::Mapped { surface, .. } if *surface == xt))
+    });
     let mut c = h.client(ClientCaps::none());
     let mut heard = Vec::new();
     let (tx, rx) = mpsc::channel();
     let (xs, rx, program) = x11_drag_begun(&mut h, &mut c, (rx, tx), &mut heard, display);
-    // Over the target: entered with the source's type, accepted, and the source hears it.
     h.comp.pointer_motion(Some((xt, [20.0, 30.0])), 4);
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the source hearing the acceptance", |heard, _| heard.iter().any(|s| s == "status 1"));
+    pump_with(
+        &mut h,
+        &mut c,
+        &rx,
+        &mut heard,
+        "the source hearing the acceptance",
+        |heard, _| heard.iter().any(|s| s == "status 1"),
+    );
     let target_heard: Vec<String> = trx.try_iter().collect();
-    assert_eq!(target_heard.first().map(String::as_str), Some("enter text/plain;charset=utf-8,UTF8_STRING,TEXT"), "{target_heard:?}");
-    // Released: the target reads from the source itself and finishes; the source hears it.
+    assert_eq!(
+        target_heard.first().map(String::as_str),
+        Some("enter text/plain;charset=utf-8,UTF8_STRING,TEXT"),
+        "{target_heard:?}"
+    );
     h.comp.pointer_button(BTN_LEFT, false, 5);
-    pump_with(&mut h, &mut c, &rx, &mut heard, "the source hearing the end", |heard, _| heard.iter().any(|s| s == "finished 1"));
-    assert!(heard.iter().any(|s| s == "sent"), "the target read from the source: {heard:?}");
+    pump_with(
+        &mut h,
+        &mut c,
+        &rx,
+        &mut heard,
+        "the source hearing the end",
+        |heard, _| heard.iter().any(|s| s == "finished 1"),
+    );
+    assert!(
+        heard.iter().any(|s| s == "sent"),
+        "the target read from the source: {heard:?}"
+    );
     let target_heard: Vec<String> = trx.try_iter().collect();
-    assert!(target_heard.iter().any(|s| s == "data dragged from X11"), "{target_heard:?}");
-    assert!(h.events.iter().any(|e| matches!(e, Event::DragEnded { target: Some(t), validated: true } if *t == xt)));
+    assert!(
+        target_heard.iter().any(|s| s == "data dragged from X11"),
+        "{target_heard:?}"
+    );
+    assert!(
+        h.events.iter().any(
+            |e| matches!(e, Event::DragEnded { target: Some(t), validated: true } if *t == xt)
+        )
+    );
     for s in [xs, xt] {
         h.comp.close_toplevel(s);
     }
     h.comp.flush();
-    pump_until(&mut h, "the X11 windows' end", |ev| [xs, xt].iter().all(|s| ev.iter().any(|e| matches!(e, Event::ToplevelDestroyed { surface } if surface == s))));
+    pump_until(&mut h, "the X11 windows' end", |ev| {
+        [xs, xt].iter().all(|s| {
+            ev.iter()
+                .any(|e| matches!(e, Event::ToplevelDestroyed { surface } if surface == s))
+        })
+    });
     program.join().expect("the X11 source");
     target.join().expect("the X11 target");
 }

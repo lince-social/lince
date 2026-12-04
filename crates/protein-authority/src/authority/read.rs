@@ -150,7 +150,6 @@ pub fn selector_membership_changes(
         let before = current.records.get(uid).copied();
         let after = proposed.records.get(uid).copied();
         let mut differs = false;
-        // A later selector can still refuse the whole comparison.
         for (current_selector, proposed_selector) in &prepared {
             budget.step()?;
             let before = match before {

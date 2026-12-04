@@ -105,6 +105,9 @@ pub(crate) struct Controller {
 impl Controller {
     fn note(&mut self, ns: u64) {
         self.worked += 1;
+        if !cfg!(feature = "measure") {
+            return;
+        }
         self.max_ns = self.max_ns.max(ns);
         let v = ns.min(u32::MAX as u64) as u32;
         if self.samples.len() < SAMPLES {
@@ -132,14 +135,45 @@ struct Follow {
 
 impl Follow {
     fn new(row: Row, cam: &Camera, t: Ns) -> Follow {
-        let s = |x: f64| Spring { x0: x, v0: 0.0, to: x, omega: SLIDE_OMEGA, t0: t };
-        Follow { row, to: (cam.pos, cam.orient), depth: 1.0, pos: [s(cam.pos.x), s(cam.pos.y), s(cam.pos.z)], turn: Spring { x0: 1.0, v0: 0.0, to: 1.0, omega: SLIDE_OMEGA, t0: t }, from: cam.orient, landed: false }
+        let s = |x: f64| Spring {
+            x0: x,
+            v0: 0.0,
+            to: x,
+            omega: SLIDE_OMEGA,
+            t0: t,
+        };
+        Follow {
+            row,
+            to: (cam.pos, cam.orient),
+            depth: 1.0,
+            pos: [s(cam.pos.x), s(cam.pos.y), s(cam.pos.z)],
+            turn: Spring {
+                x0: 1.0,
+                v0: 0.0,
+                to: 1.0,
+                omega: SLIDE_OMEGA,
+                t0: t,
+            },
+            from: cam.orient,
+            landed: false,
+        }
     }
 
     /// The pose at `t`.
     fn at(&self, t: Ns) -> (DVec3, Quat) {
-        let p = DVec3::new(self.pos[0].at(t).0, self.pos[1].at(t).0, self.pos[2].at(t).0);
-        (p, nlerp(self.from, self.to.1, self.turn.at(t).0.clamp(0.0, 1.0) as f32))
+        let p = DVec3::new(
+            self.pos[0].at(t).0,
+            self.pos[1].at(t).0,
+            self.pos[2].at(t).0,
+        );
+        (
+            p,
+            nlerp(
+                self.from,
+                self.to.1,
+                self.turn.at(t).0.clamp(0.0, 1.0) as f32,
+            ),
+        )
     }
 
     /// Towards a new pose from `t`, continuous in position and velocity; the turn starts again
@@ -150,7 +184,13 @@ impl Follow {
             *s = s.retarget(t, v);
         }
         self.from = shown;
-        self.turn = Spring { x0: 0.0, v0: 0.0, to: 1.0, omega: SLIDE_OMEGA, t0: t };
+        self.turn = Spring {
+            x0: 0.0,
+            v0: 0.0,
+            to: 1.0,
+            omega: SLIDE_OMEGA,
+            t0: t,
+        };
         self.to = to;
         self.landed = false;
     }
@@ -159,8 +199,18 @@ impl Follow {
 /// Normalised linear interpolation along the shorter arc.
 fn nlerp(a: Quat, b: Quat, t: f32) -> Quat {
     let d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-    let b = if d < 0.0 { Quat::from_xyzw(-b.x, -b.y, -b.z, -b.w) } else { b };
-    Quat::from_xyzw(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t).normalize()
+    let b = if d < 0.0 {
+        Quat::from_xyzw(-b.x, -b.y, -b.z, -b.w)
+    } else {
+        b
+    };
+    Quat::from_xyzw(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.z + (b.z - a.z) * t,
+        a.w + (b.w - a.w) * t,
+    )
+    .normalize()
 }
 
 /// A camera's heading and elevation as `Camera::from_yaw_pitch` counts them; its roll, if any,
@@ -188,14 +238,29 @@ pub(crate) fn step(cam: &Camera, input: &CameraInput, dt_s: f32, px_per_logical:
     let on = |b: u16| if held & b != 0 { 1.0f32 } else { 0.0 };
     let (yaw0, pitch0) = yaw_pitch(cam);
     let ppl = px_per_logical.max(1e-3);
-    let yaw = yaw0 + input.look[0] / ppl * LOOK_RAD_PER_PX + (on(TURN_RIGHT) - on(TURN_LEFT)) * TURN_RAD_PER_S * dt_s;
-    let pitch = pitch0 - input.look[1] / ppl * LOOK_RAD_PER_PX + (on(TURN_UP) - on(TURN_DOWN)) * TURN_RAD_PER_S * dt_s;
+    let yaw = yaw0
+        + input.look[0] / ppl * LOOK_RAD_PER_PX
+        + (on(TURN_RIGHT) - on(TURN_LEFT)) * TURN_RAD_PER_S * dt_s;
+    let pitch = pitch0 - input.look[1] / ppl * LOOK_RAD_PER_PX
+        + (on(TURN_UP) - on(TURN_DOWN)) * TURN_RAD_PER_S * dt_s;
     let pitch = pitch.clamp((-PITCH_LIMIT).min(pitch0), PITCH_LIMIT.max(pitch0));
-    let orient = if yaw != yaw0 || pitch != pitch0 { yaw_pitch_orient(yaw, pitch) } else { cam.orient };
-    // Camera axes: x right, y down, z towards the viewer.
-    let local = Vec3::new(on(RIGHT) - on(LEFT), on(DOWN) - on(UP), on(BACK) - on(FORWARD)).normalize_or_zero();
+    let orient = if yaw != yaw0 || pitch != pitch0 {
+        yaw_pitch_orient(yaw, pitch)
+    } else {
+        cam.orient
+    };
+    let local = Vec3::new(
+        on(RIGHT) - on(LEFT),
+        on(DOWN) - on(UP),
+        on(BACK) - on(FORWARD),
+    )
+    .normalize_or_zero();
     let fly = orient.rotate(local).as_dvec3() * (FLY_UNITS_PER_S * dt_s as f64);
-    let dolly = if input.wheel.is_finite() { input.wheel.clamp(-DOLLY_MAX_STEPS, DOLLY_MAX_STEPS) } else { 0.0 };
+    let dolly = if input.wheel.is_finite() {
+        input.wheel.clamp(-DOLLY_MAX_STEPS, DOLLY_MAX_STEPS)
+    } else {
+        0.0
+    };
     Step { orient, fly, dolly }
 }
 
@@ -207,11 +272,18 @@ pub(crate) fn dolly(distance: f64, steps: f32) -> f64 {
 
 /// Where a move may start: the camera itself when its sphere is clear; else pushed out; else its
 /// last clear position; else the first free of C9.6's 32 candidates. `None`: nothing is free.
-pub(crate) fn clear_start(c: &Colliders, pos: DVec3, forward: Vec3, last_clear: Option<DVec3>) -> Option<DVec3> {
+pub(crate) fn clear_start(
+    c: &Colliders,
+    pos: DVec3,
+    forward: Vec3,
+    last_clear: Option<DVec3>,
+) -> Option<DVec3> {
     if c.is_clear(pos, CAMERA_RADIUS) {
         return Some(pos);
     }
-    c.push_out(pos, CAMERA_RADIUS).or_else(|| last_clear.filter(|p| c.is_clear(*p, CAMERA_RADIUS))).or_else(|| c.clear_spot(pos, forward, CAMERA_RADIUS))
+    c.push_out(pos, CAMERA_RADIUS)
+        .or_else(|| last_clear.filter(|p| c.is_clear(*p, CAMERA_RADIUS)))
+        .or_else(|| c.clear_spot(pos, forward, CAMERA_RADIUS))
 }
 
 /// What the controller of a spatial view has done (tests and measurements;
@@ -228,11 +300,13 @@ pub struct CameraProbe {
     pub slid: u64,
     pub blocked_starts: u64,
     /// The controller's time in a frame with input or a follow, ns: the median, the 99th
-    /// percentile and the longest of the last 8,192 such frames, and the longest ever.
+    /// percentile and the longest of the last 8,192 such frames, and the longest ever (0
+    /// without the `measure` feature).
     pub ns_p50: u32,
     pub ns_p99: u32,
     pub ns_max: u64,
-    /// Picks in 3D across the Stage (DW-19): how many, and the last, the mean and the longest, ns.
+    /// Picks in 3D across the Stage (DW-19): how many, and the last, the mean and the longest, ns
+    /// (the times 0 without the `measure` feature).
     pub picks: u64,
     pub pick_ns_last: u64,
     pub pick_ns_mean: u64,
@@ -243,7 +317,16 @@ impl<H: Host> Stage<H> {
     /// The controller of spatial view `vi` (the `k`-th spatial view) at the start of one of its
     /// frames, before its cull (DW-18): the input taken at the frame's presentation time
     /// `t_present`, the camera turned and moved, or a follow advanced. `now` stamps a move.
-    pub(super) fn camera_frame(&mut self, k: usize, vi: u32, t_present: Ns, now: Ns, px_per_logical: f32, size: [f32; 2]) {
+    pub(super) fn camera_frame(
+        &mut self,
+        k: usize,
+        vi: u32,
+        t_present: Ns,
+        now: Ns,
+        px_per_logical: f32,
+        size: [f32; 2],
+    ) {
+        #[cfg(feature = "measure")]
         let t0 = now_ns();
         let aspect = size[0] / size[1].max(1.0);
         let input = self.take_camera_input(vi, t_present);
@@ -251,7 +334,6 @@ impl<H: Host> Stage<H> {
         let Spatial { views, worlds, .. } = &mut self.spatial;
         let sv = &mut views[k];
         sv.ctl.calls += 1;
-        // The camera's aspect follows its view's (a resize, another output).
         if aspect.is_finite() && aspect > 0.0 && sv.camera.aspect != aspect {
             sv.camera.aspect = aspect;
             sv.last_move = now;
@@ -260,26 +342,31 @@ impl<H: Host> Stage<H> {
         if !any {
             if sv.ctl.follow.is_some() {
                 self.follow_frame(k, t_present, now, size[1]);
+                #[cfg(feature = "measure")]
                 let ns = now_ns().saturating_sub(t0);
+                #[cfg(not(feature = "measure"))]
+                let ns = 0;
                 self.spatial.views[k].ctl.note(ns);
             }
             return;
         }
-        // Input lets go of a follow and of a scripted path.
         sv.ctl.follow = None;
         sv.path = None;
         let dt = (t_present.saturating_sub(input.since).min(MAX_STEP_NS) as f64 * 1e-9) as f32;
         let s = step(&sv.camera, &input, dt, px_per_logical);
         let scene = worlds.get(sv.world);
         let colliders = scene.and_then(|w| w.colliders.as_deref());
-        // The camera does not fly into a model that is not solid yet (`05g` §15).
-        let loading = scene.and_then(|w| w.records.as_deref()).is_some_and(|r| r.sync.models_pending());
+        let loading = scene
+            .and_then(|w| w.records.as_deref())
+            .is_some_and(|r| r.sync.models_pending());
         let mut cam = sv.camera;
         cam.orient = s.orient;
         let mut motion = s.fly;
         if s.dolly != 0.0 {
             let fwd = cam.forward();
-            let ahead = colliders.and_then(|c| c.ray(cam.pos, fwd, DOLLY_REACH)).unwrap_or(DOLLY_DEFAULT);
+            let ahead = colliders
+                .and_then(|c| c.ray(cam.pos, fwd, DOLLY_REACH))
+                .unwrap_or(DOLLY_DEFAULT);
             motion += fwd.as_dvec3() * dolly(ahead, s.dolly);
         }
         if loading && !edit {
@@ -290,10 +377,15 @@ impl<H: Host> Stage<H> {
             match colliders.filter(|_| !edit) {
                 Some(c) => {
                     let known = sv.ctl.clear_at == Some((cam.pos, c.version));
-                    match if known { Some(cam.pos) } else { clear_start(c, cam.pos, cam.forward(), sv.ctl.last_clear) } {
+                    match if known {
+                        Some(cam.pos)
+                    } else {
+                        clear_start(c, cam.pos, cam.forward(), sv.ctl.last_clear)
+                    } {
                         Some(start) => {
                             let (to, clear) = c.slide_clear(start, motion, CAMERA_RADIUS);
-                            if (to - (start + motion)).length_squared() > 1e-12 || start != cam.pos {
+                            if (to - (start + motion)).length_squared() > 1e-12 || start != cam.pos
+                            {
                                 sv.ctl.slid += 1;
                             }
                             cam.pos = to;
@@ -315,8 +407,6 @@ impl<H: Host> Stage<H> {
             sv.last_move = now;
             sv.ctl.moved += 1;
         }
-        // Nothing free: the camera stays, and edit mode opens with the product's message — once
-        // for a blocked start, not every frame the keys stay down.
         let refuse = blocked && !sv.ctl.blocked;
         if blocked {
             sv.ctl.blocked = true;
@@ -324,11 +414,21 @@ impl<H: Host> Stage<H> {
         if refuse {
             sv.ctl.blocked_starts += 1;
             let held = input.held & FLY;
-            let cmd = if held == 0 { command::CAMERA_FORWARD } else { command::CAMERA_FORWARD + held.trailing_zeros() };
+            let cmd = if held == 0 {
+                command::CAMERA_FORWARD
+            } else {
+                command::CAMERA_FORWARD + held.trailing_zeros()
+            };
             self.set_edit_mode(true);
-            self.send_ui(UiEvent::CommandRefused { command: cmd, reason: NO_CLEAR_POSITION.into() });
+            self.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: NO_CLEAR_POSITION.into(),
+            });
         }
+        #[cfg(feature = "measure")]
         let ns = now_ns().saturating_sub(t0);
+        #[cfg(not(feature = "measure"))]
+        let ns = 0;
         self.spatial.views[k].ctl.note(ns);
     }
 
@@ -369,7 +469,10 @@ impl<H: Host> Stage<H> {
             }
         }
         if stuck {
-            self.send_ui(UiEvent::CommandRefused { command: 0, reason: NO_CLEAR_POSITION.into() });
+            self.send_ui(UiEvent::CommandRefused {
+                command: 0,
+                reason: NO_CLEAR_POSITION.into(),
+            });
         }
         !stuck
     }
@@ -397,7 +500,10 @@ impl<H: Host> Stage<H> {
     fn dock(&self, workspace: u8, row: Row, cam: &Camera) -> Option<((DVec3, Quat), f64)> {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.resolved.len() || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 || pl.workspace[i] != workspace {
+        if i >= pl.resolved.len()
+            || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0
+            || pl.workspace[i] != workspace
+        {
             return None;
         }
         let p = pl.resolved[i];
@@ -405,9 +511,16 @@ impl<H: Host> Stage<H> {
         let rot = Quat::from_array(p.rot).normalize();
         let t = (cam.fov_y as f64 * 0.5).tan().max(1e-3);
         let s = p.scale as f64;
-        let d = (h[0] as f64 * s / (t * cam.aspect.max(1e-3) as f64)).max(h[1] as f64 * s / t) / DOCK_FILL;
+        let d = (h[0] as f64 * s / (t * cam.aspect.max(1e-3) as f64)).max(h[1] as f64 * s / t)
+            / DOCK_FILL;
         let d = d.max(4.0 * cam.near as f64 + CAMERA_RADIUS as f64);
-        Some(((DVec3::new(p.pos[0], p.pos[1], p.pos[2]) + rot.rotate(Vec3::Z).as_dvec3() * d, rot), d))
+        Some((
+            (
+                DVec3::new(p.pos[0], p.pos[1], p.pos[2]) + rot.rotate(Vec3::Z).as_dvec3() * d,
+                rot,
+            ),
+            d,
+        ))
     }
 
     /// A following camera's frame: towards the face it docks at (found again, so a moved item is
@@ -428,7 +541,6 @@ impl<H: Host> Stage<H> {
         f.depth = depth;
         if !f.landed {
             let focal = cam.focal_px(height_px).max(1.0) as f64;
-            // Half a pixel at the face's distance.
             let eps = (0.5 * f.depth / focal).max(1e-4);
             let (pos, orient) = f.at(t);
             let landed = f.pos.iter().all(|s| s.settled(t, eps)) && f.turn.settled(t, 1e-3);
@@ -450,7 +562,15 @@ impl<H: Host> Stage<H> {
         if let Some(sv) = self.spatial.view_mut(view) {
             let c = &mut sv.ctl;
             c.samples.clear();
-            (c.next, c.calls, c.worked, c.moved, c.slid, c.blocked_starts, c.max_ns) = (0, 0, 0, 0, 0, 0, 0);
+            (
+                c.next,
+                c.calls,
+                c.worked,
+                c.moved,
+                c.slid,
+                c.blocked_starts,
+                c.max_ns,
+            ) = (0, 0, 0, 0, 0, 0, 0);
         }
     }
 
@@ -462,7 +582,11 @@ impl<H: Host> Stage<H> {
         let c = &sv.ctl;
         let mut ns = c.samples.clone();
         ns.sort_unstable();
-        let pick = |q: f64| ns.get(((ns.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0);
+        let pick = |q: f64| {
+            ns.get(((ns.len() as f64 - 1.0) * q).round().max(0.0) as usize)
+                .copied()
+                .unwrap_or(0)
+        };
         let picks = self.spatial.picks.get();
         CameraProbe {
             camera: Some(sv.camera),
@@ -493,7 +617,12 @@ mod tests {
     }
 
     fn input(held: u16, look: [f32; 2], wheel: f32) -> CameraInput {
-        CameraInput { held, look, wheel, since: 0 }
+        CameraInput {
+            held,
+            look,
+            wheel,
+            since: 0,
+        }
     }
 
     fn close(a: DVec3, b: DVec3, eps: f64) -> bool {
@@ -504,58 +633,119 @@ mod tests {
     fn fly_keys_combine_normalised_at_400_units_a_second_pitch_included() {
         let c = cam(0.0, 0.0);
         let s = step(&c, &input(FORWARD, [0.0; 2], 0.0), 0.1, 1.0);
-        assert!(close(s.fly, DVec3::new(0.0, -40.0, 0.0), 1e-4), "north, 40 units: {:?}", s.fly);
+        assert!(
+            close(s.fly, DVec3::new(0.0, -40.0, 0.0), 1e-4),
+            "north, 40 units: {:?}",
+            s.fly
+        );
         assert_eq!(s.orient, c.orient, "no turn, the same orientation");
         let s = step(&c, &input(FORWARD | RIGHT, [0.0; 2], 0.0), 0.1, 1.0);
-        assert!((s.fly.length() - 40.0).abs() < 1e-4 && s.fly.x > 28.0 && s.fly.y < -28.0, "normalised: {:?}", s.fly);
+        assert!(
+            (s.fly.length() - 40.0).abs() < 1e-4 && s.fly.x > 28.0 && s.fly.y < -28.0,
+            "normalised: {:?}",
+            s.fly
+        );
         let s = step(&c, &input(UP, [0.0; 2], 0.0), 0.1, 1.0);
-        assert!(close(s.fly, DVec3::new(0.0, 0.0, 40.0), 1e-4), "up is the camera's up: {:?}", s.fly);
-        // Looking up 0.5 rad, forward climbs.
+        assert!(
+            close(s.fly, DVec3::new(0.0, 0.0, 40.0), 1e-4),
+            "up is the camera's up: {:?}",
+            s.fly
+        );
         let s = step(&cam(0.0, 0.5), &input(FORWARD, [0.0; 2], 0.0), 0.1, 1.0);
         assert!((s.fly.z - 40.0 * 0.5f64.sin()).abs() < 1e-3, "{:?}", s.fly);
-        assert_eq!(step(&c, &input(FORWARD | BACK, [0.0; 2], 0.0), 0.1, 1.0).fly, DVec3::ZERO);
+        assert_eq!(
+            step(&c, &input(FORWARD | BACK, [0.0; 2], 0.0), 0.1, 1.0).fly,
+            DVec3::ZERO
+        );
     }
 
     #[test]
     fn turns_by_key_and_by_look_per_logical_px_with_the_pitch_held_in_range() {
         let c = cam(0.0, 0.0);
-        // 100 logical px right at 2 device px a logical px: 0.5 rad towards the east.
         let s = step(&c, &input(0, [200.0, 0.0], 0.0), 0.016, 2.0);
-        let (yaw, pitch) = yaw_pitch(&Camera { orient: s.orient, ..c });
-        assert!((yaw - 0.5).abs() < 1e-5 && pitch.abs() < 1e-5, "{yaw} {pitch}");
-        // A drag down looks down; turn keys at 1.5 rad/s.
+        let (yaw, pitch) = yaw_pitch(&Camera {
+            orient: s.orient,
+            ..c
+        });
+        assert!(
+            (yaw - 0.5).abs() < 1e-5 && pitch.abs() < 1e-5,
+            "{yaw} {pitch}"
+        );
         let s = step(&c, &input(TURN_LEFT | TURN_UP, [0.0, 20.0], 0.0), 0.2, 1.0);
-        let (yaw, pitch) = yaw_pitch(&Camera { orient: s.orient, ..c });
-        assert!((yaw + 0.3).abs() < 1e-5 && (pitch - (0.3 - 0.1)).abs() < 1e-5, "{yaw} {pitch}");
-        // The pitch stops at 1.5 rad.
+        let (yaw, pitch) = yaw_pitch(&Camera {
+            orient: s.orient,
+            ..c
+        });
+        assert!(
+            (yaw + 0.3).abs() < 1e-5 && (pitch - (0.3 - 0.1)).abs() < 1e-5,
+            "{yaw} {pitch}"
+        );
         let s = step(&cam(0.0, 1.4), &input(0, [0.0, -1000.0], 0.0), 0.016, 1.0);
-        assert!((yaw_pitch(&Camera { orient: s.orient, ..c }).1 - PITCH_LIMIT).abs() < 1e-5);
-        // A camera looking straight down (the default) is not snapped into range: further down
-        // keeps it, up moves it.
-        let down = Camera { orient: Quat::IDENTITY, ..c };
+        assert!(
+            (yaw_pitch(&Camera {
+                orient: s.orient,
+                ..c
+            })
+            .1 - PITCH_LIMIT)
+                .abs()
+                < 1e-5
+        );
+        let down = Camera {
+            orient: Quat::IDENTITY,
+            ..c
+        };
         let s = step(&down, &input(0, [0.0, 50.0], 0.0), 0.016, 1.0);
-        assert!((s.orient.rotate(Vec3::Z).z - 1.0).abs() < 1e-4, "still looking down");
+        assert!(
+            (s.orient.rotate(Vec3::Z).z - 1.0).abs() < 1e-4,
+            "still looking down"
+        );
         let s = step(&down, &input(0, [0.0, -50.0], 0.0), 0.016, 1.0);
-        let p = yaw_pitch(&Camera { orient: s.orient, ..c }).1;
-        assert!((p - (-std::f32::consts::FRAC_PI_2 + 0.25)).abs() < 1e-3, "{p}");
+        let p = yaw_pitch(&Camera {
+            orient: s.orient,
+            ..c
+        })
+        .1;
+        assert!(
+            (p - (-std::f32::consts::FRAC_PI_2 + 0.25)).abs() < 1e-3,
+            "{p}"
+        );
     }
 
     #[test]
     fn the_wheel_dollies_by_the_flat_zooms_step() {
-        assert!((dolly(1200.0, -1.0) - 200.0).abs() < 1e-9, "one step in: 1/1.2 of the distance left");
-        assert!((dolly(1000.0, 1.0) + 200.0).abs() < 1e-9, "one step out: 1.2 times");
-        assert_eq!(step(&cam(0.0, 0.0), &input(0, [0.0; 2], 1e9), 0.016, 1.0).dolly, DOLLY_MAX_STEPS);
-        assert_eq!(step(&cam(0.0, 0.0), &input(0, [0.0; 2], f32::NAN), 0.016, 1.0).dolly, 0.0);
+        assert!(
+            (dolly(1200.0, -1.0) - 200.0).abs() < 1e-9,
+            "one step in: 1/1.2 of the distance left"
+        );
+        assert!(
+            (dolly(1000.0, 1.0) + 200.0).abs() < 1e-9,
+            "one step out: 1.2 times"
+        );
+        assert_eq!(
+            step(&cam(0.0, 0.0), &input(0, [0.0; 2], 1e9), 0.016, 1.0).dolly,
+            DOLLY_MAX_STEPS
+        );
+        assert_eq!(
+            step(&cam(0.0, 0.0), &input(0, [0.0; 2], f32::NAN), 0.016, 1.0).dolly,
+            0.0
+        );
     }
 
     #[test]
     fn a_blocked_start_finds_the_last_clear_position_or_a_candidate_or_nothing() {
         let mut c = Colliders::default();
-        // A solid block of boxes 40 units apart, ±400 units: no push-out or candidate leaves it.
         for i in -10..=10 {
             for j in -10..=10 {
                 for k in -10..=10 {
-                    c.add_box(Obb { centre: DVec3::new(i as f64 * 40.0, j as f64 * 40.0, 1000.0 + k as f64 * 40.0), rot: Quat::IDENTITY, half: Vec3::splat(20.0) });
+                    c.add_box(Obb {
+                        centre: DVec3::new(
+                            i as f64 * 40.0,
+                            j as f64 * 40.0,
+                            1000.0 + k as f64 * 40.0,
+                        ),
+                        rot: Quat::IDENTITY,
+                        half: Vec3::splat(20.0),
+                    });
                 }
             }
         }
@@ -563,11 +753,22 @@ mod tests {
         let fwd = Vec3::new(0.0, -1.0, 0.0);
         assert_eq!(clear_start(&c, inside, fwd, None), None, "nothing free");
         let clear = DVec3::new(0.0, 0.0, 2000.0);
-        assert_eq!(clear_start(&c, inside, fwd, Some(clear)), Some(clear), "the last clear position");
-        assert_eq!(clear_start(&c, clear, fwd, None), Some(clear), "a clear camera starts where it is");
-        // One box: pushed out by its nearest face.
+        assert_eq!(
+            clear_start(&c, inside, fwd, Some(clear)),
+            Some(clear),
+            "the last clear position"
+        );
+        assert_eq!(
+            clear_start(&c, clear, fwd, None),
+            Some(clear),
+            "a clear camera starts where it is"
+        );
         let mut one = Colliders::default();
-        one.add_box(Obb { centre: DVec3::new(0.0, 0.0, 100.0), rot: Quat::IDENTITY, half: Vec3::new(10.0, 50.0, 50.0) });
+        one.add_box(Obb {
+            centre: DVec3::new(0.0, 0.0, 100.0),
+            rot: Quat::IDENTITY,
+            half: Vec3::new(10.0, 50.0, 50.0),
+        });
         let out = clear_start(&one, DVec3::new(2.0, 0.0, 100.0), fwd, None).expect("pushed out");
         assert!(out.x > 10.0 + CAMERA_RADIUS as f64 - 0.1, "{out:?}");
     }
@@ -579,6 +780,13 @@ mod tests {
         let neg = Quat::from_xyzw(-b.x, -b.y, -b.z, -b.w);
         let m = nlerp(a, neg, 0.5);
         let half = Quat::from_axis_angle(Vec3::Z, 0.5);
-        assert!((m.x - half.x).abs() + (m.y - half.y).abs() + (m.z - half.z).abs() + (m.w - half.w).abs() < 1e-5, "{m:?}");
+        assert!(
+            (m.x - half.x).abs()
+                + (m.y - half.y).abs()
+                + (m.z - half.z).abs()
+                + (m.w - half.w).abs()
+                < 1e-5,
+            "{m:?}"
+        );
     }
 }

@@ -1,32 +1,4 @@
 // non-lean-yet
-// Scope: fn remote_action_binding, fn remote_action_transfer_token, fn identity_public_key, fn
-//   hex_sha256.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 21, 34, 63, 76,
-//   135, 147, 164, 179, 182, 183, 184, 185, 187, 188, 189, 546, 554, 557, 559, 561, 562, 627, 635,
-//   642, 766, 809, 894, 900, 901, 922, 1353, 1395, 1405, 1408, 1409, 1431.
-// - [Clippy: clippy::allow_attributes] Use a reasoned expect when the diagnostic reliably fires.
-//   Sites 1056, 1494, 1511.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 51, 94,
-//   232, 290, 677, 699, 775, 781, 810, 826, 1387, 1902, 1903, 1904, 1905, 1906, 1907.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 453, 520, 526, 556, 912, 1023, 1077, 1342.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 526.
-// - [Clippy probe: clippy::cast_sign_loss] Prove the sign or preserve behavior with an explicit
-//   conversion. Sites 453, 520, 556, 912, 1077, 1342.
-// - [Clippy probe: clippy::indexing_slicing] Verify bounds or use checked access on fallible
-//   inputs. Sites 835.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 51, 94, 233, 290, 677, 700, 775, 781, 811, 826, 1387, 1902, 1903, 1904, 1905, 1906, 1907.
-// - [Clippy probe: clippy::match_same_arms] these match arms have identical bodies. Sites 1616,
-//   1637, 1641, 1647, 1654, 1660, 1716, 1738, 1758, 1759.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 17, 43, 59, 85, 102, 127, 156, 201, 243, 318, 364, 394, 422, 585, 619, 652,
-//   735, 863, 1057, 1275.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   17, 43, 59, 85, 102, 127, 156, 201, 243, 318, 364, 394, 422, 585, 619, 652, 735, 863, 1057,
-//   1275.
 
 use std::collections::HashMap;
 
@@ -150,7 +122,8 @@ impl Engine {
                 message: "canonical Transfer Actions must be submitted to the origin Cell".into(),
             });
         }
-        self.require_transfer_state_writer("transfer", &[transfer_uid]).await?;
+        self.require_transfer_state_writer("transfer", &[transfer_uid])
+            .await?;
         Ok(local.uid)
     }
 
@@ -359,7 +332,8 @@ impl Engine {
         let origin_organ_uid = self.require_transfer_origin_authority(transfer_uid).await?;
         require_kind(self, recipient_person_uid, nucleus::RecordKind::Person).await?;
         require_kind(self, recipient_organ_uid, nucleus::RecordKind::Organ).await?;
-        self.require_transfer_delivery_recipient(transfer_uid, recipient_person_uid, now).await?;
+        self.require_transfer_delivery_recipient(transfer_uid, recipient_person_uid, now)
+            .await?;
         let contact = store::organs::contact(&self.store.pool, recipient_organ_uid)
             .await?
             .ok_or_else(|| {
@@ -478,8 +452,10 @@ impl Engine {
         let transfer = store::transfers::get(&self.store.pool, transfer_uid)
             .await?
             .ok_or_else(|| EngineError::UnknownRecord(transfer_uid.into()))?;
-        self.require_transfer_delivery_recipient(transfer_uid, &policy.recipient_person_uid, now).await?;
-        self.prepare_counterparty_applications(transfer_uid, now).await?;
+        self.require_transfer_delivery_recipient(transfer_uid, &policy.recipient_person_uid, now)
+            .await?;
+        self.prepare_counterparty_applications(transfer_uid, now)
+            .await?;
         let cursor = store::sqlx::query_scalar::<_, i64>(
             "SELECT COALESCE(MAX(cursor), 0) + 1 FROM transfer_delivery_outbox WHERE delivery_uid = ?",
         )
@@ -745,21 +721,36 @@ impl Engine {
         person_uid: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<(), EngineError> {
-        if store::transfers::party_for_actor(&self.store.pool, transfer_uid, person_uid).await?.is_some() {
+        if store::transfers::party_for_actor(&self.store.pool, transfer_uid, person_uid)
+            .await?
+            .is_some()
+        {
             return Ok(());
         }
-        let invited = store::transfers::invitations_for_transfer(&self.store.pool, transfer_uid).await?
-            .into_iter().any(|invitation| invitation.addressed_person_uid == person_uid
-                && invitation.status == store::transfers::TransferInvitationStatus::Pending
-                && invitation.expires_at.as_deref().is_none_or(|expiry| chrono::DateTime::parse_from_rfc3339(expiry).is_ok_and(|expiry| expiry > now)));
-        let public = store::transfers::get(&self.store.pool, transfer_uid).await?
+        let invited = store::transfers::invitations_for_transfer(&self.store.pool, transfer_uid)
+            .await?
+            .into_iter()
+            .any(|invitation| {
+                invitation.addressed_person_uid == person_uid
+                    && invitation.status == store::transfers::TransferInvitationStatus::Pending
+                    && invitation.expires_at.as_deref().is_none_or(|expiry| {
+                        chrono::DateTime::parse_from_rfc3339(expiry)
+                            .is_ok_and(|expiry| expiry > now)
+                    })
+            });
+        let public = store::transfers::get(&self.store.pool, transfer_uid)
+            .await?
             .is_some_and(|transfer| transfer.visibility == "public");
-        let visible = store::visibility::visible_targets(&self.store.pool, person_uid).await?
+        let visible = store::visibility::visible_targets(&self.store.pool, person_uid)
+            .await?
             .contains(transfer_uid);
         if invited || public || visible {
             return Ok(());
         }
-        Err(delivery_conflict("transfer_delivery_recipient_not_eligible", "recipient must be a participant, current invitee or permitted viewer"))
+        Err(delivery_conflict(
+            "transfer_delivery_recipient_not_eligible",
+            "recipient must be a participant, current invitee or permitted viewer",
+        ))
     }
 
     pub async fn verify_transfer_remote_command(
@@ -912,29 +903,47 @@ impl Engine {
         let state_guard = match &action {
             crate::actions::Action::AssignTransferAgreementLevel { expected_state, .. }
             | crate::actions::Action::PublishTransfer { expected_state, .. }
-            | crate::actions::Action::ActivateTransferFulfillment { expected_state, .. } => expected_state.as_ref(),
+            | crate::actions::Action::ActivateTransferFulfillment { expected_state, .. } => {
+                expected_state.as_ref()
+            }
             _ => None,
         };
         let evidence = if let Some(guard) = state_guard
-            && nucleus::execution::current().and_then(|execution| execution.control()).is_some() {
-            let mut before = store::transfers::karma_snapshot::read(&self.store.pool, &command.transfer_uid).await?;
-            before.participants.retain(|person, _| guard.participants.contains_key(person));
+            && nucleus::execution::current()
+                .and_then(|execution| execution.control())
+                .is_some()
+        {
+            let mut before =
+                store::transfers::karma_snapshot::read(&self.store.pool, &command.transfer_uid)
+                    .await?;
+            before
+                .participants
+                .retain(|person, _| guard.participants.contains_key(person));
             Some(before)
-        } else { None };
-        let result = crate::rule_runtime::RECEIVED_PARENT.scope(command.command_uid.clone(), self
-            .act_at_with_authorship(
-                action,
-                None,
-                now,
-                Some(crate::actions::VerifiedActionAuthorship {
-                    person_uid: command.actor_person_uid.clone(),
-                    intent_uid: intent_uid.clone(),
-                }),
-            ))
+        } else {
+            None
+        };
+        let result = crate::rule_runtime::RECEIVED_PARENT
+            .scope(
+                command.command_uid.clone(),
+                self.act_at_with_authorship(
+                    action,
+                    None,
+                    now,
+                    Some(crate::actions::VerifiedActionAuthorship {
+                        person_uid: command.actor_person_uid.clone(),
+                        intent_uid: intent_uid.clone(),
+                    }),
+                ),
+            )
             .await;
         if let Some(before) = evidence {
-            let mut after = store::transfers::karma_snapshot::read(&self.store.pool, &command.transfer_uid).await?;
-            after.participants.retain(|person, _| before.participants.contains_key(person));
+            let mut after =
+                store::transfers::karma_snapshot::read(&self.store.pool, &command.transfer_uid)
+                    .await?;
+            after
+                .participants
+                .retain(|person, _| before.participants.contains_key(person));
             self.observe_karma_transfer_change(before, after, now, Some(&command.command_uid))?;
         }
         let revision = store::transfers::get(&self.store.pool, &command.transfer_uid)
@@ -1083,7 +1092,10 @@ impl Engine {
         .uid)
     }
 
-    #[allow(clippy::too_many_arguments, reason = "The settlement entry point takes separate transfer, settlement, and authority inputs")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The settlement entry point takes separate transfer, settlement, and authority inputs"
+    )]
     pub async fn begin_transfer_settlement(
         &self,
         transfer_uid: &str,
@@ -1096,7 +1108,10 @@ impl Engine {
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<store::transfer_delivery::ApplicationHandoffRow, EngineError> {
         if !expected_remaining.is_finite() || expected_remaining < 0.0 {
-            return Err(delivery_conflict("transfer_settlement_remaining_invalid", "The reviewed remaining amount must be finite and nonnegative"));
+            return Err(delivery_conflict(
+                "transfer_settlement_remaining_invalid",
+                "The reviewed remaining amount must be finite and nonnegative",
+            ));
         }
         let origin_organ_uid = self.require_transfer_origin_authority(transfer_uid).await?;
         let revision: i64 =
@@ -1120,12 +1135,26 @@ impl Engine {
             let handoff = store::transfer_delivery::application_handoff(&self.store.pool, &uid)
                 .await?
                 .ok_or_else(|| EngineError::UnknownRecord(uid))?;
-            if let Some(detail) = store::transfer_delivery::application_handoff_detail(&self.store.pool, &handoff.uid).await? {
-                if handoff.transfer_uid != transfer_uid || handoff.occurrence_uid != occurrence_uid
-                    || handoff.participant_person_uid != actor_person_uid || handoff.origin_revision != expected_revision
+            if let Some(detail) =
+                store::transfer_delivery::application_handoff_detail(&self.store.pool, &handoff.uid)
+                    .await?
+            {
+                if handoff.transfer_uid != transfer_uid
+                    || handoff.occurrence_uid != occurrence_uid
+                    || handoff.participant_person_uid != actor_person_uid
+                    || handoff.origin_revision != expected_revision
                     || detail.canonical_quantity != canonical_quantity
-                    || store::exact::sum_exact([store::transfer_accounting::amount(detail.canonical_remaining_after)?, store::transfer_accounting::amount(detail.canonical_quantity)?])?.to_f64() != expected_remaining {
-                    return Err(delivery_conflict("transfer_settlement_replay_conflict", "settlement request was reused with different values"));
+                    || store::exact::sum_exact([
+                        store::transfer_accounting::amount(detail.canonical_remaining_after)?,
+                        store::transfer_accounting::amount(detail.canonical_quantity)?,
+                    ])?
+                    .to_f64()
+                        != expected_remaining
+                {
+                    return Err(delivery_conflict(
+                        "transfer_settlement_replay_conflict",
+                        "settlement request was reused with different values",
+                    ));
                 }
                 if let Some(delivery_uid) = store::sqlx::query_scalar::<_, String>(
                     "SELECT uid FROM transfer_delivery_policy
@@ -1210,25 +1239,41 @@ impl Engine {
         .fetch_optional(&self.store.pool)
         .await?;
         if participant_organ_uid != origin_organ_uid && delivery_uid.is_none() {
-            return Err(
-            delivery_conflict(
+            return Err(delivery_conflict(
                 "transfer_remote_settlement_delivery_missing",
                 "participant requires an active cross-Cell delivery policy",
             ));
         }
         if participant_organ_uid == origin_organ_uid {
-            let record: Option<String> = store::sqlx::query_scalar("SELECT record_uid FROM promise WHERE uid = ?").bind(&occurrence.1).fetch_one(&self.store.pool).await?;
+            let record: Option<String> =
+                store::sqlx::query_scalar("SELECT record_uid FROM promise WHERE uid = ?")
+                    .bind(&occurrence.1)
+                    .fetch_one(&self.store.pool)
+                    .await?;
             if record.is_some() {
-                return Err(delivery_conflict("transfer_settlement_bound_record", "Use the existing Record's settlement review"));
+                return Err(delivery_conflict(
+                    "transfer_settlement_bound_record",
+                    "Use the existing Record's settlement review",
+                ));
             }
         }
-        let allocated = store::transfer_accounting::allocated(&self.store.pool, occurrence_uid, true).await?;
-        let total = store::exact::difference(store::transfer_accounting::amount(occurrence.2)?, store::transfer_cancellations::cancelled(&self.store.pool,occurrence_uid).await?)?;
+        let allocated =
+            store::transfer_accounting::allocated(&self.store.pool, occurrence_uid, true).await?;
+        let total = store::exact::difference(
+            store::transfer_accounting::amount(occurrence.2)?,
+            store::transfer_cancellations::cancelled(&self.store.pool, occurrence_uid).await?,
+        )?;
         let remaining_before = store::exact::difference(total, allocated)?.to_f64();
         if remaining_before != expected_remaining || canonical_quantity > remaining_before {
-            return Err(delivery_conflict("transfer_settlement_remaining_stale", "reviewed remaining quantity is stale"));
+            return Err(delivery_conflict(
+                "transfer_settlement_remaining_stale",
+                "reviewed remaining quantity is stale",
+            ));
         }
-        let after = store::exact::sum_exact([allocated, store::transfer_accounting::amount(canonical_quantity)?])?;
+        let after = store::exact::sum_exact([
+            allocated,
+            store::transfer_accounting::amount(canonical_quantity)?,
+        ])?;
         let cumulative_before = allocated.to_f64();
         let cumulative_after = after.to_f64();
         let remaining_after = store::exact::difference(total, after)?.to_f64();
@@ -1291,13 +1336,13 @@ impl Engine {
         )
         .await?;
         if let Some(delivery_uid) = delivery_uid {
-        self.enqueue_transfer_delivery(
-            transfer_uid,
-            &delivery_uid,
-            &format!("remote-settlement-handoff:{}", handoff.uid),
-            now,
-        )
-        .await?;
+            self.enqueue_transfer_delivery(
+                transfer_uid,
+                &delivery_uid,
+                &format!("remote-settlement-handoff:{}", handoff.uid),
+                now,
+            )
+            .await?;
         }
         Ok(handoff)
     }
@@ -1356,7 +1401,8 @@ impl Engine {
                     "accepted attestation was replayed with changed signed contents",
                 ));
             }
-            self.prepare_counterparty_applications(&handoff.3, now).await?;
+            self.prepare_counterparty_applications(&handoff.3, now)
+                .await?;
             return store::transfer_delivery::application_handoff(&self.store.pool, handoff_uid)
                 .await?
                 .ok_or_else(|| EngineError::UnknownRecord(handoff_uid.into()));
@@ -1498,7 +1544,8 @@ impl Engine {
                 .execute(&self.store.pool)
                 .await?;
         }
-        self.prepare_counterparty_applications(&accepted.transfer_uid, now).await?;
+        self.prepare_counterparty_applications(&accepted.transfer_uid, now)
+            .await?;
         if let Some(delivery_uid) = store::sqlx::query_scalar::<_, String>(
             "SELECT uid FROM transfer_delivery_policy
              WHERE transfer_uid = ? AND recipient_person_uid = ? AND recipient_organ_uid = ?
@@ -1521,7 +1568,10 @@ impl Engine {
         Ok(accepted)
     }
 
-    #[allow(clippy::too_many_arguments, reason = "Keep remote operation identity and queue inputs explicit at this boundary")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Keep remote operation identity and queue inputs explicit at this boundary"
+    )]
     pub(crate) async fn queue_remote_transfer_action(
         &self,
         action: &crate::actions::Action,
@@ -1535,10 +1585,26 @@ impl Engine {
         signature: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<Option<crate::actions::ActionOutcome>, EngineError> {
-        self.queue_remote_transfer_action_with_karma(action, actor_person_uid, key_id, session_id, session_challenge, sequence, message_id, action_base64, signature, now, None).await
+        self.queue_remote_transfer_action_with_karma(
+            action,
+            actor_person_uid,
+            key_id,
+            session_id,
+            session_challenge,
+            sequence,
+            message_id,
+            action_base64,
+            signature,
+            now,
+            None,
+        )
+        .await
     }
 
-    #[allow(clippy::too_many_arguments, reason = "Keep queue inputs and optional Karma context explicit at this boundary")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Keep queue inputs and optional Karma context explicit at this boundary"
+    )]
     pub(crate) async fn queue_remote_transfer_action_with_karma(
         &self,
         action: &crate::actions::Action,
@@ -1588,7 +1654,8 @@ impl Engine {
         let Some((origin_organ_uid, reference_uid)) = reference else {
             return Ok(None);
         };
-        self.require_transfer_state_writer("transfer_remote_reference", &[&reference_uid]).await?;
+        self.require_transfer_state_writer("transfer_remote_reference", &[&reference_uid])
+            .await?;
         let public_key = identity_public_key(self, actor_person_uid, key_id).await?;
         let command = TransferRemoteCommandV1 {
             version: TRANSFER_ENVELOPE_VERSION,
@@ -1613,9 +1680,12 @@ impl Engine {
             .validate_shape()
             .map_err(|message| delivery_conflict("transfer_remote_command_invalid", message))?;
         if matches!(action, crate::actions::Action::RecordJourneyProgress { step, .. } if step.terminal())
-            && store::transfer_delivery::remote_command(&self.store.pool, &command.command_uid).await?.is_none()
+            && store::transfer_delivery::remote_command(&self.store.pool, &command.command_uid)
+                .await?
+                .is_none()
         {
-            self.location_bind_journey_stop(&command.command_uid, actor_person_uid, transfer_uid).await;
+            self.location_bind_journey_stop(&command.command_uid, actor_person_uid, transfer_uid)
+                .await;
         }
         let commit = store::transfer_delivery::persist_remote_command_with_karma(
             &self.store.pool,
@@ -1664,9 +1734,17 @@ pub(crate) fn remote_action_binding(
         | Action::CreateTransferMessage {
             request_id, person, ..
         } => Some((person, request_id, None)),
-        Action::RecordJourneyProgress { expected_revision, request_id, person, .. }
+        Action::RecordJourneyProgress {
+            expected_revision,
+            request_id,
+            person,
+            ..
+        }
         | Action::ProposeTransferLoanExtension {
-            expected_revision, request_id, person, ..
+            expected_revision,
+            request_id,
+            person,
+            ..
         } => Some((person, request_id, Some(*expected_revision))),
         Action::BeginTransferSettlement {
             expected_revision,
@@ -1706,13 +1784,22 @@ pub(crate) fn remote_action_binding(
             ..
         }
         | Action::SetTransferChildRequirement {
-            expected_revision, request_id, person: Some(person), ..
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
         }
         | Action::ProposeTransferCancellation {
-            expected_revision, request_id, person: Some(person), ..
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
         }
         | Action::ApplyTransferCancellation {
-            expected_revision, request_id, person: Some(person), ..
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
         }
         | Action::SetTransferAgreementLevel {
             expected_revision,
@@ -1721,10 +1808,23 @@ pub(crate) fn remote_action_binding(
             ..
         }
         | Action::AssignTransferAgreementLevel {
-            expected_revision, request_id, person: Some(person), ..
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
         }
-        | Action::PublishTransfer { expected_revision, request_id, person: Some(person), .. }
-        | Action::ActivateTransferFulfillment { expected_revision, request_id, person: Some(person), .. }
+        | Action::PublishTransfer {
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
+        }
+        | Action::ActivateTransferFulfillment {
+            expected_revision,
+            request_id,
+            person: Some(person),
+            ..
+        }
         | Action::ActivateTransferOccurrence {
             expected_revision,
             request_id,

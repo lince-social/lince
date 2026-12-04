@@ -54,7 +54,9 @@ pub struct Shaper {
 
 impl std::fmt::Debug for Shaper {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Shaper").field("families", &self.families).finish_non_exhaustive()
+        f.debug_struct("Shaper")
+            .field("families", &self.families)
+            .finish_non_exhaustive()
     }
 }
 
@@ -62,7 +64,13 @@ impl Shaper {
     /// Registers every face of the database with Parley. No system fonts: layout must not
     /// depend on the machine.
     pub fn new(db: Arc<FontDb>) -> Result<Shaper, String> {
-        let mut fcx = FontContext { collection: Collection::new(CollectionOptions { shared: false, system_fonts: false }), source_cache: SourceCache::default() };
+        let mut fcx = FontContext {
+            collection: Collection::new(CollectionOptions {
+                shared: false,
+                system_fonts: false,
+            }),
+            source_cache: SourceCache::default(),
+        };
         let mut families = Vec::new();
         let mut blobs = Vec::new();
         for (id, face) in db.faces.iter().enumerate() {
@@ -72,12 +80,23 @@ impl Shaper {
             let Some((family_id, _)) = registered.first() else {
                 return Err(format!("face {id} could not be registered"));
             };
-            let name = fcx.collection.family_name(*family_id).ok_or_else(|| format!("face {id} has no family name"))?.to_owned();
+            let name = fcx
+                .collection
+                .family_name(*family_id)
+                .ok_or_else(|| format!("face {id} has no family name"))?
+                .to_owned();
             families.push(name);
             blobs.push((blob_id, face.index, id as FaceId));
         }
-        let mut shaper = Shaper { db, fcx, lcx: LayoutContext::new(), layout: Layout::new(), families, blobs, late: false };
-        // A shaper made after the late face came starts with it.
+        let mut shaper = Shaper {
+            db,
+            fcx,
+            lcx: LayoutContext::new(),
+            layout: Layout::new(),
+            families,
+            blobs,
+            late: false,
+        };
         shaper.take_late();
         Ok(shaper)
     }
@@ -95,7 +114,6 @@ impl Shaper {
         };
         self.late = true;
         let id = self.db.late_id();
-        // `families` is indexed by face id: the late face goes right after the start's.
         if self.families.len() != id as usize {
             return false;
         }
@@ -105,11 +123,19 @@ impl Shaper {
         let Some((family_id, _)) = registered.first() else {
             return false;
         };
-        let Some(name) = self.fcx.collection.family_name(*family_id).map(str::to_owned) else {
+        let Some(name) = self
+            .fcx
+            .collection
+            .family_name(*family_id)
+            .map(str::to_owned)
+        else {
             return false;
         };
         for tag in lince_wire::fonts::LATE_SCRIPTS {
-            self.fcx.collection.append_fallbacks(parley::fontique::Script::from_bytes(*tag), std::iter::once(*family_id));
+            self.fcx.collection.append_fallbacks(
+                parley::fontique::Script::from_bytes(*tag),
+                std::iter::once(*family_id),
+            );
         }
         self.families.push(name);
         self.blobs.push((blob_id, face.index, id));
@@ -145,9 +171,18 @@ impl Shaper {
             };
             let font = run.run().font();
             let key = (font.data.id(), font.index);
-            let run_face = self.blobs.iter().find(|b| (b.0, b.1) == key).map_or(face, |b| b.2);
+            let run_face = self
+                .blobs
+                .iter()
+                .find(|b| (b.0, b.1) == key)
+                .map_or(face, |b| b.2);
             for g in run.positioned_glyphs() {
-                out.glyphs.push(ShapedGlyph { face: run_face, gid: g.id as u16, x: g.x, y: g.y });
+                out.glyphs.push(ShapedGlyph {
+                    face: run_face,
+                    gid: g.id as u16,
+                    x: g.x,
+                    y: g.y,
+                });
             }
         }
     }
@@ -166,7 +201,12 @@ pub struct FontInsts {
 impl FontInsts {
     pub fn new(writer: TableWriter<FontInstGpu>) -> Self {
         let next = writer.range().start;
-        FontInsts { map: HashMap::new(), writer, next, new_defs: Vec::new() }
+        FontInsts {
+            map: HashMap::new(),
+            writer,
+            next,
+            new_defs: Vec::new(),
+        }
     }
 
     /// The instance of `face` at `size`, defined on first use.
@@ -179,10 +219,22 @@ impl FontInsts {
             return Err(MappedError::NotInRange);
         }
         let upem = db.face(face).map_or(1000, |f| f.units_per_em);
-        self.writer.write(id, &FontInstGpu { size, inv_upem: 1.0 / upem as f32, face: face as u32, flags: 0 })?;
+        self.writer.write(
+            id,
+            &FontInstGpu {
+                size,
+                inv_upem: 1.0 / upem as f32,
+                face: face as u32,
+                flags: 0,
+            },
+        )?;
         self.next += 1;
         self.map.insert((face, size.to_bits()), id);
-        self.new_defs.push(FontDef { font_inst: id, face, size });
+        self.new_defs.push(FontDef {
+            font_inst: id,
+            face,
+            size,
+        });
         Ok(id)
     }
 }
@@ -203,7 +255,13 @@ pub struct GlyphDir {
 impl GlyphDir {
     pub fn new(writer: TableWriter<GlyphInfo>) -> Self {
         let next = writer.range().start;
-        GlyphDir { map: HashMap::new(), writer, next, per_face: Vec::new(), new_defs: Vec::new() }
+        GlyphDir {
+            map: HashMap::new(),
+            writer,
+            next,
+            per_face: Vec::new(),
+            new_defs: Vec::new(),
+        }
     }
 
     /// The slot of a glyph, defined on first use: writes its `GlyphInfo` (bounding box in font
@@ -222,12 +280,25 @@ impl GlyphDir {
         }
         let g_local = self.per_face[face as usize];
         let bbox = glyph_bbox(db, face, gid);
-        self.writer.write(slot, &GlyphInfo { curves_at: NONE, bands_at: NONE, bbox, g_local })?;
+        self.writer.write(
+            slot,
+            &GlyphInfo {
+                curves_at: NONE,
+                bands_at: NONE,
+                bbox,
+                g_local,
+            },
+        )?;
         self.per_face[face as usize] += 1;
         self.next += 1;
         let visible = bbox[2] > bbox[0] && bbox[3] > bbox[1];
         self.map.insert((face, gid), (slot, visible));
-        self.new_defs.push(GlyphDef { slot, face, gid, g_local });
+        self.new_defs.push(GlyphDef {
+            slot,
+            face,
+            gid,
+            g_local,
+        });
         Ok((slot, visible))
     }
 
@@ -248,7 +319,10 @@ pub(crate) fn glyph_bbox(db: &FontDb, face: FaceId, gid: u16) -> [i16; 4] {
     let Ok(font) = skrifa::FontRef::from_index(&f.data, f.index) else {
         return [0; 4];
     };
-    let metrics = font.glyph_metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::default());
+    let metrics = font.glyph_metrics(
+        skrifa::instance::Size::unscaled(),
+        skrifa::instance::LocationRef::default(),
+    );
     match metrics.bounds(skrifa::GlyphId::new(gid as u32)) {
         Some(b) => {
             let c = |v: f32| v.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
@@ -268,15 +342,21 @@ mod tests {
         let mut shaper = Shaper::new(db).unwrap();
         let mut line = ShapedLine::default();
         shaper.shape_line("Record 0417", 0, 11.0, &mut line);
-        assert_eq!(line.glyphs.len(), 11, "one glyph per character for this Latin text");
-        // Pen positions increase and sit on one baseline.
+        assert_eq!(
+            line.glyphs.len(),
+            11,
+            "one glyph per character for this Latin text"
+        );
         for w in line.glyphs.windows(2) {
             assert!(w[1].x > w[0].x);
             assert_eq!(w[0].y, w[1].y);
         }
-        assert!(line.glyphs[0].y > 6.0 && line.glyphs[0].y < 14.0, "baseline of an 11 px line: {}", line.glyphs[0].y);
+        assert!(
+            line.glyphs[0].y > 6.0 && line.glyphs[0].y < 14.0,
+            "baseline of an 11 px line: {}",
+            line.glyphs[0].y
+        );
         assert!(line.width > 40.0 && line.width < 80.0, "{}", line.width);
-        // Twice the size, twice the advances: shaping is linear in size.
         let mut big = ShapedLine::default();
         shaper.shape_line("Record 0417", 0, 22.0, &mut big);
         assert!((big.width - 2.0 * line.width).abs() < 0.5);
@@ -295,10 +375,16 @@ mod tests {
     fn glyph_boxes_are_in_font_units() {
         let db = crate::text::font::ui_font_db().unwrap();
         let face = db.face(0).unwrap();
-        let gid = swash::FontRef::from_index(&face.data, 0).unwrap().charmap().map('H');
+        let gid = swash::FontRef::from_index(&face.data, 0)
+            .unwrap()
+            .charmap()
+            .map('H');
         let b = glyph_bbox(&db, 0, gid);
         let upem = face.units_per_em as i16;
         assert!(b[2] > b[0] && b[3] > b[1]);
-        assert!(b[3] > upem / 2 && b[3] < upem, "cap height in font units: {b:?}");
+        assert!(
+            b[3] > upem / 2 && b[3] < upem,
+            "cap height in font units: {b:?}"
+        );
     }
 }

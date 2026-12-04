@@ -1,18 +1,11 @@
-use nucleus::{
-    DecimalValue, RecordKind,
-    performance::{Reading, install},
-    shader_effect::bindings::NumericField,
-};
+use nucleus::{DecimalValue, RecordKind, shader_effect::bindings::NumericField};
 use protein::{
     Aggregate, AggregateOp, ExtensionInclude, GroupBy, Include, Order, Predicate, Protein, Source,
-    authority::RolePolicy, execute, execute_for, matching_among, matching_records,
+    authority::RolePolicy, execute, execute_for, matching_among,
     relation_context, select_records, shader_inputs::Request,
 };
 use serde_json::{Value, json, to_value};
-use std::{
-    collections::HashSet,
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::collections::HashSet;
 use store::{
     Store, auth,
     records::{
@@ -316,9 +309,13 @@ async fn delegated_body_policies_and_revocation_remain_fresh() {
     assert!(scoped().await.unwrap().is_empty());
 }
 
+#[cfg(feature = "measure")]
 #[tokio::test]
-#[ignore = "isolated decoded-body work accounting"]
+#[ignore = "isolated decoded-body work accounting; build with --features measure"]
 async fn isolated_body_dependency_accounting() {
+    use nucleus::performance::{Reading, install};
+    use protein::matching_records;
+    use std::sync::atomic::{AtomicU64, Ordering};
     static BYTES: AtomicU64 = AtomicU64::new(0);
     fn observe(reading: Reading) {
         if let Reading::Count("record-read-body-bytes", bytes) = reading {

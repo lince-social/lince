@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: struct Server, struct ThemeQuery, fn serve, fn allowed.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use std::{
     hash::{Hash, Hasher},

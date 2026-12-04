@@ -1,12 +1,12 @@
 //! The recorder, players and shared controls of the media components.
-pub mod dsp;
-pub mod recorder;
-pub mod video;
-pub mod speech;
 pub mod area;
-pub mod practice;
 pub mod calls;
 pub mod credits;
+pub mod dsp;
+pub mod practice;
+pub mod recorder;
+pub mod speech;
+pub mod video;
 
 use lince_content::{bus::MutationId, vocab::ItemId, world::World};
 use serde::{Deserialize, Serialize};
@@ -18,14 +18,30 @@ pub const PREFIX: &str = "media.run ";
 pub enum Request {
     Cameras,
     Camera(u32),
-    Resource { json:String, download:bool },
+    Resource {
+        json: String,
+        download: bool,
+    },
     Speech(speech::Operation),
     Video(video::Settings),
-    Configure { signal: String, kind: Option<String>, url: Option<String> },
+    Configure {
+        signal: String,
+        kind: Option<String>,
+        url: Option<String>,
+    },
     Library,
-    Record { name: String },
-    Preview { path: String, effects: Option<dsp::Effects>, gain: f32 },
-    Apply { path: String, effects: dsp::Effects },
+    Record {
+        name: String,
+    },
+    Preview {
+        path: String,
+        effects: Option<dsp::Effects>,
+        gain: f32,
+    },
+    Apply {
+        path: String,
+        effects: dsp::Effects,
+    },
 }
 
 pub struct Library {

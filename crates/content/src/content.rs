@@ -8,18 +8,21 @@
 //! that is about to be shown), at most 0.5 ms each.
 
 use crate::bus::Envelope;
-use crate::encode::{publish, Encoder};
+use crate::encode::{Encoder, publish};
 use crate::reactive::RtExt;
-use crate::rows::{Action, NodeIdx, NIL};
+use crate::rows::{Action, NIL, NodeIdx};
 use crate::store::Store;
 use crate::style::{Styles, TextStyle};
+use crate::text::TextSys;
 use crate::text::field::{Edit, Source};
 use crate::text::keys::keysym;
-use crate::text::TextSys;
 use crate::world::World;
-use lince_wire::dynamics::{AreaId, Conflict, DynContentEvent, PauseReason, QuantityOp, RecordKey, WorldId};
+use lince_wire::dynamics::{
+    AreaId, Conflict, DynContentEvent, PauseReason, QuantityOp, RecordKey, WorldId,
+};
 use lince_wire::{
-    AccessAction, ContentEnds, ContentGrants, DynCmd, FontDb, FreeMsg, ImeEvent, ImeState, InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
+    AccessAction, ContentEnds, ContentGrants, DynCmd, FontDb, FreeMsg, ImeEvent, ImeState,
+    InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
 };
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -38,6 +41,7 @@ pub const RELEASE_GRACE_NS: u64 = 2_000_000_000;
 pub const TEXT_MIME: &str = "text/plain;charset=utf-8";
 
 /// One Content turn, for the measurement records (`02f` Part 17).
+#[cfg(feature = "measure")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnRec {
     pub turn: u64,
@@ -66,7 +70,11 @@ pub struct Sched {
 
 impl Default for Sched {
     fn default() -> Self {
-        Sched { newest_first: true, units_per_txn_ns: UNITS_PER_TXN_NS, promote_dwell_ns: PROMOTE_DWELL_NS }
+        Sched {
+            newest_first: true,
+            units_per_txn_ns: UNITS_PER_TXN_NS,
+            promote_dwell_ns: PROMOTE_DWELL_NS,
+        }
     }
 }
 
@@ -92,7 +100,10 @@ pub struct Content {
     /// `Tab` passed an item's last (first) control this turn (`Txn::tab_out`): the Stage moves the
     /// keyboard to the next element in reading order (stage DS-58; the shell's one-off).
     tab_out: Option<lince_wire::TabOut>,
-    #[allow(clippy::vec_box, reason = "transactions travel through the rings as boxes; the boxes are what is recycled")]
+    #[allow(
+        clippy::vec_box,
+        reason = "transactions travel through the rings as boxes; the boxes are what is recycled"
+    )]
     txn_pool: Vec<Box<Txn>>,
     /// Items waiting to be built, nearest first (the Stage's demand order).
     pub deferred: VecDeque<ItemId>,
@@ -104,10 +115,14 @@ pub struct Content {
     /// Presses dropped by the binding-generation rule: their releases are dropped too (C12.3).
     dropped_press: Vec<(ItemId, u32)>,
     /// The newest turns' records (at most 8,192; older ones are dropped in halves).
+    #[cfg(feature = "measure")]
     pub records: Vec<TurnRec>,
     /// Over the whole run: turns, Content's busy time in them, transactions published.
+    #[cfg(feature = "measure")]
     pub turns_total: u64,
+    #[cfg(feature = "measure")]
     pub busy_ns: u64,
+    #[cfg(feature = "measure")]
     pub txns_total: u64,
     /// Where the next Live demand of this turn goes in the deferred queue: the newest demands
     /// are built first, in the order the Stage sent them (nearest the view's centre first).
@@ -129,13 +144,24 @@ pub struct Content {
 
 /// The default text style of Content's own UI.
 pub fn default_text() -> TextStyle {
-    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: crate::theme::colour(crate::theme::slot::INK) }
+    TextStyle {
+        face: 0,
+        size: 14.0,
+        line_height: 1.3,
+        colour: crate::theme::colour(crate::theme::slot::INK),
+    }
 }
 
 impl Content {
     /// Content over the grants the Stage made and the font database shared with it.
     pub fn new(grants: ContentGrants, fonts: Arc<FontDb>) -> Result<Content, String> {
-        let ContentGrants { block_index, block, styles, font_insts, glyph_info } = grants;
+        let ContentGrants {
+            block_index,
+            block,
+            styles,
+            font_insts,
+            glyph_info,
+        } = grants;
         let text = TextSys::new(fonts, font_insts, glyph_info)?;
         let styles = Styles::new(styles, default_text());
         let enc = Encoder::new(block_index, block);
@@ -143,7 +169,35 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, access_clicks: Vec::new(), tab_out: None, txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
+        Content {
+            w,
+            turn: 0,
+            covers_input: 0,
+            published_input: 0,
+            access_clicks: Vec::new(),
+            tab_out: None,
+            txn_pool: Vec::new(),
+            deferred: VecDeque::new(),
+            queued: Default::default(),
+            bus: VecDeque::new(),
+            dropped_press: Vec::new(),
+            #[cfg(feature = "measure")]
+            records: Vec::new(),
+            #[cfg(feature = "measure")]
+            turns_total: 0,
+            #[cfg(feature = "measure")]
+            busy_ns: 0,
+            #[cfg(feature = "measure")]
+            txns_total: 0,
+            front: 0,
+            sched: Sched::default(),
+            releasing: Default::default(),
+            access: None,
+            dyn_pending: Default::default(),
+            areas: Default::default(),
+            stop: false,
+            ran: false,
+        }
     }
 
     pub fn stopped(&self) -> bool {
@@ -153,7 +207,10 @@ impl Content {
     /// Something the Stage gave back (G5).
     pub fn free(&mut self, msg: FreeMsg) {
         match msg {
-            FreeMsg::Chunk { range, glyph_uses: _ } => {
+            FreeMsg::Chunk {
+                range,
+                glyph_uses: _,
+            } => {
                 self.w.styles.gpu_range_freed(range);
                 self.w.enc.alloc.free(range);
             }
@@ -167,8 +224,6 @@ impl Content {
             _ => {}
         }
     }
-
-    // ── step 1: input ────────────────────────────────────────────────────────────────────────
 
     /// Opens a step if none is open (C-123): the input of a turn and the turn are one step, and
     /// list rows are built in it only while it stays within [`crate::list::STEP_NS`].
@@ -185,11 +240,19 @@ impl Content {
     /// the editor an Enter opened, the draft a typed character updated (C-129; Life's LF-23 found
     /// both with keys sent at once).
     pub fn handle(&mut self, ev: UiEvent) {
-        let input = matches!(ev, UiEvent::Key { .. } | UiEvent::Ime { .. } | UiEvent::Pointer { .. } | UiEvent::Paste { .. } | UiEvent::Access { .. });
+        let input = matches!(
+            ev,
+            UiEvent::Key { .. }
+                | UiEvent::Ime { .. }
+                | UiEvent::Pointer { .. }
+                | UiEvent::Paste { .. }
+                | UiEvent::Access { .. }
+        );
         let previous = self.w.store.input_item;
         self.w.store.input_item = match &ev {
-            UiEvent::Key { item, .. } | UiEvent::Ime { item, .. } | UiEvent::Paste { item, .. } =>
-                self.w.focus.map(|(focused, _)| focused).or(Some(*item)),
+            UiEvent::Key { item, .. } | UiEvent::Ime { item, .. } | UiEvent::Paste { item, .. } => {
+                self.w.focus.map(|(focused, _)| focused).or(Some(*item))
+            }
             UiEvent::Pointer { item, .. } | UiEvent::Access { item, .. } => Some(*item),
             _ => None,
         };
@@ -202,18 +265,30 @@ impl Content {
 
     fn handle_event(&mut self, ev: UiEvent) {
         self.open_step();
-        // Everything but the Stage's bookkeeping reaches component code.
-        if !matches!(ev, UiEvent::Configure { .. } | UiEvent::Demand { .. } | UiEvent::Block { .. } | UiEvent::ImageFailed { .. } | UiEvent::Frame { .. } | UiEvent::ItemBlock { .. } | UiEvent::Stop) {
+        if !matches!(
+            ev,
+            UiEvent::Configure { .. }
+                | UiEvent::Demand { .. }
+                | UiEvent::Block { .. }
+                | UiEvent::ImageFailed { .. }
+                | UiEvent::Frame { .. }
+                | UiEvent::ItemBlock { .. }
+                | UiEvent::Stop
+        ) {
             self.ran = true;
         }
         let w = &mut self.w;
         match ev {
-            UiEvent::Configure { item, size_serial, size, px_per_logical } => {
+            UiEvent::Configure {
+                item,
+                size_serial,
+                size,
+                px_per_logical,
+            } => {
                 let mut resized = None;
                 if let Some(it) = w.items.get_mut(&item) {
                     if it.size != size || it.px_per_logical != px_per_logical {
                         if it.px_per_logical != px_per_logical {
-                            // Pictures shown at another device scale may want other versions.
                             w.images.ask = true;
                         }
                         it.size = size;
@@ -226,7 +301,6 @@ impl Content {
                         if it.summary.is_some() {
                             it.summary_dirty = true;
                         }
-                        // A picture card's thumbnail is made for its box (C-107).
                         if w.images.summaries.contains_key(&item) {
                             w.images.ask = true;
                         }
@@ -235,35 +309,44 @@ impl Content {
                     it.serial_dirty = true;
                     w.items_dirty.insert(item);
                 } else {
-                    // Before the item is declared (a spawned card, C-44): kept for it.
-                    w.early.entry(item).or_default().config = Some((size_serial, size, px_per_logical));
+                    w.early.entry(item).or_default().config =
+                        Some((size_serial, size, px_per_logical));
                 }
                 if let Some(s) = resized {
-                    // Computations that read the size (`World::item_size`).
                     w.notify(s);
                 }
             }
-            UiEvent::Demand { item, level, scale, moving } => {
-                let demand_signal=w.items.get(&item).filter(|it|it.scale!=scale || it.demand!=level).and_then(|it|it.demand_sig);
+            UiEvent::Demand {
+                item,
+                level,
+                scale,
+                moving,
+            } => {
+                let demand_signal = w
+                    .items
+                    .get(&item)
+                    .filter(|it| it.scale != scale || it.demand != level)
+                    .and_then(|it| it.demand_sig);
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
-                    if it.scale != scale || (it.demand != level && w.images.summaries.contains_key(&item)) {
-                        // Pictures shown at another scale may want sharper versions; a picture
-                        // card's summary shown or hidden may want its thumbnail (C-107).
+                    if it.scale != scale
+                        || (it.demand != level && w.images.summaries.contains_key(&item))
+                    {
                         w.images.ask = true;
                     }
                     it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
-                        // Only a demand that motion made waits out the dwell (a card sweeping
-                        // through a moving view); elements shown by request never do (C-65).
-                        it.live_at = if moving && !w.immediate.contains(&item) { Some(now_ns()) } else { None };
+                        it.live_at = if moving && !w.immediate.contains(&item) {
+                            Some(now_ns())
+                        } else {
+                            None
+                        };
                     } else if level != Lod::Live {
                         it.live_at = None;
                     }
                     it.demand = level;
                     if level == Lod::Live {
                         it.release_at = None;
-                        // The newest demands are built first, in the order the Stage sent them.
                         if !it.is_live() && self.queued.insert(item) {
                             if self.sched.newest_first {
                                 let at = self.front.min(self.deferred.len());
@@ -284,19 +367,34 @@ impl Content {
                 } else {
                     w.early.entry(item).or_default().demand = Some(level);
                 }
-                if let Some(sig)=demand_signal{w.notify(sig);}
-                // A frame asked for while it was not shown is asked for again.
+                if let Some(sig) = demand_signal {
+                    w.notify(sig);
+                }
                 if level == Lod::Live && !w.terms.is_empty() {
                     w.term_shown(item);
                 }
             }
-            UiEvent::Key { seq, item, keysym, pressed, repeat, mods, text, .. } => {
+            UiEvent::Key {
+                seq,
+                item,
+                keysym,
+                pressed,
+                repeat,
+                mods,
+                text,
+                ..
+            } => {
                 self.covers_input = self.covers_input.max(seq);
                 if pressed {
                     self.key(seq, item, keysym, mods, text.as_deref(), repeat);
                 } else if let Some((owner, node)) = self.w.focus
                     && owner == item
-                    && let Some(release) = self.w.rows.handlers.get(&node).and_then(|h| h.key_release.clone())
+                    && let Some(release) = self
+                        .w
+                        .rows
+                        .handlers
+                        .get(&node)
+                        .and_then(|h| h.key_release.clone())
                 {
                     self.w.input_seq = seq;
                     release(&mut self.w, node, keysym);
@@ -306,19 +404,35 @@ impl Content {
                 self.covers_input = self.covers_input.max(seq);
                 self.ime(item, &ev);
             }
-            UiEvent::Pointer { seq, item, node, bind_gen, kind, local, mods, .. } => {
+            UiEvent::Pointer {
+                seq,
+                item,
+                node,
+                bind_gen,
+                kind,
+                local,
+                mods,
+                ..
+            } => {
                 self.covers_input = self.covers_input.max(seq);
                 self.w.input_seq = seq;
                 self.pointer(item, node.0, bind_gen, kind, local, mods);
             }
-            UiEvent::Paste { seq, item: _, mime, data } => {
+            UiEvent::Paste {
+                seq,
+                item: _,
+                mime,
+                data,
+            } => {
                 self.covers_input = self.covers_input.max(seq);
-                // A paste Content asked for goes to what asked (C-127): a field's text goes into
-                // that field, even if the focus moved meanwhile.
                 match self.w.pasted(seq, &mime, data.clone()) {
                     Some(Some((n, text))) => {
                         if self.w.fields.contains_key(&n) {
-                            self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
+                            self.edit_field(
+                                n,
+                                |f, sys| f.insert_text(sys, &text, Source::Paste),
+                                seq,
+                            );
                         }
                         return;
                     }
@@ -329,7 +443,9 @@ impl Content {
                 if let Some((_, n)) = self.w.focus {
                     if self.w.fields.contains_key(&n) {
                         self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
-                    } else if let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.text.clone()) {
+                    } else if let Some(h) =
+                        self.w.rows.handlers.get(&n).and_then(|h| h.text.clone())
+                    {
                         h(&mut self.w, n, &text);
                     }
                 }
@@ -338,31 +454,41 @@ impl Content {
                 if let Some((offered, data)) = self.w.binary_selections.get(&id)
                     && **offered == *mime
                 {
-                    self.w.shell.push(ShellRequest::SelectionData { id, mime, data: data.clone() });
+                    self.w.shell.push(ShellRequest::SelectionData {
+                        id,
+                        mime,
+                        data: data.clone(),
+                    });
                 } else if let Some(t) = self.w.selections.get(&id).cloned() {
                     let data: Arc<[u8]> = Arc::from(t.as_bytes());
-                    self.w.shell.push(ShellRequest::SelectionData { id, mime, data });
+                    self.w
+                        .shell
+                        .push(ShellRequest::SelectionData { id, mime, data });
                 }
             }
             UiEvent::Access { item, node, action } => self.access_action(item, node.0, action),
             UiEvent::Scroll { item, slot, offset } => {
-                let list = self.w.lists.iter().find(|(n, _)| self.w.rows.inner[**n as usize] == slot).map(|(n, _)| *n);
-                // A member of a scroll group: Content's offset holds unless the Stage clamped it.
-                let grouped = if self.w.scroll_groups.is_empty() { None } else { self.w.scroll_groups.member_with_slot(&self.w.rows, slot) };
+                let list = self
+                    .w
+                    .lists
+                    .iter()
+                    .find(|(n, _)| self.w.rows.inner[**n as usize] == slot)
+                    .map(|(n, _)| *n);
+                let grouped = if self.w.scroll_groups.is_empty() {
+                    None
+                } else {
+                    self.w.scroll_groups.member_with_slot(&self.w.rows, slot)
+                };
                 if let Some(n) = grouped {
                     self.w.scroll_group_heard(n, offset);
                 } else if let Some(l) = list {
                     crate::list::on_scroll(&mut self.w, l, offset[1]);
                 } else {
-                    // A plain scroll node: its offset is kept for what shows only the part of
-                    // itself that can be seen (a multi-line field's rows, C-131).
                     self.w.scroll_offsets.insert(slot, offset[1]);
                     if !self.w.terms.is_empty() {
-                        // A terminal scrolled back: its history rows follow.
                         self.w.term_scrolled(slot, offset[1]);
                     }
                 }
-                // The item's multi-line fields look at their rows again.
                 if !self.w.area_fields.is_empty() {
                     self.w.area_scrolled(item);
                 }
@@ -380,88 +506,177 @@ impl Content {
                 }
             }
             UiEvent::KeyboardHeld { on } => self.w.set_keyboard_held(on),
-            // A command, in input order: what its handler builds is there for the keys queued
-            // behind it (`05d` §7).
             UiEvent::Command { seq, item, command } => {
                 self.covers_input = self.covers_input.max(seq);
                 self.w.command(command, item, seq);
             }
-            // The shell's events, in content's words, to the components that listen.
             UiEvent::Mode { edit } => self.w.shell_event(&crate::world::ShellEvent::Mode { edit }),
-            UiEvent::PopupDismissed { popup } => self.w.shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
-            UiEvent::Tooltip { item, node, bind_gen, on, by_keyboard } => {
+            UiEvent::PopupDismissed { popup } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::PopupDismissed { popup }),
+            UiEvent::Tooltip {
+                item,
+                node,
+                bind_gen,
+                on,
+                by_keyboard,
+            } => {
                 let n = node.0;
-                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                let live = self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item;
                 let (text, anchored) = match self.w.rows.handlers.get(&n).filter(|_| live) {
                     Some(h) => (h.tooltip.clone(), h.tooltip_anchored),
                     None => (None, false),
                 };
-                self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: n, bind_gen, on, by_keyboard, text, anchored });
+                self.w.shell_event(&crate::world::ShellEvent::Tooltip {
+                    item,
+                    node: n,
+                    bind_gen,
+                    on,
+                    by_keyboard,
+                    text,
+                    anchored,
+                });
             }
-            // The pointer entered or left a `HOVER` region: its handler, if the control is the one
-            // the Stage saw (a leave for a control rebuilt since is dropped).
-            UiEvent::Hover { item, node, bind_gen, on } => {
+            UiEvent::Hover {
+                item,
+                node,
+                bind_gen,
+                on,
+            } => {
                 let n = node.0;
-                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
-                if live && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.hover.clone()) {
+                let live = self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item;
+                if live && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.hover.clone())
+                {
                     self.ran = true;
                     h(&mut self.w, n, on);
                 }
             }
-            // A value control dragged by the Stage: its handler, if the control is the one the
-            // Stage saw (C12.3).
-            UiEvent::Value { item, node, bind_gen, fraction, phase } => {
+            UiEvent::Value {
+                item,
+                node,
+                bind_gen,
+                fraction,
+                phase,
+            } => {
                 self.covers_input = self.covers_input.max(self.w.input_seq);
                 let n = node.0;
-                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
-                if live && let Some((_, h)) = self.w.rows.handlers.get(&n).and_then(|h| h.value.clone()) {
+                let live = self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item;
+                if live
+                    && let Some((_, h)) = self.w.rows.handlers.get(&n).and_then(|h| h.value.clone())
+                {
                     h(&mut self.w, n, fraction, phase);
                 }
             }
-            UiEvent::DeleteRequest { items, windows } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items, windows }),
-            UiEvent::Selection { items, windows } => self.w.shell_event(&crate::world::ShellEvent::Selection { items, windows }),
-            UiEvent::CommandRefused { command, reason } => self.w.shell_event(&crate::world::ShellEvent::CommandRefused { command, reason: Arc::from(reason) }),
+            UiEvent::DeleteRequest { items, windows } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::DeleteRequest { items, windows }),
+            UiEvent::Selection { items, windows } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::Selection { items, windows }),
+            UiEvent::CommandRefused { command, reason } => {
+                self.w
+                    .shell_event(&crate::world::ShellEvent::CommandRefused {
+                        command,
+                        reason: Arc::from(reason),
+                    })
+            }
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
-            // The zoom of the canvas a workspace shows.
-            UiEvent::CanvasZoom { workspace, zoom, .. } => self.w.shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),
-            // The workspace an output's canvas shows (stage DS-54).
-            UiEvent::WorkspaceShown { output, workspace } => self.w.shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),
-            // `Tab` brought the keyboard from another element (stage DS-58): its first control, or
-            // its last after `Shift+Tab`, by keyboard (the focus ring shows).
+            UiEvent::CanvasZoom {
+                workspace, zoom, ..
+            } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),
+            UiEvent::WorkspaceShown { output, workspace } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),
             UiEvent::FocusEnter { item, from_end } => {
                 let order = self.w.focus_order(item);
-                if let Some(&n) = if from_end { order.last() } else { order.first() } {
+                if let Some(&n) = if from_end {
+                    order.last()
+                } else {
+                    order.first()
+                } {
                     let was = std::mem::replace(&mut self.w.in_key, true);
                     self.w.set_focus(Some(n));
                     self.w.in_key = was;
                 }
             }
-            UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
-            UiEvent::Area { item, change } => self.w.shell_event(&crate::world::ShellEvent::AreaCrossing { item, change }),
+            UiEvent::Spawned {
+                owner,
+                batch,
+                items,
+            } => self.w.spawned(owner, batch, items),
+            UiEvent::Area { item, change } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::AreaCrossing { item, change }),
             UiEvent::CardPlaneGone { item, area } => self.w.card_plane_gone(item, area),
-            UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
+            UiEvent::AreaOf {
+                item,
+                key,
+                world,
+                area,
+            } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),
-            UiEvent::TextureFailed { id, why } => self.w.shell_event(&crate::world::ShellEvent::TextureFailed { id: Arc::from(id), why: Arc::from(why) }),
-            // An output that shows the item presented a frame: its terminals take what changed.
+            UiEvent::TextureFailed { id, why } => {
+                self.w
+                    .shell_event(&crate::world::ShellEvent::TextureFailed {
+                        id: Arc::from(id),
+                        why: Arc::from(why),
+                    })
+            }
             UiEvent::Frame { item, .. } => self.w.term_frame(item),
-            // The Program's answer to what the user chose in the picker (`05u` #40).
             UiEvent::FileGranted { item, grants } => self.w.file_granted(item, grants),
             UiEvent::FileRefused { item, reason } => self.w.file_refused(item, reason),
-            // Where a drag out of the canvas ended (stage DS-43).
             UiEvent::DragOutEnded { item, dropped } => self.w.drag_out_ended(item, dropped),
-            // Released over a program, which finished with it: a move removes what moved (DS-65).
             UiEvent::DragOutFinished { item, action } => self.w.drag_out_finished(item, action),
             UiEvent::PreviewDrag { item, over, at } => self.w.preview_drag_over(item, over, at),
-            UiEvent::PreviewDragEnded { item, carry, moved } => self.w.preview_drag_ended(item, carry, moved),
-            UiEvent::EffectChecked { effect, revision, diagnostics } => self.w.shell_event(&crate::world::ShellEvent::EffectChecked { effect, revision, diagnostics }),
-            // A compact group's members and the switcher's session, for the elements that show
-            // them (stage DS-87, DS-89).
-            UiEvent::TileGroup { workspace, group, members, active } => self.w.shell_event(&crate::world::ShellEvent::TileGroup { workspace, group, members, active }),
+            UiEvent::PreviewDragEnded { item, carry, moved } => {
+                self.w.preview_drag_ended(item, carry, moved)
+            }
+            UiEvent::EffectChecked {
+                effect,
+                revision,
+                diagnostics,
+            } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::EffectChecked {
+                    effect,
+                    revision,
+                    diagnostics,
+                }),
+            UiEvent::TileGroup {
+                workspace,
+                group,
+                members,
+                active,
+            } => self.w.shell_event(&crate::world::ShellEvent::TileGroup {
+                workspace,
+                group,
+                members,
+                active,
+            }),
             UiEvent::Switcher(ev) => self.w.shell_event(&crate::world::ShellEvent::Switcher(ev)),
-            // The scratch items, for the element that lists them (stage DS-88).
-            UiEvent::Scratch { items } => self.w.shell_event(&crate::world::ShellEvent::Scratch { items }),
-            UiEvent::Subject { item, flags, grouped, one_group } => self.w.shell_event(&crate::world::ShellEvent::Subject { item, flags, grouped, one_group }),
+            UiEvent::Scratch { items } => self
+                .w
+                .shell_event(&crate::world::ShellEvent::Scratch { items }),
+            UiEvent::Subject {
+                item,
+                flags,
+                grouped,
+                one_group,
+            } => self.w.shell_event(&crate::world::ShellEvent::Subject {
+                item,
+                flags,
+                grouped,
+                one_group,
+            }),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }
@@ -473,46 +688,71 @@ impl Content {
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
-            DynContentEvent::Write { world, change, .. } => { self.write_crossing(world, change, None); }
-            DynContentEvent::PlanarWrite { world, press, change } => {
-                let Some((board, permit)) = self.w.begin_planar_write(world, press, change.record) else {
-                    // The initiating scope or its membership disappeared. Clear
-                    // the pending decision without pausing otherwise healthy rules.
-                    self.w.dyn_out.push(DynCmd::Receipt { world, record: change.record, accepted: true });
+            DynContentEvent::Write { world, change, .. } => {
+                self.write_crossing(world, change, None);
+            }
+            DynContentEvent::PlanarWrite {
+                world,
+                press,
+                change,
+            } => {
+                let Some((board, permit)) = self.w.begin_planar_write(world, press, change.record)
+                else {
+                    self.w.dyn_out.push(DynCmd::Receipt {
+                        world,
+                        record: change.record,
+                        accepted: true,
+                    });
                     return;
                 };
                 if let Some(id) = self.write_crossing(world, change, Some(permit)) {
                     self.w.on_receipt(id, move |w, result| {
-                        if result.is_ok() && w.items.contains_key(&board) { w.report_operation(board, "move a task"); }
+                        if result.is_ok() && w.items.contains_key(&board) {
+                            w.report_operation(board, "move a task");
+                        }
                     });
                 }
             }
-            DynContentEvent::Suspended { areas, conflict, .. } => {
+            DynContentEvent::Suspended {
+                areas, conflict, ..
+            } => {
                 for a in areas.iter() {
-                    self.areas.insert(*a, AreaStatus::Suspended(conflict.clone()));
-                    self.w.set_area_status(*a, AreaStatus::Suspended(conflict.clone()));
+                    self.areas
+                        .insert(*a, AreaStatus::Suspended(conflict.clone()));
+                    self.w
+                        .set_area_status(*a, AreaStatus::Suspended(conflict.clone()));
                 }
             }
             DynContentEvent::Paused { area, reason, .. } => {
                 self.areas.insert(area, AreaStatus::Paused(reason));
                 self.w.set_area_status(area, AreaStatus::Paused(reason));
             }
-            // The influence report a component asked for (`World::explain`).
-            DynContentEvent::Influence { query, lines, .. } => self.w.influence_answer(query, lines),
+            DynContentEvent::Influence { query, lines, .. } => {
+                self.w.influence_answer(query, lines)
+            }
             _ => {}
         }
     }
 
-    fn write_crossing(&mut self, world: WorldId, change: lince_wire::Change, permit: Option<crate::place::PlanarPermit>) -> Option<crate::bus::MutationId> {
+    fn write_crossing(
+        &mut self,
+        world: WorldId,
+        change: lince_wire::Change,
+        permit: Option<crate::place::PlanarPermit>,
+    ) -> Option<crate::bus::MutationId> {
         let record = change.record;
-        // The quantity field by name, from the Program's catalogue.
         let Some(qf) = self.w.schema.id("quantity") else {
-            self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
+            self.w.dyn_out.push(DynCmd::Receipt {
+                world,
+                record,
+                accepted: false,
+            });
             return None;
         };
         let guard = permit.map(|permit| crate::bus::PlanarTransition {
             permit,
-            quantity: self.w.store.confirmed(record, qf), operation: change.quantity,
+            quantity: self.w.store.confirmed(record, qf),
+            operation: change.quantity,
         });
         let quantity = change.quantity.map(|op| {
             let cur = self.w.store.peek(record, qf);
@@ -521,18 +761,38 @@ impl Content {
                 crate::bus::Value::Float(f) => f,
                 _ => 0.0,
             };
-            let dec = |d: &lince_wire::dynamics::Decimal| d.mantissa() as f64 / 10f64.powi(d.scale() as i32);
+            let dec = |d: &lince_wire::dynamics::Decimal| {
+                d.mantissa() as f64 / 10f64.powi(d.scale() as i32)
+            };
             let v = match &op {
                 QuantityOp::Set(d) => dec(d),
                 QuantityOp::Add(d) => cur + dec(d),
                 QuantityOp::Sub(d) => cur - dec(d),
                 QuantityOp::Mul(d) => cur * dec(d),
-                QuantityOp::Div(d) => if dec(d) != 0.0 { cur / dec(d) } else { cur },
+                QuantityOp::Div(d) => {
+                    if dec(d) != 0.0 {
+                        cur / dec(d)
+                    } else {
+                        cur
+                    }
+                }
             };
-            let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
+            let value = if v.fract() == 0.0 && v.abs() < 9.0e15 {
+                crate::bus::Value::Int(v as i64)
+            } else {
+                crate::bus::Value::Float(v)
+            };
             (qf, value)
         });
-        let id = self.w.area_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into(), guard);
+        let id = self.w.area_change(
+            record,
+            quantity,
+            change.assert.into(),
+            change.retract.into(),
+            change.assign.into(),
+            change.unassign.into(),
+            guard,
+        );
         self.dyn_pending.insert(id, (world, record));
         Some(id)
     }
@@ -547,7 +807,11 @@ impl Content {
     fn dyn_receipts(&mut self) {
         for (id, accepted) in self.w.store.receipts.drain(..) {
             if let Some((world, record)) = self.dyn_pending.remove(&id) {
-                self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted });
+                self.w.dyn_out.push(DynCmd::Receipt {
+                    world,
+                    record,
+                    accepted,
+                });
             }
         }
     }
@@ -567,18 +831,38 @@ impl Content {
     }
 
     /// A key, delivered to Content's own focus inside native content (C12.2).
-    fn key(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
-        // A focus move a key makes is by keyboard: the focused control shows the ring.
+    fn key(
+        &mut self,
+        seq: InputSeq,
+        item: ItemId,
+        ks: u32,
+        mods: Mods,
+        text: Option<&str>,
+        repeat: bool,
+    ) {
         self.w.in_key = true;
         self.w.input_seq = seq;
         self.key_inner(seq, item, ks, mods, text, repeat);
         self.w.in_key = false;
     }
 
-    fn key_inner(&mut self, seq: InputSeq, item: ItemId, ks: u32, mods: Mods, text: Option<&str>, repeat: bool) {
+    fn key_inner(
+        &mut self,
+        seq: InputSeq,
+        item: ItemId,
+        ks: u32,
+        mods: Mods,
+        text: Option<&str>,
+        repeat: bool,
+    ) {
         let focus = self.w.focus.map(|f| f.1);
         if let Some(n) = focus
-            && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.key_mods.clone())
+            && let Some(h) = self
+                .w
+                .rows
+                .handlers
+                .get(&n)
+                .and_then(|h| h.key_mods.clone())
             && h(&mut self.w, n, ks, mods, repeat)
         {
             return;
@@ -589,7 +873,6 @@ impl Content {
         {
             return;
         }
-        // Typed text to a node that takes it (a code view); never with Ctrl, never a control.
         if let Some(n) = focus
             && let Some(t) = text
             && !t.is_empty()
@@ -601,8 +884,6 @@ impl Content {
             return;
         }
         let Some(n) = focus else {
-            // Nothing focused inside the item: its root's handlers get every key; then Tab
-            // enters it, and an undo chord nothing used undoes the scene's change.
             if self.root_key(item, NIL, ks, mods, repeat) {
                 return;
             }
@@ -615,8 +896,6 @@ impl Content {
             return;
         };
         if let Some(fs) = self.w.fields.get(&n) {
-            // Enter in a single-line field submits once: not on key repeat, not while an input
-            // method is composing (`05ah` #31).
             if ks == keysym::RETURN && !fs.field.multiline && (repeat || fs.field.is_composing()) {
                 return;
             }
@@ -632,8 +911,6 @@ impl Content {
             }
             _ => {}
         }
-        // The keys the focused control leaves go to its item's root (a dialog's Escape, a
-        // panel's shortcuts), before Escape gives the focus up.
         if self.root_key(self.w.rows.item[n as usize], n, ks, mods, repeat) {
             return;
         }
@@ -664,12 +941,23 @@ impl Content {
     /// The key handlers of `item`'s root, for a key nothing focused used (`focused`: the control
     /// that left it, `NIL` when nothing in the item has focus; the root's handlers did not run
     /// already as the focused control's). Whether the key was used.
-    fn root_key(&mut self, item: ItemId, focused: NodeIdx, ks: u32, mods: Mods, repeat: bool) -> bool {
-        let Some(root) = self.w.items.get(&item).map(|i| i.root).filter(|r| *r != NIL && *r != focused) else {
+    fn root_key(
+        &mut self,
+        item: ItemId,
+        focused: NodeIdx,
+        ks: u32,
+        mods: Mods,
+        repeat: bool,
+    ) -> bool {
+        let Some(root) = self
+            .w
+            .items
+            .get(&item)
+            .map(|i| i.root)
+            .filter(|r| *r != NIL && *r != focused)
+        else {
             return false;
         };
-        // Under the tutorial's gate, an element listed by one control only takes no keys at its
-        // root (a panel's shortcuts act on more than that control, TU26).
         if !self.w.gate_lists(root) {
             return false;
         }
@@ -677,7 +965,8 @@ impl Content {
             return false;
         };
         let (key_mods, key) = (h.key_mods.clone(), h.key.clone());
-        key_mods.is_some_and(|f| f(&mut self.w, root, ks, mods, repeat)) || key.is_some_and(|f| f(&mut self.w, root, ks, repeat))
+        key_mods.is_some_and(|f| f(&mut self.w, root, ks, mods, repeat))
+            || key.is_some_and(|f| f(&mut self.w, root, ks, repeat))
     }
 
     fn focus_next(&mut self, n: NodeIdx, back: bool, seq: InputSeq) {
@@ -687,26 +976,34 @@ impl Content {
             return;
         };
         let k = order.len();
-        // Past the item's last (first) control the keyboard goes to the next (previous) element,
-        // which the Stage picks in reading order (`05d` §14, stage DS-58): reported, not wrapped —
-        // except in a modal item (a dialog), which keeps the keyboard and wraps.
-        if ((back && i == 0) || (!back && i + 1 == k)) && !self.w.modals.contains(&item) && !self.w.tab_kept.contains(&item) {
+        if ((back && i == 0) || (!back && i + 1 == k))
+            && !self.w.modals.contains(&item)
+            && !self.w.tab_kept.contains(&item)
+        {
             self.tab_out = Some(lince_wire::TabOut { item, back, seq });
             return;
         }
-        self.w.set_focus(Some(order[if back { (i + k - 1) % k } else { (i + 1) % k }]));
+        self.w.set_focus(Some(
+            order[if back { (i + k - 1) % k } else { (i + 1) % k }],
+        ));
     }
 
     /// Runs an edit on field `n` and carries out what it asks for.
-    fn edit_field(&mut self, n: NodeIdx, f: impl FnOnce(&mut crate::text::field::Field, &mut TextSys) -> Edit, seq: InputSeq) {
+    fn edit_field(
+        &mut self,
+        n: NodeIdx,
+        f: impl FnOnce(&mut crate::text::field::Field, &mut TextSys) -> Edit,
+        seq: InputSeq,
+    ) {
         let (edit, item) = {
-            let World { fields, text, rows, .. } = &mut self.w;
+            let World {
+                fields, text, rows, ..
+            } = &mut self.w;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
             (f(&mut fs.field, text), rows.item[n as usize])
         };
-        // An input that moved the caret or changed the text brings the caret into view.
         if matches!(edit, Edit::View | Edit::Text(_) | Edit::Cut(..)) {
             self.w.reveal_caret(n);
         }
@@ -747,7 +1044,6 @@ impl Content {
         let Some((_, n)) = self.w.focus else {
             return;
         };
-        // A node that takes typed text takes an input method's commits too.
         if !self.w.fields.contains_key(&n) {
             if let ImeEvent::Commit { text } = ev
                 && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.text.clone())
@@ -762,10 +1058,20 @@ impl Content {
     /// A pointer event on a control (C12.3): a press acts only on the control that was displayed
     /// — the node must exist with the binding generation the Stage saw — or on nothing, and
     /// then its release is dropped with it.
-    fn pointer(&mut self, item: ItemId, n: NodeIdx, bind_gen: u32, kind: PointerKind, local: [f32; 2], mods: Mods) {
+    fn pointer(
+        &mut self,
+        item: ItemId,
+        n: NodeIdx,
+        bind_gen: u32,
+        kind: PointerKind,
+        local: [f32; 2],
+        mods: Mods,
+    ) {
         match kind {
             PointerKind::Press { button, clicks } => {
-                let valid = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                let valid = self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item;
                 if !valid {
                     self.w.stats.presses_dropped += 1;
                     self.dropped_press.push((item, button));
@@ -786,35 +1092,42 @@ impl Content {
                     let p = self.w.node_local(n, local);
                     let (x, y) = (p[0] - l.padding[0], p[1] - l.padding[1]);
                     let shift = mods.has(Mods::SHIFT);
-                    // A press on the selection may drag it into a program (C-114): the caret
-                    // moves only if it stays a click.
                     let on_selection = clicks == 1 && !shift && {
                         let World { fields, text, .. } = &mut self.w;
-                        fields.get_mut(&n).is_some_and(|fs| fs.field.on_selection(text, x, y))
+                        fields
+                            .get_mut(&n)
+                            .is_some_and(|fs| fs.field.on_selection(text, x, y))
                     };
                     if on_selection {
                         self.w.field_drag_press(item, n, local, [x, y]);
                     } else {
-                        self.edit_field(n, |f, sys| f.press(sys, x, y, clicks, shift), self.covers_input);
+                        self.edit_field(
+                            n,
+                            |f, sys| f.press(sys, x, y, clicks, shift),
+                            self.covers_input,
+                        );
                     }
                 }
             }
             PointerKind::Release { button } => {
-                // The control a press was held on hears its end before its click runs.
                 self.w.held_end(true);
-                // A press on a field's selection that never travelled was a click: the caret goes
-                // where it pressed.
                 if let Some((f, at)) = self.w.drag_press_over()
                     && self.w.fields.contains_key(&f)
                 {
-                    self.edit_field(f, |fld, sys| fld.press(sys, at[0], at[1], 1, false), self.covers_input);
+                    self.edit_field(
+                        f,
+                        |fld, sys| fld.press(sys, at[0], at[1], 1, false),
+                        self.covers_input,
+                    );
                 }
                 if let Some(i) = self.dropped_press.iter().position(|p| *p == (item, button)) {
                     self.dropped_press.remove(i);
                     return;
                 }
                 let pressed = self.w.pressed.take();
-                if pressed == Some((item, n)) && self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen
+                if pressed == Some((item, n))
+                    && self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
                     && let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone())
                 {
                     self.run_action(&a, n);
@@ -825,21 +1138,19 @@ impl Content {
                 let _ = self.w.drag_press_over();
                 self.w.held_end(false);
             }
-            // The implicit grab: motion of the held press (a drag out past 5 px; a control that
-            // hears its held press, `held.rs`).
             PointerKind::Motion => {
                 self.w.drag_motion(item, n, local);
                 self.w.held_motion(item, n, local);
             }
-            // A wheel over a region that asked for it (a calendar moves months): the node's
-            // wheel handler, if the node is still the one the Stage saw.
             PointerKind::Wheel { steps, delta } => {
-                let valid = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
-                // A scroll container sharing its offset: the group moves, every member alike
-                // (C-113).
+                let valid = self.w.rows.is_live(n)
+                    && self.w.rows.ver[n as usize] == bind_gen
+                    && self.w.rows.item[n as usize] == item;
                 if valid && let Some(g) = self.w.scroll_groups.group_of(n) {
                     self.w.scroll_group_by(g, delta);
-                } else if valid && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
+                } else if valid
+                    && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone())
+                {
                     h(&mut self.w, n, steps);
                 }
             }
@@ -851,9 +1162,9 @@ impl Content {
         if !self.w.rows.is_live(n) || self.w.rows.item[n as usize] != item {
             return;
         }
-        // The tutorial's gate holds for assistive technology too (TU26): what it does not allow
-        // is not clicked, focused or typed into; leaving and scrolling stay.
-        if !matches!(action, AccessAction::Blur | AccessAction::ScrollIntoView) && !self.w.gate_allows(n) {
+        if !matches!(action, AccessAction::Blur | AccessAction::ScrollIntoView)
+            && !self.w.gate_allows(n)
+        {
             return;
         }
         match action {
@@ -880,7 +1191,12 @@ impl Content {
                 let mut child = n;
                 while p != NIL {
                     if self.w.lists.contains_key(&p) {
-                        let idx = self.w.lists.get(&p).and_then(|l| l.rows.iter().find(|(_, r)| r.root == child).map(|(i, _)| *i));
+                        let idx = self.w.lists.get(&p).and_then(|l| {
+                            l.rows
+                                .iter()
+                                .find(|(_, r)| r.root == child)
+                                .map(|(i, _)| *i)
+                        });
                         if let Some(i) = idx {
                             self.w.list_scroll_to(p, i);
                         }
@@ -893,8 +1209,6 @@ impl Content {
         }
     }
 
-    // ── steps 2–7 ────────────────────────────────────────────────────────────────────────────
-
     /// The input-method state of the focused field, when it changed (C12.2, R10).
     fn ime_state(&mut self) -> Option<Option<ImeState>> {
         if !self.w.ime_dirty {
@@ -905,31 +1219,56 @@ impl Content {
             return Some(None);
         };
         let l = self.w.layout_of(n);
-        let World { fields, text, rows, .. } = &mut self.w;
+        let World {
+            fields, text, rows, ..
+        } = &mut self.w;
         let Some(fs) = fields.get_mut(&n) else {
             return Some(None);
         };
         let a = fs.field.ime_area(text);
-        let caret = [a[0] + l.padding[0], a[1] + l.padding[1], a[2] - a[0], a[3] - a[1]];
-        // What surrounds the caret: the whole text of a short field, a window of a long one.
-        let surrounding = if fs.field.secret { None } else { Some(fs.field.surrounding()) };
-        Some(Some(ImeState { item, node: rows.inner[n as usize], caret, surrounding, multiline: fs.field.multiline, secret: fs.field.secret }))
+        let caret = [
+            a[0] + l.padding[0],
+            a[1] + l.padding[1],
+            a[2] - a[0],
+            a[3] - a[1],
+        ];
+        let surrounding = if fs.field.secret {
+            None
+        } else {
+            Some(fs.field.surrounding())
+        };
+        Some(Some(ImeState {
+            item,
+            node: rows.inner[n as usize],
+            caret,
+            surrounding,
+            multiline: fs.field.multiline,
+            secret: fs.field.secret,
+        }))
     }
 
     /// Lays out every item marked for layout that is being shown, then brings list rows into
     /// existence; repeats while that creates new work (rows built this turn are laid out this
     /// turn).
     fn layout(&mut self) {
-        // Multi-line fields owing rows are looked at again (C-131).
         if !self.w.area_fields.is_empty() {
             self.w.touch_owing_fields();
         }
-        // Lists owing rows (C-123) are laid out again so this step builds the next ones; a list
-        // whose item is not laid out owes nothing.
         if self.w.lists_owe() {
-            let owing: Vec<(NodeIdx, ItemId)> = self.w.lists.iter().filter(|(_, l)| !l.owed.is_empty()).map(|(n, _)| (*n, self.w.rows.item[*n as usize])).collect();
+            let owing: Vec<(NodeIdx, ItemId)> = self
+                .w
+                .lists
+                .iter()
+                .filter(|(_, l)| !l.owed.is_empty())
+                .map(|(n, _)| (*n, self.w.rows.item[*n as usize]))
+                .collect();
             for (n, item) in owing {
-                if self.w.items.get(&item).is_some_and(|it| it.root != NIL && it.size[0] > 0.0) {
+                if self
+                    .w
+                    .items
+                    .get(&item)
+                    .is_some_and(|it| it.root != NIL && it.size[0] > 0.0)
+                {
                     self.w.layout_dirty.insert(item);
                 } else if let Some(l) = self.w.lists.get_mut(&n) {
                     l.owed.clear();
@@ -951,7 +1290,6 @@ impl Content {
                 }
                 let (root, size) = (it.root, it.size);
                 let got = crate::layout::layout_root(&mut self.w, root, size);
-                // A terminal whose box fits another grid size says so (the program is told).
                 if !self.w.terms.is_empty() {
                     self.w.terms_sized(item);
                 }
@@ -963,13 +1301,17 @@ impl Content {
                     it.serial_dirty = true;
                     self.w.items_dirty.insert(item);
                 }
-                let lists: Vec<NodeIdx> = self.w.lists.keys().copied().filter(|l| self.w.rows.item[*l as usize] == item).collect();
+                let lists: Vec<NodeIdx> = self
+                    .w
+                    .lists
+                    .keys()
+                    .copied()
+                    .filter(|l| self.w.rows.item[*l as usize] == item)
+                    .collect();
                 for l in lists {
                     created |= crate::list::materialise(&mut self.w, l);
                 }
             }
-            // Multi-line fields that changed, moved or were scrolled bring the rows of what can
-            // be seen of them into existence (C-131).
             for f in std::mem::take(&mut self.w.area_touched) {
                 created |= crate::field_rows::materialise(&mut self.w, f);
             }
@@ -986,13 +1328,16 @@ impl Content {
         self.take_wanted();
         self.turn += 1;
         self.w.prune_receipts(self.turn);
-        let mut rec = TurnRec { turn: self.turn, t_begin: self.w.now_ns, ..Default::default() };
+        #[cfg(feature = "measure")]
+        let mut rec = TurnRec {
+            turn: self.turn,
+            t_begin: self.w.now_ns,
+            ..Default::default()
+        };
         let t0 = now_ns();
         self.w.now_ns = t0;
-        // 2. Dependents of the input.
         let runs0 = self.w.rt.stats.runs;
         self.w.flush();
-        // 3. The backend, bounded.
         let deadline = now_ns() + BUS_BUDGET_NS;
         while let Some(env) = self.bus.pop_front() {
             self.ran = true;
@@ -1002,20 +1347,27 @@ impl Content {
             }
         }
         self.dyn_receipts();
-        // Work that came back from the workers (syntax colours, a search).
         let (finished, posted) = (self.w.jobs.stats.finished, self.w.jobs.stats.posted);
         self.w.jobs_landed();
         self.ran |= self.w.jobs.stats.finished != finished || self.w.jobs.stats.posted != posted;
-        // Components' timers that came due (C-109).
         self.ran |= self.w.run_timers(now_ns());
-        // 4. Dependents again.
         self.w.flush();
-        rec.t_flush = now_ns();
-        // Releases whose grace ran out.
-        let now = rec.t_flush;
+        let t_flush = now_ns();
+        let now = t_flush;
         let w = &self.w;
-        self.releasing.retain(|i| w.items.get(i).is_some_and(|it| it.release_at.is_some()));
-        let mut expired: Vec<ItemId> = self.releasing.iter().copied().filter(|i| self.w.items.get(i).is_some_and(|it| it.release_at.is_some_and(|t| now >= t))).collect();
+        self.releasing
+            .retain(|i| w.items.get(i).is_some_and(|it| it.release_at.is_some()));
+        let mut expired: Vec<ItemId> = self
+            .releasing
+            .iter()
+            .copied()
+            .filter(|i| {
+                self.w
+                    .items
+                    .get(i)
+                    .is_some_and(|it| it.release_at.is_some_and(|t| now >= t))
+            })
+            .collect();
         expired.sort_unstable();
         for id in expired {
             self.releasing.remove(&id);
@@ -1024,12 +1376,8 @@ impl Content {
             }
             self.w.release_item(id);
         }
-        // Pictures that came back decoded: to the Stage, and their nodes laid out and drawn again.
         self.w.images_landed();
-        // What terminals' emulators wrote: rows moved, rows filled (at most once per frame).
         self.w.terms_poll();
-        // Component code ran in this turn: the Program's turn-end hooks act on what it left (the
-        // components' outboxes), before layout, so what they change goes out in this transaction.
         let ran = std::mem::take(&mut self.ran) || self.w.rt.stats.runs != runs0;
         if ran && !self.w.turn_end.is_empty() {
             for h in self.w.turn_end.clone() {
@@ -1037,61 +1385,65 @@ impl Content {
             }
             self.w.flush();
         }
-        // 5. Layout.
         self.layout();
-        // Pictures shown larger than the version they have ask for a sharper one; pictures
-        // nothing shows give their slot back; pictures shown smaller for 5 s get a smaller one
-        // (render's round 12 under main's one-off).
         if self.w.images.down_at.is_some_and(|t| now >= t) {
             self.w.images.ask = true;
         }
         self.w.images_ask();
-        rec.t_layout = now_ns();
-        // 6–7. Encode and publish.
+        #[cfg(feature = "measure")]
+        {
+            rec.t_layout = now_ns();
+        }
         let mut txn = self.txn_pool.pop().unwrap_or_default();
         publish(&mut self.w, &mut txn);
-        // Previews follow their nodes' boxes, slots and clips, known once encoded (C-113).
         self.w.flush_previews();
         txn.shell.append(&mut self.w.shell);
         txn.access.append(&mut self.access_clicks);
         txn.ime = self.ime_state();
-        // A component handed the keyboard focus to another item: the Stage's focus follows (C12.2).
         txn.focused = self.w.focus_moved.take();
-        // `Tab` left an item: the Stage picks the next element (stage DS-58).
         txn.tab_out = self.tab_out.take();
-        self.w.text.take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
-        // A text laid out in this turn holds characters of the face that is loaded on first
-        // need (the CJK face): its loader starts on a worker (`late_face.rs`).
+        self.w
+            .text
+            .take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
         self.w.late_face_poll();
         self.w.flush_text_ops();
         if let Some(a) = &mut self.access {
             a.update(&mut self.w);
         }
-        rec.t_publish = now_ns();
-        rec.runs = self.w.rt.stats.runs - runs0;
-        rec.chunks = txn.items.iter().map(|u| u.chunks.len() as u32).sum();
-        rec.covers_input = self.covers_input;
-        rec.t_handlers = t0;
-        self.turns_total += 1;
-        self.busy_ns += rec.t_publish.saturating_sub(t0);
-        if self.records.len() >= 8192 {
-            self.records.drain(..4096);
+        let t_publish = now_ns();
+        #[cfg(feature = "measure")]
+        {
+            rec.t_flush = t_flush;
+            rec.t_publish = t_publish;
+            rec.runs = self.w.rt.stats.runs - runs0;
+            rec.chunks = txn.items.iter().map(|u| u.chunks.len() as u32).sum();
+            rec.covers_input = self.covers_input;
+            rec.t_handlers = t0;
+            self.turns_total += 1;
+            self.busy_ns += t_publish.saturating_sub(t0);
+            if self.records.len() >= 8192 {
+                self.records.drain(..4096);
+            }
+            self.records.push(rec);
         }
-        self.records.push(rec);
-        // The next turn's demands go to the front again.
         self.front = 0;
-        // The step ends with its transaction (C-123); what its rows cost to lay out and encode
-        // tells the next steps how many they can build.
         if self.w.step_rows > 0 {
-            let post = rec.t_publish.saturating_sub(rec.t_flush).saturating_sub(self.w.step_build_ns) / self.w.step_rows as u64;
-            self.w.row_post_ns = ((self.w.row_post_ns * 3 + post) / 4).clamp(crate::list::ROW_POST_MIN_NS, 200_000);
+            let post = t_publish
+                .saturating_sub(t_flush)
+                .saturating_sub(self.w.step_build_ns)
+                / self.w.step_rows as u64;
+            self.w.row_post_ns =
+                ((self.w.row_post_ns * 3 + post) / 4).clamp(crate::list::ROW_POST_MIN_NS, 200_000);
         }
         self.w.step_started = 0;
         if txn.is_empty() && self.covers_input <= self.published_input {
             self.txn_pool.push(txn);
             return None;
         }
-        self.txns_total += 1;
+        #[cfg(feature = "measure")]
+        {
+            self.txns_total += 1;
+        }
         self.published_input = self.covers_input;
         txn.turn = self.turn;
         txn.covers_input = self.covers_input;
@@ -1106,7 +1458,6 @@ impl Content {
         let mut waiting = Vec::new();
         while let Some(item) = self.deferred.pop_front() {
             match self.due(item, t0) {
-                // No longer asked for: dropped.
                 None => {
                     self.queued.remove(&item);
                 }
@@ -1121,11 +1472,9 @@ impl Content {
                 break;
             }
         }
-        // Those still within their dwell keep their place at the front.
         for item in waiting.into_iter().rev() {
             self.deferred.push_front(item);
         }
-        // Owed list rows are the next turn's (C-123), not a unit's: gathering stops for them.
         self.items_due()
     }
 
@@ -1133,13 +1482,18 @@ impl Content {
     /// `Some(false)` while its Live demand is younger than the promotion dwell.
     fn due(&self, item: ItemId, now: u64) -> Option<bool> {
         let it = self.w.items.get(&item).filter(|i| i.demand == Lod::Live)?;
-        Some(it.live_at.is_none_or(|t| now.saturating_sub(t) >= self.sched.promote_dwell_ns))
+        Some(
+            it.live_at
+                .is_none_or(|t| now.saturating_sub(t) >= self.sched.promote_dwell_ns),
+        )
     }
 
     /// Whether some deferred item can be built (or dropped) now.
     fn items_due(&self) -> bool {
         let now = now_ns();
-        self.deferred.iter().any(|&i| self.due(i, now) != Some(false))
+        self.deferred
+            .iter()
+            .any(|&i| self.due(i, now) != Some(false))
     }
 
     /// Whether deferred work can be done now: an item to build, or list rows owed (C-123), which
@@ -1150,12 +1504,28 @@ impl Content {
 
     /// When the next waiting item's dwell ends.
     fn next_due(&self) -> Option<u64> {
-        self.deferred.iter().filter_map(|i| self.w.items.get(i)?.live_at.map(|t| t + self.sched.promote_dwell_ns)).min()
+        self.deferred
+            .iter()
+            .filter_map(|i| {
+                self.w
+                    .items
+                    .get(i)?
+                    .live_at
+                    .map(|t| t + self.sched.promote_dwell_ns)
+            })
+            .min()
     }
 
     /// Whether deferred work waits.
     pub fn has_work(&self) -> bool {
-        self.deferred_due() || !self.w.wants_build.is_empty() || !self.bus.is_empty() || self.w.rt.pending() || self.w.images.has_done() || self.w.jobs.has_done() || self.w.terms_due() || self.w.next_timer().is_some_and(|t| t <= now_ns())
+        self.deferred_due()
+            || !self.w.wants_build.is_empty()
+            || !self.bus.is_empty()
+            || self.w.rt.pending()
+            || self.w.images.has_done()
+            || self.w.jobs.has_done()
+            || self.w.terms_due()
+            || self.w.next_timer().is_some_and(|t| t <= now_ns())
     }
 
     /// Items declared with Live demand already given (C-44) wait for a build like any other.
@@ -1172,7 +1542,6 @@ impl Content {
         if bus.as_ref().is_some_and(|b| b.access.is_some()) && self.access.is_none() {
             self.attach_access();
         }
-        // Pictures decode on workers that wake this loop.
         self.w.images.start_workers(&ends.wake);
         self.w.jobs.start_workers(&ends.wake);
         self.w.wake = Some(ends.wake.clone());
@@ -1180,17 +1549,26 @@ impl Content {
         let unit_label = ends.heartbeat.label("deferred unit");
         while !self.stop {
             ends.wake.arm();
-            let bus_empty = bus.as_ref().is_none_or(|b| b.rx.is_empty() && b.access_actions.as_ref().is_none_or(|a| a.is_empty()));
+            let bus_empty = bus.as_ref().is_none_or(|b| {
+                b.rx.is_empty() && b.access_actions.as_ref().is_none_or(|a| a.is_empty())
+            });
             if ends.ui_rx.is_empty() && ends.dyn_rx.is_empty() && bus_empty && !self.has_work() {
                 ends.heartbeat.end();
-                // A pending release (`02b` §4.2: 2 s after Live demand ends), a build's promotion
-                // dwell and the components' timers (C-109) are what Content waits for; with none, it
-                // parks until something arrives. Transactions or commands left on Content's side of
-                // a full ring go out once the other side has made room, and nothing wakes Content
-                // for that: it looks again a millisecond later (C-118).
-                let spilled = (ends.txn_tx.spilled() + ends.dyn_tx.spilled() > 0).then(|| now_ns() + 1_000_000);
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).chain(spilled).chain(self.w.images.down_at).min() {
-                    Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
+                let spilled = (ends.txn_tx.spilled() + ends.dyn_tx.spilled() > 0)
+                    .then(|| now_ns() + 1_000_000);
+                match self
+                    .releasing
+                    .iter()
+                    .filter_map(|i| self.w.items.get(i)?.release_at)
+                    .chain(self.next_due())
+                    .chain(self.w.next_timer())
+                    .chain(spilled)
+                    .chain(self.w.images.down_at)
+                    .min()
+                {
+                    Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(
+                        t.saturating_sub(now_ns()).max(1_000_000),
+                    )),
                     None => std::thread::park(),
                 }
             }
@@ -1228,13 +1606,13 @@ impl Content {
                 ends.txn_tx.send(t);
             }
             self.send_out(&mut ends, &mut bus);
-            // Deferred units while no input waits; each unit's work is published.
-            // Deferred units while no input waits, gathered into one transaction per frame's worth
-            // of work (at most 4 ms), so building many items costs few transactions.
             while ends.ui_rx.is_empty() && !self.stop && self.deferred_due() {
                 ends.heartbeat.begin(unit_label, now_ns());
                 let t0 = now_ns();
-                while self.unit() && ends.ui_rx.is_empty() && now_ns() - t0 < self.sched.units_per_txn_ns {}
+                while self.unit()
+                    && ends.ui_rx.is_empty()
+                    && now_ns() - t0 < self.sched.units_per_txn_ns
+                {}
                 if let Some(t) = self.turn() {
                     ends.txn_tx.send(t);
                 }
@@ -1256,8 +1634,12 @@ impl Content {
                 for (index, r) in self.w.store.out.drain(..).enumerate() {
                     if let Some(route) = &route {
                         let source = self.w.store.outgoing_sources.remove(&index);
-                        if let Some(r) = (route.0)(source.as_deref(), r) { (b.req)(r); }
-                    } else { (b.req)(r); }
+                        if let Some(r) = (route.0)(source.as_deref(), r) {
+                            (b.req)(r);
+                        }
+                    } else {
+                        (b.req)(r);
+                    }
                 }
                 self.w.store.outgoing_sources.clear();
             }
@@ -1267,7 +1649,12 @@ impl Content {
                 }
             }
             if let Some(sink) = &mut b.access {
-                for u in self.access.as_mut().map(|a| std::mem::take(&mut a.updates)).unwrap_or_default() {
+                for u in self
+                    .access
+                    .as_mut()
+                    .map(|a| std::mem::take(&mut a.updates))
+                    .unwrap_or_default()
+                {
                     sink(u);
                 }
             }
@@ -1278,7 +1665,11 @@ impl Content {
     /// adapter thread): resolved to its row and run through the same handlers as input. A focus
     /// change it makes reaches the Stage in the transaction as usual.
     pub fn access_request(&mut self, req: accesskit::ActionRequest) {
-        let Some(n) = self.access.as_ref().and_then(|a| a.resolve(req.target_node)) else {
+        let Some(n) = self
+            .access
+            .as_ref()
+            .and_then(|a| a.resolve(req.target_node))
+        else {
             return;
         };
         self.ran = true;
@@ -1290,8 +1681,15 @@ impl Content {
             Some(accesskit::ActionData::Value(v)) => Some(v.clone()),
             _ => None,
         };
-        // The tutorial's gate (TU26): no click, focus or text for what it does not allow.
-        if matches!(req.action, accesskit::Action::Click | accesskit::Action::Focus | accesskit::Action::SetValue | accesskit::Action::ReplaceSelectedText | accesskit::Action::SetTextSelection) && !self.w.gate_allows(n) {
+        if matches!(
+            req.action,
+            accesskit::Action::Click
+                | accesskit::Action::Focus
+                | accesskit::Action::SetValue
+                | accesskit::Action::ReplaceSelectedText
+                | accesskit::Action::SetTextSelection
+        ) && !self.w.gate_allows(n)
+        {
             return;
         }
         let previous = self.w.store.input_item.replace(item);
@@ -1299,10 +1697,15 @@ impl Content {
         self.w.store.input_item = previous;
     }
 
-    fn access_request_at(&mut self, req: accesskit::ActionRequest, item: ItemId, n: NodeIdx, value: Option<Box<str>>) {
+    fn access_request_at(
+        &mut self,
+        req: accesskit::ActionRequest,
+        item: ItemId,
+        n: NodeIdx,
+        value: Option<Box<str>>,
+    ) {
         match req.action {
             accesskit::Action::Click => {
-                // The Stage takes it as a confirm gesture on an open picker's PICK control.
                 self.access_clicks.push((item, lince_wire::NodeRef(n)));
                 self.access_action(item, n, AccessAction::Click)
             }
@@ -1319,8 +1722,9 @@ impl Content {
                     self.edit_field(n, |f, sys| f.insert_text(sys, &v, Source::Dictation), seq);
                 }
             }
-            accesskit::Action::ScrollIntoView => self.access_action(item, n, AccessAction::ScrollIntoView),
-            // The caret or the selection, by the text runs the field was last given (C-110).
+            accesskit::Action::ScrollIntoView => {
+                self.access_action(item, n, AccessAction::ScrollIntoView)
+            }
             accesskit::Action::SetTextSelection => {
                 if let Some(accesskit::ActionData::SetTextSelection(sel)) = req.data {
                     let seq = self.covers_input;
@@ -1328,12 +1732,15 @@ impl Content {
                 }
             }
             accesskit::Action::ScrollDown | accesskit::Action::ScrollUp => {
-                // The Stage owns the offset: Content asks for the row one viewport away.
                 let down = req.action == accesskit::Action::ScrollDown;
                 if let Some(l) = self.w.lists.get_mut(&n) {
                     let rows = (self.w.rows.lbox[n as usize].h / 24.0).max(1.0) as u32;
                     let top = (l.offset / 24.0) as u32;
-                    let to = if down { (top + rows).min(l.count.saturating_sub(1)) } else { top.saturating_sub(rows) };
+                    let to = if down {
+                        (top + rows).min(l.count.saturating_sub(1))
+                    } else {
+                        top.saturating_sub(rows)
+                    };
                     self.w.list_scroll_to(n, to);
                 }
             }
@@ -1345,13 +1752,18 @@ impl Content {
     /// next turn builds the whole tree, later turns only what changed.
     pub fn attach_access(&mut self) {
         self.access = Some(crate::access::Access::attach(false));
-        let all: Vec<NodeIdx> = (0..self.w.rows.live.len() as u32).filter(|n| self.w.rows.is_live(*n)).collect();
+        let all: Vec<NodeIdx> = (0..self.w.rows.live.len() as u32)
+            .filter(|n| self.w.rows.is_live(*n))
+            .collect();
         self.w.sem_dirty.extend(all);
     }
 
     /// The tree updates produced since the last call, oldest first, for the adapter.
     pub fn take_access_updates(&mut self) -> Vec<accesskit::TreeUpdate> {
-        self.access.as_mut().map(|a| std::mem::take(&mut a.updates)).unwrap_or_default()
+        self.access
+            .as_mut()
+            .map(|a| std::mem::take(&mut a.updates))
+            .unwrap_or_default()
     }
 
     /// The store, for the Program to drain requests from.

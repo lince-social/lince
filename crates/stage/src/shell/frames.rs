@@ -76,7 +76,9 @@ impl FrameRequests {
     /// The earliest vblank an answer for `item` may name on an output that presents every
     /// `interval` ns (0 for an item never answered).
     pub fn next_allowed(&self, item: ItemId, interval: Ns) -> Ns {
-        self.last.get(&item).map_or(0, |&t| t.saturating_add(interval / 2))
+        self.last
+            .get(&item)
+            .map_or(0, |&t| t.saturating_add(interval / 2))
     }
 
     /// `item` was answered with vblank `time`.
@@ -95,7 +97,11 @@ impl FrameRequests {
 /// The newest vblank at or before `now` on a clock whose vblanks are `last + k · period`.
 pub fn vblank_at_or_before(last: Ns, period: Ns, now: Ns) -> Ns {
     let p = period.max(1);
-    if now >= last { last + (now - last) / p * p } else { last.saturating_sub((last - now).div_ceil(p) * p) }
+    if now >= last {
+        last + (now - last) / p * p
+    } else {
+        last.saturating_sub((last - now).div_ceil(p) * p)
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -104,7 +110,7 @@ impl<H: Host> Stage<H> {
     /// armed for its next vblank.
     pub(crate) fn request_frame(&mut self, item: ItemId) {
         let Some(row) = self.item_row(item) else {
-            return; // an item that does not exist, or has no placement: nothing to show it
+            return;
         };
         if !self.frames.ask(item) {
             return;
@@ -115,7 +121,6 @@ impl<H: Host> Stage<H> {
             if !self.frame_shown_on(o, row) {
                 continue;
             }
-            // P-9: an idle clock's phase is the host's newest vblank, when it can tell.
             self.rephase_idle_clock(o);
             let clock = &self.outputs[o].clock;
             let time = vblank_at_or_before(clock.last_vblank, clock.period_ns, now);
@@ -125,11 +130,11 @@ impl<H: Host> Stage<H> {
             }
             shown_on |= 1 << o;
         }
-        // Held. An output that shows the item and composes nothing yet ticks at its next vblank
-        // the item may be answered for; one that composes already answers at its flip.
         for o in 0..self.outputs.len() {
             if shown_on & (1 << o) != 0 {
-                let not_before = self.frames.next_allowed(item, self.outputs[o].clock.period_ns);
+                let not_before = self
+                    .frames
+                    .next_allowed(item, self.outputs[o].clock.period_ns);
                 self.arm_idle_for_frame(o, not_before);
             }
         }
@@ -155,8 +160,6 @@ impl<H: Host> Stage<H> {
                     self.answer_frame(item, o, time);
                     continue;
                 }
-                // Answered for this vblank already (at once, before its flip was reported): the
-                // next one answers.
                 let not_before = self.frames.next_allowed(item, interval);
                 tick = Some(tick.map_or(not_before, |t| t.min(not_before)));
             }
@@ -170,7 +173,12 @@ impl<H: Host> Stage<H> {
     fn answer_frame(&mut self, item: ItemId, o: usize, time: Ns) {
         let interval = self.outputs[o].clock.period_ns;
         self.frames.answer(item, time);
-        self.send_ui(UiEvent::Frame { item, output: o as u8, time, interval });
+        self.send_ui(UiEvent::Frame {
+            item,
+            output: o as u8,
+            time,
+            interval,
+        });
     }
 
     /// Whether output `o` shows row `row` at Live: it can present, the row is not hidden, and a
@@ -188,8 +196,12 @@ impl<H: Host> Stage<H> {
         let ws = pl.workspace[row as usize];
         self.outputs[o].views.iter().any(|&v| {
             let view = &self.shell.views[v as usize];
-            // A flat view knows a row's level in O(1); a spatial view only lists its faces.
-            view.workspace == ws && (self.is_spatial(v) || view.level_of(row) == Lod::Live) && view.visible.iter().any(|r| r.row == row && r.lod == Lod::Live && !r.occluded)
+            view.workspace == ws
+                && (self.is_spatial(v) || view.level_of(row) == Lod::Live)
+                && view
+                    .visible
+                    .iter()
+                    .any(|r| r.row == row && r.lod == Lod::Live && !r.occluded)
         })
     }
 }
@@ -217,7 +229,10 @@ mod tests {
         assert!(f.allowed(3, 0, P), "never answered: any vblank");
         f.answer(3, 10 * P);
         assert!(!f.allowed(3, 10 * P, P), "the same vblank");
-        assert!(!f.allowed(3, 10 * P + P / 3, P), "jitter of the same vblank");
+        assert!(
+            !f.allowed(3, 10 * P + P / 3, P),
+            "jitter of the same vblank"
+        );
         assert!(f.allowed(3, 11 * P, P), "the next vblank");
         assert!(f.allowed(4, 10 * P, P), "per item");
         assert_eq!(f.next_allowed(3, P), 10 * P + P / 2);
@@ -241,7 +256,6 @@ mod tests {
         assert_eq!(vblank_at_or_before(1_000, 100, 1_099), 1_000);
         assert_eq!(vblank_at_or_before(1_000, 100, 1_100), 1_100);
         assert_eq!(vblank_at_or_before(1_000, 100, 1_250), 1_200);
-        // A phase reported ahead of now (a predicted vblank): step back along the grid.
         assert_eq!(vblank_at_or_before(1_000, 100, 950), 900);
         assert_eq!(vblank_at_or_before(1_000, 100, 900), 900);
         assert_eq!(vblank_at_or_before(50, 100, 10), 0);

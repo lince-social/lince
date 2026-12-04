@@ -31,7 +31,8 @@ pub fn record_per_frame(on: bool) {
 /// Whether measurements are recorded: the GPU's clock per frame, and the pipeline statistics
 /// (render's DR-58: lince-interface pays for neither).
 pub(crate) fn recording() -> bool {
-    RECORD.load(Ordering::Relaxed) || std::env::var_os("LINCE_STAGE_GPU_FREQ").is_some_and(|v| v == "1")
+    RECORD.load(Ordering::Relaxed)
+        || std::env::var_os("LINCE_STAGE_GPU_FREQ").is_some_and(|v| v == "1")
 }
 
 /// The clock files of one GPU, open for reading.
@@ -52,10 +53,24 @@ impl GpuFreq {
         let (major, minor) = primary?;
         let card = std::path::PathBuf::from(format!("/sys/dev/char/{major}:{minor}"));
         const FILES: [(&str, &str, &str); 2] = [
-            ("gt_cur_freq_mhz", "gt_act_freq_mhz", "gt/gt0/throttle_reason_status"),
-            ("device/tile0/gt0/freq0/cur_freq", "device/tile0/gt0/freq0/act_freq", "device/tile0/gt0/freq0/throttle/status"),
+            (
+                "gt_cur_freq_mhz",
+                "gt_act_freq_mhz",
+                "gt/gt0/throttle_reason_status",
+            ),
+            (
+                "device/tile0/gt0/freq0/cur_freq",
+                "device/tile0/gt0/freq0/act_freq",
+                "device/tile0/gt0/freq0/throttle/status",
+            ),
         ];
-        FILES.iter().find_map(|(req, act, thr)| Some(GpuFreq { requested: File::open(card.join(req)).ok()?, actual: File::open(card.join(act)).ok()?, throttle: File::open(card.join(thr)).ok() }))
+        FILES.iter().find_map(|(req, act, thr)| {
+            Some(GpuFreq {
+                requested: File::open(card.join(req)).ok()?,
+                actual: File::open(card.join(act)).ok()?,
+                throttle: File::open(card.join(thr)).ok(),
+            })
+        })
     }
 
     /// The clock the driver requests now, MHz (0 when unreadable).

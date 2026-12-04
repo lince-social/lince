@@ -231,7 +231,10 @@ async fn a_commit_runs_only_the_queries_it_can_affect_and_every_view_stays_exact
     let mut totals = (0, 0, 0);
     let mut previous = BTreeMap::new();
     for (name, protein) in &queries {
-        previous.insert(*name, protein::execute(&engine.store, protein).await.unwrap());
+        previous.insert(
+            *name,
+            protein::execute(&engine.store, protein).await.unwrap(),
+        );
     }
     for (round, (kind, index)) in edits.iter().enumerate() {
         let uid = &ids[*index];
@@ -362,7 +365,9 @@ async fn windows_pauses_and_keys_only_subscriptions_send_only_what_is_demanded()
         panic!("a snapshot: {replies:?}");
     };
     assert!(snapshot.rows.is_empty());
-    let all = protein::execute(&engine.store, &queries["all"]).await.unwrap();
+    let all = protein::execute(&engine.store, &queries["all"])
+        .await
+        .unwrap();
     assert!(all.len() >= RECORDS);
     assert_eq!(snapshot.keys.len(), all.len());
     assert!(snapshot.keys.contains(&key_of(&ids[0])));
@@ -379,7 +384,9 @@ async fn windows_pauses_and_keys_only_subscriptions_send_only_what_is_demanded()
         .await;
     assert!(replies.is_empty());
     let mut facts = engine.subscribe();
-    let first = protein::execute(&engine.store, &queries["page"]).await.unwrap();
+    let first = protein::execute(&engine.store, &queries["page"])
+        .await
+        .unwrap();
     let shown = first[3]["uid"].as_str().unwrap().to_string();
     for round in 0..3 {
         engine
@@ -393,9 +400,9 @@ async fn windows_pauses_and_keys_only_subscriptions_send_only_what_is_demanded()
         let runs = difference(session.query_runs(), before);
         assert_eq!(runs.deferred, 1, "the paused page is not evaluated");
         assert!(
-            replies
-                .iter()
-                .all(|message| !matches!(message, ServerMessage::RowDelta { id, .. } if id == "page")),
+            replies.iter().all(
+                |message| !matches!(message, ServerMessage::RowDelta { id, .. } if id == "page")
+            ),
             "{replies:?}"
         );
         settle(&mut session, &mut views, replies).await;
@@ -411,7 +418,9 @@ async fn windows_pauses_and_keys_only_subscriptions_send_only_what_is_demanded()
     };
     assert!(!delta.is_empty());
     settle(&mut session, &mut views, replies).await;
-    let expected = protein::execute(&engine.store, &queries["page"]).await.unwrap();
+    let expected = protein::execute(&engine.store, &queries["page"])
+        .await
+        .unwrap();
     let held: Vec<Value> = views.mirrors["page"]
         .rows()
         .map(|row| row.to_value())
@@ -447,12 +456,16 @@ async fn windows_pauses_and_keys_only_subscriptions_send_only_what_is_demanded()
     let resync = session
         .handle(ClientMessage::Resync { id: "page".into() })
         .await;
-    assert!(matches!(resync.as_slice(), [ServerMessage::RowSnapshot { snapshot, .. }] if snapshot.window == (180..200)));
+    assert!(
+        matches!(resync.as_slice(), [ServerMessage::RowSnapshot { snapshot, .. }] if snapshot.window == (180..200))
+    );
     let unknown = session
         .handle(ClientMessage::Acknowledge {
             id: "missing".into(),
             revision: 1,
         })
         .await;
-    assert!(matches!(unknown.as_slice(), [ServerMessage::Error { code: Some(code), .. }] if code == "subscription_unknown"));
+    assert!(
+        matches!(unknown.as_slice(), [ServerMessage::Error { code: Some(code), .. }] if code == "subscription_unknown")
+    );
 }

@@ -4,10 +4,14 @@
 
 use std::collections::HashMap;
 
-use smithay::backend::input::{ButtonState, TabletToolCapabilities, TabletToolDescriptor, TabletToolType};
+use smithay::backend::input::{
+    ButtonState, TabletToolCapabilities, TabletToolDescriptor, TabletToolType,
+};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::utils::{Point, SERIAL_COUNTER};
-use smithay::wayland::tablet_manager::{TabletDescriptor, TabletHandle, TabletSeatHandler, TabletSeatTrait, TabletToolHandle};
+use smithay::wayland::tablet_manager::{
+    TabletDescriptor, TabletHandle, TabletSeatHandler, TabletSeatTrait, TabletToolHandle,
+};
 
 use crate::event::Event;
 use crate::state::State;
@@ -53,8 +57,15 @@ fn smithay_tool(desc: &ToolDesc) -> TabletToolDescriptor {
 impl State {
     pub(crate) fn add_tablet(&mut self, desc: &TabletDesc) -> TabletId {
         let id = TabletId(self.next_id());
-        let d = TabletDescriptor { name: desc.name.clone(), usb_id: desc.usb_id, syspath: desc.syspath.clone() };
-        let handle = self.seat.tablet_seat().add_tablet_with_id::<State>(&self.dh, id.0, &d);
+        let d = TabletDescriptor {
+            name: desc.name.clone(),
+            usb_id: desc.usb_id,
+            syspath: desc.syspath.clone(),
+        };
+        let handle = self
+            .seat
+            .tablet_seat()
+            .add_tablet_with_id::<State>(&self.dh, id.0, &d);
         self.tablets.tablets.insert(id, (d, handle));
         id
     }
@@ -69,7 +80,10 @@ impl State {
         let id = TabletToolId(self.next_id());
         let d = smithay_tool(desc);
         let dh = self.dh.clone();
-        let handle = self.seat.tablet_seat().add_tool_with_id::<State>(self, &dh, id.0, &d);
+        let handle = self
+            .seat
+            .tablet_seat()
+            .add_tool_with_id::<State>(self, &dh, id.0, &d);
         self.tablets.tools.insert(id, (d, handle));
         id
     }
@@ -82,8 +96,20 @@ impl State {
 
     /// The tool moved, over a program surface (surface-local position) or over nothing; axes
     /// that changed go with it. Entering and leaving a surface's proximity follow from the target.
-    pub(crate) fn tablet_tool_motion(&mut self, tool: TabletToolId, tablet: TabletId, target: Option<(SurfaceId, [f64; 2])>, axes: &ToolAxes, time_ms: u32) {
-        let (Some((_, t)), Some((_, tab))) = (self.tablets.tools.get(&tool), self.tablets.tablets.get(&tablet)) else { return };
+    pub(crate) fn tablet_tool_motion(
+        &mut self,
+        tool: TabletToolId,
+        tablet: TabletId,
+        target: Option<(SurfaceId, [f64; 2])>,
+        axes: &ToolAxes,
+        time_ms: u32,
+    ) {
+        let (Some((_, t)), Some((_, tab))) = (
+            self.tablets.tools.get(&tool),
+            self.tablets.tablets.get(&tablet),
+        ) else {
+            return;
+        };
         let (t, tab) = (t.clone(), tab.clone());
         if let Some(p) = axes.pressure {
             t.pressure(p);
@@ -104,8 +130,12 @@ impl State {
             t.wheel(degrees, clicks);
         }
         let target = target.filter(|(id, _)| self.input_allowed(*id));
-        let focus = target.and_then(|(id, _)| self.wl(id)).map(|s| (s, Point::from((0.0, 0.0))));
-        let pos = target.map(|(_, p)| Point::from((p[0], p[1]))).unwrap_or_default();
+        let focus = target
+            .and_then(|(id, _)| self.wl(id))
+            .map(|s| (s, Point::from((0.0, 0.0))));
+        let pos = target
+            .map(|(_, p)| Point::from((p[0], p[1])))
+            .unwrap_or_default();
         let serial = SERIAL_COUNTER.next_serial();
         let client = target.and_then(|(id, _)| self.client_of_surface(id));
         self.remember_serial(serial, client);
@@ -113,7 +143,9 @@ impl State {
     }
 
     pub(crate) fn tablet_tool_tip(&mut self, tool: TabletToolId, down: bool, time_ms: u32) {
-        let Some((_, t)) = self.tablets.tools.get(&tool) else { return };
+        let Some((_, t)) = self.tablets.tools.get(&tool) else {
+            return;
+        };
         let t = t.clone();
         if down {
             let serial = SERIAL_COUNTER.next_serial();
@@ -124,10 +156,22 @@ impl State {
         }
     }
 
-    pub(crate) fn tablet_tool_button(&mut self, tool: TabletToolId, button: u32, pressed: bool, time_ms: u32) {
-        let Some((_, t)) = self.tablets.tools.get(&tool) else { return };
+    pub(crate) fn tablet_tool_button(
+        &mut self,
+        tool: TabletToolId,
+        button: u32,
+        pressed: bool,
+        time_ms: u32,
+    ) {
+        let Some((_, t)) = self.tablets.tools.get(&tool) else {
+            return;
+        };
         let t = t.clone();
-        let state = if pressed { ButtonState::Pressed } else { ButtonState::Released };
+        let state = if pressed {
+            ButtonState::Pressed
+        } else {
+            ButtonState::Released
+        };
         t.button(button, state, SERIAL_COUNTER.next_serial(), time_ms);
     }
 
@@ -140,7 +184,15 @@ impl State {
 
 impl TabletSeatHandler for State {
     fn tablet_tool_image(&mut self, tool: &TabletToolDescriptor, image: CursorImageStatus) {
-        let Some(id) = self.tablets.tools.iter().find(|(_, (d, _))| d == tool).map(|(id, _)| *id) else { return };
+        let Some(id) = self
+            .tablets
+            .tools
+            .iter()
+            .find(|(_, (d, _))| d == tool)
+            .map(|(id, _)| *id)
+        else {
+            return;
+        };
         let image = match image {
             CursorImageStatus::Hidden => CursorImage::Hidden,
             CursorImageStatus::Named(icon) => CursorImage::Named(icon.name()),
@@ -154,7 +206,6 @@ impl TabletSeatHandler for State {
                 None => CursorImage::Hidden,
             },
         };
-        // Each tool has its own cursor (R13).
         self.emit(Event::TabletToolCursorChanged { tool: id, image });
     }
 }

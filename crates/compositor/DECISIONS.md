@@ -392,7 +392,7 @@ something that stands in until a later round.
   same, so a motion costs one lookup and the clamp. Tests:
   `a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside` (fails without
   the clamp: the batch's leave ended the confinement), the clamp's own cases against the
-  Stage's. The nested check gains `--confine-mid-batch` (`scripts/lock-check-all.sh`).
+  Stage's. The nested check gains `--confine-mid-batch`.
 
 ## Selections and the session
 

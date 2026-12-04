@@ -37,7 +37,10 @@
 //! for each card that leaves the world, its height and vertical speed over its last half second.
 
 use lince_dynamics::engine::{Census, Phases};
-use lince_dynamics::{BodyKind, BodySpec, Config, DynCmd, Outbox, Pose, StaticShape, Tuning, World, WorldCmd, WorldSettings, local_links, spawn};
+use lince_dynamics::{
+    BodyKind, BodySpec, Config, DynCmd, Outbox, Pose, StaticShape, Tuning, World, WorldCmd,
+    WorldSettings, local_links, spawn,
+};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -70,7 +73,11 @@ impl Drop {
         let (layer, mut k) = (i / per, i % per);
         for &(x0, y0, cols, rows, step) in &self.grids {
             if k < cols * rows {
-                return [x0 + f64::from(k % cols) * step, y0 + f64::from(k / cols) * step, self.z0 + f64::from(layer) * 340.0];
+                return [
+                    x0 + f64::from(k % cols) * step,
+                    y0 + f64::from(k / cols) * step,
+                    self.z0 + f64::from(layer) * 340.0,
+                ];
             }
             k -= cols * rows;
         }
@@ -82,7 +89,10 @@ struct Lcg(u64);
 
 impl Lcg {
     fn f(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
     }
 }
@@ -106,9 +116,18 @@ fn quantile(sorted: &[u64], q: f64) -> f64 {
 
 /// A random unit quaternion (x, y, z, w), uniform over orientations.
 fn random_rotation(rng: &mut Lcg) -> [f32; 4] {
-    let (u1, u2, u3) = (rng.f(), rng.f() * std::f64::consts::TAU, rng.f() * std::f64::consts::TAU);
+    let (u1, u2, u3) = (
+        rng.f(),
+        rng.f() * std::f64::consts::TAU,
+        rng.f() * std::f64::consts::TAU,
+    );
     let (a, b) = ((1.0 - u1).sqrt(), u1.sqrt());
-    [(a * u2.sin()) as f32, (a * u2.cos()) as f32, (b * u3.sin()) as f32, (b * u3.cos()) as f32]
+    [
+        (a * u2.sin()) as f32,
+        (a * u2.cos()) as f32,
+        (b * u3.sin()) as f32,
+        (b * u3.cos()) as f32,
+    ]
 }
 
 /// What the bench runs: the world's settings and tuning, the room and the cards.
@@ -124,53 +143,130 @@ struct Scene {
 }
 
 fn scene(n: u32, settings: WorldSettings, tuning: Tuning, room: Room, seed: u64) -> Scene {
-    let Room { statics, drop, region, .. } = room;
+    let Room {
+        statics,
+        drop,
+        region,
+        ..
+    } = room;
     let mut rng = Lcg(seed);
     let mut bodies = Vec::with_capacity(n as usize);
     let mut reach = Vec::with_capacity(n as usize);
     for i in 0..n {
         let p = drop.place(i);
-        let pos = [p[0] + (rng.f() - 0.5) * 60.0, p[1] + (rng.f() - 0.5) * 60.0, p[2]];
-        let size = [160.0 + (rng.f() * 160.0).round(), 80.0 + (rng.f() * 120.0).round()];
-        let spec = BodySpec { pose: Pose { pos, rot: random_rotation(&mut rng), scale: 1.0 }, size, kind: BodyKind::Dynamic, group: None, record: Some(u64::from(i)), source: None, flags: 0 };
-        reach.push(((size[0] * 0.5).powi(2) + (size[1] * 0.5).powi(2) + (settings.slab * 0.5).powi(2)).sqrt());
+        let pos = [
+            p[0] + (rng.f() - 0.5) * 60.0,
+            p[1] + (rng.f() - 0.5) * 60.0,
+            p[2],
+        ];
+        let size = [
+            160.0 + (rng.f() * 160.0).round(),
+            80.0 + (rng.f() * 120.0).round(),
+        ];
+        let spec = BodySpec {
+            pose: Pose {
+                pos,
+                rot: random_rotation(&mut rng),
+                scale: 1.0,
+            },
+            size,
+            kind: BodyKind::Dynamic,
+            group: None,
+            record: Some(u64::from(i)),
+            source: None,
+            flags: 0,
+        };
+        reach.push(
+            ((size[0] * 0.5).powi(2) + (size[1] * 0.5).powi(2) + (settings.slab * 0.5).powi(2))
+                .sqrt(),
+        );
         bodies.push((i, spec));
     }
-    Scene { settings, tuning, statics, bodies, reach, region }
+    Scene {
+        settings,
+        tuning,
+        statics,
+        bodies,
+        reach,
+        region,
+    }
 }
 
 /// How fast a card's farthest point moves, units/s: the speed rapier's sleep test reads.
 fn point_speed(w: &World, row: u32, reach: f64) -> f64 {
     let Some(v) = w.vel(row) else { return 0.0 };
-    let l = v.lin.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
-    let a = v.ang.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
+    let l = v
+        .lin
+        .iter()
+        .map(|x| f64::from(*x).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    let a = v
+        .ang
+        .iter()
+        .map(|x| f64::from(*x).powi(2))
+        .sum::<f64>()
+        .sqrt();
     l + a * reach
 }
 
 /// Parses the options and runs the bench in `room`.
 pub fn run(room: Room) {
     let n: u32 = arg("--bodies").and_then(|v| v.parse().ok()).unwrap_or(500);
-    let gravity: f64 = arg("--gravity").and_then(|v| v.parse().ok()).unwrap_or(9_810.0);
+    let gravity: f64 = arg("--gravity")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(9_810.0);
     let damping: f64 = arg("--damping").and_then(|v| v.parse().ok()).unwrap_or(0.5);
     let d = WorldSettings::default();
-    let sleep_speed: f64 = arg("--sleep-speed").and_then(|v| v.parse().ok()).unwrap_or(d.sleep_speed);
+    let sleep_speed: f64 = arg("--sleep-speed")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d.sleep_speed);
     let slab: f64 = arg("--slab").and_then(|v| v.parse().ok()).unwrap_or(d.slab);
-    let iterations: u8 = arg("--iterations").and_then(|v| v.parse().ok()).unwrap_or(d.solver_iterations);
-    let settings = WorldSettings { physics: true, spatial: true, gravity: [0.0, 0.0, -gravity], damping, sleep_speed, slab, solver_iterations: iterations, ..d };
+    let iterations: u8 = arg("--iterations")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d.solver_iterations);
+    let settings = WorldSettings {
+        physics: true,
+        spatial: true,
+        gravity: [0.0, 0.0, -gravity],
+        damping,
+        sleep_speed,
+        slab,
+        solver_iterations: iterations,
+        ..d
+    };
     let t = Tuning::default();
-    let friction: f64 = arg("--friction").and_then(|v| v.parse().ok()).unwrap_or(t.spatial_friction);
+    let friction: f64 = arg("--friction")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.spatial_friction);
     let lone = !flag("--no-lone");
-    let wake_speed: f64 = arg("--wake-speed").and_then(|v| v.parse().ok()).unwrap_or(t.lone_wake_speed);
-    let grid_tolerance: f64 = arg("--grid-tolerance").and_then(|v| v.parse().ok()).unwrap_or(t.grid_tolerance);
+    let wake_speed: f64 = arg("--wake-speed")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.lone_wake_speed);
+    let grid_tolerance: f64 = arg("--grid-tolerance")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.grid_tolerance);
     let ground = !flag("--no-ground");
-    let mover_reach: f64 = arg("--mover-reach").and_then(|v| v.parse().ok()).unwrap_or(t.mover_reach);
-    let corrective: f64 = arg("--corrective").and_then(|v| v.parse().ok()).unwrap_or(t.corrective_speed);
-    let still_time: f64 = arg("--still-time").and_then(|v| v.parse().ok()).unwrap_or(t.still_time);
+    let mover_reach: f64 = arg("--mover-reach")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.mover_reach);
+    let corrective: f64 = arg("--corrective")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.corrective_speed);
+    let still_time: f64 = arg("--still-time")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.still_time);
     let under_load = flag("--sleep-under-load") || t.sleep_under_load;
-    let contact_hz: f64 = arg("--contact-hz").and_then(|v| v.parse().ok()).unwrap_or(t.contact_hz);
+    let contact_hz: f64 = arg("--contact-hz")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.contact_hz);
     let ccd = !flag("--no-ccd") && t.ccd;
-    let static_hz: f64 = arg("--static-hz").and_then(|v| v.parse().ok()).unwrap_or(t.static_hz);
-    let settle_time: f64 = arg("--settle-time").and_then(|v| v.parse().ok()).unwrap_or(t.settle_time);
+    let static_hz: f64 = arg("--static-hz")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.static_hz);
+    let settle_time: f64 = arg("--settle-time")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(t.settle_time);
     let tuning = Tuning {
         spatial_friction: friction,
         lone_sleep: lone,
@@ -188,7 +284,6 @@ pub fn run(room: Room) {
         ..t
     };
     let name = room.name;
-    // `--without boxes,meshes,grids`: the room without those kinds of static collider.
     let without = arg("--without").unwrap_or_default();
     let mut room = room;
     room.statics.retain(|(_, s)| {
@@ -199,16 +294,24 @@ pub fn run(room: Room) {
         };
         !without.split(',').any(|w| w == kind)
     });
-    // `--seed`: the drop's jitter, sizes and orientations (a pile's rest time is chaotic in its
-    // tail: report it over several seeds).
-    let seed: u64 = arg("--seed").and_then(|v| v.parse().ok()).unwrap_or(0x5eed_0003);
+    let seed: u64 = arg("--seed")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0x5eed_0003);
     let sc = scene(n, settings, tuning, room, seed);
     let label = format!(
         "\"bodies\":{n},\"engine\":\"rapier3d-f64\",\"profile\":\"{}\",\"sleep_speed\":{sleep_speed},\"slab\":{slab},\"iterations\":{iterations},\"gravity\":{gravity},\"damping\":{damping},\"friction\":{friction},\"lone_sleep\":{lone},\"wake_speed\":{wake_speed}",
-        if cfg!(debug_assertions) { "debug" } else { "release" }
+        if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
     );
-    let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}");
-    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd},\"static_hz\":{static_hz},\"settle_time\":{settle_time}");
+    let label = format!(
+        "{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}"
+    );
+    let label = format!(
+        "{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd},\"static_hz\":{static_hz},\"settle_time\":{settle_time}"
+    );
     if flag("--thread") {
         threaded(sc, &label);
     } else {
@@ -231,17 +334,40 @@ fn world_only(sc: Scene, label: &str) {
     let mut w = World::new(1, sc.settings);
     w.set_tuning(sc.tuning);
     let mut out = Outbox::default();
-    let triangles: usize = sc.statics.iter().map(|(_, s)| if let StaticShape::Mesh { triangles, .. } = &**s { triangles.len() } else { 0 }).sum();
-    // A card this far below every static collider's box has left the world for good.
-    let bottom = sc.statics.iter().map(|(_, s)| s.bounds().0[2] - 200.0).reduce(f64::min).unwrap_or(f64::NEG_INFINITY);
+    let triangles: usize = sc
+        .statics
+        .iter()
+        .map(|(_, s)| {
+            if let StaticShape::Mesh { triangles, .. } = &**s {
+                triangles.len()
+            } else {
+                0
+            }
+        })
+        .sum();
+    let bottom = sc
+        .statics
+        .iter()
+        .map(|(_, s)| s.bounds().0[2] - 200.0)
+        .reduce(f64::min)
+        .unwrap_or(f64::NEG_INFINITY);
     for (id, shape) in sc.statics {
-        w.apply(WorldCmd::SetStatic { id, shape: Some(shape) }, &mut out);
+        w.apply(
+            WorldCmd::SetStatic {
+                id,
+                shape: Some(shape),
+            },
+            &mut out,
+        );
     }
-    // `--arrive N --every-ticks T`: the cards arrive N at a time, a group every T ticks (as a
-    // command ring that overflows hands a big drop over: the real thread's 1,024-command ring takes
-    // about 959 cards with the room, the rest a couple of ticks later); by default all at once.
-    let group: usize = arg("--arrive").and_then(|v| v.parse().ok()).filter(|&g: &usize| g > 0).unwrap_or(usize::MAX);
-    let group_ticks: u64 = arg("--every-ticks").and_then(|v| v.parse().ok()).unwrap_or(1).max(1);
+    let group: usize = arg("--arrive")
+        .and_then(|v| v.parse().ok())
+        .filter(|&g: &usize| g > 0)
+        .unwrap_or(usize::MAX);
+    let group_ticks: u64 = arg("--every-ticks")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1)
+        .max(1);
     let mut arriving = sc.bodies.into_iter().peekable();
     arrive(&mut w, &mut out, &mut arriving, group);
     let (statics, run_by_engine) = w.static_counts();
@@ -253,25 +379,23 @@ fn world_only(sc: Scene, label: &str) {
     let gone: std::collections::HashSet<u32> = std::collections::HashSet::new();
     let (mut half_asleep, mut most_asleep, mut rest_s) = (f64::NAN, f64::NAN, f64::NAN);
     let (mut awake_sum, mut contacts_max) = (0u64, 0usize);
-    // Every `every` seconds: (time, awake at the last step, asleep, mean and largest step of the
-    // interval, ms; contacts; lone sleep in the interval: movers per step, woken, slept).
     let mut series: Vec<Interval> = Vec::new();
     let (mut movers_acc, mut woken_at, mut slept_at) = (0u64, 0u64, 0u64);
     let (mut wake_ns, mut sleep_ns) = (0u64, 0u64);
     let per = ((every * 120.0).round() as u64).max(1);
     let (mut acc_ns, mut acc_max, mut acc_n) = (0u64, 0u64, 0u64);
-    // `--diag`: every card's place a tenth of a second before each report.
     let mut before: Vec<[f64; 3]> = Vec::new();
-    // Cards that left the world, and when; with `--diag`, each card's height and vertical speed
-    // over its last half second, to tell a fall through a floor from a slow push through it.
     let mut fallen: Vec<Option<f64>> = vec![None; n as usize];
-    // The landing's end (`--landing`, seconds): the steps after it, and, with the feature
-    // `profile`, where each step went and the census at every step longer than a tick.
     let landing: f64 = arg("--landing").and_then(|v| v.parse().ok()).unwrap_or(2.0);
     let mut after_ns: Vec<u64> = Vec::new();
-    let (mut phase_sum, mut phase_after, mut phase_n, mut phase_after_n) = (Phases::default(), Phases::default(), 0u32, 0u32);
+    let (mut phase_sum, mut phase_after, mut phase_n, mut phase_after_n) =
+        (Phases::default(), Phases::default(), 0u32, 0u32);
     let mut slow: Vec<(f64, u64, Phases, Option<Census>)> = Vec::new();
-    let mut trail: Vec<[(f32, f32); 60]> = if diag { vec![[(0.0, 0.0); 60]; n as usize] } else { Vec::new() };
+    let mut trail: Vec<[(f32, f32); 60]> = if diag {
+        vec![[(0.0, 0.0); 60]; n as usize]
+    } else {
+        Vec::new()
+    };
     let t_all = Instant::now();
     for k in 0..(max_s * 120.0) as u64 {
         if k > 0 && k % group_ticks == 0 {
@@ -322,8 +446,6 @@ fn world_only(sc: Scene, label: &str) {
         if k % 60 == 59 {
             contacts_max = contacts_max.max(w.contact_count());
         }
-        // Bodies asleep, counted every tenth of a second (rapier's active set is empty before its
-        // first step, so the step's awake count cannot say when bodies sleep).
         if k % 12 == 11 || rest {
             let asleep = (0..n).filter(|&r| w.is_sleeping(r) == Some(true)).count() as u32;
             if half_asleep.is_nan() && asleep * 2 >= n {
@@ -335,7 +457,17 @@ fn world_only(sc: Scene, label: &str) {
         }
         if (k + 1) % per == 0 || rest {
             let asleep = (0..n).filter(|&r| w.is_sleeping(r) == Some(true)).count() as u32;
-            series.push((s, awake, asleep, acc_ns as f64 / acc_n.max(1) as f64 / 1e6, acc_max as f64 / 1e6, w.contact_count(), movers_acc as f64 / acc_n.max(1) as f64, lone.woken - woken_at, lone.slept - slept_at));
+            series.push((
+                s,
+                awake,
+                asleep,
+                acc_ns as f64 / acc_n.max(1) as f64 / 1e6,
+                acc_max as f64 / 1e6,
+                w.contact_count(),
+                movers_acc as f64 / acc_n.max(1) as f64,
+                lone.woken - woken_at,
+                lone.slept - slept_at,
+            ));
             (acc_ns, acc_max, acc_n) = (0, 0, 0);
             (movers_acc, woken_at, slept_at) = (0, lone.woken, lone.slept);
         }
@@ -351,13 +483,24 @@ fn world_only(sc: Scene, label: &str) {
             if p.pos[2] < bottom {
                 fallen[i] = Some(s);
                 if diag {
-                    let seq: Vec<String> = (0..10).map(|j| trail[i][((k + 1 + j * 6) % 60) as usize]).map(|(z, vz)| format!("{z:.0}/{vz:.0}")).collect();
-                    eprintln!("    card {r} left the world at {s:.2} s over ({:.0}, {:.0}), the {}: z/vz over its last 0.5 s: {}", p.pos[0], p.pos[1], (sc.region)(p.pos), seq.join(" "));
+                    let seq: Vec<String> = (0..10)
+                        .map(|j| trail[i][((k + 1 + j * 6) % 60) as usize])
+                        .map(|(z, vz)| format!("{z:.0}/{vz:.0}"))
+                        .collect();
+                    eprintln!(
+                        "    card {r} left the world at {s:.2} s over ({:.0}, {:.0}), the {}: z/vz over its last 0.5 s: {}",
+                        p.pos[0],
+                        p.pos[1],
+                        (sc.region)(p.pos),
+                        seq.join(" ")
+                    );
                 }
             }
         }
         if diag && k % 120 == 107 {
-            before = (0..n).map(|r| w.pose(r).map_or([0.0; 3], |p| p.pos)).collect();
+            before = (0..n)
+                .map(|r| w.pose(r).map_or([0.0; 3], |p| p.pos))
+                .collect();
         }
         if k % 120 == 119 {
             let l = series.last().copied();
@@ -375,11 +518,27 @@ fn world_only(sc: Scene, label: &str) {
             (wake_ns, sleep_ns) = (0, 0);
             if diag {
                 if let Some(c) = w.census() {
-                    let f = |w: lince_dynamics::engine::ContactWork| format!("{} pairs, {} tests, {} touching, {} points", w.pairs, w.tests, w.touching, w.points);
-                    eprintln!("    narrow phase: cards {}; boxes {}; meshes {}; grids {}", f(c.cards), f(c.boxes), f(c.meshes), f(c.grids));
+                    let f = |w: lince_dynamics::engine::ContactWork| {
+                        format!(
+                            "{} pairs, {} tests, {} touching, {} points",
+                            w.pairs, w.tests, w.touching, w.points
+                        )
+                    };
+                    eprintln!(
+                        "    narrow phase: cards {}; boxes {}; meshes {}; grids {}",
+                        f(c.cards),
+                        f(c.boxes),
+                        f(c.meshes),
+                        f(c.grids)
+                    );
                 }
                 let l = series.last().copied();
-                eprintln!("    steps in the last interval: mean {:.3} ms, max {:.3} ms; left the world so far: {}", l.map_or(0.0, |e| e.3), l.map_or(0.0, |e| e.4), fallen.iter().flatten().count());
+                eprintln!(
+                    "    steps in the last interval: mean {:.3} ms, max {:.3} ms; left the world so far: {}",
+                    l.map_or(0.0, |e| e.3),
+                    l.map_or(0.0, |e| e.4),
+                    fallen.iter().flatten().count()
+                );
                 diagnose(&w, n, &sc.reach, sleep_test, sc.region);
                 going(&w, n, &before, sc.region);
             }
@@ -392,10 +551,24 @@ fn world_only(sc: Scene, label: &str) {
     let elapsed = t_all.elapsed().as_secs_f64();
     after_ns.sort_unstable();
     let phases_json = if phase_n > 0 {
-        let mut worst: Vec<&(f64, u64, Phases, Option<Census>)> = slow.iter().filter(|e| e.0 > landing).collect();
+        let mut worst: Vec<&(f64, u64, Phases, Option<Census>)> =
+            slow.iter().filter(|e| e.0 > landing).collect();
         worst.sort_by_key(|e| std::cmp::Reverse(e.1));
-        let worst: Vec<String> = worst.iter().take(5).map(|e| format!("{{\"t\":{:.3},\"ms\":{:.3},\"phases\":{},\"census\":{}}}", e.0, e.1 as f64 / 1e6, phases_json(&e.2, 1), e.3.map_or("null".into(), |c| census_json(&c)))).collect();
-        let landing_slow: Vec<&(f64, u64, Phases, Option<Census>)> = slow.iter().filter(|e| e.0 <= landing).collect();
+        let worst: Vec<String> = worst
+            .iter()
+            .take(5)
+            .map(|e| {
+                format!(
+                    "{{\"t\":{:.3},\"ms\":{:.3},\"phases\":{},\"census\":{}}}",
+                    e.0,
+                    e.1 as f64 / 1e6,
+                    phases_json(&e.2, 1),
+                    e.3.map_or("null".into(), |c| census_json(&c))
+                )
+            })
+            .collect();
+        let landing_slow: Vec<&(f64, u64, Phases, Option<Census>)> =
+            slow.iter().filter(|e| e.0 <= landing).collect();
         let mut land = Phases::default();
         for e in &landing_slow {
             add_phases(&mut land, &e.2);
@@ -411,7 +584,10 @@ fn world_only(sc: Scene, label: &str) {
     } else {
         String::new()
     };
-    let drag = arg("--drag").and_then(|v| v.parse::<f64>().ok()).filter(|_| !rest_s.is_nan()).map(|d| drag_through(&mut w, n, d));
+    let drag = arg("--drag")
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|_| !rest_s.is_nan())
+        .map(|d| drag_through(&mut w, n, d));
     let steps = step_ns.len();
     let mut sorted = step_ns.clone();
     sorted.sort_unstable();
@@ -419,7 +595,15 @@ fn world_only(sc: Scene, label: &str) {
     let snap = snap_ns.iter().sum::<u64>() as f64 / snap_ns.len().max(1) as f64;
     let merge = merge_ns.iter().sum::<u64>() as f64 / merge_ns.len().max(1) as f64;
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
-    let series_json: Vec<String> = series.iter().map(|e| format!("[{:.2},{},{},{:.3},{:.3},{},{:.1},{},{}]", e.0, e.1, e.2, e.3, e.4, e.5, e.6, e.7, e.8)).collect();
+    let series_json: Vec<String> = series
+        .iter()
+        .map(|e| {
+            format!(
+                "[{:.2},{},{},{:.3},{:.3},{},{:.1},{},{}]",
+                e.0, e.1, e.2, e.3, e.4, e.5, e.6, e.7, e.8
+            )
+        })
+        .collect();
     let summary = format!(
         "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"lifted\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"landing_s\":{landing},\"after_steps\":{},\"p50_after_ms\":{:.4},\"p99_after_ms\":{:.4},\"max_after_ms\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
         mean / 1e6,
@@ -440,7 +624,9 @@ fn world_only(sc: Scene, label: &str) {
         after_ns.last().copied().unwrap_or(0) as f64 / 1e6,
         loadavg.trim(),
         series_json.join(","),
-        drag.as_ref().map_or(String::new(), |d| format!(",\"drag\":{}", d.json())) + &phases_json,
+        drag.as_ref()
+            .map_or(String::new(), |d| format!(",\"drag\":{}", d.json()))
+            + &phases_json,
     );
     eprintln!(
         "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {} left the world ({} put back by the net); {:.1} % of a core while settling, {:.2} s of steps to rest",
@@ -467,7 +653,14 @@ fn world_only(sc: Scene, label: &str) {
     if let Some(d) = &drag {
         eprintln!(
             "drag through the rested pile: {} steps while held, mean {:.3} ms p99 {:.3}, awake mean {:.0}; rest {:.2} s after the drop ({} steps, mean {:.3} ms); {} cards woke",
-            d.held_steps, d.held_mean_ms, d.held_p99_ms, d.held_awake_mean, d.rest_after_s, d.after_steps, d.after_mean_ms, d.woke
+            d.held_steps,
+            d.held_mean_ms,
+            d.held_p99_ms,
+            d.held_awake_mean,
+            d.rest_after_s,
+            d.after_steps,
+            d.after_mean_ms,
+            d.woke
         );
     }
     if json {
@@ -476,7 +669,12 @@ fn world_only(sc: Scene, label: &str) {
 }
 
 /// The next `group` cards of a staggered drop (`--arrive`).
-fn arrive(w: &mut World, out: &mut Outbox, cards: &mut std::iter::Peekable<std::vec::IntoIter<(u32, BodySpec)>>, group: usize) {
+fn arrive(
+    w: &mut World,
+    out: &mut Outbox,
+    cards: &mut std::iter::Peekable<std::vec::IntoIter<(u32, BodySpec)>>,
+    group: usize,
+) {
     for (row, spec) in cards.by_ref().take(group) {
         w.apply(WorldCmd::AddBody { row, spec }, out);
     }
@@ -498,7 +696,14 @@ impl Drag {
     fn json(&self) -> String {
         format!(
             "{{\"held_steps\":{},\"held_mean_ms\":{:.4},\"held_p99_ms\":{:.4},\"held_awake_mean\":{:.1},\"rest_after_s\":{:.3},\"after_steps\":{},\"after_mean_ms\":{:.4},\"woke\":{}}}",
-            self.held_steps, self.held_mean_ms, self.held_p99_ms, self.held_awake_mean, self.rest_after_s, self.after_steps, self.after_mean_ms, self.woke
+            self.held_steps,
+            self.held_mean_ms,
+            self.held_p99_ms,
+            self.held_awake_mean,
+            self.rest_after_s,
+            self.after_steps,
+            self.after_mean_ms,
+            self.woke
         )
     }
 }
@@ -528,7 +733,14 @@ fn drag_through(w: &mut World, n: u32, s: f64) -> Drag {
         woke.extend(w.awake_rows());
         out.clear();
     }
-    w.apply(WorldCmd::Release { row, vel: Some([0.0; 3]), cancel: false }, &mut out);
+    w.apply(
+        WorldCmd::Release {
+            row,
+            vel: Some([0.0; 3]),
+            cancel: false,
+        },
+        &mut out,
+    );
     let mut after_ns = Vec::new();
     while !w.at_rest() && after_ns.len() < 30 * 120 {
         let t = Instant::now();
@@ -545,7 +757,11 @@ fn drag_through(w: &mut World, n: u32, s: f64) -> Drag {
         held_mean_ms: mean(&held_ns),
         held_p99_ms: quantile(&sorted, 0.99) / 1e6,
         held_awake_mean: awake_sum as f64 / held_ns.len().max(1) as f64,
-        rest_after_s: if w.at_rest() { after_ns.len() as f64 / 120.0 } else { f64::NAN },
+        rest_after_s: if w.at_rest() {
+            after_ns.len() as f64 / 120.0
+        } else {
+            f64::NAN
+        },
         after_steps: after_ns.len(),
         after_mean_ms: mean(&after_ns),
         woke: woke.len(),
@@ -554,8 +770,15 @@ fn drag_through(w: &mut World, n: u32, s: f64) -> Drag {
 
 /// `--diag`: the cards that move faster than the sleep test allows, by part of the room, and
 /// the fastest five.
-fn diagnose(w: &World, n: u32, reach: &[f64], sleep_test: f64, region: fn([f64; 3]) -> &'static str) {
-    let mut by: std::collections::BTreeMap<&'static str, (u32, u32)> = std::collections::BTreeMap::new();
+fn diagnose(
+    w: &World,
+    n: u32,
+    reach: &[f64],
+    sleep_test: f64,
+    region: fn([f64; 3]) -> &'static str,
+) {
+    let mut by: std::collections::BTreeMap<&'static str, (u32, u32)> =
+        std::collections::BTreeMap::new();
     let mut fast: Vec<(f64, u32)> = Vec::new();
     for r in 0..n {
         let Some(p) = w.pose(r) else { continue };
@@ -571,14 +794,37 @@ fn diagnose(w: &World, n: u32, reach: &[f64], sleep_test: f64, region: fn([f64; 
         }
     }
     fast.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let parts: Vec<String> = by.iter().map(|(k, (all, moving))| format!("{k} {moving}/{all}")).collect();
-    eprintln!("    moving faster than {sleep_test} units/s: {} — by part (moving/all): {}", fast.len(), parts.join(", "));
+    let parts: Vec<String> = by
+        .iter()
+        .map(|(k, (all, moving))| format!("{k} {moving}/{all}"))
+        .collect();
+    eprintln!(
+        "    moving faster than {sleep_test} units/s: {} — by part (moving/all): {}",
+        fast.len(),
+        parts.join(", ")
+    );
     for (v, r) in fast.iter().take(5) {
         let p = w.pose(*r).expect("card").pos;
         let vel = w.vel(*r).expect("card");
-        let lin = vel.lin.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
-        let ang = vel.ang.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>().sqrt();
-        eprintln!("      card {r}: {v:.1} units/s (linear {lin:.1}, angular {ang:.3} rad/s) at ({:.0}, {:.0}, {:.0}) on the {}", p[0], p[1], p[2], region(p));
+        let lin = vel
+            .lin
+            .iter()
+            .map(|x| f64::from(*x).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let ang = vel
+            .ang
+            .iter()
+            .map(|x| f64::from(*x).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        eprintln!(
+            "      card {r}: {v:.1} units/s (linear {lin:.1}, angular {ang:.3} rad/s) at ({:.0}, {:.0}, {:.0}) on the {}",
+            p[0],
+            p[1],
+            p[2],
+            region(p)
+        );
     }
 }
 
@@ -588,8 +834,11 @@ fn going(w: &World, n: u32, before: &[[f64; 3]], region: fn([f64; 3]) -> &'stati
     let mut by: std::collections::BTreeMap<&'static str, u32> = std::collections::BTreeMap::new();
     let mut far: Vec<(f64, u32)> = Vec::new();
     for r in 0..n {
-        let (Some(p), Some(b)) = (w.pose(r), before.get(r as usize)) else { continue };
-        let d = ((p.pos[0] - b[0]).powi(2) + (p.pos[1] - b[1]).powi(2) + (p.pos[2] - b[2]).powi(2)).sqrt();
+        let (Some(p), Some(b)) = (w.pose(r), before.get(r as usize)) else {
+            continue;
+        };
+        let d = ((p.pos[0] - b[0]).powi(2) + (p.pos[1] - b[1]).powi(2) + (p.pos[2] - b[2]).powi(2))
+            .sqrt();
         if d > 2.0 {
             *by.entry(region(p.pos)).or_default() += 1;
             far.push((d, r));
@@ -597,10 +846,25 @@ fn going(w: &World, n: u32, before: &[[f64; 3]], region: fn([f64; 3]) -> &'stati
     }
     far.sort_by(|a, b| b.0.total_cmp(&a.0));
     let parts: Vec<String> = by.iter().map(|(k, m)| format!("{k} {m}")).collect();
-    eprintln!("    gone more than 2 units in 0.1 s: {} — {}", far.len(), parts.join(", "));
+    eprintln!(
+        "    gone more than 2 units in 0.1 s: {} — {}",
+        far.len(),
+        parts.join(", ")
+    );
     for (d, r) in far.iter().take(5) {
         let p = w.pose(*r).expect("card").pos;
-        eprintln!("      card {r}: {d:.1} units at ({:.0}, {:.0}, {:.0}) on the {}{}", p[0], p[1], p[2], region(p), if w.is_sleeping(*r) == Some(true) { ", asleep" } else { "" });
+        eprintln!(
+            "      card {r}: {d:.1} units at ({:.0}, {:.0}, {:.0}) on the {}{}",
+            p[0],
+            p[1],
+            p[2],
+            region(p),
+            if w.is_sleeping(*r) == Some(true) {
+                ", asleep"
+            } else {
+                ""
+            }
+        );
     }
 }
 
@@ -625,12 +889,25 @@ fn threaded(sc: Scene, label: &str) {
     let json = flag("--json");
     let n = sc.bodies.len();
     let (links, mut ends) = local_links();
-    let join = spawn(Config { tuning: Some(sc.tuning), ..Config::default() }, links);
+    let join = spawn(
+        Config {
+            tuning: Some(sc.tuning),
+            ..Config::default()
+        },
+        links,
+    );
     let world = 1;
     let t0 = Instant::now();
-    ends.cmd.send(DynCmd::World { world, settings: sc.settings });
+    ends.cmd.send(DynCmd::World {
+        world,
+        settings: sc.settings,
+    });
     for (id, shape) in sc.statics {
-        ends.cmd.send(DynCmd::SetStatic { world, id, shape: Some(shape) });
+        ends.cmd.send(DynCmd::SetStatic {
+            world,
+            id,
+            shape: Some(shape),
+        });
     }
     for (row, body) in sc.bodies {
         ends.cmd.send(DynCmd::AddBody { world, row, body });
@@ -640,8 +917,6 @@ fn threaded(sc: Scene, label: &str) {
     let mut next_frame = Instant::now();
     let (mut rest_s, mut cpu_at_rest) = (f64::NAN, 0u64);
     let (mut frames, mut moving_frames) = (0u64, 0u64);
-    // The poses the Stage samples (D-53): frames before the settled snapshot that found no new
-    // snapshot, and the last of them — the landing's end as the Stage sees it, in real time.
     let (mut stale_frames, mut last_stale_s) = (0u64, 0.0f64);
     loop {
         let now = t0.elapsed().as_secs_f64();
@@ -677,7 +952,11 @@ fn threaded(sc: Scene, label: &str) {
     ends.cmd.flush();
     let report = join.join().expect("the dynamics thread");
     let to_rest = cpu_at_rest as f64 / 1e9;
-    let at_rest_ms_per_s = if rest_s.is_nan() { f64::NAN } else { (cpu_end - cpu_at_rest) as f64 / 1e6 / watched };
+    let at_rest_ms_per_s = if rest_s.is_nan() {
+        f64::NAN
+    } else {
+        (cpu_end - cpu_at_rest) as f64 / 1e6 / watched
+    };
     let mean_step = report.step_ns_total as f64 / report.steps.max(1) as f64 / 1e6;
     eprintln!(
         "{n} bodies, real thread: settled snapshot at {rest_s:.2} s; thread CPU {to_rest:.2} s until then, {at_rest_ms_per_s:.3} ms per second over the {watched:.1} s after; {} steps (mean {mean_step:.3} ms, max {:.2} ms), {} late ticks, {} snapshots; frames with motion {moving_frames} of {frames}; {stale_frames} frames before rest without new poses, the last at {last_stale_s:.2} s",
@@ -698,7 +977,12 @@ fn threaded(sc: Scene, label: &str) {
 }
 
 /// The thread's merge of a skipped snapshot into the next (`lince_wire::merge_unread`).
-fn lince_wire_merge(poses: &mut Vec<(u32, Pose, lince_dynamics::Vel)>, unread: &[(u32, Pose, lince_dynamics::Vel)], gone: &std::collections::HashSet<u32>, scratch: &mut Vec<(u32, Pose, lince_dynamics::Vel)>) {
+fn lince_wire_merge(
+    poses: &mut Vec<(u32, Pose, lince_dynamics::Vel)>,
+    unread: &[(u32, Pose, lince_dynamics::Vel)],
+    gone: &std::collections::HashSet<u32>,
+    scratch: &mut Vec<(u32, Pose, lince_dynamics::Vel)>,
+) {
     lince_wire::merge_unread(poses, unread, |row| !gone.contains(&row), scratch);
 }
 
@@ -736,6 +1020,14 @@ fn phases_json(p: &Phases, n: u32) -> String {
 }
 
 fn census_json(c: &Census) -> String {
-    let w = |w: &lince_dynamics::engine::ContactWork| format!("[{},{},{},{}]", w.pairs, w.tests, w.touching, w.points);
-    format!("{{\"cards\":{},\"boxes\":{},\"meshes\":{},\"grids\":{}}}", w(&c.cards), w(&c.boxes), w(&c.meshes), w(&c.grids))
+    let w = |w: &lince_dynamics::engine::ContactWork| {
+        format!("[{},{},{},{}]", w.pairs, w.tests, w.touching, w.points)
+    };
+    format!(
+        "{{\"cards\":{},\"boxes\":{},\"meshes\":{},\"grids\":{}}}",
+        w(&c.cards),
+        w(&c.boxes),
+        w(&c.meshes),
+        w(&c.grids)
+    )
 }

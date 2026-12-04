@@ -4,10 +4,10 @@ use std::io;
 
 use crate::codec::Entry;
 use crate::frame::{self, Frames, Step};
-use lince_scene::model::Scene;
-use lince_scene::op::SceneOp;
 use crate::snapshot;
 use crate::storage::{Listing, Storage};
+use lince_scene::model::Scene;
+use lince_scene::op::SceneOp;
 
 /// What recovery found and rebuilt.
 #[derive(Debug)]
@@ -89,19 +89,20 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
                 continue;
             }
         };
-        // A batch never spans segments: one left open by the previous segment was cut by a crash.
         dropped += pending.len() as u64;
         pending.clear();
         let header_base = match frame::read_segment_header(&bytes) {
             Some(header_base) => header_base,
-            // A durable entry is always a whole frame. With none after the header, the crash
-            // came before the segment's first sync and nothing durable was in it.
-            None if !Frames::new(&bytes, frame::SEGMENT_HEADER).any(|s| matches!(s, Step::Frame { .. })) => {
+            None if !Frames::new(&bytes, frame::SEGMENT_HEADER)
+                .any(|s| matches!(s, Step::Frame { .. })) =>
+            {
                 torn_tail = true;
                 continue;
             }
             None => {
-                notices.push(format!("the header of journal segment {base} is damaged; its entries were read anyway"));
+                notices.push(format!(
+                    "the header of journal segment {base} is damaged; its entries were read anyway"
+                ));
                 base
             }
         };
@@ -109,9 +110,10 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
             notices.push(format!("journal segment {base} names itself {header_base}"));
         }
         if header_base > expected {
-            // Every entry that was whole when this segment began moved `expected` past it, kept or
-            // dropped; so numbers below this base that were not seen were lost since.
-            notices.push(format!("entries {expected}–{} are missing", header_base - 1));
+            notices.push(format!(
+                "entries {expected}–{} are missing",
+                header_base - 1
+            ));
             expected = header_base;
         }
         next_seq = next_seq.max(header_base);
@@ -119,7 +121,9 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
             match step {
                 Step::Frame { payload, .. } => {
                     let Ok((seq, _time, _group, end, op)) = Entry::decode_parts(payload) else {
-                        notices.push(format!("an entry of journal segment {base} could not be read"));
+                        notices.push(format!(
+                            "an entry of journal segment {base} could not be read"
+                        ));
                         continue;
                     };
                     next_seq = next_seq.max(seq + 1);
@@ -127,7 +131,9 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
                         continue;
                     }
                     if seq < expected {
-                        notices.push(format!("entry {seq} appears twice; the later copy was ignored"));
+                        notices.push(format!(
+                            "entry {seq} appears twice; the later copy was ignored"
+                        ));
                         continue;
                     }
                     if seq > expected {
@@ -145,7 +151,8 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
                             match op {
                                 Ok(op) => match scene.apply(&op) {
                                     Ok(_) => replayed += 1,
-                                    Err(e) => notices.push(format!("entry {seq} could not be applied: {e}")),
+                                    Err(e) => notices
+                                        .push(format!("entry {seq} could not be applied: {e}")),
                                 },
                                 Err(e) => notices.push(format!("entry {seq} was skipped: {e}")),
                             }
@@ -153,7 +160,9 @@ pub fn recover(storage: &dyn Storage) -> io::Result<Recovered> {
                     }
                 }
                 Step::Skipped { from, to } => {
-                    notices.push(format!("bytes {from}–{to} of journal segment {base} were damaged and skipped"));
+                    notices.push(format!(
+                        "bytes {from}–{to} of journal segment {base} were damaged and skipped"
+                    ));
                 }
                 Step::Torn { .. } => {
                     torn_tail = true;

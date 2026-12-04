@@ -17,7 +17,11 @@ pub(crate) const IDLE_CEILING: Duration = Duration::from_secs(300);
 /// A worker's rest after a pass: `period` while it has work to look for (`Some`), else until the
 /// data changes or [`IDLE_CEILING`] passes. A change ends either rest, `settle` later (what
 /// arrives together is one pass). False once the Engine is gone.
-pub(crate) async fn rest(changes: &mut engine::GeneralQueryChanges, period: Option<Duration>, settle: Duration) -> bool {
+pub(crate) async fn rest(
+    changes: &mut engine::GeneralQueryChanges,
+    period: Option<Duration>,
+    settle: Duration,
+) -> bool {
     tokio::select! {
         changed = changes.changed() => {
             if changed.is_err() {
@@ -51,13 +55,22 @@ mod tests {
             }
         });
         passes.recv().await.expect("the first pass");
-        // Resting: no pass on its own.
-        assert!(tokio::time::timeout(Duration::from_millis(600), passes.recv()).await.is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(600), passes.recv())
+                .await
+                .is_err()
+        );
         let announced = Instant::now();
         engine.notify_query_changed();
-        let passed = tokio::time::timeout(Duration::from_secs(2), passes.recv()).await.expect("a pass").expect("open");
+        let passed = tokio::time::timeout(Duration::from_secs(2), passes.recv())
+            .await
+            .expect("a pass")
+            .expect("open");
         let after = passed.duration_since(announced);
-        assert!(after >= Duration::from_millis(250) && after < Duration::from_secs(1), "{after:?}");
+        assert!(
+            after >= Duration::from_millis(250) && after < Duration::from_secs(1),
+            "{after:?}"
+        );
         worker.abort();
     }
 
@@ -67,8 +80,18 @@ mod tests {
         let engine = engine::Engine::open_memory().await.expect("engine");
         let mut changes = engine.watch_general_query_changes();
         let started = Instant::now();
-        assert!(rest(&mut changes, Some(Duration::from_millis(100)), Duration::from_millis(250)).await);
+        assert!(
+            rest(
+                &mut changes,
+                Some(Duration::from_millis(100)),
+                Duration::from_millis(250)
+            )
+            .await
+        );
         let took = started.elapsed();
-        assert!(took >= Duration::from_millis(100) && took < Duration::from_millis(600), "{took:?}");
+        assert!(
+            took >= Duration::from_millis(100) && took < Duration::from_millis(600),
+            "{took:?}"
+        );
     }
 }

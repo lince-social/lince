@@ -43,11 +43,26 @@ pub(crate) struct FormatPipelines {
 impl FormatPipelines {
     fn empty(format: vk::Format) -> Self {
         let n = vk::Pipeline::null();
-        FormatPipelines { format, prims: n, grid: n, spatial: n, blit: n, edges: n, rects: n }
+        FormatPipelines {
+            format,
+            prims: n,
+            grid: n,
+            spatial: n,
+            blit: n,
+            edges: n,
+            rects: n,
+        }
     }
 
     fn all(&self) -> [vk::Pipeline; 6] {
-        [self.prims, self.grid, self.spatial, self.blit, self.edges, self.rects]
+        [
+            self.prims,
+            self.grid,
+            self.spatial,
+            self.blit,
+            self.edges,
+            self.rects,
+        ]
     }
 
     /// The pipeline for a command of `class` (`DrawCmd::class`): its specialised one once it
@@ -59,7 +74,11 @@ impl FormatPipelines {
             CmdClass::Edges => self.edges,
             CmdClass::Rects | CmdClass::Rings => self.rects,
         };
-        if p == vk::Pipeline::null() { self.prims } else { p }
+        if p == vk::Pipeline::null() {
+            self.prims
+        } else {
+            p
+        }
     }
 }
 
@@ -134,7 +153,13 @@ pub struct PipelineSet {
 
 impl std::fmt::Debug for PipelineSet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PipelineSet").field("formats", &self.by_format.iter().map(|p| p.format).collect::<Vec<_>>()).field("late_pending", &self.late.is_some()).finish()
+        f.debug_struct("PipelineSet")
+            .field(
+                "formats",
+                &self.by_format.iter().map(|p| p.format).collect::<Vec<_>>(),
+            )
+            .field("late_pending", &self.late.is_some())
+            .finish()
     }
 }
 
@@ -147,7 +172,8 @@ impl<'a> Module<'a> {
     fn new(dev: &'a ash::Device, words: &[u32]) -> GpuResult<Self> {
         let info = vk::ShaderModuleCreateInfo::default().code(words);
         // SAFETY: `words` is SPIR-V produced by naga for this device's feature set.
-        let handle = unsafe { dev.create_shader_module(&info, None) }.ctx("vkCreateShaderModule")?;
+        let handle =
+            unsafe { dev.create_shader_module(&info, None) }.ctx("vkCreateShaderModule")?;
         Ok(Module { dev, handle })
     }
 }
@@ -162,9 +188,13 @@ impl Drop for Module<'_> {
 impl PipelineSet {
     /// Creates the first frame's pipelines for every format in `formats` and starts the late
     /// step for the rest. Runs on the Prep thread.
-    pub fn create(gpu: &Gpu, bindings: &super::bindings::SceneBindings, shaders: &ShaderSet, formats: &[super::target::TargetFormat]) -> GpuResult<PipelineSet> {
+    pub fn create(
+        gpu: &Gpu,
+        bindings: &super::bindings::SceneBindings,
+        shaders: &ShaderSet,
+        formats: &[super::target::TargetFormat],
+    ) -> GpuResult<PipelineSet> {
         let t0 = std::time::Instant::now();
-        // The persisted cache: a warm start compiles nothing (gpu::cache).
         let cache = super::cache::PipelineCache::open(&gpu.shared)?;
         let shared = gpu.shared.clone();
         let dev = &shared.device;
@@ -172,17 +202,29 @@ impl PipelineSet {
             return Err(GpuError::Missing("64 bytes of push constants".into()));
         }
         let set_layouts = [bindings.layout];
-        let ranges = [vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::FRAGMENT, offset: 0, size: size_of::<GridParams>() as u32 }];
-        let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts).push_constant_ranges(&ranges);
+        let ranges = [vk::PushConstantRange {
+            stage_flags: vk::ShaderStageFlags::FRAGMENT,
+            offset: 0,
+            size: size_of::<GridParams>() as u32,
+        }];
+        let layout_info = vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&set_layouts)
+            .push_constant_ranges(&ranges);
         // SAFETY: valid create info; destroyed in Drop.
-        let layout = unsafe { dev.create_pipeline_layout(&layout_info, None) }.ctx("vkCreatePipelineLayout")?;
+        let layout = unsafe { dev.create_pipeline_layout(&layout_info, None) }
+            .ctx("vkCreatePipelineLayout")?;
         let mut host: Vec<vk::Format> = Vec::new();
         for f in formats.iter().map(|f| f.0) {
             if !host.contains(&f) {
                 host.push(f);
             }
         }
-        let prim = Arc::new((shaders.prim_vs.clone(), shaders.prim_fs.clone(), shaders.grid_vs.clone(), shaders.grid_fs.clone()));
+        let prim = Arc::new((
+            shaders.prim_vs.clone(),
+            shaders.prim_fs.clone(),
+            shaders.grid_vs.clone(),
+            shaders.grid_fs.clone(),
+        ));
         let mut set = PipelineSet {
             shared: shared.clone(),
             layout,
@@ -204,23 +246,42 @@ impl PipelineSet {
         let grid_vs = Module::new(dev, &shaders.grid_vs)?;
         let grid_fs = Module::new(dev, &shaders.grid_fs)?;
         for &format in &host {
-            // Record each before creating the next, so Drop destroys it if the next one fails.
             set.by_format.push(FormatPipelines::empty(format));
-            let prims = create_pipeline(dev, cache.handle, layout, prim_vs.handle, prim_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+            let prims = create_pipeline(
+                dev,
+                cache.handle,
+                layout,
+                prim_vs.handle,
+                prim_fs.handle,
+                format,
+                vk::PrimitiveTopology::TRIANGLE_STRIP,
+                true,
+            )?;
             if let Some(last) = set.by_format.last_mut() {
                 last.prims = prims;
             }
-            let grid = create_pipeline(dev, cache.handle, layout, grid_vs.handle, grid_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_LIST, false)?;
+            let grid = create_pipeline(
+                dev,
+                cache.handle,
+                layout,
+                grid_vs.handle,
+                grid_fs.handle,
+                format,
+                vk::PrimitiveTopology::TRIANGLE_LIST,
+                false,
+            )?;
             if let Some(last) = set.by_format.last_mut() {
                 last.grid = grid;
             }
         }
-        super::cache::STARTUP.pipeline_count.store(host.len() as u64 * 2, Ordering::Relaxed);
-        super::cache::STARTUP.pipelines_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        super::cache::STARTUP
+            .pipeline_count
+            .store(host.len() as u64 * 2, Ordering::Relaxed);
+        super::cache::STARTUP
+            .pipelines_ns
+            .store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
 
         drop(cache);
-        // The late step: DR-30's flat pipelines, on its own thread, through the same cache. The
-        // World's and the captures' come on first use (DR-82).
         set.wanted[Step::Flat as usize] = true;
         set.start(Step::Flat)?;
         Ok(set)
@@ -229,7 +290,13 @@ impl PipelineSet {
     /// Starts `step` on a thread of its own.
     fn start(&mut self, step: Step) -> GpuResult<()> {
         let (tx, rx) = mpsc::channel();
-        let (gpu, cache, host, prim, layout) = (self.gpu.clone(), self.cache.clone(), self.host.clone(), self.prim.clone(), self.layout);
+        let (gpu, cache, host, prim, layout) = (
+            self.gpu.clone(),
+            self.cache.clone(),
+            self.host.clone(),
+            self.prim.clone(),
+            self.layout,
+        );
         let join = std::thread::Builder::new()
             .name("prep-late".into())
             .spawn(move || {
@@ -239,12 +306,18 @@ impl PipelineSet {
                     cache.save();
                 }
                 if step == Step::Flat {
-                    super::cache::STARTUP.late_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                    super::cache::STARTUP
+                        .late_ns
+                        .store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
                 }
                 let _ = tx.send(made);
             })
             .map_err(|e| GpuError::Platform(format!("spawn prep-late: {e}")))?;
-        self.late = Some(Late { step, rx, join: Some(join) });
+        self.late = Some(Late {
+            step,
+            rx,
+            join: Some(join),
+        });
         Ok(())
     }
 
@@ -276,7 +349,14 @@ impl PipelineSet {
         for fp in std::mem::take(&mut made.by_format) {
             match self.by_format.iter_mut().find(|p| p.format == fp.format) {
                 Some(p) => {
-                    for (have, new) in [(&mut p.prims, fp.prims), (&mut p.grid, fp.grid), (&mut p.spatial, fp.spatial), (&mut p.blit, fp.blit), (&mut p.edges, fp.edges), (&mut p.rects, fp.rects)] {
+                    for (have, new) in [
+                        (&mut p.prims, fp.prims),
+                        (&mut p.grid, fp.grid),
+                        (&mut p.spatial, fp.spatial),
+                        (&mut p.blit, fp.blit),
+                        (&mut p.edges, fp.edges),
+                        (&mut p.rects, fp.rects),
+                    ] {
                         if *have == vk::Pipeline::null() {
                             *have = new;
                         } else if new != vk::Pipeline::null() {
@@ -301,7 +381,9 @@ impl PipelineSet {
             let got = match late.rx.try_recv() {
                 Ok(r) => r,
                 Err(mpsc::TryRecvError::Empty) => return false,
-                Err(mpsc::TryRecvError::Disconnected) => Err(GpuError::Platform("a prep step stopped".into())),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Err(GpuError::Platform("a prep step stopped".into()))
+                }
             };
             let step = late.step;
             if let Some(j) = late.join.take() {
@@ -314,7 +396,10 @@ impl PipelineSet {
                 Err(e) => self.late_error = Some(e.to_string()),
             }
         }
-        if let Some(step) = STEPS.into_iter().find(|&s| self.wanted[s as usize] && !self.made[s as usize]) {
+        if let Some(step) = STEPS
+            .into_iter()
+            .find(|&s| self.wanted[s as usize] && !self.made[s as usize])
+        {
             if let Err(e) = self.start(step) {
                 self.made[step as usize] = true;
                 self.late_error = Some(e.to_string());
@@ -353,24 +438,42 @@ impl PipelineSet {
     /// Whether a capture pass can be recorded in every capture format (the late step made the
     /// formats that are not the host's).
     pub(crate) fn capture_ready(&self) -> bool {
-        super::capture::CAPTURE_VK_FORMATS.iter().all(|&f| self.for_format(f).is_some_and(|p| p.prims != vk::Pipeline::null() && p.grid != vk::Pipeline::null()))
+        super::capture::CAPTURE_VK_FORMATS.iter().all(|&f| {
+            self.for_format(f)
+                .is_some_and(|p| p.prims != vk::Pipeline::null() && p.grid != vk::Pipeline::null())
+        })
     }
 
     /// Whether a backdrop pass and the blits of its image can be recorded in `format` (render's
     /// DR-112): the flat pipelines of the format and its blit, which the World's step makes
     /// (`want_world`).
     pub(crate) fn backdrop_ready(&self, format: vk::Format) -> bool {
-        self.for_format(format).is_some_and(|p| p.prims != vk::Pipeline::null() && p.grid != vk::Pipeline::null() && p.blit != vk::Pipeline::null())
+        self.for_format(format).is_some_and(|p| {
+            p.prims != vk::Pipeline::null()
+                && p.grid != vk::Pipeline::null()
+                && p.blit != vk::Pipeline::null()
+        })
     }
 }
 
 /// The pipelines of `step` (DR-24, DR-82): DR-30's edge and rect pipelines for the host's formats
 /// (`Flat`); the world passes, the spatial ubershader and the blit for the host's formats
 /// (`World`); every pipeline of the capture formats that are not the host's (`Capture`).
-fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &FlatSpirv, cache: vk::PipelineCache, step: Step) -> GpuResult<LateSet> {
+fn make_step(
+    gpu: &Gpu,
+    layout: vk::PipelineLayout,
+    host: &[vk::Format],
+    prim: &FlatSpirv,
+    cache: vk::PipelineCache,
+    step: Step,
+) -> GpuResult<LateSet> {
     let shared = gpu.shared.clone();
     let dev = &shared.device;
-    let mut set = LateSet { shared: shared.clone(), by_format: Vec::new(), world: None };
+    let mut set = LateSet {
+        shared: shared.clone(),
+        by_format: Vec::new(),
+        world: None,
+    };
     let (flat, spatial, world) = match step {
         Step::Flat => (true, false, false),
         Step::World => (false, true, true),
@@ -382,19 +485,52 @@ fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &
     }
     let formats: Vec<vk::Format> = match step {
         Step::Flat | Step::World => host.to_vec(),
-        Step::Capture => super::capture::CAPTURE_VK_FORMATS.into_iter().filter(|f| !host.contains(f)).collect(),
+        Step::Capture => super::capture::CAPTURE_VK_FORMATS
+            .into_iter()
+            .filter(|f| !host.contains(f))
+            .collect(),
     };
-    let module = |words: &Vec<u32>| -> GpuResult<Option<Module<'_>>> { if words.is_empty() { Ok(None) } else { Module::new(dev, words).map(Some) } };
-    let (spatial_vs, spatial_fs, blit_vs, blit_fs) = (module(&late.spatial_vs)?, module(&late.spatial_fs)?, module(&late.blit_vs)?, module(&late.blit_fs)?);
-    let (edges_vs, edges_fs, rects_vs, rects_fs) = (module(&late.edges_vs)?, module(&late.edges_fs)?, module(&late.rects_vs)?, module(&late.rects_fs)?);
-    let flat_mods = if step == Step::Capture { Some((Module::new(dev, &prim.0)?, Module::new(dev, &prim.1)?, Module::new(dev, &prim.2)?, Module::new(dev, &prim.3)?)) } else { None };
+    let module = |words: &Vec<u32>| -> GpuResult<Option<Module<'_>>> {
+        if words.is_empty() {
+            Ok(None)
+        } else {
+            Module::new(dev, words).map(Some)
+        }
+    };
+    let (spatial_vs, spatial_fs, blit_vs, blit_fs) = (
+        module(&late.spatial_vs)?,
+        module(&late.spatial_fs)?,
+        module(&late.blit_vs)?,
+        module(&late.blit_fs)?,
+    );
+    let (edges_vs, edges_fs, rects_vs, rects_fs) = (
+        module(&late.edges_vs)?,
+        module(&late.edges_fs)?,
+        module(&late.rects_vs)?,
+        module(&late.rects_fs)?,
+    );
+    let flat_mods = if step == Step::Capture {
+        Some((
+            Module::new(dev, &prim.0)?,
+            Module::new(dev, &prim.1)?,
+            Module::new(dev, &prim.2)?,
+            Module::new(dev, &prim.3)?,
+        ))
+    } else {
+        None
+    };
     let strip = vk::PrimitiveTopology::TRIANGLE_STRIP;
     for format in formats {
-        // Record each before creating the next, so the set's Drop destroys it if the next fails.
         set.by_format.push(FormatPipelines::empty(format));
-        let make = |vs: &Option<Module<'_>>, fs: &Option<Module<'_>>, topology: vk::PrimitiveTopology, blend: bool| -> GpuResult<vk::Pipeline> {
+        let make = |vs: &Option<Module<'_>>,
+                    fs: &Option<Module<'_>>,
+                    topology: vk::PrimitiveTopology,
+                    blend: bool|
+         -> GpuResult<vk::Pipeline> {
             match (vs, fs) {
-                (Some(vs), Some(fs)) => create_pipeline(dev, cache, layout, vs.handle, fs.handle, format, topology, blend),
+                (Some(vs), Some(fs)) => create_pipeline(
+                    dev, cache, layout, vs.handle, fs.handle, format, topology, blend,
+                ),
                 _ => Ok(vk::Pipeline::null()),
             }
         };
@@ -402,7 +538,12 @@ fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &
         if let Some(last) = set.by_format.last_mut() {
             last.spatial = spatial;
         }
-        let blit = make(&blit_vs, &blit_fs, vk::PrimitiveTopology::TRIANGLE_LIST, true)?;
+        let blit = make(
+            &blit_vs,
+            &blit_fs,
+            vk::PrimitiveTopology::TRIANGLE_LIST,
+            true,
+        )?;
         if let Some(last) = set.by_format.last_mut() {
             last.blit = blit;
         }
@@ -415,11 +556,29 @@ fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &
             last.rects = rects;
         }
         if let Some((prim_vs, prim_fs, grid_vs, grid_fs)) = &flat_mods {
-            let prims = create_pipeline(dev, cache, layout, prim_vs.handle, prim_fs.handle, format, strip, true)?;
+            let prims = create_pipeline(
+                dev,
+                cache,
+                layout,
+                prim_vs.handle,
+                prim_fs.handle,
+                format,
+                strip,
+                true,
+            )?;
             if let Some(last) = set.by_format.last_mut() {
                 last.prims = prims;
             }
-            let grid = create_pipeline(dev, cache, layout, grid_vs.handle, grid_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_LIST, false)?;
+            let grid = create_pipeline(
+                dev,
+                cache,
+                layout,
+                grid_vs.handle,
+                grid_fs.handle,
+                format,
+                vk::PrimitiveTopology::TRIANGLE_LIST,
+                false,
+            )?;
             if let Some(last) = set.by_format.last_mut() {
                 last.grid = grid;
             }
@@ -440,15 +599,26 @@ fn create_pipeline(
     blend: bool,
 ) -> GpuResult<vk::Pipeline> {
     let stages = [
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(vs).name(c"vs_main"),
-        vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(fs).name(c"fs_main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vs)
+            .name(c"vs_main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs)
+            .name(c"fs_main"),
     ];
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default();
     let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(topology);
-    let viewport = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default().polygon_mode(vk::PolygonMode::FILL).cull_mode(vk::CullModeFlags::NONE).line_width(1.0);
-    let multisample = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    // Premultiplied `over`, in the target's encoded space (SDR outputs: 02d §9.2).
+    let viewport = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let raster = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .line_width(1.0);
+    let multisample = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
     let attachment = [vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(blend)
         .src_color_blend_factor(vk::BlendFactor::ONE)
@@ -462,7 +632,8 @@ fn create_pipeline(
     let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic_states);
     let formats = [format];
-    let mut rendering = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&formats);
+    let mut rendering =
+        vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&formats);
     let info = vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
         .vertex_input_state(&vertex_input)
@@ -484,8 +655,6 @@ fn create_pipeline(
 
 impl Drop for PipelineSet {
     fn drop(&mut self) {
-        // The late step creates pipelines with this set's layout: let it finish first (what it
-        // made is then destroyed with its `LateSet`).
         if let Some(mut late) = self.late.take()
             && let Some(j) = late.join.take()
         {
@@ -502,7 +671,9 @@ impl Drop for PipelineSet {
                     }
                 }
             }
-            self.shared.device.destroy_pipeline_layout(self.layout, None);
+            self.shared
+                .device
+                .destroy_pipeline_layout(self.layout, None);
         }
     }
 }

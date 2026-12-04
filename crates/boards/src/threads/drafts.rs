@@ -16,7 +16,8 @@ use std::sync::Arc;
 pub const MAX_DRAFTS: usize = 128;
 /// Bytes of a draft's text (T85).
 pub const MAX_TEXT: usize = 64 * 1024;
-pub const TOO_MANY: &str = "128 message drafts are already saved. Send or clear a draft before saving more.";
+pub const TOO_MANY: &str =
+    "128 message drafts are already saved. Send or clear a draft before saving more.";
 pub const TOO_LONG: &str = "Draft text exceeds 64 KiB.";
 pub const SAVED_TOO_LONG: &str = "Saved draft text exceeds its size limit.";
 pub const SAVED_TOO_BIG: &str = "Saved draft exceeds its size limit.";
@@ -55,7 +56,10 @@ pub struct Drafts {
 
 impl Drafts {
     pub fn new(w: &mut World, scope: ScopeId) -> Drafts {
-        Drafts { map: RefCell::new(FxHashMap::default()), revision: w.within(scope, |w| w.signal(0)) }
+        Drafts {
+            map: RefCell::new(FxHashMap::default()),
+            revision: w.within(scope, |w| w.signal(0)),
+        }
     }
 
     /// The draft of `thread` (empty when there is none).
@@ -103,7 +107,11 @@ impl Drafts {
             .map(|(t, d)| SavedDraft {
                 thread: *t,
                 text: d.text.clone(),
-                mentions: d.links.iter().map(|l| (l.range.start as u32, l.range.end as u32, l.record)).collect(),
+                mentions: d
+                    .links
+                    .iter()
+                    .map(|l| (l.range.start as u32, l.range.end as u32, l.record))
+                    .collect(),
                 parts: d.parts.iter().map(|p| p.sent().to_string()).collect(),
             })
             .collect();
@@ -131,8 +139,28 @@ impl Drafts {
                     refused.push(TOO_MANY);
                     break;
                 }
-                let links = s.mentions.iter().filter(|(a, b, _)| a < b && (*b as usize) <= s.text.len() && s.text.is_char_boundary(*a as usize) && s.text.is_char_boundary(*b as usize)).map(|&(a, b, r)| Link { range: a as usize..b as usize, record: r }).collect();
-                map.insert(s.thread, Draft { text: s.text, links, parts });
+                let links = s
+                    .mentions
+                    .iter()
+                    .filter(|(a, b, _)| {
+                        a < b
+                            && (*b as usize) <= s.text.len()
+                            && s.text.is_char_boundary(*a as usize)
+                            && s.text.is_char_boundary(*b as usize)
+                    })
+                    .map(|&(a, b, r)| Link {
+                        range: a as usize..b as usize,
+                        record: r,
+                    })
+                    .collect();
+                map.insert(
+                    s.thread,
+                    Draft {
+                        text: s.text,
+                        links,
+                        parts,
+                    },
+                );
             }
         }
         self.bump(w);
@@ -148,10 +176,14 @@ fn sent_part(s: &str) -> Option<Part> {
     Some(match v.get("kind")?.as_str()? {
         "attachment" => {
             let bytes = decode64(v.get("data")?.as_str()?)?;
-            Part::Attachment { name: t("name")?, media_type: t("mime_type")?, size: bytes.len(), bytes: Some(Arc::from(bytes)) }
+            Part::Attachment {
+                name: t("name")?,
+                media_type: t("mime_type")?,
+                size: bytes.len(),
+                bytes: Some(Arc::from(bytes)),
+            }
         }
         _ => {
-            // Every other kind reads as a stored part does.
             let arr = Value::Array(vec![v.clone()]).to_string();
             super::parts::parse_stored(&arr)?.into_iter().next()?
         }
@@ -179,7 +211,11 @@ fn decode64(s: &str) -> Option<Vec<u8>> {
         let pad = c.iter().rev().take_while(|x| **x == b'=').count();
         let mut n = 0u32;
         for (i, x) in c.iter().enumerate() {
-            let v = if *x == b'=' && i >= 4 - pad { 0 } else { val(*x)? };
+            let v = if *x == b'=' && i >= 4 - pad {
+                0
+            } else {
+                val(*x)?
+            };
             n |= v << (18 - 6 * i);
         }
         out.push((n >> 16) as u8);
@@ -200,14 +236,22 @@ mod tests {
     #[test]
     fn base64_reads_back_what_parts_write() {
         for bytes in [&b""[..], b"f", b"fo", b"foo", b"foob", &[0u8, 255, 128, 7]] {
-            assert_eq!(decode64(&super::super::parts::base64(bytes)).as_deref(), Some(bytes));
+            assert_eq!(
+                decode64(&super::super::parts::base64(bytes)).as_deref(),
+                Some(bytes)
+            );
         }
         assert_eq!(decode64("abc"), None);
     }
 
     #[test]
     fn a_saved_attachment_and_step_list_come_back() {
-        let a = Part::Attachment { name: "a.txt".into(), media_type: "text/plain".into(), size: 2, bytes: Some(Arc::from(&b"hi"[..])) };
+        let a = Part::Attachment {
+            name: "a.txt".into(),
+            media_type: "text/plain".into(),
+            size: 2,
+            bytes: Some(Arc::from(&b"hi"[..])),
+        };
         assert_eq!(sent_part(&a.sent().to_string()), Some(a));
         let s = Part::Steps(super::super::parts::steps_from("One\nTwo").unwrap());
         assert_eq!(sent_part(&s.sent().to_string()), Some(s));

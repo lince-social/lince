@@ -19,7 +19,9 @@ use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Pose, Row, pl_flags};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
-use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, layer, place_popup, place_tooltip};
+use lince_wire::screen::{
+    CoverRect, PopupSide, ScreenPin, Visible, layer, place_popup, place_tooltip,
+};
 use lince_wire::{ItemId, NodeRef, UiEvent, WindowId};
 use std::collections::HashMap;
 
@@ -143,7 +145,10 @@ pub(crate) struct Screen {
 /// The intersection of two rectangles (x, y, w, h), when they overlap.
 fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
-    let (x1, y1) = ((a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3]));
+    let (x1, y1) = (
+        (a[0] + a[2]).min(b[0] + b[2]),
+        (a[1] + a[3]).min(b[1] + b[3]),
+    );
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
@@ -153,7 +158,10 @@ fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
 /// put part of it outside.
 fn pinned_box(pin: &ScreenPin, own: [f32; 2], area: [f32; 4]) -> ([f32; 2], [f32; 4]) {
     let s = pin.scale.max(1e-6);
-    let size = [own[0].min(area[2].max(1.0) / s), own[1].min(area[3].max(1.0) / s)];
+    let size = [
+        own[0].min(area[2].max(1.0) / s),
+        own[1].min(area[3].max(1.0) / s),
+    ];
     let b = pin.place(size, area);
     let x = b[0].clamp(area[0], (area[0] + area[2] - b[2]).max(area[0]));
     let y = b[1].clamp(area[1], (area[1] + area[3] - b[3]).max(area[1]));
@@ -167,19 +175,33 @@ fn dim_boxes(hole: [f32; 4], area: [f32; 4]) -> [[f32; 4]; 4] {
     let (x1, y1) = (x + w, y + h);
     let [ax, ay, aw, ah] = area;
     let (ax1, ay1) = (ax + aw, ay + ah);
-    [[ax, ay, aw, y - ay], [ax, y1, aw, ay1 - y1], [ax, y, x - ax, h], [x1, y, ax1 - x1, h]]
+    [
+        [ax, ay, aw, y - ay],
+        [ax, y1, aw, ay1 - y1],
+        [ax, y, x - ax, h],
+        [x1, y, ax1 - x1, h],
+    ]
 }
 
 impl<H: Host> Stage<H> {
-    // ── screens and the work rectangle ──────────────────────────────────────────────────────
-
     /// The output's rectangle in logical px: the whole output, or its usable part.
     pub(crate) fn screen_rect(&self, output: usize, rect: CoverRect) -> Option<[f32; 4]> {
         let d = &self.outputs.get(output)?.desc;
-        let whole = [0.0, 0.0, d.width as f32 / d.scale.max(1e-3), d.height as f32 / d.scale.max(1e-3)];
+        let whole = [
+            0.0,
+            0.0,
+            d.width as f32 / d.scale.max(1e-3),
+            d.height as f32 / d.scale.max(1e-3),
+        ];
         Some(match rect {
             CoverRect::Output => whole,
-            CoverRect::Usable => self.screen.usable.get(output).copied().flatten().unwrap_or(whole),
+            CoverRect::Usable => self
+                .screen
+                .usable
+                .get(output)
+                .copied()
+                .flatten()
+                .unwrap_or(whole),
         })
     }
 
@@ -220,7 +242,6 @@ impl<H: Host> Stage<H> {
         let (Some(r), Some(out)) = (self.work_rect(o), self.outputs.get(o)) else {
             return [0.0; 2];
         };
-        // The work rectangle in device px, cut to the view's own rectangle.
         let s = f64::from(out.desc.scale.max(1e-3));
         let t = view.target;
         let x0 = (f64::from(r[0]) * s).max(f64::from(t.x0));
@@ -230,9 +251,11 @@ impl<H: Host> Stage<H> {
         if x1 - x0 < 1.0 || y1 - y0 < 1.0 {
             return [0.0; 2];
         }
-        // The item at device point w needs the camera at item + R · (view centre − w) / ppu.
         let ppu = view.px_per_unit().max(1e-12);
-        let (u, w) = ((f64::from(t.x0) + f64::from(t.width()) * 0.5 - (x0 + x1) * 0.5) / ppu, (f64::from(t.y0) + f64::from(t.height()) * 0.5 - (y0 + y1) * 0.5) / ppu);
+        let (u, w) = (
+            (f64::from(t.x0) + f64::from(t.width()) * 0.5 - (x0 + x1) * 0.5) / ppu,
+            (f64::from(t.y0) + f64::from(t.height()) * 0.5 - (y0 + y1) * 0.5) / ppu,
+        );
         let (sn, c) = f64::from(view.camera.rot).sin_cos();
         [c * u - sn * w, sn * u + c * w]
     }
@@ -245,7 +268,12 @@ impl<H: Host> Stage<H> {
 
     /// The first output with a view of `workspace` (a preview of it does not count, DS-76).
     pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
-        self.outputs.iter().position(|out| out.views.iter().any(|&v| self.shell.views[v as usize].workspace == workspace && !self.shell.views[v as usize].preview))
+        self.outputs.iter().position(|out| {
+            out.views.iter().any(|&v| {
+                self.shell.views[v as usize].workspace == workspace
+                    && !self.shell.views[v as usize].preview
+            })
+        })
     }
 
     /// Whether `workspace` holds pinned elements (a screen workspace).
@@ -256,19 +284,29 @@ impl<H: Host> Stage<H> {
     /// The canvas workspace whose pinned elements screen workspace `workspace` holds, if it is one
     /// with a canvas of its own.
     pub(crate) fn screen_canvas(&self, workspace: u8) -> Option<u8> {
-        self.screen.canvas_of.get(&workspace).copied().filter(|&c| c != workspace)
+        self.screen
+            .canvas_of
+            .get(&workspace)
+            .copied()
+            .filter(|&c| c != workspace)
     }
 
     /// Registers `screen` as the workspace of the pinned elements of the canvas workspace that
     /// output `output` shows (`add_overlay_view`).
     pub(crate) fn note_screen_workspace(&mut self, output: usize, screen: u8) {
-        let canvas = self.outputs.get(output).and_then(|out| out.views.iter().rev().map(|&v| &self.shell.views[v as usize]).find(|v| !v.is_overlay()).map(|v| v.workspace));
+        let canvas = self.outputs.get(output).and_then(|out| {
+            out.views
+                .iter()
+                .rev()
+                .map(|&v| &self.shell.views[v as usize])
+                .find(|v| !v.is_overlay())
+                .map(|v| v.workspace)
+        });
         match canvas {
             Some(canvas) if canvas != screen && !self.screen.companion.contains_key(&canvas) => {
                 self.screen.companion.insert(canvas, screen);
                 self.screen.canvas_of.insert(screen, canvas);
             }
-            // A screen layer with no canvas of its own under it is still a screen.
             _ => {
                 self.screen.canvas_of.entry(screen).or_insert(screen);
             }
@@ -292,11 +330,20 @@ impl<H: Host> Stage<H> {
     /// screen is pointed at `canvas`'s (made, empty, when `canvas` has none, so no view is made or
     /// dropped per switch); an output with no screen layer gets one only when `canvas` has pinned
     /// elements. Returns the overlay view pointed elsewhere and the screen it showed.
-    pub(crate) fn screen_follows_canvas(&mut self, o: usize, old: u8, canvas: u8) -> Option<(u32, u8)> {
-        // A screen layer split around an element with previews is whole again first (DS-77).
+    pub(crate) fn screen_follows_canvas(
+        &mut self,
+        o: usize,
+        old: u8,
+        canvas: u8,
+    ) -> Option<(u32, u8)> {
         self.unsplit_screen(o);
         let old_screen = self.screen.companion.get(&old).copied();
-        let overlay = old_screen.and_then(|s| self.outputs.get(o)?.views.iter().copied().find(|&v| self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == s));
+        let overlay = old_screen.and_then(|s| {
+            self.outputs.get(o)?.views.iter().copied().find(|&v| {
+                self.shell.views[v as usize].is_overlay()
+                    && self.shell.views[v as usize].workspace == s
+            })
+        });
         let moved = match (overlay, old_screen) {
             (Some(view), Some(s)) => {
                 let new = self.make_companion(canvas);
@@ -319,7 +366,13 @@ impl<H: Host> Stage<H> {
     /// the keys (a modal, a capture, a file picker's: it cannot be seen, so it cannot be answered).
     pub(crate) fn screen_unshown(&mut self) {
         let shown = |s: &Self, item: ItemId| s.item_row(item).is_none_or(|r| s.row_shown(r));
-        let gone: Vec<ItemId> = self.screen.popups.iter().filter(|p| !shown(self, p.popup) || !shown(self, p.anchor)).map(|p| p.popup).collect();
+        let gone: Vec<ItemId> = self
+            .screen
+            .popups
+            .iter()
+            .filter(|p| !shown(self, p.popup) || !shown(self, p.anchor))
+            .map(|p| p.popup)
+            .collect();
         if !gone.is_empty() {
             self.screen.popups.retain(|p| !gone.contains(&p.popup));
             for popup in gone {
@@ -343,7 +396,11 @@ impl<H: Host> Stage<H> {
         }
         let s = self.make_companion(canvas);
         for o in 0..self.outputs.len() {
-            let shows = self.outputs[o].views.iter().any(|&v| !self.shell.views[v as usize].is_overlay() && !self.is_strip(v) && self.shell.views[v as usize].workspace == canvas);
+            let shows = self.outputs[o].views.iter().any(|&v| {
+                !self.shell.views[v as usize].is_overlay()
+                    && !self.is_strip(v)
+                    && self.shell.views[v as usize].workspace == canvas
+            });
             if shows {
                 self.add_overlay_view(o, s);
             }
@@ -354,15 +411,17 @@ impl<H: Host> Stage<H> {
     /// The screen workspace an element of `row`'s workspace is pinned into.
     pub(crate) fn screen_for(&mut self, row: Row) -> u8 {
         let ws = self.shell.placements.workspace[row as usize];
-        if self.is_screen_workspace(ws) { ws } else { self.ensure_companion(ws) }
+        if self.is_screen_workspace(ws) {
+            ws
+        } else {
+            self.ensure_companion(ws)
+        }
     }
 
     /// A rectangle of the output that shows a screen workspace.
     fn screen_area(&self, workspace: u8, rect: CoverRect) -> Option<[f32; 4]> {
         self.screen_rect(self.output_of_workspace(workspace)?, rect)
     }
-
-    // ── boxes ───────────────────────────────────────────────────────────────────────────────
 
     /// Puts a placement's box at a rectangle of its workspace (logical px for a screen
     /// workspace): an item gets a `Configure` when its size changes, a window a new size.
@@ -391,14 +450,16 @@ impl<H: Host> Stage<H> {
             }
             return;
         }
-        let (Some(&pin), Some(area)) = (self.screen.pins.get(&row), self.screen_area(ws, CoverRect::Usable)) else {
+        let (Some(&pin), Some(area)) = (
+            self.screen.pins.get(&row),
+            self.screen_area(ws, CoverRect::Usable),
+        ) else {
             return;
         };
         let h = self.shell.placements.half_ext[row as usize];
         let now = [2.0 * h[0], 2.0 * h[1]];
-        let same = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() <= 0.01 && (a[1] - b[1]).abs() <= 0.01;
-        // Its own size: the one it had before the Stage clamped it, unless something else resized
-        // it since (that size is its own from then on).
+        let same =
+            |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() <= 0.01 && (a[1] - b[1]).abs() <= 0.01;
         let own = match self.screen.clamped.get(&row) {
             Some(&(own, given)) if same(given, now) => own,
             _ => now,
@@ -440,17 +501,23 @@ impl<H: Host> Stage<H> {
     pub(crate) fn screen_resized(&mut self, output: usize) {
         self.window_pins_moved();
         self.previews_resized(output);
-        let mut rows: Vec<Row> = self.screen.pins.keys().chain(self.screen.fills.keys()).copied().collect();
+        let mut rows: Vec<Row> = self
+            .screen
+            .pins
+            .keys()
+            .chain(self.screen.fills.keys())
+            .copied()
+            .collect();
         rows.sort_unstable();
         rows.dedup();
         for row in rows {
-            if self.output_of_workspace(self.shell.placements.workspace[row as usize]) == Some(output) {
+            if self.output_of_workspace(self.shell.placements.workspace[row as usize])
+                == Some(output)
+            {
                 self.place_pinned(row);
             }
         }
     }
-
-    // ── pinned, fill, layer ─────────────────────────────────────────────────────────────────
 
     /// Pins a placement to the screen of the output that shows its workspace (`Some`), or lets
     /// it go back to the canvas at the world point under where it shows (`None`).
@@ -485,11 +552,13 @@ impl<H: Host> Stage<H> {
         let Some(&canvas) = self.screen.canvas_of.get(&ws).filter(|&&c| c != ws) else {
             return;
         };
-        // The world point under its centre, through the canvas view of the output that shows it.
         let p = self.shell.placements.resolved[row as usize].pos;
         let world = self.output_of_workspace(ws).and_then(|o| {
             let scale = f64::from(self.outputs[o].desc.scale.max(1e-3));
-            let view = self.outputs[o].views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay() && self.shell.views[v as usize].workspace == canvas)?;
+            let view = self.outputs[o].views.iter().rev().copied().find(|&v| {
+                !self.shell.views[v as usize].is_overlay()
+                    && self.shell.views[v as usize].workspace == canvas
+            })?;
             Some(self.view_point(view, [p[0] * scale, p[1] * scale]))
         });
         self.move_row_to_workspace(row, canvas);
@@ -545,7 +614,11 @@ impl<H: Host> Stage<H> {
                     let pl = &self.shell.placements;
                     let (p, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
                     if let Some(area) = self.screen_area(ws, CoverRect::Usable) {
-                        let pin = ScreenPin::at([0.0, 0.0]).moved_to([p[0] as f32 - h[0], p[1] as f32 - h[1]], [2.0 * h[0], 2.0 * h[1]], area);
+                        let pin = ScreenPin::at([0.0, 0.0]).moved_to(
+                            [p[0] as f32 - h[0], p[1] as f32 - h[1]],
+                            [2.0 * h[0], 2.0 * h[1]],
+                            area,
+                        );
                         self.screen.pins.insert(row, pin);
                     }
                 }
@@ -579,8 +652,6 @@ impl<H: Host> Stage<H> {
         if row as usize >= self.shell.placements.workspace.len() {
             return;
         }
-        // The layers above the tutorial's are the Stage's to give — the open file picker's and the
-        // call UI's — so no element can ask to lie over the picker (DS-42).
         self.place_at_layer(row, layer.min(lince_wire::screen::layer::TUTORIAL));
     }
 
@@ -616,9 +687,18 @@ impl<H: Host> Stage<H> {
             return;
         };
         let layer = self.row_layer(row);
-        let at = w.z_list.iter().filter(|&&r| r != row && self.row_layer(r) <= layer).count();
+        let at = w
+            .z_list
+            .iter()
+            .filter(|&&r| r != row && self.row_layer(r) <= layer)
+            .count();
         self.shell.place_in_stack(row, at);
-        let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * self.shell.placements.half_ext[row as usize][0], 2.0 * self.shell.placements.half_ext[row as usize][1]);
+        let b = crate::geom::Rect::from_xywh(
+            0.0,
+            0.0,
+            2.0 * self.shell.placements.half_ext[row as usize][0],
+            2.0 * self.shell.placements.half_ext[row as usize][1],
+        );
         self.damage_row(row, &b);
     }
 
@@ -626,7 +706,6 @@ impl<H: Host> Stage<H> {
     /// of where it was dropped, so the next resize of the screen keeps it there. Returns the new
     /// pin (what the Stage saves), or `None` for an element that is not pinned.
     pub(crate) fn pinned_moved(&mut self, row: Row) -> Option<ScreenPin> {
-        // An element pinned to a window keeps where it was dropped against the window (DS-74).
         if self.window_pin_moved(row) {
             return None;
         }
@@ -639,16 +718,19 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let (p, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
         let s = pin.scale;
-        let moved = pin.moved_to([p[0] as f32 - h[0] * s, p[1] as f32 - h[1] * s], [2.0 * h[0], 2.0 * h[1]], area);
+        let moved = pin.moved_to(
+            [p[0] as f32 - h[0] * s, p[1] as f32 - h[1] * s],
+            [2.0 * h[0], 2.0 * h[1]],
+            area,
+        );
         self.screen.pins.insert(row, moved);
         Some(moved)
     }
 
-    // ── visibility ──────────────────────────────────────────────────────────────────────────
-
     /// The visibility rule an item was given, if any.
     pub(crate) fn screen_visible(&self, item: ItemId) -> Option<Visible> {
-        self.item_row(item).and_then(|row| self.screen.visible.get(&row).copied())
+        self.item_row(item)
+            .and_then(|row| self.screen.visible.get(&row).copied())
     }
 
     /// `ShellRequest::Visible`: replaces the element's rule (a reveal included).
@@ -661,7 +743,13 @@ impl<H: Host> Stage<H> {
     /// The visibility rule of any placement (a program window as much as an item). A removed
     /// element takes none (DS-36).
     pub fn set_row_visible(&mut self, row: Row, visible: Visible) {
-        if self.shell.placements.flags.get(row as usize).is_none_or(|f| f & crate::shell::placements::pl_flags::REMOVED != 0) {
+        if self
+            .shell
+            .placements
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & crate::shell::placements::pl_flags::REMOVED != 0)
+        {
             return;
         }
         self.screen.reveals.remove(&row);
@@ -678,8 +766,6 @@ impl<H: Host> Stage<H> {
             Visible::EditMode => self.screen.edit,
             Visible::Shown(b) => b,
         };
-        // An element pinned to a hidden window hides with it whatever its rule (DS-74); so does a
-        // compact group's waiting member and a parked scratch item (DS-87, DS-88).
         let shown = shown && !self.hidden_with_window(row) && !self.held_hidden(row);
         if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
@@ -702,12 +788,23 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Reveal`: shown while the pointer is over `trigger` or the element, hidden
     /// `hide_ms` after it leaves both; kept while edit mode is on or the keyboard is on either.
     pub fn set_reveal(&mut self, item: ItemId, trigger: ItemId, hide_ms: u32) {
-        let Some(row) = self.item_row(item).filter(|&r| self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED == 0) else {
+        let Some(row) = self.item_row(item).filter(|&r| {
+            self.shell.placements.flags[r as usize] & crate::shell::placements::pl_flags::REMOVED
+                == 0
+        }) else {
             self.counters.requests_ignored += 1;
             return;
         };
         self.screen.visible.remove(&row);
-        self.screen.reveals.insert(row, RevealRec { trigger, hide_ms, over: false, until: None });
+        self.screen.reveals.insert(
+            row,
+            RevealRec {
+                trigger,
+                hide_ms,
+                over: false,
+                until: None,
+            },
+        );
         self.update_reveals(now_ns());
     }
 
@@ -734,7 +831,8 @@ impl<H: Host> Stage<H> {
             let Some(r) = self.screen.reveals.get_mut(&row) else {
                 continue;
             };
-            let over = hit.is_some() && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
+            let over = hit.is_some()
+                && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
             if r.over && !over {
                 r.until = Some(now + Ns::from(r.hide_ms) * 1_000_000);
             }
@@ -755,9 +853,9 @@ impl<H: Host> Stage<H> {
             Target::Native(i) => Some(i),
             _ => None,
         };
-        // The keyboard on an element revealed by the same trigger keeps it shown too.
         let sibling = self.reveal_trigger_of(focus);
-        let recs: Vec<(Row, RevealRec)> = self.screen.reveals.iter().map(|(r, v)| (*r, *v)).collect();
+        let recs: Vec<(Row, RevealRec)> =
+            self.screen.reveals.iter().map(|(r, v)| (*r, *v)).collect();
         for (row, mut r) in recs {
             let item = match self.shell.placements.content.get(row as usize) {
                 Some(ContentRef::Native(i)) => Some(*i),
@@ -767,9 +865,14 @@ impl<H: Host> Stage<H> {
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
-            let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
-            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some()) && !self.hidden_with_window(row) && !self.held_hidden(row);
-            if (row as usize) < self.shell.placements.flags.len() && self.shell.placements.hidden(row) == shown {
+            let keyboard = focus.is_some()
+                && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
+            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some())
+                && !self.hidden_with_window(row)
+                && !self.held_hidden(row);
+            if (row as usize) < self.shell.placements.flags.len()
+                && self.shell.placements.hidden(row) == shown
+            {
                 self.set_hidden(row, !shown);
             }
         }
@@ -783,33 +886,37 @@ impl<H: Host> Stage<H> {
     /// Edit mode on or off: pointer gestures by mode, edit-mode elements shown or hidden in the
     /// same frame, Content told (`UiEvent::Mode`).
     pub fn set_edit_mode(&mut self, on: bool) {
-        // C9.6: leaving edit mode in 3D needs a clear camera position for every spatial view; with
-        // none, edit mode stays and Content hears why once (the 3D workstream's check).
         if !on && self.screen.edit && !self.spatial_may_leave_edit() {
             return;
         }
-        self.set_mode(if on { crate::input::gesture::Mode::Edit } else { crate::input::gesture::Mode::Normal });
+        self.set_mode(if on {
+            crate::input::gesture::Mode::Edit
+        } else {
+            crate::input::gesture::Mode::Normal
+        });
         if self.screen.edit == on {
             return;
         }
         self.screen.edit = on;
-        let rows: Vec<Row> = self.screen.visible.iter().filter(|(_, v)| **v == Visible::EditMode).map(|(r, _)| *r).collect();
+        let rows: Vec<Row> = self
+            .screen
+            .visible
+            .iter()
+            .filter(|(_, v)| **v == Visible::EditMode)
+            .map(|(r, _)| *r)
+            .collect();
         for row in rows {
             self.apply_visible(row);
         }
         self.update_reveals(now_ns());
         self.work_rect_changed();
         self.send_ui(UiEvent::Mode { edit: on });
-        // The selected drawn Area's force arrows show in edit mode only (`stage::area_watch`).
         self.area_watch_follow();
     }
-
-    // ── keys ────────────────────────────────────────────────────────────────────────────────
 
     /// Keyboard focus moved from `from` to native item `to` (the Stage's decision or Content's):
     /// `to` remembers where to give it back when it is dismissed.
     pub(crate) fn note_focus_taken(&mut self, from: Target, to: Target) {
-        // What takes the keyboard is the latest used (the switcher's order, DS-89).
         if from != to {
             self.recent_used(to);
         }
@@ -828,12 +935,21 @@ impl<H: Host> Stage<H> {
             self.screen.modal = None;
         }
         if self.seat.router.focus() == Target::Native(item) {
-            let mut back = self.screen.restore.get(&item).copied().unwrap_or(self.seat.before);
+            let mut back = self
+                .screen
+                .restore
+                .get(&item)
+                .copied()
+                .unwrap_or(self.seat.before);
             for _ in 0..8 {
                 let Target::Native(i) = back else {
                     break;
                 };
-                if i == item || self.item_row(i).is_some_and(|r| !self.shell.placements.hidden(r)) {
+                if i == item
+                    || self
+                        .item_row(i)
+                        .is_some_and(|r| !self.shell.placements.hidden(r))
+                {
                     break;
                 }
                 back = self.screen.restore.get(&i).copied().unwrap_or(Target::None);
@@ -851,7 +967,8 @@ impl<H: Host> Stage<H> {
     /// `None` lifts it.
     pub fn set_gate(&mut self, allow: Option<Vec<(ItemId, Option<NodeRef>)>>) {
         self.cancel_kanban_drag();
-        let listed: Option<Vec<ItemId>> = allow.as_ref().map(|a| a.iter().map(|(i, _)| *i).collect());
+        let listed: Option<Vec<ItemId>> =
+            allow.as_ref().map(|a| a.iter().map(|(i, _)| *i).collect());
         self.screen.gate = allow;
         let Some(listed) = listed else {
             return;
@@ -905,19 +1022,38 @@ impl<H: Host> Stage<H> {
         if self.screen.modal == Some(item) {
             self.screen.modal = None;
         }
-        let orphans: Vec<Row> = self.screen.reveals.iter().filter(|(_, r)| r.trigger == item).map(|(&r, _)| r).collect();
+        let orphans: Vec<Row> = self
+            .screen
+            .reveals
+            .iter()
+            .filter(|(_, r)| r.trigger == item)
+            .map(|(&r, _)| r)
+            .collect();
         for &r in &orphans {
             self.set_row_visible(r, Visible::Always);
         }
-        let popups: Vec<PopupRec> = self.screen.popups.iter().filter(|p| p.popup == item || p.anchor == item).copied().collect();
-        self.screen.popups.retain(|p| p.popup != item && p.anchor != item);
+        let popups: Vec<PopupRec> = self
+            .screen
+            .popups
+            .iter()
+            .filter(|p| p.popup == item || p.anchor == item)
+            .copied()
+            .collect();
+        self.screen
+            .popups
+            .retain(|p| p.popup != item && p.anchor != item);
         for p in popups {
             if p.popup != item {
                 self.set_visible(p.popup, Visible::Shown(false));
             }
             self.send_ui(UiEvent::PopupDismissed { popup: p.popup });
         }
-        while let Some(k) = self.screen.tooltips.iter().position(|t| t.tip == item || t.anchor == item) {
+        while let Some(k) = self
+            .screen
+            .tooltips
+            .iter()
+            .position(|t| t.tip == item || t.anchor == item)
+        {
             self.hide_tooltip_at(k, true);
         }
         if self.screen.tip_hover.is_some_and(|(i, ..)| i == item) {
@@ -927,11 +1063,21 @@ impl<H: Host> Stage<H> {
         orphans
     }
 
-    // ── tooltips (`05ac` §5, parity TT9–TT19) ─────────────────────────────────────────────────
-
     /// `ShellRequest::Tooltip`: shows `tip` above control `node` of `anchor`, following it.
-    #[allow(clippy::too_many_arguments, reason = "the fields of one tooltip request")]
-    pub fn show_tooltip(&mut self, tip: ItemId, anchor: ItemId, node: NodeRef, slot: u32, rect: [f32; 4], size: [f32; 2], anchored: bool) {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the fields of one tooltip request"
+    )]
+    pub fn show_tooltip(
+        &mut self,
+        tip: ItemId,
+        anchor: ItemId,
+        node: NodeRef,
+        slot: u32,
+        rect: [f32; 4],
+        size: [f32; 2],
+        anchored: bool,
+    ) {
         let (Some(row), Some(anchor_row)) = (self.item_row(tip), self.item_row(anchor)) else {
             self.counters.requests_ignored += 1;
             return;
@@ -943,7 +1089,17 @@ impl<H: Host> Stage<H> {
         }
         let until = (!anchored).then(|| now_ns() + lince_wire::screen::TOOLTIP_NS);
         self.screen.tooltips.retain(|t| t.tip != tip);
-        self.screen.tooltips.push(TooltipRec { tip, anchor, node, slot, rect, size, anchored, until, placed: [f32::NAN; 4] });
+        self.screen.tooltips.push(TooltipRec {
+            tip,
+            anchor,
+            node,
+            slot,
+            rect,
+            size,
+            anchored,
+            until,
+            placed: [f32::NAN; 4],
+        });
         self.set_row_layer(row, lince_wire::screen::layer::TOOLTIP);
         self.set_row_visible(row, Visible::Shown(true));
         self.place_tooltips();
@@ -955,7 +1111,9 @@ impl<H: Host> Stage<H> {
         let mut k = 0;
         while k < self.screen.tooltips.len() {
             let t = self.screen.tooltips[k];
-            let anchor_gone = self.item_row(t.anchor).is_none_or(|r| self.shell.placements.hidden(r));
+            let anchor_gone = self
+                .item_row(t.anchor)
+                .is_none_or(|r| self.shell.placements.hidden(r));
             if anchor_gone {
                 self.hide_tooltip_at(k, true);
                 continue;
@@ -964,10 +1122,14 @@ impl<H: Host> Stage<H> {
             let Some(row) = self.item_row(t.tip) else {
                 continue;
             };
-            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize]) else {
+            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize])
+            else {
                 continue;
             };
-            let (Some(control), Some(area)) = (self.control_on_screen(o, t.anchor, t.slot, t.rect), self.screen_rect(o, CoverRect::Output)) else {
+            let (Some(control), Some(area)) = (
+                self.control_on_screen(o, t.anchor, t.slot, t.rect),
+                self.screen_rect(o, CoverRect::Output),
+            ) else {
                 continue;
             };
             let r = place_tooltip(control, t.size, area, t.anchored);
@@ -983,7 +1145,13 @@ impl<H: Host> Stage<H> {
         let t = self.screen.tooltips.remove(k);
         self.set_visible(t.tip, Visible::Shown(false));
         if notify {
-            self.send_ui(UiEvent::Tooltip { item: t.anchor, node: t.node, bind_gen: 0, on: false, by_keyboard: false });
+            self.send_ui(UiEvent::Tooltip {
+                item: t.anchor,
+                node: t.node,
+                bind_gen: 0,
+                on: false,
+                by_keyboard: false,
+            });
         }
     }
 
@@ -999,15 +1167,32 @@ impl<H: Host> Stage<H> {
         }
         if let Some((item, node, bind_gen, spent)) = was {
             if !spent {
-                self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: false, by_keyboard: false });
+                self.send_ui(UiEvent::Tooltip {
+                    item,
+                    node,
+                    bind_gen,
+                    on: false,
+                    by_keyboard: false,
+                });
             }
-            while let Some(k) = self.screen.tooltips.iter().position(|t| t.anchor == item && t.node == node) {
+            while let Some(k) = self
+                .screen
+                .tooltips
+                .iter()
+                .position(|t| t.anchor == item && t.node == node)
+            {
                 self.hide_tooltip_at(k, false);
             }
         }
         self.screen.tip_hover = now.map(|(i, n, g)| (i, n, g, false));
         if let Some((item, node, bind_gen)) = now {
-            self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: true, by_keyboard: false });
+            self.send_ui(UiEvent::Tooltip {
+                item,
+                node,
+                bind_gen,
+                on: true,
+                by_keyboard: false,
+            });
         }
     }
 
@@ -1015,9 +1200,20 @@ impl<H: Host> Stage<H> {
     /// comes back only after the pointer leaves and returns.
     pub(crate) fn tooltips_pressed(&mut self) {
         if let Some((item, node, bind_gen, false)) = self.screen.tip_hover {
-            self.send_ui(UiEvent::Tooltip { item, node, bind_gen, on: false, by_keyboard: false });
+            self.send_ui(UiEvent::Tooltip {
+                item,
+                node,
+                bind_gen,
+                on: false,
+                by_keyboard: false,
+            });
             self.screen.tip_hover = Some((item, node, bind_gen, true));
-            while let Some(k) = self.screen.tooltips.iter().position(|t| t.anchor == item && t.node == node) {
+            while let Some(k) = self
+                .screen
+                .tooltips
+                .iter()
+                .position(|t| t.anchor == item && t.node == node)
+            {
                 self.hide_tooltip_at(k, false);
             }
         }
@@ -1028,7 +1224,12 @@ impl<H: Host> Stage<H> {
 
     /// Tooltips whose 10 s ran out hide (TT12): once per turn.
     pub(crate) fn tooltip_tick(&mut self, now: Ns) {
-        while let Some(k) = self.screen.tooltips.iter().position(|t| t.until.is_some_and(|u| now >= u)) {
+        while let Some(k) = self
+            .screen
+            .tooltips
+            .iter()
+            .position(|t| t.until.is_some_and(|u| now >= u))
+        {
             let t = self.screen.tooltips[k];
             if let Some((item, node, g, false)) = self.screen.tip_hover
                 && item == t.anchor
@@ -1045,12 +1246,11 @@ impl<H: Host> Stage<H> {
         self.screen.tooltips.iter().filter_map(|t| t.until).min()
     }
 
-    // ── the tutorial's cut-out (`05ac` §8, Elements' TU13–TU15, DS-41) ────────────────────────
-
     /// `ShellRequest::Highlight`: the output that shows control `rect` of inner slot `slot` of
     /// `anchor` is dimmed except a cut-out over what shows of the control; `None` takes it away.
     pub fn set_highlight(&mut self, target: Option<(ItemId, u32, [f32; 4])>) {
-        self.screen.highlight = target.map(|(anchor, slot, rect)| HighlightRec { anchor, slot, rect });
+        self.screen.highlight =
+            target.map(|(anchor, slot, rect)| HighlightRec { anchor, slot, rect });
         self.place_highlight();
     }
 
@@ -1104,19 +1304,45 @@ impl<H: Host> Stage<H> {
         let s = self.screen_for(row);
         let o = self.output_of_workspace(s)?;
         let mut hole = self.control_on_screen(o, h.anchor, h.slot, h.rect)?;
-        // The clip its region names: a control scrolled half out of its panel shows half a hole.
-        let clip = self.items.get(h.anchor as usize).and_then(|it| it.hits.newest()).and_then(|m| m.regions().iter().find(|r| r.node == h.slot && r.rect == h.rect).map(|r| r.clip));
+        let clip = self
+            .items
+            .get(h.anchor as usize)
+            .and_then(|it| it.hits.newest())
+            .and_then(|m| {
+                m.regions()
+                    .iter()
+                    .find(|r| r.node == h.slot && r.rect == h.rect)
+                    .map(|r| r.clip)
+            });
         if let Some(clip) = clip.filter(|&c| c != 0)
             && let Some(&(node, rect, _)) = self.seat.clips.get(&clip)
         {
             hole = meet(hole, self.control_on_screen(o, h.anchor, node, rect)?)?;
         }
         let ws = self.shell.placements.workspace[row as usize];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)?;
+        let view = self
+            .outputs
+            .get(o)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| {
+                self.shell.views[v as usize].workspace == ws
+                    && !self.shell.views[v as usize].preview
+            })?;
         let v = &self.shell.views[view as usize];
         let k = v.px_per_logical.max(1e-3);
         let t = v.target;
-        hole = meet(hole, [t.x0 as f32 / k, t.y0 as f32 / k, t.width() as f32 / k, t.height() as f32 / k])?;
+        hole = meet(
+            hole,
+            [
+                t.x0 as f32 / k,
+                t.y0 as f32 / k,
+                t.width() as f32 / k,
+                t.height() as f32 / k,
+            ],
+        )?;
         hole = meet(hole, self.screen_rect(o, CoverRect::Output)?)?;
         Some((s, hole))
     }
@@ -1130,8 +1356,16 @@ impl<H: Host> Stage<H> {
         }
         let mut rows = [0; 4];
         for r in &mut rows {
-            if let Some(row) = self.shell.add_placement(s, Pose::flat(0.0, 0.0), [0.5, 0.5, 0.0], lince_wire::screen::HIGHLIGHT_DIM, Authority::Authored) {
-                self.tables.roots.write(row, self.shell.placements.root(row));
+            if let Some(row) = self.shell.add_placement(
+                s,
+                Pose::flat(0.0, 0.0),
+                [0.5, 0.5, 0.0],
+                lince_wire::screen::HIGHLIGHT_DIM,
+                Authority::Authored,
+            ) {
+                self.tables
+                    .roots
+                    .write(row, self.shell.placements.root(row));
                 self.screen.layers.insert(row, layer::TUTORIAL);
                 self.set_hidden(row, true);
                 *r = row;
@@ -1146,12 +1380,15 @@ impl<H: Host> Stage<H> {
     fn stack_highlight(&mut self, rows: [Row; 4]) {
         let ws = self.shell.placements.workspace[rows[0] as usize] as usize;
         for r in rows {
-            let at = self.shell.workspaces.get(ws).map_or(0, |w| w.z_list.iter().filter(|&&x| !rows.contains(&x) && self.row_layer(x) < layer::TUTORIAL).count());
+            let at = self.shell.workspaces.get(ws).map_or(0, |w| {
+                w.z_list
+                    .iter()
+                    .filter(|&&x| !rows.contains(&x) && self.row_layer(x) < layer::TUTORIAL)
+                    .count()
+            });
             self.shell.place_in_stack(r, at);
         }
     }
-
-    // ── tooltips hidden by Content ─────────────────────────────────────────────────────────
 
     /// `ShellRequest::HideTooltip`: every shown tooltip hides, as after a press — the one of the
     /// control under the pointer comes back only once the pointer has left it and returned.
@@ -1165,24 +1402,38 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── popups ──────────────────────────────────────────────────────────────────────────────
-
     /// `ShellRequest::Popup`: places `popup` against the control, in the screen of the output
     /// that shows the control, and follows it.
     #[allow(clippy::too_many_arguments, reason = "the fields of one popup request")]
-    pub fn open_popup(&mut self, popup: ItemId, anchor: ItemId, slot: u32, rect: [f32; 4], size: [f32; 2], side: PopupSide, layer: u8) {
+    pub fn open_popup(
+        &mut self,
+        popup: ItemId,
+        anchor: ItemId,
+        slot: u32,
+        rect: [f32; 4],
+        size: [f32; 2],
+        side: PopupSide,
+        layer: u8,
+    ) {
         let (Some(row), Some(anchor_row)) = (self.item_row(popup), self.item_row(anchor)) else {
             self.counters.requests_ignored += 1;
             return;
         };
         self.unpin_from_window(row);
-        // In the screen that shows its control.
         let s = self.screen_for(anchor_row);
         if self.shell.placements.workspace[row as usize] != s {
             self.move_row_to_workspace(row, s);
         }
         self.screen.popups.retain(|p| p.popup != popup);
-        self.screen.popups.push(PopupRec { popup, anchor, slot, rect, size, side, placed: [f32::NAN; 4] });
+        self.screen.popups.push(PopupRec {
+            popup,
+            anchor,
+            slot,
+            rect,
+            size,
+            side,
+            placed: [f32::NAN; 4],
+        });
         self.set_row_layer(row, layer);
         self.set_row_visible(row, Visible::Shown(true));
         self.place_popups();
@@ -1196,29 +1447,69 @@ impl<H: Host> Stage<H> {
 
     /// The control's box in the logical px of output `o`: through its node, its item and the view
     /// that shows it there.
-    pub fn control_on_screen(&self, o: usize, anchor: ItemId, slot: u32, rect: [f32; 4]) -> Option<[f32; 4]> {
+    pub fn control_on_screen(
+        &self,
+        o: usize,
+        anchor: ItemId,
+        slot: u32,
+        rect: [f32; 4],
+    ) -> Option<[f32; 4]> {
         use crate::scene::nodes::apply;
         let row = self.item_row(anchor)?;
-        let xf = if slot == 0 { None } else { self.nodes.composed(slot) };
+        let xf = if slot == 0 {
+            None
+        } else {
+            self.nodes.composed(slot)
+        };
         let to_item = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
         let r = self.shell.placements.root(row);
-        let origin = [r.cell[0] as f64 * 64.0 + r.off[0] as f64, r.cell[1] as f64 * 64.0 + r.off[1] as f64];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == self.shell.placements.workspace[row as usize] && !self.shell.views[v as usize].preview)?;
+        let origin = [
+            r.cell[0] as f64 * 64.0 + r.off[0] as f64,
+            r.cell[1] as f64 * 64.0 + r.off[1] as f64,
+        ];
+        let view = self
+            .outputs
+            .get(o)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| {
+                self.shell.views[v as usize].workspace
+                    == self.shell.placements.workspace[row as usize]
+                    && !self.shell.views[v as usize].preview
+            })?;
         let v = &self.shell.views[view as usize];
         let ppu = v.px_per_unit();
         let scale = f64::from(v.px_per_logical.max(1e-3));
         let t = v.target;
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for p in [[rect[0], rect[1]], [rect[0] + rect[2], rect[1]], [rect[0], rect[1] + rect[3]], [rect[0] + rect[2], rect[1] + rect[3]]] {
+        for p in [
+            [rect[0], rect[1]],
+            [rect[0] + rect[2], rect[1]],
+            [rect[0], rect[1] + rect[3]],
+            [rect[0] + rect[2], rect[1] + rect[3]],
+        ] {
             let q = to_item(p);
-            let w = [origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64, origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64];
-            let d = [t.x0 as f64 + t.width() as f64 * 0.5 + (w[0] - v.camera.centre[0]) * ppu, t.y0 as f64 + t.height() as f64 * 0.5 + (w[1] - v.camera.centre[1]) * ppu];
+            let w = [
+                origin[0] + r.m0[0] as f64 * q[0] as f64 + r.m1[0] as f64 * q[1] as f64,
+                origin[1] + r.m0[1] as f64 * q[0] as f64 + r.m1[1] as f64 * q[1] as f64,
+            ];
+            let d = [
+                t.x0 as f64 + t.width() as f64 * 0.5 + (w[0] - v.camera.centre[0]) * ppu,
+                t.y0 as f64 + t.height() as f64 * 0.5 + (w[1] - v.camera.centre[1]) * ppu,
+            ];
             for k in 0..2 {
                 lo[k] = lo[k].min(d[k] / scale);
                 hi[k] = hi[k].max(d[k] / scale);
             }
         }
-        Some([lo[0] as f32, lo[1] as f32, (hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32])
+        Some([
+            lo[0] as f32,
+            lo[1] as f32,
+            (hi[0] - lo[0]) as f32,
+            (hi[1] - lo[1]) as f32,
+        ])
     }
 
     /// Places every open popup against its control (when the control moved): once per turn.
@@ -1228,10 +1519,14 @@ impl<H: Host> Stage<H> {
             let Some(row) = self.item_row(p.popup) else {
                 continue;
             };
-            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize]) else {
+            let Some(o) = self.output_of_workspace(self.shell.placements.workspace[row as usize])
+            else {
                 continue;
             };
-            let (Some(anchor), Some(area)) = (self.control_on_screen(o, p.anchor, p.slot, p.rect), self.screen_rect(o, CoverRect::Output)) else {
+            let (Some(anchor), Some(area)) = (
+                self.control_on_screen(o, p.anchor, p.slot, p.rect),
+                self.screen_rect(o, CoverRect::Output),
+            ) else {
                 continue;
             };
             let r = place_popup(anchor, p.size, area, p.side);
@@ -1248,7 +1543,12 @@ impl<H: Host> Stage<H> {
         if self.screen.popups.is_empty() {
             return;
         }
-        if hit_item.is_some_and(|i| self.screen.popups.iter().any(|p| p.popup == i || p.anchor == i)) {
+        if hit_item.is_some_and(|i| {
+            self.screen
+                .popups
+                .iter()
+                .any(|p| p.popup == i || p.anchor == i)
+        }) {
             return;
         }
         for p in std::mem::take(&mut self.screen.popups) {
@@ -1257,40 +1557,59 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    // ── elements pinned to program windows (DS-74) ──────────────────────────────────────────
-
     /// `ShellRequest::PinToWindow`: element `item` placed against program window `window` — the
     /// point at fraction `anchor` of its box at fraction `anchor` of the window's box as it shows,
     /// plus `offset` logical px, kept inside the output — in the screen layer of the output that
     /// shows the window, at its own size, following the window. It replaces the element's pin,
     /// fill, popup, tooltip or window pin. A window that is not mapped gives it no place: the
     /// element is hidden and Content hears it dismissed, as when its window unmaps.
-    pub fn pin_to_window(&mut self, item: ItemId, window: WindowId, anchor: [f32; 2], offset: [f32; 2]) {
-        let valid = anchor.iter().all(|a| (0.0..=1.0).contains(a)) && offset.iter().all(|o| o.is_finite());
-        let Some(row) = self.item_row(item).filter(|&r| valid && self.shell.placements.flags[r as usize] & pl_flags::REMOVED == 0) else {
+    pub fn pin_to_window(
+        &mut self,
+        item: ItemId,
+        window: WindowId,
+        anchor: [f32; 2],
+        offset: [f32; 2],
+    ) {
+        let valid =
+            anchor.iter().all(|a| (0.0..=1.0).contains(a)) && offset.iter().all(|o| o.is_finite());
+        let Some(row) = self
+            .item_row(item)
+            .filter(|&r| valid && self.shell.placements.flags[r as usize] & pl_flags::REMOVED == 0)
+        else {
             self.counters.requests_ignored += 1;
             return;
         };
-        // What placed it before goes, with nothing said to Content: it asked for this.
         self.drop_window_pin(item);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         self.screen.clamped.remove(&row);
         self.screen.popups.retain(|p| p.popup != item);
         self.screen.tooltips.retain(|t| t.tip != item);
-        if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) {
+        if !self
+            .surfaces
+            .windows
+            .get(window as usize)
+            .is_some_and(|w| w.mapped)
+        {
             self.set_visible(item, Visible::Shown(false));
             self.send_ui(UiEvent::PopupDismissed { popup: item });
             return;
         }
-        // At its own size: a pin's scale does not carry over.
         let pl = &mut self.shell.placements;
         if pl.resolved[row as usize].scale != 1.0 {
             pl.resolved[row as usize].scale = 1.0;
             pl.refresh_bounds(row);
-            self.tables.roots.write(row, self.shell.placements.root(row));
+            self.tables
+                .roots
+                .write(row, self.shell.placements.root(row));
         }
-        self.screen.window_pins.push(WindowPinRec { item, window, anchor, offset, hid: false });
+        self.screen.window_pins.push(WindowPinRec {
+            item,
+            window,
+            anchor,
+            offset,
+            hid: false,
+        });
         self.shell.placements.flags[row as usize] |= pl_flags::ANCHORED;
         if let Some(w) = self.window_row(window) {
             self.shell.placements.flags[w as usize] |= pl_flags::ANCHORED;
@@ -1325,7 +1644,10 @@ impl<H: Host> Stage<H> {
     /// a fill, a popup or a tooltip replaces it, or the element was removed).
     pub(crate) fn unpin_from_window(&mut self, row: Row) {
         let pl = &self.shell.placements;
-        if pl.flags.get(row as usize).is_some_and(|f| f & pl_flags::ANCHORED != 0)
+        if pl
+            .flags
+            .get(row as usize)
+            .is_some_and(|f| f & pl_flags::ANCHORED != 0)
             && let Some(&ContentRef::Native(item)) = pl.content.get(row as usize)
         {
             self.drop_window_pin(item);
@@ -1335,7 +1657,13 @@ impl<H: Host> Stage<H> {
     /// Window `window` unmapped: every element pinned to it loses its pin and hides, and Content
     /// hears each dismissed, as for a popup the Stage closed.
     pub(crate) fn window_pins_unmapped(&mut self, window: WindowId) {
-        while let Some(p) = self.screen.window_pins.iter().find(|p| p.window == window).copied() {
+        while let Some(p) = self
+            .screen
+            .window_pins
+            .iter()
+            .find(|p| p.window == window)
+            .copied()
+        {
             self.drop_window_pin(p.item);
             self.set_visible(p.item, Visible::Shown(false));
             self.send_ui(UiEvent::PopupDismissed { popup: p.item });
@@ -1350,7 +1678,10 @@ impl<H: Host> Stage<H> {
             return;
         }
         let pl = &self.shell.placements;
-        if self.screen.window_pins.iter().any(|p| self.window_row(p.window).is_some_and(|r| pl.workspace[r as usize] == ws)) {
+        if self.screen.window_pins.iter().any(|p| {
+            self.window_row(p.window)
+                .is_some_and(|r| pl.workspace[r as usize] == ws)
+        }) {
             self.screen.pins_due = true;
         }
     }
@@ -1379,12 +1710,10 @@ impl<H: Host> Stage<H> {
             if self.place_window_pin(k) {
                 k += 1;
             } else {
-                // The element went: its pin goes (the last pin takes its index).
                 let item = self.screen.window_pins[k].item;
                 self.drop_window_pin(item);
             }
         }
-        // The moves above marked it again: nothing is left to place.
         self.screen.pins_due = false;
     }
 
@@ -1395,7 +1724,13 @@ impl<H: Host> Stage<H> {
     /// drop (its element or window went).
     fn place_window_pin(&mut self, k: usize) -> bool {
         let p = self.screen.window_pins[k];
-        let Some(row) = self.item_row(p.item).filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)) else {
+        let Some(row) = self.item_row(p.item).filter(|&r| {
+            self.shell
+                .placements
+                .flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        }) else {
             return false;
         };
         let Some(wrow) = self.window_row(p.window) else {
@@ -1406,10 +1741,11 @@ impl<H: Host> Stage<H> {
             self.move_row_to_workspace(row, s);
             self.restack(row);
         }
-        // Beside its window in the screen layer (a window pinned to the screen) and in its layer,
-        // it stays above the window.
         let pl = &self.shell.placements;
-        if pl.workspace[wrow as usize] == s && pl.z_rank[row as usize] < pl.z_rank[wrow as usize] && self.row_layer(row) == self.row_layer(wrow) {
+        if pl.workspace[wrow as usize] == s
+            && pl.z_rank[row as usize] < pl.z_rank[wrow as usize]
+            && self.row_layer(row) == self.row_layer(wrow)
+        {
             self.restack(row);
         }
         let window_hidden = self.shell.placements.hidden(wrow);
@@ -1417,7 +1753,10 @@ impl<H: Host> Stage<H> {
         if window_hidden || self.row_grabbed(row) {
             return true;
         }
-        let Some(b) = self.output_of_workspace(s).and_then(|o| self.window_pin_box(o, &p, row, wrow)) else {
+        let Some(b) = self
+            .output_of_workspace(s)
+            .and_then(|o| self.window_pin_box(o, &p, row, wrow))
+        else {
             return true;
         };
         let centre = [f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)];
@@ -1439,8 +1778,10 @@ impl<H: Host> Stage<H> {
         let (w, ht) = (2.0 * h[0], 2.0 * h[1]);
         let k = self.outputs[o].desc.scale.max(1e-3);
         let snap = |v: f32| (v * k).round() / k;
-        let x = snap(win[0] + p.anchor[0] * (win[2] - w) + p.offset[0]).clamp(area[0], (area[0] + area[2] - w).max(area[0]));
-        let y = snap(win[1] + p.anchor[1] * (win[3] - ht) + p.offset[1]).clamp(area[1], (area[1] + area[3] - ht).max(area[1]));
+        let x = snap(win[0] + p.anchor[0] * (win[2] - w) + p.offset[0])
+            .clamp(area[0], (area[0] + area[2] - w).max(area[0]));
+        let y = snap(win[1] + p.anchor[1] * (win[3] - ht) + p.offset[1])
+            .clamp(area[1], (area[1] + area[3] - ht).max(area[1]));
         Some([x, y, w, ht])
     }
 
@@ -1451,7 +1792,18 @@ impl<H: Host> Stage<H> {
     fn window_on_screen(&self, o: usize, wrow: Row) -> Option<[f32; 4]> {
         let pl = &self.shell.placements;
         let ws = pl.workspace[wrow as usize];
-        let view = self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.is_strip(v) && !self.shell.views[v as usize].preview)?;
+        let view = self
+            .outputs
+            .get(o)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| {
+                self.shell.views[v as usize].workspace == ws
+                    && !self.is_strip(v)
+                    && !self.shell.views[v as usize].preview
+            })?;
         if self.is_spatial(view) {
             return None;
         }
@@ -1461,20 +1813,38 @@ impl<H: Host> Stage<H> {
         let (ppu, k) = (v.px_per_unit(), f64::from(v.px_per_logical.max(1e-3)));
         let (sn, c) = f64::from(v.camera.rot).sin_cos();
         let t = v.target;
-        let (cx, cy) = (f64::from(t.x0) + f64::from(t.width()) * 0.5, f64::from(t.y0) + f64::from(t.height()) * 0.5);
+        let (cx, cy) = (
+            f64::from(t.x0) + f64::from(t.width()) * 0.5,
+            f64::from(t.y0) + f64::from(t.height()) * 0.5,
+        );
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for q in [[0.0, 0.0], [2.0 * h[0], 0.0], [0.0, 2.0 * h[1]], [2.0 * h[0], 2.0 * h[1]]] {
+        for q in [
+            [0.0, 0.0],
+            [2.0 * h[0], 0.0],
+            [0.0, 2.0 * h[1]],
+            [2.0 * h[0], 2.0 * h[1]],
+        ] {
             let (qx, qy) = (f64::from(q[0]), f64::from(q[1]));
-            let w = [origin[0] + f64::from(m0[0]) * qx + f64::from(m1[0]) * qy, origin[1] + f64::from(m0[1]) * qx + f64::from(m1[1]) * qy];
+            let w = [
+                origin[0] + f64::from(m0[0]) * qx + f64::from(m1[0]) * qy,
+                origin[1] + f64::from(m0[1]) * qx + f64::from(m1[1]) * qy,
+            ];
             let (dx, dy) = (w[0] - v.camera.centre[0], w[1] - v.camera.centre[1]);
-            // As `View::device_rect` turns a world point onto the output.
-            let d = [((c * dx + sn * dy) * ppu + cx) / k, ((-sn * dx + c * dy) * ppu + cy) / k];
+            let d = [
+                ((c * dx + sn * dy) * ppu + cx) / k,
+                ((-sn * dx + c * dy) * ppu + cy) / k,
+            ];
             for i in 0..2 {
                 lo[i] = lo[i].min(d[i]);
                 hi[i] = hi[i].max(d[i]);
             }
         }
-        Some([lo[0] as f32, lo[1] as f32, (hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32])
+        Some([
+            lo[0] as f32,
+            lo[1] as f32,
+            (hi[0] - lo[0]) as f32,
+            (hi[1] - lo[1]) as f32,
+        ])
     }
 
     /// Shows or hides pinned element `k` (row `row`) by its own rule and its window's state: a
@@ -1504,20 +1874,31 @@ impl<H: Host> Stage<H> {
     /// its own rule says. A bit test for every other row.
     fn hidden_with_window(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
-        if pl.flags.get(row as usize).is_none_or(|f| f & pl_flags::ANCHORED == 0) {
+        if pl
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::ANCHORED == 0)
+        {
             return false;
         }
         let Some(&ContentRef::Native(item)) = pl.content.get(row as usize) else {
             return false;
         };
-        self.screen.window_pins.iter().find(|p| p.item == item).and_then(|p| self.window_row(p.window)).is_some_and(|w| pl.hidden(w))
+        self.screen
+            .window_pins
+            .iter()
+            .find(|p| p.item == item)
+            .and_then(|p| self.window_row(p.window))
+            .is_some_and(|w| pl.hidden(w))
     }
 
     /// Whether the pointer moves or resizes row `row` now, as the grabbed row or a companion.
     fn row_grabbed(&self, row: Row) -> bool {
         use crate::stage::input::Grab;
         let seat = &self.seat;
-        matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row) || seat.moving.iter().any(|m| m.0 == row) || seat.resizing.iter().any(|m| m.0 == row)
+        matches!(seat.grab, Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row)
+            || seat.moving.iter().any(|m| m.0 == row)
+            || seat.resizing.iter().any(|m| m.0 == row)
     }
 
     /// A gesture moved or resized element `row`: when it is pinned to a window its offset takes
@@ -1525,7 +1906,11 @@ impl<H: Host> Stage<H> {
     /// saves no pin to a window). Returns whether it is pinned to a window.
     fn window_pin_moved(&mut self, row: Row) -> bool {
         let pl = &self.shell.placements;
-        if pl.flags.get(row as usize).is_none_or(|f| f & pl_flags::ANCHORED == 0) {
+        if pl
+            .flags
+            .get(row as usize)
+            .is_none_or(|f| f & pl_flags::ANCHORED == 0)
+        {
             return false;
         }
         let Some(&ContentRef::Native(item)) = pl.content.get(row as usize) else {
@@ -1535,7 +1920,10 @@ impl<H: Host> Stage<H> {
             return false;
         };
         let p = self.screen.window_pins[k];
-        let (Some(wrow), Some(o)) = (self.window_row(p.window), self.output_of_workspace(pl.workspace[row as usize])) else {
+        let (Some(wrow), Some(o)) = (
+            self.window_row(p.window),
+            self.output_of_workspace(pl.workspace[row as usize]),
+        ) else {
             return true;
         };
         let Some(area) = self.screen_rect(o, CoverRect::Output) else {
@@ -1546,8 +1934,10 @@ impl<H: Host> Stage<H> {
         let (c, h) = (pl.resolved[row as usize].pos, pl.half_ext[row as usize]);
         let (w, ht) = (2.0 * h[0], 2.0 * h[1]);
         let (x, y) = (c[0] as f32 - h[0], c[1] as f32 - h[1]);
-        self.screen.window_pins[k].offset = [x - win[0] - p.anchor[0] * (win[2] - w), y - win[1] - p.anchor[1] * (win[3] - ht)];
-        // Placed again by it: inside the output, on whole device px.
+        self.screen.window_pins[k].offset = [
+            x - win[0] - p.anchor[0] * (win[2] - w),
+            y - win[1] - p.anchor[1] * (win[3] - ht),
+        ];
         self.screen.pins_due = true;
         true
     }
@@ -1561,35 +1951,68 @@ mod tests {
     fn the_dim_lies_around_its_cut_out_and_nowhere_else() {
         let area = [0.0, 0.0, 800.0, 480.0];
         let b = dim_boxes([320.0, 200.0, 60.0, 30.0], area);
-        assert_eq!(b, [[0.0, 0.0, 800.0, 200.0], [0.0, 230.0, 800.0, 250.0], [0.0, 200.0, 320.0, 30.0], [380.0, 200.0, 420.0, 30.0]]);
-        // The four boxes and the hole cover the area exactly once.
-        let covered: f32 = b.iter().map(|r| r[2].max(0.0) * r[3].max(0.0)).sum::<f32>() + 60.0 * 30.0;
+        assert_eq!(
+            b,
+            [
+                [0.0, 0.0, 800.0, 200.0],
+                [0.0, 230.0, 800.0, 250.0],
+                [0.0, 200.0, 320.0, 30.0],
+                [380.0, 200.0, 420.0, 30.0]
+            ]
+        );
+        let covered: f32 =
+            b.iter().map(|r| r[2].max(0.0) * r[3].max(0.0)).sum::<f32>() + 60.0 * 30.0;
         assert_eq!(covered, 800.0 * 480.0);
-        // A hole at the left edge leaves the left box empty.
         assert_eq!(dim_boxes([0.0, 100.0, 20.0, 30.0], area)[2][2], 0.0);
     }
 
     #[test]
     fn a_pinned_box_stays_inside_the_usable_rectangle() {
         let narrow = [0.0, 40.0, 360.0, 600.0];
-        // A toolbar 600 wide, centred at the bottom 16 px up: as wide as the rectangle, in it.
-        let bar = ScreenPin { anchor: [0.5, 1.0], offset: [0.0, -16.0], scale: 1.0 };
-        assert_eq!(pinned_box(&bar, [600.0, 48.0], narrow), ([360.0, 48.0], [0.0, 40.0 + 600.0 - 48.0 - 16.0, 360.0, 48.0]));
-        // Scaled by 2: the size in item units is half the rectangle's.
+        let bar = ScreenPin {
+            anchor: [0.5, 1.0],
+            offset: [0.0, -16.0],
+            scale: 1.0,
+        };
+        assert_eq!(
+            pinned_box(&bar, [600.0, 48.0], narrow),
+            (
+                [360.0, 48.0],
+                [0.0, 40.0 + 600.0 - 48.0 - 16.0, 360.0, 48.0]
+            )
+        );
         let big = ScreenPin { scale: 2.0, ..bar };
         assert_eq!(pinned_box(&big, [600.0, 48.0], narrow).0, [180.0, 48.0]);
-        // A box that fits keeps its size; an offset that puts it partly outside moves it in.
-        let corner = ScreenPin { anchor: [1.0, 0.0], offset: [100.0, -60.0], scale: 1.0 };
-        assert_eq!(pinned_box(&corner, [40.0, 40.0], narrow), ([40.0, 40.0], [320.0, 40.0, 40.0, 40.0]));
-        // With room it is placed as its pin says.
+        let corner = ScreenPin {
+            anchor: [1.0, 0.0],
+            offset: [100.0, -60.0],
+            scale: 1.0,
+        };
+        assert_eq!(
+            pinned_box(&corner, [40.0, 40.0], narrow),
+            ([40.0, 40.0], [320.0, 40.0, 40.0, 40.0])
+        );
         let wide = [0.0, 0.0, 1920.0, 1080.0];
-        assert_eq!(pinned_box(&bar, [600.0, 48.0], wide), ([600.0, 48.0], bar.place([600.0, 48.0], wide)));
+        assert_eq!(
+            pinned_box(&bar, [600.0, 48.0], wide),
+            ([600.0, 48.0], bar.place([600.0, 48.0], wide))
+        );
     }
 
     #[test]
     fn rectangles_meet_where_they_overlap() {
-        assert_eq!(meet([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]), Some([5.0, 5.0, 5.0, 5.0]));
-        assert_eq!(meet([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 5.0, 5.0]), None, "touching is not overlapping");
-        assert_eq!(meet([-40.0, 180.0, 60.0, 30.0], [0.0, 0.0, 800.0, 480.0]), Some([0.0, 180.0, 20.0, 30.0]));
+        assert_eq!(
+            meet([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]),
+            Some([5.0, 5.0, 5.0, 5.0])
+        );
+        assert_eq!(
+            meet([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 5.0, 5.0]),
+            None,
+            "touching is not overlapping"
+        );
+        assert_eq!(
+            meet([-40.0, 180.0, 60.0, 30.0], [0.0, 0.0, 800.0, 480.0]),
+            Some([0.0, 180.0, 20.0, 30.0])
+        );
     }
 }

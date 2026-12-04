@@ -27,12 +27,16 @@ use crate::geom::Rect;
 use crate::host::Host;
 use crate::scene::alloc::ArenaRange;
 use crate::scene::chunk::GlyphUses;
-use crate::scene::types::{ClipGpu, FontInstGpu, GlyphInfo, Kind, NONE, Prim, StyleId, prim_flags, root_flags, stage_prim_flags};
+use crate::scene::types::{
+    ClipGpu, FontInstGpu, GlyphInfo, Kind, NONE, Prim, StyleId, prim_flags, root_flags,
+    stage_prim_flags,
+};
 use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::{Lod, VisRow};
 use crate::text::exact::{GlyphMeta, STAGE_FACE_BASE, TITLE_SET};
 use crate::text::font::FaceId;
 use crate::text::raster::{RasterRequest, ShapedTitle, TitleReq};
+#[cfg(feature = "measure")]
 use crate::time::now_ns;
 use lince_wire::TableWriter;
 use std::collections::HashMap;
@@ -186,7 +190,14 @@ impl Titles {
     /// The shaped line `text` (an overlay label, DR-101): its glyphs as (glyph slot, font instance,
     /// pen x, pen y) in logical px from the line's top-left, its advance width, and its glyph uses
     /// for the text ensure. `None` until the worker has shaped it ([`Titles::want`]).
-    pub(crate) fn shaped(&mut self, text: &Arc<str>) -> Option<(&[(u32, u32, f32, f32)], f32, Arc<GlyphUses>)> {
+    #[allow(
+        clippy::type_complexity,
+        reason = "the shaped glyphs, the width and the glyphs it uses"
+    )]
+    pub(crate) fn shaped(
+        &mut self,
+        text: &Arc<str>,
+    ) -> Option<(&[(u32, u32, f32, f32)], f32, Arc<GlyphUses>)> {
         self.tick += 1;
         let tick = self.tick;
         let shape = self.shapes.get_mut(text)?;
@@ -205,7 +216,9 @@ impl Titles {
 
     /// What a list draws for `row` instead of its proxy: its stand-in's prims and bounds.
     pub(crate) fn standin(&self, row: Row) -> Option<(ArenaRange, Rect)> {
-        self.standins.get(&row).map(|s| (s.range, Rect::from_xywh(0.0, 0.0, s.size[0], s.size[1])))
+        self.standins
+            .get(&row)
+            .map(|s| (s.range, Rect::from_xywh(0.0, 0.0, s.size[0], s.size[1])))
     }
 
     /// Takes the scratch vector for the rows a rebuild draws.
@@ -219,7 +232,12 @@ impl Titles {
 /// The title's colour on a box of fill `fill` (premultiplied RGBA8): light on a dark box, dark
 /// on a light one.
 fn text_colour(fill: u32) -> u32 {
-    let (r, g, b, a) = (fill & 255, (fill >> 8) & 255, (fill >> 16) & 255, fill >> 24);
+    let (r, g, b, a) = (
+        fill & 255,
+        (fill >> 8) & 255,
+        (fill >> 16) & 255,
+        fill >> 24,
+    );
     if a == 0 {
         return TEXT_LIGHT;
     }
@@ -238,23 +256,37 @@ impl<H: Host> Stage<H> {
         }
         let row = v.row as usize;
         let proxy = match self.shell.placements.content[row] {
-            ContentRef::Native(i) => self.items.get(i as usize).is_none_or(|it| it.drawn_level(v.lod) == Lod::Proxy) && super::spatial::flat_prims(&self.spatial, vi, v.row).is_none(),
+            ContentRef::Native(i) => {
+                self.items
+                    .get(i as usize)
+                    .is_none_or(|it| it.drawn_level(v.lod) == Lod::Proxy)
+                    && super::spatial::flat_prims(&self.spatial, vi, v.row).is_none()
+            }
             ContentRef::None => true,
             ContentRef::Window(_) => false,
         };
-        // An empty title draws the proxy: a stand-in would add nothing to it.
-        proxy && self.shell.placements.summary_title.get(row).is_some_and(|t| t.as_ref().is_some_and(|t| !t.is_empty()))
+        proxy
+            && self
+                .shell
+                .placements
+                .summary_title
+                .get(row)
+                .is_some_and(|t| t.as_ref().is_some_and(|t| !t.is_empty()))
     }
 
     /// Whether row `row`'s stand-in shows its title, box and colour now.
     fn standin_current(&self, row: Row) -> bool {
         let i = row as usize;
         let pl = &self.shell.placements;
-        let (Some(s), Some(Some(title))) = (self.titles.standins.get(&row), pl.summary_title.get(i)) else {
+        let (Some(s), Some(Some(title))) =
+            (self.titles.standins.get(&row), pl.summary_title.get(i))
+        else {
             return false;
         };
         let h = pl.half_ext[i];
-        (Arc::ptr_eq(&s.title, title) || s.title == *title) && s.size == [2.0 * h[0], 2.0 * h[1]] && s.colour == pl.summary_colour[i]
+        (Arc::ptr_eq(&s.title, title) || s.title == *title)
+            && s.size == [2.0 * h[0], 2.0 * h[1]]
+            && s.colour == pl.summary_colour[i]
     }
 
     /// Before view `vi`'s list is rebuilt: each row it will draw as a stand-in has one that shows
@@ -262,20 +294,26 @@ impl<H: Host> Stage<H> {
     /// shape, which is asked of the worker once. O(visible rows); a row whose stand-in is current
     /// costs one lookup by row.
     pub(crate) fn prepare_standins(&mut self, vi: u32) {
+        #[cfg(feature = "measure")]
         let t0 = now_ns();
         for k in 0..self.shell.views[vi as usize].visible.len() {
             let v = self.shell.views[vi as usize].visible[k];
             if !self.wants_standin(vi, v) || self.standin_current(v.row) {
                 continue;
             }
-            let Some(Some(title)) = self.shell.placements.summary_title.get(v.row as usize).cloned() else {
+            let Some(Some(title)) = self
+                .shell
+                .placements
+                .summary_title
+                .get(v.row as usize)
+                .cloned()
+            else {
                 continue;
             };
             if self.titles.shapes.contains_key(&title) {
                 self.encode_standin(v.row, &title);
             } else {
                 match self.titles.asked.get_mut(&title) {
-                    // Repeats across rebuilds while the answer is out are folded on arrival.
                     Some(rows) => {
                         if rows.last() != Some(&v.row) {
                             rows.push(v.row);
@@ -290,15 +328,25 @@ impl<H: Host> Stage<H> {
         }
         self.ask_titles();
         self.text.stats.standin_passes += 1;
-        self.text.stats.standin_ns += now_ns() - t0;
+        #[cfg(feature = "measure")]
+        {
+            self.text.stats.standin_ns += now_ns() - t0;
+        }
         self.publish_standin_stats();
     }
 
     /// The live counters of the stand-in work, in the shared status.
     fn publish_standin_stats(&self) {
-        self.status.standin_ns.store(self.text.stats.standin_ns, Ordering::Relaxed);
-        self.status.standin_passes.store(self.text.stats.standin_passes, Ordering::Relaxed);
-        self.status.standins.store(self.titles.standins.len() as u64, Ordering::Relaxed);
+        #[cfg(feature = "measure")]
+        self.status
+            .standin_ns
+            .store(self.text.stats.standin_ns, Ordering::Relaxed);
+        self.status
+            .standin_passes
+            .store(self.text.stats.standin_passes, Ordering::Relaxed);
+        self.status
+            .standins
+            .store(self.titles.standins.len() as u64, Ordering::Relaxed);
     }
 
     /// Sends the titles not asked yet to the raster worker, [`TITLES_PER_REQUEST`] a request.
@@ -308,8 +356,21 @@ impl<H: Host> Stage<H> {
         }
         while !self.titles.to_ask.is_empty() {
             let n = self.titles.to_ask.len().min(TITLES_PER_REQUEST);
-            let titles = self.titles.to_ask.drain(..n).map(|text| TitleReq { text, face: 0, size: LABEL_PX }).collect();
-            self.links.raster_tx.send(RasterRequest { set: TITLE_SET, titles, ..Default::default() });
+            let titles = self
+                .titles
+                .to_ask
+                .drain(..n)
+                .map(|text| TitleReq {
+                    text,
+                    face: 0,
+                    size: LABEL_PX,
+                })
+                .collect();
+            self.links.raster_tx.send(RasterRequest {
+                set: TITLE_SET,
+                titles,
+                ..Default::default()
+            });
             self.status.raster_requests.fetch_add(1, Ordering::Relaxed);
             self.text.titles_sent();
         }
@@ -319,9 +380,10 @@ impl<H: Host> Stage<H> {
     /// The worker's answer to a request of titles: each title's glyphs get slots of the Stage's
     /// own (their curves asked for), and the rows that waited for it have their lists rebuilt and
     /// their boxes drawn again, now with the title.
-    pub(crate) fn titles_shaped(&mut self, shaped: Vec<ShapedTitle>, worker_ns: u64) {
+    pub(crate) fn titles_shaped(&mut self, shaped: Vec<ShapedTitle>) {
+        #[cfg(feature = "measure")]
         let t0 = now_ns();
-        self.text.titles_done(shaped.len(), worker_ns);
+        self.text.titles_done(shaped.len());
         let mut new_slots = Vec::new();
         for t in shaped {
             let shape = self.resolve_title(&t, &mut new_slots);
@@ -337,13 +399,16 @@ impl<H: Host> Stage<H> {
             }
         }
         if !new_slots.is_empty() {
-            self.text.ensure_curves(&new_slots, &mut self.raster_scratch);
+            self.text
+                .ensure_curves(&new_slots, &mut self.raster_scratch);
             self.send_raster_requests();
         }
         self.evict_shapes();
-        // The overlays' labels that waited for a shape are encoded at the next frame (DR-101).
         self.overlay_texts_shaped();
-        self.text.stats.standin_ns += now_ns() - t0;
+        #[cfg(feature = "measure")]
+        {
+            self.text.stats.standin_ns += now_ns() - t0;
+        }
         self.publish_standin_stats();
     }
 
@@ -374,8 +439,20 @@ impl<H: Host> Stage<H> {
             }
         }
         self.titles.tick += 1;
-        let uses: GlyphUses = uses.into_iter().map(|(fi, s)| (fi, s.into_boxed_slice())).collect();
-        Shape { glyphs: glyphs.into_boxed_slice(), uses: Arc::new(uses), used: self.titles.tick, width: if t.width.is_finite() { t.width.max(0.0) } else { 0.0 } }
+        let uses: GlyphUses = uses
+            .into_iter()
+            .map(|(fi, s)| (fi, s.into_boxed_slice()))
+            .collect();
+        Shape {
+            glyphs: glyphs.into_boxed_slice(),
+            uses: Arc::new(uses),
+            used: self.titles.tick,
+            width: if t.width.is_finite() {
+                t.width.max(0.0)
+            } else {
+                0.0
+            },
+        }
     }
 
     /// The Stage's font instance of database face `face` at `size` logical px, defined on first
@@ -391,7 +468,18 @@ impl<H: Host> Stage<H> {
             self.text.stats.standins_refused += 1;
             return None;
         }
-        self.titles.fonts.write(fi, &FontInstGpu { size, inv_upem: 1.0 / f32::from(upem.max(1)), face: u32::from(atlas_face), flags: 0 }).ok()?;
+        self.titles
+            .fonts
+            .write(
+                fi,
+                &FontInstGpu {
+                    size,
+                    inv_upem: 1.0 / f32::from(upem.max(1)),
+                    face: u32::from(atlas_face),
+                    flags: 0,
+                },
+            )
+            .ok()?;
         self.titles.next_font += 1;
         self.titles.font_of.insert(key, fi);
         self.text.define_font(fi, atlas_face, size);
@@ -401,7 +489,13 @@ impl<H: Host> Stage<H> {
     /// The Stage's glyph slot of glyph `gid` of database face `face`, defined on first use (its
     /// box and dense index in the table, its meta in the atlas). A glyph with an outline joins
     /// `new_slots`, whose curves are asked for.
-    fn stage_glyph(&mut self, face: FaceId, gid: u16, bbox: [i16; 4], new_slots: &mut Vec<u32>) -> Option<(u32, bool)> {
+    fn stage_glyph(
+        &mut self,
+        face: FaceId,
+        gid: u16,
+        bbox: [i16; 4],
+        new_slots: &mut Vec<u32>,
+    ) -> Option<(u32, bool)> {
         if let Some(&hit) = self.titles.slot_of.get(&(face, gid)) {
             return Some(hit);
         }
@@ -416,12 +510,30 @@ impl<H: Host> Stage<H> {
             self.titles.per_face.resize(f + 1, 0);
         }
         let g_local = self.titles.per_face[f];
-        self.titles.glyphs.write(slot, &GlyphInfo { curves_at: NONE, bands_at: NONE, bbox, g_local }).ok()?;
+        self.titles
+            .glyphs
+            .write(
+                slot,
+                &GlyphInfo {
+                    curves_at: NONE,
+                    bands_at: NONE,
+                    bbox,
+                    g_local,
+                },
+            )
+            .ok()?;
         self.titles.per_face[f] += 1;
         self.titles.next_glyph += 1;
         let visible = bbox[2] > bbox[0] && bbox[3] > bbox[1];
         self.titles.slot_of.insert((face, gid), (slot, visible));
-        self.text.define_glyph(slot, GlyphMeta { face: atlas_face, gid, g_local });
+        self.text.define_glyph(
+            slot,
+            GlyphMeta {
+                face: atlas_face,
+                gid,
+                g_local,
+            },
+        );
         self.text.stats.stage_glyphs += 1;
         if visible {
             new_slots.push(slot);
@@ -458,7 +570,6 @@ impl<H: Host> Stage<H> {
         };
         shape.used = tick;
         let uses = shape.uses.clone();
-        // The clip over the box: one slot per box size, shared.
         let clip_key = (size[0].to_bits(), size[1].to_bits());
         let clip = match self.titles.clips.get_mut(&clip_key) {
             Some(c) => {
@@ -470,7 +581,13 @@ impl<H: Host> Stage<H> {
                     self.text.stats.standins_refused += 1;
                     return false;
                 };
-                self.tables.clips.write(slot, ClipGpu { rect: [0.0, 0.0, size[0], size[1]], ..Default::default() });
+                self.tables.clips.write(
+                    slot,
+                    ClipGpu {
+                        rect: [0.0, 0.0, size[0], size[1]],
+                        ..Default::default()
+                    },
+                );
                 self.titles.clips.insert(clip_key, (slot, 1));
                 slot
             }
@@ -478,10 +595,29 @@ impl<H: Host> Stage<H> {
         let text = text_colour(colour);
         let flags = prim_flags::ROOT_DIRECT | stage_prim_flags::SCREEN_SIZED;
         self.scratch_prims.clear();
-        self.scratch_prims.push(Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], colour, prim_flags::ROOT_DIRECT, StyleId(0), row, 0));
+        self.scratch_prims.push(Prim::rect(
+            Kind::Rect,
+            [0.0, 0.0, size[0], size[1]],
+            colour,
+            prim_flags::ROOT_DIRECT,
+            StyleId(0),
+            row,
+            0,
+        ));
         if let Some(shape) = self.titles.shapes.get(title) {
             for &(slot, fi, x, y) in shape.glyphs.iter() {
-                self.scratch_prims.push(Prim { a: [LABEL_PAD[0] + x, LABEL_PAD[1] + y, f32::from_bits(slot), f32::from_bits(fi)], colour: text, style: Prim::pack_style(Kind::Glyph, flags, 0), node: row, clip });
+                self.scratch_prims.push(Prim {
+                    a: [
+                        LABEL_PAD[0] + x,
+                        LABEL_PAD[1] + y,
+                        f32::from_bits(slot),
+                        f32::from_bits(fi),
+                    ],
+                    colour: text,
+                    style: Prim::pack_style(Kind::Glyph, flags, 0),
+                    node: row,
+                    clip,
+                });
             }
         }
         let count = self.scratch_prims.len() as u32;
@@ -490,7 +626,11 @@ impl<H: Host> Stage<H> {
             self.text.stats.standins_refused += 1;
             return false;
         };
-        if self.arena.write(range.block, range.first, &self.scratch_prims).is_err() {
+        if self
+            .arena
+            .write(range.block, range.first, &self.scratch_prims)
+            .is_err()
+        {
             self.arena_alloc.free(range);
             self.release_clip(clip_key);
             self.text.stats.standins_refused += 1;
@@ -502,7 +642,19 @@ impl<H: Host> Stage<H> {
             self.retire_standin(old);
             self.dirty_lists_of(row);
         }
-        self.titles.standins.insert(row, StandIn { title: title.clone(), size, colour, range, clip_key, uses, refs, ensured: Vec::new() });
+        self.titles.standins.insert(
+            row,
+            StandIn {
+                title: title.clone(),
+                size,
+                colour,
+                range,
+                clip_key,
+                uses,
+                refs,
+                ensured: Vec::new(),
+            },
+        );
         self.titles.fresh.push(row);
         self.text.stats.standins_encoded += 1;
         self.text.stats.standin_prims += u64::from(count);
@@ -514,9 +666,9 @@ impl<H: Host> Stage<H> {
     /// label context yet is (and on the ladder while its row glides). O(rows drawn before and
     /// now).
     pub(crate) fn standins_drawn(&mut self, vi: u32, mut drawn: Vec<Row>) {
+        #[cfg(feature = "measure")]
         let t0 = now_ns();
         let v = vi as usize;
-        // Sorted, so a row's lookup is a binary search (`standin_glides`).
         drawn.sort_unstable();
         if self.titles.by_view.len() <= v {
             self.titles.by_view.resize_with(v + 1, Vec::new);
@@ -537,8 +689,6 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        // Made by this rebuild but drawn by no list (another view's rows, a level the list did
-        // not take): let go now.
         let fresh = std::mem::take(&mut self.titles.fresh);
         for &row in &fresh {
             if self.titles.standins.get(&row).is_some_and(|s| s.refs == 0)
@@ -552,13 +702,21 @@ impl<H: Host> Stage<H> {
         let ctx = self.shell.views[v].label_ctx;
         for k in 0..self.titles.by_view[v].len() {
             let row = self.titles.by_view[v][k];
-            if self.titles.standins.get(&row).is_some_and(|s| !s.ensured.contains(&ctx)) {
+            if self
+                .titles
+                .standins
+                .get(&row)
+                .is_some_and(|s| !s.ensured.contains(&ctx))
+            {
                 self.ensure_standin_text(vi, row);
             }
         }
         old.clear();
         self.titles.drawn = old;
-        self.text.stats.standin_ns += now_ns() - t0;
+        #[cfg(feature = "measure")]
+        {
+            self.text.stats.standin_ns += now_ns() - t0;
+        }
         self.publish_standin_stats();
     }
 
@@ -576,12 +734,31 @@ impl<H: Host> Stage<H> {
         }) else {
             return;
         };
-        self.text.ensure(label_ctx, &uses, row, &mut self.tables.exact_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
-        let gliding = self.shell.placements.motion_flags[row as usize] & (root_flags::GLIDE | root_flags::SCALING) != 0;
+        self.text.ensure(
+            label_ctx,
+            &uses,
+            row,
+            &mut self.tables.exact_base,
+            &mut self.tables.raster_entries,
+            &mut self.raster_scratch,
+        );
+        let gliding = self.shell.placements.motion_flags[row as usize]
+            & (root_flags::GLIDE | root_flags::SCALING)
+            != 0;
         if gliding || self.cfg.text_mode == TextMode::Ladder {
-            self.text.ensure_ladder(px_per_logical, &uses, row, &mut self.tables.ladder_base, &mut self.tables.raster_entries, &mut self.raster_scratch);
+            self.text.ensure_ladder(
+                px_per_logical,
+                &uses,
+                row,
+                &mut self.tables.ladder_base,
+                &mut self.tables.raster_entries,
+                &mut self.raster_scratch,
+            );
         }
-        if uses.iter().any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s))) {
+        if uses
+            .iter()
+            .any(|(_, slots)| slots.iter().any(|&s| !self.text.has_curves(s)))
+        {
             self.text.wait_for_curves(row);
         }
     }
@@ -641,7 +818,6 @@ mod tests {
     fn the_title_is_light_on_a_dark_box_and_dark_on_a_light_one() {
         assert_eq!(text_colour(0xFF30_3030), TEXT_LIGHT);
         assert_eq!(text_colour(0xFFF0_F0F0), TEXT_DARK);
-        // Premultiplied: half-transparent white is light, so the title is dark.
         assert_eq!(text_colour(0x8080_8080), TEXT_DARK);
         assert_eq!(text_colour(0), TEXT_LIGHT);
     }

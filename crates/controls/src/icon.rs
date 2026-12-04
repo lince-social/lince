@@ -90,7 +90,9 @@ pub const BASE_PADDING: f32 = 7.0;
 /// Icon `icon` as a PNG, white with alpha (made once per process).
 pub fn png(icon: Icon) -> Arc<[u8]> {
     static PNGS: [OnceLock<Arc<[u8]>>; COUNT] = [const { OnceLock::new() }; COUNT];
-    PNGS[icon as usize].get_or_init(|| rasterise(crate::icon_art::source(icon as usize))).clone()
+    PNGS[icon as usize]
+        .get_or_init(|| rasterise(crate::icon_art::source(icon as usize)))
+        .clone()
 }
 
 /// An SVG drawn white at [`RASTER`] pixels, as straight-alpha RGBA in a PNG.
@@ -100,15 +102,20 @@ fn rasterise(svg: &str) -> Arc<[u8]> {
     let mut pixmap = tiny_skia::Pixmap::new(RASTER, RASTER).expect("a non-empty icon raster");
     if let Ok(tree) = usvg::Tree::from_data(svg.as_bytes(), &usvg::Options::default()) {
         let k = RASTER as f32 / 24.0;
-        resvg::render(&tree, tiny_skia::Transform::from_scale(k, k), &mut pixmap.as_mut());
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(k, k),
+            &mut pixmap.as_mut(),
+        );
     }
-    // White, its coverage in alpha (straight alpha: the tint multiplies it).
     let mut pixels = pixmap.take();
     for p in pixels.chunks_exact_mut(4) {
         p[..3].fill(255);
     }
     let mut out = std::io::Cursor::new(Vec::new());
-    match image::RgbaImage::from_raw(RASTER, RASTER, pixels).map(|img| img.write_to(&mut out, image::ImageFormat::Png)) {
+    match image::RgbaImage::from_raw(RASTER, RASTER, pixels)
+        .map(|img| img.write_to(&mut out, image::ImageFormat::Png))
+    {
         Some(Ok(())) => out.into_inner().into(),
         _ => Arc::from(&[][..]),
     }
@@ -156,15 +163,34 @@ pub fn icon(w: &mut World, parent: NodeIdx, icon: Icon) -> NodeIdx {
 /// The old icon button's frame: "Panel background", the accent border at "Control border
 /// thickness", "Button roundness".
 pub fn icon_button_visual() -> Visual {
-    Visual { fill: SURFACE, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
+    Visual {
+        fill: SURFACE,
+        border: EDGE,
+        border_colour: ACCENT,
+        radius: RADIUS,
+        shadow: None,
+    }
 }
 
 /// An icon button: icon `icon`, named and tooltipped `label`, running `f` when pressed (the old
 /// `IconButton` with the default `IconStyle`). Its side is "Icon size" + 2 × ("Icon padding" +
 /// "Control border thickness"): the border takes room in the box (Content's box model).
-pub fn icon_button(w: &mut World, parent: NodeIdx, icon: Icon, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+pub fn icon_button(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: Icon,
+    label: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let pad = theme::size(Token::IconPadding);
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(pad).align(Align::Centre, Align::Centre), icon_button_visual());
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row()
+            .pad(pad)
+            .align(Align::Centre, Align::Centre),
+        icon_button_visual(),
+    );
     glyph(w, b, icon, theme::size(Token::IconSize), INK);
     look::make_button(w, b, Some(label.into()), f);
     look::tip(w, b, label, false);
@@ -175,19 +201,35 @@ pub fn icon_button(w: &mut World, parent: NodeIdx, icon: Icon, label: &str, f: i
 /// values (the old `IconStyle { size, padding }`), scaled by "Icon size" / 24 and "Icon padding"
 /// / 7 as the old token metrics did. The sizes follow the theme: they are worked out again when it
 /// changes, never per frame.
-pub fn icon_button_sized(w: &mut World, parent: NodeIdx, icon: Icon, label: &str, size: f32, padding: f32, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().align(Align::Centre, Align::Centre), icon_button_visual());
+pub fn icon_button_sized(
+    w: &mut World,
+    parent: NodeIdx,
+    icon: Icon,
+    label: &str,
+    size: f32,
+    padding: f32,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::row().align(Align::Centre, Align::Centre),
+        icon_button_visual(),
+    );
     let g = glyph(w, b, icon, size, INK);
     w.effect(move |w| {
         let s = size * theme::number(w, Token::IconSize) / BASE_SIZE;
-        // The border takes room in the box by itself (Content's box model).
         let p = padding * theme::number(w, Token::IconPadding) / BASE_PADDING;
-        // Content scales every authored padding by "Padding" / 8; this one is the icon's own.
         let ratio = theme::number(w, Token::Padding) / lince_content::theme::BASE_PADDING;
         let p = if ratio > 0.0 { p / ratio } else { p };
         w.untrack(|w| {
             w.set_layout(g, LayoutStyle::default().fixed(s, s));
-            w.set_layout(b, LayoutStyle::row().pad(p).align(Align::Centre, Align::Centre));
+            w.set_layout(
+                b,
+                LayoutStyle::row()
+                    .pad(p)
+                    .align(Align::Centre, Align::Centre),
+            );
         });
     });
     look::make_button(w, b, Some(label.into()), f);
@@ -206,7 +248,11 @@ mod tests {
             let img = image::load_from_memory(&bytes).expect("a PNG").into_rgba8();
             assert_eq!(img.dimensions(), (RASTER, RASTER));
             assert!(img.pixels().any(|p| p[3] > 128), "icon {i} draws something");
-            assert!(img.pixels().all(|p| p[0] == 255 && p[1] == 255 && p[2] == 255), "icon {i} is white");
+            assert!(
+                img.pixels()
+                    .all(|p| p[0] == 255 && p[1] == 255 && p[2] == 255),
+                "icon {i} is white"
+            );
         }
     }
 }

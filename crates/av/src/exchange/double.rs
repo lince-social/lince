@@ -52,7 +52,11 @@ pub struct Screen {
 
 impl std::fmt::Debug for Screen {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Screen").field("layout", &self.layout).field("shown", &self.shown.len()).field("copied", &self.copied).finish_non_exhaustive()
+        f.debug_struct("Screen")
+            .field("layout", &self.layout)
+            .field("shown", &self.shown.len())
+            .field("copied", &self.copied)
+            .finish_non_exhaustive()
     }
 }
 
@@ -61,7 +65,22 @@ impl Screen {
     pub fn new(mut source: StreamSource) -> std::io::Result<Screen> {
         let wake = Wake::eventfd()?;
         source.bind(wake.clone());
-        Ok(Screen { source, wake, picture: Vec::new(), layout: None, newest: None, sent: None, granted: 0, in_flight: None, shown: Vec::new(), copied: 0, released: 0, grants: 0, alive: 0, showing: false })
+        Ok(Screen {
+            source,
+            wake,
+            picture: Vec::new(),
+            layout: None,
+            newest: None,
+            sent: None,
+            granted: 0,
+            in_flight: None,
+            shown: Vec::new(),
+            copied: 0,
+            released: 0,
+            grants: 0,
+            alive: 0,
+            showing: false,
+        })
     }
 
     /// Something shows the stream, or nothing does (`StreamSource::set_shown`), with the box
@@ -104,7 +123,6 @@ impl Screen {
     /// its damage copied. Returns the time of the frame latched, if one was.
     pub fn frame(&mut self, t_present: Ns) -> Option<MediaNs> {
         let mut back: Vec<usize> = Vec::new();
-        // The frame before has completed: what it read is free again.
         if let Some(mem) = self.in_flight.take()
             && let Err(mem) = self.source.give_back(mem)
         {
@@ -114,14 +132,11 @@ impl Screen {
         self.release(&back);
         back.clear();
         if let Some(layout) = layout {
-            // The picture stays as it is until a frame of the new layout is latched.
             self.newest = Some(layout);
             if !fits(self.granted, layout.bytes()) {
-                // The memories in circulation do not serve it: they come back as they surface.
                 (self.granted, self.alive) = (layout.bytes(), 0);
             }
         }
-        // A shown stream has its memories; one at rest gave them up and gets them again here.
         if self.showing && self.newest.is_some() {
             while self.alive < MEMORIES {
                 self.source.grant(Box::new(vec![0u8; self.granted]));
@@ -133,7 +148,6 @@ impl Screen {
         let mut frame = latched?;
         let layout = frame.layout;
         if self.layout != Some(layout) {
-            // The first frame of this layout (it is whole): the picture is of it from now on.
             self.layout = Some(layout);
             self.picture.clear();
             self.picture.resize(layout.bytes(), 0);
@@ -147,7 +161,11 @@ impl Screen {
             self.picture[at..at + n].copy_from_slice(&bytes[at..at + n]);
         }
         self.copied += u64::from(w) * u64::from(h) * bpt as u64;
-        self.shown.push(Shown { t_present, pts: frame.pts, damage: frame.damage });
+        self.shown.push(Shown {
+            t_present,
+            pts: frame.pts,
+            damage: frame.damage,
+        });
         self.in_flight = Some(frame.mem);
         Some(frame.pts)
     }
@@ -170,7 +188,10 @@ impl Screen {
         }
         if let Some(fd) = self.wake.fd() {
             let mut fds = [PollFd::new(&fd, PollFlags::IN)];
-            let t = rustix::time::Timespec { tv_sec: timeout.as_secs() as i64, tv_nsec: i64::from(timeout.subsec_nanos()) };
+            let t = rustix::time::Timespec {
+                tv_sec: timeout.as_secs() as i64,
+                tv_nsec: i64::from(timeout.subsec_nanos()),
+            };
             let _ = poll(&mut fds, Some(&t));
         }
         self.wake.disarm();
@@ -194,6 +215,8 @@ impl Screen {
             return [0; 4];
         };
         let at = y as usize * layout.row_bytes() + x as usize * 4;
-        self.picture.get(at..at + 4).map_or([0; 4], |t| [t[0], t[1], t[2], t[3]])
+        self.picture
+            .get(at..at + 4)
+            .map_or([0; 4], |t| [t[0], t[1], t[2], t[3]])
     }
 }

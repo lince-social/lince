@@ -43,12 +43,20 @@ pub mod place {
 
     /// `name` (or a path of names) inside folder `dir`.
     pub fn join(dir: &str, name: &str) -> Arc<str> {
-        if name.is_empty() { Arc::from(dir) } else { Arc::from(format!("{dir}/{name}")) }
+        if name.is_empty() {
+            Arc::from(dir)
+        } else {
+            Arc::from(format!("{dir}/{name}"))
+        }
     }
 
     /// One name of a file or folder: not empty, no separator, not `.` or `..`, at most 255 bytes.
     pub fn valid_name(name: &str) -> bool {
-        !name.is_empty() && name.len() <= 255 && !name.contains(['/', '\0']) && name != "." && name != ".."
+        !name.is_empty()
+            && name.len() <= 255
+            && !name.contains(['/', '\0'])
+            && name != "."
+            && name != ".."
     }
 
     /// A path of names inside a folder (`src/main.rs`), at most 4,096 bytes.
@@ -60,7 +68,11 @@ pub mod place {
     pub fn is_place(text: &str) -> bool {
         let root = root_of(text);
         let token = root.strip_prefix("file:").unwrap_or("");
-        token.len() == 32 && token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) && (text.len() == root.len() || valid_rel(rel_of(text)))
+        token.len() == 32
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && (text.len() == root.len() || valid_rel(rel_of(text)))
     }
 }
 
@@ -80,28 +92,59 @@ pub enum IdeRun {
     List { dir: Arc<str>, ignored: bool },
     /// The lines of the files under `roots` (as they are on disk) that hold `query`. It ends with
     /// [`Matches`].
-    Search { roots: Vec<Arc<str>>, query: Arc<str>, case: bool, word: bool, ignored: bool },
+    Search {
+        roots: Vec<Arc<str>>,
+        query: Arc<str>,
+        case: bool,
+        word: bool,
+        ignored: bool,
+    },
     /// Follows changes on disk of `files` for as long as the run is under way. Its partial result
     /// is a [`Mailbox`] of the files that changed (`Arc<str>`, as given).
     Watch { files: Vec<Arc<str>> },
     /// Runs the installed program `command` (executable, then arguments) in the project of `file`
     /// with `text` on its standard input: a formatter or a linter. It ends with a [`ToolOutput`].
-    Tool { file: Arc<str>, command: Vec<Arc<str>>, text: Arc<str> },
+    Tool {
+        file: Arc<str>,
+        command: Vec<Arc<str>>,
+        text: Arc<str>,
+    },
     /// Starts (or starts again) the language server `command` for `language` in the project of
     /// `file`, and follows it for as long as the run is under way: its partial result is a
     /// [`Mailbox`] of [`ServerEvent`]. Stopping the run disconnects the server.
-    Connect { file: Arc<str>, language: Arc<str>, command: Vec<Arc<str>> },
+    Connect {
+        file: Arc<str>,
+        language: Arc<str>,
+        command: Vec<Arc<str>>,
+    },
     /// Tells the connected server of `language` what `file` holds now. What the server finds
     /// arrives in the [`IdeRun::Connect`] run's mailbox.
-    Sync { file: Arc<str>, language: Arc<str>, text: Arc<str> },
+    Sync {
+        file: Arc<str>,
+        language: Arc<str>,
+        text: Arc<str>,
+    },
     /// Asks the connected server what completes `text` of `file` at char `at`. It ends with
     /// [`Completions`].
-    Complete { file: Arc<str>, language: Arc<str>, text: Arc<str>, at: u64 },
+    Complete {
+        file: Arc<str>,
+        language: Arc<str>,
+        text: Arc<str>,
+        at: u64,
+    },
     /// Asks the connected server to format `text` of `file`. It ends with [`Edits`].
-    Format { file: Arc<str>, language: Arc<str>, text: Arc<str> },
+    Format {
+        file: Arc<str>,
+        language: Arc<str>,
+        text: Arc<str>,
+    },
     /// Keeps `text`, the unsaved text of `file` (shown as `name`), beside the workspace, in place
     /// of the draft kept for it before: what a crash or a quit would lose.
-    DraftSave { file: Arc<str>, name: Arc<str>, text: Arc<str> },
+    DraftSave {
+        file: Arc<str>,
+        name: Arc<str>,
+        text: Arc<str>,
+    },
     /// Drops the draft kept for `file` (it was saved, or its edits were discarded).
     DraftDrop { file: Arc<str> },
     /// The drafts kept beside the workspace. It ends with [`Drafts`].
@@ -113,12 +156,19 @@ fn strings(v: &[Arc<str>]) -> J {
 }
 
 fn text_of(v: &J, key: &str) -> Result<Arc<str>, String> {
-    v.get(key).and_then(J::as_str).map(Arc::from).ok_or_else(|| format!("the run has no `{key}`"))
+    v.get(key)
+        .and_then(J::as_str)
+        .map(Arc::from)
+        .ok_or_else(|| format!("the run has no `{key}`"))
 }
 
 fn place_of(v: &J, key: &str) -> Result<Arc<str>, String> {
     let p = text_of(v, key)?;
-    if place::is_place(&p) { Ok(p) } else { Err(format!("`{key}` is not a place inside a grant")) }
+    if place::is_place(&p) {
+        Ok(p)
+    } else {
+        Err(format!("`{key}` is not a place inside a grant"))
+    }
 }
 
 fn flag(v: &J, key: &str) -> bool {
@@ -126,13 +176,27 @@ fn flag(v: &J, key: &str) -> bool {
 }
 
 fn list_of(v: &J, key: &str) -> Result<Vec<Arc<str>>, String> {
-    v.get(key).and_then(J::as_array).ok_or_else(|| format!("the run has no `{key}`"))?.iter().map(|s| s.as_str().map(Arc::from).ok_or_else(|| format!("`{key}` holds something that is not text"))).collect()
+    v.get(key)
+        .and_then(J::as_array)
+        .ok_or_else(|| format!("the run has no `{key}`"))?
+        .iter()
+        .map(|s| {
+            s.as_str()
+                .map(Arc::from)
+                .ok_or_else(|| format!("`{key}` holds something that is not text"))
+        })
+        .collect()
 }
 
 /// A tool's command: at least the executable, within the limits.
 fn command_of(v: &J) -> Result<Vec<Arc<str>>, String> {
     let c = list_of(v, "command")?;
-    if c.is_empty() || c.len() > MAX_ARGS || c.iter().any(|a| a.len() > MAX_ARG_BYTES || a.contains('\0')) || c[0].is_empty() {
+    if c.is_empty()
+        || c.len() > MAX_ARGS
+        || c.iter()
+            .any(|a| a.len() > MAX_ARG_BYTES || a.contains('\0'))
+        || c[0].is_empty()
+    {
         return Err("The command is empty or too long".into());
     }
     Ok(c)
@@ -140,7 +204,11 @@ fn command_of(v: &J) -> Result<Vec<Arc<str>>, String> {
 
 fn tool_text(v: &J) -> Result<Arc<str>, String> {
     let t = text_of(v, "text")?;
-    if t.len() > MAX_TOOL_BYTES { Err("Language tools are limited to files up to 2 MiB".into()) } else { Ok(t) }
+    if t.len() > MAX_TOOL_BYTES {
+        Err("Language tools are limited to files up to 2 MiB".into())
+    } else {
+        Ok(t)
+    }
 }
 
 impl IdeRun {
@@ -169,13 +237,22 @@ impl IdeRun {
         let kind = v.get("ide")?.as_str()?.to_string();
         Some((|| {
             Ok(match kind.as_str() {
-                "list" => IdeRun::List { dir: place_of(&v, "dir")?, ignored: flag(&v, "ignored") },
+                "list" => IdeRun::List {
+                    dir: place_of(&v, "dir")?,
+                    ignored: flag(&v, "ignored"),
+                },
                 "search" => {
                     let roots = list_of(&v, "roots")?;
                     if roots.is_empty() || roots.iter().any(|r| !place::is_place(r)) {
                         return Err("The search has no folder inside a grant".to_string());
                     }
-                    IdeRun::Search { roots, query: text_of(&v, "query")?, case: flag(&v, "case"), word: flag(&v, "word"), ignored: flag(&v, "ignored") }
+                    IdeRun::Search {
+                        roots,
+                        query: text_of(&v, "query")?,
+                        case: flag(&v, "case"),
+                        word: flag(&v, "word"),
+                        ignored: flag(&v, "ignored"),
+                    }
                 }
                 "watch" => {
                     let files = list_of(&v, "files")?;
@@ -184,19 +261,49 @@ impl IdeRun {
                     }
                     IdeRun::Watch { files }
                 }
-                "tool" => IdeRun::Tool { file: place_of(&v, "file")?, command: command_of(&v)?, text: tool_text(&v)? },
-                "connect" => IdeRun::Connect { file: place_of(&v, "file")?, language: text_of(&v, "language")?, command: command_of(&v)? },
-                "sync" => IdeRun::Sync { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)? },
-                "complete" => IdeRun::Complete { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)?, at: v.get("at").and_then(J::as_u64).ok_or("the run has no `at`")? },
-                "format" => IdeRun::Format { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)? },
+                "tool" => IdeRun::Tool {
+                    file: place_of(&v, "file")?,
+                    command: command_of(&v)?,
+                    text: tool_text(&v)?,
+                },
+                "connect" => IdeRun::Connect {
+                    file: place_of(&v, "file")?,
+                    language: text_of(&v, "language")?,
+                    command: command_of(&v)?,
+                },
+                "sync" => IdeRun::Sync {
+                    file: place_of(&v, "file")?,
+                    language: text_of(&v, "language")?,
+                    text: tool_text(&v)?,
+                },
+                "complete" => IdeRun::Complete {
+                    file: place_of(&v, "file")?,
+                    language: text_of(&v, "language")?,
+                    text: tool_text(&v)?,
+                    at: v
+                        .get("at")
+                        .and_then(J::as_u64)
+                        .ok_or("the run has no `at`")?,
+                },
+                "format" => IdeRun::Format {
+                    file: place_of(&v, "file")?,
+                    language: text_of(&v, "language")?,
+                    text: tool_text(&v)?,
+                },
                 "draft-save" => {
                     let text = text_of(&v, "text")?;
                     if text.len() > MAX_DRAFT_BYTES {
                         return Err("A recovery draft holds at most 16 MiB".to_string());
                     }
-                    IdeRun::DraftSave { file: place_of(&v, "file")?, name: text_of(&v, "name")?, text }
+                    IdeRun::DraftSave {
+                        file: place_of(&v, "file")?,
+                        name: text_of(&v, "name")?,
+                        text,
+                    }
                 }
-                "draft-drop" => IdeRun::DraftDrop { file: place_of(&v, "file")? },
+                "draft-drop" => IdeRun::DraftDrop {
+                    file: place_of(&v, "file")?,
+                },
                 "drafts" => IdeRun::Drafts,
                 other => return Err(format!("`{other}` is not a run of the IDE")),
             })
@@ -298,7 +405,10 @@ pub enum ServerEvent {
     /// It answered the handshake; `formatting`: it can format.
     Ready { formatting: bool },
     /// What it finds in `file` now (all of it: an empty list clears).
-    Diagnostics { file: Arc<str>, items: Vec<Diagnostic> },
+    Diagnostics {
+        file: Arc<str>,
+        items: Vec<Diagnostic>,
+    },
 }
 
 /// What a following run has to say, in order: the run's partial result, one shared value.
@@ -317,7 +427,10 @@ impl<T> Mailbox<T> {
         if items.is_empty() {
             return false;
         }
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).extend(items);
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(items);
         true
     }
 
@@ -337,15 +450,51 @@ mod tests {
     fn every_run_reads_back_from_its_spec() {
         let file: Arc<str> = place::join(ROOT, "src/main.rs");
         let runs = [
-            IdeRun::List { dir: ROOT.into(), ignored: true },
-            IdeRun::Search { roots: vec![ROOT.into()], query: "fn \"x\"".into(), case: true, word: false, ignored: false },
-            IdeRun::Watch { files: vec![file.clone()] },
-            IdeRun::Tool { file: file.clone(), command: vec!["rustfmt".into(), "--emit".into(), "stdout".into()], text: "fn main(){}\n".into() },
-            IdeRun::Connect { file: file.clone(), language: "rust".into(), command: vec!["rust-analyzer".into()] },
-            IdeRun::Sync { file: file.clone(), language: "rust".into(), text: "é\n".into() },
-            IdeRun::Complete { file: file.clone(), language: "rust".into(), text: "ma".into(), at: 2 },
-            IdeRun::Format { file: file.clone(), language: "rust".into(), text: "x".into() },
-            IdeRun::DraftSave { file: file.clone(), name: "main.rs".into(), text: "fn main() {}\n".into() },
+            IdeRun::List {
+                dir: ROOT.into(),
+                ignored: true,
+            },
+            IdeRun::Search {
+                roots: vec![ROOT.into()],
+                query: "fn \"x\"".into(),
+                case: true,
+                word: false,
+                ignored: false,
+            },
+            IdeRun::Watch {
+                files: vec![file.clone()],
+            },
+            IdeRun::Tool {
+                file: file.clone(),
+                command: vec!["rustfmt".into(), "--emit".into(), "stdout".into()],
+                text: "fn main(){}\n".into(),
+            },
+            IdeRun::Connect {
+                file: file.clone(),
+                language: "rust".into(),
+                command: vec!["rust-analyzer".into()],
+            },
+            IdeRun::Sync {
+                file: file.clone(),
+                language: "rust".into(),
+                text: "é\n".into(),
+            },
+            IdeRun::Complete {
+                file: file.clone(),
+                language: "rust".into(),
+                text: "ma".into(),
+                at: 2,
+            },
+            IdeRun::Format {
+                file: file.clone(),
+                language: "rust".into(),
+                text: "x".into(),
+            },
+            IdeRun::DraftSave {
+                file: file.clone(),
+                name: "main.rs".into(),
+                text: "fn main() {}\n".into(),
+            },
             IdeRun::DraftDrop { file },
             IdeRun::Drafts,
         ];
@@ -358,11 +507,34 @@ mod tests {
     fn another_components_spec_is_not_read_and_a_path_is_refused() {
         assert_eq!(IdeRun::parse("{\"files\":\"list\"}"), None);
         assert_eq!(IdeRun::parse("not json"), None);
-        assert!(matches!(IdeRun::parse(&json!({ "ide": "list", "dir": "/etc" }).to_string()), Some(Err(_))));
-        assert!(matches!(IdeRun::parse(&json!({ "ide": "tool", "file": ROOT, "command": [], "text": "" }).to_string()), Some(Err(_))));
-        assert!(matches!(IdeRun::parse(&json!({ "ide": "fly" }).to_string()), Some(Err(_))));
-        assert!(place::is_place(ROOT) && place::is_place(&place::join(ROOT, "a/b.rs")) && !place::is_place("file:xyz") && !place::is_place(&format!("{ROOT}/../x")));
-        assert_eq!((place::root_of(&format!("{ROOT}/a/b.rs")), place::rel_of(&format!("{ROOT}/a/b.rs")), place::name_of(&format!("{ROOT}/a/b.rs"))), (ROOT, "a/b.rs", "b.rs"));
+        assert!(matches!(
+            IdeRun::parse(&json!({ "ide": "list", "dir": "/etc" }).to_string()),
+            Some(Err(_))
+        ));
+        assert!(matches!(
+            IdeRun::parse(
+                &json!({ "ide": "tool", "file": ROOT, "command": [], "text": "" }).to_string()
+            ),
+            Some(Err(_))
+        ));
+        assert!(matches!(
+            IdeRun::parse(&json!({ "ide": "fly" }).to_string()),
+            Some(Err(_))
+        ));
+        assert!(
+            place::is_place(ROOT)
+                && place::is_place(&place::join(ROOT, "a/b.rs"))
+                && !place::is_place("file:xyz")
+                && !place::is_place(&format!("{ROOT}/../x"))
+        );
+        assert_eq!(
+            (
+                place::root_of(&format!("{ROOT}/a/b.rs")),
+                place::rel_of(&format!("{ROOT}/a/b.rs")),
+                place::name_of(&format!("{ROOT}/a/b.rs"))
+            ),
+            (ROOT, "a/b.rs", "b.rs")
+        );
     }
 
     #[test]

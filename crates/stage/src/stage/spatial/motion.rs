@@ -26,7 +26,7 @@
 use super::{Spatial, WorldScene};
 use crate::gpu::world::effect::EffectPipeline;
 use crate::gpu::world::motion::{BodyGpu, record_body};
-use crate::gpu::{GpuResult, Gpu};
+use crate::gpu::{Gpu, GpuResult};
 use crate::host::Host;
 use crate::stage::Stage;
 use crate::sync::{Receiver, Sender, Wake, mailbox};
@@ -48,14 +48,23 @@ pub fn mesh_motion() -> bool {
 }
 
 fn finding(message: String) -> Vec<Diagnostic> {
-    vec![Diagnostic { line: None, column: None, message }]
+    vec![Diagnostic {
+        line: None,
+        column: None,
+        message,
+    }]
 }
 
 /// The effects worker's job for a mesh picture's recipe: its program, then its pipeline on the
 /// device (`None` on the null host), its bound per pixel and whether it reads its time.
-pub(super) fn picture_program(gpu: Option<&Gpu>, source: &str) -> Result<(Option<EffectPipeline>, u32, bool), Vec<Diagnostic>> {
+pub(super) fn picture_program(
+    gpu: Option<&Gpu>,
+    source: &str,
+) -> Result<(Option<EffectPipeline>, u32, bool), Vec<Diagnostic>> {
     if !mesh_motion() {
-        return Err(finding("A mesh's picture is drawn by the GPU only behind the gate `mesh-motion`.".into()));
+        return Err(finding(
+            "A mesh's picture is drawn by the GPU only behind the gate `mesh-motion`.".into(),
+        ));
     }
     let p = program(source)?;
     if !matches!(p.target, Target::Picture { .. }) {
@@ -63,7 +72,9 @@ pub(super) fn picture_program(gpu: Option<&Gpu>, source: &str) -> Result<(Option
     }
     match gpu {
         None => Ok((None, p.ops_bound, p.uses_time)),
-        Some(gpu) => EffectPipeline::mesh(gpu, &p).map(|pipe| (Some(pipe), p.ops_bound, p.uses_time)).map_err(|e| finding(format!("The program could not be made on this device: {e}"))),
+        Some(gpu) => EffectPipeline::mesh(gpu, &p)
+            .map(|pipe| (Some(pipe), p.ops_bound, p.uses_time))
+            .map_err(|e| finding(format!("The program could not be made on this device: {e}"))),
     }
 }
 
@@ -109,12 +120,20 @@ impl Drop for Worker {
 }
 
 /// The `mesh-motion` worker: bodies' recipes made into pipelines, one at a time, never awaited.
-fn worker_main(gpu: Gpu, rx: mpsc::Receiver<(u64, Arc<str>)>, mut tx: Sender<(u64, Result<BodyGpu, String>)>) {
+fn worker_main(
+    gpu: Gpu,
+    rx: mpsc::Receiver<(u64, Arc<str>)>,
+    mut tx: Sender<(u64, Result<BodyGpu, String>)>,
+) {
     while let Ok((ticket, recipe)) = rx.recv() {
         let made = match program(&recipe) {
             Ok(p) if p.target == Target::Body => BodyGpu::new(&gpu, &p).map_err(|e| e.to_string()),
             Ok(_) => Err("not a body's recipe".to_string()),
-            Err(found) => Err(found.into_iter().map(|d| d.message).collect::<Vec<_>>().join("; ")),
+            Err(found) => Err(found
+                .into_iter()
+                .map(|d| d.message)
+                .collect::<Vec<_>>()
+                .join("; ")),
         };
         tx.send((ticket, made));
         tx.flush();
@@ -157,10 +176,18 @@ impl Motions {
     fn ask(&mut self, gpu: &Gpu, wake: &Arc<Wake>, ticket: u64, recipe: Arc<str>) {
         if self.worker.is_none() {
             let (job_tx, job_rx) = mpsc::channel::<(u64, Arc<str>)>();
-            let (done_tx, done_rx) = mailbox::<(u64, Result<BodyGpu, String>)>(16, Some(wake.clone()));
+            let (done_tx, done_rx) =
+                mailbox::<(u64, Result<BodyGpu, String>)>(16, Some(wake.clone()));
             let gpu = gpu.clone();
-            if let Ok(join) = std::thread::Builder::new().name("mesh-motion".into()).spawn(move || worker_main(gpu, job_rx, done_tx)) {
-                self.worker = Some(Worker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
+            if let Ok(join) = std::thread::Builder::new()
+                .name("mesh-motion".into())
+                .spawn(move || worker_main(gpu, job_rx, done_tx))
+            {
+                self.worker = Some(Worker {
+                    tx: Some(job_tx),
+                    rx: done_rx,
+                    join: Some(join),
+                });
             }
         }
         if let Some(tx) = self.worker.as_ref().and_then(|w| w.tx.as_ref()) {
@@ -185,7 +212,11 @@ impl<H: Host> Stage<H> {
         if m.bodies.is_empty() && recipe.is_none() {
             return;
         }
-        if let Some(i) = m.bodies.iter().position(|b| b.world == k && b.placement == placement) {
+        if let Some(i) = m
+            .bodies
+            .iter()
+            .position(|b| b.world == k && b.placement == placement)
+        {
             if recipe.as_ref().is_some_and(|r| *r == m.bodies[i].recipe) {
                 return;
             }
@@ -204,7 +235,15 @@ impl<H: Host> Stage<H> {
         m.next += 1;
         let ticket = m.next;
         m.stats.asked.fetch_add(1, Ordering::Relaxed);
-        m.bodies.push(Body { world: k, placement, recipe: recipe.clone(), ticket, started: now_ns(), gpu: None, next: 0 });
+        m.bodies.push(Body {
+            world: k,
+            placement,
+            recipe: recipe.clone(),
+            ticket,
+            started: now_ns(),
+            gpu: None,
+            next: 0,
+        });
         m.ask(gpu, &self.links.wake, ticket, recipe);
     }
 
@@ -221,7 +260,6 @@ impl<H: Host> Stage<H> {
         for (ticket, made) in done {
             let m = &mut self.spatial.motion;
             let Some(b) = m.bodies.iter_mut().find(|b| b.ticket == ticket) else {
-                // Its body went or changed meanwhile: nothing ever recorded it.
                 continue;
             };
             match made {
@@ -233,7 +271,9 @@ impl<H: Host> Stage<H> {
                 }
                 Err(why) => {
                     m.stats.failed.fetch_add(1, Ordering::Relaxed);
-                    eprintln!("lince-stage: a mesh body that moves is drawn as it was built: {why}");
+                    eprintln!(
+                        "lince-stage: a mesh body that moves is drawn as it was built: {why}"
+                    );
                 }
             }
         }
@@ -250,9 +290,18 @@ impl<H: Host> Stage<H> {
     /// due again (a moving mesh's rate at the output's scale, `moving_rate`: the CPU picture's,
     /// not every vblank). Whether any is drawn.
     pub(super) fn motion_frame(&mut self, k: usize, world: usize, vi: u32, t_present: Ns) -> bool {
-        let ppl = self.shell.views.get(vi as usize).map_or(1.0, |v| v.px_per_logical);
+        let ppl = self
+            .shell
+            .views
+            .get(vi as usize)
+            .map_or(1.0, |v| v.px_per_logical);
         let period = (1e9 / f64::from(lince_world::effect::mesh::moving_rate(ppl))) as Ns;
-        let Spatial { motion, worlds, views, .. } = &mut self.spatial;
+        let Spatial {
+            motion,
+            worlds,
+            views,
+            ..
+        } = &mut self.spatial;
         motion.due.retain(|d| d.0 != world);
         let (mut any, mut soonest) = (false, None::<Ns>);
         if let Some(scene) = worlds.get(world) {
@@ -276,7 +325,13 @@ impl<H: Host> Stage<H> {
         motion.showing.retain(|&(v, _)| v != vi);
         if let Some(at) = soonest {
             motion.showing.push((vi, at));
-            if let Some(o) = self.shell.views.get(vi as usize).map(|v| v.output as usize).filter(|&o| o < self.outputs.len()) {
+            if let Some(o) = self
+                .shell
+                .views
+                .get(vi as usize)
+                .map(|v| v.output as usize)
+                .filter(|&o| o < self.outputs.len())
+            {
                 let action = self.outputs[o].clock.request_wake(now_ns(), at);
                 self.apply_timer(o, action);
             }
@@ -287,13 +342,29 @@ impl<H: Host> Stage<H> {
     /// A wake came for output `o` (`on_timers`): a view of it whose moving body is due composes
     /// ([`Motions::animates`] makes it a continuous source until that frame).
     pub(crate) fn motion_wake(&mut self, o: usize, now: Ns) {
-        let mine = |v: u32| self.shell.views.get(v as usize).is_some_and(|view| view.output as usize == o);
-        if self.spatial.motion.showing.iter().any(|&(v, at)| at <= now && mine(v)) {
+        let mine = |v: u32| {
+            self.shell
+                .views
+                .get(v as usize)
+                .is_some_and(|view| view.output as usize == o)
+        };
+        if self
+            .spatial
+            .motion
+            .showing
+            .iter()
+            .any(|&(v, at)| at <= now && mine(v))
+        {
             self.outputs[o].dirty = true;
         }
-        // A body due later asks again: the clock keeps one wake, and the one taken may have
-        // carried this one merged into it.
-        let later = self.spatial.motion.showing.iter().filter(|&&(v, at)| at > now && mine(v)).map(|&(_, at)| at).min();
+        let later = self
+            .spatial
+            .motion
+            .showing
+            .iter()
+            .filter(|&&(v, at)| at > now && mine(v))
+            .map(|&(_, at)| at)
+            .min();
         if let Some(at) = later {
             let action = self.outputs[o].clock.request_wake(now, at);
             self.apply_timer(o, action);
@@ -306,29 +377,47 @@ impl<H: Host> Stage<H> {
 fn shown(scene: &WorldScene, placement: Pid, vertices: u32) -> Option<u32> {
     let mesh = scene.records.as_ref()?.sync.slab_mesh(placement)?;
     let m = scene.meshes.get(mesh)?;
-    (m.ready && m.vertices.len() == vertices as usize && scene.culled.shows_mesh(mesh)).then_some(m.vertices.start)
+    (m.ready && m.vertices.len() == vertices as usize && scene.culled.shows_mesh(mesh))
+        .then_some(m.vertices.start)
 }
 
 /// Compose step 10 for world `world` (`scene`), after its staged copies and before its passes:
 /// the bodies this frame draws again, each written at its time and copied into the arena.
-pub(super) fn record_motion(enc: &mut crate::gpu::FrameEncoder<'_>, motion: &mut Motions, world: usize, scene: &WorldScene) -> GpuResult<()> {
+pub(super) fn record_motion(
+    enc: &mut crate::gpu::FrameEncoder<'_>,
+    motion: &mut Motions,
+    world: usize,
+    scene: &WorldScene,
+) -> GpuResult<()> {
     if motion.due.iter().all(|d| d.0 != world) {
         return Ok(());
     }
-    let due: Vec<(Pid, f32)> = motion.due.iter().filter(|d| d.0 == world).map(|d| (d.1, d.2)).collect();
+    let due: Vec<(Pid, f32)> = motion
+        .due
+        .iter()
+        .filter(|d| d.0 == world)
+        .map(|d| (d.1, d.2))
+        .collect();
     motion.due.retain(|d| d.0 != world);
     let Some(wb) = scene.gpu.as_ref() else {
         return Ok(());
     };
-    // No world pipelines yet: the world draws nothing this frame either.
     let Ok(rec) = enc.world_recorder() else {
         return Ok(());
     };
     let mut drawn = 0;
     for (placement, t) in due {
-        let Some(b) = motion.bodies.iter().find(|b| b.world == world && b.placement == placement) else { continue };
+        let Some(b) = motion
+            .bodies
+            .iter()
+            .find(|b| b.world == world && b.placement == placement)
+        else {
+            continue;
+        };
         let Some(g) = &b.gpu else { continue };
-        let Some(first) = shown(scene, placement, g.vertices) else { continue };
+        let Some(first) = shown(scene, placement, g.vertices) else {
+            continue;
+        };
         if record_body(&rec, g, t, &wb.vertices, first) {
             drawn += 1;
         }
@@ -336,7 +425,10 @@ pub(super) fn record_motion(enc: &mut crate::gpu::FrameEncoder<'_>, motion: &mut
     if drawn > 0 {
         motion.stats.frames.fetch_add(1, Ordering::Relaxed);
         motion.stats.drawn.fetch_add(drawn, Ordering::Relaxed);
-        motion.stats.worlds.fetch_or(1 << world.min(63), Ordering::Relaxed);
+        motion
+            .stats
+            .worlds
+            .fetch_or(1 << world.min(63), Ordering::Relaxed);
     }
     Ok(())
 }

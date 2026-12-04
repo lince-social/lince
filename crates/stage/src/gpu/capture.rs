@@ -21,19 +21,30 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The DRM formats a capture may be written in.
-pub const CAPTURE_FOURCCS: [u32; 4] = [drm_format::ARGB8888, drm_format::XRGB8888, drm_format::ABGR8888, drm_format::XBGR8888];
+pub const CAPTURE_FOURCCS: [u32; 4] = [
+    drm_format::ARGB8888,
+    drm_format::XRGB8888,
+    drm_format::ABGR8888,
+    drm_format::XBGR8888,
+];
 
 /// The Vulkan formats of capture passes: the scene pipelines exist for both (G6).
-pub const CAPTURE_VK_FORMATS: [vk::Format; 2] = [vk::Format::B8G8R8A8_UNORM, vk::Format::R8G8B8A8_UNORM];
+pub const CAPTURE_VK_FORMATS: [vk::Format; 2] =
+    [vk::Format::B8G8R8A8_UNORM, vk::Format::R8G8B8A8_UNORM];
 
 /// The Vulkan format a capture in `fourcc` is rendered in.
 pub fn capture_format(fourcc: u32) -> Option<vk::Format> {
-    CAPTURE_FOURCCS.contains(&fourcc).then(|| vk_format(fourcc).map(|(f, _)| f)).flatten()
+    CAPTURE_FOURCCS
+        .contains(&fourcc)
+        .then(|| vk_format(fourcc).map(|(f, _)| f))
+        .flatten()
 }
 
 /// The formats and modifiers a capture client's dmabuf may have: those that import as colour
 /// attachments on this device.
-pub(crate) fn verify_capture_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec<VerifiedModifier>> {
+pub(crate) fn verify_capture_formats(
+    shared: &DeviceShared,
+) -> BTreeMap<u32, Vec<VerifiedModifier>> {
     let mut out = BTreeMap::new();
     if !shared.info.dmabuf_import {
         return out;
@@ -52,17 +63,24 @@ pub(crate) fn verify_capture_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec
             continue;
         }
         let mut mods = vec![vk::DrmFormatModifierPropertiesEXT::default(); count];
-        let mut list = vk::DrmFormatModifierPropertiesListEXT::default().drm_format_modifier_properties(&mut mods);
+        let mut list = vk::DrmFormatModifierPropertiesListEXT::default()
+            .drm_format_modifier_properties(&mut mods);
         let mut props = vk::FormatProperties2::default().push_next(&mut list);
         // SAFETY: as above; `mods` has room for `count` entries.
         unsafe { inst.get_physical_device_format_properties2(shared.pdev, format, &mut props) };
         let mut verified = Vec::new();
         for m in &mods {
-            if !m.drm_format_modifier_tiling_features.contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT) {
+            if !m
+                .drm_format_modifier_tiling_features
+                .contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT)
+            {
                 continue;
             }
-            let mut drm = vk::PhysicalDeviceImageDrmFormatModifierInfoEXT::default().drm_format_modifier(m.drm_format_modifier).sharing_mode(vk::SharingMode::EXCLUSIVE);
-            let mut ext = vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+            let mut drm = vk::PhysicalDeviceImageDrmFormatModifierInfoEXT::default()
+                .drm_format_modifier(m.drm_format_modifier)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE);
+            let mut ext = vk::PhysicalDeviceExternalImageFormatInfo::default()
+                .handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
             let info = vk::PhysicalDeviceImageFormatInfo2::default()
                 .format(format)
                 .ty(vk::ImageType::TYPE_2D)
@@ -73,11 +91,25 @@ pub(crate) fn verify_capture_formats(shared: &DeviceShared) -> BTreeMap<u32, Vec
             let mut ext_props = vk::ExternalImageFormatProperties::default();
             let mut img_props = vk::ImageFormatProperties2::default().push_next(&mut ext_props);
             // SAFETY: plain query; every chained struct is a live local.
-            let ok = unsafe { inst.get_physical_device_image_format_properties2(shared.pdev, &info, &mut img_props) }.is_ok();
+            let ok = unsafe {
+                inst.get_physical_device_image_format_properties2(
+                    shared.pdev,
+                    &info,
+                    &mut img_props,
+                )
+            }
+            .is_ok();
             let e = img_props.image_format_properties.max_extent;
-            let importable = ext_props.external_memory_properties.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE);
+            let importable = ext_props
+                .external_memory_properties
+                .external_memory_features
+                .contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE);
             if ok && importable {
-                verified.push(VerifiedModifier { modifier: m.drm_format_modifier, planes: m.drm_format_modifier_plane_count, max_extent: [e.width, e.height] });
+                verified.push(VerifiedModifier {
+                    modifier: m.drm_format_modifier,
+                    planes: m.drm_format_modifier_plane_count,
+                    max_extent: [e.width, e.height],
+                });
             }
         }
         if !verified.is_empty() {
@@ -101,7 +133,10 @@ pub struct DmabufTarget {
 
 impl std::fmt::Debug for DmabufTarget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DmabufTarget").field("format", &self.format).field("size", &self.size).finish()
+        f.debug_struct("DmabufTarget")
+            .field("format", &self.format)
+            .field("size", &self.size)
+            .finish()
     }
 }
 
@@ -126,10 +161,30 @@ pub struct OffscreenCapture {
 }
 
 impl OffscreenCapture {
-    pub fn new(gpu: &Gpu, width: u32, height: u32, format: vk::Format) -> GpuResult<OffscreenCapture> {
+    pub fn new(
+        gpu: &Gpu,
+        width: u32,
+        height: u32,
+        format: vk::Format,
+    ) -> GpuResult<OffscreenCapture> {
         let owner = super::ledger::Owner::Capture;
-        let image = Image::new(gpu, width.max(1), height.max(1), 1, false, format, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC, owner)?;
-        let readback = Buffer::with_owner(gpu, width.max(1) as u64 * height.max(1) as u64 * 4, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, owner)?;
+        let image = Image::new(
+            gpu,
+            width.max(1),
+            height.max(1),
+            1,
+            false,
+            format,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC,
+            owner,
+        )?;
+        let readback = Buffer::with_owner(
+            gpu,
+            width.max(1) as u64 * height.max(1) as u64 * 4,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            MemoryKind::HostRead,
+            owner,
+        )?;
         Ok(OffscreenCapture { image, readback })
     }
 
@@ -167,7 +222,11 @@ impl CaptureImage {
         match self {
             CaptureImage::Dmabuf(d) => (d.image, d.view, d.format),
             CaptureImage::Offscreen(o) => (o.image.handle, o.image.view, o.image.format),
-            CaptureImage::Null(_) => (vk::Image::null(), vk::ImageView::null(), vk::Format::UNDEFINED),
+            CaptureImage::Null(_) => (
+                vk::Image::null(),
+                vk::ImageView::null(),
+                vk::Format::UNDEFINED,
+            ),
         }
     }
 
@@ -189,42 +248,100 @@ pub struct CaptureTargets {
 
 impl std::fmt::Debug for CaptureTargets {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CaptureTargets").field("formats", &self.formats.len()).finish_non_exhaustive()
+        f.debug_struct("CaptureTargets")
+            .field("formats", &self.formats.len())
+            .finish_non_exhaustive()
     }
 }
 
 impl CaptureTargets {
     pub fn new(gpu: &Gpu) -> CaptureTargets {
         let shared = gpu.shared.clone();
-        let mem_fd = shared.info.dmabuf_import.then(|| ash::khr::external_memory_fd::Device::new(&shared.instance, &shared.device));
+        let mem_fd = shared
+            .info
+            .dmabuf_import
+            .then(|| ash::khr::external_memory_fd::Device::new(&shared.instance, &shared.device));
         let formats = verify_capture_formats(&shared);
-        CaptureTargets { shared, mem_fd, formats }
+        CaptureTargets {
+            shared,
+            mem_fd,
+            formats,
+        }
     }
 
     /// The dmabuf formats a capture client may hand in, as linux-dmabuf describes them.
     pub fn formats(&self) -> DmabufFormats {
         let info = &self.shared.info;
-        let main_device = info.drm_render.or(info.drm_primary).map_or(0, |(ma, mi)| make_dev(ma, mi));
-        DmabufFormats { main_device, formats: self.formats.iter().map(|(&f, mods)| (f, mods.iter().map(|m| m.modifier).collect())).collect() }
+        let main_device = info
+            .drm_render
+            .or(info.drm_primary)
+            .map_or(0, |(ma, mi)| make_dev(ma, mi));
+        DmabufFormats {
+            main_device,
+            formats: self
+                .formats
+                .iter()
+                .map(|(&f, mods)| (f, mods.iter().map(|m| m.modifier).collect()))
+                .collect(),
+        }
     }
 
     /// Imports a capture client's dmabuf as a colour attachment.
     pub fn import(&self, desc: &DmabufDesc) -> Result<DmabufTarget, ImportError> {
-        let unsupported = ImportError::Unsupported { fourcc: desc.fourcc, modifier: desc.modifier };
+        let unsupported = ImportError::Unsupported {
+            fourcc: desc.fourcc,
+            modifier: desc.modifier,
+        };
         let format = capture_format(desc.fourcc).ok_or(unsupported.clone())?;
-        let verified = self.formats.get(&desc.fourcc).and_then(|mods| mods.iter().find(|m| m.modifier == desc.modifier)).copied().ok_or(unsupported.clone())?;
+        let verified = self
+            .formats
+            .get(&desc.fourcc)
+            .and_then(|mods| mods.iter().find(|m| m.modifier == desc.modifier))
+            .copied()
+            .ok_or(unsupported.clone())?;
         let mem_fd = self.mem_fd.as_ref().ok_or(unsupported)?;
         if desc.planes.len() != verified.planes as usize || desc.planes.is_empty() {
-            return Err(ImportError::Malformed(format!("{} planes for a modifier with {}", desc.planes.len(), verified.planes)));
+            return Err(ImportError::Malformed(format!(
+                "{} planes for a modifier with {}",
+                desc.planes.len(),
+                verified.planes
+            )));
         }
-        if desc.width == 0 || desc.height == 0 || desc.width > verified.max_extent[0] || desc.height > verified.max_extent[1] {
-            return Err(ImportError::Malformed(format!("size {}x{}", desc.width, desc.height)));
+        if desc.width == 0
+            || desc.height == 0
+            || desc.width > verified.max_extent[0]
+            || desc.height > verified.max_extent[1]
+        {
+            return Err(ImportError::Malformed(format!(
+                "size {}x{}",
+                desc.width, desc.height
+            )));
         }
         if desc.planes[0].stride < desc.width * 4 {
-            return Err(ImportError::Malformed(format!("stride {} under {} bytes per row", desc.planes[0].stride, desc.width * 4)));
+            return Err(ImportError::Malformed(format!(
+                "stride {} under {} bytes per row",
+                desc.planes[0].stride,
+                desc.width * 4
+            )));
         }
-        let (image, memory, view, counted) = import_dmabuf_image(&self.shared, mem_fd, desc, format, false, vk::ImageUsageFlags::COLOR_ATTACHMENT).map_err(ImportError::Device)?;
-        Ok(DmabufTarget { shared: self.shared.clone(), image, memory, view, format, size: [desc.width, desc.height], _counted: counted })
+        let (image, memory, view, counted) = import_dmabuf_image(
+            &self.shared,
+            mem_fd,
+            desc,
+            format,
+            false,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        )
+        .map_err(ImportError::Device)?;
+        Ok(DmabufTarget {
+            shared: self.shared.clone(),
+            image,
+            memory,
+            view,
+            format,
+            size: [desc.width, desc.height],
+            _counted: counted,
+        })
     }
 }
 

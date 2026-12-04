@@ -17,7 +17,9 @@
 //!                               ◀─────────  UiEvent::AreaOf { world, area } per Area
 //! ```
 
-use crate::dynamics::{AreaId, AreaSpec, Force, GraphLayout, Immunity, Reach, RecordSet, Shape, Sort};
+use crate::dynamics::{
+    AreaId, AreaSpec, Force, GraphLayout, Immunity, Reach, RecordSet, Shape, Sort,
+};
 use crate::gpu::StyleId;
 use std::sync::Arc;
 
@@ -78,13 +80,32 @@ pub enum Arrangement {
     Container(crate::container::LayoutRules),
     /// Derived cards lie on their owner's spatial face. With no authored layout,
     /// the Protein's card width applies; authored layout members fill their column.
-    Plane { rules: crate::container::LayoutRules, card_width: Option<f32> },
+    Plane {
+        rules: crate::container::LayoutRules,
+        card_width: Option<f32>,
+    },
     /// Rows of `columns` cards in result order; each line as tall as its tallest card, clamped
     /// to `[min_height, max_height]`.
-    Grid { columns: u16, card_width: f32, gap: f32, inset: f32, min_height: f32, max_height: f32 },
+    Grid {
+        columns: u16,
+        card_width: f32,
+        gap: f32,
+        inset: f32,
+        min_height: f32,
+        max_height: f32,
+    },
     /// A grid per group band: `x` titles the column groups and `y` the row groups, in order;
     /// each line as tall as its tallest card in the band. Outlines and titles are Stage marks.
-    Groups { columns: u16, card_width: f32, gap: f32, inset: f32, x: Vec<Arc<str>>, y: Vec<Arc<str>>, x_rightward: bool, y_downward: bool },
+    Groups {
+        columns: u16,
+        card_width: f32,
+        gap: f32,
+        inset: f32,
+        x: Vec<Arc<str>>,
+        y: Vec<Arc<str>>,
+        x_rightward: bool,
+        y_downward: bool,
+    },
     /// The relation view: the cards become Dynamics bodies with the graph forces of the owner's
     /// Area, and the owner's `SetEdges` become their links.
     Graph(GraphLayout),
@@ -126,7 +147,16 @@ pub struct AnchoredLayout {
 impl Default for AnchoredLayout {
     /// The product's distances: 18 px clear of the face, 30 px from the point, 8 px apart.
     fn default() -> Self {
-        AnchoredLayout { node: 0, centre: [0.0, 0.0], radius: 0.0, clearance: 18.0, reach: 30.0, gap: 8.0, slide: true, string: None }
+        AnchoredLayout {
+            node: 0,
+            centre: [0.0, 0.0],
+            radius: 0.0,
+            clearance: 18.0,
+            reach: 30.0,
+            gap: 8.0,
+            slide: true,
+            string: None,
+        }
     }
 }
 
@@ -144,7 +174,14 @@ pub struct CardPoint {
 impl Arrangement {
     /// The grid of `05y` §4 with its defaults: inset 12, lines at least 48 tall.
     pub fn grid(columns: u16, card_width: f32, gap: f32) -> Arrangement {
-        Arrangement::Grid { columns: columns.clamp(1, 32), card_width, gap, inset: 12.0, min_height: 48.0, max_height: f32::INFINITY }
+        Arrangement::Grid {
+            columns: columns.clamp(1, 32),
+            card_width,
+            gap,
+            inset: 12.0,
+            min_height: 48.0,
+            max_height: f32::INFINITY,
+        }
     }
 }
 
@@ -167,7 +204,14 @@ pub struct AreaDef {
 
 impl Default for AreaDef {
     fn default() -> Self {
-        AreaDef { key: 0, rect: [0.0; 4], sort: None, attract: false, immunity: Immunity::None, drawn: None }
+        AreaDef {
+            key: 0,
+            rect: [0.0; 4],
+            sort: None,
+            attract: false,
+            immunity: Immunity::None,
+            drawn: None,
+        }
     }
 }
 
@@ -206,10 +250,21 @@ impl DrawnArea {
         };
         spec.reach = match self.reach {
             Reach::Unlimited => Reach::Unlimited,
-            Reach::Square { radius } => Reach::Square { radius: radius * scale },
-            Reach::Shape { radius } => Reach::Shape { radius: radius * scale },
+            Reach::Square { radius } => Reach::Square {
+                radius: radius * scale,
+            },
+            Reach::Shape { radius } => Reach::Shape {
+                radius: radius * scale,
+            },
         };
-        spec.forces = self.forces.iter().map(|f| Force { target: f.target.map(by), ..*f }).collect();
+        spec.forces = self
+            .forces
+            .iter()
+            .map(|f| Force {
+                target: f.target.map(by),
+                ..*f
+            })
+            .collect();
         spec.scale = self.scale;
         spec.depth = self.depth;
         spec.selector = self.selector.clone();
@@ -217,7 +272,6 @@ impl DrawnArea {
         if self.graph.is_some() {
             spec.graph = self.graph;
         }
-        // Drawn Areas are not columns side by side: the right edge is inside.
         spec.exclude_right_edge = false;
     }
 }
@@ -228,11 +282,21 @@ mod tests {
 
     #[test]
     fn the_grid_constructor_clamps_columns_and_keeps_the_defaults() {
-        let Arrangement::Grid { columns, inset, min_height, max_height, .. } = Arrangement::grid(40, 220.0, 16.0) else {
+        let Arrangement::Grid {
+            columns,
+            inset,
+            min_height,
+            max_height,
+            ..
+        } = Arrangement::grid(40, 220.0, 16.0)
+        else {
             panic!("a grid");
         };
         assert_eq!((columns, inset, min_height), (32, 12.0, 48.0));
         assert!(max_height.is_infinite());
-        assert!(matches!(Arrangement::grid(0, 220.0, 16.0), Arrangement::Grid { columns: 1, .. }));
+        assert!(matches!(
+            Arrangement::grid(0, 220.0, 16.0),
+            Arrangement::Grid { columns: 1, .. }
+        ));
     }
 }

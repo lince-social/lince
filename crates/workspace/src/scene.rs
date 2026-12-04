@@ -58,7 +58,6 @@ pub const NO_DIRECTORY: &str = "Scene directory: none yet. Save chooses it.";
 /// Said without the Program's part.
 pub const UNAVAILABLE: &str = "Scene documents are not available yet.";
 
-// The status line's messages (EM60); the Program says them.
 pub const NEW_SCENE: &str = "New scene. Add a part, then save.";
 pub const OPENED: &str = "Opened the published scene.";
 pub const OTHER_LOCATION: &str = "Use Save to a new directory for another location.";
@@ -148,12 +147,19 @@ pub enum Command {
     /// Ask for another folder and publish the draft there.
     SaveCopy,
     /// A new part named `name`, placed once at the origin.
-    Add { name: String },
+    Add {
+        name: String,
+    },
     /// Another placement of the selected one's part.
     Place,
-    Select { slot: Arc<str> },
+    Select {
+        slot: Arc<str>,
+    },
     /// The selected placement's coordinates and Record.
-    Apply { metres: [String; 3], record: String },
+    Apply {
+        metres: [String; 3],
+        record: String,
+    },
     /// Link the one selected canvas item, a member of a Room, to the selected placement.
     Link,
     Undo,
@@ -203,7 +209,13 @@ pub fn shown(w: &mut World) -> Shown {
         return *s;
     }
     let root = w.rt.root();
-    let s = w.within(root, |w| Shown { inspector: w.signal(false), accepted: w.signal(false), library: w.signal(false), pins: w.signal(false), said: w.signal(Arc::from("")) });
+    let s = w.within(root, |w| Shown {
+        inspector: w.signal(false),
+        accepted: w.signal(false),
+        library: w.signal(false),
+        pins: w.signal(false),
+        said: w.signal(Arc::from("")),
+    });
     w.set_ext(Rc::new(s));
     s
 }
@@ -235,7 +247,13 @@ impl Cx {
     }
 
     /// A button that sends `command`.
-    pub fn button(&self, w: &mut World, parent: NodeIdx, caption: &str, command: Command) -> NodeIdx {
+    pub fn button(
+        &self,
+        w: &mut World,
+        parent: NodeIdx,
+        caption: &str,
+        command: Command,
+    ) -> NodeIdx {
         let cx = self.clone();
         look::button(w, parent, caption, move |w| cx.send(w, command.clone()))
     }
@@ -259,12 +277,19 @@ pub fn directory_line(view: &View) -> String {
 
 /// A placement's button: "Selected {slot}" or "Placement {slot}".
 pub fn placement_caption(p: &Placement) -> String {
-    format!("{} {}", if p.selected { "Selected" } else { "Placement" }, p.slot)
+    format!(
+        "{} {}",
+        if p.selected { "Selected" } else { "Placement" },
+        p.slot
+    )
 }
 
 /// The selected placement's details (EM59).
 pub fn details(s: &Selected) -> String {
-    format!("Root {}\nSlot {}\nDefinition {}\nSource document {}\nRevision {}\nLocal origin element {}", s.root, s.slot, s.definition, s.source, s.revision, s.origin)
+    format!(
+        "Root {}\nSlot {}\nDefinition {}\nSource document {}\nRevision {}\nLocal origin element {}",
+        s.root, s.slot, s.definition, s.source, s.revision, s.origin
+    )
 }
 
 /// Builds the inspector under `page` (the Workspaces page), for the element `item`: collapsed it
@@ -278,7 +303,6 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
         look::paragraph(w, holder, SMALL, MUTED, UNAVAILABLE);
         return;
     };
-    // The view as a derived value: its readers run again only when it differs.
     let (h, m) = (host.clone(), model.clone());
     let view = w.memo(move |w| {
         w.with(m.workspaces, |_| ());
@@ -293,8 +317,18 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
             return;
         }
         let v = w.read(view);
-        let open = Sections { accepted: w.get(st.accepted), library: w.get(st.library), pins: w.get(st.pins) };
-        let cx = Cx { host: host.clone(), st, item, workspaces, location: Rc::new(Cell::new(None)) };
+        let open = Sections {
+            accepted: w.get(st.accepted),
+            library: w.get(st.library),
+            pins: w.get(st.pins),
+        };
+        let cx = Cx {
+            host: host.clone(),
+            st,
+            item,
+            workspaces,
+            location: Rc::new(Cell::new(None)),
+        };
         w.untrack(|w| draw(w, holder, &cx, &v, open));
     });
 }
@@ -316,13 +350,21 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     if !v.dirty {
         cx.button(w, holder, NEW, Command::New);
     }
-    cx.button(w, holder, if v.dirty { DISCARD_AND_OPEN } else { OPEN }, Command::Open);
-    // The status: what the components said last, else the Program's line.
+    cx.button(
+        w,
+        holder,
+        if v.dirty { DISCARD_AND_OPEN } else { OPEN },
+        Command::Open,
+    );
     let (host, workspaces) = (cx.host.clone(), cx.workspaces);
     look::status(w, holder, "Scene document status", move |w| {
         w.with(workspaces, |_| ());
         let said = w.get(st.said);
-        if said.is_empty() { (host.status)(w) } else { said }
+        if said.is_empty() {
+            (host.status)(w)
+        } else {
+            said
+        }
     });
     if !v.open {
         return;
@@ -340,7 +382,14 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
         cx.button(w, holder, REDO, Command::Redo);
     }
     look::label(w, holder, BODY, INK, PARTS);
-    let name = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), PART_NAME, "", MAX_FIELD);
+    let name = look::input(
+        w,
+        holder,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        PART_NAME,
+        "",
+        MAX_FIELD,
+    );
     let add = cx.clone();
     look::on_submit(w, name, {
         let add = add.clone();
@@ -356,7 +405,14 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     for part in &v.parts {
         look::label(w, holder, BODY, INK, &part.name);
         for p in &part.placements {
-            cx.button(w, holder, &placement_caption(p), Command::Select { slot: p.slot.clone() });
+            cx.button(
+                w,
+                holder,
+                &placement_caption(p),
+                Command::Select {
+                    slot: p.slot.clone(),
+                },
+            );
         }
     }
     let Some(s) = &v.selected else { return };
@@ -367,11 +423,25 @@ fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
     let mut fields = [0 as NodeIdx; 3];
     for (i, axis) in AXES.iter().enumerate() {
         look::label(w, holder, SMALL, MUTED, axis);
-        fields[i] = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), axis, &s.metres[i], MAX_FIELD);
+        fields[i] = look::input(
+            w,
+            holder,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            axis,
+            &s.metres[i],
+            MAX_FIELD,
+        );
     }
     cx.location.set(Some(fields));
     look::label(w, holder, SMALL, MUTED, RECORD);
-    let record = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), RECORD, &s.record, MAX_FIELD);
+    let record = look::input(
+        w,
+        holder,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        RECORD,
+        &s.record,
+        MAX_FIELD,
+    );
     let apply = cx.clone();
     look::button(w, holder, APPLY, move |w| {
         let metres = apply.coordinates(w);
@@ -394,14 +464,36 @@ mod tests {
 
     #[test]
     fn a_placement_reads_selected_or_placement() {
-        let p = Placement { slot: Arc::from("slot_1"), selected: false };
+        let p = Placement {
+            slot: Arc::from("slot_1"),
+            selected: false,
+        };
         assert_eq!(placement_caption(&p), "Placement slot_1");
-        assert_eq!(placement_caption(&Placement { selected: true, ..p }), "Selected slot_1");
+        assert_eq!(
+            placement_caption(&Placement {
+                selected: true,
+                ..p
+            }),
+            "Selected slot_1"
+        );
     }
 
     #[test]
     fn the_details_name_every_identity() {
-        let s = Selected { root: "root_1".into(), slot: "slot_1".into(), definition: "part_1".into(), source: "doc_1".into(), revision: "sha256:ab".into(), origin: 0, metres: ["0".into(), "0".into(), "0".into()], record: "".into(), link: bridge::Link::Free };
-        assert_eq!(details(&s), "Root root_1\nSlot slot_1\nDefinition part_1\nSource document doc_1\nRevision sha256:ab\nLocal origin element 0");
+        let s = Selected {
+            root: "root_1".into(),
+            slot: "slot_1".into(),
+            definition: "part_1".into(),
+            source: "doc_1".into(),
+            revision: "sha256:ab".into(),
+            origin: 0,
+            metres: ["0".into(), "0".into(), "0".into()],
+            record: "".into(),
+            link: bridge::Link::Free,
+        };
+        assert_eq!(
+            details(&s),
+            "Root root_1\nSlot slot_1\nDefinition part_1\nSource document doc_1\nRevision sha256:ab\nLocal origin element 0"
+        );
     }
 }

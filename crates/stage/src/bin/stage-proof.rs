@@ -1,5 +1,5 @@
 //! The proof binary of prototype step P1 (`04d` §7): runs one scenario and prints one JSON
-//! result on standard output.
+//! result on standard output. Built with `--features measure` only.
 //!
 //! ```text
 //! stage-proof <scenario> [options]
@@ -53,11 +53,9 @@ fn usage() -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    // The driver settings the Stage asks for (DR-79), while the process has one thread.
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("stage-proof: the Stage's driver settings were not set: {e:?}");
     }
-    // Every frame of a measured run carries the GPU's clock (DR-53): late frames are matched to it.
     lince_stage::gpu::freq::record_per_frame(true);
     let mut args = std::env::args().skip(1);
     let Some(scenario) = args.next() else {
@@ -77,16 +75,31 @@ fn main() -> ExitCode {
                     "null" => null = true,
                     other => return Err(format!("unknown host {other:?}")),
                 },
-                "--seconds" => opts.seconds = value("--seconds")?.parse().map_err(|e| format!("--seconds: {e}"))?,
+                "--seconds" => {
+                    opts.seconds = value("--seconds")?
+                        .parse()
+                        .map_err(|e| format!("--seconds: {e}"))?
+                }
                 "--records" => opts.records = Some(PathBuf::from(value("--records")?)),
                 "--dump" => opts.dump = Some(PathBuf::from(value("--dump")?)),
                 "--snap" => opts.glide = GlidePolicy::Snap,
-                "--items" => opts.items = value("--items")?.parse().map_err(|e| format!("--items: {e}"))?,
-                "--edges" => opts.edges = value("--edges")?.parse().map_err(|e| format!("--edges: {e}"))?,
+                "--items" => {
+                    opts.items = value("--items")?
+                        .parse()
+                        .map_err(|e| format!("--items: {e}"))?
+                }
+                "--edges" => {
+                    opts.edges = value("--edges")?
+                        .parse()
+                        .map_err(|e| format!("--edges: {e}"))?
+                }
                 "--one-output" => opts.second_output = false,
                 "--shadows" => opts.shadows = true,
                 "--pack-summaries" => opts.pack_summaries = true,
-                "--hz" => opts.headless_hz = Some(value("--hz")?.parse().map_err(|e| format!("--hz: {e}"))?),
+                "--hz" => {
+                    opts.headless_hz =
+                        Some(value("--hz")?.parse().map_err(|e| format!("--hz: {e}"))?)
+                }
                 "--text-mode" => {
                     opts.text_mode = match value("--text-mode")?.as_str() {
                         "auto" => TextMode::Auto,
@@ -97,7 +110,11 @@ fn main() -> ExitCode {
                         other => return Err(format!("unknown text mode {other:?}")),
                     }
                 }
-                "--body-lines" => opts.body_lines = value("--body-lines")?.parse().map_err(|e| format!("--body-lines: {e}"))?,
+                "--body-lines" => {
+                    opts.body_lines = value("--body-lines")?
+                        .parse()
+                        .map_err(|e| format!("--body-lines: {e}"))?
+                }
                 "--live-text" => opts.live_text = true,
                 "--producer" => {
                     opts.producer = match value("--producer")?.as_str() {
@@ -106,12 +123,34 @@ fn main() -> ExitCode {
                         other => return Err(format!("--producer: normal or slow, not {other}")),
                     }
                 }
-                "--zoom" => opts.zoom = Some(value("--zoom")?.parse().map_err(|e| format!("--zoom: {e}"))?),
-                "--label-px" => opts.label_px = Some(value("--label-px")?.parse().map_err(|e| format!("--label-px: {e}"))?),
+                "--zoom" => {
+                    opts.zoom = Some(
+                        value("--zoom")?
+                            .parse()
+                            .map_err(|e| format!("--zoom: {e}"))?,
+                    )
+                }
+                "--label-px" => {
+                    opts.label_px = Some(
+                        value("--label-px")?
+                            .parse()
+                            .map_err(|e| format!("--label-px: {e}"))?,
+                    )
+                }
                 "--fullscreen" => nested_opts.fullscreen = true,
                 "--validation" => opts.validation = true,
-                "--path-at" => opts.path_at = Some(value("--path-at")?.parse().map_err(|e| format!("--path-at: {e}"))?),
-                "--path-start" => opts.path_start = value("--path-start")?.parse().map_err(|e| format!("--path-start: {e}"))?,
+                "--path-at" => {
+                    opts.path_at = Some(
+                        value("--path-at")?
+                            .parse()
+                            .map_err(|e| format!("--path-at: {e}"))?,
+                    )
+                }
+                "--path-start" => {
+                    opts.path_start = value("--path-start")?
+                        .parse()
+                        .map_err(|e| format!("--path-start: {e}"))?
+                }
                 "--small-scene" => opts.small_scene = true,
                 "--no-grid" => opts.grid = false,
                 "--unpaced" => opts.unpaced = true,
@@ -121,22 +160,49 @@ fn main() -> ExitCode {
                         (0, 0)
                     } else {
                         let (w, h) = v.split_once('x').ok_or("--program-size: WxH or full")?;
-                        (w.parse().map_err(|e| format!("--program-size: {e}"))?, h.parse().map_err(|e| format!("--program-size: {e}"))?)
+                        (
+                            w.parse().map_err(|e| format!("--program-size: {e}"))?,
+                            h.parse().map_err(|e| format!("--program-size: {e}"))?,
+                        )
                     });
                 }
                 "--canvas" => opts.canvas = value("--canvas")?,
-                "--static-windows" => opts.static_windows = value("--static-windows")?.parse().map_err(|e| format!("--static-windows: {e}"))?,
-                "--program-delay" => opts.program_delay_ms = value("--program-delay")?.parse().map_err(|e| format!("--program-delay: {e}"))?,
+                "--static-windows" => {
+                    opts.static_windows = value("--static-windows")?
+                        .parse()
+                        .map_err(|e| format!("--static-windows: {e}"))?
+                }
+                "--program-delay" => {
+                    opts.program_delay_ms = value("--program-delay")?
+                        .parse()
+                        .map_err(|e| format!("--program-delay: {e}"))?
+                }
                 "--program-callback-commit" => opts.program_callback_commit = true,
-                "--parent-noise" => nested_opts.parent_noise_hz = value("--parent-noise")?.parse().map_err(|e| format!("--parent-noise: {e}"))?,
-                // As lince-interface runs: no GPU clock or pipeline statistics recorded (DR-58).
+                "--parent-noise" => {
+                    nested_opts.parent_noise_hz = value("--parent-noise")?
+                        .parse()
+                        .map_err(|e| format!("--parent-noise: {e}"))?
+                }
                 "--lean" => lince_stage::gpu::freq::record_per_frame(false),
-                "--producers" => opts.producers = value("--producers")?.parse().map_err(|e| format!("--producers: {e}"))?,
-                "--pointer" => opts.pointer = Some(value("--pointer")?.parse().map_err(|e| format!("--pointer: {e}"))?),
+                "--producers" => {
+                    opts.producers = value("--producers")?
+                        .parse()
+                        .map_err(|e| format!("--producers: {e}"))?
+                }
+                "--pointer" => {
+                    opts.pointer = Some(
+                        value("--pointer")?
+                            .parse()
+                            .map_err(|e| format!("--pointer: {e}"))?,
+                    )
+                }
                 "--pictures" => {
                     let v = value("--pictures")?;
                     let (n, side) = v.split_once(':').ok_or("--pictures: N:SIDE")?;
-                    opts.pictures = Some((n.parse().map_err(|e| format!("--pictures: {e}"))?, side.parse().map_err(|e| format!("--pictures: {e}"))?));
+                    opts.pictures = Some((
+                        n.parse().map_err(|e| format!("--pictures: {e}"))?,
+                        side.parse().map_err(|e| format!("--pictures: {e}"))?,
+                    ));
                 }
                 other => return Err(format!("unknown option {other:?}")),
             }
@@ -154,9 +220,15 @@ fn main() -> ExitCode {
     }
 
     if scenario == "probe" {
-        return match Gpu::new(DeviceConfig { wsi: nested, validation: opts.validation }) {
+        return match Gpu::new(DeviceConfig {
+            wsi: nested,
+            validation: opts.validation,
+        }) {
             Ok(gpu) => {
-                println!("{}", serde_json::to_string_pretty(gpu.info()).unwrap_or_default());
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(gpu.info()).unwrap_or_default()
+                );
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -167,7 +239,10 @@ fn main() -> ExitCode {
     }
     match scenarios::run(&scenario, &opts) {
         Ok(result) => {
-            println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result).unwrap_or_default()
+            );
             ExitCode::SUCCESS
         }
         Err(e) => {

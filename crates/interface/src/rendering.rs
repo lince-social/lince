@@ -39,7 +39,9 @@ fn page(w: &mut World, parent: NodeIdx) {
     look::heading(w, parent, "Rendering");
     let shown = w.signal(now());
     look::status(w, parent, "Rendering diagnostics", move |w| w.get(shown));
-    look::button(w, parent, "Refresh rendering diagnostics", move |w| w.set(shown, now()));
+    look::button(w, parent, "Refresh rendering diagnostics", move |w| {
+        w.set(shown, now())
+    });
 }
 
 /// What `uses` (the ledger's owners) hold, in words.
@@ -47,9 +49,16 @@ pub fn readout(uses: &[OwnerUse]) -> String {
     if uses.is_empty() {
         return PREPARING.into();
     }
-    // (bytes held, allocations held, the sum of the owners' peaks).
     let of = |owners: &[Owner]| -> (u64, u64, u64) {
-        uses.iter().filter(|u| owners.contains(&u.owner)).fold((0u64, 0u64, 0u64), |a, u| (a.0.saturating_add(u.bytes), a.1.saturating_add(u.count), a.2.saturating_add(u.peak_bytes)))
+        uses.iter()
+            .filter(|u| owners.contains(&u.owner))
+            .fold((0u64, 0u64, 0u64), |a, u| {
+                (
+                    a.0.saturating_add(u.bytes),
+                    a.1.saturating_add(u.count),
+                    a.2.saturating_add(u.peak_bytes),
+                )
+            })
     };
     let mib = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
     let total = ledger::stage_device_bytes(uses);
@@ -59,8 +68,17 @@ pub fn readout(uses: &[OwnerUse]) -> String {
     let (atlas, _, _) = of(&[Owner::Atlas]);
     let (world, _, _) = of(&[Owner::World]);
     let (frames, _, _) = of(&[Owner::Staging, Owner::Targets, Owner::Scanout]);
-    let (tables, _, _) = of(&[Owner::Arena, Owner::AppendTables, Owner::Tables, Owner::Other]);
-    let (free, _, _) = of(&[Owner::BlockFree, Owner::BlockFreeImages, Owner::BlockFreeUploads]);
+    let (tables, _, _) = of(&[
+        Owner::Arena,
+        Owner::AppendTables,
+        Owner::Tables,
+        Owner::Other,
+    ]);
+    let (free, _, _) = of(&[
+        Owner::BlockFree,
+        Owner::BlockFreeImages,
+        Owner::BlockFreeUploads,
+    ]);
     let (imported, imported_n, _) = of(&[Owner::Imported]);
     format!(
         "GPU memory held by the interface: {:.1} MiB.\n\
@@ -91,17 +109,35 @@ mod tests {
     use super::*;
 
     fn held(owner: Owner, mib: u64, count: u64, peak_mib: u64) -> OwnerUse {
-        OwnerUse { owner, bytes: mib * 1024 * 1024, count, peak_bytes: peak_mib * 1024 * 1024, allocations: count }
+        OwnerUse {
+            owner,
+            bytes: mib * 1024 * 1024,
+            count,
+            peak_bytes: peak_mib * 1024 * 1024,
+            allocations: count,
+        }
     }
 
     #[test]
     fn the_readout_names_each_kind_of_memory_and_says_when_nothing_is_counted_yet() {
         assert_eq!(readout(&[]), PREPARING);
-        let text = readout(&[held(Owner::Capture, 2, 3, 4), held(Owner::Pictures, 8, 5, 8), held(Owner::PictureUploads, 1, 1, 1), held(Owner::Atlas, 16, 1, 16), held(Owner::Imported, 32, 2, 32)]);
-        assert!(text.contains("capture targets 2.0 MiB in 3 (peak 4.0 MiB)"), "{text}");
+        let text = readout(&[
+            held(Owner::Capture, 2, 3, 4),
+            held(Owner::Pictures, 8, 5, 8),
+            held(Owner::PictureUploads, 1, 1, 1),
+            held(Owner::Atlas, 16, 1, 16),
+            held(Owner::Imported, 32, 2, 32),
+        ]);
+        assert!(
+            text.contains("capture targets 2.0 MiB in 3 (peak 4.0 MiB)"),
+            "{text}"
+        );
         assert!(text.contains("pictures 9.0 MiB in 6"), "{text}");
         assert!(text.contains("glyph atlas 16.0 MiB"), "{text}");
-        assert!(text.contains("Buffers imported from programs: 32.0 MiB in 2"), "{text}");
+        assert!(
+            text.contains("Buffers imported from programs: 32.0 MiB in 2"),
+            "{text}"
+        );
         assert!(text.contains("window copies 0.0 MiB in 0"), "{text}");
     }
 }

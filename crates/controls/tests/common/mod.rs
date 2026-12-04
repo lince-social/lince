@@ -3,21 +3,27 @@
 //! px, origin at the top left), and the Stage's part of the elements' requests played here: popups
 //! placed by `lince_controls::screen::place_popup` next to their controls.
 
-#![allow(dead_code, reason = "each test binary uses a different part of the helpers")]
+#![allow(
+    dead_code,
+    reason = "each test binary uses a different part of the helpers"
+)]
 
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Receipt, Row, Snapshot, Value};
-use lince_content::harness::{headless_content, StageDouble, Wait};
+use lince_content::harness::{StageDouble, Wait, headless_content};
 use lince_content::rows::{NodeIdx, Role};
 use lince_content::text::face_from_bytes;
 use lince_content::text::keys::keysym;
+use lince_content::vocab::Visible;
 use lince_content::vocab::{ItemId, Lod};
 use lince_content::world::{Builder, World};
-use lince_content::vocab::Visible;
 use lince_wire::ShellRequest;
 use smallvec::SmallVec;
 use std::sync::Arc;
 
-pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
+pub const LATO: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
+));
 
 /// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 pub const FIELDS: [(&str, u32); 17] = [
@@ -41,7 +47,11 @@ pub const FIELDS: [(&str, u32); 17] = [
 ];
 
 pub fn field(name: &str) -> u32 {
-    FIELDS.iter().find(|(n, _)| *n == name).map(|(_, id)| *id).expect("a known field")
+    FIELDS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, id)| *id)
+        .expect("a known field")
 }
 
 /// A stage double and the Stage's part of the elements' requests.
@@ -77,7 +87,18 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None }
+        Rig {
+            d,
+            usable: [0.0, 40.0, size[0], size[1] - 40.0],
+            scale: 1.0,
+            edit: false,
+            covers: Vec::new(),
+            shown: Vec::new(),
+            output_cover: Vec::new(),
+            modal: Vec::new(),
+            capture: Vec::new(),
+            highlight: None,
+        }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -110,10 +131,23 @@ impl Rig {
     fn apply(&mut self, r: ShellRequest) {
         let out = [0.0, 0.0, self.d.output[0], self.d.output[1]];
         match r {
-            ShellRequest::Popup { popup, anchor, slot, rect, size, side, layer } => {
+            ShellRequest::Popup {
+                popup,
+                anchor,
+                slot,
+                rect,
+                size,
+                side,
+                layer,
+            } => {
                 let pos = self.d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
                 let o = self.d.node_origin(anchor, slot);
-                let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
+                let screen = [
+                    pos[0] + o[0] + rect[0],
+                    pos[1] + o[1] + rect[1],
+                    rect[2],
+                    rect[3],
+                ];
                 let _ = layer;
                 let p = lince_controls::screen::place_popup(screen, size, out, side);
                 self.put(popup, p);
@@ -133,7 +167,6 @@ impl Rig {
             }
             ShellRequest::SetEditMode(on) => {
                 self.edit = on;
-                // The Stage confirms: every component hears `ShellEvent::Mode`.
                 self.d.send(lince_wire::UiEvent::Mode { edit: on });
                 self.show_covers();
             }
@@ -169,7 +202,12 @@ impl Rig {
                         it.size = [r[2], r[3]];
                         it.serial = serial;
                     }
-                    self.d.send(lince_wire::UiEvent::Configure { item, size_serial: serial, size: [r[2], r[3]], px_per_logical: 1.0 });
+                    self.d.send(lince_wire::UiEvent::Configure {
+                        item,
+                        size_serial: serial,
+                        size: [r[2], r[3]],
+                        px_per_logical: 1.0,
+                    });
                 }
                 self.d.demand(item, Lod::Live);
             }
@@ -198,9 +236,16 @@ impl Rig {
             };
             let placed = self.d.items.contains_key(&item);
             let hidden = self.d.items.get(&item).is_some_and(|i| i.pos[0] < -1e5);
-            let r = if self.output_cover.contains(&item) { [0.0, 0.0, self.d.output[0], self.d.output[1]] } else { u };
-            // A record the Stage made from the item's first update has no box yet: it is placed.
-            let unplaced = self.d.items.get(&item).is_some_and(|i| i.size == [0.0, 0.0]);
+            let r = if self.output_cover.contains(&item) {
+                [0.0, 0.0, self.d.output[0], self.d.output[1]]
+            } else {
+                u
+            };
+            let unplaced = self
+                .d
+                .items
+                .get(&item)
+                .is_some_and(|i| i.size == [0.0, 0.0]);
             if shown && (hidden || unplaced || !placed) {
                 if self.d.items.contains_key(&item) {
                     if let Some(it) = self.d.items.get_mut(&item) {
@@ -211,13 +256,17 @@ impl Rig {
                     self.d.place(item, [r[0], r[1]], [r[2], r[3]], Lod::Live);
                 }
                 if self.scale != 1.0 {
-                    self.d.send(lince_wire::UiEvent::Configure { item, size_serial: 2, size: [u[2], u[3]], px_per_logical: self.scale });
+                    self.d.send(lince_wire::UiEvent::Configure {
+                        item,
+                        size_serial: 2,
+                        size: [u[2], u[3]],
+                        px_per_logical: self.scale,
+                    });
                     if let Some(it) = self.d.items.get_mut(&item) {
                         it.serial = 2;
                     }
                 }
             } else if !shown && placed && !hidden {
-                // Hidden as the Stage hides a placement: kept, drawn nowhere, hit nowhere.
                 if let Some(it) = self.d.items.get_mut(&item) {
                     it.pos = [-1e6, -1e6];
                 }
@@ -231,7 +280,9 @@ impl Rig {
 
     /// The test protocol's `find`, failing the test when the control is not there.
     pub fn find(&self, role: Role, name: &str) -> NodeIdx {
-        self.d.find(role, name).unwrap_or_else(|| panic!("no {role:?} named {name:?}"))
+        self.d
+            .find(role, name)
+            .unwrap_or_else(|| panic!("no {role:?} named {name:?}"))
     }
 
     pub fn has(&self, role: Role, name: &str) -> bool {
@@ -246,9 +297,29 @@ impl Rig {
             let item = n.map(|n| self.d.c.w.rows.item[n as usize]);
             let at = r.map(|r| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
             let hit = at.and_then(|p| self.d.hit(p)).map(|h| (h.0, h.1));
-            let boxes: Vec<_> = self.d.items.iter().filter(|(_, i)| i.pos[0] > -1e5).map(|(id, i)| (*id, i.pos, i.size)).collect();
-            let what = hit.map(|(_, t)| (self.d.c.w.rows.kind[t.0 as usize], self.d.c.w.text_of(t.0), self.d.c.w.rows.semantics.get(&t.0).map(|s| (s.role, s.name.clone()))));
-            panic!("click {name:?}: {e}; control {n:?} of item {item:?} at {r:?}; hit {hit:?} = {what:?}; items {boxes:?}");
+            let boxes: Vec<_> = self
+                .d
+                .items
+                .iter()
+                .filter(|(_, i)| i.pos[0] > -1e5)
+                .map(|(id, i)| (*id, i.pos, i.size))
+                .collect();
+            let what = hit.map(|(_, t)| {
+                (
+                    self.d.c.w.rows.kind[t.0 as usize],
+                    self.d.c.w.text_of(t.0),
+                    self.d
+                        .c
+                        .w
+                        .rows
+                        .semantics
+                        .get(&t.0)
+                        .map(|s| (s.role, s.name.clone())),
+                )
+            });
+            panic!(
+                "click {name:?}: {e}; control {n:?} of item {item:?} at {r:?}; hit {hit:?} = {what:?}; items {boxes:?}"
+            );
         }
         self.pump();
     }
@@ -256,20 +327,32 @@ impl Rig {
     /// Clicks row `n` at the centre of its box, through the hit test.
     pub fn click_node(&mut self, n: NodeIdx) {
         let r = self.d.node_rect(n).expect("the row has a box");
-        assert!(self.d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]), "nothing to press at row {n}");
+        assert!(
+            self.d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]),
+            "nothing to press at row {n}"
+        );
         self.pump();
     }
 
     /// Every row with the role and name, oldest first.
     pub fn find_all(&self, role: Role, name: &str) -> Vec<NodeIdx> {
-        self.d.c.access.as_ref().map(|a| a.find_all(role, name)).unwrap_or_default()
+        self.d
+            .c
+            .access
+            .as_ref()
+            .map(|a| a.find_all(role, name))
+            .unwrap_or_default()
     }
 
     /// Replaces a field's text as an assistive technology does (select all, then the text).
     pub fn set_value(&mut self, role: Role, name: &str, text: &str) {
         let n = self.find(role, name);
         let item = self.d.c.w.rows.item[n as usize];
-        self.d.send(lince_wire::UiEvent::Access { item, node: lince_wire::NodeRef(n), action: lince_wire::AccessAction::SetValue(text.into()) });
+        self.d.send(lince_wire::UiEvent::Access {
+            item,
+            node: lince_wire::NodeRef(n),
+            action: lince_wire::AccessAction::SetValue(text.into()),
+        });
         self.pump();
     }
 
@@ -285,14 +368,34 @@ impl Rig {
     pub fn wheel_on(&mut self, n: NodeIdx, steps: f32) {
         let item = self.d.c.w.rows.item[n as usize];
         let bind_gen = self.d.c.w.rows.ver[n as usize];
-        self.d.send(lince_wire::UiEvent::Pointer { seq: 0, source: lince_wire::PointerSource::Mouse, item, node: lince_wire::NodeRef(n), bind_gen, kind: lince_wire::PointerKind::Wheel { delta: [0.0, steps * 24.0], steps: [0.0, steps] }, local: [0.0, 0.0], mods: lince_wire::Mods(0), pen: None, time: 0 });
+        self.d.send(lince_wire::UiEvent::Pointer {
+            seq: 0,
+            source: lince_wire::PointerSource::Mouse,
+            item,
+            node: lince_wire::NodeRef(n),
+            bind_gen,
+            kind: lince_wire::PointerKind::Wheel {
+                delta: [0.0, steps * 24.0],
+                steps: [0.0, steps],
+            },
+            local: [0.0, 0.0],
+            mods: lince_wire::Mods(0),
+            pen: None,
+            time: 0,
+        });
         self.pump();
     }
 
     /// The value (text) of the named label or field.
     pub fn value(&self, role: Role, name: &str) -> String {
         let n = self.find(role, name);
-        self.d.c.access.as_ref().and_then(|a| a.values.get(&n)).map(|v| v.to_string()).unwrap_or_default()
+        self.d
+            .c
+            .access
+            .as_ref()
+            .and_then(|a| a.values.get(&n))
+            .map(|v| v.to_string())
+            .unwrap_or_default()
     }
 
     /// A key with no modifiers, to the focused item.
@@ -322,7 +425,9 @@ impl Rig {
     }
 
     pub fn focused_is(&self, role: Role, name: &str) -> bool {
-        self.d.find(role, name).is_some_and(|n| self.focused() == Some(n))
+        self.d
+            .find(role, name)
+            .is_some_and(|n| self.focused() == Some(n))
     }
 
     pub fn wait(&mut self, w: Wait) {
@@ -334,26 +439,43 @@ impl Rig {
         let n = self.find(role, name);
         let r = self.d.readable(n);
         if r.verdict.is_err() {
-            eprintln!("{name:?} is not readable: {r:?} at {:?}", self.d.node_rect(n));
+            eprintln!(
+                "{name:?} is not readable: {r:?} at {:?}",
+                self.d.node_rect(n)
+            );
         }
         r.verdict.is_ok()
     }
 
     /// The text of the first label under `n` (a dropdown's caption).
     pub fn text_of(&self, n: NodeIdx) -> String {
-        self.d.c.w.text_of(n).map(|t| t.to_string()).unwrap_or_default()
+        self.d
+            .c
+            .w
+            .text_of(n)
+            .map(|t| t.to_string())
+            .unwrap_or_default()
     }
 
     /// Popups open now (placed in the double).
     pub fn popups(&self) -> Vec<ItemId> {
-        let mut v: Vec<ItemId> = self.d.items.keys().copied().filter(|i| *i >= lince_controls::screen::ITEM_BASE).collect();
+        let mut v: Vec<ItemId> = self
+            .d
+            .items
+            .keys()
+            .copied()
+            .filter(|i| *i >= lince_controls::screen::ITEM_BASE)
+            .collect();
         v.sort_unstable();
         v
     }
 
     /// The device box of a placed item.
     pub fn item_box(&self, item: ItemId) -> Option<[f32; 4]> {
-        self.d.items.get(&item).map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
+        self.d
+            .items
+            .get(&item)
+            .map(|i| [i.pos[0], i.pos[1], i.size[0], i.size[1]])
     }
 
     /// The Stage's drag of value control `n` (stage DS-33): the press at the first fraction, the
@@ -370,21 +492,45 @@ impl Rig {
             } else {
                 lince_wire::ValuePhase::Move
             };
-            self.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(n), bind_gen, fraction, phase });
+            self.d.send(lince_wire::UiEvent::Value {
+                item,
+                node: lince_wire::NodeRef(n),
+                bind_gen,
+                fraction,
+                phase,
+            });
             self.pump();
         }
         if last == 0 {
-            self.d.send(lince_wire::UiEvent::Value { item, node: lince_wire::NodeRef(n), bind_gen, fraction: fractions[0], phase: lince_wire::ValuePhase::End });
+            self.d.send(lince_wire::UiEvent::Value {
+                item,
+                node: lince_wire::NodeRef(n),
+                bind_gen,
+                fraction: fractions[0],
+                phase: lince_wire::ValuePhase::End,
+            });
             self.pump();
         }
     }
 
     /// The value track item `item`'s newest hit map publishes for control `n`, with the region's
     /// flags; and how many regions that map has.
-    pub fn value_track(&self, item: ItemId, n: NodeIdx) -> Option<(lince_wire::ValueTrack, u32, usize)> {
+    pub fn value_track(
+        &self,
+        item: ItemId,
+        n: NodeIdx,
+    ) -> Option<(lince_wire::ValueTrack, u32, usize)> {
         let map = &self.d.items.get(&item)?.hit.last()?.0;
-        let flags = map.regions().iter().find(|r| r.target == lince_wire::NodeRef(n))?.flags;
-        Some((*map.value_of(lince_wire::NodeRef(n))?, flags, map.regions().len()))
+        let flags = map
+            .regions()
+            .iter()
+            .find(|r| r.target == lince_wire::NodeRef(n))?
+            .flags;
+        Some((
+            *map.value_of(lince_wire::NodeRef(n))?,
+            flags,
+            map.regions().len(),
+        ))
     }
 }
 
@@ -399,33 +545,64 @@ pub enum Cover {
 
 /// A row of a Record with these named values.
 pub fn row(record: u64, values: &[(&str, Value)]) -> Row {
-    let mut v: SmallVec<[(u32, Value); 8]> = values.iter().map(|(n, x)| (field(n), x.clone())).collect();
+    let mut v: SmallVec<[(u32, Value); 8]> =
+        values.iter().map(|(n, x)| (field(n), x.clone())).collect();
     v.sort_by_key(|x| x.0);
-    Row { key: record, record, rev: 1, values: v }
+    Row {
+        key: record,
+        record,
+        rev: 1,
+        values: v,
+    }
 }
 
 /// The backend's first answer to subscription `sub`.
 pub fn snapshot(d: &mut StageDouble, sub: u32, rev: u64, rows: Vec<Row>) {
     let keys: Vec<u64> = rows.iter().map(|r| r.key).collect();
     let n = keys.len() as u32;
-    d.c.bus.push_back(Envelope { stamp: rev, body: Body::Snapshot(Box::new(Snapshot { sub, rev, total: n, keys: Arc::from(keys), window: 0..n, rows: Arc::from(rows) })) });
+    d.c.bus.push_back(Envelope {
+        stamp: rev,
+        body: Body::Snapshot(Box::new(Snapshot {
+            sub,
+            rev,
+            total: n,
+            keys: Arc::from(keys),
+            window: 0..n,
+            rows: Arc::from(rows),
+        })),
+    });
 }
 
 /// The receipt of mutation `id`: accepted, or refused with `reason`.
 pub fn receipt(d: &mut StageDouble, stamp: u64, id: u64, reason: Option<&str>) {
     let result = match reason {
-        None => Ok(lince_content::bus::MutationOk { record_rev: stamp, warnings: Vec::new(), created: None }),
+        None => Ok(lince_content::bus::MutationOk {
+            record_rev: stamp,
+            warnings: Vec::new(),
+            created: None,
+        }),
         Some(r) => Err(Arc::from(r)),
     };
-    d.c.bus.push_back(Envelope { stamp, body: Body::Receipt(Receipt::Mutation { id, result }) });
+    d.c.bus.push_back(Envelope {
+        stamp,
+        body: Body::Receipt(Receipt::Mutation { id, result }),
+    });
 }
 
 /// The id of the newest field edit Content sent to the backend.
 pub fn last_mutation(rig: &Rig) -> u64 {
-    rig.d.c.w.store.out.iter().rev().find_map(|r| match r {
-        lince_content::bus::Request::Mutate { id, .. } => Some(*id),
-        _ => None,
-    }).expect("an edit was sent")
+    rig.d
+        .c
+        .w
+        .store
+        .out
+        .iter()
+        .rev()
+        .find_map(|r| match r {
+            lince_content::bus::Request::Mutate { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("an edit was sent")
 }
 
 /// Computations run while Content handles what is queued, to rest.

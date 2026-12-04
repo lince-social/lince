@@ -28,10 +28,16 @@ fn find_memory_type(shared: &DeviceShared, type_bits: u32, kind: MemoryKind) -> 
     use vk::MemoryPropertyFlags as F;
     let wanted: &[F] = match kind {
         MemoryKind::DeviceOnly => &[F::DEVICE_LOCAL, F::empty()],
-        MemoryKind::DeviceMapped => &[F::from_raw(F::DEVICE_LOCAL.as_raw() | F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw())],
-        MemoryKind::HostWrite => &[F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw())],
+        MemoryKind::DeviceMapped => &[F::from_raw(
+            F::DEVICE_LOCAL.as_raw() | F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw(),
+        )],
+        MemoryKind::HostWrite => &[F::from_raw(
+            F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw(),
+        )],
         MemoryKind::HostRead => &[
-            F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw() | F::HOST_CACHED.as_raw()),
+            F::from_raw(
+                F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw() | F::HOST_CACHED.as_raw(),
+            ),
             F::from_raw(F::HOST_VISIBLE.as_raw() | F::HOST_COHERENT.as_raw()),
         ],
     };
@@ -58,21 +64,36 @@ pub(crate) enum Backing {
 
 impl Backing {
     /// The memory and the offset an object is bound at.
-    fn bound(shared: &DeviceShared, ty: u32, image: bool, mapped: bool, owner: Owner, req: &vk::MemoryRequirements) -> GpuResult<(Backing, vk::DeviceMemory, u64, Option<NonNull<u8>>)> {
+    fn bound(
+        shared: &DeviceShared,
+        ty: u32,
+        image: bool,
+        mapped: bool,
+        owner: Owner,
+        req: &vk::MemoryRequirements,
+    ) -> GpuResult<(Backing, vk::DeviceMemory, u64, Option<NonNull<u8>>)> {
         let dev = &shared.device;
-        if req.size <= super::heap::SHARED_MAX && (!image || req.size >= super::heap::SHARED_MIN_IMAGE) {
-            // Upload buffers are freed once copied: blocks of their own (DR-69).
+        if req.size <= super::heap::SHARED_MAX
+            && (!image || req.size >= super::heap::SHARED_MIN_IMAGE)
+        {
             let transient = matches!(owner, Owner::PictureUploads | Owner::WindowUploads);
-            let (slot, memory, at) = shared.heaps.lock().unwrap_or_else(|p| p.into_inner()).alloc(dev, ty, image, mapped, transient, req.size, req.alignment)?;
+            let (slot, memory, at) = shared
+                .heaps
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .alloc(dev, ty, image, mapped, transient, req.size, req.alignment)?;
             let offset = slot.offset;
             return Ok((Backing::Shared(slot), memory, offset, at));
         }
-        let alloc = vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty);
+        let alloc = vk::MemoryAllocateInfo::default()
+            .allocation_size(req.size)
+            .memory_type_index(ty);
         // SAFETY: valid allocate info for this device.
         let memory = unsafe { dev.allocate_memory(&alloc, None) }.ctx("vkAllocateMemory")?;
         let at = if mapped {
             // SAFETY: host-visible memory, mapped once for its whole lifetime, never mapped twice.
-            match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
+            match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) }
+            {
                 Ok(p) => NonNull::new(p.cast::<u8>()).inspect(|&base| {
                     // SAFETY: the fresh allocation is mapped whole and nothing uses it yet (DR-76).
                     unsafe { super::heap::prefault(base, req.size) }
@@ -110,7 +131,10 @@ unsafe impl Sync for Buffer {}
 
 impl std::fmt::Debug for Buffer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Buffer").field("size", &self.size).field("mapped", &self.mapped.is_some()).finish()
+        f.debug_struct("Buffer")
+            .field("size", &self.size)
+            .field("mapped", &self.mapped.is_some())
+            .finish()
     }
 }
 
@@ -119,24 +143,53 @@ impl Buffer {
     /// [`Owner::World`], anything else as [`Owner::Other`]. The Stage's own owners use
     /// [`Buffer::with_owner`].
     #[track_caller]
-    pub fn new(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kind: MemoryKind) -> GpuResult<Buffer> {
-        Self::with_owner(gpu, size, usage, kind, Owner::of_caller(std::panic::Location::caller()))
+    pub fn new(
+        gpu: &Gpu,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+        kind: MemoryKind,
+    ) -> GpuResult<Buffer> {
+        Self::with_owner(
+            gpu,
+            size,
+            usage,
+            kind,
+            Owner::of_caller(std::panic::Location::caller()),
+        )
     }
 
     /// A buffer counted in the ledger under `owner` (render's DR-66).
-    pub fn with_owner(gpu: &Gpu, size: u64, usage: vk::BufferUsageFlags, kind: MemoryKind, owner: Owner) -> GpuResult<Buffer> {
+    pub fn with_owner(
+        gpu: &Gpu,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+        kind: MemoryKind,
+        owner: Owner,
+    ) -> GpuResult<Buffer> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let info = vk::BufferCreateInfo::default().size(size).usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let info = vk::BufferCreateInfo::default()
+            .size(size)
+            .usage(usage)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
         // SAFETY: valid create info; the handle is destroyed on every error path below and in Drop.
         let handle = unsafe { dev.create_buffer(&info, None) }.ctx("vkCreateBuffer")?;
         // SAFETY: `handle` is a live buffer of this device.
         let req = unsafe { dev.get_buffer_memory_requirements(handle) };
         let result = (|| {
             let ty = find_memory_type(&shared, req.memory_type_bits, kind)?;
-            // At least a cache line: mapped writes cast to the tables' plain structs (DR-69).
-            let req = vk::MemoryRequirements { alignment: req.alignment.max(64), ..req };
-            let (backing, memory, offset, mapped) = Backing::bound(&shared, ty, false, kind != MemoryKind::DeviceOnly, owner, &req)?;
+            let req = vk::MemoryRequirements {
+                alignment: req.alignment.max(64),
+                ..req
+            };
+            let (backing, memory, offset, mapped) = Backing::bound(
+                &shared,
+                ty,
+                false,
+                kind != MemoryKind::DeviceOnly,
+                owner,
+                &req,
+            )?;
             // SAFETY: `memory` at `offset` is free, large enough (`req.size`), aligned to
             // `req.alignment` and of a type allowed by `req`.
             if let Err(e) = unsafe { dev.bind_buffer_memory(handle, memory, offset) } {
@@ -146,7 +199,14 @@ impl Buffer {
             Ok((backing, mapped))
         })();
         match result {
-            Ok((backing, mapped)) => Ok(Buffer { shared, handle, backing, size, mapped, _counted: Counted::new(owner, req.size) }),
+            Ok((backing, mapped)) => Ok(Buffer {
+                shared,
+                handle,
+                backing,
+                size,
+                mapped,
+                _counted: Counted::new(owner, req.size),
+            }),
             Err(e) => {
                 // SAFETY: the buffer was never used.
                 unsafe { dev.destroy_buffer(handle, None) };
@@ -176,7 +236,13 @@ impl Buffer {
         }
         // SAFETY: the range is inside the mapping (checked above); the caller reads only after
         // the GPU work that wrote the buffer has completed, so nothing writes concurrently.
-        unsafe { std::ptr::copy_nonoverlapping(base.as_ptr().add(offset as usize), out.as_mut_ptr(), out.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                base.as_ptr().add(offset as usize),
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        };
         Ok(())
     }
 }
@@ -186,7 +252,8 @@ impl Drop for Buffer {
         // SAFETY: owners drop a buffer only once no submitted frame can still use it (retire
         // lists, invariant G5) or after the queue has been drained at shutdown.
         unsafe { self.shared.device.destroy_buffer(self.handle, None) };
-        self.shared.release(std::mem::replace(&mut self.backing, Backing::None));
+        self.shared
+            .release(std::mem::replace(&mut self.backing, Backing::None));
     }
 }
 
@@ -208,31 +275,84 @@ pub struct Image {
 
 impl std::fmt::Debug for Image {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Image").field("width", &self.width).field("height", &self.height).field("layers", &self.layers).field("levels", &self.levels).field("format", &self.format).finish()
+        f.debug_struct("Image")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("layers", &self.layers)
+            .field("levels", &self.levels)
+            .field("format", &self.format)
+            .finish()
     }
 }
 
 impl Image {
     /// Creates a 2D image (`array == false`) or a 2D array image with `layers` layers, counted in
     /// the ledger under `owner`.
-    #[allow(clippy::too_many_arguments, reason = "the fields of one image description and its owner")]
-    pub fn new(gpu: &Gpu, width: u32, height: u32, layers: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the fields of one image description and its owner"
+    )]
+    pub fn new(
+        gpu: &Gpu,
+        width: u32,
+        height: u32,
+        layers: u32,
+        array: bool,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        owner: Owner,
+    ) -> GpuResult<Image> {
         Self::create(gpu, width, height, layers, 1, array, format, usage, owner)
     }
 
     /// Creates a 2D image with `levels` mip levels (a picture whose mips are uploaded).
-    pub fn with_levels(gpu: &Gpu, width: u32, height: u32, levels: u32, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
-        Self::create(gpu, width, height, 1, levels.max(1), false, format, usage, owner)
+    pub fn with_levels(
+        gpu: &Gpu,
+        width: u32,
+        height: u32,
+        levels: u32,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        owner: Owner,
+    ) -> GpuResult<Image> {
+        Self::create(
+            gpu,
+            width,
+            height,
+            1,
+            levels.max(1),
+            false,
+            format,
+            usage,
+            owner,
+        )
     }
 
-    #[allow(clippy::too_many_arguments, reason = "the fields of one image description and its owner")]
-    fn create(gpu: &Gpu, width: u32, height: u32, layers: u32, levels: u32, array: bool, format: vk::Format, usage: vk::ImageUsageFlags, owner: Owner) -> GpuResult<Image> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the fields of one image description and its owner"
+    )]
+    fn create(
+        gpu: &Gpu,
+        width: u32,
+        height: u32,
+        layers: u32,
+        levels: u32,
+        array: bool,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        owner: Owner,
+    ) -> GpuResult<Image> {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
-            .extent(vk::Extent3D { width, height, depth: 1 })
+            .extent(vk::Extent3D {
+                width,
+                height,
+                depth: 1,
+            })
             .mip_levels(levels)
             .array_layers(layers)
             .samples(vk::SampleCountFlags::TYPE_1)
@@ -245,20 +365,29 @@ impl Image {
         // SAFETY: `handle` is a live image of this device.
         let req = unsafe { dev.get_image_memory_requirements(handle) };
         let result = (|| {
-            // On an integrated GPU, where all memory is the same, the shared blocks of images are
-            // host-visible: mapped once, their pages taken where they are allocated (DR-76) —
-            // pictures on the image worker, not in the frame that first draws them.
-            let shared_image = req.size <= super::heap::SHARED_MAX && req.size >= super::heap::SHARED_MIN_IMAGE;
-            // An image the host writes (render's DR-81) is in host-visible memory whatever its
-            // size; none of that type: refused, and its picture takes the copy path.
+            let shared_image =
+                req.size <= super::heap::SHARED_MAX && req.size >= super::heap::SHARED_MIN_IMAGE;
             let host_written = usage.contains(vk::ImageUsageFlags::HOST_TRANSFER_EXT);
-            let visible = (host_written || (shared_image && shared.info.device_type == "INTEGRATED_GPU")).then(|| find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceMapped).ok()).flatten();
+            let visible = (host_written
+                || (shared_image && shared.info.device_type == "INTEGRATED_GPU"))
+                .then(|| {
+                    find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceMapped).ok()
+                })
+                .flatten();
             let (ty, mapped) = match visible {
                 Some(ty) => (ty, true),
-                None if host_written => return Err(GpuError::Missing("host-visible memory for an image the host writes".into())),
-                None => (find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?, false),
+                None if host_written => {
+                    return Err(GpuError::Missing(
+                        "host-visible memory for an image the host writes".into(),
+                    ));
+                }
+                None => (
+                    find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?,
+                    false,
+                ),
             };
-            let (backing, memory, offset, _) = Backing::bound(&shared, ty, true, mapped, owner, &req)?;
+            let (backing, memory, offset, _) =
+                Backing::bound(&shared, ty, true, mapped, owner, &req)?;
             // SAFETY: memory of an allowed type, free and large enough at `offset`, which is
             // aligned to `req.alignment`.
             if let Err(e) = unsafe { dev.bind_image_memory(handle, memory, offset) } {
@@ -267,7 +396,11 @@ impl Image {
             }
             let view_info = vk::ImageViewCreateInfo::default()
                 .image(handle)
-                .view_type(if array { vk::ImageViewType::TYPE_2D_ARRAY } else { vk::ImageViewType::TYPE_2D })
+                .view_type(if array {
+                    vk::ImageViewType::TYPE_2D_ARRAY
+                } else {
+                    vk::ImageViewType::TYPE_2D
+                })
                 .format(format)
                 .subresource_range(vk::ImageSubresourceRange {
                     aspect_mask: vk::ImageAspectFlags::COLOR,
@@ -280,14 +413,24 @@ impl Image {
             match unsafe { dev.create_image_view(&view_info, None) } {
                 Ok(view) => Ok((backing, view)),
                 Err(e) => {
-                    // No view exists; the image is destroyed by the outer error path.
                     shared.release(backing);
                     Err(GpuError::Vk(e, "vkCreateImageView"))
                 }
             }
         })();
         match result {
-            Ok((backing, view)) => Ok(Image { shared, handle, view, backing, width, height, layers, levels, format, counted: Counted::new(owner, req.size) }),
+            Ok((backing, view)) => Ok(Image {
+                shared,
+                handle,
+                view,
+                backing,
+                width,
+                height,
+                layers,
+                levels,
+                format,
+                counted: Counted::new(owner, req.size),
+            }),
             Err(e) => {
                 // SAFETY: the image was never used.
                 unsafe { dev.destroy_image(handle, None) };
@@ -316,13 +459,13 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        // An off-screen target may be among them (render's DR-58).
         self.shared.target_gone();
         // SAFETY: as for `Buffer`: owners retire images past the last frame that used them.
         unsafe {
             self.shared.device.destroy_image_view(self.view, None);
             self.shared.device.destroy_image(self.handle, None);
         }
-        self.shared.release(std::mem::replace(&mut self.backing, Backing::None));
+        self.shared
+            .release(std::mem::replace(&mut self.backing, Backing::None));
     }
 }

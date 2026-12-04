@@ -21,7 +21,10 @@
 use crate::host::Host;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
-use lince_scene::{Batch, BatchSink, Content, NewPlacement, Pid, Placement, PlacementValue, SceneOp, Summary, UndoGroup, WorldPos, ZAt};
+use lince_scene::{
+    Batch, BatchSink, Content, NewPlacement, Pid, Placement, PlacementValue, SceneOp, Summary,
+    UndoGroup, WorldPos, ZAt,
+};
 use lince_wire::{ItemId, WindowId};
 use std::collections::HashMap;
 
@@ -41,20 +44,36 @@ pub(crate) struct Saved {
 
 impl std::fmt::Debug for Saved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Saved").field("sink", &self.sink.is_some()).field("pushed", &self.pushed).finish_non_exhaustive()
+        f.debug_struct("Saved")
+            .field("sink", &self.sink.is_some())
+            .field("pushed", &self.pushed)
+            .finish_non_exhaustive()
     }
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-        Saved { sink: None, row_pids: Vec::new(), pid_rows: HashMap::new(), ws_pids: Vec::new(), next_group: (ms << 16).max(1), pushed: 0 }
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        Saved {
+            sink: None,
+            row_pids: Vec::new(),
+            pid_rows: HashMap::new(),
+            ws_pids: Vec::new(),
+            next_group: (ms << 16).max(1),
+            pushed: 0,
+        }
     }
 }
 
 impl Saved {
     pub fn pid(&self, row: Row) -> Option<Pid> {
-        self.row_pids.get(row as usize).copied().filter(|p| !p.is_nil())
+        self.row_pids
+            .get(row as usize)
+            .copied()
+            .filter(|p| !p.is_nil())
     }
 
     /// Row `row` shows the placement `pid` (NIL: none). One id names one row: a row that held
@@ -87,7 +106,10 @@ impl Saved {
     }
 
     pub(crate) fn ws_pid(&self, workspace: u8) -> Option<Pid> {
-        self.ws_pids.get(workspace as usize).copied().filter(|p| !p.is_nil())
+        self.ws_pids
+            .get(workspace as usize)
+            .copied()
+            .filter(|p| !p.is_nil())
     }
 
     /// The Stage's workspace with persistent id `pid`.
@@ -145,8 +167,9 @@ impl<H: Host> Stage<H> {
     pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
         if let Some(row) = self.item_row(item) {
             self.saved.set_pid(row, pid);
-            // A saved element is one a drawn Area of its workspace may make a body (DS-130).
-            self.shell.area_bodies.touch(self.shell.placements.workspace[row as usize]);
+            self.shell
+                .area_bodies
+                .touch(self.shell.placements.workspace[row as usize]);
         }
     }
 
@@ -184,29 +207,40 @@ impl<H: Host> Stage<H> {
         let mut ops = Vec::new();
         for &(row, resized) in rows {
             self.change_ops(row, resized, &mut ops);
-            // A called scratch item the user moved keeps that place as its own (DS-88).
             self.scratch_moved(row);
-            // A card that rests beside a point of its owner takes the side it was dropped on
-            // (DS-93).
             self.card_dropped(row);
         }
         self.save_action(ops);
-        // What the user dropped inside a drawn Area's reach is a body from now on, and what was
-        // dropped out of every reach is none (DS-130; one branch while no drawn Area is on).
         self.area_bodies_dropped(rows);
     }
 
     /// A change of groups as one user action (`05al` §7, DS-50): `add`, the new scene group, first;
     /// then each saved member's group; then the groups that ended (no placement refers to them by
     /// then). Unsaved members (derived cards, windows without an id) are the Stage's alone.
-    pub(crate) fn save_groups(&mut self, add: Option<Pid>, members: &[(Row, Option<Pid>)], ended: &[Pid]) {
+    pub(crate) fn save_groups(
+        &mut self,
+        add: Option<Pid>,
+        members: &[(Row, Option<Pid>)],
+        ended: &[Pid],
+    ) {
         let mut ops = Vec::new();
         if let Some(pid) = add {
-            ops.push(SceneOp::AddGroup { group: Box::new(lince_scene::Group { pid, parent: None, name: None, orientation: None }), settings: Vec::new() });
+            ops.push(SceneOp::AddGroup {
+                group: Box::new(lince_scene::Group {
+                    pid,
+                    parent: None,
+                    name: None,
+                    orientation: None,
+                }),
+                settings: Vec::new(),
+            });
         }
         for &(row, group) in members {
             if let Some(pid) = self.saved.pid(row) {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Group(group) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Group(group),
+                });
             }
         }
         for &g in ended {
@@ -214,8 +248,11 @@ impl<H: Host> Stage<H> {
                 ops.push(SceneOp::RemoveGroup(g));
             }
         }
-        // A group with no saved member was never saved: nothing to say about it.
-        if ops.iter().any(|op| matches!(op, SceneOp::SetPlacement { .. })) || ops.iter().any(|op| matches!(op, SceneOp::RemoveGroup(_))) {
+        if ops
+            .iter()
+            .any(|op| matches!(op, SceneOp::SetPlacement { .. }))
+            || ops.iter().any(|op| matches!(op, SceneOp::RemoveGroup(_)))
+        {
             self.save_action(ops);
         }
     }
@@ -268,25 +305,37 @@ impl<H: Host> Stage<H> {
 
     /// The scene operations of one placement's change, appended to `ops`.
     fn change_ops(&mut self, row: Row, resized: bool, ops: &mut Vec<SceneOp>) {
-        // Tiling never writes a member's own position or size (W3, L3; DS-85).
         if self.tiled_member(row) {
             return;
         }
-        if self.shell.placements.workspace.get(row as usize).is_some_and(|&w| self.is_screen_workspace(w)) {
-            // A pinned element: its pin keeps its anchor and takes the new place, and that pin is
-            // what is saved (J-23); its `pos` is left alone. A resize saves the natural size first.
+        if self
+            .shell
+            .placements
+            .workspace
+            .get(row as usize)
+            .is_some_and(|&w| self.is_screen_workspace(w))
+        {
             let before = self.row_pin(row);
             let pin = self.pinned_moved(row);
             let Some(pid) = self.saved.pid(row) else {
                 return;
             };
             if resized {
-                // A program window's size is the one asked of its program (DS-91).
                 let natural = self.wanted_size(row);
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Natural(natural),
+                });
             }
             if let Some(p) = pin.filter(|&p| Some(p) != before) {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pin(Some(lince_scene::Pin { anchor: p.anchor, offset: p.offset, scale: p.scale })) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Pin(Some(lince_scene::Pin {
+                        anchor: p.anchor,
+                        offset: p.offset,
+                        scale: p.scale,
+                    })),
+                });
             }
             return;
         }
@@ -294,23 +343,24 @@ impl<H: Host> Stage<H> {
         let Some(pose) = pl.resolved.get(row as usize) else {
             return;
         };
-        // A program window still resizing is saved as it will be: the box asked of its program
-        // (DS-91).
         let (centre, natural) = self.wanted_box(row);
         let pos = WorldPos::from_units([centre[0], centre[1], pose.pos[2]]);
         if let Some(pid) = self.saved.pid(row) {
             if resized {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Natural(natural),
+                });
             }
-            ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pos(pos) });
+            ops.push(SceneOp::SetPlacement {
+                pid,
+                value: PlacementValue::Pos(pos),
+            });
             return;
         }
-        // A derived card: from now on it stays where the user put it, saved as a member.
         let ContentRef::Native(item) = pl.content[row as usize] else {
             return;
         };
-        // A graph's cards are its layout's, and a card beside a point of its owner is never saved
-        // (TC46, DS-93).
         if self.is_graph_body(row) || self.is_anchored_card(row) {
             return;
         }
@@ -319,24 +369,53 @@ impl<H: Host> Stage<H> {
             return;
         };
         let workspace = pl.workspace[row as usize];
-        let (Some(owner), Some(ws)) = (self.item_row(card.owner).and_then(|r| self.saved.pid(r)), self.saved.ws_pid(workspace)) else {
+        let (Some(owner), Some(ws)) = (
+            self.item_row(card.owner).and_then(|r| self.saved.pid(r)),
+            self.saved.ws_pid(workspace),
+        ) else {
             return;
         };
         let pid = Pid::generate();
-        let mut placement = Placement::new(pid, ws, Content::Member { owner, key: card.key, record: "".into() }, pos, natural);
+        let mut placement = Placement::new(
+            pid,
+            ws,
+            Content::Member {
+                owner,
+                key: card.key,
+                record: "".into(),
+            },
+            pos,
+            natural,
+        );
         placement.orientation = orientation;
-        placement.summary = Summary { title: card.title, colour: scene_colour(card.colour), ..Summary::default() };
+        placement.summary = Summary {
+            title: card.title,
+            colour: scene_colour(card.colour),
+            ..Summary::default()
+        };
         let at = self.saved_below(row).map_or(ZAt::Bottom, ZAt::Above);
-        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement, at, area: None, settings: Vec::new() })));
+        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement,
+            at,
+            area: None,
+            settings: Vec::new(),
+        })));
         self.saved.set_pid(row, pid);
     }
 
     /// The nearest saved placement below `row` in its workspace's stacking order.
     fn saved_below(&self, row: Row) -> Option<Pid> {
         let pl = &self.shell.placements;
-        let ws = self.shell.workspaces.get(pl.workspace[row as usize] as usize)?;
+        let ws = self
+            .shell
+            .workspaces
+            .get(pl.workspace[row as usize] as usize)?;
         let rank = pl.z_rank[row as usize] as usize;
-        ws.z_list.get(..rank)?.iter().rev().find_map(|&r| self.saved.pid(r))
+        ws.z_list
+            .get(..rank)?
+            .iter()
+            .rev()
+            .find_map(|&r| self.saved.pid(r))
     }
 }
 
@@ -346,7 +425,10 @@ mod tests {
 
     #[test]
     fn colours_are_rewritten_from_the_wire_literal_to_the_scenes_order() {
-        assert_eq!(scene_colour(lince_wire::premul_rgba8(0x10, 0x20, 0x30, 0xFF)), 0x1020_30FF);
+        assert_eq!(
+            scene_colour(lince_wire::premul_rgba8(0x10, 0x20, 0x30, 0xFF)),
+            0x1020_30FF
+        );
     }
 
     #[test]
@@ -355,10 +437,8 @@ mod tests {
         let (a, b) = (Pid(7), Pid(8));
         s.set_pid(3, a);
         assert_eq!((s.row_of(a), s.pid(3)), (Some(3), Some(a)));
-        // The same id on another row: the first lets it go.
         s.set_pid(5, a);
         assert_eq!((s.row_of(a), s.pid(3), s.pid(5)), (Some(5), None, Some(a)));
-        // Another id on the row: the old one is forgotten.
         s.set_pid(5, b);
         assert_eq!((s.row_of(a), s.row_of(b)), (None, Some(5)));
         s.set_pid(5, Pid::NIL);

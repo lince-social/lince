@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: struct Edit, fn changes.
-// BeautifulRust (baseline lines):
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 5, 6,
-//   7, 11, 39.
 
 use std::{ops::Range, time::Duration};
 

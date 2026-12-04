@@ -436,7 +436,14 @@ impl std::fmt::Debug for ProteinControls {
 pub type SelectorChosen = dyn Fn(&mut World, &serde_json::Value);
 
 /// The call of [`ProteinSelector`]: `(world, near, name, query, label, chosen)`.
-pub type ForProteinSelector = dyn Fn(&mut World, Option<lince_content::vocab::ItemId>, &str, &serde_json::Value, &str, Rc<SelectorChosen>);
+pub type ForProteinSelector = dyn Fn(
+    &mut World,
+    Option<lince_content::vocab::ItemId>,
+    &str,
+    &serde_json::Value,
+    &str,
+    Rc<SelectorChosen>,
+);
 
 /// A Protein Castle named `name` opened on `query` (a Record Protein as JSON), with the control
 /// `label` under its form giving `chosen` the castle's compiled Record query (the old Access
@@ -509,7 +516,8 @@ pub struct SandText(pub Rc<ForItem>);
 /// The uid of the Record attached to an element or a window, tracked (`None`: none attached).
 pub type AttachedRecord = dyn Fn(&mut World, lince_content::vocab::Placed) -> Option<Arc<str>>;
 /// Attaches the Record a typed uid names to an element or a window; `Err` says why not.
-pub type AttachRecord = dyn Fn(&mut World, lince_content::vocab::Placed, &str) -> Result<(), Arc<str>>;
+pub type AttachRecord =
+    dyn Fn(&mut World, lince_content::vocab::Placed, &str) -> Result<(), Arc<str>>;
 /// A call about one element or window.
 pub type ForPlaced = dyn Fn(&mut World, lince_content::vocab::Placed);
 /// A part built for one element or window: `(world, parent, target)`.
@@ -546,10 +554,6 @@ impl std::fmt::Debug for DesktopSettings {
     }
 }
 
-// Restored after this file was truncated in the working tree on 28 November (claude's mistake):
-// the four blocks below are as they stood, uncommitted, before it. Other uncommitted keys that
-// stood here are for their owner to add again.
-
 /// An in-memory request to open a map. Private invitation text stays outside the saved scene.
 #[derive(Default, Clone)]
 pub struct MapTarget {
@@ -568,12 +572,13 @@ pub type InsertTranscript = Rc<dyn Fn(&mut World, &str) -> Result<(), Arc<str>>>
 pub type ForDictation = dyn Fn(&mut World, lince_content::vocab::ItemId, NodeIdx, InsertTranscript);
 pub struct Dictation(pub Rc<ForDictation>);
 
-
-pub struct EmbeddedResource(pub Rc<dyn Fn(&mut World,NodeIdx,&str)>);
+pub struct EmbeddedResource(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
 
 /// A pair of coarse public transport areas, valid until the supplied Unix time.
 pub struct PublicMap(pub Rc<dyn Fn(&mut World, [(f64, f64, u32); 2], i64)>);
-pub struct DrawingDescription(pub Rc<dyn Fn(&mut World, NodeIdx, NodeIdx, lince_content::bus::RecordId)>);
+pub struct DrawingDescription(
+    pub Rc<dyn Fn(&mut World, NodeIdx, NodeIdx, lince_content::bus::RecordId)>,
+);
 pub struct DrawingAsset(pub Rc<dyn Fn(&mut World, NodeIdx, &str, &str)>);
 pub struct OpenSimulation(pub Rc<dyn Fn(&mut World, String)>);
 pub struct SimulationDiscussion(pub Rc<dyn Fn(&mut World, String, String)>);
@@ -589,19 +594,24 @@ pub enum TransferSimulationRequest {
         loan: bool,
     },
     Balance(serde_json::Value),
-    Group { rows: Vec<serde_json::Value>, root: String, person: String },
+    Group {
+        rows: Vec<serde_json::Value>,
+        root: String,
+        person: String,
+    },
 }
 
 /// A conversation known to the Fiote even before its thread view is mounted.
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationTab {
-    pub thread:RecordId,
-    pub task:Option<RecordId>,
-    pub title:String,
-    pub working:bool,
+    pub thread: RecordId,
+    pub task: Option<RecordId>,
+    pub title: String,
+    pub working: bool,
 }
-pub type ThreadCatalog=Rc<dyn Fn(&mut World)->Vec<ConversationTab>>;
-pub type CatalogThreadSection=dyn Fn(&mut World,NodeIdx,RecordId,Option<RecordId>,ThreadSelected,ThreadCatalog);
+pub type ThreadCatalog = Rc<dyn Fn(&mut World) -> Vec<ConversationTab>>;
+pub type CatalogThreadSection =
+    dyn Fn(&mut World, NodeIdx, RecordId, Option<RecordId>, ThreadSelected, ThreadCatalog);
 pub struct ThreadsWithCatalog(pub Rc<CatalogThreadSection>);
 
 /// The capture controls in Edit mode and the sound cues attached to an Area.
@@ -616,7 +626,8 @@ pub struct RenderingPage(pub Rc<ForPage>);
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.
-pub type ForCreation = dyn Fn(&mut World, lince_content::vocab::ItemId, &str) -> Result<Vec<String>, Arc<str>>;
+pub type ForCreation =
+    dyn Fn(&mut World, lince_content::vocab::ItemId, &str) -> Result<Vec<String>, Arc<str>>;
 
 /// An Area's creation defaults for new Records (Elements' AR100–AR106), asked by Records' "Find
 /// or create a Record" before it sends its creation. The answer is the Assertions to add, each an
@@ -666,7 +677,12 @@ pub enum RoomFacts {
     /// "Desk" or "Computer"), at `local` from the Room's home in the Room's frame (x, y and
     /// height, in units), turned from the Room's home orientation by `turn` (degrees about x, y
     /// and the vertical).
-    Member { name: Arc<str>, role: Arc<str>, local: [f64; 3], turn: [f64; 3] },
+    Member {
+        name: Arc<str>,
+        role: Arc<str>,
+        local: [f64; 3],
+        turn: [f64; 3],
+    },
 }
 
 /// The anchors a Room makes in front of its home (the old "Add floor proxy", "Add wall proxy",
@@ -758,7 +774,10 @@ pub enum PlacementEdit {
     /// The picture granted as `source` (a picker's grant, never a path; `name` its file name)
     /// made the element's material's texture (the old "Import texture"): checked, kept in the
     /// asset store at most 1,024 px a side, then [`PlacementEdit::Texture`].
-    ImportTexture { source: Arc<str>, name: Arc<str> },
+    ImportTexture {
+        source: Arc<str>,
+        name: Arc<str>,
+    },
     /// The element's material shows asset texture `id` (32 hex digits), a material made when it
     /// has none.
     Texture(Arc<str>),
@@ -779,17 +798,25 @@ pub enum PlacementEdit {
     NextRoomRole,
     /// The element (and its group) at `local` from its Room's home, turned by `turn` degrees,
     /// in the Room's frame, as [`RoomFacts::Member`] has them (the old "Apply placement").
-    RoomLocal { local: [f64; 3], turn: [f64; 3] },
+    RoomLocal {
+        local: [f64; 3],
+        turn: [f64; 3],
+    },
     /// The element (and its group) at its Room's home (the old "Reset local placement").
     ResetLocal,
     /// The element leaves its Room (the old "Detach from room").
     DetachRoom,
     /// The element joins Room `room` where it stands (the old "Parent to").
-    JoinRoom { room: u128 },
+    JoinRoom {
+        room: u128,
+    },
     /// The element (and its group) stands on anchor `anchor` of Room `room`, turned as it is, and
     /// joins the Room (the old "Align with": 12 units off a floor or wall, 80 above a desk or
     /// computer).
-    AlignWith { room: u128, anchor: u128 },
+    AlignWith {
+        room: u128,
+        anchor: u128,
+    },
 }
 
 /// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by

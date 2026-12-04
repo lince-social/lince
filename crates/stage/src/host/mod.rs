@@ -23,7 +23,7 @@ pub mod null;
 pub mod seat;
 
 use crate::gpu::{PresentWait, TargetImage};
-use crate::measure::InputClass;
+use crate::input::InputClass;
 use crate::scene::damage::Region;
 use crate::time::Ns;
 use std::os::fd::BorrowedFd;
@@ -82,13 +82,23 @@ pub struct OutputDesc {
 pub enum CursorUpdate {
     #[default]
     Unchanged,
-    Move { x: f32, y: f32 },
+    Move {
+        x: f32,
+        y: f32,
+    },
     /// No cursor on this output: the pointer is on another, or a program hid it.
     Hide,
     /// A new image, shown with its hotspot at (`x`, `y`): premultiplied ARGB8888 rows of
     /// `width` pixels, `hotspot` in its own pixels. Carrying the position makes a change of shape
     /// and a move one commit.
-    Image { width: u32, height: u32, hotspot: [i32; 2], argb: std::sync::Arc<[u32]>, x: f32, y: f32 },
+    Image {
+        width: u32,
+        height: u32,
+        hotspot: [i32; 2],
+        argb: std::sync::Arc<[u32]>,
+        x: f32,
+        y: f32,
+    },
 }
 
 /// A constraint a host puts on its parent compositor's pointer while the window with the pointer
@@ -235,21 +245,38 @@ pub struct PresentInfo {
 pub enum HostEvent {
     /// The host took frame `serial` of `output` at its vblank `ts`: a page flip on a display
     /// plane, the host compositor's latch on a nested host. Drives the frame clock.
-    Flip { output: OutputId, serial: u64, ts: Ns },
+    Flip {
+        output: OutputId,
+        serial: u64,
+        ts: Ns,
+    },
     /// Frame `serial` reached the screen at `ts`. Only from hosts that say they report it. `seq`:
     /// the host's own vblank count of that presentation when it has one (the parent's
     /// `wp_presentation` sequence when nested, given only with its VSYNC flag); `None` lets the
     /// Stage count refreshes from the times (DR-34).
-    Presented { output: OutputId, serial: u64, ts: Ns, seq: Option<u64> },
+    Presented {
+        output: OutputId,
+        serial: u64,
+        ts: Ns,
+        seq: Option<u64>,
+    },
     /// Frame `serial` will never be shown (replaced before it was displayed, or the output is
     /// not visible).
     Discarded { output: OutputId, serial: u64 },
     /// A target image is available again for `output`.
     TargetReady { output: OutputId },
     /// The output changed size; its targets were recreated.
-    Resized { output: OutputId, width: u32, height: u32 },
+    Resized {
+        output: OutputId,
+        width: u32,
+        height: u32,
+    },
     /// Host-window input.
-    Input { class: InputClass, code: u32, t_dev: Ns },
+    Input {
+        class: InputClass,
+        code: u32,
+        t_dev: Ns,
+    },
     /// A key of the host's keyboard by evdev code (a nested host's parent compositor), for the
     /// Stage's xkb state.
     Key { code: u32, pressed: bool, t_dev: Ns },
@@ -263,7 +290,12 @@ pub enum HostEvent {
     /// The host keyboard left every output of this host: held keys count as released.
     KeyboardLeft,
     /// The host's pointer on `output` at device point `pos`.
-    Pointer { output: OutputId, pos: [f64; 2], kind: crate::stage::input::PointerCtl, t_dev: Ns },
+    Pointer {
+        output: OutputId,
+        pos: [f64; 2],
+        kind: crate::stage::input::PointerCtl,
+        t_dev: Ns,
+    },
     /// The host asks the session to end (window closed).
     Close,
     /// Whether an output can show frames now (P-1): unplugged, powered off, in a mode set or a
@@ -278,12 +310,28 @@ pub enum HostEvent {
     /// buttons itself.
     Session { active: bool },
     /// A touch point on `output` at device point `pos` (P-4).
-    Touch { output: OutputId, id: u32, phase: crate::input::programs::TouchPhase, pos: [f64; 2], t_dev: Ns },
+    Touch {
+        output: OutputId,
+        id: u32,
+        phase: crate::input::programs::TouchPhase,
+        pos: [f64; 2],
+        t_dev: Ns,
+    },
     /// The end of one set of touch events (`wl_touch.frame`).
     TouchFrame,
     /// A tablet tool (P-5): `proximity` and `tip` when they change, its point on `output` in
     /// device px, pressure 0–1, tilt in degrees, rotation in degrees.
-    Tablet { output: OutputId, tool: u64, proximity: Option<bool>, tip: Option<bool>, pos: [f64; 2], pressure: f32, tilt: [f32; 2], rotation: f32, t_dev: Ns },
+    Tablet {
+        output: OutputId,
+        tool: u64,
+        proximity: Option<bool>,
+        tip: Option<bool>,
+        pos: [f64; 2],
+        pressure: f32,
+        tilt: [f32; 2],
+        rotation: f32,
+        t_dev: Ns,
+    },
     /// The built-in panel's lid closed or opened (P-10).
     Lid { closed: bool },
 }
@@ -323,7 +371,13 @@ pub trait Host {
     /// moves, hides or changes shape while nothing else on the output changed, and no frame is
     /// composed. Returns whether the host took it; it then reports [`HostEvent::Flip`] (or
     /// `Discarded`) for `serial` like a frame's. Hosts without a cursor plane return `false`.
-    fn present_cursor(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_cursor(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         let _ = (o, serial, target_vblank, cursor);
         false
     }
@@ -355,7 +409,13 @@ pub trait Host {
     /// `target_vblank`: the primary plane shows the program's buffer (with the planned overlays and
     /// the cursor) and nothing was composed. Reports [`HostEvent::Flip`] (or `Discarded`) for
     /// `serial` like a frame's. `false` when it cannot now: the Stage composes the frame instead.
-    fn present_direct(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_direct(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         let _ = (o, serial, target_vblank, cursor);
         false
     }
@@ -365,7 +425,13 @@ pub trait Host {
     /// plane keeps what it shows, so a video frame on an overlay needs no composition. Reports
     /// [`HostEvent::Flip`] (or `Discarded`) for `serial` like a frame's. `false` when it cannot now:
     /// the Stage composes the frame instead.
-    fn present_overlays(&mut self, o: OutputId, serial: u64, target_vblank: Ns, cursor: CursorUpdate) -> bool {
+    fn present_overlays(
+        &mut self,
+        o: OutputId,
+        serial: u64,
+        target_vblank: Ns,
+        cursor: CursorUpdate,
+    ) -> bool {
         let _ = (o, serial, target_vblank, cursor);
         false
     }
@@ -483,9 +549,18 @@ pub trait Host {
     /// (`Stage::try_output_mode` and `Stage::try_arrangement`, which arm the deadline that puts
     /// the mode before back): no mode changes without that deadline. `Err` says why not; nothing
     /// changed.
-    fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
+    fn set_output_mode(
+        &mut self,
+        o: OutputId,
+        width: u32,
+        height: u32,
+        refresh_mhz: u32,
+    ) -> Result<(), String> {
         let _ = (o, width, height, refresh_mhz);
-        Err("This display host sets no display mode: the display's size is its parent desktop's.".into())
+        Err(
+            "This display host sets no display mode: the display's size is its parent desktop's."
+                .into(),
+        )
     }
 
     /// What output `o` shows beyond its description: whether it is on, its scale and place, adaptive

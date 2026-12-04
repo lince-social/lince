@@ -5,7 +5,10 @@
 //! [`Session`] is the seam: [`libseat::LibSeat`] is the real one (seatd or logind, whichever
 //! libseat finds); tests drive the host with a scripted one.
 
-#[allow(unsafe_code, reason = "libseat hands the caller ownership of each device fd; one block takes it, with its SAFETY argument")]
+#[allow(
+    unsafe_code,
+    reason = "libseat hands the caller ownership of each device fd; one block takes it, with its SAFETY argument"
+)]
 pub mod libseat;
 
 use std::io;

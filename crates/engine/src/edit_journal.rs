@@ -227,7 +227,10 @@ impl Engine {
     /// # Errors
     /// Fails when the directory or the file cannot be opened, or a journal is
     /// already open.
-    pub async fn open_edit_journal(self: &Arc<Self>, directory: &Path) -> Result<usize, EngineError> {
+    pub async fn open_edit_journal(
+        self: &Arc<Self>,
+        directory: &Path,
+    ) -> Result<usize, EngineError> {
         std::fs::create_dir_all(directory).map_err(io_error)?;
         let path = directory.join(FILE);
         let replay = read(&path).map_err(io_error)?;
@@ -343,7 +346,6 @@ fn write(
                 Err(_) => break,
             }
         }
-        // Everything already in the file has been applied: it is not needed.
         if size >= EMPTY_AFTER_BYTES
             && pending.load(Ordering::Acquire) == batch.len() as u64
             && file.set_len(0).is_ok()

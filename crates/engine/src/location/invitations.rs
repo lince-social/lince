@@ -1,13 +1,4 @@
 // non-lean-yet
-// Scope: struct Lease.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 67, 73.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 61, 78, 115.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 61, 78, 115.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 
@@ -129,7 +120,7 @@ impl Engine {
             view.remaining_millis
                 .map_or(remaining, |session| session.min(remaining)),
         );
-        view.expires_at_ms=view.expires_at_ms.map(|_|grant.expires_at_ms);
+        view.expires_at_ms = view.expires_at_ms.map(|_| grant.expires_at_ms);
         Ok(serde_json::to_value(view)?)
     }
 }

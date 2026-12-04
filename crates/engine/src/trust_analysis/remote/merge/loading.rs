@@ -1,12 +1,4 @@
 // non-lean-yet
-// Scope: impl Engine.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 17, 19, 27, 28,
-//   37.
-// - [Clippy probe: clippy::collapsible_if] this `if` statement can be collapsed. Sites 16.
-// - [Clippy probe: clippy::if_not_else] unnecessary boolean `not` operation. Sites 15.
-// - [Clippy probe: clippy::wildcard_imports] Use explicit imports while preserving framework and
-//   test conventions. Sites 1.
 
 use super::*;
 
@@ -17,17 +9,45 @@ impl Engine {
         actor: Option<&str>,
         originals: &mut Originals,
     ) -> Result<(), EngineError> {
-        let cached=self.local_custody_originals(&review.person,actor,None,nucleus::execution::now().timestamp(),MAX_BYTES.saturating_sub(originals.bytes)).await?;
-        originals.partial|=!cached.complete;
-        originals.local_complete&=cached.complete;
+        let cached = self
+            .local_custody_originals(
+                &review.person,
+                actor,
+                None,
+                nucleus::execution::now().timestamp(),
+                MAX_BYTES.saturating_sub(originals.bytes),
+            )
+            .await?;
+        originals.partial |= !cached.complete;
+        originals.local_complete &= cached.complete;
         for input in cached.items {
-            let readable=input.readable && self.remote_packet_access(review,actor,&input.artifact).await.is_ok();
+            let readable = input.readable
+                && self
+                    .remote_packet_access(review, actor, &input.artifact)
+                    .await
+                    .is_ok();
             if !readable {
-                if let Artifact::Receipt(document)=input.artifact.as_ref() {
-                    if let Some(bundle)=document.public_bundle() {originals.withheld_sources.insert((bundle.publication.scope.source.origin.clone(),bundle.publication.scope.source.occurrence.clone()));}
+                if let Artifact::Receipt(document) = input.artifact.as_ref() {
+                    if let Some(bundle) = document.public_bundle() {
+                        originals.withheld_sources.insert((
+                            bundle.publication.scope.source.origin.clone(),
+                            bundle.publication.scope.source.occurrence.clone(),
+                        ));
+                    }
                 }
-            } else {originals.custody_records.insert(input.record.clone());}
-            if !originals.push(input.artifact,readable.then_some(Provenance::Record {record:input.record,version:1}))? {originals.local_complete=false;return Ok(());}
+            } else {
+                originals.custody_records.insert(input.record.clone());
+            }
+            if !originals.push(
+                input.artifact,
+                readable.then_some(Provenance::Record {
+                    record: input.record,
+                    version: 1,
+                }),
+            )? {
+                originals.local_complete = false;
+                return Ok(());
+            }
         }
         let series = originals
             .items
@@ -60,7 +80,11 @@ impl Engine {
                 {
                     if owner == review.person {
                         originals.partial = true;
-                        originals.withheld_sources.insert((origin, CanonicalHash::parse(occurrence).map_err(|error| invalid(error.to_string()))?));
+                        originals.withheld_sources.insert((
+                            origin,
+                            CanonicalHash::parse(occurrence)
+                                .map_err(|error| invalid(error.to_string()))?,
+                        ));
                     }
                     continue;
                 }
@@ -77,7 +101,11 @@ impl Engine {
                 {
                     if owner == review.person {
                         originals.partial = true;
-                        originals.withheld_sources.insert((origin, CanonicalHash::parse(occurrence).map_err(|error| invalid(error.to_string()))?));
+                        originals.withheld_sources.insert((
+                            origin,
+                            CanonicalHash::parse(occurrence)
+                                .map_err(|error| invalid(error.to_string()))?,
+                        ));
                     }
                     continue;
                 }

@@ -64,7 +64,6 @@ impl Cadence {
         if self.land_on.is_some() {
             return Ok(self.derive(&recurrence, after, horizon).into_iter().next());
         }
-        // Without weekday landing, candidates are ordered by their base instants.
         let mut first = None;
         self.scan_window(&recurrence, after, horizon, |at| {
             first = Some(at.and_utc());

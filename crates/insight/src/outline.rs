@@ -18,15 +18,25 @@ pub const MAX_DEPTH: usize = 20;
 
 /// An address without its fragment.
 fn bare(value: &str) -> String {
-    value.split_once('#').map_or(value, |(address, _)| address).to_string()
+    value
+        .split_once('#')
+        .map_or(value, |(address, _)| address)
+        .to_string()
 }
 
 /// A document's name for a row or a link (SV22): its file name without ".lingua", with "-" and
 /// "_" read as spaces.
 pub fn link_label(uri: &str) -> String {
     let address = bare(uri);
-    let path = address.split_once('?').map_or(address.as_str(), |(path, _)| path).trim_end_matches('/');
-    let name = path.rsplit('/').next().filter(|name| !name.is_empty() && !name.ends_with(':')).unwrap_or(uri);
+    let path = address
+        .split_once('?')
+        .map_or(address.as_str(), |(path, _)| path)
+        .trim_end_matches('/');
+    let name = path
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty() && !name.ends_with(':'))
+        .unwrap_or(uri);
     name.trim_end_matches(".lingua").replace(['-', '_'], " ")
 }
 
@@ -94,7 +104,15 @@ pub enum Preview {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
     /// A document, a folder or a file (SV21–SV24, SV28).
-    Doc { key: Arc<str>, depth: u8, title: Arc<str>, children: bool, open: bool, preview: Preview, previewing: bool },
+    Doc {
+        key: Arc<str>,
+        depth: u8,
+        title: Arc<str>,
+        children: bool,
+        open: bool,
+        preview: Preview,
+        previewing: bool,
+    },
     /// "The source or location changed. …" above a Record (SV31).
     Notice,
     /// "{title} · {state}" (SV30).
@@ -114,7 +132,8 @@ pub enum Line {
     Resource { label: Arc<str>, resource: Arc<str> },
 }
 
-pub const REVIEW: &str = "The source or location changed. Review this reference before accepting the update.";
+pub const REVIEW: &str =
+    "The source or location changed. Review this reference before accepting the update.";
 
 /// How many Records the answer lists.
 pub fn records(data: &J) -> usize {
@@ -150,7 +169,18 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
         out.push(Line::Notice);
     }
     let title = record["title"].as_str().unwrap_or("Record");
-    out.push(Line::Title(format!("{title} · {}{}", state(record), if record["personal"] == true { " · personal" } else { "" }).into()));
+    out.push(Line::Title(
+        format!(
+            "{title} · {}{}",
+            state(record),
+            if record["personal"] == true {
+                " · personal"
+            } else {
+                ""
+            }
+        )
+        .into(),
+    ));
     if let Some(body) = record["body"].as_str().filter(|b| !b.is_empty()) {
         let mut text: String = body.chars().take(MAX_BODY).collect();
         if text.len() < body.len() {
@@ -161,11 +191,24 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
     for assertion in record["assertions"].as_array().into_iter().flatten() {
         let predicate = assertion["predicate"].as_str().unwrap_or("assertion");
         if let Some(uri) = assertion["uri"].as_str() {
-            out.push(Line::Link { label: format!("#{predicate} → {}", link_label(uri)).into(), uri: uri.into() });
+            out.push(Line::Link {
+                label: format!("#{predicate} → {}", link_label(uri)).into(),
+                uri: uri.into(),
+            });
             continue;
         }
-        let object = assertion["object"].as_str().and_then(|uid| titles.get(uid)).copied();
-        out.push(Line::Tag(object.map_or_else(|| format!("#{predicate}"), |object| format!("#{predicate} → {object}")).into()));
+        let object = assertion["object"]
+            .as_str()
+            .and_then(|uid| titles.get(uid))
+            .copied();
+        out.push(Line::Tag(
+            object
+                .map_or_else(
+                    || format!("#{predicate}"),
+                    |object| format!("#{predicate} → {object}"),
+                )
+                .into(),
+        ));
     }
     if matches!(record["state"].as_str(), Some("reuse" | "update_available"))
         && let Some(uid) = record["uid"].as_str()
@@ -174,12 +217,18 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
     }
     let resource = &record["resource"];
     if let Some(uri) = resource["uri"].as_str().filter(|uri| !uri.is_empty()) {
-        let name = resource["title"].as_str().filter(|t| !t.is_empty()).map_or_else(|| link_label(uri), str::to_owned);
+        let name = resource["title"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+            .map_or_else(|| link_label(uri), str::to_owned);
         let label = match resource["media_type"].as_str().filter(|t| !t.is_empty()) {
             Some(media_type) => format!("{name} · {media_type}"),
             None => name,
         };
-        out.push(Line::Resource { label: label.into(), resource: resource.to_string().into() });
+        out.push(Line::Resource {
+            label: label.into(),
+            resource: resource.to_string().into(),
+        });
     }
 }
 
@@ -188,8 +237,17 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
 /// open, the documents the entry does not reach as more top-level rows (SV26).
 pub fn lines(data: &J, state: &State) -> Vec<Line> {
     let files = !data["records"].is_array();
-    let tree = if files { tree::Tree::files(data) } else { tree::Tree::records(data) };
-    let tree::Tree { nodes, roots, titles, content } = tree;
+    let tree = if files {
+        tree::Tree::files(data)
+    } else {
+        tree::Tree::records(data)
+    };
+    let tree::Tree {
+        nodes,
+        roots,
+        titles,
+        content,
+    } = tree;
     let mut pending: Vec<(String, usize)> = Vec::new();
     if state.all {
         let mut reachable = BTreeSet::new();
@@ -201,7 +259,14 @@ pub fn lines(data: &J, state: &State) -> Vec<Line> {
                 discover.extend(branch.children.iter().cloned());
             }
         }
-        pending.extend(nodes.keys().rev().filter(|key| !reachable.contains(*key)).cloned().map(|key| (key, 0)));
+        pending.extend(
+            nodes
+                .keys()
+                .rev()
+                .filter(|key| !reachable.contains(*key))
+                .cloned()
+                .map(|key| (key, 0)),
+        );
     }
     pending.extend(roots.into_iter().rev().map(|key| (key, 0)));
     let mut visited = BTreeSet::new();
@@ -210,12 +275,23 @@ pub fn lines(data: &J, state: &State) -> Vec<Line> {
         if !visited.insert(key.clone()) {
             continue;
         }
-        let Some(branch) = nodes.get(&key) else { continue };
-        let children: Vec<&String> = branch.children.iter().filter(|child| nodes.contains_key(*child) && !visited.contains(*child)).collect();
+        let Some(branch) = nodes.get(&key) else {
+            continue;
+        };
+        let children: Vec<&String> = branch
+            .children
+            .iter()
+            .filter(|child| nodes.contains_key(*child) && !visited.contains(*child))
+            .collect();
         let open = state.open(&key);
         let has_children = !children.is_empty();
         if open {
-            pending.extend(children.into_iter().rev().map(|child| (child.clone(), depth + 1)));
+            pending.extend(
+                children
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child.clone(), depth + 1)),
+            );
         }
         let preview = match (&content, branch.members.is_empty()) {
             (_, true) => Preview::None,
@@ -223,14 +299,30 @@ pub fn lines(data: &J, state: &State) -> Vec<Line> {
             (tree::Content::Files(_), false) => Preview::File,
         };
         let previewing = preview == Preview::Records && state.previewing.contains(&key);
-        // A file's row is keyed by the file's own address: "👁" opens that (SV29).
         let address = match &content {
-            tree::Content::Files(files) => branch.members.first().and_then(|&index| files.get(index)).copied().unwrap_or(key.as_str()),
+            tree::Content::Files(files) => branch
+                .members
+                .first()
+                .and_then(|&index| files.get(index))
+                .copied()
+                .unwrap_or(key.as_str()),
             tree::Content::Records(_) => key.as_str(),
         };
-        out.push(Line::Doc { key: address.into(), depth: depth.min(MAX_DEPTH) as u8, title: branch.title.as_str().into(), children: has_children, open, preview, previewing });
+        out.push(Line::Doc {
+            key: address.into(),
+            depth: depth.min(MAX_DEPTH) as u8,
+            title: branch.title.as_str().into(),
+            children: has_children,
+            open,
+            preview,
+            previewing,
+        });
         if previewing && let tree::Content::Records(records) = &content {
-            for record in branch.members.iter().filter_map(|&index| records.get(index)) {
+            for record in branch
+                .members
+                .iter()
+                .filter_map(|&index| records.get(index))
+            {
                 record_lines(record, &titles, &mut out);
             }
         }
@@ -259,7 +351,16 @@ mod tests {
     }
 
     fn docs(lines: &[Line]) -> Vec<&str> {
-        lines.iter().filter_map(|l| if let Line::Doc { title, .. } = l { Some(&**title) } else { None }).collect()
+        lines
+            .iter()
+            .filter_map(|l| {
+                if let Line::Doc { title, .. } = l {
+                    Some(&**title)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     #[test]
@@ -268,11 +369,23 @@ mod tests {
         let mut state = State::default();
         assert_eq!(docs(&lines(&data, &state)), ["Root"], "SV25");
         state.toggle("file:///trails/root.lingua");
-        assert_eq!(docs(&lines(&data, &state)), ["Root", "Child"], "SV23: the cycle shows once");
+        assert_eq!(
+            docs(&lines(&data, &state)),
+            ["Root", "Child"],
+            "SV23: the cycle shows once"
+        );
         state.set_all(true);
-        assert_eq!(docs(&lines(&data, &state)), ["Root", "Child", "apart"], "SV26: what the entry does not reach follows");
+        assert_eq!(
+            docs(&lines(&data, &state)),
+            ["Root", "Child", "apart"],
+            "SV26: what the entry does not reach follows"
+        );
         state.toggle("file:///trails/root.lingua");
-        assert_eq!(docs(&lines(&data, &state)), ["Root", "apart"], "SV26: a toggle closes only that row (Child is under it)");
+        assert_eq!(
+            docs(&lines(&data, &state)),
+            ["Root", "apart"],
+            "SV26: a toggle closes only that row (Child is under it)"
+        );
         state.set_all(false);
         assert_eq!(docs(&lines(&data, &state)), ["Root"]);
     }
@@ -283,10 +396,20 @@ mod tests {
         let mut state = State::default();
         state.preview("file:///trails/root.lingua");
         let l = lines(&data, &state);
-        assert_eq!(l[1], Line::Title("Root · Saved source snapshot".into()), "SV30");
+        assert_eq!(
+            l[1],
+            Line::Title("Root · Saved source snapshot".into()),
+            "SV30"
+        );
         assert_eq!(l[2], Line::Body("Hello".into()));
         assert_eq!(l[3], Line::Tag("#about → Child".into()), "SV33");
-        assert_eq!(l[4], Line::Link { label: "#see → other notes".into(), uri: "file:///trails/other-notes.lingua".into() });
+        assert_eq!(
+            l[4],
+            Line::Link {
+                label: "#see → other notes".into(),
+                uri: "file:///trails/other-notes.lingua".into()
+            }
+        );
         state.toggle("file:///trails/root.lingua");
         state.preview("file:///trails/child.lingua");
         let l = lines(&data, &state);
@@ -303,7 +426,10 @@ mod tests {
         let mut state = State::default();
         state.preview("file:///t/a.lingua");
         let l = lines(&data, &state);
-        assert!(matches!(l.last(), Some(Line::Resource { label, resource }) if &**label == "Talk · video/mp4" && resource.contains("talk.mp4")), "SV35");
+        assert!(
+            matches!(l.last(), Some(Line::Resource { label, resource }) if &**label == "Talk · video/mp4" && resource.contains("talk.mp4")),
+            "SV35"
+        );
     }
 
     #[test]
@@ -313,7 +439,17 @@ mod tests {
         state.set_all(true);
         let l = lines(&data, &state);
         assert!(l.iter().any(|l| matches!(l, Line::Doc { title, preview: Preview::File, .. } if &**title == "b c")), "SV28, SV29");
-        assert!(matches!(&l[0], Line::Doc { preview: Preview::None, children: true, .. }));
-        assert_eq!(link_label("https://example.invalid/first-document.lingua#part"), "first document");
+        assert!(matches!(
+            &l[0],
+            Line::Doc {
+                preview: Preview::None,
+                children: true,
+                ..
+            }
+        ));
+        assert_eq!(
+            link_label("https://example.invalid/first-document.lingua#part"),
+            "first document"
+        );
     }
 }

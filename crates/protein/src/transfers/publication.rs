@@ -42,7 +42,6 @@ async fn attach_writing_cell(
     if !own_viewer {
         return Ok(());
     }
-    // Resolve the local Cell in the same read phase as the Transfer's current writer.
     let Some(cell) = cells::local(&store.pool).await? else {
         return Ok(());
     };

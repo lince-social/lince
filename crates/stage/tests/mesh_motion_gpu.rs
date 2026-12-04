@@ -5,8 +5,7 @@
 //!
 //! The gate is opened for the process (`LINCE_UNVALIDATED_GPU=1`) before anything reads it. Needs
 //! a Vulkan device; without one each test reports that and passes. Lavapipe with validation and
-//! GPU-assisted validation first (`scripts/lavapipe.sh test`), then the GPU under the hang
-//! watcher, one test at a time.
+//! GPU-assisted validation first, then the GPU, one test at a time.
 
 use lince_scene::{Lighting, Pid};
 use lince_stage::host::headless::{HeadlessHost, HeadlessOutput};
@@ -16,7 +15,10 @@ use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::appearance::AppearanceSettings;
 use lince_stage::stage::{Stage, StageConfig};
 use lince_wire::gpu::{ArenaRange, NONE, chunk_flags, slots};
-use lince_wire::{ChunkPatch, ContentEnds, ContentGrants, ItemId, ItemUpdate, PropPatch, Rect, ShellRequest, StyleId, Txn};
+use lince_wire::{
+    ChunkPatch, ContentEnds, ContentGrants, ItemId, ItemUpdate, PropPatch, Rect, ShellRequest,
+    StyleId, Txn,
+};
 use lince_world::camera::Camera;
 use lince_world::effect::mesh::gpu::{Target, recipe};
 use lince_world::effect::mesh::{Inputs, Recipe, Shape, build};
@@ -32,9 +34,18 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const BLUE: [u8; 3] = [32, 64, 200];
 
 const PRELUDE: &[(&str, &str)] = &[
-    ("struct ShaderInputs", "struct ShaderInputs { size: vec2<f32>, time: f32, delta: f32, mouse: vec4<f32>, quantity: f32, quantity_present: u32, task_state: u32, effect_strength: f32, motion_allowed: u32, progress: f32, progress_present: u32, padding: u32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32> };"),
-    ("struct MeshVertex", "struct MeshVertex { position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };"),
-    ("struct MeshPoint", "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };"),
+    (
+        "struct ShaderInputs",
+        "struct ShaderInputs { size: vec2<f32>, time: f32, delta: f32, mouse: vec4<f32>, quantity: f32, quantity_present: u32, task_state: u32, effect_strength: f32, motion_allowed: u32, progress: f32, progress_present: u32, padding: u32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32> };",
+    ),
+    (
+        "struct MeshVertex",
+        "struct MeshVertex { position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
+    ),
+    (
+        "struct MeshPoint",
+        "struct MeshPoint { local_position: vec3<f32>, world_position: vec3<f32>, normal: vec3<f32>, uv: vec2<f32> };",
+    ),
 ];
 /// The Showoff Square's deformation and colour (`driver/showoff.rs`): bands that move with the time.
 const DEFORM: &str = "fn deform_vertex(vertex: MeshVertex, inputs: ShaderInputs) -> MeshVertex { let amount = clamp(inputs.quantity * f32(inputs.quantity_present) * 0.02, -0.2, 0.2); let wave = 0.04 * sin(vertex.position.y * 12.0 + inputs.time * 2.0) * f32(inputs.motion_allowed); return MeshVertex(vertex.position + vertex.normal * (amount + wave), vertex.normal, vertex.uv); }";
@@ -48,7 +59,13 @@ fn gate() {
 }
 
 fn sphere() -> Recipe<'static> {
-    Recipe { shape: Shape::Sphere, generate: None, deform: Some((DEFORM, 0.24)), shade: Some(SHADE), prelude: PRELUDE }
+    Recipe {
+        shape: Shape::Sphere,
+        generate: None,
+        deform: Some((DEFORM, 0.24)),
+        shade: Some(SHADE),
+        prelude: PRELUDE,
+    }
 }
 
 fn px(img: &[u8], x: u32, y: u32) -> [u8; 3] {
@@ -61,7 +78,12 @@ fn near(a: [u8; 3], b: [u8; 3], tol: u8) -> bool {
 }
 
 fn differing(a: &[u8], b: &[u8]) -> usize {
-    a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0).filter(|(x, y)| x.iter().zip(y.iter()).any(|(p, q)| p.abs_diff(*q) > 8)).count()
+    a.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<4>().0)
+        .filter(|(x, y)| x.iter().zip(y.iter()).any(|(p, q)| p.abs_diff(*q) > 8))
+        .count()
 }
 
 fn dump(name: &str, img: &[u8]) {
@@ -69,7 +91,11 @@ fn dump(name: &str, img: &[u8]) {
     for px in img.as_chunks::<4>().0 {
         ppm.extend_from_slice(&[px[2], px[1], px[0]]);
     }
-    let _ = std::fs::write(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("mesh_motion_gpu_{name}.ppm")), ppm);
+    let _ = std::fs::write(
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("mesh_motion_gpu_{name}.ppm")),
+        ppm,
+    );
 }
 
 struct Content {
@@ -81,13 +107,32 @@ struct Content {
 
 impl Content {
     fn chunk(&mut self, item: ItemId, prims: &[Prim], size: [f32; 2], flags: u32) -> ItemUpdate {
-        self.grants.block.write(self.next, prims).expect("room in the block");
-        let range = ArenaRange { block: self.grants.block_index, first: self.next, count: prims.len() as u32 };
+        self.grants
+            .block
+            .write(self.next, prims)
+            .expect("room in the block");
+        let range = ArenaRange {
+            block: self.grants.block_index,
+            first: self.next,
+            count: prims.len() as u32,
+        };
         self.next += prims.len() as u32;
         ItemUpdate {
             item,
-            chunks: vec![ChunkPatch::Insert { at: 0, range, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), flags, glyph_uses: None }],
-            props: vec![PropPatch::Add { slot: slots::INNER, parent: NONE, xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], flags: 0, opacity: 1.0 }],
+            chunks: vec![ChunkPatch::Insert {
+                at: 0,
+                range,
+                bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]),
+                flags,
+                glyph_uses: None,
+            }],
+            props: vec![PropPatch::Add {
+                slot: slots::INNER,
+                parent: NONE,
+                xf: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                flags: 0,
+                opacity: 1.0,
+            }],
             size_serial: 1,
             ..Default::default()
         }
@@ -95,18 +140,45 @@ impl Content {
 
     fn push(&mut self, items: Vec<ItemUpdate>, shell: Vec<ShellRequest>) {
         self.turn += 1;
-        self.ends.txn_tx.send(Box::new(Txn { turn: self.turn, items, shell, ..Default::default() }));
+        self.ends.txn_tx.send(Box::new(Txn {
+            turn: self.turn,
+            items,
+            shell,
+            ..Default::default()
+        }));
         self.ends.txn_tx.flush();
     }
 }
 
-fn start<R: Send + 'static>(names: &[&str], setup: impl FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static) -> Option<(DeviceStage, Content, R)> {
+fn start<R: Send + 'static>(
+    names: &[&str],
+    setup: impl FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
+) -> Option<(DeviceStage, Content, R)> {
     gate();
     let (stage_ends, ends, dynamics) = lince_wire::channels().unwrap();
     std::mem::forget(dynamics);
-    let outputs = names.iter().map(|n| HeadlessOutput { name: (*n).into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }).collect();
+    let outputs = names
+        .iter()
+        .map(|n| HeadlessOutput {
+            name: (*n).into(),
+            width: W,
+            height: H,
+            period_ns: 16_666_667,
+            scale: 1.0,
+            phase_offset_ns: 0,
+        })
+        .collect();
     match spawn_headless(outputs, StageConfig::default(), stage_ends, setup) {
-        Ok((stage, grants, r)) => Some((stage, Content { ends, grants, next: 0, turn: 0 }, r)),
+        Ok((stage, grants, r)) => Some((
+            stage,
+            Content {
+                ends,
+                grants,
+                next: 0,
+                turn: 0,
+            },
+            r,
+        )),
         Err(e) if e.contains("Vulkan") => {
             eprintln!("skipped: no suitable Vulkan device ({e})");
             None
@@ -125,8 +197,19 @@ fn stop(stage: DeviceStage) {
 fn picture(size: [f32; 2]) -> String {
     let d = 5.0 * 0.74 / (1.4f32 * 1.4 + 0.81 + 1.7 * 1.7).sqrt();
     let fy = 1.0 / (std::f32::consts::PI / 8.0).tan();
-    let inputs = Inputs { size, motion: true, ..Inputs::default() };
-    recipe(&sphere(), &inputs, Target::Picture { eye: [1.4 * d, 0.9 * d, 1.7 * d], focal: [fy * size[1] / size[0], fy] })
+    let inputs = Inputs {
+        size,
+        motion: true,
+        ..Inputs::default()
+    };
+    recipe(
+        &sphere(),
+        &inputs,
+        Target::Picture {
+            eye: [1.4 * d, 0.9 * d, 1.7 * d],
+            focal: [fy * size[1] / size[0], fy],
+        },
+    )
 }
 
 /// A moving mesh's picture in one of Content's image slots: drawn over the placeholder where the
@@ -138,41 +221,92 @@ fn a_moving_mesh_picture_shows_in_its_slot_and_moves() {
         let ws = s.add_workspace();
         let view = s.add_view(0, ws);
         s.set_camera(view, [0.0, 0.0], 1.0);
-        s.set_appearance(AppearanceSettings { shadow_radius: 0.0, ..AppearanceSettings::default() }).unwrap();
-        s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 60.0, 0.0], 0xFF20_2020, Authority::Authored).unwrap()
+        s.set_appearance(AppearanceSettings {
+            shadow_radius: 0.0,
+            ..AppearanceSettings::default()
+        })
+        .unwrap();
+        s.add_item(
+            ws,
+            Pose::flat(0.0, 0.0),
+            [100.0, 60.0, 0.0],
+            0xFF20_2020,
+            Authority::Authored,
+        )
+        .unwrap()
     }) else {
         return;
     };
     let slot = slots::SURFACE + 3;
     let blue = premul_rgba8(BLUE[0], BLUE[1], BLUE[2], 255);
-    let prims = [Prim::rect(Kind::Rect, [0.0, 0.0, 200.0, 120.0], blue, 0, StyleId(0), slots::INNER, 0), Prim::surface(Kind::Image, [40.0, 20.0, 120.0, 80.0], slot, 0xFFFF_FFFF, 0, slots::INNER, 0)];
+    let prims = [
+        Prim::rect(
+            Kind::Rect,
+            [0.0, 0.0, 200.0, 120.0],
+            blue,
+            0,
+            StyleId(0),
+            slots::INNER,
+            0,
+        ),
+        Prim::surface(
+            Kind::Image,
+            [40.0, 20.0, 120.0, 80.0],
+            slot,
+            0xFFFF_FFFF,
+            0,
+            slots::INNER,
+            0,
+        ),
+    ];
     let upd = content.chunk(item, &prims, [200.0, 120.0], chunk_flags::HAS_IMAGE);
-    let preview = ShellRequest::EffectPreview { slot, item, source: picture([120.0, 80.0]).into(), steps: 0, size: [120.0, 80.0], frozen: false, report: None };
+    let preview = ShellRequest::EffectPreview {
+        slot,
+        item,
+        source: picture([120.0, 80.0]).into(),
+        steps: 0,
+        size: [120.0, 80.0],
+        frozen: false,
+        report: None,
+    };
     content.push(vec![upd], vec![preview]);
-    // The slot's middle (the item's box from (-100, -60) on the canvas: the slot's middle at the
-    // output's middle) turns from the placeholder to the mesh.
     let (cx, cy) = (W / 2, H / 2);
     let deadline = Instant::now() + PATIENCE;
     let first = loop {
         std::thread::sleep(Duration::from_millis(100));
-        let img = stage.snapshot(0).expect("the headless host reads its image back");
+        let img = stage
+            .snapshot(0)
+            .expect("the headless host reads its image back");
         if !near(px(&img, cx, cy), BLUE, 3) || Instant::now() > deadline {
             break img;
         }
     };
     dump("picture_a", &first);
     let centre = px(&first, cx, cy);
-    assert!(!near(centre, BLUE, 3) && centre[2] > 100, "the mesh in the slot: {centre:?}");
-    // Around the mesh, inside the slot: the placeholder (the picture is clear there).
-    assert!(near(px(&first, cx - 55, cy), BLUE, 3), "clear beside the mesh: {:?}", px(&first, cx - 55, cy));
+    assert!(
+        !near(centre, BLUE, 3) && centre[2] > 100,
+        "the mesh in the slot: {centre:?}"
+    );
+    assert!(
+        near(px(&first, cx - 55, cy), BLUE, 3),
+        "clear beside the mesh: {:?}",
+        px(&first, cx - 55, cy)
+    );
     std::thread::sleep(Duration::from_millis(500));
     let second = stage.snapshot(0).expect("read back");
     dump("picture_b", &second);
     let moved = differing(&first, &second);
-    assert!(moved > 50, "the picture moves with the time: {moved} pixels differ");
-    // Nothing outside the slot changed.
+    assert!(
+        moved > 50,
+        "the picture moves with the time: {moved} pixels differ"
+    );
     let outside = [(cx - 90, cy), (cx + 90, cy - 50), (cx, cy + 55)];
-    assert!(outside.iter().all(|&(x, y)| px(&first, x, y) == px(&second, x, y)), "outside the slot");
+    assert!(
+        outside
+            .iter()
+            .all(|&(x, y)| px(&first, x, y) == px(&second, x, y)),
+        "outside the slot"
+    );
     content.push(vec![], vec![ShellRequest::DropImage { slot }]);
     std::thread::sleep(Duration::from_millis(200));
     stop(stage);
@@ -186,10 +320,27 @@ fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
     let dir = std::env::temp_dir().join(format!("lince-mesh-motion-gpu-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let Some((mut stage, _content, (taken, worlds, stats))) = start(&["seen", "away"], move |s| {
-        // Low, from the side: the body below the card's face is in view.
-        let towards = Camera::from_yaw_pitch(DVec3::new(0.0, -300.0, 30.0), std::f32::consts::PI, -0.05, 1.0, 0.5, W as f32 / H as f32);
-        let away = Camera::from_yaw_pitch(DVec3::new(0.0, -300.0, 30.0), 0.0, -0.05, 1.0, 0.5, W as f32 / H as f32);
-        let inputs = Inputs { size: [120.0, 80.0], motion: true, ..Inputs::default() };
+        let towards = Camera::from_yaw_pitch(
+            DVec3::new(0.0, -300.0, 30.0),
+            std::f32::consts::PI,
+            -0.05,
+            1.0,
+            0.5,
+            W as f32 / H as f32,
+        );
+        let away = Camera::from_yaw_pitch(
+            DVec3::new(0.0, -300.0, 30.0),
+            0.0,
+            -0.05,
+            1.0,
+            0.5,
+            W as f32 / H as f32,
+        );
+        let inputs = Inputs {
+            size: [120.0, 80.0],
+            motion: true,
+            ..Inputs::default()
+        };
         let mut g = build(&sphere(), &inputs).expect("the sphere builds");
         g.motion = Some(Arc::from(recipe(&sphere(), &inputs, Target::Body)));
         let mut taken = true;
@@ -197,9 +348,27 @@ fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
         for (output, camera) in [(0usize, towards), (1, away)] {
             let ws = s.add_workspace();
             let view = s.add_view(output, ws);
-            let card = s.add_item(ws, Pose { pos: [0.0, 0.0, 40.0], rot: [0.0, 0.0, 0.0, 1.0], scale: 1.0 }, [120.0, 80.0, 40.0], 0xFFC0_4020, Authority::Authored).unwrap();
+            let card = s
+                .add_item(
+                    ws,
+                    Pose {
+                        pos: [0.0, 0.0, 40.0],
+                        rot: [0.0, 0.0, 0.0, 1.0],
+                        scale: 1.0,
+                    },
+                    [120.0, 80.0, 40.0],
+                    0xFFC0_4020,
+                    Authority::Authored,
+                )
+                .unwrap();
             s.set_item_pid(card, Pid(1));
-            let records = WorkspaceRecords { lighting: Lighting::default(), materials: vec![], records: vec![], slab_materials: vec![], assets: dir.clone() };
+            let records = WorkspaceRecords {
+                lighting: Lighting::default(),
+                materials: vec![],
+                records: vec![],
+                slab_materials: vec![],
+                assets: dir.clone(),
+            };
             let world = s.world_install(ws, records);
             s.set_spatial(view, world, camera);
             taken &= s.set_effect_mesh(ws, Pid(1), Some(&g));
@@ -210,9 +379,16 @@ fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
         return;
     };
     assert!(taken, "both meshes are taken");
-    assert!(stage.wait_until(PATIENCE, |_| stats.ready.load(Ordering::Relaxed) >= 2 || stats.failed.load(Ordering::Relaxed) > 0), "the bodies' pipelines");
+    assert!(
+        stage.wait_until(PATIENCE, |_| stats.ready.load(Ordering::Relaxed) >= 2
+            || stats.failed.load(Ordering::Relaxed) > 0),
+        "the bodies' pipelines"
+    );
     assert_eq!(stats.failed.load(Ordering::Relaxed), 0, "no recipe failed");
-    assert!(stage.wait_until(PATIENCE, |_| stats.frames.load(Ordering::Relaxed) >= 3), "frames draw the seen body again");
+    assert!(
+        stage.wait_until(PATIENCE, |_| stats.frames.load(Ordering::Relaxed) >= 3),
+        "frames draw the seen body again"
+    );
     let first = stage.snapshot(0).expect("read back");
     dump("body_a", &first);
     let frames = stats.frames.load(Ordering::Relaxed);
@@ -220,14 +396,24 @@ fn a_moving_body_is_drawn_again_only_where_it_is_seen() {
     let second = stage.snapshot(0).expect("read back");
     dump("body_b", &second);
     let later = stats.frames.load(Ordering::Relaxed);
-    // A moving mesh's rate (`moving_rate`: 10 a second at 1 device px per logical px), not every
-    // vblank: about 5 in half a second.
-    assert!((frames + 2..=frames + 10).contains(&later), "about ten frames a second draw it again: {frames} then {later}");
-    // Drawn at 10 a second, the two pictures may be 0.4 s apart in the body's time, not 0.5:
-    // a still body differs by none.
+    assert!(
+        (frames + 2..=frames + 10).contains(&later),
+        "about ten frames a second draw it again: {frames} then {later}"
+    );
     let moved = differing(&first, &second);
-    assert!(moved > 30, "the body moves with the time: {moved} pixels differ");
-    assert_eq!(stats.worlds.load(Ordering::Relaxed), 1 << worlds[0].min(63), "only the seen world's body is drawn again (worlds {worlds:?})");
-    assert_eq!(stats.drawn.load(Ordering::Relaxed), stats.frames.load(Ordering::Relaxed), "one body a frame");
+    assert!(
+        moved > 30,
+        "the body moves with the time: {moved} pixels differ"
+    );
+    assert_eq!(
+        stats.worlds.load(Ordering::Relaxed),
+        1 << worlds[0].min(63),
+        "only the seen world's body is drawn again (worlds {worlds:?})"
+    );
+    assert_eq!(
+        stats.drawn.load(Ordering::Relaxed),
+        stats.frames.load(Ordering::Relaxed),
+        "one body a frame"
+    );
     stop(stage);
 }

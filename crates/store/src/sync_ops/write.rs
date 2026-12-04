@@ -325,7 +325,6 @@ fn with_assertion_versions(
     let mut fields =
         match from_str(payload).map_err(|error| StoreError::Protocol(error.to_string()))? {
             Value::Object(fields) => fields,
-            // Earlier writers accept JSON null and add the revision fields.
             Value::Null => Map::new(),
             _ => {
                 return Err(StoreError::Protocol(

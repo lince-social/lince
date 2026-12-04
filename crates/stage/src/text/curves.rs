@@ -56,10 +56,13 @@ impl QuadPen {
     }
 
     fn cubic(&mut self, p0: [f32; 2], c1: [f32; 2], c2: [f32; 2], p3: [f32; 2], depth: u32) {
-        // A cubic whose two control points nearly coincide with one quadratic control point is
-        // drawn as that quadratic; otherwise split at t = ½ (de Casteljau) and try again.
-        let q = [(3.0 * (c1[0] + c2[0]) - p0[0] - p3[0]) * 0.25, (3.0 * (c1[1] + c2[1]) - p0[1] - p3[1]) * 0.25];
-        let err = ((p3[0] - 3.0 * c2[0] + 3.0 * c1[0] - p0[0]).powi(2) + (p3[1] - 3.0 * c2[1] + 3.0 * c1[1] - p0[1]).powi(2)).sqrt();
+        let q = [
+            (3.0 * (c1[0] + c2[0]) - p0[0] - p3[0]) * 0.25,
+            (3.0 * (c1[1] + c2[1]) - p0[1] - p3[1]) * 0.25,
+        ];
+        let err = ((p3[0] - 3.0 * c2[0] + 3.0 * c1[0] - p0[0]).powi(2)
+            + (p3[1] - 3.0 * c2[1] + 3.0 * c1[1] - p0[1]).powi(2))
+        .sqrt();
         if depth >= 4 || err < 2.0 {
             self.push(q, p3);
             return;
@@ -122,12 +125,16 @@ pub fn outline(db: &FontDb, face: FaceId, gid: u16) -> Vec<Quad> {
 }
 
 fn pack(p: [f32; 2]) -> u32 {
-    let h = |v: f32| ((v * 2.0).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16) as u16 as u32;
+    let h =
+        |v: f32| ((v * 2.0).round().clamp(i16::MIN as f32, i16::MAX as f32) as i16) as u16 as u32;
     h(p[0]) | (h(p[1]) << 16)
 }
 
 fn unpack(w: u32) -> [f32; 2] {
-    [(w as u16 as i16) as f32 * 0.5, ((w >> 16) as u16 as i16) as f32 * 0.5]
+    [
+        (w as u16 as i16) as f32 * 0.5,
+        ((w >> 16) as u16 as i16) as f32 * 0.5,
+    ]
 }
 
 /// The box of an outline in whole font units, rounded outward.
@@ -153,16 +160,18 @@ pub fn encode(quads: &[Quad]) -> Option<Vec<u32>> {
     let quads = &quads[..n];
     let bbox = extent(quads);
     let bands = n.div_ceil(CURVES_PER_BAND).clamp(1, MAX_BANDS);
-    // Bands per axis: axis 0 splits y (horizontal bands, rays along x), axis 1 splits x.
     let mut lists: [Vec<Vec<u32>>; 2] = [vec![Vec::new(); bands], vec![Vec::new(); bands]];
     for (axis, list) in lists.iter_mut().enumerate() {
         let (split, along) = if axis == 0 { (1, 0) } else { (0, 1) };
-        let (lo, hi) = if axis == 0 { (bbox[1] as f32, bbox[3] as f32) } else { (bbox[0] as f32, bbox[2] as f32) };
+        let (lo, hi) = if axis == 0 {
+            (bbox[1] as f32, bbox[3] as f32)
+        } else {
+            (bbox[0] as f32, bbox[2] as f32)
+        };
         let size = ((hi - lo) / bands as f32).max(1e-3);
         for (k, q) in quads.iter().enumerate() {
             let cmin = q[0][split].min(q[1][split]).min(q[2][split]);
             let cmax = q[0][split].max(q[1][split]).max(q[2][split]);
-            // A curve that runs along the ray direction at constant height is never crossed.
             if cmax - cmin < 1e-6 {
                 continue;
             }
@@ -174,8 +183,14 @@ pub fn encode(quads: &[Quad]) -> Option<Vec<u32>> {
         }
         for band in list.iter_mut() {
             band.sort_by(|&a, &b| {
-                let ma = quads[a as usize].iter().map(|p| p[along]).fold(f32::MIN, f32::max);
-                let mb = quads[b as usize].iter().map(|p| p[along]).fold(f32::MIN, f32::max);
+                let ma = quads[a as usize]
+                    .iter()
+                    .map(|p| p[along])
+                    .fold(f32::MIN, f32::max);
+                let mb = quads[b as usize]
+                    .iter()
+                    .map(|p| p[along])
+                    .fold(f32::MIN, f32::max);
                 mb.total_cmp(&ma)
             });
         }
@@ -220,16 +235,29 @@ fn solve(p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]) -> (f32, f32) {
     let b = [p1[0] - p2[0], p1[1] - p2[1]];
     let d = (b[1] * b[1] - a[1] * p1[1]).max(0.0).sqrt();
     let q = if b[1] >= 0.0 { b[1] + d } else { b[1] - d };
-    let q = if q.abs() < 1e-30 { 1e-30f32.copysign(q) } else { q };
-    let (t1, t2) = if b[1] >= 0.0 { (p1[1] / q, q / a[1]) } else { (q / a[1], p1[1] / q) };
-    ((a[0] * t1 - b[0] * 2.0) * t1 + p1[0], (a[0] * t2 - b[0] * 2.0) * t2 + p1[0])
+    let q = if q.abs() < 1e-30 {
+        1e-30f32.copysign(q)
+    } else {
+        q
+    };
+    let (t1, t2) = if b[1] >= 0.0 {
+        (p1[1] / q, q / a[1])
+    } else {
+        (q / a[1], p1[1] / q)
+    };
+    (
+        (a[0] * t1 - b[0] * 2.0) * t1 + p1[0],
+        (a[0] * t2 - b[0] * 2.0) * t2 + p1[0],
+    )
 }
 
 /// Which crossings of a curve count, from the signs of its control points' heights: bit 0 the
 /// first root (+), bit 1 the second (−). The table of the Slug method.
 #[inline]
 fn root_code(y1: f32, y2: f32, y3: f32) -> u32 {
-    let i = (if y1 > 0.0 { 2 } else { 0 }) + (if y2 > 0.0 { 4 } else { 0 }) + (if y3 > 0.0 { 8 } else { 0 });
+    let i = (if y1 > 0.0 { 2 } else { 0 })
+        + (if y2 > 0.0 { 4 } else { 0 })
+        + (if y3 > 0.0 { 8 } else { 0 });
     (0x2E74u32 >> i) & 3
 }
 
@@ -240,8 +268,14 @@ pub fn coverage(words: &[u32], q: [f32; 2], ppu: [f32; 2]) -> f32 {
         return 0.0;
     };
     let curves_at = words[1] as usize;
-    let lo = [(words[2] as u16 as i16) as f32, ((words[2] >> 16) as u16 as i16) as f32];
-    let hi = [(words[3] as u16 as i16) as f32, ((words[3] >> 16) as u16 as i16) as f32];
+    let lo = [
+        (words[2] as u16 as i16) as f32,
+        ((words[2] >> 16) as u16 as i16) as f32,
+    ];
+    let hi = [
+        (words[3] as u16 as i16) as f32,
+        ((words[3] >> 16) as u16 as i16) as f32,
+    ];
     let n_h = ((w0 >> 16) & 0xFF) as usize;
     let n_v = (w0 >> 24) as usize;
     let curve = |k: u32| -> [[f32; 2]; 3] {
@@ -252,12 +286,15 @@ pub fn coverage(words: &[u32], q: [f32; 2], ppu: [f32; 2]) -> f32 {
         let size = ((hi - lo) / n as f32).max(1e-3);
         (((v - lo) / size).floor().max(0.0) as usize).min(n - 1)
     };
-    // Ray along +x through the horizontal band.
     let (mut xcov, mut xwgt) = (0.0f32, 0.0f32);
     let hb = words[4 + band_of(q[1], lo[1], hi[1], n_h)];
     for i in 0..(hb >> 16) as usize {
         let c = curve(words[(hb & 0xFFFF) as usize + i]);
-        let (p1, p2, p3) = ([c[0][0] - q[0], c[0][1] - q[1]], [c[1][0] - q[0], c[1][1] - q[1]], [c[2][0] - q[0], c[2][1] - q[1]]);
+        let (p1, p2, p3) = (
+            [c[0][0] - q[0], c[0][1] - q[1]],
+            [c[1][0] - q[0], c[1][1] - q[1]],
+            [c[2][0] - q[0], c[2][1] - q[1]],
+        );
         if p1[0].max(p2[0]).max(p3[0]) * ppu[0] < -0.5 {
             break;
         }
@@ -275,13 +312,15 @@ pub fn coverage(words: &[u32], q: [f32; 2], ppu: [f32; 2]) -> f32 {
             }
         }
     }
-    // Ray along +y through the vertical band: the same with the axes swapped and the signs
-    // reversed, so both coverages agree in sign.
     let (mut ycov, mut ywgt) = (0.0f32, 0.0f32);
     let vb = words[4 + n_h + band_of(q[0], lo[0], hi[0], n_v)];
     for i in 0..(vb >> 16) as usize {
         let c = curve(words[(vb & 0xFFFF) as usize + i]);
-        let (p1, p2, p3) = ([c[0][1] - q[1], c[0][0] - q[0]], [c[1][1] - q[1], c[1][0] - q[0]], [c[2][1] - q[1], c[2][0] - q[0]]);
+        let (p1, p2, p3) = (
+            [c[0][1] - q[1], c[0][0] - q[0]],
+            [c[1][1] - q[1], c[1][0] - q[0]],
+            [c[2][1] - q[1], c[2][0] - q[0]],
+        );
         if p1[0].max(p2[0]).max(p3[0]) * ppu[1] < -0.5 {
             break;
         }
@@ -312,14 +351,25 @@ mod tests {
 
     fn gid(db: &FontDb, ch: char) -> u16 {
         let face = db.face(0).unwrap();
-        swash::FontRef::from_index(&face.data, 0).unwrap().charmap().map(ch)
+        swash::FontRef::from_index(&face.data, 0)
+            .unwrap()
+            .charmap()
+            .map(ch)
     }
 
     fn bbox(db: &FontDb, g: u16) -> [i16; 4] {
         let f = db.face(0).unwrap();
         let font = skrifa::FontRef::from_index(&f.data, f.index).unwrap();
-        let b = font.glyph_metrics(Size::unscaled(), LocationRef::default()).bounds(GlyphId::new(g as u32)).unwrap();
-        [b.x_min.floor() as i16, b.y_min.floor() as i16, b.x_max.ceil() as i16, b.y_max.ceil() as i16]
+        let b = font
+            .glyph_metrics(Size::unscaled(), LocationRef::default())
+            .bounds(GlyphId::new(g as u32))
+            .unwrap();
+        [
+            b.x_min.floor() as i16,
+            b.y_min.floor() as i16,
+            b.x_max.ceil() as i16,
+            b.y_max.ceil() as i16,
+        ]
     }
 
     /// Mean and maximum difference between the curve coverage and an unhinted reference raster of
@@ -334,16 +384,22 @@ mod tests {
         let font = swash::FontRef::from_index(&face.data, 0).unwrap();
         let mut ctx = ScaleContext::new();
         let mut scaler = ctx.builder(font).size(ppem).hint(false).build();
-        let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, g).unwrap();
+        let img = Render::new(&[Source::Outline])
+            .format(Format::Alpha)
+            .render(&mut scaler, g)
+            .unwrap();
         let p = img.placement;
         let upem = face.units_per_em as f32;
         let ppu = ppem / upem;
-        let (mut sum_diff, mut max_diff, mut ink_ref, mut ink_curve) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        let (mut sum_diff, mut max_diff, mut ink_ref, mut ink_curve) =
+            (0.0f32, 0.0f32, 0.0f32, 0.0f32);
         for j in 0..p.height as i32 {
             for i in 0..p.width as i32 {
                 let reference = img.data[(j * p.width as i32 + i) as usize] as f32 / 255.0;
-                // Centre of pixel (i, j) of the image, y up, in font units.
-                let q = [(p.left as f32 + i as f32 + 0.5) / ppu, (p.top as f32 - j as f32 - 0.5) / ppu];
+                let q = [
+                    (p.left as f32 + i as f32 + 0.5) / ppu,
+                    (p.top as f32 - j as f32 - 0.5) / ppu,
+                ];
                 let c = coverage(&words, q, [ppu, ppu]);
                 let d = (c - reference).abs();
                 sum_diff += d;
@@ -352,7 +408,12 @@ mod tests {
                 ink_curve += c;
             }
         }
-        (sum_diff / (p.width * p.height) as f32, max_diff, ink_ref, ink_curve)
+        (
+            sum_diff / (p.width * p.height) as f32,
+            max_diff,
+            ink_ref,
+            ink_curve,
+        )
     }
 
     #[test]
@@ -361,11 +422,11 @@ mod tests {
             for ppem in [11.0, 24.0, 64.0] {
                 let (mean, _max, ink_ref, ink_curve) = compare(ch, ppem);
                 assert!(mean < 0.05, "{ch} at {ppem}: mean difference {mean}");
-                // The two one-dimensional box filters overestimate thin diagonals at small sizes
-                // (a W at 11 ppem: +7.5 %); the curve path serves small text only at rest in a
-                // rotated view or until a raster lands.
                 let tolerance = if ppem <= 12.0 { 0.10 } else { 0.04 };
-                assert!((ink_curve - ink_ref).abs() / ink_ref < tolerance, "{ch} at {ppem}: ink {ink_curve} against {ink_ref}");
+                assert!(
+                    (ink_curve - ink_ref).abs() / ink_ref < tolerance,
+                    "{ch} at {ppem}: ink {ink_curve} against {ink_ref}"
+                );
             }
         }
     }
@@ -378,9 +439,16 @@ mod tests {
         let words = build(&db, 0, g).unwrap();
         let (cx, cy) = ((b[0] + b[2]) as f32 * 0.5, (b[1] + b[3]) as f32 * 0.5);
         let ppu = [0.05, 0.05];
-        assert_eq!(coverage(&words, [cx, cy], ppu), 0.0, "the counter of the O is empty");
-        assert_eq!(coverage(&words, [b[2] as f32 + 500.0, cy], ppu), 0.0, "right of the glyph");
-        // On the stroke, left of the counter.
+        assert_eq!(
+            coverage(&words, [cx, cy], ppu),
+            0.0,
+            "the counter of the O is empty"
+        );
+        assert_eq!(
+            coverage(&words, [b[2] as f32 + 500.0, cy], ppu),
+            0.0,
+            "right of the glyph"
+        );
         let stroke_x = b[0] as f32 + 0.08 * (b[2] - b[0]) as f32;
         assert!(coverage(&words, [stroke_x, cy], ppu) > 0.95);
     }
@@ -392,16 +460,17 @@ mod tests {
         let g = gid(&db, 'B');
         let words = build(&db, 0, g).unwrap();
         let n = (words[0] & 0xFFFF) as usize;
-        let (n_h, n_v) = (((words[0] >> 16) & 0xFF) as usize, (words[0] >> 24) as usize);
+        let (n_h, n_v) = (
+            ((words[0] >> 16) & 0xFF) as usize,
+            (words[0] >> 24) as usize,
+        );
         assert!(n > 4 && (1..=MAX_BANDS).contains(&n_h) && n_h == n_v);
         assert_eq!(words.len(), words[1] as usize + 3 * n);
-        // Every band's list lies between the header and the curves.
         for b in 0..n_h + n_v {
             let e = words[4 + b];
             let (at, count) = ((e & 0xFFFF) as usize, (e >> 16) as usize);
             assert!(at >= 4 + n_h + n_v && at + count <= words[1] as usize);
         }
-        // The band box holds the outline.
         let bb = bbox(&db, g);
         let lo = [(words[2] as u16 as i16), ((words[2] >> 16) as u16 as i16)];
         assert!(lo[0] <= bb[0] + 1 && lo[1] <= bb[1] + 1);
@@ -435,23 +504,41 @@ mod stray {
         let mut found = 0;
         for ch in '!'..='~' {
             let g = font.charmap().map(ch);
-            let Some(words) = build(&db, 0, g) else { continue };
+            let Some(words) = build(&db, 0, g) else {
+                continue;
+            };
             for ppem in [11.0f32, 14.0, 17.0] {
                 for off in [0.0f32, 0.25, 0.5, 0.75] {
                     let mut scaler = ctx.builder(font).size(ppem).hint(false).build();
-                    let Some(img) = Render::new(&[Source::Outline]).format(Format::Alpha).offset(Vector::new(off, 0.0)).render(&mut scaler, g) else { continue };
+                    let Some(img) = Render::new(&[Source::Outline])
+                        .format(Format::Alpha)
+                        .offset(Vector::new(off, 0.0))
+                        .render(&mut scaler, g)
+                    else {
+                        continue;
+                    };
                     let p = img.placement;
                     let ppu = ppem / upem;
                     for j in -2..p.height as i32 + 2 {
                         for i in -2..p.width as i32 + 2 {
-                            let inside = i >= 0 && j >= 0 && i < p.width as i32 && j < p.height as i32;
-                            let reference = if inside { img.data[(j * p.width as i32 + i) as usize] as f32 / 255.0 } else { 0.0 };
-                            let q = [(p.left as f32 + i as f32 + 0.5 - off) / ppu, (p.top as f32 - j as f32 - 0.5) / ppu];
+                            let inside =
+                                i >= 0 && j >= 0 && i < p.width as i32 && j < p.height as i32;
+                            let reference = if inside {
+                                img.data[(j * p.width as i32 + i) as usize] as f32 / 255.0
+                            } else {
+                                0.0
+                            };
+                            let q = [
+                                (p.left as f32 + i as f32 + 0.5 - off) / ppu,
+                                (p.top as f32 - j as f32 - 0.5) / ppu,
+                            ];
                             let c = coverage(&words, q, [ppu, ppu]);
                             if c > 0.25 && reference < 0.02 {
                                 found += 1;
                                 if found < 30 {
-                                    eprintln!("{ch:?} ppem {ppem} off {off}: pixel ({i},{j}) curve {c:.2} reference {reference:.2} q {q:?}");
+                                    eprintln!(
+                                        "{ch:?} ppem {ppem} off {off}: pixel ({i},{j}) curve {c:.2} reference {reference:.2} q {q:?}"
+                                    );
                                 }
                             }
                         }
@@ -462,4 +549,3 @@ mod stray {
         assert_eq!(found, 0, "stray pixels");
     }
 }
-

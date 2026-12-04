@@ -38,11 +38,18 @@ pub struct WorldPos {
 
 impl WorldPos {
     /// The world origin.
-    pub const ORIGIN: WorldPos = WorldPos { cell: [0; 3], offset: [0.0; 3] };
+    pub const ORIGIN: WorldPos = WorldPos {
+        cell: [0; 3],
+        offset: [0.0; 3],
+    };
 
     /// A position given in units from the world origin, normalised.
     pub fn from_units(p: [f64; 3]) -> WorldPos {
-        WorldPos { cell: [0; 3], offset: p }.normalized()
+        WorldPos {
+            cell: [0; 3],
+            offset: p,
+        }
+        .normalized()
     }
 
     /// The same position with every offset moved into `[0, CELL_UNITS)`.
@@ -52,7 +59,6 @@ impl WorldPos {
             let cells = (self.offset[axis] / CELL_UNITS).floor();
             let mut offset = self.offset[axis] - cells * CELL_UNITS;
             let mut cell = self.cell[axis].saturating_add(cells as i64);
-            // Rounding can leave the offset a hair outside the range.
             if offset >= CELL_UNITS {
                 offset -= CELL_UNITS;
                 cell = cell.saturating_add(1);
@@ -105,7 +111,10 @@ pub struct Pin {
 impl Pin {
     /// Anchor in `[0, 1]`, offset finite, scale finite and positive.
     pub fn is_valid(&self) -> bool {
-        self.anchor.iter().all(|a| (0.0..=1.0).contains(a)) && self.offset.iter().all(|o| o.is_finite()) && self.scale.is_finite() && self.scale > 0.0
+        self.anchor.iter().all(|a| (0.0..=1.0).contains(a))
+            && self.offset.iter().all(|o| o.is_finite())
+            && self.scale.is_finite()
+            && self.scale > 0.0
     }
 }
 
@@ -215,7 +224,12 @@ pub struct Summary {
 
 impl Default for Summary {
     fn default() -> Self {
-        Summary { title: Text::from(""), colour: 0x2A2A_2EFF, accent: 0x8AB4_F8FF, icon: 0 }
+        Summary {
+            title: Text::from(""),
+            colour: 0x2A2A_2EFF,
+            accent: 0x8AB4_F8FF,
+            icon: 0,
+        }
     }
 }
 
@@ -266,14 +280,19 @@ pub struct Placement {
 
 impl Placement {
     /// A plain placement of `content` at `pos` with natural size `natural`, on `workspace`.
-    pub fn new(pid: Pid, workspace: Pid, content: Content, pos: WorldPos, natural: [f32; 2]) -> Self {
+    pub fn new(
+        pid: Pid,
+        workspace: Pid,
+        content: Content,
+        pos: WorldPos,
+        natural: [f32; 2],
+    ) -> Self {
         Placement {
             pid,
             workspace,
             content,
             pos,
             natural,
-            // The old interface's default slab depth (`topology::DEFAULT_DEPTH`, 10 units).
             depth: 10.0,
             orientation: None,
             pin: None,
@@ -306,7 +325,11 @@ pub struct FlatCamera {
 
 impl Default for FlatCamera {
     fn default() -> Self {
-        FlatCamera { centre: WorldPos::ORIGIN, zoom: 1.0, rot: 0.0 }
+        FlatCamera {
+            centre: WorldPos::ORIGIN,
+            zoom: 1.0,
+            rot: 0.0,
+        }
     }
 }
 
@@ -322,7 +345,10 @@ pub struct SpatialCamera {
 impl Default for SpatialCamera {
     fn default() -> Self {
         SpatialCamera {
-            pos: WorldPos { cell: [0; 3], offset: [0.0, 0.0, 1_000.0] },
+            pos: WorldPos {
+                cell: [0; 3],
+                offset: [0.0, 0.0, 1_000.0],
+            },
             orient: IDENTITY,
             fov_y: 1.0,
             near: 0.5,
@@ -349,7 +375,10 @@ pub struct View3d {
 
 impl Default for View3d {
     fn default() -> Self {
-        View3d { working_plane: 0.0, selection_depth: 1_000.0 }
+        View3d {
+            working_plane: 0.0,
+            selection_depth: 1_000.0,
+        }
     }
 }
 
@@ -430,7 +459,12 @@ impl Default for Arrangement {
             zoom: 1.0,
             focus: None,
             saved_camera: None,
-            width_presets: vec![WidthSpec::Third, WidthSpec::Half, WidthSpec::TwoThirds, WidthSpec::Full],
+            width_presets: vec![
+                WidthSpec::Third,
+                WidthSpec::Half,
+                WidthSpec::TwoThirds,
+                WidthSpec::Full,
+            ],
         }
     }
 }
@@ -485,9 +519,13 @@ pub enum Shape {
 pub enum Reach {
     Unlimited,
     /// A square around the centre: half the larger side, plus the radius.
-    Square { radius: f32 },
+    Square {
+        radius: f32,
+    },
     /// The drawn shape grown by the radius.
-    Shape { radius: f32 },
+    Shape {
+        radius: f32,
+    },
 }
 
 /// An Area of influence: the part every thread needs to place and test it. Its behaviour —
@@ -508,7 +546,14 @@ pub struct Area {
 impl Area {
     /// A box-shaped Area with unlimited reach.
     pub fn new(pid: Pid) -> Area {
-        Area { pid, shape: Shape::Box, reach: Reach::Unlimited, depth: None, right_edge_outside: false, enabled: true }
+        Area {
+            pid,
+            shape: Shape::Box,
+            reach: Reach::Unlimited,
+            depth: None,
+            right_edge_outside: false,
+            enabled: true,
+        }
     }
 }
 
@@ -615,20 +660,27 @@ impl Scene {
     /// Every saved override of `owner`'s cards: (row key, placement).
     /// The placements revealed by hovering `trigger`.
     pub fn revealed_by(&self, trigger: Pid) -> impl Iterator<Item = &Placement> {
-        self.placements.values().filter(move |p| matches!(p.visibility, Visibility::Reveal { trigger: t, .. } if t == trigger))
+        self.placements.values().filter(
+            move |p| matches!(p.visibility, Visibility::Reveal { trigger: t, .. } if t == trigger),
+        )
     }
 
     pub fn members_of(&self, owner: Pid) -> impl Iterator<Item = (u64, &Placement)> {
-        self.placements.values().filter_map(move |p| match &p.content {
-            Content::Member { owner: o, key, .. } if *o == owner => Some((*key, p)),
-            _ => None,
-        })
+        self.placements
+            .values()
+            .filter_map(move |p| match &p.content {
+                Content::Member { owner: o, key, .. } if *o == owner => Some((*key, p)),
+                _ => None,
+            })
     }
 
     /// Settings owned by `pid`, in key order.
     pub fn settings_of(&self, pid: Pid) -> impl Iterator<Item = (&Text, &Value)> {
         let start = (pid, Text::from(""));
-        self.settings.range(start..).take_while(move |((owner, _), _)| *owner == pid).map(|((_, k), v)| (k, v))
+        self.settings
+            .range(start..)
+            .take_while(move |((owner, _), _)| *owner == pid)
+            .map(|((_, k), v)| (k, v))
     }
 
     /// Checks the structural invariants; `Err` names the first one broken. For tests and
@@ -645,7 +697,10 @@ impl Scene {
                     return Err(format!("workspace {pid} stacks missing placement {member}"));
                 };
                 if p.workspace != *pid {
-                    return Err(format!("workspace {pid} stacks {member} of workspace {}", p.workspace));
+                    return Err(format!(
+                        "workspace {pid} stacks {member} of workspace {}",
+                        p.workspace
+                    ));
                 }
                 if !seen.insert(*member) {
                     return Err(format!("{member} is stacked twice"));
@@ -660,7 +715,9 @@ impl Scene {
                 return Err(format!("placement {pid} is in no stacking order"));
             }
             if (p.content == Content::Area) != self.areas.contains_key(pid) {
-                return Err(format!("placement {pid}: Area content and Area record disagree"));
+                return Err(format!(
+                    "placement {pid}: Area content and Area record disagree"
+                ));
             }
             if let Content::Member { owner, key, .. } = &p.content {
                 if !self.placements.contains_key(owner) {
@@ -673,7 +730,9 @@ impl Scene {
             if let Visibility::Reveal { trigger, .. } = p.visibility
                 && (trigger == *pid || !self.placements.contains_key(&trigger))
             {
-                return Err(format!("placement {pid} is revealed by missing placement {trigger}"));
+                return Err(format!(
+                    "placement {pid} is revealed by missing placement {trigger}"
+                ));
             }
             if let Some(g) = p.group
                 && !self.groups.contains_key(&g)
@@ -700,7 +759,10 @@ impl Scene {
         }
         for (pid, r) in &self.rooms {
             if !self.workspaces.contains_key(&r.workspace) {
-                return Err(format!("room {pid} is on missing workspace {}", r.workspace));
+                return Err(format!(
+                    "room {pid} is on missing workspace {}",
+                    r.workspace
+                ));
             }
             if let Some(parent) = r.parent
                 && !self.rooms.contains_key(&parent)
@@ -718,16 +780,32 @@ mod tests {
 
     #[test]
     fn normalisation_keeps_the_position() {
-        for x in [0.0, 1.5, -1.5, 900_000_000.25, -900_000_000.75, CELL_UNITS, -CELL_UNITS, 3.0 * CELL_UNITS - 1e-9] {
+        for x in [
+            0.0,
+            1.5,
+            -1.5,
+            900_000_000.25,
+            -900_000_000.75,
+            CELL_UNITS,
+            -CELL_UNITS,
+            3.0 * CELL_UNITS - 1e-9,
+        ] {
             let p = WorldPos::from_units([x, -x, 0.0]);
             for axis in 0..2 {
-                assert!((0.0..CELL_UNITS).contains(&p.offset[axis]), "{x}: offset {:?}", p.offset);
+                assert!(
+                    (0.0..CELL_UNITS).contains(&p.offset[axis]),
+                    "{x}: offset {:?}",
+                    p.offset
+                );
             }
             let back = p.to_units();
-            assert!((back[0] - x).abs() <= x.abs() * 1e-15 + 1e-9, "{x} came back as {}", back[0]);
+            assert!(
+                (back[0] - x).abs() <= x.abs() * 1e-15 + 1e-9,
+                "{x} came back as {}",
+                back[0]
+            );
             assert!((back[1] + x).abs() <= x.abs() * 1e-15 + 1e-9);
         }
-        // 05e §11.3, example 1: far from the origin the offset stays exact.
         let p = WorldPos::from_units([900_000_000.25, 0.0, 0.0]);
         assert_eq!(p.cell[0], 858);
         assert_eq!(p.offset[0], 900_000_000.25 - 858.0 * CELL_UNITS);

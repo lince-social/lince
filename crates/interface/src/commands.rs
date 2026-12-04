@@ -17,183 +17,1043 @@ use lince_workspace::palette::CommandRow;
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
 const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
-    ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
-    ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
-    // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
-    // table, which has no such command).
+    (
+        "view.overview",
+        "Overview",
+        Scope::Desktop,
+        "Mod+Shift+Space",
+        false,
+    ),
+    (
+        "view.tiled",
+        "Tiled view",
+        Scope::Desktop,
+        "Mod+Space",
+        false,
+    ),
     ("view.spatial", "3D view", Scope::Desktop, "", false),
     ("view.flat", "Flat view", Scope::Desktop, "", false),
-    ("view.zoom-out", "Zoom out", Scope::Desktop, "Mod+Minus", false),
-    ("view.zoom-in", "Zoom in", Scope::Desktop, "Mod+Shift+Equal", false),
-    ("pointer.move", "Move an item with the mouse", Scope::Desktop, "Mod+MouseLeft", true),
-    ("pointer.resize", "Resize an item with the mouse", Scope::Desktop, "Mod+MouseRight", true),
-    ("focus.recent", "Next recent window", Scope::Desktop, "Alt+Tab", false),
-    ("focus.recent-previous", "Previous recent window", Scope::Desktop, "Alt+Shift+Tab", false),
-    ("edit.toggle", "Toggle desktop edit mode", Scope::Desktop, "Mod+E", false),
-    // Undo and redo of the scene and its placements (P-71, stage DS-84; not in the product's
-    // table): a focused element with its own undo keeps these keys.
+    (
+        "view.zoom-out",
+        "Zoom out",
+        Scope::Desktop,
+        "Mod+Minus",
+        false,
+    ),
+    (
+        "view.zoom-in",
+        "Zoom in",
+        Scope::Desktop,
+        "Mod+Shift+Equal",
+        false,
+    ),
+    (
+        "pointer.move",
+        "Move an item with the mouse",
+        Scope::Desktop,
+        "Mod+MouseLeft",
+        true,
+    ),
+    (
+        "pointer.resize",
+        "Resize an item with the mouse",
+        Scope::Desktop,
+        "Mod+MouseRight",
+        true,
+    ),
+    (
+        "focus.recent",
+        "Next recent window",
+        Scope::Desktop,
+        "Alt+Tab",
+        false,
+    ),
+    (
+        "focus.recent-previous",
+        "Previous recent window",
+        Scope::Desktop,
+        "Alt+Shift+Tab",
+        false,
+    ),
+    (
+        "edit.toggle",
+        "Toggle desktop edit mode",
+        Scope::Desktop,
+        "Mod+E",
+        false,
+    ),
     ("edit.undo", "Undo", Scope::Desktop, "Ctrl+Z", false),
     ("edit.redo", "Redo", Scope::Desktop, "Ctrl+Shift+Z", false),
-    ("focus.toggle", "Focus / Unfocus", Scope::Desktop, "Mod+Backspace", false),
-    ("selection.delete", "Delete selected Sands or Castles", Scope::Interface, "Delete", false),
-    // Pinning and the stacking order of the selection (stage DS-112; the product had them as the
-    // edit panel's buttons, EM28, with no command id).
-    ("item.pin-toggle", "Pin to screen / Unpin", Scope::Interface, "", false),
-    ("item.bring-to-front", "Bring to front", Scope::Interface, "", false),
-    ("item.bring-forward", "Bring forward", Scope::Interface, "", false),
-    ("item.send-backward", "Send backward", Scope::Interface, "", false),
-    ("item.send-to-back", "Send to back", Scope::Interface, "", false),
-    ("edit.toggle-native", "Toggle edit mode", Scope::Interface, "Alt+E", false),
-    ("operation.open-native", "Open Operation", Scope::Interface, "Ctrl+K", false),
-    // F5's editor for the selected Record card (P-78; not in the product's table, whose shader
-    // editor opens from the Record's own view).
-    ("effect.edit", "Edit the selected Record's effect", Scope::Interface, "", false),
-    ("camera.forward", "Move forward in 3D", Scope::Canvas3d, "W", false),
-    ("camera.backward", "Move backward in 3D", Scope::Canvas3d, "S", false),
-    ("camera.left", "Move left in 3D", Scope::Canvas3d, "A", false),
-    ("camera.right", "Move right in 3D", Scope::Canvas3d, "D", false),
-    ("camera.down", "Move down in 3D", Scope::Canvas3d, "Q", false),
+    (
+        "focus.toggle",
+        "Focus / Unfocus",
+        Scope::Desktop,
+        "Mod+Backspace",
+        false,
+    ),
+    (
+        "selection.delete",
+        "Delete selected Sands or Castles",
+        Scope::Interface,
+        "Delete",
+        false,
+    ),
+    (
+        "item.pin-toggle",
+        "Pin to screen / Unpin",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "item.bring-to-front",
+        "Bring to front",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "item.bring-forward",
+        "Bring forward",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "item.send-backward",
+        "Send backward",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "item.send-to-back",
+        "Send to back",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "edit.toggle-native",
+        "Toggle edit mode",
+        Scope::Interface,
+        "Alt+E",
+        false,
+    ),
+    (
+        "operation.open-native",
+        "Open Operation",
+        Scope::Interface,
+        "Ctrl+K",
+        false,
+    ),
+    (
+        "effect.edit",
+        "Edit the selected Record's effect",
+        Scope::Interface,
+        "",
+        false,
+    ),
+    (
+        "camera.forward",
+        "Move forward in 3D",
+        Scope::Canvas3d,
+        "W",
+        false,
+    ),
+    (
+        "camera.backward",
+        "Move backward in 3D",
+        Scope::Canvas3d,
+        "S",
+        false,
+    ),
+    (
+        "camera.left",
+        "Move left in 3D",
+        Scope::Canvas3d,
+        "A",
+        false,
+    ),
+    (
+        "camera.right",
+        "Move right in 3D",
+        Scope::Canvas3d,
+        "D",
+        false,
+    ),
+    (
+        "camera.down",
+        "Move down in 3D",
+        Scope::Canvas3d,
+        "Q",
+        false,
+    ),
     ("camera.up", "Move up in 3D", Scope::Canvas3d, "E", false),
-    ("camera.turn-left", "Turn left in 3D", Scope::Canvas3d, "Left", false),
-    ("camera.turn-right", "Turn right in 3D", Scope::Canvas3d, "Right", false),
-    ("camera.look-up", "Look up in 3D", Scope::Canvas3d, "Up", false),
-    ("camera.look-down", "Look down in 3D", Scope::Canvas3d, "Down", false),
-    ("focus.left", "Focus the item on the left", Scope::Desktop, "Mod+H", false),
-    ("focus.down", "Focus the item below", Scope::Desktop, "Mod+J", false),
-    ("focus.up", "Focus the item above", Scope::Desktop, "Mod+K", false),
-    ("focus.right", "Focus the item on the right", Scope::Desktop, "Mod+L", false),
-    ("item.move-left", "Move the focused item left", Scope::Desktop, "Mod+Shift+H", false),
-    ("item.move-down", "Move the focused item down", Scope::Desktop, "Mod+Shift+J", false),
-    ("item.move-up", "Move the focused item up", Scope::Desktop, "Mod+Shift+K", false),
-    ("item.move-right", "Move the focused item right", Scope::Desktop, "Mod+Shift+L", false),
-    ("layout.toggle-tiling", "Toggle workspace tiling", Scope::Desktop, "Mod+T", false),
-    // The arrangements by name and the rest of shell's C2 (stage DS-85, DS-86; not in the
-    // product's table).
+    (
+        "camera.turn-left",
+        "Turn left in 3D",
+        Scope::Canvas3d,
+        "Left",
+        false,
+    ),
+    (
+        "camera.turn-right",
+        "Turn right in 3D",
+        Scope::Canvas3d,
+        "Right",
+        false,
+    ),
+    (
+        "camera.look-up",
+        "Look up in 3D",
+        Scope::Canvas3d,
+        "Up",
+        false,
+    ),
+    (
+        "camera.look-down",
+        "Look down in 3D",
+        Scope::Canvas3d,
+        "Down",
+        false,
+    ),
+    (
+        "focus.left",
+        "Focus the item on the left",
+        Scope::Desktop,
+        "Mod+H",
+        false,
+    ),
+    (
+        "focus.down",
+        "Focus the item below",
+        Scope::Desktop,
+        "Mod+J",
+        false,
+    ),
+    (
+        "focus.up",
+        "Focus the item above",
+        Scope::Desktop,
+        "Mod+K",
+        false,
+    ),
+    (
+        "focus.right",
+        "Focus the item on the right",
+        Scope::Desktop,
+        "Mod+L",
+        false,
+    ),
+    (
+        "item.move-left",
+        "Move the focused item left",
+        Scope::Desktop,
+        "Mod+Shift+H",
+        false,
+    ),
+    (
+        "item.move-down",
+        "Move the focused item down",
+        Scope::Desktop,
+        "Mod+Shift+J",
+        false,
+    ),
+    (
+        "item.move-up",
+        "Move the focused item up",
+        Scope::Desktop,
+        "Mod+Shift+K",
+        false,
+    ),
+    (
+        "item.move-right",
+        "Move the focused item right",
+        Scope::Desktop,
+        "Mod+Shift+L",
+        false,
+    ),
+    (
+        "layout.toggle-tiling",
+        "Toggle workspace tiling",
+        Scope::Desktop,
+        "Mod+T",
+        false,
+    ),
     ("layout.free", "Free layout", Scope::Desktop, "", false),
-    ("layout.columns", "Scrolling columns", Scope::Desktop, "", false),
+    (
+        "layout.columns",
+        "Scrolling columns",
+        Scope::Desktop,
+        "",
+        false,
+    ),
     ("layout.row", "One row", Scope::Desktop, "", false),
     ("layout.column", "One column", Scope::Desktop, "", false),
     ("layout.grid", "Grid", Scope::Desktop, "", false),
-    ("item.cycle-width-back", "Cycle window width back", Scope::Desktop, "Mod+Shift+R", false),
-    ("item.minimize", "Minimise the focused item", Scope::Desktop, "", false),
-    ("item.move-left-arrow", "Move the focused item left with an arrow key", Scope::Desktop, "Mod+Shift+Left", false),
-    ("item.move-down-arrow", "Move the focused item down with an arrow key", Scope::Desktop, "Mod+Shift+Down", false),
-    ("item.move-up-arrow", "Move the focused item up with an arrow key", Scope::Desktop, "Mod+Shift+Up", false),
-    ("item.move-right-arrow", "Move the focused item right with an arrow key", Scope::Desktop, "Mod+Shift+Right", false),
-    ("item.cycle-width", "Cycle window width", Scope::Desktop, "Mod+R", false),
-    ("item.shrink-width", "Decrease item width", Scope::Desktop, "", false),
-    ("item.grow-width", "Increase item width", Scope::Desktop, "", false),
-    ("item.shrink-height", "Decrease item or row height", Scope::Desktop, "", false),
-    ("item.grow-height", "Increase item or row height", Scope::Desktop, "", false),
-    ("row.cycle-height", "Cycle row height", Scope::Desktop, "", false),
-    ("item.toggle-floating", "Toggle floating for the focused item", Scope::Desktop, "Mod+Shift+T", false),
-    ("item.fullscreen", "Toggle fullscreen for the focused item", Scope::Desktop, "Mod+Shift+F", false),
-    ("item.windowed-fullscreen", "Windowed fullscreen", Scope::Park, "", false),
-    ("item.group-create", "Create a compact group", Scope::Desktop, "", false),
-    ("item.group-add", "Add items to this compact group", Scope::Desktop, "", false),
-    ("item.group-next", "Select next compact member", Scope::Desktop, "", false),
-    ("item.group-previous", "Select previous compact member", Scope::Desktop, "", false),
-    ("item.group-earlier", "Move compact member earlier", Scope::Desktop, "", false),
-    ("item.group-later", "Move compact member later", Scope::Desktop, "", false),
-    ("item.group-detach", "Remove item from compact group", Scope::Desktop, "", false),
-    ("item.group-dissolve", "Ungroup compact members", Scope::Desktop, "", false),
-    // A compact group forms by joining the neighbouring tile (stage DS-87; not in the product's
-    // table, whose groups start from a selection).
-    ("item.group-join-left", "Join the tile on the left as a compact member", Scope::Desktop, "", false),
-    ("item.group-join-right", "Join the tile on the right as a compact member", Scope::Desktop, "", false),
-    ("item.scratch-mark", "Mark this item as scratch", Scope::Desktop, "", false),
-    ("item.scratch-show", "Show a scratch item here", Scope::Desktop, "", false),
-    ("item.scratch-hide", "Hide this scratch item", Scope::Desktop, "", false),
-    ("item.scratch-unmark", "Unmark scratch and restore its home", Scope::Desktop, "", false),
-    ("accessibility.magnification-increase", "Increase display magnification", Scope::Park, "", false),
-    ("accessibility.magnification-decrease", "Decrease display magnification", Scope::Park, "", false),
-    ("accessibility.magnification-reset", "Reset display magnification to 1×", Scope::Park, "", false),
-    ("item.maximize", "Toggle maximize for the focused item", Scope::Desktop, "Mod+F", false),
-    ("operation.open", "Open desktop Operation", Scope::Desktop, "Mod+P", false),
-    ("focus.left-arrow", "Focus left with an arrow key", Scope::Desktop, "Mod+Left", false),
-    ("focus.down-arrow", "Focus down with an arrow key", Scope::Desktop, "Mod+Down", false),
-    ("focus.up-arrow", "Focus up with an arrow key", Scope::Desktop, "Mod+Up", false),
-    ("focus.right-arrow", "Focus right with an arrow key", Scope::Desktop, "Mod+Right", false),
-    ("item.close", "Close the focused item", Scope::Desktop, "Mod+Q", false),
-    ("workspace.select-1", "Select workspace 1", Scope::Desktop, "Mod+1", false),
-    ("workspace.select-2", "Select workspace 2", Scope::Desktop, "Mod+2", false),
-    ("workspace.select-3", "Select workspace 3", Scope::Desktop, "Mod+3", false),
-    ("workspace.select-4", "Select workspace 4", Scope::Desktop, "Mod+4", false),
-    ("workspace.select-5", "Select workspace 5", Scope::Desktop, "Mod+5", false),
-    ("workspace.select-6", "Select workspace 6", Scope::Desktop, "Mod+6", false),
-    ("workspace.select-7", "Select workspace 7", Scope::Desktop, "Mod+7", false),
-    ("workspace.select-8", "Select workspace 8", Scope::Desktop, "Mod+8", false),
-    ("workspace.select-9", "Select workspace 9", Scope::Desktop, "Mod+9", false),
-    ("workspace.previous", "Previous workspace", Scope::Desktop, "", false),
-    ("workspace.next", "Next workspace", Scope::Desktop, "", false),
-    // The workspace this output showed before the one it shows now: twice goes there and back
-    // (stage DS-70; not in the product's table).
-    ("workspace.back", "Back to the workspace shown before", Scope::Desktop, "", false),
-    ("workspace.move-earlier", "Move workspace earlier", Scope::Desktop, "", false),
-    ("workspace.move-later", "Move workspace later", Scope::Desktop, "", false),
-    // The selection, or the focused item, to the workspace at a position of the user's order
-    // (stage DS-78, P-61; not in the product's table).
-    ("item.move-to-workspace-1", "Move the selection to workspace 1", Scope::Desktop, "Mod+Shift+1", false),
-    ("item.move-to-workspace-2", "Move the selection to workspace 2", Scope::Desktop, "Mod+Shift+2", false),
-    ("item.move-to-workspace-3", "Move the selection to workspace 3", Scope::Desktop, "Mod+Shift+3", false),
-    ("item.move-to-workspace-4", "Move the selection to workspace 4", Scope::Desktop, "Mod+Shift+4", false),
-    ("item.move-to-workspace-5", "Move the selection to workspace 5", Scope::Desktop, "Mod+Shift+5", false),
-    ("item.move-to-workspace-6", "Move the selection to workspace 6", Scope::Desktop, "Mod+Shift+6", false),
-    ("item.move-to-workspace-7", "Move the selection to workspace 7", Scope::Desktop, "Mod+Shift+7", false),
-    ("item.move-to-workspace-8", "Move the selection to workspace 8", Scope::Desktop, "Mod+Shift+8", false),
-    ("item.move-to-workspace-9", "Move the selection to workspace 9", Scope::Desktop, "Mod+Shift+9", false),
-    ("item.workspace-1", "Move item to workspace 1", Scope::Desktop, "Mod+Shift+1", false),
-    ("item.workspace-2", "Move item to workspace 2", Scope::Desktop, "Mod+Shift+2", false),
-    ("item.workspace-3", "Move item to workspace 3", Scope::Desktop, "Mod+Shift+3", false),
-    ("item.workspace-4", "Move item to workspace 4", Scope::Desktop, "Mod+Shift+4", false),
-    ("item.workspace-5", "Move item to workspace 5", Scope::Desktop, "Mod+Shift+5", false),
-    ("item.workspace-6", "Move item to workspace 6", Scope::Desktop, "Mod+Shift+6", false),
-    ("item.workspace-7", "Move item to workspace 7", Scope::Desktop, "Mod+Shift+7", false),
-    ("item.workspace-8", "Move item to workspace 8", Scope::Desktop, "Mod+Shift+8", false),
-    ("item.workspace-9", "Move item to workspace 9", Scope::Desktop, "Mod+Shift+9", false),
-    ("focus.monitor-left", "Focus the monitor on the left", Scope::Park, "Mod+Y", false),
-    ("focus.monitor-down", "Focus the monitor below", Scope::Park, "Mod+U", false),
-    ("focus.monitor-up", "Focus the monitor above", Scope::Park, "Mod+I", false),
-    ("focus.monitor-right", "Focus the monitor on the right", Scope::Park, "Mod+O", false),
-    ("item.monitor-left", "Move the focused item to the left monitor", Scope::Park, "Mod+Ctrl+Y", false),
-    ("item.monitor-down", "Move the focused item to the monitor below", Scope::Park, "Mod+Ctrl+U", false),
-    ("item.monitor-up", "Move the focused item to the monitor above", Scope::Park, "Mod+Ctrl+I", false),
-    ("item.monitor-right", "Move the focused item to the right monitor", Scope::Park, "Mod+Ctrl+O", false),
-    ("row.monitor-left", "Move row to the left monitor", Scope::Park, "Mod+Shift+Y", false),
-    ("row.monitor-down", "Move row to the monitor below", Scope::Park, "Mod+Shift+U", false),
-    ("row.monitor-up", "Move row to the monitor above", Scope::Park, "Mod+Shift+I", false),
-    ("row.monitor-right", "Move row to the right monitor", Scope::Park, "Mod+Shift+O", false),
-    ("workspace.monitor-left", "Move the workspace to the left monitor", Scope::Park, "", false),
-    ("workspace.monitor-down", "Move the workspace to the monitor below", Scope::Park, "", false),
-    ("workspace.monitor-up", "Move the workspace to the monitor above", Scope::Park, "", false),
-    ("workspace.monitor-right", "Move the workspace to the right monitor", Scope::Park, "", false),
-    ("window.properties", "Window properties", Scope::Desktop, "", false),
-    ("window.reapply-opening", "Reapply opening rules", Scope::Park, "", false),
-    ("launch.terminal", "Open the chosen terminal", Scope::Park, "Mod+N", false),
-    ("launch.launcher", "Open the chosen application launcher", Scope::Park, "Mod+D", false),
-    ("session.lock", "Request the chosen screen locker", Scope::Park, "Mod+Escape", false),
-    ("session.logout", "Log out of Park", Scope::Park, "Mod+Shift+E", false),
-    ("hardware.brightness-down", "Decrease brightness", Scope::Park, "XF86MonBrightnessDown", false),
-    ("hardware.brightness-up", "Increase brightness", Scope::Park, "XF86MonBrightnessUp", false),
-    ("hardware.volume-down", "Decrease volume", Scope::Park, "XF86AudioLowerVolume", false),
-    ("hardware.volume-up", "Increase volume", Scope::Park, "XF86AudioRaiseVolume", false),
-    ("hardware.volume-mute", "Toggle audio mute", Scope::Park, "XF86AudioMute", false),
-    ("hardware.microphone-mute", "Toggle microphone mute", Scope::Park, "XF86AudioMicMute", false),
-    ("media.play-pause", "Play or pause media", Scope::Park, "XF86AudioPlay", false),
-    ("media.next", "Next media track", Scope::Park, "XF86AudioNext", false),
-    ("media.previous", "Previous media track", Scope::Park, "XF86AudioPrev", false),
-    ("capture.screen", "Capture the screen", Scope::Park, "Print", false),
-    ("capture.region", "Capture a region", Scope::Park, "Ctrl+Print", false),
-    ("launch.editor", "Open the chosen editor", Scope::Park, "", false),
-    ("hardware.display-off", "Turn displays off", Scope::Park, "", false),
-    ("hardware.display-on", "Turn displays on", Scope::Park, "", false),
+    (
+        "item.cycle-width-back",
+        "Cycle window width back",
+        Scope::Desktop,
+        "Mod+Shift+R",
+        false,
+    ),
+    (
+        "item.minimize",
+        "Minimise the focused item",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.move-left-arrow",
+        "Move the focused item left with an arrow key",
+        Scope::Desktop,
+        "Mod+Shift+Left",
+        false,
+    ),
+    (
+        "item.move-down-arrow",
+        "Move the focused item down with an arrow key",
+        Scope::Desktop,
+        "Mod+Shift+Down",
+        false,
+    ),
+    (
+        "item.move-up-arrow",
+        "Move the focused item up with an arrow key",
+        Scope::Desktop,
+        "Mod+Shift+Up",
+        false,
+    ),
+    (
+        "item.move-right-arrow",
+        "Move the focused item right with an arrow key",
+        Scope::Desktop,
+        "Mod+Shift+Right",
+        false,
+    ),
+    (
+        "item.cycle-width",
+        "Cycle window width",
+        Scope::Desktop,
+        "Mod+R",
+        false,
+    ),
+    (
+        "item.shrink-width",
+        "Decrease item width",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.grow-width",
+        "Increase item width",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.shrink-height",
+        "Decrease item or row height",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.grow-height",
+        "Increase item or row height",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "row.cycle-height",
+        "Cycle row height",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.toggle-floating",
+        "Toggle floating for the focused item",
+        Scope::Desktop,
+        "Mod+Shift+T",
+        false,
+    ),
+    (
+        "item.fullscreen",
+        "Toggle fullscreen for the focused item",
+        Scope::Desktop,
+        "Mod+Shift+F",
+        false,
+    ),
+    (
+        "item.windowed-fullscreen",
+        "Windowed fullscreen",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "item.group-create",
+        "Create a compact group",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-add",
+        "Add items to this compact group",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-next",
+        "Select next compact member",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-previous",
+        "Select previous compact member",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-earlier",
+        "Move compact member earlier",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-later",
+        "Move compact member later",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-detach",
+        "Remove item from compact group",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-dissolve",
+        "Ungroup compact members",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-join-left",
+        "Join the tile on the left as a compact member",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.group-join-right",
+        "Join the tile on the right as a compact member",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.scratch-mark",
+        "Mark this item as scratch",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.scratch-show",
+        "Show a scratch item here",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.scratch-hide",
+        "Hide this scratch item",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.scratch-unmark",
+        "Unmark scratch and restore its home",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "accessibility.magnification-increase",
+        "Increase display magnification",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "accessibility.magnification-decrease",
+        "Decrease display magnification",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "accessibility.magnification-reset",
+        "Reset display magnification to 1×",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "item.maximize",
+        "Toggle maximize for the focused item",
+        Scope::Desktop,
+        "Mod+F",
+        false,
+    ),
+    (
+        "operation.open",
+        "Open desktop Operation",
+        Scope::Desktop,
+        "Mod+P",
+        false,
+    ),
+    (
+        "focus.left-arrow",
+        "Focus left with an arrow key",
+        Scope::Desktop,
+        "Mod+Left",
+        false,
+    ),
+    (
+        "focus.down-arrow",
+        "Focus down with an arrow key",
+        Scope::Desktop,
+        "Mod+Down",
+        false,
+    ),
+    (
+        "focus.up-arrow",
+        "Focus up with an arrow key",
+        Scope::Desktop,
+        "Mod+Up",
+        false,
+    ),
+    (
+        "focus.right-arrow",
+        "Focus right with an arrow key",
+        Scope::Desktop,
+        "Mod+Right",
+        false,
+    ),
+    (
+        "item.close",
+        "Close the focused item",
+        Scope::Desktop,
+        "Mod+Q",
+        false,
+    ),
+    (
+        "workspace.select-1",
+        "Select workspace 1",
+        Scope::Desktop,
+        "Mod+1",
+        false,
+    ),
+    (
+        "workspace.select-2",
+        "Select workspace 2",
+        Scope::Desktop,
+        "Mod+2",
+        false,
+    ),
+    (
+        "workspace.select-3",
+        "Select workspace 3",
+        Scope::Desktop,
+        "Mod+3",
+        false,
+    ),
+    (
+        "workspace.select-4",
+        "Select workspace 4",
+        Scope::Desktop,
+        "Mod+4",
+        false,
+    ),
+    (
+        "workspace.select-5",
+        "Select workspace 5",
+        Scope::Desktop,
+        "Mod+5",
+        false,
+    ),
+    (
+        "workspace.select-6",
+        "Select workspace 6",
+        Scope::Desktop,
+        "Mod+6",
+        false,
+    ),
+    (
+        "workspace.select-7",
+        "Select workspace 7",
+        Scope::Desktop,
+        "Mod+7",
+        false,
+    ),
+    (
+        "workspace.select-8",
+        "Select workspace 8",
+        Scope::Desktop,
+        "Mod+8",
+        false,
+    ),
+    (
+        "workspace.select-9",
+        "Select workspace 9",
+        Scope::Desktop,
+        "Mod+9",
+        false,
+    ),
+    (
+        "workspace.previous",
+        "Previous workspace",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "workspace.next",
+        "Next workspace",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "workspace.back",
+        "Back to the workspace shown before",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "workspace.move-earlier",
+        "Move workspace earlier",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "workspace.move-later",
+        "Move workspace later",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "item.move-to-workspace-1",
+        "Move the selection to workspace 1",
+        Scope::Desktop,
+        "Mod+Shift+1",
+        false,
+    ),
+    (
+        "item.move-to-workspace-2",
+        "Move the selection to workspace 2",
+        Scope::Desktop,
+        "Mod+Shift+2",
+        false,
+    ),
+    (
+        "item.move-to-workspace-3",
+        "Move the selection to workspace 3",
+        Scope::Desktop,
+        "Mod+Shift+3",
+        false,
+    ),
+    (
+        "item.move-to-workspace-4",
+        "Move the selection to workspace 4",
+        Scope::Desktop,
+        "Mod+Shift+4",
+        false,
+    ),
+    (
+        "item.move-to-workspace-5",
+        "Move the selection to workspace 5",
+        Scope::Desktop,
+        "Mod+Shift+5",
+        false,
+    ),
+    (
+        "item.move-to-workspace-6",
+        "Move the selection to workspace 6",
+        Scope::Desktop,
+        "Mod+Shift+6",
+        false,
+    ),
+    (
+        "item.move-to-workspace-7",
+        "Move the selection to workspace 7",
+        Scope::Desktop,
+        "Mod+Shift+7",
+        false,
+    ),
+    (
+        "item.move-to-workspace-8",
+        "Move the selection to workspace 8",
+        Scope::Desktop,
+        "Mod+Shift+8",
+        false,
+    ),
+    (
+        "item.move-to-workspace-9",
+        "Move the selection to workspace 9",
+        Scope::Desktop,
+        "Mod+Shift+9",
+        false,
+    ),
+    (
+        "item.workspace-1",
+        "Move item to workspace 1",
+        Scope::Desktop,
+        "Mod+Shift+1",
+        false,
+    ),
+    (
+        "item.workspace-2",
+        "Move item to workspace 2",
+        Scope::Desktop,
+        "Mod+Shift+2",
+        false,
+    ),
+    (
+        "item.workspace-3",
+        "Move item to workspace 3",
+        Scope::Desktop,
+        "Mod+Shift+3",
+        false,
+    ),
+    (
+        "item.workspace-4",
+        "Move item to workspace 4",
+        Scope::Desktop,
+        "Mod+Shift+4",
+        false,
+    ),
+    (
+        "item.workspace-5",
+        "Move item to workspace 5",
+        Scope::Desktop,
+        "Mod+Shift+5",
+        false,
+    ),
+    (
+        "item.workspace-6",
+        "Move item to workspace 6",
+        Scope::Desktop,
+        "Mod+Shift+6",
+        false,
+    ),
+    (
+        "item.workspace-7",
+        "Move item to workspace 7",
+        Scope::Desktop,
+        "Mod+Shift+7",
+        false,
+    ),
+    (
+        "item.workspace-8",
+        "Move item to workspace 8",
+        Scope::Desktop,
+        "Mod+Shift+8",
+        false,
+    ),
+    (
+        "item.workspace-9",
+        "Move item to workspace 9",
+        Scope::Desktop,
+        "Mod+Shift+9",
+        false,
+    ),
+    (
+        "focus.monitor-left",
+        "Focus the monitor on the left",
+        Scope::Park,
+        "Mod+Y",
+        false,
+    ),
+    (
+        "focus.monitor-down",
+        "Focus the monitor below",
+        Scope::Park,
+        "Mod+U",
+        false,
+    ),
+    (
+        "focus.monitor-up",
+        "Focus the monitor above",
+        Scope::Park,
+        "Mod+I",
+        false,
+    ),
+    (
+        "focus.monitor-right",
+        "Focus the monitor on the right",
+        Scope::Park,
+        "Mod+O",
+        false,
+    ),
+    (
+        "item.monitor-left",
+        "Move the focused item to the left monitor",
+        Scope::Park,
+        "Mod+Ctrl+Y",
+        false,
+    ),
+    (
+        "item.monitor-down",
+        "Move the focused item to the monitor below",
+        Scope::Park,
+        "Mod+Ctrl+U",
+        false,
+    ),
+    (
+        "item.monitor-up",
+        "Move the focused item to the monitor above",
+        Scope::Park,
+        "Mod+Ctrl+I",
+        false,
+    ),
+    (
+        "item.monitor-right",
+        "Move the focused item to the right monitor",
+        Scope::Park,
+        "Mod+Ctrl+O",
+        false,
+    ),
+    (
+        "row.monitor-left",
+        "Move row to the left monitor",
+        Scope::Park,
+        "Mod+Shift+Y",
+        false,
+    ),
+    (
+        "row.monitor-down",
+        "Move row to the monitor below",
+        Scope::Park,
+        "Mod+Shift+U",
+        false,
+    ),
+    (
+        "row.monitor-up",
+        "Move row to the monitor above",
+        Scope::Park,
+        "Mod+Shift+I",
+        false,
+    ),
+    (
+        "row.monitor-right",
+        "Move row to the right monitor",
+        Scope::Park,
+        "Mod+Shift+O",
+        false,
+    ),
+    (
+        "workspace.monitor-left",
+        "Move the workspace to the left monitor",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "workspace.monitor-down",
+        "Move the workspace to the monitor below",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "workspace.monitor-up",
+        "Move the workspace to the monitor above",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "workspace.monitor-right",
+        "Move the workspace to the right monitor",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "window.properties",
+        "Window properties",
+        Scope::Desktop,
+        "",
+        false,
+    ),
+    (
+        "window.reapply-opening",
+        "Reapply opening rules",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "launch.terminal",
+        "Open the chosen terminal",
+        Scope::Park,
+        "Mod+N",
+        false,
+    ),
+    (
+        "launch.launcher",
+        "Open the chosen application launcher",
+        Scope::Park,
+        "Mod+D",
+        false,
+    ),
+    (
+        "session.lock",
+        "Request the chosen screen locker",
+        Scope::Park,
+        "Mod+Escape",
+        false,
+    ),
+    (
+        "session.logout",
+        "Log out of Park",
+        Scope::Park,
+        "Mod+Shift+E",
+        false,
+    ),
+    (
+        "hardware.brightness-down",
+        "Decrease brightness",
+        Scope::Park,
+        "XF86MonBrightnessDown",
+        false,
+    ),
+    (
+        "hardware.brightness-up",
+        "Increase brightness",
+        Scope::Park,
+        "XF86MonBrightnessUp",
+        false,
+    ),
+    (
+        "hardware.volume-down",
+        "Decrease volume",
+        Scope::Park,
+        "XF86AudioLowerVolume",
+        false,
+    ),
+    (
+        "hardware.volume-up",
+        "Increase volume",
+        Scope::Park,
+        "XF86AudioRaiseVolume",
+        false,
+    ),
+    (
+        "hardware.volume-mute",
+        "Toggle audio mute",
+        Scope::Park,
+        "XF86AudioMute",
+        false,
+    ),
+    (
+        "hardware.microphone-mute",
+        "Toggle microphone mute",
+        Scope::Park,
+        "XF86AudioMicMute",
+        false,
+    ),
+    (
+        "media.play-pause",
+        "Play or pause media",
+        Scope::Park,
+        "XF86AudioPlay",
+        false,
+    ),
+    (
+        "media.next",
+        "Next media track",
+        Scope::Park,
+        "XF86AudioNext",
+        false,
+    ),
+    (
+        "media.previous",
+        "Previous media track",
+        Scope::Park,
+        "XF86AudioPrev",
+        false,
+    ),
+    (
+        "capture.screen",
+        "Capture the screen",
+        Scope::Park,
+        "Print",
+        false,
+    ),
+    (
+        "capture.region",
+        "Capture a region",
+        Scope::Park,
+        "Ctrl+Print",
+        false,
+    ),
+    (
+        "launch.editor",
+        "Open the chosen editor",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "hardware.display-off",
+        "Turn displays off",
+        Scope::Park,
+        "",
+        false,
+    ),
+    (
+        "hardware.display-on",
+        "Turn displays on",
+        Scope::Park,
+        "",
+        false,
+    ),
 ];
 
 /// Every command that can be bound, in the editor's order.
 pub fn table() -> Vec<CommandDef> {
     TABLE
         .iter()
-        .map(|&(id, name, scope, default, mouse)| CommandDef { id: Arc::from(id), name: Arc::from(name), scope, default: keys::parse(default).ok().flatten(), mouse })
+        .map(|&(id, name, scope, default, mouse)| CommandDef {
+            id: Arc::from(id),
+            name: Arc::from(name),
+            scope,
+            default: keys::parse(default).ok().flatten(),
+            mouse,
+        })
         .collect()
 }
 
@@ -207,19 +1067,14 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "operation.open-native" => Some(command::OPEN_OPERATION),
         "edit.undo" => Some(command::UNDO),
         "edit.redo" => Some(command::REDO),
-        // Pinning and stacking of the selection (stage DS-112).
         "item.pin-toggle" => Some(command::PIN_TOGGLE),
         "item.bring-to-front" => Some(command::BRING_TO_FRONT),
         "item.bring-forward" => Some(command::BRING_FORWARD),
         "item.send-backward" => Some(command::SEND_BACKWARD),
         "item.send-to-back" => Some(command::SEND_TO_BACK),
-        // Focus / Unfocus with focus memory per workspace (stage DS-113).
         "focus.toggle" => Some(command::FOCUS_TOGGLE),
-        // The pointer chords (stage DS-110): held with a mouse button, never run once.
         "pointer.move" => Some(command::POINTER_MOVE),
         "pointer.resize" => Some(command::POINTER_RESIZE),
-        // Shell's C2 (stage DS-85, DS-86): arrangements, columns' widths, directional focus and
-        // move, the Tiled view, per-item states.
         "view.tiled" => Some(command::TILED_VIEW),
         "layout.toggle-tiling" => Some(command::TOGGLE_TILING),
         "layout.free" => Some(command::LAYOUT_FREE),
@@ -229,7 +1084,6 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "layout.grid" => Some(command::LAYOUT_GRID),
         "item.cycle-width" => Some(command::COLUMN_WIDTH_NEXT),
         "item.cycle-width-back" => Some(command::COLUMN_WIDTH_PREVIOUS),
-        // Size steps and the tile-height cycle (stage DS-111).
         "item.shrink-width" => Some(command::ITEM_WIDTH_SHRINK),
         "item.grow-width" => Some(command::ITEM_WIDTH_GROW),
         "item.shrink-height" => Some(command::ITEM_HEIGHT_SHRINK),
@@ -248,8 +1102,6 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "item.fullscreen" => Some(command::TOGGLE_FULLSCREEN),
         "item.windowed-fullscreen" => Some(command::TOGGLE_WINDOWED_FULLSCREEN),
         "item.minimize" => Some(command::MINIMISE),
-        // Compact groups as tabs (stage DS-87), under the product's ids where it has one: each
-        // acts on the tile of the item with the keyboard, in a tiled workspace.
         "item.group-create" => Some(command::TAB_GROUP),
         "item.group-add" => Some(command::TAB_ADD),
         "item.group-next" => Some(command::TAB_NEXT),
@@ -260,23 +1112,13 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "item.group-earlier" => Some(command::TAB_MOVE_EARLIER),
         "item.group-later" => Some(command::TAB_MOVE_LATER),
         "item.group-dissolve" => Some(command::TAB_DISSOLVE),
-        // Scratch items (stage DS-88). The Stage has one command that marks or unmarks the item
-        // with the keyboard and one that calls a parked item or parks the called one: each of
-        // the product's four ids is the one that does what its name says for the item it is
-        // meant for (P-86).
         "item.scratch-mark" | "item.scratch-unmark" => Some(command::TOGGLE_SCRATCH),
         "item.scratch-show" | "item.scratch-hide" => Some(command::SCRATCH_CALL),
-        // The most-recently-used switcher (stage DS-89): held by its chord's modifiers, it
-        // steps; run from the palette, it switches at once.
         "focus.recent" => Some(command::SWITCH_RECENT),
         "focus.recent-previous" => Some(command::SWITCH_RECENT_BACK),
-        // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place;
-        // and the one shown before (stage DS-70).
         "workspace.next" => Some(command::WORKSPACE_NEXT),
         "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
         "workspace.back" => Some(command::WORKSPACE_BACK),
-        // The 3D camera's held keys (stage DS-68): taken only without keyboard focus while the
-        // pointer's output shows a 3D canvas, so they never steal typing.
         "camera.forward" => Some(command::CAMERA_FORWARD),
         "camera.backward" => Some(command::CAMERA_BACK),
         "camera.left" => Some(command::CAMERA_LEFT),
@@ -287,8 +1129,6 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
         "camera.look-up" => Some(command::CAMERA_TURN_UP),
         "camera.look-down" => Some(command::CAMERA_TURN_DOWN),
-        // The monitor commands (stage DS-114): `focus.`, `item.`, `row.` (the tile's column) and
-        // `workspace.monitor-` with a side.
         _ if id.contains(".monitor-") => {
             let (what, side) = id.split_once(".monitor-")?;
             let block = match what {
@@ -298,14 +1138,24 @@ pub fn stage_command(id: &str) -> Option<u32> {
                 "workspace" => command::WORKSPACE_MONITOR_LEFT,
                 _ => return None,
             };
-            Some(block + ["left", "right", "up", "down"].iter().position(|s| *s == side)? as u32)
+            Some(
+                block
+                    + ["left", "right", "up", "down"]
+                        .iter()
+                        .position(|s| *s == side)? as u32,
+            )
         }
         _ => id
             .strip_prefix("workspace.select-")
             .and_then(|n| n.parse::<u8>().ok())
             .filter(|n| (1..=9).contains(n))
             .map(|n| command::select_workspace(n - 1))
-            .or_else(|| id.strip_prefix("item.move-to-workspace-").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)).map(|n| command::move_to_workspace(n - 1))),
+            .or_else(|| {
+                id.strip_prefix("item.move-to-workspace-")
+                    .and_then(|n| n.parse::<u8>().ok())
+                    .filter(|n| (1..=9).contains(n))
+                    .map(|n| command::move_to_workspace(n - 1))
+            }),
     }
 }
 
@@ -319,7 +1169,9 @@ pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> O
     if stage_command(id).is_some() || unavailable(id, scope, session).is_some() {
         return None;
     }
-    u16::try_from(index).ok().map(lince_wire::screen::command::program)
+    u16::try_from(index)
+        .ok()
+        .map(lince_wire::screen::command::program)
 }
 
 /// The Program's commands a held chord sends again (stage DS-118): the external commands whose
@@ -328,7 +1180,9 @@ pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
     table
         .iter()
         .enumerate()
-        .filter(|(_, c)| crate::desktop::Action::of_command(&c.id).is_some_and(crate::desktop::Action::repeats))
+        .filter(|(_, c)| {
+            crate::desktop::Action::of_command(&c.id).is_some_and(crate::desktop::Action::repeats)
+        })
         .filter_map(|(index, c)| program_command(index, &c.id, c.scope, session))
         .collect()
 }
@@ -343,8 +1197,13 @@ pub fn global(table: &[CommandDef], session: bool) -> Vec<u32> {
     table
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.scope != Scope::Canvas3d && !matches!(&*c.id, "selection.delete" | "edit.undo" | "edit.redo"))
-        .filter_map(|(index, c)| stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)))
+        .filter(|(_, c)| {
+            c.scope != Scope::Canvas3d
+                && !matches!(&*c.id, "selection.delete" | "edit.undo" | "edit.redo")
+        })
+        .filter_map(|(index, c)| {
+            stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session))
+        })
         .collect()
 }
 
@@ -376,26 +1235,32 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
     }
-    // In a desktop session: its end, and the programs the desktop's settings name (P-88).
     if session && (id == "session.logout" || crate::desktop::starts_program(id)) {
         return None;
     }
-    // A pointer chord is held with its mouse button, never run once (stage DS-110).
     if dragged(id) {
         return Some("Hold its modifier and drag an item with its mouse button.");
     }
-    if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native" | "effect.edit") {
+    if stage_command(id).is_some()
+        || matches!(
+            id,
+            "view.zoom-in"
+                | "view.zoom-out"
+                | "view.spatial"
+                | "view.flat"
+                | "edit.toggle"
+                | "edit.toggle-native"
+                | "effect.edit"
+        )
+    {
         return None;
     }
-    // The Record of a selected program window (records' RV73).
     if id == "window.properties" {
         return None;
     }
-    // The opening rules applied again to the selected program windows (P-90).
     if id == crate::opening::REAPPLY {
         return None;
     }
-    // Display magnification, where Lince is the desktop on the displays (stage DS-125).
     if session && crate::desktop_settings::is_magnification(id) {
         return None;
     }
@@ -422,13 +1287,21 @@ fn shown_name(c: &CommandDef, undo: &UndoNames) -> Arc<str> {
 /// The palette's desktop commands (OP14–OP16): every command with its binding in physical keys,
 /// its scope and why it cannot run now; Undo and Redo named by what they would do (`undo`);
 /// `session`: as [`unavailable`] takes it.
-pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames, session: bool) -> Vec<CommandRow> {
+pub fn rows(
+    table: &[CommandDef],
+    b: &Bindings,
+    undo: &UndoNames,
+    session: bool,
+) -> Vec<CommandRow> {
     table
         .iter()
         .map(|c| CommandRow {
             path: Arc::from(path_of(&c.id)),
             label: shown_name(c, undo),
-            binding: Arc::from(b.of(c).map_or_else(|| "Unbound".to_string(), |ch| ch.physical_text(b.mod_key))),
+            binding: Arc::from(
+                b.of(c)
+                    .map_or_else(|| "Unbound".to_string(), |ch| ch.physical_text(b.mod_key)),
+            ),
             scope: Arc::from(c.scope.label()),
             unavailable: unavailable(&c.id, c.scope, session).map(Arc::from),
         })
@@ -437,7 +1310,16 @@ pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames, session: bool)
 
 /// The wire's modifier bits of a chord's physical modifiers (Shift 1, Ctrl 2, Alt 4, Super 8).
 fn wire_mods(physical: u8) -> u32 {
-    [(keys::m::SHIFT, 1u32), (keys::m::CTRL, 2), (keys::m::ALT, 4), (keys::m::SUPER, 8)].iter().filter(|(bit, _)| physical & bit != 0).map(|(_, w)| w).sum()
+    [
+        (keys::m::SHIFT, 1u32),
+        (keys::m::CTRL, 2),
+        (keys::m::ALT, 4),
+        (keys::m::SUPER, 8),
+    ]
+    .iter()
+    .filter(|(bit, _)| physical & bit != 0)
+    .map(|(_, w)| w)
+    .sum()
 }
 
 /// The keysyms each key name stands for, as the Stage's keymap may deliver it: a letter in both
@@ -446,16 +1328,27 @@ fn wire_mods(physical: u8) -> u32 {
 /// Made once for a set of bindings: one pass over the keysyms a key name can have.
 fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
     let mut by: HashMap<Arc<str>, Vec<u32>> = HashMap::new();
-    for keysym in (0x20u32..0x7f).chain(std::iter::once(0xfe20)).chain(0xff08..=0xffff).chain(0x1008_ff00..=0x1008_ffff) {
+    for keysym in (0x20u32..0x7f)
+        .chain(std::iter::once(0xfe20))
+        .chain(0xff08..=0xffff)
+        .chain(0x1008_ff00..=0x1008_ffff)
+    {
         if let Some(c) = keys::chord_of(keysym, 0, ModKey::Super) {
             by.entry(c.key).or_default().push(keysym);
         }
     }
-    // A mouse button's chord key is the wire's (stage DS-110): "back" and "forward" are either of
-    // the two codes mice send for them.
     use lince_wire::{button, screen::command::pointer_key};
-    for (name, buttons) in [("MouseLeft", &[button::LEFT][..]), ("MouseRight", &[button::RIGHT]), ("MouseMiddle", &[button::MIDDLE]), ("MouseBack", &[button::SIDE, button::BACK]), ("MouseForward", &[button::EXTRA, button::FORWARD])] {
-        by.insert(Arc::from(name), buttons.iter().map(|&b| pointer_key(b)).collect());
+    for (name, buttons) in [
+        ("MouseLeft", &[button::LEFT][..]),
+        ("MouseRight", &[button::RIGHT]),
+        ("MouseMiddle", &[button::MIDDLE]),
+        ("MouseBack", &[button::SIDE, button::BACK]),
+        ("MouseForward", &[button::EXTRA, button::FORWARD]),
+    ] {
+        by.insert(
+            Arc::from(name),
+            buttons.iter().map(|&b| pointer_key(b)).collect(),
+        );
     }
     by
 }
@@ -463,7 +1356,15 @@ fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
 /// The chords the Stage binds by itself beside the table's defaults (its own
 /// `Bindings::default`; stage DS-84, DS-89): `Ctrl+Y` redoes, and the logo key with `Tab` steps
 /// the switcher, with `Shift` back. (command, physical modifiers, key.)
-const STAGE_EXTRA: [(&str, u8, &str); 3] = [("edit.redo", keys::m::CTRL, "Y"), ("focus.recent", keys::m::SUPER, "Tab"), ("focus.recent-previous", keys::m::SUPER | keys::m::SHIFT, "Tab")];
+const STAGE_EXTRA: [(&str, u8, &str); 3] = [
+    ("edit.redo", keys::m::CTRL, "Y"),
+    ("focus.recent", keys::m::SUPER, "Tab"),
+    (
+        "focus.recent-previous",
+        keys::m::SUPER | keys::m::SHIFT,
+        "Tab",
+    ),
+];
 
 /// The Stage's bindings for a set of bindings: each command the Stage carries out, and each the
 /// Program runs itself under its own id ([`program_command`]), with every keysym of its chord
@@ -479,7 +1380,12 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
     let of = |key: &str| keysyms.get(key).map(Vec::as_slice).unwrap_or_default();
     let mut out = Vec::new();
     for (index, c) in table.iter().enumerate() {
-        let (Some(cmd), Some(ch)) = (stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)), b.of(c)) else { continue };
+        let (Some(cmd), Some(ch)) = (
+            stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)),
+            b.of(c),
+        ) else {
+            continue;
+        };
         let mods = wire_mods(ch.physical(b.mod_key));
         for &k in of(&ch.key) {
             out.push((mods, k, cmd));
@@ -487,7 +1393,9 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
     }
     let named = out.len();
     for (id, mods, key) in STAGE_EXTRA {
-        let (Some(c), Some(cmd)) = (table.iter().find(|c| &*c.id == id), stage_command(id)) else { continue };
+        let (Some(c), Some(cmd)) = (table.iter().find(|c| &*c.id == id), stage_command(id)) else {
+            continue;
+        };
         if c.default.is_none() || b.of(c) != c.default {
             continue;
         }
@@ -504,7 +1412,11 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
 /// What changes on the Stage from the `old` bindings to the `new`: each chord of `old` no longer
 /// bound is unbound, each of `new` bound.
 pub fn rebind(old: &[(u32, u32, u32)], new: &[(u32, u32, u32)]) -> Vec<(u32, u32, Option<u32>)> {
-    let mut out: Vec<(u32, u32, Option<u32>)> = old.iter().filter(|o| !new.iter().any(|n| (n.0, n.1) == (o.0, o.1))).map(|o| (o.0, o.1, None)).collect();
+    let mut out: Vec<(u32, u32, Option<u32>)> = old
+        .iter()
+        .filter(|o| !new.iter().any(|n| (n.0, n.1) == (o.0, o.1)))
+        .map(|o| (o.0, o.1, None))
+        .collect();
     out.extend(new.iter().map(|n| (n.0, n.1, Some(n.2))));
     out
 }
@@ -529,10 +1441,27 @@ pub(crate) fn fields(bytes: &[u8]) -> Result<serde_json::Map<String, serde_json:
     let source = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
     let ast = lingua::parse(source).map_err(|e| e.to_string())?;
     use lingua::grammar::grammar::Declaration;
-    if ast.declarations.iter().any(|d| !matches!(d, Declaration::Record(_) | Declaration::Extension(_))) {
-        return Err("Interface configuration accepts Records and Extensions only; scripts are never run.".into());
+    if ast
+        .declarations
+        .iter()
+        .any(|d| !matches!(d, Declaration::Record(_) | Declaration::Extension(_)))
+    {
+        return Err(
+            "Interface configuration accepts Records and Extensions only; scripts are never run."
+                .into(),
+        );
     }
-    let extensions: Vec<_> = ast.declarations.iter().filter_map(|d| if let Declaration::Extension(e) = d { Some(e) } else { None }).collect();
+    let extensions: Vec<_> = ast
+        .declarations
+        .iter()
+        .filter_map(|d| {
+            if let Declaration::Extension(e) = d {
+                Some(e)
+            } else {
+                None
+            }
+        })
+        .collect();
     let [extension] = extensions[..] else {
         return Err("Use one @interface-config Record and its lince.interface Extension.".into());
     };
@@ -557,15 +1486,28 @@ pub fn decode(table: &[CommandDef], bytes: &[u8]) -> Result<Bindings, String> {
         Some(other) => return Err(format!("Unknown Mod key: {other}")),
     };
     let mut set = std::collections::BTreeMap::new();
-    for b in doc.get("bindings").and_then(serde_json::Value::as_array).map(Vec::as_slice).unwrap_or_default() {
-        let id = b.get("command").and_then(serde_json::Value::as_str).ok_or("A binding names no command.")?;
-        let cmd = table.iter().find(|c| &*c.id == id).ok_or_else(|| format!("Unknown command: {id}"))?;
+    for b in doc
+        .get("bindings")
+        .and_then(serde_json::Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        let id = b
+            .get("command")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("A binding names no command.")?;
+        let cmd = table
+            .iter()
+            .find(|c| &*c.id == id)
+            .ok_or_else(|| format!("Unknown command: {id}"))?;
         if b.get("scope").and_then(serde_json::Value::as_str) != Some(cmd.scope.file()) {
             return Err(format!("{id} has the wrong input scope."));
         }
         let chord = match b.get("chord") {
             None | Some(serde_json::Value::Null) => None,
-            Some(serde_json::Value::String(text)) => keys::parse(text).map_err(|e| format!("{id}: {e}"))?,
+            Some(serde_json::Value::String(text)) => {
+                keys::parse(text).map_err(|e| format!("{id}: {e}"))?
+            }
             Some(_) => return Err(format!("{id}: the combination is not text.")),
         };
         if set.insert(cmd.id.clone(), chord).is_some() {
@@ -586,7 +1528,11 @@ pub fn read(table: &[CommandDef], path: &Path) -> Result<Bindings, String> {
 
 /// The file's bytes for `b`, keeping every other field of the document the file holds now
 /// (`previous`), canonical as Lingua writes it.
-pub fn encode(table: &[CommandDef], b: &Bindings, previous: Option<&[u8]>) -> Result<Vec<u8>, String> {
+pub fn encode(
+    table: &[CommandDef],
+    b: &Bindings,
+    previous: Option<&[u8]>,
+) -> Result<Vec<u8>, String> {
     let mut doc = previous.and_then(|p| fields(p).ok()).unwrap_or_default();
     let bindings: Vec<serde_json::Value> = b
         .set
@@ -597,14 +1543,19 @@ pub fn encode(table: &[CommandDef], b: &Bindings, previous: Option<&[u8]>) -> Re
         })
         .collect();
     doc.insert("bindings".into(), serde_json::Value::Array(bindings));
-    doc.insert("mod_key".into(), serde_json::Value::from(match b.mod_key {
-        ModKey::Super => "super",
-        ModKey::Alt => "alt",
-    }));
-    let extension = lingua::extension::render(TARGET, NAMESPACE, &serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    doc.insert(
+        "mod_key".into(),
+        serde_json::Value::from(match b.mod_key {
+            ModKey::Super => "super",
+            ModKey::Alt => "alt",
+        }),
+    );
+    let extension = lingua::extension::render(TARGET, NAMESPACE, &serde_json::Value::Object(doc))
+        .map_err(|e| e.to_string())?;
     let source = format!("Interface configuration (@interface-config: 0) {{\n}}\n{extension}");
-    let canonical = lingua::canonicalize(&source).map_err(|e| e.to_string())?.into_bytes();
-    // What is written reads back as these bindings.
+    let canonical = lingua::canonicalize(&source)
+        .map_err(|e| e.to_string())?
+        .into_bytes();
     decode(table, &canonical)?;
     Ok(canonical)
 }
@@ -616,25 +1567,34 @@ static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Changes fields of the document in the file, keeping the rest: `edit` gets the fields the file
 /// holds now (none when there is no file). A file that does not read is left as it is, with the
 /// reason. Written as [`write`] writes; never on the Content thread.
-pub(crate) fn update_fields(path: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<(), String> {
-    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+pub(crate) fn update_fields(
+    path: &Path,
+    edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> Result<(), String> {
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut doc = match std::fs::read(path) {
         Ok(bytes) => fields(&bytes)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
         Err(e) => return Err(e.to_string()),
     };
     edit(&mut doc);
-    let extension = lingua::extension::render(TARGET, NAMESPACE, &serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    let extension = lingua::extension::render(TARGET, NAMESPACE, &serde_json::Value::Object(doc))
+        .map_err(|e| e.to_string())?;
     let source = format!("Interface configuration (@interface-config: 0) {{\n}}\n{extension}");
-    let canonical = lingua::canonicalize(&source).map_err(|e| e.to_string())?.into_bytes();
-    // What is written reads back as a document.
+    let canonical = lingua::canonicalize(&source)
+        .map_err(|e| e.to_string())?
+        .into_bytes();
     fields(&canonical)?;
     replace_file(path, &canonical)
 }
 
 /// Writes `b` to the file whole: written beside, flushed, renamed over, the folder flushed.
 pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), String> {
-    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one = WRITING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let previous = std::fs::read(path).ok();
     let bytes = encode(table, b, previous.as_deref())?;
     replace_file(path, &bytes)
@@ -675,67 +1635,206 @@ mod tests {
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
         assert_eq!(ids.len(), 154, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [9, 10, 96, 39]);
-        assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
-        // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
-        assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());
-        assert!(unavailable("session.lock", Scope::Park, false).is_some() && unavailable("session.lock", Scope::Park, true).is_none(), "a session starts its programs (P-88)");
-        assert!(unavailable("window.reapply-opening", Scope::Park, true).is_none(), "the opening rules are applied again (P-90)");
-        // Undo and Redo are named by what they would do, when there is something (P-71).
-        let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo, false).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
+        assert_eq!(
+            [
+                count(Scope::Interface),
+                count(Scope::Canvas3d),
+                count(Scope::Desktop),
+                count(Scope::Park)
+            ],
+            [9, 10, 96, 39]
+        );
+        assert!(
+            unavailable("effect.edit", Scope::Interface, false).is_none(),
+            "it runs"
+        );
+        assert!(
+            unavailable("session.logout", Scope::Park, false).is_some()
+                && unavailable("session.logout", Scope::Park, true).is_none()
+        );
+        assert!(
+            unavailable("session.lock", Scope::Park, false).is_some()
+                && unavailable("session.lock", Scope::Park, true).is_none(),
+            "a session starts its programs (P-88)"
+        );
+        assert!(
+            unavailable("window.reapply-opening", Scope::Park, true).is_none(),
+            "the opening rules are applied again (P-90)"
+        );
+        let name = |id: &str, undo: &UndoNames| {
+            rows(&t, &Bindings::default(), undo, false)
+                .into_iter()
+                .find(|r| &*r.path == path_of(id))
+                .map(|r| r.label.to_string())
+        };
         let nothing: UndoNames = (None, None);
         assert_eq!(name("edit.undo", &nothing).as_deref(), Some("Undo"));
-        let both: UndoNames = (Some(Arc::from("move of 'Kanban'")), Some(Arc::from("removal of 3 items")));
-        assert_eq!(name("edit.undo", &both).as_deref(), Some("Undo move of 'Kanban'"));
-        assert_eq!(name("edit.redo", &both).as_deref(), Some("Redo removal of 3 items"));
-        assert_eq!(name("edit.toggle", &both).as_deref(), Some("Toggle desktop edit mode"), "every other command keeps its name");
-        assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
-        assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
+        let both: UndoNames = (
+            Some(Arc::from("move of 'Kanban'")),
+            Some(Arc::from("removal of 3 items")),
+        );
+        assert_eq!(
+            name("edit.undo", &both).as_deref(),
+            Some("Undo move of 'Kanban'")
+        );
+        assert_eq!(
+            name("edit.redo", &both).as_deref(),
+            Some("Redo removal of 3 items")
+        );
+        assert_eq!(
+            name("edit.toggle", &both).as_deref(),
+            Some("Toggle desktop edit mode"),
+            "every other command keeps its name"
+        );
+        assert_eq!(
+            stage_command("item.move-to-workspace-1"),
+            Some(lince_wire::screen::command::move_to_workspace(0))
+        );
+        assert_eq!(
+            stage_command("item.move-to-workspace-9"),
+            Some(lince_wire::screen::command::move_to_workspace(8))
+        );
         assert_eq!(stage_command("item.move-to-workspace-10"), None);
-        // Shell's C2 (P-77): the product's ids and the new ones run on the Stage.
-        assert_eq!(stage_command("view.tiled"), Some(lince_wire::screen::command::TILED_VIEW));
-        assert_eq!(stage_command("focus.left-arrow"), stage_command("focus.left"));
-        assert_eq!(stage_command("item.move-up-arrow"), Some(lince_wire::screen::command::MOVE_UP));
-        assert_eq!(stage_command("item.minimize"), Some(lince_wire::screen::command::MINIMISE));
-        assert_eq!(stage_command("edit.undo"), Some(lince_wire::screen::command::UNDO));
-        // Shell's tabs, scratch items, switcher and the workspace shown before (P-86): every one
-        // of the Stage's commands a user runs has a row, a name, and runs from the palette.
+        assert_eq!(
+            stage_command("view.tiled"),
+            Some(lince_wire::screen::command::TILED_VIEW)
+        );
+        assert_eq!(
+            stage_command("focus.left-arrow"),
+            stage_command("focus.left")
+        );
+        assert_eq!(
+            stage_command("item.move-up-arrow"),
+            Some(lince_wire::screen::command::MOVE_UP)
+        );
+        assert_eq!(
+            stage_command("item.minimize"),
+            Some(lince_wire::screen::command::MINIMISE)
+        );
+        assert_eq!(
+            stage_command("edit.undo"),
+            Some(lince_wire::screen::command::UNDO)
+        );
         use lince_wire::screen::command;
         let shells = [
-            command::TAB_NEXT, command::TAB_PREVIOUS, command::TAB_JOIN_LEFT, command::TAB_JOIN_RIGHT, command::TAB_DETACH, command::TAB_MOVE_EARLIER, command::TAB_MOVE_LATER, command::TAB_DISSOLVE,
-            command::TOGGLE_SCRATCH, command::SCRATCH_CALL, command::SWITCH_RECENT, command::SWITCH_RECENT_BACK, command::WORKSPACE_BACK, command::UNDO, command::REDO,
-            command::LAYOUT_FREE, command::LAYOUT_COLUMNS, command::LAYOUT_ROW, command::LAYOUT_COLUMN, command::LAYOUT_GRID, command::TOGGLE_TILING, command::COLUMN_WIDTH_NEXT, command::COLUMN_WIDTH_PREVIOUS,
-            command::FOCUS_LEFT, command::FOCUS_RIGHT, command::FOCUS_UP, command::FOCUS_DOWN, command::MOVE_LEFT, command::MOVE_RIGHT, command::MOVE_UP, command::MOVE_DOWN, command::TILED_VIEW,
-            command::TOGGLE_FLOATING, command::TOGGLE_MAXIMISED, command::TOGGLE_FULLSCREEN, command::TOGGLE_WINDOWED_FULLSCREEN, command::MINIMISE,
-            // Size steps (DS-111), pinning and stacking (DS-112).
-            command::ITEM_WIDTH_SHRINK, command::ITEM_WIDTH_GROW, command::ITEM_HEIGHT_SHRINK, command::ITEM_HEIGHT_GROW, command::ROW_HEIGHT_NEXT,
-            command::PIN_TOGGLE, command::BRING_TO_FRONT, command::BRING_FORWARD, command::SEND_BACKWARD, command::SEND_TO_BACK,
-            // Focus / Unfocus (DS-113).
+            command::TAB_NEXT,
+            command::TAB_PREVIOUS,
+            command::TAB_JOIN_LEFT,
+            command::TAB_JOIN_RIGHT,
+            command::TAB_DETACH,
+            command::TAB_MOVE_EARLIER,
+            command::TAB_MOVE_LATER,
+            command::TAB_DISSOLVE,
+            command::TOGGLE_SCRATCH,
+            command::SCRATCH_CALL,
+            command::SWITCH_RECENT,
+            command::SWITCH_RECENT_BACK,
+            command::WORKSPACE_BACK,
+            command::UNDO,
+            command::REDO,
+            command::LAYOUT_FREE,
+            command::LAYOUT_COLUMNS,
+            command::LAYOUT_ROW,
+            command::LAYOUT_COLUMN,
+            command::LAYOUT_GRID,
+            command::TOGGLE_TILING,
+            command::COLUMN_WIDTH_NEXT,
+            command::COLUMN_WIDTH_PREVIOUS,
+            command::FOCUS_LEFT,
+            command::FOCUS_RIGHT,
+            command::FOCUS_UP,
+            command::FOCUS_DOWN,
+            command::MOVE_LEFT,
+            command::MOVE_RIGHT,
+            command::MOVE_UP,
+            command::MOVE_DOWN,
+            command::TILED_VIEW,
+            command::TOGGLE_FLOATING,
+            command::TOGGLE_MAXIMISED,
+            command::TOGGLE_FULLSCREEN,
+            command::TOGGLE_WINDOWED_FULLSCREEN,
+            command::MINIMISE,
+            command::ITEM_WIDTH_SHRINK,
+            command::ITEM_WIDTH_GROW,
+            command::ITEM_HEIGHT_SHRINK,
+            command::ITEM_HEIGHT_GROW,
+            command::ROW_HEIGHT_NEXT,
+            command::PIN_TOGGLE,
+            command::BRING_TO_FRONT,
+            command::BRING_FORWARD,
+            command::SEND_BACKWARD,
+            command::SEND_TO_BACK,
             command::FOCUS_TOGGLE,
-            // The monitors (DS-114): they run outside a Park session too.
-            command::FOCUS_MONITOR_LEFT, command::FOCUS_MONITOR_DOWN, command::ITEM_MONITOR_RIGHT, command::COLUMN_MONITOR_UP, command::WORKSPACE_MONITOR_LEFT, command::WORKSPACE_MONITOR_DOWN,
+            command::FOCUS_MONITOR_LEFT,
+            command::FOCUS_MONITOR_DOWN,
+            command::ITEM_MONITOR_RIGHT,
+            command::COLUMN_MONITOR_UP,
+            command::WORKSPACE_MONITOR_LEFT,
+            command::WORKSPACE_MONITOR_DOWN,
         ];
         let listed = rows(&t, &Bindings::default(), &nothing, false);
         for cmd in shells {
-            let c = t.iter().find(|c| stage_command(&c.id) == Some(cmd)).unwrap_or_else(|| panic!("no row runs {cmd:#x}"));
-            let row = listed.iter().find(|r| &*r.path == path_of(&c.id)).expect("its palette row");
-            assert!(!row.label.is_empty() && row.unavailable.is_none(), "{} runs", c.id);
+            let c = t
+                .iter()
+                .find(|c| stage_command(&c.id) == Some(cmd))
+                .unwrap_or_else(|| panic!("no row runs {cmd:#x}"));
+            let row = listed
+                .iter()
+                .find(|r| &*r.path == path_of(&c.id))
+                .expect("its palette row");
+            assert!(
+                !row.label.is_empty() && row.unavailable.is_none(),
+                "{} runs",
+                c.id
+            );
         }
         assert_eq!(stage_command("item.group-next"), Some(command::TAB_NEXT));
-        assert_eq!(stage_command("item.scratch-unmark"), stage_command("item.scratch-mark"));
-        assert_eq!(stage_command("item.scratch-hide"), Some(command::SCRATCH_CALL));
-        assert_eq!(stage_command("focus.recent-previous"), Some(command::SWITCH_RECENT_BACK));
-        // The product's groups from chosen items take the selection (stage DS-115).
+        assert_eq!(
+            stage_command("item.scratch-unmark"),
+            stage_command("item.scratch-mark")
+        );
+        assert_eq!(
+            stage_command("item.scratch-hide"),
+            Some(command::SCRATCH_CALL)
+        );
+        assert_eq!(
+            stage_command("focus.recent-previous"),
+            Some(command::SWITCH_RECENT_BACK)
+        );
         assert_eq!(stage_command("item.group-create"), Some(command::TAB_GROUP));
-        assert!(stage_command("item.group-add") == Some(command::TAB_ADD) && unavailable("item.group-add", Scope::Desktop, false).is_none());
-        assert!(unavailable("view.spatial", Scope::Desktop, false).is_none() && unavailable("view.flat", Scope::Desktop, false).is_none(), "both run");
+        assert!(
+            stage_command("item.group-add") == Some(command::TAB_ADD)
+                && unavailable("item.group-add", Scope::Desktop, false).is_none()
+        );
+        assert!(
+            unavailable("view.spatial", Scope::Desktop, false).is_none()
+                && unavailable("view.flat", Scope::Desktop, false).is_none(),
+            "both run"
+        );
         for (c, raw) in t.iter().zip(TABLE.iter()) {
-            assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);
+            assert_eq!(
+                c.default.is_some(),
+                !raw.3.is_empty(),
+                "{}'s default reads",
+                c.id
+            );
             if let Some(d) = &c.default {
-                assert_eq!(keys::check(d, c.scope, c.mouse, ModKey::Super), Ok(()), "{}: {}", c.id, d.text());
+                assert_eq!(
+                    keys::check(d, c.scope, c.mouse, ModKey::Super),
+                    Ok(()),
+                    "{}: {}",
+                    c.id,
+                    d.text()
+                );
             }
         }
-        assert_eq!(t.iter().filter(|c| c.mouse).map(|c| &*c.id).collect::<Vec<_>>(), ["pointer.move", "pointer.resize"]);
+        assert_eq!(
+            t.iter()
+                .filter(|c| c.mouse)
+                .map(|c| &*c.id)
+                .collect::<Vec<_>>(),
+            ["pointer.move", "pointer.resize"]
+        );
         assert_eq!(id_of(&path_of("launch.terminal")), Some("launch.terminal"));
         assert_eq!(id_of("/no/such"), None);
     }
@@ -747,20 +1846,46 @@ mod tests {
         let t = table();
         let dir = tempfile::tempdir().expect("temp dir");
         let path = bindings_path(dir.path());
-        assert_eq!(read(&t, &path), Ok(Bindings::default()), "no file: the defaults");
-        let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
-        b.set.insert(Arc::from("view.overview"), Some(Chord::new(keys::m::MOD | keys::m::SHIFT, "O")));
+        assert_eq!(
+            read(&t, &path),
+            Ok(Bindings::default()),
+            "no file: the defaults"
+        );
+        let mut b = Bindings {
+            mod_key: ModKey::Alt,
+            ..Bindings::default()
+        };
+        b.set.insert(
+            Arc::from("view.overview"),
+            Some(Chord::new(keys::m::MOD | keys::m::SHIFT, "O")),
+        );
         b.set.insert(Arc::from("selection.delete"), None);
         write(&t, &path, &b).expect("written");
         assert_eq!(read(&t, &path), Ok(b.clone()));
-        // Another field of the document survives a save.
-        let ext = lingua::extension::render(TARGET, NAMESPACE, &serde_json::json!({ "gaps": 12, "bindings": [], "mod_key": "super" })).expect("rendered");
-        let previous = lingua::canonicalize(&format!("Interface configuration (@interface-config: 0) {{\n}}\n{ext}")).expect("canonical");
+        let ext = lingua::extension::render(
+            TARGET,
+            NAMESPACE,
+            &serde_json::json!({ "gaps": 12, "bindings": [], "mod_key": "super" }),
+        )
+        .expect("rendered");
+        let previous = lingua::canonicalize(&format!(
+            "Interface configuration (@interface-config: 0) {{\n}}\n{ext}"
+        ))
+        .expect("canonical");
         let saved = encode(&t, &b, Some(previous.as_bytes())).expect("encoded");
-        assert_eq!(fields(&saved).expect("fields").get("gaps"), Some(&serde_json::json!(12)), "kept");
+        assert_eq!(
+            fields(&saved).expect("fields").get("gaps"),
+            Some(&serde_json::json!(12)),
+            "kept"
+        );
         assert_eq!(decode(&t, &saved), Ok(b.clone()));
-        let unknown = String::from_utf8(std::fs::read(&path).expect("read")).expect("text").replace("view.overview", "view.nothing");
-        assert!(decode(&t, unknown.as_bytes()).is_err(), "an unknown command refuses the file");
+        let unknown = String::from_utf8(std::fs::read(&path).expect("read"))
+            .expect("text")
+            .replace("view.overview", "view.nothing");
+        assert!(
+            decode(&t, unknown.as_bytes()).is_err(),
+            "an unknown command refuses the file"
+        );
         assert!(decode(&t, b"not lingua at all {").is_err());
     }
 
@@ -772,10 +1897,22 @@ mod tests {
         use lince_wire::screen::command;
         let t = table();
         let g = global(&t, false);
-        let own = |id: &str| t.iter().position(|c| &*c.id == id).and_then(|i| program_command(i, id, t[i].scope, false));
-        assert!(g.contains(&command::OPEN_OPERATION) && g.contains(&own("edit.toggle-native").expect("the Program runs it")));
+        let own = |id: &str| {
+            t.iter()
+                .position(|c| &*c.id == id)
+                .and_then(|i| program_command(i, id, t[i].scope, false))
+        };
+        assert!(
+            g.contains(&command::OPEN_OPERATION)
+                && g.contains(&own("edit.toggle-native").expect("the Program runs it"))
+        );
         assert!(g.contains(&command::OPEN_OVERVIEW) && g.contains(&command::SWITCH_RECENT));
-        for not in [command::DELETE_SELECTION, command::UNDO, command::REDO, command::CAMERA_FORWARD] {
+        for not in [
+            command::DELETE_SELECTION,
+            command::UNDO,
+            command::REDO,
+            command::CAMERA_FORWARD,
+        ] {
             assert!(!g.contains(&not), "{not:#x}");
         }
     }
@@ -787,75 +1924,168 @@ mod tests {
         let t = table();
         let d = stage_bindings(&t, &Bindings::default(), false);
         use lince_wire::screen::command;
-        // The Program's own commands (P-84) are bound under their own ids, which the Stage
-        // delivers: Mod+E toggles edit mode; "Log out of Park" (Mod+Shift+E) only in a session.
-        let own = |id: &str, session: bool| t.iter().position(|c| &*c.id == id).and_then(|i| program_command(i, id, t[i].scope, session));
+        let own = |id: &str, session: bool| {
+            t.iter()
+                .position(|c| &*c.id == id)
+                .and_then(|i| program_command(i, id, t[i].scope, session))
+        };
         let toggle = own("edit.toggle", false).expect("the Program runs it");
-        assert!(d.contains(&(8, 0x65, toggle)) && d.contains(&(8, 0x45, toggle)), "Mod+E, e and E");
-        assert_eq!(command::program_index(toggle).map(|i| &*t[usize::from(i)].id), Some("edit.toggle"), "the wire's id of its place in the table");
-        assert!(t.iter().all(|c| stage_command(&c.id).is_none_or(|cmd| command::program_index(cmd).is_none())), "no Stage command is in the Program's range");
-        assert_eq!(own("view.overview", false), None, "the Stage's own command keeps its id");
-        assert_eq!(own("launch.terminal", false), None, "a command that cannot run is not bound");
-        assert!(own("launch.terminal", true).is_some(), "a session's programs are the Program's commands (P-88)");
+        assert!(
+            d.contains(&(8, 0x65, toggle)) && d.contains(&(8, 0x45, toggle)),
+            "Mod+E, e and E"
+        );
+        assert_eq!(
+            command::program_index(toggle).map(|i| &*t[usize::from(i)].id),
+            Some("edit.toggle"),
+            "the wire's id of its place in the table"
+        );
+        assert!(
+            t.iter()
+                .all(|c| stage_command(&c.id)
+                    .is_none_or(|cmd| command::program_index(cmd).is_none())),
+            "no Stage command is in the Program's range"
+        );
+        assert_eq!(
+            own("view.overview", false),
+            None,
+            "the Stage's own command keeps its id"
+        );
+        assert_eq!(
+            own("launch.terminal", false),
+            None,
+            "a command that cannot run is not bound"
+        );
+        assert!(
+            own("launch.terminal", true).is_some(),
+            "a session's programs are the Program's commands (P-88)"
+        );
         assert_eq!(own("session.logout", false), None);
         let logout = own("session.logout", true).expect("it runs in a session");
-        assert!(stage_bindings(&t, &Bindings::default(), true).contains(&(9, 0x65, logout)), "Mod+Shift+E");
+        assert!(
+            stage_bindings(&t, &Bindings::default(), true).contains(&(9, 0x65, logout)),
+            "Mod+Shift+E"
+        );
         assert!(!d.iter().any(|b| b.2 == logout), "not outside a session");
-        // Delete (and the keypad's) deletes the selection; Ctrl+K opens the palette (k and K).
-        assert!(d.contains(&(0, 0xffff, command::DELETE_SELECTION)) && d.contains(&(0, 0xff9f, command::DELETE_SELECTION)));
-        assert!(d.contains(&(2, 0x6b, command::OPEN_OPERATION)) && d.contains(&(2, 0x4b, command::OPEN_OPERATION)));
-        // Mod+Shift+Space opens Overview: Super (8) and Shift (1).
+        assert!(
+            d.contains(&(0, 0xffff, command::DELETE_SELECTION))
+                && d.contains(&(0, 0xff9f, command::DELETE_SELECTION))
+        );
+        assert!(
+            d.contains(&(2, 0x6b, command::OPEN_OPERATION))
+                && d.contains(&(2, 0x4b, command::OPEN_OPERATION))
+        );
         assert!(d.contains(&(9, 0x20, command::OPEN_OVERVIEW)));
-        // The workspace commands (P-44): Mod+1 shows the first workspace of the user's order.
         assert!(d.contains(&(8, 0x31, command::select_workspace(0))));
-        assert_eq!(stage_command("workspace.next"), Some(command::WORKSPACE_NEXT));
-        assert_eq!(stage_command("workspace.previous"), Some(command::WORKSPACE_PREVIOUS));
-        assert_eq!(stage_command("workspace.select-9"), Some(command::select_workspace(8)));
+        assert_eq!(
+            stage_command("workspace.next"),
+            Some(command::WORKSPACE_NEXT)
+        );
+        assert_eq!(
+            stage_command("workspace.previous"),
+            Some(command::WORKSPACE_PREVIOUS)
+        );
+        assert_eq!(
+            stage_command("workspace.select-9"),
+            Some(command::select_workspace(8))
+        );
         assert_eq!(stage_command("workspace.select-0"), None);
-        assert!(unavailable("workspace.next", Scope::Desktop, false).is_none(), "the palette runs it");
-        // The 3D camera's held keys (DS-68): W forward (w and W), the arrows turn, no modifier; the
-        // palette does not run them once.
-        assert!(d.contains(&(0, 0x77, command::CAMERA_FORWARD)) && d.contains(&(0, 0x57, command::CAMERA_FORWARD)));
-        assert!(d.contains(&(0, 0x71, command::CAMERA_DOWN)) && d.contains(&(0, 0x65, command::CAMERA_UP)));
-        assert!(d.contains(&(0, 0xff51, command::CAMERA_TURN_LEFT)) && d.contains(&(0, 0xff52, command::CAMERA_TURN_UP)));
+        assert!(
+            unavailable("workspace.next", Scope::Desktop, false).is_none(),
+            "the palette runs it"
+        );
+        assert!(
+            d.contains(&(0, 0x77, command::CAMERA_FORWARD))
+                && d.contains(&(0, 0x57, command::CAMERA_FORWARD))
+        );
+        assert!(
+            d.contains(&(0, 0x71, command::CAMERA_DOWN))
+                && d.contains(&(0, 0x65, command::CAMERA_UP))
+        );
+        assert!(
+            d.contains(&(0, 0xff51, command::CAMERA_TURN_LEFT))
+                && d.contains(&(0, 0xff52, command::CAMERA_TURN_UP))
+        );
         assert!(held("camera.forward") && held("camera.look-down") && !held("workspace.next"));
-        // The pointer chords (stage DS-110): Mod + left moves, Mod + right resizes; another
-        // button and modifier when the user chose them; the palette does not run them once.
         let key = command::pointer_key;
-        assert!(d.contains(&(8, key(lince_wire::button::LEFT), command::POINTER_MOVE)) && d.contains(&(8, key(lince_wire::button::RIGHT), command::POINTER_RESIZE)));
-        assert!(dragged("pointer.move") && unavailable("pointer.resize", Scope::Desktop, false).is_some_and(|why| why.contains("drag")));
+        assert!(
+            d.contains(&(8, key(lince_wire::button::LEFT), command::POINTER_MOVE))
+                && d.contains(&(8, key(lince_wire::button::RIGHT), command::POINTER_RESIZE))
+        );
+        assert!(
+            dragged("pointer.move")
+                && unavailable("pointer.resize", Scope::Desktop, false)
+                    .is_some_and(|why| why.contains("drag"))
+        );
         let mut b = Bindings::default();
-        b.set.insert(Arc::from("pointer.move"), Some(Chord::new(keys::m::ALT, "MouseBack")));
+        b.set.insert(
+            Arc::from("pointer.move"),
+            Some(Chord::new(keys::m::ALT, "MouseBack")),
+        );
         let a = stage_bindings(&t, &b, false);
-        assert!(a.contains(&(4, key(lince_wire::button::SIDE), command::POINTER_MOVE)) && a.contains(&(4, key(lince_wire::button::BACK), command::POINTER_MOVE)));
-        assert!(rebind(&d, &a).contains(&(8, key(lince_wire::button::LEFT), None)), "the default chord is unbound");
+        assert!(
+            a.contains(&(4, key(lince_wire::button::SIDE), command::POINTER_MOVE))
+                && a.contains(&(4, key(lince_wire::button::BACK), command::POINTER_MOVE))
+        );
+        assert!(
+            rebind(&d, &a).contains(&(8, key(lince_wire::button::LEFT), None)),
+            "the default chord is unbound"
+        );
         assert!(unavailable("camera.forward", Scope::Canvas3d, false).is_some());
-        let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
+        let mut b = Bindings {
+            mod_key: ModKey::Alt,
+            ..Bindings::default()
+        };
         b.set.insert(Arc::from("selection.delete"), None);
         let a = stage_bindings(&t, &b, false);
-        assert!(a.contains(&(5, 0x20, command::OPEN_OVERVIEW)), "Mod is Alt (4) now");
-        assert!(!a.iter().any(|x| x.2 == command::DELETE_SELECTION), "unbound");
-        // The switcher (P-86): Alt+Tab steps it, Alt+Shift+Tab back (Shift gives ISO_Left_Tab).
-        assert!(d.contains(&(4, 0xff09, command::SWITCH_RECENT)) && d.contains(&(5, 0xfe20, command::SWITCH_RECENT_BACK)));
-        // The Stage's own extra chords go with their commands' defaults: Ctrl+Y redoes and the
-        // logo key with Tab steps the switcher while those commands keep their combinations.
-        assert!(d.contains(&(2, 0x79, command::REDO)) && d.contains(&(8, 0xff09, command::SWITCH_RECENT)) && d.contains(&(9, 0xfe20, command::SWITCH_RECENT_BACK)));
-        // Unbound, Redo runs on no chord at all: the start's `rebind` takes Ctrl+Y off the Stage.
+        assert!(
+            a.contains(&(5, 0x20, command::OPEN_OVERVIEW)),
+            "Mod is Alt (4) now"
+        );
+        assert!(
+            !a.iter().any(|x| x.2 == command::DELETE_SELECTION),
+            "unbound"
+        );
+        assert!(
+            d.contains(&(4, 0xff09, command::SWITCH_RECENT))
+                && d.contains(&(5, 0xfe20, command::SWITCH_RECENT_BACK))
+        );
+        assert!(
+            d.contains(&(2, 0x79, command::REDO))
+                && d.contains(&(8, 0xff09, command::SWITCH_RECENT))
+                && d.contains(&(9, 0xfe20, command::SWITCH_RECENT_BACK))
+        );
         let mut b = Bindings::default();
         b.set.insert(Arc::from("edit.redo"), None);
         let a = stage_bindings(&t, &b, false);
         assert!(!a.iter().any(|x| x.2 == command::REDO));
-        assert!(rebind(&d, &a).contains(&(2, 0x79, None)) && rebind(&d, &a).contains(&(3, 0x5a, None)), "Ctrl+Y and Ctrl+Shift+Z are unbound");
-        // Given another combination, the switcher keeps that one only.
+        assert!(
+            rebind(&d, &a).contains(&(2, 0x79, None)) && rebind(&d, &a).contains(&(3, 0x5a, None)),
+            "Ctrl+Y and Ctrl+Shift+Z are unbound"
+        );
         let mut b = Bindings::default();
-        b.set.insert(Arc::from("focus.recent"), Some(Chord::new(keys::m::CTRL, "Tab")));
+        b.set.insert(
+            Arc::from("focus.recent"),
+            Some(Chord::new(keys::m::CTRL, "Tab")),
+        );
         let a = stage_bindings(&t, &b, false);
-        assert!(a.contains(&(2, 0xff09, command::SWITCH_RECENT)) && !a.contains(&(8, 0xff09, command::SWITCH_RECENT)) && !a.contains(&(4, 0xff09, command::SWITCH_RECENT)));
-        // A chord of the Stage's the user gave to another command is that command's.
+        assert!(
+            a.contains(&(2, 0xff09, command::SWITCH_RECENT))
+                && !a.contains(&(8, 0xff09, command::SWITCH_RECENT))
+                && !a.contains(&(4, 0xff09, command::SWITCH_RECENT))
+        );
         let mut b = Bindings::default();
-        b.set.insert(Arc::from("view.overview"), Some(Chord::new(keys::m::CTRL, "Y")));
+        b.set.insert(
+            Arc::from("view.overview"),
+            Some(Chord::new(keys::m::CTRL, "Y")),
+        );
         let a = stage_bindings(&t, &b, false);
-        assert!(a.contains(&(2, 0x79, command::OPEN_OVERVIEW)) && !a.contains(&(2, 0x79, command::REDO)));
-        assert!(a.contains(&(3, 0x5a, command::REDO)), "Redo keeps its own combination");
+        assert!(
+            a.contains(&(2, 0x79, command::OPEN_OVERVIEW))
+                && !a.contains(&(2, 0x79, command::REDO))
+        );
+        assert!(
+            a.contains(&(3, 0x5a, command::REDO)),
+            "Redo keeps its own combination"
+        );
     }
 }

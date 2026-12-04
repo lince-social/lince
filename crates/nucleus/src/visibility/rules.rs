@@ -92,8 +92,6 @@ impl Condition {
     }
 }
 
-// Because this is the borrowed form of the policy, it must encode in the same
-// field order. Policy size limits and audience stages use the same bytes.
 #[derive(Serialize)]
 pub(super) struct PolicyView<'rules> {
     pub(super) include: &'rules [Condition],
@@ -190,7 +188,6 @@ impl Policy {
             .iter()
             .enumerate()
             .filter_map(|(index, condition)| {
-                // Organ-wide replication still observes any matching Person exclusion.
                 let target = person.or_else(|| condition.persons.first().map(String::as_str));
                 condition
                     .matches_principal(organ, target, proximity)

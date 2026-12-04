@@ -15,8 +15,14 @@ pub const MODE_FLAG_DBLSCAN: u32 = 1 << 5;
 /// What kind of value a property holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PropKind {
-    Range { min: u64, max: u64 },
-    SignedRange { min: i64, max: i64 },
+    Range {
+        min: u64,
+        max: u64,
+    },
+    SignedRange {
+        min: i64,
+        max: i64,
+    },
     /// Named values.
     Enum(Vec<(String, u64)>),
     /// Named bit indices.
@@ -151,7 +157,18 @@ impl Mode {
     pub fn to_blob(&self) -> [u8; Self::BLOB_LEN] {
         let mut b = [0u8; Self::BLOB_LEN];
         b[0..4].copy_from_slice(&self.clock.to_ne_bytes());
-        let shorts = [self.hdisplay, self.hsync_start, self.hsync_end, self.htotal, self.hskew, self.vdisplay, self.vsync_start, self.vsync_end, self.vtotal, self.vscan];
+        let shorts = [
+            self.hdisplay,
+            self.hsync_start,
+            self.hsync_end,
+            self.htotal,
+            self.hskew,
+            self.vdisplay,
+            self.vsync_start,
+            self.vsync_end,
+            self.vtotal,
+            self.vscan,
+        ];
         for (i, s) in shorts.iter().enumerate() {
             b[4 + 2 * i..6 + 2 * i].copy_from_slice(&s.to_ne_bytes());
         }
@@ -171,7 +188,10 @@ impl Mode {
         }
         let u32_at = |at: usize| u32::from_ne_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
         let u16_at = |at: usize| u16::from_ne_bytes([b[at], b[at + 1]]);
-        let name_end = b[36..68].iter().position(|&c| c == 0).map_or(68, |p| 36 + p);
+        let name_end = b[36..68]
+            .iter()
+            .position(|&c| c == 0)
+            .map_or(68, |p| 36 + p);
         Some(Mode {
             name: String::from_utf8_lossy(&b[36..name_end]).into_owned(),
             clock: u32_at(0),
@@ -194,7 +214,14 @@ impl Mode {
     /// "1920x1080@60.000".
     pub fn label(&self) -> String {
         let r = self.refresh_mhz();
-        format!("{}x{}@{}.{:03}{}", self.hdisplay, self.vdisplay, r / 1000, r % 1000, if self.is_interlaced() { "i" } else { "" })
+        format!(
+            "{}x{}@{}.{:03}{}",
+            self.hdisplay,
+            self.vdisplay,
+            r / 1000,
+            r % 1000,
+            if self.is_interlaced() { "i" } else { "" }
+        )
     }
 }
 
@@ -346,9 +373,17 @@ impl Plane {
     /// format with the implicit layout only (`MOD_INVALID`), if it lists it.
     pub fn modifiers_for(&self, fourcc: u32) -> Vec<u64> {
         if self.in_formats.is_empty() {
-            return if self.formats.contains(&fourcc) { vec![super::formats::MOD_INVALID] } else { Vec::new() };
+            return if self.formats.contains(&fourcc) {
+                vec![super::formats::MOD_INVALID]
+            } else {
+                Vec::new()
+            };
         }
-        self.in_formats.iter().find(|f| f.fourcc == fourcc).map(|f| f.modifiers.clone()).unwrap_or_default()
+        self.in_formats
+            .iter()
+            .find(|f| f.fourcc == fourcc)
+            .map(|f| f.modifiers.clone())
+            .unwrap_or_default()
     }
 
     pub fn can_drive(&self, crtc_index: usize) -> bool {
@@ -410,7 +445,11 @@ impl KmsSnapshot {
 
     /// Bit mask of the CRTC indices any of the connector's encoders can use.
     pub fn possible_crtcs_of(&self, connector: &Connector) -> u32 {
-        connector.encoders.iter().filter_map(|&e| self.encoder(e)).fold(0, |m, e| m | e.possible_crtcs)
+        connector
+            .encoders
+            .iter()
+            .filter_map(|&e| self.encoder(e))
+            .fold(0, |m, e| m | e.possible_crtcs)
     }
 }
 
@@ -443,12 +482,16 @@ mod tests {
         let m = mode_1080p60();
         assert_eq!(m.period_ns(), 16_666_667);
         assert_eq!(m.refresh_mhz(), 60_000);
-        // 1920x1080 at 59.94: clock 148352 kHz.
-        let ntsc = Mode { clock: 148_352, ..m.clone() };
+        let ntsc = Mode {
+            clock: 148_352,
+            ..m.clone()
+        };
         assert_eq!(ntsc.refresh_mhz(), 59_940);
         assert_eq!(ntsc.period_ns(), 16_683_294);
-        // Interlaced: the field rate is twice the frame rate the timings give.
-        let i = Mode { flags: MODE_FLAG_INTERLACE, ..m };
+        let i = Mode {
+            flags: MODE_FLAG_INTERLACE,
+            ..m
+        };
         assert_eq!(i.refresh_mhz(), 120_000);
     }
 
@@ -467,8 +510,30 @@ mod tests {
     #[test]
     fn enum_and_bitmask_values_are_found_by_name() {
         let props = Props(vec![
-            Prop { id: 7, name: "type".into(), value: 1, kind: PropKind::Enum(vec![("Overlay".into(), 0), ("Primary".into(), 1), ("Cursor".into(), 2)]), immutable: true, atomic: false },
-            Prop { id: 9, name: "rotation".into(), value: 1, kind: PropKind::Bitmask(vec![("rotate-0".into(), 0), ("rotate-180".into(), 2), ("reflect-x".into(), 4)]), immutable: false, atomic: false },
+            Prop {
+                id: 7,
+                name: "type".into(),
+                value: 1,
+                kind: PropKind::Enum(vec![
+                    ("Overlay".into(), 0),
+                    ("Primary".into(), 1),
+                    ("Cursor".into(), 2),
+                ]),
+                immutable: true,
+                atomic: false,
+            },
+            Prop {
+                id: 9,
+                name: "rotation".into(),
+                value: 1,
+                kind: PropKind::Bitmask(vec![
+                    ("rotate-0".into(), 0),
+                    ("rotate-180".into(), 2),
+                    ("reflect-x".into(), 4),
+                ]),
+                immutable: false,
+                atomic: false,
+            },
         ]);
         assert_eq!(props.enum_value("type", "Cursor"), Some(2));
         assert_eq!(props.enum_value("rotation", "rotate-0"), Some(1));

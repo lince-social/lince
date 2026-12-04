@@ -163,10 +163,8 @@ there is).
 ## Build
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-insight CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh records check -p lince-insight --all-targets
-nix develop .#interface -c env RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh records check -p lince-interface --bins --tests
+nix develop .#interface -c cargo check -p lince-insight --all-targets
+nix develop .#interface -c cargo check -p lince-interface --bins --tests
 ```
 
 ## Known weak points (never run)

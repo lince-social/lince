@@ -106,7 +106,10 @@ pub struct Runs {
 
 impl std::fmt::Debug for Runs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Runs").field("runs", &self.map.len()).field("stats", &self.stats).finish_non_exhaustive()
+        f.debug_struct("Runs")
+            .field("runs", &self.map.len())
+            .field("stats", &self.stats)
+            .finish_non_exhaustive()
     }
 }
 
@@ -140,11 +143,33 @@ impl World {
     /// an action's JSON), on `record` if it concerns one. Where it stands is
     /// [`World::run_state`]. It belongs to `owner`: kept while that item exists, released or
     /// not, and stopped and forgotten when it is removed; `None` keeps its end for 64 turns.
-    pub fn run(&mut self, owner: Option<ItemId>, record: Option<RecordId>, spec: &str) -> MutationId {
+    pub fn run(
+        &mut self,
+        owner: Option<ItemId>,
+        record: Option<RecordId>,
+        spec: &str,
+    ) -> MutationId {
         let id = self.store.take_id();
-        self.store.runs.map.insert(id, Entry { state: RunState::Running(Progress::default()), owner, signal: None, stop_sent: false, ended: None, on_end: Vec::new() });
+        self.store.runs.map.insert(
+            id,
+            Entry {
+                state: RunState::Running(Progress::default()),
+                owner,
+                signal: None,
+                stop_sent: false,
+                ended: None,
+                on_end: Vec::new(),
+            },
+        );
         self.store.runs.stats.started += 1;
-        self.queue_request(owner, Request::Run { id, record, spec: Arc::from(spec) });
+        self.queue_request(
+            owner,
+            Request::Run {
+                id,
+                record,
+                spec: Arc::from(spec),
+            },
+        );
         id
     }
 
@@ -173,8 +198,12 @@ impl World {
     /// asked once to end the work at its next check; its end follows (`Stopped`, or `Done` if it
     /// finished first). Nothing for a run that has ended.
     pub fn stop(&mut self, id: MutationId) {
-        let Some(e) = self.store.runs.map.get_mut(&id) else { return };
-        let RunState::Running(p) = &mut e.state else { return };
+        let Some(e) = self.store.runs.map.get_mut(&id) else {
+            return;
+        };
+        let RunState::Running(p) = &mut e.state else {
+            return;
+        };
         let p = std::mem::take(p);
         e.state = RunState::Stopping(p);
         let sig = e.signal.map(|s| s.1);
@@ -192,13 +221,14 @@ impl World {
     /// is under way, and forgotten — its state and reply go, and an answer that comes later is
     /// dropped by its id. Its end handlers never run.
     pub fn forget_run(&mut self, id: MutationId) {
-        let Some(e) = self.store.runs.map.remove(&id) else { return };
+        let Some(e) = self.store.runs.map.remove(&id) else {
+            return;
+        };
         if e.state.running() && !e.stop_sent {
             self.store.out.push(Request::Stop { id });
             self.store.runs.stats.stops += 1;
         }
         if let Some((scope, sig)) = e.signal {
-            // Readers re-run and find nothing; the signal goes at the next turn's start.
             self.notify(sig);
             self.store.runs.graveyard.push(scope);
         }
@@ -207,7 +237,9 @@ impl World {
     /// Runs `f` once with run `id`'s end (done, failed or stopped); at once if it has ended.
     /// Nothing if the run is forgotten first.
     pub fn on_run_end(&mut self, id: MutationId, f: impl FnOnce(&mut World, &RunState) + 'static) {
-        let Some(e) = self.store.runs.map.get_mut(&id) else { return };
+        let Some(e) = self.store.runs.map.get_mut(&id) else {
+            return;
+        };
         if e.state.running() {
             e.on_end.push(Box::new(f));
         } else {
@@ -241,7 +273,9 @@ impl World {
     pub(crate) fn run_ended(&mut self, id: MutationId, state: RunState) -> bool {
         let turn = self.store.turn;
         let runs = &mut self.store.runs;
-        let Some(e) = runs.map.get_mut(&id) else { return false };
+        let Some(e) = runs.map.get_mut(&id) else {
+            return false;
+        };
         if !e.state.running() {
             runs.stats.dropped += 1;
             return true;
@@ -270,7 +304,14 @@ impl World {
         if self.store.runs.map.is_empty() {
             return;
         }
-        let mut owned: Vec<MutationId> = self.store.runs.map.iter().filter(|(_, e)| e.owner == Some(item)).map(|(id, _)| *id).collect();
+        let mut owned: Vec<MutationId> = self
+            .store
+            .runs
+            .map
+            .iter()
+            .filter(|(_, e)| e.owner == Some(item))
+            .map(|(id, _)| *id)
+            .collect();
         owned.sort_unstable();
         for id in owned {
             self.forget_run(id);
@@ -287,7 +328,16 @@ impl World {
         if self.store.runs.map.is_empty() {
             return;
         }
-        let mut old: Vec<MutationId> = self.store.runs.map.iter().filter(|(_, e)| e.owner.is_none() && e.ended.is_some_and(|t| turn.saturating_sub(t) > KEEP_TURNS)).map(|(id, _)| *id).collect();
+        let mut old: Vec<MutationId> = self
+            .store
+            .runs
+            .map
+            .iter()
+            .filter(|(_, e)| {
+                e.owner.is_none() && e.ended.is_some_and(|t| turn.saturating_sub(t) > KEEP_TURNS)
+            })
+            .map(|(id, _)| *id)
+            .collect();
         old.sort_unstable();
         for id in old {
             self.forget_run(id);
@@ -313,7 +363,17 @@ mod tests {
     }
 
     fn stops(w: &World) -> Vec<MutationId> {
-        w.store.out.iter().filter_map(|r| if let Request::Stop { id } = r { Some(*id) } else { None }).collect()
+        w.store
+            .out
+            .iter()
+            .filter_map(|r| {
+                if let Request::Stop { id } = r {
+                    Some(*id)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     /// A run's progress reaches its readers only, latest-only; Stop shows at once and asks once;
@@ -323,7 +383,9 @@ mod tests {
         let mut w = crate::world::tests::world();
         let a = w.run(None, Some(7), r#"{"life":"simulate"}"#);
         let b = w.run(None, None, r#"{"life":"preview"}"#);
-        assert!(matches!(w.store.out.first(), Some(Request::Run { id, record: Some(7), spec }) if *id == a && spec.contains("simulate")));
+        assert!(
+            matches!(w.store.out.first(), Some(Request::Run { id, record: Some(7), spec }) if *id == a && spec.contains("simulate"))
+        );
         let seen = Rc::new(RefCell::new(Vec::new()));
         let (s, s2) = (seen.clone(), Rc::new(RefCell::new(0u32)));
         w.effect(move |w| {
@@ -335,49 +397,93 @@ mod tests {
             let _ = w.run_state(b);
             *other.borrow_mut() += 1;
         });
-        assert_eq!(seen.borrow().last().cloned().flatten(), Some(RunState::Running(Progress::default())));
-        // Three reports in one turn: the reader runs once, with the newest; the other run's
-        // reader not at all.
+        assert_eq!(
+            seen.borrow().last().cloned().flatten(),
+            Some(RunState::Running(Progress::default()))
+        );
         for done in [10, 20, 30] {
-            w.apply_envelope(&env(Body::Progress { id: a, progress: Progress { done, total: 100, note: Some("best so far: 3 days".into()), partial: None } }));
+            w.apply_envelope(&env(Body::Progress {
+                id: a,
+                progress: Progress {
+                    done,
+                    total: 100,
+                    note: Some("best so far: 3 days".into()),
+                    partial: None,
+                },
+            }));
         }
         let runs0 = seen.borrow().len();
         w.flush();
         assert_eq!(seen.borrow().len(), runs0 + 1);
         assert_eq!(*s2.borrow(), 1, "only this run's readers");
         let shown = seen.borrow().last().cloned().flatten().unwrap();
-        assert_eq!(shown.progress().map(|p| (p.done, p.fraction())), Some((30, Some(0.3))));
-        // Stop: Stopping in this turn, the progress kept, one request however often it is pressed.
+        assert_eq!(
+            shown.progress().map(|p| (p.done, p.fraction())),
+            Some((30, Some(0.3)))
+        );
         w.stop(a);
         w.stop(a);
         w.flush();
-        assert!(matches!(seen.borrow().last().cloned().flatten(), Some(RunState::Stopping(p)) if p.done == 30));
+        assert!(
+            matches!(seen.borrow().last().cloned().flatten(), Some(RunState::Stopping(p)) if p.done == 30)
+        );
         assert_eq!(stops(&w), vec![a]);
-        // It ends with what it had; the handler runs once; a late Done is dropped.
         let ended = Rc::new(RefCell::new(0u32));
         let e2 = ended.clone();
         w.on_run_end(a, move |_, st| {
             assert!(matches!(st, RunState::Stopped(Some(r)) if r.get::<Report>() == Some(&Report { cases: 30 })));
             *e2.borrow_mut() += 1;
         });
-        w.apply_envelope(&env(Body::Receipt(Receipt::Stopped { id: a, partial: Some(Reply::new(Report { cases: 30 })) })));
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id: a, result: Ok(None) })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Stopped {
+            id: a,
+            partial: Some(Reply::new(Report { cases: 30 })),
+        })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id: a,
+            result: Ok(None),
+        })));
         w.flush();
         assert_eq!(*ended.borrow(), 1);
-        assert!(matches!(seen.borrow().last().cloned().flatten(), Some(RunState::Stopped(Some(_)))));
+        assert!(matches!(
+            seen.borrow().last().cloned().flatten(),
+            Some(RunState::Stopped(Some(_)))
+        ));
         assert_eq!(w.store.runs.stats.dropped, 1, "the second end");
-        // The other run finishes with its typed reply; progress after the end is dropped.
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id: b, result: Ok(Some(Reply::new(Report { cases: 4 }))) })));
-        w.apply_envelope(&env(Body::Progress { id: b, progress: Progress::default() }));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id: b,
+            result: Ok(Some(Reply::new(Report { cases: 4 }))),
+        })));
+        w.apply_envelope(&env(Body::Progress {
+            id: b,
+            progress: Progress::default(),
+        }));
         let st = w.run_state(b).unwrap();
-        assert_eq!(st.reply().and_then(|r| r.get::<Report>()), Some(&Report { cases: 4 }));
-        assert_eq!(st.reply().and_then(|r| r.get::<u32>()), None, "another type is not it");
+        assert_eq!(
+            st.reply().and_then(|r| r.get::<Report>()),
+            Some(&Report { cases: 4 })
+        );
+        assert_eq!(
+            st.reply().and_then(|r| r.get::<u32>()),
+            None,
+            "another type is not it"
+        );
         assert_eq!(w.store.runs.stats.dropped, 2);
-        // A refusal through the mutation receipt fails the run.
         let c = w.run(None, None, "nonsense");
-        w.apply_envelope(&env(Body::Receipt(Receipt::Mutation { id: c, result: Err("this run is not one the Program knows".into()) })));
-        assert_eq!(w.run_state(c), Some(RunState::Failed("this run is not one the Program knows".into())));
-        assert_eq!(w.store.receipt_states_len(), 0, "a run makes no receipt state");
+        w.apply_envelope(&env(Body::Receipt(Receipt::Mutation {
+            id: c,
+            result: Err("this run is not one the Program knows".into()),
+        })));
+        assert_eq!(
+            w.run_state(c),
+            Some(RunState::Failed(
+                "this run is not one the Program knows".into()
+            ))
+        );
+        assert_eq!(
+            w.store.receipt_states_len(),
+            0,
+            "a run makes no receipt state"
+        );
     }
 
     /// A newer request replaces an older one: the older is stopped, its readers find nothing, and
@@ -396,33 +502,56 @@ mod tests {
         w.forget_run(old);
         let new = w.run(None, None, "preview 2");
         w.flush();
-        assert_eq!(seen.borrow().last().cloned(), Some(None), "its readers find nothing");
+        assert_eq!(
+            seen.borrow().last().cloned(),
+            Some(None),
+            "its readers find nothing"
+        );
         assert_eq!(stops(&w), vec![old]);
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id: old, result: Ok(Some(Reply::new(1u32))) })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id: old,
+            result: Ok(Some(Reply::new(1u32))),
+        })));
         assert_eq!(w.store.runs.stats.dropped, 1);
         assert_eq!(w.run_state(old), None);
         assert!(w.run_state(new).is_some_and(|s| s.running()));
-        // The forgotten run's signal goes at the next turn's start.
         let live = w.rt.live().signals;
         w.prune_receipts(1);
         assert_eq!(w.rt.live().signals, live - 1);
-        // A run owned by an item: kept while the item is released, stopped and gone with its removal.
-        w.add_item(5, "component", Rc::new(|w: &mut World, _, root| {
-            w.node(root, crate::rows::NodeKind::Box, Default::default(), crate::style::Visual::NONE);
-        }));
+        w.add_item(
+            5,
+            "component",
+            Rc::new(|w: &mut World, _, root| {
+                w.node(
+                    root,
+                    crate::rows::NodeKind::Box,
+                    Default::default(),
+                    crate::style::Visual::NONE,
+                );
+            }),
+        );
         let owned = w.run(Some(5), None, "import");
         w.release_item(5);
-        assert!(w.run_state(owned).is_some_and(|s| s.running()), "a release keeps it");
+        assert!(
+            w.run_state(owned).is_some_and(|s| s.running()),
+            "a release keeps it"
+        );
         w.remove_item(5);
         assert_eq!(w.run_state(owned), None);
         assert_eq!(stops(&w), vec![old, owned]);
-        // An unowned run's end is kept 64 turns, then forgotten.
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id: new, result: Ok(None) })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id: new,
+            result: Ok(None),
+        })));
         w.prune_receipts(60);
         assert_eq!(w.run_state(new), Some(RunState::Done(None)));
         w.prune_receipts(70);
         assert_eq!(w.run_state(new), None);
-        assert_eq!(stops(&w), vec![old, owned], "nothing to stop for an ended run");
+        assert_eq!(
+            stops(&w),
+            vec![old, owned],
+            "nothing to stop for an ended run"
+        );
         assert!(w.store.runs.is_empty());
     }
 
@@ -432,17 +561,40 @@ mod tests {
         let mut w = crate::world::tests::world();
         let id = w.action(None, r#"{"life":"reading","of":"@balance"}"#);
         w.apply_envelope(&env(Body::Receipt(Receipt::MutationJournaled { id })));
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id, result: Ok(Some(Reply::new(12.5f64))) })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id,
+            result: Ok(Some(Reply::new(12.5f64))),
+        })));
         match w.receipt(id) {
-            Some(ReceiptState::Accepted { reply: Some(r), created: None, .. }) => assert_eq!(r.get::<f64>(), Some(&12.5)),
+            Some(ReceiptState::Accepted {
+                reply: Some(r),
+                created: None,
+                ..
+            }) => assert_eq!(r.get::<f64>(), Some(&12.5)),
             other => panic!("{other:?}"),
         }
         let refused = w.action(None, "{}");
-        w.apply_envelope(&env(Body::Receipt(Receipt::Done { id: refused, result: Err("no".into()) })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Done {
+            id: refused,
+            result: Err("no".into()),
+        })));
         assert_eq!(w.receipt(refused), Some(ReceiptState::Refused("no".into())));
-        // A plain receipt still carries no reply.
         let plain = w.action(None, "{}");
-        w.apply_envelope(&env(Body::Receipt(Receipt::Mutation { id: plain, result: Ok(MutationOk { record_rev: 1, warnings: vec![], created: Some(9) }) })));
-        assert!(matches!(w.receipt(plain), Some(ReceiptState::Accepted { created: Some(9), reply: None, .. })));
+        w.apply_envelope(&env(Body::Receipt(Receipt::Mutation {
+            id: plain,
+            result: Ok(MutationOk {
+                record_rev: 1,
+                warnings: vec![],
+                created: Some(9),
+            }),
+        })));
+        assert!(matches!(
+            w.receipt(plain),
+            Some(ReceiptState::Accepted {
+                created: Some(9),
+                reply: None,
+                ..
+            })
+        ));
     }
 }

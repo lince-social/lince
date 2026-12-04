@@ -1,4 +1,4 @@
-//! Lince's interface (`05-staged-plan.md`).
+//! Lince's interface.
 //!
 //! The program wires the core's parts into one process (`05n` §1): the Stage, Content and
 //! Dynamics threads, the journal of the saved scene, workers, and the backend in process with an
@@ -40,32 +40,32 @@
 //! | [`caps`] | `CAP_SYS_NICE` used at start and never passed on to launched programs |
 //! | [`driver`] | Cases driven by the names of controls, each on a temporary Cell of its own |
 
-// Unsafe code only for FFI (07 §3): glibc's allocator in `memory` (the trim) and the audit's
-// counting allocator in `heap_audit`, each allowed where it is, with its SAFETY comment.
 #![deny(unsafe_code)]
-// The window's run record is one `serde_json::json!` literal, deeper than the default allows.
 #![recursion_limit = "256"]
 
 mod access;
 mod adapter;
 mod adding;
+mod appearance;
 mod area_draw;
 mod areas;
 mod backend;
 mod background;
 mod boards;
 mod bus;
+mod canvas_host;
 mod caps;
 mod carry;
-mod canvas_host;
 mod castles;
 mod cjk;
 mod commands;
+mod component_settings;
+mod components;
 mod config;
 mod containers;
 mod cursor;
+mod demeter;
 mod desktop;
-mod appearance;
 mod desktop_settings;
 mod drafts;
 mod driver;
@@ -77,33 +77,33 @@ mod effects;
 mod elements;
 mod fields;
 mod files;
+mod fiote;
 mod fixtures;
 mod folders;
 mod gallery;
 mod grants;
 mod headless;
 mod heap_audit;
+mod ide;
 mod import_old;
 mod input_settings;
-mod launch;
-mod lesson;
-mod practice;
-mod practice_fixture;
-mod fiote;
-mod media;
-mod model_picture;
-mod licences;
-mod ide;
 mod insight;
 mod instinct;
 mod item_properties;
+mod launch;
+mod lesson;
+mod licences;
 mod life;
 mod local_time;
+mod media;
 mod memory;
 mod mirror;
+mod model_picture;
 mod notice;
 mod opening;
 mod overview;
+mod practice;
+mod practice_fixture;
 mod priority;
 pub mod product;
 mod programs;
@@ -112,14 +112,11 @@ mod rendering;
 mod sands;
 mod saving;
 mod scene_doc;
-mod demeter;
 mod spaces;
-mod sync;
 mod store;
+mod sync;
 mod terminal;
 mod theme;
-mod component_settings;
-mod components;
 mod trash;
 mod tray;
 mod trust;
@@ -131,10 +128,10 @@ mod world3d;
 use std::os::unix::process::CommandExt;
 use std::process::ExitCode;
 
-// The audit's counting allocator and jemalloc are two global allocators: one at a time. (The
-// jemalloc allocator itself is the `lince-interface` binary's, `src/main.rs`.)
 #[cfg(all(feature = "jemalloc", feature = "heap-audit"))]
-compile_error!("the features `jemalloc` and `heap-audit` each set the global allocator: build with one");
+compile_error!(
+    "the features `jemalloc` and `heap-audit` each set the global allocator: build with one"
+);
 
 /// The environment variable jemalloc reads its options from (the sys crate's `_rjem_` prefix).
 const JEMALLOC_CONF: &str = "_RJEM_MALLOC_CONF";
@@ -151,11 +148,18 @@ fn content_source(owner: Option<&std::path::Path>) -> String {
             Err(e) => eprintln!("lince-interface: {e}; the repository's handbook is used instead"),
         }
     }
-    let repo = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/trails"));
+    let repo = std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../institute/trails"
+    ));
     match repo.canonicalize() {
         Ok(p) if p.join("Lince.lingua").is_file() => {
             let s = p.to_string_lossy().into_owned();
-            if lesson::check_content(&s, owner).is_ok() { s } else { String::new() }
+            if lesson::check_content(&s, owner).is_ok() {
+                s
+            } else {
+                String::new()
+            }
         }
         _ => String::new(),
     }
@@ -175,15 +179,9 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
 /// below starts the calling program again with the same arguments, so that program must route
 /// them here again.
 pub fn development(args: Vec<String>) -> ExitCode {
-    // The Stage's GPU driver settings (render's DR-79: Intel's driver without its slab
-    // allocator), written into the environment while the process has one thread; programs
-    // launched from here never inherit them (`launch`, and the restart below).
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");
     }
-    // Commands the engine runs for the user (a Karma command's `sh -c` or program) are programs
-    // launched from here too: the same driver settings are taken out of their environment, by the
-    // hook the engine's command runner applies to every child it starts.
     engine::commands::set_child_env(lince_stage::gpu::driver_env::remove_from);
     let config = match config::parse(args.clone()) {
         Ok(config) => config,
@@ -196,11 +194,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
         println!("{}", config::USAGE);
         return ExitCode::SUCCESS;
     }
-    // Where the owner's Lince keeps its data: a path, computed before the override, never opened.
     let owner = utils::config::lince_data_dir();
-    // The development Cell stays off relays and LAN discovery, and the handbook comes from the
-    // repository unless a usable one is named (P-51). Both are read from the environment, which may
-    // only be changed before any thread exists: restart once with them.
     if std::env::var("LINCE_DISCOVERY_INTERNET").as_deref() != Ok("0") {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
@@ -208,31 +202,27 @@ pub fn development(args: Vec<String>) -> ExitCode {
         };
         let content = content_source(owner.as_deref());
         let mut command = std::process::Command::new(exe);
-        command.args(&args).env("LINCE_DISCOVERY_INTERNET", "0").env("LINCE_CONTENT", content);
-        // The restarted process sets the driver settings itself (they are then its own, kept out
-        // of the programs it launches); a value the user set is inherited as usual.
+        command
+            .args(&args)
+            .env("LINCE_DISCOVERY_INTERNET", "0")
+            .env("LINCE_CONTENT", content);
         lince_stage::gpu::driver_env::remove_from(&mut command);
-        // jemalloc reads its options once, from the environment, when the first allocation
-        // starts it (P-58): unless they are given, freed memory goes back one second after it
-        // was freed, by one background thread, without the lazy state that keeps pages resident.
         if cfg!(feature = "jemalloc") && std::env::var_os(JEMALLOC_CONF).is_none() {
             command.env(JEMALLOC_CONF, "background_thread:true,max_background_threads:1,dirty_decay_ms:1000,muzzy_decay_ms:0");
         }
         let error = command.exec();
         return fail(format!("could not restart with networking off: {error}"));
     }
-    // The restarted process, still with one thread (P-66, P-67): a capability the session gave it
-    // stays usable here (the Stage's queue priority, the frontend's nice values) and is never
-    // passed on, since every later thread copies this one's emptied ambient and inheritable sets;
-    // and programs start at this nice value, whatever thread starts them. The restart above needs
-    // the ambient set: the restarted process holds the capability only through it.
     caps::clear_inherited();
     launch::remember_base_nice();
     if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {
         return fail(e);
     }
     if let Err(e) = std::fs::create_dir_all(config.cell_dir()) {
-        return fail(format!("cannot create {}: {e}", config.cell_dir().display()));
+        return fail(format!(
+            "cannot create {}: {e}",
+            config.cell_dir().display()
+        ));
     }
     if let Err(e) = utils::config::set_lince_data_dir_override(config.cell_dir()) {
         return fail(e);
@@ -240,14 +230,11 @@ pub fn development(args: Vec<String>) -> ExitCode {
     if utils::config::lince_data_dir().as_deref() != Some(config.cell_dir().as_path()) {
         return fail("the data directory override did not take");
     }
-    // The Stage's caches across runs (render's DR-74): its pipeline cache in the development data's
-    // `cache/`, set before any Stage starts; never under the user's home.
     lince_stage::gpu::cache_file::set_cache_dir(config.data_dir.join("cache"));
-    // The handbook's library keeps its catalogue in the development data directory (P-51).
-    if let Err(e) = lesson::set_up_source(config.data_dir.join("content-library"), owner.as_deref()) {
+    if let Err(e) = lesson::set_up_source(config.data_dir.join("content-library"), owner.as_deref())
+    {
         eprintln!("lince-interface: no lessons in this run: {e}");
     }
-    // The backend's warnings on standard error, as today's program shows them.
     let _ = utils::logging::init();
     match &config.command {
         Command::Fixtures(options) => {
@@ -295,6 +282,7 @@ pub fn development(args: Vec<String>) -> ExitCode {
             Ok(record) => {
                 let text = format!("{record:#}");
                 println!("{text}");
+                #[cfg(feature = "measure")]
                 if let Some(path) = &options.record
                     && let Err(e) = std::fs::write(path, &text)
                 {
@@ -307,7 +295,11 @@ pub fn development(args: Vec<String>) -> ExitCode {
         Command::Drive(options) => match driver::suite::command(&config, options) {
             Ok((report, passed)) => {
                 println!("{report:#}");
-                if passed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+                if passed {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
             }
             Err(e) => fail(format!("drive: {e}")),
         },

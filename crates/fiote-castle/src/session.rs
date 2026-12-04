@@ -3,9 +3,9 @@ mod agent;
 pub mod assistant;
 mod connections;
 mod directories;
-mod usage;
 mod management;
 mod questions;
+mod usage;
 pub mod voice;
 
 use crate::character;
@@ -30,8 +30,9 @@ use std::{
 pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
 /// The Program resolves both uids inside the dashboard's Cell.
 pub type ConversationTab = Rc<dyn Fn(&mut World, String)>;
-pub type ConversationCatalog = Rc<dyn Fn(&mut World) -> Vec<(String,String,String,bool)>>;
-pub type ConversationView = dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab, ConversationCatalog);
+pub type ConversationCatalog = Rc<dyn Fn(&mut World) -> Vec<(String, String, String, bool)>>;
+pub type ConversationView =
+    dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab, ConversationCatalog);
 pub struct Conversations(pub Rc<ConversationView>);
 pub const PREFIX: &str = "fiote.session ";
 pub const WATCH: &str = "fiote.watch ";
@@ -265,7 +266,10 @@ impl Panel {
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
-            if p.target() != target { p.inspect(w); return; }
+            if p.target() != target {
+                p.inspect(w);
+                return;
+            }
             match state {
                 RunState::Done(Some(reply)) if reply.get::<Arc<Status>>().is_some() => {
                     let Some(reply) = reply.get::<Arc<Status>>() else {
@@ -289,7 +293,6 @@ impl Panel {
             if old == &snapshot {
                 return false;
             }
-            // An unrelated dashboard update must leave a private answer's fields and focus intact.
             if w.peek(self.page) == Some(Page::Questions) {
                 return old.visible["questions"] != snapshot.visible["questions"];
             }
@@ -300,7 +303,11 @@ impl Panel {
             self.inspecting.set(false);
             w.report_operation(self.item, "inspect a Fiote");
         }
-        self.spoken(w, &snapshot.visible["assistant_request"], text(&snapshot.visible, "assistant_reply"));
+        self.spoken(
+            w,
+            &snapshot.visible["assistant_request"],
+            text(&snapshot.visible, "assistant_reply"),
+        );
         self.data.replace(Some(snapshot));
         if visible_change {
             w.notify(self.redraw.id);
@@ -459,16 +466,15 @@ impl Panel {
         edit.secret = secret;
         look::label(w, body, look::SMALL, look::MUTED, label);
         let layout = LayoutStyle::default().w(Sizing::Fill(1.));
-        let layout = if directories::is_field(key) { layout.h(Sizing::Fixed(76.)) } else { layout };
-        let n = look::input(
-            w,
-            body,
-            layout,
-            label,
-            &edit.text,
-            max,
-        );
-        if directories::is_field(key) && let Some(field) = w.fields.get_mut(&n) {
+        let layout = if directories::is_field(key) {
+            layout.h(Sizing::Fixed(76.))
+        } else {
+            layout
+        };
+        let n = look::input(w, body, layout, label, &edit.text, max);
+        if directories::is_field(key)
+            && let Some(field) = w.fields.get_mut(&n)
+        {
             field.field.multiline = true;
         }
         if secret {
@@ -554,19 +560,24 @@ impl Panel {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
-            // The old Fiote Castle: the Sand's frame (a Sand of type Fiote), padding 12; a header (the title
-            // and "Manage Fiote"), the status, and under them the conversations — the roster
-            // beside the conversation — or, managing, the Fiote's settings.
             let outer = w.node(
                 root,
                 NodeKind::Box,
-                LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).pad(12.).gap(6.).clip(),
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .pad(12.)
+                    .gap(6.)
+                    .clip(),
                 look::sand_visual(),
             );
             let header = w.node(
                 outer,
                 NodeKind::Box,
-                LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6., 4.).align(lince_content::style::Align::Start, lince_content::style::Align::Centre),
+                LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6., 4.).align(
+                    lince_content::style::Align::Start,
+                    lince_content::style::Align::Centre,
+                ),
                 Visual::NONE,
             );
             look::heading(w, header, "Fiotes");
@@ -575,46 +586,148 @@ impl Panel {
                 w,
                 header,
                 "Manage Fiote",
-                move |w| if w.get(page) == Page::Conversations { "Manage Fiote".into() } else { "Back to conversations".into() },
+                move |w| {
+                    if w.get(page) == Page::Conversations {
+                        "Manage Fiote".into()
+                    } else {
+                        "Back to conversations".into()
+                    }
+                },
                 move |w| {
                     let now = w.peek(toggle).unwrap_or(Page::Conversations);
-                    w.set(toggle, if now == Page::Conversations { Page::Manage } else { Page::Conversations });
+                    w.set(
+                        toggle,
+                        if now == Page::Conversations {
+                            Page::Manage
+                        } else {
+                            Page::Conversations
+                        },
+                    );
                 },
             );
             w.effect(move |w| {
                 let open = w.get(page) != Page::Conversations;
                 w.untrack(|w| {
-                    let name: Arc<str> = if open { "Back to conversations".into() } else { "Manage Fiote".into() };
-                    w.semantics(manage, Semantics { role: Role::Button, name: Some(name), expanded: Some(open), ..Default::default() });
+                    let name: Arc<str> = if open {
+                        "Back to conversations".into()
+                    } else {
+                        "Manage Fiote".into()
+                    };
+                    w.semantics(
+                        manage,
+                        Semantics {
+                            role: Role::Button,
+                            name: Some(name),
+                            expanded: Some(open),
+                            ..Default::default()
+                        },
+                    );
                 });
             });
             let status = p.status;
-            let line = w.bound_label(outer, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), move |w| w.get(status));
-            w.semantics(line, Semantics { role: Role::Label, name: Some("Fiote status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-            // The conversations: the roster (at most 240 wide, a thin accent line on its right)
-            // beside the conversation, 12 apart.
-            let split = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(12.), Visual::NONE);
+            let line = w.bound_label(
+                outer,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(look::BODY, look::INK),
+                move |w| w.get(status),
+            );
+            w.semantics(
+                line,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Fiote status".into()),
+                    live: Some(lince_content::rows::Live::Polite),
+                    ..Default::default()
+                },
+            );
+            let split = w.node(
+                outer,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .gap(12.),
+                Visual::NONE,
+            );
             let roster = w.node(
                 split,
                 NodeKind::Scroll,
-                LayoutStyle { padding: [0., 0., 8., 0.], ..LayoutStyle::column().w(Sizing::Fill(27.)).h(Sizing::Fill(1.)).max_w(240.).gap(5.).scroll_y() },
+                LayoutStyle {
+                    padding: [0., 0., 8., 0.],
+                    ..LayoutStyle::column()
+                        .w(Sizing::Fill(27.))
+                        .h(Sizing::Fill(1.))
+                        .max_w(240.)
+                        .gap(5.)
+                        .scroll_y()
+                },
                 Visual::NONE,
             );
-            let rule = w.node(split, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(look::LINE)).h(Sizing::Fill(1.)), Visual { fill: look::ACCENT, ..Visual::NONE });
-            let body = w.node(split, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(73.)).h(Sizing::Fill(1.)).gap(6.).scroll_y(), Visual::NONE);
-            // Managing: the Fiote's settings fill the Castle, their own pages along the top.
-            let settings = w.node(outer, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(0.)).gap(6.).scroll_y().clip(), Visual::NONE);
+            let rule = w.node(
+                split,
+                NodeKind::Box,
+                LayoutStyle::default()
+                    .w(Sizing::Fixed(look::LINE))
+                    .h(Sizing::Fill(1.)),
+                Visual {
+                    fill: look::ACCENT,
+                    ..Visual::NONE
+                },
+            );
+            let body = w.node(
+                split,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(73.))
+                    .h(Sizing::Fill(1.))
+                    .gap(6.)
+                    .scroll_y(),
+                Visual::NONE,
+            );
+            let settings = w.node(
+                outer,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fixed(0.))
+                    .gap(6.)
+                    .scroll_y()
+                    .clip(),
+                Visual::NONE,
+            );
             w.effect(move |w| {
                 let managing = w.get(page) != Page::Conversations;
                 w.untrack(|w| {
                     let gone = LayoutStyle::default().fixed(0., 0.).clip();
-                    w.set_layout(split, if managing { gone } else { LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(12.) });
-                    w.set_layout(settings, if managing { LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(6.).scroll_y() } else { LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(0.)).clip() });
+                    w.set_layout(
+                        split,
+                        if managing {
+                            gone
+                        } else {
+                            LayoutStyle::row()
+                                .w(Sizing::Fill(1.))
+                                .h(Sizing::Fill(1.))
+                                .gap(12.)
+                        },
+                    );
+                    w.set_layout(
+                        settings,
+                        if managing {
+                            LayoutStyle::column()
+                                .w(Sizing::Fill(1.))
+                                .h(Sizing::Fill(1.))
+                                .gap(6.)
+                                .scroll_y()
+                        } else {
+                            LayoutStyle::column()
+                                .w(Sizing::Fill(1.))
+                                .h(Sizing::Fixed(0.))
+                                .clip()
+                        },
+                    );
                     let _ = rule;
                 });
             });
-            // The sub-pages' row and the extras exist only while managing (nothing hidden is kept,
-            // and the header's "Manage Fiote" is the only control of that name).
             let top = look::stack(w, settings);
             let show_credits = w.signal(false);
             let panel = p.clone();
@@ -625,7 +738,13 @@ impl Panel {
                 let p = panel.clone();
                 w.untrack(|w| {
                     let tabs = look::wrap_row(w, top);
-                    for page in [Page::Manage, Page::Agent, Page::Connections, Page::Questions, Page::Assistant] {
+                    for page in [
+                        Page::Manage,
+                        Page::Agent,
+                        Page::Connections,
+                        Page::Questions,
+                        Page::Assistant,
+                    ] {
                         let signal = p.page;
                         look::button(w, tabs, page.name(), move |w| w.set(signal, page));
                     }
@@ -687,7 +806,8 @@ impl Panel {
                 });
                 w.effect(move |w| {
                     if let Some((record, id)) = w.read(login) {
-                        if let Some(terminal) = w.ext::<lince_component_hosts::FioteLoginTerminal>() {
+                        if let Some(terminal) = w.ext::<lince_component_hosts::FioteLoginTerminal>()
+                        {
                             (terminal.0)(w, pages, &record, &id);
                         } else {
                             caption(w, pages, "Private agent login terminal unavailable");
@@ -733,23 +853,35 @@ impl Panel {
                         w.notify(p.target_changed.id);
                     }
                 });
-                let source=panel.clone();
-                let catalog=Rc::new(move|w:&mut World|{
+                let source = panel.clone();
+                let catalog = Rc::new(move |w: &mut World| {
                     w.get(source.redraw);
-                    let data=source.data.borrow();
-                    let Some(s)=data.as_ref().map(|s|&s.visible) else{return Vec::new()};
-                    let running=array(&s["running"]);
-                    let mut out:Vec<_>=array(&s["tasks"]).iter().map(|t|{
-                        let id=text(t,"thread");
-                        (id.to_owned(),text(t,"task").to_owned(),text(t,"title").to_owned(),running.iter().any(|r|r.as_str()==Some(id)))
-                    }).collect();
+                    let data = source.data.borrow();
+                    let Some(s) = data.as_ref().map(|s| &s.visible) else {
+                        return Vec::new();
+                    };
+                    let running = array(&s["running"]);
+                    let mut out: Vec<_> = array(&s["tasks"])
+                        .iter()
+                        .map(|t| {
+                            let id = text(t, "thread");
+                            (
+                                id.to_owned(),
+                                text(t, "task").to_owned(),
+                                text(t, "title").to_owned(),
+                                running.iter().any(|r| r.as_str() == Some(id)),
+                            )
+                        })
+                        .collect();
                     for id in running.iter().filter_map(Value::as_str) {
-                        if !out.iter().any(|(thread,..)|thread==id){out.push((id.into(),String::new(),String::new(),true));}
+                        if !out.iter().any(|(thread, ..)| thread == id) {
+                            out.push((id.into(), String::new(), String::new(), true));
+                        }
                     }
-                    out.sort_by(|a,b| b.3.cmp(&a.3).then_with(||b.0.cmp(&a.0)));
+                    out.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| b.0.cmp(&a.0)));
                     out
                 });
-                (view.0)(w, body, panel.item, &record, &thread, changed,catalog);
+                (view.0)(w, body, panel.item, &record, &thread, changed, catalog);
             });
             p.watch(w);
         })
@@ -801,11 +933,29 @@ impl Panel {
                 None => status.to_owned(),
             };
             let panel = self.clone();
-            let visual = Visual { fill: if selected { look::ACCENT } else { 0 }, ..look::button_visual() };
-            let node = w.node(list, NodeKind::Box, look::button_layout().w(Sizing::Fill(1.)), visual);
-            w.label(node, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), title);
+            let visual = Visual {
+                fill: if selected { look::ACCENT } else { 0 },
+                ..look::button_visual()
+            };
+            let node = w.node(
+                list,
+                NodeKind::Box,
+                look::button_layout().w(Sizing::Fill(1.)),
+                visual,
+            );
+            w.label(
+                node,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::text(look::BODY, look::INK),
+                title,
+            );
             if !detail.is_empty() {
-                w.label(node, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(DETAIL, look::INK), &detail);
+                w.label(
+                    node,
+                    LayoutStyle::default().w(Sizing::Fill(1.)),
+                    look::text(DETAIL, look::INK),
+                    &detail,
+                );
             }
             look::make_button(w, node, Some(title.into()), move |w| panel.choose(w, &id));
             w.semantics(

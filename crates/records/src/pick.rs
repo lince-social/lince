@@ -9,13 +9,13 @@
 //! picker; Escape, a press outside, or its button again close it, the keyboard back on its button.
 
 use crate::kit;
-use crate::queries::{Pick, RecordQuery, PICKS};
+use crate::queries::{PICKS, Pick, RecordQuery};
 use lince_content::bus::{FieldId, RecordId, SubDemand};
 use lince_content::list::ListDef;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::vocab::{ItemId, PopupSide, layer};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
 use std::cell::Cell;
@@ -54,7 +54,13 @@ impl State {
 /// A button `label` under `parent` that opens a picker of `what`; `on_pick` hears what was
 /// picked. Returns the button.
 pub fn button(w: &mut World, parent: NodeIdx, label: &str, what: Pick, on_pick: OnPick) -> NodeIdx {
-    let st = Rc::new(State { what, title: Arc::from(label), button: Cell::new(parent), open: Cell::new(None), on_pick });
+    let st = Rc::new(State {
+        what,
+        title: Arc::from(label),
+        button: Cell::new(parent),
+        open: Cell::new(None),
+        on_pick,
+    });
     let s = st.clone();
     let b = kit::button(w, parent, label, move |w| {
         if s.open.get().is_some_and(popup::is_open) {
@@ -80,43 +86,89 @@ fn open(w: &mut World, st: &Rc<State>) {
             w.set_focus(Some(b));
         }
     });
-    let p = popup::open(w, st.button.get(), PopupDef { title: st.title.to_string(), size: SIZE, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    let p = popup::open(
+        w,
+        st.button.get(),
+        PopupDef {
+            title: st.title.to_string(),
+            size: SIZE,
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
     st.open.set(p);
 }
 
 /// The name a result is listed under: a concept's name; a Record's title, else "@slug", else
 /// "Untitled" (RX66: its name, title or id).
-fn name_of(w: &mut World, what: Pick, record: RecordId, fields: (Option<FieldId>, Option<FieldId>, Option<FieldId>)) -> Arc<str> {
+fn name_of(
+    w: &mut World,
+    what: Pick,
+    record: RecordId,
+    fields: (Option<FieldId>, Option<FieldId>, Option<FieldId>),
+) -> Arc<str> {
     let (name, head, slug) = fields;
-    let text = |w: &mut World, f: Option<FieldId>| f.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty());
+    let text = |w: &mut World, f: Option<FieldId>| {
+        f.map(|f| w.cell(record, f).display())
+            .filter(|t| !t.trim().is_empty())
+    };
     match what {
         Pick::Concepts => text(w, name).unwrap_or_else(|| Arc::from("Unnamed concept")),
         Pick::Records => match text(w, head) {
             Some(t) => t,
-            None => text(w, slug).map(|s| Arc::from(format!("@{s}"))).unwrap_or_else(|| Arc::from("Untitled")),
+            None => text(w, slug)
+                .map(|s| Arc::from(format!("@{s}")))
+                .unwrap_or_else(|| Arc::from("Untitled")),
         },
     }
 }
 
 /// The picker's rows (RX66–RX68).
 fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(8.0)
+            .gap(6.0)
+            .clip(),
+        kit::popup_visual(),
+    );
     let filter = kit::input(w, col, "Find by name", FILTER_MAX);
-    w.rows.handlers.entry(filter).or_default().tooltip = Some("Find by name; Enter picks the first result, Escape closes".into());
+    w.rows.handlers.entry(filter).or_default().tooltip =
+        Some("Find by name; Enter picks the first result, Escape closes".into());
     let what = st.what;
-    // The results: a windowed query owned by the picker, re-issued as the text changes; the
-    // results shown stay until the newer answer lands.
     let sub = w.own_sub();
     w.keep_rows_on_reissue(sub);
-    let cells = (w.schema.id("name"), w.schema.id("head"), w.schema.id("slug"));
+    let cells = (
+        w.schema.id("name"),
+        w.schema.id("head"),
+        w.schema.id("slug"),
+    );
     let asked: Arc<[FieldId]> = match what {
         Pick::Concepts => cells.0.into_iter().collect(),
         Pick::Records => [cells.1, cells.2].into_iter().flatten().collect(),
     };
-    let demand = SubDemand { live: true, window: 0..PICKS, fields: asked, keys_only: false };
+    let demand = SubDemand {
+        live: true,
+        window: 0..PICKS,
+        fields: asked,
+        keys_only: false,
+    };
     w.effect(move |w| {
-        let text = w.field_value(filter).map(|(t, _)| t.trim().to_string()).unwrap_or_default();
-        let q = RecordQuery::Pick { what, text: text.into() }.to_query();
+        let text = w
+            .field_value(filter)
+            .map(|(t, _)| t.trim().to_string())
+            .unwrap_or_default();
+        let q = RecordQuery::Pick {
+            what,
+            text: text.into(),
+        }
+        .to_query();
         let d = demand.clone();
         w.untrack(|w| w.open_query(item, sub, q, d));
     });
@@ -127,49 +179,101 @@ fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
         (s.on_pick)(w, record, name);
     });
     let p2 = pick.clone();
-    let list_rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let record = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.sub_keys(sub).get(i).map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+    let list_rows: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index| {
+            let record = w.memo(move |w| {
+                let i = w.get(index) as usize;
+                w.sub_keys(sub)
+                    .get(i)
+                    .map(|k| w.sub_record(sub, *k).unwrap_or(*k))
+            });
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(ROW_H))
+                    .pad(4.0),
+                Visual::NONE,
+            );
+            let label = move |w: &mut World| -> Arc<str> {
+                match w.read(record) {
+                    Some(r) => name_of(w, what, r, cells),
+                    None => Arc::from(""),
+                }
+            };
+            let p3 = p2.clone();
+            kit::text_button(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(14.0, kit::INK),
+                label,
+                move |w| {
+                    if let Some(r) = w.untrack(|w| w.read(record)) {
+                        p3(w, r);
+                    }
+                },
+            );
+            row
         });
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(4.0), Visual::NONE);
-        let label = move |w: &mut World| -> Arc<str> {
-            match w.read(record) {
-                Some(r) => name_of(w, what, r, cells),
-                None => Arc::from(""),
-            }
-        };
-        let p3 = p2.clone();
-        kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), label, move |w| {
-            if let Some(r) = w.untrack(|w| w.read(record)) {
-                p3(w, r);
-            }
-        });
-        row
-    });
-    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    let mut ll = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0));
     ll.max[1] = 280.0;
-    let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, list_rows);
-    w.semantics(list, Semantics { role: Role::List, name: Some("Results".into()), ..Default::default() });
+    let list = w.list(
+        col,
+        ll,
+        Visual::NONE,
+        ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        list_rows,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("Results".into()),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
         let n = w.sub_keys(sub).len() as u32;
         w.untrack(|w| w.set_list_count(list, n));
     });
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| {
-        let n = w.sub_keys(sub).len();
-        match w.store.subs.get(&sub) {
-            Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
-            Some(s) if s.rev == 0 => Arc::from(LOADING),
-            None => Arc::from(LOADING),
-            Some(_) if n == 0 => Arc::from(NO_MATCHES),
-            Some(_) if n as u32 >= PICKS => Arc::from(CAPPED),
-            _ => Arc::from(""),
-        }
-    });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("Results status".into()), live: Some(Live::Polite), ..Default::default() });
-    // Enter picks the first result (not while composing, not on key repeat).
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::MUTED),
+        move |w| {
+            let n = w.sub_keys(sub).len();
+            match w.store.subs.get(&sub) {
+                Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
+                Some(s) if s.rev == 0 => Arc::from(LOADING),
+                None => Arc::from(LOADING),
+                Some(_) if n == 0 => Arc::from(NO_MATCHES),
+                Some(_) if n as u32 >= PICKS => Arc::from(CAPPED),
+                _ => Arc::from(""),
+            }
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("Results status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     kit::on_submit(w, filter, move |w| {
-        let first = w.sub_keys(sub).first().map(|k| w.sub_record(sub, *k).unwrap_or(*k));
+        let first = w
+            .sub_keys(sub)
+            .first()
+            .map(|k| w.sub_record(sub, *k).unwrap_or(*k));
         if let Some(r) = first {
             pick(w, r);
         }

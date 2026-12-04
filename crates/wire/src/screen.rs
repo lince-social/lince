@@ -24,12 +24,19 @@ pub struct ScreenPin {
 impl ScreenPin {
     /// Pinned at the top-left corner of the usable rectangle plus `offset`, unscaled.
     pub fn at(offset: [f32; 2]) -> ScreenPin {
-        ScreenPin { anchor: [0.0, 0.0], offset, scale: 1.0 }
+        ScreenPin {
+            anchor: [0.0, 0.0],
+            offset,
+            scale: 1.0,
+        }
     }
 
     /// Anchor in `[0, 1]`, offset finite, scale finite and positive (the scene's validation).
     pub fn is_valid(&self) -> bool {
-        self.anchor.iter().all(|a| (0.0..=1.0).contains(a)) && self.offset.iter().all(|o| o.is_finite()) && self.scale.is_finite() && self.scale > 0.0
+        self.anchor.iter().all(|a| (0.0..=1.0).contains(a))
+            && self.offset.iter().all(|o| o.is_finite())
+            && self.scale.is_finite()
+            && self.scale > 0.0
     }
 
     /// The box (x, y, w, h, logical px) of an element of natural `size` pinned in `area`.
@@ -44,7 +51,10 @@ impl ScreenPin {
     /// drag of a pinned element saves.
     pub fn moved_to(&self, top_left: [f32; 2], size: [f32; 2], area: [f32; 4]) -> ScreenPin {
         let (w, h) = (size[0] * self.scale, size[1] * self.scale);
-        let offset = [top_left[0] - area[0] - self.anchor[0] * (area[2] - w), top_left[1] - area[1] - self.anchor[1] * (area[3] - h)];
+        let offset = [
+            top_left[0] - area[0] - self.anchor[0] * (area[2] - w),
+            top_left[1] - area[1] - self.anchor[1] * (area[3] - h),
+        ];
         ScreenPin { offset, ..*self }
     }
 }
@@ -101,7 +111,11 @@ pub enum CameraOp {
     /// The camera centred on the world rectangle `rect` (x, y, width, height, units), zoomed so
     /// that it fits the view less `margin` logical px on each side, at most `max_zoom` (a new
     /// workspace opened onto what it holds: the Showoff).
-    Frame { rect: [f64; 4], margin: f64, max_zoom: f64 },
+    Frame {
+        rect: [f64; 4],
+        margin: f64,
+        max_zoom: f64,
+    },
 }
 
 /// Default stacking values (`05m` §10): an element of a higher layer is drawn above and hit
@@ -378,7 +392,11 @@ pub mod command {
     /// The bit of a held camera command in `CameraInput::held` (`1 << (cmd − CAMERA_FORWARD)`),
     /// `None` for any other command.
     pub const fn camera_bit(cmd: u32) -> Option<u16> {
-        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_TURN_DOWN { Some(1 << (cmd - CAMERA_FORWARD)) } else { None }
+        if cmd >= CAMERA_FORWARD && cmd <= CAMERA_TURN_DOWN {
+            Some(1 << (cmd - CAMERA_FORWARD))
+        } else {
+            None
+        }
     }
 
     /// The Program's own commands: `PROGRAM + k` is entry `k` of the Program's command table, for
@@ -398,7 +416,11 @@ pub mod command {
 
     /// The entry of the Program's table a command names; `None` for a command outside its range.
     pub const fn program_index(cmd: u32) -> Option<u16> {
-        if cmd >= PROGRAM && cmd < PROGRAM_END { Some((cmd - PROGRAM) as u16) } else { None }
+        if cmd >= PROGRAM && cmd < PROGRAM_END {
+            Some((cmd - PROGRAM) as u16)
+        } else {
+            None
+        }
     }
 }
 
@@ -418,14 +440,23 @@ pub const TOOLTIP_NS: u64 = 10_000_000_000;
 /// [`TOOLTIP_INSET`] of the top, the gap below it instead — except an anchored tooltip, which
 /// stays above; kept the inset inside the left and right edges. Chrome's `place_tooltip`,
 /// mirrored: the Stage applies it while the control moves.
-pub fn place_tooltip(control: [f32; 4], size: [f32; 2], area: [f32; 4], anchored: bool) -> [f32; 4] {
+pub fn place_tooltip(
+    control: [f32; 4],
+    size: [f32; 2],
+    area: [f32; 4],
+    anchored: bool,
+) -> [f32; 4] {
     let [cx, cy, cw, ch] = control;
     let (left, right) = (area[0] + TOOLTIP_INSET, area[0] + area[2] - TOOLTIP_INSET);
     let (top, bottom) = (area[1] + TOOLTIP_INSET, area[1] + area[3] - TOOLTIP_INSET);
     let w = size[0].min(right - left).max(0.0);
     let x = (cx + cw * 0.5 - w * 0.5).clamp(left, (right - w).max(left));
     let above = cy - TOOLTIP_GAP - size[1];
-    let y = if above >= top || anchored { above.max(top) } else { (cy + ch + TOOLTIP_GAP).min((bottom - size[1]).max(top)) };
+    let y = if above >= top || anchored {
+        above.max(top)
+    } else {
+        (cy + ch + TOOLTIP_GAP).min((bottom - size[1]).max(top))
+    };
     [x, y, w, size[1]]
 }
 
@@ -452,9 +483,17 @@ pub fn place_popup(anchor: [f32; 4], size: [f32; 2], area: [f32; 4], side: Popup
     };
     let room = if go_below { below } else { above };
     let h = size[1].min(room.max(0.0)).min(bottom - top).max(0.0);
-    let y = if go_below { ay + ah + POPUP_GAP } else { ay - POPUP_GAP - h };
+    let y = if go_below {
+        ay + ah + POPUP_GAP
+    } else {
+        ay - POPUP_GAP - h
+    };
     let w = size[0].max(aw.min(right - left)).min(right - left).max(0.0);
-    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) { ax + (aw - w) * 0.5 } else { ax };
+    let x = if matches!(side, PopupSide::BelowCentred | PopupSide::AboveCentred) {
+        ax + (aw - w) * 0.5
+    } else {
+        ax
+    };
     let x = x.clamp(left, (right - w).max(left));
     [x, y.clamp(top, (bottom - h).max(top)), w, h]
 }
@@ -467,43 +506,131 @@ mod tests {
     fn a_pin_keeps_its_corner_whatever_the_screen() {
         let small = [0.0, 40.0, 360.0, 600.0];
         let big = [0.0, 40.0, 1920.0, 1040.0];
-        let corner = ScreenPin { anchor: [0.0, 1.0], offset: [16.0, -64.0], scale: 1.0 };
-        assert_eq!(corner.place([200.0, 40.0], small), [16.0, 40.0 + 600.0 - 40.0 - 64.0, 200.0, 40.0]);
-        assert_eq!(corner.place([200.0, 40.0], big), [16.0, 40.0 + 1040.0 - 40.0 - 64.0, 200.0, 40.0]);
-        let centred = ScreenPin { anchor: [0.5, 0.5], offset: [0.0, 0.0], scale: 2.0 };
-        assert_eq!(centred.place([100.0, 50.0], [0.0, 0.0, 800.0, 600.0]), [300.0, 250.0, 200.0, 100.0]);
-        // A drag keeps the anchor and finds the offset that puts the box where it was dropped.
+        let corner = ScreenPin {
+            anchor: [0.0, 1.0],
+            offset: [16.0, -64.0],
+            scale: 1.0,
+        };
+        assert_eq!(
+            corner.place([200.0, 40.0], small),
+            [16.0, 40.0 + 600.0 - 40.0 - 64.0, 200.0, 40.0]
+        );
+        assert_eq!(
+            corner.place([200.0, 40.0], big),
+            [16.0, 40.0 + 1040.0 - 40.0 - 64.0, 200.0, 40.0]
+        );
+        let centred = ScreenPin {
+            anchor: [0.5, 0.5],
+            offset: [0.0, 0.0],
+            scale: 2.0,
+        };
+        assert_eq!(
+            centred.place([100.0, 50.0], [0.0, 0.0, 800.0, 600.0]),
+            [300.0, 250.0, 200.0, 100.0]
+        );
         let moved = corner.moved_to([30.0, 400.0], [200.0, 40.0], big);
         assert_eq!(moved.place([200.0, 40.0], big)[..2], [30.0, 400.0]);
         assert_eq!(moved.anchor, corner.anchor);
-        assert!(corner.is_valid() && !ScreenPin { anchor: [1.5, 0.0], ..corner }.is_valid() && !ScreenPin { scale: 0.0, ..corner }.is_valid());
+        assert!(
+            corner.is_valid()
+                && !ScreenPin {
+                    anchor: [1.5, 0.0],
+                    ..corner
+                }
+                .is_valid()
+                && !ScreenPin {
+                    scale: 0.0,
+                    ..corner
+                }
+                .is_valid()
+        );
     }
 
     /// Chrome's own tooltip cases, so the two copies stay one rule.
     #[test]
     fn a_tooltip_is_centred_above_its_control_and_flips_below_near_the_top() {
         let out = [0.0, 0.0, 800.0, 600.0];
-        assert_eq!(place_tooltip([100.0, 300.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 262.0, 100.0, 30.0]);
-        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, false), [70.0, 58.0, 100.0, 30.0]);
-        assert_eq!(place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, true)[1], 4.0);
-        assert_eq!(place_tooltip([0.0, 300.0, 20.0, 20.0], [100.0, 30.0], out, false)[0], 4.0);
+        assert_eq!(
+            place_tooltip([100.0, 300.0, 40.0, 40.0], [100.0, 30.0], out, false),
+            [70.0, 262.0, 100.0, 30.0]
+        );
+        assert_eq!(
+            place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, false),
+            [70.0, 58.0, 100.0, 30.0]
+        );
+        assert_eq!(
+            place_tooltip([100.0, 10.0, 40.0, 40.0], [100.0, 30.0], out, true)[1],
+            4.0
+        );
+        assert_eq!(
+            place_tooltip([0.0, 300.0, 20.0, 20.0], [100.0, 30.0], out, false)[0],
+            4.0
+        );
     }
 
     /// Chrome's own cases, so the two copies stay one rule.
     #[test]
     fn a_popup_goes_below_its_control_and_flips_when_there_is_no_room() {
         let out = [0.0, 0.0, 800.0, 600.0];
-        assert_eq!(place_popup([100.0, 100.0, 200.0, 30.0], [160.0, 120.0], out, PopupSide::Below), [100.0, 134.0, 200.0, 120.0]);
-        assert_eq!(place_popup([100.0, 520.0, 200.0, 30.0], [200.0, 120.0], out, PopupSide::Below), [100.0, 396.0, 200.0, 120.0]);
-        let r = place_popup([700.0, 100.0, 90.0, 30.0], [300.0, 100.0], out, PopupSide::Below);
+        assert_eq!(
+            place_popup(
+                [100.0, 100.0, 200.0, 30.0],
+                [160.0, 120.0],
+                out,
+                PopupSide::Below
+            ),
+            [100.0, 134.0, 200.0, 120.0]
+        );
+        assert_eq!(
+            place_popup(
+                [100.0, 520.0, 200.0, 30.0],
+                [200.0, 120.0],
+                out,
+                PopupSide::Below
+            ),
+            [100.0, 396.0, 200.0, 120.0]
+        );
+        let r = place_popup(
+            [700.0, 100.0, 90.0, 30.0],
+            [300.0, 100.0],
+            out,
+            PopupSide::Below,
+        );
         assert_eq!(r[0] + r[2], 792.0);
-        let r = place_popup([100.0, 280.0, 100.0, 30.0], [100.0, 900.0], out, PopupSide::Below);
+        let r = place_popup(
+            [100.0, 280.0, 100.0, 30.0],
+            [100.0, 900.0],
+            out,
+            PopupSide::Below,
+        );
         assert_eq!(r, [100.0, 314.0, 100.0, 278.0]);
-        // Asked above with room above: above.
-        assert_eq!(place_popup([100.0, 300.0, 200.0, 30.0], [200.0, 100.0], out, PopupSide::Above), [100.0, 196.0, 200.0, 100.0]);
-        // Centred: its centre over the control's, kept inside.
-        assert_eq!(place_popup([300.0, 300.0, 100.0, 30.0], [300.0, 40.0], out, PopupSide::AboveCentred), [200.0, 256.0, 300.0, 40.0]);
-        assert_eq!(place_popup([0.0, 300.0, 100.0, 30.0], [300.0, 40.0], out, PopupSide::BelowCentred), [8.0, 334.0, 300.0, 40.0]);
+        assert_eq!(
+            place_popup(
+                [100.0, 300.0, 200.0, 30.0],
+                [200.0, 100.0],
+                out,
+                PopupSide::Above
+            ),
+            [100.0, 196.0, 200.0, 100.0]
+        );
+        assert_eq!(
+            place_popup(
+                [300.0, 300.0, 100.0, 30.0],
+                [300.0, 40.0],
+                out,
+                PopupSide::AboveCentred
+            ),
+            [200.0, 256.0, 300.0, 40.0]
+        );
+        assert_eq!(
+            place_popup(
+                [0.0, 300.0, 100.0, 30.0],
+                [300.0, 40.0],
+                out,
+                PopupSide::BelowCentred
+            ),
+            [8.0, 334.0, 300.0, 40.0]
+        );
     }
 
     /// The Program's range names its table's entries and holds no shared command: the first
@@ -511,7 +638,10 @@ mod tests {
     #[test]
     fn the_programs_commands_have_a_range_of_their_own() {
         assert_eq!(command::program_index(command::program(0)), Some(0));
-        assert_eq!(command::program_index(command::program(u16::MAX)), Some(u16::MAX));
+        assert_eq!(
+            command::program_index(command::program(u16::MAX)),
+            Some(u16::MAX)
+        );
         assert_eq!(command::program(u16::MAX) + 1, command::PROGRAM_END);
         for shared in [
             command::OPEN_OPERATION,

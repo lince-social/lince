@@ -13,21 +13,30 @@ use rustix::ioctl::{Opcode, Updater, ioctl, opcode};
 use std::io;
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct Create {
     handle: u32,
     flags: u32,
 }
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct Destroy {
     handle: u32,
     pad: u32,
 }
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct Handle {
     handle: u32,
     flags: u32,
@@ -36,7 +45,10 @@ struct Handle {
 }
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct TimelineArray {
     handles: u64,
     points: u64,
@@ -45,7 +57,10 @@ struct TimelineArray {
 }
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct TimelineWait {
     handles: u64,
     points: u64,
@@ -57,7 +72,10 @@ struct TimelineWait {
 }
 
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct EventFd {
     handle: u32,
     flags: u32,
@@ -68,7 +86,10 @@ struct EventFd {
 
 /// `struct drm_syncobj_timeline_wait` with Linux 6.4's deadline hint.
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct TimelineWaitDeadline {
     handles: u64,
     points: u64,
@@ -82,7 +103,10 @@ struct TimelineWaitDeadline {
 
 /// `struct drm_version`: the driver's name, for what its fences do with a deadline.
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads and writes these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads and writes these fields through the ioctl's pointer"
+)]
 struct Version {
     major: i32,
     minor: i32,
@@ -100,7 +124,6 @@ const CREATE_SIGNALED: u32 = 1;
 /// `DRM_SYNCOBJ_WAIT_FLAGS_WAIT_DEADLINE`: set the fence's deadline to `deadline_nsec`.
 const WAIT_DEADLINE: u32 = 1 << 3;
 
-// `drm.h`: DRM_IOWR(nr, type) with the group 'd'.
 const VERSION: Opcode = opcode::read_write::<Version>(b'd', 0x00);
 const TIMELINE_WAIT_DEADLINE: Opcode = opcode::read_write::<TimelineWaitDeadline>(b'd', 0xCA);
 const CREATE: Opcode = opcode::read_write::<Create>(b'd', 0xBF);
@@ -113,13 +136,15 @@ const EVENTFD: Opcode = opcode::read_write::<EventFd>(b'd', 0xCF);
 
 /// `linux/sync_file.h`: `struct sync_set_deadline`.
 #[repr(C)]
-#[allow(dead_code, reason = "the kernel reads these fields through the ioctl's pointer")]
+#[allow(
+    dead_code,
+    reason = "the kernel reads these fields through the ioctl's pointer"
+)]
 struct SetDeadline {
     deadline_ns: u64,
     pad: u64,
 }
 
-// `SYNC_IOC_SET_DEADLINE`: _IOW(SYNC_IOC_MAGIC '>', 5, struct sync_set_deadline), Linux 6.4.
 const SET_DEADLINE: Opcode = opcode::write::<SetDeadline>(b'>', 5);
 
 /// Tells the driver when the work behind sync file `fd` must be done: `deadline_ns` on
@@ -128,10 +153,18 @@ const SET_DEADLINE: Opcode = opcode::write::<SetDeadline>(b'>', 5);
 /// sets it itself (DR-25). Drivers use it to raise the GPU's clock for work that would otherwise
 /// finish late (i915 boosts the request). Fails harmlessly on a kernel without the call.
 pub fn set_fence_deadline(fd: BorrowedFd<'_>, deadline_ns: u64) -> io::Result<()> {
-    let arg = SetDeadline { deadline_ns, pad: 0 };
+    let arg = SetDeadline {
+        deadline_ns,
+        pad: 0,
+    };
     // SAFETY: SYNC_IOC_SET_DEADLINE reads one `sync_set_deadline` through the pointer; `arg`
     // lives for the call; a file that is not a sync file answers ENOTTY.
-    unsafe { ioctl(fd, rustix::ioctl::Setter::<SET_DEADLINE, SetDeadline>::new(arg)) }?;
+    unsafe {
+        ioctl(
+            fd,
+            rustix::ioctl::Setter::<SET_DEADLINE, SetDeadline>::new(arg),
+        )
+    }?;
     Ok(())
 }
 
@@ -155,7 +188,14 @@ impl DrmSync {
     /// Opens render node `minor` (`/dev/dri/renderD<minor>`), or, without one, the first render
     /// node there is.
     pub fn open(minor: Option<i64>) -> io::Result<DrmSync> {
-        let open = |path: &str| rustix::fs::open(path, rustix::fs::OFlags::RDWR | rustix::fs::OFlags::CLOEXEC, rustix::fs::Mode::empty()).map_err(io::Error::from);
+        let open = |path: &str| {
+            rustix::fs::open(
+                path,
+                rustix::fs::OFlags::RDWR | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            )
+            .map_err(io::Error::from)
+        };
         if let Some(m) = minor {
             return open(&format!("/dev/dri/renderD{m}")).map(|fd| DrmSync { fd });
         }
@@ -164,15 +204,28 @@ impl DrmSync {
                 return Ok(DrmSync { fd });
             }
         }
-        Err(io::Error::new(io::ErrorKind::NotFound, "no DRM render node"))
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "no DRM render node",
+        ))
     }
 
     /// Imports a syncobj file descriptor (a program's timeline): a handle on this node.
     pub fn import(&self, fd: BorrowedFd<'_>) -> io::Result<u32> {
-        let mut arg = Handle { handle: 0, flags: 0, fd: fd.as_raw_fd(), pad: 0 };
+        let mut arg = Handle {
+            handle: 0,
+            flags: 0,
+            fd: fd.as_raw_fd(),
+            pad: 0,
+        };
         // SAFETY: FD_TO_HANDLE takes a `drm_syncobj_handle`, which `Handle` mirrors field for field;
         // the kernel reads `fd` and writes `handle`.
-        unsafe { ioctl(self.fd.as_fd(), Updater::<FD_TO_HANDLE, Handle>::new(&mut arg)) }?;
+        unsafe {
+            ioctl(
+                self.fd.as_fd(),
+                Updater::<FD_TO_HANDLE, Handle>::new(&mut arg),
+            )
+        }?;
         Ok(arg.handle)
     }
 
@@ -185,7 +238,10 @@ impl DrmSync {
 
     /// A new timeline syncobj (a program's side, for tests).
     pub fn create(&self) -> io::Result<u32> {
-        let mut arg = Create { handle: 0, flags: 0 };
+        let mut arg = Create {
+            handle: 0,
+            flags: 0,
+        };
         // SAFETY: CREATE takes a `drm_syncobj_create`, mirrored by `Create`; the kernel writes
         // `handle`.
         unsafe { ioctl(self.fd.as_fd(), Updater::<CREATE, Create>::new(&mut arg)) }?;
@@ -194,10 +250,20 @@ impl DrmSync {
 
     /// The file descriptor of a syncobj, as a program hands it to the compositor.
     pub fn export(&self, handle: u32) -> io::Result<OwnedFd> {
-        let mut arg = Handle { handle, flags: 0, fd: -1, pad: 0 };
+        let mut arg = Handle {
+            handle,
+            flags: 0,
+            fd: -1,
+            pad: 0,
+        };
         // SAFETY: HANDLE_TO_FD takes a `drm_syncobj_handle`; the kernel writes `fd`, a new file
         // descriptor this process owns.
-        unsafe { ioctl(self.fd.as_fd(), Updater::<HANDLE_TO_FD, Handle>::new(&mut arg)) }?;
+        unsafe {
+            ioctl(
+                self.fd.as_fd(),
+                Updater::<HANDLE_TO_FD, Handle>::new(&mut arg),
+            )
+        }?;
         // SAFETY: a fresh descriptor the kernel just opened for us.
         Ok(unsafe { OwnedFd::from_raw_fd(arg.fd) })
     }
@@ -205,20 +271,43 @@ impl DrmSync {
     /// Signals point `point` of timeline `handle` now.
     pub fn signal(&self, handle: u32, point: u64) -> io::Result<()> {
         let (handles, points) = ([handle], [point]);
-        let mut arg = TimelineArray { handles: handles.as_ptr() as u64, points: points.as_ptr() as u64, count_handles: 1, flags: 0 };
+        let mut arg = TimelineArray {
+            handles: handles.as_ptr() as u64,
+            points: points.as_ptr() as u64,
+            count_handles: 1,
+            flags: 0,
+        };
         // SAFETY: TIMELINE_SIGNAL takes a `drm_syncobj_timeline_array` whose arrays hold
         // `count_handles` entries; both locals outlive the call.
-        unsafe { ioctl(self.fd.as_fd(), Updater::<TIMELINE_SIGNAL, TimelineArray>::new(&mut arg)) }?;
+        unsafe {
+            ioctl(
+                self.fd.as_fd(),
+                Updater::<TIMELINE_SIGNAL, TimelineArray>::new(&mut arg),
+            )
+        }?;
         Ok(())
     }
 
     /// Whether point `point` of timeline `handle` has signalled (no waiting).
     pub fn is_signalled(&self, handle: u32, point: u64) -> io::Result<bool> {
         let (handles, points) = ([handle], [point]);
-        let mut arg = TimelineWait { handles: handles.as_ptr() as u64, points: points.as_ptr() as u64, timeout_nsec: 0, count_handles: 1, flags: 0, first_signaled: 0, pad: 0 };
+        let mut arg = TimelineWait {
+            handles: handles.as_ptr() as u64,
+            points: points.as_ptr() as u64,
+            timeout_nsec: 0,
+            count_handles: 1,
+            flags: 0,
+            first_signaled: 0,
+            pad: 0,
+        };
         // SAFETY: TIMELINE_WAIT takes a `drm_syncobj_timeline_wait` whose arrays hold
         // `count_handles` entries; an absolute timeout of 0 returns at once.
-        match unsafe { ioctl(self.fd.as_fd(), Updater::<TIMELINE_WAIT, TimelineWait>::new(&mut arg)) } {
+        match unsafe {
+            ioctl(
+                self.fd.as_fd(),
+                Updater::<TIMELINE_WAIT, TimelineWait>::new(&mut arg),
+            )
+        } {
             Ok(()) => Ok(true),
             Err(rustix::io::Errno::TIME) | Err(rustix::io::Errno::INVAL) => Ok(false),
             Err(e) => Err(e.into()),
@@ -228,7 +317,10 @@ impl DrmSync {
     /// An eventfd that becomes readable when point `point` of timeline `handle` signals (at once
     /// if it has).
     pub fn eventfd(&self, handle: u32, point: u64) -> io::Result<OwnedFd> {
-        let efd = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK)?;
+        let efd = rustix::event::eventfd(
+            0,
+            rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK,
+        )?;
         self.arm_eventfd(handle, point, efd.as_fd())?;
         Ok(efd)
     }
@@ -237,7 +329,13 @@ impl DrmSync {
     /// once if it has; Linux 6.6). Each call registers one signal, so one eventfd can be armed
     /// again and again (render's DR-60: a frame slot's).
     pub fn arm_eventfd(&self, handle: u32, point: u64, efd: BorrowedFd<'_>) -> io::Result<()> {
-        let mut arg = EventFd { handle, flags: 0, point, fd: efd.as_raw_fd(), pad: 0 };
+        let mut arg = EventFd {
+            handle,
+            flags: 0,
+            point,
+            fd: efd.as_raw_fd(),
+            pad: 0,
+        };
         // SAFETY: EVENTFD takes a `drm_syncobj_eventfd`, mirrored by `EventFd`; the kernel takes
         // its own reference to the eventfd and to the syncobj.
         unsafe { ioctl(self.fd.as_fd(), Updater::<EVENTFD, EventFd>::new(&mut arg)) }?;
@@ -246,7 +344,10 @@ impl DrmSync {
 
     /// A binary syncobj that is already signalled (the eventfd probe).
     pub fn create_signalled(&self) -> io::Result<u32> {
-        let mut arg = Create { handle: 0, flags: CREATE_SIGNALED };
+        let mut arg = Create {
+            handle: 0,
+            flags: CREATE_SIGNALED,
+        };
         // SAFETY: CREATE takes a `drm_syncobj_create`, mirrored by `Create`; the kernel writes
         // `handle`.
         unsafe { ioctl(self.fd.as_fd(), Updater::<CREATE, Create>::new(&mut arg)) }?;
@@ -260,7 +361,9 @@ impl DrmSync {
         let Ok(handle) = self.create_signalled() else {
             return false;
         };
-        let fired = self.eventfd(handle, 0).is_ok_and(|efd| read_eventfd(efd.as_fd()) == 1);
+        let fired = self
+            .eventfd(handle, 0)
+            .is_ok_and(|efd| read_eventfd(efd.as_fd()) == 1);
         self.destroy(handle);
         fired
     }
@@ -283,7 +386,12 @@ impl DrmSync {
         // SAFETY: TIMELINE_WAIT takes a `drm_syncobj_timeline_wait` (with Linux 6.4's
         // `deadline_nsec`, mirrored by `TimelineWaitDeadline`) whose arrays hold `count_handles`
         // entries; both locals outlive the call; an absolute timeout of 0 returns at once.
-        match unsafe { ioctl(self.fd.as_fd(), Updater::<TIMELINE_WAIT_DEADLINE, TimelineWaitDeadline>::new(&mut arg)) } {
+        match unsafe {
+            ioctl(
+                self.fd.as_fd(),
+                Updater::<TIMELINE_WAIT_DEADLINE, TimelineWaitDeadline>::new(&mut arg),
+            )
+        } {
             Ok(()) | Err(rustix::io::Errno::TIME) => Ok(()),
             Err(e) => Err(e.into()),
         }
@@ -308,14 +416,15 @@ impl DrmSync {
         // and description buffers.
         unsafe { ioctl(self.fd.as_fd(), Updater::<VERSION, Version>::new(&mut arg)) }?;
         let len = arg.name_len.min(name.len());
-        Ok(String::from_utf8_lossy(&name[..len]).trim_end_matches('\0').to_string())
+        Ok(String::from_utf8_lossy(&name[..len])
+            .trim_end_matches('\0')
+            .to_string())
     }
 
     /// The readiness of a program's acquire point: an eventfd for the Stage's `epoll` set.
     pub fn watch(&self, timeline: BorrowedFd<'_>, point: u64) -> io::Result<OwnedFd> {
         let handle = self.import(timeline)?;
         let r = self.eventfd(handle, point);
-        // The eventfd entry holds the syncobj itself.
         self.destroy(handle);
         r
     }

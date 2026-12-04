@@ -16,7 +16,10 @@ struct Lookup(String);
 
 /// The lookup of `spec`: a slug or UID, or `#<Record id>` (the Record an Area found, whose UID
 /// `uid_of` gives; the UID is not a field the Castle can read).
-pub fn query(spec: &str, uid_of: impl FnOnce(u64) -> Option<String>) -> Option<Arc<dyn computed::Query>> {
+pub fn query(
+    spec: &str,
+    uid_of: impl FnOnce(u64) -> Option<String>,
+) -> Option<Arc<dyn computed::Query>> {
     let token = spec.strip_prefix(LOOKUP)?;
     let token = match token.strip_prefix('#').and_then(|id| id.parse().ok()) {
         Some(id) => uid_of(id).unwrap_or_default(),
@@ -103,7 +106,12 @@ pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, 
     selected_with_readings(catalog, effect, quantity, &Default::default())
 }
 
-pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, readings: &lince_spaces::shader::Readings) -> Result<String,String> {
+pub fn selected_with_readings(
+    catalog: &Json,
+    effect: &str,
+    quantity: &str,
+    readings: &lince_spaces::shader::Readings,
+) -> Result<String, String> {
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(effect)).ok_or("Select an effect")?;
     let value = if quantity.is_empty() {
@@ -114,10 +122,15 @@ pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, read
                 .ok_or("Use a decimal preview quantity")?,
         )
     };
-    Ok(effect.selected_with_inputs(value, &numeric_values(effect,readings)?).to_owned())
+    Ok(effect
+        .selected_with_inputs(value, &numeric_values(effect, readings)?)
+        .to_owned())
 }
 
-pub(crate) fn numeric_values(effect: &Effect, readings: &lince_spaces::shader::Readings) -> Result<nucleus::shader_effect::bindings::NumericValues,String> {
+pub(crate) fn numeric_values(
+    effect: &Effect,
+    readings: &lince_spaces::shader::Readings,
+) -> Result<nucleus::shader_effect::bindings::NumericValues, String> {
     nucleus::shader_effect::bindings::NumericValues::resolve(&effect.bindings, |source| {
         let binding = effect.bindings.iter().find(|b| &b.source == source)?;
         readings.0.get(usize::from(binding.slot))?.clone()
@@ -137,15 +150,32 @@ pub fn embedded(
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
-    let inputs = crate::effects::Inputs::new(size.map(|v| v as f32), nucleus::shader_effect::gpu_quantity(Some(quantity)))
-        .with_numeric(&numeric_values(effect, readings)?);
-    let inputs = crate::effects::Inputs { mapped:effect.inputs.resolve(Some(quantity)), still:frozen, ..inputs };
+    let inputs = crate::effects::Inputs::new(
+        size.map(|v| v as f32),
+        nucleus::shader_effect::gpu_quantity(Some(quantity)),
+    )
+    .with_numeric(&numeric_values(effect, readings)?);
+    let inputs = crate::effects::Inputs {
+        mapped: effect.inputs.resolve(Some(quantity)),
+        still: frozen,
+        ..inputs
+    };
     let (program, steps) = match &effect.mode {
         Mode::Mesh(settings) => {
             use crate::effects::mesh;
-            if !mesh::shown() { return Err("Mesh previews are unavailable in this session.".into()); }
-            let signature = serde_json::to_string(&(settings, inputs.quantity, inputs.numeric, inputs.numeric_present, inputs.mapped.task as u32, inputs.mapped.progress, inputs.still))
-                .map_err(|e| e.to_string())?;
+            if !mesh::shown() {
+                return Err("Mesh previews are unavailable in this session.".into());
+            }
+            let signature = serde_json::to_string(&(
+                settings,
+                inputs.quantity,
+                inputs.numeric,
+                inputs.numeric_present,
+                inputs.mapped.task as u32,
+                inputs.mapped.progress,
+                inputs.still,
+            ))
+            .map_err(|e| e.to_string())?;
             let plan = mesh::Plan::of_effect(settings, &std::sync::Arc::from(source), inputs);
             return Ok(lince_spaces::shader::Embedded::Mesh {
                 revision: lince_wire::source_revision(&signature),
@@ -154,38 +184,65 @@ pub fn embedded(
                 }),
             });
         }
-        _ if !lince_content::effect_preview::available() =>
-            return Err("Embedded shader preview is unavailable in this session.".into()),
+        _ if !lince_content::effect_preview::available() => {
+            return Err("Embedded shader preview is unavailable in this session.".into());
+        }
         Mode::Surface => (crate::effects::program(source, inputs), 0),
         Mode::Volume(_) if !crate::effects::volume::shown() => {
             return Err("Volume previews are unavailable in this session.".into());
         }
-        Mode::Volume(v) => {
-            (crate::effects::volume::program(source, inputs, v.density), v.quality.steps())
-        }
+        Mode::Volume(v) => (
+            crate::effects::volume::program(source, inputs, v.density),
+            v.quality.steps(),
+        ),
     };
-    Ok(lince_spaces::shader::Embedded::Stage(lince_content::effect_preview::Adapted { program: program.into(), steps, frozen: false }))
+    Ok(lince_spaces::shader::Embedded::Stage(
+        lince_content::effect_preview::Adapted {
+            program: program.into(),
+            steps,
+            frozen: false,
+        },
+    ))
 }
 
-pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_spaces::shader::Target<'_>,
-    catalog: &Json, effect: &str, source: &str, quantity: &str, readings: &lince_spaces::shader::Readings) -> Result<bool, String> {
+pub fn preview(
+    w: &mut lince_content::world::World,
+    owner: lince_wire::ItemId,
+    target: lince_spaces::shader::Target<'_>,
+    catalog: &Json,
+    effect: &str,
+    source: &str,
+    quantity: &str,
+    readings: &lince_spaces::shader::Readings,
+) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let draft = ext.selected(Some(effect)).ok_or("Select an effect")?;
     let mode = draft.mode.clone();
-    let fx = w.ext::<crate::effects::Installed>().ok_or("The effect preview is unavailable")?;
+    let fx = w
+        .ext::<crate::effects::Installed>()
+        .ok_or("The effect preview is unavailable")?;
     if matches!(mode, Mode::Volume(_)) && !crate::effects::volume::shown() {
         fx.castle_preview(w, owner, None);
         return Err("Volume previews are unavailable in this session".into());
     }
-    // Each authorized placement supplies its own size when this draft is shown.
-    let inputs = crate::effects::Inputs::new([0.0; 2], nucleus::shader_effect::gpu_quantity(Some(quantity)))
-        .with_numeric(&numeric_values(draft, readings)?);
-    let inputs = crate::effects::Inputs { mapped:draft.inputs.resolve(Some(quantity)), ..inputs };
+    let inputs = crate::effects::Inputs::new(
+        [0.0; 2],
+        nucleus::shader_effect::gpu_quantity(Some(quantity)),
+    )
+    .with_numeric(&numeric_values(draft, readings)?);
+    let inputs = crate::effects::Inputs {
+        mapped: draft.inputs.resolve(Some(quantity)),
+        ..inputs
+    };
     use lince_spaces::shader::Target;
     Ok(match target {
-        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),inputs,mode))),
-        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),inputs,mode),
+        Target::Local(record) => {
+            fx.castle_preview(w, owner, Some((record, source.into(), inputs, mode)))
+        }
+        Target::Organ(organ, uid) => {
+            fx.remote_castle_preview(w, owner, organ, uid, source.into(), inputs, mode)
+        }
     })
 }
 
@@ -248,21 +305,37 @@ mod tests {
     }
 }
 
-pub(crate) fn install_authoring(w:&mut lince_content::world::World) {
-    use lince_spaces::shader::rules::{Authoring,Preset};
+pub(crate) fn install_authoring(w: &mut lince_content::world::World) {
+    use lince_spaces::shader::rules::{Authoring, Preset};
     use nucleus::shader_effect as model;
-    if w.ext::<Authoring>().is_some(){return;}
+    if w.ext::<Authoring>().is_some() {
+        return;
+    }
     w.set_ext(std::rc::Rc::new(Authoring {
-        preset:|p|match p {
-            Preset::Energy=>model::ENERGY,Preset::Calm=>model::CALM,Preset::Gradient=>model::GRADIENT,
-            Preset::Ripple=>model::RIPPLE,Preset::Grain=>model::GRAIN,Preset::Numeric=>model::NUMERIC,
-            Preset::Reward=>model::REWARD,Preset::Reminder=>model::REMINDER,Preset::Cleaning=>model::CLEANING,
-            Preset::Mesh=>model::spatial::MESH_SHADE,Preset::Volume=>model::spatial::VOLUME_CLOUD,
+        preset: |p| match p {
+            Preset::Energy => model::ENERGY,
+            Preset::Calm => model::CALM,
+            Preset::Gradient => model::GRADIENT,
+            Preset::Ripple => model::RIPPLE,
+            Preset::Grain => model::GRAIN,
+            Preset::Numeric => model::NUMERIC,
+            Preset::Reward => model::REWARD,
+            Preset::Reminder => model::REMINDER,
+            Preset::Cleaning => model::CLEANING,
+            Preset::Mesh => model::spatial::MESH_SHADE,
+            Preset::Volume => model::spatial::VOLUME_CLOUD,
         },
-        mapping:|raw,quantity| {
-            let mapping=if raw.is_null() {model::InputMappings::default()} else {serde_json::from_value(raw.clone()).map_err(|e|e.to_string())?};
-            mapping.validate()?;Ok(mapping.resolve(quantity).label())
+        mapping: |raw, quantity| {
+            let mapping = if raw.is_null() {
+                model::InputMappings::default()
+            } else {
+                serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?
+            };
+            mapping.validate()?;
+            Ok(mapping.resolve(quantity).label())
         },
-        threshold:|value| value.len()<=128 && nucleus::DecimalValue::parse_inferred(value).is_ok(),
+        threshold: |value| {
+            value.len() <= 128 && nucleus::DecimalValue::parse_inferred(value).is_ok()
+        },
     }));
 }

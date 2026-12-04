@@ -96,9 +96,6 @@ impl Window {
             }
             Message::Available(available) => {
                 self.available = available;
-                // The icon left while the window is hidden: nothing but a second launch could
-                // show it, so it comes back. (The interface this replaces ended the program
-                // here; nothing is lost by showing it instead.)
                 if !available && self.hidden {
                     self.hidden = false;
                     Step::Show(None)
@@ -114,8 +111,6 @@ impl Window {
         match self.decide(message) {
             Step::Nothing => {}
             Step::Hide => {
-                // A host with no window to hide (the displays themselves, a window that is
-                // gone): the close ends the run.
                 if stage.set_host_shown(false, None) == Shown::Unsupported {
                     self.hidden = false;
                     self.end();
@@ -135,14 +130,23 @@ impl Window {
     }
 }
 
-// ── the tray icon ───────────────────────────────────────────────────────────────────────────
-
 /// The logo as the tray's 32 × 32 pixmap: ARGB32, network byte order.
 fn icon() -> Result<ksni::Icon, image::ImageError> {
-    let logo = image::load_from_memory(include_bytes!("../../../institute/assets/logo/black_in_white.png"))?;
-    let logo = logo.resize(32, 32, image::imageops::FilterType::Lanczos3).into_rgba8();
-    let data = logo.pixels().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
-    Ok(ksni::Icon { width: logo.width() as i32, height: logo.height() as i32, data })
+    let logo = image::load_from_memory(include_bytes!(
+        "../../../institute/assets/logo/black_in_white.png"
+    ))?;
+    let logo = logo
+        .resize(32, 32, image::imageops::FilterType::Lanczos3)
+        .into_rgba8();
+    let data = logo
+        .pixels()
+        .flat_map(|p| [p[3], p[0], p[1], p[2]])
+        .collect();
+    Ok(ksni::Icon {
+        width: logo.width() as i32,
+        height: logo.height() as i32,
+        data,
+    })
 }
 
 /// The `StatusNotifierItem`.
@@ -154,7 +158,9 @@ struct Item {
 impl Item {
     /// Shows Lince, with the activation token of the click that asked when the tray gave one.
     fn show(&self) {
-        let _ = self.adder.window(Message::Show(ksni::current_xdg_activation_token()));
+        let _ = self
+            .adder
+            .window(Message::Show(ksni::current_xdg_activation_token()));
     }
 }
 
@@ -181,13 +187,17 @@ impl ksni::Tray for Item {
 
     fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
         let _ = self.adder.window(Message::Available(false));
-        // Keep the service: the watcher may come back (a restarted bar).
         true
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         vec![
-            ksni::menu::StandardItem { label: "Show Lince".into(), activate: Box::new(|item: &mut Self| item.show()), ..Default::default() }.into(),
+            ksni::menu::StandardItem {
+                label: "Show Lince".into(),
+                activate: Box::new(|item: &mut Self| item.show()),
+                ..Default::default()
+            }
+            .into(),
             ksni::menu::StandardItem {
                 label: "Quit Lince".into(),
                 activate: Box::new(|item: &mut Self| {
@@ -223,28 +233,42 @@ pub fn start(adder: Adder) -> Option<Tray> {
     };
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     let thread_adder = adder.clone();
-    let spawned = std::thread::Builder::new().name("tray".into()).stack_size(1 << 20).spawn(move || {
-        let adder = thread_adder;
-        // The bus connection's own runtime: one thread, asleep in the bus's socket.
-        let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(runtime) => runtime,
-            Err(e) => return unavailable(&adder, &e),
-        };
-        runtime.block_on(async move {
-            use ksni::TrayMethods;
-            match (Item { adder: adder.clone(), icon }).spawn().await {
-                Ok(handle) => {
-                    let _ = adder.window(Message::Available(true));
-                    // Until the run ends (or the handle is dropped with it).
-                    let _ = stopped.await;
-                    let _ = tokio::time::timeout(Duration::from_secs(1), handle.shutdown()).await;
+    let spawned = std::thread::Builder::new()
+        .name("tray".into())
+        .stack_size(1 << 20)
+        .spawn(move || {
+            let adder = thread_adder;
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(e) => return unavailable(&adder, &e),
+            };
+            runtime.block_on(async move {
+                use ksni::TrayMethods;
+                match (Item {
+                    adder: adder.clone(),
+                    icon,
+                })
+                .spawn()
+                .await
+                {
+                    Ok(handle) => {
+                        let _ = adder.window(Message::Available(true));
+                        let _ = stopped.await;
+                        let _ =
+                            tokio::time::timeout(Duration::from_secs(1), handle.shutdown()).await;
+                    }
+                    Err(e) => unavailable(&adder, &format_args!("{e:?}")),
                 }
-                Err(e) => unavailable(&adder, &format_args!("{e:?}")),
-            }
+            });
         });
-    });
     match spawned {
-        Ok(join) => Some(Tray { stop: Some(stop), join: Some(join) }),
+        Ok(join) => Some(Tray {
+            stop: Some(stop),
+            join: Some(join),
+        }),
         Err(e) => {
             unavailable(&adder, &e);
             None
@@ -262,8 +286,6 @@ impl Drop for Tray {
         }
     }
 }
-
-// ── one running Lince per data directory ────────────────────────────────────────────────────
 
 /// What claiming the data directory found, for a run with a window of its own: this run owns it,
 /// or the Lince that owns it was asked to show its window. The mechanism is `utils::instance`,
@@ -291,20 +313,20 @@ mod tests {
 
     #[test]
     fn a_close_hides_the_window_only_while_the_tray_shows_the_icon() {
-        // No tray in this run: a close ends it.
         let (mut window, _ended) = started(false);
         assert_eq!(window.decide(Message::Available(true)), Step::Nothing);
         assert_eq!(window.decide(Message::Close), Step::End);
-        // A tray that never came: the same.
         let (mut window, _ended) = started(true);
         assert_eq!(window.decide(Message::Close), Step::End);
         assert_eq!(window.decide(Message::Available(false)), Step::Nothing);
         assert_eq!(window.decide(Message::Close), Step::End);
-        // With the icon shown, the window goes to the tray and comes back.
         assert_eq!(window.decide(Message::Available(true)), Step::Nothing);
         assert_eq!(window.decide(Message::Close), Step::Hide);
         assert!(window.hidden);
-        assert_eq!(window.decide(Message::Show(Some("token".into()))), Step::Show(Some("token".into())));
+        assert_eq!(
+            window.decide(Message::Show(Some("token".into()))),
+            Step::Show(Some("token".into()))
+        );
         assert!(!window.hidden);
         assert_eq!(window.decide(Message::Quit), Step::End);
     }
@@ -315,10 +337,8 @@ mod tests {
         window.decide(Message::Available(true));
         assert_eq!(window.decide(Message::Close), Step::Hide);
         assert_eq!(window.decide(Message::Available(false)), Step::Show(None));
-        // Shown again, and with no tray the next close ends the run.
         assert_eq!(window.decide(Message::Available(false)), Step::Nothing);
         assert_eq!(window.decide(Message::Close), Step::End);
-        // The tray came back: closing hides again.
         window.decide(Message::Available(true));
         assert_eq!(window.decide(Message::Close), Step::Hide);
     }

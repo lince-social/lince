@@ -30,7 +30,6 @@ const MAX_SCRIPT_BYTES: usize = 65_536;
 const INPUT_QUEUE_DEPTH: usize = 8;
 const OUTPUT_CHUNK_BYTES: usize = 8192;
 const OUTPUT_LIMIT: usize = 256 * 1024 * 1024;
-// The terminal backend can give this raw status at PTY EOF.
 const CLOSED_PTY_ERROR: i32 = 5;
 
 /// Runs saved Commands and retains their output independently of open views.

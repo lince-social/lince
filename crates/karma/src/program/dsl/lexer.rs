@@ -50,7 +50,6 @@ pub(super) fn lex(source: &str) -> Result<(Vec<Token<'_>>, Position), KarmaDslEr
                     }
                     position.advance(byte);
                 }
-                // Word scanning advances only over ASCII, preserving UTF-8 boundaries.
                 TokenKind::Word(&source[start.offset..position.offset])
             }
             _ => {
@@ -81,7 +80,6 @@ fn read_string(source: &str, position: &mut Position) -> Result<String, KarmaDsl
     for &byte in &source.as_bytes()[position.offset..] {
         position.advance(byte);
         if byte == b'"' && !escaped {
-            // The two ASCII quotes delimit complete UTF-8 characters.
             let decoded: String = serde_json::from_str(&source[start.offset..position.offset])
                 .map_err(|_| {
                     start.error(

@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn field, fn rule, fn rename.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

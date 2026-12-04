@@ -149,7 +149,6 @@ impl<'a> Actions<'a> {
                 ("activate", self.activate.as_slice()),
             ],
         );
-        // The legacy add_party capability mirrors invitations and exposes an empty reason list.
         row["blocking_reasons"]["add_party"] = Value::Array(vec![]);
     }
 }

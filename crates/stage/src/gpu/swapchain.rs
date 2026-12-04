@@ -30,9 +30,18 @@ const PREFERRED_FORMATS: [vk::Format; 2] = [vk::Format::B8G8R8A8_UNORM, vk::Form
 #[derive(Debug)]
 pub enum PresentCmd {
     /// Present image `index` as frame `serial`, after `wait` has been signalled.
-    Present { index: u32, serial: u64, wait: PresentWait, damage: [IRect; 4], damage_count: u8 },
+    Present {
+        index: u32,
+        serial: u64,
+        wait: PresentWait,
+        damage: [IRect; 4],
+        damage_count: u8,
+    },
     /// The window has a new size: recreate the swapchain.
-    Resize { width: u32, height: u32 },
+    Resize {
+        width: u32,
+        height: u32,
+    },
     Stop,
 }
 
@@ -40,11 +49,19 @@ pub enum PresentCmd {
 #[derive(Debug, Clone, Copy)]
 pub enum PresentEvt {
     /// The next image is acquired. `generation` changes when the swapchain is recreated.
-    Acquired { target: TargetImage, wait: AcquireWait, generation: u32 },
+    Acquired {
+        target: TargetImage,
+        wait: AcquireWait,
+        generation: u32,
+    },
     /// Frame `serial` was handed to the window system at `t`.
     Queued { serial: u64, t: Ns, ok: bool },
     /// The swapchain was recreated at this size; every image is new.
-    Recreated { width: u32, height: u32, generation: u32 },
+    Recreated {
+        width: u32,
+        height: u32,
+        generation: u32,
+    },
     /// The surface is gone or the device failed.
     Lost,
 }
@@ -68,7 +85,12 @@ pub struct Swapchain {
 
 impl std::fmt::Debug for Swapchain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Swapchain").field("extent", &self.extent).field("format", &self.format.format).field("mode", &self.mode).field("images", &self.images.len()).finish()
+        f.debug_struct("Swapchain")
+            .field("extent", &self.extent)
+            .field("format", &self.format.format)
+            .field("mode", &self.mode)
+            .field("images", &self.images.len())
+            .finish()
     }
 }
 
@@ -86,14 +108,22 @@ impl Swapchain {
     /// Creates the surface and the swapchain of a window at the given size.
     pub fn new(gpu: &Gpu, window: WaylandWindow, width: u32, height: u32) -> GpuResult<Swapchain> {
         let shared = gpu.shared.clone();
-        let (Some(surface_ext), Some(_)) = (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref()) else {
-            return Err(GpuError::Missing("device created without window-system extensions".into()));
+        let (Some(surface_ext), Some(_)) =
+            (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref())
+        else {
+            return Err(GpuError::Missing(
+                "device created without window-system extensions".into(),
+            ));
         };
         let surface = window.create_surface(gpu)?;
         // SAFETY: queries on a live surface and physical device of this instance.
         let (supported, formats, modes) = unsafe {
             (
-                surface_ext.get_physical_device_surface_support(shared.pdev, shared.queue_family, surface),
+                surface_ext.get_physical_device_surface_support(
+                    shared.pdev,
+                    shared.queue_family,
+                    surface,
+                ),
                 surface_ext.get_physical_device_surface_formats(shared.pdev, surface),
                 surface_ext.get_physical_device_surface_present_modes(shared.pdev, surface),
             )
@@ -104,14 +134,31 @@ impl Swapchain {
             e
         };
         if !matches!(supported, Ok(true)) {
-            return Err(destroy_surface(GpuError::Missing("presentation to this surface from the graphics queue".into())));
+            return Err(destroy_surface(GpuError::Missing(
+                "presentation to this surface from the graphics queue".into(),
+            )));
         }
-        let formats = formats.ctx("vkGetPhysicalDeviceSurfaceFormatsKHR").map_err(destroy_surface)?;
-        let modes = modes.ctx("vkGetPhysicalDeviceSurfacePresentModesKHR").map_err(destroy_surface)?;
-        let Some(format) = PREFERRED_FORMATS.iter().find_map(|want| formats.iter().copied().find(|f| f.format == *want && f.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR)) else {
-            return Err(destroy_surface(GpuError::Missing("an 8-bit UNORM surface format".into())));
+        let formats = formats
+            .ctx("vkGetPhysicalDeviceSurfaceFormatsKHR")
+            .map_err(destroy_surface)?;
+        let modes = modes
+            .ctx("vkGetPhysicalDeviceSurfacePresentModesKHR")
+            .map_err(destroy_surface)?;
+        let Some(format) = PREFERRED_FORMATS.iter().find_map(|want| {
+            formats
+                .iter()
+                .copied()
+                .find(|f| f.format == *want && f.color_space == vk::ColorSpaceKHR::SRGB_NONLINEAR)
+        }) else {
+            return Err(destroy_surface(GpuError::Missing(
+                "an 8-bit UNORM surface format".into(),
+            )));
         };
-        let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) { vk::PresentModeKHR::MAILBOX } else { vk::PresentModeKHR::FIFO };
+        let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) {
+            vk::PresentModeKHR::MAILBOX
+        } else {
+            vk::PresentModeKHR::FIFO
+        };
         let mut this = Swapchain {
             shared,
             window,
@@ -131,7 +178,13 @@ impl Swapchain {
     }
 
     pub fn info(&self) -> SwapchainInfo {
-        SwapchainInfo { width: self.extent.width, height: self.extent.height, images: self.images.len() as u32, present_mode: format!("{:?}", self.mode), format: TargetFormat(self.format.format) }
+        SwapchainInfo {
+            width: self.extent.width,
+            height: self.extent.height,
+            images: self.images.len() as u32,
+            present_mode: format!("{:?}", self.mode),
+            format: TargetFormat(self.format.format),
+        }
     }
 
     pub fn window(&self) -> &WaylandWindow {
@@ -142,25 +195,42 @@ impl Swapchain {
     /// in use by any frame: the caller drains the queue first.
     fn create(&mut self, width: u32, height: u32) -> GpuResult<()> {
         let shared = self.shared.clone();
-        let (Some(surface_ext), Some(sc_ext)) = (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref()) else {
+        let (Some(surface_ext), Some(sc_ext)) =
+            (shared.surface_ext.as_ref(), shared.swapchain_ext.as_ref())
+        else {
             return Err(GpuError::Missing("window-system extensions".into()));
         };
         // SAFETY: query on the live surface.
-        let caps = unsafe { surface_ext.get_physical_device_surface_capabilities(shared.pdev, self.surface) }.ctx("vkGetPhysicalDeviceSurfaceCapabilitiesKHR")?;
+        let caps = unsafe {
+            surface_ext.get_physical_device_surface_capabilities(shared.pdev, self.surface)
+        }
+        .ctx("vkGetPhysicalDeviceSurfaceCapabilitiesKHR")?;
         let extent = if caps.current_extent.width != u32::MAX {
             caps.current_extent
         } else {
-            vk::Extent2D { width: width.clamp(caps.min_image_extent.width.max(1), caps.max_image_extent.width.max(1)), height: height.clamp(caps.min_image_extent.height.max(1), caps.max_image_extent.height.max(1)) }
+            vk::Extent2D {
+                width: width.clamp(
+                    caps.min_image_extent.width.max(1),
+                    caps.max_image_extent.width.max(1),
+                ),
+                height: height.clamp(
+                    caps.min_image_extent.height.max(1),
+                    caps.max_image_extent.height.max(1),
+                ),
+            }
         };
-        // The surface's minimum, at least three (render's DR-73; one more before): the Stage
-        // renders one frame at a time and paces it itself, so beside the image the compositor
-        // shows and the one it holds queued, one to render into is enough. Mesa's Wayland
-        // surfaces ask four for mailbox: a fifth image was 8 MiB at 1920 × 1052 doing nothing.
         let mut count = caps.min_image_count.max(3);
         if caps.max_image_count != 0 {
             count = count.min(caps.max_image_count);
         }
-        let alpha = if caps.supported_composite_alpha.contains(vk::CompositeAlphaFlagsKHR::OPAQUE) { vk::CompositeAlphaFlagsKHR::OPAQUE } else { vk::CompositeAlphaFlagsKHR::INHERIT };
+        let alpha = if caps
+            .supported_composite_alpha
+            .contains(vk::CompositeAlphaFlagsKHR::OPAQUE)
+        {
+            vk::CompositeAlphaFlagsKHR::OPAQUE
+        } else {
+            vk::CompositeAlphaFlagsKHR::INHERIT
+        };
         let old = self.handle;
         let info = vk::SwapchainCreateInfoKHR::default()
             .surface(self.surface)
@@ -184,23 +254,40 @@ impl Swapchain {
         self.extent = extent;
         self.generation += 1;
         // SAFETY: the swapchain is live.
-        self.images = unsafe { sc_ext.get_swapchain_images(handle) }.ctx("vkGetSwapchainImagesKHR")?;
+        self.images =
+            unsafe { sc_ext.get_swapchain_images(handle) }.ctx("vkGetSwapchainImagesKHR")?;
         for &image in &self.images {
-            let view_info = vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(self.format.format).subresource_range(vk::ImageSubresourceRange {
-                aspect_mask: vk::ImageAspectFlags::COLOR,
-                base_mip_level: 0,
-                level_count: 1,
-                base_array_layer: 0,
-                layer_count: 1,
-            });
+            let view_info = vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(self.format.format)
+                .subresource_range(vk::ImageSubresourceRange {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    base_mip_level: 0,
+                    level_count: 1,
+                    base_array_layer: 0,
+                    layer_count: 1,
+                });
             // SAFETY: the image belongs to the live swapchain.
-            let view = unsafe { shared.device.create_image_view(&view_info, None) }.ctx("vkCreateImageView")?;
+            let view = unsafe { shared.device.create_image_view(&view_info, None) }
+                .ctx("vkCreateImageView")?;
             self.views.push(view);
         }
-        // One semaphore per image plus one to acquire with before the index is known.
-        while self.free_sems.len() + self.image_sems.iter().filter(|s| **s != vk::Semaphore::null()).count() < self.images.len() + 1 {
+        while self.free_sems.len()
+            + self
+                .image_sems
+                .iter()
+                .filter(|s| **s != vk::Semaphore::null())
+                .count()
+            < self.images.len() + 1
+        {
             // SAFETY: plain semaphore creation.
-            let sem = unsafe { shared.device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }.ctx("vkCreateSemaphore")?;
+            let sem = unsafe {
+                shared
+                    .device
+                    .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+            }
+            .ctx("vkCreateSemaphore")?;
             self.free_sems.push(sem);
         }
         self.image_sems = vec![vk::Semaphore::null(); self.images.len()];
@@ -210,7 +297,6 @@ impl Swapchain {
     /// Destroys the views of the current images and the swapchain `old`.
     fn destroy_images(&mut self, old: vk::SwapchainKHR) {
         self.shared.target_gone();
-        // Semaphores tied to the old images go back to the pool.
         for s in self.image_sems.drain(..) {
             if s != vk::Semaphore::null() {
                 self.free_sems.push(s);
@@ -283,11 +369,24 @@ impl Swapchain {
         let indices = [index];
         let mut rects = [vk::RectLayerKHR::default(); 4];
         for (r, d) in rects.iter_mut().zip(damage) {
-            *r = vk::RectLayerKHR { offset: vk::Offset2D { x: d.x0.max(0), y: d.y0.max(0) }, extent: vk::Extent2D { width: d.width() as u32, height: d.height() as u32 }, layer: 0 };
+            *r = vk::RectLayerKHR {
+                offset: vk::Offset2D {
+                    x: d.x0.max(0),
+                    y: d.y0.max(0),
+                },
+                extent: vk::Extent2D {
+                    width: d.width() as u32,
+                    height: d.height() as u32,
+                },
+                layer: 0,
+            };
         }
         let regions = [vk::PresentRegionKHR::default().rectangles(&rects[..damage.len().min(4)])];
         let mut present_regions = vk::PresentRegionsKHR::default().regions(&regions);
-        let mut info = vk::PresentInfoKHR::default().wait_semaphores(&waits).swapchains(&swapchains).image_indices(&indices);
+        let mut info = vk::PresentInfoKHR::default()
+            .wait_semaphores(&waits)
+            .swapchains(&swapchains)
+            .image_indices(&indices);
         if self.shared.info.incremental_present && !damage.is_empty() {
             info = info.push_next(&mut present_regions);
         }
@@ -324,17 +423,29 @@ impl Drop for Swapchain {
 #[derive(Debug, Default)]
 pub struct AcquireStats {
     /// Each successful acquisition's time in µs, in order (at most a few minutes' worth).
+    #[cfg(feature = "measure")]
     pub us: std::sync::Mutex<Vec<u32>>,
     /// Acquisitions that timed out (every image held by the window system).
     pub timeouts: std::sync::atomic::AtomicU64,
 }
 
 impl AcquireStats {
+    /// Count, p50, p99 and max in µs (the times with the `measure` feature only).
+    #[cfg(not(feature = "measure"))]
+    pub fn summary(&self) -> serde_json::Value {
+        serde_json::json!({ "timeouts": self.timeouts.load(std::sync::atomic::Ordering::Relaxed) })
+    }
+
     /// Count, p50, p99 and max in µs.
+    #[cfg(feature = "measure")]
     pub fn summary(&self) -> serde_json::Value {
         let mut v = self.us.lock().map(|v| v.clone()).unwrap_or_default();
         v.sort_unstable();
-        let q = |p: f64| v.get(((v.len() as f64 - 1.0) * p).round().max(0.0) as usize).copied().unwrap_or(0);
+        let q = |p: f64| {
+            v.get(((v.len() as f64 - 1.0) * p).round().max(0.0) as usize)
+                .copied()
+                .unwrap_or(0)
+        };
         serde_json::json!({ "count": v.len(), "p50_us": q(0.5), "p99_us": q(0.99), "max_us": v.last().copied().unwrap_or(0), "timeouts": self.timeouts.load(std::sync::atomic::Ordering::Relaxed) })
     }
 }
@@ -354,31 +465,43 @@ pub struct PresentLinks {
 
 /// Body of a present thread: owns the swapchain; presents what the Stage submits and keeps one
 /// image acquired ahead.
-pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: PresentLinks, stats: Arc<ThreadStats>) {
+pub fn present_thread(
+    mut swapchain: Swapchain,
+    tap: SurfaceTap,
+    mut links: PresentLinks,
+    stats: Arc<ThreadStats>,
+) {
     stats.register();
-    // Acquire the first image before the first frame.
     let mut have_image = false;
     let mut stop = false;
     while !stop {
         if !have_image {
-            // Short timeout: the image usually is free at once; when the window system holds
-            // every image (window hidden), check for commands in between.
+            #[cfg(feature = "measure")]
             let t0 = now_ns();
             match swapchain.acquire(50_000_000) {
                 Ok(Some((target, wait))) => {
-                    let us = (now_ns().saturating_sub(t0) / 1_000).min(u32::MAX as u64) as u32;
-                    if let Ok(mut v) = links.acquire.us.lock()
-                        && v.len() < 1 << 20
+                    #[cfg(feature = "measure")]
                     {
-                        v.push(us);
+                        let us = (now_ns().saturating_sub(t0) / 1_000).min(u32::MAX as u64) as u32;
+                        if let Ok(mut v) = links.acquire.us.lock()
+                            && v.len() < 1 << 20
+                        {
+                            v.push(us);
+                        }
                     }
-                    links.tx.send(PresentEvt::Acquired { target, wait, generation: swapchain.generation });
-                    // The Stage takes it at its next frame; only a Stage that waits for it is woken.
+                    links.tx.send(PresentEvt::Acquired {
+                        target,
+                        wait,
+                        generation: swapchain.generation,
+                    });
                     links.stage.notify();
                     have_image = true;
                 }
                 Ok(None) => {
-                    links.acquire.timeouts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    links
+                        .acquire
+                        .timeouts
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
                 Err(_) => {
                     links.tx.send(PresentEvt::Lost);
@@ -387,7 +510,6 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
                 }
             }
         }
-        // Block on the mailbox once an image is in the Stage's hands.
         links.wake.arm();
         if have_image && links.rx.is_empty() {
             std::thread::park();
@@ -397,27 +519,38 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
         links.tx.flush();
         while let Some(cmd) = links.rx.recv() {
             match cmd {
-                PresentCmd::Present { index, serial, wait, damage, damage_count } => {
-                    // These attach to the commit the present call is about to make.
+                PresentCmd::Present {
+                    index,
+                    serial,
+                    wait,
+                    damage,
+                    damage_count,
+                } => {
                     tap.before_present(serial);
-                    let ok = swapchain.present(index, wait, &damage[..damage_count as usize]).is_ok();
+                    let ok = swapchain
+                        .present(index, wait, &damage[..damage_count as usize])
+                        .is_ok();
                     tap.flush();
                     if !ok {
-                        // Only a refused frame is worth a message: a successful present is
-                        // followed by the acquisition below, which tells the Stage enough.
-                        links.tx.send(PresentEvt::Queued { serial, t: now_ns(), ok });
+                        links.tx.send(PresentEvt::Queued {
+                            serial,
+                            t: now_ns(),
+                            ok,
+                        });
                         links.stage.notify_always();
                     }
                     have_image = false;
                     stats.worked();
                 }
                 PresentCmd::Resize { width, height } => {
-                    // Frames in flight may still use the old images: drain the queue first.
-                    // A resize is rare; the wait is off the Stage thread.
                     swapchain.shared.wait_idle();
                     match swapchain.create(width, height) {
                         Ok(()) => {
-                            links.tx.send(PresentEvt::Recreated { width: swapchain.extent.width, height: swapchain.extent.height, generation: swapchain.generation });
+                            links.tx.send(PresentEvt::Recreated {
+                                width: swapchain.extent.width,
+                                height: swapchain.extent.height,
+                                generation: swapchain.generation,
+                            });
                             links.stage.notify_always();
                             have_image = false;
                         }

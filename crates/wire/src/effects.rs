@@ -33,7 +33,10 @@ mod tests {
     fn a_sources_revision_is_its_texts_and_tells_texts_apart() {
         let a = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(1.0); }";
         assert_eq!(source_revision(a), source_revision(&String::from(a)[..]));
-        assert_ne!(source_revision(a), source_revision(&a.replace("1.0", "0.5")));
+        assert_ne!(
+            source_revision(a),
+            source_revision(&a.replace("1.0", "0.5"))
+        );
         assert_eq!(source_revision(""), 0xcbf2_9ce4_8422_2325);
     }
 }

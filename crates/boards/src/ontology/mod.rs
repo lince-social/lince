@@ -26,7 +26,7 @@ use std::sync::Arc;
 mod knowledge;
 mod more;
 
-pub use knowledge::{KnowledgeChange, KnowledgeRead, EXAMPLE, MAX_SOURCES, STORAGE_LIMIT};
+pub use knowledge::{EXAMPLE, KnowledgeChange, KnowledgeRead, MAX_SOURCES, STORAGE_LIMIT};
 pub use more::{FEATURES, PACKAGE_TYPED, RESERVED};
 
 /// The refusal for publishing Local or Lince (O29).
@@ -34,7 +34,14 @@ pub fn more_reserved() -> &'static str {
     RESERVED
 }
 
-pub const TABS: [&str; 6] = ["Vocabularies", "Concepts and hierarchy", "Record assertions", "Terms and translations", "Record history", "Knowledge sources"];
+pub const TABS: [&str; 6] = [
+    "Vocabularies",
+    "Concepts and hierarchy",
+    "Record assertions",
+    "Terms and translations",
+    "Record history",
+    "Knowledge sources",
+];
 pub const NAME_RULE: &str = "Enter a name of 1–256 characters";
 pub const PERMANENT: &str = "The local Lingua is permanent";
 pub const ACYCLIC: &str = "concept hierarchy must remain acyclic";
@@ -127,7 +134,24 @@ const CREATED: usize = 12;
 const HEAD: usize = 13;
 const BODY: usize = 14;
 const AMOUNT: usize = 15;
-const FIELD_NAMES: [&str; 16] = ["name", "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas", "language", "preferred", "personal", "definition", "revision", "created_at", "head", "body", "amount"];
+const FIELD_NAMES: [&str; 16] = [
+    "name",
+    "visibility",
+    "concept_count",
+    "organ_count",
+    "permanent",
+    "parents",
+    "linguas",
+    "language",
+    "preferred",
+    "personal",
+    "definition",
+    "revision",
+    "created_at",
+    "head",
+    "body",
+    "amount",
+];
 
 impl O {
     fn text(&self, w: &mut World, r: RecordId, k: usize) -> Arc<str> {
@@ -150,8 +174,16 @@ impl O {
         let sub = self.sub + off;
         let keys = w.sub_keys(sub);
         let hidden = w.get(self.st.hidden);
-        let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-        keys.into_iter().map(|k| recs.get(&k).copied().unwrap_or(k)).filter(|r| !hidden.contains(r)).collect()
+        let recs = w
+            .store
+            .subs
+            .get(&sub)
+            .map(|s| s.records.clone())
+            .unwrap_or_default();
+        keys.into_iter()
+            .map(|k| recs.get(&k).copied().unwrap_or(k))
+            .filter(|r| !hidden.contains(r))
+            .collect()
     }
 
     fn subscribe(&self, w: &mut World, off: u32, q: Option<BoardQuery>, fields: &[usize]) {
@@ -161,13 +193,26 @@ impl O {
         }
         if let Some(q) = q {
             let ids: Vec<FieldId> = fields.iter().filter_map(|k| self.f[*k]).collect();
-            w.subscribe(sub, q.to_query(), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+            w.subscribe(
+                sub,
+                q.to_query(),
+                SubDemand {
+                    live: true,
+                    window: 0..u32::MAX,
+                    fields: ids.into(),
+                    keys_only: false,
+                },
+            );
         }
     }
 
     fn name_of(&self, w: &mut World, r: RecordId) -> Arc<str> {
         let n = self.text(w, r, NAME);
-        if n.is_empty() { Arc::from(format!("#{r}")) } else { n }
+        if n.is_empty() {
+            Arc::from(format!("#{r}"))
+        } else {
+            n
+        }
     }
 }
 
@@ -175,11 +220,30 @@ impl O {
 /// depth; a concept under a second parent is marked "also under …".
 fn tree(o: &O, w: &mut World, concepts: &[RecordId]) -> Vec<(RecordId, u32, Option<RecordId>)> {
     let set: FxHashSet<RecordId> = concepts.iter().copied().collect();
-    let mut named: Vec<(Arc<str>, RecordId, Vec<RecordId>)> = concepts.iter().map(|&r| (o.name_of(w, r), r, o.ids(w, r, PARENTS).into_iter().filter(|p| set.contains(p)).collect())).collect();
+    let mut named: Vec<(Arc<str>, RecordId, Vec<RecordId>)> = concepts
+        .iter()
+        .map(|&r| {
+            (
+                o.name_of(w, r),
+                r,
+                o.ids(w, r, PARENTS)
+                    .into_iter()
+                    .filter(|p| set.contains(p))
+                    .collect(),
+            )
+        })
+        .collect();
     named.sort();
     let mut out = Vec::new();
     let mut placed: FxHashSet<RecordId> = FxHashSet::default();
-    fn walk(named: &[(Arc<str>, RecordId, Vec<RecordId>)], r: RecordId, depth: u32, path: &mut Vec<RecordId>, placed: &mut FxHashSet<RecordId>, out: &mut Vec<(RecordId, u32, Option<RecordId>)>) {
+    fn walk(
+        named: &[(Arc<str>, RecordId, Vec<RecordId>)],
+        r: RecordId,
+        depth: u32,
+        path: &mut Vec<RecordId>,
+        placed: &mut FxHashSet<RecordId>,
+        out: &mut Vec<(RecordId, u32, Option<RecordId>)>,
+    ) {
         let first = placed.insert(r);
         let also = if first { None } else { path.last().copied() };
         out.push((r, depth, also));
@@ -199,7 +263,6 @@ fn tree(o: &O, w: &mut World, concepts: &[RecordId]) -> Vec<(RecordId, u32, Opti
             walk(&named, *r, 0, &mut Vec::new(), &mut placed, &mut out);
         }
     }
-    // Concepts only on cycles (none should exist): listed at the root.
     for (_, r, _) in &named {
         if !placed.contains(r) {
             walk(&named, *r, 0, &mut Vec::new(), &mut placed, &mut out);
@@ -224,13 +287,30 @@ fn makes_cycle(o: &O, w: &mut World, concept: RecordId, parent: RecordId) -> boo
 }
 
 /// The ontology's rows under the item's root.
-pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, def: OntologyDef, st: Rc<State>, outbox: Rc<Outbox>) {
+pub fn ontology(
+    w: &mut World,
+    item: lince_content::vocab::ItemId,
+    root: NodeIdx,
+    def: OntologyDef,
+    st: Rc<State>,
+    outbox: Rc<Outbox>,
+) {
     let f = FIELD_NAMES.map(|n| w.schema.id(n));
-    let o = Rc::new(O { item, st, outbox, sub: def.sub, f });
-    o.subscribe(w, 0, Some(BoardQuery::Linguas), &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F]);
+    let o = Rc::new(O {
+        item,
+        st,
+        outbox,
+        sub: def.sub,
+        f,
+    });
+    o.subscribe(
+        w,
+        0,
+        Some(BoardQuery::Linguas),
+        &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F],
+    );
     o.subscribe(w, 1, Some(BoardQuery::Concepts), &[NAME, PARENTS, LINGUAS]);
     catalog(w, &o);
-    // The product chose this Cell's Organ at first, once, when the Records arrive.
     let o2 = o.clone();
     let picked = std::cell::Cell::new(false);
     w.effect(move |w| {
@@ -247,8 +327,6 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
             });
         }
     });
-    // The product chose Local, the permanent home, at first: once, when the Linguas arrive and
-    // none is chosen.
     let o2 = o.clone();
     let picked = std::cell::Cell::new(false);
     w.effect(move |w| {
@@ -265,47 +343,102 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
             });
         }
     });
-    // The product's Sand panel: a Sand's background, border and roundness ("Sand background",
-    // "Sand border", "Sand border thickness", "Sand roundness"), 10 px padding, 8 px between the
-    // title (20 px), the tabs and the body.
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0).clip(), lince_controls::look::sand_visual());
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(10.0)
+            .gap(8.0)
+            .clip(),
+        lince_controls::look::sand_visual(),
+    );
     let title = kit::tr(kit::Tr::Ontology);
-    let t = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), title);
-    w.semantics(t, Semantics { role: Role::Label, name: Some(title.into()), ..Default::default() });
-    let tabs = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(Align::Start, Align::Centre), Visual::NONE);
+    let t = w.label(
+        col,
+        LayoutStyle::default(),
+        kit::text(20.0, kit::INK),
+        title,
+    );
+    w.semantics(
+        t,
+        Semantics {
+            role: Role::Label,
+            name: Some(title.into()),
+            ..Default::default()
+        },
+    );
+    let tabs = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(8.0, 6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    );
     for (i, t) in TABS.iter().enumerate() {
-        // The tabs' names are the catalogue's: shown in the interface's language.
-        let t = kit::tr_text(*t);
+        let t = kit::tr_text(t);
         let o2 = o.clone();
         let b = panel_button(w, tabs, t, move |w| w.set(o2.st.tab, i));
         let o3 = o.clone();
         w.effect(move |w| {
             let on = w.get(o3.st.tab) == i;
-            // The product marked no tab (O2); the shown one is on the accent here, for the owner
-            // to review.
-            w.set_visual(b, Visual { fill: if on { kit::ACCENT } else { 0 }, ..kit::button_visual() });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(t.into()), checked: Some(on), ..Default::default() });
+            w.set_visual(
+                b,
+                Visual {
+                    fill: if on { kit::ACCENT } else { 0 },
+                    ..kit::button_visual()
+                },
+            );
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(t.into()),
+                    checked: Some(on),
+                    ..Default::default()
+                },
+            );
         });
     }
-    // "Refresh" (O10): the two catalogs again, "Refreshing…" until they answer, then "Live".
     let o2 = o.clone();
     panel_button(w, tabs, kit::tr(kit::Tr::Refresh), move |w| {
-        o2.subscribe(w, 0, Some(BoardQuery::Linguas), &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F]);
+        o2.subscribe(
+            w,
+            0,
+            Some(BoardQuery::Linguas),
+            &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F],
+        );
         o2.subscribe(w, 1, Some(BoardQuery::Concepts), &[NAME, PARENTS, LINGUAS]);
         catalog(w, &o2);
         say(w, &o2, REFRESHING);
     });
     let o2 = o.clone();
     kit::status(w, col, move |w| {
-        let loaded = [0u32, 1].iter().all(|k| w.store.subs.get(&(o2.sub + k)).is_some_and(|s| s.rev > 0));
+        let loaded = [0u32, 1]
+            .iter()
+            .all(|k| w.store.subs.get(&(o2.sub + k)).is_some_and(|s| s.rev > 0));
         let _ = (w.sub_keys(o2.sub), w.sub_keys(o2.sub + 1));
         let m = w.get(o2.st.status);
-        if (&*m == kit::tr(kit::Tr::LoadingOntology) || &*m == REFRESHING) && loaded { Arc::from("Live") } else { m }
+        if (&*m == kit::tr(kit::Tr::LoadingOntology) || &*m == REFRESHING) && loaded {
+            Arc::from("Live")
+        } else {
+            m
+        }
     });
     receipts(w, &o);
-    // The tab's controls and its list in one scrolling column, then "Previous" and "Next", as the
-    // product's.
-    let body = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+    let body = w.node(
+        col,
+        NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(8.0)
+            .scroll_y(),
+        Visual::NONE,
+    );
     let nav = panel_row(w, col);
     let o2 = o.clone();
     panel_button(w, nav, kit::tr(kit::Tr::Previous), move |w| {
@@ -317,7 +450,6 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
         let p = w.peek(o2.st.page).unwrap_or(0);
         w.set(o2.st.page, p + 1);
     });
-    // A new tab starts at its first page.
     let o2 = o.clone();
     w.effect(move |w| {
         let _ = w.get(o2.st.tab);
@@ -337,12 +469,25 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
 /// A row of the product's Sand panels: wrapping, 8 px between controls and 6 px between lines,
 /// centred on each line.
 pub(crate) fn panel_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(Align::Start, Align::Centre), Visual::NONE)
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::wrap()
+            .w(Sizing::Fill(1.0))
+            .gaps(8.0, 6.0)
+            .align(Align::Start, Align::Centre),
+        Visual::NONE,
+    )
 }
 
 /// The product's field: its 13 px caption above its one-line editor; the editor is returned.
 pub(crate) fn field(w: &mut World, parent: NodeIdx, caption: &str, max_chars: usize) -> NodeIdx {
-    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let col = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
     kit::label(w, col, 13.0, kit::INK, caption);
     kit::input(w, col, caption, max_chars)
 }
@@ -351,8 +496,25 @@ pub(crate) fn field(w: &mut World, parent: NodeIdx, caption: &str, max_chars: us
 const PAGE: usize = 30;
 
 /// A panel button named by its own (changing) text.
-fn panel_text_button(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle { min: [0.0, 30.0], ..kit::pad_xy(LayoutStyle::row().align(Align::Start, Align::Centre), 8.0, 5.0) }, kit::button_visual());
+fn panel_text_button(
+    w: &mut World,
+    parent: NodeIdx,
+    label: impl FnMut(&mut World) -> Arc<str> + 'static,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            min: [0.0, 30.0],
+            ..kit::pad_xy(
+                LayoutStyle::row().align(Align::Start, Align::Centre),
+                8.0,
+                5.0,
+            )
+        },
+        kit::button_visual(),
+    );
     w.bound_label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), label);
     lince_controls::look::make_button(w, b, None, f);
     b
@@ -363,8 +525,25 @@ const REFRESHING: &str = "Refreshing…";
 
 /// A button of the product's Sand panels: bordered, 8 × 5 px padding, at least 30 px tall, a 14 px
 /// label.
-pub(crate) fn panel_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle { min: [0.0, 30.0], ..kit::pad_xy(LayoutStyle::row().align(Align::Start, Align::Centre), 8.0, 5.0) }, kit::button_visual());
+pub(crate) fn panel_button(
+    w: &mut World,
+    parent: NodeIdx,
+    s: &str,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
+    let b = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle {
+            min: [0.0, 30.0],
+            ..kit::pad_xy(
+                LayoutStyle::row().align(Align::Start, Align::Centre),
+                8.0,
+                5.0,
+            )
+        },
+        kit::button_visual(),
+    );
     w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), s);
     lince_controls::look::make_button(w, b, Some(s.into()), f);
     b
@@ -376,35 +555,92 @@ fn say(w: &mut World, o: &O, m: &str) {
 
 /// A list of rows that choose `target` when pressed, in pages of thirty, as the product's (no
 /// filter: the rebuild's filter field is gone again).
-fn chooser_list(w: &mut World, parent: NodeIdx, o: &Rc<O>, name: &str, rows: Memo<Vec<RecordId>>, target: Signal<Option<RecordId>>, describe: Describe) {
+fn chooser_list(
+    w: &mut World,
+    parent: NodeIdx,
+    o: &Rc<O>,
+    name: &str,
+    rows: Memo<Vec<RecordId>>,
+    target: Signal<Option<RecordId>>,
+    describe: Describe,
+) {
     let shown = rows;
     let page = paged(w, o, shown);
-    let count = w.bound_label(parent, LayoutStyle::default(), kit::text(12.0, kit::INK), move |w| {
-        let (n, p) = (w.read(shown).len(), w.read(page));
-        format!("{n} entries · page {}", p + 1).into()
-    });
-    w.semantics(count, Semantics { role: Role::Label, name: Some(format!("{name} count").into()), ..Default::default() });
-    // The page's entries, as the product's: the name as a button, its description (12 px) under
-    // it, 8 px apart, 8 px above the next entry. Thirty at most: built again when the page or the
-    // list changes; each entry follows its own cells.
-    let list = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    w.semantics(list, Semantics { role: Role::List, name: Some(name.into()), ..Default::default() });
+    let count = w.bound_label(
+        parent,
+        LayoutStyle::default(),
+        kit::text(12.0, kit::INK),
+        move |w| {
+            let (n, p) = (w.read(shown).len(), w.read(page));
+            format!("{n} entries · page {}", p + 1).into()
+        },
+    );
+    w.semantics(
+        count,
+        Semantics {
+            role: Role::Label,
+            name: Some(format!("{name} count").into()),
+            ..Default::default()
+        },
+    );
+    let list = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    );
     let o3 = o.clone();
     w.effect(move |w| {
         let all = w.read(shown);
         let p = w.read(page);
         for r in all.into_iter().skip(p * PAGE).take(PAGE) {
-            let row = w.node(list, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 8.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE);
+            let row = w.node(
+                list,
+                NodeKind::Box,
+                LayoutStyle {
+                    padding: [0.0, 0.0, 0.0, 8.0],
+                    ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0)
+                },
+                Visual::NONE,
+            );
             let (o4, o5) = (o3.clone(), o3.clone());
-            let b = panel_text_button(w, row, move |w| o4.name_of(w, r), move |w| w.set(target, Some(r)));
+            let b = panel_text_button(
+                w,
+                row,
+                move |w| o4.name_of(w, r),
+                move |w| w.set(target, Some(r)),
+            );
             let d = describe.clone();
-            let desc = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::INK), move |w| d(w, &o5, r));
-            w.semantics(desc, Semantics { role: Role::Label, ..Default::default() });
-            // The product marked no chosen entry; the chosen one's button is on the accent here,
-            // for the owner to review.
+            let desc = w.bound_label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(12.0, kit::INK),
+                move |w| d(w, &o5, r),
+            );
+            w.semantics(
+                desc,
+                Semantics {
+                    role: Role::Label,
+                    ..Default::default()
+                },
+            );
             w.effect(move |w| {
                 let sel = w.get(target) == Some(r);
-                w.set_visual(b, Visual { fill: if sel { kit::ACCENT } else { 0 }, ..kit::button_visual() });
+                w.set_visual(
+                    b,
+                    Visual {
+                        fill: if sel { kit::ACCENT } else { 0 },
+                        ..kit::button_visual()
+                    },
+                );
             });
         }
     });
@@ -442,13 +678,22 @@ const NO_OBJECT: &str = "No object — tag";
 impl O {
     /// A Record's title, else its slug, else its id.
     fn record_name(&self, w: &mut World, r: RecordId) -> Arc<str> {
-        let field = |w: &mut World, n: &str| w.schema.id(n).map(|f| w.cell(r, f).display()).unwrap_or_default();
+        let field = |w: &mut World, n: &str| {
+            w.schema
+                .id(n)
+                .map(|f| w.cell(r, f).display())
+                .unwrap_or_default()
+        };
         let h = field(w, "head");
         if !h.is_empty() {
             return h;
         }
         let s = field(w, "slug");
-        if s.is_empty() { Arc::from(format!("#{r}")) } else { s }
+        if s.is_empty() {
+            Arc::from(format!("#{r}"))
+        } else {
+            s
+        }
     }
 
     /// The entries a chooser offers, in order (`None`: "No object — tag").
@@ -459,9 +704,15 @@ impl O {
             Source::Records => self.rows(w, CATALOG).into_iter().map(Some).collect(),
             Source::Organs => {
                 let kind = w.schema.id("kind");
-                self.rows(w, CATALOG).into_iter().filter(|r| kind.is_some_and(|f| &*w.cell(*r, f).display() == "organ")).map(Some).collect()
+                self.rows(w, CATALOG)
+                    .into_iter()
+                    .filter(|r| kind.is_some_and(|f| &*w.cell(*r, f).display() == "organ"))
+                    .map(Some)
+                    .collect()
             }
-            Source::Objects => std::iter::once(None).chain(self.rows(w, CATALOG).into_iter().map(Some)).collect(),
+            Source::Objects => std::iter::once(None)
+                .chain(self.rows(w, CATALOG).into_iter().map(Some))
+                .collect(),
         }
     }
 
@@ -478,9 +729,21 @@ impl O {
 /// a page, showing and setting `target` ("Choose…" while none is; the object chooser shows "No
 /// object — tag" then). Past thirty entries, "Previous choices", "a–b of N" and "Next choices"
 /// under it.
-fn chooser(w: &mut World, body: NodeIdx, o: &Rc<O>, caption: &'static str, source: Source, target: Signal<Option<RecordId>>) {
+fn chooser(
+    w: &mut World,
+    body: NodeIdx,
+    o: &Rc<O>,
+    caption: &'static str,
+    source: Source,
+    target: Signal<Option<RecordId>>,
+) {
     kit::label(w, body, 13.0, kit::INK, caption);
-    let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let holder = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
     let o2 = o.clone();
     let entries = w.memo(move |w| o2.choices(w, source));
     let page: Signal<usize> = w.signal(0);
@@ -490,15 +753,31 @@ fn chooser(w: &mut World, body: NodeIdx, o: &Rc<O>, caption: &'static str, sourc
     });
     let in_page = move |w: &mut World| -> Vec<Option<RecordId>> {
         let p = w.read(shown);
-        w.read(entries).into_iter().skip(p * PAGE).take(PAGE).collect()
+        w.read(entries)
+            .into_iter()
+            .skip(p * PAGE)
+            .take(PAGE)
+            .collect()
     };
     let o3 = o.clone();
-    let placeholder = if source == Source::Objects { NO_OBJECT } else { "Choose…" };
+    let placeholder = if source == Source::Objects {
+        NO_OBJECT
+    } else {
+        "Choose…"
+    };
     lince_controls::dropdown::dropdown(
         w,
         holder,
-        lince_controls::dropdown::DropdownDef { name: caption, placeholder },
-        move |w| in_page(w).into_iter().map(|r| o3.choice_name(w, source, r)).collect(),
+        lince_controls::dropdown::DropdownDef {
+            name: caption,
+            placeholder,
+        },
+        move |w| {
+            in_page(w)
+                .into_iter()
+                .map(|r| o3.choice_name(w, source, r))
+                .collect()
+        },
         move |w| {
             let t = w.get(target);
             if t.is_none() && source != Source::Objects {
@@ -512,7 +791,6 @@ fn chooser(w: &mut World, body: NodeIdx, o: &Rc<O>, caption: &'static str, sourc
             }
         },
     );
-    // The page of the chosen entry, so the dropdown shows its name, as the product's did.
     w.effect(move |w| {
         let t = w.get(target);
         let at = w.read(entries).iter().position(|r| *r == t);
@@ -530,10 +808,18 @@ fn chooser(w: &mut World, body: NodeIdx, o: &Rc<O>, caption: &'static str, sourc
             let p = w.untrack(|w| w.read(shown));
             w.set(page, p.saturating_sub(1));
         });
-        kit::value_label(w, nav, LayoutStyle::default(), 12.0, kit::INK, &format!("{caption} choices"), move |w| {
-            let (n, p) = (w.read(entries).len(), w.read(shown));
-            format!("{}–{} of {n}", p * PAGE + 1, ((p + 1) * PAGE).min(n)).into()
-        });
+        kit::value_label(
+            w,
+            nav,
+            LayoutStyle::default(),
+            12.0,
+            kit::INK,
+            &format!("{caption} choices"),
+            move |w| {
+                let (n, p) = (w.read(entries).len(), w.read(shown));
+                format!("{}–{} of {n}", p * PAGE + 1, ((p + 1) * PAGE).min(n)).into()
+            },
+        );
         panel_button(w, nav, "Next choices", move |w| {
             let p = w.untrack(|w| w.read(shown));
             w.set(page, p + 1);
@@ -553,12 +839,23 @@ fn valid_name(s: &str) -> bool {
 
 /// Vocabularies (O21–O26).
 fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
-    // As the product's: the Vocabulary, the name, the Organ and the note, then the rows of
-    // buttons.
     chooser(w, body, o, "Vocabulary", Source::Linguas, o.st.lingua);
     let name = name_field(w, body);
-    chooser(w, body, o, "Organ (create or adopt into)", Source::Organs, o.st.organ);
-    kit::label(w, body, 12.0, kit::INK, "New Vocabularies are private. Publish a saved collection to share it.");
+    chooser(
+        w,
+        body,
+        o,
+        "Organ (create or adopt into)",
+        Source::Organs,
+        o.st.organ,
+    );
+    kit::label(
+        w,
+        body,
+        12.0,
+        kit::INK,
+        "New Vocabularies are private. Publish a saved collection to share it.",
+    );
     let row = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, row, "Create", move |w| {
@@ -570,7 +867,13 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             return;
         }
         let organ = w.peek(o2.st.organ).flatten();
-        let a = o2.outbox.send(w, Action::CreateLingua { name: n.as_str().into(), organ });
+        let a = o2.outbox.send(
+            w,
+            Action::CreateLingua {
+                name: n.as_str().into(),
+                organ,
+            },
+        );
         w.report_operation(o2.item, OP_CREATE_LINGUA);
         let mut c = w.peek(o2.st.creating).unwrap_or_default();
         c.push((a, n.as_str().into()));
@@ -579,7 +882,9 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     kit::button(w, row, "Rename selected", move |w| {
-        let (n, Some(l)) = (kit::field_text(w, name), w.peek(o2.st.lingua).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let (n, Some(l)) = (kit::field_text(w, name), w.peek(o2.st.lingua).flatten()) else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
@@ -590,7 +895,9 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     kit::button(w, row, "Delete selected", move |w| {
-        let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let Some(l) = w.peek(o2.st.lingua).flatten() else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         if w.untrack(|w| o2.flag(w, l, PERMANENT_F)) {
             return say(w, &o2, PERMANENT);
         }
@@ -603,9 +910,17 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let rows = w.memo(move |w| o2.rows(w, 0));
     let describe: Describe = Rc::new(|w, o, r| {
         let vis = o.text(w, r, VISIBILITY);
-        let vis = if vis.is_empty() { Arc::from("private") } else { vis };
+        let vis = if vis.is_empty() {
+            Arc::from("private")
+        } else {
+            vis
+        };
         let (c, g) = (o.text(w, r, CONCEPTS), o.text(w, r, ORGANS));
-        let mut s = format!("{vis} · {} concepts · {} Organs", if c.is_empty() { "0" } else { &c }, if g.is_empty() { "0" } else { &g });
+        let mut s = format!(
+            "{vis} · {} concepts · {} Organs",
+            if c.is_empty() { "0" } else { &c },
+            if g.is_empty() { "0" } else { &g }
+        );
         if o.flag(w, r, PERMANENT_F) {
             s.push_str(" · permanent");
         }
@@ -618,7 +933,6 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Vocabulary", Source::Linguas, o.st.lingua);
     chooser(w, body, o, "Concept", Source::Concepts, o.st.concept);
-    // The name field across the panel, its buttons in a row under it, as the product's.
     let name = name_field(w, body);
     let row = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
@@ -627,11 +941,19 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
-        let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_LINGUA) };
+        let Some(l) = w.peek(o2.st.lingua).flatten() else {
+            return say(w, &o2, CHOOSE_LINGUA);
+        };
         if !w.operation_allowed(OP_CREATE_CONCEPT) {
             return;
         }
-        let a = o2.outbox.send(w, Action::CreateConcept { lingua: l, name: n.as_str().into() });
+        let a = o2.outbox.send(
+            w,
+            Action::CreateConcept {
+                lingua: l,
+                name: n.as_str().into(),
+            },
+        );
         w.report_operation(o2.item, OP_CREATE_CONCEPT);
         let mut c = w.peek(o2.st.creating).unwrap_or_default();
         c.push((a, n.as_str().into()));
@@ -640,7 +962,9 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     kit::button(w, row, "Rename selected", move |w| {
-        let (n, Some(c)) = (kit::field_text(w, name), w.peek(o2.st.concept).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let (n, Some(c)) = (kit::field_text(w, name), w.peek(o2.st.concept).flatten()) else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
@@ -651,7 +975,9 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     kit::button(w, row, "Delete selected", move |w| {
-        let Some(c) = w.peek(o2.st.concept).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let Some(c) = w.peek(o2.st.concept).flatten() else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         hide(w, &o2, c);
         w.set(o2.st.concept, None);
     });
@@ -659,7 +985,12 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     for (label, include) in [("Include in Lingua", true), ("Remove from Lingua", false)] {
         let o2 = o.clone();
         kit::button(w, links, label, move |w| {
-            let (Some(c), Some(l)) = (w.peek(o2.st.concept).flatten(), w.peek(o2.st.lingua).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+            let (Some(c), Some(l)) = (
+                w.peek(o2.st.concept).flatten(),
+                w.peek(o2.st.lingua).flatten(),
+            ) else {
+                return say(w, &o2, CHOOSE_CONCEPT);
+            };
             let mut v = w.untrack(|w| o2.ids(w, c, LINGUAS));
             v.retain(|x| *x != l);
             if include {
@@ -671,13 +1002,24 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             say(w, &o2, "Saved");
         });
     }
-    // The parent chooser, then connecting and disconnecting it, as the product's.
-    chooser(w, body, o, "Parent concept (selected concept is a…)", Source::Concepts, o.st.parent);
+    chooser(
+        w,
+        body,
+        o,
+        "Parent concept (selected concept is a…)",
+        Source::Concepts,
+        o.st.parent,
+    );
     let hierarchy = crate::ontology::panel_row(w, body);
     for (label, connect) in [("Connect parent", true), ("Disconnect parent", false)] {
         let o2 = o.clone();
         kit::button(w, hierarchy, label, move |w| {
-            let (Some(c), Some(p)) = (w.peek(o2.st.concept).flatten(), w.peek(o2.st.parent).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+            let (Some(c), Some(p)) = (
+                w.peek(o2.st.concept).flatten(),
+                w.peek(o2.st.parent).flatten(),
+            ) else {
+                return say(w, &o2, CHOOSE_CONCEPT);
+            };
             if connect && w.untrack(|w| makes_cycle(&o2, w, c, p)) {
                 return say(w, &o2, ACYCLIC);
             }
@@ -699,7 +1041,6 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         });
     }
     pending(w, body, o);
-    // The tree, as one list (O38, O45 changed).
     let o2 = o.clone();
     let shape = w.memo(move |w| {
         let rows = o2.rows(w, 1);
@@ -708,11 +1049,27 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let o3 = o.clone();
     let rows = w.memo(move |w| w.read(shape).into_iter().map(|x| x.0).collect::<Vec<_>>());
     let describe: Describe = Rc::new(move |w, o, r| {
-        let depth = w.read(shape).into_iter().find(|x| x.0 == r).map_or(0, |x| x.1);
-        let parents: Vec<String> = o.ids(w, r, PARENTS).into_iter().map(|p| o.name_of(w, p).to_string()).collect();
-        let linguas: Vec<String> = o.ids(w, r, LINGUAS).into_iter().map(|l| o.name_of(w, l).to_string()).collect();
+        let depth = w
+            .read(shape)
+            .into_iter()
+            .find(|x| x.0 == r)
+            .map_or(0, |x| x.1);
+        let parents: Vec<String> = o
+            .ids(w, r, PARENTS)
+            .into_iter()
+            .map(|p| o.name_of(w, p).to_string())
+            .collect();
+        let linguas: Vec<String> = o
+            .ids(w, r, LINGUAS)
+            .into_iter()
+            .map(|l| o.name_of(w, l).to_string())
+            .collect();
         let indent = "  ".repeat(depth as usize);
-        let what = if parents.is_empty() { "Root concept".to_string() } else { format!("Is a {}", parents.join(", ")) };
+        let what = if parents.is_empty() {
+            "Root concept".to_string()
+        } else {
+            format!("Is a {}", parents.join(", "))
+        };
         format!("{indent}{what} · Linguas: {}", linguas.join(", ")).into()
     });
     let _ = &o3;
@@ -722,32 +1079,82 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 /// Record assertions (O46–O50): the subject's assertions, or every one while none is chosen.
 fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     chooser(w, body, o, "Subject Record", Source::Records, o.st.subject);
-    chooser(w, body, o, "Predicate concept", Source::Concepts, o.st.concept);
-    chooser(w, body, o, "Object Record (optional for tags)", Source::Objects, o.st.object);
+    chooser(
+        w,
+        body,
+        o,
+        "Predicate concept",
+        Source::Concepts,
+        o.st.concept,
+    );
+    chooser(
+        w,
+        body,
+        o,
+        "Object Record (optional for tags)",
+        Source::Objects,
+        o.st.object,
+    );
     let row = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, row, "Assert", move |w| {
-        let (Some(s), Some(c)) = (w.peek(o2.st.subject).flatten(), w.peek(o2.st.concept).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let (Some(s), Some(c)) = (
+            w.peek(o2.st.subject).flatten(),
+            w.peek(o2.st.concept).flatten(),
+        ) else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         let concept = w.untrack(|w| o2.name_of(w, c));
-        let target = w.peek(o2.st.object).flatten().map(|r| Arc::from(format!("#{r}")));
+        let target = w
+            .peek(o2.st.object)
+            .flatten()
+            .map(|r| Arc::from(format!("#{r}")));
         if !w.operation_allowed(OP_ASSERT) {
             return;
         }
-        o2.outbox.send(w, Action::Assert { record: s, concept, pinned: None, target, address: None, amount: None, unit: None });
+        o2.outbox.send(
+            w,
+            Action::Assert {
+                record: s,
+                concept,
+                pinned: None,
+                target,
+                address: None,
+                amount: None,
+                unit: None,
+            },
+        );
         w.report_operation(o2.item, OP_ASSERT);
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
     kit::button(w, row, "Set identity", move |w| {
-        let (Some(s), Some(c)) = (w.peek(o2.st.subject).flatten(), w.peek(o2.st.concept).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let (Some(s), Some(c)) = (
+            w.peek(o2.st.subject).flatten(),
+            w.peek(o2.st.concept).flatten(),
+        ) else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         if !w.operation_allowed(OP_IDENTITY) {
             return;
         }
-        o2.outbox.send(w, Action::SetIdentity { record: s, concept: c });
+        o2.outbox.send(
+            w,
+            Action::SetIdentity {
+                record: s,
+                concept: c,
+            },
+        );
         w.report_operation(o2.item, OP_IDENTITY);
         say(w, &o2, "Saved");
     });
-    kit::label(w, body, 12.0, kit::INK, "Set identity uses only the subject and concept.");
+    kit::label(
+        w,
+        body,
+        12.0,
+        kit::INK,
+        "Set identity uses only the subject and concept.",
+    );
     let o2 = o.clone();
     w.effect(move |w| {
         let q = match w.get(o2.st.subject) {
@@ -758,41 +1165,81 @@ fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     let rows = w.memo(move |w| o2.rows(w, 2));
-    // The page's assertions (thirty at most), each a line and "Retract".
     let page = paged(w, o, rows);
-    let list = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-    w.semantics(list, Semantics { role: Role::List, name: Some("assertions".into()), ..Default::default() });
+    let list = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some("assertions".into()),
+            ..Default::default()
+        },
+    );
     let o3 = o.clone();
     w.effect(move |w| {
-      let all = w.read(rows);
-      let p = w.read(page);
-      for r0 in all.into_iter().skip(p * PAGE).take(PAGE) {
-        let row = w.node(list, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let at = move |_: &mut World| Some(r0);
-        let ids = |w: &World, n: &str| w.schema.id(n);
-        let (pred, target, amount) = (ids(w, "predicate"), ids(w, "target"), ids(w, "amount"));
-        let label = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| {
-            let Some(r) = at(w) else { return Arc::from("") };
-            let t = |w: &mut World, f: Option<FieldId>| f.map(|f| w.cell(r, f).display()).unwrap_or_default();
-            let (p, tg, q) = (t(w, pred), t(w, target), t(w, amount));
-            let mut s = format!("@{p}");
-            if !tg.is_empty() {
-                s.push_str(&format!(" [{tg}]"));
-            }
-            if !q.is_empty() {
-                s.push_str(&format!(": {q}"));
-            }
-            s.into()
-        });
-        w.semantics(label, Semantics { role: Role::Label, ..Default::default() });
-        let o4 = o3.clone();
-        kit::button(w, row, "Retract", move |w| {
-            let Some(r) = w.untrack(|w| at(w)) else { return say(w, &o4, "This assertion is no longer available") };
-            let subject = w.peek(o4.st.subject).flatten().unwrap_or(r);
-            o4.outbox.send(w, Action::Retract { record: subject, assertion: r });
-            hide(w, &o4, r);
-        });
-      }
+        let all = w.read(rows);
+        let p = w.read(page);
+        for r0 in all.into_iter().skip(p * PAGE).take(PAGE) {
+            let row = w.node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::wrap()
+                    .w(Sizing::Fill(1.0))
+                    .gaps(8.0, 6.0)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
+            let at = move |_: &mut World| Some(r0);
+            let ids = |w: &World, n: &str| w.schema.id(n);
+            let (pred, target, amount) = (ids(w, "predicate"), ids(w, "target"), ids(w, "amount"));
+            let label = w.bound_label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(13.0, kit::INK),
+                move |w| {
+                    let Some(r) = at(w) else { return Arc::from("") };
+                    let t = |w: &mut World, f: Option<FieldId>| {
+                        f.map(|f| w.cell(r, f).display()).unwrap_or_default()
+                    };
+                    let (p, tg, q) = (t(w, pred), t(w, target), t(w, amount));
+                    let mut s = format!("@{p}");
+                    if !tg.is_empty() {
+                        s.push_str(&format!(" [{tg}]"));
+                    }
+                    if !q.is_empty() {
+                        s.push_str(&format!(": {q}"));
+                    }
+                    s.into()
+                },
+            );
+            w.semantics(
+                label,
+                Semantics {
+                    role: Role::Label,
+                    ..Default::default()
+                },
+            );
+            let o4 = o3.clone();
+            kit::button(w, row, "Retract", move |w| {
+                let Some(r) = w.untrack(|w| at(w)) else {
+                    return say(w, &o4, "This assertion is no longer available");
+                };
+                let subject = w.peek(o4.st.subject).flatten().unwrap_or(r);
+                o4.outbox.send(
+                    w,
+                    Action::Retract {
+                        record: subject,
+                        assertion: r,
+                    },
+                );
+                hide(w, &o4, r);
+            });
+        }
     });
 }
 
@@ -803,8 +1250,20 @@ fn catalog(w: &mut World, o: &O) {
     if w.store.subs.remove(&sub).is_some() {
         w.store.out.push(Request::Unsubscribe { sub });
     }
-    let ids: Vec<FieldId> = ["head", "slug", "kind", "permanent"].iter().filter_map(|n| w.schema.id(n)).collect();
-    w.subscribe(sub, BoardQuery::RecordCatalog.to_query(), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+    let ids: Vec<FieldId> = ["head", "slug", "kind", "permanent"]
+        .iter()
+        .filter_map(|n| w.schema.id(n))
+        .collect();
+    w.subscribe(
+        sub,
+        BoardQuery::RecordCatalog.to_query(),
+        SubDemand {
+            live: true,
+            window: 0..u32::MAX,
+            fields: ids.into(),
+            keys_only: false,
+        },
+    );
 }
 
 /// Terms and definitions of the chosen concept (O51–O61).
@@ -813,50 +1272,112 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     w.effect(move |w| {
         let c = w.get(o2.st.concept);
         w.untrack(|w| {
-            o2.subscribe(w, 3, c.map(|concept| BoardQuery::Terms { concept }), &[NAME, LANGUAGE, PREFERRED, PERSONAL]);
-            o2.subscribe(w, 4, c.map(|concept| BoardQuery::Definitions { concept }), &[DEFINITION, REVISION, CREATED]);
+            o2.subscribe(
+                w,
+                3,
+                c.map(|concept| BoardQuery::Terms { concept }),
+                &[NAME, LANGUAGE, PREFERRED, PERSONAL],
+            );
+            o2.subscribe(
+                w,
+                4,
+                c.map(|concept| BoardQuery::Definitions { concept }),
+                &[DEFINITION, REVISION, CREATED],
+            );
         });
     });
-    // As the product's: the context, the Vocabulary and Concept choosers, the term, language and
-    // definition fields, then one row of every wording and term button.
     let inspect = more::context(w, body, o);
-    chooser(w, body, o, "Source Vocabulary (Lingua)", Source::Linguas, o.st.lingua);
+    chooser(
+        w,
+        body,
+        o,
+        "Source Vocabulary (Lingua)",
+        Source::Linguas,
+        o.st.lingua,
+    );
     chooser(w, body, o, "Stable Concept", Source::Concepts, o.st.concept);
     let term = crate::ontology::field(w, body, kit::tr(kit::Tr::TermName), 256);
     let lang = crate::ontology::field(w, body, kit::tr(kit::Tr::LanguageTag), 63);
-    kit::label(w, body, 13.0, kit::INK, kit::tr(kit::Tr::VocabularyLanguageHelp));
+    kit::label(
+        w,
+        body,
+        13.0,
+        kit::INK,
+        kit::tr(kit::Tr::VocabularyLanguageHelp),
+    );
     let def = crate::ontology::field(w, body, kit::tr(kit::Tr::DefinitionNew), 16_384);
     let acts = crate::ontology::panel_row(w, body);
     more::create_meaning(w, acts, o, term, lang, def);
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::ReviseDefinition), move |w| {
-        let Some(c) = w.peek(o2.st.concept).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
+        let Some(c) = w.peek(o2.st.concept).flatten() else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
         let d = kit::field_text(w, def);
         if d.is_empty() || d.len() > 16_384 {
             return say(w, &o2, DEFINITION_RULE);
         }
-        o2.outbox.send(w, Action::ReviseDefinition { concept: c, definition: d.as_str().into() });
+        o2.outbox.send(
+            w,
+            Action::ReviseDefinition {
+                concept: c,
+                definition: d.as_str().into(),
+            },
+        );
         say(w, &o2, "Saved");
     });
     more::inspect_meaning(w, acts, o, inspect);
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::AddAlternative), move |w| {
-        let Some(c) = w.peek(o2.st.concept).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
-        let (n, l) = (kit::field_text(w, term), kit::field_text(w, lang).to_lowercase());
+        let Some(c) = w.peek(o2.st.concept).flatten() else {
+            return say(w, &o2, CHOOSE_CONCEPT);
+        };
+        let (n, l) = (
+            kit::field_text(w, term),
+            kit::field_text(w, lang).to_lowercase(),
+        );
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
-        if l.len() > 63 || l.split('-').any(|t| !l.is_empty() && (t.is_empty() || t.len() > 8 || !t.bytes().all(|b| b.is_ascii_alphanumeric()))) {
-            return say(w, &o2, "Choose a language tag such as en, pt-BR or el-Latn, or leave it empty for all languages");
+        if l.len() > 63
+            || l.split('-').any(|t| {
+                !l.is_empty()
+                    && (t.is_empty()
+                        || t.len() > 8
+                        || !t.bytes().all(|b| b.is_ascii_alphanumeric()))
+            })
+        {
+            return say(
+                w,
+                &o2,
+                "Choose a language tag such as en, pt-BR or el-Latn, or leave it empty for all languages",
+            );
         }
-        let (preferred, personal) = (w.peek(o2.st.preferred).unwrap_or(false), w.peek(o2.st.personal).unwrap_or(false));
-        o2.outbox.send(w, Action::AddTerm { concept: c, name: n.as_str().into(), language: l.as_str().into(), preferred, personal });
+        let (preferred, personal) = (
+            w.peek(o2.st.preferred).unwrap_or(false),
+            w.peek(o2.st.personal).unwrap_or(false),
+        );
+        o2.outbox.send(
+            w,
+            Action::AddTerm {
+                concept: c,
+                name: n.as_str().into(),
+                language: l.as_str().into(),
+                preferred,
+                personal,
+            },
+        );
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::EditTerm), move |w| {
-        let Some(t) = w.peek(o2.st.term).flatten() else { return say(w, &o2, "Choose a term of the selected Concept") };
-        let (n, l) = (kit::field_text(w, term), kit::field_text(w, lang).to_lowercase());
+        let Some(t) = w.peek(o2.st.term).flatten() else {
+            return say(w, &o2, "Choose a term of the selected Concept");
+        };
+        let (n, l) = (
+            kit::field_text(w, term),
+            kit::field_text(w, lang).to_lowercase(),
+        );
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
@@ -868,25 +1389,53 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::RemoveTerm), move |w| {
-        let Some(t) = w.peek(o2.st.term).flatten() else { return say(w, &o2, "Choose a term of the selected Concept") };
+        let Some(t) = w.peek(o2.st.term).flatten() else {
+            return say(w, &o2, "Choose a term of the selected Concept");
+        };
         hide(w, &o2, t);
         w.set(o2.st.term, None);
     });
-    // "Preferred term" and "Personal term" switch how the next term is added; the status says how.
-    for (label, preferred) in [(kit::tr(kit::Tr::PreferredTerm), true), (kit::tr(kit::Tr::PersonalTerm), false)] {
+    for (label, preferred) in [
+        (kit::tr(kit::Tr::PreferredTerm), true),
+        (kit::tr(kit::Tr::PersonalTerm), false),
+    ] {
         let o2 = o.clone();
         let b = kit::button(w, acts, label, move |w| {
-            let s = if preferred { o2.st.preferred } else { o2.st.personal };
+            let s = if preferred {
+                o2.st.preferred
+            } else {
+                o2.st.personal
+            };
             let v = w.peek(s).unwrap_or(false);
             w.set(s, !v);
-            let p = if w.peek(o2.st.preferred).unwrap_or(false) { "preferred" } else { "alternative" };
-            let s = if w.peek(o2.st.personal).unwrap_or(false) { "personal (signed-in Person)" } else { "shared on this Lince" };
+            let p = if w.peek(o2.st.preferred).unwrap_or(false) {
+                "preferred"
+            } else {
+                "alternative"
+            };
+            let s = if w.peek(o2.st.personal).unwrap_or(false) {
+                "personal (signed-in Person)"
+            } else {
+                "shared on this Lince"
+            };
             say(w, &o2, &format!("New term: {p} · {s}"));
         });
         let o2 = o.clone();
         w.effect(move |w| {
-            let on = w.get(if preferred { o2.st.preferred } else { o2.st.personal });
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), checked: Some(on), ..Default::default() });
+            let on = w.get(if preferred {
+                o2.st.preferred
+            } else {
+                o2.st.personal
+            });
+            w.semantics(
+                b,
+                Semantics {
+                    role: Role::Button,
+                    name: Some(label.into()),
+                    checked: Some(on),
+                    ..Default::default()
+                },
+            );
         });
     }
     more::wording(w, acts, o, term, lang);
@@ -896,7 +1445,11 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let rows = w.memo(move |w| o2.rows(w, 3));
     let describe: Describe = Rc::new(|w, o, r| {
         let l = o.text(w, r, LANGUAGE);
-        let mut s = if l.is_empty() { "all languages".to_string() } else { l.to_string() };
+        let mut s = if l.is_empty() {
+            "all languages".to_string()
+        } else {
+            l.to_string()
+        };
         if o.flag(w, r, PREFERRED) {
             s.push_str(" · preferred");
         }
@@ -906,49 +1459,109 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         s.into()
     });
     chooser_list(w, body, o, "terms", rows, o.st.term, describe);
-    // Definitions (O54, O57).
     let o2 = o.clone();
-    kit::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::INK, "definitions", move |w| {
-        let rows = o2.rows(w, 4);
-        rows.into_iter().map(|r| format!("Definition version {} · {}\n{}", o2.text(w, r, REVISION), o2.text(w, r, CREATED), o2.text(w, r, DEFINITION))).collect::<Vec<_>>().join("\n").into()
-    });
+    kit::value_label(
+        w,
+        body,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        12.0,
+        kit::INK,
+        "definitions",
+        move |w| {
+            let rows = o2.rows(w, 4);
+            rows.into_iter()
+                .map(|r| {
+                    format!(
+                        "Definition version {} · {}\n{}",
+                        o2.text(w, r, REVISION),
+                        o2.text(w, r, CREATED),
+                        o2.text(w, r, DEFINITION)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                .into()
+        },
+    );
 }
 
 /// Record history (O65).
 fn history(w: &mut World, body: NodeIdx, o: &Rc<O>) {
-    // The Record chooser and "Inspect content history", as the product's: the versions show once
-    // asked for, for the Record chosen then.
     chooser(w, body, o, "Record", Source::Records, o.st.history);
     let inspected: Signal<Option<RecordId>> = w.signal(None);
     let o2 = o.clone();
-    let b = panel_button(w, body, "Inspect content history", move |w| match w.peek(o2.st.history).flatten() {
-        Some(r) => w.set(inspected, Some(r)),
-        None => say(w, &o2, "Choose a Record and inspect its saved content versions."),
+    let b = panel_button(w, body, "Inspect content history", move |w| {
+        match w.peek(o2.st.history).flatten() {
+            Some(r) => w.set(inspected, Some(r)),
+            None => say(
+                w,
+                &o2,
+                "Choose a Record and inspect its saved content versions.",
+            ),
+        }
     });
-    // Across the panel, as a button the product put straight in its column.
-    w.set_layout(b, LayoutStyle { min: [0.0, 30.0], ..kit::pad_xy(LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre), 8.0, 5.0) });
+    w.set_layout(
+        b,
+        LayoutStyle {
+            min: [0.0, 30.0],
+            ..kit::pad_xy(
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .align(Align::Start, Align::Centre),
+                8.0,
+                5.0,
+            )
+        },
+    );
     let o2 = o.clone();
     w.effect(move |w| {
         let r = w.get(inspected);
-        w.untrack(|w| o2.subscribe(w, 5, r.map(|record| BoardQuery::History { record }), &[HEAD, BODY, AMOUNT, REVISION, CREATED]));
+        w.untrack(|w| {
+            o2.subscribe(
+                w,
+                5,
+                r.map(|record| BoardQuery::History { record }),
+                &[HEAD, BODY, AMOUNT, REVISION, CREATED],
+            )
+        });
     });
     let o2 = o.clone();
-    kit::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::INK, "history", move |w| {
-        if w.get(inspected).is_none() {
-            return "Choose a Record and inspect its saved content versions.".into();
-        }
-        let rows = o2.rows(w, 5);
-        let mut s = format!("{} saved content versions", rows.len());
-        for r in rows {
-            s.push_str(&format!("\nVersion {} · {}\n{}\n{}\nQuantity: {}", o2.text(w, r, REVISION), o2.text(w, r, CREATED), o2.text(w, r, HEAD), o2.text(w, r, BODY), o2.text(w, r, AMOUNT)));
-        }
-        s.into()
-    });
+    kit::value_label(
+        w,
+        body,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        12.0,
+        kit::INK,
+        "history",
+        move |w| {
+            if w.get(inspected).is_none() {
+                return "Choose a Record and inspect its saved content versions.".into();
+            }
+            let rows = o2.rows(w, 5);
+            let mut s = format!("{} saved content versions", rows.len());
+            for r in rows {
+                s.push_str(&format!(
+                    "\nVersion {} · {}\n{}\n{}\nQuantity: {}",
+                    o2.text(w, r, REVISION),
+                    o2.text(w, r, CREATED),
+                    o2.text(w, r, HEAD),
+                    o2.text(w, r, BODY),
+                    o2.text(w, r, AMOUNT)
+                ));
+            }
+            s.into()
+        },
+    );
 }
 
 /// Linguas and concepts created here, shown at once until their rows arrive.
 fn pending(w: &mut World, body: NodeIdx, o: &Rc<O>) {
-    let slot = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let slot = w.node(
+        body,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let o2 = o.clone();
     w.effect(move |w| {
         for (_, n) in w.get(o2.st.creating) {
@@ -973,7 +1586,12 @@ fn receipts(w: &mut World, o: &Rc<O>) {
         if creating.is_empty() {
             return;
         }
-        let mut names: Vec<Arc<str>> = o2.rows(w, 0).into_iter().chain(o2.rows(w, 1)).map(|r| o2.text(w, r, NAME)).collect();
+        let mut names: Vec<Arc<str>> = o2
+            .rows(w, 0)
+            .into_iter()
+            .chain(o2.rows(w, 1))
+            .map(|r| o2.text(w, r, NAME))
+            .collect();
         names.sort();
         let mut keep = Vec::new();
         for (a, n) in creating.iter().cloned() {

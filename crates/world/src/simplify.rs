@@ -20,7 +20,21 @@ struct Quadric([f64; 10], f64);
 impl Quadric {
     fn plane(n: Vec3, d: f32, w: f64) -> Quadric {
         let (a, b, c, d) = (n.x as f64, n.y as f64, n.z as f64, d as f64);
-        Quadric([a * a * w, a * b * w, a * c * w, a * d * w, b * b * w, b * c * w, b * d * w, c * c * w, c * d * w, d * d * w], w)
+        Quadric(
+            [
+                a * a * w,
+                a * b * w,
+                a * c * w,
+                a * d * w,
+                b * b * w,
+                b * c * w,
+                b * d * w,
+                c * c * w,
+                c * d * w,
+                d * d * w,
+            ],
+            w,
+        )
     }
 
     fn add(&mut self, o: &Quadric) {
@@ -38,7 +52,16 @@ impl Quadric {
     fn eval(&self, p: Vec3) -> f64 {
         let (x, y, z) = (p.x as f64, p.y as f64, p.z as f64);
         let q = &self.0;
-        q[0] * x * x + 2.0 * q[1] * x * y + 2.0 * q[2] * x * z + 2.0 * q[3] * x + q[4] * y * y + 2.0 * q[5] * y * z + 2.0 * q[6] * y + q[7] * z * z + 2.0 * q[8] * z + q[9]
+        q[0] * x * x
+            + 2.0 * q[1] * x * y
+            + 2.0 * q[2] * x * z
+            + 2.0 * q[3] * x
+            + q[4] * y * y
+            + 2.0 * q[5] * y * z
+            + 2.0 * q[6] * y
+            + q[7] * z * z
+            + 2.0 * q[8] * z
+            + q[9]
     }
 }
 
@@ -61,10 +84,14 @@ struct Candidate {
 /// returning one level per target reached. Stops early if `max_error` would be exceeded.
 pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: f32) -> Vec<Level> {
     let n = positions.len();
-    let mut tris: Vec<[u32; 3]> = indices.as_chunks::<3>().0.iter().map(|t| [t[0], t[1], t[2]]).collect();
+    let mut tris: Vec<[u32; 3]> = indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| [t[0], t[1], t[2]])
+        .collect();
     let mut alive = vec![true; tris.len()];
     let mut live = tris.len();
-    // Seams: positions used by more than one vertex are locked.
     let mut by_pos: HashMap<[u32; 3], u32> = HashMap::new();
     let mut locked = vec![false; n];
     for (i, p) in positions.iter().enumerate() {
@@ -76,18 +103,20 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
             by_pos.insert(key, i as u32);
         }
     }
-    // Vertex → triangles.
     let mut around: Vec<Vec<u32>> = vec![Vec::new(); n];
     for (t, tri) in tris.iter().enumerate() {
         for &v in tri {
             around[v as usize].push(t as u32);
         }
     }
-    // Quadrics: the planes of the triangles around each vertex, and boundary planes.
     let mut quad = vec![Quadric::default(); n];
     let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
     for tri in &tris {
-        let (a, b, c) = (positions[tri[0] as usize], positions[tri[1] as usize], positions[tri[2] as usize]);
+        let (a, b, c) = (
+            positions[tri[0] as usize],
+            positions[tri[1] as usize],
+            positions[tri[2] as usize],
+        );
         let nrm = (b - a).cross(c - a).normalize_or_zero();
         if nrm == Vec3::ZERO {
             continue;
@@ -102,7 +131,11 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         }
     }
     for tri in &tris {
-        let (a, b, c) = (positions[tri[0] as usize], positions[tri[1] as usize], positions[tri[2] as usize]);
+        let (a, b, c) = (
+            positions[tri[0] as usize],
+            positions[tri[1] as usize],
+            positions[tri[2] as usize],
+        );
         let nrm = (b - a).cross(c - a).normalize_or_zero();
         for k in 0..3 {
             let (u, v) = (tri[k], tri[(k + 1) % 3]);
@@ -125,12 +158,22 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         q.add(&quad[to as usize]);
         q.eval(positions[to as usize]).max(0.0)
     };
-    let push = |heap: &mut BinaryHeap<Candidate>, quad: &[Quadric], version: &[u32], locked: &[bool], from: u32, to: u32| {
+    let push = |heap: &mut BinaryHeap<Candidate>,
+                quad: &[Quadric],
+                version: &[u32],
+                locked: &[bool],
+                from: u32,
+                to: u32| {
         if from == to || locked[from as usize] {
             return;
         }
         let c = cost_of(quad, from, to);
-        heap.push(Candidate { cost: std::cmp::Reverse(c.to_bits()), from, to, version: version[from as usize] });
+        heap.push(Candidate {
+            cost: std::cmp::Reverse(c.to_bits()),
+            from,
+            to,
+            version: version[from as usize],
+        });
     };
     for tri in &tris {
         for k in 0..3 {
@@ -143,20 +186,31 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
     let mut worst = 0.0f64;
     let (mut ring_u, mut ring_v, mut neighbours) = (Vec::new(), Vec::new(), Vec::new());
     let mut target_iter = targets.iter().peekable();
-    let snapshot = |tris: &[[u32; 3]], alive: &[bool]| -> Vec<u32> { tris.iter().zip(alive).filter(|(_, a)| **a).flat_map(|(t, _)| t.iter().copied()).collect() };
+    let snapshot = |tris: &[[u32; 3]], alive: &[bool]| -> Vec<u32> {
+        tris.iter()
+            .zip(alive)
+            .filter(|(_, a)| **a)
+            .flat_map(|(t, _)| t.iter().copied())
+            .collect()
+    };
     while let Some(&&target) = target_iter.peek() {
         if live <= target {
-            levels.push(Level { indices: snapshot(&tris, &alive), error: worst.sqrt() as f32 });
+            levels.push(Level {
+                indices: snapshot(&tris, &alive),
+                error: worst.sqrt() as f32,
+            });
             target_iter.next();
             continue;
         }
         let Some(c) = heap.pop() else { break };
         let (from, to) = (c.from, c.to);
-        if c.version != version[from as usize] || remap[from as usize] != from || remap[to as usize] != to {
+        if c.version != version[from as usize]
+            || remap[from as usize] != from
+            || remap[to as usize] != to
+        {
             continue;
         }
         let cost = f64::from_bits(c.cost.0);
-        // The cost may be stale if `to` changed since: recompute.
         let now = cost_of(&quad, from, to);
         if now > cost * 1.0001 + 1e-12 {
             push(&mut heap, &quad, &version, &locked, from, to);
@@ -167,23 +221,31 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         if merged.rms(positions[to as usize]) as f32 > max_error {
             continue;
         }
-        // Refuse collapses that break the surface: the link condition (u and v share exactly the
-        // neighbours of the triangles on their edge), so no fin or fold appears.
         let ring = |v: u32, r: &mut Vec<u32>| {
             r.clear();
-            r.extend(around[v as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&x| x != v));
+            r.extend(
+                around[v as usize]
+                    .iter()
+                    .filter(|&&t| alive[t as usize])
+                    .flat_map(|&t| tris[t as usize])
+                    .filter(|&x| x != v),
+            );
             r.sort_unstable();
             r.dedup();
         };
         ring(from, &mut ring_u);
         ring(to, &mut ring_v);
-        let shared = ring_u.iter().filter(|x| ring_v.binary_search(x).is_ok()).count();
-        let on_edge = around[from as usize].iter().filter(|&&t| alive[t as usize] && tris[t as usize].contains(&to)).count();
+        let shared = ring_u
+            .iter()
+            .filter(|x| ring_v.binary_search(x).is_ok())
+            .count();
+        let on_edge = around[from as usize]
+            .iter()
+            .filter(|&&t| alive[t as usize] && tris[t as usize].contains(&to))
+            .count();
         if shared != on_edge {
             continue;
         }
-        // Refuse collapses that turn a triangle around `from` by more than about 75° or make one
-        // degenerate.
         let pt = positions[to as usize];
         let mut flips = false;
         for &t in &around[from as usize] {
@@ -197,11 +259,13 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
             let p = tri.map(|v| positions[v as usize]);
             let before = (p[1] - p[0]).cross(p[2] - p[0]);
             if before.length_squared() == 0.0 {
-                continue; // already degenerate: nothing to flip
+                continue;
             }
             let q = tri.map(|v| if v == from { pt } else { positions[v as usize] });
             let after = (q[1] - q[0]).cross(q[2] - q[0]);
-            if after.dot(before) <= 0.25 * after.length() * before.length() || after.length_squared() < before.length_squared() * 1e-6 {
+            if after.dot(before) <= 0.25 * after.length() * before.length()
+                || after.length_squared() < before.length_squared() * 1e-6
+            {
                 flips = true;
                 break;
             }
@@ -209,7 +273,6 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         if flips {
             continue;
         }
-        // Collapse.
         remap[from as usize] = to;
         worst = worst.max(merged.rms(positions[to as usize]).powi(2));
         let moved: Vec<u32> = std::mem::take(&mut around[from as usize]);
@@ -232,11 +295,15 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
         }
         let qf = quad[from as usize];
         quad[to as usize].add(&qf);
-        // `to`'s own candidates changed cost: invalidate them and offer new ones. Candidates
-        // towards `to` are re-costed when popped (a dearer one goes back on the heap).
         version[to as usize] += 1;
         neighbours.clear();
-        neighbours.extend(around[to as usize].iter().filter(|&&t| alive[t as usize]).flat_map(|&t| tris[t as usize]).filter(|&v| v != to));
+        neighbours.extend(
+            around[to as usize]
+                .iter()
+                .filter(|&&t| alive[t as usize])
+                .flat_map(|&t| tris[t as usize])
+                .filter(|&v| v != to),
+        );
         neighbours.sort_unstable();
         neighbours.dedup();
         for &v in &neighbours {
@@ -249,7 +316,12 @@ pub fn chain(positions: &[Vec3], indices: &[u32], targets: &[usize], max_error: 
 
 /// The usual chain: full detail, then halves down to `min_triangles`, at most `max_levels` levels
 /// in all (the first is the input). Errors are in the units of `positions`.
-pub fn lod_chain(positions: &[Vec3], indices: &[u32], max_levels: usize, min_triangles: usize) -> Vec<Level> {
+pub fn lod_chain(
+    positions: &[Vec3],
+    indices: &[u32],
+    max_levels: usize,
+    min_triangles: usize,
+) -> Vec<Level> {
     let n = indices.len() / 3;
     let mut targets = Vec::new();
     let mut t = n / 2;
@@ -257,22 +329,41 @@ pub fn lod_chain(positions: &[Vec3], indices: &[u32], max_levels: usize, min_tri
         targets.push(t);
         t /= 2;
     }
-    let size = crate::mesh::Sphere::around(positions.iter().copied()).radius.max(1e-6);
-    let mut levels = vec![Level { indices: indices.to_vec(), error: 0.0 }];
-    // Stop simplifying once a vertex would be off by a twentieth of the mesh's size.
+    let size = crate::mesh::Sphere::around(positions.iter().copied())
+        .radius
+        .max(1e-6);
+    let mut levels = vec![Level {
+        indices: indices.to_vec(),
+        error: 0.0,
+    }];
     levels.extend(chain(positions, indices, &targets, size * 0.05));
-    // A level that removed too little is not worth its indices.
     levels.dedup_by(|b, a| b.indices.len() * 10 > a.indices.len() * 9);
-    // Measure each level against the full mesh.
     if levels.len() > 1 {
-        let full = crate::bvh::TriBvh::build(indices.as_chunks::<3>().0.iter().map(|t| [positions[t[0] as usize], positions[t[1] as usize], positions[t[2] as usize]]).collect());
+        let full = crate::bvh::TriBvh::build(
+            indices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|t| {
+                    [
+                        positions[t[0] as usize],
+                        positions[t[1] as usize],
+                        positions[t[2] as usize],
+                    ]
+                })
+                .collect(),
+        );
         let mut floor = 0.0f32;
         for l in levels.iter_mut().skip(1) {
             let mut worst = 0.0f32;
             for t in l.indices.as_chunks::<3>().0 {
-                let c = (positions[t[0] as usize] + positions[t[1] as usize] + positions[t[2] as usize]) * (1.0 / 3.0);
-                // Most centres lie close to the full surface: search near first.
-                let hit = full.nearest(c, size * 0.1).or_else(|| full.nearest(c, f32::MAX));
+                let c = (positions[t[0] as usize]
+                    + positions[t[1] as usize]
+                    + positions[t[2] as usize])
+                    * (1.0 / 3.0);
+                let hit = full
+                    .nearest(c, size * 0.1)
+                    .or_else(|| full.nearest(c, f32::MAX));
                 if let Some(hit) = hit {
                     worst = worst.max(hit.distance);
                 }
@@ -306,7 +397,11 @@ pub(crate) mod tests {
         let tri = |a: u32, b: u32, c: u32, idx: &mut Vec<u32>| {
             let n = (p[b as usize] - p[a as usize]).cross(p[c as usize] - p[a as usize]);
             let centre = p[a as usize] + p[b as usize] + p[c as usize];
-            if n.dot(centre) >= 0.0 { idx.extend_from_slice(&[a, b, c]) } else { idx.extend_from_slice(&[a, c, b]) }
+            if n.dot(centre) >= 0.0 {
+                idx.extend_from_slice(&[a, b, c])
+            } else {
+                idx.extend_from_slice(&[a, c, b])
+            }
         };
         for j in 0..segments {
             tri(0, ring(1, j), ring(1, j + 1), &mut idx);
@@ -314,7 +409,12 @@ pub(crate) mod tests {
         }
         for i in 1..rings - 1 {
             for j in 0..segments {
-                let (a, b, c, d) = (ring(i, j), ring(i, j + 1), ring(i + 1, j + 1), ring(i + 1, j));
+                let (a, b, c, d) = (
+                    ring(i, j),
+                    ring(i, j + 1),
+                    ring(i + 1, j + 1),
+                    ring(i + 1, j),
+                );
                 tri(a, d, c, &mut idx);
                 tri(a, c, b, &mut idx);
             }
@@ -326,18 +426,33 @@ pub(crate) mod tests {
     fn a_chain_halves_and_its_errors_bound_the_surface() {
         let (p, idx) = sphere(40, 80, 100.0);
         let levels = lod_chain(&p, &idx, 4, 64);
-        assert_eq!(levels.len(), 4, "{:?}", levels.iter().map(|l| l.indices.len() / 3).collect::<Vec<_>>());
+        assert_eq!(
+            levels.len(),
+            4,
+            "{:?}",
+            levels
+                .iter()
+                .map(|l| l.indices.len() / 3)
+                .collect::<Vec<_>>()
+        );
         let full = idx.len() / 3;
         for (k, l) in levels.iter().enumerate().skip(1) {
             let tris = l.indices.len() / 3;
-            assert!(tris <= full >> k && tris > full >> (k + 2), "level {k}: {tris}");
+            assert!(
+                tris <= full >> k && tris > full >> (k + 2),
+                "level {k}: {tris}"
+            );
             assert!(l.error >= levels[k - 1].error);
-            // The surface's distance to the full mesh at triangle centres stays within the error
-            // (the full mesh itself lies within its own chord error of the sphere).
             for t in l.indices.as_chunks::<3>().0 {
                 let c = (p[t[0] as usize] + p[t[1] as usize] + p[t[2] as usize]) * (1.0 / 3.0);
-                assert!(100.0 - c.length() <= l.error + 1.0, "level {k}: {} > {}", 100.0 - c.length(), l.error);
-                let n = (p[t[1] as usize] - p[t[0] as usize]).cross(p[t[2] as usize] - p[t[0] as usize]);
+                assert!(
+                    100.0 - c.length() <= l.error + 1.0,
+                    "level {k}: {} > {}",
+                    100.0 - c.length(),
+                    l.error
+                );
+                let n = (p[t[1] as usize] - p[t[0] as usize])
+                    .cross(p[t[2] as usize] - p[t[0] as usize]);
                 assert!(n.dot(c) > 0.0, "no flipped triangle");
             }
         }
@@ -346,11 +461,14 @@ pub(crate) mod tests {
 
     #[test]
     fn seams_and_borders_hold() {
-        // An open grid: its border outline must survive.
         let mut p = Vec::new();
         for j in 0..=20 {
             for i in 0..=20 {
-                p.push(Vec3::new(i as f32, j as f32, ((i * 7 + j * 3) % 5) as f32 * 0.01));
+                p.push(Vec3::new(
+                    i as f32,
+                    j as f32,
+                    ((i * 7 + j * 3) % 5) as f32 * 0.01,
+                ));
             }
         }
         let mut idx = Vec::new();

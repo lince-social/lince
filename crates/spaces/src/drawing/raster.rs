@@ -9,12 +9,7 @@ pub(super) fn pixels(drawing: &Drawing) -> Result<image::RgbaImage, String> {
     Ok(image)
 }
 
-fn paint(
-    image: &mut image::RgbaImage,
-    drawing: &Drawing,
-    stroke: &Stroke,
-    continuation: bool,
-) {
+fn paint(image: &mut image::RgbaImage, drawing: &Drawing, stroke: &Stroke, continuation: bool) {
     let radius = stroke.width / 2.0;
     let stamp = |image: &mut image::RgbaImage, point: [f32; 2]| {
         let left = (point[0] - radius - 1.0).floor().max(0.0) as u32;
@@ -102,10 +97,7 @@ pub(super) fn update(
     Ok(())
 }
 
-pub fn encode(
-    drawing: &Drawing,
-    kind: Format,
-) -> Result<Vec<u8>, String> {
+pub fn encode(drawing: &Drawing, kind: Format) -> Result<Vec<u8>, String> {
     if kind == Format::Drawing {
         drawing.validate()?;
         return serde_json::to_vec(drawing).map_err(|error| error.to_string());
@@ -122,4 +114,3 @@ pub fn encode(
         .map_err(|error| error.to_string())?;
     Ok(output.into_inner())
 }
-

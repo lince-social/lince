@@ -94,7 +94,16 @@ unsafe impl Send for Heaps {}
 
 impl std::fmt::Debug for Heaps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Heaps").field("blocks", &self.heaps.iter().map(|h| h.blocks.iter().flatten().count()).sum::<usize>()).finish()
+        f.debug_struct("Heaps")
+            .field(
+                "blocks",
+                &self
+                    .heaps
+                    .iter()
+                    .map(|h| h.blocks.iter().flatten().count())
+                    .sum::<usize>(),
+            )
+            .finish()
     }
 }
 
@@ -161,15 +170,39 @@ impl Heaps {
     /// mapped or not, transient or lasting: the slot, the block's memory to bind at
     /// `slot.offset`, and the mapping of the slot's first byte when the block is mapped. A new
     /// block when none has room.
-    #[allow(clippy::too_many_arguments, reason = "the heap's key and the range's size and alignment")]
-    pub(crate) fn alloc(&mut self, dev: &ash::Device, type_index: u32, image: bool, mapped: bool, transient: bool, size: u64, align: u64) -> GpuResult<(Slot, vk::DeviceMemory, Option<NonNull<u8>>)> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the heap's key and the range's size and alignment"
+    )]
+    pub(crate) fn alloc(
+        &mut self,
+        dev: &ash::Device,
+        type_index: u32,
+        image: bool,
+        mapped: bool,
+        transient: bool,
+        size: u64,
+        align: u64,
+    ) -> GpuResult<(Slot, vk::DeviceMemory, Option<NonNull<u8>>)> {
         if size == 0 || size > SHARED_MAX {
             return Err(GpuError::Exhausted("a shared block's range"));
         }
-        let h = match self.heaps.iter().position(|h| h.type_index == type_index && h.image == image && h.mapped == mapped && h.transient == transient) {
+        let h = match self.heaps.iter().position(|h| {
+            h.type_index == type_index
+                && h.image == image
+                && h.mapped == mapped
+                && h.transient == transient
+        }) {
             Some(h) => h,
             None => {
-                self.heaps.push(Heap { type_index, image, mapped, transient, blocks: Vec::new(), next_block: BLOCK_BYTES });
+                self.heaps.push(Heap {
+                    type_index,
+                    image,
+                    mapped,
+                    transient,
+                    blocks: Vec::new(),
+                    next_block: BLOCK_BYTES,
+                });
                 self.heaps.len() - 1
             }
         };
@@ -182,13 +215,18 @@ impl Heaps {
             Some(f) => f,
             None => {
                 let block_bytes = heap.next_block;
-                let info = vk::MemoryAllocateInfo::default().allocation_size(block_bytes).memory_type_index(type_index);
+                let info = vk::MemoryAllocateInfo::default()
+                    .allocation_size(block_bytes)
+                    .memory_type_index(type_index);
                 // SAFETY: valid allocate info for this device; freed by `free` or `destroy`.
-                let memory = unsafe { dev.allocate_memory(&info, None) }.ctx("vkAllocateMemory (shared block)")?;
+                let memory = unsafe { dev.allocate_memory(&info, None) }
+                    .ctx("vkAllocateMemory (shared block)")?;
                 let base = if mapped {
                     // SAFETY: host-visible memory (the heap's type was chosen so), mapped once
                     // for the block's whole life and never mapped again.
-                    match unsafe { dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()) } {
+                    match unsafe {
+                        dev.map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
+                    } {
                         Ok(p) => NonNull::new(p.cast::<u8>()).inspect(|&base| {
                             // SAFETY: the whole fresh block is mapped and nothing is bound to it.
                             unsafe { prefault(base, block_bytes) }
@@ -204,8 +242,15 @@ impl Heaps {
                 };
                 super::ledger::block_free(heap.kind(), block_bytes as i64);
                 heap.next_block = (block_bytes * 2).min(MAX_BLOCK_BYTES);
-                let mut block = Block { memory, size: block_bytes, base, free: vec![(0, block_bytes)], used: 0 };
-                let offset = carve(&mut block.free, size, align).ok_or(GpuError::Exhausted("a shared block's range"))?;
+                let mut block = Block {
+                    memory,
+                    size: block_bytes,
+                    base,
+                    free: vec![(0, block_bytes)],
+                    used: 0,
+                };
+                let offset = carve(&mut block.free, size, align)
+                    .ok_or(GpuError::Exhausted("a shared block's range"))?;
                 let b = match heap.blocks.iter().position(Option::is_none) {
                     Some(b) => {
                         heap.blocks[b] = Some(block);
@@ -226,8 +271,19 @@ impl Heaps {
         block.used += size;
         super::ledger::block_free(kind, -(size as i64));
         // SAFETY: `offset + size <= block.size`, inside the block's mapping.
-        let at = block.base.map(|p| unsafe { NonNull::new_unchecked(p.as_ptr().add(offset as usize)) });
-        Ok((Slot { heap: h, block: b, offset, len: size }, block.memory, at))
+        let at = block
+            .base
+            .map(|p| unsafe { NonNull::new_unchecked(p.as_ptr().add(offset as usize)) });
+        Ok((
+            Slot {
+                heap: h,
+                block: b,
+                offset,
+                len: size,
+            },
+            block.memory,
+            at,
+        ))
     }
 
     /// Gives a slot back. Its object is destroyed and no submitted frame uses it (G5). A block
@@ -244,9 +300,13 @@ impl Heaps {
         let kind = Heap::kind_of(heap.image, heap.transient);
         super::ledger::block_free(kind, slot.len as i64);
         if block.used == 0 {
-            // Two empty blocks: the larger goes, the smaller stays for the next allocation.
             let size = block.size;
-            let other = heap.blocks.iter().enumerate().find(|(i, b)| *i != slot.block && b.as_ref().is_some_and(|b| b.used == 0)).map(|(i, b)| (i, b.as_ref().map_or(0, |b| b.size)));
+            let other = heap
+                .blocks
+                .iter()
+                .enumerate()
+                .find(|(i, b)| *i != slot.block && b.as_ref().is_some_and(|b| b.used == 0))
+                .map(|(i, b)| (i, b.as_ref().map_or(0, |b| b.size)));
             if let Some((j, other_size)) = other {
                 let goes = if other_size <= size { slot.block } else { j };
                 if let Some(block) = heap.blocks[goes].take() {
@@ -282,9 +342,17 @@ mod tests {
         let mut free = vec![(0, 1000)];
         assert_eq!(carve(&mut free, 100, 64), Some(0));
         assert_eq!(free, vec![(100, 900)]);
-        assert_eq!(carve(&mut free, 100, 64), Some(128), "aligned past the first");
+        assert_eq!(
+            carve(&mut free, 100, 64),
+            Some(128),
+            "aligned past the first"
+        );
         assert_eq!(free, vec![(100, 28), (228, 772)]);
-        assert_eq!(carve(&mut free, 20, 4), Some(100), "the gap serves a small one");
+        assert_eq!(
+            carve(&mut free, 20, 4),
+            Some(100),
+            "the gap serves a small one"
+        );
         assert_eq!(free, vec![(120, 8), (228, 772)]);
         assert_eq!(carve(&mut free, 800, 1), None, "no room");
         give_back(&mut free, 100, 20);

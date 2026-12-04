@@ -169,7 +169,12 @@ impl TitleOrder {
             Self::Default => default,
             Self::Head { descending } => {
                 let explicit = left_head.cmp(&right_head);
-                if descending { explicit.reverse() } else { explicit }.then(default)
+                if descending {
+                    explicit.reverse()
+                } else {
+                    explicit
+                }
+                .then(default)
             }
         }
     }
@@ -219,7 +224,6 @@ impl Footprint {
         {
             return Self::opaque();
         }
-        // The local Cell's own Record is excluded by its slug.
         let mut filter = Reads::own(Props::SLUG);
         for predicate in &protein.filter {
             filter = filter | predicate_reads(predicate);
@@ -228,18 +232,15 @@ impl Footprint {
             protein.filter.as_slice(),
             [Predicate::UidEq(_) | Predicate::SlugEq(_)]
         );
-        // Records are ordered by title before any explicit order applies.
         let mut order = Reads::own(if single { Props::NONE } else { Props::HEAD });
         for key in &protein.order {
             order = order | order_reads(key);
         }
         let row = match &protein.fields {
             None => Reads::with(Props::ALL, Props::HEAD | Props::NAMES | Props::ASSERTIONS),
-            Some(fields) => fields
-                .iter()
-                .fold(Reads::own(Props::KIND), |reads, field| {
-                    reads | field_reads(field)
-                }),
+            Some(fields) => fields.iter().fold(Reads::own(Props::KIND), |reads, field| {
+                reads | field_reads(field)
+            }),
         };
         let carries_titles = protein
             .fields
@@ -305,7 +306,6 @@ impl Footprint {
                     return Effect::Full;
                 }
                 if props.intersects(self.order) {
-                    // Only a title moves a row of a title-ordered result.
                     if placeable.is_none() || props.without(Props::HEAD).intersects(self.order) {
                         return Effect::Full;
                     }
@@ -476,9 +476,14 @@ fn classify(fact: &Fact) -> Option<(Props, Props)> {
         Props::QUANTITY | Props::UPDATED
     };
     if payload.get("collab") == Some(&Value::Bool(true))
-        && payload.keys().all(|key| matches!(key.as_str(), "collab" | "fiote"))
+        && payload
+            .keys()
+            .all(|key| matches!(key.as_str(), "collab" | "fiote"))
     {
-        return Some((Props::HEAD | Props::BODY | Props::UPDATED | quantity, Props::NONE));
+        return Some((
+            Props::HEAD | Props::BODY | Props::UPDATED | quantity,
+            Props::NONE,
+        ));
     }
     payload.get("change_id")?.as_str()?;
     if let Some(changes) = payload.get("changes") {
@@ -501,7 +506,6 @@ fn property_changes(changes: &[Value]) -> Option<(Props, Props)> {
         let property = change.as_object().and_then(property_name)?;
         match property {
             "quantity" => props |= Props::QUANTITY | Props::UPDATED,
-            // A slug is claimed: changing one can move it between Records.
             "slug" => anywhere |= Props::SLUG | Props::UPDATED,
             "work.start" => props |= Props::WORK_START | Props::UPDATED,
             "work.due" => props |= Props::WORK_DUE | Props::UPDATED,

@@ -157,7 +157,6 @@ impl CivilTime {
             parse(second)?,
             parse(fraction)?,
         )?;
-        // Integer parsing accepts a leading plus. Check it after validating the ranges.
         if [hour, minute, second]
             .iter()
             .any(|field| field.starts_with('+'))

@@ -20,7 +20,16 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Self; 8] = [Self::Clipboard, Self::WindowList, Self::WindowControl, Self::OutputControl, Self::Capture, Self::InputMethod, Self::DesktopControl, Self::Launch];
+    pub const ALL: [Self; 8] = [
+        Self::Clipboard,
+        Self::WindowList,
+        Self::WindowControl,
+        Self::OutputControl,
+        Self::Capture,
+        Self::InputMethod,
+        Self::DesktopControl,
+        Self::Launch,
+    ];
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -41,7 +50,11 @@ impl Description {
             && self.program.len() <= 4096
             && !self.program.contains('\0')
             && self.capabilities.len() <= Capability::ALL.len()
-            && self.capabilities.iter().enumerate().all(|(index, capability)| !self.capabilities[..index].contains(capability))
+            && self
+                .capabilities
+                .iter()
+                .enumerate()
+                .all(|(index, capability)| !self.capabilities[..index].contains(capability))
             && self.arguments.len() <= 4096
             && self
                 .arguments
@@ -57,7 +70,12 @@ mod tests {
 
     #[test]
     fn supported_connection_grants_are_bounded_and_cannot_be_duplicated() {
-        let mut description = Description { program: "fixture-helper".into(), arguments: Vec::new(), directory: None, capabilities: Capability::ALL.to_vec() };
+        let mut description = Description {
+            program: "fixture-helper".into(),
+            arguments: Vec::new(),
+            directory: None,
+            capabilities: Capability::ALL.to_vec(),
+        };
         assert!(description.valid());
         description.capabilities.push(Capability::DesktopControl);
         assert!(!description.valid());

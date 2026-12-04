@@ -35,8 +35,18 @@ impl super::computed::Query for Information {
     }
 
     fn rows<'a>(&'a self, _engine: &'a engine::Engine) -> super::computed::Rows<'a> {
-        let info = self.state.as_ref().map(|s| info(&s.borrow())).unwrap_or_default();
-        Box::pin(async move { Ok(vec![row("insight:information", queries::INFORMATION, info.to_json())]) })
+        let info = self
+            .state
+            .as_ref()
+            .map(|s| info(&s.borrow()))
+            .unwrap_or_default();
+        Box::pin(async move {
+            Ok(vec![row(
+                "insight:information",
+                queries::INFORMATION,
+                info.to_json(),
+            )])
+        })
     }
 }
 
@@ -86,10 +96,17 @@ fn info(i: &cell::information::Information) -> Info {
             A::UpToDate => Availability::UpToDate,
             A::Available => Availability::Available,
         }),
-        new_version: i.update.as_ref().map(|u| text(&u.version)).unwrap_or_default(),
-        new_revision: i.update.as_ref().map(|u| text(&u.revision)).unwrap_or_default(),
+        new_version: i
+            .update
+            .as_ref()
+            .map(|u| text(&u.version))
+            .unwrap_or_default(),
+        new_revision: i
+            .update
+            .as_ref()
+            .map(|u| text(&u.revision))
+            .unwrap_or_default(),
         can_apply: i.update.as_ref().is_some_and(|u| u.can_self_apply),
-        // The last check's note on installing, else this build's own (IF10).
         note: text(i.update.as_ref().map_or(&i.note, |u| &u.self_apply_note)),
         error: i.error.as_deref().map(text),
     }
@@ -136,8 +153,14 @@ async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String
     let page = queries::PAGE as usize;
     let mut more = overview.history.len() >= page;
     for _ in 1..pages {
-        let Some(before) = overview.history.last().map(|c| c.seq).filter(|_| more) else { break };
-        let older = engine.sync_overview(Some(before)).await.map_err(failed)?.history;
+        let Some(before) = overview.history.last().map(|c| c.seq).filter(|_| more) else {
+            break;
+        };
+        let older = engine
+            .sync_overview(Some(before))
+            .await
+            .map_err(failed)?
+            .history;
         more = older.len() >= page;
         overview.history.extend(older);
     }
@@ -151,38 +174,101 @@ async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String
         entries: u64::from(overview.retention.max_entries),
         enabled: overview.retention.enabled,
         history_error: overview.history_error.as_deref().map(Arc::from),
-        more_pending: (overview.pending.len() as u64) < overview.outgoing.saturating_sub(buffered) + overview.held,
+        more_pending: (overview.pending.len() as u64)
+            < overview.outgoing.saturating_sub(buffered) + overview.held,
         more_history: more,
     };
-    let mut rows = vec![row("insight:sync:summary", queries::SUMMARY, summary.to_json())];
+    let mut rows = vec![row(
+        "insight:sync:summary",
+        queries::SUMMARY,
+        summary.to_json(),
+    )];
     for (i, q) in overview.queues.iter().enumerate() {
-        let text = format!("{} · {} incoming · {} outgoing", destination(&q.instance), q.incoming, q.outgoing);
-        rows.push(row(&format!("insight:sync:queue:{i}"), queries::QUEUE, Line { text: text.into(), detail: "".into() }.to_json()));
+        let text = format!(
+            "{} · {} incoming · {} outgoing",
+            destination(&q.instance),
+            q.incoming,
+            q.outgoing
+        );
+        rows.push(row(
+            &format!("insight:sync:queue:{i}"),
+            queries::QUEUE,
+            Line {
+                text: text.into(),
+                detail: "".into(),
+            }
+            .to_json(),
+        ));
     }
     for p in &overview.pending {
-        let text = format!("{} · {} · {}{}{}", direction(p.direction), destination(&p.instance), outcome(p.outcome), also(p.subject.as_ref()), also(p.message.as_ref()));
-        rows.push(row(&format!("insight:sync:pending:{}", p.id), queries::PENDING, Line { text: text.into(), detail: "".into() }.to_json()));
+        let text = format!(
+            "{} · {} · {}{}{}",
+            direction(p.direction),
+            destination(&p.instance),
+            outcome(p.outcome),
+            also(p.subject.as_ref()),
+            also(p.message.as_ref())
+        );
+        rows.push(row(
+            &format!("insight:sync:pending:{}", p.id),
+            queries::PENDING,
+            Line {
+                text: text.into(),
+                detail: "".into(),
+            }
+            .to_json(),
+        ));
     }
     for c in &overview.history {
-        let at = chrono::DateTime::from_timestamp(c.at, 0).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
-        let text = format!("{} · {} · {} · {} items · {at}{}", direction(c.activity.direction), destination(&c.activity.instance), outcome(c.summary.outcome), c.summary.count, also(c.summary.message.as_ref()));
-        rows.push(row(&format!("insight:sync:history:{}", c.seq), queries::HISTORY, Line { text: text.into(), detail: c.summary.subjects.join(", ").into() }.to_json()));
+        let at = chrono::DateTime::from_timestamp(c.at, 0)
+            .map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string())
+            .unwrap_or_default();
+        let text = format!(
+            "{} · {} · {} · {} items · {at}{}",
+            direction(c.activity.direction),
+            destination(&c.activity.instance),
+            outcome(c.summary.outcome),
+            c.summary.count,
+            also(c.summary.message.as_ref())
+        );
+        rows.push(row(
+            &format!("insight:sync:history:{}", c.seq),
+            queries::HISTORY,
+            Line {
+                text: text.into(),
+                detail: c.summary.subjects.join(", ").into(),
+            }
+            .to_json(),
+        ));
     }
     Ok(rows)
 }
 
 /// Insight's run parser, for `runs::RUNNERS`: `None` for another component's spec.
-pub fn run(spec: &str, record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+pub fn run(
+    spec: &str,
+    record: Option<&str>,
+    _uid: &dyn Fn(u64) -> Option<String>,
+) -> Option<Result<Box<dyn Run>, String>> {
     Some(match InsightRun::parse(spec)? {
         InsightRun::OpenSource { address } => Ok(Box::new(OpenSource { address }) as Box<dyn Run>),
         InsightRun::RecordState => match record {
-            Some(uid) => Ok(Box::new(InspectRecord { record: uid.to_string() }) as Box<dyn Run>),
+            Some(uid) => Ok(Box::new(InspectRecord {
+                record: uid.to_string(),
+            }) as Box<dyn Run>),
             None => Err("A Record's source state is asked for a Record.".into()),
         },
-        InsightRun::Preview { resource } => Ok(Box::new(PreviewResource { resource }) as Box<dyn Run>),
+        InsightRun::Preview { resource } => {
+            Ok(Box::new(PreviewResource { resource }) as Box<dyn Run>)
+        }
         InsightRun::Source(command) => Ok(Box::new(SourceRun { command }) as Box<dyn Run>),
-        keep @ (InsightRun::KeepOffline { .. } | InsightRun::KeepInterval { .. } | InsightRun::RegisterCopy { .. }) => match record {
-            Some(uid) => Ok(Box::new(KeepResource { record: uid.to_string(), keep }) as Box<dyn Run>),
+        keep @ (InsightRun::KeepOffline { .. }
+        | InsightRun::KeepInterval { .. }
+        | InsightRun::RegisterCopy { .. }) => match record {
+            Some(uid) => Ok(Box::new(KeepResource {
+                record: uid.to_string(),
+                keep,
+            }) as Box<dyn Run>),
             None => Err("A media reference is kept for a Record.".into()),
         },
     })
@@ -203,12 +289,34 @@ impl Run for KeepResource {
             let KeepResource { record, keep } = *self;
             let place = |r: Option<u32>| r.map(|i| i as usize);
             let request = match keep {
-                InsightRun::KeepOffline { representation } => Command::Download { record, representation: place(representation) },
-                InsightRun::KeepInterval { start_ms, end_ms, representation } => Command::RetainInterval { record, start_ms, end_ms, representation: place(representation) },
-                InsightRun::RegisterCopy { path } => Command::Register { record, path: path.to_string() },
-                _ => return Err(Arc::<str>::from("This is not a request to keep a media reference.")),
+                InsightRun::KeepOffline { representation } => Command::Download {
+                    record,
+                    representation: place(representation),
+                },
+                InsightRun::KeepInterval {
+                    start_ms,
+                    end_ms,
+                    representation,
+                } => Command::RetainInterval {
+                    record,
+                    start_ms,
+                    end_ms,
+                    representation: place(representation),
+                },
+                InsightRun::RegisterCopy { path } => Command::Register {
+                    record,
+                    path: path.to_string(),
+                },
+                _ => {
+                    return Err(Arc::<str>::from(
+                        "This is not a request to keep a media reference.",
+                    ));
+                }
             };
-            engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+            engine
+                .act(engine::actions::Action::Sources { request }, None)
+                .await
+                .map_err(|e| Arc::<str>::from(e.to_string()))?;
             Ok(None::<Reply>)
         })
     }
@@ -229,15 +337,60 @@ impl Run for SourceRun {
             use engine::sources::Command;
             let SourceRun { command } = *self;
             let request = match command {
-                SourceCommand::Preview { uri, selected, bindings, refresh } => Command::Preview { uri: uri.to_string(), selected, bindings, refresh },
-                SourceCommand::Import { uri, selected, bindings, revision, update } => Command::Import { uri: uri.to_string(), selected, bindings, revision: revision.to_string(), update },
-                SourceCommand::Export { uri, selected, destination, media } => Command::Export { uri: uri.to_string(), selected, destination: destination.to_string(), media },
-                SourceCommand::Audit { uri } => Command::Audit { uri: uri.to_string(), inverses: Vec::new() },
-                SourceCommand::Extract { uri, destination } => Command::Extract { uri: uri.to_string(), destination: destination.to_string() },
-                SourceCommand::Activate { record } => Command::Activate { record: record.to_string() },
+                SourceCommand::Preview {
+                    uri,
+                    selected,
+                    bindings,
+                    refresh,
+                } => Command::Preview {
+                    uri: uri.to_string(),
+                    selected,
+                    bindings,
+                    refresh,
+                },
+                SourceCommand::Import {
+                    uri,
+                    selected,
+                    bindings,
+                    revision,
+                    update,
+                } => Command::Import {
+                    uri: uri.to_string(),
+                    selected,
+                    bindings,
+                    revision: revision.to_string(),
+                    update,
+                },
+                SourceCommand::Export {
+                    uri,
+                    selected,
+                    destination,
+                    media,
+                } => Command::Export {
+                    uri: uri.to_string(),
+                    selected,
+                    destination: destination.to_string(),
+                    media,
+                },
+                SourceCommand::Audit { uri } => Command::Audit {
+                    uri: uri.to_string(),
+                    inverses: Vec::new(),
+                },
+                SourceCommand::Extract { uri, destination } => Command::Extract {
+                    uri: uri.to_string(),
+                    destination: destination.to_string(),
+                },
+                SourceCommand::Activate { record } => Command::Activate {
+                    record: record.to_string(),
+                },
             };
-            let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
-            Ok(Some(Reply::new(SourceAnswer(outcome.data.unwrap_or(J::Null)))))
+            let outcome = engine
+                .act(engine::actions::Action::Sources { request }, None)
+                .await
+                .map_err(|e| Arc::<str>::from(e.to_string()))?;
+            Ok(Some(Reply::new(SourceAnswer(
+                outcome.data.unwrap_or(J::Null),
+            ))))
         })
     }
 }
@@ -255,9 +408,15 @@ impl Run for PreviewResource {
 
     fn start(self: Box<Self>, _engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
         Box::pin(async move {
-            let resource: lince_resources::Resource = serde_json::from_str(&self.resource).map_err(|e| Arc::<str>::from(format!("the reference could not be read: {e}")))?;
-            let picture = tokio::task::spawn_blocking(move || preview_picture(&resource)).await.map_err(|_| Arc::<str>::from("The source could not be previewed"))?.map_err(Arc::<str>::from)?;
-            Ok(Some(Reply::new(lince_insight::runs::ResourcePreview(picture.into()))))
+            let resource: lince_resources::Resource = serde_json::from_str(&self.resource)
+                .map_err(|e| Arc::<str>::from(format!("the reference could not be read: {e}")))?;
+            let picture = tokio::task::spawn_blocking(move || preview_picture(&resource))
+                .await
+                .map_err(|_| Arc::<str>::from("The source could not be previewed"))?
+                .map_err(Arc::<str>::from)?;
+            Ok(Some(Reply::new(lince_insight::runs::ResourcePreview(
+                picture.into(),
+            ))))
         })
     }
 }
@@ -283,21 +442,46 @@ fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, Stri
         }
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        if resource.hash.as_ref().is_some_and(|hash| !hash.eq_ignore_ascii_case(&lince_resources::fingerprint(&bytes))) {
+        if resource
+            .hash
+            .as_ref()
+            .is_some_and(|hash| !hash.eq_ignore_ascii_case(&lince_resources::fingerprint(&bytes)))
+        {
             return Err("The image does not match its content hash".into());
         }
-        let Some(region) = resource.locator.region else { return Ok(bytes) };
-        let decoded = image::load_from_memory(&bytes).map_err(|e| e.to_string())?.into_rgba8();
-        lince_document::Tile { width: decoded.width(), height: decoded.height(), rgba: decoded.into_raw() }.crop(region)?
+        let Some(region) = resource.locator.region else {
+            return Ok(bytes);
+        };
+        let decoded = image::load_from_memory(&bytes)
+            .map_err(|e| e.to_string())?
+            .into_rgba8();
+        lince_document::Tile {
+            width: decoded.width(),
+            height: decoded.height(),
+            rgba: decoded.into_raw(),
+        }
+        .crop(region)?
     } else if resource.media_type.starts_with("video/") {
-        let rgba = lince_resources::video::preview(&library, resource, PREVIEW_VIDEO.0, PREVIEW_VIDEO.1)?;
-        lince_document::Tile { width: PREVIEW_VIDEO.0, height: PREVIEW_VIDEO.1, rgba }
+        let rgba =
+            lince_resources::video::preview(&library, resource, PREVIEW_VIDEO.0, PREVIEW_VIDEO.1)?;
+        lince_document::Tile {
+            width: PREVIEW_VIDEO.0,
+            height: PREVIEW_VIDEO.1,
+            rgba,
+        }
     } else {
         let mut reader = lince_document::Reader::open_resource(library, resource)?;
         reader.excerpt(&resource.locator, PREVIEW_WIDTH)?
     };
     let mut out = Vec::with_capacity(tile.rgba.len() / 4);
-    PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter).write_image(&tile.rgba, tile.width, tile.height, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter)
+        .write_image(
+            &tile.rgba,
+            tile.width,
+            tile.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -310,7 +494,9 @@ struct InspectRecord {
 impl Run for InspectRecord {
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
         Box::pin(async move {
-            let data = inspect(&engine, &self.record).await.map_err(Arc::<str>::from)?;
+            let data = inspect(&engine, &self.record)
+                .await
+                .map_err(Arc::<str>::from)?;
             Ok(Some(Reply::new(RecordState(card_state(&data)))))
         })
     }
@@ -319,8 +505,13 @@ impl Run for InspectRecord {
 /// The engine's inspection of Record `record` as a source: its resource, what is related to it and
 /// the controls it declares, as far as the local session may read them.
 async fn inspect(engine: &engine::Engine, record: &str) -> Result<J, String> {
-    let request = engine::sources::Command::Inspect { record: record.to_string() };
-    let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| e.to_string())?;
+    let request = engine::sources::Command::Inspect {
+        record: record.to_string(),
+    };
+    let outcome = engine
+        .act(engine::actions::Action::Sources { request }, None)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(outcome.data.unwrap_or(J::Null))
 }
 
@@ -328,7 +519,16 @@ async fn inspect(engine: &engine::Engine, record: &str) -> Result<J, String> {
 /// nothing else of the engine's actions.
 fn declared_change(action: &J) -> Option<engine::actions::Action> {
     use engine::actions::Action;
-    serde_json::from_value::<Action>(action.clone()).ok().filter(|a| matches!(a, Action::AssertRecord { .. } | Action::RetractRecord { .. } | Action::SetQuantityExact { .. }))
+    serde_json::from_value::<Action>(action.clone())
+        .ok()
+        .filter(|a| {
+            matches!(
+                a,
+                Action::AssertRecord { .. }
+                    | Action::RetractRecord { .. }
+                    | Action::SetQuantityExact { .. }
+            )
+        })
 }
 
 /// The inspection cut to a card's state: each offered control with its place in the Record's own
@@ -336,8 +536,18 @@ fn declared_change(action: &J) -> Option<engine::actions::Action> {
 fn card_state(data: &J) -> J {
     let list = |v: &J| v.as_array().cloned().unwrap_or_default();
     let controls = &data["controls"];
-    let quantities: Vec<J> = list(&controls["quantities"]).iter().enumerate().filter(|(_, c)| c["label"].is_string() && c["value"].is_string()).map(|(i, c)| json!({ "label": c["label"], "index": i })).collect();
-    let actions: Vec<J> = list(&controls["actions"]).iter().enumerate().filter(|(_, c)| declared_change(&c["action"]).is_some()).map(|(i, c)| json!({ "label": c["label"].as_str().unwrap_or(""), "index": i })).collect();
+    let quantities: Vec<J> = list(&controls["quantities"])
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c["label"].is_string() && c["value"].is_string())
+        .map(|(i, c)| json!({ "label": c["label"], "index": i }))
+        .collect();
+    let actions: Vec<J> = list(&controls["actions"])
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| declared_change(&c["action"]).is_some())
+        .map(|(i, c)| json!({ "label": c["label"].as_str().unwrap_or(""), "index": i }))
+        .collect();
     let related: Vec<J> = list(&data["related"])
         .iter()
         .map(|r| match r["uri"].as_str() {
@@ -345,23 +555,36 @@ fn card_state(data: &J) -> J {
             None => json!({ "uid": r["uid"], "title": r["title"], "quantity": r["quantity"], "predicate": r["predicate"], "direction": r["direction"] }),
         })
         .collect();
-    // `local`: the library holds the whole file (SV68); `cached`: the bytes it holds of it.
     json!({ "record": data["record"], "resource": data["resource"], "local": data["local"].is_object(), "cached": data["cached"], "related": related, "quantities": quantities, "actions": actions })
 }
 
 /// Applies the control Record `record` declares at that place of its own list (SV71): read again
 /// from the Record, so only what it declares now is done.
-async fn record_control(engine: &engine::Engine, record: &str, control: Control) -> Result<(), String> {
+async fn record_control(
+    engine: &engine::Engine,
+    record: &str,
+    control: Control,
+) -> Result<(), String> {
     let data = inspect(engine, record).await?;
     let uid = data["record"].as_str().unwrap_or(record);
     let action = match control {
         Control::Quantity(i) => {
-            let amount = data["controls"]["quantities"][i as usize]["value"].as_str().ok_or("This Record no longer declares that quantity.")?;
-            engine::actions::Action::SetQuantityExact { target: uid.to_string(), amount: amount.to_string() }
+            let amount = data["controls"]["quantities"][i as usize]["value"]
+                .as_str()
+                .ok_or("This Record no longer declares that quantity.")?;
+            engine::actions::Action::SetQuantityExact {
+                target: uid.to_string(),
+                amount: amount.to_string(),
+            }
         }
-        Control::Action(i) => declared_change(&data["controls"]["actions"][i as usize]["action"]).ok_or("This Record no longer declares that change.")?,
+        Control::Action(i) => declared_change(&data["controls"]["actions"][i as usize]["action"])
+            .ok_or("This Record no longer declares that change.")?,
     };
-    engine.act(action, None).await.map(|_| ()).map_err(|e| e.to_string())
+    engine
+        .act(action, None)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// Opening a source (SV7–SV19): the engine's own source command through the local Cell, its
@@ -374,11 +597,19 @@ impl Run for OpenSource {
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
         Box::pin(async move {
             let failed = |e: &dyn std::fmt::Display| Arc::<str>::from(e.to_string());
-            // The reference as the backend reads one: its target alone, resolved by the engine.
-            let reference = serde_json::from_value(json!({ "target": &*self.address })).map_err(|e| failed(&e))?;
-            let request = engine::sources::Command::Open { reference, record: None };
-            let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| failed(&e))?;
-            Ok(Some(Reply::new(SourceAnswer(outcome.data.unwrap_or(J::Null)))))
+            let reference = serde_json::from_value(json!({ "target": &*self.address }))
+                .map_err(|e| failed(&e))?;
+            let request = engine::sources::Command::Open {
+                reference,
+                record: None,
+            };
+            let outcome = engine
+                .act(engine::actions::Action::Sources { request }, None)
+                .await
+                .map_err(|e| failed(&e))?;
+            Ok(Some(Reply::new(SourceAnswer(
+                outcome.data.unwrap_or(J::Null),
+            ))))
         })
     }
 }
@@ -392,15 +623,36 @@ impl Run for OpenSource {
 /// conversation is retained either way.
 async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
     use cell::fiote::laboratory::{HELLO, Options, Preparation};
-    let host = cell.fiote.as_ref().ok_or_else(|| Arc::<str>::from("Fiote is unavailable in this Cell"))?;
-    let prepared = match host.laboratory_prepare(&Options::default()).await.map_err(Arc::<str>::from)? {
+    let host = cell
+        .fiote
+        .as_ref()
+        .ok_or_else(|| Arc::<str>::from("Fiote is unavailable in this Cell"))?;
+    let prepared = match host
+        .laboratory_prepare(&Options::default())
+        .await
+        .map_err(Arc::<str>::from)?
+    {
         Preparation::Setup { detail, .. } => return Err(Arc::<str>::from(detail)),
         Preparation::Ready(prepared) => prepared,
     };
-    let thread = prepared.report.thread.clone().ok_or_else(|| Arc::<str>::from("The test conversation was not made."))?;
-    let send = engine::actions::Action::CreateMessage { thread, body: HELLO.to_string(), content: Vec::new(), author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new() };
-    cell.engine.act(send, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
-    // Kept for the whole wait: the check ends by itself when its sender goes.
+    let thread = prepared
+        .report
+        .thread
+        .clone()
+        .ok_or_else(|| Arc::<str>::from("The test conversation was not made."))?;
+    let send = engine::actions::Action::CreateMessage {
+        thread,
+        body: HELLO.to_string(),
+        content: Vec::new(),
+        author: None,
+        state: nucleus::MessageState::Finished,
+        parent: None,
+        references: Vec::new(),
+    };
+    cell.engine
+        .act(send, None)
+        .await
+        .map_err(|e| Arc::<str>::from(e.to_string()))?;
     let (_waiting, cancel) = tokio::sync::watch::channel(false);
     let report = host.laboratory_verify(prepared.report, cancel).await;
     let report = serde_json::to_value(&report).map_err(|e| Arc::<str>::from(e.to_string()))?;
@@ -415,12 +667,18 @@ impl super::Adapter {
             return false;
         }
         let cell = self.runtime.clone();
-        self.runs.start(id, false, move |_ctx| Box::pin(greeting(cell)));
+        self.runs
+            .start(id, false, move |_ctx| Box::pin(greeting(cell)));
         true
     }
 
     /// Opens Insight query `query` as computed subscription `sub`.
-    pub(super) fn insight_subscribe(&mut self, sub: SubId, query: InsightQuery, demand: &crate::bus::SubDemand) {
+    pub(super) fn insight_subscribe(
+        &mut self,
+        sub: SubId,
+        query: InsightQuery,
+        demand: &crate::bus::SubDemand,
+    ) {
         match query {
             InsightQuery::Information => {
                 let state = self.runtime.information.as_ref().map(|c| c.state.clone());
@@ -440,9 +698,18 @@ impl super::Adapter {
                         }
                     });
                 }
-                self.computed_subscribe(sub, Arc::new(Information { state, _alive: alive }), demand);
+                self.computed_subscribe(
+                    sub,
+                    Arc::new(Information {
+                        state,
+                        _alive: alive,
+                    }),
+                    demand,
+                );
             }
-            InsightQuery::Sync { pages } => self.computed_subscribe(sub, Arc::new(Sync { pages }), demand),
+            InsightQuery::Sync { pages } => {
+                self.computed_subscribe(sub, Arc::new(Sync { pages }), demand)
+            }
         }
     }
 
@@ -452,14 +719,38 @@ impl super::Adapter {
         use cell::information::UpdateCommand;
         let result = match action {
             InsightAction::CheckUpdates => self.insight_update(UpdateCommand::Check),
-            InsightAction::AutomaticUpdates { on } => self.insight_update(UpdateCommand::Automatic(on)),
+            InsightAction::AutomaticUpdates { on } => {
+                self.insight_update(UpdateCommand::Automatic(on))
+            }
             InsightAction::DownloadUpdate => self.insight_update(UpdateCommand::DownloadAndRestart),
-            InsightAction::SyncKeep { days } => policy(&self.runtime.engine, |r| r.seconds = u64::from(days) * 86_400).await,
-            InsightAction::SyncHistory { on } => policy(&self.runtime.engine, |r| r.enabled = on).await,
-            InsightAction::SyncClear => store::sync_activity::clear(&self.runtime.engine.store.pool).await.map_err(|e| e.to_string()),
-            InsightAction::RecordControl { record, control } => record_control(&self.runtime.engine, &record, control).await,
+            InsightAction::SyncKeep { days } => {
+                policy(&self.runtime.engine, |r| {
+                    r.seconds = u64::from(days) * 86_400
+                })
+                .await
+            }
+            InsightAction::SyncHistory { on } => {
+                policy(&self.runtime.engine, |r| r.enabled = on).await
+            }
+            InsightAction::SyncClear => {
+                store::sync_activity::clear(&self.runtime.engine.store.pool)
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+            InsightAction::RecordControl { record, control } => {
+                record_control(&self.runtime.engine, &record, control).await
+            }
         };
-        self.receipt(id, result.map(|()| MutationOk { record_rev: 0, warnings: Vec::new(), created: None }).map_err(Arc::from));
+        self.receipt(
+            id,
+            result
+                .map(|()| MutationOk {
+                    record_rev: 0,
+                    warnings: Vec::new(),
+                    created: None,
+                })
+                .map_err(Arc::from),
+        );
     }
 
     fn insight_update(&self, command: cell::information::UpdateCommand) -> Result<(), String> {
@@ -471,13 +762,23 @@ impl super::Adapter {
 }
 
 /// Changes the sync history's policy, keeping what `change` leaves (IF37, IF39).
-async fn policy(engine: &engine::Engine, change: impl FnOnce(&mut nucleus::sync::Retention)) -> Result<(), String> {
-    let mut policy = engine.sync_overview(None).await.map_err(|e| e.to_string())?.retention;
+async fn policy(
+    engine: &engine::Engine,
+    change: impl FnOnce(&mut nucleus::sync::Retention),
+) -> Result<(), String> {
+    let mut policy = engine
+        .sync_overview(None)
+        .await
+        .map_err(|e| e.to_string())?
+        .retention;
     change(&mut policy);
     if !policy.valid() {
         return Err("Invalid sync history limits".into());
     }
-    engine.set_sync_history_policy(policy).await.map_err(|e| e.to_string())
+    engine
+        .set_sync_history_policy(policy)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -499,10 +800,24 @@ mod tests {
             },
         });
         let state = card_state(&data);
-        assert_eq!(state["quantities"], json!([{ "label": "Done", "index": 0 }, { "label": "Half", "index": 2 }]), "SV71: the place in the Record's own list");
-        assert_eq!(state["actions"], json!([]), "what is not an assertion, a retraction or an exact quantity is not offered");
-        assert_eq!(state["related"][1], json!({ "uid": "rec_2", "title": "Glass", "quantity": "3", "predicate": "part of", "direction": "in" }));
-        assert!(state.get("controls").is_none(), "the engine's action JSON stays in the adapter");
+        assert_eq!(
+            state["quantities"],
+            json!([{ "label": "Done", "index": 0 }, { "label": "Half", "index": 2 }]),
+            "SV71: the place in the Record's own list"
+        );
+        assert_eq!(
+            state["actions"],
+            json!([]),
+            "what is not an assertion, a retraction or an exact quantity is not offered"
+        );
+        assert_eq!(
+            state["related"][1],
+            json!({ "uid": "rec_2", "title": "Glass", "quantity": "3", "predicate": "part of", "direction": "in" })
+        );
+        assert!(
+            state.get("controls").is_none(),
+            "the engine's action JSON stays in the adapter"
+        );
         assert_eq!(card_state(&J::Null)["quantities"], json!([]));
     }
 
@@ -526,9 +841,13 @@ mod tests {
         };
         let info = info(&i);
         assert!(info.connected && info.phase == Phase::Installed && info.availability.is_none());
-        assert_eq!(&*info.note, "This build can replace itself.", "IF10: before any check, the build's own note");
+        assert_eq!(
+            &*info.note, "This build can replace itself.",
+            "IF10: before any check, the build's own note"
+        );
         let r = row("insight:information", queries::INFORMATION, info.to_json());
-        let data: J = serde_json::from_str(r["insight_data"].as_str().unwrap_or_default()).unwrap_or(J::Null);
+        let data: J =
+            serde_json::from_str(r["insight_data"].as_str().unwrap_or_default()).unwrap_or(J::Null);
         assert_eq!(Info::from_json(&data), info);
     }
 }

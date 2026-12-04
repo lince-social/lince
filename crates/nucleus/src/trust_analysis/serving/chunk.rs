@@ -47,7 +47,6 @@ impl Chunk {
             return Err(bound.into());
         }
         let before = bytes.len();
-        // STANDARD requires canonical padding and rejects nonzero trailing bits.
         STANDARD
             .decode_vec(&self.bytes, bytes)
             .map_err(|_| "Invalid evidence chunk encoding")?;

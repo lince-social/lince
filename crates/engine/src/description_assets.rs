@@ -1,16 +1,4 @@
 // non-lean-yet
-// Scope: fn description_is_locked, fn validate.
-// BeautifulRust (baseline lines):
-// - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 54, 75.
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 67, 130.
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 80.
-// - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
-//   Sites 67, 130.
-// - [Clippy probe: clippy::missing_errors_doc] State the observable failure cases for exported
-//   functions. Sites 11.
-// - [rustc probe: missing_docs] Document the externally visible contracts where applicable. Sites
-//   6, 11.
 
 use crate::{Engine, error::EngineError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -28,7 +16,8 @@ impl Engine {
         request: Request,
     ) -> Result<Response, EngineError> {
         let write = matches!(request, Request::Put { .. });
-        self.access_scope(write, self.description_asset_inner(actor, request)).await
+        self.access_scope(write, self.description_asset_inner(actor, request))
+            .await
     }
 
     async fn description_asset_inner(
@@ -65,7 +54,15 @@ impl Engine {
                 data_base64,
             } => {
                 self.require_permission(actor, "record:update").await?;
-                self.authorize_action(&crate::actions::Action::EditRecordText { target: record.clone(), head: None, body: None }, actor).await?;
+                self.authorize_action(
+                    &crate::actions::Action::EditRecordText {
+                        target: record.clone(),
+                        head: None,
+                        body: None,
+                    },
+                    actor,
+                )
+                .await?;
                 if !self
                     .record_text_permissions(actor, &record)
                     .await?
@@ -85,8 +82,16 @@ impl Engine {
                     .map(|byte| format!("{byte:02x}"))
                     .collect::<String>();
                 let mut tx = self.store.pool.begin_with("BEGIN IMMEDIATE").await?;
-                self.require_permission_on(&mut tx, actor, "record:update").await?;
-                let checkpoint = self.record_checkpoint_on(&mut tx, actor, vec![record.clone()], protein::authority::Operation::Update).await?;
+                self.require_permission_on(&mut tx, actor, "record:update")
+                    .await?;
+                let checkpoint = self
+                    .record_checkpoint_on(
+                        &mut tx,
+                        actor,
+                        vec![record.clone()],
+                        protein::authority::Operation::Update,
+                    )
+                    .await?;
                 let used: i64 = store::sqlx::query_scalar("SELECT coalesce(sum(length(bytes)),0) FROM description_assets WHERE record_uid = ?")
                     .bind(&record).fetch_one(&mut *tx).await?;
                 let exists: bool = store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM description_assets WHERE record_uid = ? AND asset = ?)")
@@ -98,7 +103,14 @@ impl Engine {
                 }
                 store::sqlx::query("INSERT OR IGNORE INTO description_assets(record_uid,asset,kind,bytes) VALUES(?,?,?,?)")
                     .bind(&record).bind(&asset).bind(kind.name()).bind(bytes).execute(&mut *tx).await?;
-                if let Some(checkpoint) = checkpoint { checkpoint.finish(&mut tx, std::collections::BTreeSet::from([protein::authority::Property::Body])).await?; }
+                if let Some(checkpoint) = checkpoint {
+                    checkpoint
+                        .finish(
+                            &mut tx,
+                            std::collections::BTreeSet::from([protein::authority::Property::Body]),
+                        )
+                        .await?;
+                }
                 tx.commit().await?;
                 Ok(Response::Stored { asset })
             }

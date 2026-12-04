@@ -50,7 +50,8 @@ const CARRIER: usize = 0;
 pub use crate::gpu::textures::{full_levels, image_bytes, level_size};
 
 /// Records one picture's bands of a frame: `(texture, upload buffer, bands, first, last)`.
-pub(crate) type RecordBands<'a> = dyn FnMut(u32, &UploadMem, &[LevelCopy], bool, bool) -> GpuResult<()> + 'a;
+pub(crate) type RecordBands<'a> =
+    dyn FnMut(u32, &UploadMem, &[LevelCopy], bool, bool) -> GpuResult<()> + 'a;
 
 /// A texture a slot shows (or will show).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +67,13 @@ impl Tex {
     }
 
     fn record(&self) -> SurfaceGpu {
-        SurfaceGpu::new(self.tex, surface_flags::SRGB, self.size, self.levels, SurfaceGpu::UV_IDENTITY)
+        SurfaceGpu::new(
+            self.tex,
+            surface_flags::SRGB,
+            self.size,
+            self.levels,
+            SurfaceGpu::UV_IDENTITY,
+        )
     }
 }
 
@@ -75,7 +82,13 @@ enum PendState {
     /// At the worker.
     Preparing,
     /// In the array; frames copy it band by band from `mem`. `level`, `row`: the next band.
-    Ready { tex: Tex, mem: UploadMem, level: u32, row: u32, started: bool },
+    Ready {
+        tex: Tex,
+        mem: UploadMem,
+        level: u32,
+        row: u32,
+        started: bool,
+    },
     /// In the array, written whole by the worker (render's DR-81): the next frame shows it, with
     /// no band.
     Written { tex: Tex },
@@ -127,6 +140,7 @@ struct Done {
     slot: u32,
     id: u64,
     result: Result<Prepared, String>,
+    #[cfg(feature = "measure")]
     cpu_ns: u64,
 }
 
@@ -139,7 +153,6 @@ struct Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Closing the job ring ends the worker's loop.
         let (tx, _) = mailbox::<Job>(1, None);
         drop(std::mem::replace(&mut self.tx, tx));
         if let Some(j) = self.join.take() {
@@ -171,7 +184,11 @@ pub(crate) struct Images {
 
 impl std::fmt::Debug for Images {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Images").field("slots", &self.slots.len()).field("queue", &self.queue.len()).field("bytes", &self.bytes).finish_non_exhaustive()
+        f.debug_struct("Images")
+            .field("slots", &self.slots.len())
+            .field("queue", &self.queue.len())
+            .field("bytes", &self.bytes)
+            .finish_non_exhaustive()
     }
 }
 
@@ -196,11 +213,23 @@ impl Images {
     /// Plans this frame's bands (at most `budget` bytes, at least one row) and records them with
     /// `rec(tex, buffer, bands, first, last)`. Returns the bytes recorded and, through `landed`,
     /// the pictures whose last band this frame records. Nothing changes until [`Images::commit`].
-    fn plan(&mut self, budget: u64, landed: &mut Vec<(u32, Tex)>, rec: &mut RecordBands<'_>) -> GpuResult<u64> {
+    fn plan(
+        &mut self,
+        budget: u64,
+        landed: &mut Vec<(u32, Tex)>,
+        rec: &mut RecordBands<'_>,
+    ) -> GpuResult<u64> {
         let mut plan = FramePlan::default();
         let mut left = budget;
         let mut bytes = 0u64;
-        self.queue.retain(|s| self.slots.get(s).and_then(|s| s.pending.as_ref()).is_some_and(|p| matches!(p.state, PendState::Ready { .. } | PendState::Written { .. })));
+        self.queue.retain(|s| {
+            self.slots
+                .get(s)
+                .and_then(|s| s.pending.as_ref())
+                .is_some_and(|p| {
+                    matches!(p.state, PendState::Ready { .. } | PendState::Written { .. })
+                })
+        });
         for &slot in &self.queue {
             if left == 0 {
                 break;
@@ -209,12 +238,18 @@ impl Images {
                 continue;
             };
             if let PendState::Written { tex } = p.state {
-                // Written whole by the worker (DR-81): this frame shows it; nothing to copy.
                 plan.steps.push((slot, p.id, tex.levels, 0, true));
                 landed.push((slot, tex));
                 continue;
             }
-            let PendState::Ready { tex, ref mem, mut level, mut row, started } = p.state else {
+            let PendState::Ready {
+                tex,
+                ref mem,
+                mut level,
+                mut row,
+                started,
+            } = p.state
+            else {
                 continue;
             };
             self.bands.clear();
@@ -224,10 +259,19 @@ impl Images {
                 let row_bytes = w as u64 * 4;
                 let rows = ((left / row_bytes).max(1) as u32).min(h.saturating_sub(row));
                 if rows == 0 {
-                    break; // a cursor past its level: nothing sensible to copy (never expected)
+                    break;
                 }
-                let offset: u64 = (0..level).map(|l| level_size(tex.size[0], tex.size[1], l)).map(|[w, h]| w as u64 * h as u64 * 4).sum();
-                self.bands.push(LevelCopy { src: offset + row as u64 * row_bytes, level, width: w, y: row, rows });
+                let offset: u64 = (0..level)
+                    .map(|l| level_size(tex.size[0], tex.size[1], l))
+                    .map(|[w, h]| w as u64 * h as u64 * 4)
+                    .sum();
+                self.bands.push(LevelCopy {
+                    src: offset + row as u64 * row_bytes,
+                    level,
+                    width: w,
+                    y: row,
+                    rows,
+                });
                 let n = rows as u64 * row_bytes;
                 left = left.saturating_sub(n);
                 bytes += n;
@@ -254,12 +298,22 @@ impl Images {
 
 /// The chunks that name `slot`, as (row, item-local bounds). Entries whose chunk is gone (it
 /// was replaced or removed) are forgotten.
-pub(super) fn chunks_naming(chunks: &mut HashMap<ArenaRange, (ItemId, Box<[u32]>)>, items: &[ItemContent], slot: u32, out: &mut Vec<(Row, Rect)>) {
+pub(super) fn chunks_naming(
+    chunks: &mut HashMap<ArenaRange, (ItemId, Box<[u32]>)>,
+    items: &[ItemContent],
+    slot: u32,
+    out: &mut Vec<(Row, Rect)>,
+) {
     chunks.retain(|range, (item, slots)| {
         let Some(it) = items.get(*item as usize) else {
             return false;
         };
-        let Some(c) = it.chunks.iter().chain(it.summary_chunk.iter()).find(|c| c.range == *range) else {
+        let Some(c) = it
+            .chunks
+            .iter()
+            .chain(it.summary_chunk.iter())
+            .find(|c| c.range == *range)
+        else {
             return false;
         };
         if slots.contains(&slot) {
@@ -323,9 +377,12 @@ fn scan_slots(gfx: &super::gfx::Gfx, range: ArenaRange) -> Box<[u32]> {
     slots.into_boxed_slice()
 }
 
-// ── the worker ─────────────────────────────────────────────────────────────────────────────
-
-fn worker_main(gpu: Option<crate::gpu::Gpu>, wake: Arc<Wake>, mut rx: Receiver<Job>, mut tx: Sender<Done>) {
+fn worker_main(
+    gpu: Option<crate::gpu::Gpu>,
+    wake: Arc<Wake>,
+    mut rx: Receiver<Job>,
+    mut tx: Sender<Done>,
+) {
     loop {
         wake.arm();
         let Some(job) = rx.recv() else {
@@ -337,12 +394,17 @@ fn worker_main(gpu: Option<crate::gpu::Gpu>, wake: Arc<Wake>, mut rx: Receiver<J
             continue;
         };
         wake.disarm();
+        #[cfg(feature = "measure")]
         let cpu0 = crate::time::thread_cpu_ns();
         let result = prepare(gpu.as_ref(), &job);
-        let cpu_ns = crate::time::thread_cpu_ns().saturating_sub(cpu0);
-        tx.send(Done { slot: job.slot, id: job.id, result, cpu_ns });
+        tx.send(Done {
+            slot: job.slot,
+            id: job.id,
+            result,
+            #[cfg(feature = "measure")]
+            cpu_ns: crate::time::thread_cpu_ns().saturating_sub(cpu0),
+        });
         tx.flush();
-        // The Stage drains its ring every turn; while it is behind, keep what did not fit.
         while tx.spilled() > 0 && !rx.is_abandoned() {
             std::thread::sleep(std::time::Duration::from_millis(1));
             tx.flush();
@@ -355,7 +417,9 @@ fn worker_main(gpu: Option<crate::gpu::Gpu>, wake: Arc<Wake>, mut rx: Receiver<J
 /// after runs, tests of both paths).
 fn host_copy_wanted() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LINCE_STAGE_HOST_COPY").map_or(true, |v| v != "off" && v != "0"))
+    *ON.get_or_init(|| {
+        std::env::var("LINCE_STAGE_HOST_COPY").map_or(true, |v| v != "off" && v != "0")
+    })
 }
 
 /// Prepares one picture: written whole into its texture where the device writes images from the
@@ -369,7 +433,6 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String>
     {
         let mut data = vec![0u8; len];
         build_levels(&job.pixels, w, h, job.levels, &mut data);
-        // Refused (no host-visible memory of the image's type, the driver's error): the copy path.
         if let Ok(tex) = ImageTexture::written(gpu, w, h, job.levels, &data) {
             return Ok(Prepared::Written(tex));
         }
@@ -377,7 +440,9 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String>
     let (mut mem, tex) = match gpu {
         Some(gpu) => {
             let tex = ImageTexture::new(gpu, w, h, job.levels).map_err(|e| e.to_string())?;
-            let buf = crate::gpu::UploadBuffer::new(gpu, len, crate::gpu::ledger::Owner::PictureUploads).map_err(|e| e.to_string())?;
+            let buf =
+                crate::gpu::UploadBuffer::new(gpu, len, crate::gpu::ledger::Owner::PictureUploads)
+                    .map_err(|e| e.to_string())?;
             (UploadMem::Gpu(buf), Some(tex))
         }
         None => (UploadMem::Plain(vec![0; len]), None),
@@ -386,8 +451,6 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String>
     Ok(Prepared::Bands(mem, tex))
 }
 
-// ── mips in linear light ───────────────────────────────────────────────────────────────────
-
 /// sRGB-encoded byte → linear light, in 1/65535.
 fn decode_table() -> &'static [u16; 256] {
     static T: std::sync::OnceLock<[u16; 256]> = std::sync::OnceLock::new();
@@ -395,7 +458,11 @@ fn decode_table() -> &'static [u16; 256] {
         let mut t = [0u16; 256];
         for (i, v) in t.iter_mut().enumerate() {
             let c = i as f64 / 255.0;
-            let l = if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+            let l = if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            };
             *v = (l * 65535.0).round() as u16;
         }
         t
@@ -409,7 +476,11 @@ fn encode_table() -> &'static [u8] {
         (0..65536u32)
             .map(|i| {
                 let l = i as f64 / 65535.0;
-                let c = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+                let c = if l <= 0.003_130_8 {
+                    l * 12.92
+                } else {
+                    1.055 * l.powf(1.0 / 2.4) - 0.055
+                };
                 (c * 255.0).round().clamp(0.0, 255.0) as u8
             })
             .collect()
@@ -425,13 +496,19 @@ fn downsample(src: &[u8], sw: u32, sh: u32, dst: &mut [u8], dw: u32, dh: u32) {
     for y in 0..dh as usize {
         let y0 = (2 * y).min(sh as usize - 1);
         let y1 = (2 * y + 1).min(sh as usize - 1);
-        let (r0, r1) = (&src[y0 * sw * 4..(y0 + 1) * sw * 4], &src[y1 * sw * 4..(y1 + 1) * sw * 4]);
+        let (r0, r1) = (
+            &src[y0 * sw * 4..(y0 + 1) * sw * 4],
+            &src[y1 * sw * 4..(y1 + 1) * sw * 4],
+        );
         let out = &mut dst[y * dw * 4..(y + 1) * dw * 4];
         for x in 0..dw {
             let x0 = (2 * x).min(sw - 1) * 4;
             let x1 = (2 * x + 1).min(sw - 1) * 4;
             for c in 0..3 {
-                let s = dec[r0[x0 + c] as usize] as u32 + dec[r0[x1 + c] as usize] as u32 + dec[r1[x0 + c] as usize] as u32 + dec[r1[x1 + c] as usize] as u32;
+                let s = dec[r0[x0 + c] as usize] as u32
+                    + dec[r0[x1 + c] as usize] as u32
+                    + dec[r1[x0 + c] as usize] as u32
+                    + dec[r1[x1 + c] as usize] as u32;
                 out[x * 4 + c] = enc[((s + 2) >> 2) as usize];
             }
             let a = r0[x0 + 3] as u32 + r0[x1 + 3] as u32 + r1[x0 + 3] as u32 + r1[x1 + 3] as u32;
@@ -451,12 +528,17 @@ pub fn build_levels(pixels: &[u8], width: u32, height: u32, levels: u32, out: &m
         let [dw, dh] = level_size(width, height, l);
         let n = sw as usize * sh as usize * 4;
         let (head, tail) = out.split_at_mut(at + n);
-        downsample(&head[at..], sw, sh, &mut tail[..dw as usize * dh as usize * 4], dw, dh);
+        downsample(
+            &head[at..],
+            sw,
+            sh,
+            &mut tail[..dw as usize * dh as usize * 4],
+            dw,
+            dh,
+        );
         at += n;
     }
 }
-
-// ── the Stage's side ───────────────────────────────────────────────────────────────────────
 
 impl<H: Host> Stage<H> {
     fn images(&mut self) -> &mut Images {
@@ -465,7 +547,11 @@ impl<H: Host> Stage<H> {
 
     /// Longest side a picture may have here.
     fn max_image_side(&self) -> u32 {
-        self.gfx.gpu().map_or(slots::MAX_IMAGE_SIDE, |g| g.info().max_image_dimension_2d.clamp(1, slots::MAX_IMAGE_SIDE))
+        self.gfx.gpu().map_or(slots::MAX_IMAGE_SIDE, |g| {
+            g.info()
+                .max_image_dimension_2d
+                .clamp(1, slots::MAX_IMAGE_SIDE)
+        })
     }
 
     fn publish_image_counts(&self) {
@@ -487,7 +573,6 @@ impl<H: Host> Stage<H> {
             return;
         }
         if !self.surfaces.images.slots.contains_key(&slot) {
-            // The table covers the slot from now on: a prim that names it reads "nothing".
             self.tables.surfaces.write(slot, SurfaceGpu::default());
         }
         self.cancel_image_upload(slot);
@@ -495,10 +580,22 @@ impl<H: Host> Stage<H> {
         let images = self.images();
         images.next_id += 1;
         let id = images.next_id;
-        images.slots.entry(slot).or_default().pending = Some(Pending { id, size: [width, height], levels, state: PendState::Preparing, asked_at: crate::time::now_ns() });
+        images.slots.entry(slot).or_default().pending = Some(Pending {
+            id,
+            size: [width, height],
+            levels,
+            state: PendState::Preparing,
+            asked_at: crate::time::now_ns(),
+        });
         self.ensure_image_worker();
         if let Some(w) = self.surfaces.images.worker.as_mut() {
-            w.tx.send(Job { slot, id, size: [width, height], levels, pixels });
+            w.tx.send(Job {
+                slot,
+                id,
+                size: [width, height],
+                levels,
+                pixels,
+            });
             w.tx.flush();
         }
     }
@@ -506,9 +603,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::DropImage`: the slot shows nothing from now on; it comes back to Content
     /// once no frame can sample its texture.
     pub(crate) fn drop_image(&mut self, slot: u32) {
-        // A media stream shown in the slot ends with it (`stage::media`).
         self.detach_stream(slot);
-        // An embedded effect preview shown in the slot ends with it too (render's DR-94).
         self.hide_embedded_effect(slot);
         self.cancel_image_upload(slot);
         if let Some(s) = self.surfaces.images.slots.remove(&slot)
@@ -525,15 +620,22 @@ impl<H: Host> Stage<H> {
 
     /// The upload on its way for `slot`, if any, is abandoned.
     fn cancel_image_upload(&mut self, slot: u32) {
-        let Some(p) = self.surfaces.images.slots.get_mut(&slot).and_then(|s| s.pending.take()) else {
+        let Some(p) = self
+            .surfaces
+            .images
+            .slots
+            .get_mut(&slot)
+            .and_then(|s| s.pending.take())
+        else {
             return;
         };
-        // Preparing: the worker's result is dropped when it comes (its id is stale).
-        if let PendState::Ready { tex, mem, started, .. } = p.state {
+        if let PendState::Ready {
+            tex, mem, started, ..
+        } = p.state
+        {
             self.gfx.drop_texture(tex.tex);
             self.surfaces.images.bytes -= tex.bytes();
             if started {
-                // Frames in flight may still copy out of it.
                 let last = self.gfx.last_submitted();
                 self.surfaces.images.retire.push_back((last, mem));
             }
@@ -559,11 +661,13 @@ impl<H: Host> Stage<H> {
     /// Damages, on every output, the chunks that name `slot`.
     pub(super) fn damage_image_slot(&mut self, slot: u32) {
         let mut damage = Vec::new();
-        chunks_naming(&mut self.surfaces.images.chunks, &self.items, slot, &mut damage);
+        chunks_naming(
+            &mut self.surfaces.images.chunks,
+            &self.items,
+            slot,
+            &mut damage,
+        );
         for (row, bounds) in damage {
-            // A hidden row shows nothing of the slot: a picture that lands, changes or is dropped
-            // there composes nothing (a hidden panel's icons let go when its rows are released).
-            // Shown again, the row is repainted whole, with the slots as they are then.
             if self.shell.placements.hidden(row) {
                 continue;
             }
@@ -579,8 +683,15 @@ impl<H: Host> Stage<H> {
         let (tx, worker_rx) = mailbox::<Job>(64, Some(wake.clone()));
         let (worker_tx, rx) = mailbox::<Done>(64, Some(self.links.wake.clone()));
         let gpu = self.gfx.gpu().cloned();
-        if let Ok(join) = std::thread::Builder::new().name("images".into()).spawn(move || worker_main(gpu, wake, worker_rx, worker_tx)) {
-            self.surfaces.images.worker = Some(Worker { tx, rx, join: Some(join) });
+        if let Ok(join) = std::thread::Builder::new()
+            .name("images".into())
+            .spawn(move || worker_main(gpu, wake, worker_rx, worker_tx))
+        {
+            self.surfaces.images.worker = Some(Worker {
+                tx,
+                rx,
+                join: Some(join),
+            });
         }
     }
 
@@ -597,12 +708,28 @@ impl<H: Host> Stage<H> {
         if done.is_empty() {
             return false;
         }
-        for Done { slot, id, result, cpu_ns } in done {
-            self.status.images_worker_cpu_ns.fetch_add(cpu_ns, Ordering::Relaxed);
+        for Done {
+            slot,
+            id,
+            result,
+            #[cfg(feature = "measure")]
+            cpu_ns,
+        } in done
+        {
+            #[cfg(feature = "measure")]
+            self.status
+                .images_worker_cpu_ns
+                .fetch_add(cpu_ns, Ordering::Relaxed);
             self.status.images_prepared.fetch_add(1, Ordering::Relaxed);
-            let current = self.surfaces.images.slots.get(&slot).and_then(|s| s.pending.as_ref()).is_some_and(|p| p.id == id && matches!(p.state, PendState::Preparing));
+            let current = self
+                .surfaces
+                .images
+                .slots
+                .get(&slot)
+                .and_then(|s| s.pending.as_ref())
+                .is_some_and(|p| p.id == id && matches!(p.state, PendState::Preparing));
             if !current {
-                continue; // replaced or dropped meanwhile: the texture and buffer go with `result`
+                continue;
             }
             let (prepared, image) = match result {
                 Ok(Prepared::Bands(mem, image)) => (Some(mem), image),
@@ -620,9 +747,19 @@ impl<H: Host> Stage<H> {
             let Some(p) = images.slots.get_mut(&slot).and_then(|s| s.pending.as_mut()) else {
                 continue;
             };
-            let tex = Tex { tex: index, size: p.size, levels: p.levels };
+            let tex = Tex {
+                tex: index,
+                size: p.size,
+                levels: p.levels,
+            };
             p.state = match prepared {
-                Some(mem) => PendState::Ready { tex, mem, level: 0, row: 0, started: false },
+                Some(mem) => PendState::Ready {
+                    tex,
+                    mem,
+                    level: 0,
+                    row: 0,
+                    started: false,
+                },
                 None => PendState::Written { tex },
             };
             images.bytes += tex.bytes();
@@ -649,14 +786,28 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             if !done {
-                if let PendState::Ready { level: l, row: r, started, .. } = &mut p.state {
+                if let PendState::Ready {
+                    level: l,
+                    row: r,
+                    started,
+                    ..
+                } = &mut p.state
+                {
                     (*l, *r, *started) = (level, row, true);
                 }
                 continue;
             }
             let (tex, mem, asked_at) = match s.pending.take() {
-                Some(Pending { state: PendState::Ready { tex, mem, .. }, asked_at, .. }) => (tex, Some(mem), asked_at),
-                Some(Pending { state: PendState::Written { tex }, asked_at, .. }) => (tex, None, asked_at),
+                Some(Pending {
+                    state: PendState::Ready { tex, mem, .. },
+                    asked_at,
+                    ..
+                }) => (tex, Some(mem), asked_at),
+                Some(Pending {
+                    state: PendState::Written { tex },
+                    asked_at,
+                    ..
+                }) => (tex, None, asked_at),
                 _ => continue,
             };
             let old = s.shown.replace(tex);
@@ -665,8 +816,12 @@ impl<H: Host> Stage<H> {
             }
             self.status.images_landed.fetch_add(1, Ordering::Relaxed);
             let waited = crate::time::now_ns().saturating_sub(asked_at);
-            self.status.images_landing_ns_total.fetch_add(waited, Ordering::Relaxed);
-            self.status.images_landing_ns_max.fetch_max(waited, Ordering::Relaxed);
+            self.status
+                .images_landing_ns_total
+                .fetch_add(waited, Ordering::Relaxed);
+            self.status
+                .images_landing_ns_max
+                .fetch_max(waited, Ordering::Relaxed);
             if let Some(old) = old {
                 self.gfx.drop_texture(old.tex);
                 self.surfaces.images.bytes -= old.bytes();
@@ -702,7 +857,10 @@ impl<H: Host> Stage<H> {
     /// slots (once, as they are applied).
     pub(crate) fn note_image_chunks(&mut self, item: ItemId, patches: &[ChunkPatch]) {
         for p in patches {
-            let (ChunkPatch::Summary { range, flags, .. } | ChunkPatch::Replace { range, flags, .. } | ChunkPatch::Insert { range, flags, .. }) = p else {
+            let (ChunkPatch::Summary { range, flags, .. }
+            | ChunkPatch::Replace { range, flags, .. }
+            | ChunkPatch::Insert { range, flags, .. }) = p
+            else {
                 continue;
             };
             if flags & chunk_flags::HAS_IMAGE == 0 || range.count == 0 {
@@ -719,10 +877,13 @@ impl<H: Host> Stage<H> {
     /// its way). Tests.
     pub fn image_probe(&self, slot: u32) -> Option<(u32, [u32; 2], u32, bool)> {
         let s = self.surfaces.images.slots.get(&slot)?;
-        let shown = s.shown.unwrap_or(Tex { tex: 0, size: [0, 0], levels: 0 });
+        let shown = s.shown.unwrap_or(Tex {
+            tex: 0,
+            size: [0, 0],
+            levels: 0,
+        });
         Some((shown.tex, shown.size, shown.levels, s.pending.is_some()))
     }
-
 }
 
 #[cfg(test)]
@@ -739,14 +900,19 @@ mod tests {
         assert_eq!(level_size(1000, 3, 9), [1, 1]);
         assert_eq!(image_bytes(2, 2, 2), 16 + 4);
         let big = image_bytes(4096, 4096, 13);
-        assert!(big > 64 << 20 && big < 86 << 20, "about a third more than level 0: {big}");
+        assert!(
+            big > 64 << 20 && big < 86 << 20,
+            "about a third more than level 0: {big}"
+        );
     }
 
     #[test]
     fn mips_average_in_linear_light() {
-        // Black and white side by side: the next level is 50 % grey in light, which is about
-        // 188 in sRGB (not the 128 an average of the encoded bytes would give).
-        let px: Vec<u8> = [[0u8, 0, 0, 255], [255, 255, 255, 255]].iter().flatten().copied().collect();
+        let px: Vec<u8> = [[0u8, 0, 0, 255], [255, 255, 255, 255]]
+            .iter()
+            .flatten()
+            .copied()
+            .collect();
         let mut out = vec![0u8; image_bytes(2, 1, 2) as usize];
         build_levels(&px, 2, 1, 2, &mut out);
         assert_eq!(&out[..8], &px[..]);
@@ -757,7 +923,6 @@ mod tests {
 
     #[test]
     fn mips_keep_premultiplied_alpha_and_handle_odd_sizes() {
-        // 3 × 3 of transparent black with one opaque red texel in the corner.
         let mut px = vec![0u8; 3 * 3 * 4];
         px[..4].copy_from_slice(&[255, 0, 0, 255]);
         let levels = full_levels(3, 3);
@@ -765,7 +930,6 @@ mod tests {
         let mut out = vec![0u8; image_bytes(3, 3, levels) as usize];
         build_levels(&px, 3, 3, levels, &mut out);
         let l1 = &out[36..40];
-        // A quarter of the red texel's light, a quarter of its coverage.
         assert_eq!(l1[3], 64);
         assert!((136..=138).contains(&l1[0]), "red {}", l1[0]);
         assert_eq!((l1[1], l1[2]), (0, 0));
@@ -774,16 +938,43 @@ mod tests {
     #[test]
     fn a_plan_is_bands_within_the_budget_and_lands_in_order() {
         let mut images = Images::default();
-        let tex = Tex { tex: 7, size: [256, 256], levels: full_levels(256, 256) };
+        let tex = Tex {
+            tex: 7,
+            size: [256, 256],
+            levels: full_levels(256, 256),
+        };
         let total = tex.bytes();
-        images.slots.insert(slots::SURFACE, Slot { shown: None, pending: Some(Pending { id: 1, size: tex.size, levels: tex.levels, state: PendState::Ready { tex, mem: UploadMem::Plain(vec![0; total as usize]), level: 0, row: 0, started: false }, asked_at: 0 }) });
+        images.slots.insert(
+            slots::SURFACE,
+            Slot {
+                shown: None,
+                pending: Some(Pending {
+                    id: 1,
+                    size: tex.size,
+                    levels: tex.levels,
+                    state: PendState::Ready {
+                        tex,
+                        mem: UploadMem::Plain(vec![0; total as usize]),
+                        level: 0,
+                        row: 0,
+                        started: false,
+                    },
+                    asked_at: 0,
+                }),
+            },
+        );
         images.queue.push_back(slots::SURFACE);
         let mut recorded = 0u64;
         let mut frames = 0;
         let mut firsts = 0;
         loop {
             let mut landed = Vec::new();
-            let mut rec = |t: u32, _: &UploadMem, bands: &[LevelCopy], first: bool, _last: bool| -> GpuResult<()> {
+            let mut rec = |t: u32,
+                           _: &UploadMem,
+                           bands: &[LevelCopy],
+                           first: bool,
+                           _last: bool|
+             -> GpuResult<()> {
                 assert_eq!(t, 7);
                 firsts += first as u32;
                 for b in bands {
@@ -794,16 +985,28 @@ mod tests {
                 Ok(())
             };
             let n = images.plan(64 * 1024, &mut landed, &mut rec).unwrap();
-            assert!(n <= 64 * 1024 + 256 * 4, "a frame stays within its budget (at most one row over): {n}");
+            assert!(
+                n <= 64 * 1024 + 256 * 4,
+                "a frame stays within its budget (at most one row over): {n}"
+            );
             recorded += n;
             frames += 1;
-            // Commit the cursor by hand (the Stage does it after submission).
             let plan = images.frame.take().unwrap();
             for (slot, _, level, row, done) in plan.steps {
                 let s = images.slots.get_mut(&slot).unwrap();
                 if done {
                     s.pending = None;
-                } else if let Some(Pending { state: PendState::Ready { level: l, row: r, started, .. }, .. }) = s.pending.as_mut() {
+                } else if let Some(Pending {
+                    state:
+                        PendState::Ready {
+                            level: l,
+                            row: r,
+                            started,
+                            ..
+                        },
+                    ..
+                }) = s.pending.as_mut()
+                {
                     (*l, *r, *started) = (level, row, true);
                 }
             }

@@ -35,7 +35,11 @@ pub(crate) fn cost_ratio(f: u32, u: u32) -> f64 {
         return 1.0;
     }
     let r = u as f64 / f as f64;
-    if r >= 1.0 { r.min(SLOWEST) } else { r.powf(FASTER_POWER) }
+    if r >= 1.0 {
+        r.min(SLOWEST)
+    } else {
+        r.powf(FASTER_POWER)
+    }
 }
 
 /// The clock the driver requests for the Stage's GPU, from the DRM card's sysfs files.
@@ -50,14 +54,22 @@ impl GpuClock {
     pub(crate) fn open(primary: Option<(i64, i64)>) -> Option<GpuClock> {
         let (major, minor) = primary?;
         let card = std::path::PathBuf::from(format!("/sys/dev/char/{major}:{minor}"));
-        ["gt_cur_freq_mhz", "device/tile0/gt0/freq0/cur_freq"].iter().find_map(|f| File::open(card.join(f)).ok()).map(|requested| GpuClock { requested })
+        ["gt_cur_freq_mhz", "device/tile0/gt0/freq0/cur_freq"]
+            .iter()
+            .find_map(|f| File::open(card.join(f)).ok())
+            .map(|requested| GpuClock { requested })
     }
 
     /// The requested clock now, MHz (0 when unreadable).
     pub(crate) fn requested_mhz(&self) -> u32 {
         let mut buf = [0u8; 16];
         let n = self.requested.read_at(&mut buf, 0).unwrap_or(0);
-        buf[..n].iter().take_while(|c| c.is_ascii_digit()).fold(0u32, |v, &c| v.saturating_mul(10).saturating_add((c - b'0') as u32))
+        buf[..n]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .fold(0u32, |v, &c| {
+                v.saturating_mul(10).saturating_add((c - b'0') as u32)
+            })
     }
 }
 
@@ -79,7 +91,12 @@ pub(crate) struct UsualClock {
 
 impl Default for UsualClock {
     fn default() -> UsualClock {
-        UsualClock { ring: [0; WINDOW], len: 0, at: 0, hist: [0; BINS] }
+        UsualClock {
+            ring: [0; WINDOW],
+            len: 0,
+            at: 0,
+            hist: [0; BINS],
+        }
     }
 }
 
@@ -127,11 +144,18 @@ mod tests {
         assert_eq!(cost_ratio(0, 350), 1.0);
         assert_eq!(cost_ratio(350, 0), 1.0);
         assert!((cost_ratio(350, 350) - 1.0).abs() < 1e-12);
-        assert_eq!(cost_ratio(100, 350), SLOWEST, "capped: the driver raises the lowest clock during the frame");
+        assert_eq!(
+            cost_ratio(100, 350),
+            SLOWEST,
+            "capped: the driver raises the lowest clock during the frame"
+        );
         assert!((cost_ratio(200, 350) - 1.75).abs() < 1e-12);
         let boosted = cost_ratio(1250, 350);
         assert!((0.35..0.4).contains(&boosted), "{boosted}");
-        assert!(cost_ratio(300, 350) < cost_ratio(200, 350) && cost_ratio(200, 350) < cost_ratio(100, 350));
+        assert!(
+            cost_ratio(300, 350) < cost_ratio(200, 350)
+                && cost_ratio(200, 350) < cost_ratio(100, 350)
+        );
     }
 
     #[test]
@@ -150,7 +174,6 @@ mod tests {
             u.add(100);
         }
         assert_eq!(u.mhz(), 350, "boosts and dips do not move it");
-        // The window forgets: 128 frames at 600 MHz replace everything.
         for _ in 0..WINDOW {
             u.add(600);
         }

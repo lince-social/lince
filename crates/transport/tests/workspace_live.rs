@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: struct View, fn cell, fn grant, fn connect.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 492, 540.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 90, 212, 214, 446, 447, 463, 484, 694, 696.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 37.
 
 #![cfg(test)]
 
@@ -374,6 +367,7 @@ async fn network_workspace_merges_signed_edits_reconnects_retries_and_revokes() 
 
 #[tokio::test]
 async fn capacity_load_merges_concurrent_edits_and_revokes_all_live_readers() {
+    #[cfg(feature = "measure")]
     let started = std::time::Instant::now();
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let role = store::auth::ensure_role(&engine.store.pool, "Load participants")
@@ -487,6 +481,7 @@ async fn capacity_load_merges_concurrent_edits_and_revokes_all_live_readers() {
             .iter()
             .any(|message| matches!(message, ServerMessage::Workspace { .. }))
     );
+    #[cfg(feature = "measure")]
     let editing_started = std::time::Instant::now();
     let mut edits = tokio::task::JoinSet::new();
     for (index, element) in elements.iter().take(64).enumerate() {
@@ -521,7 +516,9 @@ async fn capacity_load_merges_concurrent_edits_and_revokes_all_live_readers() {
     while let Some(result) = edits.join_next().await {
         assert_eq!(result.unwrap()["state"], "applied");
     }
+    #[cfg(feature = "measure")]
     let editing_seconds = editing_started.elapsed().as_secs_f64();
+    #[cfg(feature = "measure")]
     let refresh_started = std::time::Instant::now();
     for view in &mut views {
         let messages = view.refresh().await;
@@ -550,10 +547,12 @@ async fn capacity_load_merges_concurrent_edits_and_revokes_all_live_readers() {
             );
         }
     }
+    #[cfg(feature = "measure")]
     let refresh_seconds = refresh_started.elapsed().as_secs_f64();
     store::auth::revoke(&engine.store.pool, role, read_permission)
         .await
         .unwrap();
+    #[cfg(feature = "measure")]
     let revocation_started = std::time::Instant::now();
     for view in &mut views {
         let messages = view.refresh().await;
@@ -581,6 +580,7 @@ async fn capacity_load_merges_concurrent_edits_and_revokes_all_live_readers() {
             .participants(&workspace)
             .is_empty()
     );
+    #[cfg(feature = "measure")]
     eprintln!(
         "Workspace capacity load: 256 placements, 64 live sessions, 64 concurrent independent edits; edits={editing_seconds:.3}s, full snapshot refresh={refresh_seconds:.3}s, revoke all={:.3}s, total={:.3}s",
         revocation_started.elapsed().as_secs_f64(),
@@ -711,6 +711,7 @@ async fn sustained_network_consequences_tolerate_slow_readers_and_connection_chu
     }
     let mut slow = connect(&host_wire, &second_wire, &second_person, &workspace).await;
     let rss_before = resident_kib();
+    #[cfg(feature = "measure")]
     let start = std::time::Instant::now();
     let mut latencies = vec![];
     let mut revision = 1;
@@ -777,6 +778,7 @@ async fn sustained_network_consequences_tolerate_slow_readers_and_connection_chu
         );
     }
     latencies.sort();
+    #[cfg(feature = "measure")]
     let median = latencies[latencies.len() / 2];
     let p95 = latencies[latencies.len() * 95 / 100];
     let rss_after = resident_kib();
@@ -788,6 +790,7 @@ async fn sustained_network_consequences_tolerate_slow_readers_and_connection_chu
         rss_after.saturating_sub(rss_before) < 512 * 1024,
         "Bounded workload must not retain unbounded queued snapshots"
     );
+    #[cfg(feature = "measure")]
     println!(
         "Network load: {} signed edits over {:?}; 4 concurrent editors, 1 delayed reader, 8 reconnects, Record/Area consequences and compound policy; median {:?}, p95 {:?}, RSS {} -> {} KiB",
         latencies.len(),

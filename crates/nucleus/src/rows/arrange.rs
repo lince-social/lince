@@ -140,7 +140,11 @@ impl GroupState {
     pub(crate) fn from_groups(groups: &Groups, keys: &[RowKey]) -> Self {
         Self {
             axes: groups.axes.clone(),
-            cells: keys.iter().copied().zip(groups.cells.iter().copied()).collect(),
+            cells: keys
+                .iter()
+                .copied()
+                .zip(groups.cells.iter().copied())
+                .collect(),
         }
     }
 
@@ -356,7 +360,11 @@ impl Category {
     }
 }
 
-fn compare(left: &Option<Category>, right: &Option<Category>, axis: Option<&GroupAxis>) -> Ordering {
+fn compare(
+    left: &Option<Category>,
+    right: &Option<Category>,
+    axis: Option<&GroupAxis>,
+) -> Ordering {
     match (left, right, axis) {
         (Some(left), Some(right), Some(axis)) => compare_categories(left, right, axis),
         _ => Ordering::Equal,
@@ -456,7 +464,10 @@ fn assignees(value: &Value) -> (String, String) {
         .filter_map(|person| {
             Some((
                 person.get("uid")?.as_str()?,
-                person.get("head").and_then(Value::as_str).unwrap_or("Person"),
+                person
+                    .get("head")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Person"),
             ))
         })
         .collect();
@@ -480,7 +491,10 @@ fn assertions(value: &Value) -> (String, String) {
         .map(|assertion| {
             let fields = ["predicate_uid", "object", "quantity", "unit"]
                 .map(|field| assertion.get(field).unwrap_or(&Value::Null));
-            (encode(&fields), display_list(std::slice::from_ref(assertion)))
+            (
+                encode(&fields),
+                display_list(std::slice::from_ref(assertion)),
+            )
         })
         .unzip();
     keys.sort();
@@ -553,10 +567,18 @@ mod tests {
         let groups = arrange.apply(&mut rows).unwrap();
         assert_eq!(uids(&rows), ["c", "d", "e", "a", "b"]);
         let vertical = groups.axes.vertical.as_ref().unwrap();
-        let titles: Vec<_> = vertical.groups.iter().map(|group| group.title.as_str()).collect();
+        let titles: Vec<_> = vertical
+            .groups
+            .iter()
+            .map(|group| group.title.as_str())
+            .collect();
         assert_eq!(titles, ["2026-11-24", "2026-11-30", "Unset"]);
         let horizontal = groups.axes.horizontal.as_ref().unwrap();
-        let titles: Vec<_> = horizontal.groups.iter().map(|group| group.title.as_str()).collect();
+        let titles: Vec<_> = horizontal
+            .groups
+            .iter()
+            .map(|group| group.title.as_str())
+            .collect();
         assert_eq!(titles, ["idea", "note", "task"]);
         assert_eq!(groups.cells[4].vertical, Some(vertical.groups[2].id));
         assert_eq!(groups.cells[0].horizontal, Some(horizontal.groups[0].id));
@@ -574,8 +596,14 @@ mod tests {
         let large = Category::of(&json!({"quantity": "9007199254740993"}), &quantity);
         let lower = Category::of(&json!({"quantity": "9007199254740992"}), &quantity);
         let unset = Category::of(&json!({}), &quantity);
-        assert_eq!(compare_categories(&large, &lower, &quantity), Ordering::Greater);
-        assert_eq!(compare_categories(&large, &unset, &quantity), Ordering::Less);
+        assert_eq!(
+            compare_categories(&large, &lower, &quantity),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_categories(&large, &unset, &quantity),
+            Ordering::Less
+        );
         assert_eq!(decimal_order("-0.000", "000.0"), Ordering::Equal);
         assert_eq!(decimal_order("-2", "-10"), Ordering::Greater);
         let people = Category::of(

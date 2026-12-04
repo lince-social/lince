@@ -14,6 +14,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "stage-proof"
 path = "src/bin/stage-proof.rs"
+required-features = ["measure"]
+
+[features]
+measure = ["lince-wire/measure", "lince-world/measure"]
 
 [dependencies]
 # the contract with Content and Dynamics

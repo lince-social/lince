@@ -2,13 +2,13 @@
 //! computation ran ≤ 1 per flush and saw consistent inputs; assert zero live slots after
 //! disposing the root"; `05x`: tested without a GPU, the Stage or the backend).
 
-use lince_content::reactive::{Boundary, CompId, EventName, Host, LiveCounts, Memo, Rt, RtExt, ScopeId, Signal};
+use lince_content::reactive::{
+    Boundary, CompId, EventName, Host, LiveCounts, Memo, Rt, RtExt, ScopeId, Signal,
+};
 use proptest::prelude::*;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-
-// ── a world that is only the runtime ─────────────────────────────────────────────────────────
 
 struct W {
     rt: Rt<W>,
@@ -28,10 +28,11 @@ impl Host for W {
 }
 
 fn world() -> W {
-    W { rt: Rt::new(), released: Vec::new() }
+    W {
+        rt: Rt::new(),
+        released: Vec::new(),
+    }
 }
-
-// ── 1. random graphs, random writes ──────────────────────────────────────────────────────────
 
 /// A computation of the random graph: reads `deps` (indices into the node list), combines
 /// them with `op`; an effect may also write output signal `writes`.
@@ -55,26 +56,46 @@ struct GraphSpec {
 /// written by earlier effects, so the graph has no cycle.
 fn graph_spec() -> impl Strategy<Value = GraphSpec> {
     (1usize..6, 1usize..14).prop_flat_map(|(inputs, n)| {
-        let comps = proptest::collection::vec((any::<bool>(), proptest::collection::vec(any::<prop::sample::Index>(), 1..4), 0u8..4, any::<bool>()), n);
-        let batches = proptest::collection::vec(proptest::collection::vec((0..inputs, -5i64..5), 1..4), 1..8);
+        let comps = proptest::collection::vec(
+            (
+                any::<bool>(),
+                proptest::collection::vec(any::<prop::sample::Index>(), 1..4),
+                0u8..4,
+                any::<bool>(),
+            ),
+            n,
+        );
+        let batches =
+            proptest::collection::vec(proptest::collection::vec((0..inputs, -5i64..5), 1..4), 1..8);
         (Just(inputs), comps, batches).prop_map(|(inputs, raw, batches)| {
             let mut comps: Vec<CompSpec> = Vec::new();
             let mut outputs = 0usize;
             for (k, (memo, deps, op, write)) in raw.into_iter().enumerate() {
-                // Readable so far: inputs, outputs of earlier effects, earlier memos.
                 let mut readable: Vec<Node> = (0..inputs).map(Node::Input).collect();
                 readable.extend((0..outputs).map(Node::Output));
                 readable.extend((0..k).filter(|&j| comps[j].memo).map(Node::Comp));
-                let deps: Vec<usize> = deps.iter().map(|i| encode(*i.get(&readable), inputs)).collect();
+                let deps: Vec<usize> = deps
+                    .iter()
+                    .map(|i| encode(*i.get(&readable), inputs))
+                    .collect();
                 let writes = if !memo && write {
                     outputs += 1;
                     Some(outputs - 1)
                 } else {
                     None
                 };
-                comps.push(CompSpec { memo, deps, op, writes });
+                comps.push(CompSpec {
+                    memo,
+                    deps,
+                    op,
+                    writes,
+                });
             }
-            GraphSpec { inputs, comps, batches }
+            GraphSpec {
+                inputs,
+                comps,
+                batches,
+            }
         })
     })
 }
@@ -98,10 +119,16 @@ fn encode(n: Node, _inputs: usize) -> usize {
 fn combine(op: u8, vals: &[i64]) -> i64 {
     match op {
         0 => vals.iter().fold(0i64, |a, v| a.wrapping_add(*v)),
-        1 => vals.iter().fold(1i64, |a, v| a.wrapping_mul(v.rem_euclid(5) + 1)) % 97,
+        1 => {
+            vals.iter()
+                .fold(1i64, |a, v| a.wrapping_mul(v.rem_euclid(5) + 1))
+                % 97
+        }
         2 => vals.iter().copied().max().unwrap_or(0),
-        // Cut-off prone: many inputs map to the same value.
-        _ => vals.iter().fold(0i64, |a, v| a.wrapping_add(*v)).rem_euclid(3),
+        _ => vals
+            .iter()
+            .fold(0i64, |a, v| a.wrapping_add(*v))
+            .rem_euclid(3),
     }
 }
 
@@ -158,7 +185,6 @@ proptest! {
             }));
         }
         let inconsistent: Rc<RefCell<Vec<String>>> = Rc::default();
-        // Last inputs each effect saw, to check that nothing is left stale at rest.
         let seen: Rc<RefCell<HashMap<usize, Vec<i64>>>> = Rc::default();
         for (k, c) in spec.comps.iter().enumerate() {
             let node = 2000 + k;
@@ -204,7 +230,6 @@ proptest! {
             w.flush();
             prop_assert_eq!(w.rt.stats.double_runs, 0);
             prop_assert_eq!(w.rt.stats.rounds_overflowed, 0, "an acyclic graph settles");
-            // At rest, every effect saw the current values of what it reads.
             for (k, c) in spec.comps.iter().enumerate() {
                 if c.memo { continue; }
                 let expect: Vec<i64> = c.deps.iter().map(|&d| eval(&w, &graph.borrow(), d)).collect();
@@ -216,8 +241,6 @@ proptest! {
         prop_assert!(inconsistent.borrow().is_empty(), "{:?}", inconsistent.borrow());
     }
 }
-
-// ── 2. random scope trees, dispose the root ─────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
 enum Op {
@@ -287,7 +310,11 @@ impl Tree {
 
     fn live_scope(&self, i: &prop::sample::Index) -> Option<usize> {
         let live: Vec<usize> = (0..self.scopes.len()).filter(|&s| self.alive[s]).collect();
-        if live.is_empty() { None } else { Some(live[i.index(live.len())]) }
+        if live.is_empty() {
+            None
+        } else {
+            Some(live[i.index(live.len())])
+        }
     }
 }
 
@@ -324,12 +351,10 @@ proptest! {
                     w.within(t.scopes[s], |w| {
                         if is_memo {
                             let m = w.memo(move |w| picked.iter().map(|p| w.get(*p)).sum::<i64>());
-                            // Something reads the memo, so it is part of the graph.
                             w.effect(move |w| { let _ = w.read(m); });
                         } else {
                             w.effect(move |w| {
                                 let total: i64 = picked.iter().map(|p| w.get(*p)).sum();
-                                // Effects create things in their own scope; those go on re-run.
                                 if total % 2 == 0 { let _ = w.signal(total); }
                             });
                         }

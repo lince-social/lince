@@ -1,10 +1,10 @@
 //! What one keystroke costs the Cell on a long text: a collaborative delta of
 //! one character applied to a Record whose body is about 100 KB.
 //!
-//! Run explicitly, under the measuring lock:
-//! `cargo test -p transport --test text_edit_cost -- --ignored --nocapture`
+//! A measurement, built only with `--features measure`:
+//! `cargo test -p transport --features measure --test text_edit_cost -- --ignored --nocapture`
 
-#![cfg(test)]
+#![cfg(feature = "measure")]
 
 use std::{
     collections::BTreeMap,
@@ -40,11 +40,14 @@ fn percentile(sorted: &[f64], fraction: f64) -> f64 {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure"]
 async fn measure_one_keystroke_on_a_100_kb_text() {
     observe();
     let directory = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}", directory.path().join("cell.sqlite").display());
+    let url = format!(
+        "sqlite://{}",
+        directory.path().join("cell.sqlite").display()
+    );
     let engine = Arc::new(Engine::open(&url).await.unwrap());
     let body: String = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
         .repeat(1800)
@@ -70,7 +73,11 @@ async fn measure_one_keystroke_on_a_100_kb_text() {
     let client = LoroDoc::new();
     client.set_peer_id(0x5eed).unwrap();
     client
-        .import(&base64::engine::general_purpose::STANDARD.decode(snapshot).unwrap())
+        .import(
+            &base64::engine::general_purpose::STANDARD
+                .decode(snapshot)
+                .unwrap(),
+        )
         .unwrap();
     let mut samples = Vec::new();
     let warm_up = 20;
@@ -122,11 +129,14 @@ async fn measure_one_keystroke_on_a_100_kb_text() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "measurement; run under the measuring lock"]
+#[ignore = "measurement; build with --features measure"]
 async fn measure_one_cell_text_write_on_a_100_kb_text() {
     observe();
     let directory = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}", directory.path().join("cell.sqlite").display());
+    let url = format!(
+        "sqlite://{}",
+        directory.path().join("cell.sqlite").display()
+    );
     let engine = Arc::new(Engine::open(&url).await.unwrap());
     let mut body: String = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
         .repeat(1800)

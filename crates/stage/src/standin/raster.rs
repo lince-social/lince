@@ -22,6 +22,7 @@ pub struct RasterReport {
     pub jobs: u64,
     pub glyphs: u64,
     pub bytes: u64,
+    #[cfg(feature = "measure")]
     pub busy_ns: u64,
 }
 
@@ -46,7 +47,10 @@ pub fn run(fonts: Arc<FontDb>, mut links: RasterLinks, stats: Arc<ThreadStats>) 
             report.jobs += 1;
             report.glyphs += req.glyphs.len() as u64;
             report.bytes += done.data.len() as u64;
-            report.busy_ns += done.worker_ns;
+            #[cfg(feature = "measure")]
+            {
+                report.busy_ns += done.worker_ns;
+            }
             links.tx.send(done);
             stats.worked();
         }

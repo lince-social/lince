@@ -5,7 +5,7 @@ components that act on the workspace (the edit panel, the operation palette, the
 tooltips, the shortcut editor, the tutorial's card, Overview, the toolbar and its corner mark), all
 ordinary elements on the content core (`05u` #38: there is one kind of element). What each can do
 comes from today's product; how it
-does it comes from the design (`04-tuned-architecture.md`, `05ac`, `05k`, `05am`, `05d`, `05m`
+does it comes from the design (`05ac`, `05k`, `05am`, `05d`, `05m`
 §10–11, `05u`). Every place where the code departs from the design, fills a gap the design leaves,
 or chooses between readings is listed here. **gap**: the design does not cover it; **deviation**:
 done differently; **interim**: stands in until another workstream delivers; **reading**: a choice

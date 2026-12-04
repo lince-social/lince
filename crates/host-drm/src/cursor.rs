@@ -105,15 +105,23 @@ pub struct Cursor {
 fn arrow_image(scale: u32, side: u32) -> (u32, u32, Vec<u32>) {
     let scale = scale.max(1);
     let cells = [ARROW[0].len() as u32, ARROW.len() as u32];
-    let (width, height) = (cells[0].saturating_mul(scale).min(side), cells[1].saturating_mul(scale).min(side));
+    let (width, height) = (
+        cells[0].saturating_mul(scale).min(side),
+        cells[1].saturating_mul(scale).min(side),
+    );
     let mut argb = Vec::with_capacity(width as usize * height as usize);
     for y in 0..height {
         for x in 0..width {
-            argb.push(match ARROW.get((y / scale) as usize).and_then(|row| row.as_bytes().get((x / scale) as usize)) {
-                Some(b'X') => 0xff00_0000,
-                Some(b'.') => 0xffff_ffff,
-                _ => 0,
-            });
+            argb.push(
+                match ARROW
+                    .get((y / scale) as usize)
+                    .and_then(|row| row.as_bytes().get((x / scale) as usize))
+                {
+                    Some(b'X') => 0xff00_0000,
+                    Some(b'.') => 0xffff_ffff,
+                    _ => 0,
+                },
+            );
         }
     }
     (width, height, argb)
@@ -152,12 +160,24 @@ fn make_bufs(dev: &dyn KmsDevice, side: u32, scale: u32) -> io::Result<Vec<(Dumb
 /// turned a quarter turn (H-30) — turned the way the picture is, in the buffer's top-left
 /// corner either way. Its pixel (x, y) goes to (h − 1 − y, x) turned 90° clockwise and to
 /// (y, w − 1 − x) turned 270°, w and h the cut image's sides (`QuarterTurn::point`).
-fn write_image(bytes: &mut [u8], pitch: u32, side: u32, width: u32, height: u32, argb: &[u32], turn: QuarterTurn) {
+fn write_image(
+    bytes: &mut [u8],
+    pitch: u32,
+    side: u32,
+    width: u32,
+    height: u32,
+    argb: &[u32],
+    turn: QuarterTurn,
+) {
     bytes.fill(0);
     let (w, h) = (width.min(side), height.min(side));
     for y in 0..h {
         for x in 0..w {
-            let Some(&px) = (y as usize).checked_mul(width as usize).and_then(|row| row.checked_add(x as usize)).and_then(|i| argb.get(i)) else {
+            let Some(&px) = (y as usize)
+                .checked_mul(width as usize)
+                .and_then(|row| row.checked_add(x as usize))
+                .and_then(|i| argb.get(i))
+            else {
                 return;
             };
             let (tx, ty) = match turn {
@@ -165,7 +185,9 @@ fn write_image(bytes: &mut [u8], pitch: u32, side: u32, width: u32, height: u32,
                 QuarterTurn::Clockwise270 => (y, w - 1 - x),
                 QuarterTurn::Normal | QuarterTurn::UpsideDown => (x, y),
             };
-            let at = (ty as usize).checked_mul(pitch as usize).and_then(|row| row.checked_add((tx as usize).checked_mul(4)?));
+            let at = (ty as usize)
+                .checked_mul(pitch as usize)
+                .and_then(|row| row.checked_add((tx as usize).checked_mul(4)?));
             let Some((at, end)) = at.and_then(|at| Some((at, at.checked_add(4)?))) else {
                 continue;
             };
@@ -182,7 +204,22 @@ impl Cursor {
     pub fn new(dev: &dyn KmsDevice, size: [u32; 2], scale: u32, cap: u64) -> io::Result<Cursor> {
         let bufs = make_bufs(dev, size[0], scale)?;
         let (width, height, _) = arrow_image(scale, size[0]);
-        Ok(Cursor { bufs, shown: 0, next: 0, retired: Vec::new(), size, hotspot: [0, 0], want: None, committed: None, known: false, cap, image: [width, height], turn: QuarterTurn::Normal, last: None, arrow: scale })
+        Ok(Cursor {
+            bufs,
+            shown: 0,
+            next: 0,
+            retired: Vec::new(),
+            size,
+            hotspot: [0, 0],
+            want: None,
+            committed: None,
+            known: false,
+            cap,
+            image: [width, height],
+            turn: QuarterTurn::Normal,
+            last: None,
+            arrow: scale,
+        })
     }
 
     /// An output without a cursor plane.
@@ -202,14 +239,26 @@ impl Cursor {
     /// The pointer (the image's hot spot) is at `pos` (device px) on this output, or the cursor
     /// is hidden (`None`).
     pub fn point_at(&mut self, pos: Option<[f64; 2]>) {
-        self.want = pos.map(|p| [p[0].floor() as i32 - self.hotspot[0], p[1].floor() as i32 - self.hotspot[1]]);
+        self.want = pos.map(|p| {
+            [
+                p[0].floor() as i32 - self.hotspot[0],
+                p[1].floor() as i32 - self.hotspot[1],
+            ]
+        });
     }
 
     /// A new image (`CursorUpdate::Image`): written into the image the plane does not show, so
     /// the next commit swaps it in. An image larger than the plane gets larger buffers (the old
     /// ones are freed once a commit no longer shows them); one larger than the device allows is
     /// cut.
-    pub fn set_image(&mut self, dev: &dyn KmsDevice, width: u32, height: u32, hotspot: [i32; 2], argb: &[u32]) -> io::Result<()> {
+    pub fn set_image(
+        &mut self,
+        dev: &dyn KmsDevice,
+        width: u32,
+        height: u32,
+        hotspot: [i32; 2],
+        argb: &[u32],
+    ) -> io::Result<()> {
         if !self.exists() {
             return Ok(());
         }
@@ -217,15 +266,14 @@ impl Cursor {
         if need > self.size[0] && u64::from(self.size[0]) < self.cap.min(256) {
             let side = plane_side_for(need, self.cap);
             let fresh = make_bufs(dev, side, 1)?;
-            self.retired.extend(std::mem::replace(&mut self.bufs, fresh));
+            self.retired
+                .extend(std::mem::replace(&mut self.bufs, fresh));
             self.size = [side, side];
             self.shown = 0;
-            // The plane shows a retired buffer until the next commit: its size and buffer change.
             self.known = false;
         }
         self.write(width, height, argb);
         self.hotspot = hotspot;
-        // Kept upright, for a turn that comes later (H-30); the same allocation every time.
         let (w, h, kept) = self.last.get_or_insert_with(|| (0, 0, Vec::new()));
         (*w, *h) = (width, height);
         kept.clear();
@@ -236,13 +284,25 @@ impl Cursor {
     /// Writes an image into the buffer the plane does not show, turned as the picture is, so
     /// the next commit swaps it in.
     fn write(&mut self, width: u32, height: u32, argb: &[u32]) {
-        let idle = if self.next != self.shown || !self.known { self.next } else { 1 - self.shown };
+        let idle = if self.next != self.shown || !self.known {
+            self.next
+        } else {
+            1 - self.shown
+        };
         let (side, turn) = (self.size[0], self.turn);
         let Some((buf, _)) = self.bufs.get_mut(idle) else {
             return;
         };
         let pitch = buf.pitch;
-        write_image(buf.pixels.bytes_mut(), pitch, side, width, height, argb, turn);
+        write_image(
+            buf.pixels.bytes_mut(),
+            pitch,
+            side,
+            width,
+            height,
+            argb,
+            turn,
+        );
         self.next = idle;
         self.image = [width.min(side), height.min(side)];
     }
@@ -252,7 +312,11 @@ impl Cursor {
     /// way, and upright again when the picture is; half a turn leaves it upright, since the
     /// plane turns then. Nothing when the image is already written that way.
     pub fn set_turn(&mut self, turn: QuarterTurn) {
-        let turn = if turn.swaps_axes() { turn } else { QuarterTurn::Normal };
+        let turn = if turn.swaps_axes() {
+            turn
+        } else {
+            QuarterTurn::Normal
+        };
         if turn == self.turn {
             return;
         }
@@ -273,13 +337,20 @@ impl Cursor {
 
     /// Whether a commit must carry the plane.
     pub fn dirty(&self) -> bool {
-        self.exists() && (!self.known || self.want != self.committed || (self.want.is_some() && self.next != self.shown))
+        self.exists()
+            && (!self.known
+                || self.want != self.committed
+                || (self.want.is_some() && self.next != self.shown))
     }
 
     /// The plane as a commit carries it now.
     pub fn plane(&self) -> CursorPlane {
         match (self.want, self.bufs.get(self.next)) {
-            (Some(pos), Some(&(_, fb))) => CursorPlane::Show { fb, pos, size: self.size },
+            (Some(pos), Some(&(_, fb))) => CursorPlane::Show {
+                fb,
+                pos,
+                size: self.size,
+            },
             _ => CursorPlane::Hide,
         }
     }
@@ -312,7 +383,10 @@ impl Cursor {
 
 /// The smallest of 64, 128 and 256 px that holds `need` px, within the cap.
 fn plane_side_for(need: u32, cap: u64) -> u32 {
-    [64u32, 128, 256].into_iter().find(|&s| s >= need && u64::from(s) <= cap).unwrap_or(cap.min(256) as u32)
+    [64u32, 128, 256]
+        .into_iter()
+        .find(|&s| s >= need && u64::from(s) <= cap)
+        .unwrap_or(cap.min(256) as u32)
 }
 
 #[cfg(test)]
@@ -323,48 +397,78 @@ mod tests {
     fn the_arrow_has_an_outline_a_fill_and_transparency() {
         let size = [64u32, 64];
         let mut b = vec![0u8; 64 * 64 * 4];
-        let px = |b: &[u8], x: usize, y: usize| u32::from_ne_bytes([b[y * 256 + x * 4], b[y * 256 + x * 4 + 1], b[y * 256 + x * 4 + 2], b[y * 256 + x * 4 + 3]]);
+        let px = |b: &[u8], x: usize, y: usize| {
+            u32::from_ne_bytes([
+                b[y * 256 + x * 4],
+                b[y * 256 + x * 4 + 1],
+                b[y * 256 + x * 4 + 2],
+                b[y * 256 + x * 4 + 3],
+            ])
+        };
         paint_arrow(&mut b, 256, size, 1);
         assert_eq!(px(&b, 0, 0), 0xff00_0000, "tip outline");
         assert_eq!(px(&b, 1, 2), 0xffff_ffff, "fill");
         assert_eq!(px(&b, 11, 0), 0, "transparent");
         assert_eq!(px(&b, 40, 40), 0, "outside the arrow");
-        // Doubled for a scale-2 output.
         paint_arrow(&mut b, 256, size, 2);
         assert_eq!(px(&b, 2, 4), 0xffff_ffff);
     }
 
     #[test]
     fn an_image_is_written_turned_with_a_picture_that_shows_turned_a_quarter_turn() {
-        // A 3 × 2 image, its pixels numbered by rows, in a buffer of 4 px a side.
         let argb: Vec<u32> = (1..=6).collect();
         let side = 4u32;
         let written = |turn: QuarterTurn| {
             let mut bytes = vec![0xffu8; 4 * 4 * 4];
             write_image(&mut bytes, 16, side, 3, 2, &argb, turn);
-            let px = |x: usize, y: usize| u32::from_ne_bytes([bytes[y * 16 + x * 4], bytes[y * 16 + x * 4 + 1], bytes[y * 16 + x * 4 + 2], bytes[y * 16 + x * 4 + 3]]);
-            (0..4).map(|y| (0..4).map(|x| px(x, y)).collect::<Vec<u32>>()).collect::<Vec<_>>()
+            let px = |x: usize, y: usize| {
+                u32::from_ne_bytes([
+                    bytes[y * 16 + x * 4],
+                    bytes[y * 16 + x * 4 + 1],
+                    bytes[y * 16 + x * 4 + 2],
+                    bytes[y * 16 + x * 4 + 3],
+                ])
+            };
+            (0..4)
+                .map(|y| (0..4).map(|x| px(x, y)).collect::<Vec<u32>>())
+                .collect::<Vec<_>>()
         };
-        assert_eq!(written(QuarterTurn::Normal), [[1, 2, 3, 0], [4, 5, 6, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
-        // Turned 90° clockwise: 2 wide and 3 high, the first row down the right-hand column.
-        assert_eq!(written(QuarterTurn::Clockwise90), [[4, 1, 0, 0], [5, 2, 0, 0], [6, 3, 0, 0], [0, 0, 0, 0]]);
-        // Turned 270°: the first row up the left-hand column.
-        assert_eq!(written(QuarterTurn::Clockwise270), [[3, 6, 0, 0], [2, 5, 0, 0], [1, 4, 0, 0], [0, 0, 0, 0]]);
-        // Every pixel sits where `QuarterTurn::point` puts its middle.
+        assert_eq!(
+            written(QuarterTurn::Normal),
+            [[1, 2, 3, 0], [4, 5, 6, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+        );
+        assert_eq!(
+            written(QuarterTurn::Clockwise90),
+            [[4, 1, 0, 0], [5, 2, 0, 0], [6, 3, 0, 0], [0, 0, 0, 0]]
+        );
+        assert_eq!(
+            written(QuarterTurn::Clockwise270),
+            [[3, 6, 0, 0], [2, 5, 0, 0], [1, 4, 0, 0], [0, 0, 0, 0]]
+        );
         for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
             let rows = written(turn);
             for (y, x) in [(0u32, 0u32), (0, 2), (1, 0), (1, 2)] {
-                let at = turn.point([f64::from(x) + 0.5, f64::from(y) + 0.5], [3, 2]).expect("a point");
-                assert_eq!(rows[at[1].floor() as usize][at[0].floor() as usize], y * 3 + x + 1, "{turn:?} {x},{y}");
+                let at = turn
+                    .point([f64::from(x) + 0.5, f64::from(y) + 0.5], [3, 2])
+                    .expect("a point");
+                assert_eq!(
+                    rows[at[1].floor() as usize][at[0].floor() as usize],
+                    y * 3 + x + 1,
+                    "{turn:?} {x},{y}"
+                );
             }
         }
-        // An image larger than the buffer is cut, then turned: nothing is written outside.
         let mut bytes = vec![0u8; 2 * 2 * 4];
         write_image(&mut bytes, 8, 2, 3, 2, &argb, QuarterTurn::Clockwise90);
-        assert_eq!(u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]), 4);
-        // The built-in arrow as an image: its tip's outline first, cut to the buffer.
+        assert_eq!(
+            u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+            4
+        );
         let (width, height, arrow) = arrow_image(2, 32);
-        assert_eq!((width, height, arrow.len(), arrow[0]), (24, 32, 24 * 32, 0xff00_0000));
+        assert_eq!(
+            (width, height, arrow.len(), arrow[0]),
+            (24, 32, 24 * 32, 0xff00_0000)
+        );
     }
 
     #[test]
@@ -378,11 +482,19 @@ mod tests {
 
     #[test]
     fn a_cursor_is_dirty_until_a_commit_carries_where_it_wants_to_be() {
-        let mut c = Cursor { bufs: Vec::new(), size: [64, 64], ..Cursor::default() };
+        let mut c = Cursor {
+            bufs: Vec::new(),
+            size: [64, 64],
+            ..Cursor::default()
+        };
         assert!(!c.dirty(), "no plane, nothing to commit");
         c.point_at(Some([10.7, 20.2]));
         assert_eq!(c.want, Some([10, 20]));
-        assert_eq!(c.plane(), CursorPlane::Hide, "no image to show without a plane");
+        assert_eq!(
+            c.plane(),
+            CursorPlane::Hide,
+            "no image to show without a plane"
+        );
         c.point_at(None);
         assert_eq!(c.want, None);
     }

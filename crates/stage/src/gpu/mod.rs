@@ -43,10 +43,13 @@ use ash::vk;
 use std::fmt;
 
 pub use arena::{ArenaBlock, ArenaWriter, MappedTable};
-pub use lince_wire::{BlockGrant, TableWriter};
 pub use bindings::{Binding, MappedTables, SceneBindings, TableId};
 pub use device::{DeviceConfig, DeviceInfo, DeviceShared, Gpu};
-pub use frame::{AcquireWait, AtlasUpload, CopyRegion, FrameEncoder, FrameFence, FramePool, FrameTimes, GridParams, LevelCopy, LoadKind, PresentWait, SubmitInfo, Submitted, TexCopy};
+pub use frame::{
+    AcquireWait, AtlasUpload, CopyRegion, FrameEncoder, FrameFence, FramePool, FrameTimes,
+    GridParams, LevelCopy, LoadKind, PresentWait, SubmitInfo, Submitted, TexCopy,
+};
+pub use lince_wire::{BlockGrant, TableWriter};
 pub use memory::{Buffer, Image};
 pub use pipelines::PipelineSet;
 pub use staging::{StagingRing, StagingSlice};

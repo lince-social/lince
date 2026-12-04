@@ -3,21 +3,40 @@
 use super::{OutputId, Rectangle, SurfaceId};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Caret { Application { surface: SurfaceId, rectangle: Rectangle }, Layer { output: OutputId, rectangle: Rectangle } }
+pub enum Caret {
+    Application {
+        surface: SurfaceId,
+        rectangle: Rectangle,
+    },
+    Layer {
+        output: OutputId,
+        rectangle: Rectangle,
+    },
+}
 
 pub const MINIMUM: f64 = 1.0;
 pub const MAXIMUM: f64 = 4.0;
 pub const STEP: f64 = 0.25;
 
-pub fn valid(factor: f64) -> bool { factor.is_finite() && (MINIMUM..=MAXIMUM).contains(&factor) }
+pub fn valid(factor: f64) -> bool {
+    factor.is_finite() && (MINIMUM..=MAXIMUM).contains(&factor)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Adjustment { Increase, Decrease, Reset }
+pub enum Adjustment {
+    Increase,
+    Decrease,
+    Reset,
+}
 
 impl Adjustment {
     pub fn factor(self, current: f64) -> f64 {
-        match self { Self::Increase => (current + STEP).min(MAXIMUM), Self::Decrease => (current - STEP).max(MINIMUM), Self::Reset => MINIMUM }
+        match self {
+            Self::Increase => (current + STEP).min(MAXIMUM),
+            Self::Decrease => (current - STEP).max(MINIMUM),
+            Self::Reset => MINIMUM,
+        }
     }
 }
 
@@ -55,7 +74,11 @@ pub struct Reload {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Outcome { Saved { warning: Option<String> }, Loaded, Failed(String) }
+pub enum Outcome {
+    Saved { warning: Option<String> },
+    Loaded,
+    Failed(String),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
@@ -64,5 +87,7 @@ pub struct Response {
 }
 
 impl Snapshot {
-    pub fn head(&self, output: OutputId) -> Option<&Head> { self.heads.iter().find(|head| head.output == output) }
+    pub fn head(&self, output: OutputId) -> Option<&Head> {
+        self.heads.iter().find(|head| head.output == output)
+    }
 }

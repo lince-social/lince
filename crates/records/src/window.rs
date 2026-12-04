@@ -93,9 +93,24 @@ impl Windows {
         let store = Windows::store(w);
         let next: FxHashMap<WindowId, WindowInfo> = {
             let shown = store.shown.borrow();
-            list.iter().map(|(id, title)| (*id, WindowInfo { title: title.clone(), app_id: shown.get(id).and_then(|i| i.app_id.clone()) })).collect()
+            list.iter()
+                .map(|(id, title)| {
+                    (
+                        *id,
+                        WindowInfo {
+                            title: title.clone(),
+                            app_id: shown.get(id).and_then(|i| i.app_id.clone()),
+                        },
+                    )
+                })
+                .collect()
         };
-        let readers: Vec<(WindowId, Signal<Option<WindowInfo>>)> = store.read.borrow().iter().map(|(id, s)| (*id, *s)).collect();
+        let readers: Vec<(WindowId, Signal<Option<WindowInfo>>)> = store
+            .read
+            .borrow()
+            .iter()
+            .map(|(id, s)| (*id, *s))
+            .collect();
         for (id, signal) in readers {
             let now = next.get(&id).cloned();
             if w.peek(signal).is_none_or(|was| was != now) {
@@ -110,7 +125,9 @@ impl Windows {
         let store = Windows::store(w);
         let now = {
             let mut shown = store.shown.borrow_mut();
-            let Some(info) = shown.get_mut(&window) else { return };
+            let Some(info) = shown.get_mut(&window) else {
+                return;
+            };
             info.app_id = Some(app_id);
             info.clone()
         };
@@ -164,8 +181,18 @@ pub struct WindowStore {
 impl WindowStore {
     fn state(&self, w: &mut World, item: ItemId, def: &WindowDef) -> Rc<WindowState> {
         self.defs.borrow_mut().insert(item, def.clone());
-        let (record, seen, identity) = (def.record, (def.title.clone(), def.app_id.clone()), def.identity.clone());
-        self.items.get_or_make(w, item, |w| WindowState { record: w.signal(record), creation: w.signal(Creation::Pending), sent: Cell::new(false), seen: RefCell::new(seen), identity })
+        let (record, seen, identity) = (
+            def.record,
+            (def.title.clone(), def.app_id.clone()),
+            def.identity.clone(),
+        );
+        self.items.get_or_make(w, item, |w| WindowState {
+            record: w.signal(record),
+            creation: w.signal(Creation::Pending),
+            sent: Cell::new(false),
+            seen: RefCell::new(seen),
+            identity,
+        })
     }
 
     /// What a window view saves: its settings with the Record it shows now and the title and app
@@ -175,7 +202,12 @@ impl WindowStore {
         match self.items.get(w, item) {
             Some(s) => {
                 let (title, app_id) = s.seen.borrow().clone();
-                Some(WindowDef { record: w.peek(s.record).flatten().or(def.record), title, app_id, ..def })
+                Some(WindowDef {
+                    record: w.peek(s.record).flatten().or(def.record),
+                    title,
+                    app_id,
+                    ..def
+                })
             }
             None => Some(def),
         }
@@ -208,17 +240,34 @@ fn cut(s: &str, max: usize) -> &str {
 fn facts(live: Option<&WindowInfo>, saved: &(Arc<str>, Arc<str>)) -> [String; 3] {
     let title = live.map_or(&*saved.0, |i| &*i.title);
     let app = live.and_then(|i| i.app_id.as_deref()).unwrap_or(&saved.1);
-    [format!("Title: {}", cut(title, FACT_BYTES)), format!("App ID: {}", cut(app, FACT_BYTES)), format!("Window: {}", if live.is_some() { AVAILABLE } else { CLOSED })]
+    [
+        format!("Title: {}", cut(title, FACT_BYTES)),
+        format!("App ID: {}", cut(app, FACT_BYTES)),
+        format!(
+            "Window: {}",
+            if live.is_some() { AVAILABLE } else { CLOSED }
+        ),
+    ]
 }
 
 /// The read-only header of a window's Record (RV73) under `parent`.
 fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<WindowId>) {
-    // The old header: its lines as one 14 px text in the card's text colour, no frame of its own.
-    let box_ = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    w.semantics(box_, Semantics { role: Role::Group, name: Some("Application metadata".into()), ..Default::default() });
+    let box_ = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    w.semantics(
+        box_,
+        Semantics {
+            role: Role::Group,
+            name: Some("Application metadata".into()),
+            ..Default::default()
+        },
+    );
     kit::label(w, box_, 14.0, kit::INK, HEADING);
     let live = window.map(|id| Windows::of(w, id));
-    // What the program says now is what the view saves.
     if let Some(live) = live {
         let s = st.clone();
         w.effect(move |w| {
@@ -233,11 +282,19 @@ fn header(w: &mut World, parent: NodeIdx, st: &Rc<WindowState>, window: Option<W
     }
     for (i, name) in ["Title", "App ID", "Window"].into_iter().enumerate() {
         let s = st.clone();
-        kit::value_label(w, box_, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, name, move |w| {
-            let info = live.and_then(|l| w.get(l));
-            let [title, app, state] = facts(info.as_ref(), &s.seen.borrow());
-            Arc::from([title, app, state][i].as_str())
-        });
+        kit::value_label(
+            w,
+            box_,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            14.0,
+            kit::INK,
+            name,
+            move |w| {
+                let info = live.and_then(|l| w.get(l));
+                let [title, app, state] = facts(info.as_ref(), &s.seen.borrow());
+                Arc::from([title, app, state][i].as_str())
+            },
+        );
     }
 }
 
@@ -248,32 +305,74 @@ fn create(w: &mut World, st: &Rc<WindowState>) {
     }
     w.set(st.creation, Creation::Pending);
     let title = st.seen.borrow().0.clone();
-    let head: Arc<str> = if title.trim().is_empty() { Arc::from(UNTITLED) } else { title };
-    let action = RecordAction::Create { identity: st.identity.clone(), head, body: Arc::from(""), slug: None, quantity: None, start: None, due: None, estimate: None, assertions: Vec::new(), assignees: Vec::new(), logs: Vec::new() };
+    let head: Arc<str> = if title.trim().is_empty() {
+        Arc::from(UNTITLED)
+    } else {
+        title
+    };
+    let action = RecordAction::Create {
+        identity: st.identity.clone(),
+        head,
+        body: Arc::from(""),
+        slug: None,
+        quantity: None,
+        start: None,
+        due: None,
+        estimate: None,
+        assertions: Vec::new(),
+        assignees: Vec::new(),
+        logs: Vec::new(),
+    };
     let id = w.action(None, &action.json());
     let s = st.clone();
     w.on_receipt(id, move |w, result| {
         s.sent.set(false);
         match result {
             Ok(()) => match w.untrack(|w| w.receipt(id)) {
-                Some(ReceiptState::Accepted { created: Some(record), .. }) => w.set(s.record, Some(record)),
+                Some(ReceiptState::Accepted {
+                    created: Some(record),
+                    ..
+                }) => w.set(s.record, Some(record)),
                 _ => w.set(s.creation, Creation::Failed(Arc::from(create::NO_RECORD))),
             },
-            Err(reason) => w.set(s.creation, Creation::Failed(Arc::from(cut(&reason, FACT_BYTES)))),
+            Err(reason) => w.set(
+                s.creation,
+                Creation::Failed(Arc::from(cut(&reason, FACT_BYTES))),
+            ),
         }
     });
 }
 
 /// The view while its Record does not exist (RV77): how the creation stands, and its retry.
 fn waiting(w: &mut World, root: NodeIdx, st: &Rc<WindowState>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(6.0), Visual::NONE);
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .pad(12.0)
+            .gap(6.0),
+        Visual::NONE,
+    );
     let creation = st.creation;
-    let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| match w.get(creation) {
-        Creation::Pending => Arc::from(CREATING),
-        Creation::Failed(why) => why,
-    });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
-    // "Retry Record creation", once per failure: it goes when the request is sent again.
+    let status = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(13.0, kit::MUTED),
+        move |w| match w.get(creation) {
+            Creation::Pending => Arc::from(CREATING),
+            Creation::Failed(why) => why,
+        },
+    );
+    w.semantics(
+        status,
+        Semantics {
+            role: Role::Label,
+            name: Some("status".into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     let holder = kit::row(w, col, 8.0);
     let s = st.clone();
     w.effect(move |w| {
@@ -292,11 +391,11 @@ pub fn view(def: WindowDef, store: Rc<WindowStore>, views: Rc<ViewStore>) -> Bui
     Rc::new(move |w: &mut World, item, root| {
         let st = store.state(w, item, &def);
         let (sub, window) = (def.sub, def.window);
-        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+        w.set_layout(
+            root,
+            LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        );
         header(w, root, &st, window);
-        // The Record is asked for by the first build that finds none — a view restored while
-        // its creation was unanswered asks again, under the same identity. After a failure only
-        // "Retry Record creation" asks.
         if w.peek(st.record).flatten().is_none() && w.peek(st.creation) == Some(Creation::Pending) {
             create(w, &st);
         }
@@ -318,14 +417,40 @@ mod tests {
 
     #[test]
     fn the_header_shows_the_live_window_or_what_was_saved() {
-        let saved = (Arc::<str>::from("Old title"), Arc::<str>::from("org.example.App"));
-        let live = WindowInfo { title: "Inbox — Mail".into(), app_id: None };
-        assert_eq!(facts(Some(&live), &saved), ["Title: Inbox — Mail".to_string(), "App ID: org.example.App".to_string(), "Window: available".to_string()], "an app id not yet known: the saved one");
-        let named = WindowInfo { title: "Inbox".into(), app_id: Some("mail".into()) };
+        let saved = (
+            Arc::<str>::from("Old title"),
+            Arc::<str>::from("org.example.App"),
+        );
+        let live = WindowInfo {
+            title: "Inbox — Mail".into(),
+            app_id: None,
+        };
+        assert_eq!(
+            facts(Some(&live), &saved),
+            [
+                "Title: Inbox — Mail".to_string(),
+                "App ID: org.example.App".to_string(),
+                "Window: available".to_string()
+            ],
+            "an app id not yet known: the saved one"
+        );
+        let named = WindowInfo {
+            title: "Inbox".into(),
+            app_id: Some("mail".into()),
+        };
         assert_eq!(facts(Some(&named), &saved)[1], "App ID: mail");
-        assert_eq!(facts(None, &saved), ["Title: Old title".to_string(), "App ID: org.example.App".to_string(), "Window: closed or unavailable".to_string()]);
-        // Each fact is cut to 1,024 bytes, at a character's boundary (RV73).
-        let long = WindowInfo { title: Arc::from("é".repeat(600).as_str()), app_id: None };
+        assert_eq!(
+            facts(None, &saved),
+            [
+                "Title: Old title".to_string(),
+                "App ID: org.example.App".to_string(),
+                "Window: closed or unavailable".to_string()
+            ]
+        );
+        let long = WindowInfo {
+            title: Arc::from("é".repeat(600).as_str()),
+            app_id: None,
+        };
         let title = &facts(Some(&long), &saved)[0];
         assert_eq!(title.len(), "Title: ".len() + 1_024);
         assert_eq!(cut("éé", 3), "é");

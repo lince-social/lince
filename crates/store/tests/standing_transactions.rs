@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: fn instant, fn deactivate, fn standing_value, fn record.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::indexing_slicing] Verify bounds or use checked access on fallible inputs.
-//   Sites 30, 182, 587, 592, 817.
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites
-//   961.
-// - [Clippy: clippy::manual_string_new] empty String is being created manually. Sites 454.
 
 #![cfg(test)]
 

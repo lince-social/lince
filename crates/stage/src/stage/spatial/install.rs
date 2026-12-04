@@ -27,7 +27,10 @@ use lince_world::camera::Camera;
 use lince_world::math::{DVec3, Quat};
 use lince_world::mesh::Meshes;
 use lince_world::model::ModelAsset;
-use lince_world::records::{AssetKind, AssetWanted, Placed, RecordChange, SlabFace, Synced, WorkspaceRecords, WorldSync, asset_source};
+use lince_world::records::{
+    AssetKind, AssetWanted, Placed, RecordChange, SlabFace, Synced, WorkspaceRecords, WorldSync,
+    asset_source,
+};
 use lince_world::splat::format::SplatCloud;
 use lince_world::terrain::{Field, Terrain, Tile};
 use lince_world::world::{ObjectKind, World};
@@ -45,35 +48,73 @@ const HEIGHTS_PER_JOB: usize = 16;
 #[derive(Debug)]
 pub enum WorldCtl {
     /// [`Stage::world_install`]; the world's index answers on `reply`.
-    Install { workspace: u8, records: Box<WorkspaceRecords>, reply: Option<mpsc::Sender<usize>> },
+    Install {
+        workspace: u8,
+        records: Box<WorkspaceRecords>,
+        reply: Option<mpsc::Sender<usize>>,
+    },
     /// [`Stage::world_change`].
-    Change { workspace: u8, change: Box<RecordChange> },
+    Change {
+        workspace: u8,
+        change: Box<RecordChange>,
+    },
     /// [`Stage::world_remove`].
     Remove { workspace: u8 },
     /// What world `world` holds ([`Stage::world_probe`]).
-    Probe { world: usize, reply: mpsc::Sender<WorldProbe> },
+    Probe {
+        world: usize,
+        reply: mpsc::Sender<WorldProbe>,
+    },
     /// What spatial view `view`'s camera controller has done ([`Stage::camera_probe`]); with
     /// `reset`, its measurements start again afterwards (a scenario's phases).
-    Camera { view: u32, reset: bool, reply: mpsc::Sender<super::CameraProbe> },
+    Camera {
+        view: u32,
+        reset: bool,
+        reply: mpsc::Sender<super::CameraProbe>,
+    },
     /// Spatial view `view`'s camera alone ([`Stage::spatial_camera`]: cheap, for a scenario that
     /// steers by it).
-    Pose { view: u32, reply: mpsc::Sender<Option<Camera>> },
+    Pose {
+        view: u32,
+        reply: mpsc::Sender<Option<Camera>>,
+    },
     /// The prediction terms spatial view `view`'s governor kept (`LINCE_STAGE_GOVERNOR_LOG=1`).
-    Terms { view: u32, reply: mpsc::Sender<Vec<super::FrameTerms>> },
+    Terms {
+        view: u32,
+        reply: mpsc::Sender<Vec<super::FrameTerms>>,
+    },
     /// C9.6's check before edit mode ends (`Stage::spatial_may_leave_edit`, which shell's
     /// `set_edit_mode(false)` asks): whether it may end, the cameras inside geometry moved clear.
     MayLeaveEdit { reply: mpsc::Sender<bool> },
     /// [`Stage::show_effect`] (F5, DW-28): its statistics answer on `reply`.
-    ShowEffect { view: u32, item: lince_wire::ItemId, source: String, cadence: super::Cadence, reply: Option<mpsc::Sender<Option<Arc<super::EffectStats>>>> },
+    ShowEffect {
+        view: u32,
+        item: lince_wire::ItemId,
+        source: String,
+        cadence: super::Cadence,
+        reply: Option<mpsc::Sender<Option<Arc<super::EffectStats>>>>,
+    },
     /// [`Stage::set_effect_source`]: an edited program, checked while the shown one runs (R33).
-    EffectSource { view: u32, item: lince_wire::ItemId, source: String },
+    EffectSource {
+        view: u32,
+        item: lince_wire::ItemId,
+        source: String,
+    },
     /// [`Stage::hide_effect`].
     HideEffect { view: u32, item: lince_wire::ItemId },
     /// What the effects have done ([`Stage::effects_probe`]).
-    Effects { reply: mpsc::Sender<super::EffectsProbe> },
+    Effects {
+        reply: mpsc::Sender<super::EffectsProbe>,
+    },
     /// [`Stage::show_effect_readback`] (frozen) and then [`Stage::effect_readback`]: the last
     /// pixels read answer on `reply`.
-    Readback { item: lince_wire::ItemId, source: String, steps: u32, size: [u32; 2], reply: mpsc::Sender<Option<Arc<super::EffectPixels>>> },
+    Readback {
+        item: lince_wire::ItemId,
+        source: String,
+        steps: u32,
+        size: [u32; 2],
+        reply: mpsc::Sender<Option<Arc<super::EffectPixels>>>,
+    },
 }
 
 /// What a World holds, for tests and measurements.
@@ -155,7 +196,14 @@ struct RowSeen {
 
 impl Default for RowSeen {
     fn default() -> Self {
-        RowSeen { pass: 0, record: false, made: false, pose: Pose::flat(0.0, 0.0), half: [0.0; 3], colour: 0 }
+        RowSeen {
+            pass: 0,
+            record: false,
+            made: false,
+            pose: Pose::flat(0.0, 0.0),
+            half: [0.0; 3],
+            colour: 0,
+        }
     }
 }
 
@@ -210,19 +258,35 @@ impl FromRecords {
             return None;
         }
         let (terrain, physics, building) = (&self.terrain, &self.physics, &self.physics_building);
-        let mut wanted: Vec<(i32, i32)> = terrain.candidates().iter().copied().filter(|k| !building.contains_key(k) && !physics.get(k).is_some_and(|(v, _)| terrain.accepts(*k, *v))).collect();
+        let mut wanted: Vec<(i32, i32)> = terrain
+            .candidates()
+            .iter()
+            .copied()
+            .filter(|k| {
+                !building.contains_key(k)
+                    && !physics.get(k).is_some_and(|(v, _)| terrain.accepts(*k, *v))
+            })
+            .collect();
         if wanted.is_empty() {
             self.physics_due = false;
             return None;
         }
-        let d = |k: &(i32, i32)| (lince_world::terrain::tile_origin(*k) + DVec3::new(256.0, 256.0, 0.0) - near).length_squared();
+        let d = |k: &(i32, i32)| {
+            (lince_world::terrain::tile_origin(*k) + DVec3::new(256.0, 256.0, 0.0) - near)
+                .length_squared()
+        };
         wanted.sort_by(|a, b| d(a).total_cmp(&d(b)));
         wanted.truncate(HEIGHTS_PER_JOB);
         let version = self.terrain.version;
         for &key in &wanted {
             self.physics_building.insert(key, version);
         }
-        Some(WorkerJob::Heights { world, keys: wanted, version, field: self.field.clone() })
+        Some(WorkerJob::Heights {
+            world,
+            keys: wanted,
+            version,
+            field: self.field.clone(),
+        })
     }
 
     /// The ground-hole window around camera position `cam` (W-31): one bit per drawn tile, and the
@@ -237,8 +301,12 @@ impl FromRecords {
         for (mesh, (vertices, triangles)) in self.sync.model_collision() {
             set.seed_mesh(meshes, mesh, vertices.clone(), triangles.clone());
         }
-        // Physics stands on its own tiles, not the drawn ones (DW-16).
-        set.use_tiles(Some(self.physics.iter().map(|(k, (_, h))| (*k, h.clone())).collect()));
+        set.use_tiles(Some(
+            self.physics
+                .iter()
+                .map(|(k, (_, h))| (*k, h.clone()))
+                .collect(),
+        ));
     }
 
     /// What a world's buffers will hold, as far as its records tell (DW-20), given what they hold
@@ -247,9 +315,22 @@ impl FromRecords {
     /// with the first tile. Models add what they bring when they land.
     pub(super) fn expected_needs(&self, meshes: &Meshes, now: [u64; 4]) -> [u64; 4] {
         use lince_world::terrain::{GRID, STITCHED_INDICES_MAX};
-        let missing = self.terrain.candidates().len().saturating_sub(self.terrain.resident()) as u64;
-        let stitched = if meshes.terrain_indices.is_none() && missing > 0 { STITCHED_INDICES_MAX as u64 } else { 0 };
-        [now[0] + missing * (GRID * GRID) as u64, now[1] + stitched, now[2] + missing, now[3]]
+        let missing = self
+            .terrain
+            .candidates()
+            .len()
+            .saturating_sub(self.terrain.resident()) as u64;
+        let stitched = if meshes.terrain_indices.is_none() && missing > 0 {
+            STITCHED_INDICES_MAX as u64
+        } else {
+            0
+        };
+        [
+            now[0] + missing * (GRID * GRID) as u64,
+            now[1] + stitched,
+            now[2] + missing,
+            now[3],
+        ]
     }
 
     /// The row of placement `pid`, as last found (a model's placement, which picking selects).
@@ -324,24 +405,40 @@ impl Assets {
         let before = self.models.len() + self.clouds.len() + self.textures.len();
         self.models.retain(|_, m| Arc::strong_count(m) > 1);
         self.clouds.retain(|_, c| Arc::strong_count(c) > 1);
-        // A texture's image goes with the last world (or retired world) that names it.
         self.textures.retain(|_, t| Arc::strong_count(t) > 1);
         before - self.models.len() - self.clouds.len() - self.textures.len()
     }
 
     /// Imported assets held, and the bytes of their data (a cloud's file, a model's meshes).
     fn held(&self) -> (usize, u64) {
-        let models: u64 = self.models.values().map(|m| m.meshes.iter().map(|x| x.data.vertices.len() as u64 * 28 + x.data.indices.len() as u64 * 4).sum::<u64>()).sum();
+        let models: u64 = self
+            .models
+            .values()
+            .map(|m| {
+                m.meshes
+                    .iter()
+                    .map(|x| x.data.vertices.len() as u64 * 28 + x.data.indices.len() as u64 * 4)
+                    .sum::<u64>()
+            })
+            .sum();
         let clouds: u64 = self.clouds.values().map(|c| c.bytes().len() as u64).sum();
         (self.models.len() + self.clouds.len(), models + clouds)
     }
 }
 
-fn import_worker(gpu: Option<crate::gpu::Gpu>, rx: mpsc::Receiver<AssetWanted>, mut tx: Sender<ImportDone>) {
+fn import_worker(
+    gpu: Option<crate::gpu::Gpu>,
+    rx: mpsc::Receiver<AssetWanted>,
+    mut tx: Sender<ImportDone>,
+) {
     while let Ok(w) = rx.recv() {
         let t0 = now_ns();
         let result = import(&w, gpu.as_ref());
-        tx.send(ImportDone { id: w.id, result, elapsed_ns: now_ns().saturating_sub(t0) });
+        tx.send(ImportDone {
+            id: w.id,
+            result,
+            elapsed_ns: now_ns().saturating_sub(t0),
+        });
         tx.flush();
         while tx.spilled() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -353,27 +450,35 @@ fn import_worker(gpu: Option<crate::gpu::Gpu>, rx: mpsc::Receiver<AssetWanted>, 
 /// Reads and builds one asset: a glTF or GLB model with its detail chain and BVH, or a PLY or
 /// `.gcloud` cloud with its octree (W-40, W-43, W-50), or a material's texture (gated).
 fn import(w: &AssetWanted, gpu: Option<&crate::gpu::Gpu>) -> Result<Imported, String> {
-    let path = asset_source(&w.dir, w.kind).ok_or_else(|| format!("no source file in {}", w.dir.display()))?;
+    let path = asset_source(&w.dir, w.kind)
+        .ok_or_else(|| format!("no source file in {}", w.dir.display()))?;
     match w.kind {
         AssetKind::Texture => {
             let (pixels, width, height) = decode_texture(&path)?;
             let gpu = gpu.ok_or("no GPU to hold the texture")?;
-            // Written whole from here (render's DR-81): no upload buffer and no copy in any frame,
-            // and the image is shader-readable before any set names it (DW-31).
             if !gpu.info().host_image_copy {
                 return Err("this GPU does not write textures from the host".into());
             }
             let levels = crate::gpu::textures::full_levels(width, height);
-            let mut data = vec![0u8; crate::gpu::textures::image_bytes(width, height, levels) as usize];
+            let mut data =
+                vec![0u8; crate::gpu::textures::image_bytes(width, height, levels) as usize];
             crate::stage::images::build_levels(&pixels, width, height, levels, &mut data);
-            let tex = crate::gpu::ImageTexture::written(gpu, width, height, levels, &data).map_err(|e| e.to_string())?;
+            let tex = crate::gpu::ImageTexture::written(gpu, width, height, levels, &data)
+                .map_err(|e| e.to_string())?;
             Ok(Imported::Texture(tex))
         }
-        AssetKind::Model => lince_world::model::import_file(&path).map(|m| Imported::Model(Arc::new(m))).map_err(|e| e.0),
+        AssetKind::Model => lince_world::model::import_file(&path)
+            .map(|m| Imported::Model(Arc::new(m)))
+            .map_err(|e| e.0),
         AssetKind::Splats => {
             let gaussians = lince_world::splat::import::read_file(&path).map_err(|e| e.0)?;
-            let bytes = lince_world::splat::build::build(gaussians, &lince_world::splat::build::BuildOptions::default());
-            SplatCloud::from_bytes(&bytes).map(|c| Imported::Cloud(Arc::new(c))).map_err(|e| e.to_string())
+            let bytes = lince_world::splat::build::build(
+                gaussians,
+                &lince_world::splat::build::BuildOptions::default(),
+            );
+            SplatCloud::from_bytes(&bytes)
+                .map(|c| Imported::Cloud(Arc::new(c)))
+                .map_err(|e| e.to_string())
         }
     }
 }
@@ -387,12 +492,19 @@ pub fn decode_texture(path: &std::path::Path) -> Result<(Vec<u8>, u32, u32), Str
         return Err("a texture is a file".into());
     }
     let mut bytes = Vec::new();
-    file.take(TEXTURE_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    file.take(TEXTURE_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > TEXTURE_FILE_BYTES {
         return Err("Texture files are limited to 8 MiB.".into());
     }
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
-    if !matches!(reader.format(), Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP)) {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    if !matches!(
+        reader.format(),
+        Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP)
+    ) {
         return Err("Choose a PNG, JPEG or WebP texture.".into());
     }
     let mut limits = image::Limits::default();
@@ -414,18 +526,36 @@ pub fn decode_texture(path: &std::path::Path) -> Result<(Vec<u8>, u32, u32), Str
 
 /// Where a row's placement stands.
 fn placed(p: &Pose) -> Placed {
-    Placed { pos: DVec3::new(p.pos[0], p.pos[1], p.pos[2]), rot: quat(p.rot), area_scale: p.scale }
+    Placed {
+        pos: DVec3::new(p.pos[0], p.pos[1], p.pos[2]),
+        rot: quat(p.rot),
+        area_scale: p.scale,
+    }
 }
 
 fn quat(r: [f32; 4]) -> Quat {
-    Quat { x: r[0], y: r[1], z: r[2], w: r[3] }
+    Quat {
+        x: r[0],
+        y: r[1],
+        z: r[2],
+        w: r[3],
+    }
 }
 
 /// A card's body from its row: half extents times its scale, its summary colour as the tint (the
 /// literal's red is in the low byte, as the World's tint; no colour, no tint).
 fn slab_face(pose: &Pose, half: [f32; 3], colour: u32) -> SlabFace {
     let s = pose.scale;
-    SlabFace { centre: DVec3::new(pose.pos[0], pose.pos[1], pose.pos[2]), rot: quat(pose.rot), half: [half[0] * s, half[1] * s, half[2] * s], tint: if colour == 0 { u32::MAX } else { colour | 0xFF00_0000 } }
+    SlabFace {
+        centre: DVec3::new(pose.pos[0], pose.pos[1], pose.pos[2]),
+        rot: quat(pose.rot),
+        half: [half[0] * s, half[1] * s, half[2] * s],
+        tint: if colour == 0 {
+            u32::MAX
+        } else {
+            colour | 0xFF00_0000
+        },
+    }
 }
 
 impl<H: Host> Stage<H> {
@@ -440,11 +570,11 @@ impl<H: Host> Stage<H> {
         let mut meshes = Meshes::default();
         let rows = self.rows_of_pids(workspace, records.records.iter().map(|r| r.0));
         let pl = &self.shell.placements;
-        let (sync, synced) = WorldSync::install(&records, &mut world, &mut meshes, |pid| rows.get(&pid).map(|&r| placed(&pl.resolved[r as usize])));
+        let (sync, synced) = WorldSync::install(&records, &mut world, &mut meshes, |pid| {
+            rows.get(&pid).map(|&r| placed(&pl.resolved[r as usize]))
+        });
         let field = sync.field();
         let mut terrain = Terrain::new(field.clone(), world.ground_material);
-        // `LINCE_STAGE_TILE_BOUNDS=loose`: unbuilt tiles culled as before the World's W-71
-        // (before-and-after runs).
         terrain.loose_bounds = std::env::var("LINCE_STAGE_TILE_BOUNDS").is_ok_and(|v| v == "loose");
         let mut rec = FromRecords {
             workspace,
@@ -473,12 +603,13 @@ impl<H: Host> Stage<H> {
             landing_ns_max: 0,
             textures: HashMap::new(),
         };
-        // Materials' textures from local pictures only where the gate allows them: else their
-        // colour stands in, as before the path existed.
         if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MATERIAL_TEXTURE) {
             rec.sync.enable_textures();
         }
-        rec.note(Synced { terrain: false, statics: synced.statics });
+        rec.note(Synced {
+            terrain: false,
+            statics: synced.statics,
+        });
         let k = match self.records_world(workspace) {
             Some(k) => {
                 self.replace_world(k, world, meshes);
@@ -487,7 +618,6 @@ impl<H: Host> Stage<H> {
             None => self.add_world(world, meshes),
         };
         self.spatial.worlds[k].records = Some(Box::new(rec));
-        // The slabs at once, so the first frame finds the World whole.
         self.follow_rows(k);
         self.request_imports(k);
         self.damage_world(k);
@@ -502,9 +632,11 @@ impl<H: Host> Stage<H> {
         let Some(k) = self.records_world(workspace) else {
             return;
         };
-        // A record of a placement not looked up yet: find its row first.
         if let RecordChange::Spatial { placement, .. } = &change {
-            let known = self.spatial.worlds[k].records.as_ref().is_some_and(|r| r.rows.contains_key(placement));
+            let known = self.spatial.worlds[k]
+                .records
+                .as_ref()
+                .is_some_and(|r| r.rows.contains_key(placement));
             if !known {
                 let found = self.rows_of_pids(workspace, std::iter::once(*placement));
                 if let Some(rec) = self.spatial.worlds[k].records.as_mut() {
@@ -517,15 +649,23 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
-        let WorldScene { world, meshes, records, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return;
         };
         let rows = &rec.rows;
-        let synced = rec.sync.apply(&change, world, meshes, serial, |pid| rows.get(&pid).map(|&r| placed(&pl.resolved[r as usize])));
+        let synced = rec.sync.apply(&change, world, meshes, serial, |pid| {
+            rows.get(&pid).map(|&r| placed(&pl.resolved[r as usize]))
+        });
         rec.note(synced);
-        // A row that gained or lost its record loses or may gain its slab.
-        if let RecordChange::Spatial { placement, record, .. } = &change
+        if let RecordChange::Spatial {
+            placement, record, ..
+        } = &change
             && let Some(&r) = rec.rows.get(placement)
         {
             if rec.seen.len() <= r as usize {
@@ -537,14 +677,15 @@ impl<H: Host> Stage<H> {
                 let s = rec.sync.remove_slab(r, world, serial);
                 rec.note(s);
             }
-            // Made again (or not) by the next pass.
             rec.seen[r as usize].made = false;
-            rec.seen[r as usize].pose = Pose { scale: f32::NAN, ..Pose::flat(0.0, 0.0) };
+            rec.seen[r as usize].pose = Pose {
+                scale: f32::NAN,
+                ..Pose::flat(0.0, 0.0)
+            };
         }
         self.request_imports(k);
         self.free_textures(k);
         self.damage_world(k);
-        // A cloud or a model the change took away gives its memory back now (DW-13).
         self.release_gone_clouds(k);
         self.spatial.assets.release_unused();
     }
@@ -553,11 +694,21 @@ impl<H: Host> Stage<H> {
     /// `workspace` is attached to (`None`: none), from the Program: a light whose driver is not
     /// the constant one shines its intensity times its driver's strength (the old "Next light
     /// driver"). Only a light's intensity changes, as any light change does.
-    pub fn world_light_reading(&mut self, workspace: u8, placement: Pid, reading: Option<lince_scene::spatial::TaskReading>) {
+    pub fn world_light_reading(
+        &mut self,
+        workspace: u8,
+        placement: Pid,
+        reading: Option<lince_scene::spatial::TaskReading>,
+    ) {
         let Some(k) = self.records_world(workspace) else {
             return;
         };
-        let Some(WorldScene { world, records: Some(rec), .. }) = self.spatial.worlds.get_mut(k) else {
+        let Some(WorldScene {
+            world,
+            records: Some(rec),
+            ..
+        }) = self.spatial.worlds.get_mut(k)
+        else {
             return;
         };
         if rec.sync.set_light_reading(placement, reading, world) {
@@ -569,13 +720,24 @@ impl<H: Host> Stage<H> {
     /// go past the frames that may sample them.
     fn free_textures(&mut self, k: usize) {
         let serial = self.serial;
-        let freed = match self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+        let freed = match self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        {
             Some(rec) => rec.sync.take_freed_textures(),
             None => return,
         };
         for (id, slot) in freed {
             self.set_world_textures(k, &[], [slot, u32::MAX]);
-            if let Some((_, tex)) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()).and_then(|r| r.textures.remove(&id)) {
+            if let Some((_, tex)) = self
+                .spatial
+                .worlds
+                .get_mut(k)
+                .and_then(|w| w.records.as_mut())
+                .and_then(|r| r.textures.remove(&id))
+            {
                 self.spatial.retired.push((serial, Box::new(tex)));
             }
         }
@@ -584,28 +746,50 @@ impl<H: Host> Stage<H> {
     /// Texture `id` landed: named by the lowest free texture slot of world `k` and sampled by every
     /// material that names it, if one still does (gated, `material-texture`).
     fn land_texture(&mut self, k: usize, id: &str, tex: Arc<crate::gpu::ImageTexture>) {
-        let waits = self.spatial.worlds.get(k).and_then(|w| w.records.as_ref()).is_some_and(|r| r.sync.waits_for_texture(id));
-        if !waits || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MATERIAL_TEXTURE) {
+        let waits = self
+            .spatial
+            .worlds
+            .get(k)
+            .and_then(|w| w.records.as_ref())
+            .is_some_and(|r| r.sync.waits_for_texture(id));
+        if !waits
+            || !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MATERIAL_TEXTURE)
+        {
             return;
         }
-        let free = self.spatial.worlds.get(k).and_then(|w| (0..w.textures.len() as u32).find(|&s| w.textures[s as usize] == ash::vk::ImageView::null()));
+        let free = self.spatial.worlds.get(k).and_then(|w| {
+            (0..w.textures.len() as u32)
+                .find(|&s| w.textures[s as usize] == ash::vk::ImageView::null())
+        });
         let Some(slot) = free else {
             const WHY: &str = "Texture unavailable: every texture slot of this workspace is taken. Using plain material.";
-            if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+            if let Some(rec) = self
+                .spatial
+                .worlds
+                .get_mut(k)
+                .and_then(|w| w.records.as_mut())
+            {
                 rec.sync.texture_failed(id, WHY);
             }
-            self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed { id: id.into(), why: WHY.into() });
+            self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed {
+                id: id.into(),
+                why: WHY.into(),
+            });
             return;
         };
         self.set_world_textures(k, &[(slot, tex.view())], [u32::MAX; 2]);
-        let Some(WorldScene { world, records: Some(rec), .. }) = self.spatial.worlds.get_mut(k) else {
+        let Some(WorldScene {
+            world,
+            records: Some(rec),
+            ..
+        }) = self.spatial.worlds.get_mut(k)
+        else {
             return;
         };
         if rec.sync.texture_ready(id, slot, world) {
             rec.textures.insert(id.to_string(), (slot, tex));
             self.damage_world(k);
         } else {
-            // No material names it any more: the slot names nothing again.
             self.set_world_textures(k, &[], [slot, u32::MAX]);
             self.spatial.retired.push((self.serial, Box::new(tex)));
         }
@@ -624,7 +808,12 @@ impl<H: Host> Stage<H> {
     /// validation) before first real-GPU use. No shader, pass or pipeline is new: the mesh goes
     /// through `Meshes::add` and the staged uploads like a model's, and the one it replaces
     /// leaves the arena by the frame serial like a removed model's.
-    pub fn set_effect_mesh(&mut self, workspace: u8, placement: Pid, mesh: Option<&lince_world::effect::mesh::Geometry>) -> bool {
+    pub fn set_effect_mesh(
+        &mut self,
+        workspace: u8,
+        placement: Pid,
+        mesh: Option<&lince_world::effect::mesh::Geometry>,
+    ) -> bool {
         if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_EFFECT) {
             return false;
         }
@@ -642,17 +831,22 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return false;
         };
-        let WorldScene { world, meshes, records, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return false;
         };
-        // Nothing to give back: no mesh was set for this placement.
         if data.is_none() && !rec.sync.has_slab_mesh(placement) {
             return true;
         }
-        let synced = rec.sync.set_slab_mesh(placement, data.as_ref(), world, meshes, serial);
+        let synced = rec
+            .sync
+            .set_slab_mesh(placement, data.as_ref(), world, meshes, serial);
         rec.note(synced);
-        // A body that moves is drawn again by the GPU from its recipe (DR-117; gated).
         self.set_body_motion(k, placement, mesh.and_then(|g| g.motion.clone()));
         self.damage_world(k);
         true
@@ -661,7 +855,10 @@ impl<H: Host> Stage<H> {
     /// Whether `placement`'s card has a mesh effect's geometry for a body in the World of
     /// `workspace` ([`Stage::set_effect_mesh`]): a World installed again has none.
     pub fn has_effect_mesh(&self, workspace: u8, placement: Pid) -> bool {
-        self.records_world(workspace).and_then(|k| self.spatial.worlds.get(k)).and_then(|w| w.records.as_ref()).is_some_and(|rec| rec.sync.has_slab_mesh(placement))
+        self.records_world(workspace)
+            .and_then(|k| self.spatial.worlds.get(k))
+            .and_then(|w| w.records.as_ref())
+            .is_some_and(|rec| rec.sync.has_slab_mesh(placement))
     }
 
     /// The Stage workspace of `item`'s placement, while the item has a row.
@@ -688,14 +885,27 @@ impl<H: Host> Stage<H> {
     /// What world `world` holds.
     pub fn world_probe(&self, world: usize) -> Option<WorldProbe> {
         let scene = self.spatial.worlds.get(world)?;
-        let count = |f: &dyn Fn(ObjectKind) -> bool| scene.world.objects().filter(|(_, o)| f(o.kind) && !o.hidden).count();
+        let count = |f: &dyn Fn(ObjectKind) -> bool| {
+            scene
+                .world
+                .objects()
+                .filter(|(_, o)| f(o.kind) && !o.hidden)
+                .count()
+        };
         let c = scene.colliders.as_deref();
         Some(WorldProbe {
             slabs: count(&|k| k == ObjectKind::Slab),
             models: count(&|k| k == ObjectKind::Model),
             tiles: count(&|k| matches!(k, ObjectKind::Terrain { .. })),
             splat_frames: count(&|k| k == ObjectKind::Splats),
-            lights: scene.world.lights().iter().flatten().filter(|l| l.enabled).map(|l| [l.pos.x, l.pos.y, l.pos.z]).collect(),
+            lights: scene
+                .world
+                .lights()
+                .iter()
+                .flatten()
+                .filter(|l| l.enabled)
+                .map(|l| [l.pos.x, l.pos.y, l.pos.z])
+                .collect(),
             materials: scene.world.material_slots(),
             ambient: scene.world.ambient,
             colliders_version: c.map_or(0, |c| c.version),
@@ -721,10 +931,25 @@ impl<H: Host> Stage<H> {
             tiles_restaled: scene.records.as_ref().map_or(0, |r| r.tiles_restaled),
             tiles_built: scene.records.as_ref().map_or(0, |r| r.tiles_built),
             physics_tiles: scene.records.as_ref().map_or(0, |r| r.physics.len()),
-            physics_stale: scene.records.as_ref().map_or(0, |r| r.physics.iter().filter(|(k, (v, _))| !r.terrain.accepts(**k, *v)).count()),
+            physics_stale: scene.records.as_ref().map_or(0, |r| {
+                r.physics
+                    .iter()
+                    .filter(|(k, (v, _))| !r.terrain.accepts(**k, *v))
+                    .count()
+            }),
             statics: scene.statics.first().map_or(0, |(_, s)| s.len()),
-            statics_version: scene.statics.first().and_then(|(_, s)| s.version).unwrap_or(0),
-            flat_layers: self.spatial.flat.iter().filter(|f| f.world == world).map(|f| (f.view, f.cloud, f.row())).collect(),
+            statics_version: scene
+                .statics
+                .first()
+                .and_then(|(_, s)| s.version)
+                .unwrap_or(0),
+            flat_layers: self
+                .spatial
+                .flat
+                .iter()
+                .filter(|f| f.world == world)
+                .map(|f| (f.view, f.cloud, f.row()))
+                .collect(),
             shadow_layers: scene.gpu.as_ref().map_or(0, |b| b.shadow_layers()),
             shadow_redraws: scene.shadow_redraws,
         })
@@ -732,7 +957,11 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn on_world_ctl(&mut self, c: WorldCtl) {
         match c {
-            WorldCtl::Install { workspace, records, reply } => {
+            WorldCtl::Install {
+                workspace,
+                records,
+                reply,
+            } => {
                 let k = self.world_install(workspace, *records);
                 if let Some(r) = reply {
                     let _ = r.send(k);
@@ -756,9 +985,20 @@ impl<H: Host> Stage<H> {
                 let _ = reply.send(self.spatial_camera(view));
             }
             WorldCtl::Terms { view, reply } => {
-                let _ = reply.send(self.spatial.view(view).map(|s| s.governor.terms.clone()).unwrap_or_default());
+                let _ = reply.send(
+                    self.spatial
+                        .view(view)
+                        .map(|s| s.governor.terms.clone())
+                        .unwrap_or_default(),
+                );
             }
-            WorldCtl::ShowEffect { view, item, source, cadence, reply } => {
+            WorldCtl::ShowEffect {
+                view,
+                item,
+                source,
+                cadence,
+                reply,
+            } => {
                 let stats = self.show_effect(view, item, &source, cadence, None);
                 if let Some(r) = reply {
                     let _ = r.send(stats);
@@ -773,26 +1013,44 @@ impl<H: Host> Stage<H> {
             WorldCtl::Effects { reply } => {
                 let _ = reply.send(self.effects_probe());
             }
-            WorldCtl::Readback { item, source, steps, size, reply } => {
-                let pixels = if self.show_effect_readback(item, &source, steps, size, true, None) { self.effect_readback(item) } else { None };
+            WorldCtl::Readback {
+                item,
+                source,
+                steps,
+                size,
+                reply,
+            } => {
+                let pixels = if self.show_effect_readback(item, &source, steps, size, true, None) {
+                    self.effect_readback(item)
+                } else {
+                    None
+                };
                 let _ = reply.send(pixels);
             }
         }
     }
 
-    // ── keeping a records world in step ──
-
     /// Once per spatial frame of a view showing world `k` (before its cull): the rows followed,
     /// the slabs, the terrain's tiles for camera `cam`, the colliders.
     pub(super) fn records_frame(&mut self, k: usize, cam: &Camera, now: Ns) {
-        if self.spatial.worlds.get(k).is_none_or(|w| w.records.is_none()) {
+        if self
+            .spatial
+            .worlds
+            .get(k)
+            .is_none_or(|w| w.records.is_none())
+        {
             return;
         }
         let t0 = now_ns();
         self.follow_rows(k);
         self.terrain_frame(k, cam, now);
         self.refresh_colliders(k);
-        if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+        if let Some(rec) = self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        {
             rec.frame_ns = now_ns().saturating_sub(t0);
             rec.frame_ns_max = rec.frame_ns_max.max(rec.frame_ns);
         }
@@ -800,7 +1058,10 @@ impl<H: Host> Stage<H> {
 
     /// The world built from `workspace`'s records, if any.
     pub(super) fn records_world(&self, workspace: u8) -> Option<usize> {
-        self.spatial.worlds.iter().position(|w| w.records.as_ref().is_some_and(|r| r.workspace == workspace))
+        self.spatial
+            .worlds
+            .iter()
+            .position(|w| w.records.as_ref().is_some_and(|r| r.workspace == workspace))
     }
 
     /// The World of spatial workspace `workspace` and the slot of its material `material` (the
@@ -811,8 +1072,16 @@ impl<H: Host> Stage<H> {
     /// again after every change of the workspace's records.
     pub fn world_material(&self, workspace: u8, material: Pid) -> Option<(usize, u16)> {
         let k = self.records_world(workspace)?;
-        self.shell.workspaces.get(workspace as usize)?.spatial.filter(|entry| entry.world == k)?;
-        let slot = self.spatial.worlds[k].records.as_ref()?.sync.material_slot(material)?;
+        self.shell
+            .workspaces
+            .get(workspace as usize)?
+            .spatial
+            .filter(|entry| entry.world == k)?;
+        let slot = self.spatial.worlds[k]
+            .records
+            .as_ref()?
+            .sync
+            .material_slot(material)?;
         Some((k, slot))
     }
 
@@ -864,7 +1133,13 @@ impl<H: Host> Stage<H> {
 
     /// Every output showing world `k` composes again.
     pub(super) fn damage_world(&mut self, k: usize) {
-        let views: Vec<u32> = self.spatial.views.iter().filter(|s| s.world == k).map(|s| s.view).collect();
+        let views: Vec<u32> = self
+            .spatial
+            .views
+            .iter()
+            .filter(|s| s.world == k)
+            .map(|s| s.view)
+            .collect();
         for v in views {
             if let Some(o) = self.shell.views.get(v as usize).map(|v| v.output as usize) {
                 self.outputs[o].damage.add_full();
@@ -877,13 +1152,30 @@ impl<H: Host> Stage<H> {
     /// row: one pass over the workspace's rows, an unchanged row a compare.
     fn follow_rows(&mut self, k: usize) {
         let serial = self.serial;
-        let Some(workspace) = self.spatial.worlds.get(k).and_then(|w| w.records.as_ref()).map(|r| r.workspace) else {
+        let Some(workspace) = self
+            .spatial
+            .worlds
+            .get(k)
+            .and_then(|w| w.records.as_ref())
+            .map(|r| r.workspace)
+        else {
             return;
         };
-        // Record placements not found yet: looked up again whenever the placement table grew.
-        let missing = self.spatial.worlds[k].records.as_ref().is_some_and(|r| r.sync.placements().any(|p| !r.rows.contains_key(&p)) && r.rows_scanned != self.shell.placements.len());
+        let missing = self.spatial.worlds[k].records.as_ref().is_some_and(|r| {
+            r.sync.placements().any(|p| !r.rows.contains_key(&p))
+                && r.rows_scanned != self.shell.placements.len()
+        });
         if missing {
-            let pids: Vec<Pid> = self.spatial.worlds[k].records.as_ref().map(|r| r.sync.placements().filter(|p| !r.rows.contains_key(p)).collect()).unwrap_or_default();
+            let pids: Vec<Pid> = self.spatial.worlds[k]
+                .records
+                .as_ref()
+                .map(|r| {
+                    r.sync
+                        .placements()
+                        .filter(|p| !r.rows.contains_key(p))
+                        .collect()
+                })
+                .unwrap_or_default();
             let found = self.rows_of_pids(workspace, pids.into_iter());
             let n = self.shell.placements.len();
             if let Some(rec) = self.spatial.worlds[k].records.as_mut() {
@@ -895,20 +1187,22 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
-        let WorldScene { world, meshes, records, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return;
         };
         let pl = &shell.placements;
-        // The rows that carry records: moved with them; a row given to another placement is
-        // looked up again.
         let mut gone = Vec::new();
         let rows: Vec<(Pid, Row)> = rec.rows.iter().map(|(p, r)| (*p, *r)).collect();
         for (pid, r) in rows {
             if rec.seen.len() <= r as usize {
                 rec.seen.resize(r as usize + 1, RowSeen::default());
             }
-            // Its record cleared: the row is a card's again (its slab, if it has depth).
             if rec.sync.placed(pid).is_none() {
                 rec.seen[r as usize].record = false;
                 rec.rows.remove(&pid);
@@ -929,7 +1223,6 @@ impl<H: Host> Stage<H> {
             rec.rows.remove(&pid);
             rec.rows_scanned = u32::MAX;
         }
-        // The cards' slabs.
         let Some(ws) = shell.workspaces.get(workspace as usize) else {
             return;
         };
@@ -947,15 +1240,32 @@ impl<H: Host> Stage<H> {
             }
             let (pose, half, colour) = (pl.resolved[i], pl.half_ext[i], pl.summary_colour[i]);
             let wants = half[2] > 0.0 && pl.flags[i] & pl_flags::HIDDEN == 0;
-            if seen.made == wants && seen.pose == pose && seen.half == half && seen.colour == colour {
+            if seen.made == wants && seen.pose == pose && seen.half == half && seen.colour == colour
+            {
                 rec.seen[i].pass = pass;
                 continue;
             }
-            let s = if wants { rec.sync.slab(r, saved.pid(r), slab_face(&pose, half, colour), world, meshes) } else { rec.sync.remove_slab(r, world, serial) };
+            let s = if wants {
+                rec.sync.slab(
+                    r,
+                    saved.pid(r),
+                    slab_face(&pose, half, colour),
+                    world,
+                    meshes,
+                )
+            } else {
+                rec.sync.remove_slab(r, world, serial)
+            };
             rec.note(s);
-            rec.seen[i] = RowSeen { pass, record: false, made: wants, pose, half, colour };
+            rec.seen[i] = RowSeen {
+                pass,
+                record: false,
+                made: wants,
+                pose,
+                half,
+                colour,
+            };
         }
-        // Rows that left the workspace take their slabs with them.
         for i in 0..rec.seen.len() {
             if rec.seen[i].made && rec.seen[i].pass != pass {
                 let s = rec.sync.remove_slab(i as u32, world, serial);
@@ -974,22 +1284,31 @@ impl<H: Host> Stage<H> {
             let Some(scene) = self.spatial.worlds.get_mut(k) else {
                 return;
             };
-            let WorldScene { world, meshes, records, .. } = scene;
+            let WorldScene {
+                world,
+                meshes,
+                records,
+                ..
+            } = scene;
             let Some(rec) = records.as_mut() else {
                 return;
             };
             if rec.terrain_due {
-                // Only the tiles the change reaches are rebuilt; they stay drawn meanwhile (W-69).
-                let stale = rec.terrain.set_field(rec.sync.field(), world, meshes, serial);
+                let stale = rec
+                    .terrain
+                    .set_field(rec.sync.field(), world, meshes, serial);
                 rec.tiles_restaled += stale as u64;
                 rec.field = Arc::new(rec.terrain.field.clone());
-                // Jobs under way for tiles the change reached read the old field: theirs are
-                // refused when they land, and the tiles asked for again.
-                let FromRecords { building, terrain, physics, physics_building, .. } = &mut **rec;
+                let FromRecords {
+                    building,
+                    terrain,
+                    physics,
+                    physics_building,
+                    ..
+                } = &mut **rec;
                 building.retain(|key, version| terrain.accepts(*key, *version));
-                // Physics' tiles: those no effect reaches go at once; reached ones are rebuilt
-                // (their old heights stand meanwhile).
-                let candidates: HashSet<(i32, i32)> = terrain.candidates().iter().copied().collect();
+                let candidates: HashSet<(i32, i32)> =
+                    terrain.candidates().iter().copied().collect();
                 physics.retain(|key, _| candidates.contains(key));
                 physics_building.retain(|key, version| terrain.accepts(*key, *version));
                 rec.physics_due = true;
@@ -1004,7 +1323,12 @@ impl<H: Host> Stage<H> {
                     }
                     if !rec.building.contains_key(&key) {
                         rec.building.insert(key, rec.terrain.version);
-                        jobs.push(WorkerJob::Tile { world: k, key, version: rec.terrain.version, field: rec.field.clone() });
+                        jobs.push(WorkerJob::Tile {
+                            world: k,
+                            key,
+                            version: rec.terrain.version,
+                            field: rec.field.clone(),
+                        });
                     }
                 }
             }
@@ -1032,7 +1356,12 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
-        let WorldScene { world, meshes, records, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return;
         };
@@ -1040,7 +1369,10 @@ impl<H: Host> Stage<H> {
             rec.building.remove(&key);
         }
         let now_s = now.saturating_sub(rec.epoch) as f64 * 1e-9;
-        if !rec.terrain.replace(tile, version, world, meshes, now_s, serial) {
+        if !rec
+            .terrain
+            .replace(tile, version, world, meshes, now_s, serial)
+        {
             return;
         }
         rec.tiles_built += 1;
@@ -1052,8 +1384,18 @@ impl<H: Host> Stage<H> {
     /// Physics' heights built on the worker (DW-16): each enters world `k`'s physics tiles if no
     /// change of the field has reached it since its job started and an effect still reaches it;
     /// Dynamics gets them with the next colliders' version.
-    pub(super) fn heights_landed(&mut self, k: usize, version: u64, tiles: crate::scene::statics::GivenTiles) {
-        let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) else {
+    pub(super) fn heights_landed(
+        &mut self,
+        k: usize,
+        version: u64,
+        tiles: crate::scene::statics::GivenTiles,
+    ) {
+        let Some(rec) = self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        else {
             return;
         };
         let mut changed = false;
@@ -1062,21 +1404,29 @@ impl<H: Host> Stage<H> {
                 rec.physics_building.remove(&key);
             }
             let newer = rec.physics.get(&key).is_none_or(|(v, _)| *v < version);
-            if newer && rec.terrain.accepts(key, version) && rec.terrain.candidates().contains(&key) {
+            if newer && rec.terrain.accepts(key, version) && rec.terrain.candidates().contains(&key)
+            {
                 rec.physics.insert(key, (version, heights));
                 changed = true;
             } else {
-                // Refused: a pass looks again.
                 rec.physics_due = true;
             }
         }
-        // The next batch at once, and Dynamics brought to these now: no frame needed, so ground
-        // never waits for an unrelated change.
-        let near = self.spatial.views.iter().find(|v| v.world == k).map_or(DVec3::ZERO, |v| v.camera.pos);
-        let next = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()).and_then(|rec| {
-            rec.colliders_due |= changed;
-            rec.physics_job(k, near)
-        });
+        let near = self
+            .spatial
+            .views
+            .iter()
+            .find(|v| v.world == k)
+            .map_or(DVec3::ZERO, |v| v.camera.pos);
+        let next = self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+            .and_then(|rec| {
+                rec.colliders_due |= changed;
+                rec.physics_job(k, near)
+            });
         if let Some(job) = next {
             self.ensure_splat_worker();
             if let Some(tx) = self.spatial.worker.as_ref().and_then(|w| w.tx.as_ref()) {
@@ -1094,7 +1444,13 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
-        let WorldScene { world, meshes, records, colliders, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            colliders,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return;
         };
@@ -1104,12 +1460,21 @@ impl<H: Host> Stage<H> {
         let t0 = now_ns();
         rec.colliders_due = false;
         rec.colliders_version += 1;
-        *colliders = Some(Arc::new(rec.sync.colliders(world, meshes, rec.colliders_version)));
+        *colliders = Some(Arc::new(rec.sync.colliders(
+            world,
+            meshes,
+            rec.colliders_version,
+        )));
         let t1 = now_ns();
         rec.colliders_ns_max = rec.colliders_ns_max.max(t1.saturating_sub(t0));
         self.sync_statics(k);
         let t2 = now_ns();
-        if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+        if let Some(rec) = self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        {
             rec.statics_ns_max = rec.statics_ns_max.max(t2.saturating_sub(t1));
         }
     }
@@ -1117,7 +1482,12 @@ impl<H: Host> Stage<H> {
     /// Notes how long a landing took on the Stage thread (measurements).
     fn landed_in(&mut self, k: usize, t0: Ns) {
         let ns = now_ns().saturating_sub(t0);
-        if let Some(rec) = self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+        if let Some(rec) = self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        {
             rec.landing_ns_max = rec.landing_ns_max.max(ns);
         }
     }
@@ -1125,7 +1495,12 @@ impl<H: Host> Stage<H> {
     /// The imports world `k`'s records asked for: landed at once from the shared assets, or sent
     /// to the imports worker (once per asset id).
     fn request_imports(&mut self, k: usize) {
-        let wanted = match self.spatial.worlds.get_mut(k).and_then(|w| w.records.as_mut()) {
+        let wanted = match self
+            .spatial
+            .worlds
+            .get_mut(k)
+            .and_then(|w| w.records.as_mut())
+        {
             Some(rec) => rec.sync.take_wanted(),
             None => return,
         };
@@ -1149,8 +1524,15 @@ impl<H: Host> Stage<H> {
                         if assets.worker.is_none() {
                             let (job_tx, job_rx) = mpsc::channel::<AssetWanted>();
                             let (done_tx, done_rx) = mailbox::<ImportDone>(16, Some(wake));
-                            if let Ok(join) = std::thread::Builder::new().name("imports".into()).spawn(move || import_worker(gpu, job_rx, done_tx)) {
-                                assets.worker = Some(ImportWorker { tx: Some(job_tx), rx: done_rx, join: Some(join) });
+                            if let Ok(join) = std::thread::Builder::new()
+                                .name("imports".into())
+                                .spawn(move || import_worker(gpu, job_rx, done_tx))
+                            {
+                                assets.worker = Some(ImportWorker {
+                                    tx: Some(job_tx),
+                                    rx: done_rx,
+                                    join: Some(join),
+                                });
                             }
                         }
                         if let Some(tx) = assets.worker.as_ref().and_then(|wk| wk.tx.as_ref()) {
@@ -1167,7 +1549,12 @@ impl<H: Host> Stage<H> {
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
-        let WorldScene { world, meshes, records, .. } = scene;
+        let WorldScene {
+            world,
+            meshes,
+            records,
+            ..
+        } = scene;
         let Some(rec) = records.as_mut() else {
             return;
         };
@@ -1184,24 +1571,38 @@ impl<H: Host> Stage<H> {
 
     fn land_cloud(&mut self, k: usize, id: &str, cloud: Arc<SplatCloud>) {
         let frames = match self.spatial.worlds.get_mut(k) {
-            Some(WorldScene { world, meshes, records: Some(rec), .. }) if rec.sync.waits_for(id) => rec.sync.cloud_frame(id, world, meshes),
+            Some(WorldScene {
+                world,
+                meshes,
+                records: Some(rec),
+                ..
+            }) if rec.sync.waits_for(id) => rec.sync.cloud_frame(id, world, meshes),
             _ => return,
         };
         for (_, object) in frames {
             self.add_splats_shared(k, cloud.clone(), object);
         }
         self.damage_world(k);
-        // The workspace's flat views show the cloud too (C9.5, DW-23): they compose to take it.
         self.damage_flat_views_of(k);
     }
 
     /// Damages the flat views that show world `k`'s workspace (records Worlds only), so that their
     /// next compose takes a cloud that landed or left (DW-23).
     pub(super) fn damage_flat_views_of(&mut self, k: usize) {
-        let Some(ws) = self.spatial.worlds.get(k).and_then(|w| w.records.as_ref()).map(|r| r.workspace) else {
+        let Some(ws) = self
+            .spatial
+            .worlds
+            .get(k)
+            .and_then(|w| w.records.as_ref())
+            .map(|r| r.workspace)
+        else {
             return;
         };
-        let views: Vec<u32> = self.shell.workspaces.get(ws as usize).map_or(Vec::new(), |w| w.shown_by.clone());
+        let views: Vec<u32> = self
+            .shell
+            .workspaces
+            .get(ws as usize)
+            .map_or(Vec::new(), |w| w.shown_by.clone());
         for v in views {
             if self.spatial.view(v).is_some() {
                 continue;
@@ -1249,7 +1650,6 @@ impl<H: Host> Stage<H> {
                     for k in worlds {
                         self.land_texture(k, &d.id, t.clone());
                     }
-                    // Landed where no material names it any more: its image goes now.
                     self.spatial.assets.release_unused();
                 }
                 Err(e) => {
@@ -1257,7 +1657,6 @@ impl<H: Host> Stage<H> {
                     let mut texture = false;
                     for w in self.spatial.worlds.iter_mut() {
                         if let Some(rec) = w.records.as_mut() {
-                            // A texture's failure is shown by Item controls; its colour stands in.
                             if rec.sync.waits_for_texture(&d.id) {
                                 rec.sync.texture_failed(&d.id, &e);
                                 texture = true;
@@ -1266,8 +1665,14 @@ impl<H: Host> Stage<H> {
                         }
                     }
                     if texture {
-                        let why = format!("Texture unavailable: {}. Using plain material.", e.trim_end_matches('.'));
-                        self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed { id: d.id.as_str().into(), why: why.into() });
+                        let why = format!(
+                            "Texture unavailable: {}. Using plain material.",
+                            e.trim_end_matches('.')
+                        );
+                        self.links.ui_tx.send(lince_wire::UiEvent::TextureFailed {
+                            id: d.id.as_str().into(),
+                            why: why.into(),
+                        });
                     }
                 }
             }
@@ -1294,7 +1699,9 @@ mod tests {
     fn a_texture_is_decoded_at_most_1024_px_and_other_files_are_refused() {
         let dir = scratch("texture");
         let png = dir.join("source.png");
-        image::RgbaImage::from_pixel(2048, 512, image::Rgba([120, 180, 220, 255])).save(&png).expect("a PNG");
+        image::RgbaImage::from_pixel(2048, 512, image::Rgba([120, 180, 220, 255]))
+            .save(&png)
+            .expect("a PNG");
         let (pixels, w, h) = decode_texture(&png).expect("decoded");
         assert_eq!((w, h), (1024, 256));
         assert_eq!(&pixels[..4], &[120, 180, 220, 255]);
@@ -1303,7 +1710,9 @@ mod tests {
         assert!(decode_texture(&png).is_err());
         assert!(decode_texture(&dir).is_err(), "a folder");
         let big = dir.join("big.png");
-        std::fs::File::create(&big).and_then(|f| f.set_len(TEXTURE_FILE_BYTES + 1)).expect("a large file");
+        std::fs::File::create(&big)
+            .and_then(|f| f.set_len(TEXTURE_FILE_BYTES + 1))
+            .expect("a large file");
         assert!(decode_texture(&big).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

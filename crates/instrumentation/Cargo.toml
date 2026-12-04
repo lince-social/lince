@@ -7,5 +7,8 @@ repository.workspace = true
 homepage.workspace = true
 description = "Shared in-process observation of Lince timings and counters."
 
+[features]
+measure = []
+
 [lints]
 workspace = true

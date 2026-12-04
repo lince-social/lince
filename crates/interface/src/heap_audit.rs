@@ -35,7 +35,10 @@ pub fn scope<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
 }
 
 #[cfg(feature = "heap-audit")]
-#[allow(unsafe_code, reason = "a global allocator: the audit's header around the system allocator's blocks")]
+#[allow(
+    unsafe_code,
+    reason = "a global allocator: the audit's header around the system allocator's blocks"
+)]
 mod counting {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
@@ -50,7 +53,8 @@ mod counting {
     const HEADER: usize = 16;
 
     /// The 16 bytes of each slot's name (a thread's name is at most 15 bytes), 0 for a free slot.
-    static NAMES: [[AtomicU64; 2]; SLOTS] = [const { [AtomicU64::new(0), AtomicU64::new(0)] }; SLOTS];
+    static NAMES: [[AtomicU64; 2]; SLOTS] =
+        [const { [AtomicU64::new(0), AtomicU64::new(0)] }; SLOTS];
     /// Slots taken so far.
     static TAKEN: AtomicUsize = AtomicUsize::new(0);
     static LIVE: [AtomicI64; SLOTS] = [const { AtomicI64::new(0) }; SLOTS];
@@ -110,15 +114,20 @@ mod counting {
         }
         let p = loop {
             let taken = PAIRS_TAKEN.load(Ordering::Acquire).min(PAIRS);
-            if let Some(i) = PAIR_KEY.iter().take(taken).position(|k| k.load(Ordering::Acquire) == key) {
+            if let Some(i) = PAIR_KEY
+                .iter()
+                .take(taken)
+                .position(|k| k.load(Ordering::Acquire) == key)
+            {
                 break i as u16;
             }
             if taken >= PAIRS {
                 break NO_PAIR;
             }
-            // Take the next entry, then write its key. Two threads racing for the same new pair
-            // may each take one; the report adds entries of the same key.
-            if PAIRS_TAKEN.compare_exchange(taken, taken + 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            if PAIRS_TAKEN
+                .compare_exchange(taken, taken + 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
                 PAIR_KEY[taken].store(key, Ordering::Release);
                 break taken as u16;
             }
@@ -135,23 +144,29 @@ mod counting {
 
     /// The slot of a name: found, or taken (slots are never given back).
     fn slot_of(name: [u8; 16]) -> u8 {
-        let words = [u64::from_ne_bytes(name[..8].try_into().unwrap_or_default()), u64::from_ne_bytes(name[8..].try_into().unwrap_or_default())];
+        let words = [
+            u64::from_ne_bytes(name[..8].try_into().unwrap_or_default()),
+            u64::from_ne_bytes(name[8..].try_into().unwrap_or_default()),
+        ];
         if words == [0, 0] {
             return OTHER;
         }
         loop {
             let taken = TAKEN.load(Ordering::Acquire);
             for (i, n) in NAMES.iter().enumerate().take(taken.min(OTHER as usize)) {
-                if n[0].load(Ordering::Acquire) == words[0] && n[1].load(Ordering::Acquire) == words[1] {
+                if n[0].load(Ordering::Acquire) == words[0]
+                    && n[1].load(Ordering::Acquire) == words[1]
+                {
                     return i as u8;
                 }
             }
             if taken >= OTHER as usize {
                 return OTHER;
             }
-            // Take the next slot: write its name first, then publish it. Two threads racing for
-            // the same new name may each take one; the report adds slots of the same name.
-            if TAKEN.compare_exchange(taken, taken + 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            if TAKEN
+                .compare_exchange(taken, taken + 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
                 NAMES[taken][0].store(words[0], Ordering::Release);
                 NAMES[taken][1].store(words[1], Ordering::Release);
                 return taken as u8;
@@ -176,7 +191,9 @@ mod counting {
                 return v;
             }
             s.set(OTHER);
-            let name = rustix::thread::name().map(|c| name16(&c.to_string_lossy())).unwrap_or([0; 16]);
+            let name = rustix::thread::name()
+                .map(|c| name16(&c.to_string_lossy()))
+                .unwrap_or([0; 16]);
             let slot = slot_of(name);
             s.set(slot);
             slot
@@ -207,7 +224,8 @@ mod counting {
     unsafe impl GlobalAlloc for Counting {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             let h = header(layout.align());
-            let Ok(outer) = Layout::from_size_align(layout.size() + h, layout.align().max(HEADER)) else {
+            let Ok(outer) = Layout::from_size_align(layout.size() + h, layout.align().max(HEADER))
+            else {
                 return std::ptr::null_mut();
             };
             // SAFETY: `outer` has a non-zero size.
@@ -232,7 +250,8 @@ mod counting {
 
         unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
             let h = header(layout.align());
-            let Ok(outer) = Layout::from_size_align(layout.size() + h, layout.align().max(HEADER)) else {
+            let Ok(outer) = Layout::from_size_align(layout.size() + h, layout.align().max(HEADER))
+            else {
                 return std::ptr::null_mut();
             };
             // SAFETY: `outer` has a non-zero size.
@@ -263,7 +282,10 @@ mod counting {
                 LIVE[slot].fetch_sub(layout.size() as i64, Ordering::Relaxed);
                 BLOCKS[slot].fetch_sub(1, Ordering::Relaxed);
                 pair_add(pair, -(layout.size() as i64));
-                let outer = Layout::from_size_align_unchecked(layout.size() + h, layout.align().max(HEADER));
+                let outer = Layout::from_size_align_unchecked(
+                    layout.size() + h,
+                    layout.align().max(HEADER),
+                );
                 System.dealloc(ptr.sub(h), outer);
             }
         }
@@ -276,7 +298,10 @@ mod counting {
             unsafe {
                 let slot = ptr.sub(1).read() as usize % SLOTS;
                 let old_pair = u16::from_ne_bytes(ptr.sub(3).cast::<[u8; 2]>().read());
-                let outer = Layout::from_size_align_unchecked(layout.size() + h, layout.align().max(HEADER));
+                let outer = Layout::from_size_align_unchecked(
+                    layout.size() + h,
+                    layout.align().max(HEADER),
+                );
                 let raw = System.realloc(ptr.sub(h), outer, new_size + h);
                 if raw.is_null() {
                     return raw;
@@ -300,11 +325,15 @@ mod counting {
         if i == OTHER as usize {
             return "(other)".to_string();
         }
-        let words = [NAMES[i][0].load(Ordering::Acquire), NAMES[i][1].load(Ordering::Acquire)];
+        let words = [
+            NAMES[i][0].load(Ordering::Acquire),
+            NAMES[i][1].load(Ordering::Acquire),
+        ];
         let mut bytes = [0u8; 16];
         bytes[..8].copy_from_slice(&words[0].to_ne_bytes());
         bytes[8..].copy_from_slice(&words[1].to_ne_bytes());
-        String::from_utf8_lossy(&bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(16)]).into_owned()
+        String::from_utf8_lossy(&bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(16)])
+            .into_owned()
     }
 
     /// A heap as the report names it: `main`, `mapped`, or its start in hex (as the audit's
@@ -321,7 +350,10 @@ mod counting {
         let taken = TAKEN.load(Ordering::Acquire).min(OTHER as usize);
         let mut by: Vec<(String, i64, i64)> = Vec::new();
         let mut add = |name: String, i: usize| {
-            let (live, blocks) = (LIVE[i].load(Ordering::Relaxed), BLOCKS[i].load(Ordering::Relaxed));
+            let (live, blocks) = (
+                LIVE[i].load(Ordering::Relaxed),
+                BLOCKS[i].load(Ordering::Relaxed),
+            );
             match by.iter_mut().find(|(n, ..)| *n == name) {
                 Some(row) => {
                     row.1 += live;
@@ -336,7 +368,6 @@ mod counting {
         add(slot_name(OTHER as usize), OTHER as usize);
         by.sort_by_key(|(_, live, _)| std::cmp::Reverse(*live));
         let blocks: i64 = by.iter().map(|r| r.2).sum();
-        // Each heap's pairs in the order first seen, entries of the same key added.
         let mut pairs: Vec<(u64, i64)> = Vec::new();
         for i in 0..PAIRS_TAKEN.load(Ordering::Acquire).min(PAIRS) {
             let key = PAIR_KEY[i].load(Ordering::Acquire);
@@ -366,7 +397,11 @@ mod counting {
     mod tests {
         #[test]
         fn counts_by_thread_and_scope() {
-            let before = |name: &str| super::report()["by_thread_kib"][name]["live_kib"].as_i64().unwrap_or(0);
+            let before = |name: &str| {
+                super::report()["by_thread_kib"][name]["live_kib"]
+                    .as_i64()
+                    .unwrap_or(0)
+            };
             let t = std::thread::Builder::new()
                 .name("audit-test".into())
                 .spawn(|| {
@@ -376,13 +411,32 @@ mod counting {
                 })
                 .expect("thread");
             let (v, w) = t.join().expect("joined");
-            assert!(before("audit-test") >= 4 * 1024, "the thread's 4 MiB counted against it");
-            assert!(before("audit-scope") >= 2 * 1024, "the scope's 2 MiB counted against the scope");
-            // The thread's pairs hold its bytes, in whichever heaps glibc put them.
-            let in_pairs = |name: &str| -> i64 { super::report()["heaps"].as_array().into_iter().flatten().filter(|p| p["thread"] == name).map(|p| p["live_bytes"].as_i64().unwrap_or(0)).sum() };
-            assert!(in_pairs("audit-test") >= 4 << 20, "the thread's 4 MiB in its pairs");
+            assert!(
+                before("audit-test") >= 4 * 1024,
+                "the thread's 4 MiB counted against it"
+            );
+            assert!(
+                before("audit-scope") >= 2 * 1024,
+                "the scope's 2 MiB counted against the scope"
+            );
+            let in_pairs = |name: &str| -> i64 {
+                super::report()["heaps"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|p| p["thread"] == name)
+                    .map(|p| p["live_bytes"].as_i64().unwrap_or(0))
+                    .sum()
+            };
+            assert!(
+                in_pairs("audit-test") >= 4 << 20,
+                "the thread's 4 MiB in its pairs"
+            );
             drop((v, w));
-            assert!(before("audit-test") < 4 * 1024 && before("audit-scope") < 2 * 1024, "freed on another thread, given back to the allocating slot");
+            assert!(
+                before("audit-test") < 4 * 1024 && before("audit-scope") < 2 * 1024,
+                "freed on another thread, given back to the allocating slot"
+            );
             assert!(in_pairs("audit-test") < 4 << 20, "and out of its pairs");
         }
 
@@ -394,7 +448,6 @@ mod counting {
             let t = std::thread::Builder::new()
                 .name("audit-pairs".into())
                 .spawn(|| {
-                    // Under a scope of its own, so the reports' own blocks count elsewhere.
                     let mut v: Vec<u8> = super::scope("audit-pairs-v", || Vec::with_capacity(1000));
                     v.push(1);
                     let small = super::report();
@@ -406,12 +459,29 @@ mod counting {
                 .expect("thread");
             let (small, big, cap, freed) = t.join().expect("joined");
             let of = |r: &serde_json::Value, heap: &dyn Fn(&str) -> bool| -> i64 {
-                r["heaps"].as_array().into_iter().flatten().filter(|p| p["thread"] == "audit-pairs-v" && heap(p["heap"].as_str().unwrap_or_default())).map(|p| p["live_bytes"].as_i64().unwrap_or(0)).sum()
+                r["heaps"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|p| {
+                        p["thread"] == "audit-pairs-v"
+                            && heap(p["heap"].as_str().unwrap_or_default())
+                    })
+                    .map(|p| p["live_bytes"].as_i64().unwrap_or(0))
+                    .sum()
             };
             let arena = |h: &str| h != "main" && h != "mapped";
             let all = |_: &str| true;
-            assert_eq!(of(&small, &arena), 1000, "the small block in its thread's arena: {small}");
-            assert_eq!(of(&big, &|h| h == "mapped"), cap as i64, "grown, mapped on its own: {big}");
+            assert_eq!(
+                of(&small, &arena),
+                1000,
+                "the small block in its thread's arena: {small}"
+            );
+            assert_eq!(
+                of(&big, &|h| h == "mapped"),
+                cap as i64,
+                "grown, mapped on its own: {big}"
+            );
             assert_eq!(of(&big, &arena), 0, "and gone from the arena's pair");
             assert_eq!(of(&freed, &all), 0, "freed: out of every pair");
         }

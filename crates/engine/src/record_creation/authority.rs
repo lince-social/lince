@@ -93,7 +93,6 @@ impl Draft {
             .work
             .as_object()
             .ok_or_else(|| invalid("Record work must be an object"))?;
-        // The set counts each permitted work key once across matching grants.
         let work_fields = allowed.iter().filter(|property| {
             matches!(property, Property::Extension(field) if field.namespace == "work" && work.contains_key(&field.field))
         });

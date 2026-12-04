@@ -54,11 +54,16 @@ pub(crate) struct Subject {
 impl<H: Host> Stage<H> {
     /// The first selected row, else the row with the keyboard: what a flag command acts on.
     fn first_chosen(&self) -> Option<Row> {
-        self.seat.selection.rows().first().copied().or_else(|| match self.seat.router.focus() {
-            Target::Native(item) => self.item_row(item),
-            Target::Program(window) => self.window_row(window),
-            Target::None => None,
-        })
+        self.seat
+            .selection
+            .rows()
+            .first()
+            .copied()
+            .or_else(|| match self.seat.router.focus() {
+                Target::Native(item) => self.item_row(item),
+                Target::Program(window) => self.window_row(window),
+                Target::None => None,
+            })
     }
 
     /// The flag commands; whether `cmd` is one.
@@ -68,17 +73,42 @@ impl<H: Host> Stage<H> {
                 self.camera_bind_command(cmd);
                 return true;
             }
-            command::WORLD_PIN_TOGGLE => (PlacementFlags::WORLD_PINNED, self.first_chosen().into_iter().collect::<Vec<_>>()),
-            command::FOLLOW_SLOPE_TOGGLE => (PlacementFlags::FOLLOW_SLOPE, self.first_chosen().into_iter().collect()),
+            command::WORLD_PIN_TOGGLE => (
+                PlacementFlags::WORLD_PINNED,
+                self.first_chosen().into_iter().collect::<Vec<_>>(),
+            ),
+            command::FOLLOW_SLOPE_TOGGLE => (
+                PlacementFlags::FOLLOW_SLOPE,
+                self.first_chosen().into_iter().collect(),
+            ),
             command::EVENT_BOUNDARY_TOGGLE => {
                 let rows = self.with_groups(self.seat.selection.rows());
-                (PlacementFlags::EVENT_BOUNDARY, if rows.is_empty() { self.first_chosen().into_iter().collect() } else { rows })
+                (
+                    PlacementFlags::EVENT_BOUNDARY,
+                    if rows.is_empty() {
+                        self.first_chosen().into_iter().collect()
+                    } else {
+                        rows
+                    },
+                )
             }
             _ => return false,
         };
-        let rows: Vec<Row> = rows.into_iter().filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)).collect();
+        let rows: Vec<Row> = rows
+            .into_iter()
+            .filter(|&r| {
+                self.shell
+                    .placements
+                    .flags
+                    .get(r as usize)
+                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            })
+            .collect();
         if rows.is_empty() {
-            self.send_ui(UiEvent::CommandRefused { command: cmd, reason: "Select an item first.".into() });
+            self.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: "Select an item first.".into(),
+            });
             return true;
         }
         let on = !rows.iter().any(|&r| self.shell.tiling.bits(r) & flag != 0);
@@ -92,7 +122,10 @@ impl<H: Host> Stage<H> {
             if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
                 && let Some(pid) = self.saved.pid(row)
             {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Flags(PlacementFlags(new)) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Flags(PlacementFlags(new)),
+                });
             }
         }
         self.save_action(ops);
@@ -133,7 +166,12 @@ impl<H: Host> Stage<H> {
             return false;
         }
         self.shell.subject.told = Some(facts);
-        self.send_ui(UiEvent::Subject { item, flags, grouped, one_group });
+        self.send_ui(UiEvent::Subject {
+            item,
+            flags,
+            grouped,
+            one_group,
+        });
         false
     }
 
@@ -145,18 +183,36 @@ impl<H: Host> Stage<H> {
     /// The canvas view that shows `workspace`: the first output's that does.
     fn camera_view_of(&self, workspace: u8) -> Option<u32> {
         let views = &self.shell.views;
-        self.outputs.iter().find_map(|out| out.views.iter().copied().find(|&v| views[v as usize].workspace == workspace && !views[v as usize].preview && !views[v as usize].is_hole()))
+        self.outputs.iter().find_map(|out| {
+            out.views.iter().copied().find(|&v| {
+                views[v as usize].workspace == workspace
+                    && !views[v as usize].preview
+                    && !views[v as usize].is_hole()
+            })
+        })
     }
 
     /// `command::CAMERA_BIND` / `CAMERA_UNBIND` on the first chosen element, a drawn Area: its
     /// flag set or cleared and saved, one undo step.
     fn camera_bind_command(&mut self, cmd: u32) {
-        let Some(row) = self.first_chosen().filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0) && self.is_drawn_area(r)) else {
-            self.send_ui(UiEvent::CommandRefused { command: cmd, reason: "Select a drawn Area first.".into() });
+        let Some(row) = self.first_chosen().filter(|&r| {
+            self.shell
+                .placements
+                .flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+                && self.is_drawn_area(r)
+        }) else {
+            self.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: "Select a drawn Area first.".into(),
+            });
             return;
         };
         let bits = self.shell.tiling.bits(row);
-        let new = PlacementFlags(bits).with(PlacementFlags::CAMERA_BOUND, cmd == command::CAMERA_BIND).0;
+        let new = PlacementFlags(bits)
+            .with(PlacementFlags::CAMERA_BOUND, cmd == command::CAMERA_BIND)
+            .0;
         if new == bits {
             return;
         }
@@ -165,7 +221,10 @@ impl<H: Host> Stage<H> {
         if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
             && let Some(pid) = self.saved.pid(row)
         {
-            ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Flags(PlacementFlags(new)) });
+            ops.push(SceneOp::SetPlacement {
+                pid,
+                value: PlacementValue::Flags(PlacementFlags(new)),
+            });
         }
         self.save_action(ops);
     }
@@ -178,9 +237,14 @@ impl<H: Host> Stage<H> {
             return;
         }
         let ws = self.shell.placements.workspace[row as usize];
-        let centre = self.camera_view_of(ws).map_or([0.0, 0.0], |v| self.shell.views[v as usize].camera.centre);
+        let centre = self
+            .camera_view_of(ws)
+            .map_or([0.0, 0.0], |v| self.shell.views[v as usize].camera.centre);
         let p = self.shell.placements.resolved[row as usize].pos;
-        self.shell.camera_bound.rows.insert(row, [p[0] - centre[0], p[1] - centre[1]]);
+        self.shell
+            .camera_bound
+            .rows
+            .insert(row, [p[0] - centre[0], p[1] - centre[1]]);
     }
 
     /// Before view `view` is classified for a frame: the bound Areas of the workspace it shows
@@ -202,11 +266,12 @@ impl<H: Host> Stage<H> {
         let shell = &mut self.shell;
         let mut moves = Vec::new();
         for (&row, offset) in shell.camera_bound.rows.iter_mut() {
-            if shell.placements.workspace.get(row as usize) != Some(&ws) || shell.placements.flags[row as usize] & pl_flags::REMOVED != 0 {
+            if shell.placements.workspace.get(row as usize) != Some(&ws)
+                || shell.placements.flags[row as usize] & pl_flags::REMOVED != 0
+            {
                 continue;
             }
             let p = shell.placements.resolved[row as usize].pos;
-            // Held by the user: it keeps its offset from where the user puts it.
             if held == Some(row) {
                 *offset = [p[0] - centre[0], p[1] - centre[1]];
                 continue;

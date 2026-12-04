@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: struct LocalLocation, fn
-//   location_invitation_uses_ordinary_private_delivery_without_sending_coordinates.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 26.
 
 use super::*;
 use nucleus::location::{Command as Location, Invitation, Settings, SourceKind};
@@ -35,9 +30,10 @@ async fn location_invitation_uses_ordinary_private_delivery_without_sending_coor
         .await
         .unwrap();
     for action in ["read", "update"] {
-        let permission = store::auth::ensure_permission(&fixture.sender.store.pool, "record", action)
-            .await
-            .unwrap();
+        let permission =
+            store::auth::ensure_permission(&fixture.sender.store.pool, "record", action)
+                .await
+                .unwrap();
         store::auth::grant(&fixture.sender.store.pool, role, permission)
             .await
             .unwrap();

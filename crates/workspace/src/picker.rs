@@ -23,7 +23,7 @@ use crate::model::{Model, Op};
 use lince_content::files::PickerAsk;
 use lince_content::jobs::JobId;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Action, NIL, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{FileMode, FileScope, ItemId, Mods};
@@ -107,7 +107,9 @@ pub fn heading(name: &str, mode: FileMode, scope: FileScope) -> String {
 pub fn explanation(name: &str, scope: FileScope) -> String {
     match scope {
         FileScope::File => format!("Only the file you choose here is shared with {name}."),
-        FileScope::Folder => format!("{name} will reach everything inside the folder you choose here, and nothing else."),
+        FileScope::Folder => format!(
+            "{name} will reach everything inside the folder you choose here, and nothing else."
+        ),
     }
 }
 
@@ -131,7 +133,11 @@ pub fn size_text(bytes: u64) -> String {
         v /= 1000.0;
         u += 1;
     }
-    if v < 9.95 { format!("{v:.1} {}", UNITS[u]) } else { format!("{v:.0} {}", UNITS[u]) }
+    if v < 9.95 {
+        format!("{v:.1} {}", UNITS[u])
+    } else {
+        format!("{v:.0} {}", UNITS[u])
+    }
 }
 
 /// A modification time (seconds since 1970) as the list shows it: its local date, at `offset_s`
@@ -140,7 +146,9 @@ pub fn date_text(secs: i64, offset_s: i32) -> String {
     if secs <= 0 {
         return String::new();
     }
-    let (y, m, d) = lince_controls::schedule::civil_from_days(secs.saturating_add(i64::from(offset_s)).div_euclid(86_400));
+    let (y, m, d) = lince_controls::schedule::civil_from_days(
+        secs.saturating_add(i64::from(offset_s)).div_euclid(86_400),
+    );
     format!("{y:04}-{m:02}-{d:02}")
 }
 
@@ -182,7 +190,11 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// Sorts a folder's entries as the list shows them: folders first, then natural order.
 pub fn sort(entries: &mut [Entry]) {
-    entries.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| natural_cmp(&a.name, &b.name)));
+    entries.sort_by(|a, b| {
+        b.folder
+            .cmp(&a.folder)
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
 }
 
 /// A folder's entries as listed, and which of them show.
@@ -257,7 +269,13 @@ pub struct PickerState {
 }
 
 impl PickerState {
-    pub fn new(w: &mut World, ask: PickerAsk, folders: Option<Arc<dyn Folders>>, model: Rc<Model>, key: Key) -> PickerState {
+    pub fn new(
+        w: &mut World,
+        ask: PickerAsk,
+        folders: Option<Arc<dyn Folders>>,
+        model: Rc<Model>,
+        key: Key,
+    ) -> PickerState {
         PickerState {
             item: Cell::new(0),
             ask,
@@ -291,12 +309,18 @@ impl PickerState {
     /// The entry at position `i` among those that show.
     pub fn entry(&self, i: u32) -> Option<Entry> {
         let l = self.listing.borrow();
-        l.shown.get(i as usize).and_then(|&k| l.entries.get(k as usize)).cloned()
+        l.shown
+            .get(i as usize)
+            .and_then(|&k| l.entries.get(k as usize))
+            .cloned()
     }
 
     fn position_of(&self, name: &str) -> Option<u32> {
         let l = self.listing.borrow();
-        l.shown.iter().position(|&k| &*l.entries[k as usize].name == name).map(|p| p as u32)
+        l.shown
+            .iter()
+            .position(|&k| &*l.entries[k as usize].name == name)
+            .map(|p| p as u32)
     }
 
     /// The path of the entry at position `i`.
@@ -310,8 +334,14 @@ impl PickerState {
     pub fn choice(&self, w: &World) -> Option<PathBuf> {
         let sel = w.peek(self.selected).flatten();
         match self.ask.scope {
-            FileScope::File => sel.and_then(|i| self.entry(i).filter(|e| !e.folder).and_then(|_| self.path_of(w, i))),
-            FileScope::Folder => sel.and_then(|i| self.path_of(w, i)).or_else(|| w.peek(self.dir).flatten()),
+            FileScope::File => sel.and_then(|i| {
+                self.entry(i)
+                    .filter(|e| !e.folder)
+                    .and_then(|_| self.path_of(w, i))
+            }),
+            FileScope::Folder => sel
+                .and_then(|i| self.path_of(w, i))
+                .or_else(|| w.peek(self.dir).flatten()),
         }
     }
 }
@@ -330,7 +360,9 @@ pub fn take_id(w: &mut World) -> ItemId {
         let i = f.iter().position(|&(_, t)| t != now)?;
         Some(f.swap_remove(i).0)
     });
-    reused.or_else(|| w.alloc_item()).unwrap_or_else(lince_controls::screen::next_item)
+    reused
+        .or_else(|| w.alloc_item())
+        .unwrap_or_else(lince_controls::screen::next_item)
 }
 
 /// Starts the first listing: the places, and the folder this requester last chose in, else the
@@ -344,18 +376,32 @@ pub fn start(w: &mut World, st: &Rc<PickerState>) {
     let only_folders = st.ask.scope == FileScope::Folder;
     run(w, st, None, move || {
         let places = folders.places();
-        let mut tried = last.into_iter().chain(places.first().map(|p| p.path.clone())).chain(std::iter::once(PathBuf::from("/"))).collect::<Vec<_>>();
+        let mut tried = last
+            .into_iter()
+            .chain(places.first().map(|p| p.path.clone()))
+            .chain(std::iter::once(PathBuf::from("/")))
+            .collect::<Vec<_>>();
         tried.dedup();
         let mut out = None;
         for dir in tried {
             let entries = list_sorted(&*folders, &dir, only_folders);
             let ok = entries.is_ok();
-            out = Some(Listed { dir, entries, places: None, choose: None });
+            out = Some(Listed {
+                dir,
+                entries,
+                places: None,
+                choose: None,
+            });
             if ok {
                 break;
             }
         }
-        let mut l = out.unwrap_or(Listed { dir: PathBuf::from("/"), entries: Err(NO_FOLDERS.into()), places: None, choose: None });
+        let mut l = out.unwrap_or(Listed {
+            dir: PathBuf::from("/"),
+            entries: Err(NO_FOLDERS.into()),
+            places: None,
+            choose: None,
+        });
         l.places = Some(places);
         l
     });
@@ -364,11 +410,18 @@ pub fn start(w: &mut World, st: &Rc<PickerState>) {
 /// Lists `dir` on a worker and shows it; `select` names the entry to choose when it arrives (the
 /// folder just left, going up).
 pub fn go(w: &mut World, st: &Rc<PickerState>, dir: PathBuf, select: Option<Arc<str>>) {
-    let Some(folders) = st.folders.clone() else { return };
+    let Some(folders) = st.folders.clone() else {
+        return;
+    };
     let only_folders = st.ask.scope == FileScope::Folder;
     run(w, st, select, move || {
         let entries = list_sorted(&*folders, &dir, only_folders);
-        Listed { dir, entries, places: None, choose: None }
+        Listed {
+            dir,
+            entries,
+            places: None,
+            choose: None,
+        }
     });
 }
 
@@ -379,10 +432,14 @@ pub fn go(w: &mut World, st: &Rc<PickerState>, dir: PathBuf, select: Option<Arc<
 /// shows.
 pub fn go_typed(w: &mut World, st: &Rc<PickerState>, text: &str) {
     let t = text.trim();
-    let Some(folders) = st.folders.clone().filter(|_| !t.is_empty()) else { return };
+    let Some(folders) = st.folders.clone().filter(|_| !t.is_empty()) else {
+        return;
+    };
     let home = w.with(st.places, |p| p.first().map(|p| p.path.clone()));
     let path = match (t.strip_prefix('~'), home) {
-        (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => h.join(rest.trim_start_matches('/')),
+        (Some(rest), Some(h)) if rest.is_empty() || rest.starts_with('/') => {
+            h.join(rest.trim_start_matches('/'))
+        }
         _ => PathBuf::from(t),
     };
     let path = match w.peek(st.dir).flatten() {
@@ -390,23 +447,54 @@ pub fn go_typed(w: &mut World, st: &Rc<PickerState>, text: &str) {
         _ => path,
     };
     let only_folders = st.ask.scope == FileScope::Folder;
-    run(w, st, None, move || match list_sorted(&*folders, &path, only_folders) {
-        Ok(entries) => Listed { dir: path, entries: Ok(entries), places: None, choose: None },
-        Err(e) => {
-            let name: Option<Arc<str>> = path.file_name().map(|n| Arc::from(n.to_string_lossy().as_ref()));
-            let above = path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf);
-            match (above, name) {
-                (Some(dir), Some(name)) => match list_sorted(&*folders, &dir, only_folders) {
-                    Ok(v) if v.iter().any(|x| x.name == name) => Listed { dir, entries: Ok(v), places: None, choose: Some(name) },
-                    _ => Listed { dir: path, entries: Err(e), places: None, choose: None },
-                },
-                _ => Listed { dir: path, entries: Err(e), places: None, choose: None },
+    run(w, st, None, move || {
+        match list_sorted(&*folders, &path, only_folders) {
+            Ok(entries) => Listed {
+                dir: path,
+                entries: Ok(entries),
+                places: None,
+                choose: None,
+            },
+            Err(e) => {
+                let name: Option<Arc<str>> = path
+                    .file_name()
+                    .map(|n| Arc::from(n.to_string_lossy().as_ref()));
+                let above = path
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(Path::to_path_buf);
+                match (above, name) {
+                    (Some(dir), Some(name)) => match list_sorted(&*folders, &dir, only_folders) {
+                        Ok(v) if v.iter().any(|x| x.name == name) => Listed {
+                            dir,
+                            entries: Ok(v),
+                            places: None,
+                            choose: Some(name),
+                        },
+                        _ => Listed {
+                            dir: path,
+                            entries: Err(e),
+                            places: None,
+                            choose: None,
+                        },
+                    },
+                    _ => Listed {
+                        dir: path,
+                        entries: Err(e),
+                        places: None,
+                        choose: None,
+                    },
+                }
             }
         }
     });
 }
 
-fn list_sorted(folders: &dyn Folders, dir: &Path, only_folders: bool) -> Result<Vec<Entry>, String> {
+fn list_sorted(
+    folders: &dyn Folders,
+    dir: &Path,
+    only_folders: bool,
+) -> Result<Vec<Entry>, String> {
     let mut v = folders.list(dir)?;
     if only_folders {
         v.retain(|e| e.folder);
@@ -416,7 +504,12 @@ fn list_sorted(folders: &dyn Folders, dir: &Path, only_folders: bool) -> Result<
 }
 
 /// Runs a listing job, replacing the one in flight.
-fn run(w: &mut World, st: &Rc<PickerState>, select: Option<Arc<str>>, work: impl FnOnce() -> Listed + Send + 'static) {
+fn run(
+    w: &mut World,
+    st: &Rc<PickerState>,
+    select: Option<Arc<str>>,
+    work: impl FnOnce() -> Listed + Send + 'static,
+) {
     if let Some(j) = st.job.take() {
         w.cancel_job(j);
     }
@@ -462,7 +555,13 @@ fn refilter(w: &mut World, st: &Rc<PickerState>, keep: Option<Arc<str>>) {
     let hidden = w.peek(st.hidden).unwrap_or(false);
     let n = {
         let mut l = st.listing.borrow_mut();
-        let shown: Vec<u32> = l.entries.iter().enumerate().filter(|(_, e)| hidden || !e.name.starts_with('.')).map(|(k, _)| k as u32).collect();
+        let shown: Vec<u32> = l
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| hidden || !e.name.starts_with('.'))
+            .map(|(k, _)| k as u32)
+            .collect();
         l.shown = shown;
         l.shown.len() as u32
     };
@@ -515,9 +614,13 @@ fn activate(w: &mut World, st: &Rc<PickerState>, i: u32) {
 
 /// Shows the folder above the one shown, with the folder left chosen.
 fn up(w: &mut World, st: &Rc<PickerState>) {
-    let Some(dir) = w.peek(st.dir).flatten() else { return };
+    let Some(dir) = w.peek(st.dir).flatten() else {
+        return;
+    };
     if let Some(parent) = dir.parent() {
-        let left = dir.file_name().map(|n| Arc::<str>::from(n.to_string_lossy().as_ref()));
+        let left = dir
+            .file_name()
+            .map(|n| Arc::<str>::from(n.to_string_lossy().as_ref()));
         go(w, st, parent.to_path_buf(), left);
     }
 }
@@ -540,8 +643,6 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     if let Some(f) = folder {
         remember(w, &st.model, &st.ask.name, f);
     }
-    // Only with the key Content gave the opener, and only for an open session; a choice that
-    // cannot be handed over closes the picker as a cancel would.
     let item = st.item.get();
     let key = st.key.borrow();
     if let Some(k) = key.as_ref() {
@@ -555,7 +656,11 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
 /// the name typed — a name of its own, not taken in that folder — handed over as one path, for
 /// which the Program mints a create-only grant (the file is made by the requester's first save).
 fn choose_new(w: &mut World, st: &Rc<PickerState>) {
-    let name = st.name_field.get().map(|n| look::field_text(w, n)).unwrap_or_default();
+    let name = st
+        .name_field
+        .get()
+        .map(|n| look::field_text(w, n))
+        .unwrap_or_default();
     let name = name.trim();
     let Some(dir) = w.peek(st.dir).flatten() else {
         return;
@@ -588,7 +693,10 @@ fn remember(w: &mut World, m: &Model, requester: &Arc<str>, folder: PathBuf) {
     let mut l = w.peek(m.last_folders).unwrap_or_default();
     l.insert(requester.clone(), folder.clone());
     w.set(m.last_folders, l);
-    m.push(Op::FolderChosen { requester: requester.clone(), folder });
+    m.push(Op::FolderChosen {
+        requester: requester.clone(),
+        folder,
+    });
 }
 
 /// Closes the picker (done, Cancel, Escape): its session ends — without a choice the requester
@@ -614,7 +722,11 @@ fn list_key(w: &mut World, st: &Rc<PickerState>, ks: u32, mods: Mods, repeat: bo
     let sel = w.peek(st.selected).flatten();
     let page = {
         let list = st.list.get();
-        let h = if w.rows.is_live(list) { w.rows.lbox[list as usize].h } else { 0.0 };
+        let h = if w.rows.is_live(list) {
+            w.rows.lbox[list as usize].h
+        } else {
+            0.0
+        };
         ((h / ROW_H) as u32).saturating_sub(1).max(1)
     };
     let last = n.saturating_sub(1);
@@ -678,7 +790,9 @@ fn type_ahead(w: &mut World, st: &PickerState, text: &str) -> bool {
     };
     let found = {
         let l = st.listing.borrow();
-        l.shown.iter().position(|&k| starts_with_folded(&l.entries[k as usize].name, &prefix))
+        l.shown
+            .iter()
+            .position(|&k| starts_with_folded(&l.entries[k as usize].name, &prefix))
     };
     match found {
         Some(p) => select(w, st, Some(p as u32)),
@@ -690,14 +804,22 @@ fn type_ahead(w: &mut World, st: &PickerState, text: &str) -> bool {
 /// Whether `name` starts with `prefix` (already lower case), ignoring case.
 fn starts_with_folded(name: &str, prefix: &str) -> bool {
     if name.is_ascii() && prefix.is_ascii() {
-        return name.len() >= prefix.len() && name.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes());
+        return name.len() >= prefix.len()
+            && name.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes());
     }
     let mut n = name.chars().flat_map(char::to_lowercase);
     prefix.chars().all(|c| n.next() == Some(c))
 }
 
 /// A button of the picker: a bordered control whose Escape cancels.
-fn button(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, st: &Rc<PickerState>, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+fn button(
+    w: &mut World,
+    parent: NodeIdx,
+    l: LayoutStyle,
+    s: &str,
+    st: &Rc<PickerState>,
+    f: impl Fn(&mut World) + 'static,
+) -> NodeIdx {
     let b = look::boxed_button(w, parent, l, s, f);
     escape_cancels(w, b, st);
     b
@@ -716,7 +838,18 @@ fn escape_cancels(w: &mut World, n: NodeIdx, st: &Rc<PickerState>) {
 
 /// Paints entry row `row` chosen or not.
 fn paint_row(w: &mut World, row: NodeIdx, on: bool) {
-    w.set_visual(row, if on { Visual { fill: SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+    w.set_visual(
+        row,
+        if on {
+            Visual {
+                fill: SELECTED,
+                radius: 4.0,
+                ..Visual::NONE
+            }
+        } else {
+            Visual::NONE
+        },
+    );
     if let Some(sem) = w.rows.semantics.get_mut(&row) {
         sem.selected = Some(on);
     }
@@ -732,128 +865,315 @@ pub fn picker(st: Rc<PickerState>) -> lince_content::world::Builder {
 fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     st.item.set(item);
     let ask = st.ask.clone();
-    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
-    w.set_visual(root, Visual { fill: look::SCRIM, ..Visual::NONE });
-    let card = w.node(root, NodeKind::Box, LayoutStyle { max: CARD, padding: [16.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.95)).h(Sizing::Fill(0.9)).gap(8.0) }, look::floating_visual());
+    w.set_layout(
+        root,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .align(Align::Centre, Align::Centre),
+    );
+    w.set_visual(
+        root,
+        Visual {
+            fill: look::SCRIM,
+            ..Visual::NONE
+        },
+    );
+    let card = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle {
+            max: CARD,
+            padding: [16.0; 4],
+            ..LayoutStyle::column()
+                .w(Sizing::Fill(0.95))
+                .h(Sizing::Fill(0.9))
+                .gap(8.0)
+        },
+        look::floating_visual(),
+    );
     let window = match ask.scope {
         FileScope::File => "Choose a file",
         FileScope::Folder => "Choose a folder",
     };
-    w.semantics(card, Semantics { role: Role::Window, name: Some(window.into()), modal: true, ..Default::default() });
+    w.semantics(
+        card,
+        Semantics {
+            role: Role::Window,
+            name: Some(window.into()),
+            modal: true,
+            ..Default::default()
+        },
+    );
     look::block_input(w, card);
-    // Who asks and for what (`05u` #40).
     let head = heading(&ask.name, ask.mode, ask.scope);
-    let h = w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(18.0, INK), &head);
-    w.semantics(h, Semantics { role: Role::Label, name: Some(head.as_str().into()), ..Default::default() });
+    let h = w.label(
+        card,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(18.0, INK),
+        &head,
+    );
+    w.semantics(
+        h,
+        Semantics {
+            role: Role::Label,
+            name: Some(head.as_str().into()),
+            ..Default::default()
+        },
+    );
     look::paragraph(w, card, SMALL, MUTED, &explanation(&ask.name, ask.scope));
-    // The places, in rows of three.
-    let strip = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-    w.semantics(strip, Semantics { role: Role::Group, name: Some("Places".into()), ..Default::default() });
+    let strip = w.node(
+        card,
+        NodeKind::Box,
+        LayoutStyle {
+            dir: Dir::Grid { cols: 3 },
+            ..LayoutStyle::default()
+        }
+        .w(Sizing::Fill(1.0))
+        .gap(4.0),
+        Visual::NONE,
+    );
+    w.semantics(
+        strip,
+        Semantics {
+            role: Role::Group,
+            name: Some("Places".into()),
+            ..Default::default()
+        },
+    );
     let s = st.clone();
     w.effect(move |w| {
         let places = w.get(s.places);
         w.untrack(|w| {
             for p in places {
                 let (s2, path) = (s.clone(), p.path.clone());
-                button(w, strip, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), &p.name, &s, move |w| go(w, &s2, path.clone(), None));
+                button(
+                    w,
+                    strip,
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(30.0)),
+                    &p.name,
+                    &s,
+                    move |w| go(w, &s2, path.clone(), None),
+                );
             }
         });
     });
-    // The folder shown, with the way up and the hidden files' switch.
     let bar = look::row(w, card, 8.0);
     let s = st.clone();
-    button(w, bar, LayoutStyle::row().h(Sizing::Fixed(30.0)).pad(6.0), UP, st, move |w| up(w, &s));
+    button(
+        w,
+        bar,
+        LayoutStyle::row().h(Sizing::Fixed(30.0)).pad(6.0),
+        UP,
+        st,
+        move |w| up(w, &s),
+    );
     let s = st.clone();
-    look::value_label(w, bar, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, INK, FOLDER, move |w| w.with(s.dir, |d| d.as_ref().map(|d| cut_left(&d.to_string_lossy(), 72)).unwrap_or_default()).into());
+    look::value_label(
+        w,
+        bar,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        SMALL,
+        INK,
+        FOLDER,
+        move |w| {
+            w.with(s.dir, |d| {
+                d.as_ref()
+                    .map(|d| cut_left(&d.to_string_lossy(), 72))
+                    .unwrap_or_default()
+            })
+            .into()
+        },
+    );
     let s = st.clone();
     let s2 = st.clone();
-    let hidden = look::toggle(w, bar, move |w| if w.get(s.hidden) { "Hidden files: shown".into() } else { "Hidden files: not shown".into() }, move |w| {
-        let on = w.peek(s2.hidden).unwrap_or(false);
-        w.set(s2.hidden, !on);
-        let keep = w.peek(s2.selected).flatten().and_then(|i| s2.entry(i)).map(|e| e.name);
-        refilter(w, &s2, keep);
-    });
+    let hidden = look::toggle(
+        w,
+        bar,
+        move |w| {
+            if w.get(s.hidden) {
+                "Hidden files: shown".into()
+            } else {
+                "Hidden files: not shown".into()
+            }
+        },
+        move |w| {
+            let on = w.peek(s2.hidden).unwrap_or(false);
+            w.set(s2.hidden, !on);
+            let keep = w
+                .peek(s2.selected)
+                .flatten()
+                .and_then(|i| s2.entry(i))
+                .map(|e| e.name);
+            refilter(w, &s2, keep);
+        },
+    );
     escape_cancels(w, hidden, st);
-    // A location typed: a folder to show, or a file to choose in its folder.
-    let loc = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), LOCATION, "", 4096);
+    let loc = look::input(
+        w,
+        card,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        LOCATION,
+        "",
+        4096,
+    );
     let s = st.clone();
     look::on_submit(w, loc, move |w| {
         let t = look::field_text(w, loc);
         go_typed(w, &s, &t);
     });
     escape_cancels(w, loc, st);
-    // A file to create: its name, typed (Return confirms as Save does).
     if st.ask.mode == FileMode::Create {
-        let nf = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::tr(look::Tr::Name), "", 255);
+        let nf = look::input(
+            w,
+            card,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::tr(look::Tr::Name),
+            "",
+            255,
+        );
         st.name_field.set(Some(nf));
         let s = st.clone();
         look::on_submit(w, nf, move |w| choose(w, &s));
         escape_cancels(w, nf, st);
     }
-    // The entries: a virtual list (only the rows in view exist).
     let s = st.clone();
-    let build_row: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| entry_row(w, list, index, &s));
-    let list = w.list(card, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }, lince_content::list::ListDef { count: 0, row_h: ROW_H, estimate: None }, build_row);
-    w.semantics(list, Semantics { role: Role::List, name: Some(LIST.into()), ..Default::default() });
+    let build_row: lince_content::list::RowBuilder =
+        Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
+            entry_row(w, list, index, &s)
+        });
+    let list = w.list(
+        card,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0)),
+        Visual {
+            fill: SURFACE,
+            border: 1.0,
+            border_colour: BORDER,
+            radius: 4.0,
+            shadow: None,
+        },
+        lince_content::list::ListDef {
+            count: 0,
+            row_h: ROW_H,
+            estimate: None,
+        },
+        build_row,
+    );
+    w.semantics(
+        list,
+        Semantics {
+            role: Role::List,
+            name: Some(LIST.into()),
+            ..Default::default()
+        },
+    );
     st.list.set(list);
     follow_selection(w, st);
     {
         let h = w.rows.handlers.entry(list).or_default();
         h.focusable = true;
         let s = st.clone();
-        h.key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| list_key(w, &s, ks, mods, repeat)));
+        h.key_mods = Some(Rc::new(
+            move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| {
+                list_key(w, &s, ks, mods, repeat)
+            },
+        ));
         let s = st.clone();
-        h.text = Some(Rc::new(move |w: &mut World, _n: NodeIdx, t: &str| type_ahead(w, &s, t)));
+        h.text = Some(Rc::new(move |w: &mut World, _n: NodeIdx, t: &str| {
+            type_ahead(w, &s, t)
+        }));
     }
     let n = w.peek(st.count).unwrap_or(0);
     if n > 0 {
         w.set_list_count(list, n);
     }
-    // What the confirm would choose: the row where a name field goes once a new file can be
-    // granted.
     let chosen = look::row(w, card, 8.0);
     look::label(w, chosen, SMALL, MUTED, look::tr(look::Tr::Name));
     let s = st.clone();
-    look::value_label(w, chosen, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, CHOSEN, move |w| {
-        w.get(s.generation);
-        w.get(s.selected);
-        w.get(s.dir);
-        w.untrack(|w| s.choice(w)).and_then(|p| p.file_name().map(|n| cut(&n.to_string_lossy(), 60))).unwrap_or_default().into()
-    });
+    look::value_label(
+        w,
+        chosen,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        BODY,
+        INK,
+        CHOSEN,
+        move |w| {
+            w.get(s.generation);
+            w.get(s.selected);
+            w.get(s.dir);
+            w.untrack(|w| s.choice(w))
+                .and_then(|p| p.file_name().map(|n| cut(&n.to_string_lossy(), 60)))
+                .unwrap_or_default()
+                .into()
+        },
+    );
     let s = st.clone();
     look::status(w, card, STATUS, move |w| w.get(s.status));
-    // Cancel, then the confirm, at the right.
     let row = look::row(w, card, 8.0);
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
+    w.node(
+        row,
+        NodeKind::Box,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let s = st.clone();
-    button(w, row, LayoutStyle::row().h(Sizing::Fixed(36.0)).min_w(96.0).pad(8.0), look::tr(look::Tr::Cancel), st, move |w| close(w, &s));
+    button(
+        w,
+        row,
+        LayoutStyle::row()
+            .h(Sizing::Fixed(36.0))
+            .min_w(96.0)
+            .pad(8.0),
+        look::tr(look::Tr::Cancel),
+        st,
+        move |w| close(w, &s),
+    );
     let s = st.clone();
-    let confirm = button(w, row, LayoutStyle::row().h(Sizing::Fixed(36.0)).min_w(96.0).pad(8.0), confirm_caption(ask.mode), st, move |w| choose(w, &s));
-    // The Stage's confirm flag (published while the session is open, C-93).
+    let confirm = button(
+        w,
+        row,
+        LayoutStyle::row()
+            .h(Sizing::Fixed(36.0))
+            .min_w(96.0)
+            .pad(8.0),
+        confirm_caption(ask.mode),
+        st,
+        move |w| choose(w, &s),
+    );
     w.rows.handlers.entry(confirm).or_default().pick = true;
-    // The confirm looks pressable only while something can be chosen.
     let s = st.clone();
     w.effect(move |w| {
         w.get(s.generation);
         w.get(s.selected);
         w.get(s.dir);
         let can = w.untrack(|w| s.choice(w)).is_some();
-        w.set_visual(confirm, if can { look::control_visual() } else { look::field_visual() });
+        w.set_visual(
+            confirm,
+            if can {
+                look::control_visual()
+            } else {
+                look::field_visual()
+            },
+        );
         if let Some(sem) = w.rows.semantics.get_mut(&confirm) {
             sem.disabled = !can;
         }
         w.sem_dirty.insert(confirm);
     });
-    // Escape cancels with nothing in the picker focused too (the root's keys, C-94).
     let s = st.clone();
-    w.rows.handlers.entry(root).or_default().key = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, _r: bool| {
-        if ks == keysym::ESCAPE {
-            close(w, &s);
-            return true;
-        }
-        false
-    }));
-    // The keyboard starts on the list (`05d` §7: the next key finds it).
+    w.rows.handlers.entry(root).or_default().key = Some(Rc::new(
+        move |w: &mut World, _n: NodeIdx, ks: u32, _r: bool| {
+            if ks == keysym::ESCAPE {
+                close(w, &s);
+                return true;
+            }
+            false
+        },
+    ));
     w.set_focus(Some(list));
     let s = st.clone();
     w.on_cleanup(move |_w| s.list.set(NIL));
@@ -862,23 +1182,59 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
 /// One entry's row: its name (a folder's ends in "/"), then its size or "Folder", and its date. A
 /// press chooses it; a double click opens it.
 fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerState>) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).gap(12.0) }, Visual::NONE);
-    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-    let name = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), "");
-    let size = w.label(row, LayoutStyle::default().min_w(72.0), look::text(SMALL, MUTED), "");
-    let date = w.label(row, LayoutStyle::default().min_w(84.0), look::text(SMALL, MUTED), "");
-    // One computation per row: each time it shows another entry (a new position, a new listing),
-    // its texts, name, position and whether it is chosen follow.
+    let row = w.owner_node(
+        list,
+        NodeKind::Box,
+        LayoutStyle {
+            padding: [8.0, 0.0, 8.0, 0.0],
+            ..LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(ROW_H))
+                .align(Align::Start, Align::Centre)
+                .gap(12.0)
+        },
+        Visual::NONE,
+    );
+    w.semantics(
+        row,
+        Semantics {
+            role: Role::ListItem,
+            ..Default::default()
+        },
+    );
+    let name = w.label(
+        row,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        look::text(BODY, INK),
+        "",
+    );
+    let size = w.label(
+        row,
+        LayoutStyle::default().min_w(72.0),
+        look::text(SMALL, MUTED),
+        "",
+    );
+    let date = w.label(
+        row,
+        LayoutStyle::default().min_w(84.0),
+        look::text(SMALL, MUTED),
+        "",
+    );
     let s = st.clone();
     w.effect(move |w| {
         w.get(s.generation);
         let i = w.get(index);
         w.untrack(|w| {
             let e = s.entry(i);
-            // The local date (the picker is open briefly: read once per entry shown).
-            let local = |w: &mut World, secs: i64| date_text(secs, w.local_offset_s(secs.saturating_mul(1000)));
+            let local = |w: &mut World, secs: i64| {
+                date_text(secs, w.local_offset_s(secs.saturating_mul(1000)))
+            };
             let (n, sz, d) = match &e {
-                Some(e) if e.folder => (format!("{}/", cut(&e.name, 64)), "Folder".to_string(), local(w, e.modified)),
+                Some(e) if e.folder => (
+                    format!("{}/", cut(&e.name, 64)),
+                    "Folder".to_string(),
+                    local(w, e.modified),
+                ),
                 Some(e) => (cut(&e.name, 64), size_text(e.size), local(w, e.modified)),
                 None => (String::new(), String::new(), String::new()),
             };
@@ -887,30 +1243,42 @@ fn entry_row(w: &mut World, list: NodeIdx, index: Signal<u32>, st: &Rc<PickerSta
             w.set_text(date, d.into());
             let count = w.peek(s.count).unwrap_or(0);
             let on = w.peek(s.selected).flatten() == Some(i);
-            w.semantics(row, Semantics { role: Role::ListItem, name: e.map(|e| e.name), set: Some((i + 1, count)), selected: Some(on), ..Default::default() });
+            w.semantics(
+                row,
+                Semantics {
+                    role: Role::ListItem,
+                    name: e.map(|e| e.name),
+                    set: Some((i + 1, count)),
+                    selected: Some(on),
+                    ..Default::default()
+                },
+            );
             paint_row(w, row, on);
         });
     });
-    // A press chooses; the click count says whether it was a double click, which opens.
     let s = st.clone();
-    w.rows.handlers.entry(row).or_default().press = Some(Rc::new(move |_w: &mut World, _n: NodeIdx, _p: [f32; 2], clicks: u8, _m: Mods| s.clicks.set(clicks)));
+    w.rows.handlers.entry(row).or_default().press = Some(Rc::new(
+        move |_w: &mut World, _n: NodeIdx, _p: [f32; 2], clicks: u8, _m: Mods| s.clicks.set(clicks),
+    ));
     let s = st.clone();
-    w.on_click(row, Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
-        let i = w.peek(index).unwrap_or(0);
-        if s.entry(i).is_none() {
-            return;
-        }
-        let list = s.list.get();
-        if w.rows.is_live(list) {
-            w.set_focus(Some(list));
-        }
-        if s.clicks.get() >= 2 {
-            activate(w, &s, i);
-        } else {
-            w.set(s.selected, Some(i));
-        }
-    })));
-    // The entries are confirm controls too: a double click on one opens it.
+    w.on_click(
+        row,
+        Action::Fn(Rc::new(move |w: &mut World, _n: NodeIdx| {
+            let i = w.peek(index).unwrap_or(0);
+            if s.entry(i).is_none() {
+                return;
+            }
+            let list = s.list.get();
+            if w.rows.is_live(list) {
+                w.set_focus(Some(list));
+            }
+            if s.clicks.get() >= 2 {
+                activate(w, &s, i);
+            } else {
+                w.set(s.selected, Some(i));
+            }
+        })),
+    );
     w.rows.handlers.entry(row).or_default().pick = true;
     row
 }
@@ -924,7 +1292,11 @@ pub fn follow_selection(w: &mut World, st: &Rc<PickerState>) {
         w.untrack(|w| {
             let list = s.list.get();
             for i in [was, now].into_iter().flatten() {
-                let row = w.lists.get(&list).and_then(|l| l.rows.get(&i)).map(|r| r.root);
+                let row = w
+                    .lists
+                    .get(&list)
+                    .and_then(|l| l.rows.get(&i))
+                    .map(|r| r.root);
                 if let Some(row) = row {
                     paint_row(w, row, Some(i) == now);
                 }
@@ -950,19 +1322,46 @@ mod tests {
 
     #[test]
     fn the_heading_says_who_asks_and_for_what() {
-        assert_eq!(heading("Code editor", FileMode::ReadWrite, FileScope::File), "Code editor wants to read and write a file");
-        assert_eq!(heading("Pictures", FileMode::Read, FileScope::Folder), "Pictures wants to read a folder");
-        assert_eq!((confirm_caption(FileMode::Read), confirm_caption(FileMode::ReadWrite)), ("Open", "Save"));
+        assert_eq!(
+            heading("Code editor", FileMode::ReadWrite, FileScope::File),
+            "Code editor wants to read and write a file"
+        );
+        assert_eq!(
+            heading("Pictures", FileMode::Read, FileScope::Folder),
+            "Pictures wants to read a folder"
+        );
+        assert_eq!(
+            (
+                confirm_caption(FileMode::Read),
+                confirm_caption(FileMode::ReadWrite)
+            ),
+            ("Open", "Save")
+        );
     }
 
     #[test]
     fn entries_sort_folders_first_in_natural_order() {
-        let e = |name: &str, folder| Entry { name: name.into(), folder, size: 0, modified: 0 };
-        let mut v = vec![e("file10.txt", false), e("b", true), e("File2.txt", false), e("A", true), e("file1.txt", false)];
+        let e = |name: &str, folder| Entry {
+            name: name.into(),
+            folder,
+            size: 0,
+            modified: 0,
+        };
+        let mut v = vec![
+            e("file10.txt", false),
+            e("b", true),
+            e("File2.txt", false),
+            e("A", true),
+            e("file1.txt", false),
+        ];
         sort(&mut v);
         let names: Vec<&str> = v.iter().map(|e| &*e.name).collect();
         assert_eq!(names, ["A", "b", "file1.txt", "File2.txt", "file10.txt"]);
-        assert_eq!(natural_cmp("a01", "a1"), "a01".cmp("a1"), "equal numbers fall back to the text");
+        assert_eq!(
+            natural_cmp("a01", "a1"),
+            "a01".cmp("a1"),
+            "equal numbers fall back to the text"
+        );
     }
 
     #[test]
@@ -973,8 +1372,10 @@ mod tests {
         assert_eq!(size_text(999_999), "1.0 MB");
         assert_eq!(date_text(0, 0), "");
         assert_eq!(date_text(1_764_115_200, 0), "2025-11-26");
-        // The local date: three hours west of UTC, midnight UTC is the day before.
         assert_eq!(date_text(1_764_115_200, -10_800), "2025-11-25");
-        assert_eq!(cut_left("/home/someone/a/very/long/path", 12), "…y/long/path");
+        assert_eq!(
+            cut_left("/home/someone/a/very/long/path", 12),
+            "…y/long/path"
+        );
     }
 }

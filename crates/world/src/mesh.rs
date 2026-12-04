@@ -50,7 +50,10 @@ impl Sphere {
             return Sphere::default();
         }
         let centre = (lo + hi) * 0.5;
-        let radius = points.map(|p| (p - centre).length_squared()).fold(0.0, f32::max).sqrt();
+        let radius = points
+            .map(|p| (p - centre).length_squared())
+            .fold(0.0, f32::max)
+            .sqrt();
         Sphere { centre, radius }
     }
 }
@@ -119,7 +122,15 @@ impl MeshData {
     /// One level over all of `vertices` and `indices`.
     pub fn single(vertices: Vec<Vertex>, indices: Vec<u32>) -> MeshData {
         let n = indices.len() as u32;
-        MeshData { vertices, indices, levels: vec![LevelData { indices: (0, n), first_vertex: 0, error: 0.0 }] }
+        MeshData {
+            vertices,
+            indices,
+            levels: vec![LevelData {
+                indices: (0, n),
+                first_vertex: 0,
+                error: 0.0,
+            }],
+        }
     }
 
     pub fn triangles(&self, level: usize) -> u32 {
@@ -133,7 +144,12 @@ impl MeshData {
     /// Stage's statics build them from the arena. A coarser level keeps only the vertices it uses.
     /// `None` without a triangle.
     pub fn collision_arcs(&self, max_error: f32) -> Option<CollisionArcs> {
-        self.level_arcs(self.levels.iter().rposition(|l| l.error <= max_error).unwrap_or(0))
+        self.level_arcs(
+            self.levels
+                .iter()
+                .rposition(|l| l.error <= max_error)
+                .unwrap_or(0),
+        )
     }
 
     /// The level physics takes of this mesh under an instance of scale `scale` (DW-16): the
@@ -145,19 +161,29 @@ impl MeshData {
         if !(scale.is_finite() && scale > 0.0) {
             return 0;
         }
-        self.levels.iter().rposition(|l| l.error * scale <= PHYSICS_ERROR).unwrap_or(0)
+        self.levels
+            .iter()
+            .rposition(|l| l.error * scale <= PHYSICS_ERROR)
+            .unwrap_or(0)
     }
 
     /// As [`MeshData::collision_arcs`], for level `k`; `None` for a level the mesh does not have.
     pub fn level_arcs(&self, k: usize) -> Option<CollisionArcs> {
         let l = self.levels.get(k)?;
-        let idx = self.indices.get(l.indices.0 as usize..l.indices.0 as usize + l.indices.1 as usize)?;
+        let idx = self
+            .indices
+            .get(l.indices.0 as usize..l.indices.0 as usize + l.indices.1 as usize)?;
         let n = self.vertices.len() as u64;
         let local = |i: u32| -> Option<u32> {
             let v = u64::from(i) + u64::from(l.first_vertex);
             (v < n).then_some(v as u32)
         };
-        let triangles: Vec<[u32; 3]> = idx.as_chunks::<3>().0.iter().filter_map(|t| Some([local(t[0])?, local(t[1])?, local(t[2])?])).collect();
+        let triangles: Vec<[u32; 3]> = idx
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter_map(|t| Some([local(t[0])?, local(t[1])?, local(t[2])?]))
+            .collect();
         if triangles.is_empty() {
             return None;
         }
@@ -165,7 +191,6 @@ impl MeshData {
             let vertices: Vec<[f32; 3]> = self.vertices.iter().map(|v| v.pos).collect();
             return Some((Arc::from(vertices), Arc::from(triangles)));
         }
-        // A coarser level: only the vertices it names, in the order first named.
         let mut remap = vec![u32::MAX; self.vertices.len()];
         let mut vertices: Vec<[f32; 3]> = Vec::new();
         let triangles: Vec<[u32; 3]> = triangles
@@ -274,25 +299,40 @@ struct Held<T> {
 
 impl<T> Clone for Held<T> {
     fn clone(&self) -> Held<T> {
-        Held { len: self.len, data: self.data.clone() }
+        Held {
+            len: self.len,
+            data: self.data.clone(),
+        }
     }
 }
 
 impl<T> Default for Arena<T> {
     fn default() -> Arena<T> {
-        Arena { held: BTreeMap::new(), free: FreeList::default(), end: 0 }
+        Arena {
+            held: BTreeMap::new(),
+            free: FreeList::default(),
+            end: 0,
+        }
     }
 }
 
 impl<T> Clone for Arena<T> {
     fn clone(&self) -> Arena<T> {
-        Arena { held: self.held.clone(), free: self.free.clone(), end: self.end }
+        Arena {
+            held: self.held.clone(),
+            free: self.free.clone(),
+            end: self.end,
+        }
     }
 }
 
 impl<T> std::fmt::Debug for Arena<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Arena").field("ranges", &self.held.len()).field("free", &self.free.free.len()).field("end", &self.end).finish()
+        f.debug_struct("Arena")
+            .field("ranges", &self.held.len())
+            .field("free", &self.free.free.len())
+            .field("end", &self.end)
+            .finish()
     }
 }
 
@@ -334,7 +374,6 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
         if n == 0 {
             return self.end;
         }
-        // An arena of 4 G elements cannot be held in memory: the length saturates, never wraps.
         let n = u32::try_from(n).unwrap_or(u32::MAX);
         let start = match self.free.alloc(n) {
             Some(start) => start,
@@ -351,7 +390,11 @@ impl<T: Copy + Send + Sync + 'static> Arena<T> {
     /// Gives back global range `r` (one `push` gave): its elements are dropped (with the last
     /// holder of shared ones) and the range is reused.
     pub fn release(&mut self, r: Range<u32>) {
-        if self.held.get(&r.start).is_some_and(|h| h.len == r.end.saturating_sub(r.start)) {
+        if self
+            .held
+            .get(&r.start)
+            .is_some_and(|h| h.len == r.end.saturating_sub(r.start))
+        {
             self.held.remove(&r.start);
             self.free.release(r);
         }
@@ -381,7 +424,6 @@ impl FreeList {
         }
         let at = self.free.partition_point(|x| x.start < r.start);
         self.free.insert(at, r);
-        // Coalesce with neighbours.
         if at + 1 < self.free.len() && self.free[at].end == self.free[at + 1].start {
             self.free[at].end = self.free[at + 1].end;
             self.free.remove(at + 1);
@@ -433,8 +475,12 @@ impl Meshes {
     /// import's own vertices and indices, and `bounds` were computed where it was made, so a
     /// landing on the Stage thread neither copies nor walks the mesh. Queues its upload.
     pub fn add_shared(&mut self, data: &Arc<MeshData>, bounds: Sphere) -> MeshId {
-        let v0 = self.vertices.push_shared(Arc::new(MeshVertices(data.clone())));
-        let i0 = self.indices.push_shared(Arc::new(MeshIndices(data.clone())));
+        let v0 = self
+            .vertices
+            .push_shared(Arc::new(MeshVertices(data.clone())));
+        let i0 = self
+            .indices
+            .push_shared(Arc::new(MeshIndices(data.clone())));
         self.enter(data, v0, i0, bounds)
     }
 
@@ -445,7 +491,12 @@ impl Meshes {
         let ni = data.indices.len() as u32;
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, l) in data.levels.iter().take(MAX_LEVELS).enumerate() {
-            levels[k] = MeshLevel { first_index: i0 + l.indices.0, index_count: l.indices.1, vertex_offset: (v0 + l.first_vertex) as i32, error: l.error };
+            levels[k] = MeshLevel {
+                first_index: i0 + l.indices.0,
+                index_count: l.indices.1,
+                vertex_offset: (v0 + l.first_vertex) as i32,
+                error: l.error,
+            };
         }
         let mesh = Mesh {
             levels,
@@ -458,10 +509,22 @@ impl Meshes {
         };
         let id = self.insert(mesh);
         if nv > 0 {
-            self.pending.push_back((id, Upload { buffer: Buffer::Vertices, range: v0..v0 + nv }));
+            self.pending.push_back((
+                id,
+                Upload {
+                    buffer: Buffer::Vertices,
+                    range: v0..v0 + nv,
+                },
+            ));
         }
         if ni > 0 {
-            self.pending.push_back((id, Upload { buffer: Buffer::Indices, range: i0..i0 + ni }));
+            self.pending.push_back((
+                id,
+                Upload {
+                    buffer: Buffer::Indices,
+                    range: i0..i0 + ni,
+                },
+            ));
         }
         if nv == 0
             && ni == 0
@@ -480,13 +543,22 @@ impl Meshes {
 
     /// A terrain tile whose vertices the arena holds where they are, without a copy (W-74: the
     /// tile the terrain keeps); its levels' errors.
-    pub fn add_terrain_shared(&mut self, vertices: Arc<dyn Elements<Vertex>>, errors: [f32; 4]) -> MeshId {
+    pub fn add_terrain_shared(
+        &mut self,
+        vertices: Arc<dyn Elements<Vertex>>,
+        errors: [f32; 4],
+    ) -> MeshId {
         let bounds = Sphere::around(vertices.elements().iter().map(|v| Vec3::from_array(v.pos)));
         let nv = vertices.elements().len() as u32;
         let v0 = self.vertices.push_shared(vertices);
         let mut levels = [MeshLevel::default(); MAX_LEVELS];
         for (k, e) in errors.iter().enumerate() {
-            levels[k] = MeshLevel { first_index: 0, index_count: 0, vertex_offset: v0 as i32, error: *e };
+            levels[k] = MeshLevel {
+                first_index: 0,
+                index_count: 0,
+                vertex_offset: v0 as i32,
+                error: *e,
+            };
         }
         let mesh = Mesh {
             levels,
@@ -498,7 +570,13 @@ impl Meshes {
             terrain: true,
         };
         let id = self.insert(mesh);
-        self.pending.push_back((id, Upload { buffer: Buffer::Vertices, range: v0..v0 + nv }));
+        self.pending.push_back((
+            id,
+            Upload {
+                buffer: Buffer::Vertices,
+                range: v0..v0 + nv,
+            },
+        ));
         id
     }
 
@@ -507,14 +585,19 @@ impl Meshes {
         if self.terrain_indices.is_some() {
             return;
         }
-        // Built once per process and held by every arena without a copy (W-74).
         let sets = crate::terrain::stitched_index_sets_shared();
         let mut table: [[Range<u32>; 16]; 4] = Default::default();
         for (level, masks) in sets.iter().enumerate() {
             for (mask, list) in masks.iter().enumerate() {
                 let n = list.len() as u32;
                 let i0 = self.indices.push_shared(list.clone());
-                self.pending.push_back((MeshId::NONE, Upload { buffer: Buffer::Indices, range: i0..i0 + n }));
+                self.pending.push_back((
+                    MeshId::NONE,
+                    Upload {
+                        buffer: Buffer::Indices,
+                        range: i0..i0 + n,
+                    },
+                ));
                 table[level][mask] = i0..i0 + n;
             }
         }
@@ -580,7 +663,10 @@ impl Meshes {
             if fit == 0 {
                 break;
             }
-            let part = Upload { buffer: up.buffer, range: up.range.start..up.range.start + fit as u32 };
+            let part = Upload {
+                buffer: up.buffer,
+                range: up.range.start..up.range.start + fit as u32,
+            };
             left -= fit * elem;
             out.push(part);
             if fit == n {
@@ -603,11 +689,19 @@ impl Meshes {
     }
 
     pub fn vertex_bytes(&self, r: &Range<u32>) -> &[u8] {
-        bytemuck::cast_slice(self.vertices.get(r.start as usize..r.end as usize).unwrap_or(&[]))
+        bytemuck::cast_slice(
+            self.vertices
+                .get(r.start as usize..r.end as usize)
+                .unwrap_or(&[]),
+        )
     }
 
     pub fn index_bytes(&self, r: &Range<u32>) -> &[u8] {
-        bytemuck::cast_slice(self.indices.get(r.start as usize..r.end as usize).unwrap_or(&[]))
+        bytemuck::cast_slice(
+            self.indices
+                .get(r.start as usize..r.end as usize)
+                .unwrap_or(&[]),
+        )
     }
 
     /// The unit box, centred on the origin, flat-shaded: slabs and room proxies scale it.
@@ -618,7 +712,12 @@ impl Meshes {
 
 /// A vertex from its parts.
 pub fn vertex(pos: Vec3, normal: Vec3, uv: [f32; 2], colour: [f32; 4]) -> Vertex {
-    Vertex { pos: pos.to_array(), normal: oct_encode(normal), uv, colour: pack_rgba8(colour) }
+    Vertex {
+        pos: pos.to_array(),
+        normal: oct_encode(normal),
+        uv,
+        colour: pack_rgba8(colour),
+    }
 }
 
 /// A box from −0.5 to 0.5 on every axis: 24 vertices, 12 triangles, front faces outward by the
@@ -626,7 +725,6 @@ pub fn vertex(pos: Vec3, normal: Vec3, uv: [f32; 2], colour: [f32; 4]) -> Vertex
 pub fn unit_box() -> MeshData {
     let mut vertices = Vec::with_capacity(24);
     let mut indices = Vec::with_capacity(36);
-    // (normal, u axis, v axis): u × v = normal by the formula.
     let faces = [
         (Vec3::X, Vec3::Y, Vec3::Z),
         (-Vec3::X, Vec3::Z, Vec3::Y),
@@ -650,7 +748,11 @@ pub fn unit_box() -> MeshData {
 pub fn smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
     let mut n = vec![Vec3::ZERO; positions.len()];
     for t in indices.as_chunks::<3>().0 {
-        let (a, b, c) = (positions[t[0] as usize], positions[t[1] as usize], positions[t[2] as usize]);
+        let (a, b, c) = (
+            positions[t[0] as usize],
+            positions[t[1] as usize],
+            positions[t[2] as usize],
+        );
         let f = (b - a).cross(c - a);
         for &i in t {
             n[i as usize] += f;
@@ -668,7 +770,10 @@ mod tests {
         let b = unit_box();
         assert_eq!(b.indices.len(), 36);
         for t in b.indices.as_chunks::<3>().0 {
-            let p: Vec<Vec3> = t.iter().map(|&i| Vec3::from_array(b.vertices[i as usize].pos)).collect();
+            let p: Vec<Vec3> = t
+                .iter()
+                .map(|&i| Vec3::from_array(b.vertices[i as usize].pos))
+                .collect();
             let n = (p[1] - p[0]).cross(p[2] - p[0]);
             let centre = (p[0] + p[1] + p[2]) * (1.0 / 3.0);
             assert!(n.dot(centre) > 0.0, "triangle {t:?} faces inward");
@@ -684,16 +789,27 @@ mod tests {
         let b = m.add_unit_box();
         assert!(!m.get(a).unwrap().ready);
         let ups = m.take_uploads(24 * 28 + 10);
-        assert_eq!(ups.len(), 2, "the vertices of a, then a part of its indices");
+        assert_eq!(
+            ups.len(),
+            2,
+            "the vertices of a, then a part of its indices"
+        );
         assert_eq!(ups[0].bytes(), 24 * 28);
-        assert!(!m.get(a).unwrap().ready, "a's indices are not all handed over");
+        assert!(
+            !m.get(a).unwrap().ready,
+            "a's indices are not all handed over"
+        );
         let _ = m.take_uploads(1 << 20);
         assert!(m.get(a).unwrap().ready && m.get(b).unwrap().ready);
         assert_eq!(m.pending_bytes(), 0);
         let va = m.get(a).unwrap().vertices.clone();
         m.remove(a, 5);
         let c = m.add_unit_box();
-        assert_ne!(m.get(c).unwrap().vertices, va, "not reused before completion");
+        assert_ne!(
+            m.get(c).unwrap().vertices,
+            va,
+            "not reused before completion"
+        );
         m.frames_completed(5);
         let d = m.add_unit_box();
         assert_eq!(m.get(d).unwrap().vertices, va, "reused after completion");
@@ -708,16 +824,32 @@ mod tests {
         let id = m.add_shared(&data, bounds);
         let mesh = m.get(id).unwrap().clone();
         assert_eq!(mesh.bounds, bounds);
-        let verts = m.vertices.get(mesh.vertices.start as usize..mesh.vertices.end as usize).unwrap();
-        let idx = m.indices.get(mesh.indices.start as usize..mesh.indices.end as usize).unwrap();
-        assert_eq!(verts.as_ptr(), data.vertices.as_ptr(), "the arena holds the import's own vertices");
+        let verts = m
+            .vertices
+            .get(mesh.vertices.start as usize..mesh.vertices.end as usize)
+            .unwrap();
+        let idx = m
+            .indices
+            .get(mesh.indices.start as usize..mesh.indices.end as usize)
+            .unwrap();
+        assert_eq!(
+            verts.as_ptr(),
+            data.vertices.as_ptr(),
+            "the arena holds the import's own vertices"
+        );
         assert_eq!(idx.as_ptr(), data.indices.as_ptr(), "and its own indices");
-        assert_eq!(m.vertex_bytes(&mesh.vertices), bytemuck::cast_slice::<Vertex, u8>(&data.vertices));
-        // Uploads read them where they are; a removed mesh lets go of them once its frame completed.
+        assert_eq!(
+            m.vertex_bytes(&mesh.vertices),
+            bytemuck::cast_slice::<Vertex, u8>(&data.vertices)
+        );
         assert_eq!(Arc::strong_count(&data), 3);
         let _ = m.take_uploads(1 << 20);
         m.remove(id, 7);
-        assert_eq!(Arc::strong_count(&data), 3, "held until its last frame completed");
+        assert_eq!(
+            Arc::strong_count(&data),
+            3,
+            "held until its last frame completed"
+        );
         m.frames_completed(7);
         assert_eq!(Arc::strong_count(&data), 1, "given back");
     }
@@ -733,7 +865,11 @@ mod tests {
         assert_eq!(a.get(3..5), None, "never across two ranges");
         assert_eq!(a.get(6..9), Some(&[7, 8, 9][..]));
         a.release(0..3);
-        assert_eq!(a.get(0..4), Some(&[1, 2, 3, 4][..]), "a range released by another length stays");
+        assert_eq!(
+            a.get(0..4),
+            Some(&[1, 2, 3, 4][..]),
+            "a range released by another length stays"
+        );
         a.release(0..4);
         assert_eq!(a.get(0..1), None);
         assert_eq!(a.push(&[10, 11, 12]), 0, "first fit in the freed range");
@@ -757,12 +893,10 @@ mod tests {
         for (k, e) in [0.0, 1.0, 4.0, 16.0].iter().enumerate() {
             mesh.levels[k].error = *e;
         }
-        // 1,000 px focal, unit scale, 1 px tolerance: error e is allowed at distance 1000 · e.
         assert_eq!(mesh.pick(100.0, 1000.0, 1.0, 1.0), 0);
         assert_eq!(mesh.pick(1000.0, 1000.0, 1.0, 1.0), 1);
         assert_eq!(mesh.pick(5000.0, 1000.0, 1.0, 1.0), 2);
         assert_eq!(mesh.pick(1.0e6, 1000.0, 1.0, 1.0), 3);
-        // A twice larger object needs twice the distance.
         assert_eq!(mesh.pick(1000.0, 1000.0, 2.0, 1.0), 0);
     }
 }

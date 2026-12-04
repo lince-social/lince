@@ -93,7 +93,6 @@ pub fn advance_calendar_cursor(
         }
     };
 
-    // Due instants increase strictly, and canonical timestamp differences fit i64.
     let observed = observed_at.as_millis();
     let late_before = observed - i64::from(schedule.timer.max_lateness_ms());
     let late_count = due.partition_point(|boundary| boundary.intended_at.as_millis() < late_before);

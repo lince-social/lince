@@ -91,12 +91,23 @@ impl Moving {
     /// The picture at this time drawn on a worker and sent; the next one after the period its
     /// shown size asks for. Stops when no node shows it, or when it was replaced.
     fn tick(self: &Rc<Self>, w: &mut World) {
-        let current = w.ext::<super::super::Installed>().is_some_and(|e| e.bodies.pictures.moving.borrow().get(&self.item).is_some_and(|m| Rc::ptr_eq(m, self)));
+        let current = w.ext::<super::super::Installed>().is_some_and(|e| {
+            e.bodies
+                .pictures
+                .moving
+                .borrow()
+                .get(&self.item)
+                .is_some_and(|m| Rc::ptr_eq(m, self))
+        });
         if self.nodes.get() == 0 || !current {
             self.running.set(false);
             return;
         }
-        let (prepared, inputs, px) = (self.prepared.clone(), self.plan.inputs(self.started.elapsed().as_secs_f32()), self.px);
+        let (prepared, inputs, px) = (
+            self.prepared.clone(),
+            self.plan.inputs(self.started.elapsed().as_secs_f32()),
+            self.px,
+        );
         let me = self.clone();
         let begun = std::time::Instant::now();
         w.job(
@@ -110,7 +121,10 @@ impl Moving {
                     let size = [img.width(), img.height()];
                     w.set_image_pixels(me.key, size, Arc::from(img.into_raw()));
                 }
-                let k = w.items.get(&me.item).map_or(1.0, |it| it.scale * it.px_per_logical);
+                let k = w
+                    .items
+                    .get(&me.item)
+                    .map_or(1.0, |it| it.scale * it.px_per_logical);
                 let rate = lince_world::effect::mesh::moving_rate(k);
                 let period = (1.0 / rate).max(4.0 * took);
                 let next = me.clone();
@@ -123,8 +137,20 @@ impl Moving {
 impl Pictures {
     /// `item`'s mesh `g` landed, built from `plan`: its picture drawn on a worker and shown,
     /// and drawn again with the time where it moves ([`Moving`]).
-    pub(crate) fn landed(self: &Rc<Self>, w: &mut World, item: ItemId, g: Arc<Geometry>, plan: &super::Plan) {
-        let px = plan.inputs.size.map(|s| if s.is_finite() { s.round().max(0.0) as u32 } else { 0 });
+    pub(crate) fn landed(
+        self: &Rc<Self>,
+        w: &mut World,
+        item: ItemId,
+        g: Arc<Geometry>,
+        plan: &super::Plan,
+    ) {
+        let px = plan.inputs.size.map(|s| {
+            if s.is_finite() {
+                s.round().max(0.0) as u32
+            } else {
+                0
+            }
+        });
         if px[0] == 0 || px[1] == 0 {
             return;
         }
@@ -134,15 +160,22 @@ impl Pictures {
         let ready = plan.clone();
         w.job(
             move || {
-                // A moving picture the GPU draws: no picture of the CPU's at all (DR-117).
                 if moves && let Some(recipe) = ready.picture_recipe() {
                     return Ok::<_, String>(Err(recipe));
                 }
                 let bytes = super::picture(&g, px, 0)?;
-                let prepared = if moves { ready.prepare().ok().filter(|p| p.moves()).map(Arc::new) } else { None };
+                let prepared = if moves {
+                    ready.prepare().ok().filter(|p| p.moves()).map(Arc::new)
+                } else {
+                    None
+                };
                 Ok::<_, String>(Ok((bytes, prepared)))
             },
-            move |w: &mut World, drawn: Result<Result<(Arc<[u8]>, Option<Arc<lince_world::effect::mesh::Prepared>>), Arc<str>>, String>| {
+            move |w: &mut World,
+                  drawn: Result<
+                Result<(Arc<[u8]>, Option<Arc<lince_world::effect::mesh::Prepared>>), Arc<str>>,
+                String,
+            >| {
                 let Ok(drawn) = drawn else { return };
                 if !w.items.contains_key(&item) {
                     return;
@@ -159,7 +192,16 @@ impl Pictures {
                 let key = w.image_from_bytes(bytes);
                 match prepared {
                     Some(prepared) => {
-                        let moving = Rc::new(Moving { item, key, prepared, plan: plan.clone(), px, started: std::time::Instant::now(), nodes: Cell::new(0), running: Cell::new(false) });
+                        let moving = Rc::new(Moving {
+                            item,
+                            key,
+                            prepared,
+                            plan: plan.clone(),
+                            px,
+                            started: std::time::Instant::now(),
+                            nodes: Cell::new(0),
+                            running: Cell::new(false),
+                        });
                         me.moving.borrow_mut().insert(item, moving);
                     }
                     None => {
@@ -174,7 +216,11 @@ impl Pictures {
 
     /// The moving picture of `item` showing `key`, if it moves.
     fn moving_for(&self, item: ItemId, key: ImageKey) -> Option<Rc<Moving>> {
-        self.moving.borrow().get(&item).filter(|m| m.key == key).cloned()
+        self.moving
+            .borrow()
+            .get(&item)
+            .filter(|m| m.key == key)
+            .cloned()
     }
 
     /// These items show a mesh effect no more: their pictures go (after the matching that found
@@ -204,7 +250,13 @@ impl Pictures {
 
     /// The signal of `item`'s picture; the first wraps the item's builder ([`with_picture`]).
     fn signal(&self, w: &mut World, item: ItemId) -> Signal<Option<Picture>> {
-        if let Some(s) = self.shown.borrow().get(&item).copied().filter(|s| w.rt.signal_alive(s.id)) {
+        if let Some(s) = self
+            .shown
+            .borrow()
+            .get(&item)
+            .copied()
+            .filter(|s| w.rt.signal_alive(s.id))
+        {
             return s;
         }
         let kept = w.kept_scope(item);
@@ -219,16 +271,28 @@ impl Pictures {
 
 /// Whether the canvas shows its workspace flat.
 fn flat(w: &mut World) -> bool {
-    let Some(p) = w.ext::<crate::store::Placing>() else { return true };
+    let Some(p) = w.ext::<crate::store::Placing>() else {
+        return true;
+    };
     let canvas = p.canvas.get();
-    !w.get(p.workspace.model().spatial).get(&canvas).copied().unwrap_or(false)
+    !w.get(p.workspace.model().spatial)
+        .get(&canvas)
+        .copied()
+        .unwrap_or(false)
 }
 
 /// `build` with `picture` over what it builds, while the canvas is flat: the root places its
 /// two children freely, the item's own content and the picture, each filling it.
 fn with_picture(build: Builder, picture: Signal<Option<Picture>>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
-        let fill = |dir: Dir| LayoutStyle { dir, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+        let fill = |dir: Dir| {
+            LayoutStyle {
+                dir,
+                ..LayoutStyle::default()
+            }
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+        };
         w.set_layout(root, fill(Dir::Free));
         let content = w.node(root, NodeKind::Box, fill(Dir::Column), Visual::NONE);
         build(w, item, content);
@@ -236,22 +300,43 @@ fn with_picture(build: Builder, picture: Signal<Option<Picture>>) -> Builder {
         look::keyed(
             w,
             over,
-            move |w| if flat(w) { w.get(picture).into_iter().collect() } else { Vec::new() },
+            move |w| {
+                if flat(w) {
+                    w.get(picture).into_iter().collect()
+                } else {
+                    Vec::new()
+                }
+            },
             move |w, parent, picture: &Picture| {
-                let whole = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+                let whole = LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0));
                 let key = match picture {
                     Picture::Image(key) => *key,
-                    // The GPU's image of the recipe over the item's box, drawn while this node
-                    // lives (in view, its canvas flat); its findings come back to no one.
                     Picture::Gpu(recipe, size) => {
-                        let preview = Preview { text: recipe.clone(), size: *size, frozen: false, effect: 0 };
-                        let adapted = Adapted { program: recipe.clone(), steps: 0, frozen: false };
-                        return w.effect_preview_adapted(parent, whole, Visual::NONE, &preview, &adapted).unwrap_or_else(|| w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE));
+                        let preview = Preview {
+                            text: recipe.clone(),
+                            size: *size,
+                            frozen: false,
+                            effect: 0,
+                        };
+                        let adapted = Adapted {
+                            program: recipe.clone(),
+                            steps: 0,
+                            frozen: false,
+                        };
+                        return w
+                            .effect_preview_adapted(parent, whole, Visual::NONE, &preview, &adapted)
+                            .unwrap_or_else(|| {
+                                w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE)
+                            });
                     }
                 };
                 let n = w.image(parent, whole, Visual::NONE, key, ImageFit::Contain);
-                // A picture that moves runs while this node shows it.
-                if let Some(m) = w.ext::<super::super::Installed>().and_then(|e| e.bodies.pictures.moving_for(item, key)) {
+                if let Some(m) = w
+                    .ext::<super::super::Installed>()
+                    .and_then(|e| e.bodies.pictures.moving_for(item, key))
+                {
                     m.show(w);
                     w.on_cleanup(move |_| m.hide());
                 }

@@ -3,7 +3,7 @@
 This crate is package F's world side of the new interface core: the world model as data, the GPU
 layouts and world shaders, and the jobs the Stage runs (culling and detail, the splat cut and
 sort, terrain, model and cloud import, camera collision, the H2 fixture). Reference:
-`.agents/reports/interface-architecture/04c-rendering-core.md` C9 (with C2.3, C5, C7),
+`04c` C9 (with C2.3, C5, C7),
 `02e` §10–11, `04d` §2 and §7, `05g` §10–15, `05af`, `05s` F1–F8. "Design" means those files.
 
 Entries are marked **gap** (the design does not cover it), **deviation** (done differently from
@@ -444,7 +444,7 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
     once its last frame completed; ranges reused first fit and read only within one range),
     `terrain` (a tile's arena vertices are the resident tile's own and go with it).
   - **Measured** (26 November 19:05–19:06, quiet; clean snapshots of 5ebaff13 and 767bdeda, three
-    runs each interleaved, `crates/world/scripts/measure-landing-ab.sh`; the Stage's
+    runs each interleaved; the Stage's
     `measure/round6-1126/landing/`): the longest landing on the Stage thread, the room bench (null
     host) 1.82 ms [1.78–1.89] before, 1.55 ms [1.50–1.84] after (the first tile's index sets, then
     taken out as above); the heavy room on the GPU 3.03 ms [2.14–4.07] before, 1.95 ms

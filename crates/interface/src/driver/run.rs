@@ -56,7 +56,10 @@ struct Run<'a> {
 
 fn meets(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
-    let (x1, y1) = ((a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3]));
+    let (x1, y1) = (
+        (a[0] + a[2]).min(b[0] + b[2]),
+        (a[1] + a[3]).min(b[1] + b[3]),
+    );
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
@@ -68,7 +71,11 @@ fn boxed(b: [f32; 4]) -> String {
 fn luminance(rgb: [u8; 3]) -> f64 {
     let lin = |c: u8| {
         let c = f64::from(c) / 255.0;
-        if c <= 0.040_45 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     };
     0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
 }
@@ -84,15 +91,29 @@ pub(super) fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
 pub(super) fn ink(pixels: &[[u8; 3]]) -> ([u8; 3], usize) {
     let mut counts: std::collections::HashMap<[u8; 3], usize> = std::collections::HashMap::new();
     for p in pixels {
-        *counts.entry([p[0] & 0xF8, p[1] & 0xF8, p[2] & 0xF8]).or_default() += 1;
+        *counts
+            .entry([p[0] & 0xF8, p[1] & 0xF8, p[2] & 0xF8])
+            .or_default() += 1;
     }
-    let background = counts.into_iter().max_by_key(|(colour, n)| (*n, *colour)).map_or([0, 0, 0], |(c, _)| c);
-    (background, pixels.iter().filter(|p| contrast(**p, background) >= 3.0).count())
+    let background = counts
+        .into_iter()
+        .max_by_key(|(colour, n)| (*n, *colour))
+        .map_or([0, 0, 0], |(c, _)| c);
+    (
+        background,
+        pixels
+            .iter()
+            .filter(|p| contrast(**p, background) >= 3.0)
+            .count(),
+    )
 }
 
 impl Run<'_> {
     fn poster(&self) -> Result<&Poster, String> {
-        self.r.poster.as_ref().ok_or_else(|| "the Content thread gave no poster".to_string())
+        self.r
+            .poster
+            .as_ref()
+            .ok_or_else(|| "the Content thread gave no poster".to_string())
     }
 
     fn send(&mut self, m: StageCtl) {
@@ -108,7 +129,12 @@ impl Run<'_> {
     /// The first output in logical px.
     fn output(&self) -> [f32; 4] {
         let s = self.r.output.1.max(1e-3);
-        [0.0, 0.0, self.r.output.0[0] as f32 / s, self.r.output.0[1] as f32 / s]
+        [
+            0.0,
+            0.0,
+            self.r.output.0[0] as f32 / s,
+            self.r.output.0[1] as f32 / s,
+        ]
     }
 
     /// Polls `f` until it succeeds or the case's timeout passes; the last reason then.
@@ -117,7 +143,9 @@ impl Run<'_> {
         loop {
             match f(self) {
                 Ok(v) => return Ok(v),
-                Err(e) if Instant::now() >= deadline => return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64())),
+                Err(e) if Instant::now() >= deadline => {
+                    return Err(format!("{e} (waited {:.1} s)", self.timeout.as_secs_f64()));
+                }
                 Err(_) => thread::sleep(Duration::from_millis(15)),
             }
         }
@@ -133,7 +161,9 @@ impl Run<'_> {
             .map(|found| {
                 let located = self.r.adder.locate(0, found.item, found.slot, found.rect);
                 let hidden = located.is_some_and(|(_, hidden)| hidden);
-                let at = located.map(|(b, _)| b).filter(|b| !hidden && meets(*b, out).is_some());
+                let at = located
+                    .map(|(b, _)| b)
+                    .filter(|b| !hidden && meets(*b, out).is_some());
                 Seen { found, at, hidden }
             })
             .collect())
@@ -154,13 +184,22 @@ impl Run<'_> {
 
     /// The middle of what shows of a control, device px.
     fn middle(&self, s: &Seen) -> [f64; 2] {
-        let b = s.at.and_then(|b| meets(b, self.output())).unwrap_or([0.0; 4]);
+        let b =
+            s.at.and_then(|b| meets(b, self.output()))
+                .unwrap_or([0.0; 4]);
         let scale = f64::from(self.r.output.1);
-        [f64::from(b[0] + b[2] / 2.0) * scale, f64::from(b[1] + b[3] / 2.0) * scale]
+        [
+            f64::from(b[0] + b[2] / 2.0) * scale,
+            f64::from(b[1] + b[3] / 2.0) * scale,
+        ]
     }
 
     fn pointer(&mut self, pos: [f64; 2], kind: PointerCtl) {
-        self.send(StageCtl::Pointer { output: 0, pos, kind });
+        self.send(StageCtl::Pointer {
+            output: 0,
+            pos,
+            kind,
+        });
     }
 
     /// The pointer over the control, once it stands still: a control that moved since it was
@@ -172,7 +211,10 @@ impl Run<'_> {
             self.pointer(p, PointerCtl::Motion);
             thread::sleep(Duration::from_millis(40));
             let again = self.one(t)?;
-            let moved = seen.at.zip(again.at).is_none_or(|(a, b)| a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 0.5));
+            let moved = seen
+                .at
+                .zip(again.at)
+                .is_none_or(|(a, b)| a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 0.5));
             if !moved {
                 return Ok((again, p));
             }
@@ -185,7 +227,11 @@ impl Run<'_> {
         if seen.found.disabled {
             return Err(format!("{t} is disabled"));
         }
-        let button = if right { lince_wire::button::RIGHT } else { lince_wire::button::LEFT };
+        let button = if right {
+            lince_wire::button::RIGHT
+        } else {
+            lince_wire::button::LEFT
+        };
         self.pointer(p, PointerCtl::Press { button });
         self.pointer(p, PointerCtl::Release { button });
         Ok(Some(json!({ "at": [p[0], p[1]] })))
@@ -201,7 +247,12 @@ impl Run<'_> {
         }
         let b = seen.at.unwrap_or([0.0; 4]);
         let scale = f64::from(self.r.output.1);
-        let at = |p: [f32; 2]| [f64::from(b[0] + p[0]) * scale, f64::from(b[1] + p[1]) * scale];
+        let at = |p: [f32; 2]| {
+            [
+                f64::from(b[0] + p[0]) * scale,
+                f64::from(b[1] + p[1]) * scale,
+            ]
+        };
         let start = from.map_or(centre, at);
         let button = lince_wire::button::LEFT;
         let frame = Duration::from_millis(16);
@@ -212,24 +263,41 @@ impl Run<'_> {
         let mut last = start;
         for p in path {
             let end = at(*p);
-            let steps = ((end[0] - last[0]).hypot(end[1] - last[1]) / 8.0).ceil().clamp(1.0, 256.0) as usize;
+            let steps = ((end[0] - last[0]).hypot(end[1] - last[1]) / 8.0)
+                .ceil()
+                .clamp(1.0, 256.0) as usize;
             for i in 1..=steps {
                 let f = i as f64 / steps as f64;
-                self.pointer([last[0] + (end[0] - last[0]) * f, last[1] + (end[1] - last[1]) * f], PointerCtl::Motion);
+                self.pointer(
+                    [
+                        last[0] + (end[0] - last[0]) * f,
+                        last[1] + (end[1] - last[1]) * f,
+                    ],
+                    PointerCtl::Motion,
+                );
                 thread::sleep(frame);
             }
-            // A few frames at each point, so that a component sampling once a frame takes it.
             thread::sleep(frame * 4);
             last = end;
         }
         self.pointer(last, PointerCtl::Release { button });
-        Ok(Some(json!({ "from": [start[0], start[1]], "to": [last[0], last[1]] })))
+        Ok(Some(
+            json!({ "from": [start[0], start[1]], "to": [last[0], last[1]] }),
+        ))
     }
 
     fn key(&mut self, chord: &str) -> Told {
         let key = input::chord(chord)?;
         for pressed in [true, false] {
-            self.send(StageCtl::KeyEvent { keysym: key.keysym, code: key.code, pressed, repeat: false, mods: lince_wire::Mods(key.mods), text: if pressed { key.text.clone() } else { None }, t_dev: lince_wire::now_ns() });
+            self.send(StageCtl::KeyEvent {
+                keysym: key.keysym,
+                code: key.code,
+                pressed,
+                repeat: false,
+                mods: lince_wire::Mods(key.mods),
+                text: if pressed { key.text.clone() } else { None },
+                t_dev: lince_wire::now_ns(),
+            });
         }
         Ok(None)
     }
@@ -239,12 +307,23 @@ impl Run<'_> {
             match input::typed(ch) {
                 Some(key) => {
                     for pressed in [true, false] {
-                        self.send(StageCtl::KeyEvent { keysym: key.keysym, code: key.code, pressed, repeat: false, mods: lince_wire::Mods(key.mods), text: if pressed { key.text.clone() } else { None }, t_dev: lince_wire::now_ns() });
+                        self.send(StageCtl::KeyEvent {
+                            keysym: key.keysym,
+                            code: key.code,
+                            pressed,
+                            repeat: false,
+                            mods: lince_wire::Mods(key.mods),
+                            text: if pressed { key.text.clone() } else { None },
+                            t_dev: lince_wire::now_ns(),
+                        });
                     }
                 }
-                // A character with no key of its own on the driver's layout: committed as an
-                // input method commits it.
-                None => self.send(StageCtl::Ime { ev: lince_wire::ImeEvent::Commit { text: ch.to_string().into() }, t_dev: lince_wire::now_ns() }),
+                None => self.send(StageCtl::Ime {
+                    ev: lince_wire::ImeEvent::Commit {
+                        text: ch.to_string().into(),
+                    },
+                    t_dev: lince_wire::now_ns(),
+                }),
             }
         }
         Ok(None)
@@ -252,10 +331,12 @@ impl Run<'_> {
 
     /// `settle`: `rest` for at most `seconds`; whether it came to rest goes into the record.
     fn settle(&mut self, seconds: f64) -> Told {
-        Ok(Some(match self.rest_within(Duration::from_secs_f64(seconds)) {
-            Ok(_) => json!({ "rest": true }),
-            Err(e) => json!({ "rest": false, "why": e }),
-        }))
+        Ok(Some(
+            match self.rest_within(Duration::from_secs_f64(seconds)) {
+                Ok(_) => json!({ "rest": true }),
+                Err(e) => json!({ "rest": false, "why": e }),
+            },
+        ))
     }
 
     fn rest(&mut self) -> Told {
@@ -271,12 +352,20 @@ impl Run<'_> {
                 last = (frames, Instant::now());
             }
             let s = self.r.status;
-            let quiet = s.idle[0].load(Ordering::Relaxed) && s.text_quiet.load(Ordering::Relaxed) && !s.dyn_awake.load(Ordering::Relaxed);
+            let quiet = s.idle[0].load(Ordering::Relaxed)
+                && s.text_quiet.load(Ordering::Relaxed)
+                && !s.dyn_awake.load(Ordering::Relaxed);
             if quiet && last.1.elapsed() >= Duration::from_millis(250) {
                 return Ok(None);
             }
             if Instant::now() >= deadline {
-                return Err(format!("the program did not come to rest: output idle {}, text quiet {}, layout awake {}, last frame {:.0} ms ago", s.idle[0].load(Ordering::Relaxed), s.text_quiet.load(Ordering::Relaxed), s.dyn_awake.load(Ordering::Relaxed), last.1.elapsed().as_secs_f64() * 1e3));
+                return Err(format!(
+                    "the program did not come to rest: output idle {}, text quiet {}, layout awake {}, last frame {:.0} ms ago",
+                    s.idle[0].load(Ordering::Relaxed),
+                    s.text_quiet.load(Ordering::Relaxed),
+                    s.dyn_awake.load(Ordering::Relaxed),
+                    last.1.elapsed().as_secs_f64() * 1e3
+                ));
             }
             thread::sleep(Duration::from_millis(10));
         }
@@ -290,18 +379,36 @@ impl Run<'_> {
         let before = self.r.status.snapshot_count.load(Ordering::Relaxed);
         self.send(StageCtl::Snapshot { output: 0 });
         let deadline = Instant::now() + Duration::from_secs(5);
-        while self.r.status.snapshot_count.load(Ordering::Relaxed) == before && Instant::now() < deadline {
+        while self.r.status.snapshot_count.load(Ordering::Relaxed) == before
+            && Instant::now() < deadline
+        {
             thread::sleep(Duration::from_millis(5));
         }
-        self.r.status.snapshots.lock().map_err(|_| "the snapshots' lock is poisoned".to_string())?.pop().ok_or_else(|| "the host gave no picture".to_string())
+        self.r
+            .status
+            .snapshots
+            .lock()
+            .map_err(|_| "the snapshots' lock is poisoned".to_string())?
+            .pop()
+            .ok_or_else(|| "the host gave no picture".to_string())
     }
 
-    fn write_png(&self, name: &str, width: u32, height: u32, rgb: &[[u8; 3]]) -> Result<PathBuf, String> {
-        std::fs::create_dir_all(&self.r.out_dir).map_err(|e| format!("{}: {e}", self.r.out_dir.display()))?;
+    fn write_png(
+        &self,
+        name: &str,
+        width: u32,
+        height: u32,
+        rgb: &[[u8; 3]],
+    ) -> Result<PathBuf, String> {
+        std::fs::create_dir_all(&self.r.out_dir)
+            .map_err(|e| format!("{}: {e}", self.r.out_dir.display()))?;
         let path = self.r.out_dir.join(format!("{name}.png"));
         let bytes: Vec<u8> = rgb.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
-        let image = image::RgbImage::from_raw(width, height, bytes).ok_or_else(|| "a picture's size and its bytes differ".to_string())?;
-        image.save(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let image = image::RgbImage::from_raw(width, height, bytes)
+            .ok_or_else(|| "a picture's size and its bytes differ".to_string())?;
+        image
+            .save(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(path)
     }
 
@@ -310,13 +417,24 @@ impl Run<'_> {
     /// failed check keeps the crop.
     fn painted(&mut self, t: &Target, seen: &Seen) -> Told {
         if !self.r.picture {
-            return Ok(Some(json!({ "skipped": "this host gives no picture; run with --host headless" })));
+            return Ok(Some(
+                json!({ "skipped": "this host gives no picture; run with --host headless" }),
+            ));
         }
         let image = self.picture()?;
         let scale = self.r.output.1;
-        let b = seen.at.and_then(|b| meets(b, self.output())).ok_or_else(|| format!("{t} is not on the output"))?;
-        let (x0, y0) = ((b[0] * scale).floor().max(0.0) as u32, (b[1] * scale).floor().max(0.0) as u32);
-        let (x1, y1) = ((((b[0] + b[2]) * scale).ceil() as u32).min(image.width), (((b[1] + b[3]) * scale).ceil() as u32).min(image.height));
+        let b = seen
+            .at
+            .and_then(|b| meets(b, self.output()))
+            .ok_or_else(|| format!("{t} is not on the output"))?;
+        let (x0, y0) = (
+            (b[0] * scale).floor().max(0.0) as u32,
+            (b[1] * scale).floor().max(0.0) as u32,
+        );
+        let (x1, y1) = (
+            (((b[0] + b[2]) * scale).ceil() as u32).min(image.width),
+            (((b[1] + b[3]) * scale).ceil() as u32).min(image.height),
+        );
         if x1 <= x0 || y1 <= y0 {
             return Err(format!("{t} has no pixels on the picture"));
         }
@@ -331,12 +449,30 @@ impl Run<'_> {
             }
         }
         let (background, standing_out) = ink(&crop);
-        let needed = (seen.found.name.chars().filter(|c| !c.is_whitespace()).count() * 3).max(12);
+        let needed = (seen
+            .found
+            .name
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .count()
+            * 3)
+        .max(12);
         if standing_out >= needed {
-            return Ok(Some(json!({ "pixels": standing_out, "background": background })));
+            return Ok(Some(
+                json!({ "pixels": standing_out, "background": background }),
+            ));
         }
-        let kept = self.write_png(&format!("unpainted-{}", seen.found.node), x1 - x0, y1 - y0, &crop);
-        Err(format!("{t} is not painted: {standing_out} of the {needed} pixels needed stand out from its background{}", kept.map(|p| format!("; its crop is {}", p.display())).unwrap_or_default()))
+        let kept = self.write_png(
+            &format!("unpainted-{}", seen.found.node),
+            x1 - x0,
+            y1 - y0,
+            &crop,
+        );
+        Err(format!(
+            "{t} is not painted: {standing_out} of the {needed} pixels needed stand out from its background{}",
+            kept.map(|p| format!("; its crop is {}", p.display()))
+                .unwrap_or_default()
+        ))
     }
 
     fn expect(&mut self, t: &Target, state: &State) -> Told {
@@ -350,12 +486,15 @@ impl Run<'_> {
             State::Count(n) => {
                 return self.until(|r| {
                     let found = r.see(t)?.len();
-                    if found == *n { Ok(None) } else { Err(format!("{found} of {t}, not {n}")) }
+                    if found == *n {
+                        Ok(None)
+                    } else {
+                        Err(format!("{found} of {t}, not {n}"))
+                    }
                 });
             }
             State::Painted => {
                 let seen = self.until(|r| r.one(t))?;
-                // The frame that shows it: the picture is taken once the Stage drew after it.
                 thread::sleep(Duration::from_millis(60));
                 return self.painted(t, &seen);
             }
@@ -364,36 +503,85 @@ impl Run<'_> {
         self.until(|r| {
             let s = r.one(t)?;
             let at = s.at.unwrap_or([0.0; 4]);
-            let is = |ok: bool, otherwise: String| if ok { Ok(Some(json!({ "box": at }))) } else { Err(otherwise) };
+            let is = |ok: bool, otherwise: String| {
+                if ok {
+                    Ok(Some(json!({ "box": at })))
+                } else {
+                    Err(otherwise)
+                }
+            };
             match state {
                 State::Shown => is(true, String::new()),
-                State::Value(v) => is(s.found.value.as_deref() == Some(v.as_str()), format!("{t} shows “{}”, not “{v}”", s.found.value.as_deref().unwrap_or(""))),
-                // What it shows instead goes into the step's record: the answer the case could
-                // not know beforehand.
-                State::Other(v) => match s.found.value.as_deref().map(str::trim).filter(|shown| !shown.is_empty() && *shown != v.as_str()) {
+                State::Value(v) => is(
+                    s.found.value.as_deref() == Some(v.as_str()),
+                    format!(
+                        "{t} shows “{}”, not “{v}”",
+                        s.found.value.as_deref().unwrap_or("")
+                    ),
+                ),
+                State::Other(v) => match s
+                    .found
+                    .value
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|shown| !shown.is_empty() && *shown != v.as_str())
+                {
                     Some(shown) => Ok(Some(json!({ "box": at, "shows": shown }))),
-                    None => Err(format!("{t} still shows “{}”", s.found.value.as_deref().unwrap_or(""))),
+                    None => Err(format!(
+                        "{t} still shows “{}”",
+                        s.found.value.as_deref().unwrap_or("")
+                    )),
                 },
                 State::Focused => is(s.found.focused, format!("{t} does not have the keyboard")),
-                State::Checked(on) => is(s.found.checked == Some(*on), format!("{t} is {}", if *on { "not checked" } else { "checked" })),
-                State::Expanded(on) => is(s.found.expanded == Some(*on), format!("{t} is {}", if *on { "not expanded" } else { "expanded" })),
-                State::Selected(on) => is(s.found.selected == Some(*on), format!("{t} is {}", if *on { "not selected" } else { "selected" })),
-                State::Enabled(on) => is(s.found.disabled != *on, format!("{t} is {}", if *on { "disabled" } else { "enabled" })),
-                State::Box(b, within) => is(at.iter().zip(b).all(|(x, y)| (x - y).abs() <= *within), format!("{t} is at {}, not {}", boxed(at), boxed(*b))),
+                State::Checked(on) => is(
+                    s.found.checked == Some(*on),
+                    format!("{t} is {}", if *on { "not checked" } else { "checked" }),
+                ),
+                State::Expanded(on) => is(
+                    s.found.expanded == Some(*on),
+                    format!("{t} is {}", if *on { "not expanded" } else { "expanded" }),
+                ),
+                State::Selected(on) => is(
+                    s.found.selected == Some(*on),
+                    format!("{t} is {}", if *on { "not selected" } else { "selected" }),
+                ),
+                State::Enabled(on) => is(
+                    s.found.disabled != *on,
+                    format!("{t} is {}", if *on { "disabled" } else { "enabled" }),
+                ),
+                State::Box(b, within) => is(
+                    at.iter().zip(b).all(|(x, y)| (x - y).abs() <= *within),
+                    format!("{t} is at {}, not {}", boxed(at), boxed(*b)),
+                ),
                 State::Measure(which, value, within) => {
-                    let name = ["left edge", "top", "width", "height"].get(*which).copied().unwrap_or("box");
+                    let name = ["left edge", "top", "width", "height"]
+                        .get(*which)
+                        .copied()
+                        .unwrap_or("box");
                     let found = at.get(*which).copied().unwrap_or(0.0);
-                    is((found - value).abs() <= *within, format!("the {name} of {t} is {found:.1}, not {value}"))
+                    is(
+                        (found - value).abs() <= *within,
+                        format!("the {name} of {t} is {found:.1}, not {value}"),
+                    )
                 }
                 State::Above(other, gap, within) => {
                     let o = r.one(other)?.at.unwrap_or([0.0; 4]);
                     let found = o[1] - (at[1] + at[3]);
-                    is((found - gap).abs() <= *within, format!("{t} ends {found:.1} px above {other}, not {gap}"))
+                    is(
+                        (found - gap).abs() <= *within,
+                        format!("{t} ends {found:.1} px above {other}, not {gap}"),
+                    )
                 }
                 State::Inside => {
                     let u = r.usable.unwrap_or_else(|| r.output());
-                    let inside = at[0] >= u[0] - 0.1 && at[1] >= u[1] - 0.1 && at[0] + at[2] <= u[0] + u[2] + 0.1 && at[1] + at[3] <= u[1] + u[3] + 0.1;
-                    is(inside, format!("{t} at {} is not inside {}", boxed(at), boxed(u)))
+                    let inside = at[0] >= u[0] - 0.1
+                        && at[1] >= u[1] - 0.1
+                        && at[0] + at[2] <= u[0] + u[2] + 0.1
+                        && at[1] + at[3] <= u[1] + u[3] + 0.1;
+                    is(
+                        inside,
+                        format!("{t} at {} is not inside {}", boxed(at), boxed(u)),
+                    )
                 }
                 State::Absent | State::Count(_) | State::Painted => is(true, String::new()),
             }
@@ -402,14 +590,21 @@ impl Run<'_> {
 
     /// The store's kind a name stands for: its store name or its kind.
     fn kind(name: &str) -> Result<&'static crate::store::Entry, String> {
-        crate::store::KINDS.iter().find(|e| e.name == name || e.kind == name).ok_or_else(|| format!("the store offers no “{name}”"))
+        crate::store::KINDS
+            .iter()
+            .find(|e| e.name == name || e.kind == name)
+            .ok_or_else(|| format!("the store offers no “{name}”"))
     }
 
     fn place(&mut self, name: &str) -> Told {
         let kind = Self::kind(name)?.kind;
-        match find::ask(self.poster()?, move |w: &mut World| crate::store::add_item(w, kind))? {
+        match find::ask(self.poster()?, move |w: &mut World| {
+            crate::store::add_item(w, kind)
+        })? {
             true => Ok(None),
-            false => Err(format!("“{name}” was not placed: the Stage has stopped or the store is not installed")),
+            false => Err(format!(
+                "“{name}” was not placed: the Stage has stopped or the store is not installed"
+            )),
         }
     }
 
@@ -418,8 +613,13 @@ impl Run<'_> {
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
             let carried: Rc<dyn std::any::Any> = match payload {
                 Payload::None => Rc::new(()) as Rc<dyn std::any::Any>,
-                Payload::Item(title) => Rc::new(find::item_named(w, &title).ok_or_else(|| format!("no item titled “{title}”"))?) as Rc<dyn std::any::Any>,
-                Payload::Text(text) => Rc::new(Arc::<str>::from(text.as_str())) as Rc<dyn std::any::Any>,
+                Payload::Item(title) => Rc::new(
+                    find::item_named(w, &title)
+                        .ok_or_else(|| format!("no item titled “{title}”"))?,
+                ) as Rc<dyn std::any::Any>,
+                Payload::Text(text) => {
+                    Rc::new(Arc::<str>::from(text.as_str())) as Rc<dyn std::any::Any>
+                }
                 Payload::Number(n) => Rc::new(n) as Rc<dyn std::any::Any>,
             };
             let name = w.rt.event_name(&event);
@@ -436,10 +636,29 @@ impl Run<'_> {
     fn retitle(&mut self, from: &str, to: &str) -> Told {
         let (from, to) = (from.to_string(), to.to_string());
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
-            let head = w.schema.id("head").ok_or_else(|| "the catalogue has no title field".to_string())?;
-            let shown: Vec<u64> = w.store.subs.values().flat_map(|s| s.keys.iter().map(|k| s.records.get(k).copied().unwrap_or(*k))).collect();
-            let record = shown.into_iter().find(|r| *w.store.peek(*r, head).display() == *from).ok_or_else(|| format!("no live result shows a Record titled “{from}”"))?;
-            if w.edit_text(record, head, 0, from.len(), &to) { Ok(()) } else { Err(format!("the title of “{from}” did not take the edit")) }
+            let head = w
+                .schema
+                .id("head")
+                .ok_or_else(|| "the catalogue has no title field".to_string())?;
+            let shown: Vec<u64> = w
+                .store
+                .subs
+                .values()
+                .flat_map(|s| {
+                    s.keys
+                        .iter()
+                        .map(|k| s.records.get(k).copied().unwrap_or(*k))
+                })
+                .collect();
+            let record = shown
+                .into_iter()
+                .find(|r| *w.store.peek(*r, head).display() == *from)
+                .ok_or_else(|| format!("no live result shows a Record titled “{from}”"))?;
+            if w.edit_text(record, head, 0, from.len(), &to) {
+                Ok(())
+            } else {
+                Err(format!("the title of “{from}” did not take the edit"))
+            }
         })??;
         Ok(None)
     }
@@ -449,13 +668,24 @@ impl Run<'_> {
         let (title, body) = (title.to_string(), body.to_string());
         find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
             use lince_content::bus::Value;
-            let field = |w: &World, name: &str| w.schema.id(name).ok_or_else(|| format!("the catalogue has no {name} field"));
+            let field = |w: &World, name: &str| {
+                w.schema
+                    .id(name)
+                    .ok_or_else(|| format!("the catalogue has no {name} field"))
+            };
             let mut values = vec![(field(w, "head")?, Value::Text(Arc::from(title.as_str())))];
             if !body.is_empty() {
                 values.push((field(w, "body")?, Value::Text(Arc::from(body.as_str()))));
             }
             if let Some(q) = quantity {
-                values.push((field(w, "quantity")?, if q.fract() == 0.0 && q.abs() < 1e15 { Value::Int(q as i64) } else { Value::Float(q) }));
+                values.push((
+                    field(w, "quantity")?,
+                    if q.fract() == 0.0 && q.abs() < 1e15 {
+                        Value::Int(q as i64)
+                    } else {
+                        Value::Float(q)
+                    },
+                ));
             }
             w.create_record(values);
             Ok(())
@@ -468,7 +698,11 @@ impl Run<'_> {
             return Err(format!("{path} is not a command of the table"));
         }
         let op = lince_workspace::model::Op::RunCommand(Arc::from(path));
-        match find::ask(self.poster()?, move |w: &mut World| w.ext::<crate::store::Placing>().map(|p| p.workspace.model().push(op)).is_some())? {
+        match find::ask(self.poster()?, move |w: &mut World| {
+            w.ext::<crate::store::Placing>()
+                .map(|p| p.workspace.model().push(op))
+                .is_some()
+        })? {
             true => Ok(None),
             false => Err("the workspace components are not installed".into()),
         }
@@ -477,7 +711,9 @@ impl Run<'_> {
     /// Data dropped on the bare canvas from another program, as the Stage's side posts it.
     fn drop_data(&mut self, mime: &str, data: &str) -> Told {
         let (mime, data) = (mime.to_string(), data.to_string());
-        find::ask(self.poster()?, move |w: &mut World| crate::files::canvas_drop(w, &mime, data.as_bytes()))?;
+        find::ask(self.poster()?, move |w: &mut World| {
+            crate::files::canvas_drop(w, &mime, data.as_bytes())
+        })?;
         Ok(None)
     }
 
@@ -510,12 +746,13 @@ impl Run<'_> {
         let (base, _) = self.frame_ms(10)?;
         while placed < limit {
             let n = batch.min(limit - placed);
-            let added = find::ask(self.poster()?, move |w: &mut World| (0..n).filter(|_| crate::store::add_item(w, kind)).count())?;
+            let added = find::ask(self.poster()?, move |w: &mut World| {
+                (0..n).filter(|_| crate::store::add_item(w, kind)).count()
+            })?;
             if added == 0 {
                 return Err(format!("“{name}” was not placed"));
             }
             placed += added;
-            // The additions go through the Stage thread and come back declared: let them land.
             thread::sleep(Duration::from_millis(300));
             let (mean, worst) = self.frame_ms(10)?;
             measurements.push(json!({ "items": placed, "frame_ms": mean, "worst_ms": worst }));
@@ -525,7 +762,9 @@ impl Run<'_> {
             within = placed;
             batch = batch.saturating_mul(2);
         }
-        Ok(Some(json!({ "kind": kind, "budget_ms": budget_ms, "limit": limit, "empty_frame_ms": base, "items_within_budget": within, "items_placed": placed, "measurements": measurements })))
+        Ok(Some(
+            json!({ "kind": kind, "budget_ms": budget_ms, "limit": limit, "empty_frame_ms": base, "items_within_budget": within, "items_placed": placed, "measurements": measurements }),
+        ))
     }
 
     /// Every kind of the store placed in turn; each must come up as an item that shows controls
@@ -534,43 +773,80 @@ impl Run<'_> {
         let mut silent = Vec::new();
         let mut shown = Vec::new();
         for entry in crate::store::KINDS {
-            let before: Vec<u32> = find::ask(self.poster()?, |w: &mut World| w.items.keys().copied().collect())?;
+            let before: Vec<u32> = find::ask(self.poster()?, |w: &mut World| {
+                w.items.keys().copied().collect()
+            })?;
             let kind = entry.kind;
-            if !find::ask(self.poster()?, move |w: &mut World| crate::store::add_item(w, kind))? {
+            if !find::ask(self.poster()?, move |w: &mut World| {
+                crate::store::add_item(w, kind)
+            })? {
                 silent.push(format!("{} (not placed)", entry.name));
                 continue;
             }
             let came = self.until(|r| {
                 let known = before.clone();
                 let rows = find::ask(r.poster()?, move |w: &mut World| {
-                    let new: Vec<u32> = w.items.values().filter(|it| !it.presentational && !known.contains(&it.id)).map(|it| it.id).collect();
-                    w.rows.semantics.keys().filter(|&&n| w.rows.is_live(n) && new.contains(&w.rows.item[n as usize])).count()
+                    let new: Vec<u32> = w
+                        .items
+                        .values()
+                        .filter(|it| !it.presentational && !known.contains(&it.id))
+                        .map(|it| it.id)
+                        .collect();
+                    w.rows
+                        .semantics
+                        .keys()
+                        .filter(|&&n| w.rows.is_live(n) && new.contains(&w.rows.item[n as usize]))
+                        .count()
                 })?;
-                if rows > 0 { Ok(rows) } else { Err("nothing shown".to_string()) }
+                if rows > 0 {
+                    Ok(rows)
+                } else {
+                    Err("nothing shown".to_string())
+                }
             });
             match came {
-                Ok(rows) => shown.push(json!({ "kind": entry.kind, "name": entry.name, "controls": rows })),
+                Ok(rows) => {
+                    shown.push(json!({ "kind": entry.kind, "name": entry.name, "controls": rows }))
+                }
                 Err(_) => silent.push(entry.name.to_string()),
             }
         }
-        if silent.is_empty() { Ok(Some(json!({ "shown": shown }))) } else { Err(format!("these kinds of the store showed nothing: {}", silent.join(", "))) }
+        if silent.is_empty() {
+            Ok(Some(json!({ "shown": shown })))
+        } else {
+            Err(format!(
+                "these kinds of the store showed nothing: {}",
+                silent.join(", ")
+            ))
+        }
     }
 
     fn step(&mut self, step: &Step) -> Told {
         match step {
             Step::Click(t, right) => self.click(t, *right),
-            Step::Hover(t) => self.point_at(t).map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
+            Step::Hover(t) => self
+                .point_at(t)
+                .map(|(_, p)| Some(json!({ "at": [p[0], p[1]] }))),
             Step::Drag(t, from, path) => self.drag(t, *from, path),
             Step::Wheel(t, point, steps) => {
                 let (seen, centre) = self.point_at(t)?;
                 let b = seen.at.unwrap_or([0.0; 4]);
                 let scale = f64::from(self.r.output.1);
-                let p = point.map_or(centre, |q| [f64::from(b[0] + q[0]) * scale, f64::from(b[1] + q[1]) * scale]);
+                let p = point.map_or(centre, |q| {
+                    [
+                        f64::from(b[0] + q[0]) * scale,
+                        f64::from(b[1] + q[1]) * scale,
+                    ]
+                });
                 self.pointer(p, PointerCtl::Motion);
-                // One notch at a time, as a wheel turns.
                 let (n, notch) = (steps.abs().ceil() as usize, steps.signum());
                 for _ in 0..n {
-                    self.pointer(p, PointerCtl::Wheel { steps: [0.0, notch] });
+                    self.pointer(
+                        p,
+                        PointerCtl::Wheel {
+                            steps: [0.0, notch],
+                        },
+                    );
                     thread::sleep(Duration::from_millis(8));
                 }
                 Ok(Some(json!({ "at": [p[0], p[1]], "steps": steps })))
@@ -579,18 +855,29 @@ impl Run<'_> {
             Step::Type(text) => self.type_text(text),
             Step::Choose(t, choice) => {
                 self.click(t, false)?;
-                self.click(&Target { role: Some(Role::Button), name: choice.clone(), nth: None, within: None }, false)
+                self.click(
+                    &Target {
+                        role: Some(Role::Button),
+                        name: choice.clone(),
+                        nth: None,
+                        within: None,
+                    },
+                    false,
+                )
             }
             Step::Expect(t, state) => self.expect(t, state),
             Step::Gone(t) => self.expect(t, &State::Absent),
             Step::Rest => self.rest(),
             Step::Settle(seconds) => self.settle(*seconds),
-            // A sleep of a second or more says what the process did meanwhile: CPU and wakeups
-            // by thread, and resident memory (a component's cost at rest).
             Step::Sleep(seconds) => {
-                let before = (*seconds >= 1.0).then(crate::window::ProcSample::take);
+                #[cfg(feature = "measure")]
+                let before = (*seconds >= 1.0).then(crate::window::measure::ProcSample::take);
                 thread::sleep(Duration::from_secs_f64(*seconds));
-                Ok(before.map(|b| json!({ "process": crate::window::ProcSample::take().since(&b), "rss_kib": crate::memory::rss_kib() })))
+                #[cfg(feature = "measure")]
+                let detail = before.map(|b| json!({ "process": crate::window::measure::ProcSample::take().since(&b), "rss_kib": crate::memory::rss_kib() }));
+                #[cfg(not(feature = "measure"))]
+                let detail = None;
+                Ok(detail)
             }
             Step::Place(name) => self.place(name),
             Step::Emit(event, payload) => self.emit(event, payload),
@@ -600,7 +887,10 @@ impl Run<'_> {
             Step::Drop(mime, data) => self.drop_data(mime, data),
             Step::Usable(rect) => {
                 self.usable = *rect;
-                self.send(StageCtl::Usable { output: 0, rect: *rect });
+                self.send(StageCtl::Usable {
+                    output: 0,
+                    rect: *rect,
+                });
                 Ok(None)
             }
             Step::Edit(on) => {
@@ -608,19 +898,31 @@ impl Run<'_> {
                 Ok(None)
             }
             Step::Camera(centre, zoom) => {
-                self.send(StageCtl::Camera { view: 0, centre: *centre, zoom: *zoom });
+                self.send(StageCtl::Camera {
+                    view: 0,
+                    centre: *centre,
+                    zoom: *zoom,
+                });
                 Ok(None)
             }
             Step::Snapshot(name) => {
                 if !self.r.picture {
-                    return Ok(Some(json!({ "skipped": "this host gives no picture; run with --host headless" })));
+                    return Ok(Some(
+                        json!({ "skipped": "this host gives no picture; run with --host headless" }),
+                    ));
                 }
                 let image = self.picture()?;
-                let rgb: Vec<[u8; 3]> = image.bgra.chunks_exact(4).map(|px| [px[2], px[1], px[0]]).collect();
+                let rgb: Vec<[u8; 3]> = image
+                    .bgra
+                    .chunks_exact(4)
+                    .map(|px| [px[2], px[1], px[0]])
+                    .collect();
                 let path = self.write_png(name, image.width, image.height, &rgb)?;
                 Ok(Some(json!({ "picture": path })))
             }
-            Step::Tree => Ok(Some(json!({ "tree": find::ask(self.poster()?, |w: &mut World| find::tree(w))? }))),
+            Step::Tree => Ok(Some(
+                json!({ "tree": find::ask(self.poster()?, |w: &mut World| find::tree(w))? }),
+            )),
             Step::Resources => Ok(Some(crate::memory::audit(self.r.poster.as_ref()))),
             Step::Stress(name, budget, limit) => self.stress(name, *budget, *limit),
             Step::Components => self.components(),
@@ -632,10 +934,15 @@ impl Run<'_> {
 /// `/proc/self/stat`, in clock ticks of 10 ms (Linux's `USER_HZ` is 100).
 fn cpu_ms() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    // The fields after the command's closing parenthesis start at the third (state); utime and
-    // stime are the 14th and 15th.
-    let fields: Vec<&str> = stat.rsplit_once(')').map_or(Vec::new(), |(_, rest)| rest.split_whitespace().collect());
-    let ticks = |i: usize| fields.get(i).and_then(|f| f.parse::<f64>().ok()).unwrap_or(0.0);
+    let fields: Vec<&str> = stat
+        .rsplit_once(')')
+        .map_or(Vec::new(), |(_, rest)| rest.split_whitespace().collect());
+    let ticks = |i: usize| {
+        fields
+            .get(i)
+            .and_then(|f| f.parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
     (ticks(11) + ticks(12)) * 10.0
 }
 
@@ -643,10 +950,13 @@ fn cpu_ms() -> f64 {
 /// step with its line, how long it took, the frames the Stage drew and the process's CPU time
 /// meanwhile, and the failure with its file, line and reason.
 pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
-    let mut run = Run { r: reach, timeout: Duration::from_secs_f64(case.timeout), usable: None };
+    let mut run = Run {
+        r: reach,
+        timeout: Duration::from_secs_f64(case.timeout),
+        usable: None,
+    };
     let mut steps = Vec::new();
     let mut failure = None;
-    // `continue`: every failure, and whether the steps up to the next picture are being skipped.
     let mut failures = Vec::new();
     let mut skipping = false;
     let started = Instant::now();
@@ -671,13 +981,16 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
             Err(reason) => {
                 record["failed"] = json!(reason);
                 steps.push(record);
-                // What the program showed when the step failed, for whoever reads the report.
-                let tree = run.r.poster.as_ref().and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
+                let tree = run
+                    .r
+                    .poster
+                    .as_ref()
+                    .and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
                 let failed = json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": tree });
                 if case.go_on {
-                    failures.push(json!({ "line": line.line, "step": line.text, "reason": reason }));
+                    failures
+                        .push(json!({ "line": line.line, "step": line.text, "reason": reason }));
                     failure.get_or_insert(failed);
-                    // A failed picture step skips nothing more; any other skips to past the next.
                     skipping = !matches!(line.step, Step::Snapshot(_));
                     continue;
                 }
@@ -708,14 +1021,12 @@ mod tests {
     fn text_stands_out_from_its_background_and_an_empty_box_does_not() {
         assert!(contrast([255, 255, 255], [0, 0, 0]) > 20.9);
         assert!(contrast([120, 120, 120], [128, 128, 128]) < 1.2);
-        // A dark box with 40 light pixels of text.
         let mut crop = vec![[30u8, 30, 34]; 400];
         for p in crop.iter_mut().take(40) {
             *p = [230, 230, 235];
         }
         let (background, standing_out) = ink(&crop);
         assert_eq!((background, standing_out), ([24, 24, 32], 40));
-        // The same box with text in nearly its own colour: nothing readable.
         let mut faint = vec![[30u8, 30, 34]; 400];
         for p in faint.iter_mut().take(40) {
             *p = [44, 44, 48];
@@ -726,7 +1037,10 @@ mod tests {
 
     #[test]
     fn boxes_meet_where_they_overlap() {
-        assert_eq!(meets([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]), Some([5.0, 5.0, 5.0, 5.0]));
+        assert_eq!(
+            meets([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]),
+            Some([5.0, 5.0, 5.0, 5.0])
+        );
         assert_eq!(meets([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 5.0, 5.0]), None);
     }
 }

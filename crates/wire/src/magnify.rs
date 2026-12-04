@@ -63,7 +63,11 @@ impl QuarterTurn {
 
     /// The picture's size for a display of `physical` px.
     pub fn source_size(self, physical: [u32; 2]) -> [u32; 2] {
-        if self.swaps_axes() { [physical[1], physical[0]] } else { physical }
+        if self.swaps_axes() {
+            [physical[1], physical[0]]
+        } else {
+            physical
+        }
     }
 
     /// The turn that undoes this one.
@@ -97,15 +101,20 @@ impl QuarterTurn {
 /// `anchor` (the pointer, in the picture's px) and moved inside the picture. A factor outside
 /// the range, or an anchor that is not finite, shows the whole picture.
 pub fn source(size: [u32; 2], factor: f32, anchor: [f64; 2]) -> [u32; 4] {
-    if !valid(factor) || factor <= MINIMUM || anchor.iter().any(|v| !v.is_finite()) || size.contains(&0) {
+    if !valid(factor)
+        || factor <= MINIMUM
+        || anchor.iter().any(|v| !v.is_finite())
+        || size.contains(&0)
+    {
         return [0, 0, size[0], size[1]];
     }
     let mut out = [0u32; 4];
     for axis in 0..2 {
         let side = f64::from(size[axis]);
-        // Never more than the side, never less than one px.
         let shown = (side / f64::from(factor)).round().clamp(1.0, side);
-        let start = (anchor[axis] - shown * 0.5).round().clamp(0.0, side - shown);
+        let start = (anchor[axis] - shown * 0.5)
+            .round()
+            .clamp(0.0, side - shown);
         out[axis] = start as u32;
         out[axis + 2] = shown as u32;
     }
@@ -147,16 +156,35 @@ impl Mapping {
     /// The mapping of a display of `physical_size` px showing a picture of `scale` device px per
     /// logical px, turned by `rotation` and magnified by `magnification` around `anchor`
     /// (logical px).
-    pub fn new(physical_size: [u32; 2], scale: f32, rotation: QuarterTurn, magnification: f32, anchor: [f64; 2]) -> Result<Mapping, &'static str> {
-        if physical_size.iter().any(|v| !(1..=16_384).contains(v)) || !scale.is_finite() || !(0.5..=4.0).contains(&scale) || !valid(magnification) || anchor.iter().any(|v| !v.is_finite()) {
+    pub fn new(
+        physical_size: [u32; 2],
+        scale: f32,
+        rotation: QuarterTurn,
+        magnification: f32,
+        anchor: [f64; 2],
+    ) -> Result<Mapping, &'static str> {
+        if physical_size.iter().any(|v| !(1..=16_384).contains(v))
+            || !scale.is_finite()
+            || !(0.5..=4.0).contains(&scale)
+            || !valid(magnification)
+            || anchor.iter().any(|v| !v.is_finite())
+        {
             return Err("Invalid final output mapping.");
         }
         let scale = f64::from(scale);
         let picture = rotation.source_size(physical_size);
-        let source = source(picture, magnification, [anchor[0] * scale, anchor[1] * scale]);
-        // Logical px → the picture → the part shown, stretched over the picture's size.
-        let stretch: [f64; 2] = std::array::from_fn(|axis| f64::from(picture[axis]) / f64::from(source[axis + 2].max(1)));
-        let base = [[scale * stretch[0], 0.0, -f64::from(source[0]) * stretch[0]], [0.0, scale * stretch[1], -f64::from(source[1]) * stretch[1]]];
+        let source = source(
+            picture,
+            magnification,
+            [anchor[0] * scale, anchor[1] * scale],
+        );
+        let stretch: [f64; 2] = std::array::from_fn(|axis| {
+            f64::from(picture[axis]) / f64::from(source[axis + 2].max(1))
+        });
+        let base = [
+            [scale * stretch[0], 0.0, -f64::from(source[0]) * stretch[0]],
+            [0.0, scale * stretch[1], -f64::from(source[1]) * stretch[1]],
+        ];
         let physical = physical_size.map(f64::from);
         let turn = match rotation {
             QuarterTurn::Normal => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
@@ -165,8 +193,17 @@ impl Mapping {
             QuarterTurn::Clockwise270 => [[0.0, 1.0, 0.0], [-1.0, 0.0, physical[1]]],
         };
         let forward = compose(turn, base);
-        let inverse = invert(forward).ok_or("The final output mapping is singular or nonfinite.")?;
-        Ok(Mapping { physical_size, scale, rotation, magnification, source, forward, inverse })
+        let inverse =
+            invert(forward).ok_or("The final output mapping is singular or nonfinite.")?;
+        Ok(Mapping {
+            physical_size,
+            scale,
+            rotation,
+            magnification,
+            source,
+            forward,
+            inverse,
+        })
     }
 
     pub fn physical_size(&self) -> [u32; 2] {
@@ -233,16 +270,31 @@ fn invert(matrix: [[f64; 3]; 2]) -> Option<[[f64; 3]; 2]> {
     if !determinant.is_finite() || determinant.abs() < f64::EPSILON {
         return None;
     }
-    let linear = [[matrix[1][1] / determinant, -matrix[0][1] / determinant], [-matrix[1][0] / determinant, matrix[0][0] / determinant]];
-    let inverse: [[f64; 3]; 2] = std::array::from_fn(|row| [linear[row][0], linear[row][1], -linear[row][0] * matrix[0][2] - linear[row][1] * matrix[1][2]]);
-    inverse.iter().flatten().all(|v| v.is_finite()).then_some(inverse)
+    let linear = [
+        [matrix[1][1] / determinant, -matrix[0][1] / determinant],
+        [-matrix[1][0] / determinant, matrix[0][0] / determinant],
+    ];
+    let inverse: [[f64; 3]; 2] = std::array::from_fn(|row| {
+        [
+            linear[row][0],
+            linear[row][1],
+            -linear[row][0] * matrix[0][2] - linear[row][1] * matrix[1][2],
+        ]
+    });
+    inverse
+        .iter()
+        .flatten()
+        .all(|v| v.is_finite())
+        .then_some(inverse)
 }
 
 fn point_in(matrix: [[f64; 3]; 2], point: [f64; 2]) -> Option<[f64; 2]> {
     if point.iter().any(|v| !v.is_finite()) {
         return None;
     }
-    let result: [f64; 2] = std::array::from_fn(|axis| matrix[axis][0] * point[0] + matrix[axis][1] * point[1] + matrix[axis][2]);
+    let result: [f64; 2] = std::array::from_fn(|axis| {
+        matrix[axis][0] * point[0] + matrix[axis][1] * point[1] + matrix[axis][2]
+    });
     result.iter().all(|v| v.is_finite()).then_some(result)
 }
 
@@ -273,25 +325,31 @@ mod tests {
         assert_eq!(Adjustment::Decrease.factor(1.25), 1.0);
         assert_eq!(Adjustment::Decrease.factor(1.0), 1.0);
         assert_eq!(Adjustment::Reset.factor(3.5), 1.0);
-        // A factor that is no factor counts as none.
         assert_eq!(Adjustment::Increase.factor(f32::NAN), 1.25);
         assert!(valid(1.0) && valid(4.0) && !valid(0.99) && !valid(4.01) && !valid(f32::INFINITY));
     }
 
     #[test]
     fn the_part_shown_is_centred_on_the_pointer_and_stays_inside_the_picture() {
-        // Twice: half of each side, around the middle.
-        assert_eq!(source([1920, 1080], 2.0, [960.0, 540.0]), [480, 270, 960, 540]);
-        // At a corner it stops at the picture's edge.
+        assert_eq!(
+            source([1920, 1080], 2.0, [960.0, 540.0]),
+            [480, 270, 960, 540]
+        );
         assert_eq!(source([1920, 1080], 2.0, [0.0, 0.0]), [0, 0, 960, 540]);
-        assert_eq!(source([1920, 1080], 2.0, [1919.0, 1079.0]), [960, 540, 960, 540]);
-        // Four times, the least part.
-        assert_eq!(source([1920, 1080], 4.0, [100.0, 1000.0]), [0, 810, 480, 270]);
-        // No magnification, a factor outside the range, or no pointer: the whole picture.
+        assert_eq!(
+            source([1920, 1080], 2.0, [1919.0, 1079.0]),
+            [960, 540, 960, 540]
+        );
+        assert_eq!(
+            source([1920, 1080], 4.0, [100.0, 1000.0]),
+            [0, 810, 480, 270]
+        );
         assert_eq!(source([1920, 1080], 1.0, [5.0, 5.0]), [0, 0, 1920, 1080]);
         assert_eq!(source([1920, 1080], 9.0, [5.0, 5.0]), [0, 0, 1920, 1080]);
-        assert_eq!(source([1920, 1080], 2.0, [f64::NAN, 5.0]), [0, 0, 1920, 1080]);
-        // A picture of one px is never asked for less.
+        assert_eq!(
+            source([1920, 1080], 2.0, [f64::NAN, 5.0]),
+            [0, 0, 1920, 1080]
+        );
         assert_eq!(source([1, 1], 4.0, [0.0, 0.0]), [0, 0, 1, 1]);
     }
 
@@ -308,25 +366,39 @@ mod tests {
 
     #[test]
     fn a_mapping_takes_logical_points_to_the_display_and_back_under_every_turn() {
-        for rotation in [QuarterTurn::Normal, QuarterTurn::Clockwise90, QuarterTurn::UpsideDown, QuarterTurn::Clockwise270] {
+        for rotation in [
+            QuarterTurn::Normal,
+            QuarterTurn::Clockwise90,
+            QuarterTurn::UpsideDown,
+            QuarterTurn::Clockwise270,
+        ] {
             for magnification in [1.0, 2.0, 3.25] {
-                let m = Mapping::new([1920, 1080], 1.5, rotation, magnification, [300.0, 200.0]).expect("a mapping");
+                let m = Mapping::new([1920, 1080], 1.5, rotation, magnification, [300.0, 200.0])
+                    .expect("a mapping");
                 assert_eq!(m.picture_size(), rotation.source_size([1920, 1080]));
                 for p in [[0.0, 0.0], [300.0, 200.0], [641.5, 77.25]] {
                     let there = m.logical_to_physical(p).expect("a point");
                     let back = m.physical_to_logical(there).expect("a point");
-                    assert!((back[0] - p[0]).abs() < 1e-6 && (back[1] - p[1]).abs() < 1e-6, "{rotation:?} {magnification} {p:?}");
+                    assert!(
+                        (back[0] - p[0]).abs() < 1e-6 && (back[1] - p[1]).abs() < 1e-6,
+                        "{rotation:?} {magnification} {p:?}"
+                    );
                 }
             }
         }
-        // Unturned and unmagnified, a logical px is `scale` physical px.
-        let plain = Mapping::new([1920, 1080], 2.0, QuarterTurn::Normal, 1.0, [0.0, 0.0]).expect("a mapping");
+        let plain = Mapping::new([1920, 1080], 2.0, QuarterTurn::Normal, 1.0, [0.0, 0.0])
+            .expect("a mapping");
         assert_eq!(plain.logical_to_physical([10.0, 20.0]), Some([20.0, 40.0]));
-        assert_eq!(plain.physical_rectangle([10.0, 20.0, 5.0, 5.0]), Some([20.0, 40.0, 10.0, 10.0]));
-        // Upside down, the corner goes to the opposite corner.
-        let turned = Mapping::new([1920, 1080], 1.0, QuarterTurn::UpsideDown, 1.0, [0.0, 0.0]).expect("a mapping");
-        assert_eq!(turned.logical_to_physical([0.0, 0.0]), Some([1920.0, 1080.0]));
-        // What cannot be a display is refused.
+        assert_eq!(
+            plain.physical_rectangle([10.0, 20.0, 5.0, 5.0]),
+            Some([20.0, 40.0, 10.0, 10.0])
+        );
+        let turned = Mapping::new([1920, 1080], 1.0, QuarterTurn::UpsideDown, 1.0, [0.0, 0.0])
+            .expect("a mapping");
+        assert_eq!(
+            turned.logical_to_physical([0.0, 0.0]),
+            Some([1920.0, 1080.0])
+        );
         assert!(Mapping::new([0, 1080], 1.0, QuarterTurn::Normal, 1.0, [0.0, 0.0]).is_err());
         assert!(Mapping::new([1920, 1080], 1.0, QuarterTurn::Normal, 5.0, [0.0, 0.0]).is_err());
         assert!(Mapping::new([1920, 1080], 9.0, QuarterTurn::Normal, 1.0, [0.0, 0.0]).is_err());

@@ -41,13 +41,18 @@ pub fn blend_for(t_r: Ns, t0: Option<Ns>, t1: Ns, s1_settled: bool) -> Blend {
             return Blend::Hold;
         }
         let ahead = (t_r - t1).min(TICK_NS);
-        return Blend::Extrapolate { secs: ahead as f32 * 1e-9 };
+        return Blend::Extrapolate {
+            secs: ahead as f32 * 1e-9,
+        };
     }
     match t0 {
         Some(t0) if t1 > t0 => {
             let dt = (t1 - t0) as f32 * 1e-9;
-            // Before s0 (the Stage fell behind): clamp to s0.
-            let u = if t_r <= t0 { 0.0 } else { (t_r - t0) as f32 / (t1 - t0) as f32 };
+            let u = if t_r <= t0 {
+                0.0
+            } else {
+                (t_r - t0) as f32 / (t1 - t0) as f32
+            };
             Blend::Hermite { u, dt }
         }
         _ => Blend::Hold,
@@ -105,7 +110,9 @@ fn nlerp(a: [f32; 4], b: [f32; 4], u: f32) -> [f32; 4] {
     for k in 0..4 {
         q[k] = a[k] + (s * b[k] - a[k]) * u;
     }
-    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt().max(1e-12);
+    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+        .sqrt()
+        .max(1e-12);
     [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
 }
 
@@ -115,7 +122,11 @@ mod tests {
 
     #[test]
     fn delay_follows_the_lead() {
-        assert_eq!(render_delay(1_500_000), TICK_NS, "a short lead still renders one tick behind");
+        assert_eq!(
+            render_delay(1_500_000),
+            TICK_NS,
+            "a short lead still renders one tick behind"
+        );
         assert_eq!(render_delay(4_300_000), 4_300_000 + TICK_NS / 2);
         assert_eq!(render_delay(11_800_000), 11_800_000 + TICK_NS / 2);
     }
@@ -123,7 +134,6 @@ mod tests {
     #[test]
     fn blend_selection() {
         let (t0, t1) = (1_000_000_000u64, 1_000_000_000 + TICK_NS);
-        // Between the two snapshots: interpolate.
         match blend_for(t0 + TICK_NS / 4, Some(t0), t1, false) {
             Blend::Hermite { u, dt } => {
                 assert!((u - 0.25).abs() < 1e-4);
@@ -131,7 +141,6 @@ mod tests {
             }
             b => panic!("{b:?}"),
         }
-        // Past the newest: extrapolate, for at most one tick.
         match blend_for(t1 + 2_000_000, Some(t0), t1, false) {
             Blend::Extrapolate { secs } => assert!((secs - 0.002).abs() < 1e-7),
             b => panic!("{b:?}"),
@@ -140,23 +149,24 @@ mod tests {
             Blend::Extrapolate { secs } => assert!((secs - 1.0 / 120.0).abs() < 1e-6, "then hold"),
             b => panic!("{b:?}"),
         }
-        // A settled snapshot is final: never extrapolated.
         assert_eq!(blend_for(t1 + 5, Some(t0), t1, true), Blend::Hold);
-        // Only one snapshot seen: hold it.
         assert_eq!(blend_for(t1 - 5, None, t1, false), Blend::Hold);
-        // Render time before s0: clamp.
-        assert_eq!(blend_for(t0 - 5, Some(t0), t1, false), Blend::Hermite { u: 0.0, dt: TICK_NS as f32 * 1e-9 });
+        assert_eq!(
+            blend_for(t0 - 5, Some(t0), t1, false),
+            Blend::Hermite {
+                u: 0.0,
+                dt: TICK_NS as f32 * 1e-9
+            }
+        );
     }
 
     #[test]
     fn hermite_hits_the_end_points_and_follows_constant_velocity() {
         let dt = 1.0 / 120.0;
-        // Constant velocity 60 units/s: the cubic is the straight line.
         let (p0, p1, v) = (10.0, 10.5, 60.0);
         assert!((hermite(p0, v, p1, v, 0.0, dt) - p0).abs() < 1e-9);
         assert!((hermite(p0, v, p1, v, 1.0, dt) - p1).abs() < 1e-9);
         assert!((hermite(p0, v, p1, v, 0.5, dt) - 10.25).abs() < 1e-6);
-        // Uniform acceleration from rest: x = ½ a t², exact for a cubic.
         let a = 1200.0f64;
         let x = |t: f64| 0.5 * a * t * t;
         let got = hermite(x(0.0), 0.0, x(dt as f64), (a * dt as f64) as f32, 0.3, dt);
@@ -165,14 +175,45 @@ mod tests {
 
     #[test]
     fn sample_pose_modes() {
-        let a = (7u32, Pose::flat(0.0, 0.0), Vel { lin: [120.0, 0.0, 0.0], ang: [0.0; 3] });
-        let b = (7u32, Pose::flat(1.0, 0.0), Vel { lin: [120.0, 0.0, 0.0], ang: [0.0; 3] });
-        let mid = sample_pose(Some(&a), &b, Blend::Hermite { u: 0.5, dt: 1.0 / 120.0 });
+        let a = (
+            7u32,
+            Pose::flat(0.0, 0.0),
+            Vel {
+                lin: [120.0, 0.0, 0.0],
+                ang: [0.0; 3],
+            },
+        );
+        let b = (
+            7u32,
+            Pose::flat(1.0, 0.0),
+            Vel {
+                lin: [120.0, 0.0, 0.0],
+                ang: [0.0; 3],
+            },
+        );
+        let mid = sample_pose(
+            Some(&a),
+            &b,
+            Blend::Hermite {
+                u: 0.5,
+                dt: 1.0 / 120.0,
+            },
+        );
         assert!((mid.pos[0] - 0.5).abs() < 1e-6);
         let ahead = sample_pose(Some(&a), &b, Blend::Extrapolate { secs: 0.002 });
         assert!((ahead.pos[0] - 1.24).abs() < 1e-6);
         assert_eq!(sample_pose(Some(&a), &b, Blend::Hold).pos[0], 1.0);
-        // A body that was not in s0 (it just woke) takes its s1 pose.
-        assert_eq!(sample_pose(None, &b, Blend::Hermite { u: 0.5, dt: 1.0 / 120.0 }).pos[0], 1.0);
+        assert_eq!(
+            sample_pose(
+                None,
+                &b,
+                Blend::Hermite {
+                    u: 0.5,
+                    dt: 1.0 / 120.0
+                }
+            )
+            .pos[0],
+            1.0
+        );
     }
 }

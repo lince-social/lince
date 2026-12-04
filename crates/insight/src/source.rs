@@ -85,7 +85,9 @@ pub struct Store {
 
 impl std::fmt::Debug for Store {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("source::Store").field("items", &self.kept.items()).finish()
+        f.debug_struct("source::Store")
+            .field("items", &self.kept.items())
+            .finish()
     }
 }
 
@@ -107,7 +109,14 @@ impl Store {
     pub fn settings(&self, w: &World, item: ItemId) -> Option<SourceDef> {
         let k = self.kept.get(w, item)?;
         let address = w.peek(k.address)?;
-        Some(SourceDef { address: if address.len() <= MAX_SAVED_BYTES && !address.contains('\0') { address } else { Arc::from("") }, open: false })
+        Some(SourceDef {
+            address: if address.len() <= MAX_SAVED_BYTES && !address.contains('\0') {
+                address
+            } else {
+                Arc::from("")
+            },
+            open: false,
+        })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -121,7 +130,10 @@ fn say(w: &mut World, k: &Kept, text: &str) {
 
 /// A refusal's plain reason: without the backend's kind in front.
 pub(crate) fn plain(reason: &str) -> &str {
-    ["invalid-input: ", "forbidden: ", "conflict: ", "store: "].iter().find_map(|p| reason.strip_prefix(p)).unwrap_or(reason)
+    ["invalid-input: ", "forbidden: ", "conflict: ", "store: "]
+        .iter()
+        .find_map(|p| reason.strip_prefix(p))
+        .unwrap_or(reason)
 }
 
 /// Opens `address` in the view (SV7–SV18): a new request replaces an unanswered one.
@@ -131,14 +143,20 @@ fn open(w: &mut World, item: ItemId, k: &Rc<Kept>, address: &str) {
         say(w, k, HINT);
         return;
     }
-    // Another address forgets what was browsed (SV17).
     if w.peek(k.address).as_deref() != Some(address) {
         w.set(k.data, None);
         w.set(k.outline, Rc::default());
         w.set(k.address, Arc::from(address));
     }
     say(w, k, WORKING);
-    let id = w.run(Some(item), None, &InsightRun::OpenSource { address: address.into() }.spec());
+    let id = w.run(
+        Some(item),
+        None,
+        &InsightRun::OpenSource {
+            address: address.into(),
+        }
+        .spec(),
+    );
     k.run.set(Some(id));
     let k = k.clone();
     w.on_run_end(id, move |w, state| {
@@ -159,27 +177,42 @@ fn open(w: &mut World, item: ItemId, k: &Rc<Kept>, address: &str) {
 
 /// What the backend answered (SV10–SV15): a source to browse, or something another component shows.
 fn answered(w: &mut World, item: ItemId, k: &Rc<Kept>, data: &J) {
-    let scope = w.items.get(&item).and_then(|i| i.scope).unwrap_or_else(|| w.rt.root());
+    let scope = w
+        .items
+        .get(&item)
+        .and_then(|i| i.scope)
+        .unwrap_or_else(|| w.rt.root());
     let emit = |w: &mut World, event: &str, payload: Arc<str>| {
         let name = w.rt.event_name(event);
         w.emit(scope, name, Rc::new(payload));
     };
     if let Some(uid) = data["local_record"].as_str() {
         emit(w, OPEN_RECORD_UID, uid.into());
-        say(w, k, "This reference is a Record of this Cell: its view was opened.");
+        say(
+            w,
+            k,
+            "This reference is a Record of this Cell: its view was opened.",
+        );
         return;
     }
     if let Some(uri) = data["web"].as_str() {
         emit(w, OPEN_LINK, uri.into());
-        say(w, k, "This reference is a web page: it was opened as a link.");
+        say(
+            w,
+            k,
+            "This reference is a web page: it was opened as a link.",
+        );
         return;
     }
     if data["resource"].is_object() {
         emit(w, OPEN_RESOURCE, data["resource"].to_string().into());
-        say(w, k, "This reference is a media file: it opens in its own component.");
+        say(
+            w,
+            k,
+            "This reference is a media file: it opens in its own component.",
+        );
         return;
     }
-    // The address the backend resolved, with its fragment, goes in the field (SV15).
     if let Some(entry) = data["entry"].as_str() {
         let address: Arc<str> = match data["fragment"].as_str().filter(|f| !f.is_empty()) {
             Some(fragment) if !entry.contains('#') => format!("{entry}#{fragment}").into(),
@@ -209,19 +242,58 @@ fn change(w: &mut World, k: &Kept, f: impl FnOnce(&mut outline::State)) {
 fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line) {
     let scope = w.current_scope();
     match line {
-        Line::Doc { key, depth, title, children, open, preview, previewing } => {
+        Line::Doc {
+            key,
+            depth,
+            title,
+            children,
+            open,
+            preview,
+            previewing,
+        } => {
             if depth > 0 {
-                w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(f32::from(depth) * 16.0)), Visual::NONE);
+                w.node(
+                    row,
+                    NodeKind::Box,
+                    LayoutStyle::default().w(Sizing::Fixed(f32::from(depth) * 16.0)),
+                    Visual::NONE,
+                );
             }
             if children {
                 let (k1, key1) = (k.clone(), key.clone());
-                let name: Arc<str> = format!("{} children of {title}", if open { "Collapse" } else { "Expand" }).into();
-                let toggle = look::button(w, row, if open { "▾" } else { "▸" }, move |w| change(w, &k1, |s| s.toggle(&key1)));
-                w.semantics(toggle, Semantics { role: Role::Button, name: Some(name.clone()), expanded: Some(open), ..Default::default() });
+                let name: Arc<str> = format!(
+                    "{} children of {title}",
+                    if open { "Collapse" } else { "Expand" }
+                )
+                .into();
+                let toggle = look::button(w, row, if open { "▾" } else { "▸" }, move |w| {
+                    change(w, &k1, |s| s.toggle(&key1))
+                });
+                w.semantics(
+                    toggle,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(name.clone()),
+                        expanded: Some(open),
+                        ..Default::default()
+                    },
+                );
                 look::tip(w, toggle, &name, false);
             }
-            let label = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &title);
-            w.semantics(label, Semantics { role: Role::ListItem, name: Some(title.clone()), ..Default::default() });
+            let label = w.label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(BODY, INK),
+                &title,
+            );
+            w.semantics(
+                label,
+                Semantics {
+                    role: Role::ListItem,
+                    name: Some(title.clone()),
+                    ..Default::default()
+                },
+            );
             look::tip(w, label, &title, false);
             if preview != Preview::None {
                 let (k1, key1) = (k.clone(), key.clone());
@@ -233,7 +305,15 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
                     }
                     _ => change(w, &k1, |s| s.preview(&key1)),
                 });
-                w.semantics(eye, Semantics { role: Role::Button, name: Some(name.clone()), expanded: (preview == Preview::Records).then_some(previewing), ..Default::default() });
+                w.semantics(
+                    eye,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some(name.clone()),
+                        expanded: (preview == Preview::Records).then_some(previewing),
+                        ..Default::default()
+                    },
+                );
                 look::tip(w, eye, &name, false);
             }
         }
@@ -241,8 +321,20 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
             look::paragraph(w, row, SMALL, look::DANGER, outline::REVIEW);
         }
         Line::Title(text) => {
-            let n = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(15.0, INK), &text);
-            w.semantics(n, Semantics { role: Role::Label, name: Some(text), ..Default::default() });
+            let n = w.label(
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                look::text(15.0, INK),
+                &text,
+            );
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(text),
+                    ..Default::default()
+                },
+            );
         }
         Line::Body(text) => {
             look::paragraph(w, row, BODY, INK, &text);
@@ -294,15 +386,29 @@ pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Ar
 pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let k = store.kept(w, item, &def);
-        // The old panel Castle (`sand_panel::frame`), spawned without a Sand type: its own panel
-        // background, square, 10 px inside, 8 px between its rows, its title "Source" (20 px);
-        // the address under its 13 px caption, then "Open source" on a row of its own.
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(8.0).clip(), look::castle_visual());
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fill(1.0))
+                .pad(10.0)
+                .gap(8.0)
+                .clip(),
+            look::castle_visual(),
+        );
         look::label(w, col, 20.0, INK, "Source");
         let at = look::column(w, col, 0.0);
         look::label(w, at, 13.0, INK, CAPTION);
         let typed = k.typed.borrow().clone();
-        let field = look::input(w, at, LayoutStyle::default().w(Sizing::Fill(1.0)), CAPTION, &typed, MAX_ADDRESS_CHARS);
+        let field = look::input(
+            w,
+            at,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            CAPTION,
+            &typed,
+            MAX_ADDRESS_CHARS,
+        );
         let bar = look::row(w, col, 8.0);
         k.field.set(field);
         let k1 = k.clone();
@@ -312,7 +418,6 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
         };
         look::on_submit(w, field, go.clone());
         look::button(w, bar, "Open source", go);
-        // What was typed stays while the view's rows are gone.
         let k1 = k.clone();
         w.on_cleanup(move |w| {
             if let Some(text) = w.field_text(field) {
@@ -321,27 +426,69 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
             k1.field.set(NIL);
         });
         let k1 = k.clone();
-        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, INK), move |w| w.get(k1.status));
-        w.semantics(status, Semantics { role: Role::Label, name: Some("Source status".into()), live: Some(Live::Polite), ..Default::default() });
-        // The controls (SV20), while the source has Records.
+        let status = w.bound_label(
+            col,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(13.0, INK),
+            move |w| w.get(k1.status),
+        );
+        w.semantics(
+            status,
+            Semantics {
+                role: Role::Label,
+                name: Some("Source status".into()),
+                live: Some(Live::Polite),
+                ..Default::default()
+            },
+        );
         let controls = look::row(w, col, 8.0);
         let (k1, k2) = (k.clone(), k.clone());
         look::keyed(
             w,
             controls,
-            move |w| w.get(k1.data).map(|d| outline::records(&d)).filter(|n| *n > 0).into_iter().collect(),
+            move |w| {
+                w.get(k1.data)
+                    .map(|d| outline::records(&d))
+                    .filter(|n| *n > 0)
+                    .into_iter()
+                    .collect()
+            },
             move |w, parent, count: &usize| {
                 let row = look::row(w, parent, 8.0);
-                look::label(w, row, SMALL, MUTED, &format!("{count} Records · expand to explore, preview to read"));
+                look::label(
+                    w,
+                    row,
+                    SMALL,
+                    MUTED,
+                    &format!("{count} Records · expand to explore, preview to read"),
+                );
                 let (k3, k4) = (k2.clone(), k2.clone());
-                look::toggle(w, row, move |w| Arc::from(if w.get(k3.outline).all() { "Collapse all" } else { "Expand all" }), move |w| change(w, &k4, |s| s.set_all(!s.all())));
-                // The view only reads (SV6): importing a browsed source is the Sync Castle's
-                // "Sources" section, which opens the address last opened here (SV52).
-                if w.peek(k2.data).flatten().is_some_and(|d| d["browsing"] == true) {
+                look::toggle(
+                    w,
+                    row,
+                    move |w| {
+                        Arc::from(if w.get(k3.outline).all() {
+                            "Collapse all"
+                        } else {
+                            "Expand all"
+                        })
+                    },
+                    move |w| change(w, &k4, |s| s.set_all(!s.all())),
+                );
+                if w.peek(k2.data)
+                    .flatten()
+                    .is_some_and(|d| d["browsing"] == true)
+                {
                     let k5 = k2.clone();
                     look::button(w, row, "Import through Sync", move |w| {
-                        let Some(address) = w.peek(k5.address).filter(|a| !a.is_empty()) else { return };
-                        let scope = w.items.get(&item).and_then(|i| i.scope).unwrap_or_else(|| w.rt.root());
+                        let Some(address) = w.peek(k5.address).filter(|a| !a.is_empty()) else {
+                            return;
+                        };
+                        let scope = w
+                            .items
+                            .get(&item)
+                            .and_then(|i| i.scope)
+                            .unwrap_or_else(|| w.rt.root());
                         let name = w.rt.event_name(crate::sources::IMPORT_THROUGH_SYNC);
                         w.emit(scope, name, Rc::new(address));
                     });
@@ -349,16 +496,28 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
                 row
             },
         );
-        // The outline (SV21–SV36): one list, only the rows in view built.
         let k1 = k.clone();
         let lines = w.memo(move |w| {
             let state = w.get(k1.outline);
-            Rc::new(w.get(k1.data).map(|d| outline::lines(&d, &state)).unwrap_or_default())
+            Rc::new(
+                w.get(k1.data)
+                    .map(|d| outline::lines(&d, &state))
+                    .unwrap_or_default(),
+            )
         });
         let k0 = k.clone();
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
             let k = k0.clone();
-            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).pad(2.0).align(Align::Start, Align::Centre), Visual::NONE);
+            let row = w.owner_node(
+                list,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .gap(4.0)
+                    .pad(2.0)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
             let line = w.memo(move |w| {
                 let i = w.get(index) as usize;
                 w.read(lines).get(i).cloned()
@@ -370,16 +529,33 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
             });
             row
         });
-        // The old body: a scrolling column at most 340 px tall, on the Castle's own surface.
-        let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+        let mut ll = LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0));
         ll.max[1] = BODY_MAX;
-        let list = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: 26.0, estimate: Some(&|_| 26.0) }, build);
-        w.semantics(list, Semantics { role: Role::List, name: Some("Source outline".into()), ..Default::default() });
+        let list = w.list(
+            col,
+            ll,
+            Visual::NONE,
+            ListDef {
+                count: 0,
+                row_h: 26.0,
+                estimate: Some(&|_| 26.0),
+            },
+            build,
+        );
+        w.semantics(
+            list,
+            Semantics {
+                role: Role::List,
+                name: Some("Source outline".into()),
+                ..Default::default()
+            },
+        );
         w.effect(move |w| {
             let n = w.read(lines).len() as u32;
             w.set_list_count(list, n);
         });
-        // A view made by following a reference opens it once (SV75).
         if k.open.replace(false) {
             open(w, item, &k, &typed);
         }

@@ -76,7 +76,12 @@ impl DrmHost {
             return Some(*f);
         }
         let fb = import_dmabuf_fb(self.dev.as_ref(), c.dmabuf).ok()?;
-        let f = ClientFb { fb, fourcc: c.dmabuf.fourcc, modifier: c.dmabuf.modifier, forgotten: false };
+        let f = ClientFb {
+            fb,
+            fourcc: c.dmabuf.fourcc,
+            modifier: c.dmabuf.modifier,
+            forgotten: false,
+        };
         self.client_fbs.insert(c.buffer, f);
         Some(f)
     }
@@ -104,14 +109,25 @@ impl DrmHost {
         let Some(slot) = self.slots.get(o) else {
             return Vec::new();
         };
-        let mut v: Vec<(u64, u32)> = self.snapshot.planes.iter().filter(|p| p.kind == PlaneKind::Overlay && p.can_drive(slot.asg.crtc_index)).map(|p| (p.props.value("zpos").unwrap_or(u64::from(p.id)), p.id)).collect();
+        let mut v: Vec<(u64, u32)> = self
+            .snapshot
+            .planes
+            .iter()
+            .filter(|p| p.kind == PlaneKind::Overlay && p.can_drive(slot.asg.crtc_index))
+            .map(|p| (p.props.value("zpos").unwrap_or(u64::from(p.id)), p.id))
+            .collect();
         v.sort_unstable();
         v.into_iter().map(|(_, id)| id).collect()
     }
 
     /// Adds the overlay planes of `next` to `req`, and turns off the ones `committed` used that
     /// `next` does not.
-    pub(crate) fn overlay_entries(&mut self, o: OutputId, next: &[OverlayUse], req: &mut AtomicRequest) {
+    pub(crate) fn overlay_entries(
+        &mut self,
+        o: OutputId,
+        next: &[OverlayUse],
+        req: &mut AtomicRequest,
+    ) {
         let crtc = self.slots[o].asg.crtc;
         let committed = self.slots[o].planes.committed_overlays.clone();
         for u in next {
@@ -120,7 +136,10 @@ impl DrmHost {
                 req.plane_blend(&pp, u.opaque);
             }
         }
-        for u in committed.iter().filter(|u| !next.iter().any(|n| n.plane == u.plane)) {
+        for u in committed
+            .iter()
+            .filter(|u| !next.iter().any(|n| n.plane == u.plane))
+        {
             if let Some(pp) = self.plane_props(u.plane) {
                 req.plane_off(pp.id, pp.fb_id, pp.crtc_id);
             }
@@ -131,7 +150,12 @@ impl DrmHost {
     /// succeeded: what it stops showing is released at its flip.
     pub(crate) fn planes_committed(&mut self, o: OutputId, direct: Option<u64>) {
         let p = &mut self.slots[o].planes;
-        let mut gone: Vec<u64> = p.committed_overlays.iter().map(|u| u.buffer).filter(|b| !p.next_overlays.iter().any(|n| n.buffer == *b) && Some(*b) != direct).collect();
+        let mut gone: Vec<u64> = p
+            .committed_overlays
+            .iter()
+            .map(|u| u.buffer)
+            .filter(|b| !p.next_overlays.iter().any(|n| n.buffer == *b) && Some(*b) != direct)
+            .collect();
         if let Some(old) = p.committed_direct
             && Some(old) != direct
             && !p.next_overlays.iter().any(|n| n.buffer == old)
@@ -188,19 +212,35 @@ impl DrmHost {
         let primary = slot.asg.primary;
         let props = slot.props.clone();
         let crtc = slot.asg.crtc;
-        let ring_fb = slot.front.and_then(|f| slot.ring.get(f)).or(slot.ring.first()).map(|b| b.buf.fb);
+        let ring_fb = slot
+            .front
+            .and_then(|f| slot.ring.get(f))
+            .or(slot.ring.first())
+            .map(|b| b.buf.fb);
 
-        // Direct scan-out: the bottom candidate covers the whole output 1:1, opaque (its alpha
-        // ignored where it has one).
         let mut rest = candidates;
         let mut direct_fb = None;
         let c = &candidates[0];
-        let covers = c.dst == [0, 0, w as i32, h as i32] && c.src == [0, 0, w, h] && c.dmabuf.width == w && c.dmabuf.height == h;
+        let covers = c.dst == [0, 0, w as i32, h as i32]
+            && c.src == [0, 0, w, h]
+            && c.dmabuf.width == w
+            && c.dmabuf.height == h;
         let shows_opaque = !has_alpha(c.dmabuf.fourcc) || props.primary.ignores_alpha();
-        if covers && c.opaque && shows_opaque && self.plane_takes(primary, c.dmabuf.fourcc, c.dmabuf.modifier)
+        if covers
+            && c.opaque
+            && shows_opaque
+            && self.plane_takes(primary, c.dmabuf.fourcc, c.dmabuf.modifier)
             && let Some(f) = self.client_fb(c)
         {
-            let key = vec![o as u64, 1, u64::from(f.fourcc), f.modifier, u64::from(w), u64::from(h), u64::from(c.dmabuf.planes.first().map_or(0, |p| p.stride))];
+            let key = vec![
+                o as u64,
+                1,
+                u64::from(f.fourcc),
+                f.modifier,
+                u64::from(w),
+                u64::from(h),
+                u64::from(c.dmabuf.planes.first().map_or(0, |p| p.stride)),
+            ];
             let ok = self.test_cached(key, |req| {
                 req.flip(&props, f.fb, None, None);
                 req.plane_blend(&props.primary, true);
@@ -212,29 +252,48 @@ impl DrmHost {
             }
         }
 
-        // Overlays, in paint order onto planes in zpos order; an opaque buffer with alpha only on
-        // a plane that can ignore it.
         let planes = self.overlay_planes(o);
-        let ignores_alpha: Vec<bool> = planes.iter().map(|&p| self.plane_props(p).is_some_and(|pp| pp.ignores_alpha())).collect();
+        let ignores_alpha: Vec<bool> = planes
+            .iter()
+            .map(|&p| self.plane_props(p).is_some_and(|pp| pp.ignores_alpha()))
+            .collect();
         let mut uses: Vec<OverlayUse> = Vec::new();
         let mut next_plane = 0usize;
         for c in rest {
             let needs_none = c.opaque && has_alpha(c.dmabuf.fourcc);
-            let Some(k) = (next_plane..planes.len()).find(|&k| (!needs_none || ignores_alpha[k]) && self.plane_takes(planes[k], c.dmabuf.fourcc, c.dmabuf.modifier)) else {
+            let Some(k) = (next_plane..planes.len()).find(|&k| {
+                (!needs_none || ignores_alpha[k])
+                    && self.plane_takes(planes[k], c.dmabuf.fourcc, c.dmabuf.modifier)
+            }) else {
                 continue;
             };
             let Some(f) = self.client_fb(c) else {
                 continue;
             };
             next_plane = k + 1;
-            uses.push(OverlayUse { plane: planes[k], buffer: c.buffer, fb: f.fb, src: c.src, dst: c.dst, opaque: c.opaque });
+            uses.push(OverlayUse {
+                plane: planes[k],
+                buffer: c.buffer,
+                fb: f.fb,
+                src: c.src,
+                dst: c.dst,
+                opaque: c.opaque,
+            });
         }
-        // The largest set the kernel takes: drop from the top until the test passes.
         while !uses.is_empty() {
             let mut key = vec![o as u64, 2, u64::from(direct_fb.is_some())];
             for u in &uses {
                 let f = self.client_fbs.values().find(|f| f.fb == u.fb).copied();
-                key.extend([u64::from(u.plane), f.map_or(0, |f| u64::from(f.fourcc)), f.map_or(0, |f| f.modifier), u64::from(u.src[2]), u64::from(u.src[3]), u.dst[2] as u64, u.dst[3] as u64, u64::from(u.opaque)]);
+                key.extend([
+                    u64::from(u.plane),
+                    f.map_or(0, |f| u64::from(f.fourcc)),
+                    f.map_or(0, |f| f.modifier),
+                    u64::from(u.src[2]),
+                    u64::from(u.src[3]),
+                    u.dst[2] as u64,
+                    u.dst[3] as u64,
+                    u64::from(u.opaque),
+                ]);
             }
             let test_uses = uses.clone();
             let props_c = props.clone();
@@ -273,7 +332,16 @@ impl DrmHost {
         }
         let mut req = AtomicRequest::new();
         build(&mut req);
-        let ok = self.dev.commit(&req, CommitFlags { test_only: true, ..CommitFlags::default() }).is_ok();
+        let ok = self
+            .dev
+            .commit(
+                &req,
+                CommitFlags {
+                    test_only: true,
+                    ..CommitFlags::default()
+                },
+            )
+            .is_ok();
         if let Some(o) = key.first().map(|&o| o as usize)
             && let Some(s) = self.slots.get_mut(o)
         {
@@ -294,14 +362,16 @@ impl DrmHost {
         let Some(f) = self.client_fbs.get(&buffer).copied() else {
             return false;
         };
-        if !self.active || self.slots[o].state != SlotState::Active || !self.slots[o].crtc_free() || self.slots[o].waiting.is_some() {
+        if !self.active
+            || self.slots[o].state != SlotState::Active
+            || !self.slots[o].crtc_free()
+            || self.slots[o].waiting.is_some()
+        {
             return false;
         }
         self.apply_cursor(o, &cursor);
         let mut req = AtomicRequest::new();
         req.flip(&self.slots[o].props, f.fb, None, None);
-        // The program's opaque buffer with its alpha ignored. The primary plane stays so for the
-        // ring's frames after: the Stage's frames are opaque (H-25).
         req.plane_blend(&self.slots[o].props.primary, true);
         let next = self.slots[o].planes.next_overlays.clone();
         self.overlay_entries(o, &next, &mut req);
@@ -310,13 +380,21 @@ impl DrmHost {
             let c = self.slots[o].cursor.plane();
             req.cursor(&self.slots[o].props, c);
         }
-        // A program that accepts tearing gets an asynchronous flip where the driver offers one
-        // (`DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP`), once the plane already shows its buffers (only the
-        // framebuffer changes) and nothing else rides on the commit; a refusal falls back to a
-        // vsynced flip, and to vsynced flips until composition resumes.
         let p = &self.slots[o].planes;
-        let tearing = p.next_tearing && !p.async_refused && self.snapshot.caps.atomic_async_page_flip && !carries_cursor && next.is_empty() && p.committed_direct.is_some();
-        let mut result = self.dev.commit(&req, if tearing { CommitFlags::FLIP_ASYNC } else { CommitFlags::FLIP });
+        let tearing = p.next_tearing
+            && !p.async_refused
+            && self.snapshot.caps.atomic_async_page_flip
+            && !carries_cursor
+            && next.is_empty()
+            && p.committed_direct.is_some();
+        let mut result = self.dev.commit(
+            &req,
+            if tearing {
+                CommitFlags::FLIP_ASYNC
+            } else {
+                CommitFlags::FLIP
+            },
+        );
         if tearing && result.as_ref().is_err_and(|e| !is_busy(e)) {
             self.slots[o].planes.async_refused = true;
             result = self.dev.commit(&req, CommitFlags::FLIP);
@@ -324,7 +402,6 @@ impl DrmHost {
         match result {
             Ok(()) => {
                 let slot = &mut self.slots[o];
-                // The ring's buffers miss this frame: their ages grow.
                 slot.frame_no += 1;
                 slot.pending = Some(Pending::Direct { serial, buffer });
                 slot.stats.frames += 1;
@@ -340,11 +417,14 @@ impl DrmHost {
             Err(e) if is_busy(&e) => false,
             Err(e) => {
                 if self.stats.commit_errors < 8 {
-                    eprintln!("lince-host-drm: {}: direct scan-out commit failed: {e}", self.slots[o].name);
+                    eprintln!(
+                        "lince-host-drm: {}: direct scan-out commit failed: {e}",
+                        self.slots[o].name
+                    );
                 }
                 self.stats.commit_errors += 1;
-                // The shape is not taken after all: compose from now on.
-                self.plane_tests.retain(|k, _| k.first() != Some(&(o as u64)));
+                self.plane_tests
+                    .retain(|k, _| k.first() != Some(&(o as u64)));
                 self.slots[o].planes.next_direct = None;
                 false
             }
@@ -360,10 +440,17 @@ impl DrmHost {
             return false;
         };
         let p = &slot.planes;
-        if p.next_overlays.is_empty() || p.next_direct.is_some() || (slot.front.is_none() && p.committed_direct.is_none()) {
+        if p.next_overlays.is_empty()
+            || p.next_direct.is_some()
+            || (slot.front.is_none() && p.committed_direct.is_none())
+        {
             return false;
         }
-        if !self.active || slot.state != SlotState::Active || !slot.crtc_free() || slot.waiting.is_some() {
+        if !self.active
+            || slot.state != SlotState::Active
+            || !slot.crtc_free()
+            || slot.waiting.is_some()
+        {
             return false;
         }
         self.apply_cursor(o, &cursor);
@@ -393,11 +480,14 @@ impl DrmHost {
             Err(e) if is_busy(&e) => false,
             Err(e) => {
                 if self.stats.commit_errors < 8 {
-                    eprintln!("lince-host-drm: {}: overlay commit failed: {e}", self.slots[o].name);
+                    eprintln!(
+                        "lince-host-drm: {}: overlay commit failed: {e}",
+                        self.slots[o].name
+                    );
                 }
                 self.stats.commit_errors += 1;
-                // The shape is not taken after all: compose from now on.
-                self.plane_tests.retain(|k, _| k.first() != Some(&(o as u64)));
+                self.plane_tests
+                    .retain(|k, _| k.first() != Some(&(o as u64)));
                 self.slots[o].planes.next_overlays.clear();
                 false
             }
@@ -407,14 +497,21 @@ impl DrmHost {
     /// Buffers no plane of output `o` shows any more, since the last call: the Stage may give
     /// them back to their programs.
     pub fn take_released(&mut self, o: OutputId) -> Vec<u64> {
-        self.slots.get_mut(o).map(|s| std::mem::take(&mut s.planes.released)).unwrap_or_default()
+        self.slots
+            .get_mut(o)
+            .map(|s| std::mem::take(&mut s.planes.released))
+            .unwrap_or_default()
     }
 
     /// The program destroyed a buffer: its framebuffer goes now, or once no plane shows it.
     pub fn forget_buffer(&mut self, buffer: u64) {
         let shown = self.slots.iter().any(|s| {
             let p = &s.planes;
-            p.committed_direct == Some(buffer) || p.committed_overlays.iter().any(|u| u.buffer == buffer) || p.release_on_flip.contains(&buffer) || p.next_direct == Some(buffer) || p.next_overlays.iter().any(|u| u.buffer == buffer)
+            p.committed_direct == Some(buffer)
+                || p.committed_overlays.iter().any(|u| u.buffer == buffer)
+                || p.release_on_flip.contains(&buffer)
+                || p.next_direct == Some(buffer)
+                || p.next_overlays.iter().any(|u| u.buffer == buffer)
         });
         if shown {
             if let Some(f) = self.client_fbs.get_mut(&buffer) {

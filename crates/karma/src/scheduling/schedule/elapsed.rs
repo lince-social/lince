@@ -156,7 +156,6 @@ impl ElapsedSchedule {
     }
 
     fn interval_i64(&self) -> i64 {
-        // Construction caps the interval at i64::MAX.
         self.interval_ms().cast_signed()
     }
 }

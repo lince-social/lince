@@ -1,8 +1,4 @@
 // non-lean-yet
-// Scope: const USAGE, fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   61.
 
 use std::path::PathBuf;
 

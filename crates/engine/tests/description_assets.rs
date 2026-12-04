@@ -1,11 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn put, fn assets_are_separate_deduplicated_and_scoped_to_the_record, fn
-//   reads_use_current_permissions_and_locked_descriptions_block_assets.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::field_reassign_with_default] field assignment outside of initializer for
-//   an instance created with Default::default(). Sites 229.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 46, 53,
-//   80, 120.
 
 #![cfg(test)]
 
@@ -113,13 +106,27 @@ async fn reads_use_current_permissions_and_locked_descriptions_block_assets() {
         .await
         .unwrap();
     for action in ["read", "update"] {
-        let permission = store::auth::ensure_permission(&engine.store.pool, "record", action).await.unwrap();
-        store::auth::grant(&engine.store.pool, role, permission).await.unwrap();
+        let permission = store::auth::ensure_permission(&engine.store.pool, "record", action)
+            .await
+            .unwrap();
+        store::auth::grant(&engine.store.pool, role, permission)
+            .await
+            .unwrap();
     }
     store::auth::create_credential(&engine.store.pool, &person, "viewer", "hash", role)
         .await
         .unwrap();
-    engine.act(Action::GrantVisibility { subject_kind: "actor".into(), subject: Some(person.clone()), target: uid.clone() }, None).await.unwrap();
+    engine
+        .act(
+            Action::GrantVisibility {
+                subject_kind: "actor".into(),
+                subject: Some(person.clone()),
+                target: uid.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
     let bytes = serde_json::to_vec(&Drawing::default()).unwrap();
     let Response::Stored { asset } = engine
         .description_asset(None, put(&uid, Kind::Drawing, &bytes))
@@ -132,7 +139,10 @@ async fn reads_use_current_permissions_and_locked_descriptions_block_assets() {
         record: uid.clone(),
         asset,
     };
-    engine.description_asset(Some(&person), get.clone()).await.unwrap();
+    engine
+        .description_asset(Some(&person), get.clone())
+        .await
+        .unwrap();
     engine
         .set_read_filter(&person, Some(&protein::Predicate::UidEq(person.clone())))
         .await

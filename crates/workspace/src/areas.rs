@@ -104,7 +104,12 @@ impl Outline {
     pub fn points(&self, size: [f32; 2]) -> Vec<[f32; 2]> {
         let at = |p: [f32; 2]| [(p[0] + 0.5) * size[0], (p[1] + 0.5) * size[1]];
         match self {
-            Outline::Square => vec![[0.0, 0.0], [size[0], 0.0], [size[0], size[1]], [0.0, size[1]]],
+            Outline::Square => vec![
+                [0.0, 0.0],
+                [size[0], 0.0],
+                [size[0], size[1]],
+                [0.0, size[1]],
+            ],
             Outline::Circle => (0..64)
                 .map(|k| {
                     let a = k as f32 * std::f32::consts::TAU / 64.0;
@@ -163,11 +168,20 @@ pub struct Sorting {
 }
 
 /// The immunity modes in the order the panel offers them, with their names.
-pub const IMMUNITIES: [(Immunity, &str); 6] =
-    [(Immunity::None, "Off"), (Immunity::Isolation, "Isolation"), (Immunity::External, "External"), (Immunity::Internal, "Internal"), (Immunity::Containment, "Containment"), (Immunity::All, "All")];
+pub const IMMUNITIES: [(Immunity, &str); 6] = [
+    (Immunity::None, "Off"),
+    (Immunity::Isolation, "Isolation"),
+    (Immunity::External, "External"),
+    (Immunity::Internal, "Internal"),
+    (Immunity::Containment, "Containment"),
+    (Immunity::All, "All"),
+];
 
 pub fn immunity_name(i: Immunity) -> &'static str {
-    IMMUNITIES.iter().find(|(m, _)| *m == i).map_or("Off", |(_, n)| n)
+    IMMUNITIES
+        .iter()
+        .find(|(m, _)| *m == i)
+        .map_or("Off", |(_, n)| n)
 }
 
 /// One Area as the user set it.
@@ -218,7 +232,11 @@ pub const COOLING: std::ops::RangeInclusive<f64> = 0.1..=10.0;
 /// Whether every setting of graph layout `g` is in its range.
 pub fn graph_ok(g: &GraphLayout) -> bool {
     let ok = |v: f64, r: &std::ops::RangeInclusive<f64>| v.is_finite() && r.contains(&v);
-    ok(g.centre_pull, &CENTRE_PULL) && ok(g.repulsion, &REPULSION) && ok(g.link_spacing, &LINK_SPACING) && ok(g.clearance, &CLEARANCE) && ok(g.cooling, &COOLING)
+    ok(g.centre_pull, &CENTRE_PULL)
+        && ok(g.repulsion, &REPULSION)
+        && ok(g.link_spacing, &LINK_SPACING)
+        && ok(g.clearance, &CLEARANCE)
+        && ok(g.cooling, &COOLING)
 }
 
 impl Spec {
@@ -250,7 +268,12 @@ impl Spec {
         let mut parts: Vec<String> = Vec::new();
         parts.push(match self.pull {
             None => "No force".to_string(),
-            Some(p) => format!("{} {}{}", if p.repel { "Repel" } else { "Attract" }, number(p.strength), if p.newtonian { " · Newtonian" } else { "" }),
+            Some(p) => format!(
+                "{} {}{}",
+                if p.repel { "Repel" } else { "Attract" },
+                number(p.strength),
+                if p.newtonian { " · Newtonian" } else { "" }
+            ),
         });
         if let Some(s) = self.sort {
             parts.push(format!("Sorting {}", sort_arrow(s)));
@@ -271,9 +294,13 @@ impl Spec {
     pub fn force_note(&self) -> &'static str {
         match (self.enabled, self.pull, self.filter.trim().is_empty()) {
             (false, _, _) => "The Area is off. Turn it on to apply its force.",
-            (true, None, _) => "Force is off. Raise the strength and choose a filter to move Sands.",
+            (true, None, _) => {
+                "Force is off. Raise the strength and choose a filter to move Sands."
+            }
             (true, Some(_), true) => "Choose a filter below. No Sands are affected yet.",
-            (true, Some(_), false) => "Attracts or repels matching Sands within reach while workspace physics is on. Zero strength turns the force off.",
+            (true, Some(_), false) => {
+                "Attracts or repels matching Sands within reach while workspace physics is on. Zero strength turns the force off."
+            }
         }
     }
 
@@ -285,8 +312,12 @@ impl Spec {
             && name.chars().count() <= MAX_NAME
             && finite(self.reach.radius(), &RADIUS)
             && self.depth.is_none_or(|d| finite(d, &DEPTH))
-            && self.pull.is_none_or(|p| finite(p.strength, &STRENGTH) && p.strength > 0.0)
-            && self.target.is_none_or(|t| t.iter().all(|v| v.is_finite() && v.abs() <= *SIDE.end()))
+            && self
+                .pull
+                .is_none_or(|p| finite(p.strength, &STRENGTH) && p.strength > 0.0)
+            && self
+                .target
+                .is_none_or(|t| t.iter().all(|v| v.is_finite() && v.abs() <= *SIDE.end()))
             && self.sort.is_none_or(|s| finite(s.strength, &STRENGTH))
             && finite(self.scale, &SCALE)
             && self.changes.valid()
@@ -313,15 +344,20 @@ pub fn sort_arrow(s: Sorting) -> &'static str {
 pub fn number(v: f32) -> String {
     let s = format!("{v:.2}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s.is_empty() || s == "-0" { "0".to_string() } else { s.to_string() }
+    if s.is_empty() || s == "-0" {
+        "0".to_string()
+    } else {
+        s.to_string()
+    }
 }
 
 /// A number typed in a field, in `range`.
 pub fn parse(text: &str, range: &std::ops::RangeInclusive<f32>) -> Option<f32> {
-    text.trim().parse::<f32>().ok().filter(|v| v.is_finite() && range.contains(v))
+    text.trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && range.contains(v))
 }
-
-// ── drawn outlines ───────────────────────────────────────────────────────────────────────────
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
@@ -329,32 +365,57 @@ fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
 
 /// Whether segments ab and cd cross or touch.
 fn segments_meet(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]) -> bool {
-    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
+    let (d1, d2, d3, d4) = (
+        cross(c, d, a),
+        cross(c, d, b),
+        cross(a, b, c),
+        cross(a, b, d),
+    );
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
         return true;
     }
-    let on = |p: [f32; 2], q: [f32; 2], r: [f32; 2]| r[0] >= p[0].min(q[0]) && r[0] <= p[0].max(q[0]) && r[1] >= p[1].min(q[1]) && r[1] <= p[1].max(q[1]);
-    (d1 == 0.0 && on(c, d, a)) || (d2 == 0.0 && on(c, d, b)) || (d3 == 0.0 && on(a, b, c)) || (d4 == 0.0 && on(a, b, d))
+    let on = |p: [f32; 2], q: [f32; 2], r: [f32; 2]| {
+        r[0] >= p[0].min(q[0])
+            && r[0] <= p[0].max(q[0])
+            && r[1] >= p[1].min(q[1])
+            && r[1] <= p[1].max(q[1])
+    };
+    (d1 == 0.0 && on(c, d, a))
+        || (d2 == 0.0 && on(c, d, b))
+        || (d3 == 0.0 && on(a, b, c))
+        || (d4 == 0.0 && on(a, b, d))
 }
 
 /// Whether a closed outline is one an Area may have: 3 to [`MAX_POINTS`] finite points, some
 /// area, and no two sides that cross or touch (neighbours share their corner only).
 pub fn outline_ok(points: &[[f32; 2]]) -> bool {
     let n = points.len();
-    if !(3..=MAX_POINTS).contains(&n) || points.iter().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+    if !(3..=MAX_POINTS).contains(&n)
+        || points
+            .iter()
+            .any(|p| !p[0].is_finite() || !p[1].is_finite())
+    {
         return false;
     }
-    let twice_area: f32 = (0..n).map(|i| points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1]).sum();
+    let twice_area: f32 = (0..n)
+        .map(|i| points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1])
+        .sum();
     if twice_area.abs() < 1e-6 {
         return false;
     }
     for i in 0..n {
         for j in i + 1..n {
-            // Neighbouring sides share a corner.
             if j == i + 1 || (i == 0 && j == n - 1) {
                 continue;
             }
-            if segments_meet(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n]) {
+            if segments_meet(
+                points[i],
+                points[(i + 1) % n],
+                points[j],
+                points[(j + 1) % n],
+            ) {
                 return false;
             }
         }
@@ -366,7 +427,10 @@ pub fn outline_ok(points: &[[f32; 2]]) -> bool {
 /// last one; when the line is full every other point is dropped, so a long stroke keeps its
 /// whole course at half the detail (never more than [`MAX_POINTS`] points).
 pub fn sample(points: &mut Vec<[f32; 2]>, p: [f32; 2], min: f32) {
-    if points.last().is_some_and(|l| (l[0] - p[0]).hypot(l[1] - p[1]) < min) {
+    if points
+        .last()
+        .is_some_and(|l| (l[0] - p[0]).hypot(l[1] - p[1]) < min)
+    {
         return;
     }
     if points.len() >= MAX_POINTS {
@@ -396,7 +460,10 @@ pub fn drawn(points: &[[f32; 2]], min_side: f32) -> Option<([f32; 2], [f32; 2], 
         return None;
     }
     let centre = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
-    let fractions: Vec<[f32; 2]> = points.iter().map(|p| [(p[0] - centre[0]) / size[0], (p[1] - centre[1]) / size[1]]).collect();
+    let fractions: Vec<[f32; 2]> = points
+        .iter()
+        .map(|p| [(p[0] - centre[0]) / size[0], (p[1] - centre[1]) / size[1]])
+        .collect();
     outline_ok(&fractions).then(|| (centre, size, Outline::Drawn(fractions.into())))
 }
 
@@ -406,10 +473,14 @@ pub fn regular(start: [f32; 2], end: [f32; 2]) -> ([f32; 2], f32) {
     let d = [end[0] - start[0], end[1] - start[1]];
     let side = d[0].abs().max(d[1].abs());
     let sign = |v: f32| if v < 0.0 { -1.0 } else { 1.0 };
-    ([start[0] + sign(d[0]) * side * 0.5, start[1] + sign(d[1]) * side * 0.5], side)
+    (
+        [
+            start[0] + sign(d[0]) * side * 0.5,
+            start[1] + sign(d[1]) * side * 0.5,
+        ],
+        side,
+    )
 }
-
-// ── a hole's opening ─────────────────────────────────────────────────────────────────────────
 
 /// Cells a side of the grid a drawn outline's opening is searched on.
 const HOLE_GRID: usize = 16;
@@ -420,7 +491,9 @@ fn inside_outline(points: &[[f32; 2]], p: [f32; 2]) -> bool {
     let mut within = false;
     for i in 0..n {
         let (a, b) = (points[i], points[(i + 1) % n]);
-        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) {
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1])
+        {
             within = !within;
         }
     }
@@ -449,13 +522,15 @@ pub fn hole_part(outline: &Outline) -> Option<[f32; 4]> {
                     *c = inside_outline(points, [at(i), at(j)]);
                 }
             }
-            // The largest rectangle of open cells: row by row, the run of open cells above each
-            // cell, then the widest span at each height (16³ steps at most).
             let mut above = [0usize; N];
             let mut best = (0usize, 0usize, 0usize, 0usize, 0usize);
             for j in 0..N {
                 for i in 0..N {
-                    let open = corner[j][i] && corner[j][i + 1] && corner[j + 1][i] && corner[j + 1][i + 1] && inside_outline(points, [at(i) + half, at(j) + half]);
+                    let open = corner[j][i]
+                        && corner[j][i + 1]
+                        && corner[j + 1][i]
+                        && corner[j + 1][i + 1]
+                        && inside_outline(points, [at(i) + half, at(j) + half]);
                     above[i] = if open { above[i] + 1 } else { 0 };
                 }
                 for i in 0..N {
@@ -479,8 +554,6 @@ pub fn hole_part(outline: &Outline) -> Option<[f32; 4]> {
         }
     }
 }
-
-// ── the Areas of the program ─────────────────────────────────────────────────────────────────
 
 /// One Area the Program declared.
 #[derive(Clone, Debug)]
@@ -558,7 +631,9 @@ pub struct Areas {
 
 impl std::fmt::Debug for Areas {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Areas").field("entries", &self.entries.borrow().len()).finish_non_exhaustive()
+        f.debug_struct("Areas")
+            .field("entries", &self.entries.borrow().len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -596,7 +671,6 @@ impl Areas {
                 ShellEvent::Selection { items, .. } => w.set(heard.selection, items.clone()),
                 ShellEvent::Mode { edit } => {
                     w.set(heard.edit, *edit);
-                    // Leaving edit mode puts the tools down.
                     if !*edit {
                         w.set(heard.tool, None);
                         w.set(heard.targeting, None);
@@ -609,14 +683,14 @@ impl Areas {
                         None => z.push((*workspace, *zoom)),
                     }
                 }
-                ShellEvent::WorkspaceShown { output: 0, workspace } => {
+                ShellEvent::WorkspaceShown {
+                    output: 0,
+                    workspace,
+                } => {
                     heard.shown.set(*workspace);
-                    // A tool in hand belongs to the workspace it was taken in.
                     w.set(heard.tool, None);
                     w.set(heard.targeting, None);
                 }
-                // A settled crossing: the Areas the element is inside (a held element only
-                // previews one).
                 ShellEvent::AreaCrossing { item, change } if !change.held => {
                     let mut inside = heard.inside.borrow_mut();
                     let now = inside.entry(*item).or_default();
@@ -640,7 +714,12 @@ impl Areas {
     /// The zoom of the canvas the first output shows (1 until the shell says one).
     pub fn zoom(&self) -> f64 {
         let ws = self.shown.get();
-        self.zooms.borrow().iter().find(|(w, _)| *w == ws).map_or(1.0, |(_, z)| *z).max(1e-6)
+        self.zooms
+            .borrow()
+            .iter()
+            .find(|(w, _)| *w == ws)
+            .map_or(1.0, |(_, z)| *z)
+            .max(1e-6)
     }
 
     /// The Stage workspace the first output shows.
@@ -659,12 +738,22 @@ impl Areas {
             return false;
         }
         if !area.spec.valid() || !area.size.iter().all(|s| s.is_finite() && SIDE.contains(s)) {
-            w.set(self.notice, Arc::from("Use at least three points. The outline cannot cross or touch itself."));
+            w.set(
+                self.notice,
+                Arc::from("Use at least three points. The outline cannot cross or touch itself."),
+            );
             return false;
         }
         let host = self.host.borrow().clone();
         let made = host.is_some_and(|h| h.create(w, area));
-        w.set(self.notice, Arc::from(if made { "Area added." } else { "Areas are not available in this run." }));
+        w.set(
+            self.notice,
+            Arc::from(if made {
+                "Area added."
+            } else {
+                "Areas are not available in this run."
+            }),
+        );
         made
     }
 
@@ -675,7 +764,15 @@ impl Areas {
             w.set(e.spec, spec);
             return e;
         }
-        let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")), standing: w.signal(changes::Standing::default()), bad_drafts: w.signal(0), hole_shows: w.signal(Arc::from("")) });
+        let e = w.within(self.scope, |w| Entry {
+            item,
+            workspace,
+            spec: w.signal(spec),
+            status: w.signal(Arc::from("")),
+            standing: w.signal(changes::Standing::default()),
+            bad_drafts: w.signal(0),
+            hole_shows: w.signal(Arc::from("")),
+        });
         self.entries.borrow_mut().push(e.clone());
         w.update_generation(self.generation);
         if self.select_new.replace(false) {
@@ -698,7 +795,9 @@ impl Areas {
     /// Items removed: their Areas go.
     pub fn forget(&self, w: &mut World, items: &[ItemId]) {
         let before = self.entries.borrow().len();
-        self.entries.borrow_mut().retain(|e| !items.contains(&e.item));
+        self.entries
+            .borrow_mut()
+            .retain(|e| !items.contains(&e.item));
         self.inside.borrow_mut().retain(|i, _| !items.contains(i));
         if self.entries.borrow().len() == before {
             return;
@@ -714,16 +813,22 @@ impl Areas {
     /// Takes the target tool for Area `item`: its handle shows on the canvas ([`view`]).
     pub fn place_target(&self, w: &mut World, item: ItemId) {
         let Some(e) = self.entry(item) else { return };
-        self.target_before.set(w.peek(e.spec).and_then(|s| s.target));
+        self.target_before
+            .set(w.peek(e.spec).and_then(|s| s.target));
         w.set(self.tool, None);
         w.set(self.targeting, Some(item));
-        w.set(self.notice, Arc::from("Drag the handle inside the Area. Escape puts the target back."));
+        w.set(
+            self.notice,
+            Arc::from("Drag the handle inside the Area. Escape puts the target back."),
+        );
     }
 
     /// Escape while a target is placed: the target the Area had when the tool was taken comes
     /// back, and the tool is put down. `false`: no target was being placed.
     pub fn cancel_target(&self, w: &mut World) -> bool {
-        let Some(item) = w.peek(self.targeting).flatten() else { return false };
+        let Some(item) = w.peek(self.targeting).flatten() else {
+            return false;
+        };
         let before = self.target_before.get();
         self.edit(w, item, |s| s.target = before);
         w.set(self.targeting, None);
@@ -732,12 +837,21 @@ impl Areas {
     }
 
     pub fn entry(&self, item: ItemId) -> Option<Entry> {
-        self.entries.borrow().iter().find(|e| e.item == item).cloned()
+        self.entries
+            .borrow()
+            .iter()
+            .find(|e| e.item == item)
+            .cloned()
     }
 
     /// The Areas of Stage workspace `workspace`, in the order they came.
     pub fn in_workspace(&self, workspace: u8) -> Vec<Entry> {
-        self.entries.borrow().iter().filter(|e| e.workspace == workspace).cloned().collect()
+        self.entries
+            .borrow()
+            .iter()
+            .filter(|e| e.workspace == workspace)
+            .cloned()
+            .collect()
     }
 
     pub fn count(&self) -> usize {
@@ -763,8 +877,12 @@ impl Areas {
     /// Changes an Area: `f` edits a copy of its spec, which replaces it when it is valid and
     /// different. `false`: no such Area, or the change is out of range (nothing is changed).
     pub fn edit(&self, w: &mut World, item: ItemId, f: impl FnOnce(&mut Spec)) -> bool {
-        let Some(e) = self.entry(item) else { return false };
-        let Some(mut spec) = w.peek(e.spec) else { return false };
+        let Some(e) = self.entry(item) else {
+            return false;
+        };
+        let Some(mut spec) = w.peek(e.spec) else {
+            return false;
+        };
         let before = spec.clone();
         f(&mut spec);
         if !spec.valid() {
@@ -787,7 +905,14 @@ fn report(w: &mut World, item: ItemId, before: &Spec, now: &Spec) {
         && now.pull != before.pull
         && let Some(pull) = now.pull
     {
-        w.report_operation(item, if pull.repel { "repel with an Area" } else { "attract with an Area" });
+        w.report_operation(
+            item,
+            if pull.repel {
+                "repel with an Area"
+            } else {
+                "attract with an Area"
+            },
+        );
     }
     if now.enabled && now.scale != before.scale && now.scale != 1.0 {
         w.report_operation(item, "scale with an Area");
@@ -818,23 +943,38 @@ mod tests {
         let square = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
         assert!(outline_ok(&square));
         assert!(!outline_ok(&square[..2]), "two points");
-        assert!(!outline_ok(&[[0.0, 0.0], [0.2, 0.2], [0.4, 0.4]]), "no area");
-        // A bow tie: the first and third sides cross.
-        assert!(!outline_ok(&[[-0.5, -0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5]]));
-        // A concave outline is fine.
-        assert!(outline_ok(&[[-0.5, -0.5], [0.5, -0.5], [0.0, 0.0], [0.5, 0.5], [-0.5, 0.5]]));
+        assert!(
+            !outline_ok(&[[0.0, 0.0], [0.2, 0.2], [0.4, 0.4]]),
+            "no area"
+        );
+        assert!(!outline_ok(&[
+            [-0.5, -0.5],
+            [0.5, 0.5],
+            [0.5, -0.5],
+            [-0.5, 0.5]
+        ]));
+        assert!(outline_ok(&[
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.0, 0.0],
+            [0.5, 0.5],
+            [-0.5, 0.5]
+        ]));
     }
 
     #[test]
     fn ar_a_freehand_line_keeps_at_most_128_points_and_its_last_one() {
         let mut points = Vec::new();
         for k in 0..1_000 {
-            sample(&mut points, [k as f32 * 4.0, (k as f32 * 0.1).sin() * 50.0], 3.0);
+            sample(
+                &mut points,
+                [k as f32 * 4.0, (k as f32 * 0.1).sin() * 50.0],
+                3.0,
+            );
             assert!(points.len() <= MAX_POINTS);
         }
         assert_eq!(points.last().map(|p| p[0]), Some(3_996.0));
         assert_eq!(points[0], [0.0, 0.0], "the start stays");
-        // A sample nearer than the least distance is skipped.
         let n = points.len();
         let last = points[n - 1];
         sample(&mut points, [last[0] + 1.0, last[1]], 3.0);
@@ -843,28 +983,60 @@ mod tests {
 
     #[test]
     fn ar_a_drawn_line_becomes_a_box_and_fractions_of_it() {
-        let (centre, size, outline) = drawn(&[[100.0, 100.0], [300.0, 100.0], [300.0, 200.0], [100.0, 200.0]], 8.0).expect("a box");
+        let (centre, size, outline) = drawn(
+            &[
+                [100.0, 100.0],
+                [300.0, 100.0],
+                [300.0, 200.0],
+                [100.0, 200.0],
+            ],
+            8.0,
+        )
+        .expect("a box");
         assert_eq!((centre, size), ([200.0, 150.0], [200.0, 100.0]));
-        assert_eq!(outline, Outline::Drawn(vec![[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].into()));
-        assert_eq!(outline.points([200.0, 100.0]), vec![[0.0, 0.0], [200.0, 0.0], [200.0, 100.0], [0.0, 100.0]]);
-        assert!(drawn(&[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0]], 8.0).is_none(), "a slip of the hand");
+        assert_eq!(
+            outline,
+            Outline::Drawn(vec![[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].into())
+        );
+        assert_eq!(
+            outline.points([200.0, 100.0]),
+            vec![[0.0, 0.0], [200.0, 0.0], [200.0, 100.0], [0.0, 100.0]]
+        );
+        assert!(
+            drawn(&[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0]], 8.0).is_none(),
+            "a slip of the hand"
+        );
     }
 
     #[test]
     fn ar_a_square_is_regular_and_keeps_the_corner_it_started_from() {
         assert_eq!(regular([10.0, 10.0], [110.0, 60.0]), ([60.0, 60.0], 100.0));
-        assert_eq!(regular([10.0, 10.0], [-30.0, -90.0]), ([-40.0, -40.0], 100.0));
+        assert_eq!(
+            regular([10.0, 10.0], [-30.0, -90.0]),
+            ([-40.0, -40.0], 100.0)
+        );
     }
 
     #[test]
     fn ar_the_effects_label_names_what_the_area_does() {
         let mut s = Spec::new(Outline::Square);
         assert_eq!(s.effects(), "No force");
-        s.pull = Some(Pull { repel: false, newtonian: true, strength: 800.0 });
-        s.sort = Some(Sorting { vertical: true, reversed: false, strength: 100.0 });
+        s.pull = Some(Pull {
+            repel: false,
+            newtonian: true,
+            strength: 800.0,
+        });
+        s.sort = Some(Sorting {
+            vertical: true,
+            reversed: false,
+            strength: 100.0,
+        });
         s.immunity = Immunity::Isolation;
         s.scale = 1.5;
-        assert_eq!(s.effects(), "Attract 800 · Newtonian · Sorting ↓ · Immunity: Isolation · Size ×1.5");
+        assert_eq!(
+            s.effects(),
+            "Attract 800 · Newtonian · Sorting ↓ · Immunity: Isolation · Size ×1.5"
+        );
         assert_eq!(Reach::Unlimited.label(), "Force range · Unlimited");
         assert!(s.valid());
         s.scale = 40.0;
@@ -874,23 +1046,25 @@ mod tests {
     #[test]
     fn ar_a_holes_opening_is_an_upright_rectangle_inside_the_outline() {
         assert_eq!(hole_part(&Outline::Square), Some([0.0, 0.0, 1.0, 1.0]));
-        // A Circle: the centred square whose corners lie on the ellipse.
         let c = hole_part(&Outline::Circle).expect("a circle has an opening");
         assert!((c[0] + c[2] * 0.5 - 0.5).abs() < 1e-6 && (c[1] + c[3] * 0.5 - 0.5).abs() < 1e-6);
         let corner = [c[0] - 0.5, c[1] - 0.5];
         assert!((corner[0].hypot(corner[1]) - 0.5).abs() < 1e-5);
-        // A triangle, wide at the top: the opening lies inside it and takes a good part of the
-        // quarter of the box the largest such rectangle covers.
         let triangle: Arc<[[f32; 2]]> = vec![[-0.5, -0.5], [0.5, -0.5], [0.0, 0.5]].into();
         let t = hole_part(&Outline::Drawn(triangle.clone())).expect("a triangle has an opening");
-        for p in [[t[0], t[1]], [t[0] + t[2], t[1]], [t[0], t[1] + t[3]], [t[0] + t[2], t[1] + t[3]]] {
-            // From the box's corner to the outline's centre, moved a hair towards the middle: a
-            // corner on the outline itself is as good as inside.
+        for p in [
+            [t[0], t[1]],
+            [t[0] + t[2], t[1]],
+            [t[0], t[1] + t[3]],
+            [t[0] + t[2], t[1] + t[3]],
+        ] {
             let q = [(p[0] - 0.5) * 0.999, (p[1] - 0.5) * 0.999];
-            assert!(inside_outline(&triangle, q), "{p:?} is outside the triangle");
+            assert!(
+                inside_outline(&triangle, q),
+                "{p:?} is outside the triangle"
+            );
         }
         assert!(t[2] * t[3] > 0.12 && t[2] * t[3] <= 0.25, "{t:?}");
-        // A sliver thinner than a cell has none.
         let sliver: Arc<[[f32; 2]]> = vec![[-0.5, -0.5], [0.5, -0.5], [0.5, -0.49]].into();
         assert_eq!(hole_part(&Outline::Drawn(sliver)), None);
     }

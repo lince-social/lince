@@ -38,11 +38,14 @@ impl World {
         if over && !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVER_EFFECT) {
             return;
         }
-        let changed = if over { self.over_effect.insert(item) } else { self.over_effect.remove(&item) };
+        let changed = if over {
+            self.over_effect.insert(item)
+        } else {
+            self.over_effect.remove(&item)
+        };
         if !changed {
             return;
         }
-        // Every published chunk of the item is encoded again.
         if let Some(owners) = self.items.get(&item).map(|it| it.chunks.clone()) {
             self.paint_dirty.extend(owners);
         }
@@ -65,21 +68,44 @@ pub(crate) fn drops_fill(w: &World, n: NodeIdx) -> bool {
 
 /// The scrim under text node `n`, whose box is `xywh` in the space of inner node `slot`: `None`
 /// for an item that is not over an effect and for an empty box.
-pub(crate) fn scrim(w: &mut World, n: NodeIdx, xywh: [f32; 4], slot: u32, clip: u32) -> Option<(Prim, Rect)> {
+pub(crate) fn scrim(
+    w: &mut World,
+    n: NodeIdx,
+    xywh: [f32; 4],
+    slot: u32,
+    clip: u32,
+) -> Option<(Prim, Rect)> {
     if w.over_effect.is_empty() || !w.over_effect.contains(&w.rows.item[n as usize]) {
         return None;
     }
     if !(xywh[2] > 0.0 && xywh[3] > 0.0) {
         return None;
     }
-    let colour = w.styles.colour(crate::theme::faded(crate::theme::colour(crate::theme::slot::SURFACE), SCRIM_ALPHA));
-    let style = w.styles.gpu_style(lince_wire::Style { radii: [SCRIM_RADIUS; 4], ..Default::default() });
-    let r = [xywh[0] - SCRIM_GROW, xywh[1] - SCRIM_GROW, xywh[2] + 2.0 * SCRIM_GROW, xywh[3] + 2.0 * SCRIM_GROW];
-    // A `Rect`, not the wire's `Scrim` kind: the same picture, through the kind every frame draws.
-    Some((Prim::rect(Kind::Rect, r, colour, 0, style, slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3])))
+    let colour = w.styles.colour(crate::theme::faded(
+        crate::theme::colour(crate::theme::slot::SURFACE),
+        SCRIM_ALPHA,
+    ));
+    let style = w.styles.gpu_style(lince_wire::Style {
+        radii: [SCRIM_RADIUS; 4],
+        ..Default::default()
+    });
+    let r = [
+        xywh[0] - SCRIM_GROW,
+        xywh[1] - SCRIM_GROW,
+        xywh[2] + 2.0 * SCRIM_GROW,
+        xywh[3] + 2.0 * SCRIM_GROW,
+    ];
+    Some((
+        Prim::rect(Kind::Rect, r, colour, 0, style, slot, clip),
+        Rect::from_xywh(r[0], r[1], r[2], r[3]),
+    ))
 }
 
 /// The flag every chunk of `item` carries while it is encoded to show over its effect.
 pub(crate) fn chunk_flag(w: &World, item: ItemId) -> u32 {
-    if w.over_effect.contains(&item) { chunk_flags::OVER_EFFECT } else { 0 }
+    if w.over_effect.contains(&item) {
+        chunk_flags::OVER_EFFECT
+    } else {
+        0
+    }
 }

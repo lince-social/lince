@@ -143,7 +143,9 @@ impl Panel {
         );
     }
     pub(super) fn pick(&self, w: &mut World, pick: Pick) {
-        if self.directory_pick.borrow().is_some() || self.entry.pick.get().is_some() { return; }
+        if self.directory_pick.borrow().is_some() || self.entry.pick.get().is_some() {
+            return;
+        }
         self.entry.pick.set(Some(pick));
         w.pick_file(
             self.item,

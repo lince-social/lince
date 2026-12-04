@@ -1,15 +1,4 @@
 // non-lean-yet
-// Scope: mod roots, struct PersonKey, enum Command.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::exhaustive_enums] Review whether public API evolution requires non_exhaustive.
-//   Sites 30.
-// - [Clippy: clippy::match_same_arms] these match arms have identical bodies. Sites 51, 53.
-// - [Clippy: clippy::missing_errors_doc] State the observable failure cases for exported functions.
-//   Sites 15, 19.
-// - [rustc: missing_docs] Document the externally visible contracts where applicable. Sites 4, 8,
-//   9, 10, 11, 15, 19, 30, 31, 32, 33, 34, 35, 36, 38, 39, 41, 42, 43, 44, 49, 58, 62.
-// - [review: §5 Errors] If exported, use a typed error with preserved causes. Sites fingerprint:
-//   String (15), review_hash: String (19).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

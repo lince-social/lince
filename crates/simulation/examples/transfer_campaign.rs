@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn main.
-// BeautifulRust (baseline lines):
-// - [review: §5 Errors] Check discarded error causes and preserve useful context. Sites 27.
 
 fn main() -> simulation::Result<()> {
     std::thread::Builder::new()

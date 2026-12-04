@@ -75,7 +75,6 @@ pub(super) async fn saved_locations_scoped(
     {
         let subject: &str = row.try_get("subject_uid")?;
         let object: &str = row.try_get("object_uid")?;
-        // Count all viable targets before applying visibility to the output.
         if candidate_counts.get(object).is_some_and(|count| count.direct) {
             candidate_counts.entry(subject.to_owned()).or_default().total += 1;
         }

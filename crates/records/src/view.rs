@@ -56,7 +56,21 @@ pub const EDIT_EXTENSIONS: &str = "edit-extensions";
 pub const EDIT_EFFECT: &str = "edit-effect";
 
 /// The fields the view asks for (RV8): the properties, the kind, the work data, the assignees.
-pub const QUERY_FIELDS: [&str; 13] = ["head", "body", "slug", "quantity", "assertions", "kind", "assignees", "start_date", "due_date", "estimate_min", "spent_seconds", "running_since", "work_logs"];
+pub const QUERY_FIELDS: [&str; 13] = [
+    "head",
+    "body",
+    "slug",
+    "quantity",
+    "assertions",
+    "kind",
+    "assignees",
+    "start_date",
+    "due_date",
+    "estimate_min",
+    "spent_seconds",
+    "running_since",
+    "work_logs",
+];
 
 /// How the view arranges the Record (RV65): every part, the title and description, or the title
 /// and what a call needs.
@@ -107,7 +121,13 @@ pub struct ViewDef {
 
 impl ViewDef {
     pub fn new(record: RecordId, sub: SubId) -> ViewDef {
-        ViewDef { record, sub, arrangement: Arrangement::Full, delete: false, presentation: None }
+        ViewDef {
+            record,
+            sub,
+            arrangement: Arrangement::Full,
+            delete: false,
+            presentation: None,
+        }
     }
 }
 
@@ -181,13 +201,36 @@ pub fn shows_field(w: &World, key: &str) -> bool {
 
 /// The accordion's groups (RV24).
 pub const GROUPS: [(&str, &[Prop]); 4] = [
-    ("Identity and description", &[Prop::Slug, Prop::Quantity, Prop::Assertions, Prop::Description]),
-    ("Planning", &[Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate]),
+    (
+        "Identity and description",
+        &[
+            Prop::Slug,
+            Prop::Quantity,
+            Prop::Assertions,
+            Prop::Description,
+        ],
+    ),
+    (
+        "Planning",
+        &[Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate],
+    ),
     ("Work", &[Prop::WorkLogs, Prop::WorkTimer]),
     ("Discussion", &[Prop::Threads]),
 ];
 
-const ALL: [Prop; 11] = [Prop::Slug, Prop::Quantity, Prop::Assertions, Prop::Description, Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate, Prop::WorkLogs, Prop::WorkTimer, Prop::Threads];
+const ALL: [Prop; 11] = [
+    Prop::Slug,
+    Prop::Quantity,
+    Prop::Assertions,
+    Prop::Description,
+    Prop::Assignees,
+    Prop::Start,
+    Prop::Due,
+    Prop::Estimate,
+    Prop::WorkLogs,
+    Prop::WorkTimer,
+    Prop::Threads,
+];
 
 /// A Record's view state, kept apart from the rows (RV27, RV82): saved with the workspace.
 #[derive(Clone, Copy, Debug)]
@@ -223,7 +266,12 @@ impl ViewStore {
     pub fn new(w: &mut World) -> ViewStore {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
-        ViewStore { scope, records: RefCell::new(FxHashMap::default()), items: PerItem::default(), defs: RefCell::new(FxHashMap::default()) }
+        ViewStore {
+            scope,
+            records: RefCell::new(FxHashMap::default()),
+            items: PerItem::default(),
+            defs: RefCell::new(FxHashMap::default()),
+        }
     }
 
     /// A Record's view state, made the first time (title and filled properties, accordion closed,
@@ -232,7 +280,11 @@ impl ViewStore {
         if let Some(s) = self.records.borrow().get(&record) {
             return *s;
         }
-        let s = w.within(self.scope, |w| RecordState { title_only: w.signal(false), open: w.signal(false), mode: w.signal(Mode::Pretty) });
+        let s = w.within(self.scope, |w| RecordState {
+            title_only: w.signal(false),
+            open: w.signal(false),
+            mode: w.signal(Mode::Pretty),
+        });
         self.records.borrow_mut().insert(record, s);
         s
     }
@@ -245,7 +297,10 @@ impl ViewStore {
             .borrow()
             .iter()
             .filter_map(|(r, s)| {
-                let (t, o) = (w.peek(s.title_only).unwrap_or(false), w.peek(s.open).unwrap_or(false));
+                let (t, o) = (
+                    w.peek(s.title_only).unwrap_or(false),
+                    w.peek(s.open).unwrap_or(false),
+                );
                 (t || o).then_some((*r, t, o))
             })
             .collect();
@@ -257,7 +312,10 @@ impl ViewStore {
     /// accordion is open (both false for a Record no view has shown).
     pub fn saved(&self, w: &World, record: RecordId) -> (bool, bool) {
         match self.records.borrow().get(&record) {
-            Some(s) => (w.peek(s.title_only).unwrap_or(false), w.peek(s.open).unwrap_or(false)),
+            Some(s) => (
+                w.peek(s.title_only).unwrap_or(false),
+                w.peek(s.open).unwrap_or(false),
+            ),
             None => (false, false),
         }
     }
@@ -283,8 +341,19 @@ impl ViewStore {
     }
 
     /// The view's state, made the first time with its saved presentation.
-    fn item(&self, w: &mut World, item: ItemId, saved: Option<present::Presented>) -> Rc<ItemState> {
-        self.items.get_or_make(w, item, |w| ItemState { loaded: Cell::new(false), refreshing: w.signal(false), message: w.signal(None), hovered: w.signal(false), present: Rc::new(Presenting::new(w, saved)) })
+    fn item(
+        &self,
+        w: &mut World,
+        item: ItemId,
+        saved: Option<present::Presented>,
+    ) -> Rc<ItemState> {
+        self.items.get_or_make(w, item, |w| ItemState {
+            loaded: Cell::new(false),
+            refreshing: w.signal(false),
+            message: w.signal(None),
+            hovered: w.signal(false),
+            present: Rc::new(Presenting::new(w, saved)),
+        })
     }
 }
 
@@ -340,7 +409,9 @@ fn filled(w: &mut World, record: RecordId, p: Prop) -> bool {
             Value::Float(0.0) => false,
             v => !blank(&v),
         },
-        Prop::Start | Prop::Due => !blank(&read(w, record, "start_date")) || !blank(&read(w, record, "due_date")),
+        Prop::Start | Prop::Due => {
+            !blank(&read(w, record, "start_date")) || !blank(&read(w, record, "due_date"))
+        }
         Prop::Threads => true,
         p => !blank(&read(w, record, p.field())),
     }
@@ -367,7 +438,10 @@ fn card_visual() -> Visual {
 fn section_style(dir: Dir) -> LayoutStyle {
     match dir {
         Dir::Wrap => LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0),
-        dir => LayoutStyle { dir, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gaps(8.0, 6.0) },
+        dir => LayoutStyle {
+            dir,
+            ..LayoutStyle::column().w(Sizing::Fill(1.0)).gaps(8.0, 6.0)
+        },
     }
 }
 
@@ -391,7 +465,17 @@ fn hover(w: &mut World, n: NodeIdx, hovered: Signal<bool>) {
 
 /// A 1 px accent line (RV19, RV20) across what is left of its row.
 fn line(w: &mut World, parent: NodeIdx) {
-    w.node(parent, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+    w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(1.0)),
+        Visual {
+            fill: kit::ACCENT,
+            ..Visual::NONE
+        },
+    );
 }
 
 /// The builder of a Record view.
@@ -402,7 +486,6 @@ pub fn view(def: ViewDef, store: Rc<ViewStore>) -> Builder {
 fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<ViewStore>) {
     store.defs.borrow_mut().insert(item, def.clone());
     let st = store.item(w, item, def.presentation.clone());
-    // What the view saves follows the presentation applied.
     let (presented, defs) = (st.present.presented, Rc::downgrade(store));
     w.effect(move |w| {
         let p = w.get(presented);
@@ -415,30 +498,55 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
     let rs = store.record(w, def.record);
     let (record, sub) = (def.record, def.sub);
     let home = w.current_scope();
-    // The card grows with its content up to 1,000 px, then scrolls inside (RV7). A card a view
-    // places reports its natural height and the Stage sizes it; a placement of its own (the
-    // Record Castle, an opened Record) keeps the size it was given, so the card scrolls within
-    // it, as the old card scrolled in its box.
     let free = w.items.get(&item).is_none_or(|it| it.owner.is_none());
-    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(if free { Sizing::Fill(1.0) } else { Sizing::Fit }));
-    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y();
+    w.set_layout(
+        root,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).h(if free {
+            Sizing::Fill(1.0)
+        } else {
+            Sizing::Fit
+        }),
+    );
+    let mut sl = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fill(1.0))
+        .scroll_y();
     sl.max[1] = MAX_HEIGHT;
     let scroll = w.node(root, NodeKind::Scroll, sl, Visual::NONE);
-    // The card: 12 px inside; its parts carry the 8 px between them, so a part with nothing to
-    // show takes no room (RV7).
-    let frame = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0), card_visual());
-    w.semantics(frame, Semantics { role: Role::Group, name: Some("Record".into()), ..Default::default() });
+    let frame = w.node(
+        scroll,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fit)
+            .pad(12.0),
+        card_visual(),
+    );
+    w.semantics(
+        frame,
+        Semantics {
+            role: Role::Group,
+            name: Some("Record".into()),
+            ..Default::default()
+        },
+    );
     let hovered = st.hovered;
     hover(w, frame, hovered);
 
-    // Its data: one live query, owned by the item (RV8, RV87 changed).
     let fields: Arc<[FieldId]> = QUERY_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
     let query = RecordQuery::Record { record }.to_query();
-    let demand = SubDemand { live: true, window: 0..1, fields, keys_only: false };
+    let demand = SubDemand {
+        live: true,
+        window: 0..1,
+        fields,
+        keys_only: false,
+    };
     w.open_query(item, sub, query.clone(), demand.clone());
     let avail: Memo<Avail> = w.memo(move |w| {
         let keys = w.sub_keys(sub);
-        let Some(s) = w.store.subs.get(&sub) else { return Avail::Loading };
+        let Some(s) = w.store.subs.get(&sub) else {
+            return Avail::Loading;
+        };
         if let Some(reason) = &s.closed {
             return Avail::Closed(reason.clone());
         }
@@ -457,7 +565,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
         w.untrack(|w| {
             if a == Avail::Shown && !st2.loaded.replace(true) {
                 w.report_operation(item, "read a Record");
-                // Its quantity and dates show with it: the tutorial's "read a Record's Facts".
                 w.report_operation(item, "read a Record's Facts");
             }
             if a != Avail::Loading && w.peek(st2.refreshing).unwrap_or(false) {
@@ -466,7 +573,6 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
         });
     });
 
-    // The message line (RV12–RV17); empty while all is well.
     let st3 = st.clone();
     let (head, body) = (w.schema.id("head"), w.schema.id("body"));
     let said: Memo<Arc<str>> = w.memo(move |w| {
@@ -476,58 +582,102 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
         }
         let loaded = st3.loaded.get();
         match a {
-            Avail::Missing => return Arc::from(format!("Record unavailable. It may have been deleted or access may have changed.{}", if loaded { " Your draft is kept." } else { "" })),
-            Avail::Closed(reason) => return Arc::from(format!("{}{}", cut(reason.trim_end_matches('.'), MESSAGE_BYTES), if loaded { ". Your draft is kept." } else { "." })),
+            Avail::Missing => {
+                return Arc::from(format!(
+                    "Record unavailable. It may have been deleted or access may have changed.{}",
+                    if loaded { " Your draft is kept." } else { "" }
+                ));
+            }
+            Avail::Closed(reason) => {
+                return Arc::from(format!(
+                    "{}{}",
+                    cut(reason.trim_end_matches('.'), MESSAGE_BYTES),
+                    if loaded { ". Your draft is kept." } else { "." }
+                ));
+            }
             Avail::Invalid => return Arc::from("Invalid Record rows"),
             Avail::Loading | Avail::Shown => {}
         }
         if let Some(m) = w.get(st3.message) {
             return m;
         }
-        // A text that could not be saved (RV16).
         for f in [head, body].into_iter().flatten() {
-            if let lince_content::text::session::SaveStatus::Failed(m) = w.save_status_tracked(record, f) {
+            if let lince_content::text::session::SaveStatus::Failed(m) =
+                w.save_status_tracked(record, f)
+            {
                 return Arc::from(cut(&m, MESSAGE_BYTES));
             }
         }
         Arc::from("")
     });
-    let message_row = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
+    let message_row = w.node(
+        frame,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fixed(0.0))
+            .clip(),
+        Visual::NONE,
+    );
     w.effect(move |w| {
         let some = !w.read(said).is_empty();
-        let mut l = if some { LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) } else { LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip() };
+        let mut l = if some {
+            LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0)
+        } else {
+            LayoutStyle::column()
+                .w(Sizing::Fill(1.0))
+                .h(Sizing::Fixed(0.0))
+                .clip()
+        };
         if some {
             l.padding[3] = SECTION_GAP;
         }
         w.untrack(|w| w.set_layout(message_row, l));
     });
     kit::status(w, message_row, move |w| w.read(said));
-    // "Refresh Record" under the message, hidden while refreshing (RV17).
-    let refresh_row = w.node(message_row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+    let refresh_row = w.node(
+        message_row,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let st4 = st.clone();
     w.effect(move |w| {
-        let offer = matches!(w.read(avail), Avail::Missing | Avail::Closed(_) | Avail::Invalid) && !w.get(st4.refreshing);
+        let offer = matches!(
+            w.read(avail),
+            Avail::Missing | Avail::Closed(_) | Avail::Invalid
+        ) && !w.get(st4.refreshing);
         if offer {
             let (q, d, s) = (query.clone(), demand.clone(), st4.clone());
             kit::boxed_button(w, refresh_row, "Refresh Record", move |w| {
                 w.set(s.refreshing, true);
-                // Issued again from nothing: "Loading Record…" until it answers.
                 w.subscribe(sub, q.clone(), d.clone());
             });
         }
     });
 
-    // The card: built at the first answer that holds the Record (RV12: no editors before), in a
-    // scope of its own under the item's, and kept while the Record is unavailable — hidden, the
-    // keyboard leaving it — so its drafts come back with it (RV13).
-    let card = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE);
+    let card = w.node(
+        frame,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+        Visual::NONE,
+    );
     w.effect(move |w| {
         let show = matches!(w.read(avail), Avail::Shown | Avail::Invalid);
         w.untrack(|w| {
             if show {
-                w.set_layout(card, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+                w.set_layout(
+                    card,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+                );
             } else {
-                w.set_layout(card, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip());
+                w.set_layout(
+                    card,
+                    LayoutStyle::column()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(0.0))
+                        .clip(),
+                );
                 if w.focus.is_some_and(|(i, _)| i == item) {
                     w.set_focus(None);
                 }
@@ -545,18 +695,27 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
         built.set(true);
         w.untrack(|w| {
             let s = w.new_scope_in(home);
-            w.within(s, |w| sections(w, card, &def2, rs, hovered, message, item, present.clone()));
+            w.within(s, |w| {
+                sections(w, card, &def2, rs, hovered, message, item, present.clone())
+            });
         });
     });
 }
 
 /// The card's sections for the view's arrangement.
 #[allow(clippy::too_many_arguments)]
-fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: Signal<bool>, message: Signal<Option<Arc<str>>>, item: ItemId, present: Rc<Presenting>) {
+fn sections(
+    w: &mut World,
+    card: NodeIdx,
+    def: &ViewDef,
+    rs: RecordState,
+    hovered: Signal<bool>,
+    message: Signal<Option<Arc<str>>>,
+    item: ItemId,
+    present: Rc<Presenting>,
+) {
     let record = def.record;
     if def.arrangement == Arrangement::Full {
-        // The card's own shape, or the presentation applied to it (RV69): built again when the
-        // presentation changes.
         let presented = present.presented;
         let def = def.clone();
         w.effect(move |w| {
@@ -573,29 +732,29 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
         return;
     }
     title(w, card, record, rs, hovered);
-    // The parts under the title, 8 px below it.
     let card = collapsible(w, card, section_style(Dir::Column), |_| true);
     match def.arrangement {
         Arrangement::Description => {
             description_part(w, card, record, rs);
         }
         Arrangement::Call => {
-            // The controls of a call are Boards' (M3); calls are not built yet.
             if let Some(t) = host::threads(w) {
                 (t.0)(w, card, record);
             }
-            kit::label(w, card, 13.0, kit::SAND_INK, "Calls are not available here yet");
+            kit::label(
+                w,
+                card,
+                13.0,
+                kit::SAND_INK,
+                "Calls are not available here yet",
+            );
         }
-        Arrangement::Fiote => {
-            // The conversations and their controls are the assistant's component's, hosted here.
-            match w.ext::<lince_component_hosts::FioteCastle>() {
-                Some(fiote) => (fiote.0)(w, card, record),
-                None => {
-                    kit::label(w, card, 13.0, kit::SAND_INK, FIOTE_UNAVAILABLE);
-                }
+        Arrangement::Fiote => match w.ext::<lince_component_hosts::FioteCastle>() {
+            Some(fiote) => (fiote.0)(w, card, record),
+            None => {
+                kit::label(w, card, 13.0, kit::SAND_INK, FIOTE_UNAVAILABLE);
             }
-        }
-        // Built above.
+        },
         Arrangement::Full => {}
     }
 }
@@ -603,29 +762,61 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
 /// The card as a presentation shows it (RV69, the old `presentation::fields::arrange`): only
 /// its fields, in its order, 8 px apart, each under its 13 px caption on a Castle and without
 /// one on a Sand; then "Record actions".
-fn presentation(w: &mut World, card: NodeIdx, def: &ViewDef, p: &present::Presented, rs: RecordState, message: Signal<Option<Arc<str>>>, present: Rc<Presenting>) {
+fn presentation(
+    w: &mut World,
+    card: NodeIdx,
+    def: &ViewDef,
+    p: &present::Presented,
+    rs: RecordState,
+    message: Signal<Option<Arc<str>>>,
+    present: Rc<Presenting>,
+) {
     let record = def.record;
     let labels = !p.sand;
-    let host = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(SECTION_GAP), Visual::NONE);
+    let host = w.node(
+        card,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).gap(SECTION_GAP),
+        Visual::NONE,
+    );
     let editors: Rc<RefCell<FxHashMap<Prop, NodeIdx>>> = Rc::default();
     let picking = w.signal(false);
     for f in &p.fields {
-        // A field with a local value that the Record has no value of (or that this view cannot
-        // show) shows that value, read only, under its caption (the old added field: the
-        // Record's value once it has one, else the local value).
         if let Some(fill) = p.fills.get(f).cloned()
             && (!shows_field(w, f) || present::value(w, record, f).is_empty())
         {
-            let col = w.node(host, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+            let col = w.node(
+                host,
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.0)),
+                Visual::NONE,
+            );
             if labels {
-                w.label(col, LayoutStyle::default().pad(4.0), kit::text(13.0, kit::SAND_INK), present::title(f));
+                w.label(
+                    col,
+                    LayoutStyle::default().pad(4.0),
+                    kit::text(13.0, kit::SAND_INK),
+                    present::title(f),
+                );
             }
             let key: &'static str = *f;
-            let n = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::text(16.0, kit::SAND_INK), move |w| {
-                let v = present::value(w, record, key);
-                if v.is_empty() { fill.clone() } else { v.into() }
-            });
-            w.semantics(n, Semantics { role: Role::Label, name: Some(present::title(f).into()), ..Default::default() });
+            let n = w.bound_label(
+                col,
+                LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
+                kit::text(16.0, kit::SAND_INK),
+                move |w| {
+                    let v = present::value(w, record, key);
+                    if v.is_empty() { fill.clone() } else { v.into() }
+                },
+            );
+            w.semantics(
+                n,
+                Semantics {
+                    role: Role::Label,
+                    name: Some(present::title(f).into()),
+                    ..Default::default()
+                },
+            );
             continue;
         }
         if !shows_field(w, f) {
@@ -636,10 +827,19 @@ fn presentation(w: &mut World, card: NodeIdx, def: &ViewDef, p: &present::Presen
                 property(w, host, record, q, rs, &editors, picking, labels);
             }
             None => {
-                // The title: its caption on a Castle, then the 22 px editor.
-                let col = w.node(host, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                let col = w.node(
+                    host,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                );
                 if labels {
-                    w.label(col, LayoutStyle::default().pad(4.0), kit::text(13.0, kit::SAND_INK), present::title(f));
+                    w.label(
+                        col,
+                        LayoutStyle::default().pad(4.0),
+                        kit::text(13.0, kit::SAND_INK),
+                        present::title(f),
+                    );
                 }
                 title_editor(w, col, record);
             }
@@ -653,16 +853,43 @@ fn presentation(w: &mut World, card: NodeIdx, def: &ViewDef, p: &present::Presen
 /// (RV19, RV25, RV31, RV50).
 /// Returns the slot at the title's right where the toolbar sits while only the title shows
 /// (RV25: the old card's toolbar at its top-right corner).
-fn title(w: &mut World, card: NodeIdx, record: RecordId, rs: RecordState, hovered: Signal<bool>) -> NodeIdx {
-    let sec = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    let row = w.node(sec, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+fn title(
+    w: &mut World,
+    card: NodeIdx,
+    record: RecordId,
+    rs: RecordState,
+    hovered: Signal<bool>,
+) -> NodeIdx {
+    let sec = w.node(
+        card,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
+    let row = w.node(
+        sec,
+        NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     let slot = {
-        let Some(f) = title_editor(w, row, record) else { return row };
+        let Some(f) = title_editor(w, row, record) else {
+            return row;
+        };
         hover(w, f, hovered);
-        w.node(row, NodeKind::Box, LayoutStyle::row().pad_xy(8.0, 4.0), Visual::NONE)
+        w.node(
+            row,
+            NodeKind::Box,
+            LayoutStyle::row().pad_xy(8.0, 4.0),
+            Visual::NONE,
+        )
     };
-    // The title's 1 px accent line, right under it, unless only the title shows (RV19).
-    let under = w.node(sec, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let under = w.node(
+        sec,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        Visual::NONE,
+    );
     w.effect(move |w| {
         if !minimal(w, rs) {
             line(w, under);
@@ -675,9 +902,31 @@ fn title(w: &mut World, card: NodeIdx, record: RecordId, rs: RecordState, hovere
 /// inside, no border; `None` without a title field.
 fn title_editor(w: &mut World, parent: NodeIdx, record: RecordId) -> Option<NodeIdx> {
     let head = w.schema.id("head")?;
-    let holder = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0), Visual::NONE);
-    let f = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, kit::text(22.0, kit::SAND_INK), FieldBinding::Cell { record, field: head }, true);
-    w.semantics(f, Semantics { role: Role::TextInput, name: Some("Title".into()), ..Default::default() });
+    let holder = w.node(
+        parent,
+        NodeKind::Box,
+        LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0),
+        Visual::NONE,
+    );
+    let f = w.field(
+        holder,
+        LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0),
+        Visual::NONE,
+        kit::text(22.0, kit::SAND_INK),
+        FieldBinding::Cell {
+            record,
+            field: head,
+        },
+        true,
+    );
+    w.semantics(
+        f,
+        Semantics {
+            role: Role::TextInput,
+            name: Some("Title".into()),
+            ..Default::default()
+        },
+    );
     w.rows.handlers.entry(f).or_default().tooltip = Some("Title".into());
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = TEXT_MAX;
@@ -690,38 +939,55 @@ fn minimal(w: &mut World, rs: RecordState) -> bool {
     w.get(rs.title_only) && !w.get(rs.open)
 }
 fn description_part(w: &mut World, parent: NodeIdx, record: RecordId, rs: RecordState) -> NodeIdx {
-    description::description(w, parent, DescDef { record, editable: true, editor_h: DESCRIPTION_HEIGHT, save_state: false }, rs.mode)
+    description::description(
+        w,
+        parent,
+        DescDef {
+            record,
+            editable: true,
+            editor_h: DESCRIPTION_HEIGHT,
+            save_state: false,
+        },
+        rs.mode,
+    )
 }
 
 /// Every part of the card (RV18–RV27, RV57–RV63).
-fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordState, hovered: Signal<bool>, message: Signal<Option<Arc<str>>>, item: ItemId, present: Rc<Presenting>) {
+fn full(
+    w: &mut World,
+    card: NodeIdx,
+    slot: NodeIdx,
+    def: &ViewDef,
+    rs: RecordState,
+    hovered: Signal<bool>,
+    message: Signal<Option<Arc<str>>>,
+    item: ItemId,
+    present: Rc<Presenting>,
+) {
     let record = def.record;
-    // Filled, per property; a property keeps its place while its editor has the keyboard, so
-    // emptying a field does not move it away while it is typed in.
     let editors: Rc<RefCell<FxHashMap<Prop, NodeIdx>>> = Rc::default();
-    // The assignee picker is open: the property keeps its place too.
     let picking = w.signal(false);
     let mut filled_of: FxHashMap<Prop, Memo<bool>> = FxHashMap::default();
     for p in ALL {
         let ed = editors.clone();
         let m = w.memo(move |w| {
             let focus = w.focus_tracked();
-            filled(w, record, p) || focus.is_some_and(|f| ed.borrow().get(&p) == Some(&f)) || (p == Prop::Assignees && w.get(picking))
+            filled(w, record, p)
+                || focus.is_some_and(|f| ed.borrow().get(&p) == Some(&f))
+                || (p == Prop::Assignees && w.get(picking))
         });
         filled_of.insert(p, m);
     }
     let filled_of = Rc::new(filled_of);
-    // Where a property shows while the accordion is closed: in its own section — the slug,
-    // quantity, assertions and description always, the others when filled (RV18, RV21, RV23).
     let shown_closed = {
         let filled_of = filled_of.clone();
-        move |w: &mut World, p: Prop| -> bool { !w.get(rs.open) && !w.get(rs.title_only) && available(w, p) && (ALWAYS.contains(&p) || filled_of.get(&p).is_some_and(|m| w.read(*m))) }
+        move |w: &mut World, p: Prop| -> bool {
+            !w.get(rs.open)
+                && !w.get(rs.title_only)
+                && available(w, p)
+                && (ALWAYS.contains(&p) || filled_of.get(&p).is_some_and(|m| w.read(*m)))
+        }
     };
-    // Sections, each keyed by the properties it shows: a property that stays where it is keeps
-    // its rows. The identity row and the filled properties wrap: each takes its least width on a
-    // line, and a line's properties share what is left (RV21, RV30).
-    // A section with nothing in it takes no room, gap included (the old card's sections were
-    // not displayed then).
     let section = |w: &mut World, parent: NodeIdx, dir: Dir, props: &'static [Slot]| -> NodeIdx {
         let shown = shown_closed.clone();
         let keys = move |w: &mut World| -> Vec<Slot> {
@@ -748,14 +1014,26 @@ fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordSt
         });
         n
     };
-    section(w, card, Dir::Wrap, &[Slot::One(Prop::Slug), Slot::One(Prop::Quantity)]);
+    section(
+        w,
+        card,
+        Dir::Wrap,
+        &[Slot::One(Prop::Slug), Slot::One(Prop::Quantity)],
+    );
     section(w, card, Dir::Column, &[Slot::One(Prop::Assertions)]);
-    // The filled properties in one wrapping row, start and due side by side in a row of their
-    // own inside it (RV21, RV37).
-    section(w, card, Dir::Wrap, &[Slot::One(Prop::Assignees), Slot::Dates, Slot::One(Prop::Estimate), Slot::One(Prop::WorkLogs), Slot::One(Prop::WorkTimer)]);
+    section(
+        w,
+        card,
+        Dir::Wrap,
+        &[
+            Slot::One(Prop::Assignees),
+            Slot::Dates,
+            Slot::One(Prop::Estimate),
+            Slot::One(Prop::WorkLogs),
+            Slot::One(Prop::WorkTimer),
+        ],
+    );
     toolbar(w, card, slot, rs, hovered, item, filled_of.clone());
-    // The accordion: every property in its group while open (RV24); closed, it holds the empty
-    // ones, unseen (RV23). Each group wraps its properties under its 16 px title.
     let acc = collapsible(w, card, section_style(Dir::Column), move |w| w.get(rs.open));
     let ed = editors.clone();
     w.effect(move |w| {
@@ -768,13 +1046,29 @@ fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordSt
                 if props.is_empty() {
                     continue;
                 }
-                // The group's 16 px title on a line of its own, its properties wrapping under it.
                 let gc = w.node(acc, NodeKind::Box, section_style(Dir::Column), Visual::NONE);
-                w.semantics(gc, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
-                let h = w.label(gc, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::SAND_INK), name);
-                w.semantics(h, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
-                // The properties with a least width share wrapping rows; the description, the
-                // assertions and the threads take a whole line each (RV30).
+                w.semantics(
+                    gc,
+                    Semantics {
+                        role: Role::Group,
+                        name: Some(name.into()),
+                        ..Default::default()
+                    },
+                );
+                let h = w.label(
+                    gc,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    kit::text(16.0, kit::SAND_INK),
+                    name,
+                );
+                w.semantics(
+                    h,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some(name.into()),
+                        ..Default::default()
+                    },
+                );
                 let mut wrap: Option<NodeIdx> = None;
                 let mut dates: Option<NodeIdx> = None;
                 for p in props {
@@ -783,8 +1077,16 @@ fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordSt
                         property(w, gc, record, p, rs, &ed, picking, true);
                         continue;
                     }
-                    let g = *wrap.get_or_insert_with(|| w.node(gc, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE));
-                    let parent = if matches!(p, Prop::Start | Prop::Due) { *dates.get_or_insert_with(|| w.node(g, NodeKind::Box, dates_style(), Visual::NONE)) } else { g };
+                    let g = *wrap.get_or_insert_with(|| {
+                        w.node(gc, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE)
+                    });
+                    let parent = if matches!(p, Prop::Start | Prop::Due) {
+                        *dates.get_or_insert_with(|| {
+                            w.node(g, NodeKind::Box, dates_style(), Visual::NONE)
+                        })
+                    } else {
+                        g
+                    };
                     property(w, parent, record, p, rs, &ed, picking, true);
                 }
             }
@@ -792,7 +1094,6 @@ fn full(w: &mut World, card: NodeIdx, slot: NodeIdx, def: &ViewDef, rs: RecordSt
     });
     section(w, card, Dir::Column, &[Slot::One(Prop::Description)]);
     actions(w, card, def, rs, message, present, false);
-    // The Record's threads come last (RV18).
     section(w, card, Dir::Column, &[Slot::One(Prop::Threads)]);
 }
 
@@ -804,17 +1105,33 @@ enum Slot {
 }
 
 /// The properties a closed card always shows in their sections, filled or not (RV18).
-const ALWAYS: [Prop; 4] = [Prop::Slug, Prop::Quantity, Prop::Assertions, Prop::Description];
+const ALWAYS: [Prop; 4] = [
+    Prop::Slug,
+    Prop::Quantity,
+    Prop::Assertions,
+    Prop::Description,
+];
 
 /// Start and due side by side, wrapping under each other when the line is too narrow (RV37).
 fn dates_style() -> LayoutStyle {
-    LayoutStyle::wrap().w(Sizing::Fill(1.0)).min_w(240.0).gaps(8.0, 6.0)
+    LayoutStyle::wrap()
+        .w(Sizing::Fill(1.0))
+        .min_w(240.0)
+        .gaps(8.0, 6.0)
 }
 
 /// A section of the card, 8 px under the one above, that takes no room at all while `shown` is
 /// false (the card's children are 0 px apart: each section carries its own space above).
-fn collapsible(w: &mut World, parent: NodeIdx, l: LayoutStyle, mut shown: impl FnMut(&mut World) -> bool + 'static) -> NodeIdx {
-    let hidden = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip();
+fn collapsible(
+    w: &mut World,
+    parent: NodeIdx,
+    l: LayoutStyle,
+    mut shown: impl FnMut(&mut World) -> bool + 'static,
+) -> NodeIdx {
+    let hidden = LayoutStyle::column()
+        .w(Sizing::Fill(1.0))
+        .h(Sizing::Fixed(0.0))
+        .clip();
     let n = w.node(parent, NodeKind::Box, hidden, Visual::NONE);
     let mut open = l;
     open.padding[1] += SECTION_GAP;
@@ -833,13 +1150,29 @@ const SECTION_GAP: f32 = 8.0;
 /// the card shows only its title; "Title only" / "Show filled properties". With only the title
 /// shown, its controls show while the pointer is over the card or the keyboard is in it (changed:
 /// on those events, never re-checked per update).
-fn toolbar(w: &mut World, card: NodeIdx, slot: NodeIdx, rs: RecordState, hovered: Signal<bool>, item: ItemId, filled_of: Rc<FxHashMap<Prop, Memo<bool>>>) {
-    // One row: a 1 px accent line, the disclosure "⌄" (18 px), "Title only" (14 px), another
-    // line; the lines share what the buttons leave (RV20).
-    let bar = collapsible(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre), move |w| !minimal(w, rs));
-    // A property the closed card hides because it is empty (the slug, quantity, assertions and
-    // description always show).
-    let some_empty = w.memo(move |w| ALL.iter().any(|p| !ALWAYS.contains(p) && available(w, *p) && filled_of.get(p).is_some_and(|m| !w.read(*m))));
+fn toolbar(
+    w: &mut World,
+    card: NodeIdx,
+    slot: NodeIdx,
+    rs: RecordState,
+    hovered: Signal<bool>,
+    item: ItemId,
+    filled_of: Rc<FxHashMap<Prop, Memo<bool>>>,
+) {
+    let bar = collapsible(
+        w,
+        card,
+        LayoutStyle::row()
+            .w(Sizing::Fill(1.0))
+            .gap(8.0)
+            .align(Align::Start, Align::Centre),
+        move |w| !minimal(w, rs),
+    );
+    let some_empty = w.memo(move |w| {
+        ALL.iter().any(|p| {
+            !ALWAYS.contains(p) && available(w, *p) && filled_of.get(p).is_some_and(|m| !w.read(*m))
+        })
+    });
     let keyboard_in = w.memo(move |w| {
         let _ = w.focus_tracked();
         w.focus.is_some_and(|(i, _)| i == item)
@@ -855,8 +1188,11 @@ fn toolbar(w: &mut World, card: NodeIdx, slot: NodeIdx, rs: RecordState, hovered
             if disclosure {
                 disclosure_button(w, bar, rs, hovered);
             }
-            let (label, to) = if title_only { ("Show filled properties", false) } else { ("Title only", true) };
-            // Either way the accordion closes (the old `Compact`).
+            let (label, to) = if title_only {
+                ("Show filled properties", false)
+            } else {
+                ("Title only", true)
+            };
             let b = kit::plain_button(w, bar, label, 14.0, label, move |w| {
                 w.set(rs.title_only, to);
                 w.set(rs.open, false);
@@ -866,9 +1202,6 @@ fn toolbar(w: &mut World, card: NodeIdx, slot: NodeIdx, rs: RecordState, hovered
             line(w, bar);
         });
     });
-    // Only the title shows: the disclosure alone at the title's right, while the pointer is over
-    // the card or the keyboard is in it (RV25; changed: on those events, never re-checked per
-    // update).
     w.effect(move |w| {
         if !minimal(w, rs) || !(w.get(hovered) || w.read(keyboard_in)) {
             return;
@@ -889,19 +1222,39 @@ fn disclosure_button(w: &mut World, parent: NodeIdx, rs: RecordState, hovered: S
     });
     kit::tip(w, b, "Show or hide properties");
     hover(w, b, hovered);
-    // Its glyph and state follow the accordion without rebuilding the bar.
     w.effect(move |w| {
         let open = w.get(rs.open);
-        let name = if open { "Hide properties" } else { "Show properties" };
+        let name = if open {
+            "Hide properties"
+        } else {
+            "Show properties"
+        };
         w.set_text(b, Arc::from(if open { "⌃" } else { "⌄" }));
-        w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), expanded: Some(open), ..Default::default() });
+        w.semantics(
+            b,
+            Semantics {
+                role: Role::Button,
+                name: Some(name.into()),
+                expanded: Some(open),
+                ..Default::default()
+            },
+        );
     });
 }
 
 /// One property under `parent`: its caption (unless `labels` is off: a Sand presentation) and its
 /// editor or part (RV29–RV48). The description is its own group ("Description").
 #[allow(clippy::too_many_arguments)]
-fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: RecordState, editors: &Rc<RefCell<FxHashMap<Prop, NodeIdx>>>, picking: Signal<bool>, labels: bool) -> NodeIdx {
+fn property(
+    w: &mut World,
+    parent: NodeIdx,
+    record: RecordId,
+    p: Prop,
+    rs: RecordState,
+    editors: &Rc<RefCell<FxHashMap<Prop, NodeIdx>>>,
+    picking: Signal<bool>,
+    labels: bool,
+) -> NodeIdx {
     let caption = |w: &mut World, parent: NodeIdx, p: Prop| {
         if labels {
             caption(w, parent, p);
@@ -910,13 +1263,19 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
     if p == Prop::Description {
         return description_part(w, parent, record, rs);
     }
-    // The property's frame: 4 px inside, at least its share of a line (RV30).
     let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0);
     if let Some(min) = basis(p) {
         l = l.min_w(min);
     }
     let col = w.node(parent, NodeKind::Box, l, Visual::NONE);
-    w.semantics(col, Semantics { role: Role::Group, name: Some(p.label().into()), ..Default::default() });
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Group,
+            name: Some(p.label().into()),
+            ..Default::default()
+        },
+    );
     w.rows.handlers.entry(col).or_default().tooltip = Some(p.label().into());
     match p {
         Prop::Description => {}
@@ -930,7 +1289,6 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
             }
         }
         Prop::WorkTimer => {
-            // Life's work timer brings its "Work timer" caption.
             if let Some(t) = host::work_timer(w) {
                 (t.0)(w, col, record);
             }
@@ -945,10 +1303,16 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
             crate::assign::assignees(w, col, record, picking);
         }
         Prop::Start | Prop::Due => {
-            // The caption, then the editor with Boards' date picker ("▦") at its right when the
-            // Program installed it (RV37).
             caption(w, col, p);
-            let controls = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
+            let controls = w.node(
+                col,
+                NodeKind::Box,
+                LayoutStyle::row()
+                    .w(Sizing::Fill(1.0))
+                    .gap(4.0)
+                    .align(Align::Start, Align::Centre),
+                Visual::NONE,
+            );
             let input = scalar(w, controls, col, record, p);
             if let Some(d) = host::date_picker(w) {
                 (d.0)(w, controls, record, p == Prop::Due);
@@ -966,26 +1330,48 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
 
 /// A 13 px caption above a property (RV29), in the card's text colour.
 fn caption(w: &mut World, parent: NodeIdx, p: Prop) {
-    w.label(parent, LayoutStyle::default(), kit::text(13.0, kit::SAND_INK), p.label());
+    w.label(
+        parent,
+        LayoutStyle::default(),
+        kit::text(13.0, kit::SAND_INK),
+        p.label(),
+    );
 }
 
 /// The Record's assertions as a line of text, when Boards' editor is not hosted: each
 /// "#concept" and its object, joined by ", ".
 fn assertions_text(w: &mut World, parent: NodeIdx, record: RecordId) {
-    let Some(f) = w.schema.id("assertions") else { return };
-    kit::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, kit::SAND_INK, "Assertions", move |w| Arc::from(assertion_line(&w.cell(record, f))));
+    let Some(f) = w.schema.id("assertions") else {
+        return;
+    };
+    kit::value_label(
+        w,
+        parent,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        13.0,
+        kit::SAND_INK,
+        "Assertions",
+        move |w| Arc::from(assertion_line(&w.cell(record, f))),
+    );
 }
 
 /// "#predicate → object" for each assertion of an `assertions` cell (the Record query's JSON
 /// list), joined by ", ".
 pub fn assertion_line(v: &Value) -> String {
-    let Value::Text(t) = v else { return v.display().to_string() };
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else { return t.to_string() };
+    let Value::Text(t) = v else {
+        return v.display().to_string();
+    };
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else {
+        return t.to_string();
+    };
     items
         .iter()
         .filter_map(|a| {
             let p = a.get("predicate")?.as_str()?;
-            let o = a.get("resolved_object").or_else(|| a.get("object")).and_then(|o| o.as_str());
+            let o = a
+                .get("resolved_object")
+                .or_else(|| a.get("object"))
+                .and_then(|o| o.as_str());
             Some(match o {
                 Some(o) if !o.is_empty() => format!("#{p} → {o}"),
                 _ => format!("#{p}"),
@@ -995,17 +1381,16 @@ pub fn assertion_line(v: &Value) -> String {
         .join(", ")
 }
 
-// ── one-line properties ───────────────────────────────────────────────────────────────────────
-
 /// What a one-line property's text means, or why it is refused before sending.
 fn parse(p: Prop, text: &str) -> Result<Value, &'static str> {
     let t = text.trim();
     match p {
-        // Saved trimmed; emptying it removes the slug (RV34).
-        Prop::Slug => Ok(if t.is_empty() { Value::None } else { Value::Text(t.into()) }),
-        // Saved as typed; the backend checks it (RV35).
+        Prop::Slug => Ok(if t.is_empty() {
+            Value::None
+        } else {
+            Value::Text(t.into())
+        }),
         Prop::Quantity => Ok(Value::Text(t.into())),
-        // Emptying clears it; otherwise a finite number (RV36).
         Prop::Estimate => {
             if t.is_empty() {
                 return Ok(Value::None);
@@ -1014,9 +1399,12 @@ fn parse(p: Prop, text: &str) -> Result<Value, &'static str> {
             if !n.is_finite() {
                 return Err("Estimate must be finite");
             }
-            Ok(if n.fract() == 0.0 && n.abs() < 9.0e15 { Value::Int(n as i64) } else { Value::Float(n) })
+            Ok(if n.fract() == 0.0 && n.abs() < 9.0e15 {
+                Value::Int(n as i64)
+            } else {
+                Value::Float(n)
+            })
         }
-        // Emptying clears it; a date as a day; anything else for the backend to read (RV37).
         Prop::Start | Prop::Due => Ok(if t.is_empty() {
             Value::None
         } else {
@@ -1052,37 +1440,90 @@ fn scalar(w: &mut World, parent: NodeIdx, under: NodeIdx, record: RecordId, p: P
     let Some(field) = w.schema.id(p.field()) else {
         return parent;
     };
-    // The old card's one-line editor: 32 px tall, 4 px inside, 16 px text, the editors' border.
-    let input = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).min_w(48.0).h(Sizing::Fixed(32.0)).pad(4.0), kit::editor_visual(), kit::text(16.0, kit::SAND_INK), FieldBinding::Local, false);
+    let input = w.field(
+        parent,
+        LayoutStyle::default()
+            .w(Sizing::Fill(1.0))
+            .min_w(48.0)
+            .h(Sizing::Fixed(32.0))
+            .pad(4.0),
+        kit::editor_visual(),
+        kit::text(16.0, kit::SAND_INK),
+        FieldBinding::Local,
+        false,
+    );
     w.watch_field_save(input, record, field);
-    w.semantics(input, Semantics { role: Role::TextInput, name: Some(p.label().into()), ..Default::default() });
+    w.semantics(
+        input,
+        Semantics {
+            role: Role::TextInput,
+            name: Some(p.label().into()),
+            ..Default::default()
+        },
+    );
     w.rows.handlers.entry(input).or_default().tooltip = Some(p.label().into());
     if let Some(fs) = w.fields.get_mut(&input) {
         fs.field.max_chars = TEXT_MAX;
     }
-    let ed = Rc::new(Editor { record, field, p, input, pending: Cell::new(None), dirty: Cell::new(false), refused: Cell::new(false), error: w.signal(None) });
+    let ed = Rc::new(Editor {
+        record,
+        field,
+        p,
+        input,
+        pending: Cell::new(None),
+        dirty: Cell::new(false),
+        refused: Cell::new(false),
+        error: w.signal(None),
+    });
     let error = ed.error;
-    let reason = w.bound_label(under, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| w.get(error).unwrap_or_else(|| Arc::from("")));
-    w.semantics(reason, Semantics { role: Role::Label, name: Some(format!("{} message", p.label()).into()), live: Some(Live::Polite), ..Default::default() });
-    // No room while there is no reason to show.
+    let reason = w.bound_label(
+        under,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(12.0, kit::DANGER),
+        move |w| w.get(error).unwrap_or_else(|| Arc::from("")),
+    );
+    w.semantics(
+        reason,
+        Semantics {
+            role: Role::Label,
+            name: Some(format!("{} message", p.label()).into()),
+            live: Some(Live::Polite),
+            ..Default::default()
+        },
+    );
     w.effect(move |w| {
         let some = w.get(error).is_some();
-        w.untrack(|w| w.set_layout(reason, if some { LayoutStyle::default().w(Sizing::Fill(1.0)) } else { LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip() }));
+        w.untrack(|w| {
+            w.set_layout(
+                reason,
+                if some {
+                    LayoutStyle::default().w(Sizing::Fill(1.0))
+                } else {
+                    LayoutStyle::default()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fixed(0.0))
+                        .clip()
+                },
+            )
+        });
     });
     w.set_field_text(input, &shown(&w.store.peek(record, field)));
-    // Follow the Record while nothing is unsent.
     let e2 = ed.clone();
     w.effect(move |w| {
         let v = w.cell(record, field);
         w.untrack(|w| {
-            if e2.pending.get().is_none() && !e2.dirty.get() && w.field_text(input) != Some(shown(&v).as_str()) {
+            if e2.pending.get().is_none()
+                && !e2.dirty.get()
+                && w.field_text(input) != Some(shown(&v).as_str())
+            {
                 w.set_field_text(input, &shown(&v));
             }
         });
     });
-    // Send what is typed.
     w.effect(move |w| {
-        let Some((text, _)) = w.field_value(input) else { return };
+        let Some((text, _)) = w.field_value(input) else {
+            return;
+        };
         w.untrack(|w| ed.send(w, &text));
     });
     input
@@ -1135,7 +1576,6 @@ impl Editor {
         self.dirty.set(false);
         let id = w.mutate(self.record, self.field, value);
         self.pending.set(Some(id));
-        // Undo and redo wait with the change (RV56: nothing while that field's change waits).
         w.hold_field_history(self.input, true);
         let me = self.clone();
         w.on_receipt(id, move |w, result| {
@@ -1150,8 +1590,6 @@ impl Editor {
                     me.dirty.set(false);
                     me.refused.set(true);
                     w.set(me.error, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
-                    // The Record's value again; when the refused text came from an undo or a
-                    // redo, the field has its step back (RV56, Content's C-125).
                     let v = w.store.peek(me.record, me.field);
                     w.set_field_text(me.input, &shown(&v));
                 }
@@ -1160,21 +1598,32 @@ impl Editor {
     }
 }
 
-// ── the Record's actions ──────────────────────────────────────────────────────────────────────
-
 /// "Record actions" (RV57–RV63): buttons that wrap, each sending a named event the Program or the
 /// owning component hears (RV59–RV60 changed, `05e` §10); "Delete this Record" deletes it at once when
 /// the view offers it (RV62), a refusal shown in the message line. Under them, "Change
 /// presentation" while it is open (RV69). `presented`: the card shows a presentation, whose
 /// actions show whatever the card's title-only choice.
-fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message: Signal<Option<Arc<str>>>, present: Rc<Presenting>, presented: bool) {
+fn actions(
+    w: &mut World,
+    card: NodeIdx,
+    def: &ViewDef,
+    rs: RecordState,
+    message: Signal<Option<Arc<str>>>,
+    present: Rc<Presenting>,
+    presented: bool,
+) {
     let record = def.record;
     let delete = def.delete;
-    // The section is a wrapping row (8 px apart on a line, lines 6 px apart), its 16 px caption a
-    // line of its own; hidden while only the title shows (RV25, RV57).
-    let holder = collapsible(w, card, section_style(Dir::Column), move |w| presented || !minimal(w, rs));
+    let holder = collapsible(w, card, section_style(Dir::Column), move |w| {
+        presented || !minimal(w, rs)
+    });
     let session = present.session;
-    let panel = collapsible(w, card, LayoutStyle::column().w(Sizing::Fill(1.0)), move |w| w.get(session).is_some());
+    let panel = collapsible(
+        w,
+        card,
+        LayoutStyle::column().w(Sizing::Fill(1.0)),
+        move |w| w.get(session).is_some(),
+    );
     present::panel(w, panel, record, present.clone());
     let scope = w.current_scope();
     let open_record = w.rt.event_name(OPEN_RECORD);
@@ -1187,19 +1636,39 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
         if !presented && minimal(w, rs) {
             return;
         }
-        let kind = kind_field.map(|f| w.cell(record, f).display()).unwrap_or_default();
+        let kind = kind_field
+            .map(|f| w.cell(record, f).display())
+            .unwrap_or_default();
         let present = present.clone();
         w.untrack(|w| {
-            // The caption on a line of its own, then the buttons in one wrapping row.
-            let h = w.label(holder, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::SAND_INK), "Record actions");
-            w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
-            let row = w.node(holder, NodeKind::Box, section_style(Dir::Wrap), Visual::NONE);
-            // In the old card's order (RV58–RV62): the hosted Fiote, location and visibility
-            // controls (each as wide as its buttons, flowing with the others); the Trust Castle
-            // on a Person or an Organ; "Simulate"; "Change presentation…", "Undo presentation"
-            // (not on a Command) and "Edit Record data…"; "WGSL effect…"; "Extensions…"; the
-            // source card; "Delete this Record".
-            let hosted = |w: &mut World| w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0), Visual::NONE);
+            let h = w.label(
+                holder,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                kit::text(16.0, kit::SAND_INK),
+                "Record actions",
+            );
+            w.semantics(
+                h,
+                Semantics {
+                    role: Role::Label,
+                    name: Some("Record actions".into()),
+                    ..Default::default()
+                },
+            );
+            let row = w.node(
+                holder,
+                NodeKind::Box,
+                section_style(Dir::Wrap),
+                Visual::NONE,
+            );
+            let hosted = |w: &mut World| {
+                w.node(
+                    row,
+                    NodeKind::Box,
+                    LayoutStyle::row().gap(8.0),
+                    Visual::NONE,
+                )
+            };
             if let Some(fiote) = w.ext::<lince_component_hosts::FioteControls>() {
                 let b = hosted(w);
                 (fiote.0)(w, b, record);
@@ -1212,7 +1681,6 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
                 let b = hosted(w);
                 (visibility.0)(w, b, record);
             }
-            // A Person's or an Organ's Record opens the Trust Castle on what it may be sent.
             if matches!(&*kind, "person" | "organ") {
                 let organ = &*kind == "organ";
                 kit::boxed_button(w, row, "Inspect permitted Transfer experience", move |w| {
@@ -1229,30 +1697,41 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
                 kit::boxed_button(w, row, present::OPEN, move |w| p1.open(w));
                 kit::boxed_button(w, row, present::UNDO, move |w| p2.undo(w));
             }
-            kit::boxed_button(w, row, "Edit Record data…", move |w| w.emit(scope, open_record, Rc::new(record)));
+            kit::boxed_button(w, row, "Edit Record data…", move |w| {
+                w.emit(scope, open_record, Rc::new(record))
+            });
             kit::boxed_button(w, row, "WGSL effect…", move |w| {
                 let root = w.rt.root();
                 w.emit(root, edit_effect, Rc::new(record));
             });
-            kit::boxed_button(w, row, "Extensions…", move |w| w.emit(scope, edit_extensions, Rc::new(record)));
-            // The Record as a source (SV65–SV74): its media reference with its offline state,
-            // the sources and Records related to it and the controls it declares — Insight's
-            // card, which shows nothing for a Record that has none of them.
+            kit::boxed_button(w, row, "Extensions…", move |w| {
+                w.emit(scope, edit_extensions, Rc::new(record))
+            });
             if let Some(source) = w.ext::<lince_component_hosts::RecordSourceCard>() {
-                let s = w.node(holder, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                let s = w.node(
+                    holder,
+                    NodeKind::Box,
+                    LayoutStyle::column().w(Sizing::Fill(1.0)),
+                    Visual::NONE,
+                );
                 (source.0)(w, s, record);
             }
             if delete {
-                // The old icon button (RV62).
-                lince_controls::icon::icon_button(w, row, lince_controls::icon::Icon::Delete, "Delete this Record", move |w| {
-                    w.set(message, None);
-                    let id = w.delete_record(record);
-                    w.on_receipt(id, move |w, result| {
-                        if let Err(reason) = result {
-                            w.set(message, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
-                        }
-                    });
-                });
+                lince_controls::icon::icon_button(
+                    w,
+                    row,
+                    lince_controls::icon::Icon::Delete,
+                    "Delete this Record",
+                    move |w| {
+                        w.set(message, None);
+                        let id = w.delete_record(record);
+                        w.on_receipt(id, move |w, result| {
+                            if let Err(reason) = result {
+                                w.set(message, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
+                            }
+                        });
+                    },
+                );
             }
         });
     });

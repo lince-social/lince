@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn main.
-// BeautifulRust (baseline lines):
-// - [Clippy: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones. Sites 99.
-// - [Clippy: clippy::map_err_ignore] Preserve relevant causes and context at the boundary. Sites
-//   132.
 
 use std::{
     path::PathBuf,

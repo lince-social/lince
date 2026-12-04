@@ -9,7 +9,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use lince_instinct::runs::{HabitForm, HabitImported, HabitObject, HabitPreview, HabitTask, ImportPreview, ImportRecord, Imported, InstinctRun};
+use lince_instinct::runs::{
+    HabitForm, HabitImported, HabitObject, HabitPreview, HabitTask, ImportPreview, ImportRecord,
+    Imported, InstinctRun,
+};
 use serde_json::{Value as J, json};
 
 use super::runs::{Outcome, Run, RunCtx, Work};
@@ -19,7 +22,11 @@ use crate::bus::{Progress, Reply};
 const TASK_EVERY: Duration = Duration::from_secs(1);
 
 /// Instinct's run parser, for `runs::RUNNERS`: `None` for another component's spec.
-pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+pub fn run(
+    spec: &str,
+    _record: Option<&str>,
+    _uid: &dyn Fn(u64) -> Option<String>,
+) -> Option<Result<Box<dyn Run>, String>> {
     Some(InstinctRun::parse(spec)?.map(|run| Box::new(Asked(run)) as Box<dyn Run>))
 }
 
@@ -31,13 +38,25 @@ fn refused(e: impl std::fmt::Display) -> Arc<str> {
 }
 
 /// The action's data, as the local owner session.
-async fn act(engine: &engine::Engine, action: engine::actions::Action) -> Result<Option<J>, Arc<str>> {
-    engine.act(action, None).await.map(|outcome| outcome.data).map_err(refused)
+async fn act(
+    engine: &engine::Engine,
+    action: engine::actions::Action,
+) -> Result<Option<J>, Arc<str>> {
+    engine
+        .act(action, None)
+        .await
+        .map(|outcome| outcome.data)
+        .map_err(refused)
 }
 
 /// The action on a task of its own, so that stopping the run never cuts it half-way.
-async fn act_whole(engine: Arc<engine::Engine>, action: engine::actions::Action) -> Result<Option<J>, Arc<str>> {
-    tokio::spawn(async move { act(&engine, action).await }).await.map_err(refused)?
+async fn act_whole(
+    engine: Arc<engine::Engine>,
+    action: engine::actions::Action,
+) -> Result<Option<J>, Arc<str>> {
+    tokio::spawn(async move { act(&engine, action).await })
+        .await
+        .map_err(refused)?
 }
 
 /// The backend's habit input of a form; a zone it does not read is the run's refusal.
@@ -46,7 +65,16 @@ fn input(form: &HabitForm) -> Result<engine::karma_habits::Input, Arc<str>> {
 }
 
 fn objects(objects: &[engine::karma_habits::Object]) -> Vec<HabitObject> {
-    objects.iter().map(|o| HabitObject { kind: Arc::from(o.kind.as_str()), uid: Arc::from(o.uid.as_str()), name: Arc::from(o.name.as_str()), slug: Arc::from(o.slug.as_str()), exists: o.exists }).collect()
+    objects
+        .iter()
+        .map(|o| HabitObject {
+            kind: Arc::from(o.kind.as_str()),
+            uid: Arc::from(o.uid.as_str()),
+            name: Arc::from(o.name.as_str()),
+            slug: Arc::from(o.slug.as_str()),
+            exists: o.exists,
+        })
+        .collect()
 }
 
 /// A quantity as the Cell writes it.
@@ -56,14 +84,22 @@ fn quantity(v: &J) -> Option<Arc<str>> {
         J::Number(n) => n.to_string(),
         _ => return None,
     };
-    Some(nucleus::DecimalValue::parse_inferred(&text).map_or_else(|_| Arc::from(text.as_str()), |d| Arc::from(d.to_string())))
+    Some(
+        nucleus::DecimalValue::parse_inferred(&text)
+            .map_or_else(|_| Arc::from(text.as_str()), |d| Arc::from(d.to_string())),
+    )
 }
 
 /// A handbook import's preview from the action's data (I34); `None` when it carries no
 /// fingerprint.
 fn import_preview(data: &J) -> Option<ImportPreview> {
     let text = |v: &J, k: &str| Arc::<str>::from(v.get(k).and_then(J::as_str).unwrap_or(""));
-    let list = |k: &str| data.get(k).and_then(J::as_array).map(Vec::as_slice).unwrap_or_default();
+    let list = |k: &str| {
+        data.get(k)
+            .and_then(J::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    };
     let records = list("records")
         .iter()
         .map(|r| {
@@ -74,28 +110,77 @@ fn import_preview(data: &J) -> Option<ImportPreview> {
                 .into_iter()
                 .flatten()
                 .map(|a| {
-                    let is = if a.get("identity").and_then(J::as_bool) == Some(true) { "is " } else { "" };
-                    let object = a.get("object").and_then(|o| o.get("title")).and_then(J::as_str).map(|t| format!(" → {t}")).unwrap_or_default();
-                    let amount = a.get("quantity").and_then(J::as_str).map(|q| format!(": {q}")).unwrap_or_default();
-                    let unit = a.get("unit").and_then(J::as_str).map(|u| format!(" @{u}")).unwrap_or_default();
-                    format!("{is}#{}{object}{amount}{unit}", a.get("predicate").and_then(J::as_str).unwrap_or(""))
+                    let is = if a.get("identity").and_then(J::as_bool) == Some(true) {
+                        "is "
+                    } else {
+                        ""
+                    };
+                    let object = a
+                        .get("object")
+                        .and_then(|o| o.get("title"))
+                        .and_then(J::as_str)
+                        .map(|t| format!(" → {t}"))
+                        .unwrap_or_default();
+                    let amount = a
+                        .get("quantity")
+                        .and_then(J::as_str)
+                        .map(|q| format!(": {q}"))
+                        .unwrap_or_default();
+                    let unit = a
+                        .get("unit")
+                        .and_then(J::as_str)
+                        .map(|u| format!(" @{u}"))
+                        .unwrap_or_default();
+                    format!(
+                        "{is}#{}{object}{amount}{unit}",
+                        a.get("predicate").and_then(J::as_str).unwrap_or("")
+                    )
                 })
                 .collect();
             let quantity = match projection.get("quantity").and_then(J::as_array) {
-                Some(q) => format!("{}{}", q.first().and_then(J::as_str).unwrap_or("0"), q.get(1).and_then(J::as_str).map(|u| format!(" @{u}")).unwrap_or_default()),
+                Some(q) => format!(
+                    "{}{}",
+                    q.first().and_then(J::as_str).unwrap_or("0"),
+                    q.get(1)
+                        .and_then(J::as_str)
+                        .map(|u| format!(" @{u}"))
+                        .unwrap_or_default()
+                ),
                 None => "No quantity".to_string(),
             };
-            ImportRecord { head: text(r, "head"), slug: text(r, "slug"), uid: text(projection, "uid"), quantity: Arc::from(quantity), assertions: Arc::from(assertions.join(", ")), body: text(r, "body") }
+            ImportRecord {
+                head: text(r, "head"),
+                slug: text(r, "slug"),
+                uid: text(projection, "uid"),
+                quantity: Arc::from(quantity),
+                assertions: Arc::from(assertions.join(", ")),
+                body: text(r, "body"),
+            }
         })
         .collect();
     Some(ImportPreview {
         fingerprint: Arc::from(data.get("fingerprint")?.as_str()?),
         created: data.get("created").and_then(J::as_u64).unwrap_or(0),
         reused: data.get("reused").and_then(J::as_u64).unwrap_or(0),
-        conflicts: list("conflicts").iter().filter_map(J::as_str).map(Arc::from).collect(),
+        conflicts: list("conflicts")
+            .iter()
+            .filter_map(J::as_str)
+            .map(Arc::from)
+            .collect(),
         records,
         vocabulary: text(data, "vocabulary"),
-        concepts: data.get("concepts").and_then(J::as_object).into_iter().flatten().map(|(name, uid)| (Arc::from(name.as_str()), Arc::from(uid.as_str().unwrap_or("")))).collect(),
+        concepts: data
+            .get("concepts")
+            .and_then(J::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(name, uid)| {
+                (
+                    Arc::from(name.as_str()),
+                    Arc::from(uid.as_str().unwrap_or("")),
+                )
+            })
+            .collect(),
     })
 }
 
@@ -105,27 +190,42 @@ fn habit_preview(p: &engine::karma_habits::Preview) -> HabitPreview {
         fingerprint: Arc::from(p.fingerprint.as_str()),
         first_local: Arc::from(p.first_local.to_string()),
         zone: Arc::from(p.input.timezone.as_str()),
-        first_utc: chrono::DateTime::from_timestamp_millis(p.first_at_ms).map_or_else(|| Arc::from("unavailable"), |d| Arc::from(d.to_rfc3339())),
+        first_utc: chrono::DateTime::from_timestamp_millis(p.first_at_ms)
+            .map_or_else(|| Arc::from("unavailable"), |d| Arc::from(d.to_rfc3339())),
         objects: objects(&p.objects),
         imported: p.imported,
-        quantity: p.current_quantity.as_ref().map(|q| Arc::from(q.to_string())),
+        quantity: p
+            .current_quantity
+            .as_ref()
+            .map(|q| Arc::from(q.to_string())),
         conflicts: p.conflicts.iter().map(|c| Arc::from(c.as_str())).collect(),
     }
 }
 
 /// The quantity of the Record whose uid is `record`; none when it is gone.
-async fn task_quantity(engine: &engine::Engine, record: &str) -> Result<Option<Arc<str>>, Arc<str>> {
+async fn task_quantity(
+    engine: &engine::Engine,
+    record: &str,
+) -> Result<Option<Arc<str>>, Arc<str>> {
     let query = json!({ "source": "record", "where": [{ "uid_eq": record }], "fields": ["uid", "quantity"], "limit": 1 });
     let protein: protein::Protein = serde_json::from_value(query).map_err(refused)?;
-    let rows = protein::execute(&engine.store, &protein).await.map_err(refused)?;
-    Ok(rows.first().and_then(|r| r.get("quantity")).and_then(quantity))
+    let rows = protein::execute(&engine.store, &protein)
+        .await
+        .map_err(refused)?;
+    Ok(rows
+        .first()
+        .and_then(|r| r.get("quantity"))
+        .and_then(quantity))
 }
 
 impl Run for Asked {
     /// The two previews are previews (at most four at once); a followed quantity waits for the
     /// Cell's data most of its life and would hold a preview's turn.
     fn preview(&self) -> bool {
-        matches!(self.0, InstinctRun::PreviewImport | InstinctRun::PreviewHabit(_))
+        matches!(
+            self.0,
+            InstinctRun::PreviewImport | InstinctRun::PreviewHabit(_)
+        )
     }
 
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
@@ -134,33 +234,68 @@ impl Run for Asked {
             let done: Outcome = match self.0 {
                 InstinctRun::PreviewImport => {
                     let data = act(&engine, Action::PreviewInstinct).await?;
-                    let preview = data.as_ref().and_then(import_preview).ok_or_else(|| Arc::<str>::from("No import preview returned."))?;
+                    let preview = data
+                        .as_ref()
+                        .and_then(import_preview)
+                        .ok_or_else(|| Arc::<str>::from("No import preview returned."))?;
                     Ok(Some(Reply::new(preview)))
                 }
                 InstinctRun::Import { fingerprint } => {
-                    let data = act_whole(engine, Action::ImportInstinct { fingerprint: fingerprint.to_string() }).await?.unwrap_or(J::Null);
+                    let data = act_whole(
+                        engine,
+                        Action::ImportInstinct {
+                            fingerprint: fingerprint.to_string(),
+                        },
+                    )
+                    .await?
+                    .unwrap_or(J::Null);
                     let count = |k: &str| data.get(k).and_then(J::as_u64).unwrap_or(0);
-                    Ok(Some(Reply::new(Imported { created: count("created"), reused: count("reused") })))
+                    Ok(Some(Reply::new(Imported {
+                        created: count("created"),
+                        reused: count("reused"),
+                    })))
                 }
                 InstinctRun::PreviewHabit(form) => {
-                    let data = act(&engine, Action::PreviewKarmaHabit { input: input(&form)? }).await?.ok_or_else(|| Arc::<str>::from("No import preview returned"))?;
-                    let preview: engine::karma_habits::Preview = serde_json::from_value(data).map_err(refused)?;
+                    let data = act(
+                        &engine,
+                        Action::PreviewKarmaHabit {
+                            input: input(&form)?,
+                        },
+                    )
+                    .await?
+                    .ok_or_else(|| Arc::<str>::from("No import preview returned"))?;
+                    let preview: engine::karma_habits::Preview =
+                        serde_json::from_value(data).map_err(refused)?;
                     Ok(Some(Reply::new(habit_preview(&preview))))
                 }
                 InstinctRun::ImportHabit { form, preview } => {
-                    let action = Action::ImportKarmaHabit { input: input(&form)?, expected_preview: preview.to_string(), request_id: nucleus::new_uid("habit-import") };
-                    let data = act_whole(engine, action).await?.ok_or_else(|| Arc::<str>::from("No import result returned"))?;
-                    let imported: engine::karma_habits::Imported = serde_json::from_value(data).map_err(refused)?;
-                    Ok(Some(Reply::new(HabitImported { objects: objects(&imported.objects), quantity: Arc::from(imported.quantity_at_import.to_string()) })))
+                    let action = Action::ImportKarmaHabit {
+                        input: input(&form)?,
+                        expected_preview: preview.to_string(),
+                        request_id: nucleus::new_uid("habit-import"),
+                    };
+                    let data = act_whole(engine, action)
+                        .await?
+                        .ok_or_else(|| Arc::<str>::from("No import result returned"))?;
+                    let imported: engine::karma_habits::Imported =
+                        serde_json::from_value(data).map_err(refused)?;
+                    Ok(Some(Reply::new(HabitImported {
+                        objects: objects(&imported.objects),
+                        quantity: Arc::from(imported.quantity_at_import.to_string()),
+                    })))
                 }
                 InstinctRun::HabitTask { record } => {
                     let mut shown: Option<Option<Arc<str>>> = None;
                     loop {
                         let read = std::time::Instant::now();
                         let now = task_quantity(&engine, &record).await?;
-                        // An unchanged quantity reports nothing.
                         if shown.as_ref() != Some(&now) {
-                            ctx.progress(Progress { partial: Some(Reply::new(HabitTask { quantity: now.clone() })), ..Default::default() });
+                            ctx.progress(Progress {
+                                partial: Some(Reply::new(HabitTask {
+                                    quantity: now.clone(),
+                                })),
+                                ..Default::default()
+                            });
                             shown = Some(now);
                         }
                         ctx.changed().await;
@@ -168,7 +303,14 @@ impl Run for Asked {
                     }
                 }
                 InstinctRun::CompleteHabit { record } => {
-                    act_whole(engine, Action::SetQuantityExact { target: record.to_string(), amount: "0".into() }).await?;
+                    act_whole(
+                        engine,
+                        Action::SetQuantityExact {
+                            target: record.to_string(),
+                            amount: "0".into(),
+                        },
+                    )
+                    .await?;
                     Ok(None)
                 }
             };
@@ -193,21 +335,52 @@ mod tests {
             "vocabulary": "v_1", "concepts": {"instinct": "c_1"}
         });
         let p = import_preview(&data).expect("a preview");
-        assert_eq!((p.created, p.reused, p.conflicts.len(), p.records.len()), (2, 1, 1, 2));
+        assert_eq!(
+            (p.created, p.reused, p.conflicts.len(), p.records.len()),
+            (2, 1, 1, 2)
+        );
         assert_eq!(&*p.records[0].quantity, "1 @page");
-        assert_eq!(&*p.records[0].assertions, "is #instinct, #part-of → Lince: 2 @step");
-        assert_eq!((&*p.records[1].quantity, &*p.records[1].slug), ("No quantity", ""));
+        assert_eq!(
+            &*p.records[0].assertions,
+            "is #instinct, #part-of → Lince: 2 @step"
+        );
+        assert_eq!(
+            (&*p.records[1].quantity, &*p.records[1].slug),
+            ("No quantity", "")
+        );
         assert_eq!(p.concepts, vec![(Arc::from("instinct"), Arc::from("c_1"))]);
-        assert!(import_preview(&json!({"created": 1, "reused": 0})).is_none(), "an import's answer is not a preview");
+        assert!(
+            import_preview(&json!({"created": 1, "reused": 0})).is_none(),
+            "an import's answer is not a preview"
+        );
     }
 
     #[test]
     fn instincts_specs_are_read_and_others_left_alone() {
         let uid = |_: u64| None;
-        assert!(matches!(run(&InstinctRun::PreviewImport.spec(), None, &uid), Some(Ok(_))));
+        assert!(matches!(
+            run(&InstinctRun::PreviewImport.spec(), None, &uid),
+            Some(Ok(_))
+        ));
         assert!(run(r#"{"life":"simulate"}"#, None, &uid).is_none());
-        assert!(super::super::runs::parse(&InstinctRun::HabitTask { record: "r_1".into() }.spec(), None, &uid).is_some_and(|r| r.is_ok()), "listed in runs::RUNNERS");
-        assert_eq!(quantity(&json!("0.0")).as_deref().map(lince_instinct::runs::is_zero), Some(true));
+        assert!(
+            super::super::runs::parse(
+                &InstinctRun::HabitTask {
+                    record: "r_1".into()
+                }
+                .spec(),
+                None,
+                &uid
+            )
+            .is_some_and(|r| r.is_ok()),
+            "listed in runs::RUNNERS"
+        );
+        assert_eq!(
+            quantity(&json!("0.0"))
+                .as_deref()
+                .map(lince_instinct::runs::is_zero),
+            Some(true)
+        );
         assert!(input(&HabitForm::default()).is_ok());
     }
 }

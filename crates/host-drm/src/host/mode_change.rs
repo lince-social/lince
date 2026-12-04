@@ -35,7 +35,13 @@ impl DrmHost {
             .iter()
             .map(|m| {
                 let (width, height) = m.size();
-                OutputMode { width, height, refresh_mhz: m.refresh_mhz(), preferred: m.is_preferred(), current: *m == slot.mode }
+                OutputMode {
+                    width,
+                    height,
+                    refresh_mhz: m.refresh_mhz(),
+                    preferred: m.is_preferred(),
+                    current: *m == slot.mode,
+                }
             })
             .collect()
     }
@@ -43,16 +49,24 @@ impl DrmHost {
     /// Asks for the mode of `width` × `height` at the rate nearest `refresh_mhz` on output `o`.
     /// It must be one the connector offers. `Ok`: a probe was started, whose `reconcile` sets
     /// the mode. `Err` says why not; nothing changed.
-    pub(super) fn change_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
+    pub(super) fn change_mode(
+        &mut self,
+        o: OutputId,
+        width: u32,
+        height: u32,
+        refresh_mhz: u32,
+    ) -> Result<(), String> {
         if !self.active {
             return Err("The displays belong to another virtual terminal now.".into());
         }
         let Some(slot) = self.slots.get(o) else {
             return Err("This display is not connected.".into());
         };
-        // A slot left off by a failed mode set takes the mode asked for like a new connector.
         if matches!(slot.state, SlotState::Modesetting { .. }) {
-            return Err(format!("{} is changing its mode: try again in a moment.", slot.name));
+            return Err(format!(
+                "{} is changing its mode: try again in a moment.",
+                slot.name
+            ));
         }
         let Some(conn) = self.snapshot.connector(slot.connector) else {
             return Err(format!("{} is not connected.", slot.name));
@@ -60,8 +74,15 @@ impl DrmHost {
         let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height)) else {
             return Err(format!("{} offers no {width}×{height} mode.", conn.name));
         };
-        let request = ModeRequest { width: w, height: h, refresh_mhz: Some(refresh_mhz) };
-        if !matches!(select_mode(&conn.modes, Some(&request)), Some((_, ModeChoice::Configured))) {
+        let request = ModeRequest {
+            width: w,
+            height: h,
+            refresh_mhz: Some(refresh_mhz),
+        };
+        if !matches!(
+            select_mode(&conn.modes, Some(&request)),
+            Some((_, ModeChoice::Configured))
+        ) {
             return Err(format!("{} offers no {width}×{height} mode.", conn.name));
         }
         let name = conn.name.clone();

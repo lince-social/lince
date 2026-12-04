@@ -6,9 +6,9 @@
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
+use lince_stage::stage::PointerCtl;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::spatial::{CameraProbe, WorldCtl};
-use lince_stage::stage::PointerCtl;
 use lince_wire::screen::command;
 use lince_wire::{ContentEnds, ItemId, Mods, UiEvent};
 use lince_world::camera::{Camera, yaw_pitch_orient};
@@ -37,10 +37,34 @@ fn start(pos: DVec3) -> (StageHandle, ContentEnds, ItemId) {
         let v = s.add_view(0, c);
         s.set_camera(v, [0.0, 0.0], 1.0);
         let r = yaw_pitch_orient(0.0, 0.0);
-        let card = s.add_item(c, Pose { pos: [0.0, CARD_Y, 150.0], rot: [r.x, r.y, r.z, r.w], scale: 1.0 }, HALF, 0xFF30_3030, Authority::Authored).expect("card");
+        let card = s
+            .add_item(
+                c,
+                Pose {
+                    pos: [0.0, CARD_Y, 150.0],
+                    rot: [r.x, r.y, r.z, r.w],
+                    scale: 1.0,
+                },
+                HALF,
+                0xFF30_3030,
+                Authority::Authored,
+            )
+            .expect("card");
         let world = s.add_world(World::new(), Meshes::default());
-        s.set_colliders(world, Arc::new(Colliders { version: 1, ..Colliders::default() }));
-        s.set_workspace_spatial(c, Some((world, Camera::from_yaw_pitch(pos, 0.0, 0.0, FOV, 0.5, 800.0 / 480.0))));
+        s.set_colliders(
+            world,
+            Arc::new(Colliders {
+                version: 1,
+                ..Colliders::default()
+            }),
+        );
+        s.set_workspace_spatial(
+            c,
+            Some((
+                world,
+                Camera::from_yaw_pitch(pos, 0.0, 0.0, FOV, 0.5, 800.0 / 480.0),
+            )),
+        );
         s.set_binding(Mods(0), XK_S, Some(command::CAMERA_BACK));
         card
     })
@@ -50,7 +74,11 @@ fn start(pos: DVec3) -> (StageHandle, ContentEnds, ItemId) {
 
 fn camera(stage: &mut StageHandle) -> Camera {
     let (tx, rx) = mpsc::channel();
-    stage.send(StageCtl::World(WorldCtl::Camera { view: 0, reset: false, reply: tx }));
+    stage.send(StageCtl::World(WorldCtl::Camera {
+        view: 0,
+        reset: false,
+        reply: tx,
+    }));
     let p: CameraProbe = rx.recv_timeout(PATIENCE).expect("the Stage answers");
     p.camera.expect("a spatial view")
 }
@@ -75,7 +103,12 @@ fn demands(content: &mut ContentEnds, card: ItemId) -> Vec<f32> {
     out
 }
 
-fn wait_demand(content: &mut ContentEnds, card: ItemId, what: &str, pred: impl Fn(f32) -> bool) -> f32 {
+fn wait_demand(
+    content: &mut ContentEnds,
+    card: ItemId,
+    what: &str,
+    pred: impl Fn(f32) -> bool,
+) -> f32 {
     let deadline = Instant::now() + PATIENCE;
     loop {
         if let Some(s) = demands(content, card).into_iter().rev().find(|&s| pred(s)) {
@@ -88,27 +121,45 @@ fn wait_demand(content: &mut ContentEnds, card: ItemId, what: &str, pred: impl F
 
 #[test]
 fn a_face_demand_carries_its_projected_scale_at_rest_and_none_changes_during_a_flight() {
-    // About 103 units from the card: four logical px per logical px of its content.
     let (mut stage, mut content, card) = start(DVec3::new(0.0, CARD_Y + 103.5, 150.0));
     let near = camera(&mut stage);
     let want = projected(&near);
     assert!((3.6..4.4).contains(&want), "the set-up: {want}");
-    let got = wait_demand(&mut content, card, "a demand with the card's scale at rest", |s| s > 2.0);
-    assert!((got / want - 1.0).abs() < 0.05, "within 5 % of the exact scale: {got} for {want}");
-    // Flying back for about 2.8 s (400 units a second): no demand carries a new scale while the
-    // camera moves.
-    stage.send(StageCtl::Pointer { output: 0, pos: [400.0, 240.0], kind: PointerCtl::Motion });
-    stage.send(StageCtl::RawKey { code: KEY_S, pressed: true, t_dev: lince_wire::now_ns() });
+    let got = wait_demand(
+        &mut content,
+        card,
+        "a demand with the card's scale at rest",
+        |s| s > 2.0,
+    );
+    assert!(
+        (got / want - 1.0).abs() < 0.05,
+        "within 5 % of the exact scale: {got} for {want}"
+    );
+    stage.send(StageCtl::Pointer {
+        output: 0,
+        pos: [400.0, 240.0],
+        kind: PointerCtl::Motion,
+    });
+    stage.send(StageCtl::RawKey {
+        code: KEY_S,
+        pressed: true,
+        t_dev: lince_wire::now_ns(),
+    });
     let flight_end = Instant::now() + Duration::from_millis(2_800);
     let mut during = Vec::new();
     while Instant::now() < flight_end {
         during.extend(demands(&mut content, card));
         std::thread::sleep(Duration::from_millis(10));
     }
-    stage.send(StageCtl::RawKey { code: KEY_S, pressed: false, t_dev: lince_wire::now_ns() });
-    // What came before the key's release was taken: anything with another scale is the flight's.
-    assert!(during.iter().all(|&s| s == got), "no new scale during the flight: {during:?}");
-    // At rest, far: one demand with the scale it is shown at now (about a third), within 5 %.
+    stage.send(StageCtl::RawKey {
+        code: KEY_S,
+        pressed: false,
+        t_dev: lince_wire::now_ns(),
+    });
+    assert!(
+        during.iter().all(|&s| s == got),
+        "no new scale during the flight: {during:?}"
+    );
     let deadline = Instant::now() + PATIENCE;
     let far = loop {
         let c = camera(&mut stage);
@@ -120,10 +171,20 @@ fn a_face_demand_carries_its_projected_scale_at_rest_and_none_changes_during_a_f
     };
     let want = projected(&far);
     assert!(want < 0.5, "the set-up: {want} at {:?}", far.pos);
-    let got = wait_demand(&mut content, card, "a demand with the card's new scale at rest", |s| s < 1.0);
-    assert!((got / want - 1.0).abs() < 0.05, "within 5 % of the exact scale: {got} for {want}");
-    // Then nothing more: the camera rests.
+    let got = wait_demand(
+        &mut content,
+        card,
+        "a demand with the card's new scale at rest",
+        |s| s < 1.0,
+    );
+    assert!(
+        (got / want - 1.0).abs() < 0.05,
+        "within 5 % of the exact scale: {got} for {want}"
+    );
     std::thread::sleep(Duration::from_millis(300));
-    assert!(demands(&mut content, card).iter().all(|&s| s == got), "nothing more at rest");
+    assert!(
+        demands(&mut content, card).iter().all(|&s| s == got),
+        "nothing more at rest"
+    );
     stage.stop().expect("clean stop");
 }

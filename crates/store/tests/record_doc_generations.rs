@@ -1,7 +1,4 @@
 // non-lean-yet
-// Scope: fn record, fn metadata, fn snapshot, fn
-//   qualified_snapshots_are_bounded_and_use_exact_generation_and_revision.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 

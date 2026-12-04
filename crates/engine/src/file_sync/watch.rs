@@ -10,8 +10,6 @@ use std::time::{Duration, Instant};
 
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(300);
 
-// A bulk import can contain thousands of Records in one document. Space out
-// its queries even when a user picks the fastest folder interval.
 tokio::task_local! { static WORK: std::cell::Cell<(tokio::time::Instant, usize)>; }
 const BATCH: usize = 128;
 const WINDOW: Duration = Duration::from_millis(250);
@@ -130,7 +128,6 @@ pub(super) async fn run(
     let mut next = tokio::time::Instant::now();
     tokio::pin!(stop);
     loop {
-        // Initial reconciliation also covers edits made while the Cell was stopped.
         tokio::select! { biased; _ = &mut stop => return, _ = tokio::time::sleep_until(next) => {} }
         next = tokio::time::Instant::now() + interval;
         if recovered.elapsed() >= RECOVERY_INTERVAL {
@@ -166,9 +163,6 @@ pub(super) async fn run(
         let result = WORK
             .scope(std::cell::Cell::new((tokio::time::Instant::now(), 0)), tick)
             .await;
-        // A full reconciliation already covers missed changes. Give a large
-        // folder a full recovery interval after it finishes, even if scanning
-        // it took longer than that interval.
         if result.is_ok() && !state.lingua.disk_only {
             recovered = Instant::now();
         }
@@ -180,8 +174,6 @@ pub(super) async fn run(
         } else {
             failures = 0;
         }
-        // Sample the revision before doing work. Concurrent commits and writes
-        // from the pass itself remain visible at the next check.
         previous = match result {
             Ok(_)
                 if !state.known.values().any(|f| f.missing_ticks == 1)

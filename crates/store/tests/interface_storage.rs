@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: fn interface_storage_defaults_updates_and_invalid_values.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 use store::{
     Store,

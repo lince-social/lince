@@ -311,7 +311,10 @@ pub struct FramePool {
 
 impl std::fmt::Debug for FramePool {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FramePool").field("last_submitted", &self.last_submitted).field("in_flight", &self.slots.iter().filter(|s| s.busy).count()).finish()
+        f.debug_struct("FramePool")
+            .field("last_submitted", &self.last_submitted)
+            .field("in_flight", &self.slots.iter().filter(|s| s.busy).count())
+            .finish()
     }
 }
 
@@ -320,11 +323,16 @@ impl FramePool {
         let shared = gpu.shared.clone();
         let dev = &shared.device;
         let staging = StagingRing::new(gpu)?;
-        let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
+        let pool_info = vk::CommandPoolCreateInfo::default()
+            .queue_family_index(shared.queue_family)
+            .flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
         // SAFETY: valid create info; the pool is used by the Stage thread only.
-        let cmd_pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        let cmd_pool =
+            unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
         let watch = super::fence::FenceWatch::new(&shared);
-        let deadlines = watch.as_ref().map_or_else(|| super::fence::deadlines_for(None), |w| w.deadlines);
+        let deadlines = watch
+            .as_ref()
+            .map_or_else(|| super::fence::deadlines_for(None), |w| w.deadlines);
         let mut this = FramePool {
             gpu: gpu.clone(),
             shared: shared.clone(),
@@ -344,44 +352,64 @@ impl FramePool {
             deadlines,
             waited_through: 0,
         };
-        // From here, `Drop` cleans up whatever exists if a later step fails. One block of queries
-        // per slot, then one per fast entry.
         let blocks = (FRAME_SLOTS + FAST_ENTRIES) as u32;
-        let q_info = vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(blocks * QUERIES_PER_FRAME);
+        let q_info = vk::QueryPoolCreateInfo::default()
+            .query_type(vk::QueryType::TIMESTAMP)
+            .query_count(blocks * QUERIES_PER_FRAME);
         // SAFETY: valid create info.
         this.queries = unsafe { dev.create_query_pool(&q_info, None) }.ctx("vkCreateQueryPool")?;
-        // Fragment counts only for a measurement (DR-58): otherwise a query reset and a begin and
-        // end per frame for a figure nobody reads.
         if shared.info.pipeline_statistics && super::freq::recording() {
             let s_info = vk::QueryPoolCreateInfo::default()
                 .query_type(vk::QueryType::PIPELINE_STATISTICS)
                 .query_count(blocks)
                 .pipeline_statistics(vk::QueryPipelineStatisticFlags::FRAGMENT_SHADER_INVOCATIONS);
             // SAFETY: valid create info; the feature was enabled at device creation.
-            this.stats = unsafe { dev.create_query_pool(&s_info, None) }.ctx("vkCreateQueryPool(statistics)")?;
+            this.stats = unsafe { dev.create_query_pool(&s_info, None) }
+                .ctx("vkCreateQueryPool(statistics)")?;
         }
-        let alloc = vk::CommandBufferAllocateInfo::default().command_pool(cmd_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(blocks);
+        let alloc = vk::CommandBufferAllocateInfo::default()
+            .command_pool(cmd_pool)
+            .level(vk::CommandBufferLevel::PRIMARY)
+            .command_buffer_count(blocks);
         // SAFETY: the pool is live.
-        let mut cbs = unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
+        let mut cbs =
+            unsafe { dev.allocate_command_buffers(&alloc) }.ctx("vkAllocateCommandBuffers")?;
         for cb in cbs.drain(FRAME_SLOTS..) {
-            this.fast.push(FastEntry { cb, key: None, pending: None, used: 0 });
+            this.fast.push(FastEntry {
+                cb,
+                key: None,
+                pending: None,
+                used: 0,
+            });
         }
         for cb in cbs {
-            let mut export = vk::ExportFenceCreateInfo::default().handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+            let mut export = vk::ExportFenceCreateInfo::default()
+                .handle_types(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
             let fence_info = vk::FenceCreateInfo::default().push_next(&mut export);
             // SAFETY: valid create info; SYNC_FD export was verified at device selection.
             let fence = unsafe { dev.create_fence(&fence_info, None) }.ctx("vkCreateFence")?;
             // SAFETY: valid create info.
-            let semaphore = match unsafe { dev.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) } {
-                Ok(s) => s,
-                Err(e) => {
-                    // SAFETY: the fence is unused.
-                    unsafe { dev.destroy_fence(fence, None) };
-                    return Err(GpuError::Vk(e, "vkCreateSemaphore"));
-                }
-            };
+            let semaphore =
+                match unsafe { dev.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) } {
+                    Ok(s) => s,
+                    Err(e) => {
+                        // SAFETY: the fence is unused.
+                        unsafe { dev.destroy_fence(fence, None) };
+                        return Err(GpuError::Vk(e, "vkCreateSemaphore"));
+                    }
+                };
             let query_block = this.slots.len() as u32;
-            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0, query_block, fast: None, reset_due: false });
+            this.slots.push(Slot {
+                cb,
+                fence,
+                semaphore,
+                serial: 0,
+                busy: false,
+                req_mhz: 0,
+                query_block,
+                fast: None,
+                reset_due: false,
+            });
         }
         Ok(this)
     }
@@ -411,7 +439,12 @@ impl FramePool {
     /// Makes room in the staging ring for a frame that needs at most `need` bytes (render's
     /// DR-70); the scene set names a new ring from the next frame. A frame whose need no ring can
     /// hold is skipped before it changes any state.
-    pub fn fit_staging(&mut self, need: u64, now_ns: u64, bindings: &mut SceneBindings) -> GpuResult<()> {
+    pub fn fit_staging(
+        &mut self,
+        need: u64,
+        now_ns: u64,
+        bindings: &mut SceneBindings,
+    ) -> GpuResult<()> {
         if self.staging.fit(need, now_ns)? {
             bindings.set_staging(self.staging.buffer.handle);
         }
@@ -430,22 +463,29 @@ impl FramePool {
     /// [`FramePool::pin_staging`] with a ring buffer made ahead on a worker
     /// ([`super::staging::ring_buffer`]: the 3D workstream's DW-26), so nothing is allocated or
     /// pre-faulted on the Stage thread. A ring already pinned drops the buffer and changes nothing.
-    pub fn pin_staging_with(&mut self, buffer: super::memory::Buffer, bindings: &mut SceneBindings) {
+    pub fn pin_staging_with(
+        &mut self,
+        buffer: super::memory::Buffer,
+        bindings: &mut SceneBindings,
+    ) {
         if self.staging.pin_with(buffer) {
             bindings.set_staging(self.staging.buffer.handle);
         }
     }
 
     /// Starts recording frame `serial`. Serials must increase.
-    pub fn begin<'a>(&'a mut self, serial: u64, bindings: &'a mut SceneBindings, pipelines: &'a PipelineSet) -> GpuResult<FrameEncoder<'a>> {
+    pub fn begin<'a>(
+        &'a mut self,
+        serial: u64,
+        bindings: &'a mut SceneBindings,
+        pipelines: &'a PipelineSet,
+    ) -> GpuResult<FrameEncoder<'a>> {
         let Some(slot) = self.slots.iter().position(|s| !s.busy) else {
             return Err(GpuError::Exhausted("frame slots"));
         };
         let set = bindings.prepare(self.last_submitted)?;
         let cb = self.slots[slot].cb;
         self.staging.begin_frame();
-        // The command buffer is begun by the first command recorded (`ensure_begun`), so a frame
-        // of the fast path records nothing into it (DR-58).
         let mut enc = FrameEncoder {
             pool: self,
             bindings,
@@ -511,8 +551,10 @@ impl FramePool {
     /// The fence of frame `serial` in `slot` has signalled: frees the slot, releases the
     /// frame's staging data and reads its timestamps.
     pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
-        let mut times = FrameTimes { serial, ..Default::default() };
-        // The clock first, as soon after the fence as possible: the GPU idles within tens of µs.
+        let mut times = FrameTimes {
+            serial,
+            ..Default::default()
+        };
         if let Some(f) = &self.freq {
             (times.act_mhz, times.throttled) = (f.actual(), f.throttled());
         }
@@ -529,7 +571,6 @@ impl FramePool {
             && let Some(entry) = self.fast.get_mut(e)
             && entry.pending == Some(serial)
         {
-            // Its command buffer and region may be used again.
             entry.pending = None;
         }
         if std::mem::take(&mut s.reset_due) {
@@ -555,7 +596,9 @@ impl FramePool {
             )
         };
         if ok.is_ok() && data.iter().all(|d| d[1] != 0) {
-            let ns = |a: u64, b: u64| (b.wrapping_sub(a) as f64 * self.ns_per_tick).min(u32::MAX as f64) as u32;
+            let ns = |a: u64, b: u64| {
+                (b.wrapping_sub(a) as f64 * self.ns_per_tick).min(u32::MAX as f64) as u32
+            };
             times.gpu_ns = [ns(data[0][0], data[1][0]), ns(data[1][0], data[2][0])];
             times.total_ns = ns(data[0][0], data[2][0]);
             times.valid = true;
@@ -563,7 +606,14 @@ impl FramePool {
         if self.stats != vk::QueryPool::null() {
             let mut st = [[0u64; 2]; 1];
             // SAFETY: the query is the one this frame wrote, which has completed; no WAIT flag.
-            let ok = unsafe { self.shared.device.get_query_pool_results(self.stats, block, &mut st, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
+            let ok = unsafe {
+                self.shared.device.get_query_pool_results(
+                    self.stats,
+                    block,
+                    &mut st,
+                    vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY,
+                )
+            };
             if ok.is_ok() && st[0][1] != 0 {
                 times.fragments = st[0][0];
             }
@@ -580,10 +630,15 @@ impl FramePool {
     /// waited for at its submission, so every slice path runs there under validation first.
     pub fn begin_slice(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
         if self.watch.is_none() && self.shared.info.device_type != "CPU" {
-            return Err(GpuError::Missing("the frames' timeline for an effect slice".into()));
+            return Err(GpuError::Missing(
+                "the frames' timeline for an effect slice".into(),
+            ));
         }
         if serial <= self.last_submitted {
-            return Err(GpuError::Platform(format!("slice serial {serial} not above {}", self.last_submitted)));
+            return Err(GpuError::Platform(format!(
+                "slice serial {serial} not above {}",
+                self.last_submitted
+            )));
         }
         let Some(slot) = self.slots.iter().position(|s| !s.busy) else {
             return Err(GpuError::Exhausted("frame slots"));
@@ -595,19 +650,44 @@ impl FramePool {
         // reset). Its queries are not in use for the same reason. Only the Stage thread uses this
         // pool.
         unsafe {
-            dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).ctx("vkBeginCommandBuffer")?;
-            dev.cmd_reset_query_pool(cb, self.queries, block * QUERIES_PER_FRAME, QUERIES_PER_FRAME);
-            dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.queries, block * QUERIES_PER_FRAME);
+            dev.begin_command_buffer(
+                cb,
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            )
+            .ctx("vkBeginCommandBuffer")?;
+            dev.cmd_reset_query_pool(
+                cb,
+                self.queries,
+                block * QUERIES_PER_FRAME,
+                QUERIES_PER_FRAME,
+            );
+            dev.cmd_write_timestamp2(
+                cb,
+                vk::PipelineStageFlags2::ALL_COMMANDS,
+                self.queries,
+                block * QUERIES_PER_FRAME,
+            );
         }
         self.staging.begin_frame();
-        Ok(SliceEncoder { pool: self, slot, serial, cb, ended: false, submitted: false })
+        Ok(SliceEncoder {
+            pool: self,
+            slot,
+            serial,
+            cb,
+            ended: false,
+            submitted: false,
+        })
     }
 
     /// The GPU time of slice `t` once the frames' timeline has reached its serial (as last read
     /// when the timeline's eventfd rang: no system call), freeing its slot and its staging; `None`
     /// while it runs. A ticket already answered gives `None`.
     pub fn slice_done(&mut self, t: SliceTicket) -> Option<u32> {
-        let reached = self.watch.as_ref().map_or(self.waited_through, |w| w.last_reached());
+        let reached = self
+            .watch
+            .as_ref()
+            .map_or(self.waited_through, |w| w.last_reached());
         let s = self.slots.get_mut(t.slot)?;
         if reached < t.serial || !s.busy || s.serial != t.serial {
             return None;
@@ -619,8 +699,20 @@ impl FramePool {
         // SAFETY: the query range is the one this slice wrote (its slot's), reset by it and not by
         // another submission since; the call does not wait (no WAIT flag) and writes at most
         // `data`'s size.
-        let ok = unsafe { self.shared.device.get_query_pool_results(self.queries, block * QUERIES_PER_FRAME, &mut data, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
-        let ns = if ok.is_ok() && data.iter().all(|d| d[1] != 0) { (data[2][0].wrapping_sub(data[0][0]) as f64 * self.ns_per_tick).min(u32::MAX as f64) as u32 } else { 0 };
+        let ok = unsafe {
+            self.shared.device.get_query_pool_results(
+                self.queries,
+                block * QUERIES_PER_FRAME,
+                &mut data,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY,
+            )
+        };
+        let ns = if ok.is_ok() && data.iter().all(|d| d[1] != 0) {
+            (data[2][0].wrapping_sub(data[0][0]) as f64 * self.ns_per_tick).min(u32::MAX as f64)
+                as u32
+        } else {
+            0
+        };
         Some(ns)
     }
 }
@@ -647,7 +739,10 @@ pub struct SliceEncoder<'a> {
 
 impl std::fmt::Debug for SliceEncoder<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SliceEncoder").field("serial", &self.serial).field("slot", &self.slot).finish()
+        f.debug_struct("SliceEncoder")
+            .field("serial", &self.serial)
+            .field("slot", &self.slot)
+            .finish()
     }
 }
 
@@ -683,22 +778,57 @@ impl SliceEncoder<'_> {
         // SAFETY: recording into the slice's command buffer, then ending it. Its block's middle
         // query is written too, so the block reads back whole (`slice_done`).
         unsafe {
-            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, block * QUERIES_PER_FRAME + 1);
-            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, block * QUERIES_PER_FRAME + 2);
+            dev.cmd_write_timestamp2(
+                self.cb,
+                vk::PipelineStageFlags2::ALL_COMMANDS,
+                self.pool.queries,
+                block * QUERIES_PER_FRAME + 1,
+            );
+            dev.cmd_write_timestamp2(
+                self.cb,
+                vk::PipelineStageFlags2::ALL_COMMANDS,
+                self.pool.queries,
+                block * QUERIES_PER_FRAME + 2,
+            );
             self.ended = true;
             dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
         }
         let timeline = self.pool.watch.as_ref().map(|w| w.timeline());
         let fence = self.pool.slots[self.slot].fence;
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
-        let signals = [vk::SemaphoreSubmitInfo::default().semaphore(timeline.unwrap_or_default()).value(self.serial).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
-        let submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs).signal_semaphore_infos(if timeline.is_some() { &signals[..] } else { &[] });
+        let signals = [vk::SemaphoreSubmitInfo::default()
+            .semaphore(timeline.unwrap_or_default())
+            .value(self.serial)
+            .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
+        let submit = vk::SubmitInfo2::default()
+            .command_buffer_infos(&cbs)
+            .signal_semaphore_infos(if timeline.is_some() {
+                &signals[..]
+            } else {
+                &[]
+            });
         {
-            let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
+            let queue = self
+                .pool
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             // SAFETY: the queue lock is held; the command buffer is complete; the timeline's value
             // is this slice's serial, above every serial submitted before (`begin_slice`); without
             // a timeline (lavapipe) the slot's fence is unsignalled and unused (its slot was free).
-            unsafe { dev.queue_submit2(*queue, &[submit], if timeline.is_some() { vk::Fence::null() } else { fence }) }.ctx("vkQueueSubmit2")?;
+            unsafe {
+                dev.queue_submit2(
+                    *queue,
+                    &[submit],
+                    if timeline.is_some() {
+                        vk::Fence::null()
+                    } else {
+                        fence
+                    },
+                )
+            }
+            .ctx("vkQueueSubmit2")?;
         }
         self.submitted = true;
         let serial = self.serial;
@@ -714,8 +844,6 @@ impl SliceEncoder<'_> {
         match self.pool.watch.as_mut() {
             Some(w) => {
                 if !w.arm(serial) {
-                    // The eventfd could not be armed: wait for the slice here, once, and read the
-                    // timeline, so `slice_done` finds it done. Not expected once the probe passed.
                     w.wait(serial);
                     w.reached();
                 }
@@ -724,13 +852,20 @@ impl SliceEncoder<'_> {
                 // SAFETY: the fence belongs to this device and has the pending signal of the
                 // submission above; once it signalled nothing refers to it, so it may be reset.
                 unsafe {
-                    let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+                    let _ = self
+                        .pool
+                        .shared
+                        .device
+                        .wait_for_fences(&[fence], true, u64::MAX);
                     let _ = self.pool.shared.device.reset_fences(&[fence]);
                 }
                 self.pool.waited_through = serial;
             }
         }
-        Ok(SliceTicket { serial, slot: self.slot })
+        Ok(SliceTicket {
+            serial,
+            slot: self.slot,
+        })
     }
 }
 
@@ -822,13 +957,21 @@ struct BlitParams {
 
 impl std::fmt::Debug for FrameEncoder<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FrameEncoder").field("serial", &self.serial).field("slot", &self.slot).finish_non_exhaustive()
+        f.debug_struct("FrameEncoder")
+            .field("serial", &self.serial)
+            .field("slot", &self.slot)
+            .finish_non_exhaustive()
     }
 }
 
 /// Every level and layer of a colour image.
-const COLOR_RANGE: vk::ImageSubresourceRange =
-    vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: vk::REMAINING_MIP_LEVELS, base_array_layer: 0, layer_count: vk::REMAINING_ARRAY_LAYERS };
+const COLOR_RANGE: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
+    aspect_mask: vk::ImageAspectFlags::COLOR,
+    base_mip_level: 0,
+    level_count: vk::REMAINING_MIP_LEVELS,
+    base_array_layer: 0,
+    layer_count: vk::REMAINING_ARRAY_LAYERS,
+};
 
 impl<'a> FrameEncoder<'a> {
     #[inline]
@@ -845,12 +988,18 @@ impl<'a> FrameEncoder<'a> {
     /// submissions (DR-58), a slot's for one.
     fn ensure_begun(&mut self) -> GpuResult<()> {
         if self.sealed {
-            return Err(GpuError::Exhausted("recording into a frame the fast path took"));
+            return Err(GpuError::Exhausted(
+                "recording into a frame the fast path took",
+            ));
         }
         if self.begun {
             return Ok(());
         }
-        let flags = if self.fast.is_some() { vk::CommandBufferUsageFlags::empty() } else { vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT };
+        let flags = if self.fast.is_some() {
+            vk::CommandBufferUsageFlags::empty()
+        } else {
+            vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT
+        };
         let first_query = self.query_block * QUERIES_PER_FRAME;
         let dev = &self.pool.shared.device;
         // SAFETY: the command buffer is not pending (its slot is free, or its fast entry's last
@@ -858,12 +1007,18 @@ impl<'a> FrameEncoder<'a> {
         // per-buffer reset). Its queries are not in use for the same reason. Only the Stage
         // thread touches this pool.
         unsafe {
-            dev.begin_command_buffer(self.cb, &vk::CommandBufferBeginInfo::default().flags(flags)).ctx("vkBeginCommandBuffer")?;
+            dev.begin_command_buffer(self.cb, &vk::CommandBufferBeginInfo::default().flags(flags))
+                .ctx("vkBeginCommandBuffer")?;
             dev.cmd_reset_query_pool(self.cb, self.pool.queries, first_query, QUERIES_PER_FRAME);
             if self.pool.stats != vk::QueryPool::null() {
                 dev.cmd_reset_query_pool(self.cb, self.pool.stats, self.query_block, 1);
             }
-            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query);
+            dev.cmd_write_timestamp2(
+                self.cb,
+                vk::PipelineStageFlags2::ALL_COMMANDS,
+                self.pool.queries,
+                first_query,
+            );
         }
         self.begun = true;
         Ok(())
@@ -876,7 +1031,6 @@ impl<'a> FrameEncoder<'a> {
 
     /// The frame's part of the staging ring.
     pub fn staging(&mut self) -> StagingSlice<'_> {
-        // `begin_frame` was called in `FramePool::begin`; this borrows the same frame's slice.
         self.pool.staging.slice()
     }
 
@@ -888,9 +1042,13 @@ impl<'a> FrameEncoder<'a> {
     /// Size of the GPU buffer behind a table, growing it first if `bytes` no longer fit.
     /// Returns `true` when the buffer was replaced and needs a full copy.
     pub fn ensure_table_bytes(&mut self, id: TableId, bytes: u64) -> GpuResult<bool> {
-        let grown = self.bindings.ensure_table_bytes(&self.pool.gpu, id, bytes, self.pool.last_submitted)?;
+        let grown = self.bindings.ensure_table_bytes(
+            &self.pool.gpu,
+            id,
+            bytes,
+            self.pool.last_submitted,
+        )?;
         if grown {
-            // The set recorded for this frame must name the new buffer.
             self.set = self.bindings.prepare(self.pool.last_submitted)?;
         }
         Ok(grown)
@@ -915,13 +1073,21 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("atlas growth inside a pass"));
         }
-        self.bindings.grow_atlas(&self.pool.gpu, layers, self.pool.last_submitted)?;
+        self.bindings
+            .grow_atlas(&self.pool.gpu, layers, self.pool.last_submitted)?;
         self.set = self.bindings.prepare(self.pool.last_submitted)?;
         self.atlas_prepared = false;
         self.prepare_atlas()
     }
 
-    fn barrier_image(&self, image: vk::Image, old: vk::ImageLayout, new: vk::ImageLayout, src: (vk::PipelineStageFlags2, vk::AccessFlags2), dst: (vk::PipelineStageFlags2, vk::AccessFlags2)) {
+    fn barrier_image(
+        &self,
+        image: vk::Image,
+        old: vk::ImageLayout,
+        new: vk::ImageLayout,
+        src: (vk::PipelineStageFlags2, vk::AccessFlags2),
+        dst: (vk::PipelineStageFlags2, vk::AccessFlags2),
+    ) {
         let b = [vk::ImageMemoryBarrier2::default()
             .src_stage_mask(src.0)
             .src_access_mask(src.1)
@@ -933,7 +1099,12 @@ impl<'a> FrameEncoder<'a> {
             .subresource_range(COLOR_RANGE)];
         // SAFETY: recording into this frame's command buffer, which only this thread touches;
         // `image` is alive for the frame (its owner retires it past this frame's completion).
-        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+        unsafe {
+            self.dev().cmd_pipeline_barrier2(
+                self.cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&b),
+            )
+        };
     }
 
     /// A fresh atlas image is cleared (and, after growth, receives the old pages) before
@@ -948,20 +1119,67 @@ impl<'a> FrameEncoder<'a> {
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
         let image = self.bindings.atlas_image();
-        self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR | S::COPY, A::TRANSFER_WRITE));
+        self.barrier_image(
+            image,
+            L::UNDEFINED,
+            L::TRANSFER_DST_OPTIMAL,
+            (S::NONE, A::NONE),
+            (S::CLEAR | S::COPY, A::TRANSFER_WRITE),
+        );
         let clear = vk::ClearColorValue { float32: [0.0; 4] };
         // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
-        unsafe { self.dev().cmd_clear_color_image(self.cb, image, L::TRANSFER_DST_OPTIMAL, &clear, &[COLOR_RANGE]) };
+        unsafe {
+            self.dev().cmd_clear_color_image(
+                self.cb,
+                image,
+                L::TRANSFER_DST_OPTIMAL,
+                &clear,
+                &[COLOR_RANGE],
+            )
+        };
         if let Some((old, layers)) = self.bindings.atlas_copy_from {
-            self.barrier_image(old, L::SHADER_READ_ONLY_OPTIMAL, L::TRANSFER_SRC_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_READ));
-            let sub = vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: layers };
+            self.barrier_image(
+                old,
+                L::SHADER_READ_ONLY_OPTIMAL,
+                L::TRANSFER_SRC_OPTIMAL,
+                (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+                (S::COPY, A::TRANSFER_READ),
+            );
+            let sub = vk::ImageSubresourceLayers {
+                aspect_mask: vk::ImageAspectFlags::COLOR,
+                mip_level: 0,
+                base_array_layer: 0,
+                layer_count: layers,
+            };
             let size = super::bindings::ATLAS_SIZE;
-            let region = [vk::ImageCopy::default().src_subresource(sub).dst_subresource(sub).extent(vk::Extent3D { width: size, height: size, depth: 1 })];
+            let region = [vk::ImageCopy::default()
+                .src_subresource(sub)
+                .dst_subresource(sub)
+                .extent(vk::Extent3D {
+                    width: size,
+                    height: size,
+                    depth: 1,
+                })];
             // SAFETY: both images are in the layouts named; the old image has `layers` layers
             // and the new one at least as many; both are ATLAS_SIZE square.
-            unsafe { self.dev().cmd_copy_image(self.cb, old, L::TRANSFER_SRC_OPTIMAL, image, L::TRANSFER_DST_OPTIMAL, &region) };
+            unsafe {
+                self.dev().cmd_copy_image(
+                    self.cb,
+                    old,
+                    L::TRANSFER_SRC_OPTIMAL,
+                    image,
+                    L::TRANSFER_DST_OPTIMAL,
+                    &region,
+                )
+            };
         }
-        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR | S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.barrier_image(
+            image,
+            L::TRANSFER_DST_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::CLEAR | S::COPY, A::TRANSFER_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         self.atlas_prepared = true;
         Ok(())
     }
@@ -977,11 +1195,31 @@ impl<'a> FrameEncoder<'a> {
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
         let image = self.bindings.textures.empty_image();
-        self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR, A::TRANSFER_WRITE));
+        self.barrier_image(
+            image,
+            L::UNDEFINED,
+            L::TRANSFER_DST_OPTIMAL,
+            (S::NONE, A::NONE),
+            (S::CLEAR, A::TRANSFER_WRITE),
+        );
         let clear = vk::ClearColorValue { float32: [0.0; 4] };
         // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
-        unsafe { self.dev().cmd_clear_color_image(self.cb, image, L::TRANSFER_DST_OPTIMAL, &clear, &[COLOR_RANGE]) };
-        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        unsafe {
+            self.dev().cmd_clear_color_image(
+                self.cb,
+                image,
+                L::TRANSFER_DST_OPTIMAL,
+                &clear,
+                &[COLOR_RANGE],
+            )
+        };
+        self.barrier_image(
+            image,
+            L::TRANSFER_DST_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::CLEAR, A::TRANSFER_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         self.bindings.textures.empty_fresh = false;
         Ok(())
     }
@@ -989,7 +1227,12 @@ impl<'a> FrameEncoder<'a> {
     /// Copies rectangles of `src` into the owned texture `tex` (a shared-memory window, an
     /// image). `src` must stay alive and unwritten until this frame has completed. The first
     /// copy into a texture must cover all of it. Before the pass only.
-    pub fn upload_texture(&mut self, tex: u32, src: &super::textures::UploadBuffer, copies: &[TexCopy]) -> GpuResult<()> {
+    pub fn upload_texture(
+        &mut self,
+        tex: u32,
+        src: &super::textures::UploadBuffer,
+        copies: &[TexCopy],
+    ) -> GpuResult<()> {
         if copies.is_empty() {
             return Ok(());
         }
@@ -1007,26 +1250,69 @@ impl<'a> FrameEncoder<'a> {
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
-        let old = if initialised { L::SHADER_READ_ONLY_OPTIMAL } else { L::UNDEFINED };
-        self.barrier_image(image, old, L::TRANSFER_DST_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_WRITE));
+        let old = if initialised {
+            L::SHADER_READ_ONLY_OPTIMAL
+        } else {
+            L::UNDEFINED
+        };
+        self.barrier_image(
+            image,
+            old,
+            L::TRANSFER_DST_OPTIMAL,
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+            (S::COPY, A::TRANSFER_WRITE),
+        );
         for chunk in copies.chunks(16) {
             let mut regions = [vk::BufferImageCopy::default(); 16];
             for (dst, c) in regions.iter_mut().zip(chunk) {
-                if c.x + c.w > size[0] || c.y + c.h > size[1] || (c.src + (c.row_texels as u64 * (c.h.max(1) as u64 - 1) + c.w as u64) * 4) > src.len() as u64 {
-                    return Err(GpuError::Exhausted("texture copy outside its image or buffer"));
+                if c.x + c.w > size[0]
+                    || c.y + c.h > size[1]
+                    || (c.src + (c.row_texels as u64 * (c.h.max(1) as u64 - 1) + c.w as u64) * 4)
+                        > src.len() as u64
+                {
+                    return Err(GpuError::Exhausted(
+                        "texture copy outside its image or buffer",
+                    ));
                 }
                 *dst = vk::BufferImageCopy::default()
                     .buffer_offset(c.src)
                     .buffer_row_length(c.row_texels)
-                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
-                    .image_offset(vk::Offset3D { x: c.x as i32, y: c.y as i32, z: 0 })
-                    .image_extent(vk::Extent3D { width: c.w, height: c.h, depth: 1 });
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: 0,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    })
+                    .image_offset(vk::Offset3D {
+                        x: c.x as i32,
+                        y: c.y as i32,
+                        z: 0,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: c.w,
+                        height: c.h,
+                        depth: 1,
+                    });
             }
             // SAFETY: the image is in TRANSFER_DST_OPTIMAL; every region was checked against the
             // image and the buffer; the caller keeps `src` alive past this frame.
-            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, src.handle(), image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+            unsafe {
+                self.dev().cmd_copy_buffer_to_image(
+                    self.cb,
+                    src.handle(),
+                    image,
+                    L::TRANSFER_DST_OPTIMAL,
+                    &regions[..chunk.len()],
+                )
+            };
         }
-        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.barrier_image(
+            image,
+            L::TRANSFER_DST_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::COPY, A::TRANSFER_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         self.bindings.textures.set_initialised(tex);
         Ok(())
     }
@@ -1037,7 +1323,14 @@ impl<'a> FrameEncoder<'a> {
     /// readable; until then nothing samples it, and the copies of later frames continue in
     /// TRANSFER_DST. `src` must stay alive and unwritten until this frame has completed. Before
     /// the pass only.
-    pub fn upload_image(&mut self, tex: u32, src: &super::textures::UploadBuffer, copies: &[LevelCopy], first: bool, last: bool) -> GpuResult<()> {
+    pub fn upload_image(
+        &mut self,
+        tex: u32,
+        src: &super::textures::UploadBuffer,
+        copies: &[LevelCopy],
+        first: bool,
+        last: bool,
+    ) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("image upload inside a pass"));
         }
@@ -1051,8 +1344,14 @@ impl<'a> FrameEncoder<'a> {
         let levels = self.bindings.textures.levels(tex).unwrap_or(1);
         for c in copies {
             let [lw, lh] = super::textures::level_size(size[0], size[1], c.level);
-            if c.level >= levels || c.width != lw || c.y + c.rows > lh || c.src + c.width as u64 * c.rows as u64 * 4 > src.len() as u64 {
-                return Err(GpuError::Exhausted("image copy outside its level or buffer"));
+            if c.level >= levels
+                || c.width != lw
+                || c.y + c.rows > lh
+                || c.src + c.width as u64 * c.rows as u64 * 4 > src.len() as u64
+            {
+                return Err(GpuError::Exhausted(
+                    "image copy outside its level or buffer",
+                ));
             }
         }
         self.ensure_begun()?;
@@ -1060,7 +1359,13 @@ impl<'a> FrameEncoder<'a> {
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
         if first {
-            self.barrier_image(image, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::COPY, A::TRANSFER_WRITE));
+            self.barrier_image(
+                image,
+                L::UNDEFINED,
+                L::TRANSFER_DST_OPTIMAL,
+                (S::NONE, A::NONE),
+                (S::COPY, A::TRANSFER_WRITE),
+            );
         }
         for chunk in copies.chunks(16) {
             let mut regions = [vk::BufferImageCopy::default(); 16];
@@ -1068,17 +1373,47 @@ impl<'a> FrameEncoder<'a> {
                 *dst = vk::BufferImageCopy::default()
                     .buffer_offset(c.src)
                     .buffer_row_length(c.width)
-                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: c.level, base_array_layer: 0, layer_count: 1 })
-                    .image_offset(vk::Offset3D { x: 0, y: c.y as i32, z: 0 })
-                    .image_extent(vk::Extent3D { width: c.width, height: c.rows, depth: 1 });
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: c.level,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    })
+                    .image_offset(vk::Offset3D {
+                        x: 0,
+                        y: c.y as i32,
+                        z: 0,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: c.width,
+                        height: c.rows,
+                        depth: 1,
+                    });
             }
             // SAFETY: the image is in TRANSFER_DST_OPTIMAL (this frame's barrier above, or an
             // earlier frame's, executed before this one on the one queue); every region was checked
             // against its level and the buffer; the caller keeps `src` alive past this frame.
-            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, src.handle(), image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+            unsafe {
+                self.dev().cmd_copy_buffer_to_image(
+                    self.cb,
+                    src.handle(),
+                    image,
+                    L::TRANSFER_DST_OPTIMAL,
+                    &regions[..chunk.len()],
+                )
+            };
         }
         if last {
-            self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::VERTEX_SHADER | S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+            self.barrier_image(
+                image,
+                L::TRANSFER_DST_OPTIMAL,
+                L::SHADER_READ_ONLY_OPTIMAL,
+                (S::COPY, A::TRANSFER_WRITE),
+                (
+                    S::VERTEX_SHADER | S::FRAGMENT_SHADER,
+                    A::SHADER_SAMPLED_READ,
+                ),
+            );
             self.bindings.textures.set_initialised(tex);
         }
         Ok(())
@@ -1090,12 +1425,16 @@ impl<'a> FrameEncoder<'a> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
         for &t in texs {
-            let Some((image, super::textures::TexKind::Foreign, initialised)) = self.bindings.textures.image(t) else {
+            let Some((image, super::textures::TexKind::Foreign, initialised)) =
+                self.bindings.textures.image(t)
+            else {
                 continue;
             };
-            // The first acquisition comes from the import's initial state; later ones from the
-            // layout the release left (02d §9.2; the pattern every Vulkan compositor uses).
-            let old = if initialised { vk::ImageLayout::GENERAL } else { vk::ImageLayout::PREINITIALIZED };
+            let old = if initialised {
+                vk::ImageLayout::GENERAL
+            } else {
+                vk::ImageLayout::PREINITIALIZED
+            };
             barriers.push(
                 vk::ImageMemoryBarrier2::default()
                     .src_stage_mask(vk::PipelineStageFlags2::NONE)
@@ -1118,7 +1457,12 @@ impl<'a> FrameEncoder<'a> {
         // SAFETY: recording into this frame's command buffer; the images are alive past this
         // frame (dropped textures are retired), and their producers committed them and do not
         // write them until released.
-        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
+        unsafe {
+            self.dev().cmd_pipeline_barrier2(
+                self.cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&barriers),
+            )
+        };
         Ok(())
     }
 
@@ -1127,7 +1471,9 @@ impl<'a> FrameEncoder<'a> {
         let family = self.pool.shared.queue_family;
         let mut barriers: Vec<vk::ImageMemoryBarrier2> = Vec::with_capacity(texs.len());
         for &t in texs {
-            let Some((image, super::textures::TexKind::Foreign, _)) = self.bindings.textures.image(t) else {
+            let Some((image, super::textures::TexKind::Foreign, _)) =
+                self.bindings.textures.image(t)
+            else {
                 continue;
             };
             barriers.push(
@@ -1149,7 +1495,12 @@ impl<'a> FrameEncoder<'a> {
         }
         self.ensure_begun()?;
         // SAFETY: as for `acquire_foreign`; each image was acquired earlier in this frame.
-        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&barriers)) };
+        unsafe {
+            self.dev().cmd_pipeline_barrier2(
+                self.cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&barriers),
+            )
+        };
         Ok(())
     }
 
@@ -1171,22 +1522,37 @@ impl<'a> FrameEncoder<'a> {
             if r.dst + r.len as u64 > table_bytes {
                 return Err(GpuError::Exhausted("table copy past the end of its buffer"));
             }
-            *dst = vk::BufferCopy { src_offset: r.src as u64, dst_offset: r.dst, size: r.len as u64 };
+            *dst = vk::BufferCopy {
+                src_offset: r.src as u64,
+                dst_offset: r.dst,
+                size: r.len as u64,
+            };
         }
         if !self.copies_pending {
-            // Order the writes after the vertex-stage reads of earlier frames.
             let b = [vk::MemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER)
                 .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ)
                 .dst_stage_mask(vk::PipelineStageFlags2::COPY)
                 .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.copies_pending = true;
         }
         // SAFETY: source ranges were allocated from the staging ring by this frame and lie
         // inside it; destination ranges were checked against the table buffer's size above.
-        unsafe { self.dev().cmd_copy_buffer(self.cb, self.pool.staging.buffer.handle, self.bindings.table_buffer(id), &vk_regions[..regions.len()]) };
+        unsafe {
+            self.dev().cmd_copy_buffer(
+                self.cb,
+                self.pool.staging.buffer.handle,
+                self.bindings.table_buffer(id),
+                &vk_regions[..regions.len()],
+            )
+        };
         Ok(())
     }
 
@@ -1205,7 +1571,13 @@ impl<'a> FrameEncoder<'a> {
         let image = self.bindings.atlas_image();
         let layers = self.bindings.atlas_layers();
         let size = super::bindings::ATLAS_SIZE;
-        self.barrier_image(image, L::SHADER_READ_ONLY_OPTIMAL, L::TRANSFER_DST_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ), (S::COPY, A::TRANSFER_WRITE));
+        self.barrier_image(
+            image,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            L::TRANSFER_DST_OPTIMAL,
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+            (S::COPY, A::TRANSFER_WRITE),
+        );
         for chunk in uploads.chunks(64) {
             let mut regions = [vk::BufferImageCopy::default(); 64];
             for (dst, u) in regions.iter_mut().zip(chunk) {
@@ -1214,15 +1586,42 @@ impl<'a> FrameEncoder<'a> {
                 }
                 *dst = vk::BufferImageCopy::default()
                     .buffer_offset(u.src as u64)
-                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: u.page, layer_count: 1 })
-                    .image_offset(vk::Offset3D { x: u.x as i32, y: u.y as i32, z: 0 })
-                    .image_extent(vk::Extent3D { width: u.w, height: u.h, depth: 1 });
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: 0,
+                        base_array_layer: u.page,
+                        layer_count: 1,
+                    })
+                    .image_offset(vk::Offset3D {
+                        x: u.x as i32,
+                        y: u.y as i32,
+                        z: 0,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: u.w,
+                        height: u.h,
+                        depth: 1,
+                    });
             }
             // SAFETY: the image is in TRANSFER_DST_OPTIMAL; every region was checked to lie in
             // an existing page; the staging ranges belong to this frame.
-            unsafe { self.dev().cmd_copy_buffer_to_image(self.cb, self.pool.staging.buffer.handle, image, L::TRANSFER_DST_OPTIMAL, &regions[..chunk.len()]) };
+            unsafe {
+                self.dev().cmd_copy_buffer_to_image(
+                    self.cb,
+                    self.pool.staging.buffer.handle,
+                    image,
+                    L::TRANSFER_DST_OPTIMAL,
+                    &regions[..chunk.len()],
+                )
+            };
         }
-        self.barrier_image(image, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COPY, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.barrier_image(
+            image,
+            L::TRANSFER_DST_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::COPY, A::TRANSFER_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         Ok(())
     }
 
@@ -1232,31 +1631,47 @@ impl<'a> FrameEncoder<'a> {
             return Err(GpuError::Exhausted("nested pass"));
         }
         let Some(fmt) = self.pipelines.for_format(target.format) else {
-            return Err(GpuError::Missing(format!("pipelines for {:?}", target.format)));
+            return Err(GpuError::Missing(format!(
+                "pipelines for {:?}",
+                target.format
+            )));
         };
         self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::PipelineStageFlags2 as S;
         if self.copies_pending {
-            // Make the copied table contents visible to the vertex stage.
             let b = [vk::MemoryBarrier2::default()
                 .src_stage_mask(S::COPY)
                 .src_access_mask(A::TRANSFER_WRITE)
                 .dst_stage_mask(S::VERTEX_SHADER)
                 .dst_access_mask(A::SHADER_STORAGE_READ)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.copies_pending = false;
         }
         let first_query = self.query_block * QUERIES_PER_FRAME;
         // SAFETY: recording into this frame's command buffer; the query is this frame's.
-        unsafe { self.dev().cmd_write_timestamp2(self.cb, S::ALL_COMMANDS, self.pool.queries, first_query + 1) };
+        unsafe {
+            self.dev().cmd_write_timestamp2(
+                self.cb,
+                S::ALL_COMMANDS,
+                self.pool.queries,
+                first_query + 1,
+            )
+        };
 
         let keep = load == LoadKind::Load && target.age > 0;
-        let old = if keep { target.rest_layout } else { vk::ImageLayout::UNDEFINED };
+        let old = if keep {
+            target.rest_layout
+        } else {
+            vk::ImageLayout::UNDEFINED
+        };
         if target.foreign {
-            // A scan-out buffer: taken from the display's (foreign) queue family; its contents are
-            // kept only when the frame redraws part of it (age > 0).
             let family = self.pool.shared.queue_family;
             let b = [vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(S::NONE)
@@ -1271,24 +1686,63 @@ impl<'a> FrameEncoder<'a> {
                 .subresource_range(COLOR_RANGE)];
             // SAFETY: recording into this frame's command buffer; the display does not read the
             // buffer between handing it back and this frame's release.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().image_memory_barriers(&b),
+                )
+            };
         } else {
-            self.barrier_image(target.image, old, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
+            self.barrier_image(
+                target.image,
+                old,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                (S::COLOR_ATTACHMENT_OUTPUT, A::NONE),
+                (
+                    S::COLOR_ATTACHMENT_OUTPUT,
+                    A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ,
+                ),
+            );
         }
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(target.view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(if keep { vk::AttachmentLoadOp::LOAD } else { vk::AttachmentLoadOp::DONT_CARE })
+            .load_op(if keep {
+                vk::AttachmentLoadOp::LOAD
+            } else {
+                vk::AttachmentLoadOp::DONT_CARE
+            })
             .store_op(vk::AttachmentStoreOp::STORE)];
-        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: target.width, height: target.height } };
-        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        let area = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: target.width,
+                height: target.height,
+            },
+        };
+        let info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(&attachments);
         if self.pool.stats != vk::QueryPool::null() {
             // SAFETY: the query was reset at the head of this command buffer and is not active.
-            unsafe { self.dev().cmd_begin_query(self.cb, self.pool.stats, self.query_block, vk::QueryControlFlags::empty()) };
+            unsafe {
+                self.dev().cmd_begin_query(
+                    self.cb,
+                    self.pool.stats,
+                    self.query_block,
+                    vk::QueryControlFlags::empty(),
+                )
+            };
         }
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image: target.image, rest_layout: target.rest_layout, query: self.pool.stats != vk::QueryPool::null(), foreign: target.foreign });
+        self.in_pass = Some(PassState {
+            image: target.image,
+            rest_layout: target.rest_layout,
+            query: self.pool.stats != vk::QueryPool::null(),
+            foreign: target.foreign,
+        });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -1304,7 +1758,11 @@ impl<'a> FrameEncoder<'a> {
     /// client's dmabuf is taken from the foreign queue family, its old contents discarded. After
     /// the output pass and before `release_foreign`, so the program buffers it samples are still
     /// this frame's.
-    pub fn begin_capture(&mut self, cap: &super::capture::CaptureImage, clear: [f32; 4]) -> GpuResult<()> {
+    pub fn begin_capture(
+        &mut self,
+        cap: &super::capture::CaptureImage,
+        clear: [f32; 4],
+    ) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("nested pass"));
         }
@@ -1320,7 +1778,12 @@ impl<'a> FrameEncoder<'a> {
                 .dst_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER)
                 .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.copies_pending = false;
         }
         let foreign = matches!(cap, super::capture::CaptureImage::Dmabuf(_));
@@ -1332,26 +1795,55 @@ impl<'a> FrameEncoder<'a> {
             .dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
             .old_layout(vk::ImageLayout::UNDEFINED)
             .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-            .src_queue_family_index(if foreign { vk::QUEUE_FAMILY_FOREIGN_EXT } else { vk::QUEUE_FAMILY_IGNORED })
-            .dst_queue_family_index(if foreign { family } else { vk::QUEUE_FAMILY_IGNORED })
+            .src_queue_family_index(if foreign {
+                vk::QUEUE_FAMILY_FOREIGN_EXT
+            } else {
+                vk::QUEUE_FAMILY_IGNORED
+            })
+            .dst_queue_family_index(if foreign {
+                family
+            } else {
+                vk::QUEUE_FAMILY_IGNORED
+            })
             .image(image)
             .subresource_range(COLOR_RANGE)];
         // SAFETY: recording into this frame's command buffer; the image is alive past this frame
         // (capture targets are retired after their last frame); a client's buffer is not written
         // by its client between its capture request and the capture's completion.
-        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+        unsafe {
+            self.dev().cmd_pipeline_barrier2(
+                self.cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&b),
+            )
+        };
         let [w, h] = cap.size();
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(view)
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
-            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: clear } })
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue { float32: clear },
+            })
             .store_op(vk::AttachmentStoreOp::STORE)];
-        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: w, height: h } };
-        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        let area = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: w,
+                height: h,
+            },
+        };
+        let info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(&attachments);
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image, rest_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, query: false, foreign: false });
+        self.in_pass = Some(PassState {
+            image,
+            rest_layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+            query: false,
+            foreign: false,
+        });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -1386,13 +1878,33 @@ impl<'a> FrameEncoder<'a> {
                     .subresource_range(COLOR_RANGE)];
                 // SAFETY: recording into this frame's command buffer; the image was acquired by
                 // `begin_capture` in this frame.
-                unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+                unsafe {
+                    self.dev().cmd_pipeline_barrier2(
+                        self.cb,
+                        &vk::DependencyInfo::default().image_memory_barriers(&b),
+                    )
+                };
             }
             Some(buffer) => {
-                self.barrier_image(image, L::COLOR_ATTACHMENT_OPTIMAL, L::TRANSFER_SRC_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::COPY, A::TRANSFER_READ));
+                self.barrier_image(
+                    image,
+                    L::COLOR_ATTACHMENT_OPTIMAL,
+                    L::TRANSFER_SRC_OPTIMAL,
+                    (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE),
+                    (S::COPY, A::TRANSFER_READ),
+                );
                 let region = [vk::BufferImageCopy::default()
-                    .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
-                    .image_extent(vk::Extent3D { width: w, height: h, depth: 1 })];
+                    .image_subresource(vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: 0,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    })
+                    .image_extent(vk::Extent3D {
+                        width: w,
+                        height: h,
+                        depth: 1,
+                    })];
                 let host = [vk::BufferMemoryBarrier2::default()
                     .src_stage_mask(S::COPY)
                     .src_access_mask(A::TRANSFER_WRITE)
@@ -1405,8 +1917,17 @@ impl<'a> FrameEncoder<'a> {
                 // w × h × 4 bytes (made with the image); the Stage reads it only after this frame
                 // has completed and records no other pass into it before then.
                 unsafe {
-                    self.dev().cmd_copy_image_to_buffer(self.cb, image, L::TRANSFER_SRC_OPTIMAL, buffer, &region);
-                    self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().buffer_memory_barriers(&host));
+                    self.dev().cmd_copy_image_to_buffer(
+                        self.cb,
+                        image,
+                        L::TRANSFER_SRC_OPTIMAL,
+                        buffer,
+                        &region,
+                    );
+                    self.dev().cmd_pipeline_barrier2(
+                        self.cb,
+                        &vk::DependencyInfo::default().buffer_memory_barriers(&host),
+                    );
                 }
             }
         }
@@ -1422,53 +1943,111 @@ impl<'a> FrameEncoder<'a> {
     ///
     /// Gated (`lince_wire::unvalidated`, path `backdrop-blur`): refused with the gate closed, and
     /// every refusal comes before the first command, so a refused pass leaves the frame as it was.
-    pub(crate) fn begin_backdrop(&mut self, target: &super::backdrop::BackdropTarget, keep: bool, clear: [f32; 4]) -> GpuResult<()> {
+    pub(crate) fn begin_backdrop(
+        &mut self,
+        target: &super::backdrop::BackdropTarget,
+        keep: bool,
+        clear: [f32; 4],
+    ) -> GpuResult<()> {
         if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::BACKDROP_BLUR) {
-            return Err(GpuError::Missing("the backdrop pass (gated: never validated)".into()));
+            return Err(GpuError::Missing(
+                "the backdrop pass (gated: never validated)".into(),
+            ));
         }
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("nested pass"));
         }
         let [w, h] = target.size;
-        if w == 0 || h == 0 || target.image == vk::Image::null() || target.view == vk::ImageView::null() {
+        if w == 0
+            || h == 0
+            || target.image == vk::Image::null()
+            || target.view == vk::ImageView::null()
+        {
             return Err(GpuError::Exhausted("an empty backdrop"));
         }
         let Some(fmt) = self.pipelines.for_format(target.format) else {
-            return Err(GpuError::Missing(format!("pipelines for {:?}", target.format)));
+            return Err(GpuError::Missing(format!(
+                "pipelines for {:?}",
+                target.format
+            )));
         };
         if fmt.prims == vk::Pipeline::null() || fmt.grid == vk::Pipeline::null() {
-            return Err(GpuError::Missing(format!("pipelines for {:?} (still being made)", target.format)));
+            return Err(GpuError::Missing(format!(
+                "pipelines for {:?} (still being made)",
+                target.format
+            )));
         }
-        // What was drawn into it only counts when a composed frame left it there.
         let keep = keep && target.age > 0;
         self.ensure_begun()?;
         use vk::AccessFlags2 as A;
         use vk::ImageLayout as L;
         use vk::PipelineStageFlags2 as S;
         if self.copies_pending {
-            // Make the copied table contents visible to the vertex stage.
-            let b = [vk::MemoryBarrier2::default().src_stage_mask(S::COPY).src_access_mask(A::TRANSFER_WRITE).dst_stage_mask(S::VERTEX_SHADER).dst_access_mask(A::SHADER_STORAGE_READ)];
+            let b = [vk::MemoryBarrier2::default()
+                .src_stage_mask(S::COPY)
+                .src_access_mask(A::TRANSFER_WRITE)
+                .dst_stage_mask(S::VERTEX_SHADER)
+                .dst_access_mask(A::SHADER_STORAGE_READ)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.copies_pending = false;
         }
-        // After the blits of earlier frames that read it. Kept: from the layout its last pass left
-        // (`end_backdrop`); else from UNDEFINED, which is valid whatever layout it is in.
-        let (old, src) = if keep { (L::SHADER_READ_ONLY_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ)) } else { (L::UNDEFINED, (S::FRAGMENT_SHADER, A::NONE)) };
-        self.barrier_image(target.image, old, L::COLOR_ATTACHMENT_OPTIMAL, src, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
+        let (old, src) = if keep {
+            (
+                L::SHADER_READ_ONLY_OPTIMAL,
+                (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+            )
+        } else {
+            (L::UNDEFINED, (S::FRAGMENT_SHADER, A::NONE))
+        };
+        self.barrier_image(
+            target.image,
+            old,
+            L::COLOR_ATTACHMENT_OPTIMAL,
+            src,
+            (
+                S::COLOR_ATTACHMENT_OUTPUT,
+                A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ,
+            ),
+        );
         let attachments = [vk::RenderingAttachmentInfo::default()
             .image_view(target.view)
             .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
-            .load_op(if keep { vk::AttachmentLoadOp::LOAD } else { vk::AttachmentLoadOp::CLEAR })
-            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: clear } })
+            .load_op(if keep {
+                vk::AttachmentLoadOp::LOAD
+            } else {
+                vk::AttachmentLoadOp::CLEAR
+            })
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue { float32: clear },
+            })
             .store_op(vk::AttachmentStoreOp::STORE)];
-        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: w, height: h } };
-        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        let area = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: w,
+                height: h,
+            },
+        };
+        let info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(&attachments);
         // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above), made
         // with COLOR_ATTACHMENT usage in `target.format`, `w × h` texels; its owner keeps it alive
         // past this frame (`Backdrops`: retired past the last frame that names it).
         unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
-        self.in_pass = Some(PassState { image: target.image, rest_layout: L::SHADER_READ_ONLY_OPTIMAL, query: false, foreign: false });
+        self.in_pass = Some(PassState {
+            image: target.image,
+            rest_layout: L::SHADER_READ_ONLY_OPTIMAL,
+            query: false,
+            foreign: false,
+        });
         self.fmt = Some(fmt);
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -1478,7 +2057,11 @@ impl<'a> FrameEncoder<'a> {
     /// pass (`SHADER_READ_ONLY_OPTIMAL`), and its owner is told a pass drew into it. Nothing when
     /// the open pass is not that image's.
     pub(crate) fn end_backdrop(&mut self, target: &super::backdrop::BackdropTarget) {
-        if !self.in_pass.as_ref().is_some_and(|p| p.image == target.image) {
+        if !self
+            .in_pass
+            .as_ref()
+            .is_some_and(|p| p.image == target.image)
+        {
             return;
         }
         self.in_pass = None;
@@ -1487,7 +2070,13 @@ impl<'a> FrameEncoder<'a> {
         use vk::PipelineStageFlags2 as S;
         // SAFETY: the backdrop pass is open on this command buffer (`begin_backdrop`).
         unsafe { self.dev().cmd_end_rendering(self.cb) };
-        self.barrier_image(target.image, L::COLOR_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.barrier_image(
+            target.image,
+            L::COLOR_ATTACHMENT_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         self.bound = vk::Pipeline::null();
         self.bindings.backdrops.drawn(target);
     }
@@ -1517,14 +2106,24 @@ impl<'a> FrameEncoder<'a> {
         }
         self.ensure_begun()?;
         if !self.world_copies_pending {
-            // Order the writes after the reads of earlier frames.
             let b = [vk::MemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER | vk::PipelineStageFlags2::INDEX_INPUT)
-                .src_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ)
+                .src_stage_mask(
+                    vk::PipelineStageFlags2::VERTEX_SHADER
+                        | vk::PipelineStageFlags2::FRAGMENT_SHADER
+                        | vk::PipelineStageFlags2::INDEX_INPUT,
+                )
+                .src_access_mask(
+                    vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ,
+                )
                 .dst_stage_mask(vk::PipelineStageFlags2::COPY)
                 .dst_access_mask(vk::AccessFlags2::TRANSFER_WRITE)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.world_copies_pending = true;
         }
         let mut vk_regions = Vec::with_capacity(regions.len());
@@ -1532,19 +2131,57 @@ impl<'a> FrameEncoder<'a> {
             if r.dst + r.len as u64 > dst.size() {
                 return Err(GpuError::Exhausted("world copy past the end of its buffer"));
             }
-            vk_regions.push(vk::BufferCopy { src_offset: r.src as u64, dst_offset: r.dst, size: r.len as u64 });
+            vk_regions.push(vk::BufferCopy {
+                src_offset: r.src as u64,
+                dst_offset: r.dst,
+                size: r.len as u64,
+            });
         }
         // SAFETY: the sources lie in this frame's staging slice; the destinations were checked
         // against the buffer.
-        unsafe { self.dev().cmd_copy_buffer(self.cb, self.pool.staging.buffer.handle, dst.handle, &vk_regions) };
+        unsafe {
+            self.dev().cmd_copy_buffer(
+                self.cb,
+                self.pool.staging.buffer.handle,
+                dst.handle,
+                &vk_regions,
+            )
+        };
         Ok(())
     }
 
-    fn depth_barrier(&self, image: vk::Image, layers: u32, old: vk::ImageLayout, new: vk::ImageLayout, src: (vk::PipelineStageFlags2, vk::AccessFlags2), dst: (vk::PipelineStageFlags2, vk::AccessFlags2)) {
-        let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: layers };
-        let b = [vk::ImageMemoryBarrier2::default().src_stage_mask(src.0).src_access_mask(src.1).dst_stage_mask(dst.0).dst_access_mask(dst.1).old_layout(old).new_layout(new).image(image).subresource_range(range)];
+    fn depth_barrier(
+        &self,
+        image: vk::Image,
+        layers: u32,
+        old: vk::ImageLayout,
+        new: vk::ImageLayout,
+        src: (vk::PipelineStageFlags2, vk::AccessFlags2),
+        dst: (vk::PipelineStageFlags2, vk::AccessFlags2),
+    ) {
+        let range = vk::ImageSubresourceRange {
+            aspect_mask: vk::ImageAspectFlags::DEPTH,
+            base_mip_level: 0,
+            level_count: 1,
+            base_array_layer: 0,
+            layer_count: layers,
+        };
+        let b = [vk::ImageMemoryBarrier2::default()
+            .src_stage_mask(src.0)
+            .src_access_mask(src.1)
+            .dst_stage_mask(dst.0)
+            .dst_access_mask(dst.1)
+            .old_layout(old)
+            .new_layout(new)
+            .image(image)
+            .subresource_range(range)];
         // SAFETY: recording into this frame's command buffer; the image lives past this frame.
-        unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+        unsafe {
+            self.dev().cmd_pipeline_barrier2(
+                self.cb,
+                &vk::DependencyInfo::default().image_memory_barriers(&b),
+            )
+        };
     }
 
     /// The opaque pass of a spatial view's world layer (C9.2 OPAQUE): every opaque draw of the
@@ -1552,13 +2189,22 @@ impl<'a> FrameEncoder<'a> {
     /// into the layer's colour and depth over `extent` (its sub-rectangle at scale `s`). The view
     /// block is at `view_off` in staging. Afterwards both images are readable by the output pass.
     #[allow(clippy::too_many_arguments, reason = "the parts of one world pass")]
-    pub fn world_pass(&mut self, wb: &mut super::world::WorldBuffers, layer: &mut super::world::WorldLayerGpu, view_off: u32, cmds_off: u32, count: u32, extent: [u32; 2]) -> GpuResult<()> {
+    pub fn world_pass(
+        &mut self,
+        wb: &mut super::world::WorldBuffers,
+        layer: &mut super::world::WorldLayerGpu,
+        view_off: u32,
+        cmds_off: u32,
+        count: u32,
+        extent: [u32; 2],
+    ) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
         if self.pipelines.world.is_none() {
-            // The late Prep step has not made them yet (DR-24); nothing is recorded.
-            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+            return Err(GpuError::Missing(
+                "the world pipelines (still being made)".into(),
+            ));
         }
         self.ensure_begun()?;
         use vk::AccessFlags2 as A;
@@ -1571,41 +2217,117 @@ impl<'a> FrameEncoder<'a> {
                 .dst_stage_mask(S::VERTEX_SHADER | S::FRAGMENT_SHADER | S::INDEX_INPUT)
                 .dst_access_mask(A::SHADER_STORAGE_READ | A::INDEX_READ)];
             // SAFETY: recording into this frame's command buffer.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.world_copies_pending = false;
         }
         let layers = lince_world::gpu::MAX_SHADOWS as u32;
         if !wb.shadows_ready {
-            // No shadow map has been drawn: everything is lit (reversed Z, depth 0 is far).
-            self.depth_barrier(wb.shadow_image, layers, L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, (S::NONE, A::NONE), (S::CLEAR, A::TRANSFER_WRITE));
-            let range = [vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::DEPTH, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: layers }];
+            self.depth_barrier(
+                wb.shadow_image,
+                layers,
+                L::UNDEFINED,
+                L::TRANSFER_DST_OPTIMAL,
+                (S::NONE, A::NONE),
+                (S::CLEAR, A::TRANSFER_WRITE),
+            );
+            let range = [vk::ImageSubresourceRange {
+                aspect_mask: vk::ImageAspectFlags::DEPTH,
+                base_mip_level: 0,
+                level_count: 1,
+                base_array_layer: 0,
+                layer_count: layers,
+            }];
             // SAFETY: the image is in TRANSFER_DST_OPTIMAL (barrier above) and has TRANSFER_DST usage.
-            unsafe { self.dev().cmd_clear_depth_stencil_image(self.cb, wb.shadow_image, L::TRANSFER_DST_OPTIMAL, &vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 }, &range) };
-            self.depth_barrier(wb.shadow_image, layers, L::TRANSFER_DST_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::CLEAR, A::TRANSFER_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+            unsafe {
+                self.dev().cmd_clear_depth_stencil_image(
+                    self.cb,
+                    wb.shadow_image,
+                    L::TRANSFER_DST_OPTIMAL,
+                    &vk::ClearDepthStencilValue {
+                        depth: 0.0,
+                        stencil: 0,
+                    },
+                    &range,
+                )
+            };
+            self.depth_barrier(
+                wb.shadow_image,
+                layers,
+                L::TRANSFER_DST_OPTIMAL,
+                L::SHADER_READ_ONLY_OPTIMAL,
+                (S::CLEAR, A::TRANSFER_WRITE),
+                (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+            );
             wb.shadows_ready = true;
         }
-        // The pass redraws the layer: its old contents are discarded.
-        self.barrier_image(layer.colour_image(), L::UNDEFINED, L::COLOR_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE));
-        self.depth_barrier(layer.depth_image(), 1, L::UNDEFINED, L::DEPTH_ATTACHMENT_OPTIMAL, (S::FRAGMENT_SHADER, A::NONE), (S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ));
+        self.barrier_image(
+            layer.colour_image(),
+            L::UNDEFINED,
+            L::COLOR_ATTACHMENT_OPTIMAL,
+            (S::FRAGMENT_SHADER, A::NONE),
+            (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE),
+        );
+        self.depth_barrier(
+            layer.depth_image(),
+            1,
+            L::UNDEFINED,
+            L::DEPTH_ATTACHMENT_OPTIMAL,
+            (S::FRAGMENT_SHADER, A::NONE),
+            (
+                S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS,
+                A::DEPTH_STENCIL_ATTACHMENT_WRITE | A::DEPTH_STENCIL_ATTACHMENT_READ,
+            ),
+        );
         let sky = super::world::SKY;
         let colour = [vk::RenderingAttachmentInfo::default()
             .image_view(layer.colour_attach())
             .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
-            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: sky } })
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue { float32: sky },
+            })
             .store_op(vk::AttachmentStoreOp::STORE)];
         let depth = vk::RenderingAttachmentInfo::default()
             .image_view(layer.depth_attach())
             .image_layout(L::DEPTH_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
-            .clear_value(vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 0.0, stencil: 0 } })
+            .clear_value(vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 0.0,
+                    stencil: 0,
+                },
+            })
             .store_op(vk::AttachmentStoreOp::STORE);
-        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: extent[0].max(1), height: extent[1].max(1) } };
-        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&colour).depth_attachment(&depth);
-        let Some(world) = self.pipelines.world.as_ref() else {
-            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+        let area = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: vk::Extent2D {
+                width: extent[0].max(1),
+                height: extent[1].max(1),
+            },
         };
-        let vp = [vk::Viewport { x: 0.0, y: 0.0, width: area.extent.width as f32, height: area.extent.height as f32, min_depth: 0.0, max_depth: 1.0 }];
+        let info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(&colour)
+            .depth_attachment(&depth);
+        let Some(world) = self.pipelines.world.as_ref() else {
+            return Err(GpuError::Missing(
+                "the world pipelines (still being made)".into(),
+            ));
+        };
+        let vp = [vk::Viewport {
+            x: 0.0,
+            y: 0.0,
+            width: area.extent.width as f32,
+            height: area.extent.height as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        }];
         let stride = size_of::<lince_world::gpu::DrawIndexed>() as u32;
         // SAFETY: the views belong to live images in the layouts named (barriers above); the
         // pipelines were made for these formats; the set names live buffers and images; the
@@ -1616,20 +2338,48 @@ impl<'a> FrameEncoder<'a> {
             dev.cmd_set_viewport(self.cb, 0, &vp);
             dev.cmd_set_scissor(self.cb, 0, &[area]);
             dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.opaque);
-            dev.cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, world.layout, 0, &[wb.set], &[view_off]);
+            dev.cmd_bind_descriptor_sets(
+                self.cb,
+                vk::PipelineBindPoint::GRAPHICS,
+                world.layout,
+                0,
+                &[wb.set],
+                &[view_off],
+            );
             dev.cmd_bind_index_buffer(self.cb, wb.indices.handle, 0, vk::IndexType::UINT32);
             let mut done = 0;
             while done < count {
-                let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
-                dev.cmd_draw_indexed_indirect(self.cb, self.pool.staging.buffer.handle, cmds_off as u64 + done as u64 * stride as u64, n, stride);
+                let n = (count - done)
+                    .min(self.pool.max_draw_count)
+                    .min(MULTI_DRAW_RUN);
+                dev.cmd_draw_indexed_indirect(
+                    self.cb,
+                    self.pool.staging.buffer.handle,
+                    cmds_off as u64 + done as u64 * stride as u64,
+                    n,
+                    stride,
+                );
                 done += n;
             }
             dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
             dev.cmd_draw(self.cb, 6, 1, 0, 0);
             dev.cmd_end_rendering(self.cb);
         }
-        self.barrier_image(layer.colour_image(), L::COLOR_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
-        self.depth_barrier(layer.depth_image(), 1, L::DEPTH_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.barrier_image(
+            layer.colour_image(),
+            L::COLOR_ATTACHMENT_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
+        self.depth_barrier(
+            layer.depth_image(),
+            1,
+            L::DEPTH_ATTACHMENT_OPTIMAL,
+            L::SHADER_READ_ONLY_OPTIMAL,
+            (S::LATE_FRAGMENT_TESTS, A::DEPTH_STENCIL_ATTACHMENT_WRITE),
+            (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ),
+        );
         layer.ready = true;
         self.bound = vk::Pipeline::null();
         Ok(())
@@ -1644,25 +2394,45 @@ impl<'a> FrameEncoder<'a> {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
         if self.pipelines.world.is_none() {
-            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+            return Err(GpuError::Missing(
+                "the world pipelines (still being made)".into(),
+            ));
         }
         self.ensure_begun()?;
         let Some(pipelines) = self.pipelines.world.as_ref() else {
-            return Err(GpuError::Missing("the world pipelines (still being made)".into()));
+            return Err(GpuError::Missing(
+                "the world pipelines (still being made)".into(),
+            ));
         };
         if self.world_copies_pending || self.copies_pending {
             let b = [vk::MemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::COPY)
                 .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
-                .dst_stage_mask(vk::PipelineStageFlags2::VERTEX_SHADER | vk::PipelineStageFlags2::FRAGMENT_SHADER | vk::PipelineStageFlags2::INDEX_INPUT)
-                .dst_access_mask(vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ)];
+                .dst_stage_mask(
+                    vk::PipelineStageFlags2::VERTEX_SHADER
+                        | vk::PipelineStageFlags2::FRAGMENT_SHADER
+                        | vk::PipelineStageFlags2::INDEX_INPUT,
+                )
+                .dst_access_mask(
+                    vk::AccessFlags2::SHADER_STORAGE_READ | vk::AccessFlags2::INDEX_READ,
+                )];
             // SAFETY: recording into this frame's command buffer, outside any pass.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().memory_barriers(&b),
+                )
+            };
             self.world_copies_pending = false;
         }
-        // The world passes bind their own pipelines.
         self.bound = vk::Pipeline::null();
-        Ok(WorldRecorder { dev: &self.pool.shared.device, cb: self.cb, staging: self.pool.staging.buffer.handle, max_draws: self.pool.max_draw_count.min(MULTI_DRAW_RUN), pipelines })
+        Ok(WorldRecorder {
+            dev: &self.pool.shared.device,
+            cb: self.cb,
+            staging: self.pool.staging.buffer.handle,
+            max_draws: self.pool.max_draw_count.min(MULTI_DRAW_RUN),
+            pipelines,
+        })
     }
 
     /// WorldBlit or OverBlit (C9.2): texture `tex` over the view's device rectangle `viewport`,
@@ -1673,14 +2443,30 @@ impl<'a> FrameEncoder<'a> {
             return;
         };
         if fmt.blit == vk::Pipeline::null() {
-            return; // not made yet (DR-24)
+            return;
         }
         self.bind(fmt.blit);
-        let params = BlitParams { tex, viewport: [viewport.x0 as f32, viewport.y0 as f32, viewport.width() as f32, viewport.height() as f32], uv_max, ..Default::default() };
+        let params = BlitParams {
+            tex,
+            viewport: [
+                viewport.x0 as f32,
+                viewport.y0 as f32,
+                viewport.width() as f32,
+                viewport.height() as f32,
+            ],
+            uv_max,
+            ..Default::default()
+        };
         // SAFETY: recording inside the pass with the blit pipeline bound; the push-constant range
         // (64 bytes, fragment) covers `BlitParams`.
         unsafe {
-            self.dev().cmd_push_constants(self.cb, self.pipelines.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&params));
+            self.dev().cmd_push_constants(
+                self.cb,
+                self.pipelines.layout,
+                vk::ShaderStageFlags::FRAGMENT,
+                0,
+                bytemuck::bytes_of(&params),
+            );
             self.dev().cmd_draw(self.cb, 3, 1, 0, 0);
         }
     }
@@ -1697,9 +2483,19 @@ impl<'a> FrameEncoder<'a> {
         let stride = size_of::<DrawCmd>() as u32;
         let mut done = 0;
         while done < count {
-            let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
+            let n = (count - done)
+                .min(self.pool.max_draw_count)
+                .min(MULTI_DRAW_RUN);
             // SAFETY: as `draw_prims`, with the spatial pipeline bound.
-            unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n, stride) };
+            unsafe {
+                self.dev().cmd_draw_indirect(
+                    self.cb,
+                    self.pool.staging.buffer.handle,
+                    offset as u64 + done as u64 * stride as u64,
+                    n,
+                    stride,
+                )
+            };
             done += n;
         }
     }
@@ -1710,12 +2506,26 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_none() {
             return;
         }
-        let vp = [vk::Viewport { x: viewport.x0 as f32, y: viewport.y0 as f32, width: viewport.width() as f32, height: viewport.height() as f32, min_depth: 0.0, max_depth: 1.0 }];
+        let vp = [vk::Viewport {
+            x: viewport.x0 as f32,
+            y: viewport.y0 as f32,
+            width: viewport.width() as f32,
+            height: viewport.height() as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        }];
         // SAFETY: recording inside the pass; the set is alive for the frame; the dynamic offset
         // addresses a `ViewGpu` this frame wrote into the staging buffer.
         unsafe {
             self.dev().cmd_set_viewport(self.cb, 0, &vp);
-            self.dev().cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, self.pipelines.layout, 0, &[self.set], &[view_offset]);
+            self.dev().cmd_bind_descriptor_sets(
+                self.cb,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.pipelines.layout,
+                0,
+                &[self.set],
+                &[view_offset],
+            );
         }
     }
 
@@ -1727,17 +2537,37 @@ impl<'a> FrameEncoder<'a> {
     /// that view.
     pub(crate) fn set_view_scaled(&mut self, view_offset: u32, viewport: [f32; 4]) -> bool {
         let [x, y, w, h] = viewport;
-        let fits = viewport.iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 && w <= 4096.0 && h <= 4096.0 && x.abs() <= 4095.0 && y.abs() <= 4095.0;
+        let fits = viewport.iter().all(|v| v.is_finite())
+            && w > 0.0
+            && h > 0.0
+            && w <= 4096.0
+            && h <= 4096.0
+            && x.abs() <= 4095.0
+            && y.abs() <= 4095.0;
         if self.in_pass.is_none() || !fits {
             return false;
         }
-        let vp = [vk::Viewport { x, y, width: w, height: h, min_depth: 0.0, max_depth: 1.0 }];
+        let vp = [vk::Viewport {
+            x,
+            y,
+            width: w,
+            height: h,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        }];
         // SAFETY: recording inside the pass; the viewport is inside the limits every Vulkan device
         // has (checked above); the set is alive for the frame; the dynamic offset addresses a
         // `ViewGpu` this frame wrote into the staging buffer.
         unsafe {
             self.dev().cmd_set_viewport(self.cb, 0, &vp);
-            self.dev().cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, self.pipelines.layout, 0, &[self.set], &[view_offset]);
+            self.dev().cmd_bind_descriptor_sets(
+                self.cb,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.pipelines.layout,
+                0,
+                &[self.set],
+                &[view_offset],
+            );
         }
         true
     }
@@ -1747,10 +2577,21 @@ impl<'a> FrameEncoder<'a> {
         if self.in_pass.is_none() {
             return;
         }
-        // Profiling only (`LINCE_STAGE_PROBE_VERTEX=1`): a one-pixel scissor leaves the vertex work
-        // and removes nearly every fragment, so a frame's GPU time is its vertex stage's.
-        let (w, h) = if probe_vertex() { (1, 1) } else { (rect.width() as u32, rect.height() as u32) };
-        let sc = [vk::Rect2D { offset: vk::Offset2D { x: rect.x0.max(0), y: rect.y0.max(0) }, extent: vk::Extent2D { width: w, height: h } }];
+        let (w, h) = if probe_vertex() {
+            (1, 1)
+        } else {
+            (rect.width() as u32, rect.height() as u32)
+        };
+        let sc = [vk::Rect2D {
+            offset: vk::Offset2D {
+                x: rect.x0.max(0),
+                y: rect.y0.max(0),
+            },
+            extent: vk::Extent2D {
+                width: w,
+                height: h,
+            },
+        }];
         // SAFETY: recording inside the pass.
         unsafe { self.dev().cmd_set_scissor(self.cb, 0, &sc) };
     }
@@ -1758,7 +2599,10 @@ impl<'a> FrameEncoder<'a> {
     fn bind(&mut self, pipeline: vk::Pipeline) {
         if self.bound != pipeline {
             // SAFETY: recording inside the pass; the pipeline was created for this format.
-            unsafe { self.dev().cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, pipeline) };
+            unsafe {
+                self.dev()
+                    .cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, pipeline)
+            };
             self.bound = pipeline;
         }
     }
@@ -1772,7 +2616,13 @@ impl<'a> FrameEncoder<'a> {
         // SAFETY: recording inside the pass with the grid pipeline bound; the push-constant
         // range matches the pipeline layout.
         unsafe {
-            self.dev().cmd_push_constants(self.cb, self.pipelines.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(params));
+            self.dev().cmd_push_constants(
+                self.cb,
+                self.pipelines.layout,
+                vk::ShaderStageFlags::FRAGMENT,
+                0,
+                bytemuck::bytes_of(params),
+            );
             self.dev().cmd_draw(self.cb, 3, 1, 0, 0);
         }
     }
@@ -1796,10 +2646,20 @@ impl<'a> FrameEncoder<'a> {
             self.bind(pipeline);
             let mut done = start;
             while done < end {
-                let n = (end - done).min(self.pool.max_draw_count as usize).min(MULTI_DRAW_RUN as usize);
+                let n = (end - done)
+                    .min(self.pool.max_draw_count as usize)
+                    .min(MULTI_DRAW_RUN as usize);
                 // SAFETY: recording inside the pass with an ubershader bound and the scene set bound
                 // by `set_view`; the commands lie in this frame's staging range.
-                unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n as u32, stride) };
+                unsafe {
+                    self.dev().cmd_draw_indirect(
+                        self.cb,
+                        self.pool.staging.buffer.handle,
+                        offset as u64 + done as u64 * stride as u64,
+                        n as u32,
+                        stride,
+                    )
+                };
                 done += n;
             }
             start = end;
@@ -1819,10 +2679,20 @@ impl<'a> FrameEncoder<'a> {
         let stride = size_of::<DrawCmd>() as u32;
         let mut done = 0;
         while done < count {
-            let n = (count - done).min(self.pool.max_draw_count).min(MULTI_DRAW_RUN);
+            let n = (count - done)
+                .min(self.pool.max_draw_count)
+                .min(MULTI_DRAW_RUN);
             // SAFETY: recording inside the pass with the ubershader bound and the scene set
             // bound by `set_view`; the commands lie in this frame's staging range.
-            unsafe { self.dev().cmd_draw_indirect(self.cb, self.pool.staging.buffer.handle, offset as u64 + done as u64 * stride as u64, n, stride) };
+            unsafe {
+                self.dev().cmd_draw_indirect(
+                    self.cb,
+                    self.pool.staging.buffer.handle,
+                    offset as u64 + done as u64 * stride as u64,
+                    n,
+                    stride,
+                )
+            };
             done += n;
         }
     }
@@ -1836,7 +2706,10 @@ impl<'a> FrameEncoder<'a> {
         unsafe { self.dev().cmd_end_rendering(self.cb) };
         if pass.query {
             // SAFETY: the query was begun with the pass, outside the rendering instance.
-            unsafe { self.dev().cmd_end_query(self.cb, self.pool.stats, self.query_block) };
+            unsafe {
+                self.dev()
+                    .cmd_end_query(self.cb, self.pool.stats, self.query_block)
+            };
         }
         if pass.foreign {
             use vk::AccessFlags2 as A;
@@ -1855,11 +2728,22 @@ impl<'a> FrameEncoder<'a> {
                 .subresource_range(COLOR_RANGE)];
             // SAFETY: recording into this frame's command buffer; the image was acquired by
             // `begin_pass` in this frame.
-            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+            unsafe {
+                self.dev().cmd_pipeline_barrier2(
+                    self.cb,
+                    &vk::DependencyInfo::default().image_memory_barriers(&b),
+                )
+            };
         } else if pass.rest_layout != vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL {
             use vk::AccessFlags2 as A;
             use vk::PipelineStageFlags2 as S;
-            self.barrier_image(pass.image, vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL, pass.rest_layout, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::NONE, A::NONE));
+            self.barrier_image(
+                pass.image,
+                vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+                pass.rest_layout,
+                (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE),
+                (S::NONE, A::NONE),
+            );
         }
     }
 
@@ -1871,13 +2755,17 @@ impl<'a> FrameEncoder<'a> {
     /// Returns whether the fast path took the frame: then nothing more may be recorded, and
     /// [`FrameEncoder::submit`] submits it. `Ok(false)`: record the frame as usual.
     pub(crate) fn fast(&mut self, f: &FastFrame<'_>) -> GpuResult<bool> {
-        if self.begun || self.sealed || f.cmds.is_empty() || f.cmds.len() > MAX_FAST_CMDS || f.textures.len() > MAX_FAST_TEXTURES {
+        if self.begun
+            || self.sealed
+            || f.cmds.is_empty()
+            || f.cmds.len() > MAX_FAST_CMDS
+            || f.textures.len() > MAX_FAST_TEXTURES
+        {
             return Ok(false);
         }
         let Some(fmt) = self.pipelines.for_format(f.target.format) else {
             return Ok(false);
         };
-        // The draws as `draw_prims_classed` records them: runs of one pipeline.
         let mut runs = [(vk::Pipeline::null(), 0u8); MAX_FAST_RUNS];
         let mut run_count = 0usize;
         for c in f.cmds {
@@ -1891,10 +2779,12 @@ impl<'a> FrameEncoder<'a> {
                 return Ok(false);
             }
         }
-        // Only buffers taken before: their acquisition starts from the layout their release left.
         let mut textures = [0u32; MAX_FAST_TEXTURES];
         for (slot, &t) in textures.iter_mut().zip(f.textures) {
-            if !matches!(self.bindings.textures.image(t), Some((_, super::textures::TexKind::Foreign, true))) {
+            if !matches!(
+                self.bindings.textures.image(t),
+                Some((_, super::textures::TexKind::Foreign, true))
+            ) {
                 return Ok(false);
             }
             *slot = t;
@@ -1912,33 +2802,44 @@ impl<'a> FrameEncoder<'a> {
             scissor: f.scissor,
             viewport: f.viewport,
             set_generation: self.bindings.generation(),
-            targets_gone: self.pool.shared.targets_gone.load(std::sync::atomic::Ordering::Relaxed),
+            targets_gone: self
+                .pool
+                .shared
+                .targets_gone
+                .load(std::sync::atomic::Ordering::Relaxed),
             runs,
             run_count: run_count as u8,
         };
         let pool = &mut *self.pool;
         let (entry, replay) = match pool.fast.iter().position(|e| e.key == Some(key)) {
             Some(e) if pool.fast[e].pending.is_none() => (e, true),
-            // Still in flight: this frame records as usual.
             Some(_) => return Ok(false),
-            None => match pool.fast.iter().enumerate().filter(|(_, e)| e.pending.is_none()).min_by_key(|(_, e)| e.used) {
+            None => match pool
+                .fast
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.pending.is_none())
+                .min_by_key(|(_, e)| e.used)
+            {
                 Some((e, _)) => (e, false),
                 None => return Ok(false),
             },
         };
-        // This frame's view block and commands, at the entry's fixed offsets: what its recorded
-        // `set_view` and draws read. The entry is not pending, so nothing reads them now.
         let base = entry * FAST_ENTRY_BYTES;
-        let (view_off, bytes) = pool.staging.fixed(base as u32, size_of::<crate::scene::types::ViewGpu>() as u32)?;
+        let (view_off, bytes) = pool.staging.fixed(
+            base as u32,
+            size_of::<crate::scene::types::ViewGpu>() as u32,
+        )?;
         bytes.copy_from_slice(bytemuck::bytes_of(f.view));
         let cmd_bytes: &[u8] = bytemuck::cast_slice(f.cmds);
-        let (cmds_off, bytes) = pool.staging.fixed((base + FAST_CMDS_AT) as u32, cmd_bytes.len() as u32)?;
+        let (cmds_off, bytes) = pool
+            .staging
+            .fixed((base + FAST_CMDS_AT) as u32, cmd_bytes.len() as u32)?;
         bytes.copy_from_slice(cmd_bytes);
         self.cb = pool.fast[entry].cb;
         self.query_block = (FRAME_SLOTS + entry) as u32;
         self.fast = Some(FastUse { entry, replay });
         if !replay {
-            // Recorded as `record` would record this frame; whole only once submitted.
             pool.fast[entry].key = None;
             self.acquire_foreign(f.textures)?;
             self.begin_pass(f.target, f.load)?;
@@ -1957,7 +2858,6 @@ impl<'a> FrameEncoder<'a> {
     pub fn submit(mut self, info: SubmitInfo) -> GpuResult<Submitted> {
         let replay = self.fast.is_some_and(|f| f.replay);
         if !replay {
-            // A frame that recorded nothing still writes its timestamps.
             if self.fast.is_none() {
                 self.ensure_begun()?;
             }
@@ -1966,7 +2866,12 @@ impl<'a> FrameEncoder<'a> {
             let dev = &self.pool.shared.device;
             // SAFETY: recording into this frame's command buffer, then ending it.
             unsafe {
-                dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, first_query + 2);
+                dev.cmd_write_timestamp2(
+                    self.cb,
+                    vk::PipelineStageFlags2::ALL_COMMANDS,
+                    self.pool.queries,
+                    first_query + 2,
+                );
                 dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
             }
             self.ended = true;
@@ -1974,40 +2879,55 @@ impl<'a> FrameEncoder<'a> {
         let dev = &self.pool.shared.device;
         let slot = &self.pool.slots[self.slot];
         let (fence, semaphore) = (slot.fence, slot.semaphore);
-        // How the frame's completion reaches the Stage (DR-60): every submission signals the
-        // frames' timeline at its serial, and the timeline's eventfd is armed for that point
-        // unless the frame's host takes a sync file (exported from the slot's fence) or there is
-        // no timeline.
         let timeline = self.pool.watch.as_ref().map(|w| w.timeline());
         let by_eventfd = timeline.is_some() && !info.sync_file;
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
         let mut signals = [vk::SemaphoreSubmitInfo::default(); 2];
         let mut signal_count = 0;
         if info.signal_present {
-            signals[signal_count] = vk::SemaphoreSubmitInfo::default().semaphore(semaphore).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
+            signals[signal_count] = vk::SemaphoreSubmitInfo::default()
+                .semaphore(semaphore)
+                .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
             signal_count += 1;
         }
         if let Some(t) = timeline {
-            signals[signal_count] = vk::SemaphoreSubmitInfo::default().semaphore(t).value(self.serial).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
+            signals[signal_count] = vk::SemaphoreSubmitInfo::default()
+                .semaphore(t)
+                .value(self.serial)
+                .stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
             signal_count += 1;
         }
-        let waits = [vk::SemaphoreSubmitInfo::default().semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0)).stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
-        let mut submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs).signal_semaphore_infos(&signals[..signal_count]);
+        let waits = [vk::SemaphoreSubmitInfo::default()
+            .semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0))
+            .stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
+        let mut submit = vk::SubmitInfo2::default()
+            .command_buffer_infos(&cbs)
+            .signal_semaphore_infos(&signals[..signal_count]);
         if info.wait_acquire.is_some() {
             submit = submit.wait_semaphore_infos(&waits);
         }
-        // The clock the GPU will start this frame at, when a measurement records it (DR-53).
         let req_mhz = self.pool.freq.as_ref().map_or(0, |f| f.requested());
         {
-            let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
+            let queue = self
+                .pool
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             // SAFETY: the queue lock is held; the command buffer is complete; the fence, when one is
             // given, is unsignalled and unused (its slot was free, its last use reset); the binary
             // semaphores are unsignalled (present consumed the previous signal) or signalled by
             // the acquire; the timeline's value is this frame's serial, above every serial
             // submitted before (serials increase, `begin`).
-            unsafe { dev.queue_submit2(*queue, &[submit], if by_eventfd { vk::Fence::null() } else { fence }) }.ctx("vkQueueSubmit2")?;
+            unsafe {
+                dev.queue_submit2(
+                    *queue,
+                    &[submit],
+                    if by_eventfd { vk::Fence::null() } else { fence },
+                )
+            }
+            .ctx("vkQueueSubmit2")?;
         }
-        // From here the frame is in flight whatever happens next.
         self.submitted = true;
         let staging_bytes = self.pool.staging.frame_bytes();
         self.pool.staging.commit_frame(self.serial);
@@ -2027,7 +2947,6 @@ impl<'a> FrameEncoder<'a> {
             if f.replay {
                 self.pool.fast_replays += 1;
             } else {
-                // Recorded whole and submitted: equal frames replay it.
                 e.key = self.fast_key;
                 self.pool.fast_records += 1;
             }
@@ -2042,29 +2961,28 @@ impl<'a> FrameEncoder<'a> {
                 if w.arm(self.serial) {
                     FrameFence::Timeline
                 } else {
-                    // The eventfd could not be armed: wait for the frame here, once, so the caller
-                    // can treat it as complete. Not expected once the probe has passed.
                     w.wait(self.serial);
                     FrameFence::Done
                 }
             }
             _ => {
-                let get = vk::FenceGetFdInfoKHR::default().fence(fence).handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+                let get = vk::FenceGetFdInfoKHR::default()
+                    .fence(fence)
+                    .handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
                 // SAFETY: the fence has a pending signal operation from the submit above, which is
                 // what SYNC_FD export requires. Export copies the payload and resets the fence.
                 match unsafe { self.pool.shared.fence_fd.get_fence_fd(&get) } {
                     // SAFETY: the driver returned a new file descriptor that this process now owns.
                     Ok(fd) if fd >= 0 => FrameFence::SyncFile(unsafe { OwnedFd::from_raw_fd(fd) }),
-                    // -1: the work had already completed.
                     Ok(_) => FrameFence::Done,
                     Err(_) => {
-                        // The frame is in flight but its completion cannot be observed through a
-                        // file descriptor. Wait for it here, once, so the caller can treat it as
-                        // complete; not expected on a driver that advertised SYNC_FD export. Not
-                        // exported, the fence stays signalled: `complete` resets it.
                         // SAFETY: the fence belongs to this device and has a pending signal.
                         unsafe {
-                            let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+                            let _ =
+                                self.pool
+                                    .shared
+                                    .device
+                                    .wait_for_fences(&[fence], true, u64::MAX);
                         }
                         self.pool.slots[self.slot].reset_due = true;
                         FrameFence::Done
@@ -2072,24 +2990,30 @@ impl<'a> FrameEncoder<'a> {
                 }
             }
         };
-        Ok(Submitted { serial: self.serial, slot: self.slot, fence, present_wait: info.signal_present.then_some(PresentWait(semaphore)), staging_bytes })
+        Ok(Submitted {
+            serial: self.serial,
+            slot: self.slot,
+            fence,
+            present_wait: info.signal_present.then_some(PresentWait(semaphore)),
+            staging_bytes,
+        })
     }
 }
 
 impl Drop for FrameEncoder<'_> {
     fn drop(&mut self) {
         if !self.submitted {
-            // Abandoned frame: nothing was submitted, so the staging bytes are free again and
-            // the slot was never marked busy. A command buffer it began is ended, so its next
-            // `begin` may reset it; a fast entry it recorded holds nothing whole (its key was
-            // never set), and one it replayed is unchanged.
             if let Some(pass) = self.in_pass.take() {
                 // SAFETY: a pass is open on this command buffer; closing it (and its query, when
                 // it has one) keeps the buffer in a valid recording state.
                 unsafe {
                     self.pool.shared.device.cmd_end_rendering(self.cb);
                     if pass.query {
-                        self.pool.shared.device.cmd_end_query(self.cb, self.pool.stats, self.query_block);
+                        self.pool.shared.device.cmd_end_query(
+                            self.cb,
+                            self.pool.stats,
+                            self.query_block,
+                        );
                     }
                 }
             }
@@ -2130,7 +3054,14 @@ mod tests {
         let mut pool = FramePool::new(&gpu).expect("frames");
         let watched = pool.watch.is_some();
         println!("frames' timeline: {watched}");
-        let out = Buffer::with_owner(&gpu, 64 << 10, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, Owner::Other).expect("buffer");
+        let out = Buffer::with_owner(
+            &gpu,
+            64 << 10,
+            vk::BufferUsageFlags::TRANSFER_DST,
+            MemoryKind::HostRead,
+            Owner::Other,
+        )
+        .expect("buffer");
         let dev = gpu.shared.device.clone();
         fn begin(pool: &mut FramePool, serial: u64) -> GpuResult<SliceEncoder<'_>> {
             pool.begin_slice(serial)
@@ -2138,11 +3069,13 @@ mod tests {
         let wait = |pool: &mut FramePool, serial: u64| {
             let t0 = std::time::Instant::now();
             while watched && pool.timeline_reached() < serial {
-                assert!(t0.elapsed() < std::time::Duration::from_secs(10), "slice {serial} completes");
+                assert!(
+                    t0.elapsed() < std::time::Duration::from_secs(10),
+                    "slice {serial} completes"
+                );
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
         };
-        // A slice fills the buffer.
         let enc = begin(&mut pool, 1).expect("slice");
         // SAFETY: recording into the slice's begun command buffer; the buffer is live and
         // TRANSFER_DST, the range whole and a multiple of four.
@@ -2159,9 +3092,7 @@ mod tests {
         let mut back = [0u8; 16];
         out.read_into(0, &mut back).expect("read back");
         assert_eq!(back, [0x5A; 16], "the slice's work done");
-        // Not above the last serial: refused.
         assert!(begin(&mut pool, 1).is_err());
-        // Abandoned: nothing submitted, its slot free for the next.
         drop(begin(&mut pool, 2).expect("slice"));
         assert_eq!((pool.in_flight(), pool.last_submitted()), (0, 1));
         let mut enc = begin(&mut pool, 2).expect("slice");
@@ -2170,10 +3101,14 @@ mod tests {
         wait(&mut pool, 2);
         assert!(pool.slice_done(t).is_some());
         assert_eq!(pool.staging_in_use(), 0, "its staging given back");
-        // Every slot taken (slices never answered): the next is refused, nothing changes.
         let mut held = Vec::new();
         for serial in 3..3 + FRAME_SLOTS as u64 {
-            held.push(begin(&mut pool, serial).expect("slice").submit().expect("submit"));
+            held.push(
+                begin(&mut pool, serial)
+                    .expect("slice")
+                    .submit()
+                    .expect("submit"),
+            );
         }
         assert!(matches!(begin(&mut pool, 100), Err(GpuError::Exhausted(_))));
         wait(&mut pool, 2 + FRAME_SLOTS as u64);

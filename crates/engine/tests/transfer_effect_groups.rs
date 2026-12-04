@@ -1,6 +1,4 @@
 // non-lean-yet
-// Scope: mod support, fn ready, fn policy, fn effect.
-// BeautifulRust: No site flagged by this pass. Check contracts and feature coverage.
 
 #![cfg(test)]
 
@@ -413,7 +411,10 @@ fn stale_secondary_record_or_failed_effect_rolls_back_the_whole_group() {
             .act(settle(&review, "hidden"), Some(beto.uid.clone()))
             .await
             .unwrap_err();
-        assert!(matches!(&denied, engine::EngineError::Forbidden(_)), "{denied}");
+        assert!(
+            matches!(&denied, engine::EngineError::Forbidden(_)),
+            "{denied}"
+        );
         let denied = denied.to_string();
         assert!(!denied.contains(&transport));
         let projection = protein::execute_for_with_signer(

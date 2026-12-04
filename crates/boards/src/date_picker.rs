@@ -17,20 +17,35 @@
 //! exist yet (Records' creation form): it opens on the day the host gives, gives the day clicked
 //! back to the host and closes; nothing is written.
 
-use crate::date::{civil_from_days, days_from_civil, days_in_month, iso, month_index, month_of_index, weekday};
 use crate::calendar;
+use crate::date::{
+    civil_from_days, days_from_civil, days_in_month, iso, month_index, month_of_index, weekday,
+};
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{layer, PopupSide};
+use lince_content::vocab::{PopupSide, layer};
 use lince_content::world::World;
 use lince_controls::popup::{self, PopupDef};
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+pub const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 pub const END_BEFORE_START: &str = "End is before start";
 pub const START_AFTER_END: &str = "Start is after end";
@@ -64,7 +79,9 @@ fn held(w: &mut World, record: RecordId, f: Option<FieldId>) -> Held {
         Some(Value::Date(d)) => Held::Day(d),
         Some(Value::None) | None => Held::Empty,
         Some(Value::Text(t)) if t.is_empty() => Held::Empty,
-        Some(Value::Text(t)) => crate::date::parse_iso(t.get(..10).unwrap_or("")).map_or(Held::Invalid, Held::Day),
+        Some(Value::Text(t)) => {
+            crate::date::parse_iso(t.get(..10).unwrap_or("")).map_or(Held::Invalid, Held::Day)
+        }
         Some(_) => Held::Invalid,
     }
 }
@@ -76,8 +93,15 @@ pub type Chosen = Rc<dyn Fn(&mut World, i32)>;
 
 /// What a picker edits: a Record's date fields, or a day its host keeps.
 enum Target {
-    Record { record: RecordId, start: Option<FieldId>, due: Option<FieldId> },
-    Host { current: Current, chosen: Chosen },
+    Record {
+        record: RecordId,
+        start: Option<FieldId>,
+        due: Option<FieldId>,
+    },
+    Host {
+        current: Current,
+        chosen: Chosen,
+    },
 }
 
 /// One picker's state, made when it opens.
@@ -98,7 +122,11 @@ impl Picker {
     /// What field `end` holds (a host keeps one day, shown as the start).
     fn held(&self, w: &mut World, end: DateEnd) -> Held {
         match &self.target {
-            Target::Record { record, start, due } => held(w, *record, if end == DateEnd::Start { *start } else { *due }),
+            Target::Record { record, start, due } => held(
+                w,
+                *record,
+                if end == DateEnd::Start { *start } else { *due },
+            ),
             Target::Host { current, .. } => match (end, current(w)) {
                 (DateEnd::Start, Some(d)) => Held::Day(d),
                 _ => Held::Empty,
@@ -114,7 +142,12 @@ pub fn date_button(w: &mut World, parent: NodeIdx, record: RecordId, which: Date
         DateEnd::Due => "Choose due date",
     };
     let b = calendar::named_button(w, parent, |_| "▦".into(), name, move |_| {});
-    w.on_click(b, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, node| open(w, node, record, which))));
+    w.on_click(
+        b,
+        lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, node| {
+            open(w, node, record, which)
+        })),
+    );
     b
 }
 
@@ -128,17 +161,48 @@ pub fn open(w: &mut World, anchor: NodeIdx, record: RecordId, which: DateEnd) {
 /// A "▦" button named `name` that opens the month popup on the day `current` gives (else this
 /// month) and gives the day clicked to `chosen`, then closes (B-61): the picker of a field whose
 /// Record does not exist yet, reached by its host through the Program as [`date_button`] is.
-pub fn date_choice(w: &mut World, parent: NodeIdx, name: &str, current: Current, chosen: Chosen) -> NodeIdx {
+pub fn date_choice(
+    w: &mut World,
+    parent: NodeIdx,
+    name: &str,
+    current: Current,
+    chosen: Chosen,
+) -> NodeIdx {
     let b = calendar::named_button(w, parent, |_| "▦".into(), name, move |_| {});
-    w.on_click(b, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, node| show(w, node, Target::Host { current: current.clone(), chosen: chosen.clone() }, DateEnd::Start))));
+    w.on_click(
+        b,
+        lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, node| {
+            show(
+                w,
+                node,
+                Target::Host {
+                    current: current.clone(),
+                    chosen: chosen.clone(),
+                },
+                DateEnd::Start,
+            )
+        })),
+    );
     b
 }
 
 /// Opens the popup of `target` for control `anchor`, on the edited field's month or this one.
 fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
-    let today = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
+    let today = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| (d.as_secs() / 86_400) as i32);
     let root = w.rt.root();
-    let p = w.within(root, |w| Rc::new(Picker { target, which: w.signal(which), month: w.signal(0), chooser: w.signal(None), note: w.signal(Arc::from("")), today, item: std::cell::Cell::new(None) }));
+    let p = w.within(root, |w| {
+        Rc::new(Picker {
+            target,
+            which: w.signal(which),
+            month: w.signal(0),
+            chooser: w.signal(None),
+            note: w.signal(Arc::from("")),
+            today,
+            item: std::cell::Cell::new(None),
+        })
+    });
     let shown = match p.held(w, which) {
         Held::Day(d) => d,
         _ => today,
@@ -146,23 +210,48 @@ fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
     let (y, m, _) = civil_from_days(shown);
     w.set(p.month, month_index(y, m));
     let p2 = p.clone();
-    let build: lince_content::world::Builder = Rc::new(move |w: &mut World, item, root| content(w, item, root, &p2));
+    let build: lince_content::world::Builder =
+        Rc::new(move |w: &mut World, item, root| content(w, item, root, &p2));
     let back = anchor;
     let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
         if w.rows.is_live(back) {
             w.set_focus(Some(back));
         }
     });
-    popup::open(w, anchor, PopupDef { title: "Calendar".into(), size: [360.0, 400.0], side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+    popup::open(
+        w,
+        anchor,
+        PopupDef {
+            title: "Calendar".into(),
+            size: [360.0, 400.0],
+            side: PopupSide::Below,
+            layer: layer::MENU,
+        },
+        build,
+        Some(on_close),
+    );
 }
 
 fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: &Rc<Picker>) {
     p.item.set(Some(item));
-    // The product's picker: on the panel background, a 1 px accent border, square, 8 px padding,
-    // its rows 4 px apart.
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(4.0), kit::card_visual());
-    w.semantics(col, Semantics { role: Role::Dialog, name: Some("Calendar".into()), ..Default::default() });
-    // The header (C62): "‹" year "›" "‹" month "›" "×".
+    let col = w.node(
+        root,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .pad(8.0)
+            .gap(4.0),
+        kit::card_visual(),
+    );
+    w.semantics(
+        col,
+        Semantics {
+            role: Role::Dialog,
+            name: Some("Calendar".into()),
+            ..Default::default()
+        },
+    );
     let head = calendar::button_row(w, col);
     let step = |by: i32, p: &Rc<Picker>| {
         let p = p.clone();
@@ -176,59 +265,115 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
     };
     named(w, head, "‹", "Previous year", step(-12, p));
     let p2 = p.clone();
-    calendar::named_button(w, head, move |w| civil_from_days(days_from_month(w.get(p2.month))).0.to_string().into(), "Choose year", {
-        let p3 = p.clone();
+    calendar::named_button(
+        w,
+        head,
         move |w| {
-            let c = w.peek(p3.chooser).flatten();
-            w.set(p3.chooser, if c == Some(false) { None } else { Some(false) });
-        }
-    });
+            civil_from_days(days_from_month(w.get(p2.month)))
+                .0
+                .to_string()
+                .into()
+        },
+        "Choose year",
+        {
+            let p3 = p.clone();
+            move |w| {
+                let c = w.peek(p3.chooser).flatten();
+                w.set(
+                    p3.chooser,
+                    if c == Some(false) { None } else { Some(false) },
+                );
+            }
+        },
+    );
     named(w, head, "›", "Next year", step(12, p));
     named(w, head, "‹", "Previous month", step(-1, p));
     let p2 = p.clone();
-    calendar::named_button(w, head, move |w| MONTHS[(civil_from_days(days_from_month(w.get(p2.month))).1 - 1) as usize].into(), "Choose month", {
-        let p3 = p.clone();
-        move |w| {
-            let c = w.peek(p3.chooser).flatten();
-            w.set(p3.chooser, if c == Some(true) { None } else { Some(true) });
-        }
-    });
+    calendar::named_button(
+        w,
+        head,
+        move |w| MONTHS[(civil_from_days(days_from_month(w.get(p2.month))).1 - 1) as usize].into(),
+        "Choose month",
+        {
+            let p3 = p.clone();
+            move |w| {
+                let c = w.peek(p3.chooser).flatten();
+                w.set(p3.chooser, if c == Some(true) { None } else { Some(true) });
+            }
+        },
+    );
     named(w, head, "›", "Next month", step(1, p));
-    named(w, head, "×", "Close calendar", move |w| popup::close(w, item));
-    // C63: one button per field; the edited one on the accent background (a host's day has one
-    // field, its own).
+    named(w, head, "×", "Close calendar", move |w| {
+        popup::close(w, item)
+    });
     let fields = calendar::button_row(w, col);
-    let ends: &[DateEnd] = if matches!(p.target, Target::Record { .. }) { &[DateEnd::Start, DateEnd::Due] } else { &[] };
+    let ends: &[DateEnd] = if matches!(p.target, Target::Record { .. }) {
+        &[DateEnd::Start, DateEnd::Due]
+    } else {
+        &[]
+    };
     for &end in ends {
         let p2 = p.clone();
-        let b = calendar::named_button(w, fields, move |w| {
-            let shown = match p2.held(w, end) {
-                Held::Day(d) => iso(d),
-                Held::Empty => "yyyy-mm-dd".into(),
-                Held::Invalid => "Invalid date".into(),
-            };
-            format!("{}: {shown}", end.word()).into()
-        }, &format!("Choose {} date", end.word()), {
-            let p3 = p.clone();
-            move |w| w.set(p3.which, end)
-        });
+        let b = calendar::named_button(
+            w,
+            fields,
+            move |w| {
+                let shown = match p2.held(w, end) {
+                    Held::Day(d) => iso(d),
+                    Held::Empty => "yyyy-mm-dd".into(),
+                    Held::Invalid => "Invalid date".into(),
+                };
+                format!("{}: {shown}", end.word()).into()
+            },
+            &format!("Choose {} date", end.word()),
+            {
+                let p3 = p.clone();
+                move |w| w.set(p3.which, end)
+            },
+        );
         let p4 = p.clone();
         w.effect(move |w| {
             let on = w.get(p4.which) == end;
-            w.set_visual(b, Visual { fill: if on { kit::ACCENT } else { 0 }, ..kit::button_visual() });
+            w.set_visual(
+                b,
+                Visual {
+                    fill: if on { kit::ACCENT } else { 0 },
+                    ..kit::button_visual()
+                },
+            );
         });
     }
     let p2 = p.clone();
-    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| w.get(p2.note));
-    w.semantics(note, Semantics { role: Role::Label, name: Some("Calendar notice".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let note = w.bound_label(
+        col,
+        LayoutStyle::default().w(Sizing::Fill(1.0)),
+        kit::text(14.0, kit::INK),
+        move |w| w.get(p2.note),
+    );
+    w.semantics(
+        note,
+        Semantics {
+            role: Role::Label,
+            name: Some("Calendar notice".into()),
+            live: Some(lince_content::rows::Live::Polite),
+            ..Default::default()
+        },
+    );
+    let body = w.node(
+        col,
+        NodeKind::Box,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .h(Sizing::Fill(1.0))
+            .gap(4.0),
+        Visual::NONE,
+    );
     let p2 = p.clone();
     w.effect(move |w| match w.get(p2.chooser) {
         Some(true) => months(w, body, &p2),
         Some(false) => years(w, body, &p2),
         None => grid(w, body, &p2),
     });
-    // Escape closes it, on day buttons built later too (lince-controls 12c82bfd).
     popup::escape_closes(w, col, Rc::new(move |w: &mut World| popup::close(w, item)));
 }
 
@@ -237,7 +382,13 @@ fn days_from_month(m: i32) -> i32 {
     days_from_civil(y, mo, 1)
 }
 
-fn named(w: &mut World, parent: NodeIdx, label: &'static str, name: &str, f: impl Fn(&mut World) + 'static) {
+fn named(
+    w: &mut World,
+    parent: NodeIdx,
+    label: &'static str,
+    name: &str,
+    f: impl Fn(&mut World) + 'static,
+) {
     calendar::named_button(w, parent, move |_| label.into(), name, f);
 }
 
@@ -262,10 +413,16 @@ fn years(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     for y in first..first + 12 {
         let p2 = p.clone();
         let label = y.to_string();
-        calendar::named_button(w, row, move |_| label.as_str().into(), &y.to_string(), move |w| {
-            w.set(p2.month, month_index(y, m));
-            w.set(p2.chooser, None);
-        });
+        calendar::named_button(
+            w,
+            row,
+            move |_| label.as_str().into(),
+            &y.to_string(),
+            move |w| {
+                w.set(p2.month, month_index(y, m));
+                w.set(p2.chooser, None);
+            },
+        );
     }
 }
 
@@ -273,7 +430,12 @@ fn years(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
 fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     let days = kit::row(w, body, 0.0);
     for d in WEEKDAYS {
-        w.label(days, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::INK), d);
+        w.label(
+            days,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            kit::text(12.0, kit::INK),
+            d,
+        );
     }
     let month = w.get(p.month);
     let first = days_from_month(month);
@@ -288,22 +450,60 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
         _ => (i32::MAX, i32::MIN),
     };
     for week in 0..6 {
-        // As the calendar's month: cells in the Sand border colour, at least 28 px tall, the
-        // day's button filling its cell, centred; a cell of the period on the accent.
-        let line = w.node(body, NodeKind::Box, LayoutStyle { min: [0.0, 28.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) }, Visual::NONE);
+        let line = w.node(
+            body,
+            NodeKind::Box,
+            LayoutStyle {
+                min: [0.0, 28.0],
+                ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0))
+            },
+            Visual::NONE,
+        );
         for wd in 0..7 {
             let i = week * 7 + wd - lead;
             let inside = i >= 0 && i < n && (lo..=hi).contains(&(first + i));
-            let cell = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).clip(), Visual { fill: if inside { kit::ACCENT } else { 0 }, border: 1.0, border_colour: calendar::SAND_BORDER, ..Visual::NONE });
+            let cell = w.node(
+                line,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .clip(),
+                Visual {
+                    fill: if inside { kit::ACCENT } else { 0 },
+                    border: 1.0,
+                    border_colour: calendar::SAND_BORDER,
+                    ..Visual::NONE
+                },
+            );
             if i < 0 || i >= n {
                 continue;
             }
             let d = first + i;
-            let mark = if d == p.today { format!("{} •", i + 1) } else { (i + 1).to_string() };
+            let mark = if d == p.today {
+                format!("{} •", i + 1)
+            } else {
+                (i + 1).to_string()
+            };
             let p2 = p.clone();
-            let b = w.node(cell, NodeKind::Box, calendar::button_layout(LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre)), kit::button_visual());
+            let b = w.node(
+                cell,
+                NodeKind::Box,
+                calendar::button_layout(
+                    LayoutStyle::row()
+                        .w(Sizing::Fill(1.0))
+                        .h(Sizing::Fill(1.0))
+                        .align(Align::Centre, Align::Centre),
+                ),
+                kit::button_visual(),
+            );
             w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &mark);
-            lince_controls::look::make_button(w, b, Some(format!("Select {}", iso(d)).into()), move |w| choose(w, &p2, d));
+            lince_controls::look::make_button(
+                w,
+                b,
+                Some(format!("Select {}", iso(d)).into()),
+                move |w| choose(w, &p2, d),
+            );
         }
     }
 }
@@ -314,7 +514,6 @@ fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
     let (record, start, due) = match &p.target {
         Target::Record { record, start, due } => (*record, *start, *due),
         Target::Host { chosen, .. } => {
-            // A host's day: given back, the popup closed (B-61).
             let chosen = chosen.clone();
             if let Some(item) = p.item.get() {
                 popup::close(w, item);
@@ -334,7 +533,9 @@ fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
     };
     match (which, other_day) {
         (DateEnd::Start, Some(end)) if d > end => return w.set(p.note, Arc::from(START_AFTER_END)),
-        (DateEnd::Due, Some(start)) if d < start => return w.set(p.note, Arc::from(END_BEFORE_START)),
+        (DateEnd::Due, Some(start)) if d < start => {
+            return w.set(p.note, Arc::from(END_BEFORE_START));
+        }
         _ => {}
     }
     w.set(p.note, Arc::from(""));

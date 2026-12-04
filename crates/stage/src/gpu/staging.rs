@@ -41,7 +41,11 @@ pub struct RingCursor {
 
 impl RingCursor {
     pub fn new(cap: u64) -> Self {
-        RingCursor { cap, v_head: 0, v_tail: 0 }
+        RingCursor {
+            cap,
+            v_head: 0,
+            v_tail: 0,
+        }
     }
 
     /// Reserves `len` bytes aligned to `align` (a power of two). Returns the physical offset.
@@ -53,10 +57,10 @@ impl RingCursor {
         let mut v = (self.v_head + align - 1) & !(align - 1);
         let phys = v % self.cap;
         if phys + len > self.cap {
-            v += self.cap - phys; // skip the tail end of the buffer
+            v += self.cap - phys;
         }
         if v + len - self.v_tail > self.cap {
-            return None; // would overwrite a frame that is still in flight
+            return None;
         }
         self.v_head = v + len;
         Some(v % self.cap)
@@ -92,10 +96,19 @@ fn ring_size(size: u64, free: u64, need: u64, peak: Option<u64>) -> Option<u64> 
         return None;
     }
     if need > free {
-        return Some(need.saturating_add(FIXED_BYTES).max(size.saturating_mul(2)).next_power_of_two().min(MAX_STAGING_BYTES));
+        return Some(
+            need.saturating_add(FIXED_BYTES)
+                .max(size.saturating_mul(2))
+                .next_power_of_two()
+                .min(MAX_STAGING_BYTES),
+        );
     }
     match peak {
-        Some(peak) if size > MIN_STAGING_BYTES && peak < size / 8 => Some(peak.saturating_mul(4).next_power_of_two().max(MIN_STAGING_BYTES)),
+        Some(peak) if size > MIN_STAGING_BYTES && peak < size / 8 => Some(
+            peak.saturating_mul(4)
+                .next_power_of_two()
+                .max(MIN_STAGING_BYTES),
+        ),
         _ => Some(size),
     }
 }
@@ -124,13 +137,23 @@ pub struct StagingRing {
 }
 
 fn new_ring(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
-    let usage = vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC;
-    Buffer::with_owner(gpu, bytes, usage, MemoryKind::HostWrite, super::ledger::Owner::Staging)
+    let usage = vk::BufferUsageFlags::UNIFORM_BUFFER
+        | vk::BufferUsageFlags::INDIRECT_BUFFER
+        | vk::BufferUsageFlags::TRANSFER_SRC;
+    Buffer::with_owner(
+        gpu,
+        bytes,
+        usage,
+        MemoryKind::HostWrite,
+        super::ledger::Owner::Staging,
+    )
 }
 
 /// The size a ring pinned at `bytes` has: within the ring's limits, a power of two.
 fn pinned_size(bytes: u64) -> u64 {
-    bytes.clamp(MIN_STAGING_BYTES, MAX_STAGING_BYTES).next_power_of_two()
+    bytes
+        .clamp(MIN_STAGING_BYTES, MAX_STAGING_BYTES)
+        .next_power_of_two()
 }
 
 /// A buffer made to become the staging ring pinned at `bytes` ([`StagingRing::pin_with`]), on any
@@ -144,7 +167,18 @@ pub fn ring_buffer(gpu: &Gpu, bytes: u64) -> GpuResult<Buffer> {
 impl StagingRing {
     pub fn new(gpu: &Gpu) -> GpuResult<StagingRing> {
         let buffer = new_ring(gpu, MIN_STAGING_BYTES)?;
-        Ok(StagingRing { buffer, cursor: RingCursor::new(MIN_STAGING_BYTES - FIXED_BYTES), frames: VecDeque::with_capacity(16), frame_start: 0, gpu: gpu.clone(), retired: Vec::new(), last_serial: 0, window_peak: 0, window_ns: 0, pinned: false })
+        Ok(StagingRing {
+            buffer,
+            cursor: RingCursor::new(MIN_STAGING_BYTES - FIXED_BYTES),
+            frames: VecDeque::with_capacity(16),
+            frame_start: 0,
+            gpu: gpu.clone(),
+            retired: Vec::new(),
+            last_serial: 0,
+            window_peak: 0,
+            window_ns: 0,
+            pinned: false,
+        })
     }
 
     /// Makes the ring at least `bytes` large and keeps it from then on: the 3D world's descriptor
@@ -197,6 +231,7 @@ impl StagingRing {
         self.frames.clear();
         self.frame_start = 0;
         self.window_peak = 0;
+        #[cfg(feature = "measure")]
         super::ledger::STAGING_RESIZES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
@@ -221,11 +256,16 @@ impl StagingRing {
         }
         let size = self.buffer.size();
         if self.pinned {
-            return if need > self.free() { Err(GpuError::Exhausted("staging ring")) } else { Ok(false) };
+            return if need > self.free() {
+                Err(GpuError::Exhausted("staging ring"))
+            } else {
+                Ok(false)
+            };
         }
         let window_over = now_ns.saturating_sub(self.window_ns) >= SHRINK_AFTER_NS;
         let peak = self.window_peak.max(self.cursor.in_use()).max(need);
-        let want = ring_size(size, self.free(), need, window_over.then_some(peak)).ok_or(GpuError::Exhausted("staging ring"))?;
+        let want = ring_size(size, self.free(), need, window_over.then_some(peak))
+            .ok_or(GpuError::Exhausted("staging ring"))?;
         if window_over {
             self.window_ns = now_ns;
             self.window_peak = 0;
@@ -251,7 +291,9 @@ impl StagingRing {
         // SAFETY: `[start, start + len)` lies in the fixed tail of the mapping (checked above),
         // which the ring never hands out; `&mut self` keeps this the only live borrow of it; the
         // caller makes sure no pending submission reads it.
-        let bytes = unsafe { std::slice::from_raw_parts_mut(base.as_ptr().add(start as usize), len as usize) };
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(base.as_ptr().add(start as usize), len as usize)
+        };
         Ok((start as u32, bytes))
     }
 
@@ -270,10 +312,13 @@ impl StagingRing {
         self.frames.push_back((serial, self.cursor.head()));
         self.last_serial = serial;
         self.window_peak = self.window_peak.max(self.cursor.in_use());
-        // The most the frames in flight have held at once, and the most one frame took (render's
-        // memory audit, DR-66).
-        super::ledger::STAGING_PEAK.fetch_max(self.cursor.in_use(), std::sync::atomic::Ordering::Relaxed);
-        super::ledger::STAGING_FRAME_PEAK.fetch_max(self.frame_bytes(), std::sync::atomic::Ordering::Relaxed);
+        #[cfg(feature = "measure")]
+        {
+            super::ledger::STAGING_PEAK
+                .fetch_max(self.cursor.in_use(), std::sync::atomic::Ordering::Relaxed);
+            super::ledger::STAGING_FRAME_PEAK
+                .fetch_max(self.frame_bytes(), std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// The frame built since `begin_frame` was not submitted: its allocations are dropped.
@@ -324,7 +369,9 @@ impl StagingSlice<'_> {
         // range is neither aliased by another live slice nor read by the GPU: the GPU reads a
         // range only after the frame that owns it is submitted, which happens after this
         // borrow has ended (the borrow is tied to `&mut self`).
-        let bytes = unsafe { std::slice::from_raw_parts_mut(base.as_ptr().add(phys as usize), len as usize) };
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(base.as_ptr().add(phys as usize), len as usize)
+        };
         Ok((phys as u32, bytes))
     }
 
@@ -365,16 +412,27 @@ mod tests {
         let mut ring = StagingRing::new(&gpu).expect("ring");
         assert_eq!(ring.ring_bytes(), MIN_STAGING_BYTES - FIXED_BYTES);
         let worker = gpu.clone();
-        let made = std::thread::spawn(move || ring_buffer(&worker, 15 << 20)).join().expect("worker").expect("buffer");
+        let made = std::thread::spawn(move || ring_buffer(&worker, 15 << 20))
+            .join()
+            .expect("worker")
+            .expect("buffer");
         assert_eq!(made.size(), 16 << 20, "rounded as pin rounds");
         assert!(ring.pin_with(made), "put in place");
         assert_eq!(ring.ring_bytes(), (16 << 20) - FIXED_BYTES);
         let again = ring_buffer(&gpu, 32 << 20).expect("buffer");
         assert!(!ring.pin_with(again), "a pinned ring keeps its buffer");
-        assert!(!ring.pin(32 << 20).expect("pin"), "and is never replaced again");
-        assert!(ring.fit(40 << 20, 0).is_err(), "nor grown: a need past it is refused");
-        assert!(!ring.fit(1 << 20, 0).expect("fit"), "a need it holds changes nothing");
-        // The new ring serves a frame: written through its mapping, released at completion.
+        assert!(
+            !ring.pin(32 << 20).expect("pin"),
+            "and is never replaced again"
+        );
+        assert!(
+            ring.fit(40 << 20, 0).is_err(),
+            "nor grown: a need past it is refused"
+        );
+        assert!(
+            !ring.fit(1 << 20, 0).expect("fit"),
+            "a need it holds changes nothing"
+        );
         ring.begin_frame();
         let at = ring.slice().push_pod(&[7u32; 1024], 64).expect("push");
         assert!(u64::from(at) + 4096 <= ring.ring_bytes());
@@ -386,15 +444,47 @@ mod tests {
     #[test]
     fn the_ring_grows_with_a_need_and_shrinks_after_a_quiet_window() {
         let mib = 1u64 << 20;
-        assert_eq!(ring_size(2 * mib, 2 * mib - FIXED_BYTES, 64 << 10, None), Some(2 * mib), "a frame that fits");
-        assert_eq!(ring_size(2 * mib, mib, 3 * mib / 2, None), Some(4 * mib), "twice the size");
-        assert_eq!(ring_size(2 * mib, mib, 9 * mib, None), Some(16 * mib), "as large as the need asks");
+        assert_eq!(
+            ring_size(2 * mib, 2 * mib - FIXED_BYTES, 64 << 10, None),
+            Some(2 * mib),
+            "a frame that fits"
+        );
+        assert_eq!(
+            ring_size(2 * mib, mib, 3 * mib / 2, None),
+            Some(4 * mib),
+            "twice the size"
+        );
+        assert_eq!(
+            ring_size(2 * mib, mib, 9 * mib, None),
+            Some(16 * mib),
+            "as large as the need asks"
+        );
         assert_eq!(ring_size(32 * mib, 0, 63 * mib, None), Some(64 * mib));
-        assert_eq!(ring_size(32 * mib, 0, 64 * mib, None), None, "no ring holds it");
-        assert_eq!(ring_size(16 * mib, 16 * mib, 1 << 10, Some(100 << 10)), Some(2 * mib), "back to the size at rest");
-        assert_eq!(ring_size(16 * mib, 16 * mib, 1 << 10, Some(mib)), Some(4 * mib), "four times the window's most");
-        assert_eq!(ring_size(16 * mib, 16 * mib, 1 << 10, Some(3 * mib)), Some(16 * mib), "an eighth or more keeps it");
-        assert_eq!(ring_size(2 * mib, 2 * mib, 1 << 10, Some(0)), Some(2 * mib), "never below the size at rest");
+        assert_eq!(
+            ring_size(32 * mib, 0, 64 * mib, None),
+            None,
+            "no ring holds it"
+        );
+        assert_eq!(
+            ring_size(16 * mib, 16 * mib, 1 << 10, Some(100 << 10)),
+            Some(2 * mib),
+            "back to the size at rest"
+        );
+        assert_eq!(
+            ring_size(16 * mib, 16 * mib, 1 << 10, Some(mib)),
+            Some(4 * mib),
+            "four times the window's most"
+        );
+        assert_eq!(
+            ring_size(16 * mib, 16 * mib, 1 << 10, Some(3 * mib)),
+            Some(16 * mib),
+            "an eighth or more keeps it"
+        );
+        assert_eq!(
+            ring_size(2 * mib, 2 * mib, 1 << 10, Some(0)),
+            Some(2 * mib),
+            "never below the size at rest"
+        );
     }
 
     #[test]
@@ -413,10 +503,9 @@ mod tests {
     fn never_straddles_the_end_and_wraps() {
         let mut c = RingCursor::new(1024);
         assert_eq!(c.alloc(900, 1), Some(0));
-        c.release_to(c.head()); // the frame completed
-        // 200 bytes do not fit before the end: the cursor skips to the start.
+        c.release_to(c.head());
         assert_eq!(c.alloc(200, 1), Some(0));
-        assert_eq!(c.in_use(), 124 + 200); // the skipped tail counts as in use until released
+        assert_eq!(c.in_use(), 124 + 200);
     }
 
     #[test]

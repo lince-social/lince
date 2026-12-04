@@ -1,16 +1,4 @@
 // non-lean-yet
-// Scope: static OBSERVER, static MEASUREMENT, static QUERIES, static REUSES.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 31, 297, 362.
-// - [Clippy probe: clippy::cast_possible_truncation] Prove the bounds or use a checked conversion.
-//   Sites 31, 297, 362.
-// - [Clippy probe: clippy::clone_on_ref_ptr] Make shared ownership explicit at retained clones.
-//   Sites 116, 180, 194, 224, 401, 402, 529.
-// - [Clippy probe: clippy::implicit_clone] Make an intentional owned clone explicit. Sites 176,
-//   393.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 91, 294,
-//   357, 680.
 
 #![cfg(test)]
 
@@ -30,6 +18,7 @@ static OBSERVER: Once = Once::new();
 static MEASUREMENT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static QUERIES: AtomicU64 = AtomicU64::new(0);
 static REUSES: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "measure")]
 static READ_HELD_US: AtomicU64 = AtomicU64::new(0);
 
 fn observe() {
@@ -41,6 +30,7 @@ fn observe() {
             nucleus::performance::Reading::Count("cell-query-batch-reuses", count) => {
                 REUSES.fetch_add(count, Ordering::Relaxed);
             }
+            #[cfg(feature = "measure")]
             nucleus::performance::Reading::Elapsed("record-access-read-hold-await", elapsed) => {
                 READ_HELD_US.fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
             }
@@ -138,9 +128,15 @@ async fn automatic_refreshes_only_deliver_changed_rows_and_explicit_reload_stays
     let initial = expected(&engine, &queries).await;
     for (id, protein) in &queries {
         assert_eq!(
-            rows(session.handle(ClientMessage::Subscribe {
-                id: id.clone(), protein: protein.clone(),
-            }).await, true)[id],
+            rows(
+                session
+                    .handle(ClientMessage::Subscribe {
+                        id: id.clone(),
+                        protein: protein.clone(),
+                    })
+                    .await,
+                true
+            )[id],
             initial[id]
         );
     }
@@ -152,31 +148,55 @@ async fn automatic_refreshes_only_deliver_changed_rows_and_explicit_reload_stays
     assert_eq!(QUERIES.load(Ordering::Relaxed), 8);
     assert_eq!(REUSES.load(Ordering::Relaxed), 28);
     assert_eq!(rows(session.refresh().await, true), initial);
-    let response = session.handle(ClientMessage::Act {
-        id: "edit".into(),
-        action: engine::actions::Action::SetQuantityExact {
-            target: ids[0].clone(), amount: "7".into(),
-        },
-    }).await;
-    assert!(matches!(response.as_slice(), [ServerMessage::ActionOk { id, facts, .. }] if id == "edit" && *facts > 0));
+    let response = session
+        .handle(ClientMessage::Act {
+            id: "edit".into(),
+            action: engine::actions::Action::SetQuantityExact {
+                target: ids[0].clone(),
+                amount: "7".into(),
+            },
+        })
+        .await;
+    assert!(
+        matches!(response.as_slice(), [ServerMessage::ActionOk { id, facts, .. }] if id == "edit" && *facts > 0)
+    );
     let current = expected(&engine, &queries).await;
-    let changed = current.iter().filter(|(id, value)| initial[*id] != **value)
-        .map(|(id, value)| (id.clone(), value.clone())).collect::<BTreeMap<_, _>>();
+    let changed = current
+        .iter()
+        .filter(|(id, value)| initial[*id] != **value)
+        .map(|(id, value)| (id.clone(), value.clone()))
+        .collect::<BTreeMap<_, _>>();
     assert_eq!(changed.len(), 8);
-    assert_eq!(rows(session.on_sync_event(SyncEvent::Refresh).await, true), changed);
+    assert_eq!(
+        rows(session.on_sync_event(SyncEvent::Refresh).await, true),
+        changed
+    );
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
     assert_eq!(rows(session.refresh().await, true), current);
-    session.handle(ClientMessage::Unsubscribe { id: "alias-7".into() }).await;
+    session
+        .handle(ClientMessage::Unsubscribe {
+            id: "alias-7".into(),
+        })
+        .await;
     queries.remove("alias-7");
     let mut replacement = query();
     replacement.filter = vec![protein::Predicate::UidEq(ids[0].clone())];
     queries.insert("alias-0".into(), replacement.clone());
-    let replaced = rows(session.handle(ClientMessage::Subscribe {
-        id: "alias-0".into(), protein: replacement,
-    }).await, true);
+    let replaced = rows(
+        session
+            .handle(ClientMessage::Subscribe {
+                id: "alias-0".into(),
+                protein: replacement,
+            })
+            .await,
+        true,
+    );
     assert_eq!(replaced["alias-0"].len(), 1);
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    assert_eq!(rows(session.refresh().await, true), expected(&engine, &queries).await);
+    assert_eq!(
+        rows(session.refresh().await, true),
+        expected(&engine, &queries).await
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -184,48 +204,108 @@ async fn query_denial_and_errors_remove_stale_rows_and_recovery_delivers_them_ag
     let _measurement = MEASUREMENT.lock().await;
     let engine = Arc::new(Engine::open_memory().await.unwrap());
     let ids = records(&engine, 2, 64).await;
-    let role = store::auth::ensure_role(&engine.store.pool, "delivery-reader").await.unwrap();
-    let permission = store::auth::ensure_permission(&engine.store.pool, "record", "read").await.unwrap();
-    store::auth::grant(&engine.store.pool, role, permission).await.unwrap();
-    let person = store::auth::create_person_login(&engine.store.pool, "Reader", "delivery-reader", "unused", role).await.unwrap().to_string();
+    let role = store::auth::ensure_role(&engine.store.pool, "delivery-reader")
+        .await
+        .unwrap();
+    let permission = store::auth::ensure_permission(&engine.store.pool, "record", "read")
+        .await
+        .unwrap();
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    let person = store::auth::create_person_login(
+        &engine.store.pool,
+        "Reader",
+        "delivery-reader",
+        "unused",
+        role,
+    )
+    .await
+    .unwrap()
+    .to_string();
     for uid in &ids {
-        store::visibility::grant(&engine.store.pool, "actor", Some(&person), uid).await.unwrap();
+        store::visibility::grant(&engine.store.pool, "actor", Some(&person), uid)
+            .await
+            .unwrap();
     }
-    let mut session = Session::new(engine.clone(), Arc::new(LaneHub::new()), "reader", Some(person));
+    let mut session = Session::new(
+        engine.clone(),
+        Arc::new(LaneHub::new()),
+        "reader",
+        Some(person),
+    );
     let mut initial = BTreeMap::new();
     for id in ["a", "b"] {
-        initial.extend(rows(session.handle(ClientMessage::Subscribe { id: id.into(), protein: query() }).await, true));
+        initial.extend(rows(
+            session
+                .handle(ClientMessage::Subscribe {
+                    id: id.into(),
+                    protein: query(),
+                })
+                .await,
+            true,
+        ));
     }
     assert!(initial.values().all(|rows| rows.len() == 2));
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    store::auth::revoke(&engine.store.pool, role, permission).await.unwrap();
+    store::auth::revoke(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
     let denied = rows(session.on_sync_event(SyncEvent::Refresh).await, true);
     assert_eq!(denied.len(), 2);
     assert!(denied.values().all(Vec::is_empty));
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    store::auth::grant(&engine.store.pool, role, permission).await.unwrap();
-    assert_eq!(rows(session.on_sync_event(SyncEvent::Refresh).await, true), initial);
+    store::auth::grant(&engine.store.pool, role, permission)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows(session.on_sync_event(SyncEvent::Refresh).await, true),
+        initial
+    );
     let mut local = Session::local(engine.clone(), Arc::new(LaneHub::new()), "local-error");
     let mut local_initial = BTreeMap::new();
     for id in ["a", "b"] {
-        local_initial.extend(rows(local.handle(ClientMessage::Subscribe {
-            id: id.into(), protein: query(),
-        }).await, true));
+        local_initial.extend(rows(
+            local
+                .handle(ClientMessage::Subscribe {
+                    id: id.into(),
+                    protein: query(),
+                })
+                .await,
+            true,
+        ));
     }
     store::sqlx::query("ALTER TABLE record RENAME TO unavailable_record")
-        .execute(&engine.store.pool).await.unwrap();
+        .execute(&engine.store.pool)
+        .await
+        .unwrap();
     for _ in 0..2 {
         let expired = session.on_sync_event(SyncEvent::Refresh).await;
-        assert!(matches!(expired.as_slice(), [ServerMessage::Error { code: Some(code), .. }] if code == "session_expired"));
+        assert!(
+            matches!(expired.as_slice(), [ServerMessage::Error { code: Some(code), .. }] if code == "session_expired")
+        );
         let errors = local.on_sync_event(SyncEvent::Refresh).await;
         assert_eq!(errors.len(), 2, "{errors:?}");
-        assert!(errors.iter().all(|message| matches!(message, ServerMessage::Error { .. })), "{errors:?}");
+        assert!(
+            errors
+                .iter()
+                .all(|message| matches!(message, ServerMessage::Error { .. })),
+            "{errors:?}"
+        );
     }
     store::sqlx::query("ALTER TABLE unavailable_record RENAME TO record")
-        .execute(&engine.store.pool).await.unwrap();
-    assert_eq!(rows(session.on_sync_event(SyncEvent::Refresh).await, true), initial);
+        .execute(&engine.store.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows(session.on_sync_event(SyncEvent::Refresh).await, true),
+        initial
+    );
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    assert_eq!(rows(local.on_sync_event(SyncEvent::Refresh).await, true), local_initial);
+    assert_eq!(
+        rows(local.on_sync_event(SyncEvent::Refresh).await, true),
+        local_initial
+    );
     assert!(local.on_sync_event(SyncEvent::Refresh).await.is_empty());
 }
 
@@ -334,13 +414,13 @@ async fn refresh_and_fact_batches_preserve_aliases_query_shapes_history_and_fres
                 .await,
             false
         ),
-        changed.iter().filter(|(id, value)| original[*id] != **value)
-            .map(|(id, value)| (id.clone(), value.clone())).collect()
+        changed
+            .iter()
+            .filter(|(id, value)| original[*id] != **value)
+            .map(|(id, value)| (id.clone(), value.clone()))
+            .collect()
     );
     assert!(session.on_sync_event(SyncEvent::Refresh).await.is_empty());
-    // The quantity fact cannot change the query that returns only ids, so the
-    // dependency index does not run it: 7 runs for the fact (the Record rows
-    // re-read, the opaque queries in full), 8 for the refresh.
     assert_eq!(QUERIES.load(Ordering::Relaxed), 15);
     assert_eq!(REUSES.load(Ordering::Relaxed), 14);
     session
@@ -504,7 +584,7 @@ async fn refreshing_ephemeral_aliases_keeps_the_next_tick_quiet_and_replacement_
     assert!(session.on_sync_event(SyncEvent::Ephemeral).await.is_empty());
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "measure"))]
 fn resources() -> (u64, u64, u64) {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
     let fields: Vec<_> = stat
@@ -526,9 +606,9 @@ fn resources() -> (u64, u64, u64) {
     (cpu, value("rchar:"), value("syscr:"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "measure"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "private file-backed query benchmark; run without concurrent compilation"]
+#[ignore = "private file-backed query benchmark; build with --features measure, no concurrent compilation"]
 async fn measure_subscription_refreshes() {
     let _measurement = MEASUREMENT.lock().await;
     observe();
@@ -596,8 +676,9 @@ async fn measure_subscription_refreshes() {
     }
 }
 
+#[cfg(feature = "measure")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "manual isolated fixture; needs PARK_QUERY_FIXTURE and no concurrent compilation"]
+#[ignore = "a measurement on a manual isolated fixture; build with --features measure, needs PARK_QUERY_FIXTURE and no concurrent compilation"]
 async fn measure_frozen_query_definitions() {
     use sha2::{Digest, Sha256};
     let _measurement = MEASUREMENT.lock().await;

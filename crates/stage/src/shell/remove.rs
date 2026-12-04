@@ -52,7 +52,6 @@ impl<H: Host> Stage<H> {
             return;
         }
         self.shell.placements.flags[row as usize] |= pl_flags::REMOVED;
-        // A Dynamics body's row goes back once Dynamics says no snapshot names it any more (DS-67).
         let body = self.is_graph_body(row);
         let cards = self.cards_forget(item);
         if depth < MAX_DEPTH {
@@ -71,7 +70,10 @@ impl<H: Host> Stage<H> {
     fn remove_row(&mut self, row: Row, item: ItemId, ops: &mut Vec<SceneOp>) {
         for orphan in self.screen_forget(row, item) {
             if let Some(pid) = self.saved.pid(orphan) {
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Visibility(Visibility::Always) });
+                ops.push(SceneOp::SetPlacement {
+                    pid,
+                    value: PlacementValue::Visibility(Visibility::Always),
+                });
             }
         }
         self.set_hidden(row, true);
@@ -82,8 +84,12 @@ impl<H: Host> Stage<H> {
             self.seat.before = Target::None;
         }
         match self.seat.grab {
-            Grab::Content { item: i, .. } | Grab::Value { item: i, .. } if i == item => self.seat.grab = Grab::None,
-            Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row => self.seat.grab = Grab::None,
+            Grab::Content { item: i, .. } | Grab::Value { item: i, .. } if i == item => {
+                self.seat.grab = Grab::None
+            }
+            Grab::Move { row: r, .. } | Grab::Resize { row: r, .. } if r == row => {
+                self.seat.grab = Grab::None
+            }
             _ => {}
         }
         if matches!(self.seat.hover, Some((i, _)) if i == item) {
@@ -98,19 +104,16 @@ impl<H: Host> Stage<H> {
             }
         }
         self.unselect_row(row);
-        // It leaves its group (DS-50).
         if self.shell.groups.leave(row).is_some() {
             self.set_body_group(row, None);
         }
         self.frames.forget(item);
-        // It leaves its container, and what was inside it is free (DS-123).
         self.layout_forget(item);
         if self.shell.forget_edges_of(row) {
             let w = self.shell.placements.workspace[row as usize];
             self.damage_workspace(w);
             self.send_links(w);
         }
-        // What it had the Stage draw around other items goes with it (render's DR-101).
         self.overlay_forget(item);
         if let Some(pid) = self.forget_pid(row) {
             ops.push(SceneOp::RemovePlacement(pid));

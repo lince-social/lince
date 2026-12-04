@@ -91,8 +91,6 @@ impl Output {
             });
             false
         });
-        // Keep subscription and run ownership until unsubscribe/stop. A late demand or stop must
-        // still be refused by the retired Cell, never delivered to the primary adapter.
     }
 
     fn deliver(&self, body: Body) {
@@ -164,7 +162,6 @@ impl Service {
             return Some(r);
         }
 
-        // Summary watches can mix Records from different sources as items enter or leave view.
         if let Request::Summaries { records, watch } = &r {
             let ids = self.uids.lock().unwrap_or_else(PoisonError::into_inner);
             let mut main = Vec::new();
@@ -253,7 +250,6 @@ impl Service {
         match &mut r {
             Request::Subscribe { sub, demand, .. } => {
                 book.subs.insert(*sub, source.clone());
-                // An unqualified backend row key cannot identify a Record across two Cells.
                 demand.keys_only = false;
             }
             Request::SetDemand { demand, .. } => demand.keys_only = false,

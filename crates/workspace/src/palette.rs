@@ -10,15 +10,15 @@
 //! it, and the Stage gives the keyboard back to what had it.
 
 use crate::edit::{PanelState, Tab};
-use lince_controls::look::{self, ACCENT, BODY, INK};
 use crate::model::{Model, Op};
 use lince_content::bus::{RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{command, ItemId, Visible};
+use lince_content::vocab::{ItemId, Visible, command};
 use lince_content::world::{BodyHit, Builder, FieldBinding, World};
+use lince_controls::look::{self, ACCENT, BODY, INK};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,11 +48,20 @@ pub const HELP: &str = "Operation reference\n@slug: set a Record’s quantity to
 
 /// The Stage's own commands the palette offers, run as their keys would (`World::stage_command`):
 /// path, description, default binding, command.
-pub const STAGE_COMMANDS: [(&str, &str, &str, u32); 1] = [("/selection/delete", "Delete selected Sands or Castles", "Delete", command::DELETE_SELECTION)];
+pub const STAGE_COMMANDS: [(&str, &str, &str, u32); 1] = [(
+    "/selection/delete",
+    "Delete selected Sands or Castles",
+    "Delete",
+    command::DELETE_SELECTION,
+)];
 
 /// The palette's own commands (OP14, OP24): path, description, the edit panel's tab they open.
 pub const COMMANDS: [(&str, &str, Tab); 4] = [
-    ("/help", "Open keyboard shortcuts and the interaction reference", Tab::Shortcuts),
+    (
+        "/help",
+        "Open keyboard shortcuts and the interaction reference",
+        Tab::Shortcuts,
+    ),
     ("/store", "Open the Sand store", Tab::Store),
     ("/workspaces", "Open workspaces", Tab::Workspaces),
     ("/park", "Open Park status and controls", Tab::Park),
@@ -102,7 +111,13 @@ pub struct PaletteState {
 
 impl PaletteState {
     pub fn new(w: &mut World, sub: SubId) -> PaletteState {
-        PaletteState { sub, item: Cell::new(0), field: Cell::new(lince_content::rows::NIL), status: w.signal(Arc::from("")), highlight: w.signal(0) }
+        PaletteState {
+            sub,
+            item: Cell::new(0),
+            field: Cell::new(lince_content::rows::NIL),
+            status: w.signal(Arc::from("")),
+            highlight: w.signal(0),
+        }
     }
 
     /// The field while the palette has rows.
@@ -115,9 +130,16 @@ impl PaletteState {
 /// The catalogue from the subscription's rows: Records without a slug are left out, a leading "@"
 /// of a stored slug is ignored, a Record without a head is titled by its slug; by slug.
 pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
-    let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else { return Vec::new() };
+    let (Some(slug), head) = (w.schema.id("slug"), w.schema.id("head")) else {
+        return Vec::new();
+    };
     let keys = w.sub_keys(sub);
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let recs = w
+        .store
+        .subs
+        .get(&sub)
+        .map(|s| s.records.clone())
+        .unwrap_or_default();
     let mut out: Catalogue = Vec::with_capacity(keys.len());
     for k in keys {
         let r = recs.get(&k).copied().unwrap_or(k);
@@ -129,7 +151,12 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
         if s.is_empty() {
             continue;
         }
-        let title = head.map(|h| w.cell(r, h)).filter(|v| !matches!(v, Value::None)).map(|v| v.display()).filter(|t| !t.is_empty()).unwrap_or_else(|| s.clone());
+        let title = head
+            .map(|h| w.cell(r, h))
+            .filter(|v| !matches!(v, Value::None))
+            .map(|v| v.display())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| s.clone());
         out.push((s, title, r));
     }
     out.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
@@ -140,27 +167,75 @@ pub fn catalogue(w: &mut World, sub: SubId) -> Catalogue {
 /// after `@` (case-sensitive, in slug order), or the palette's commands, the Stage's, the desktop
 /// commands, then the lessons' practice rows whose path starts with the text after `/`; nothing
 /// for other text.
-pub fn suggest(text: &str, cat: &Catalogue, commands: &[CommandRow], pages: &[crate::tutorial::LessonPage]) -> Vec<Suggestion> {
+pub fn suggest(
+    text: &str,
+    cat: &Catalogue,
+    commands: &[CommandRow],
+    pages: &[crate::tutorial::LessonPage],
+) -> Vec<Suggestion> {
     let t = text.trim();
     if let Some(prefix) = t.strip_prefix('@') {
         let start = cat.partition_point(|e| &*e.0 < prefix);
-        return cat[start..].iter().take_while(|e| e.0.starts_with(prefix)).take(MAX_RECORDS).map(|(s, title, _)| Suggestion { text: format!("@{s}").into(), row: format!("@{s} — {title}").into() }).collect();
+        return cat[start..]
+            .iter()
+            .take_while(|e| e.0.starts_with(prefix))
+            .take(MAX_RECORDS)
+            .map(|(s, title, _)| Suggestion {
+                text: format!("@{s}").into(),
+                row: format!("@{s} — {title}").into(),
+            })
+            .collect();
     }
     if t.starts_with('/') {
-        let own = COMMANDS.iter().filter(|(p, _, _)| p.starts_with(t)).map(|(p, d, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d}").into() });
-        let stage = STAGE_COMMANDS.iter().filter(|(p, ..)| p.starts_with(t)).map(|(p, d, b, _)| Suggestion { text: Arc::from(*p), row: format!("{p} — {d} · {b}").into() });
-        // A desktop command the Stage runs itself is listed once, and so is a practice row the
-        // Program still lists as a command.
-        let desk = commands.iter().filter(|c| c.path.starts_with(t) && !STAGE_COMMANDS.iter().any(|s| *s.0 == *c.path) && (pages.is_empty() || !c.path.starts_with(PRACTICE))).map(|c| Suggestion { text: c.path.clone(), row: format!("{} — {} · {}", c.path, c.label, c.binding).into() });
-        let practice = pages.iter().map(|p| (format!("{PRACTICE}{}", p.page), p)).filter(|(path, _)| path.starts_with(t)).map(|(path, p)| Suggestion { row: format!("{path} — Practice: {}", p.title).into(), text: path.into() });
+        let own = COMMANDS
+            .iter()
+            .filter(|(p, _, _)| p.starts_with(t))
+            .map(|(p, d, _)| Suggestion {
+                text: Arc::from(*p),
+                row: format!("{p} — {d}").into(),
+            });
+        let stage = STAGE_COMMANDS
+            .iter()
+            .filter(|(p, ..)| p.starts_with(t))
+            .map(|(p, d, b, _)| Suggestion {
+                text: Arc::from(*p),
+                row: format!("{p} — {d} · {b}").into(),
+            });
+        let desk = commands
+            .iter()
+            .filter(|c| {
+                c.path.starts_with(t)
+                    && !STAGE_COMMANDS.iter().any(|s| *s.0 == *c.path)
+                    && (pages.is_empty() || !c.path.starts_with(PRACTICE))
+            })
+            .map(|c| Suggestion {
+                text: c.path.clone(),
+                row: format!("{} — {} · {}", c.path, c.label, c.binding).into(),
+            });
+        let practice = pages
+            .iter()
+            .map(|p| (format!("{PRACTICE}{}", p.page), p))
+            .filter(|(path, _)| path.starts_with(t))
+            .map(|(path, p)| Suggestion {
+                row: format!("{path} — Practice: {}", p.title).into(),
+                text: path.into(),
+            });
         return own.chain(stage).chain(desk).chain(practice).collect();
     }
     Vec::new()
 }
 
 fn demand(w: &World) -> SubDemand {
-    let fields: Vec<_> = ["slug", "head"].iter().filter_map(|f| w.schema.id(f)).collect();
-    SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false }
+    let fields: Vec<_> = ["slug", "head"]
+        .iter()
+        .filter_map(|f| w.schema.id(f))
+        .collect();
+    SubDemand {
+        live: true,
+        window: 0..u32::MAX,
+        fields: fields.into(),
+        keys_only: false,
+    }
 }
 
 fn loaded(w: &World, sub: SubId) -> bool {
@@ -199,20 +274,60 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         let d = demand(w);
         w.open_query(item, sub, Arc::from(CATALOGUE), d);
         let cat: Memo<Catalogue> = w.memo(move |w| catalogue(w, sub));
-        // Centred, a tenth of the output's width from its top (OP5).
         let width = w.items.get(&item).map_or(1280.0, |i| i.size[0]);
-        w.set_layout(root, LayoutStyle { padding: [0.0, width * 0.1, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Start) });
-        let col = w.node(root, NodeKind::Box, LayoutStyle { max: [FIELD[0], f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(0.94)) }, Visual::NONE);
-        // The column is the palette's body in edit mode (stage DS-38); around it the element lets
-        // presses through.
+        w.set_layout(
+            root,
+            LayoutStyle {
+                padding: [0.0, width * 0.1, 0.0, 0.0],
+                ..LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .align(Align::Centre, Align::Start)
+            },
+        );
+        let col = w.node(
+            root,
+            NodeKind::Box,
+            LayoutStyle {
+                max: [FIELD[0], f32::INFINITY],
+                ..LayoutStyle::column().w(Sizing::Fill(0.94))
+            },
+            Visual::NONE,
+        );
         look::edit_body(w, col);
-        // The field, and beside it its help's info mark while the tooltip setting is on (OP7).
-        let frow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
-        // The old Operation field (`text_editor`): 6 px of padding, 22 px text, the panel
-        // background inside the accent control border, square (the old editors took no button
-        // roundness).
-        let f = w.field(frow, LayoutStyle { padding: [6.0; 4], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, Visual { fill: look::PANEL, ..look::field_visual() }, look::text(FIELD_TEXT, INK), FieldBinding::Local, false);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
+        let frow = w.node(
+            col,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .gap(4.0)
+                .align(Align::Start, Align::Centre),
+            Visual::NONE,
+        );
+        let f = w.field(
+            frow,
+            LayoutStyle {
+                padding: [6.0; 4],
+                ..LayoutStyle::default()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(FIELD[1]))
+            },
+            Visual {
+                fill: look::PANEL,
+                ..look::field_visual()
+            },
+            look::text(FIELD_TEXT, INK),
+            FieldBinding::Local,
+            false,
+        );
+        w.semantics(
+            f,
+            Semantics {
+                role: Role::TextInput,
+                name: Some(FIELD_NAME.into()),
+                ..Default::default()
+            },
+        );
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = 1024;
         }
@@ -227,8 +342,6 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
             let pages = w.get(m.lesson_pages);
             suggest(&t, &c, &cmds, &pages)
         });
-        // A new text clears the message and puts the highlight back on the first row; a new
-        // catalogue keeps the highlighted suggestion where it still is (OP20, OP31).
         let s1 = st.clone();
         let mut last_text: Arc<str> = Arc::from("");
         let mut last_pick: Option<Arc<str>> = None;
@@ -248,10 +361,7 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 last_pick = v.get(h).map(|s| s.text.clone());
             });
         });
-        // The panel under the field: the suggestions, then the status (OP18).
         let panel_node = w.node(col, NodeKind::Box, panel_layout(false), Visual::NONE);
-        // The suggestions' surface is opaque and shown outside edit mode: a press on it (the status
-        // line, the border) stays with the palette, never reaching what it hides.
         look::block_input(w, panel_node);
         let s2 = st.clone();
         w.effect(move |w| {
@@ -273,33 +383,78 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 w.set_layout(panel_node, panel_layout(false));
                 return;
             }
-            // The old suggestions popup: the panel background inside a 1 px accent line, square,
-            // padding 8, 4 between its rows.
-            w.set_visual(panel_node, Visual { fill: look::PANEL, border: look::LINE, border_colour: ACCENT, radius: 0.0, shadow: None });
+            w.set_visual(
+                panel_node,
+                Visual {
+                    fill: look::PANEL,
+                    border: look::LINE,
+                    border_colour: ACCENT,
+                    radius: 0.0,
+                    shadow: None,
+                },
+            );
             w.set_layout(panel_node, panel_layout(true));
             if !v.is_empty() {
-                let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H - 2.0 * (PANEL_PAD + look::LINE)], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() }, Visual::NONE);
-                w.semantics(list, Semantics { role: Role::List, name: Some("Operation suggestions".into()), ..Default::default() });
+                let list = w.node(
+                    panel_node,
+                    NodeKind::Scroll,
+                    LayoutStyle {
+                        max: [f32::INFINITY, PANEL_MAX_H - 2.0 * (PANEL_PAD + look::LINE)],
+                        ..LayoutStyle::column()
+                            .w(Sizing::Fill(1.0))
+                            .h(Sizing::Fit)
+                            .gap(4.0)
+                            .scroll_y()
+                    },
+                    Visual::NONE,
+                );
+                w.semantics(
+                    list,
+                    Semantics {
+                        role: Role::List,
+                        name: Some("Operation suggestions".into()),
+                        ..Default::default()
+                    },
+                );
                 suggestion_rows(w, &s2, list, &v);
             }
             if !line.is_empty() {
-                let l = w.label(panel_node, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &line);
-                w.semantics(l, Semantics { role: Role::Label, name: Some("Operation status".into()), live: Some(Live::Polite), ..Default::default() });
+                let l = w.label(
+                    panel_node,
+                    LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    look::text(BODY, INK),
+                    &line,
+                );
+                w.semantics(
+                    l,
+                    Semantics {
+                        role: Role::Label,
+                        name: Some("Operation status".into()),
+                        live: Some(Live::Polite),
+                        ..Default::default()
+                    },
+                );
             }
         });
-        // Keys on the field, before its own editing keys (OP20–OP23).
         let (st4, m4, p4) = (st.clone(), model.clone(), panel.clone());
         look::on_key(w, f, move |w, n, ks, repeat| {
             let composing = w.fields.get(&n).is_some_and(|fs| fs.field.is_composing());
             if composing || repeat {
-                return matches!(ks, keysym::RETURN | keysym::TAB | keysym::UP | keysym::DOWN | keysym::ESCAPE) && repeat;
+                return matches!(
+                    ks,
+                    keysym::RETURN | keysym::TAB | keysym::UP | keysym::DOWN | keysym::ESCAPE
+                ) && repeat;
             }
             let v = w.untrack(|w| w.read(sugg));
             let h = w.peek(st4.highlight).unwrap_or(0);
             match ks {
                 keysym::DOWN | keysym::UP if !v.is_empty() => {
                     let k = v.len();
-                    let next = if ks == keysym::DOWN { (h + 1) % k } else { (h + k - 1) % k };
+                    let next = if ks == keysym::DOWN {
+                        (h + 1) % k
+                    } else {
+                        (h + k - 1) % k
+                    };
                     w.set(st4.highlight, next);
                 }
                 keysym::DOWN | keysym::UP => {}
@@ -323,7 +478,13 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
 
 /// The suggestions panel's layout: padded only while it shows something.
 fn panel_layout(shown: bool) -> LayoutStyle {
-    LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).pad(if shown { PANEL_PAD } else { 0.0 }) }
+    LayoutStyle {
+        max: [f32::INFINITY, PANEL_MAX_H],
+        ..LayoutStyle::column()
+            .w(Sizing::Fill(1.0))
+            .gap(4.0)
+            .pad(if shown { PANEL_PAD } else { 0.0 })
+    }
 }
 
 /// The suggestions in `list`: each one of the old buttons (padding 6, its 14 px caption across),
@@ -332,9 +493,28 @@ fn suggestion_rows(w: &mut World, st: &Rc<PaletteState>, list: NodeIdx, v: &[Sug
     let n = v.len() as u32;
     for (i, s) in v.iter().enumerate() {
         let h = st.highlight;
-        let row = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0).align(Align::Start, Align::Centre), look::button_visual());
+        let row = w.node(
+            list,
+            NodeKind::Box,
+            LayoutStyle::row()
+                .w(Sizing::Fill(1.0))
+                .pad(6.0)
+                .align(Align::Start, Align::Centre),
+            look::button_visual(),
+        );
         let caption = s.row.clone();
-        w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| if w.get(h) == i { format!("› {caption}").into() } else { caption.clone() });
+        w.bound_label(
+            row,
+            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            look::text(BODY, INK),
+            move |w| {
+                if w.get(h) == i {
+                    format!("› {caption}").into()
+                } else {
+                    caption.clone()
+                }
+            },
+        );
         w.effect(move |w| {
             let on = w.get(h) == i;
             if let Some(sem) = w.rows.semantics.get_mut(&row) {
@@ -343,7 +523,9 @@ fn suggestion_rows(w: &mut World, st: &Rc<PaletteState>, list: NodeIdx, v: &[Sug
             w.sem_dirty.insert(row);
         });
         let (st3, completion) = (st.clone(), s.text.clone());
-        look::make_button(w, row, Some(s.row.clone()), move |w| complete(w, &st3, &completion));
+        look::make_button(w, row, Some(s.row.clone()), move |w| {
+            complete(w, &st3, &completion)
+        });
         if let Some(sem) = w.rows.semantics.get_mut(&row) {
             sem.set = Some((i as u32 + 1, n));
         }
@@ -360,7 +542,13 @@ fn complete(w: &mut World, st: &PaletteState, text: &str) {
 }
 
 /// Enter acts on the text as typed (OP22, OP24–OP30).
-fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, cat: Memo<Catalogue>) {
+fn enter(
+    w: &mut World,
+    st: &Rc<PaletteState>,
+    m: &Model,
+    panel: &PanelState,
+    cat: Memo<Catalogue>,
+) {
     let Some(f) = st.field() else { return };
     let t = look::field_text(w, f);
     if let Some((_, _, tab)) = COMMANDS.iter().find(|(p, _, _)| *p == t) {
@@ -369,18 +557,19 @@ fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, ca
         w.set_edit_mode(true);
         return;
     }
-    // The Stage's own commands run as their keys would: Delete gathers the selection there.
     if let Some(&(_, _, _, id)) = STAGE_COMMANDS.iter().find(|(p, ..)| *p == t) {
         close(w, st);
         w.stage_command(id);
         return;
     }
-    // A practice row starts that page's lesson in Free (TU1); the card switches the mode.
     if let Some(page) = t.strip_prefix(PRACTICE)
         && w.with(m.lesson_pages, |p| p.iter().any(|p| *p.page == *page))
     {
         close(w, st);
-        m.push(Op::Tutorial(crate::tutorial::TutorialOp::Start { page: page.into(), mode: crate::tutorial::Mode::Free }));
+        m.push(Op::Tutorial(crate::tutorial::TutorialOp::Start {
+            page: page.into(),
+            mode: crate::tutorial::Mode::Free,
+        }));
         return;
     }
     if t.starts_with('/') {
@@ -401,10 +590,10 @@ fn enter(w: &mut World, st: &Rc<PaletteState>, m: &Model, panel: &PanelState, ca
         let c = w.untrack(|w| w.read(cat));
         c.iter().find(|e| &*e.0 == slug).map(|e| (e.0.clone(), e.2))
     });
-    let (Some((slug, record)), Some(q), true) = (found, w.schema.id("quantity"), loaded(w, st.sub)) else {
+    let (Some((slug, record)), Some(q), true) = (found, w.schema.id("quantity"), loaded(w, st.sub))
+    else {
         return w.set(st.status, Arc::from(EXACT));
     };
-    // Shown at once everywhere; the receipt confirms it (OP26, OP27, changed).
     let id = w.mutate(record, q, Value::Int(0));
     w.set(st.status, Arc::from(SETTING));
     let s = st.clone();

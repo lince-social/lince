@@ -160,8 +160,6 @@ impl Suggestions {
         let comments = comments_in(source);
         let mut chosen: Vec<Edit> = Vec::new();
         for group in groups {
-            // A multipart suggestion is applied as a unit. Keep original comments
-            // and discard sets whose edits would overlap another replacement.
             if group.iter().any(|edit| {
                 source.get(edit.range.clone()).is_none()
                     || comments.iter().any(|comment| {

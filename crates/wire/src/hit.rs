@@ -95,8 +95,16 @@ impl ValueTrack {
                 continue;
             }
             let len = rect[k + 2];
-            let x = if len > 0.0 { ((p[k] - rect[k]) / len).clamp(0.0, 1.0) } else { 0.0 };
-            f[k] = if self.steps[k] > 0 { (x * self.steps[k] as f32).round() / self.steps[k] as f32 } else { x };
+            let x = if len > 0.0 {
+                ((p[k] - rect[k]) / len).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            f[k] = if self.steps[k] > 0 {
+                (x * self.steps[k] as f32).round() / self.steps[k] as f32
+            } else {
+                x
+            };
         }
         f
     }
@@ -158,7 +166,11 @@ impl CursorShape {
         let mut buf = [0u8; 16];
         let n = name.len().min(buf.len());
         for (b, c) in buf.iter_mut().zip(name.bytes().take(n)) {
-            *b = if c == b'_' { b'-' } else { c.to_ascii_lowercase() };
+            *b = if c == b'_' {
+                b'-'
+            } else {
+                c.to_ascii_lowercase()
+            };
         }
         match &buf[..n] {
             b"pointer" => CursorShape::Pointer,
@@ -209,8 +221,24 @@ pub struct HitRegion {
 
 impl HitRegion {
     /// A rectangular region in the item's own space.
-    pub fn rect(rect: [f32; 4], target: NodeRef, bind_gen: u32, flags: u32, cursor: CursorShape) -> HitRegion {
-        HitRegion { rect, node: 0, clip: 0, target, bind_gen, parent: NO_PARENT, shape: HitShape::Rect, cursor, flags }
+    pub fn rect(
+        rect: [f32; 4],
+        target: NodeRef,
+        bind_gen: u32,
+        flags: u32,
+        cursor: CursorShape,
+    ) -> HitRegion {
+        HitRegion {
+            rect,
+            node: 0,
+            clip: 0,
+            target,
+            bind_gen,
+            parent: NO_PARENT,
+            shape: HitShape::Rect,
+            cursor,
+            flags,
+        }
     }
 
     /// Whether the point `p`, in the region's node space, lies inside its shape.
@@ -272,11 +300,22 @@ impl HitMap {
     /// Builds a map. Regions are in paint order (later above earlier); at most 65,535.
     pub fn new(regions: Vec<HitRegion>) -> HitMap {
         let regions: Box<[HitRegion]> = regions.into_iter().take(u16::MAX as usize).collect();
-        let loose: Box<[u16]> = regions.iter().enumerate().filter(|(_, r)| r.node != 0).map(|(i, _)| i as u16).collect();
+        let loose: Box<[u16]> = regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.node != 0)
+            .map(|(i, _)| i as u16)
+            .collect();
         let fixed = regions.len() - loose.len();
         let grid = (fixed > GRID_FROM).then(|| build_grid(&regions));
         let flags = regions.iter().fold(0, |a, r| a | r.flags);
-        HitMap { regions, grid, loose, values: Box::new([]), flags }
+        HitMap {
+            regions,
+            grid,
+            loose,
+            values: Box::new([]),
+            flags,
+        }
     }
 
     /// Every region's flags together (whether any region is, say, [`hit_flags::EDIT_BODY`]).
@@ -286,7 +325,10 @@ impl HitMap {
 
     /// A map with value controls: `values` names their regions by target.
     pub fn with_values(regions: Vec<HitRegion>, values: Vec<ValueTrack>) -> HitMap {
-        HitMap { values: values.into_boxed_slice(), ..HitMap::new(regions) }
+        HitMap {
+            values: values.into_boxed_slice(),
+            ..HitMap::new(regions)
+        }
     }
 
     /// The value track of a `VALUE` region's control.
@@ -318,7 +360,12 @@ impl HitMap {
     /// node space. O(regions), or O(regions in one grid cell + loose regions) with a grid. An
     /// [`hit_flags::EDIT_BODY`] region counts here like any other: the Stage, which knows the mode,
     /// skips it outside edit mode.
-    pub fn lookup(&self, p: [f32; 2], to_node: impl Fn(u32, [f32; 2]) -> Option<[f32; 2]>, in_clip: impl Fn(u32, [f32; 2]) -> bool) -> Option<(usize, [f32; 2])> {
+    pub fn lookup(
+        &self,
+        p: [f32; 2],
+        to_node: impl Fn(u32, [f32; 2]) -> Option<[f32; 2]>,
+        in_clip: impl Fn(u32, [f32; 2]) -> bool,
+    ) -> Option<(usize, [f32; 2])> {
         let test = |i: usize| -> Option<(usize, [f32; 2])> {
             let r = &self.regions[i];
             if r.flags & hit_flags::PASS != 0 {
@@ -333,7 +380,6 @@ impl HitMap {
         let Some(grid) = &self.grid else {
             return (0..self.regions.len()).rev().find_map(test);
         };
-        // Merge the cell's list with the loose list, both ascending, from the top down.
         let cell: &[u16] = match grid_cell(grid, p) {
             Some(c) => &grid.index[grid.start[c] as usize..grid.start[c + 1] as usize],
             None => &[],
@@ -374,7 +420,6 @@ fn build_grid(regions: &[HitRegion]) -> Grid {
     for r in regions.iter().filter(|r| r.node == 0) {
         bounds = bounds.union(&region_bounds(r));
     }
-    // A degenerate extent still gets a usable grid.
     if bounds.width() <= 0.0 {
         bounds.x1 = bounds.x0 + 1.0;
     }
@@ -405,7 +450,11 @@ fn build_grid(regions: &[HitRegion]) -> Grid {
         index.extend_from_slice(c);
     }
     start.push(index.len() as u32);
-    Grid { bounds, start: start.into_boxed_slice(), index: index.into_boxed_slice() }
+    Grid {
+        bounds,
+        start: start.into_boxed_slice(),
+        index: index.into_boxed_slice(),
+    }
 }
 
 #[cfg(test)]
@@ -413,7 +462,13 @@ mod tests {
     use super::*;
 
     fn region(x: f32, y: f32, w: f32, h: f32, id: u32) -> HitRegion {
-        HitRegion::rect([x, y, w, h], NodeRef(id), 1, hit_flags::CLICK, CursorShape::Pointer)
+        HitRegion::rect(
+            [x, y, w, h],
+            NodeRef(id),
+            1,
+            hit_flags::CLICK,
+            CursorShape::Pointer,
+        )
     }
 
     fn identity(_: u32, p: [f32; 2]) -> Option<[f32; 2]> {
@@ -423,24 +478,47 @@ mod tests {
     #[test]
     fn a_programs_cursor_name_takes_the_nearest_shape() {
         assert_eq!(CursorShape::from_css_name("text"), CursorShape::Text);
-        assert_eq!(CursorShape::from_css_name("ew-resize"), CursorShape::ResizeE);
-        assert_eq!(CursorShape::from_css_name("NOT_ALLOWED"), CursorShape::NotAllowed);
-        assert_eq!(CursorShape::from_css_name("nwse_resize"), CursorShape::ResizeNw);
+        assert_eq!(
+            CursorShape::from_css_name("ew-resize"),
+            CursorShape::ResizeE
+        );
+        assert_eq!(
+            CursorShape::from_css_name("NOT_ALLOWED"),
+            CursorShape::NotAllowed
+        );
+        assert_eq!(
+            CursorShape::from_css_name("nwse_resize"),
+            CursorShape::ResizeNw
+        );
         assert_eq!(CursorShape::from_css_name("progress"), CursorShape::Wait);
         assert_eq!(CursorShape::from_css_name("help"), CursorShape::Default);
-        assert_eq!(CursorShape::from_css_name("a-name-longer-than-sixteen-bytes"), CursorShape::Default);
+        assert_eq!(
+            CursorShape::from_css_name("a-name-longer-than-sixteen-bytes"),
+            CursorShape::Default
+        );
         assert_eq!(CursorShape::from_css_name(""), CursorShape::Default);
     }
 
     #[test]
     fn a_value_follows_the_track_in_steps_and_moves_its_thumb_between_its_ends() {
-        let t = ValueTrack { target: NodeRef(3), axes: [true, false], thumb: 400, at0: [0.0, 4.0], at1: [180.0, 4.0], steps: [0, 0] };
+        let t = ValueTrack {
+            target: NodeRef(3),
+            axes: [true, false],
+            thumb: 400,
+            at0: [0.0, 4.0],
+            at1: [180.0, 4.0],
+            steps: [0, 0],
+        };
         let rect = [10.0, 0.0, 200.0, 20.0];
         assert_eq!(t.fraction(rect, [110.0, 7.0]), [0.5, 0.0]);
         assert_eq!(t.fraction(rect, [-50.0, 7.0]), [0.0, 0.0], "clamped");
         assert_eq!(t.thumb_at([0.5, 0.0], [0.0, 4.0]), [90.0, 4.0]);
         let stepped = ValueTrack { steps: [4, 0], ..t };
-        assert_eq!(stepped.fraction(rect, [70.0, 7.0]), [0.25, 0.0], "0.3 rounds to a quarter");
+        assert_eq!(
+            stepped.fraction(rect, [70.0, 7.0]),
+            [0.25, 0.0],
+            "0.3 rounds to a quarter"
+        );
         let map = HitMap::with_values(vec![region(10.0, 0.0, 200.0, 20.0, 3)], vec![t]);
         assert_eq!(map.value_of(NodeRef(3)), Some(&t));
         assert_eq!(map.value_of(NodeRef(4)), None);
@@ -448,9 +526,16 @@ mod tests {
 
     #[test]
     fn the_topmost_region_wins() {
-        // The card of `05d` §2: body under three controls.
-        let map = HitMap::new(vec![region(0.0, 0.0, 320.0, 96.0, 0), region(16.0, 12.0, 288.0, 24.0, 1), region(256.0, 60.0, 48.0, 24.0, 2), region(16.0, 60.0, 24.0, 24.0, 3)]);
-        let at = |x, y| map.lookup([x, y], identity, |_, _| true).map(|(i, _)| map.regions()[i].target.0);
+        let map = HitMap::new(vec![
+            region(0.0, 0.0, 320.0, 96.0, 0),
+            region(16.0, 12.0, 288.0, 24.0, 1),
+            region(256.0, 60.0, 48.0, 24.0, 2),
+            region(16.0, 60.0, 24.0, 24.0, 3),
+        ]);
+        let at = |x, y| {
+            map.lookup([x, y], identity, |_, _| true)
+                .map(|(i, _)| map.regions()[i].target.0)
+        };
         assert_eq!(at(19.6, 20.25), Some(1), "the title");
         assert_eq!(at(260.0, 70.0), Some(2), "the quantity");
         assert_eq!(at(100.0, 80.0), Some(0), "the body");
@@ -463,7 +548,10 @@ mod tests {
         body.flags = hit_flags::EDIT_BODY;
         let mut button = region(16.0, 12.0, 288.0, 24.0, 1);
         button.flags = hit_flags::CLICK;
-        assert_eq!(HitMap::new(vec![body, button]).flags(), hit_flags::EDIT_BODY | hit_flags::CLICK);
+        assert_eq!(
+            HitMap::new(vec![body, button]).flags(),
+            hit_flags::EDIT_BODY | hit_flags::CLICK
+        );
         assert_eq!(HitMap::new(vec![button]).flags() & hit_flags::EDIT_BODY, 0);
         assert_eq!(HitMap::empty().flags(), 0);
     }
@@ -475,9 +563,16 @@ mod tests {
         let mut round = region(0.0, 0.0, 100.0, 100.0, 5);
         round.shape = HitShape::Ellipse;
         let map = HitMap::new(vec![region(0.0, 0.0, 100.0, 100.0, 1), round, top]);
-        let at = |x, y| map.lookup([x, y], identity, |_, _| true).map(|(i, _)| map.regions()[i].target.0);
+        let at = |x, y| {
+            map.lookup([x, y], identity, |_, _| true)
+                .map(|(i, _)| map.regions()[i].target.0)
+        };
         assert_eq!(at(50.0, 50.0), Some(5), "PASS falls through to the ellipse");
-        assert_eq!(at(2.0, 2.0), Some(1), "the ellipse's corner falls through to the square");
+        assert_eq!(
+            at(2.0, 2.0),
+            Some(1),
+            "the ellipse's corner falls through to the square"
+        );
     }
 
     #[test]
@@ -486,19 +581,32 @@ mod tests {
         row.node = 300;
         row.clip = 17_000;
         let map = HitMap::new(vec![row]);
-        // The scroll node is offset by 50 in y: item point (10, 55) is node point (10, 5).
         let scrolled = |slot: u32, p: [f32; 2]| (slot == 300).then_some([p[0], p[1] - 50.0]);
         let viewport = |slot: u32, p: [f32; 2]| slot == 17_000 && p[1] >= 40.0 && p[1] < 100.0;
-        assert_eq!(map.lookup([10.0, 55.0], scrolled, viewport), Some((0, [10.0, 5.0])));
-        assert_eq!(map.lookup([10.0, 5.0], scrolled, viewport), None, "outside the row");
+        assert_eq!(
+            map.lookup([10.0, 55.0], scrolled, viewport),
+            Some((0, [10.0, 5.0]))
+        );
+        assert_eq!(
+            map.lookup([10.0, 5.0], scrolled, viewport),
+            None,
+            "outside the row"
+        );
         let hidden = |_: u32, p: [f32; 2]| p[1] >= 60.0;
-        assert_eq!(map.lookup([10.0, 55.0], scrolled, hidden), None, "clipped away");
-        assert_eq!(map.lookup([10.0, 55.0], |_, _| None, viewport), None, "node gone");
+        assert_eq!(
+            map.lookup([10.0, 55.0], scrolled, hidden),
+            None,
+            "clipped away"
+        );
+        assert_eq!(
+            map.lookup([10.0, 55.0], |_, _| None, viewport),
+            None,
+            "node gone"
+        );
     }
 
     #[test]
     fn the_grid_answers_exactly_like_the_scan() {
-        // 400 regions in a 20 × 20 lattice with overlaps, a few loose regions on top.
         let mut regions = Vec::new();
         for k in 0..400u32 {
             let (x, y) = ((k % 20) as f32 * 15.0, (k / 20) as f32 * 11.0);
@@ -509,14 +617,24 @@ mod tests {
         regions.insert(150, loose);
         let with_grid = HitMap::new(regions.clone());
         assert!(with_grid.grid.is_some());
-        let plain = HitMap { regions: with_grid.regions.clone(), grid: None, loose: with_grid.loose.clone(), values: Box::new([]), flags: with_grid.flags };
+        let plain = HitMap {
+            regions: with_grid.regions.clone(),
+            grid: None,
+            loose: with_grid.loose.clone(),
+            values: Box::new([]),
+            flags: with_grid.flags,
+        };
         let mut state = 7u32;
         for _ in 0..5000 {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let x = (state >> 8) as f32 / (1 << 24) as f32 * 330.0 - 10.0;
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let y = (state >> 8) as f32 / (1 << 24) as f32 * 240.0 - 10.0;
-            assert_eq!(with_grid.lookup([x, y], identity, |_, _| true), plain.lookup([x, y], identity, |_, _| true), "at ({x}, {y})");
+            assert_eq!(
+                with_grid.lookup([x, y], identity, |_, _| true),
+                plain.lookup([x, y], identity, |_, _| true),
+                "at ({x}, {y})"
+            );
         }
     }
 }

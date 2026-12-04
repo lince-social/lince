@@ -1,9 +1,4 @@
 // non-lean-yet
-// Scope: fn restored, fn client, fn delta, fn history.
-// BeautifulRust (baseline lines):
-// - [Clippy probe: clippy::as_conversions] Use From or TryFrom when it preserves the conversion
-//   contract. Sites 384.
-// - [Clippy probe: clippy::panic] `panic` should not be present in production code. Sites 41, 102.
 
 #![cfg(test)]
 
@@ -35,12 +30,16 @@ fn client(seed: &AcceptedDoc, offset: u64) -> LoroDoc {
 
 fn delta(doc: &LoroDoc, base: &VersionVector) -> Vec<u8> {
     doc.commit();
-    serde_json::to_vec(&doc.export_json_updates_without_peer_compression(base, &doc.oplog_vv()).unwrap())
-        .unwrap()
+    serde_json::to_vec(
+        &doc.export_json_updates_without_peer_compression(base, &doc.oplog_vv())
+            .unwrap(),
+    )
+    .unwrap()
 }
 
 fn history(doc: &LoroDoc) -> JsonSchema {
-    doc.export_json_updates_without_peer_compression(&VersionVector::default(), &doc.oplog_vv()).unwrap()
+    doc.export_json_updates_without_peer_compression(&VersionVector::default(), &doc.oplog_vv())
+        .unwrap()
 }
 
 fn seed_error(head: &str, body: &str, limits: &Limits) -> GuardError {

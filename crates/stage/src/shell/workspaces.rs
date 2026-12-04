@@ -34,8 +34,8 @@ use crate::shell::placements::{ContentRef, Row};
 use crate::shell::view::{FlatCamera, Lod};
 use crate::stage::Stage;
 use crate::time::{Ns, now_ns};
-use lince_wire::screen::command;
 use lince_wire::UiEvent;
+use lince_wire::screen::command;
 use lince_world::camera::Camera;
 use std::sync::atomic::Ordering;
 
@@ -56,7 +56,11 @@ pub struct GestureSettings {
 
 impl Default for GestureSettings {
     fn default() -> Self {
-        GestureSettings { enabled: true, sensitivity: 1.0, threshold: None }
+        GestureSettings {
+            enabled: true,
+            sensitivity: 1.0,
+            threshold: None,
+        }
     }
 }
 
@@ -64,7 +68,9 @@ impl GestureSettings {
     /// The travel past which a lifted swipe commits on an output `extent` px along it, in the
     /// same px (`per_logical` of them to a logical px).
     pub(crate) fn commit_travel(&self, extent: f64, per_logical: f64) -> f64 {
-        self.threshold.map_or(extent * COMMIT_SHARE, |t| (f64::from(t) * per_logical).min(extent))
+        self.threshold.map_or(extent * COMMIT_SHARE, |t| {
+            (f64::from(t) * per_logical).min(extent)
+        })
     }
 }
 /// The share of the output a slide must travel to commit when the fingers lift (`05u` #33).
@@ -88,14 +94,23 @@ pub enum WorkspacesCtl {
     /// [`Stage::set_workspace_order`].
     Order(Vec<u8>),
     /// [`Stage::set_workspace_camera`].
-    Camera { workspace: u8, centre: [f64; 2], zoom: f64 },
+    Camera {
+        workspace: u8,
+        centre: [f64; 2],
+        zoom: f64,
+    },
     /// [`Stage::set_workspace_spatial`].
-    Spatial { workspace: u8, spatial: Option<(usize, Camera)> },
+    Spatial {
+        workspace: u8,
+        spatial: Option<(usize, Camera)>,
+    },
     /// A spatial view's camera moves ([`Stage::set_spatial_camera`]), as the 3D camera's input
     /// moves it.
     SpatialCamera { view: u32, camera: Camera },
     /// What every view shows and what every workspace keeps.
-    Probe { reply: std::sync::mpsc::Sender<WorkspacesProbe> },
+    Probe {
+        reply: std::sync::mpsc::Sender<WorkspacesProbe>,
+    },
     /// [`Stage::set_workspace_history`].
     History { output: usize, history: Vec<u8> },
 }
@@ -142,7 +157,12 @@ pub(crate) struct SpatialEntry {
 fn camera_usable(c: &Camera) -> bool {
     let p = c.pos;
     let q = c.orient;
-    [p.x, p.y, p.z].iter().all(|v| v.is_finite()) && [q.x, q.y, q.z, q.w].iter().all(|v| v.is_finite()) && c.fov_y > 0.0 && c.fov_y < std::f32::consts::PI && c.near > 0.0 && c.near.is_finite()
+    [p.x, p.y, p.z].iter().all(|v| v.is_finite())
+        && [q.x, q.y, q.z, q.w].iter().all(|v| v.is_finite())
+        && c.fov_y > 0.0
+        && c.fov_y < std::f32::consts::PI
+        && c.near > 0.0
+        && c.near.is_finite()
 }
 
 /// The Stage's side of switching workspaces.
@@ -205,10 +225,16 @@ pub(crate) struct WsSlide {
 /// `ppl` device px per logical px.
 fn point_through(t: IRect, ppl: f32, camera: &FlatCamera, pos: [f64; 2]) -> [f64; 2] {
     let ppu = camera.zoom * f64::from(ppl);
-    let (cx, cy) = (f64::from(t.x0) + f64::from(t.width()) * 0.5, f64::from(t.y0) + f64::from(t.height()) * 0.5);
+    let (cx, cy) = (
+        f64::from(t.x0) + f64::from(t.width()) * 0.5,
+        f64::from(t.y0) + f64::from(t.height()) * 0.5,
+    );
     let (u, w) = ((pos[0] - cx) / ppu, (pos[1] - cy) / ppu);
     let (s, c) = f64::from(camera.rot).sin_cos();
-    [camera.centre[0] + c * u - s * w, camera.centre[1] + s * u + c * w]
+    [
+        camera.centre[0] + c * u - s * w,
+        camera.centre[1] + s * u + c * w,
+    ]
 }
 
 /// The rectangles of a slide `d` device px down (negative: up) on an output `full`, `1 ≤ |d| < h`:
@@ -217,27 +243,40 @@ fn point_through(t: IRect, ppl: f32, camera: &FlatCamera, pos: [f64; 2]) -> [f64
 fn slide_rects(full: IRect, d: i32) -> (IRect, [f64; 2], IRect, [f64; 2]) {
     let (w, h) = (f64::from(full.width()), f64::from(full.height()));
     let fd = f64::from(d);
-    // The canvas keeps its content where it was, moved by d: at its own centre lies what the
-    // whole view showed (h − d) / 2 from the top.
     let centre = [w * 0.5, (h - fd) * 0.5];
     if d >= 0 {
-        (IRect::new(full.x0, full.y0 + d, full.x1, full.y1), centre, IRect::new(full.x0, full.y0, full.x1, full.y0 + d), [w * 0.5, h - fd * 0.5])
+        (
+            IRect::new(full.x0, full.y0 + d, full.x1, full.y1),
+            centre,
+            IRect::new(full.x0, full.y0, full.x1, full.y0 + d),
+            [w * 0.5, h - fd * 0.5],
+        )
     } else {
-        (IRect::new(full.x0, full.y0, full.x1, full.y1 + d), centre, IRect::new(full.x0, full.y1 + d, full.x1, full.y1), [w * 0.5, -fd * 0.5])
+        (
+            IRect::new(full.x0, full.y0, full.x1, full.y1 + d),
+            centre,
+            IRect::new(full.x0, full.y1 + d, full.x1, full.y1),
+            [w * 0.5, -fd * 0.5],
+        )
     }
 }
 
 impl<H: Host> Stage<H> {
-    // ── the Program's API ───────────────────────────────────────────────────────────────────
-
     /// The canvas view of output `o`: its topmost view that is not a screen layer.
     pub fn canvas_view(&self, o: usize) -> Option<u32> {
-        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| !self.shell.views[v as usize].is_overlay())
+        self.outputs
+            .get(o)?
+            .views
+            .iter()
+            .rev()
+            .copied()
+            .find(|&v| !self.shell.views[v as usize].is_overlay())
     }
 
     /// The workspace output `o`'s canvas shows.
     pub fn shown_workspace(&self, o: usize) -> Option<u8> {
-        self.canvas_view(o).map(|v| self.shell.views[v as usize].workspace)
+        self.canvas_view(o)
+            .map(|v| self.shell.views[v as usize].workspace)
     }
 
     /// The canvas workspaces in the user's order (the saved order, trashed ones left out): what
@@ -247,7 +286,10 @@ impl<H: Host> Stage<H> {
     pub fn set_workspace_order(&mut self, order: &[u8]) {
         let mut out: Vec<u8> = Vec::with_capacity(order.len());
         for &w in order {
-            if (w as usize) < self.shell.workspaces.len() && !self.is_screen_workspace(w) && !out.contains(&w) {
+            if (w as usize) < self.shell.workspaces.len()
+                && !self.is_screen_workspace(w)
+                && !out.contains(&w)
+            {
                 out.push(w);
             }
         }
@@ -257,7 +299,12 @@ impl<H: Host> Stage<H> {
     /// Output `o`'s own history of workspaces (`05m` §2, DS-70): the ones its canvas showed before
     /// the one it shows now, the latest last. For the Program to save with the output.
     pub fn workspace_history(&self, o: usize) -> Vec<u8> {
-        self.shell.switching.history.get(o).cloned().unwrap_or_default()
+        self.shell
+            .switching
+            .history
+            .get(o)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Output `o`'s history as the Program saved it (the latest last): what `WORKSPACE_BACK`
@@ -267,7 +314,10 @@ impl<H: Host> Stage<H> {
         let shown = self.shown_workspace(o);
         let mut h: Vec<u8> = Vec::with_capacity(history.len().min(HISTORY));
         for &w in history {
-            if (w as usize) < self.shell.workspaces.len() && !self.is_screen_workspace(w) && Some(w) != shown {
+            if (w as usize) < self.shell.workspaces.len()
+                && !self.is_screen_workspace(w)
+                && Some(w) != shown
+            {
                 h.retain(|&x| x != w);
                 h.push(w);
             }
@@ -298,13 +348,19 @@ impl<H: Host> Stage<H> {
     /// The camera a view takes when it comes to workspace `ws` (the saved one, `05m` §1); a canvas
     /// that shows `ws` now takes it at once. Zoom between 0.0001 and 3; the rotation stays.
     pub fn set_workspace_camera(&mut self, ws: u8, centre: [f64; 2], zoom: f64) {
-        if (ws as usize) >= self.shell.workspaces.len() || !(centre[0].is_finite() && centre[1].is_finite() && zoom.is_finite()) {
+        if (ws as usize) >= self.shell.workspaces.len()
+            || !(centre[0].is_finite() && centre[1].is_finite() && zoom.is_finite())
+        {
             self.counters.requests_ignored += 1;
             return;
         }
         let zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
         let w = &mut self.shell.workspaces[ws as usize];
-        w.camera = Some(FlatCamera { centre, zoom, rot: w.camera.map_or(0.0, |c| c.rot) });
+        w.camera = Some(FlatCamera {
+            centre,
+            zoom,
+            rot: w.camera.map_or(0.0, |c| c.rot),
+        });
         let views: Vec<u32> = self.canvases_of(ws);
         for v in views {
             self.set_camera(v, centre, zoom);
@@ -315,14 +371,21 @@ impl<H: Host> Stage<H> {
     /// its return (last seen with, or saved). For the Program to save.
     pub fn workspace_camera(&self, ws: u8) -> Option<([f64; 2], f64)> {
         let w = self.shell.workspaces.get(ws as usize)?;
-        let cam = self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or(w.camera)?;
+        let cam = self
+            .canvases_of(ws)
+            .first()
+            .map(|&v| self.shell.views[v as usize].camera)
+            .or(w.camera)?;
         Some((cam.centre, cam.zoom))
     }
 
     /// Sets the working plane and the thickness of the workspace's selection volume.
     pub fn set_workspace_view3d(&mut self, ws: u8, settings: lince_scene::View3d) {
-        if settings.working_plane.is_finite() && settings.selection_depth.is_finite() && settings.selection_depth > 0.0
-            && let Some(workspace) = self.shell.workspaces.get_mut(ws as usize) {
+        if settings.working_plane.is_finite()
+            && settings.selection_depth.is_finite()
+            && settings.selection_depth > 0.0
+            && let Some(workspace) = self.shell.workspaces.get_mut(ws as usize)
+        {
             workspace.view3d = settings;
         }
     }
@@ -334,14 +397,15 @@ impl<H: Host> Stage<H> {
     /// workspace the Stage does not have, a screen workspace, an unknown World or a camera that
     /// cannot be shown.
     pub fn set_workspace_spatial(&mut self, ws: u8, spatial: Option<(usize, Camera)>) {
-        let unusable = spatial.is_some_and(|(w, c)| w >= self.spatial.worlds.len() || !camera_usable(&c));
-        if (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) || unusable {
+        let unusable =
+            spatial.is_some_and(|(w, c)| w >= self.spatial.worlds.len() || !camera_usable(&c));
+        if (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) || unusable
+        {
             self.counters.requests_ignored += 1;
             return;
         }
         let entry = spatial.map(|(world, camera)| SpatialEntry { world, camera });
         self.shell.workspaces[ws as usize].spatial = entry;
-        // Its windows show flat or in 3D now: the elements pinned to them follow (DS-74).
         self.window_pins_moved_in(ws);
         for v in self.canvases_of(ws) {
             match entry {
@@ -351,7 +415,6 @@ impl<H: Host> Stage<H> {
                     self.set_spatial_camera(v, cam);
                 }
                 Some(_) => {
-                    // Another World (or none): its layer retires past its frames first.
                     self.set_flat(v);
                     self.enter_spatial(v);
                 }
@@ -364,7 +427,10 @@ impl<H: Host> Stage<H> {
     /// Program to save.
     pub fn workspace_spatial_camera(&self, ws: u8) -> Option<Camera> {
         let w = self.shell.workspaces.get(ws as usize)?;
-        self.canvases_of(ws).iter().find_map(|&v| self.spatial_camera(v)).or(w.spatial.map(|e| e.camera))
+        self.canvases_of(ws)
+            .iter()
+            .find_map(|&v| self.spatial_camera(v))
+            .or(w.spatial.map(|e| e.camera))
     }
 
     /// Points canvas view `view` at workspace `ws` (`05m` §2; DS-54): the camera `ws` kept, a
@@ -380,7 +446,11 @@ impl<H: Host> Stage<H> {
             self.counters.requests_ignored += 1;
             return false;
         };
-        if v.is_overlay() || self.is_strip(view) || (ws as usize) >= self.shell.workspaces.len() || self.is_screen_workspace(ws) {
+        if v.is_overlay()
+            || self.is_strip(view)
+            || (ws as usize) >= self.shell.workspaces.len()
+            || self.is_screen_workspace(ws)
+        {
             self.counters.requests_ignored += 1;
             return false;
         }
@@ -391,7 +461,6 @@ impl<H: Host> Stage<H> {
             let cam = self.entry_camera(ws);
             self.switch_view(view, ws, cam);
         } else {
-            // A view showing a spatial workspace shows it in 3D.
             self.enter_spatial(view);
         }
         true
@@ -404,40 +473,87 @@ impl<H: Host> Stage<H> {
                 self.set_view_workspace(view, workspace);
             }
             WorkspacesCtl::Order(order) => self.set_workspace_order(&order),
-            WorkspacesCtl::Camera { workspace, centre, zoom } => self.set_workspace_camera(workspace, centre, zoom),
-            WorkspacesCtl::Spatial { workspace, spatial } => self.set_workspace_spatial(workspace, spatial),
+            WorkspacesCtl::Camera {
+                workspace,
+                centre,
+                zoom,
+            } => self.set_workspace_camera(workspace, centre, zoom),
+            WorkspacesCtl::Spatial { workspace, spatial } => {
+                self.set_workspace_spatial(workspace, spatial)
+            }
             WorkspacesCtl::SpatialCamera { view, camera } => self.set_spatial_camera(view, camera),
-            WorkspacesCtl::History { output, history } => self.set_workspace_history(output, &history),
+            WorkspacesCtl::History { output, history } => {
+                self.set_workspace_history(output, &history)
+            }
             WorkspacesCtl::Probe { reply } => {
-                let views = self.shell.views.iter().enumerate().map(|(v, view)| (view.workspace, view.target, self.spatial.view(v as u32).map(|s| (s.world, s.camera)))).collect();
-                let kept = self.shell.workspaces.iter().map(|w| w.spatial.map(|e| (e.world, e.camera))).collect();
+                let views = self
+                    .shell
+                    .views
+                    .iter()
+                    .enumerate()
+                    .map(|(v, view)| {
+                        (
+                            view.workspace,
+                            view.target,
+                            self.spatial.view(v as u32).map(|s| (s.world, s.camera)),
+                        )
+                    })
+                    .collect();
+                let kept = self
+                    .shell
+                    .workspaces
+                    .iter()
+                    .map(|w| w.spatial.map(|e| (e.world, e.camera)))
+                    .collect();
                 let outputs = self.outputs.iter().map(|o| o.views.clone()).collect();
-                let streams = self.shell.workspaces.iter().map(|w| [w.proxies.range.count, w.edge_stream.range.count, w.marks.range.count]).collect();
-                let _ = reply.send(WorkspacesProbe { views, kept, outputs, streams, arena_free: self.arena_alloc.free_prims(), released: self.shell.switching.released, history: self.shell.switching.history.clone() });
+                let streams = self
+                    .shell
+                    .workspaces
+                    .iter()
+                    .map(|w| {
+                        [
+                            w.proxies.range.count,
+                            w.edge_stream.range.count,
+                            w.marks.range.count,
+                        ]
+                    })
+                    .collect();
+                let _ = reply.send(WorkspacesProbe {
+                    views,
+                    kept,
+                    outputs,
+                    streams,
+                    arena_free: self.arena_alloc.free_prims(),
+                    released: self.shell.switching.released,
+                    history: self.shell.switching.history.clone(),
+                });
             }
         }
     }
 
-    // ── 3D around a switch (DS-63) ──────────────────────────────────────────────────────────
-
     /// `camera` as view `view` shows it: the aspect of the view's rectangle.
     fn camera_for(&self, view: u32, camera: Camera) -> Camera {
         let t = self.shell.views[view as usize].target;
-        Camera { aspect: t.width().max(1) as f32 / t.height().max(1) as f32, ..camera }
+        Camera {
+            aspect: t.width().max(1) as f32 / t.height().max(1) as f32,
+            ..camera
+        }
     }
 
     /// View `view` leaves 3D before it shows another workspace: the workspace it shows keeps its
     /// World and the 3D camera it was seen with, for its return; the view goes flat (its layer
     /// retired past its frames, the World kept).
     fn leave_spatial(&mut self, view: u32) {
-        let Some(entry) = self.spatial.view(view).map(|s| SpatialEntry { world: s.world, camera: s.camera }) else {
+        let Some(entry) = self.spatial.view(view).map(|s| SpatialEntry {
+            world: s.world,
+            camera: s.camera,
+        }) else {
             return;
         };
         let ws = self.shell.views[view as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(ws as usize) {
             w.spatial = Some(entry);
         }
-        // Its held camera commands let go with it (DS-68).
         if self.seat.camera3d.view == Some(view) {
             self.camera_keys_released();
         }
@@ -448,39 +564,80 @@ impl<H: Host> Stage<H> {
     /// canvas shows it with now, else the one it kept.
     fn enter_spatial(&mut self, view: u32) {
         let ws = self.shell.views[view as usize].workspace;
-        let Some(e) = self.shell.workspaces.get(ws as usize).and_then(|w| w.spatial) else {
+        let Some(e) = self
+            .shell
+            .workspaces
+            .get(ws as usize)
+            .and_then(|w| w.spatial)
+        else {
             return;
         };
         if e.world >= self.spatial.worlds.len() || self.is_spatial(view) {
             return;
         }
-        let shown = self.canvases_of(ws).into_iter().filter(|&v| v != view).find_map(|v| self.spatial.view(v).filter(|s| s.world == e.world).map(|s| s.camera));
+        let shown = self
+            .canvases_of(ws)
+            .into_iter()
+            .filter(|&v| v != view)
+            .find_map(|v| {
+                self.spatial
+                    .view(v)
+                    .filter(|s| s.world == e.world)
+                    .map(|s| s.camera)
+            });
         let cam = self.camera_for(view, shown.unwrap_or(e.camera));
         self.set_spatial(view, e.world, cam);
     }
 
-    // ── switching ───────────────────────────────────────────────────────────────────────────
-
     /// The canvas views that show `ws` now (strips left out).
     pub(crate) fn canvases_of(&self, ws: u8) -> Vec<u32> {
-        self.shell.workspaces.get(ws as usize).map_or(Vec::new(), |w| w.shown_by.iter().copied().filter(|&v| !self.shell.views[v as usize].is_overlay() && !self.is_strip(v)).collect())
+        self.shell
+            .workspaces
+            .get(ws as usize)
+            .map_or(Vec::new(), |w| {
+                w.shown_by
+                    .iter()
+                    .copied()
+                    .filter(|&v| !self.shell.views[v as usize].is_overlay() && !self.is_strip(v))
+                    .collect()
+            })
     }
 
     /// The camera a view takes when it comes to `ws`: a canvas's that shows it now, else the one it
     /// kept, else the canvas origin at zoom 1.
     fn entry_camera(&self, ws: u8) -> FlatCamera {
-        self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or_else(|| self.shell.workspaces.get(ws as usize).and_then(|w| w.camera)).unwrap_or_default()
+        self.canvases_of(ws)
+            .first()
+            .map(|&v| self.shell.views[v as usize].camera)
+            .or_else(|| {
+                self.shell
+                    .workspaces
+                    .get(ws as usize)
+                    .and_then(|w| w.camera)
+            })
+            .unwrap_or_default()
     }
 
     /// Whether some view shows the workspace of `row` (a preview of it does not count, DS-76).
     pub(crate) fn row_shown(&self, row: Row) -> bool {
-        self.shell.placements.workspace.get(row as usize).and_then(|&w| self.shell.workspaces.get(w as usize)).is_some_and(|w| w.shown_by.iter().any(|&v| !self.shell.views[v as usize].preview))
+        self.shell
+            .placements
+            .workspace
+            .get(row as usize)
+            .and_then(|&w| self.shell.workspaces.get(w as usize))
+            .is_some_and(|w| {
+                w.shown_by
+                    .iter()
+                    .any(|&v| !self.shell.views[v as usize].preview)
+            })
     }
 
     /// Moves view `view` to workspace `ws`'s viewers; its visible set is recomputed by the next
     /// frame (the rows it leaves go out of its demand there).
     pub(crate) fn point_view(&mut self, view: u32, ws: u8) {
-        if self.shell.views[view as usize].workspace != ws { self.cancel_kanban_view(view); }
+        if self.shell.views[view as usize].workspace != ws {
+            self.cancel_kanban_view(view);
+        }
         let old = self.shell.views[view as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(old as usize) {
             w.shown_by.retain(|&x| x != view);
@@ -498,26 +655,24 @@ impl<H: Host> Stage<H> {
         v.workspace = ws;
         v.placements_changed = true;
         v.list_dirty = true;
-        // A window shown or no longer shown: the elements pinned to windows follow (DS-74).
         self.window_pins_moved();
     }
 
     /// The switch itself: `view` shows `ws` through `camera`; in 3D when `ws` is spatial (DS-63).
     fn switch_view(&mut self, view: u32, ws: u8, camera: FlatCamera) {
-        // A view in 3D leaves it first; its workspace keeps its World and 3D camera.
         self.leave_spatial(view);
         let (o, old, leaving) = {
             let v = &self.shell.views[view as usize];
             (v.output as usize, v.workspace, v.camera)
         };
-        // The workspace left keeps the camera it was seen with, for its return.
         self.shell.workspaces[old as usize].camera = Some(leaving);
-        // It is the latest of the output's own history (DS-70).
         self.note_history(o, old, ws);
-        // Until the frame that shows the switch flips, a press there acts on nothing old held.
-        self.hold(1u32.checked_shl(o as u32).unwrap_or(0), crate::input::held::HeldKey::ViewWorkspace(view), crate::input::held::HeldOld::Workspace(old));
+        self.hold(
+            1u32.checked_shl(o as u32).unwrap_or(0),
+            crate::input::held::HeldKey::ViewWorkspace(view),
+            crate::input::held::HeldOld::Workspace(old),
+        );
         self.point_view(view, ws);
-        // Set directly, not as a camera motion: the first frame is at rest, its text exact.
         self.shell.views[view as usize].camera = camera;
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
@@ -525,22 +680,22 @@ impl<H: Host> Stage<H> {
         if self.seat.wheel_keep.is_some_and(|(v, _)| v == view) {
             self.seat.wheel_keep = None;
         }
-        // The output's screen layer shows the new workspace's pinned elements.
         if let Some(s) = self.screen_follows_canvas(o, old, ws) {
-            self.hold(1u32.checked_shl(o as u32).unwrap_or(0), crate::input::held::HeldKey::ViewWorkspace(s.0), crate::input::held::HeldOld::Workspace(s.1));
+            self.hold(
+                1u32.checked_shl(o as u32).unwrap_or(0),
+                crate::input::held::HeldKey::ViewWorkspace(s.0),
+                crate::input::held::HeldOld::Workspace(s.1),
+            );
         }
-        // What no view shows any more lets go.
         self.release_switched(view);
         self.unshown_focus_and_selection();
         self.screen_unshown();
         self.tooltips_pressed();
-        // The pointer's hover is found again at the end of the turn.
         self.seat.ptr_cache = None;
         self.seat.hover_tested = None;
         if self.seat.output == o && self.seat.motion_due.is_none() {
             self.seat.motion_due = Some((o, self.seat.pos, now_ns()));
         }
-        // A spatial workspace shows in 3D, through the camera it kept.
         self.enter_spatial(view);
         self.damage_output(o);
         self.report_shown();
@@ -553,11 +708,17 @@ impl<H: Host> Stage<H> {
             Target::Program(w) => self.window_row(w).is_some_and(|r| !self.row_shown(r)),
             Target::None => false,
         };
-        // The keyboard goes to what had it last in the workspace shown now (focus memory, DS-113).
         if lost {
             self.focus_remembered();
         }
-        let keep: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| self.row_shown(r)).collect();
+        let keep: Vec<Row> = self
+            .seat
+            .selection
+            .rows()
+            .iter()
+            .copied()
+            .filter(|&r| self.row_shown(r))
+            .collect();
         if keep.len() != self.seat.selection.rows().len() && self.set_selected(&keep) {
             self.selection_changed();
         }
@@ -576,12 +737,13 @@ impl<H: Host> Stage<H> {
             }
             if reported[o] != Some(ws) {
                 reported[o] = Some(ws);
-                self.send_ui(UiEvent::WorkspaceShown { output: o as u8, workspace: ws });
+                self.send_ui(UiEvent::WorkspaceShown {
+                    output: o as u8,
+                    workspace: ws,
+                });
             }
         }
     }
-
-    // ── the user's order ────────────────────────────────────────────────────────────────────
 
     /// The workspace `step` places after `ws` in the user's order (before it when negative), if
     /// there is one: no wrapping (`05d` §10: "changes workspace by one").
@@ -596,7 +758,11 @@ impl<H: Host> Stage<H> {
     /// one of them (a target past the ends shows nothing new).
     pub(crate) fn workspace_command(&mut self, cmd: u32) -> bool {
         let at = cmd.wrapping_sub(command::SELECT_WORKSPACE);
-        if !matches!(cmd, command::WORKSPACE_NEXT | command::WORKSPACE_PREVIOUS | command::WORKSPACE_BACK) && at >= 256 {
+        if !matches!(
+            cmd,
+            command::WORKSPACE_NEXT | command::WORKSPACE_PREVIOUS | command::WORKSPACE_BACK
+        ) && at >= 256
+        {
             return false;
         }
         let Some(view) = self.canvas_view(self.seat.output) else {
@@ -606,11 +772,15 @@ impl<H: Host> Stage<H> {
         let target = match cmd {
             command::WORKSPACE_NEXT => self.neighbour(ws, 1),
             command::WORKSPACE_PREVIOUS => self.neighbour(ws, -1),
-            // The output's own previous (DS-70): the latest of its history the Stage still has.
             command::WORKSPACE_BACK => {
                 let o = self.seat.output;
                 let n = self.shell.workspaces.len();
-                self.shell.switching.history.get(o).and_then(|h| h.iter().rev().copied().find(|&w| (w as usize) < n && w != ws))
+                self.shell.switching.history.get(o).and_then(|h| {
+                    h.iter()
+                        .rev()
+                        .copied()
+                        .find(|&w| (w as usize) < n && w != ws)
+                })
             }
             _ => self.shell.switching.order.get(at as usize).copied(),
         };
@@ -619,8 +789,6 @@ impl<H: Host> Stage<H> {
         }
         true
     }
-
-    // ── the three-finger slide (`05u` #33, DS-55) ───────────────────────────────────────────
 
     /// Whether `view` is a strip view (shows a slide's neighbour).
     pub(crate) fn is_strip(&self, view: u32) -> bool {
@@ -643,19 +811,31 @@ impl<H: Host> Stage<H> {
             Some(_) => return,
             None => {
                 let v = &self.shell.views[view as usize];
-                if v.is_overlay() || self.is_strip(view) || self.key_owner().is_some() || self.screen.files.open() || self.outputs[v.output as usize].desc.height < 2 {
+                if v.is_overlay()
+                    || self.is_strip(view)
+                    || self.key_owner().is_some()
+                    || self.screen.files.open()
+                    || self.outputs[v.output as usize].desc.height < 2
+                {
                     return;
                 }
-                WsSlide { output: v.output as usize, view, from: v.workspace, base: v.camera, to: None, to_camera: FlatCamera::default(), offset: 0.0, speed: 0.0, release: None }
+                WsSlide {
+                    output: v.output as usize,
+                    view,
+                    from: v.workspace,
+                    base: v.camera,
+                    to: None,
+                    to_camera: FlatCamera::default(),
+                    offset: 0.0,
+                    speed: 0.0,
+                    release: None,
+                }
             }
         };
-        // The travel and the speed carry the user's sensitivity already (`pointer_gesture`).
         let scale = f64::from(self.shell.views[view as usize].px_per_logical);
         let h = f64::from(self.outputs[s.output].desc.height);
         s.offset = (f64::from(travel) * scale).clamp(-h, h);
         s.speed = f64::from(speed) * scale;
-        // Fingers down bring the next workspace in from above (`05d` §10: "down is the next"),
-        // fingers up the previous one from below.
         let want = if s.offset > 0.0 {
             self.neighbour(s.from, 1)
         } else if s.offset < 0.0 {
@@ -681,14 +861,30 @@ impl<H: Host> Stage<H> {
     /// the next swipe event on; turned off during a swipe, the swipe ends there — a workspace
     /// slide springs back.
     pub fn set_gesture_settings(&mut self, settings: GestureSettings) {
-        let sensitivity = if settings.sensitivity.is_finite() { settings.sensitivity.clamp(0.1, 8.0) } else { 1.0 };
-        let threshold = settings.threshold.filter(|t| t.is_finite()).map(|t| t.clamp(16.0, 400.0));
-        let settings = GestureSettings { enabled: settings.enabled, sensitivity, threshold };
+        let sensitivity = if settings.sensitivity.is_finite() {
+            settings.sensitivity.clamp(0.1, 8.0)
+        } else {
+            1.0
+        };
+        let threshold = settings
+            .threshold
+            .filter(|t| t.is_finite())
+            .map(|t| t.clamp(16.0, 400.0));
+        let settings = GestureSettings {
+            enabled: settings.enabled,
+            sensitivity,
+            threshold,
+        };
         if settings == self.shell.switching.gestures {
             return;
         }
         self.shell.switching.gestures = settings;
-        if !settings.enabled && matches!(self.seat.gesture, Some(crate::stage::input::GestureAt::Kept { .. })) {
+        if !settings.enabled
+            && matches!(
+                self.seat.gesture,
+                Some(crate::stage::input::GestureAt::Kept { .. })
+            )
+        {
             self.seat.gesture = None;
             self.slide_released(true, 0.0);
         }
@@ -709,7 +905,6 @@ impl<H: Host> Stage<H> {
         if s.release.is_some() {
             return;
         }
-        // Towards no neighbour the canvas never moved: done at once.
         if s.to.is_none() {
             self.end_slide(false);
             return;
@@ -718,9 +913,21 @@ impl<H: Host> Stage<H> {
         s.speed = f64::from(speed) * scale;
         let h = f64::from(self.outputs[s.output].desc.height);
         let fast = s.speed.abs() >= FLING_LPX_S * scale && s.speed * s.offset > 0.0;
-        let commit = !cancelled && s.to.is_some() && s.offset != 0.0 && (s.offset.abs() >= self.shell.switching.gestures.commit_travel(h, scale) || fast);
+        let commit = !cancelled
+            && s.to.is_some()
+            && s.offset != 0.0
+            && (s.offset.abs() >= self.shell.switching.gestures.commit_travel(h, scale) || fast);
         let end = if commit { h * s.offset.signum() } else { 0.0 };
-        s.release = Some((Spring { x0: s.offset, v0: s.speed, to: end, omega: SLIDE_OMEGA, t0: now_ns() }, commit));
+        s.release = Some((
+            Spring {
+                x0: s.offset,
+                v0: s.speed,
+                to: end,
+                omega: SLIDE_OMEGA,
+                t0: now_ns(),
+            },
+            commit,
+        ));
         self.shell.switching.slide = Some(s);
         self.damage_output(s.output);
     }
@@ -744,7 +951,9 @@ impl<H: Host> Stage<H> {
 
     /// Whether a released slide still moves `view` (its output needs frames until it is done).
     pub(crate) fn workspace_sliding(&self, view: u32) -> bool {
-        self.shell.switching.slide.is_some_and(|s| s.release.is_some() && (view == s.view || Some(view) == self.strip_of(s.output)))
+        self.shell.switching.slide.is_some_and(|s| {
+            s.release.is_some() && (view == s.view || Some(view) == self.strip_of(s.output))
+        })
     }
 
     /// Once per turn: a released slide that reached its end is done — the canvas shows the
@@ -768,14 +977,14 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.shell.switching.slide.take() else {
             return;
         };
-        let full = self.outputs.get(s.output).map_or(IRect::default(), |out| IRect::from_size(out.desc.width, out.desc.height));
+        let full = self.outputs.get(s.output).map_or(IRect::default(), |out| {
+            IRect::from_size(out.desc.width, out.desc.height)
+        });
         self.window_pins_moved_in(s.from);
         let v = &mut self.shell.views[s.view as usize];
         v.target = full;
         v.camera = s.base;
         v.placements_changed = true;
-        // On a commit the canvas takes over what the strip showed (its visible set covers the
-        // strip's), so the strip's demand needs no withdrawing.
         let commit_to = s.to.filter(|_| commit);
         self.retire_strip(s.output, commit_to.is_none());
         if let Some(to) = commit_to {
@@ -802,8 +1011,11 @@ impl<H: Host> Stage<H> {
                 v
             }
         };
-        // Below the canvas: the output's topmost canvas view stays its own.
-        let at = self.outputs[o].views.iter().position(|&x| x == view).unwrap_or(0);
+        let at = self.outputs[o]
+            .views
+            .iter()
+            .position(|&x| x == view)
+            .unwrap_or(0);
         self.outputs[o].views.insert(at, strip);
     }
 
@@ -826,7 +1038,10 @@ impl<H: Host> Stage<H> {
         if withdraw {
             self.withdraw_demand(&asked);
         }
-        let pack = std::mem::replace(&mut self.packs[strip as usize], lince_wire::ArenaRange::EMPTY);
+        let pack = std::mem::replace(
+            &mut self.packs[strip as usize],
+            lince_wire::ArenaRange::EMPTY,
+        );
         if !pack.is_empty() {
             self.retire_stage_range(pack);
         }
@@ -838,7 +1053,8 @@ impl<H: Host> Stage<H> {
     /// showing its workspace asks) is told to Content where it changed.
     pub(crate) fn withdraw_demand(&mut self, rows: &[Row]) {
         for &row in rows {
-            let Some(&ContentRef::Native(item)) = self.shell.placements.content.get(row as usize) else {
+            let Some(&ContentRef::Native(item)) = self.shell.placements.content.get(row as usize)
+            else {
                 continue;
             };
             let ws = self.shell.placements.workspace[row as usize] as usize;
@@ -857,19 +1073,25 @@ impl<H: Host> Stage<H> {
             if self.row_demand[slot] == level as u8 {
                 continue;
             }
-            let (was, now) = (self.row_demand[slot] >= Lod::Summary as u8, level >= Lod::Summary);
+            let (was, now) = (
+                self.row_demand[slot] >= Lod::Summary as u8,
+                level >= Lod::Summary,
+            );
             if was && !now {
                 self.status.demanded.fetch_sub(1, Ordering::Relaxed);
             } else if now && !was {
                 self.status.demanded.fetch_add(1, Ordering::Relaxed);
             }
             self.row_demand[slot] = level as u8;
-            self.send_ui(UiEvent::Demand { item, level, scale, moving: false });
+            self.send_ui(UiEvent::Demand {
+                item,
+                level,
+                scale,
+                moving: false,
+            });
             self.counters.demand_events += 1;
         }
     }
-
-    // ── a hidden workspace's streams (DS-66) ────────────────────────────────────────────────
 
     /// Workspace `ws` may have lost its last view: if it did while holding encoded streams, they
     /// are released [`HIDDEN_RELEASE_NS`] from now unless a view comes back first.
@@ -877,7 +1099,9 @@ impl<H: Host> Stage<H> {
         let Some(w) = self.shell.workspaces.get(ws as usize) else {
             return;
         };
-        let holds = !(w.proxies.range.is_empty() && w.edge_stream.range.is_empty() && w.marks.range.is_empty());
+        let holds = !(w.proxies.range.is_empty()
+            && w.edge_stream.range.is_empty()
+            && w.marks.range.is_empty());
         if !w.shown_by.is_empty() || !holds {
             return;
         }
@@ -890,7 +1114,13 @@ impl<H: Host> Stage<H> {
 
     /// When the next hidden workspace's streams are due to go, if any (the loop wakes then).
     pub(crate) fn release_deadline(&self) -> Option<Ns> {
-        self.shell.switching.hidden.iter().flatten().min().map(|&t| t.saturating_add(HIDDEN_RELEASE_NS))
+        self.shell
+            .switching
+            .hidden
+            .iter()
+            .flatten()
+            .min()
+            .map(|&t| t.saturating_add(HIDDEN_RELEASE_NS))
     }
 
     /// Once per turn: the streams of each workspace no view has shown for
@@ -932,15 +1162,15 @@ impl<H: Host> Stage<H> {
     /// never drawn again for it (DS-63).
     fn apply_slide(&mut self, s: &WsSlide) {
         let o = s.output;
-        // The canvas's windows move with it: the elements pinned to them follow (DS-74).
         self.window_pins_moved_in(s.from);
         let full = IRect::from_size(self.outputs[o].desc.width, self.outputs[o].desc.height);
         let ppl = self.shell.views[s.view as usize].px_per_logical;
         let spatial = self.is_spatial(s.view);
         let h = full.height();
-        let strip = self.strip_of(o).filter(|v| self.outputs[o].views.contains(v));
+        let strip = self
+            .strip_of(o)
+            .filter(|v| self.outputs[o].views.contains(v));
         let (Some(strip), Some(_), true) = (strip, s.to, h >= 2) else {
-            // No neighbour on this side: the canvas stays where it is.
             let v = &mut self.shell.views[s.view as usize];
             if v.target != full || v.camera != s.base {
                 v.target = full;
@@ -950,21 +1180,30 @@ impl<H: Host> Stage<H> {
             }
             return;
         };
-        // Both views keep at least a pixel row: a view of no size draws nothing sensible.
         let d = (s.offset.round() as i32).clamp(-(h - 1), h - 1);
-        let d = if d == 0 { if s.offset < 0.0 { -1 } else { 1 } } else { d };
+        let d = if d == 0 {
+            if s.offset < 0.0 { -1 } else { 1 }
+        } else {
+            d
+        };
         let (vt, vc, st, sc) = slide_rects(full, d);
         let v = &mut self.shell.views[s.view as usize];
         if spatial {
             v.target = IRect::new(full.x0, full.y0 + d, full.x1, full.y1 + d);
         } else {
             v.target = vt;
-            v.camera = FlatCamera { centre: point_through(full, ppl, &s.base, vc), ..s.base };
+            v.camera = FlatCamera {
+                centre: point_through(full, ppl, &s.base, vc),
+                ..s.base
+            };
         }
         v.placements_changed = true;
         let sv = &mut self.shell.views[strip as usize];
         sv.target = st;
-        sv.camera = FlatCamera { centre: point_through(full, ppl, &s.to_camera, sc), ..s.to_camera };
+        sv.camera = FlatCamera {
+            centre: point_through(full, ppl, &s.to_camera, sc),
+            ..s.to_camera
+        };
         sv.placements_changed = true;
         self.damage_output(o);
     }
@@ -977,32 +1216,58 @@ mod tests {
     #[test]
     fn a_slide_splits_the_output_and_the_two_views_meet_where_the_canvas_ends() {
         let full = IRect::from_size(800, 600);
-        // Fingers 200 px down: the canvas below, the neighbour's bottom 200 px above it.
         let (vt, vc, st, sc) = slide_rects(full, 200);
-        assert_eq!((vt, st), (IRect::new(0, 200, 800, 600), IRect::new(0, 0, 800, 200)));
+        assert_eq!(
+            (vt, st),
+            (IRect::new(0, 200, 800, 600), IRect::new(0, 0, 800, 200))
+        );
         assert_eq!((vc, sc), ([400.0, 200.0], [400.0, 500.0]));
-        // 150 px up: the canvas above, the neighbour's top 150 px below it.
         let (vt, vc, st, sc) = slide_rects(full, -150);
-        assert_eq!((vt, st), (IRect::new(0, 0, 800, 450), IRect::new(0, 450, 800, 600)));
+        assert_eq!(
+            (vt, st),
+            (IRect::new(0, 0, 800, 450), IRect::new(0, 450, 800, 600))
+        );
         assert_eq!((vc, sc), ([400.0, 375.0], [400.0, 75.0]));
-        // Through a camera: the canvas's top row shows what the whole view showed at its top, and
-        // the strip's bottom row what the neighbour's whole view shows at its bottom.
-        let base = FlatCamera { centre: [10.0, 20.0], zoom: 2.0, rot: 0.0 };
+        let base = FlatCamera {
+            centre: [10.0, 20.0],
+            zoom: 2.0,
+            rot: 0.0,
+        };
         let (vt, vc, st, sc) = slide_rects(full, 200);
         let v_centre = point_through(full, 1.0, &base, vc);
-        let v_cam = FlatCamera { centre: v_centre, ..base };
+        let v_cam = FlatCamera {
+            centre: v_centre,
+            ..base
+        };
         let top = point_through(vt, 1.0, &v_cam, [400.0, 200.0]);
         assert_eq!(top, point_through(full, 1.0, &base, [400.0, 0.0]));
-        let to = FlatCamera { centre: [-500.0, 0.0], zoom: 1.0, rot: 0.0 };
-        let s_cam = FlatCamera { centre: point_through(full, 1.0, &to, sc), ..to };
-        assert_eq!(point_through(st, 1.0, &s_cam, [400.0, 200.0]), point_through(full, 1.0, &to, [400.0, 600.0]));
+        let to = FlatCamera {
+            centre: [-500.0, 0.0],
+            zoom: 1.0,
+            rot: 0.0,
+        };
+        let s_cam = FlatCamera {
+            centre: point_through(full, 1.0, &to, sc),
+            ..to
+        };
+        assert_eq!(
+            point_through(st, 1.0, &s_cam, [400.0, 200.0]),
+            point_through(full, 1.0, &to, [400.0, 600.0])
+        );
     }
 
     #[test]
     fn a_point_through_a_rotated_camera_turns_about_the_rectangles_centre() {
         let full = IRect::from_size(200, 100);
-        let cam = FlatCamera { centre: [0.0, 0.0], zoom: 1.0, rot: std::f32::consts::FRAC_PI_2 };
+        let cam = FlatCamera {
+            centre: [0.0, 0.0],
+            zoom: 1.0,
+            rot: std::f32::consts::FRAC_PI_2,
+        };
         let p = point_through(full, 1.0, &cam, [150.0, 50.0]);
-        assert!((p[0] - 0.0).abs() < 1e-4 && (p[1] - 50.0).abs() < 1e-4, "{p:?}");
+        assert!(
+            (p[0] - 0.0).abs() < 1e-4 && (p[1] - 50.0).abs() < 1e-4,
+            "{p:?}"
+        );
     }
 }

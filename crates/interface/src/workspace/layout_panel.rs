@@ -5,8 +5,8 @@
 use std::rc::Rc;
 
 use lince_content::world::World;
-use lince_workspace::layout_panel::{Host, LayoutPanel};
 use lince_wire::ItemId;
+use lince_workspace::layout_panel::{Host, LayoutPanel};
 
 use crate::adding::Adder;
 
@@ -23,5 +23,7 @@ impl Host for Resizer {
 
 /// Gives the components' Layout panel what carries out its sizes.
 pub fn install(w: &mut World, adder: &Adder) {
-    LayoutPanel::of(w).set_host(Rc::new(Resizer { adder: adder.clone() }));
+    LayoutPanel::of(w).set_host(Rc::new(Resizer {
+        adder: adder.clone(),
+    }));
 }

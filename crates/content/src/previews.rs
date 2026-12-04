@@ -76,19 +76,35 @@ impl World {
         match workspace {
             Some(ws) => {
                 let ver = self.rows.ver[n as usize];
-                let fresh = Rec { node: n, ver, workspace: ws, part, sent: None, held: false };
+                let fresh = Rec {
+                    node: n,
+                    ver,
+                    workspace: ws,
+                    part,
+                    sent: None,
+                    held: false,
+                };
                 let rec = self.previews.list.entry((item, key)).or_insert(fresh);
                 if (rec.node, rec.ver, rec.workspace, rec.part) != (n, ver, ws, part) {
-                    // Another node or another workspace: sent afresh at publication (the Stage
-                    // fits another workspace anew). The Stage may still hold what was sent for
-                    // the key: if this node goes before it is sent, that is taken away.
                     let held = rec.held || rec.sent.is_some();
                     *rec = Rec { held, ..fresh };
                 }
             }
             None => {
-                if self.previews.list.remove(&(item, key)).is_some_and(|r| r.sent.is_some() || r.held) {
-                    self.shell.push(ShellRequest::Preview { item, key, slot: 0, rect: [0.0; 4], clip: 0, workspace: None });
+                if self
+                    .previews
+                    .list
+                    .remove(&(item, key))
+                    .is_some_and(|r| r.sent.is_some() || r.held)
+                {
+                    self.shell.push(ShellRequest::Preview {
+                        item,
+                        key,
+                        slot: 0,
+                        rect: [0.0; 4],
+                        clip: 0,
+                        workspace: None,
+                    });
                 }
             }
         }
@@ -102,6 +118,7 @@ impl World {
 
     /// After a turn's layout and encoding: each preview whose node's slot, box or clip changed is
     /// sent again; one whose node went is taken away. Nothing while no preview exists.
+    #[expect(clippy::type_complexity, reason = "one preview's fields, sent as they are")]
     pub(crate) fn flush_previews(&mut self) {
         if self.previews.list.is_empty() {
             return;
@@ -110,12 +127,15 @@ impl World {
         let mut send: Vec<(ItemId, u32, u32, [f32; 4], u32, u8, Option<[f32; 4]>)> = Vec::new();
         for (&(item, key), rec) in &self.previews.list {
             let n = rec.node;
-            if !self.rows.is_live(n) || self.rows.ver[n as usize] != rec.ver || self.rows.item[n as usize] != item {
+            if !self.rows.is_live(n)
+                || self.rows.ver[n as usize] != rec.ver
+                || self.rows.item[n as usize] != item
+            {
                 gone.push((item, key));
                 continue;
             }
-            // Not laid out yet (built in this turn for an item not yet configured): later.
-            let Some((_, slot, rect)) = self.region_of(n).filter(|r| r.2[2] > 0.0 && r.2[3] > 0.0) else {
+            let Some((_, slot, rect)) = self.region_of(n).filter(|r| r.2[2] > 0.0 && r.2[3] > 0.0)
+            else {
                 continue;
             };
             let clip = self.clip_around(n);
@@ -124,18 +144,37 @@ impl World {
             }
         }
         for k in gone {
-            if self.previews.list.remove(&k).is_some_and(|r| r.sent.is_some() || r.held) {
-                self.shell.push(ShellRequest::Preview { item: k.0, key: k.1, slot: 0, rect: [0.0; 4], clip: 0, workspace: None });
+            if self
+                .previews
+                .list
+                .remove(&k)
+                .is_some_and(|r| r.sent.is_some() || r.held)
+            {
+                self.shell.push(ShellRequest::Preview {
+                    item: k.0,
+                    key: k.1,
+                    slot: 0,
+                    rect: [0.0; 4],
+                    clip: 0,
+                    workspace: None,
+                });
             }
         }
         for (item, key, slot, rect, clip, ws, part) in send {
             if let Some(r) = self.previews.list.get_mut(&(item, key)) {
                 r.sent = Some((slot, rect, clip));
             }
-            self.shell.push(ShellRequest::Preview { item, key, slot, rect, clip, workspace: Some(ws) });
-            // Narrowed to its part each time, so a preview the Stage made afresh has it too.
+            self.shell.push(ShellRequest::Preview {
+                item,
+                key,
+                slot,
+                rect,
+                clip,
+                workspace: Some(ws),
+            });
             if let Some(part) = part {
-                self.shell.push(ShellRequest::PreviewPart { item, key, part });
+                self.shell
+                    .push(ShellRequest::PreviewPart { item, key, part });
             }
         }
     }
@@ -144,10 +183,16 @@ impl World {
     /// around it, or the box of the nearest node that clips its children (0: none). Known once
     /// the item has been encoded.
     pub fn clip_around(&self, n: NodeIdx) -> u32 {
-        let root = self.items.get(&self.rows.item[n as usize]).map_or(NIL, |i| i.root);
+        let root = self
+            .items
+            .get(&self.rows.item[n as usize])
+            .map_or(NIL, |i| i.root);
         let mut a = self.rows.parent[n as usize];
         while a != NIL {
-            if matches!(self.rows.kind[a as usize], NodeKind::Scroll | NodeKind::List) {
+            if matches!(
+                self.rows.kind[a as usize],
+                NodeKind::Scroll | NodeKind::List
+            ) {
                 if let Some(o) = self.owners.get(&a)
                     && o.clip != 0
                 {

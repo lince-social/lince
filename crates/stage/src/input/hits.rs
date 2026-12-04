@@ -42,14 +42,20 @@ impl ItemHits {
     /// past the newer one. Returns it, to go back to Content.
     pub fn drop_older_than(&mut self, min_flipped_turn: u64) -> Option<Arc<HitMap>> {
         match (&self.maps[0], &self.maps[1]) {
-            (Some((_, newest)), Some(_)) if *newest <= min_flipped_turn => self.maps[1].take().map(|(m, _)| m),
+            (Some((_, newest)), Some(_)) if *newest <= min_flipped_turn => {
+                self.maps[1].take().map(|(m, _)| m)
+            }
             _ => None,
         }
     }
 
     /// Both maps with their turns, newest first (probes).
     pub fn versions(&self) -> Vec<(u64, Arc<HitMap>)> {
-        self.maps.iter().flatten().map(|(m, t)| (*t, m.clone())).collect()
+        self.maps
+            .iter()
+            .flatten()
+            .map(|(m, t)| (*t, m.clone()))
+            .collect()
     }
 
     pub fn newest(&self) -> Option<&Arc<HitMap>> {
@@ -63,11 +69,19 @@ mod tests {
     use lince_wire::{CursorShape, HitRegion, NodeRef, hit_flags};
 
     fn map(gen_: u32) -> Arc<HitMap> {
-        Arc::new(HitMap::new(vec![HitRegion::rect([0.0, 0.0, 100.0, 20.0], NodeRef(5), gen_, hit_flags::CLICK, CursorShape::Default)]))
+        Arc::new(HitMap::new(vec![HitRegion::rect(
+            [0.0, 0.0, 100.0, 20.0],
+            NodeRef(5),
+            gen_,
+            hit_flags::CLICK,
+            CursorShape::Default,
+        )]))
     }
 
     fn gen_at(m: &HitMap) -> u32 {
-        m.lookup([10.0, 10.0], |_, p| Some(p), |_, _| true).map(|(i, _)| m.regions()[i].bind_gen).unwrap_or(0)
+        m.lookup([10.0, 10.0], |_, p| Some(p), |_, _| true)
+            .map(|(i, _)| m.regions()[i].bind_gen)
+            .unwrap_or(0)
     }
 
     #[test]
@@ -75,12 +89,27 @@ mod tests {
         let mut h = ItemHits::default();
         assert!(h.push(map(1), 1).is_none());
         assert!(h.push(map(2), 2).is_none());
-        assert_eq!(gen_at(h.for_flipped(1).expect("map")), 1, "turn 2 has not flipped: the user sees turn 1");
+        assert_eq!(
+            gen_at(h.for_flipped(1).expect("map")),
+            1,
+            "turn 2 has not flipped: the user sees turn 1"
+        );
         assert_eq!(gen_at(h.for_flipped(2).expect("map")), 2);
-        assert_eq!(gen_at(h.for_flipped(0).expect("map")), 1, "nothing flipped yet: the oldest kept");
-        assert!(h.drop_older_than(1).is_none(), "an output still shows turn 1");
+        assert_eq!(
+            gen_at(h.for_flipped(0).expect("map")),
+            1,
+            "nothing flipped yet: the oldest kept"
+        );
+        assert!(
+            h.drop_older_than(1).is_none(),
+            "an output still shows turn 1"
+        );
         assert_eq!(h.drop_older_than(2).map(|m| gen_at(&m)), Some(1));
-        assert_eq!(h.push(map(3), 3).map(|m| gen_at(&m)), None, "the older map already went back");
+        assert_eq!(
+            h.push(map(3), 3).map(|m| gen_at(&m)),
+            None,
+            "the older map already went back"
+        );
     }
 
     /// The second model of `04c` C12.4: a list row's control is rebound (generation 1 → 2) by a
@@ -107,7 +136,10 @@ mod tests {
         go(&mut Vec::new(), &mut steps.to_vec(), &mut orders);
         let pos = |o: &[char], c: char| o.iter().position(|&x| x == c).expect("step");
         let mut checked = 0;
-        for o in orders.iter().filter(|o| pos(o, 'F') > pos(o, 'T') && pos(o, 'C') > pos(o, 'P')) {
+        for o in orders
+            .iter()
+            .filter(|o| pos(o, 'F') > pos(o, 'T') && pos(o, 'C') > pos(o, 'P'))
+        {
             let mut h = ItemHits::default();
             h.push(map(1), 1);
             let mut flipped = 1;
@@ -136,8 +168,16 @@ mod tests {
                 }
             }
             match acted_on {
-                Some(g) => assert_eq!(Some(g), seen_gen, "{o:?}: acted on a control the user did not see"),
-                None => assert_eq!(seen_gen, Some(1), "{o:?}: only a press on a control since rebound is dropped"),
+                Some(g) => assert_eq!(
+                    Some(g),
+                    seen_gen,
+                    "{o:?}: acted on a control the user did not see"
+                ),
+                None => assert_eq!(
+                    seen_gen,
+                    Some(1),
+                    "{o:?}: only a press on a control since rebound is dropped"
+                ),
             }
             checked += 1;
         }

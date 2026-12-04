@@ -96,12 +96,11 @@ w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut W
   1, `dialogs` 7, `edit_panel` 16, `overlays` 11, `palette` 6, `picker` 11, `shortcuts` 2, unit
   14) and 8 on the real Stage's null host; `lince-controls` 22 and 1. `overview_gpu` is a
   measurement and stays ignored. HEAD's own tree was checked from a clean snapshot at 23ef2a3a.
-- **Not measured:** the new events have no figures under the lock — the owner's directive of 28
+- **Not measured:** the new events have no figures — the owner's directive of 28
   November stopped testing and measuring before the run. `examples/measure.rs` has them ready
   ("a compact group forms", "another member shown", "a member joins or leaves", "a member out of
   view shown", the switcher's list opened, shown again, stepped next to and far from the choice
-  over 300 entries, closed): build the example and run `scripts/measure.sh <out-dir>` as "Build,
-  test, measure" says. What is asserted meanwhile, in computations: another member shown ≤ 3,
+  over 300 entries, closed): run the example as "Build, test, measure" says. What is asserted meanwhile, in computations: another member shown ≤ 3,
   another entry chosen ≤ 2, a retitled member ≤ 2 (`arrangement.rs`); a menu opened ≤ 2 and a
   choice made ≤ 4 with DD11 (`controls/tests/costs.rs`).
 - **Untested since the last run:** nothing in code; the hand-offs' text only.
@@ -181,12 +180,10 @@ w.set_ext(Rc::new(lince_component_hosts::InfluenceReport(Rc::new(move |w: &mut W
 - The rig plays `Fill` of an element made on demand, `Layer`, `Preview` (`Rig::previews`) and
   `PinToWindow` (`Rig::window_pins`, placed at its window's top edge).
 
-Round 8 figures — Overview's live previews (the measuring lock 20:47:28–20:48:21, quiet by
-`wait-quiet.sh`, load 3.6–4.2, package 77–93 °C, CPU powersave, GPU busy 7–9 % (the owner's
+Round 8 figures — Overview's live previews (20:47:28–20:48:21, quiet, load 3.6–4.2, package 77–93 °C, CPU powersave, GPU busy 7–9 % (the owner's
 desktop); binaries built from a clean snapshot of 0ab22dce, fast profile
 (`target/next-content/bins/{overview_gpu,ws-measure}-0ab22dce` with their `.tree`); three runs
-each; raw output and ambient in `target/next-content/measure/overview-20261126-2045/`; script
-`scripts/measure-overview.sh`):
+each; raw output and ambient in `target/next-content/measure/overview-20261126-2045/`):
 
 | What | Figure (three runs) |
 | --- | --- |
@@ -338,13 +335,8 @@ saved: EL-30).
 
 Content time per event on the stage double (`examples/measure.rs`, fast profile, 60 samples per
 event; Content's handlers, turns and deferred units only), and the computations each event re-ran.
-Measured 2026-11-26 04:15 under the lock (`take-lock.sh`), **quiet** (wait-quiet passed; load 4.6,
-package 57 °C, governor powersave), with a binary built from 7a70dde2 (`tree.txt` beside the runs).
-Raw runs, ambient conditions and the summary:
-`.agents/reports/interface-architecture/measurements/2026-11-26-elements-b/`; the same events at
-03:20, before the shortcut editor's virtual list and the picker's one-computation rows, are in
-`2026-11-26-elements/`; the earlier rounds' in `2026-11-25-elements/` (under load) and
-`2026-11-24-elements/`.
+Measured 2026-11-26 04:15, **quiet** (load 4.6,
+package 57 °C, governor powersave), with a binary built from 7a70dde2.
 
 | Event | median of 3 runs | spread of the runs' medians | computations | 25 Nov, under load |
 | --- | --- | --- | --- | --- |
@@ -509,17 +501,10 @@ disagree.
 ## Build, test, measure
 
 ```
-nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_BUILD_JOBS=2 \
-  .agents/reports/interface-architecture/tools/cargo-guarded.sh elements test --profile fast \
-  -p lince-workspace -p lince-controls --no-run
-# then each binary it lists, inside the dev shell (the real-Stage tests need its libraries):
-nix develop .#interface -c .agents/reports/interface-architecture/tools/run-guarded.sh elements <binary>
+nix develop .#interface -c cargo test -p lince-workspace -p lince-controls
 ```
 
-One profile per target directory (07 §3, the disk rule): round 3 builds tests and the measuring
-example in the `fast` profile only (`target/next-elements` about 0.8 GB). Building with `--no-run`
-and running through `run-guarded.sh` keeps test binaries out of another workstream's measurement
-(`cargo test` runs them even when a lock appeared during the build).
+The real-Stage tests need the dev shell's libraries.
 
 - `tests/arrangement.rs` (CG, RS: the tab strip and the switcher's list; the rig plays the
   Stage's `TabStrip`, `Activate`, `TileGroup` and `Switcher`).
@@ -551,11 +536,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
   built, and its release 2 s after it hides lands in a later idle check. An idle check waits until
   the element Content owes is drawn (`drawn`). A hidden element's released rows compose nothing
   (`a_hidden_panel_whose_rows_are_released_composes_nothing`, the Stage's DR-68).
-- `examples/measure.rs` and `scripts/measure.sh`: Content time per event (median, p10–p90) and the
-  computations each event re-ran, for every element. Build it with
-  `cargo-guarded.sh elements build -p lince-workspace --profile fast --example measure`,
-  then `crates/workspace/scripts/measure.sh <out-dir>`: it takes the measuring lock, waits for
-  quiet, runs three times with the ambient conditions, and releases the lock.
+- `examples/measure.rs`: Content time per event (median, p10–p90) and the
+  computations each event re-ran, for every element:
+  `cargo run -p lince-workspace --profile fast --example measure`.
 
 ## Remaining, in order
 

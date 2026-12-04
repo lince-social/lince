@@ -59,9 +59,17 @@ impl<H: Host> Stage<H> {
         if k >= 256 {
             return false;
         }
-        let refuse = |s: &mut Self, reason: &str| s.send_ui(UiEvent::CommandRefused { command: cmd, reason: reason.into() });
+        let refuse = |s: &mut Self, reason: &str| {
+            s.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: reason.into(),
+            })
+        };
         let Some(to) = self.shell.switching.order.get(k as usize).copied() else {
-            refuse(self, &format!("There is no workspace {} to move to.", k + 1));
+            refuse(
+                self,
+                &format!("There is no workspace {} to move to.", k + 1),
+            );
             return true;
         };
         let mut rows: Vec<Row> = self.seat.selection.rows().to_vec();
@@ -92,10 +100,25 @@ impl<H: Host> Stage<H> {
     /// `rows` are to go to workspace `to` for command `cmd`: refused at once for what the Stage
     /// alone can tell (nothing to move, a graph card, everything there already: `there`), else
     /// queued for the Program. Whether it was queued.
-    pub(crate) fn ask_workspace_move(&mut self, cmd: u32, to: u8, mut rows: Vec<Row>, there: &str) -> bool {
-        let refuse = |s: &mut Self, reason: &str| s.send_ui(UiEvent::CommandRefused { command: cmd, reason: reason.into() });
+    pub(crate) fn ask_workspace_move(
+        &mut self,
+        cmd: u32,
+        to: u8,
+        mut rows: Vec<Row>,
+        there: &str,
+    ) -> bool {
+        let refuse = |s: &mut Self, reason: &str| {
+            s.send_ui(UiEvent::CommandRefused {
+                command: cmd,
+                reason: reason.into(),
+            })
+        };
         let pl = &self.shell.placements;
-        rows.retain(|&r| pl.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0));
+        rows.retain(|&r| {
+            pl.flags
+                .get(r as usize)
+                .is_some_and(|f| f & pl_flags::REMOVED == 0)
+        });
         if rows.is_empty() {
             refuse(self, "Select an item to move it to another workspace.");
             return false;
@@ -104,7 +127,6 @@ impl<H: Host> Stage<H> {
             refuse(self, "A card of a graph stays with its owner.");
             return false;
         }
-        // Elements pinned to the screen belong to the canvas workspace whose screen holds them.
         let canvas_of = |s: &Self, r: Row| {
             let w = s.shell.placements.workspace[r as usize];
             s.screen_canvas(w).unwrap_or(w)
@@ -114,7 +136,6 @@ impl<H: Host> Stage<H> {
             refuse(self, there);
             return false;
         }
-        // Bottom to top, as the Program applies them.
         let pl = &self.shell.placements;
         rows.sort_by_key(|&r| (pl.workspace[r as usize], pl.z_rank[r as usize]));
         let placements = rows
@@ -125,11 +146,19 @@ impl<H: Host> Stage<H> {
                     ContentRef::Window(w) => Moved::Window(*w),
                     ContentRef::None => return None,
                 };
-                Some(MovedPlacement { what, pid: self.saved.pid(r) })
+                Some(MovedPlacement {
+                    what,
+                    pid: self.saved.pid(r),
+                })
             })
             .collect();
         let to_pid = self.saved.ws_pid(to);
-        self.shell.moves.push(WorkspaceMove { command: cmd, to, to_pid, placements });
+        self.shell.moves.push(WorkspaceMove {
+            command: cmd,
+            to,
+            to_pid,
+            placements,
+        });
         true
     }
 
@@ -143,7 +172,10 @@ impl<H: Host> Stage<H> {
     /// A command the Program refused, for the user to read: Content hears
     /// `UiEvent::CommandRefused { command, reason }` (a move `Scene::can_move` refused).
     pub fn refuse_command(&mut self, command: u32, reason: &str) {
-        self.send_ui(UiEvent::CommandRefused { command, reason: reason.into() });
+        self.send_ui(UiEvent::CommandRefused {
+            command,
+            reason: reason.into(),
+        });
     }
 
     /// Carries move `m` out, as the Program saved it (or undid it, with `to` the old workspace):
@@ -162,11 +194,21 @@ impl<H: Host> Stage<H> {
                 Moved::Item(i) => self.item_row(i),
                 Moved::Window(w) => self.window_row(w),
             };
-            let Some(row) = row.filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)) else {
+            let Some(row) = row.filter(|&r| {
+                self.shell
+                    .placements
+                    .flags
+                    .get(r as usize)
+                    .is_some_and(|f| f & pl_flags::REMOVED == 0)
+            }) else {
                 continue;
             };
             let pinned = self.is_screen_workspace(self.shell.placements.workspace[row as usize]);
-            let dest = if pinned { self.ensure_companion(m.to) } else { m.to };
+            let dest = if pinned {
+                self.ensure_companion(m.to)
+            } else {
+                m.to
+            };
             if self.shell.placements.workspace[row as usize] == dest {
                 continue;
             }
@@ -176,7 +218,6 @@ impl<H: Host> Stage<H> {
             }
             self.restack(row);
         }
-        // What no view shows any more lets go, as after a switch (DS-54).
         self.unshown_focus_and_selection();
         self.screen_unshown();
     }
